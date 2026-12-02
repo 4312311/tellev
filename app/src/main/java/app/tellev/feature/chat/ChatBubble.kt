@@ -101,6 +101,8 @@ internal fun ChatBubble(
     onDelete: () -> Unit,
     macroContext: app.tellev.core.prompt.MacroContext? = null,
     useDsh: Boolean = false,
+    mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
+    onRegenerateMedia: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
@@ -285,6 +287,9 @@ internal fun ChatBubble(
                 highlightDialogue = message.role != MessageRole.System,
                 bubbleAlpha = bubbleAlpha,
                 chatFontSizeSp = chatFontSizeSp,
+                mediaRecords = mediaRecords,
+                onRegenerateMedia = onRegenerateMedia,
+                dataRoot = dataRoot,
                 modifier = Modifier.fillMaxWidth(),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -297,6 +302,9 @@ internal fun ChatBubble(
                 highlightDialogue = message.role != MessageRole.System,
                 bubbleAlpha = bubbleAlpha,
                 chatFontSizeSp = chatFontSizeSp,
+                mediaRecords = mediaRecords,
+                onRegenerateMedia = onRegenerateMedia,
+                dataRoot = dataRoot,
                 modifier = textBubbleModifier.then(dragModifier),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -334,6 +342,9 @@ internal fun ChatBubble(
                         highlightDialogue = message.role != MessageRole.System,
                         bubbleAlpha = bubbleAlpha,
                         chatFontSizeSp = chatFontSizeSp,
+                        mediaRecords = mediaRecords,
+                        onRegenerateMedia = onRegenerateMedia,
+                        dataRoot = dataRoot,
                         modifier = Modifier.fillMaxWidth(),
                         tavernRuntime = tavernRuntime,
                         onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -364,17 +375,56 @@ internal fun TavernMessageContent(
     modifier: Modifier = Modifier,
     tavernRuntime: TavernMessageRuntime,
     onHtmlBoundaryDrag: (Float) -> Unit,
+    mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
+    onRegenerateMedia: (String) -> Unit = {},
+    dataRoot: java.io.File? = null,
 ) {
     val dialogueColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
+    val displayEntries = remember(segments, mediaRecords) {
+        splitMediaEntries(
+            segments = segments,
+            messageRole = if (isUser) app.tellev.core.model.MessageRole.User else app.tellev.core.model.MessageRole.Assistant,
+            messageId = tavernRuntime.messageId,
+            records = mediaRecords,
+        )
+    }
     Column(modifier = modifier.onSizeChanged {
         tavernRuntime.sizes?.record(PanelSizeKey("bubble:${tavernRuntime.messageId}", "estimate", 0,
             density.density, density.fontScale, ""), it.height)
     }) {
-        segments.forEachIndexed { index, segment ->
-            when (segment) {
-                is TavernRenderSegment.Text -> {
-                    val text = segment.text
+        displayEntries.forEachIndexed { index, entry ->
+            when (entry) {
+                is ChatDisplayEntry.MediaEntry -> {
+                    val root = dataRoot
+                    if (root != null) {
+                        MediaSlotCard(
+                            record = entry.record,
+                            dataRoot = root,
+                            onRegenerate = onRegenerateMedia,
+                        )
+                    }
+                }
+                is ChatDisplayEntry.Passthrough -> {
+                    when (val segment = entry.segment) {
+                        is TavernRenderSegment.Reasoning -> ReasoningBlock(
+                            content = segment.content,
+                            highlightDialogue = highlightDialogue,
+                            bubbleAlpha = bubbleAlpha,
+                            chatFontSizeSp = chatFontSizeSp,
+                        )
+                        is TavernRenderSegment.Frontend -> TavernHtmlPanel(
+                            html = segment.html,
+                            availableMaxHeight = availableMaxHeight,
+                            tavernRuntime = tavernRuntime.copy(segmentIndex = index),
+                            onBoundaryDrag = onHtmlBoundaryDrag,
+                        )
+                        else -> Unit
+                    }
+                }
+                is ChatDisplayEntry.TextEntry -> {
+                val segment = entry.segment
+                val text = segment.text
                     // AI messages with Markdown syntax render via the WebView (commonmark -> HTML),
                     // reusing TavernHtmlPanel. Plain text (user messages, short replies) stays on
                     // the cheap native Text() to avoid spinning up a WebView per bubble.
@@ -406,22 +456,6 @@ internal fun TavernMessageContent(
                             )
                         }
                     }
-                }
-                is TavernRenderSegment.Reasoning -> {
-                    ReasoningBlock(
-                        content = segment.content,
-                        highlightDialogue = highlightDialogue,
-                        bubbleAlpha = bubbleAlpha,
-                        chatFontSizeSp = chatFontSizeSp,
-                    )
-                }
-                is TavernRenderSegment.Frontend -> {
-                    TavernHtmlPanel(
-                        html = segment.html,
-                        availableMaxHeight = availableMaxHeight,
-                        tavernRuntime = tavernRuntime.copy(segmentIndex = index),
-                        onBoundaryDrag = onHtmlBoundaryDrag,
-                    )
                 }
             }
         }

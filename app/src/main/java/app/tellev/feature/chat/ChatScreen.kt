@@ -114,6 +114,7 @@ fun ChatScreen(
     onOpenProviderSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
+    val mediaRecords by viewModel.mediaRecords.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.error) {
@@ -603,6 +604,8 @@ private fun ChatContentScreen(
                         ChatBubble(
                             macroContext = renderMacroContext,
                             message = message,
+                            mediaRecords = mediaRecords.filter { it.messageId == message.id },
+                            onRegenerateMedia = { viewModel.regenerateMedia(it) },
                             character = state.selectedCharacter,
                             characterAvatar = state.characterAvatarFile,
                             dataRoot = dataRoot,

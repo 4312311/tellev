@@ -161,6 +161,12 @@ class ChatViewModel(
         ),
         scope = viewModelScope,
     )
+
+    /** Media auto-generation records of the current session, for the bubble renderer. */
+    val mediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.mediaRecords
+
+    fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
+
     private val generationCoordinator = ChatGenerationCoordinator(
         dataStore, providerRegistry, promptEngine, extensionHost, sessionRuntime, runtimeResolver, memoryService,
         awaitMessagePreparations = { messageActions.awaitPreparations() },

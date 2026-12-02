@@ -1,0 +1,210 @@
+package app.tellev.feature.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.tellev.R
+import app.tellev.core.media.MediaGenStatus
+import app.tellev.core.media.MediaRecord
+import java.io.File
+
+/**
+ * In-bubble media slot: pending/queued/generating placeholder, generated image with prompt
+ * caption, or retryable error card. Mirrors the plugin's mag-placeholder/mag-media states.
+ */
+@Composable
+internal fun MediaSlotCard(
+    record: MediaRecord?,
+    dataRoot: File,
+    onRegenerate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        ),
+    ) {
+        when (record?.status) {
+            MediaGenStatus.DONE, null -> GeneratedMediaContent(record, dataRoot, onRegenerate)
+            MediaGenStatus.QUEUED, MediaGenStatus.IDLE -> PendingMediaContent(
+                text = stringResource(R.string.mediagen_status_queued),
+                prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty(),
+            )
+            MediaGenStatus.GENERATING -> PendingMediaContent(
+                text = stringResource(R.string.mediagen_media_slot_loading),
+                prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty(),
+                loading = true,
+            )
+            MediaGenStatus.ERROR -> ErrorMediaContent(record, onRegenerate)
+        }
+    }
+}
+
+@Composable
+private fun GeneratedMediaContent(
+    record: MediaRecord?,
+    dataRoot: File,
+    onRegenerate: (String) -> Unit,
+) {
+    val prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty()
+    val file = remember(record?.relativePath, dataRoot) {
+        record?.relativePath?.takeIf { it.isNotBlank() }?.let { rel ->
+            dataRoot.resolve(rel).takeIf { it.isFile }
+        }
+    }
+    if (file == null) {
+        PendingMediaContent(stringResource(R.string.mediagen_media_slot_pending), prompt)
+        return
+    }
+    Column {
+        ChatBubbleImage(file = file)
+        record?.declare?.takeIf { it.isNotBlank() }?.let { declare ->
+            Text(
+                text = declare,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
+        ) {
+            Text(
+                text = prompt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            CopyPromptButton(prompt = prompt, contentDescription = stringResource(R.string.mediagen_copy_prompt))
+            TextButton(onClick = { record?.let { onRegenerate(it.id) } }) {
+                Text(stringResource(R.string.mediagen_regenerate))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingMediaContent(text: String, prompt: String, loading: Boolean = false) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(12.dp),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                Icons.Filled.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = text, style = MaterialTheme.typography.bodyMedium)
+            if (prompt.isNotBlank()) {
+                Text(
+                    text = prompt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorMediaContent(record: MediaRecord, onRegenerate: (String) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(12.dp),
+    ) {
+        Icon(
+            Icons.Filled.BrokenImage,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.mediagen_status_error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            val message = record.error.orEmpty()
+            if (message.isNotBlank()) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val prompt = record.finalPrompt.ifBlank { record.rawPrompt }
+            if (prompt.isNotBlank()) {
+                Text(
+                    text = prompt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        CopyPromptButton(
+            prompt = record.finalPrompt.ifBlank { record.rawPrompt },
+            contentDescription = stringResource(R.string.mediagen_copy_prompt),
+        )
+        TextButton(onClick = { onRegenerate(record.id) }) {
+            Text(stringResource(R.string.mediagen_retry))
+        }
+    }
+}
+
+@Composable
+private fun CopyPromptButton(prompt: String, contentDescription: String) {
+    val clipboard = LocalClipboardManager.current
+    TextButton(
+        onClick = { clipboard.setText(AnnotatedString(prompt)) },
+        enabled = prompt.isNotBlank(),
+    ) {
+        Text(contentDescription, maxLines = 1)
+    }
+}
