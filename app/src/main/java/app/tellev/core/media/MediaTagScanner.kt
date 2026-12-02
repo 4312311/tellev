@@ -1,0 +1,255 @@
+package app.tellev.core.media
+
+/**
+ * Tag scanning for media auto-generation, ported from the media-auto-generation SillyTavern
+ * extension (index.js). The chat message content is scanned for `[image]prompt[/image]` tags
+ * while guarding against false triggers from chain-of-thought blocks and HTML attribute values.
+ *
+ * Message text is read-only here: callers receive [ScannedMediaTag]s and resolve media display
+ * from MediaGenerationStore at render time.
+ */
+object MediaTagScanner {
+
+    // ---------------------------------------------------------------------------
+    // Regex utilities
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Accepts a JS-style regex literal (`/pattern/gi`) or a plain pattern body; `g` is a no-op
+     * (Kotlin [Regex.findAll] is global) and `i` maps to [RegexOption.IGNORE_CASE].
+     */
+    fun parseRegexLiteral(source: String): Regex? {
+        val trimmed = source.trim()
+        if (trimmed.isEmpty()) return null
+        val jsLiteral = trimmed.length >= 2 && trimmed.startsWith("/") && trimmed.lastIndexOf("/") > 0
+        if (!jsLiteral) return runCatching { Regex(trimmed, setOf(RegexOption.IGNORE_CASE)) }.getOrNull()
+        val lastSlash = trimmed.lastIndexOf("/")
+        val body = trimmed.substring(1, lastSlash)
+        val flags = trimmed.substring(lastSlash + 1)
+        val options = buildSet {
+            if (flags.contains('i', ignoreCase = true)) add(RegexOption.IGNORE_CASE)
+            if (flags.contains('m', ignoreCase = true)) add(RegexOption.MULTILINE)
+            if (flags.contains('s', ignoreCase = true)) add(RegexOption.DOT_MATCHES_ALL)
+        }
+        return runCatching { Regex(body, options) }.getOrNull()
+    }
+
+    /**
+     * Inverse of the plugin's `escapeHtmlAttribute`; order matters — `&amp;` decoded last so
+     * `&amp;lt;` only collapses one level. Plugin `unescapeHtmlAttr` (index.js L5914).
+     */
+    fun unescapeHtmlAttr(value: String): String = value
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&#13;", "\r")
+        .replace("&#10;", "\n")
+        .replace("&amp;", "&")
+
+    /**
+     * True when [index] sits inside an HTML tag (between the nearest `<` and `>`).
+     * Wrapper/placeholder attribute values carry raw tag text, so rescans must skip matches
+     * found inside attributes. `index <= 0` is never inside (plugin L191: JS `lastIndexOf`
+     * with a negative fromIndex would otherwise misjudge position 0).
+     */
+    fun isInsideHtmlTag(text: String, index: Int): Boolean {
+        if (index <= 0) return false
+        val lt = text.lastIndexOf('<', index - 1)
+        val gt = text.lastIndexOf('>', index - 1)
+        return lt > gt
+    }
+
+    // ---------------------------------------------------------------------------
+    // Prompt extraction
+    // ---------------------------------------------------------------------------
+
+    /**
+     * Group semantics: group 1 = paired `[image]...[/image]` branch, group 2 = unclosed inline
+     * fallback. A pair match with an empty body yields an empty prompt (JS `|| ''` collapses
+     * falsy values), which callers skip. trim → decode entities → fold whitespace.
+     */
+    fun extractTagPrompt(match: TagMatch): String {
+        val body = if (match.group1.isNotEmpty()) match.group1 else match.group2
+        return unescapeHtmlAttr(body.trim()).replace(Regex("""\s+"""), " ")
+    }
+
+    // ---------------------------------------------------------------------------
+    // Chain-of-thought guard (plugin L209-L282)
+    // ---------------------------------------------------------------------------
+
+    /** Think-block open tag whitelist; deliberately narrow (`<mind>` etc. are NOT think blocks). */
+    private val THINK_OPEN_RE = Regex(
+        """<((?:think|thought|reason|rationale|scratchpad|analysis|cot|chain[-_]?of[-_]?thought|deliberation|reflection|inner[-_]?(?:thought|monologue|voice))[\w:-]*)((?:\s[^<>]*?)?)>""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Prompt-adjacent declare description, three formats, single capture group. */
+    private val PIC_DECLARE_RE = Regex(
+        """(?:\[(?:img|video)_Declare\]|<pic_Declare>)([\s\S]*?)(?:\[/(?:img|video)_Declare\]|</pic_Declare>)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private data class ThinkOpen(val name: String, val start: Int, val end: Int)
+
+    /**
+     * Collect `[start, end)` ranges of chain-of-thought blocks. Open tags inside HTML
+     * attributes are rejected and the scan resumes right after the rejected `<`, preventing a
+     * fake open tag from consuming the real closing tag. An unclosed think block extends to
+     * end-of-text and stops collection (everything after it is treated as thinking).
+     */
+    fun collectThinkRanges(text: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        if (!text.contains('<')) return ranges
+        val opens = mutableListOf<ThinkOpen>()
+        var cursor = 0
+        while (true) {
+            val m = THINK_OPEN_RE.find(text, cursor) ?: break
+            cursor = m.range.last + 1
+            if (m.value.endsWith("/>")) continue // self-closing = empty thought, not a block
+            if (isInsideHtmlTag(text, m.range.first)) {
+                cursor = m.range.first + 1
+                continue
+            }
+            opens += ThinkOpen(m.groupValues[1], m.range.first, m.range.last + 1)
+        }
+        for (open in opens) {
+            if (isInsideThinkRanges(ranges, open.start, open.end)) continue
+            val closing = Regex("""</\s*${Regex.escape(open.name)}\s*>""", RegexOption.IGNORE_CASE)
+                .find(text, startIndex = open.end)
+            if (closing != null) {
+                ranges += open.start..(closing.range.last)
+            } else {
+                ranges += open.start..(text.length - 1).coerceAtLeast(open.start)
+                break
+            }
+        }
+        return ranges
+    }
+
+    /** Overlap check; half-crossing tags count as inside. */
+    fun isInsideThinkRanges(ranges: List<IntRange>, start: Int, end: Int): Boolean =
+        ranges.any { start <= it.last && end - 1 >= it.first }
+
+    /**
+     * Run [regex] only on the complement segments of [ranges], remapping match indices back to
+     * original coordinates. Segment-wise scanning prevents "snake" matches that start inside a
+     * think block and swallow the first real tag in the body (and vice versa).
+     */
+    fun scanOutsideThinkRanges(text: String, ranges: List<IntRange>, regex: Regex): List<TagMatch> {
+        val segments = mutableListOf<Pair<Int, Int>>()
+        var pos = 0
+        for (range in ranges.sortedBy { it.first }) {
+            if (range.first > pos) segments += pos to range.first
+            pos = maxOf(pos, range.last + 1)
+        }
+        if (pos < text.length) segments += pos to text.length
+        val out = mutableListOf<TagMatch>()
+        for ((start, end) in segments) {
+            val segment = text.substring(start, end)
+            for (m in regex.findAll(segment)) {
+                out += TagMatch(
+                    full = m.value,
+                    group1 = m.groupValues.getOrNull(1) ?: "",
+                    group2 = m.groupValues.getOrNull(2) ?: "",
+                    index = start + m.range.first,
+                )
+            }
+        }
+        return out
+    }
+
+    // ---------------------------------------------------------------------------
+    // Declare blocks (plugin L383, L5964)
+    // ---------------------------------------------------------------------------
+
+    private data class DeclareMatch(val start: Int, val endExclusive: Int, val text: String)
+
+    private fun collectDeclares(text: String): List<DeclareMatch> =
+        PIC_DECLARE_RE.findAll(text).map { m ->
+            DeclareMatch(m.range.first, m.range.last + 1, m.groupValues[1].trim())
+        }.toList()
+
+    /**
+     * The declare block immediately preceding position [pos] (only whitespace between them)
+     * is associated with the media tag; anything further away is not (plugin `declareForPosition`).
+     */
+    fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
+        for (d in declares.asReversed()) {
+            if (d.endExclusive > pos) continue
+            val gap = text.substring(d.endExclusive, pos)
+            return if (gap.isBlank()) d.text else null
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------------------
+    // Main scan
+    // ---------------------------------------------------------------------------
+
+    data class TagMatch(val full: String, val group1: String, val group2: String, val index: Int)
+
+    /**
+     * One resolved trigger: the raw tag occurrence plus everything the queue needs.
+     */
+    data class ScannedMediaTag(
+        val occurrence: Int,
+        val originalTag: String,
+        val matchIndex: Int,
+        val rawPrompt: String,
+        /** Prompt after fixed-character-tag injection; the hash input (plugin L4549). */
+        val modifiedPrompt: String,
+        val characterTagsInjected: Boolean,
+        val promptHash: String,
+        val declare: String?,
+    )
+
+    /**
+     * Scan finalized message text for media tags. Mirrors the plugin's final scan
+     * (`processMessageContent` with `isFinal=true`): both regex branches are honored, HTML
+     * attribute and think-block guards apply, and duplicate prompts inside one message get
+     * occurrence-suffixed hashes (`hash#N`) so the in-flight lock never collapses them.
+     *
+     * @param allowUnclosedBranch set false while streaming (pair branch only); final scans
+     *   keep the default `true`.
+     */
+    fun scanMediaTags(
+        text: String,
+        regexSource: String,
+        characterTags: Map<String, String> = emptyMap(),
+        allowUnclosedBranch: Boolean = true,
+    ): List<ScannedMediaTag> {
+        val regex = parseRegexLiteral(regexSource) ?: return emptyList()
+        val thinkRanges = collectThinkRanges(text)
+        val matches = scanOutsideThinkRanges(text, thinkRanges, regex)
+        if (matches.isEmpty()) return emptyList()
+
+        val declares = collectDeclares(text)
+        val seenInThisMsg = HashMap<String, Int>()
+        val out = mutableListOf<ScannedMediaTag>()
+        for (match in matches) {
+            if (isInsideHtmlTag(text, match.index)) continue
+            if (isInsideThinkRanges(thinkRanges, match.index, match.index + match.full.length)) continue
+            if (!allowUnclosedBranch && match.group1.isEmpty()) continue
+
+            val rawPrompt = extractTagPrompt(match)
+            if (rawPrompt.isEmpty()) continue
+
+            val injection = MediaPromptPipeline.injectCharacterTags(rawPrompt, characterTags)
+            val baseHash = MediaPromptPipeline.promptHash(MediaPromptPipeline.normalizePrompt(injection.modifiedPrompt))
+            val occ = seenInThisMsg.getOrDefault(baseHash, 0)
+            seenInThisMsg[baseHash] = occ + 1
+            out += ScannedMediaTag(
+                occurrence = out.size,
+                originalTag = match.full,
+                matchIndex = match.index,
+                rawPrompt = rawPrompt,
+                modifiedPrompt = injection.modifiedPrompt,
+                characterTagsInjected = injection.injected,
+                promptHash = if (occ > 0) "$baseHash#$occ" else baseHash,
+                declare = declareForPosition(declares, text, match.index),
+            )
+        }
+        return out
+    }
+}

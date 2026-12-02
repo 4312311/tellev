@@ -1,0 +1,166 @@
+package app.tellev.core.media
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MediaTagScannerTest {
+
+    private fun scan(
+        text: String,
+        regex: String = DEFAULT_MEDIA_TAG_REGEX,
+        characterTags: Map<String, String> = emptyMap(),
+        allowUnclosed: Boolean = true,
+    ) = MediaTagScanner.scanMediaTags(text, regex, characterTags, allowUnclosed)
+
+    @Test
+    fun `paired tag extraction with multiline body`() {
+        val tags = scan("hello\n[image]masterpiece,\n1girl, smile[/image]\nbye")
+        assertEquals(1, tags.size)
+        assertEquals("masterpiece,\n1girl, smile".replace(Regex("""\s+"""), " "), tags[0].rawPrompt)
+        assertEquals("[image]masterpiece,\n1girl, smile[/image]", tags[0].originalTag)
+    }
+
+    @Test
+    fun `unclosed tag falls back to inline branch`() {
+        val tags = scan("look: [image]a girl under the sky\nnext line stays out")
+        assertEquals(1, tags.size)
+        assertEquals("a girl under the sky", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `unclosed branch is disabled while streaming`() {
+        assertEquals(0, scan("[image]half prompt", allowUnclosed = false).size)
+        assertEquals(1, scan("[image]full[/image]", allowUnclosed = false).size)
+    }
+
+    @Test
+    fun `empty pair body yields no tag`() {
+        assertEquals(0, scan("[image]   [/image]").size)
+    }
+
+    @Test
+    fun `html entities in prompt are decoded`() {
+        val tags = scan("[image]a &quot;quoted&quot; &amp; b&#10;c[/image]")
+        assertEquals(1, tags.size)
+        assertEquals("a \"quoted\" & b c", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `tag inside html attribute value is skipped`() {
+        val text = "<span data-prompt=\"[image]poison[/image]\">body [image]real[/image]</span>"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("real", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `tag inside think block is skipped`() {
+        val text = "<think>output format: [image]prompt here[/image] required</think>\nbody [image]real[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("real", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `unclosed think block swallows everything after it`() {
+        val text = "<think>reasoning without closing tag\n[image]trapped[/image]"
+        assertEquals(0, scan(text).size)
+    }
+
+    @Test
+    fun `snake match from think mention cannot swallow the real body tag`() {
+        // Think text mentions an unclosed [image]; a whole-text scan would pair it with the
+        // body tag's closer and the body tag would never match (the plugin's "page 1 missing" bug).
+        val text = "<think>必须输出 [image] 格式说明，例如 [image]xxx[/image] 结构</think>\n正文 [image]real prompt[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("real prompt", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `reverse snake from unclosed body tag cannot swallow think closer mention`() {
+        val text = "正文 [image]orphan prompt\n<think>反思示例 [/image] 不算数</think>"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("orphan prompt", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `self closing think tag opens no range`() {
+        val text = "<think/> [image]real[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+    }
+
+    @Test
+    fun `duplicate prompts get occurrence-suffixed hashes`() {
+        val tags = scan("[image]same prompt[/image] mid [image]same prompt[/image] [image]other[/image]")
+        assertEquals(3, tags.size)
+        assertEquals(tags[0].promptHash, tags[1].promptHash.substringBefore('#'))
+        assertTrue(tags[1].promptHash.endsWith("#1"))
+        assertEquals(0, tags[0].occurrence)
+        assertEquals(1, tags[1].occurrence)
+        assertEquals(2, tags[2].occurrence)
+    }
+
+    @Test
+    fun `hash is computed on the character-tag-modified prompt`() {
+        val tags = scan(
+            "[image]Lisa smiles[/image]",
+            characterTags = mapOf("Lisa" to "1girl, chestnut hair"),
+        )
+        assertEquals(1, tags.size)
+        assertTrue(tags[0].characterTagsInjected)
+        assertEquals("Lisa, 1girl, chestnut hair smiles", tags[0].modifiedPrompt)
+        val expected = MediaPromptPipeline.promptHash(
+            MediaPromptPipeline.normalizePrompt("Lisa, 1girl, chestnut hair smiles"),
+        )
+        assertEquals(expected, tags[0].promptHash)
+    }
+
+    @Test
+    fun `declare block adjacent to tag is associated`() {
+        val text = "[img_Declare]海边夕阳[/img_Declare]\n[image]sunset[/image]\ntext\n[image]other[/image]"
+        val tags = scan(text)
+        assertEquals(2, tags.size)
+        assertEquals("海边夕阳", tags[0].declare)
+        assertNull(tags[1].declare)
+    }
+
+    @Test
+    fun `pic declare legacy format is supported`() {
+        val text = "<pic_Declare>旧卡描述</pic_Declare> [image]prompt[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("旧卡描述", tags[0].declare)
+    }
+
+    @Test
+    fun `custom regex literal with flags is accepted`() {
+        val tags = scan("x [pic]hello[/pic] y", regex = "/\\[pic\\][ \\t]*([\\s\\S]*?)[ \\t]*\\[\\/pic\\]/gi")
+        assertEquals(1, tags.size)
+        assertEquals("hello", tags[0].rawPrompt)
+    }
+
+    @Test
+    fun `invalid regex yields no tags`() {
+        assertEquals(0, scan("[image]x[/image]", regex = "/[unclosed/").size)
+    }
+
+    @Test
+    fun `match index maps back to original coordinates`() {
+        val text = "prefix <think>note [image]mention[/image]</think> tail [image]real[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals(text.indexOf("[image]real"), tags[0].matchIndex)
+        assertEquals("[image]real[/image]", tags[0].originalTag)
+    }
+
+    @Test
+    fun `position zero tag is never treated as inside an html tag`() {
+        val tags = scan("[image]first thing in message[/image]")
+        assertEquals(1, tags.size)
+    }
+}

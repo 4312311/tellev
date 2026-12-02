@@ -1,0 +1,112 @@
+package app.tellev.core.media
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Media auto-generation (port of the SillyTavern extension "media-auto-generation", image-only core).
+ *
+ * The chat message content is never mutated: `[image]prompt[/image]` tags stay in the message text
+ * (so the LLM context keeps seeing the raw tag, exactly what the plugin's outbound regex scripts
+ * restored). Generated media lives in [MediaRecord]s persisted per chat session, and the bubble
+ * renderer splits text segments into media slots at display time.
+ */
+
+/** BBCode-style trigger tag; pair branch first, unclosed inline fallback second. */
+const val DEFAULT_MEDIA_TAG_REGEX: String =
+    """\[image\][ \t]*([\s\S]*?)[ \t]*\[/image\]|\[image\][ \t]*([^\n\[]+)"""
+
+/** Prompt cooldown before the same (normalized) prompt triggers a new generation again. */
+const val DEFAULT_MEDIA_COOLDOWN_MS: Long = 180_000L
+
+/** Timeout for ComfyUI object-info list fetches (models / samplers / loras / upscale models). */
+const val DEFAULT_MEDIA_FETCH_TIMEOUT_SEC: Int = 20
+
+/** Timeout for a single image generation request. */
+const val DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC: Int = 60
+
+@Serializable
+data class PromptStyleEntry(
+    val name: String = "",
+    /** Positive prefix; may contain the literal `[%style%]` marker handled by the pipeline. */
+    val prefix: String = "",
+    val suffix: String = "",
+    val negative: String = "",
+    /** How many consecutive generations use this style while cycling; 0 = skipped when cycling. */
+    val count: Int = 1,
+)
+
+@Serializable
+data class MediaGenPreset(
+    val name: String,
+    /** ComfyUI API-format workflow JSON with quoted `"%key%"` placeholders. */
+    val workflowJson: String = "",
+    val negativePrompt: String = "",
+    val styleCycle: Boolean = false,
+    /** Style used when [styleCycle] is off; clamped into range at use time. */
+    val activeStyleIndex: Int = 0,
+    val styles: List<PromptStyleEntry> = emptyList(),
+    /** Cycle cursor, persisted: generation consumes (row, used) even when it fails. */
+    val styleCursorRow: Int = 0,
+    val styleCursorUsed: Int = 0,
+    /** Empty = no upscale injection; non-empty = model name injected before terminal image nodes. */
+    val upscaleModel: String = "",
+    /** LoRA file names appended to the workflow model chain, in order. */
+    val loras: List<String> = emptyList(),
+)
+
+@Serializable
+data class MediaGenSettings(
+    val enabled: Boolean = false,
+    /** JS-style regex literal allowed (`/.../gi`); plain pattern bodies also accepted. */
+    val tagRegex: String = DEFAULT_MEDIA_TAG_REGEX,
+    val cooldownMs: Long = DEFAULT_MEDIA_COOLDOWN_MS,
+    val fetchTimeoutSec: Int = DEFAULT_MEDIA_FETCH_TIMEOUT_SEC,
+    val imageGenTimeoutSec: Int = DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC,
+    /** ComfyUI base URL, e.g. `http://192.168.1.10:8188`. */
+    val comfyUrl: String = "",
+    val presets: List<MediaGenPreset> = emptyList(),
+    val activePresetName: String = "",
+    /** Character name → fixed tag list; injected as `Name, tag` on prompt mention. */
+    val characterTags: Map<String, String> = emptyMap(),
+    /** `[%beauty:name%]` token → replacement text; shared across presets. */
+    val beautyPack: Map<String, String> = emptyMap(),
+) {
+    fun activePreset(): MediaGenPreset? =
+        presets.firstOrNull { it.name == activePresetName } ?: presets.firstOrNull()
+}
+
+enum class MediaGenStatus { IDLE, QUEUED, GENERATING, DONE, ERROR }
+
+/**
+ * One media slot keyed by `sessionId:messageId:occurrence`. The message content keeps the raw
+ * `[image]` tag; this record carries the resolved media and everything needed to display it.
+ */
+@Serializable
+data class MediaRecord(
+    val id: String,
+    val sessionId: String,
+    val messageId: String,
+    /** 0-based index of this occurrence within its message (duplicate prompts get distinct ids). */
+    val occurrence: Int,
+    /** Queue key: cooldown / in-flight lock. Occurrence-suffixed for duplicate prompts. */
+    val promptHash: String,
+    val rawPrompt: String,
+    /** Fully assembled prompt snapshot (character tags + style prefix/suffix + beauty pack). */
+    val finalPrompt: String = "",
+    /** Prompt-adjacent `[img_Declare]` / `<pic_Declare>` description, when present. */
+    val declare: String? = null,
+    /** Style entry name used for this generation, when one applied. */
+    val prefixName: String? = null,
+    val status: MediaGenStatus = MediaGenStatus.IDLE,
+    /** Path relative to the data root, e.g. `user/images/mag-....png`. */
+    val relativePath: String? = null,
+    val error: String? = null,
+    val createdAtMillis: Long = 0L,
+) {
+    fun slotKey(): String = slotKey(sessionId, messageId, occurrence)
+
+    companion object {
+        fun slotKey(sessionId: String, messageId: String, occurrence: Int): String =
+            "$sessionId:$messageId:$occurrence"
+    }
+}
