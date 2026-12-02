@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+tellev 是 Android 原生（Kotlin + Jetpack Compose + Material 3）的 SillyTavern 兼容客户端，不是 WebView 套壳。
+包名 `app.tellev`，minSdk 31 / targetSdk 36，AGPL-3.0。源码约 6 万行 Kotlin（`app/src/main/java/app/tellev`），
+JVM 单测 117 个文件（`app/src/test`），Instrumentation 测试在 `app/src/androidTest`。
+
+## 必读规则
+
+@AGENTS.md
+
+- `AGENTS.md` 定义了 `master`（正式版）与 `mnn-image-gen`（MNN 生图版）两个渠道的边界，以及每个版本必须同步更新四语言更新指引的发布门禁。动手前先读。
+- 架构不可协商项见 `docs/ARCHITECTURE.md`：原生实现、不跑本地 LLM、以 SillyTavern 文件格式为数据真相、第三方前端扩展只跑在隔离 JS 宿主并通过桥接通信、Node 服务端插件必须移植到 `NativePluginApi`。
+
+## 常用命令
+
+构建环境：JDK 17、Android SDK（Gradle 8.11.1 / AGP 8.10.1 / Kotlin 2.1.21）。macOS/Linux 用 `./gradlew`，Windows 用 `.\gradlew.bat`。
+
+```bash
+./gradlew test                              # JVM 单元测试，提交前必跑
+./gradlew :app:verifyUpdateGuides           # 校验四语言更新指引与 versionName 一致（preReleaseBuild 依赖它）
+./gradlew assembleDebug                     # 调试包，applicationId 带 .debug 后缀
+./gradlew assembleRelease                   # 正式包，需要 local.properties 里的签名凭据
+./gradlew dependencyReport                  # 重新生成 DEPENDENCIES.md
+node --test tools/openai-relay.test.mjs     # Node 工具链（tools/openai-relay.mjs）测试
+python tools/i18n_consolidate.py            # 由 strings.xml 重新生成四套资源与 core/i18n/S.kt
+```
+
+Release 签名凭据放在 gitignored 的 `local.properties`（`tellevStoreFile` 等四个字段），密钥文件在 `.keystore/`。绝不提交签名材料。
+
+## 代码结构
+
+```
+app/src/main/java/app/tellev/
+├── MainActivity.kt / TellevApplication.kt   # 入口；attachBaseContext 里按用户选择切换语言
+├── TellevGraph.kt                           # 手写依赖图：组装 provider、扩展宿主、密钥存储等
+├── core/                                    # 与 UI 无关的引擎层
+│   ├── extension/    # WebViewJsExtensionHost、slash 命令引擎、虚拟 /api/ 路由、事件目录
+│   ├── prompt/       # DefaultPromptEngine：宏、instruct、上下文模板、世界书激活、token 预算
+│   ├── provider/     # ProviderAdapter 及 16+ 个服务商适配器
+│   ├── storage/      # StDataStore（filesDir/st-data/，镜像 ST 的 USER_DIRECTORY_TEMPLATE）、角色卡解析、codec
+│   └── regex/ security/ i18n/ update/ memory/ model/ plugin/ guide/
+├── feature/           # Compose 屏幕：chat / characters / world / settings / extensions / creation / guide / update / about
+└── ui/                # 根导航、主题（theme/）、DSH 界面（dsh/）
+```
+
+- 新增服务或仓库时在 `TellevGraph` 接线，它没有 DI 框架。
+- 测试按包镜像放在 `app/src/test/java/app/tellev/...`，fixture 在 `app/src/test/resources/fixtures`。
+- `docs/` 下有架构、i18n、MVU 兼容矩阵、各版本发布说明（`RELEASE_X.md`）和 handoff 文档；`docs/AI_TASKS.md` 是任务队列。
+- `tools/` 是独立于 App 的脚本（i18n 生成、OpenAI 中转、MVU 契约与模板评测），不被 Gradle 构建。
+
+## 约定
+
+- **i18n**：四语言必须同步——`res/values`（简体中文，默认）、`values-en`、`values-ja`、`values-ko`。Composable 内用 `stringResource(R.string.x)`；纯类 / ViewModel / 适配器用 `UiStrings.get(S.x)`；composable 文件的 lambda 里先 hoist `LocalContext.current` 再 `ctx.getString(...)`。插值用位置占位符 `%1$s`。`core/i18n/S.kt` 是生成文件，不要手改。详见 `docs/i18n.md`。
+- **版本发布**：改 `app/build.gradle.kts` 的 `versionCode` / `versionName`，同时更新 `app/src/main/assets/guide/update/{zh-CN,en,ja,ko}.md`（含 `<!-- release-version: X -->` 且首页标明版本）、README 顶部的更新日志和「当前源码版本」、新增 `docs/RELEASE_X.md`。tag 与 APK 资产命名必须符合 `CHANNEL` 约定（见 AGENTS.md）。
+- **序列化**：数据类用 kotlinx-serialization 的 `@Serializable`。Release 开启 R8，新增序列化类后确认 `app/proguard-rules.pro` 的 keep 规则覆盖到，否则 `serializer()` 会被剥离并在运行时崩溃。
+- **解析 ST 数据**：角色卡 / 聊天 / 世界书 / 预设的未知字段必须原样保留，避免导入再导出丢数据。
+- **提交信息**：Conventional Commits 风格（`feat(scope): …`、`fix(core): …`、`docs:`、`chore:`），发版用 `Release X.Y.Z: …`；中英文描述均有先例。
+- 行尾统一 LF（见 `.gitattributes`）。
