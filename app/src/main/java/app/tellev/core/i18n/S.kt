@@ -1223,6 +1223,72 @@ object S {
     const val settings_language_system = "settings_language_system"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
+
+    const val mediagen_title = "mediagen_title"
+    const val mediagen_desc = "mediagen_desc"
+    const val mediagen_enabled = "mediagen_enabled"
+    const val mediagen_tag_regex = "mediagen_tag_regex"
+    const val mediagen_cooldown_sec = "mediagen_cooldown_sec"
+    const val mediagen_fetch_timeout_sec = "mediagen_fetch_timeout_sec"
+    const val mediagen_image_timeout_sec = "mediagen_image_timeout_sec"
+    const val mediagen_comfy_url = "mediagen_comfy_url"
+    const val mediagen_presets = "mediagen_presets"
+    const val mediagen_preset_name = "mediagen_preset_name"
+    const val mediagen_workflow_json = "mediagen_workflow_json"
+    const val mediagen_negative_prompt = "mediagen_negative_prompt"
+    const val mediagen_model = "mediagen_model"
+    const val mediagen_sampler = "mediagen_sampler"
+    const val mediagen_scheduler = "mediagen_scheduler"
+    const val mediagen_width = "mediagen_width"
+    const val mediagen_height = "mediagen_height"
+    const val mediagen_steps = "mediagen_steps"
+    const val mediagen_scale = "mediagen_scale"
+    const val mediagen_denoise = "mediagen_denoise"
+    const val mediagen_seed = "mediagen_seed"
+    const val mediagen_force_random_seed = "mediagen_force_random_seed"
+    const val mediagen_upscale_model = "mediagen_upscale_model"
+    const val mediagen_style_cycle = "mediagen_style_cycle"
+    const val mediagen_styles = "mediagen_styles"
+    const val mediagen_style_name = "mediagen_style_name"
+    const val mediagen_style_prefix = "mediagen_style_prefix"
+    const val mediagen_style_suffix = "mediagen_style_suffix"
+    const val mediagen_style_negative = "mediagen_style_negative"
+    const val mediagen_style_count = "mediagen_style_count"
+    const val mediagen_character_tags = "mediagen_character_tags"
+    const val mediagen_character_tags_hint = "mediagen_character_tags_hint"
+    const val mediagen_beauty_pack = "mediagen_beauty_pack"
+    const val mediagen_beauty_pack_hint = "mediagen_beauty_pack_hint"
+    const val mediagen_fetch_lists = "mediagen_fetch_lists"
+    const val mediagen_fetching = "mediagen_fetching"
+    const val mediagen_loras = "mediagen_loras"
+    const val mediagen_add_lora = "mediagen_add_lora"
+    const val mediagen_lora_strength = "mediagen_lora_strength"
+    const val mediagen_test_generate = "mediagen_test_generate"
+    const val mediagen_test_prompt = "mediagen_test_prompt"
+    const val mediagen_test_generate_image = "mediagen_test_generate_image"
+    const val mediagen_preview = "mediagen_preview"
+    const val mediagen_preview_only_pending = "mediagen_preview_only_pending"
+    const val mediagen_preview_floor = "mediagen_preview_floor"
+    const val mediagen_retry = "mediagen_retry"
+    const val mediagen_regenerate = "mediagen_regenerate"
+    const val mediagen_copy_prompt = "mediagen_copy_prompt"
+    const val mediagen_copy_final_prompt = "mediagen_copy_final_prompt"
+    const val mediagen_zoom = "mediagen_zoom"
+    const val mediagen_status_queued = "mediagen_status_queued"
+    const val mediagen_status_generating = "mediagen_status_generating"
+    const val mediagen_status_error = "mediagen_status_error"
+    const val mediagen_status_done = "mediagen_status_done"
+    const val mediagen_click_retry = "mediagen_click_retry"
+    const val mediagen_gallery = "mediagen_gallery"
+    const val mediagen_gallery_empty = "mediagen_gallery_empty"
+    const val mediagen_select_all = "mediagen_select_all"
+    const val mediagen_delete_selected = "mediagen_delete_selected"
+    const val mediagen_error_no_preset = "mediagen_error_no_preset"
+    const val mediagen_error_no_comfy_url = "mediagen_error_no_comfy_url"
+    const val mediagen_error_no_data = "mediagen_error_no_data"
+    const val mediagen_error_timeout = "mediagen_error_timeout"
+    const val mediagen_media_slot_loading = "mediagen_media_slot_loading"
+    const val mediagen_media_slot_pending = "mediagen_media_slot_pending"
     val idByName: Map<String, Int> = mapOf(
         "ri_import" to R.string.ri_import,
         "ri_global" to R.string.ri_global,
@@ -2440,6 +2506,71 @@ object S {
         "ui_placeholder_message" to R.string.ui_placeholder_message,
         "settings_language" to R.string.settings_language,
         "settings_language_system" to R.string.settings_language_system,
+"mediagen_title" to R.string.mediagen_title,
+"mediagen_desc" to R.string.mediagen_desc,
+"mediagen_enabled" to R.string.mediagen_enabled,
+"mediagen_tag_regex" to R.string.mediagen_tag_regex,
+"mediagen_cooldown_sec" to R.string.mediagen_cooldown_sec,
+"mediagen_fetch_timeout_sec" to R.string.mediagen_fetch_timeout_sec,
+"mediagen_image_timeout_sec" to R.string.mediagen_image_timeout_sec,
+"mediagen_comfy_url" to R.string.mediagen_comfy_url,
+"mediagen_presets" to R.string.mediagen_presets,
+"mediagen_preset_name" to R.string.mediagen_preset_name,
+"mediagen_workflow_json" to R.string.mediagen_workflow_json,
+"mediagen_negative_prompt" to R.string.mediagen_negative_prompt,
+"mediagen_model" to R.string.mediagen_model,
+"mediagen_sampler" to R.string.mediagen_sampler,
+"mediagen_scheduler" to R.string.mediagen_scheduler,
+"mediagen_width" to R.string.mediagen_width,
+"mediagen_height" to R.string.mediagen_height,
+"mediagen_steps" to R.string.mediagen_steps,
+"mediagen_scale" to R.string.mediagen_scale,
+"mediagen_denoise" to R.string.mediagen_denoise,
+"mediagen_seed" to R.string.mediagen_seed,
+"mediagen_force_random_seed" to R.string.mediagen_force_random_seed,
+"mediagen_upscale_model" to R.string.mediagen_upscale_model,
+"mediagen_style_cycle" to R.string.mediagen_style_cycle,
+"mediagen_styles" to R.string.mediagen_styles,
+"mediagen_style_name" to R.string.mediagen_style_name,
+"mediagen_style_prefix" to R.string.mediagen_style_prefix,
+"mediagen_style_suffix" to R.string.mediagen_style_suffix,
+"mediagen_style_negative" to R.string.mediagen_style_negative,
+"mediagen_style_count" to R.string.mediagen_style_count,
+"mediagen_character_tags" to R.string.mediagen_character_tags,
+"mediagen_character_tags_hint" to R.string.mediagen_character_tags_hint,
+"mediagen_beauty_pack" to R.string.mediagen_beauty_pack,
+"mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
+"mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
+"mediagen_fetching" to R.string.mediagen_fetching,
+"mediagen_loras" to R.string.mediagen_loras,
+"mediagen_add_lora" to R.string.mediagen_add_lora,
+"mediagen_lora_strength" to R.string.mediagen_lora_strength,
+"mediagen_test_generate" to R.string.mediagen_test_generate,
+"mediagen_test_prompt" to R.string.mediagen_test_prompt,
+"mediagen_test_generate_image" to R.string.mediagen_test_generate_image,
+"mediagen_preview" to R.string.mediagen_preview,
+"mediagen_preview_only_pending" to R.string.mediagen_preview_only_pending,
+"mediagen_preview_floor" to R.string.mediagen_preview_floor,
+"mediagen_retry" to R.string.mediagen_retry,
+"mediagen_regenerate" to R.string.mediagen_regenerate,
+"mediagen_copy_prompt" to R.string.mediagen_copy_prompt,
+"mediagen_copy_final_prompt" to R.string.mediagen_copy_final_prompt,
+"mediagen_zoom" to R.string.mediagen_zoom,
+"mediagen_status_queued" to R.string.mediagen_status_queued,
+"mediagen_status_generating" to R.string.mediagen_status_generating,
+"mediagen_status_error" to R.string.mediagen_status_error,
+"mediagen_status_done" to R.string.mediagen_status_done,
+"mediagen_click_retry" to R.string.mediagen_click_retry,
+"mediagen_gallery" to R.string.mediagen_gallery,
+"mediagen_gallery_empty" to R.string.mediagen_gallery_empty,
+"mediagen_select_all" to R.string.mediagen_select_all,
+"mediagen_delete_selected" to R.string.mediagen_delete_selected,
+"mediagen_error_no_preset" to R.string.mediagen_error_no_preset,
+"mediagen_error_no_comfy_url" to R.string.mediagen_error_no_comfy_url,
+"mediagen_error_no_data" to R.string.mediagen_error_no_data,
+"mediagen_error_timeout" to R.string.mediagen_error_timeout,
+"mediagen_media_slot_loading" to R.string.mediagen_media_slot_loading,
+"mediagen_media_slot_pending" to R.string.mediagen_media_slot_pending,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -3660,5 +3791,70 @@ object S {
         "ui_placeholder_message" to "架构入口已就绪，具体功能实现放在当前模块。",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
+"mediagen_title" to "媒体自动生成",
+"mediagen_desc" to "AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片",
+"mediagen_enabled" to "启用媒体自动生成",
+"mediagen_tag_regex" to "触发标签正则",
+"mediagen_cooldown_sec" to "相同提示词冷却（秒）",
+"mediagen_fetch_timeout_sec" to "连接超时（秒）",
+"mediagen_image_timeout_sec" to "图片生成超时（秒）",
+"mediagen_comfy_url" to "ComfyUI 地址",
+"mediagen_presets" to "配置档",
+"mediagen_preset_name" to "配置档名称",
+"mediagen_workflow_json" to "工作流 JSON（API 格式，%prompt% 占位符）",
+"mediagen_negative_prompt" to "负面提示词",
+"mediagen_model" to "模型",
+"mediagen_sampler" to "采样器",
+"mediagen_scheduler" to "调度器",
+"mediagen_width" to "宽度",
+"mediagen_height" to "高度",
+"mediagen_steps" to "迭代步数",
+"mediagen_scale" to "提示词引导系数",
+"mediagen_denoise" to "重绘幅度",
+"mediagen_seed" to "种子（-1 为随机）",
+"mediagen_force_random_seed" to "每次生成强制随机种子",
+"mediagen_upscale_model" to "放大模型（不使用则留空）",
+"mediagen_style_cycle" to "循环风格",
+"mediagen_styles" to "风格列表",
+"mediagen_style_name" to "风格名称",
+"mediagen_style_prefix" to "正向风格前缀",
+"mediagen_style_suffix" to "正向风格后缀",
+"mediagen_style_negative" to "风格负面提示词",
+"mediagen_style_count" to "循环次数",
+"mediagen_character_tags" to "角色固定特征",
+"mediagen_character_tags_hint" to "角色名 → 特征 tag，生成时自动注入",
+"mediagen_beauty_pack" to "风格美化包",
+"mediagen_beauty_pack_hint" to "[%beauty:名称%] token → 替换文本，JSON 格式",
+"mediagen_fetch_lists" to "连接",
+"mediagen_fetching" to "连接中… %1$s",
+"mediagen_loras" to "LoRA 列表",
+"mediagen_add_lora" to "新增 LoRA",
+"mediagen_lora_strength" to "强度",
+"mediagen_test_generate" to "测试生成",
+"mediagen_test_prompt" to "测试提示词",
+"mediagen_test_generate_image" to "生成测试图",
+"mediagen_preview" to "媒体预览",
+"mediagen_preview_only_pending" to "只看未生成/失败",
+"mediagen_preview_floor" to "第 %1$s 楼",
+"mediagen_retry" to "重试",
+"mediagen_regenerate" to "重新生成",
+"mediagen_copy_prompt" to "复制提示词",
+"mediagen_copy_final_prompt" to "复制完整提示词",
+"mediagen_zoom" to "放大",
+"mediagen_status_queued" to "排队中",
+"mediagen_status_generating" to "生成中… %1$s",
+"mediagen_status_error" to "失败",
+"mediagen_status_done" to "已生成",
+"mediagen_click_retry" to "点击重试",
+"mediagen_gallery" to "图库",
+"mediagen_gallery_empty" to "还没有生成过图片",
+"mediagen_select_all" to "全选",
+"mediagen_delete_selected" to "删除所选",
+"mediagen_error_no_preset" to "未配置 ComfyUI 配置档",
+"mediagen_error_no_comfy_url" to "未配置 ComfyUI 地址",
+"mediagen_error_no_data" to "生成完成但没有返回图片数据",
+"mediagen_error_timeout" to "生成超时（%1$s 秒）",
+"mediagen_media_slot_loading" to "生成图片中…",
+"mediagen_media_slot_pending" to "待生成",
     )
 }

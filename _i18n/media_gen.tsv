@@ -1,0 +1,65 @@
+mediagen_title	媒体自动生成
+mediagen_desc	AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片
+mediagen_enabled	启用媒体自动生成
+mediagen_tag_regex	触发标签正则
+mediagen_cooldown_sec	相同提示词冷却（秒）
+mediagen_fetch_timeout_sec	连接超时（秒）
+mediagen_image_timeout_sec	图片生成超时（秒）
+mediagen_comfy_url	ComfyUI 地址
+mediagen_presets	配置档
+mediagen_preset_name	配置档名称
+mediagen_workflow_json	工作流 JSON（API 格式，%prompt% 占位符）
+mediagen_negative_prompt	负面提示词
+mediagen_model	模型
+mediagen_sampler	采样器
+mediagen_scheduler	调度器
+mediagen_width	宽度
+mediagen_height	高度
+mediagen_steps	迭代步数
+mediagen_scale	提示词引导系数
+mediagen_denoise	重绘幅度
+mediagen_seed	种子（-1 为随机）
+mediagen_force_random_seed	每次生成强制随机种子
+mediagen_upscale_model	放大模型（不使用则留空）
+mediagen_style_cycle	循环风格
+mediagen_styles	风格列表
+mediagen_style_name	风格名称
+mediagen_style_prefix	正向风格前缀
+mediagen_style_suffix	正向风格后缀
+mediagen_style_negative	风格负面提示词
+mediagen_style_count	循环次数
+mediagen_character_tags	角色固定特征
+mediagen_character_tags_hint	角色名 → 特征 tag，生成时自动注入
+mediagen_beauty_pack	风格美化包
+mediagen_beauty_pack_hint	[%beauty:名称%] token → 替换文本，JSON 格式
+mediagen_fetch_lists	连接
+mediagen_fetching	连接中… %1$s
+mediagen_loras	LoRA 列表
+mediagen_add_lora	新增 LoRA
+mediagen_lora_strength	强度
+mediagen_test_generate	测试生成
+mediagen_test_prompt	测试提示词
+mediagen_test_generate_image	生成测试图
+mediagen_preview	媒体预览
+mediagen_preview_only_pending	只看未生成/失败
+mediagen_preview_floor	第 %1$s 楼
+mediagen_retry	重试
+mediagen_regenerate	重新生成
+mediagen_copy_prompt	复制提示词
+mediagen_copy_final_prompt	复制完整提示词
+mediagen_zoom	放大
+mediagen_status_queued	排队中
+mediagen_status_generating	生成中… %1$s
+mediagen_status_error	失败
+mediagen_status_done	已生成
+mediagen_click_retry	点击重试
+mediagen_gallery	图库
+mediagen_gallery_empty	还没有生成过图片
+mediagen_select_all	全选
+mediagen_delete_selected	删除所选
+mediagen_error_no_preset	未配置 ComfyUI 配置档
+mediagen_error_no_comfy_url	未配置 ComfyUI 地址
+mediagen_error_no_data	生成完成但没有返回图片数据
+mediagen_error_timeout	生成超时（%1$s 秒）
+mediagen_media_slot_loading	生成图片中…
+mediagen_media_slot_pending	待生成

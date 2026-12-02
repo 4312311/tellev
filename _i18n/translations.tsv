@@ -1230,3 +1230,68 @@ ri_invalid_rule	Rule %1$d has an invalid %2$s field	ルール %1$d の %2$s フ�
 ri_conflict	Duplicate rule names; nothing imported: %1$s	同名ルールが複数あるためインポートしませんでした：%1$s	같은 이름의 규칙이 여러 개 있어 가져오지 않았습니다: %1$s
 ri_too_large	Regex files must be 12 MB or smaller	正規表現ファイルは 12 MB 以下にしてください	정규식 파일은 12 MB 이하여야 합니다
 ri_read_failed	Unable to read the regex file	正規表現ファイルを読み取れません	정규식 파일을 읽을 수 없습니다
+mediagen_title	Media Auto Generation	メディア自動生成	미디어 자동 생성
+mediagen_desc	Auto-generate images via ComfyUI when replies contain [image] tags	返信に[image]タグが含まれる場合、ComfyUIで自動生成	응답에 [image] 태그가 있으면 ComfyUI로 자동 생성
+mediagen_enabled	Enable media auto generation	メディア自動生成を有効化	미디어 자동 생성 활성화
+mediagen_tag_regex	Trigger tag regex	トリガータグ正規表現	트리거 태그 정규식
+mediagen_cooldown_sec	Same-prompt cooldown (seconds)	同一プロンプトのクールダウン（秒）	동일 프롬프트 쿨다운(초)
+mediagen_fetch_timeout_sec	Connection timeout (seconds)	接続タイムアウト（秒）	연결 시간 초과(초)
+mediagen_image_timeout_sec	Image generation timeout (seconds)	画像生成タイムアウト（秒）	이미지 생성 시간 초과(초)
+mediagen_comfy_url	ComfyUI URL	ComfyUI アドレス	ComfyUI 주소
+mediagen_presets	Presets	設定プロファイル	프리셋
+mediagen_preset_name	Preset name	プロファイル名	프리셋 이름
+mediagen_workflow_json	Workflow JSON (API format, %prompt% placeholder)	ワークフロー JSON（API形式、%prompt%プレースホルダ）	워크플로 JSON(API 형식, %prompt% 자리표시자)
+mediagen_negative_prompt	Negative prompt	ネガティブプロンプト	네거티브 프롬프트
+mediagen_model	Model	モデル	모델
+mediagen_sampler	Sampler	サンプラー	샘플러
+mediagen_scheduler	Scheduler	スケジューラ	스케줄러
+mediagen_width	Width	幅	너비
+mediagen_height	Height	高さ	높이
+mediagen_steps	Steps	ステップ数	스텝 수
+mediagen_scale	CFG scale	CFGスケール	CFG 스케일
+mediagen_denoise	Denoise	ノイズ除去	디노이즈
+mediagen_seed	Seed (-1 = random)	シード（-1=ランダム）	시드(-1 = 무작위)
+mediagen_force_random_seed	Force random seed every generation	生成ごとにシードをランダム化	매 생성마다 무작위 시드
+mediagen_upscale_model	Upscale model (blank = none)	アップスケールモデル（空=使用しない）	업스케일 모델(빈 값 = 사용 안 함)
+mediagen_style_cycle	Cycle styles	スタイルをローテーション	스타일 순환
+mediagen_styles	Style list	スタイルリスト	스타일 목록
+mediagen_style_name	Style name	スタイル名	스타일 이름
+mediagen_style_prefix	Positive prefix	ポジティブ接頭辞	긍정 접두어
+mediagen_style_suffix	Positive suffix	ポジティブ接尾辞	긍정 접미어
+mediagen_style_negative	Style negative prompt	スタイル別ネガティブ	스타일 네거티브 프롬프트
+mediagen_style_count	Cycle count	ループ回数	순환 횟수
+mediagen_character_tags	Character fixed tags	キャラ固定タグ	캐릭터 고정 태그
+mediagen_character_tags_hint	Name → tags, injected automatically at generation	名前 → タグ、生成時に自動注入	이름 → 태그, 생성 시 자동 주입
+mediagen_beauty_pack	Beauty pack	スタイル美化パック	뷰티 팩
+mediagen_beauty_pack_hint	[%beauty:name%] token → replacement text, JSON	[%beauty:名前%]トークン → 置換テキスト、JSON形式	[%beauty:이름%] 토큰 → 대체 텍스트, JSON
+mediagen_fetch_lists	Connect	接続	연결
+mediagen_fetching	Connecting… %1$s	接続中… %1$s	연결 중… %1$s
+mediagen_loras	LoRA list	LoRAリスト	LoRA 목록
+mediagen_add_lora	Add LoRA	LoRAを追加	LoRA 추가
+mediagen_lora_strength	Strength	強度	강도
+mediagen_test_generate	Test generation	テスト生成	테스트 생성
+mediagen_test_prompt	Test prompt	テストプロンプト	테스트 프롬프트
+mediagen_test_generate_image	Generate test image	テスト画像を生成	테스트 이미지 생성
+mediagen_preview	Media preview	メディアプレビュー	미디어 미리보기
+mediagen_preview_only_pending	Pending/failed only	未生成/失敗のみ	미생성/실패만
+mediagen_preview_floor	Floor %1$s	%1$s階	%1$s층
+mediagen_retry	Retry	再試行	재시도
+mediagen_regenerate	Regenerate	再生成	다시 생성
+mediagen_copy_prompt	Copy prompt	プロンプトをコピー	프롬프트 복사
+mediagen_copy_final_prompt	Copy full prompt	完全なプロンプトをコピー	전체 프롬프트 복사
+mediagen_zoom	Zoom	拡大	확대
+mediagen_status_queued	Queued	待機中	대기 중
+mediagen_status_generating	Generating… %1$s	生成中… %1$s	생성 중… %1$s
+mediagen_status_error	Failed	失敗	실패
+mediagen_status_done	Generated	生成済み	생성됨
+mediagen_click_retry	Tap to retry	タップして再試行	탭하여 재시도
+mediagen_gallery	Gallery	ギャラリー	갤러리
+mediagen_gallery_empty	No images generated yet	まだ画像が生成されていません	아직 생성된 이미지가 없습니다
+mediagen_select_all	Select all	すべて選択	모두 선택
+mediagen_delete_selected	Delete selected	選択を削除	선택 항목 삭제
+mediagen_error_no_preset	No ComfyUI preset configured	ComfyUIプロファイルが未設定	ComfyUI 프리셋이 구성되지 않음
+mediagen_error_no_comfy_url	ComfyUI URL not configured	ComfyUIアドレスが未設定	ComfyUI 주소가 구성되지 않음
+mediagen_error_no_data	Generation finished without image data	生成完了だが画像データなし	생성 완료되었으나 이미지 데이터 없음
+mediagen_error_timeout	Generation timed out (%1$s s)	生成タイムアウト（%1$s秒）	생성 시간 초과(%1$s초)
+mediagen_media_slot_loading	Generating image…	画像生成中…	이미지 생성 중…
+mediagen_media_slot_pending	Pending	待機中	대기 중

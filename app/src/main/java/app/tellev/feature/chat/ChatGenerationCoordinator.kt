@@ -65,6 +65,8 @@ internal class ChatGenerationCoordinator(
     private val runtimeResolver: GenerationRuntimeResolver,
     private val memoryService: MemoryService,
     private val awaitMessagePreparations: suspend () -> Unit = {},
+    /** Invoked after a generated message is committed; null where the media pipeline is unused. */
+    private val onMessageFinalized: (suspend (session: ChatSession, messageId: String) -> Unit)? = null,
 ) {
     @Volatile
     var generationJob: Job? = null
@@ -458,6 +460,9 @@ internal class ChatGenerationCoordinator(
                                 ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.CHARACTER_MESSAGE_RENDERED, assistantMessageIndex, eventType)
                             }
                             sessionRuntime.flushSessionWrites(finalSession.id, extensionHost)
+                            onMessageFinalized?.let { hook ->
+                                scope.launch { runCatching { hook(committedSession, generatedMessageId) } }
+                            }
                             scope.launch {
                                 try {
                                     memoryService.processPending(finalSession.id) { stage ->

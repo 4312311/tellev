@@ -10,6 +10,8 @@ import app.tellev.core.extension.MutableExternalChatWritePort
 import app.tellev.core.extension.RuntimeToken
 import app.tellev.core.extension.StEventCatalog
 import app.tellev.core.i18n.S
+import app.tellev.core.media.MediaGenSettingsStore
+import app.tellev.core.media.MediaGenerationStore
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.Attachment
 import app.tellev.core.model.CharacterCard
@@ -45,6 +47,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -147,9 +151,20 @@ class ChatViewModel(
     private val imageGenCoordinator = ChatImageGenerationCoordinator(
         dataStore, providerRegistry, secretStore, generatedImageStore,
     )
+    private val mediaCoordinator = MediaGenerationCoordinator(
+        dataStore = dataStore,
+        providerRegistry = providerRegistry,
+        secretStore = secretStore,
+        mediaStore = MediaGenerationStore(dataStore.layout),
+        settingsStore = MediaGenSettingsStore(
+            app.tellev.core.extension.ExtensionSettingsStore(dataStore.layout.extensions),
+        ),
+        scope = viewModelScope,
+    )
     private val generationCoordinator = ChatGenerationCoordinator(
         dataStore, providerRegistry, promptEngine, extensionHost, sessionRuntime, runtimeResolver, memoryService,
         awaitMessagePreparations = { messageActions.awaitPreparations() },
+        onMessageFinalized = { session, messageId -> mediaCoordinator.onMessageFinalized(session, messageId) },
     )
 
     private var characterScriptJob: Job? = null
@@ -159,6 +174,12 @@ class ChatViewModel(
     private var loadedCharacterScriptSource: String? = null
 
     init {
+        // Media auto-generation records follow the live session: load on switch, clear on close.
+        viewModelScope.launch {
+            _uiState.map { it.currentSession?.id }.distinctUntilChanged().collect { sessionId ->
+                if (sessionId == null) mediaCoordinator.clearSession() else mediaCoordinator.loadSession(sessionId)
+            }
+        }
         // The extension virtual API saves/appends chats straight to storage; these hooks
         // keep those writes out of the coordinator's in-flight tail and re-adopt the
         // disk revision afterwards, so a script write can no longer poison the session.
