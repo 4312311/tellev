@@ -3,10 +3,7 @@ package app.tellev.feature.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,10 +40,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.tellev.R
+import app.tellev.LocalTellevGraph
 import app.tellev.core.guide.GuideKind
+import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.Persona
 import app.tellev.core.model.PresetCategory
+import app.tellev.core.provider.ComfyUiAdapter
+import app.tellev.core.provider.ProviderCatalog
 import app.tellev.feature.update.UpdateViewModel
 import app.tellev.util.UriUtils
 import androidx.compose.foundation.horizontalScroll
@@ -68,7 +69,6 @@ internal fun SettingsScreen(
     providerDetailsOnly: Boolean = false,
     onOpenImageGenSettings: () -> Unit = {},
     imageGenDetailsOnly: Boolean = false,
-    onOpenMediaGenSettings: () -> Unit = {},
     presetFocusRequest: Int = 0,
     onOpenGuide: (GuideKind) -> Unit = {},
     onBack: () -> Unit = {},
@@ -98,11 +98,30 @@ internal fun SettingsScreen(
     var pendingPresetImportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingPresetExport by remember { mutableStateOf<GenerationPreset?>(null) }
     var showAdvancedDialog by remember { mutableStateOf(false) }
-    var showComfyWorkflowDialog by remember { mutableStateOf(false) }
-    var showComfyParamsDialog by remember { mutableStateOf(false) }
     var showNovelAiParamsDialog by remember { mutableStateOf(false) }
     var novelAiTokenVisible by remember { mutableStateOf(false) }
     var pendingDeleteConfigId by remember { mutableStateOf<String?>(null) }
+
+    // Media-backed ComfyUI section state (imageGenDetailsOnly): edits live above the inner
+    // tab switcher and auto-save 600 ms after the last change (debounced).
+    val graph = LocalTellevGraph.current
+    val mediaGen = remember {
+        MediaGenEditState(MediaGenSettingsStore(graph.extensionSettingsStore))
+    }
+    val comfyAdapter = remember {
+        (graph.providerRegistry.find(ProviderCatalog.COMFYUI) as? ComfyUiAdapter)
+            ?: ComfyUiAdapter()
+    }
+    var comfyTab by rememberSaveable { mutableIntStateOf(0) }
+    if (imageGenDetailsOnly) {
+        LaunchedEffect(Unit) { mediaGen.load() }
+        LaunchedEffect(mediaGen.settings) {
+            if (mediaGen.settings != null) {
+                kotlinx.coroutines.delay(600)
+                mediaGen.save()
+            }
+        }
+    }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -163,6 +182,12 @@ internal fun SettingsScreen(
             // Provider card/divider, image card/divider, preset divider.
             listState.animateScrollToItem(5)
         }
+    }
+
+    // Entry-card summary reflects the media preset store; re-read when returning from
+    // the image-gen details page after edits.
+    if (!providerDetailsOnly && !imageGenDetailsOnly) {
+        LaunchedEffect(Unit) { viewModel.refreshMediaConfigured() }
     }
 
     Scaffold(
@@ -231,8 +256,10 @@ internal fun SettingsScreen(
                     imageGenDetailsItems(
                         state = state,
                         viewModel = viewModel,
-                        onOpenComfyWorkflowDialog = { showComfyWorkflowDialog = true },
-                        onOpenComfyParamsDialog = { showComfyParamsDialog = true },
+                        mediaGen = mediaGen,
+                        comfyAdapter = comfyAdapter,
+                        comfyTab = comfyTab,
+                        onComfyTabChange = { comfyTab = it },
                         onOpenNovelAiParamsDialog = { showNovelAiParamsDialog = true },
                         novelAiTokenVisible = novelAiTokenVisible,
                         onToggleNovelAiTokenVisible = { novelAiTokenVisible = !novelAiTokenVisible },
@@ -263,38 +290,12 @@ internal fun SettingsScreen(
                     item(key = "imagegen_entry") {
                         ImageGenEntryCard(
                             state = state,
+                            mediaConfigured = state.mediaConfigured,
                             onClick = onOpenImageGenSettings,
                         )
                     }
 
                     item(key = "imagegen_entry_divider") {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    }
-
-                    item(key = "mediagen_entry") {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenMediaGenSettings() },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            ),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    stringResource(R.string.mediagen_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    stringResource(R.string.mediagen_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    item(key = "mediagen_entry_divider") {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     }
 
@@ -478,22 +479,6 @@ internal fun SettingsScreen(
             state = state,
             viewModel = viewModel,
             onDismiss = { showAdvancedDialog = false },
-        )
-    }
-
-    if (showComfyWorkflowDialog) {
-        ComfyWorkflowDialog(
-            state = state,
-            viewModel = viewModel,
-            onDismiss = { showComfyWorkflowDialog = false },
-        )
-    }
-
-    if (showComfyParamsDialog) {
-        ComfyParamsDialog(
-            state = state,
-            viewModel = viewModel,
-            onDismiss = { showComfyParamsDialog = false },
         )
     }
 

@@ -163,7 +163,7 @@ object MediaTagScanner {
     // Declare blocks (plugin L383, L5964)
     // ---------------------------------------------------------------------------
 
-    private data class DeclareMatch(val start: Int, val endExclusive: Int, val text: String)
+    internal data class DeclareMatch(val start: Int, val endExclusive: Int, val text: String)
 
     private fun collectDeclares(text: String): List<DeclareMatch> =
         PIC_DECLARE_RE.findAll(text).map { m ->
@@ -174,7 +174,7 @@ object MediaTagScanner {
      * The declare block immediately preceding position [pos] (only whitespace between them)
      * is associated with the media tag; anything further away is not (plugin `declareForPosition`).
      */
-    fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
+    internal fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
         for (d in declares.asReversed()) {
             if (d.endExclusive > pos) continue
             val gap = text.substring(d.endExclusive, pos)

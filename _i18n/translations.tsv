@@ -1211,6 +1211,9 @@ ri_global	Global	グローバル	전역
 ri_character	Character	指定キャラクター	캐릭터 지정
 ri_global_title	Global regex (%1$d)	グローバル正規表現（%1$d）	전역 정규식 (%1$d)
 ri_global_empty	No global rules yet. Imported global rules apply to all characters.	グローバル正規表現はまだありません。インポートすると全キャラクターに適用されます。	전역 규칙이 없습니다. 가져온 전역 규칙은 모든 캐릭터에 적용됩니다.
+ri_preset_title	Preset regex · %1$s (%2$d)	プリセット正規表現 · %1$s（%2$d）	프리셋 정규식 · %1$s (%2$d)
+ri_preset_hint	Applied with the active preset. Switches and deletions are written back into the preset file.	現在のプリセットと一緒に適用されます。スイッチと削除はプリセットファイルに書き戻されます。	현재 프리셋과 함께 적용됩니다. 스위치와 삭제는 프리셋 파일에 다시 기록됩니다.
+ri_preset_empty	The active preset carries no embedded regex. Rules shipped inside a SillyTavern preset appear here.	現在のプリセットには埋め込み正規表現がありません。SillyTavern のプリセットに同梱されたルールはここに表示されます。	현재 프리셋에는 내장 정규식이 없습니다. SillyTavern 프리셋에 포함된 규칙이 여기에 표시됩니다.
 ri_preview	Import regex (%1$d rules)	正規表現をインポート（%1$d 件）	정규식 가져오기 (%1$d개)
 ri_rule_enabled	%1$s · Enabled	%1$s · 有効	%1$s · 사용
 ri_rule_disabled	%1$s · Disabled	%1$s · 無効	%1$s · 사용 안 함
@@ -1295,3 +1298,56 @@ mediagen_error_no_data	Generation finished without image data	生成完了だが
 mediagen_error_timeout	Generation timed out (%1$s s)	生成タイムアウト（%1$s秒）	생성 시간 초과(%1$s초)
 mediagen_media_slot_loading	Generating image…	画像生成中…	이미지 생성 중…
 mediagen_media_slot_pending	Pending	待機中	대기 중
+setabout_run_log	Run log	実行ログ	실행 로그
+runlog_title	Run log (last %1$d)	実行ログ（最近%1$d件）	실행 로그(최근 %1$d개)
+runlog_hint	Logs the status code, URL and response body of each model request for API troubleshooting. Tap an entry to expand its request and reply.	モデルリクエストごとのステータスコード・URL・レスポンス本文を記録し、APIエラーの調査に役立てます。項目をタップすると送信内容と応答を展開します。	API 문제를 조사할 수 있도록 각 모델 요청의 상태 코드, URL, 응답 본문을 기록합니다. 항목을 탭하면 전송 내용과 응답이 펼쳐집니다.
+runlog_detail_switch	Record request and reply text	リクエストと応答の本文を記록	요청 및 응답 내용 기록
+runlog_detail_hint	Keeps the full text sent to the model (including chat history) and the reply in memory only — the last 30 calls, cleared on restart.	モデルへ送信した全文（チャット履歴を含む）と応答をメモリにのみ保持します。直近30件のみで、再起動すると消えます。	모델에 보낸 전체 내용(채팅 기록 포함)과 응답을 메모리에만 보관합니다. 최근 30건만 유지되며 재시작 시 지워집니다.
+runlog_copy_input	Copy input	入力をコピー	입력 복사
+runlog_copy_output	Copy output	出力をコピー	출력 복사
+runlog_input	Sent	送信内容	전송 내용
+runlog_output	Reply	応答内容	응답 내용
+runlog_raw_response	Raw response (unparsed)	生の応答（未解析）	원본 응답(미파싱)
+runlog_no_input	(request body not captured)	（リクエスト本文は記録されていません）	(요청 본문이 기록되지 않음)
+runlog_no_output	(no reply text)	（応答テキストなし）	(응답 텍스트 없음)
+runlog_receiving	Receiving…	受信中…	수신 중…
+runlog_empty	No entries yet — start a chat first	まだログがありません。まず会話を開始してください	아직 로그가 없습니다. 먼저 대화를 시작해 보세요
+runlog_refresh	Refresh	更新	새로 고침
+runlog_copy	Copy all	すべてコピー	전체 복사
+runlog_clear	Clear	クリア	지우기
+runlog_close	Close	閉じる	닫기
+runlog_copied	Copied to clipboard	クリップボードにコピーしました	클립보드에 복사되었습니다
+chat_attach_image	Image	画像	이미지
+chat_drawer_expand	Show %1$d more chats	他の %1$d 件のチャットを表示	다른 대화 %1$d개 더 보기
+chat_drawer_new_session	New chat	新規チャット	새 대화
+chat_drawer_no_sessions	No chats yet	チャットはまだありません	대화가 없습니다
+chat_drawer_plugins	Plugins	プラグイン	플러그인
+chat_drawer_search_sessions	Search chats	チャットを検索	대화 검색
+chat_drawer_settings	Settings	設定	설정
+chat_input_voice	Voice input	音声入力	음성 입력
+chat_input_voice_listening	Listening…	聞き取り中…	듣는 중…
+chat_render_pending	Processing message…	メッセージを処理中…	메시지 처리 중…
+creng_phase_waiting_user	Waiting for you to pick an option…	選択肢を選ぶのを待っています…	선택을 기다리는 중…
+crs_agent_asking	Waiting for your choice	あなたの選択を待っています	선택을 기다리는 중
+crs_new_character_desc	Craft a full character card with AI	AIと一緒にキャラカードを作る	AI와 함께 캐릭터 카드 만들기
+crs_new_worldbook_desc	Turn lore or source text into a world book	設定や原文からワールドブックを作る	설정이나 원문에서 월드북 만들기
+crs_section_advanced	Advanced fields	詳細設定	고급 설정
+crs_section_basic	Basics	基本情報	기본 정보
+crs_section_cover	Cover & export	表紙とエクスポート	표지 및 내보내기
+crs_section_opening	Opening & examples	冒頭と例文	오프닝과 예시
+crs_tool_events_title	Tool activity (%1$d)	ツール活動（%1$d）	도구 활동 (%1$d)
+crs_tool_round	Round %1$d	第 %1$d ラウンド	라운드 %1$d
+dsh_attach_remove	Remove attachment	添付を削除	첨부 제거
+extmem_output_limit_hint	1024–65536, default 16384. Reasoning may share this budget. Choose a limit supported by your model.	1024～65536、初期値は16384。推論もこの枠を消費する場合があります。モデルが対応する上限を設定してください。	1024–65536, 기본값 16384. 추론도 이 한도를 사용할 수 있습니다. 모델이 지원하는 한도로 설정하세요.
+extmem_output_limit_label	Memory output limit (tokens)	記憶整理の出力上限（トークン）	기억 정리 출력 한도(토큰)
+interface_style_classic	Classic	クラシック	클래식
+interface_style_dsh	DSH	DSH	DSH
+interface_style_hint	Your conversations and characters stay available in either style.	どちらの表示でも会話とキャラクターを引き続き利用できます。	스타일을 바꿔도 대화와 캐릭터를 계속 사용할 수 있습니다.
+interface_style_title	Interface style	インターフェース	인터페이스 스타일
+time_days_short	%1$dd	%1$d日	%1$d일
+time_hours_short	%1$dh	%1$d時間	%1$d시간
+time_now	Just now	たった今	방금
+mediagen_comfy_auth	Connection auth (optional)	接続認証（省略可）	연결 인증(선택)
+mediagen_tab_connection	Connection & presets	接続とプリセット	연결 및 프리셋
+mediagen_tab_style	Style & enhancement	スタイル・強化	스타일 및 강화
+mediagen_no_preset_hint	Create a preset on the Connection & Presets tab first.	先に「接続とプリセット」タブでプロファイルを作成してください。	먼저 「연결 및 프리셋」 탭에서 프리셋을 만들어 주세요.

@@ -10,7 +10,7 @@ class ComfyWorkflowSurgeryTest {
     /** Minimal but realistic ComfyUI API-format graph. */
     private val baseWorkflow = """
         {
-          "3": {"inputs": {"seed": 5, "steps": 4, "cfg": 2.5, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}, "class_type": "KSampler"},
+          "3": {"inputs": {"seed": "%seed%", "steps": 4, "cfg": 2.5, "model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["5", 0]}, "class_type": "KSampler"},
           "4": {"inputs": {"ckpt_name": "a.safetensors"}, "class_type": "CheckpointLoaderSimple"},
           "5": {"inputs": {"width": "%width%", "height": "%height%", "batch_size": 1}, "class_type": "EmptyLatentImage"},
           "6": {"inputs": {"text": "%prompt%"}, "class_type": "CLIPTextEncode"},
@@ -81,7 +81,7 @@ class ComfyWorkflowSurgeryTest {
         assertEquals("UpscaleModelLoader", parsed.node(loaderId)["class_type"]?.toString().orEmpty().trim('"'))
         assertEquals("\"4x-ultrasharp\"", parsed.node(loaderId).inputs()["model_name"].toString())
         // The upscale node consumes the old terminal source (VAEDecode node 8).
-        assertTrue(parsed.node(upscaleId).inputs()["images"].toString().contains("\"8\""))
+        assertTrue(parsed.node(upscaleId).inputs()["image"].toString().contains("\"8\""))
     }
 
     @Test
@@ -155,7 +155,7 @@ class ComfyWorkflowSurgeryTest {
     // tiny json helpers
     // ------------------------------------------------------------------
 
-    private fun kotlinx.serialization.json.JsonObject.jsonObject(): kotlinx.serialization.json.JsonObject = this
+    private fun kotlinx.serialization.json.JsonElement.jsonObject(): kotlinx.serialization.json.JsonObject = this as kotlinx.serialization.json.JsonObject
 
     private fun kotlinx.serialization.json.JsonObject.node(id: String): kotlinx.serialization.json.JsonObject =
         this[id] as kotlinx.serialization.json.JsonObject
@@ -165,11 +165,11 @@ class ComfyWorkflowSurgeryTest {
 
     private fun kotlinx.serialization.json.JsonObject.text(a: String, b: String): String {
         val node = this[a] as kotlinx.serialization.json.JsonObject
-        return (node[b] as kotlinx.serialization.json.JsonPrimitive).content
+        return ((node["inputs"] as kotlinx.serialization.json.JsonObject)[b] as kotlinx.serialization.json.JsonPrimitive).content
     }
 
     private fun kotlinx.serialization.json.JsonObject.long(a: String, b: String): Long {
         val node = this[a] as kotlinx.serialization.json.JsonObject
-        return (node[b] as kotlinx.serialization.json.JsonPrimitive).content.toLong()
+        return ((node["inputs"] as kotlinx.serialization.json.JsonObject)[b] as kotlinx.serialization.json.JsonPrimitive).content.toLong()
     }
 }

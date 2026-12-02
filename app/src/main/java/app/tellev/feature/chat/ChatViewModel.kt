@@ -148,17 +148,19 @@ class ChatViewModel(
     private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
     private val memoryService = MemoryService(dataStore, providerRegistry, secretStore)
     private val generatedImageStore = GeneratedImageStore(dataStore.layout)
+    // Manual button and media auto-generation share one settings store instance.
+    private val mediaSettingsStore = app.tellev.core.media.MediaGenSettingsStore(
+        app.tellev.core.extension.ExtensionSettingsStore(dataStore.layout.extensions),
+    )
     private val imageGenCoordinator = ChatImageGenerationCoordinator(
-        dataStore, providerRegistry, secretStore, generatedImageStore,
+        dataStore, providerRegistry, secretStore, generatedImageStore, mediaSettingsStore,
     )
     private val mediaCoordinator = MediaGenerationCoordinator(
         dataStore = dataStore,
         providerRegistry = providerRegistry,
         secretStore = secretStore,
         mediaStore = MediaGenerationStore(dataStore.layout),
-        settingsStore = MediaGenSettingsStore(
-            app.tellev.core.extension.ExtensionSettingsStore(dataStore.layout.extensions),
-        ),
+        settingsStore = mediaSettingsStore,
         scope = viewModelScope,
     )
 

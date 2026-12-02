@@ -125,7 +125,7 @@ class MediaGenerationCoordinatorTest {
     @Test
     fun `finalized message queues record, assembles prompt and persists done media`() {
         val root = Files.createTempDirectory("tellev-mediagen-ok-")
-        val pngBytes = byteArrayOf(0x89, 0x50, 0x4E, 0x47)
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
         val adapter = FakeComfyAdapter(
             GenerateChunk.Completed(Base64.getEncoder().encodeToString(pngBytes), "ok"),
         )
@@ -244,7 +244,7 @@ class MediaGenerationCoordinatorTest {
             presets = listOf(
                 settings().presets[0].copy(
                     upscaleModel = "4x-ultrasharp",
-                    workflowJson = """{"8": {"inputs": {"images": ["9", 0]}, "class_type": "VAEDecode"},
+                    workflowJson = """{"8": {"inputs": {"samples": ["7", 0]}, "class_type": "VAEDecode"},
                         "9": {"inputs": {"images": ["8", 0]}, "class_type": "SaveImage"}}""",
                 ),
             ),

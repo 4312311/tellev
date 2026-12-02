@@ -1,5 +1,6 @@
 package app.tellev.core.media
 
+import app.tellev.core.provider.ComfyUiSettings
 import kotlinx.serialization.Serializable
 
 /**
@@ -85,9 +86,33 @@ data class MediaGenSettings(
 ) {
     fun activePreset(): MediaGenPreset? =
         presets.firstOrNull { it.name == activePresetName } ?: presets.firstOrNull()
+
+    /** True when ComfyUI generation can run: an active preset with a pasted workflow. */
+    fun comfyGenerationReady(): Boolean = activePreset()?.workflowJson?.isNotBlank() == true
 }
 
 enum class MediaGenStatus { IDLE, QUEUED, GENERATING, DONE, ERROR }
+
+/**
+ * Map a preset onto the ComfyUI adapter request settings. Shared by the media generation queue
+ * and the manual "生成图片" button so both run the exact same substitution set. Pass
+ * [workflowJson] when upscale injection already rewired a copy of the workflow.
+ */
+fun MediaGenPreset.toComfyUiSettings(
+    negativePrompt: String,
+    workflowJson: String = this.workflowJson,
+): ComfyUiSettings = ComfyUiSettings(
+    workflowJson = workflowJson,
+    negativePrompt = negativePrompt,
+    steps = steps,
+    cfgScale = scale,
+    width = width,
+    height = height,
+    sampler = sampler,
+    scheduler = scheduler,
+    seed = if (forceRandomSeed) -1L else seed,
+    denoise = denoise,
+)
 
 /**
  * One media slot keyed by `sessionId:messageId:occurrence`. The message content keeps the raw

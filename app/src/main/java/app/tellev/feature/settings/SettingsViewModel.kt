@@ -7,10 +7,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.extension.ExtensionSettingsStore
+import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.Persona
 import app.tellev.core.model.PresetCategory
-import app.tellev.core.provider.ComfyUiSettings
 import app.tellev.core.provider.CustomProviderConfig
 import app.tellev.core.provider.NovelAiImageSettings
 import app.tellev.core.provider.OpenAiCompatibilitySettings
@@ -72,13 +73,8 @@ data class SettingsUiState(
     val error: String? = null,
     val info: String? = null,
     val availableModels: List<String> = emptyList(),
-    // ── 生图模型（ComfyUI）──
-    val comfyBaseUrl: String = "",
-    val comfyModel: String = "",
-    val comfySettings: ComfyUiSettings = ComfyUiSettings(),
-    val comfyStatus: ProviderStatus? = null,
-    val isTestingComfy: Boolean = false,
-    val comfyModels: List<String> = emptyList(),
+    // True when the media-backed ComfyUI preset system has a usable active preset.
+    val mediaConfigured: Boolean = false,
     // ── 生图引擎选择与 NovelAI 生图（远程）──
     val imageEngine: String = ProviderCatalog.COMFYUI,
     val novelAiToken: String = "",
@@ -101,6 +97,9 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+
+    // Media-backed ComfyUI preset store (shared storage layout with the chat coordinators).
+    private val mediaSettingsStore = MediaGenSettingsStore(ExtensionSettingsStore(dataStore.layout.extensions))
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -201,11 +200,7 @@ class SettingsViewModel(
 
                 val fields = providerController.loadConfigFields(selectedId, customConfigs)
 
-                val comfySettings = ProviderConfigPersistence.loadComfySettings(secretStore)
-                val comfyBaseUrl = secretStore.readSecret("provider-${ProviderCatalog.COMFYUI}-baseurl")
-                    ?: ProviderDefaults.baseUrl(ProviderCatalog.COMFYUI)
-                val comfyModel = secretStore.readSecret("provider-${ProviderCatalog.COMFYUI}-model") ?: ""
-
+                val mediaConfigured = mediaSettingsStore.load().comfyGenerationReady()
                 val imageEngine = ProviderConfigPersistence.loadImageEngine(secretStore)
                 val novelAiSettings = ProviderConfigPersistence.loadNovelAiImageSettings(secretStore)
                 val novelAiToken =
@@ -235,9 +230,7 @@ class SettingsViewModel(
                         extraHeadersJson = json.encodeToString(fields.compatibility.headers),
                         extraBodyJson = json.encodeToString(JsonObject.serializer(), fields.compatibility.extraBody),
                         isLoading = false,
-                        comfyBaseUrl = comfyBaseUrl,
-                        comfyModel = comfyModel,
-                        comfySettings = comfySettings,
+                        mediaConfigured = mediaConfigured,
                         imageEngine = imageEngine,
                         novelAiToken = novelAiToken,
                         novelAiRelayToken = novelAiRelayToken,
@@ -283,11 +276,14 @@ class SettingsViewModel(
 
     // ── Image Generation Actions ──
 
-    fun updateComfyBaseUrl(value: String) = imageGenController.updateComfyBaseUrl(value)
-    fun updateComfyModel(value: String) = imageGenController.updateComfyModel(value)
-    fun updateComfySettings(transform: (ComfyUiSettings) -> ComfyUiSettings) = imageGenController.updateComfySettings(transform)
-    fun testComfyConnection() = imageGenController.testComfyConnection()
-    fun saveComfyConfig() = imageGenController.saveComfyConfig()
+    /** Re-read the media preset store into [SettingsUiState.mediaConfigured] for the entry summary. */
+    fun refreshMediaConfigured() {
+        viewModelScope.launch {
+            val configured = runCatching { mediaSettingsStore.load().comfyGenerationReady() }.getOrDefault(false)
+            _uiState.update { it.copy(mediaConfigured = configured) }
+        }
+    }
+
     fun selectImageEngine(engine: String) = imageGenController.selectImageEngine(engine)
     fun updateNovelAiToken(value: String) = imageGenController.updateNovelAiToken(value)
     fun updateNovelAiRelayToken(value: String) = imageGenController.updateNovelAiRelayToken(value)

@@ -57,7 +57,7 @@ fun MediaPreviewSheet(
     dataRoot: File,
     onDismiss: () -> Unit,
     onRetry: (String) -> Unit,
-    onLoadGallery: (List<MediaRecord>) -> Unit,
+    onLoadGallery: ((List<MediaRecord>) -> Unit) -> Unit,
     onDeleteMedia: (List<MediaRecord>) -> Unit,
 ) {
     var tab by remember { mutableStateOf(0) } // 0 = preview, 1 = gallery

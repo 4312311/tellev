@@ -11,6 +11,7 @@ import app.tellev.core.media.MediaGenerationStore
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.media.MediaPromptPipeline
+import app.tellev.core.media.toComfyUiSettings
 import app.tellev.core.model.ChatSession
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
@@ -283,18 +284,7 @@ internal class MediaGenerationCoordinator(
             } else {
                 preset.workflowJson
             }
-            val comfySettings = ComfyUiSettings(
-                workflowJson = workflowJson,
-                negativePrompt = negative,
-                steps = preset.steps,
-                cfgScale = preset.scale,
-                width = preset.width,
-                height = preset.height,
-                sampler = preset.sampler,
-                scheduler = preset.scheduler,
-                seed = if (preset.forceRandomSeed) -1L else preset.seed,
-                denoise = preset.denoise,
-            )
+            val comfySettings = preset.toComfyUiSettings(negative, workflowJson)
             var config: ProviderConfig = ProviderConfigPersistence.loadProviderConfig(secretStore, ProviderCatalog.COMFYUI)
             val baseUrl = settings.comfyUrl.trim().ifBlank { config.baseUrl }
             if (baseUrl.isBlank()) error(UiStrings.get(S.mediagen_error_no_comfy_url))
@@ -338,7 +328,7 @@ internal class MediaGenerationCoordinator(
 
             val fileName = "mag-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}.png"
             val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { Base64.getDecoder().decode(encoded) }
-            kotlinx.coroutines.ensureActive(kotlinx.coroutines.currentCoroutineContext())
+            currentCoroutineContext().ensureActive()
             withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val dir = dataStore.layout.userImages.toFile().apply { mkdirs() }
                 DurableFileOps.write(java.io.File(dir, fileName).toPath(), bytes)

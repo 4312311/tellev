@@ -63,3 +63,7 @@ mediagen_error_no_data	生成完成但没有返回图片数据
 mediagen_error_timeout	生成超时（%1$s 秒）
 mediagen_media_slot_loading	生成图片中…
 mediagen_media_slot_pending	待生成
+mediagen_comfy_auth	连接鉴权（可选）
+mediagen_tab_connection	连接与预设
+mediagen_tab_style	风格·增强
+mediagen_no_preset_hint	先在「连接与预设」页新建配置档后再配置风格与增强。

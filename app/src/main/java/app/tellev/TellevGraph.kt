@@ -9,6 +9,8 @@ import app.tellev.core.extension.VariableStore
 import app.tellev.core.extension.EjsTemplateSettings
 import app.tellev.core.extension.TavernHelperSettings
 import app.tellev.core.extension.WebViewJsExtensionHost
+import app.tellev.core.media.MediaGenSettingsStore
+import app.tellev.core.media.migrateLegacyComfyImageConfig
 import app.tellev.core.prompt.DefaultMacroEngine
 import app.tellev.core.prompt.DefaultPromptEngine
 import app.tellev.core.prompt.MacroEngine
@@ -258,6 +260,17 @@ class TellevGraph private constructor(
             extensionScope.launch {
                 val ejsSettings = extensionSettingsStore.readEjsTemplateSettings()
                 (promptEngine as? DefaultPromptEngine)?.updateEjsSettings(ejsSettings)
+            }
+
+            // One-time: fold the legacy single-workflow ComfyUI image config into the default
+            // media preset (the ComfyUI settings tab is now backed by media presets).
+            extensionScope.launch {
+                runCatching {
+                    migrateLegacyComfyImageConfig(
+                        secretStore,
+                        MediaGenSettingsStore(extensionSettingsStore),
+                    )
+                }
             }
 
             return TellevGraph(

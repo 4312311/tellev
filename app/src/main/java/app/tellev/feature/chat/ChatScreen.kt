@@ -170,6 +170,8 @@ private fun ChatContentScreen(
     onOpenProviderSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val mediaRecords by viewModel.mediaRecords.collectAsState()
+    val mediaTagRegex by viewModel.mediaTagRegex.collectAsState()
     val globalVariables = viewModel.messageGlobalVariables()
     val renderMacroContext = remember(state.currentSession, state.selectedCharacter, state.selectedPersona,
         state.selectedPreset, state.providerConfig, globalVariables, state.globalRegexScripts) { viewModel.messageMacroContext(state) }

@@ -81,10 +81,10 @@ object ComfyWorkflowSurgery {
 
         val wiredLoaderIds = mutableSetOf<String>()
         for ((id, node) in parsed) {
-            val ref = node.nodeInputs()?.get("upscale_model")
-            if (node["class_type"]?.jsonContent == "ImageUpscaleWithModel" &&
+            val ref = node.nodeInputs()?.get("upscale_model") ?: continue
+            if (node.field("class_type")?.jsonContent() == "ImageUpscaleWithModel" &&
                 ref.isNodeRef() &&
-                parsed[ref.refId()]?.get("class_type")?.jsonContent == "UpscaleModelLoader"
+                parsed[ref.refId()].field("class_type")?.jsonContent() == "UpscaleModelLoader"
             ) {
                 wiredLoaderIds += ref.refId()
             }
@@ -92,7 +92,7 @@ object ComfyWorkflowSurgery {
         if (wiredLoaderIds.isNotEmpty()) {
             val updated = parsed.toMutableMap()
             for (loaderId in wiredLoaderIds) {
-                updated[loaderId] = updated[loaderId].withInput("model_name", JsonPrimitive(modelName))
+                updated[loaderId] = updated.getValue(loaderId).withInput("model_name", JsonPrimitive(modelName))
             }
             return stringify(JsonObject(updated))
         }
@@ -106,7 +106,7 @@ object ComfyWorkflowSurgery {
         }
         data class Terminal(val id: String, val sourceId: String, val sourceSlot: Int)
         val terminals = parsed.mapNotNull { (id, node) ->
-            val img = node.nodeInputs()?.get("images")
+            val img = node.nodeInputs()?.get("images") ?: return@mapNotNull null
             if (id !in referenced && img.isNodeRef() && parsed.containsKey(img.refId())) {
                 Terminal(id, img.refId(), img.refSlot())
             } else {
@@ -142,7 +142,7 @@ object ComfyWorkflowSurgery {
                 )
                 id
             }
-            updated[terminal.id] = updated[terminal.id].withInput("images", ref(upId, 0))
+            updated[terminal.id] = updated.getValue(terminal.id).withInput("images", ref(upId, 0))
         }
         return stringify(JsonObject(updated))
     }
@@ -189,7 +189,7 @@ object ComfyWorkflowSurgery {
         var clipRef: JsonElement? = null
         if (tail != null) {
             sourceRef = tail.nodeId to 0
-            cls = parsed[tail.nodeId]?.get("class_type")?.jsonContent ?: cls
+            cls = parsed[tail.nodeId].field("class_type")?.jsonContent() ?: cls
             if (cls == "LoraLoader") {
                 clipRef = parsed[tail.nodeId]?.nodeInputs()?.get("clip")
                 if (!clipRef.isNodeRef()) {
@@ -281,12 +281,14 @@ object ComfyWorkflowSurgery {
 
     private fun stringify(parsed: JsonObject): String = encode(parsed)
 
-    private fun nextNodeId(parsed: JsonObject): String =
-        (parsed.keys.maxOfOrNull { it.toIntOrNull() ?: 0 } ?: 0) + 1
+    private fun nextNodeId(parsed: Map<String, JsonElement>): String =
+        ((parsed.keys.maxOfOrNull { it.toIntOrNull() ?: 0 } ?: 0) + 1).toString()
 
     private fun ref(id: String, slot: Int): JsonArray = JsonArray(listOf(JsonPrimitive(id), JsonPrimitive(slot)))
 
     private fun JsonElement?.nodeInputs(): JsonObject? = (this as? JsonObject)?.get("inputs") as? JsonObject
+
+    private fun JsonElement?.field(key: String): JsonElement? = (this as? JsonObject)?.get(key)
 
     private fun JsonElement?.jsonContent(): String? = (this as? JsonPrimitive)?.content
 
