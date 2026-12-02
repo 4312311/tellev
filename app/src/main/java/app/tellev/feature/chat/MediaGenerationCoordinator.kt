@@ -68,6 +68,10 @@ internal class MediaGenerationCoordinator(
     /** Records of the currently loaded session, ordered by creation. */
     val mediaRecords: StateFlow<List<MediaRecord>> = _mediaRecords
 
+    /** Active tag regex, followed by the renderer so display splitting matches the scan. */
+    private val _tagRegex = MutableStateFlow(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX)
+    val tagRegex: StateFlow<String> = _tagRegex
+
     /** Prompt hash → timestamp of last trigger (plugin `promptHistory` cooldown map). */
     private val promptHistory = ConcurrentHashMap<String, Long>()
 
@@ -90,8 +94,12 @@ internal class MediaGenerationCoordinator(
         loadedSessionId = sessionId
         scope.launch {
             val records = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.read(sessionId) }
+            val settings = settingsStore.load()
             if (loadedSessionId == sessionId) {
                 _mediaRecords.value = records.sortedBy { it.createdAtMillis }
+                _tagRegex.value = settings.tagRegex.trim().ifBlank {
+                    app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX
+                }
             }
         }
     }
@@ -178,11 +186,40 @@ internal class MediaGenerationCoordinator(
         }
     }
 
+    /** Drop records of deleted floors along with their generated media files. */
     fun removeForMessages(sessionId: String, messageIds: Set<String>) {
         scope.launch {
-            withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.removeForMessages(sessionId, messageIds) }
+            val removed = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val records = mediaStore.read(sessionId).filter { it.messageId in messageIds }
+                mediaStore.removeForMessages(sessionId, messageIds)
+                records
+            }
+            withContext(kotlinx.coroutines.Dispatchers.IO) { deleteMediaFiles(removed) }
             if (loadedSessionId == sessionId) {
                 _mediaRecords.value = _mediaRecords.value.filterNot { it.messageId in messageIds }
+            }
+        }
+    }
+
+    /** Whole-session cascade (chat deletion). */
+    fun deleteSessionMedia(sessionId: String) {
+        scope.launch {
+            val removed = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val records = mediaStore.read(sessionId)
+                mediaStore.delete(sessionId)
+                records
+            }
+            withContext(kotlinx.coroutines.Dispatchers.IO) { deleteMediaFiles(removed) }
+            if (loadedSessionId == sessionId) clearSession()
+        }
+    }
+
+    private fun deleteMediaFiles(records: List<MediaRecord>) {
+        records.forEach { record ->
+            record.relativePath?.let { rel ->
+                runCatching {
+                    java.io.File(dataStore.layout.root.toFile(), rel).takeIf { it.isFile }?.delete()
+                }
             }
         }
     }
@@ -199,14 +236,8 @@ internal class MediaGenerationCoordinator(
     fun deleteMedia(records: List<MediaRecord>) {
         scope.launch {
             withContext(kotlinx.coroutines.Dispatchers.IO) {
-                records.forEach { record ->
-                    mediaStore.remove(record.sessionId, record.id)
-                    record.relativePath?.let { rel ->
-                        runCatching {
-                            java.io.File(dataStore.layout.root.toFile(), rel).takeIf { it.isFile }?.delete()
-                        }
-                    }
-                }
+                records.forEach { record -> mediaStore.remove(record.sessionId, record.id) }
+                deleteMediaFiles(records)
             }
             if (loadedSessionId != null) {
                 _mediaRecords.value = _mediaRecords.value.filterNot { current ->
@@ -349,6 +380,3 @@ internal class MediaGenerationCoordinator(
         const val FAILED_PROMPTS_CAP = 200
     }
 }
-
-/** ComfyUI URL fallback check on the provider config (providerType-level base URL). */
-private fun ProviderConfig.workUrl(): String = baseUrl

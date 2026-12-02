@@ -103,6 +103,7 @@ internal fun ChatBubble(
     useDsh: Boolean = false,
     mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
     onRegenerateMedia: (String) -> Unit = {},
+    mediaTagRegex: String = app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX,
 ) {
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
@@ -290,6 +291,7 @@ internal fun ChatBubble(
                 mediaRecords = mediaRecords,
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
+                mediaTagRegex = mediaTagRegex,
                 modifier = Modifier.fillMaxWidth(),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -305,6 +307,7 @@ internal fun ChatBubble(
                 mediaRecords = mediaRecords,
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
+                mediaTagRegex = mediaTagRegex,
                 modifier = textBubbleModifier.then(dragModifier),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -345,6 +348,7 @@ internal fun ChatBubble(
                         mediaRecords = mediaRecords,
                         onRegenerateMedia = onRegenerateMedia,
                         dataRoot = dataRoot,
+                        mediaTagRegex = mediaTagRegex,
                         modifier = Modifier.fillMaxWidth(),
                         tavernRuntime = tavernRuntime,
                         onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -378,6 +382,7 @@ internal fun TavernMessageContent(
     mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
     onRegenerateMedia: (String) -> Unit = {},
     dataRoot: java.io.File? = null,
+    mediaTagRegex: String = app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX,
 ) {
     val dialogueColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
@@ -387,6 +392,7 @@ internal fun TavernMessageContent(
             messageRole = if (isUser) app.tellev.core.model.MessageRole.User else app.tellev.core.model.MessageRole.Assistant,
             messageId = tavernRuntime.messageId,
             records = mediaRecords,
+            regexSource = mediaTagRegex,
         )
     }
     Column(modifier = modifier.onSizeChanged {

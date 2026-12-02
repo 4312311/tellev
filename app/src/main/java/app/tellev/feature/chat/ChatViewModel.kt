@@ -165,6 +165,9 @@ class ChatViewModel(
     /** Media auto-generation records of the current session, for the bubble renderer. */
     val mediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.mediaRecords
 
+    /** Active media tag regex; the display split must use the same pattern as the scan. */
+    val mediaTagRegex: StateFlow<String> = mediaCoordinator.tagRegex
+
     fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
 
     fun loadMediaGallery(onLoaded: (List<app.tellev.core.media.MediaRecord>) -> Unit) =
@@ -946,6 +949,9 @@ class ChatViewModel(
             onError = { err -> _uiState.update { it.copy(error = err) } },
             onDeleteCommitted = {
                 ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.MESSAGE_DELETED, messageIndex)
+                if (session != null) {
+                    mediaCoordinator.removeForMessages(session.id, setOf(target.id))
+                }
                 if (imageRelatives.isNotEmpty() && session != null) {
                     runCatching { deleteImageFilesAndGalleryRecords(session.id, imageRelatives) }
                         .onFailure { err -> _uiState.update { it.copy(error = UiStrings.get(S.chatvm_cleanup_images_failed, err.message)) } }
@@ -994,6 +1000,8 @@ class ChatViewModel(
                         retireSessionRuntime()
                     }
                     dataStore.deleteChatSession(sessionId)
+                    // Media auto-generation records and files cascade with the chat.
+                    mediaCoordinator.deleteSessionMedia(sessionId)
                     deleteSucceeded = true
                     val remaining = if (character != null) {
                         dataStore.listChatSessionSummaries(characterId = character.id)

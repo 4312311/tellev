@@ -115,6 +115,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val mediaRecords by viewModel.mediaRecords.collectAsState()
+    val mediaTagRegex by viewModel.mediaTagRegex.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.error) {
@@ -607,6 +608,7 @@ private fun ChatContentScreen(
                             message = message,
                             mediaRecords = mediaRecords.filter { it.messageId == message.id },
                             onRegenerateMedia = { viewModel.regenerateMedia(it) },
+                            mediaTagRegex = mediaTagRegex,
                             character = state.selectedCharacter,
                             characterAvatar = state.characterAvatarFile,
                             dataRoot = dataRoot,
