@@ -167,6 +167,12 @@ class ChatViewModel(
 
     fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
 
+    fun loadMediaGallery(onLoaded: (List<app.tellev.core.media.MediaRecord>) -> Unit) =
+        mediaCoordinator.readAllMedia(onLoaded)
+
+    fun deleteMediaRecords(records: List<app.tellev.core.media.MediaRecord>) =
+        mediaCoordinator.deleteMedia(records)
+
     private val generationCoordinator = ChatGenerationCoordinator(
         dataStore, providerRegistry, promptEngine, extensionHost, sessionRuntime, runtimeResolver, memoryService,
         awaitMessagePreparations = { messageActions.awaitPreparations() },

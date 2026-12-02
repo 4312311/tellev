@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Send
@@ -66,6 +67,7 @@ internal fun ChatInputBar(
     onStopImage: () -> Unit = {},
     useDsh: Boolean = false,
     onOpenModelSettings: () -> Unit = {},
+    onOpenMediaPreview: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val canSend = text.isNotBlank() || attachments.isNotEmpty()
@@ -185,6 +187,21 @@ internal fun ChatInputBar(
                 Icon(
                     Icons.Default.AddPhotoAlternate,
                     contentDescription = stringResource(R.string.chat_add_image),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 媒体自动生成入口：媒体预览浮窗（含图库）。
+            IconButton(
+                onClick = onOpenMediaPreview,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleAlpha)),
+            ) {
+                Icon(
+                    Icons.Default.Collections,
+                    contentDescription = stringResource(R.string.mediagen_preview),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

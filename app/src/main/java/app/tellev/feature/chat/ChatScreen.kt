@@ -195,6 +195,7 @@ private fun ChatContentScreen(
     var editingMessageIndex by remember { mutableStateOf<Int?>(null) }
     var editTextField by remember { mutableStateOf("") }
     var pendingAttachments by rememberSaveable(stateSaver = ChatAttachmentStateSaver) { mutableStateOf(listOf<Attachment>()) }
+    var showMediaPreview by remember { mutableStateOf(false) }
     var showImageDialog by remember { mutableStateOf(false) }
     var showImageGallery by remember(state.currentSession?.id) { mutableStateOf(false) }
     // 画廊删空后必须复位标志：否则下次生成新图时对话框会凭空自动弹出。
@@ -793,6 +794,7 @@ private fun ChatContentScreen(
             isGeneratingImage = state.isGeneratingImage,
             imageGenStatus = state.imageGenStatus,
             onGenerateImage = { showImageDialog = true },
+            onOpenMediaPreview = { showMediaPreview = true },
             onPickImage = {
                 pickImageLauncher.launch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
@@ -842,6 +844,16 @@ private fun ChatContentScreen(
                     viewModel.generateImage(prompt, negative, summarizeScene, engine)
                 },
                 onDismiss = { showImageDialog = false },
+            )
+        }
+        if (showMediaPreview) {
+            MediaPreviewSheet(
+                records = mediaRecords,
+                dataRoot = dataRoot,
+                onDismiss = { showMediaPreview = false },
+                onRetry = { viewModel.regenerateMedia(it) },
+                onLoadGallery = { viewModel.loadMediaGallery(it) },
+                onDeleteMedia = { viewModel.deleteMediaRecords(it) },
             )
         }
         if (showImageDiagnostic && state.imageGenDiagnostic != null) {

@@ -463,6 +463,56 @@ class ComfyUiAdapter(
     private fun ProviderConfig.endpoint(path: String): String =
         baseUrl.trimEnd('/') + path
 
+
+    /**
+     * Fetch installed checkpoint model names via GET /object_info (plugin fetchComfyComboOptions).
+     */
+    suspend fun fetchCheckpoints(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "CheckpointLoaderSimple", "ckpt_name")
+
+    /**
+     * Fetch installed LoRA file names via GET /object_info/{node}; falls back to
+     * LoraLoaderModelOnly when the graph has no LoraLoader node (plugin fetchLorasDirect).
+     */
+    suspend fun fetchLoras(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "LoraLoader", "lora_name")
+            .ifEmpty { fetchComboOptions(config, "LoraLoaderModelOnly", "lora_name") }
+
+    /** Fetch upscale model names via GET /object_info/UpscaleModelLoader (plugin fetchUpscaleModelsDirect). */
+    suspend fun fetchUpscaleModels(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "UpscaleModelLoader", "model_name")
+
+    /**
+     * Generic `/object_info/{node}` COMBO reader. Handles both the current
+     * `["COMBO", {options: [...]}]` shape and the legacy bare `[...]` array.
+     */
+    private suspend fun fetchComboOptions(config: ProviderConfig, nodeClass: String, inputName: String): List<String> {
+        val request = Request.Builder()
+            .url(config.endpoint("/object_info/$nodeClass"))
+            .get()
+            .build()
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyList()
+                    val root = runCatching { json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }
+                        .getOrNull() ?: return@use emptyList()
+                    val input = root[nodeClass]?.jsonObject?.get("input")?.jsonObject ?: return@use emptyList()
+                    val required = input["required"]?.jsonObject
+                    val optional = input["optional"]?.jsonObject
+                    val field = (required?.get(inputName) ?: optional?.get(inputName))?.jsonArray
+                        ?: return@use emptyList()
+                    val options = when {
+                        field.firstOrNull()?.jsonPrimitive?.contentOrNull == "COMBO" ->
+                            field.getOrNull(1)?.jsonObject?.get("options")?.jsonArray
+                        else -> field
+                    } ?: return@use emptyList()
+                    options.mapNotNull { it.jsonPrimitive.contentOrNull }
+                }
+            }.getOrElse { emptyList() }
+        }
+    }
+
     private class ComfyHttpException(
         val code: String,
         message: String,

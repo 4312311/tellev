@@ -187,6 +187,35 @@ internal class MediaGenerationCoordinator(
         }
     }
 
+    /** Cross-session records for the gallery view. */
+    fun readAllMedia(onLoaded: (List<MediaRecord>) -> Unit) {
+        scope.launch {
+            val all = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.readAll() }
+            onLoaded(all)
+        }
+    }
+
+    /** Batch gallery delete; drops the generated image files alongside the records. */
+    fun deleteMedia(records: List<MediaRecord>) {
+        scope.launch {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                records.forEach { record ->
+                    mediaStore.remove(record.sessionId, record.id)
+                    record.relativePath?.let { rel ->
+                        runCatching {
+                            java.io.File(dataStore.layout.root.toFile(), rel).takeIf { it.isFile }?.delete()
+                        }
+                    }
+                }
+            }
+            if (loadedSessionId != null) {
+                _mediaRecords.value = _mediaRecords.value.filterNot { current ->
+                    records.any { it.id == current.id }
+                }
+            }
+        }
+    }
+
     private suspend fun upsert(record: MediaRecord) {
         withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.upsert(record) }
         if (loadedSessionId == record.sessionId) applyRecord(record)

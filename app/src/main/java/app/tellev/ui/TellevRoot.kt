@@ -90,6 +90,7 @@ import app.tellev.feature.extensions.ExtensionsScreen
 import app.tellev.feature.extensions.ExtensionsViewModel
 import app.tellev.feature.extensions.ExtensionsViewModelFactory
 import app.tellev.feature.guide.GuideOverlay
+import app.tellev.feature.settings.MediaGenSettingsScreen
 import app.tellev.feature.settings.SettingsScreen
 import app.tellev.feature.settings.SettingsViewModel
 import app.tellev.feature.settings.SettingsViewModelFactory
@@ -567,6 +568,9 @@ fun TellevRoot() {
                     onOpenImageGenSettings = {
                         navController.navigate("settings/imagegen")
                     },
+                    onOpenMediaGenSettings = {
+                        navController.navigate("settings/mediagen")
+                    },
                 )
             }
             appPage("settings/imagegen") {
@@ -577,6 +581,9 @@ fun TellevRoot() {
                     imageGenDetailsOnly = true,
                     onBack = { navController.popBackStack() },
                 )
+            }
+            appPage("settings/mediagen") {
+                MediaGenSettingsScreen(onBack = { navController.popBackStack() })
             }
             appPage("settings/providers") {
                 SettingsScreen(
