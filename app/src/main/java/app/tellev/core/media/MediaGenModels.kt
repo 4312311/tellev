@@ -41,6 +41,20 @@ data class MediaGenPreset(
     /** ComfyUI API-format workflow JSON with quoted `"%key%"` placeholders. */
     val workflowJson: String = "",
     val negativePrompt: String = "",
+    // Generation parameters substituted into the workflow placeholders.
+    val model: String = "",
+    val sampler: String = "",
+    val scheduler: String = "",
+    val width: Int = 1024,
+    val height: Int = 1024,
+    val steps: Int = 20,
+    val scale: Double = 7.0,
+    val denoise: Double = 1.0,
+    /** Negative seed = random per generation. */
+    val seed: Long = -1L,
+    val forceRandomSeed: Boolean = false,
+    /** Optional HTTP basic auth passed to ComfyUI. */
+    val comfyAuth: String = "",
     val styleCycle: Boolean = false,
     /** Style used when [styleCycle] is off; clamped into range at use time. */
     val activeStyleIndex: Int = 0,
@@ -50,8 +64,6 @@ data class MediaGenPreset(
     val styleCursorUsed: Int = 0,
     /** Empty = no upscale injection; non-empty = model name injected before terminal image nodes. */
     val upscaleModel: String = "",
-    /** LoRA file names appended to the workflow model chain, in order. */
-    val loras: List<String> = emptyList(),
 )
 
 @Serializable
