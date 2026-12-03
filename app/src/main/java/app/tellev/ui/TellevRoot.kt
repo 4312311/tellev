@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
@@ -89,6 +90,9 @@ import app.tellev.feature.chat.ChatViewModelFactory
 import app.tellev.feature.extensions.ExtensionsScreen
 import app.tellev.feature.extensions.ExtensionsViewModel
 import app.tellev.feature.extensions.ExtensionsViewModelFactory
+import app.tellev.feature.wechat.WechatScreen
+import app.tellev.feature.wechat.WechatViewModel
+import app.tellev.feature.wechat.WechatViewModelFactory
 import app.tellev.feature.guide.GuideOverlay
 import app.tellev.feature.settings.SettingsScreen
 import app.tellev.feature.settings.SettingsViewModel
@@ -116,6 +120,7 @@ private enum class TellevTab(
     val contentDescription: String = label,
 ) {
     Chat("chat", "聊天", Icons.Default.ChatBubble),
+    Wechat("wechat", "微信", Icons.Default.Forum),
     Characters("characters", "角色", Icons.Default.People),
     World("world", "世界书", Icons.Default.Public),
     Extensions("extensions", "扩展", Icons.Default.Extension),
@@ -186,6 +191,12 @@ fun TellevRoot() {
         ),
     )
 
+    val wechatViewModel: WechatViewModel = viewModel(
+        factory = WechatViewModelFactory(
+            comms = graph.wechatComms,
+            settingsStore = graph.wechatSettingsStore,
+            store = graph.wechatStore,
+            secretStore = graph.secretStore,
     val activityContext = LocalContext.current
     val packageInfo = remember(activityContext) {
         activityContext.packageManager.getPackageInfo(activityContext.packageName, 0)
@@ -277,6 +288,7 @@ fun TellevRoot() {
                     TellevTab.entries.forEach { tab ->
                         val tabLabelRes = when (tab) {
                             TellevTab.Chat -> R.string.nav_tab_chat
+                            TellevTab.Wechat -> R.string.nav_tab_wechat
                             TellevTab.Characters -> R.string.nav_tab_characters
                             TellevTab.World -> R.string.nav_tab_world
                             TellevTab.Extensions -> R.string.nav_tab_extensions
@@ -361,6 +373,8 @@ fun TellevRoot() {
                 )
             }
 
+            appPage(TellevTab.Wechat.route) {
+                WechatScreen(viewModel = wechatViewModel)
             // Characters tab with sub-navigation
             navigation(
                 startDestination = "characters/list",

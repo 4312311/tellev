@@ -10,7 +10,12 @@ import app.tellev.core.extension.EjsTemplateSettings
 import app.tellev.core.extension.TavernHelperSettings
 import app.tellev.core.extension.WebViewJsExtensionHost
 import app.tellev.core.media.MediaGenSettingsStore
+import app.tellev.core.media.MediaGenerationRunner
 import app.tellev.core.media.migrateLegacyComfyImageConfig
+import app.tellev.core.wechat.WechatComms
+import app.tellev.core.wechat.WechatSettingsStore
+import app.tellev.core.wechat.WechatStore
+import app.tellev.feature.chat.AndroidMediaPosterExtractor
 import app.tellev.core.prompt.DefaultMacroEngine
 import app.tellev.core.prompt.DefaultPromptEngine
 import app.tellev.core.prompt.MacroEngine
@@ -68,6 +73,15 @@ class TellevGraph private constructor(
 ) {
     val importedCardSignal = MutableStateFlow(0L)
 
+    // comms engine (built lazily since it owns its own MediaGenerationRunner).
+    val wechatSettingsStore by lazy { WechatSettingsStore(extensionSettingsStore) }
+    val wechatStore by lazy { WechatStore(dataStore.layout) }
+    val wechatComms by lazy {
+        WechatComms(
+            settingsStore = wechatSettingsStore,
+            store = wechatStore,
+            mediaRunner = MediaGenerationRunner(
+                AndroidMediaPosterExtractor,
     /**
      * Current theme preference, mirrored into a StateFlow so MainActivity
      * can recompose TellevTheme without reaching into SettingsViewModel.

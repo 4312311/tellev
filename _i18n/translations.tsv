@@ -1355,3 +1355,87 @@ mediagen_comfy_auth	Connection auth (optional)	接続認証（省略可）	연�
 mediagen_tab_connection	Connection & presets	接続とプリセット	연결 및 프리셋
 mediagen_tab_style	Style & enhancement	スタイル・強化	스타일 및 강화
 mediagen_no_preset_hint	Create a preset on the Connection & Presets tab first.	先に「接続とプリセット」タブでプロファイルを作成してください。	먼저 「연결 및 프리셋」 탭에서 프리셋을 만들어 주세요.
+nav_tab_wechat	WeChat	WeChat	위챗
+wx_tab_chats	Chats	トーク	채팅
+wx_tab_contacts	Contacts	連絡先	연락처
+wx_tab_discover	Discover	発見	발견
+wx_tab_me	Me	マイ	나
+wx_empty_chats	No conversations yet. Add contacts from the Contacts tab.	まだチャットがありません。連絡先タブから追加してください。	아직 대화가 없습니다. 연락처 탭에서 추가하세요.
+wx_chat_unnamed	Unnamed	名称未設定	이름 없음
+wx_preview_image	[Image]	[画像]	[이미지]
+wx_preview_video	[Video]	[動画]	[동영상]
+wx_typing_indicator	Typing…	入力中…	상대가 입력 중…
+wx_input_hint	Message…	メッセージ…	메시지 입력…
+wx_send	Send	送信	보내기
+wx_media_failed	Failed, tap to retry	失敗、タップで再試行	실패, 탭하여 재시도
+wx_media_generating	Generating…	生成中…	생성 중…
+wx_media_queued	Queued…	待機中…	대기 중…
+wx_section_groups	Groups	グループチャット	단체 채팅
+wx_section_contacts	Contacts	連絡先	연락처
+wx_empty_contacts	No contacts yet	まだ連絡先がありません	아직 연락처가 없습니다
+wx_contact_blocked	Blocked	ブロック済み	차단됨
+wx_menu_add	Add	追加	추가
+wx_menu_add_contact	Add contact	連絡先を追加	연락처 추가
+wx_menu_ai_contacts	AI generate contacts	AIで連絡先を生成	AI 연락처 생성
+wx_menu_new_group	New group chat	グループチャットを作成	단체 채팅 만들기
+wx_contact_new	Add contact	連絡先を追加	연락처 추가
+wx_contact_edit	Contact profile	連絡先情報	연락처 정보
+wx_field_nickname	Nickname	ニックネーム	닉네임
+wx_field_remark	Remark	備考	별명
+wx_field_gender	Gender	性別	성별
+wx_field_relation	Relationship	関係	관계
+wx_field_persona	Persona	人設	인설
+wx_field_character_id	Character card ID	キャラカードID	캐릭터 카드 ID
+wx_field_character_hint	Set an in-app character ID to reuse its avatar	アプリ内キャラIDを指定するとアバターを利用	앱 내 캐릭터 ID를 지정하면 아바타 사용
+wx_gender_unknown	Unknown	不明	미지정
+wx_gender_male	Male	男	남성
+wx_gender_female	Female	女	여성
+wx_save	Save	保存	저장
+wx_delete	Delete	削除	삭제
+wx_cancel	Cancel	キャンセル	취소
+wx_ai_count	Count	生成数	생성 수
+wx_ai_hint	Extra requirements (optional)	追加要件（任意）	추가 요구사항(선택)
+wx_ai_hint_hint	e.g. coworkers, classmates, new story characters	例：同僚、クラスメート、物語の新キャラ	예: 동료, 친구, 새로운 스토리 캐릭터
+wx_ai_review	Confirm contacts to add (unchecked are skipped)	追加する連絡先を確認（未選択は除外）	추가할 연락처 확인(선택 해제 시 제외)
+wx_ai_generate	Generate	生成	생성
+wx_add	Add	追加	추가
+wx_back	Back	戻る	뒤로
+wx_group_name	Group name	グループ名	그룹 이름
+wx_create	Create	作成	만들기
+wx_moments_entry	Moments	モーメンツ	모멘트
+wx_moments_title	Moments	モーメンツ	모멘트
+wx_moments_empty	Nothing here yet (coming in a future release)	まだ投稿がありません（今後のバージョンで公開）	아직 게시물이 없습니다(추후 버전에서 공개)
+wx_me_default_nickname	Me	マイ	나
+wx_me_no_session	No chat session bound	バインドされたチャットなし	연결된 채팅 없음
+wx_settings_api	API settings	API設定	API 설정
+wx_settings_prompts	Prompt settings	プロンプト設定	프롬프트 설정
+wx_settings_worlds	World books	ワールドブック	월드북
+wx_settings_story	Story context	ストーリー文脈	스토리 맥락
+wx_settings_note	Phone data is stored per session; image generation shares the media presets used by chat	電話データはセッションごとに保存。画像生成はチャットと同じプリセットを使用	휴대폰 데이터는 세션별로 저장, 이미지 생성은 채팅과 같은 프리셋 사용
+wx_me_nickname_edit	Edit nickname	ニックネームを変更	닉네임 수정
+wx_api_main	Use main API	メインAPIを使用	기본 API 사용
+wx_api_main_desc	Use the model service currently selected in the main settings	メイン画面で選択中のモデル設定を使用	기본 화면에서 선택한 모델 설정 사용
+wx_api_custom	Separate API	独立API	독립 API
+wx_api_custom_desc	Pick a dedicated model service for phone chats	電話専用のモデル設定を選択	휴대폰 전용 모델 설정 선택
+wx_api_no_options	No configs available. Add one in the main settings first.	利用可能な設定がありません。先にメイン設定で追加してください。	사용 가능한 설정이 없습니다. 기본 설정에서 먼저 추가하세요.
+wx_prompt_jailbreak_label	Jailbreak prompt	破限プロンプ트	제한 해제 프롬프트
+wx_prompt_chat_label	Chat prompt (single/group)	チャットプロンプト（個人/グループ）	채팅 프롬프트(개인/단체)
+wx_prompt_moments_label	Moments prompt (reserved)	モーメンツプロンプト（予約）	모멘트 프롬프트(예약)
+wx_prompt_ai_contacts_label	AI contact prompt	AI連絡先プロンプト	AI 연락처 프롬프트
+wx_prompt_default_note	Empty = built-in default	空欄でデフォルト使用	비우면 기본값 사용
+wx_prompt_chat_default	Empty = built-in chat rules	空欄で内蔵チャット規則	비우면 내장 채팅 규칙 사용
+wx_prompt_ai_default	Empty = built-in format	空欄で内蔵フォーマット	비우면 내장 형식 사용
+wx_prompt_note	Variables: {{user}}, {{chatName}}, {{time}}, {{members}}	変数：{{user}}、{{chatName}}、{{time}}、{{members}}	변수: {{user}}, {{chatName}}, {{time}}, {{members}}
+wx_worlds_desc	Injected into phone requests only; the main story is unaffected	電話リクエストにのみ注入、メインストーリーには影響なし	휴대폰 요청에만 주입, 메인 스토리에는 영향 없음
+wx_worlds_empty	No world books	ワールドブックなし	월드북 없음
+wx_story_include	Include story context	ストーリー文脈を含める	스토리 맥락 포함
+wx_story_include_desc	Phone requests carry recent floors as background	電話リクエストに最近の階層を背景として添付	휴대폰 요청에 최근 층을 배경으로 첨부
+wx_story_floors	Floor count	階層数	층 수
+wx_story_char_limit	Characters kept per floor	各層の文字数上限	층당 글자 수 제한
+wx_error_no_provider	No API configured. Pick one in main or phone settings.	APIが未設定です。設定で選択してください。	API가 설정되지 않았습니다. 설정에서 선택하세요.
+wx_error_chat_missing	Chat window not found	チャットウィンドウが見つかりません	채팅 창을 찾을 수 없습니다
+wx_error_no_new_message	No new message to reply to	返信すべき新規メッセージがありません	답장할 새 메시지가 없습니다
+wx_error_generation_failed	Generation failed. Check the API configuration.	生成に失敗しました。API設定を確認してください。	생성 실패, API 설정을 확인하세요.
+wx_error_contact_parse	Failed to parse contacts. Try again.	連絡先の解析に失敗しました。再試行してください。	연락처 파싱 실패, 다시 시도하세요.
+wx_contact_generate_user_turn	Generate the contacts as instructed.	指示に従って連絡先を生成してください。	지시에 따라 연락처를 생성하세요.
+wx_send_message	Send message	メッセージ送信	메시지 보내기

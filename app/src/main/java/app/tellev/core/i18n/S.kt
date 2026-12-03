@@ -1362,6 +1362,90 @@ object S {
     const val mediagen_no_preset_hint = "mediagen_no_preset_hint"
     const val settings_language = "settings_language"
     const val settings_language_system = "settings_language_system"
+    const val nav_tab_wechat = "nav_tab_wechat"
+    const val wx_tab_chats = "wx_tab_chats"
+    const val wx_tab_contacts = "wx_tab_contacts"
+    const val wx_tab_discover = "wx_tab_discover"
+    const val wx_tab_me = "wx_tab_me"
+    const val wx_empty_chats = "wx_empty_chats"
+    const val wx_chat_unnamed = "wx_chat_unnamed"
+    const val wx_preview_image = "wx_preview_image"
+    const val wx_preview_video = "wx_preview_video"
+    const val wx_typing_indicator = "wx_typing_indicator"
+    const val wx_input_hint = "wx_input_hint"
+    const val wx_send = "wx_send"
+    const val wx_media_failed = "wx_media_failed"
+    const val wx_media_generating = "wx_media_generating"
+    const val wx_media_queued = "wx_media_queued"
+    const val wx_section_groups = "wx_section_groups"
+    const val wx_section_contacts = "wx_section_contacts"
+    const val wx_empty_contacts = "wx_empty_contacts"
+    const val wx_contact_blocked = "wx_contact_blocked"
+    const val wx_menu_add = "wx_menu_add"
+    const val wx_menu_add_contact = "wx_menu_add_contact"
+    const val wx_menu_ai_contacts = "wx_menu_ai_contacts"
+    const val wx_menu_new_group = "wx_menu_new_group"
+    const val wx_contact_new = "wx_contact_new"
+    const val wx_contact_edit = "wx_contact_edit"
+    const val wx_field_nickname = "wx_field_nickname"
+    const val wx_field_remark = "wx_field_remark"
+    const val wx_field_gender = "wx_field_gender"
+    const val wx_field_relation = "wx_field_relation"
+    const val wx_field_persona = "wx_field_persona"
+    const val wx_field_character_id = "wx_field_character_id"
+    const val wx_field_character_hint = "wx_field_character_hint"
+    const val wx_gender_unknown = "wx_gender_unknown"
+    const val wx_gender_male = "wx_gender_male"
+    const val wx_gender_female = "wx_gender_female"
+    const val wx_save = "wx_save"
+    const val wx_delete = "wx_delete"
+    const val wx_cancel = "wx_cancel"
+    const val wx_ai_count = "wx_ai_count"
+    const val wx_ai_hint = "wx_ai_hint"
+    const val wx_ai_hint_hint = "wx_ai_hint_hint"
+    const val wx_ai_review = "wx_ai_review"
+    const val wx_ai_generate = "wx_ai_generate"
+    const val wx_add = "wx_add"
+    const val wx_back = "wx_back"
+    const val wx_group_name = "wx_group_name"
+    const val wx_create = "wx_create"
+    const val wx_moments_entry = "wx_moments_entry"
+    const val wx_moments_title = "wx_moments_title"
+    const val wx_moments_empty = "wx_moments_empty"
+    const val wx_me_default_nickname = "wx_me_default_nickname"
+    const val wx_me_no_session = "wx_me_no_session"
+    const val wx_settings_api = "wx_settings_api"
+    const val wx_settings_prompts = "wx_settings_prompts"
+    const val wx_settings_worlds = "wx_settings_worlds"
+    const val wx_settings_story = "wx_settings_story"
+    const val wx_settings_note = "wx_settings_note"
+    const val wx_me_nickname_edit = "wx_me_nickname_edit"
+    const val wx_api_main = "wx_api_main"
+    const val wx_api_main_desc = "wx_api_main_desc"
+    const val wx_api_custom = "wx_api_custom"
+    const val wx_api_custom_desc = "wx_api_custom_desc"
+    const val wx_api_no_options = "wx_api_no_options"
+    const val wx_prompt_jailbreak_label = "wx_prompt_jailbreak_label"
+    const val wx_prompt_chat_label = "wx_prompt_chat_label"
+    const val wx_prompt_moments_label = "wx_prompt_moments_label"
+    const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
+    const val wx_prompt_default_note = "wx_prompt_default_note"
+    const val wx_prompt_chat_default = "wx_prompt_chat_default"
+    const val wx_prompt_ai_default = "wx_prompt_ai_default"
+    const val wx_prompt_note = "wx_prompt_note"
+    const val wx_worlds_desc = "wx_worlds_desc"
+    const val wx_worlds_empty = "wx_worlds_empty"
+    const val wx_story_include = "wx_story_include"
+    const val wx_story_include_desc = "wx_story_include_desc"
+    const val wx_story_floors = "wx_story_floors"
+    const val wx_story_char_limit = "wx_story_char_limit"
+    const val wx_error_no_provider = "wx_error_no_provider"
+    const val wx_error_chat_missing = "wx_error_chat_missing"
+    const val wx_error_no_new_message = "wx_error_no_new_message"
+    const val wx_error_generation_failed = "wx_error_generation_failed"
+    const val wx_error_contact_parse = "wx_error_contact_parse"
+    const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
+    const val wx_send_message = "wx_send_message"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -2796,6 +2880,90 @@ object S {
     "mediagen_error_timeout" to R.string.mediagen_error_timeout,
     "mediagen_media_slot_loading" to R.string.mediagen_media_slot_loading,
     "mediagen_media_slot_pending" to R.string.mediagen_media_slot_pending,
+        "nav_tab_wechat" to R.string.nav_tab_wechat,
+        "wx_tab_chats" to R.string.wx_tab_chats,
+        "wx_tab_contacts" to R.string.wx_tab_contacts,
+        "wx_tab_discover" to R.string.wx_tab_discover,
+        "wx_tab_me" to R.string.wx_tab_me,
+        "wx_empty_chats" to R.string.wx_empty_chats,
+        "wx_chat_unnamed" to R.string.wx_chat_unnamed,
+        "wx_preview_image" to R.string.wx_preview_image,
+        "wx_preview_video" to R.string.wx_preview_video,
+        "wx_typing_indicator" to R.string.wx_typing_indicator,
+        "wx_input_hint" to R.string.wx_input_hint,
+        "wx_send" to R.string.wx_send,
+        "wx_media_failed" to R.string.wx_media_failed,
+        "wx_media_generating" to R.string.wx_media_generating,
+        "wx_media_queued" to R.string.wx_media_queued,
+        "wx_section_groups" to R.string.wx_section_groups,
+        "wx_section_contacts" to R.string.wx_section_contacts,
+        "wx_empty_contacts" to R.string.wx_empty_contacts,
+        "wx_contact_blocked" to R.string.wx_contact_blocked,
+        "wx_menu_add" to R.string.wx_menu_add,
+        "wx_menu_add_contact" to R.string.wx_menu_add_contact,
+        "wx_menu_ai_contacts" to R.string.wx_menu_ai_contacts,
+        "wx_menu_new_group" to R.string.wx_menu_new_group,
+        "wx_contact_new" to R.string.wx_contact_new,
+        "wx_contact_edit" to R.string.wx_contact_edit,
+        "wx_field_nickname" to R.string.wx_field_nickname,
+        "wx_field_remark" to R.string.wx_field_remark,
+        "wx_field_gender" to R.string.wx_field_gender,
+        "wx_field_relation" to R.string.wx_field_relation,
+        "wx_field_persona" to R.string.wx_field_persona,
+        "wx_field_character_id" to R.string.wx_field_character_id,
+        "wx_field_character_hint" to R.string.wx_field_character_hint,
+        "wx_gender_unknown" to R.string.wx_gender_unknown,
+        "wx_gender_male" to R.string.wx_gender_male,
+        "wx_gender_female" to R.string.wx_gender_female,
+        "wx_save" to R.string.wx_save,
+        "wx_delete" to R.string.wx_delete,
+        "wx_cancel" to R.string.wx_cancel,
+        "wx_ai_count" to R.string.wx_ai_count,
+        "wx_ai_hint" to R.string.wx_ai_hint,
+        "wx_ai_hint_hint" to R.string.wx_ai_hint_hint,
+        "wx_ai_review" to R.string.wx_ai_review,
+        "wx_ai_generate" to R.string.wx_ai_generate,
+        "wx_add" to R.string.wx_add,
+        "wx_back" to R.string.wx_back,
+        "wx_group_name" to R.string.wx_group_name,
+        "wx_create" to R.string.wx_create,
+        "wx_moments_entry" to R.string.wx_moments_entry,
+        "wx_moments_title" to R.string.wx_moments_title,
+        "wx_moments_empty" to R.string.wx_moments_empty,
+        "wx_me_default_nickname" to R.string.wx_me_default_nickname,
+        "wx_me_no_session" to R.string.wx_me_no_session,
+        "wx_settings_api" to R.string.wx_settings_api,
+        "wx_settings_prompts" to R.string.wx_settings_prompts,
+        "wx_settings_worlds" to R.string.wx_settings_worlds,
+        "wx_settings_story" to R.string.wx_settings_story,
+        "wx_settings_note" to R.string.wx_settings_note,
+        "wx_me_nickname_edit" to R.string.wx_me_nickname_edit,
+        "wx_api_main" to R.string.wx_api_main,
+        "wx_api_main_desc" to R.string.wx_api_main_desc,
+        "wx_api_custom" to R.string.wx_api_custom,
+        "wx_api_custom_desc" to R.string.wx_api_custom_desc,
+        "wx_api_no_options" to R.string.wx_api_no_options,
+        "wx_prompt_jailbreak_label" to R.string.wx_prompt_jailbreak_label,
+        "wx_prompt_chat_label" to R.string.wx_prompt_chat_label,
+        "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
+        "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
+        "wx_prompt_default_note" to R.string.wx_prompt_default_note,
+        "wx_prompt_chat_default" to R.string.wx_prompt_chat_default,
+        "wx_prompt_ai_default" to R.string.wx_prompt_ai_default,
+        "wx_prompt_note" to R.string.wx_prompt_note,
+        "wx_worlds_desc" to R.string.wx_worlds_desc,
+        "wx_worlds_empty" to R.string.wx_worlds_empty,
+        "wx_story_include" to R.string.wx_story_include,
+        "wx_story_include_desc" to R.string.wx_story_include_desc,
+        "wx_story_floors" to R.string.wx_story_floors,
+        "wx_story_char_limit" to R.string.wx_story_char_limit,
+        "wx_error_no_provider" to R.string.wx_error_no_provider,
+        "wx_error_chat_missing" to R.string.wx_error_chat_missing,
+        "wx_error_no_new_message" to R.string.wx_error_no_new_message,
+        "wx_error_generation_failed" to R.string.wx_error_generation_failed,
+        "wx_error_contact_parse" to R.string.wx_error_contact_parse,
+        "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
+        "wx_send_message" to R.string.wx_send_message,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -4157,5 +4325,89 @@ object S {
         "mediagen_no_preset_hint" to "先在「连接与预设」页新建配置档后再配置风格与增强。",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
+        "nav_tab_wechat" to "微信",
+        "wx_tab_chats" to "微信",
+        "wx_tab_contacts" to "通讯录",
+        "wx_tab_discover" to "发现",
+        "wx_tab_me" to "我",
+        "wx_empty_chats" to "还没有聊天，去通讯录添加联系人吧",
+        "wx_chat_unnamed" to "未命名",
+        "wx_preview_image" to "[图片]",
+        "wx_preview_video" to "[视频]",
+        "wx_typing_indicator" to "对方正在输入…",
+        "wx_input_hint" to "发消息…",
+        "wx_send" to "发送",
+        "wx_media_failed" to "生成失败，点击重试",
+        "wx_media_generating" to "生成中…",
+        "wx_media_queued" to "排队中…",
+        "wx_section_groups" to "群聊",
+        "wx_section_contacts" to "联系人",
+        "wx_empty_contacts" to "还没有联系人",
+        "wx_contact_blocked" to "已拉黑",
+        "wx_menu_add" to "添加",
+        "wx_menu_add_contact" to "添加联系人",
+        "wx_menu_ai_contacts" to "AI 生成联系人",
+        "wx_menu_new_group" to "发起群聊",
+        "wx_contact_new" to "添加联系人",
+        "wx_contact_edit" to "联系人资料",
+        "wx_field_nickname" to "昵称",
+        "wx_field_remark" to "备注",
+        "wx_field_gender" to "性别",
+        "wx_field_relation" to "关系",
+        "wx_field_persona" to "人设简介",
+        "wx_field_character_id" to "关联角色 ID",
+        "wx_field_character_hint" to "填写应用内角色卡 ID 可使用其头像",
+        "wx_gender_unknown" to "未知",
+        "wx_gender_male" to "男",
+        "wx_gender_female" to "女",
+        "wx_save" to "保存",
+        "wx_delete" to "删除",
+        "wx_cancel" to "取消",
+        "wx_ai_count" to "生成数量",
+        "wx_ai_hint" to "补充要求（可留空）",
+        "wx_ai_hint_hint" to "例如：同事、同学、剧情新角色",
+        "wx_ai_review" to "确认要添加的联系人（取消勾选将跳过）",
+        "wx_ai_generate" to "生成",
+        "wx_add" to "添加",
+        "wx_back" to "返回",
+        "wx_group_name" to "群聊名称",
+        "wx_create" to "创建",
+        "wx_moments_entry" to "朋友圈",
+        "wx_moments_title" to "朋友圈",
+        "wx_moments_empty" to "暂无动态（功能将在后续版本开放）",
+        "wx_me_default_nickname" to "我",
+        "wx_me_no_session" to "未绑定聊天会话",
+        "wx_settings_api" to "API 设置",
+        "wx_settings_prompts" to "提示词设置",
+        "wx_settings_worlds" to "世界书设置",
+        "wx_settings_story" to "剧情上下文",
+        "wx_settings_note" to "手机数据按会话独立保存；生图使用媒体生成预设，与聊天生图共用配置",
+        "wx_me_nickname_edit" to "修改昵称",
+        "wx_api_main" to "沿用主设置 API",
+        "wx_api_main_desc" to "使用主界面当前选择的模型服务配置",
+        "wx_api_custom" to "独立 API",
+        "wx_api_custom_desc" to "为手机聊天单独选择一个模型服务配置",
+        "wx_api_no_options" to "没有可选配置，请先在主设置中添加",
+        "wx_prompt_jailbreak_label" to "破限提示词",
+        "wx_prompt_chat_label" to "聊天提示词（单聊/群聊）",
+        "wx_prompt_moments_label" to "朋友圈提示词（预留）",
+        "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
+        "wx_prompt_default_note" to "留空使用默认",
+        "wx_prompt_chat_default" to "留空使用内置聊天规则",
+        "wx_prompt_ai_default" to "留空使用内置格式",
+        "wx_prompt_note" to "支持变量：{{user}}、{{chatName}}、{{time}}、{{members}}",
+        "wx_worlds_desc" to "仅注入手机聊天请求，不影响主线剧情",
+        "wx_worlds_empty" to "没有世界书",
+        "wx_story_include" to "携带剧情上下文",
+        "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
+        "wx_story_floors" to "楼层数量",
+        "wx_story_char_limit" to "每层截断字数",
+        "wx_error_no_provider" to "未配置可用的 API，请先在主设置或手机设置中选择",
+        "wx_error_chat_missing" to "聊天窗口不存在",
+        "wx_error_no_new_message" to "没有需要回复的新消息",
+        "wx_error_generation_failed" to "生成失败，请检查 API 配置",
+        "wx_error_contact_parse" to "联系人解析失败，请重试",
+        "wx_contact_generate_user_turn" to "请按要求生成联系人。",
+        "wx_send_message" to "发消息",
     )
 }

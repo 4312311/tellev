@@ -1,0 +1,84 @@
+nav_tab_wechat	微信
+wx_tab_chats	微信
+wx_tab_contacts	通讯录
+wx_tab_discover	发现
+wx_tab_me	我
+wx_empty_chats	还没有聊天，去通讯录添加联系人吧
+wx_chat_unnamed	未命名
+wx_preview_image	[图片]
+wx_preview_video	[视频]
+wx_typing_indicator	对方正在输入…
+wx_input_hint	发消息…
+wx_send	发送
+wx_media_failed	生成失败，点击重试
+wx_media_generating	生成中…
+wx_media_queued	排队中…
+wx_section_groups	群聊
+wx_section_contacts	联系人
+wx_empty_contacts	还没有联系人
+wx_contact_blocked	已拉黑
+wx_menu_add	添加
+wx_menu_add_contact	添加联系人
+wx_menu_ai_contacts	AI 生成联系人
+wx_menu_new_group	发起群聊
+wx_contact_new	添加联系人
+wx_contact_edit	联系人资料
+wx_field_nickname	昵称
+wx_field_remark	备注
+wx_field_gender	性别
+wx_field_relation	关系
+wx_field_persona	人设简介
+wx_field_character_id	关联角色 ID
+wx_field_character_hint	填写应用内角色卡 ID 可使用其头像
+wx_gender_unknown	未知
+wx_gender_male	男
+wx_gender_female	女
+wx_save	保存
+wx_delete	删除
+wx_cancel	取消
+wx_ai_count	生成数量
+wx_ai_hint	补充要求（可留空）
+wx_ai_hint_hint	例如：同事、同学、剧情新角色
+wx_ai_review	确认要添加的联系人（取消勾选将跳过）
+wx_ai_generate	生成
+wx_add	添加
+wx_back	返回
+wx_group_name	群聊名称
+wx_create	创建
+wx_moments_entry	朋友圈
+wx_moments_title	朋友圈
+wx_moments_empty	暂无动态（功能将在后续版本开放）
+wx_me_default_nickname	我
+wx_me_no_session	未绑定聊天会话
+wx_settings_api	API 设置
+wx_settings_prompts	提示词设置
+wx_settings_worlds	世界书设置
+wx_settings_story	剧情上下文
+wx_settings_note	手机数据按会话独立保存；生图使用媒体生成预设，与聊天生图共用配置
+wx_me_nickname_edit	修改昵称
+wx_api_main	沿用主设置 API
+wx_api_main_desc	使用主界面当前选择的模型服务配置
+wx_api_custom	独立 API
+wx_api_custom_desc	为手机聊天单独选择一个模型服务配置
+wx_api_no_options	没有可选配置，请先在主设置中添加
+wx_prompt_jailbreak_label	破限提示词
+wx_prompt_chat_label	聊天提示词（单聊/群聊）
+wx_prompt_moments_label	朋友圈提示词（预留）
+wx_prompt_ai_contacts_label	AI 联系人生成提示词
+wx_prompt_default_note	留空使用默认
+wx_prompt_chat_default	留空使用内置聊天规则
+wx_prompt_ai_default	留空使用内置格式
+wx_prompt_note	支持变量：{{user}}、{{chatName}}、{{time}}、{{members}}
+wx_worlds_desc	仅注入手机聊天请求，不影响主线剧情
+wx_worlds_empty	没有世界书
+wx_story_include	携带剧情上下文
+wx_story_include_desc	手机聊天请求会附带最近楼层作为背景
+wx_story_floors	楼层数量
+wx_story_char_limit	每层截断字数
+wx_error_no_provider	未配置可用的 API，请先在主设置或手机设置中选择
+wx_error_chat_missing	聊天窗口不存在
+wx_error_no_new_message	没有需要回复的新消息
+wx_error_generation_failed	生成失败，请检查 API 配置
+wx_error_contact_parse	联系人解析失败，请重试
+wx_contact_generate_user_turn	请按要求生成联系人。
+wx_send_message	发消息
