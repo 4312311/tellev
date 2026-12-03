@@ -1295,7 +1295,6 @@
     <string name="mediagen_presets">Presets</string>
     <string name="mediagen_preset_name">Preset name</string>
     <string name="mediagen_workflow_json" formatted="false">Workflow JSON (API format, %prompt% placeholder)</string>
-    <string name="mediagen_negative_prompt">Negative prompt</string>
     <string name="mediagen_model">Model</string>
     <string name="mediagen_sampler">Sampler</string>
     <string name="mediagen_scheduler">Scheduler</string>
@@ -1320,6 +1319,11 @@
     <string name="mediagen_beauty_pack_hint" formatted="false">[%beauty:name%] token → replacement text, JSON</string>
     <string name="mediagen_fetch_lists">Connect</string>
     <string name="mediagen_fetching">Connecting… %1$s</string>
+    <string name="mediagen_connect_success">Connected: %1$d models · %2$d samplers · %3$d schedulers · %4$d LoRAs · %5$d upscale</string>
+    <string name="mediagen_connect_failed">Connection failed: %1$s</string>
+    <string name="mediagen_connect_partial">Partially failed: %1$s</string>
+    <string name="mediagen_placeholder_title">Workflow placeholders</string>
+    <string name="mediagen_workflow_invalid_json">Invalid workflow JSON</string>
     <string name="mediagen_loras">LoRA list</string>
     <string name="mediagen_add_lora">Add LoRA</string>
     <string name="mediagen_lora_strength">Strength</string>

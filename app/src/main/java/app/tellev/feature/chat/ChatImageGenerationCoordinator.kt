@@ -225,9 +225,8 @@ internal class ChatImageGenerationCoordinator(
                         stylePick.style,
                         mediaSettings.beautyPack,
                     )
-                    val negative = negativePrompt.trim().ifBlank {
-                        stylePick.style.negative.ifBlank { preset.negativePrompt }
-                    }
+                    // Dialog negative first, then the style entry; no preset-level fallback.
+                    val negative = negativePrompt.trim().ifBlank { stylePick.style.negative }
                     val workflowJson = if (preset.upscaleModel.isNotBlank()) {
                         ComfyWorkflowSurgery.injectUpscale(preset.workflowJson, preset.upscaleModel)
                     } else {

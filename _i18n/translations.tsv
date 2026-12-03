@@ -1244,7 +1244,6 @@ mediagen_comfy_url	ComfyUI URL	ComfyUI アドレス	ComfyUI 주소
 mediagen_presets	Presets	設定プロファイル	프리셋
 mediagen_preset_name	Preset name	プロファイル名	프리셋 이름
 mediagen_workflow_json	Workflow JSON (API format, %prompt% placeholder)	ワークフロー JSON（API形式、%prompt%プレースホルダ）	워크플로 JSON(API 형식, %prompt% 자리표시자)
-mediagen_negative_prompt	Negative prompt	ネガティブプロンプト	네거티브 프롬프트
 mediagen_model	Model	モデル	모델
 mediagen_sampler	Sampler	サンプラー	샘플러
 mediagen_scheduler	Scheduler	スケジューラ	스케줄러
@@ -1269,6 +1268,11 @@ mediagen_beauty_pack	Beauty pack	スタイル美化パック	뷰티 팩
 mediagen_beauty_pack_hint	[%beauty:name%] token → replacement text, JSON	[%beauty:名前%]トークン → 置換テキスト、JSON形式	[%beauty:이름%] 토큰 → 대체 텍스트, JSON
 mediagen_fetch_lists	Connect	接続	연결
 mediagen_fetching	Connecting… %1$s	接続中… %1$s	연결 중… %1$s
+mediagen_connect_success	Connected: %1$d models · %2$d samplers · %3$d schedulers · %4$d LoRAs · %5$d upscale	接続成功：%1$d モデル · %2$d サンプラー · %3$d スケジューラ · %4$d LoRA · %5$d アップスケール	연결 성공: 모델 %1$d개 · 샘플러 %2$d개 · 스케줄러 %3$d개 · LoRA %4$d개 · 업스케일 %5$d개
+mediagen_connect_failed	Connection failed: %1$s	接続失敗：%1$s	연결 실패: %1$s
+mediagen_connect_partial	Partially failed: %1$s	一部失敗：%1$s	일부 실패: %1$s
+mediagen_placeholder_title	Workflow placeholders	ワークフロープレースホルダ	워크플로 자리표시자
+mediagen_workflow_invalid_json	Invalid workflow JSON	ワークフロー JSON が無効です	워크플로 JSON이 잘못되었습니다
 mediagen_loras	LoRA list	LoRAリスト	LoRA 목록
 mediagen_add_lora	Add LoRA	LoRAを追加	LoRA 추가
 mediagen_lora_strength	Strength	強度	강도

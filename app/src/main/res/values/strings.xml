@@ -1295,7 +1295,6 @@
     <string name="mediagen_presets">配置档</string>
     <string name="mediagen_preset_name">配置档名称</string>
     <string name="mediagen_workflow_json" formatted="false">工作流 JSON（API 格式，%prompt% 占位符）</string>
-    <string name="mediagen_negative_prompt">负面提示词</string>
     <string name="mediagen_model">模型</string>
     <string name="mediagen_sampler">采样器</string>
     <string name="mediagen_scheduler">调度器</string>
@@ -1320,6 +1319,11 @@
     <string name="mediagen_beauty_pack_hint" formatted="false">[%beauty:名称%] token → 替换文本，JSON 格式</string>
     <string name="mediagen_fetch_lists">连接</string>
     <string name="mediagen_fetching">连接中… %1$s</string>
+    <string name="mediagen_connect_success">连接成功：%1$d 模型 · %2$d 采样器 · %3$d 调度器 · %4$d LoRA · %5$d 放大模型</string>
+    <string name="mediagen_connect_failed">连接失败：%1$s</string>
+    <string name="mediagen_connect_partial">部分失败：%1$s</string>
+    <string name="mediagen_placeholder_title">工作流占位符</string>
+    <string name="mediagen_workflow_invalid_json">工作流 JSON 无效</string>
     <string name="mediagen_loras">LoRA 列表</string>
     <string name="mediagen_add_lora">新增 LoRA</string>
     <string name="mediagen_lora_strength">强度</string>

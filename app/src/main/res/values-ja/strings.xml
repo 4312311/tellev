@@ -1295,7 +1295,6 @@
     <string name="mediagen_presets">設定プロファイル</string>
     <string name="mediagen_preset_name">プロファイル名</string>
     <string name="mediagen_workflow_json" formatted="false">ワークフロー JSON（API形式、%prompt%プレースホルダ）</string>
-    <string name="mediagen_negative_prompt">ネガティブプロンプト</string>
     <string name="mediagen_model">モデル</string>
     <string name="mediagen_sampler">サンプラー</string>
     <string name="mediagen_scheduler">スケジューラ</string>
@@ -1320,6 +1319,11 @@
     <string name="mediagen_beauty_pack_hint" formatted="false">[%beauty:名前%]トークン → 置換テキスト、JSON形式</string>
     <string name="mediagen_fetch_lists">接続</string>
     <string name="mediagen_fetching">接続中… %1$s</string>
+    <string name="mediagen_connect_success">接続成功：%1$d モデル · %2$d サンプラー · %3$d スケジューラ · %4$d LoRA · %5$d アップスケール</string>
+    <string name="mediagen_connect_failed">接続失敗：%1$s</string>
+    <string name="mediagen_connect_partial">一部失敗：%1$s</string>
+    <string name="mediagen_placeholder_title">ワークフロープレースホルダ</string>
+    <string name="mediagen_workflow_invalid_json">ワークフロー JSON が無効です</string>
     <string name="mediagen_loras">LoRAリスト</string>
     <string name="mediagen_add_lora">LoRAを追加</string>
     <string name="mediagen_lora_strength">強度</string>

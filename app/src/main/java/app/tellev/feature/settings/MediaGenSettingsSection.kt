@@ -1,6 +1,7 @@
 package app.tellev.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,9 +10,16 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,12 +44,15 @@ import androidx.compose.ui.unit.dp
 import app.tellev.R
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.media.ComfyListCache
 import app.tellev.core.media.ComfyWorkflowSurgery
 import app.tellev.core.media.MediaGenPreset
 import app.tellev.core.media.MediaGenSettings
 import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.media.PromptStyleEntry
+import app.tellev.core.provider.ComfyConnectionLists
 import app.tellev.core.provider.ComfyUiAdapter
+import app.tellev.core.provider.ComfyWorkflowTemplate
 import app.tellev.core.provider.ProviderCatalog
 import app.tellev.core.provider.ProviderConfig
 import kotlinx.coroutines.launch
@@ -58,8 +70,7 @@ internal class MediaGenEditState(private val store: MediaGenSettingsStore) {
     var settings by mutableStateOf<MediaGenSettings?>(null)
         private set
     var comfyStatusText by mutableStateOf("")
-    var loraChoices by mutableStateOf<List<String>>(emptyList())
-    var upscaleChoices by mutableStateOf<List<String>>(emptyList())
+    var comfyConnecting by mutableStateOf(false)
 
     suspend fun load() {
         settings = store.load()
@@ -82,13 +93,82 @@ internal class MediaGenEditState(private val store: MediaGenSettingsStore) {
             )
         }
     }
+
+    /**
+     * Connect button (plugin refreshComfyOptions): pull all five option lists from the server,
+     * report connecting/success/partial/failure via [onNotify] (snackbar) and the inline status
+     * line, and persist the lists in [ComfyListCache] so dropdowns survive restarts. A total
+     * failure against the cached URL clears the cache (plugin resetComfyCache).
+     */
+    suspend fun connectComfy(adapter: ComfyUiAdapter, onNotify: (String) -> Unit) {
+        val cur = settings ?: return
+        val url = cur.comfyUrl.trim()
+        if (url.isBlank() || comfyConnecting) return
+        comfyConnecting = true
+        comfyStatusText = UiStrings.get(S.mediagen_fetching, "")
+        val config = ProviderConfig(providerType = ProviderCatalog.COMFYUI, baseUrl = url)
+        val lists = try {
+            kotlinx.coroutines.withTimeout(cur.fetchTimeoutSec * 1000L) {
+                adapter.fetchConnectionLists(config)
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            comfyConnecting = false
+            val reason = e.message ?: "timeout"
+            comfyStatusText = "✗ " + UiStrings.get(S.mediagen_connect_failed, reason)
+            onNotify(UiStrings.get(S.mediagen_connect_failed, reason))
+            return
+        }
+        comfyConnecting = false
+        if (lists.failures.size == FETCH_LIST_COUNT) {
+            if (cur.comfyListCache?.url == url) update { it.copy(comfyListCache = null) }
+            comfyStatusText = "✗ " + UiStrings.get(S.mediagen_connect_failed, firstFailure(lists))
+            onNotify(UiStrings.get(S.mediagen_connect_failed, firstFailure(lists)))
+            return
+        }
+        // Merge: refreshed lists replace their cache entries; failed categories keep old values.
+        val old = cur.comfyListCache?.takeIf { it.url == url }
+        val cache = ComfyListCache(
+            url = url,
+            checkpoints = lists.checkpoints.ifEmpty { old?.checkpoints.orEmpty() },
+            samplers = lists.samplers.ifEmpty { old?.samplers.orEmpty() },
+            schedulers = lists.schedulers.ifEmpty { old?.schedulers.orEmpty() },
+            loras = lists.loras.ifEmpty { old?.loras.orEmpty() },
+            upscaleModels = lists.upscaleModels.ifEmpty { old?.upscaleModels.orEmpty() },
+        )
+        update { it.copy(comfyListCache = cache) }
+        comfyStatusText = "✓ " + UiStrings.get(
+            S.mediagen_connect_success,
+            cache.checkpoints.size, cache.samplers.size, cache.schedulers.size, cache.loras.size, cache.upscaleModels.size,
+        )
+        onNotify(
+            if (lists.failures.isEmpty()) {
+                UiStrings.get(
+                    S.mediagen_connect_success,
+                    cache.checkpoints.size, cache.samplers.size, cache.schedulers.size, cache.loras.size, cache.upscaleModels.size,
+                )
+            } else {
+                UiStrings.get(S.mediagen_connect_partial, lists.failures.keys.joinToString(", "))
+            },
+        )
+    }
+
+    private fun firstFailure(lists: ComfyConnectionLists): String =
+        lists.failures.values.firstOrNull() ?: "unknown error"
+
+    private companion object {
+        const val FETCH_LIST_COUNT = 5
+    }
 }
 
 /**
  * Tab 1「连接与预设」: ComfyUI connection (URL, auth, list fetch) plus the active preset
  * chip row and its parameter card (replaces the legacy single-workflow ComfyUI block).
  */
-internal fun LazyListScope.mediaGenConnectionItems(mg: MediaGenEditState, comfyAdapter: ComfyUiAdapter) {
+internal fun LazyListScope.mediaGenConnectionItems(
+    mg: MediaGenEditState,
+    comfyAdapter: ComfyUiAdapter,
+    onNotify: (String) -> Unit = {},
+) {
     val s = mg.settings ?: return
     item(key = "mg_comfy_url") {
         LabeledSectionMediaGen(title = stringResource(R.string.mediagen_comfy_url)) {
@@ -101,22 +181,10 @@ internal fun LazyListScope.mediaGenConnectionItems(mg: MediaGenEditState, comfyA
                     placeholder = { Text("http://192.168.1.10:8188") },
                 )
                 val scope = rememberCoroutineScope()
-                TextButton(onClick = {
-                    if (s.comfyUrl.isBlank()) return@TextButton
-                    scope.launch {
-                        val config = ProviderConfig(providerType = ProviderCatalog.COMFYUI, baseUrl = s.comfyUrl.trim())
-                        mg.comfyStatusText = UiStrings.get(S.mediagen_fetching, "...")
-                        val loras = comfyAdapter.fetchLoras(config)
-                        val upscales = comfyAdapter.fetchUpscaleModels(config)
-                        mg.loraChoices = loras
-                        mg.upscaleChoices = upscales
-                        mg.comfyStatusText = if (loras.isEmpty() && upscales.isEmpty()) {
-                            "✗ /object_info"
-                        } else {
-                            "✓ LoRA ${loras.size} · upscale ${upscales.size}"
-                        }
-                    }
-                }) { Text(stringResource(R.string.mediagen_fetch_lists)) }
+                TextButton(
+                    onClick = { scope.launch { mg.connectComfy(comfyAdapter, onNotify) } },
+                    enabled = !mg.comfyConnecting,
+                ) { Text(stringResource(R.string.mediagen_fetch_lists)) }
             }
             if (mg.comfyStatusText.isNotBlank()) {
                 Text(mg.comfyStatusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -172,17 +240,30 @@ internal fun LazyListScope.mediaGenConnectionItems(mg: MediaGenEditState, comfyA
                     MediaGenTextFieldRow(stringResource(R.string.mediagen_preset_name), active.name) { v ->
                         mg.updatePreset { it.copy(name = v) }
                     }
-                    MediaGenTextFieldRow(stringResource(R.string.mediagen_model), active.model) { v ->
+                    val cache = s.comfyListCache
+                    MediaGenComboField(
+                        label = stringResource(R.string.mediagen_model),
+                        value = active.model,
+                        options = cache?.checkpoints.orEmpty(),
+                    ) { v ->
                         mg.updatePreset { it.copy(model = v) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            MediaGenTextFieldRow(stringResource(R.string.mediagen_sampler), active.sampler) { v ->
+                            MediaGenComboField(
+                                label = stringResource(R.string.mediagen_sampler),
+                                value = active.sampler,
+                                options = cache?.samplers.orEmpty(),
+                            ) { v ->
                                 mg.updatePreset { it.copy(sampler = v) }
                             }
                         }
                         Column(Modifier.weight(1f)) {
-                            MediaGenTextFieldRow(stringResource(R.string.mediagen_scheduler), active.scheduler) { v ->
+                            MediaGenComboField(
+                                label = stringResource(R.string.mediagen_scheduler),
+                                value = active.scheduler,
+                                options = cache?.schedulers.orEmpty(),
+                            ) { v ->
                                 mg.updatePreset { it.copy(scheduler = v) }
                             }
                         }
@@ -217,19 +298,123 @@ internal fun LazyListScope.mediaGenConnectionItems(mg: MediaGenEditState, comfyA
                     MediaGenSwitchRow(stringResource(R.string.mediagen_force_random_seed), active.forceRandomSeed) { v ->
                         mg.updatePreset { it.copy(forceRandomSeed = v) }
                     }
-                    MediaGenTextFieldRow(stringResource(R.string.mediagen_negative_prompt), active.negativePrompt) { v ->
-                        mg.updatePreset { it.copy(negativePrompt = v) }
+                    MediaGenWorkflowJsonField(mg = mg, workflowJson = active.workflowJson)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Workflow JSON editor with the plugin's "?" help popover: clicking the question mark lists
+ * every placeholder with ✓ used / ✗ unused plus ⚠ for unsupported tokens, re-evaluated live
+ * while typing; malformed JSON shows an inline error like the plugin's red textarea border.
+ */
+@Composable
+private fun MediaGenWorkflowJsonField(mg: MediaGenEditState, workflowJson: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        var helpExpanded by remember { mutableStateOf(false) }
+        val report = remember(workflowJson) { ComfyWorkflowTemplate.placeholderReport(workflowJson) }
+        val jsonValid = remember(workflowJson) {
+            workflowJson.isBlank() || ComfyWorkflowTemplate.parse(workflowJson) != null
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.mediagen_workflow_json),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                IconButton(onClick = { helpExpanded = !helpExpanded }) {
+                    Icon(Icons.Outlined.HelpOutline, contentDescription = null)
+                }
+                DropdownMenu(expanded = helpExpanded, onDismissRequest = { helpExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.mediagen_placeholder_title)) },
+                        onClick = {},
+                        enabled = false,
+                    )
+                    report.used.forEach { key ->
+                        DropdownMenuItem(
+                            text = { Text("%$key%", fontFamily = FontFamily.Monospace) },
+                            onClick = {},
+                            trailingIcon = { Icon(Icons.Filled.Check, null, tint = Color(0xFF5D9E5D)) },
+                        )
                     }
-                    Text(stringResource(R.string.mediagen_workflow_json), style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(
-                        value = active.workflowJson,
-                        onValueChange = { v -> mg.updatePreset { it.copy(workflowJson = v) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 4,
-                        maxLines = 10,
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    report.unused.forEach { key ->
+                        DropdownMenuItem(
+                            text = { Text("%$key%", fontFamily = FontFamily.Monospace) },
+                            onClick = {},
+                            trailingIcon = { Icon(Icons.Filled.Close, null, tint = MaterialTheme.colorScheme.error) },
+                        )
+                    }
+                    report.unsupported.forEach { key ->
+                        DropdownMenuItem(
+                            text = { Text("%$key%", fontFamily = FontFamily.Monospace) },
+                            onClick = {},
+                            trailingIcon = { Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error) },
+                        )
+                    }
+                }
+            }
+        }
+        OutlinedTextField(
+            value = workflowJson,
+            onValueChange = { v -> mg.updatePreset { it.copy(workflowJson = v) } },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            maxLines = 10,
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            supportingText = {
+                if (!jsonValid) {
+                    Text(
+                        stringResource(R.string.mediagen_workflow_invalid_json),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
+            },
+        )
+    }
+}
+
+/**
+ * Editable dropdown (plugin renderComfySelect semantics, plus free input): pick from the
+ * server-provided options or type any value; an empty option list degrades to a plain field.
+ * Uses a plain DropdownMenu anchored under the field — ExposedDropdownMenuBox's editable
+ * anchor swallowed taps in this screen's LazyColumn and never opened the menu.
+ */
+@Composable
+private fun MediaGenComboField(
+    label: String,
+    value: String,
+    options: List<String>,
+    onValueChange: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(label) },
+            singleLine = true,
+            trailingIcon = {
+                if (options.isNotEmpty()) {
+                    IconButton(onClick = { expanded = !expanded }) {
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                    }
+                }
+            },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option, maxLines = 1) },
+                    onClick = {
+                        onValueChange(option)
+                        expanded = false
+                    },
+                )
             }
         }
     }
@@ -312,9 +497,10 @@ internal fun LazyListScope.mediaGenStyleItems(mg: MediaGenEditState) {
     item(key = "mg_upscale_lora") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             LabeledSectionMediaGen(title = stringResource(R.string.mediagen_upscale_model)) {
-                if (mg.upscaleChoices.isNotEmpty()) {
+                val upscaleChoices = s.comfyListCache?.upscaleModels.orEmpty()
+                if (upscaleChoices.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        mg.upscaleChoices.take(6).forEach { model ->
+                        upscaleChoices.take(6).forEach { model ->
                             FilterChip(
                                 selected = active.upscaleModel == model,
                                 onClick = {
@@ -347,9 +533,10 @@ internal fun LazyListScope.mediaGenStyleItems(mg: MediaGenEditState) {
                         }) { Icon(Icons.Filled.Delete, contentDescription = null) }
                     }
                 }
-                if (mg.loraChoices.isNotEmpty()) {
+                val loraChoices = s.comfyListCache?.loras.orEmpty()
+                if (loraChoices.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        mg.loraChoices.take(4).forEach { name ->
+                        loraChoices.take(4).forEach { name ->
                             FilterChip(
                                 selected = false,
                                 onClick = {

@@ -20,7 +20,8 @@ suspend fun migrateLegacyComfyImageConfig(secretStore: SecretStore, settingsStor
     val preset = MediaGenPreset(
         name = "ComfyUI",
         workflowJson = legacy.workflowJson,
-        negativePrompt = legacy.negativePrompt,
+        // Style-level negative is the only negative source; keep the legacy value as one entry.
+        styles = listOf(PromptStyleEntry(negative = legacy.negativePrompt)),
         model = secretStore.readSecret("provider-${ProviderCatalog.COMFYUI}-model").orEmpty(),
         sampler = legacy.sampler,
         scheduler = legacy.scheduler,

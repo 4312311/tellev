@@ -9,7 +9,6 @@ mediagen_comfy_url	ComfyUI 地址
 mediagen_presets	配置档
 mediagen_preset_name	配置档名称
 mediagen_workflow_json	工作流 JSON（API 格式，%prompt% 占位符）
-mediagen_negative_prompt	负面提示词
 mediagen_model	模型
 mediagen_sampler	采样器
 mediagen_scheduler	调度器
@@ -34,6 +33,11 @@ mediagen_beauty_pack	风格美化包
 mediagen_beauty_pack_hint	[%beauty:名称%] token → 替换文本，JSON 格式
 mediagen_fetch_lists	连接
 mediagen_fetching	连接中… %1$s
+mediagen_connect_success	连接成功：%1$d 模型 · %2$d 采样器 · %3$d 调度器 · %4$d LoRA · %5$d 放大模型
+mediagen_connect_failed	连接失败：%1$s
+mediagen_connect_partial	部分失败：%1$s
+mediagen_placeholder_title	工作流占位符
+mediagen_workflow_invalid_json	工作流 JSON 无效
 mediagen_loras	LoRA 列表
 mediagen_add_lora	新增 LoRA
 mediagen_lora_strength	强度

@@ -263,6 +263,7 @@ internal fun SettingsScreen(
                         onOpenNovelAiParamsDialog = { showNovelAiParamsDialog = true },
                         novelAiTokenVisible = novelAiTokenVisible,
                         onToggleNovelAiTokenVisible = { novelAiTokenVisible = !novelAiTokenVisible },
+                        onNotify = { scope.launch { snackbarHostState.showSnackbar(it) } },
                     )
                 } else if (providerDetailsOnly) {
                     providerDetailsItems(

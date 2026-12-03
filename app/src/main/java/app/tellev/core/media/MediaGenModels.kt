@@ -41,7 +41,6 @@ data class MediaGenPreset(
     val name: String,
     /** ComfyUI API-format workflow JSON with quoted `"%key%"` placeholders. */
     val workflowJson: String = "",
-    val negativePrompt: String = "",
     // Generation parameters substituted into the workflow placeholders.
     val model: String = "",
     val sampler: String = "",
@@ -59,12 +58,28 @@ data class MediaGenPreset(
     val styleCycle: Boolean = false,
     /** Style used when [styleCycle] is off; clamped into range at use time. */
     val activeStyleIndex: Int = 0,
-    val styles: List<PromptStyleEntry> = emptyList(),
+    /** At least one entry: the style negative is the only negative-prompt source (plugin semantics). */
+    val styles: List<PromptStyleEntry> = listOf(PromptStyleEntry()),
     /** Cycle cursor, persisted: generation consumes (row, used) even when it fails. */
     val styleCursorRow: Int = 0,
     val styleCursorUsed: Int = 0,
     /** Empty = no upscale injection; non-empty = model name injected before terminal image nodes. */
     val upscaleModel: String = "",
+)
+
+/**
+ * ComfyUI option lists cached across sessions (plugin comfyListCache): the connect button
+ * refreshes them, the model/sampler/scheduler dropdowns and LoRA/upscale chips read them
+ * without reconnecting. Reset when a connect against the same URL fails entirely.
+ */
+@Serializable
+data class ComfyListCache(
+    val url: String = "",
+    val checkpoints: List<String> = emptyList(),
+    val samplers: List<String> = emptyList(),
+    val schedulers: List<String> = emptyList(),
+    val loras: List<String> = emptyList(),
+    val upscaleModels: List<String> = emptyList(),
 )
 
 @Serializable
@@ -77,6 +92,8 @@ data class MediaGenSettings(
     val imageGenTimeoutSec: Int = DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC,
     /** ComfyUI base URL, e.g. `http://192.168.1.10:8188`. */
     val comfyUrl: String = "",
+    /** Option lists pulled by the connect button; keyed by the URL they were fetched from. */
+    val comfyListCache: ComfyListCache? = null,
     val presets: List<MediaGenPreset> = emptyList(),
     val activePresetName: String = "",
     /** Character name → fixed tag list; injected as `Name, tag` on prompt mention. */

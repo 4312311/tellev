@@ -135,6 +135,7 @@ internal fun LazyListScope.imageGenDetailsItems(
     onOpenNovelAiParamsDialog: () -> Unit,
     novelAiTokenVisible: Boolean,
     onToggleNovelAiTokenVisible: () -> Unit,
+    onNotify: (String) -> Unit = {},
 ) {
     // ── 生图引擎：聊天「生成图片」按钮走哪个引擎，各引擎配置见下方对应区块 ──
     item(key = "image_engine_header") {
@@ -196,7 +197,7 @@ internal fun LazyListScope.imageGenDetailsItems(
         }
     }
     when (comfyTab) {
-        0 -> mediaGenConnectionItems(mediaGen, comfyAdapter)
+        0 -> mediaGenConnectionItems(mediaGen, comfyAdapter, onNotify)
         1 -> mediaGenStyleItems(mediaGen)
         else -> mediaGenAutoItems(mediaGen)
     }

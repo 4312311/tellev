@@ -69,7 +69,6 @@ class MediaGenerationCoordinatorTest {
             MediaGenPreset(
                 name = "p1",
                 workflowJson = """{"9": {"inputs": {"text": "%prompt%"}, "class_type": "SaveImage"}}""",
-                negativePrompt = "",
                 styles = listOf(PromptStyleEntry(name = "S1", prefix = "masterpiece", suffix = "detailed")),
                 activeStyleIndex = 0,
             ),

@@ -277,7 +277,8 @@ internal class MediaGenerationCoordinator(
                 settingsStore.save(replacePreset(settings, stylePick.updatedPreset))
             }
             val finalPrompt = MediaPromptPipeline.buildFinalPrompt(modifiedPrompt, stylePick.style, settings.beautyPack)
-            val negative = stylePick.style.negative.ifBlank { preset.negativePrompt }
+            // Style-level negative is the sole negative source; blank keeps the workflow's own value.
+            val negative = stylePick.style.negative
 
             val workflowJson = if (preset.upscaleModel.isNotBlank()) {
                 ComfyWorkflowSurgery.injectUpscale(preset.workflowJson, preset.upscaleModel)

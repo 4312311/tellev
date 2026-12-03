@@ -1298,7 +1298,6 @@ object S {
     const val mediagen_presets = "mediagen_presets"
     const val mediagen_preset_name = "mediagen_preset_name"
     const val mediagen_workflow_json = "mediagen_workflow_json"
-    const val mediagen_negative_prompt = "mediagen_negative_prompt"
     const val mediagen_model = "mediagen_model"
     const val mediagen_sampler = "mediagen_sampler"
     const val mediagen_scheduler = "mediagen_scheduler"
@@ -1323,6 +1322,11 @@ object S {
     const val mediagen_beauty_pack_hint = "mediagen_beauty_pack_hint"
     const val mediagen_fetch_lists = "mediagen_fetch_lists"
     const val mediagen_fetching = "mediagen_fetching"
+    const val mediagen_connect_success = "mediagen_connect_success"
+    const val mediagen_connect_failed = "mediagen_connect_failed"
+    const val mediagen_connect_partial = "mediagen_connect_partial"
+    const val mediagen_placeholder_title = "mediagen_placeholder_title"
+    const val mediagen_workflow_invalid_json = "mediagen_workflow_invalid_json"
     const val mediagen_loras = "mediagen_loras"
     const val mediagen_add_lora = "mediagen_add_lora"
     const val mediagen_lora_strength = "mediagen_lora_strength"
@@ -2654,7 +2658,6 @@ object S {
         "mediagen_presets" to R.string.mediagen_presets,
         "mediagen_preset_name" to R.string.mediagen_preset_name,
         "mediagen_workflow_json" to R.string.mediagen_workflow_json,
-        "mediagen_negative_prompt" to R.string.mediagen_negative_prompt,
         "mediagen_model" to R.string.mediagen_model,
         "mediagen_sampler" to R.string.mediagen_sampler,
         "mediagen_scheduler" to R.string.mediagen_scheduler,
@@ -2679,6 +2682,16 @@ object S {
         "mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
         "mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
         "mediagen_fetching" to R.string.mediagen_fetching,
+    "mediagen_connect_success" to R.string.mediagen_connect_success,
+    "mediagen_connect_failed" to R.string.mediagen_connect_failed,
+    "mediagen_connect_partial" to R.string.mediagen_connect_partial,
+    "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
+    "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
+        "mediagen_connect_success" to R.string.mediagen_connect_success,
+        "mediagen_connect_failed" to R.string.mediagen_connect_failed,
+        "mediagen_connect_partial" to R.string.mediagen_connect_partial,
+        "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
+        "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
         "mediagen_loras" to R.string.mediagen_loras,
         "mediagen_add_lora" to R.string.mediagen_add_lora,
         "mediagen_lora_strength" to R.string.mediagen_lora_strength,
@@ -2725,7 +2738,6 @@ object S {
     "mediagen_presets" to R.string.mediagen_presets,
     "mediagen_preset_name" to R.string.mediagen_preset_name,
     "mediagen_workflow_json" to R.string.mediagen_workflow_json,
-    "mediagen_negative_prompt" to R.string.mediagen_negative_prompt,
     "mediagen_model" to R.string.mediagen_model,
     "mediagen_sampler" to R.string.mediagen_sampler,
     "mediagen_scheduler" to R.string.mediagen_scheduler,
@@ -2750,6 +2762,11 @@ object S {
     "mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
     "mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
     "mediagen_fetching" to R.string.mediagen_fetching,
+    "mediagen_connect_success" to R.string.mediagen_connect_success,
+    "mediagen_connect_failed" to R.string.mediagen_connect_failed,
+    "mediagen_connect_partial" to R.string.mediagen_connect_partial,
+    "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
+    "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
     "mediagen_loras" to R.string.mediagen_loras,
     "mediagen_add_lora" to R.string.mediagen_add_lora,
     "mediagen_lora_strength" to R.string.mediagen_lora_strength,
@@ -4076,7 +4093,6 @@ object S {
         "mediagen_presets" to "配置档",
         "mediagen_preset_name" to "配置档名称",
         "mediagen_workflow_json" to "工作流 JSON（API 格式，%prompt% 占位符）",
-        "mediagen_negative_prompt" to "负面提示词",
         "mediagen_model" to "模型",
         "mediagen_sampler" to "采样器",
         "mediagen_scheduler" to "调度器",
@@ -4101,6 +4117,11 @@ object S {
         "mediagen_beauty_pack_hint" to "[%beauty:名称%] token → 替换文本，JSON 格式",
         "mediagen_fetch_lists" to "连接",
         "mediagen_fetching" to "连接中… %1\$s",
+        "mediagen_connect_success" to "连接成功：%1\$d 模型 · %2\$d 采样器 · %3\$d 调度器 · %4\$d LoRA · %5\$d 放大模型",
+        "mediagen_connect_failed" to "连接失败：%1\$s",
+        "mediagen_connect_partial" to "部分失败：%1\$s",
+        "mediagen_placeholder_title" to "工作流占位符",
+        "mediagen_workflow_invalid_json" to "工作流 JSON 无效",
         "mediagen_loras" to "LoRA 列表",
         "mediagen_add_lora" to "新增 LoRA",
         "mediagen_lora_strength" to "强度",
