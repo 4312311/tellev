@@ -4136,3 +4136,5 @@ object S {
         "mediagen_no_preset_hint" to "先在「连接与预设」页新建配置档后再配置风格与增强。",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
+    )
+}
