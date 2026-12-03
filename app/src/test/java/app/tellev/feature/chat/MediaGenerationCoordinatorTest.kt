@@ -244,7 +244,7 @@ class MediaGenerationCoordinatorTest {
             presets = listOf(
                 settings().presets[0].copy(
                     upscaleModel = "4x-ultrasharp",
-                    workflowJson = """{"8": {"inputs": {"samples": ["7", 0]}, "class_type": "VAEDecode"},
+                    workflowJson = """{"8": {"inputs": {"samples": ["3", 0]}, "class_type": "VAEDecode"},
                         "9": {"inputs": {"images": ["8", 0]}, "class_type": "SaveImage"}}""",
                 ),
             ),

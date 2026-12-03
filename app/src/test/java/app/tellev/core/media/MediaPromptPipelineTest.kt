@@ -58,8 +58,8 @@ class MediaPromptPipelineTest {
     @Test
     fun `final prompt assembles prefix suffix then beauty`() {
         val style = MediaPromptPipeline.PickedStyle(prefix = "masterpiece", suffix = "detailed", negative = "", name = "S")
-        val prompt = buildFinalPrompt("[%beauty:冷 %] [%style%] 1girl", style, mapOf("冷" to "cold-skin"))
-        assertEquals("cold-skin masterpiece 1girl, detailed", prompt)
+        val prompt = buildFinalPrompt("[%beauty:冷 %][%style%] 1girl", style, mapOf("冷" to "cold-skin"))
+        assertEquals("cold-skinmasterpiece 1girl, detailed", prompt)
     }
 
     // ------------------------------------------------------------------

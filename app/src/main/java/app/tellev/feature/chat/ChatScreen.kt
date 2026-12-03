@@ -114,8 +114,6 @@ fun ChatScreen(
     onOpenProviderSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
-    val mediaRecords by viewModel.mediaRecords.collectAsState()
-    val mediaTagRegex by viewModel.mediaTagRegex.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.error) {
@@ -856,7 +854,7 @@ private fun ChatContentScreen(
                 dataRoot = dataRoot,
                 onDismiss = { showMediaPreview = false },
                 onRetry = { viewModel.regenerateMedia(it) },
-                onLoadGallery = { viewModel.loadMediaGallery(it) },
+                onLoadGallery = viewModel::loadMediaGallery,
                 onDeleteMedia = { viewModel.deleteMediaRecords(it) },
             )
         }

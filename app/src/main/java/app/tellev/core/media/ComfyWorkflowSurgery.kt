@@ -81,7 +81,7 @@ object ComfyWorkflowSurgery {
 
         val wiredLoaderIds = mutableSetOf<String>()
         for ((id, node) in parsed) {
-            val ref = node.nodeInputs()?.get("upscale_model") ?: continue
+            val ref = node.nodeInputs()?.get("upscale_model")
             if (node.field("class_type")?.jsonContent() == "ImageUpscaleWithModel" &&
                 ref.isNodeRef() &&
                 parsed[ref.refId()].field("class_type")?.jsonContent() == "UpscaleModelLoader"
@@ -92,7 +92,7 @@ object ComfyWorkflowSurgery {
         if (wiredLoaderIds.isNotEmpty()) {
             val updated = parsed.toMutableMap()
             for (loaderId in wiredLoaderIds) {
-                updated[loaderId] = updated.getValue(loaderId).withInput("model_name", JsonPrimitive(modelName))
+                setNodeInput(updated, loaderId, "model_name", JsonPrimitive(modelName))
             }
             return stringify(JsonObject(updated))
         }
@@ -142,7 +142,7 @@ object ComfyWorkflowSurgery {
                 )
                 id
             }
-            updated[terminal.id] = updated.getValue(terminal.id).withInput("images", ref(upId, 0))
+            setNodeInput(updated, terminal.id, "images", ref(upId, 0))
         }
         return stringify(JsonObject(updated))
     }
@@ -288,8 +288,6 @@ object ComfyWorkflowSurgery {
 
     private fun JsonElement?.nodeInputs(): JsonObject? = (this as? JsonObject)?.get("inputs") as? JsonObject
 
-    private fun JsonElement?.field(key: String): JsonElement? = (this as? JsonObject)?.get(key)
-
     private fun JsonElement?.jsonContent(): String? = (this as? JsonPrimitive)?.content
 
     private fun JsonElement?.jsonNumber(): Double? =
@@ -304,15 +302,20 @@ object ComfyWorkflowSurgery {
         return id.content.isNotEmpty() && !slot.isString && slot.content.toDoubleOrNull() != null
     }
 
-    private fun JsonElement.refId(): String = (this as JsonArray)[0].jsonContent().orEmpty()
+    private fun JsonElement?.refId(): String =
+        ((this as? JsonArray)?.getOrNull(0) as? JsonPrimitive)?.content.orEmpty()
 
-    private fun JsonElement.refSlot(): Int = ((this as JsonArray)[1] as JsonPrimitive).content.toDouble().toInt()
+    private fun JsonElement?.refSlot(): Int =
+        ((this as? JsonArray)?.getOrNull(1) as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
 
-    private fun JsonElement.withInput(key: String, value: JsonElement): JsonElement {
-        val node = this as? JsonObject ?: return this
-        val inputs = node.nodeInputs() ?: return this
-        return JsonObject(node.toMutableMap().apply {
-            put("inputs", JsonObject(inputs.toMutableMap().apply { put(key, value) }))
-        })
+    private fun JsonElement?.field(name: String): JsonElement? = (this as? JsonObject)?.get(name)
+
+    private fun setNodeInput(map: MutableMap<String, JsonElement>, nodeId: String, key: String, value: JsonElement) {
+        val node = map[nodeId] as? JsonObject ?: return
+        val inputs = node["inputs"] as? JsonObject ?: return
+        map[nodeId] = JsonObject(
+            node.toMutableMap().apply { put("inputs", JsonObject(inputs.toMutableMap().apply { put(key, value) })) },
+        )
     }
+
 }

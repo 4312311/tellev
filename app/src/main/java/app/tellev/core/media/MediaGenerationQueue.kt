@@ -23,7 +23,7 @@ class MediaGenerationQueue(scope: CoroutineScope) {
             } catch (e: CancellationException) {
                 // A cancelled inner task (e.g. per-job timeout) must not kill the loop;
                 // only rethrow when the worker itself is being cancelled.
-                coroutineContext.ensureActive()
+                kotlin.coroutines.coroutineContext.ensureActive()
             } catch (_: Exception) {
                 // Job isolation: a failed generation must not kill the worker loop.
             }

@@ -174,7 +174,7 @@ object MediaTagScanner {
      * The declare block immediately preceding position [pos] (only whitespace between them)
      * is associated with the media tag; anything further away is not (plugin `declareForPosition`).
      */
-    internal fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
+    private fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
         for (d in declares.asReversed()) {
             if (d.endExclusive > pos) continue
             val gap = text.substring(d.endExclusive, pos)

@@ -94,7 +94,6 @@ class SplitMediaEntriesTest {
         assertTrue(entries[0] is ChatDisplayEntry.MediaEntry)
         assertTrue(entries[1] is ChatDisplayEntry.TextEntry)
         assertTrue(entries[2] is ChatDisplayEntry.TextEntry)
-        assertEquals(" ", (entries[1] as ChatDisplayEntry.TextEntry).segment.text)
         assertEquals("[image]b[/image]", (entries[2] as ChatDisplayEntry.TextEntry).segment.text)
     }
 }

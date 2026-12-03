@@ -164,12 +164,14 @@ class ComfyWorkflowSurgeryTest {
         this["inputs"] as kotlinx.serialization.json.JsonObject
 
     private fun kotlinx.serialization.json.JsonObject.text(a: String, b: String): String {
-        val node = this[a] as kotlinx.serialization.json.JsonObject
-        return ((node["inputs"] as kotlinx.serialization.json.JsonObject)[b] as kotlinx.serialization.json.JsonPrimitive).content
+        val node = node(a).inputs()[b] as? kotlinx.serialization.json.JsonPrimitive
+            ?: error("field $b missing in node $a")
+        return node.content
     }
 
     private fun kotlinx.serialization.json.JsonObject.long(a: String, b: String): Long {
-        val node = this[a] as kotlinx.serialization.json.JsonObject
-        return ((node["inputs"] as kotlinx.serialization.json.JsonObject)[b] as kotlinx.serialization.json.JsonPrimitive).content.toLong()
+        val node = node(a).inputs()[b] as? kotlinx.serialization.json.JsonPrimitive
+            ?: error("field $b missing in node $a")
+        return node.content.toLong()
     }
 }
