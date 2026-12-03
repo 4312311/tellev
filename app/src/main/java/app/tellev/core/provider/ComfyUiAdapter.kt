@@ -125,12 +125,13 @@ class ComfyUiAdapter(
     )
 
     override suspend fun checkStatus(config: ProviderConfig): ProviderStatus {
-        val request = Request.Builder()
-            .url(config.endpoint("/system_stats"))
-            .get()
-            .build()
-
+        // The request is built inside runCatching: a malformed base URL must surface
+        // as an unavailable status instead of crashing the caller.
         return runCatching {
+            val request = Request.Builder()
+                .url(config.endpoint("/system_stats"))
+                .get()
+                .build()
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     ProviderStatus(available = true, message = UiStrings.get(S.comfy_status_connected))
@@ -144,12 +145,11 @@ class ComfyUiAdapter(
     }
 
     override suspend fun listModels(config: ProviderConfig): List<ProviderModel> {
-        val request = Request.Builder()
-            .url(config.endpoint("/object_info"))
-            .get()
-            .build()
-
         return runCatching {
+            val request = Request.Builder()
+                .url(config.endpoint("/object_info"))
+                .get()
+                .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use emptyList()
                 val body = response.body?.string().orEmpty()
@@ -487,12 +487,12 @@ class ComfyUiAdapter(
      * `["COMBO", {options: [...]}]` shape and the legacy bare `[...]` array.
      */
     private suspend fun fetchComboOptions(config: ProviderConfig, nodeClass: String, inputName: String): List<String> {
-        val request = Request.Builder()
-            .url(config.endpoint("/object_info/$nodeClass"))
-            .get()
-            .build()
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
+                val request = Request.Builder()
+                    .url(config.endpoint("/object_info/$nodeClass"))
+                    .get()
+                    .build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use emptyList()
                     val root = runCatching { json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }

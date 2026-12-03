@@ -24,6 +24,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -260,6 +261,16 @@ class ComfyUiAdapterTest {
         val chunks = adapter.streamGenerate(config(), request(ComfyUiSettings(workflowJson = workflow))).toList()
         val failed = chunks.single() as GenerateChunk.Failed
         assertEquals("comfy_no_images", failed.error.code)
+    }
+
+    @Test
+    fun `malformed base url yields empty lists and unavailable status instead of crashing`() = runBlocking {
+        val adapter = ComfyUiAdapter()
+        val bad = config().copy(baseUrl = "httpwe-no-scheme")
+        assertEquals(emptyList<String>(), adapter.fetchLoras(bad))
+        assertEquals(emptyList<String>(), adapter.fetchUpscaleModels(bad))
+        assertEquals(emptyList<ProviderModel>(), adapter.listModels(bad))
+        assertFalse(adapter.checkStatus(bad).available)
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
