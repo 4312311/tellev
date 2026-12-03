@@ -264,13 +264,47 @@ class ComfyUiAdapterTest {
     }
 
     @Test
-    fun `malformed base url yields empty lists and unavailable status instead of crashing`() = runBlocking {
+    fun `malformed base url is captured as failures instead of crashing`() = runBlocking {
         val adapter = ComfyUiAdapter()
         val bad = config().copy(baseUrl = "httpwe-no-scheme")
-        assertEquals(emptyList<String>(), adapter.fetchLoras(bad))
-        assertEquals(emptyList<String>(), adapter.fetchUpscaleModels(bad))
         assertEquals(emptyList<ProviderModel>(), adapter.listModels(bad))
         assertFalse(adapter.checkStatus(bad).available)
+        val lists = adapter.fetchConnectionLists(bad)
+        assertEquals(5, lists.failures.size)
+        assertTrue(lists.failures.values.first().contains("scheme"))
+    }
+
+    @Test
+    fun `fetchConnectionLists collects samplers schedulers and reports per-list failures`() = runBlocking {
+        val interceptor = Interceptor { chain ->
+            val path = chain.request().url.encodedPath
+            when {
+                path.endsWith("/object_info/KSampler") ->
+                    response(
+                        chain,
+                        200,
+                        """{"KSampler": {"input": {"required": {
+                            "sampler_name": ["COMBO", {"options": ["euler", "dpm++2m"]}],
+                            "scheduler": ["karras", "normal"]
+                        }}}}""",
+                    )
+                path.endsWith("/object_info/CheckpointLoaderSimple") ->
+                    response(chain, 200, """{"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": ["a.safetensors", "b.safetensors"]}}}}""")
+                path.endsWith("/object_info/LoraLoader") ->
+                    response(chain, 404, "{}")
+                // LoraLoaderModelOnly + UpscaleModelLoader: network-level failure.
+                else -> throw java.io.IOException("boom")
+            }
+        }
+        val adapter = ComfyUiAdapter(client = client(interceptor))
+        val lists = adapter.fetchConnectionLists(config())
+        assertEquals(listOf("a.safetensors", "b.safetensors"), lists.checkpoints)
+        assertEquals(listOf("euler", "dpm++2m"), lists.samplers)
+        assertEquals(listOf("karras", "normal"), lists.schedulers)
+        assertTrue(lists.loras.isEmpty())
+        assertTrue("loras" in lists.failures || "upscaleModels" in lists.failures)
+        assertEquals(listOf("euler", "dpm++2m"), adapter.fetchSamplers(config()))
+        assertEquals(listOf("karras", "normal"), adapter.fetchSchedulers(config()))
     }
 
     // ── helpers ─────────────────────────────────────────────────────────

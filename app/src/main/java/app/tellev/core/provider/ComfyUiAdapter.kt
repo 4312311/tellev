@@ -98,7 +98,44 @@ object ComfyWorkflowTemplate {
         }
         return workflow
     }
+
+    /** All placeholders the renderer substitutes, in display order (help popover). */
+    val SUPPORTED_PLACEHOLDERS: List<String> = listOf(
+        "model", "sampler", "scheduler", "width", "height", "steps",
+        "scale", "denoise", "seed", "prompt", "negative_prompt", "clip_skip",
+    )
+
+    private val PLACEHOLDER_REGEX = Regex("%([a-zA-Z_][a-zA-Z0-9_]*)%")
+
+    /** Which supported placeholders the workflow uses / misses, plus unknown ones (settings help). */
+    fun placeholderReport(workflowJson: String): WorkflowPlaceholderReport {
+        val found = PLACEHOLDER_REGEX.findAll(workflowJson).map { it.groupValues[1] }.toSet()
+        return WorkflowPlaceholderReport(
+            used = SUPPORTED_PLACEHOLDERS.filter { it in found },
+            unused = SUPPORTED_PLACEHOLDERS.filter { it !in found },
+            unsupported = found.filterNot { it in SUPPORTED_PLACEHOLDERS }.toList(),
+        )
+    }
 }
+
+data class WorkflowPlaceholderReport(
+    val used: List<String>,
+    val unused: List<String>,
+    val unsupported: List<String>,
+)
+
+/**
+ * Result of the settings connect flow: the five option lists pulled from the server, plus the
+ * per-list failure reasons (empty map = everything succeeded; all lists failing = connect failed).
+ */
+data class ComfyConnectionLists(
+    val checkpoints: List<String>,
+    val samplers: List<String>,
+    val schedulers: List<String>,
+    val loras: List<String>,
+    val upscaleModels: List<String>,
+    val failures: Map<String, String>,
+)
 
 /** An image produced by a finished ComfyUI job, addressable via GET /view. */
 internal data class ComfyOutputImage(
@@ -470,6 +507,14 @@ class ComfyUiAdapter(
     suspend fun fetchCheckpoints(config: ProviderConfig): List<String> =
         fetchComboOptions(config, "CheckpointLoaderSimple", "ckpt_name")
 
+    /** Fetch sampler names via GET /object_info/KSampler (plugin comfyProxy samplers). */
+    suspend fun fetchSamplers(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "KSampler", "sampler_name")
+
+    /** Fetch scheduler names via GET /object_info/KSampler (plugin comfyProxy schedulers). */
+    suspend fun fetchSchedulers(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "KSampler", "scheduler")
+
     /**
      * Fetch installed LoRA file names via GET /object_info/{node}; falls back to
      * LoraLoaderModelOnly when the graph has no LoraLoader node (plugin fetchLorasDirect).
@@ -483,33 +528,71 @@ class ComfyUiAdapter(
         fetchComboOptions(config, "UpscaleModelLoader", "model_name")
 
     /**
+     * All lists the settings connect button needs, with per-list failures so the UI can report
+     * success / partial failure / total failure with the server's reason (plugin refreshComfyOptions).
+     */
+    suspend fun fetchConnectionLists(config: ProviderConfig): ComfyConnectionLists {
+        val entries: List<Pair<String, suspend () -> List<String>>> = listOf(
+            "checkpoints" to { fetchCheckpoints(config) },
+            "samplers" to { fetchSamplers(config) },
+            "schedulers" to { fetchSchedulers(config) },
+            "loras" to { fetchLoras(config) },
+            "upscaleModels" to { fetchUpscaleModels(config) },
+        )
+        val results = entries.map { (name, fetch) ->
+            name to runCatching { fetch() }
+        }
+        val failures = results.mapNotNull { (name, result) ->
+            result.exceptionOrNull()?.let { name to (it.message ?: it::class.simpleName ?: "error") }
+        }.toMap()
+        return ComfyConnectionLists(
+            checkpoints = results.first { it.first == "checkpoints" }.second.getOrDefault(emptyList()),
+            samplers = results.first { it.first == "samplers" }.second.getOrDefault(emptyList()),
+            schedulers = results.first { it.first == "schedulers" }.second.getOrDefault(emptyList()),
+            loras = results.first { it.first == "loras" }.second.getOrDefault(emptyList()),
+            upscaleModels = results.first { it.first == "upscaleModels" }.second.getOrDefault(emptyList()),
+            failures = failures,
+        )
+    }
+
+    /**
      * Generic `/object_info/{node}` COMBO reader. Handles both the current
      * `["COMBO", {options: [...]}]` shape and the legacy bare `[...]` array.
+     * Throws on unreachable servers, malformed URLs, HTTP errors and non-JSON bodies so the
+     * connect flow can surface the reason (an empty node graph stays an empty list).
      */
     private suspend fun fetchComboOptions(config: ProviderConfig, nodeClass: String, inputName: String): List<String> {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val request = Request.Builder()
-                    .url(config.endpoint("/object_info/$nodeClass"))
-                    .get()
-                    .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use emptyList()
-                    val root = runCatching { json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }
-                        .getOrNull() ?: return@use emptyList()
-                    val input = root[nodeClass]?.jsonObject?.get("input")?.jsonObject ?: return@use emptyList()
-                    val required = input["required"]?.jsonObject
-                    val optional = input["optional"]?.jsonObject
-                    val field = (required?.get(inputName) ?: optional?.get(inputName))?.jsonArray
-                        ?: return@use emptyList()
-                    val options = when {
-                        field.firstOrNull()?.jsonPrimitive?.contentOrNull == "COMBO" ->
-                            field.getOrNull(1)?.jsonObject?.get("options")?.jsonArray
-                        else -> field
-                    } ?: return@use emptyList()
-                    options.mapNotNull { it.jsonPrimitive.contentOrNull }
+            val request = Request.Builder()
+                .url(config.endpoint("/object_info/$nodeClass"))
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw ComfyHttpException(
+                        code = "comfy_http_${response.code}",
+                        message = "HTTP ${response.code}",
+                        retryable = response.code in 429..599,
+                    )
                 }
-            }.getOrElse { emptyList() }
+                val root = runCatching { json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject }
+                    .getOrNull() ?: throw ComfyHttpException(
+                    code = "comfy_bad_response",
+                    message = UiStrings.get(S.comfy_error_bad_response, nodeClass),
+                    retryable = true,
+                )
+                val input = root[nodeClass]?.jsonObject?.get("input")?.jsonObject ?: return@use emptyList()
+                val required = input["required"]?.jsonObject
+                val optional = input["optional"]?.jsonObject
+                val field = (required?.get(inputName) ?: optional?.get(inputName))?.jsonArray
+                    ?: return@use emptyList()
+                val options = when {
+                    field.firstOrNull()?.jsonPrimitive?.contentOrNull == "COMBO" ->
+                        field.getOrNull(1)?.jsonObject?.get("options")?.jsonArray
+                    else -> field
+                } ?: return@use emptyList()
+                options.mapNotNull { it.jsonPrimitive.contentOrNull }
+            }
         }
     }
 
