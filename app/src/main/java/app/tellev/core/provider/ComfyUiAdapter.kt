@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -129,7 +130,10 @@ data class WorkflowPlaceholderReport(
  * per-list failure reasons (empty map = everything succeeded; all lists failing = connect failed).
  */
 data class ComfyConnectionLists(
+    /** Raw filenames for `%model%`; `checkpointLabels` marks entries from other loader nodes. */
     val checkpoints: List<String>,
+    /** value → display label for diffusion-model entries ("UNet: x" / "GGUF: x", ST backend parity). */
+    val checkpointLabels: Map<String, String>,
     val samplers: List<String>,
     val schedulers: List<String>,
     val loras: List<String>,
@@ -331,7 +335,14 @@ class ComfyUiAdapter(
             }
 
             val bytes = downloadImage(config, image.output)
-            emit(GenerateChunk.Completed(Base64.getEncoder().encodeToString(bytes), "image_generated"))
+            // The finish reason carries the media kind: video-container extensions surface
+            // as "video_generated" so media consumers can persist the right file/format.
+            val finishReason = if (image.format in app.tellev.core.media.MEDIA_VIDEO_FORMATS) {
+                "video_generated"
+            } else {
+                "image_generated"
+            }
+            emit(GenerateChunk.Completed(Base64.getEncoder().encodeToString(bytes), finishReason))
         } catch (e: ComfyHttpException) {
             emit(
                 GenerateChunk.Failed(
@@ -390,9 +401,11 @@ class ComfyUiAdapter(
         }
     }
 
-    /** Outcome of polling /history: an output image, an execution error message, or neither (still running). */
+    /** Outcome of polling /history: an output file, an execution error message, or neither (still running). */
     private data class HistoryResult(
         val output: ComfyOutputImage?,
+        /** Lowercase output-file extension ("png"/"mp4"/…); "png" when absent. */
+        val format: String,
         val error: String?,
         val completed: Boolean,
     )
@@ -401,7 +414,9 @@ class ComfyUiAdapter(
         val deadline = System.nanoTime() + POLL_TIMEOUT_NANOS
         while (true) {
             coroutineContext.ensureActive()
-            if (System.nanoTime() > deadline) return HistoryResult(output = null, error = null, completed = false)
+            if (System.nanoTime() > deadline) {
+                return HistoryResult(output = null, format = "png", error = null, completed = false)
+            }
             delay(POLL_INTERVAL_MS)
 
             val request = Request.Builder()
@@ -425,30 +440,36 @@ class ComfyUiAdapter(
 
             val status = entry["status"]?.jsonObject
             if (status?.get("status_str")?.jsonPrimitive?.contentOrNull == "error") {
-                return HistoryResult(output = null, error = extractExecutionError(status), completed = true)
+                return HistoryResult(output = null, format = "png", error = extractExecutionError(status), completed = true)
             }
 
+            // ST backend /api/sd/comfy/generate parity: prefer `images` outputs, fall back to
+            // `gifs` (VHS_VideoCombine video workflows); format = the filename extension.
             val outputs = entry["outputs"]?.jsonObject
-            for (node in outputs?.values.orEmpty()) {
-                val images = runCatching { node.jsonObject["images"]?.jsonArray }.getOrNull() ?: continue
-                for (img in images) {
-                    val obj = runCatching { img.jsonObject }.getOrNull() ?: continue
-                    val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: continue
-                    if (type != "output") continue
-                    return HistoryResult(
-                        output = ComfyOutputImage(
-                            filename = obj["filename"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                            subfolder = obj["subfolder"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                            type = type,
-                        ),
-                        error = null,
-                        completed = true,
-                    )
+            for (key in listOf("images", "gifs")) {
+                for (node in outputs?.values.orEmpty()) {
+                    val files = runCatching { node.jsonObject[key]?.jsonArray }.getOrNull() ?: continue
+                    for (file in files) {
+                        val obj = runCatching { file.jsonObject }.getOrNull() ?: continue
+                        val type = obj["type"]?.jsonPrimitive?.contentOrNull ?: continue
+                        if (type != "output") continue
+                        val filename = obj["filename"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        return HistoryResult(
+                            output = ComfyOutputImage(
+                                filename = filename,
+                                subfolder = obj["subfolder"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                type = type,
+                            ),
+                            format = filename.substringAfterLast('.', "").lowercase().ifBlank { "png" },
+                            error = null,
+                            completed = true,
+                        )
+                    }
                 }
             }
             // Finished without an output image (e.g. only previews produced).
             if (status?.get("completed")?.jsonPrimitive?.contentOrNull == "true") {
-                return HistoryResult(output = null, error = null, completed = true)
+                return HistoryResult(output = null, format = "png", error = null, completed = true)
             }
         }
     }
@@ -507,6 +528,14 @@ class ComfyUiAdapter(
     suspend fun fetchCheckpoints(config: ProviderConfig): List<String> =
         fetchComboOptions(config, "CheckpointLoaderSimple", "ckpt_name")
 
+    /** diffusion_models / unet folder via UNETLoader (ST backend merges it into /models). */
+    suspend fun fetchUnetModels(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "UNETLoader", "unet_name")
+
+    /** GGUF unets via UnetLoaderGGUF; the node only exists on servers with the GGUF extension. */
+    suspend fun fetchGgufUnetModels(config: ProviderConfig): List<String> =
+        fetchComboOptions(config, "UnetLoaderGGUF", "unet_name")
+
     /** Fetch sampler names via GET /object_info/KSampler (plugin comfyProxy samplers). */
     suspend fun fetchSamplers(config: ProviderConfig): List<String> =
         fetchComboOptions(config, "KSampler", "sampler_name")
@@ -532,25 +561,36 @@ class ComfyUiAdapter(
      * success / partial failure / total failure with the server's reason (plugin refreshComfyOptions).
      */
     suspend fun fetchConnectionLists(config: ProviderConfig): ComfyConnectionLists {
-        val entries: List<Pair<String, suspend () -> List<String>>> = listOf(
-            "checkpoints" to { fetchCheckpoints(config) },
-            "samplers" to { fetchSamplers(config) },
-            "schedulers" to { fetchSchedulers(config) },
-            "loras" to { fetchLoras(config) },
-            "upscaleModels" to { fetchUpscaleModels(config) },
+        // ST backend /api/sd/comfy/models parity: merge checkpoints with UNETLoader (diffusion
+        // models) and UnetLoaderGGUF, prefixing the latter two in the display label only. The
+        // extra loaders are optional — a server without the node simply contributes nothing.
+        val checkpoints = runCatching { fetchCheckpoints(config) }
+        val unets = runCatching { fetchUnetModels(config) }
+        val ggufs = runCatching { fetchGgufUnetModels(config) }
+        val entries: List<Pair<String, Result<List<String>>>> = listOf(
+            "checkpoints" to checkpoints,
+            "samplers" to runCatching { fetchSamplers(config) },
+            "schedulers" to runCatching { fetchSchedulers(config) },
+            "loras" to runCatching { fetchLoras(config) },
+            "upscaleModels" to runCatching { fetchUpscaleModels(config) },
         )
-        val results = entries.map { (name, fetch) ->
-            name to runCatching { fetch() }
-        }
-        val failures = results.mapNotNull { (name, result) ->
+        val failures = entries.mapNotNull { (name, result) ->
             result.exceptionOrNull()?.let { name to (it.message ?: it::class.simpleName ?: "error") }
         }.toMap()
+        val ckptList = checkpoints.getOrDefault(emptyList()) +
+            unets.getOrDefault(emptyList()) +
+            ggufs.getOrDefault(emptyList())
+        val labels = buildMap {
+            unets.getOrDefault(emptyList()).forEach { put(it, "UNet: $it") }
+            ggufs.getOrDefault(emptyList()).forEach { put(it, "GGUF: $it") }
+        }
         return ComfyConnectionLists(
-            checkpoints = results.first { it.first == "checkpoints" }.second.getOrDefault(emptyList()),
-            samplers = results.first { it.first == "samplers" }.second.getOrDefault(emptyList()),
-            schedulers = results.first { it.first == "schedulers" }.second.getOrDefault(emptyList()),
-            loras = results.first { it.first == "loras" }.second.getOrDefault(emptyList()),
-            upscaleModels = results.first { it.first == "upscaleModels" }.second.getOrDefault(emptyList()),
+            checkpoints = ckptList,
+            checkpointLabels = labels,
+            samplers = entries.first { it.first == "samplers" }.second.getOrDefault(emptyList()),
+            schedulers = entries.first { it.first == "schedulers" }.second.getOrDefault(emptyList()),
+            loras = entries.first { it.first == "loras" }.second.getOrDefault(emptyList()),
+            upscaleModels = entries.first { it.first == "upscaleModels" }.second.getOrDefault(emptyList()),
             failures = failures,
         )
     }
@@ -586,12 +626,18 @@ class ComfyUiAdapter(
                 val optional = input["optional"]?.jsonObject
                 val field = (required?.get(inputName) ?: optional?.get(inputName))?.jsonArray
                     ?: return@use emptyList()
+                // Plugin fetchComfyComboOptions parity: the legacy object_info shape is
+                // [["a","b"], {tooltip?}] (field[0] IS the list), the new shape is
+                // ["COMBO", {options: [...]}]. Probe with safe casts — jsonPrimitive
+                // throws on a JsonArray, it does not return null.
+                val first = field.firstOrNull()
                 val options = when {
-                    field.firstOrNull()?.jsonPrimitive?.contentOrNull == "COMBO" ->
+                    first is JsonArray -> first
+                    (first as? JsonPrimitive)?.contentOrNull == "COMBO" ->
                         field.getOrNull(1)?.jsonObject?.get("options")?.jsonArray
                     else -> field
                 } ?: return@use emptyList()
-                options.mapNotNull { it.jsonPrimitive.contentOrNull }
+                options.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             }
         }
     }

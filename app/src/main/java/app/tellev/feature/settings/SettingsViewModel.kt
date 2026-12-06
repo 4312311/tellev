@@ -9,6 +9,11 @@ import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.extension.ExtensionSettingsStore
 import app.tellev.core.media.MediaGenSettingsStore
+import app.tellev.core.media.MediaGenStatus
+import app.tellev.core.media.MediaGenerationRunner
+import app.tellev.core.media.MediaGenerationStore
+import app.tellev.core.media.MediaPromptPipeline
+import app.tellev.core.media.MediaRecord
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.Persona
 import app.tellev.core.model.PresetCategory
@@ -25,6 +30,7 @@ import app.tellev.core.provider.supportsChatGeneration
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.AppPreferences
 import app.tellev.core.storage.StDataStore
+import app.tellev.feature.chat.AndroidMediaPosterExtractor
 import app.tellev.feature.settings.controller.AppearanceSettingsController
 import app.tellev.feature.settings.controller.BackupSettingsController
 import app.tellev.feature.settings.controller.ImageGenSettingsController
@@ -37,14 +43,20 @@ import app.tellev.ui.theme.InterfaceStyle
 import app.tellev.ui.theme.parseInterfaceStyle
 import app.tellev.ui.theme.parseThemeAccent
 import app.tellev.ui.theme.parseThemeMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+
+/** messageId shared by all test-tab records (kept out of real chat sessions by sessionId=preset name). */
+private const val TEST_MESSAGE_ID = "media-test"
 
 data class SettingsUiState(
     val providers: List<ProviderAdapter> = emptyList(),
@@ -290,6 +302,87 @@ class SettingsViewModel(
     fun updateNovelAiSettings(transform: (NovelAiImageSettings) -> NovelAiImageSettings) = imageGenController.updateNovelAiSettings(transform)
     fun testNovelAiImage() = imageGenController.testNovelAiImage()
     fun saveNovelAiImageConfig() = imageGenController.saveNovelAiImageConfig()
+
+    // ── Media test generation (plugin「测试生成」tab) ──
+
+    /** Shared one-shot engine; poster extraction uses the Android first-frame decoder. */
+    private val mediaRunner by lazy {
+        MediaGenerationRunner(
+            dataStore = dataStore,
+            providerRegistry = providerRegistry,
+            secretStore = secretStore,
+            settingsStore = mediaSettingsStore,
+            posterExtractor = AndroidMediaPosterExtractor,
+        )
+    }
+    private val mediaStore by lazy { MediaGenerationStore(dataStore.layout) }
+
+    /** Data root for resolving generated-media relative paths in the test tab UI. */
+    val mediaDataRoot: java.io.File get() = dataStore.layout.root.toFile()
+
+    data class MediaTestRun(
+        val mediaType: String,
+        val running: Boolean,
+        /** Elapsed seconds while [running] (UI countdown base). */
+        val startedAtMillis: Long,
+        /** Terminal record on completion: DONE carries the file, ERROR the message. */
+        val record: MediaRecord?,
+    )
+
+    private val _mediaTestRun = MutableStateFlow<MediaTestRun?>(null)
+    val mediaTestRun: StateFlow<MediaTestRun?> = _mediaTestRun.asStateFlow()
+
+    /**
+     * One-shot generation from the test tab: full style/beauty/upscale pipeline, no character
+     * tags and no cooldown bookkeeping (plugin runTestGenerate). The record lands in a
+     * per-preset media store so the chat gallery picks it up via readAll.
+     */
+    fun runMediaTest(prompt: String, mediaType: String) {
+        val trimmed = prompt.trim()
+        if (trimmed.isBlank() || _mediaTestRun.value?.running == true) return
+        _mediaTestRun.value = MediaTestRun(mediaType, running = true, startedAtMillis = System.currentTimeMillis(), record = null)
+        viewModelScope.launch {
+            val settings = runCatching { mediaSettingsStore.load() }.getOrNull()
+            val storeId = settings?.activePreset()?.name?.trim().takeUnless { it.isNullOrEmpty() } ?: "test"
+            val occurrence = withContext(Dispatchers.IO) {
+                (mediaStore.read(storeId).maxOfOrNull { it.occurrence } ?: -1) + 1
+            }
+            val record = MediaRecord(
+                id = MediaRecord.slotKey(storeId, TEST_MESSAGE_ID, occurrence),
+                sessionId = storeId,
+                messageId = TEST_MESSAGE_ID,
+                occurrence = occurrence,
+                // Unique hash: test runs share no cooldown/lock state with chat floors.
+                promptHash = MediaPromptPipeline.promptHash(
+                    MediaPromptPipeline.normalizePrompt(trimmed) + "#" + System.currentTimeMillis(),
+                ),
+                rawPrompt = trimmed,
+                status = MediaGenStatus.GENERATING,
+                mediaType = mediaType,
+                createdAtMillis = System.currentTimeMillis(),
+            )
+            try {
+                val output = mediaRunner.generate(trimmed, mediaType)
+                val done = record.copy(
+                    status = MediaGenStatus.DONE,
+                    finalPrompt = output.finalPrompt,
+                    prefixName = output.prefixName,
+                    relativePath = output.relativePath,
+                    mediaType = output.mediaType,
+                    format = output.format,
+                    posterPath = output.posterPath,
+                )
+                withContext(Dispatchers.IO) { mediaStore.upsert(done) }
+                _mediaTestRun.value = MediaTestRun(mediaType, false, 0L, done)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val failed = record.copy(status = MediaGenStatus.ERROR, error = e.message ?: "generation failed")
+                withContext(Dispatchers.IO) { mediaStore.upsert(failed) }
+                _mediaTestRun.value = MediaTestRun(mediaType, false, 0L, failed)
+            }
+        }
+    }
 
     // ── Preset Actions ──
 

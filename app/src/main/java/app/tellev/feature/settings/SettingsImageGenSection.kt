@@ -194,11 +194,17 @@ internal fun LazyListScope.imageGenDetailsItems(
                 onClick = { onComfyTabChange(2) },
                 text = { Text(stringResource(R.string.mediagen_title), maxLines = 1) },
             )
+            Tab(
+                selected = comfyTab == 3,
+                onClick = { onComfyTabChange(3) },
+                text = { Text(stringResource(R.string.mediagen_tab_test), maxLines = 1) },
+            )
         }
     }
     when (comfyTab) {
         0 -> mediaGenConnectionItems(mediaGen, comfyAdapter, onNotify)
         1 -> mediaGenStyleItems(mediaGen)
+        3 -> mediaGenTestItems(mediaGen, viewModel)
         else -> mediaGenAutoItems(mediaGen)
     }
 

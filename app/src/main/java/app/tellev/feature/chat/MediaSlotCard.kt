@@ -1,16 +1,20 @@
 package app.tellev.feature.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -19,31 +23,41 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tellev.R
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaRecord
+import coil.compose.AsyncImage
 import java.io.File
 
 /**
  * In-bubble media slot: pending/queued/generating placeholder, generated image with prompt
- * caption, or retryable error card. Mirrors the plugin's mag-placeholder/mag-media states.
+ * caption, or retryable error card. Video records render the first-frame poster with a play
+ * badge; tapping opens the fullscreen [MediaLightbox]. Mirrors the plugin's mag-placeholder/
+ * mag-media states.
  */
 @Composable
 internal fun MediaSlotCard(
     record: MediaRecord?,
     dataRoot: File,
     onRegenerate: (String) -> Unit,
+    videoDefaultSound: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    var showLightbox by remember { mutableStateOf(false) }
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -53,7 +67,13 @@ internal fun MediaSlotCard(
         ),
     ) {
         when (record?.status) {
-            MediaGenStatus.DONE, null -> GeneratedMediaContent(record, dataRoot, onRegenerate)
+            MediaGenStatus.DONE, null -> GeneratedMediaContent(
+                record = record,
+                dataRoot = dataRoot,
+                onRegenerate = onRegenerate,
+                videoDefaultSound = videoDefaultSound,
+                onOpen = { showLightbox = true },
+            )
             MediaGenStatus.QUEUED, MediaGenStatus.IDLE -> PendingMediaContent(
                 text = stringResource(R.string.mediagen_status_queued),
                 prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty(),
@@ -66,6 +86,14 @@ internal fun MediaSlotCard(
             MediaGenStatus.ERROR -> ErrorMediaContent(record, onRegenerate)
         }
     }
+    if (showLightbox && record != null) {
+        MediaLightbox(
+            record = record,
+            dataRoot = dataRoot,
+            defaultSound = videoDefaultSound,
+            onDismiss = { showLightbox = false },
+        )
+    }
 }
 
 @Composable
@@ -73,6 +101,8 @@ private fun GeneratedMediaContent(
     record: MediaRecord?,
     dataRoot: File,
     onRegenerate: (String) -> Unit,
+    videoDefaultSound: Boolean,
+    onOpen: () -> Unit,
 ) {
     val prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty()
     val file = remember(record?.relativePath, dataRoot) {
@@ -84,8 +114,36 @@ private fun GeneratedMediaContent(
         PendingMediaContent(stringResource(R.string.mediagen_media_slot_pending), prompt)
         return
     }
+    val isVideo = record?.mediaType == MEDIA_TYPE_VIDEO
+    val poster = remember(record?.posterPath, dataRoot) {
+        record?.posterPath?.takeIf { it.isNotBlank() }?.let { rel ->
+            dataRoot.resolve(rel).takeIf { it.isFile }
+        }
+    }
     Column {
-        ChatBubbleImage(file = file)
+        if (isVideo) {
+            // Poster-first playback (plugin buildMediaWrap): tap the first frame to watch.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpen),
+            ) {
+                AsyncImage(
+                    model = poster ?: file,
+                    contentDescription = record?.rawPrompt,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                )
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.align(Alignment.Center).size(48.dp),
+                )
+            }
+        } else {
+            ChatBubbleImage(file = file)
+        }
         record?.declare?.takeIf { it.isNotBlank() }?.let { declare ->
             Text(
                 text = declare,

@@ -218,10 +218,43 @@ object MediaTagScanner {
         regexSource: String,
         characterTags: Map<String, String> = emptyMap(),
         allowUnclosedBranch: Boolean = true,
+    ): List<ScannedMediaTag> = scanMediaTagsMulti(
+        text = text,
+        regexSources = listOf(regexSource),
+        characterTags = characterTags,
+        allowUnclosedBranch = allowUnclosedBranch,
+    )
+
+    /**
+     * Scan against several regex sources (image + video tag patterns) merged into one
+     * non-overlapping, index-ordered match list — plugin display-scan parity ("都扫,与
+     * mediaType 设置无关"): floors keep their media slots even after the mode switches.
+     * Occurrence numbering runs over the merged list, so trigger and display scans must
+     * pass the same source list to agree on slot indices.
+     */
+    fun scanMediaTagsMulti(
+        text: String,
+        regexSources: List<String>,
+        characterTags: Map<String, String> = emptyMap(),
+        allowUnclosedBranch: Boolean = true,
     ): List<ScannedMediaTag> {
-        val regex = parseRegexLiteral(regexSource) ?: return emptyList()
+        val patterns = regexSources.mapNotNull { parseRegexLiteral(it) }
+        if (patterns.isEmpty()) return emptyList()
         val thinkRanges = collectThinkRanges(text)
-        val matches = scanOutsideThinkRanges(text, thinkRanges, regex)
+        // Merge per-regex matches left-to-right, dropping overlaps (first pattern wins).
+        val matches = mutableListOf<TagMatch>()
+        for (regex in patterns) {
+            for (match in scanOutsideThinkRanges(text, thinkRanges, regex)) {
+                if (matches.any { existing ->
+                        match.index < existing.index + existing.full.length &&
+                            existing.index < match.index + match.full.length
+                    }) {
+                    continue
+                }
+                matches += match
+            }
+        }
+        matches.sortBy { it.index }
         if (matches.isEmpty()) return emptyList()
 
         val declares = collectDeclares(text)

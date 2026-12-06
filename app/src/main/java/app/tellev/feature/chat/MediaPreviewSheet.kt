@@ -2,9 +2,11 @@ package app.tellev.feature.chat
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -35,11 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.tellev.R
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaRecord
 import coil.compose.AsyncImage
@@ -48,13 +52,16 @@ import java.io.File
 /**
  * Chat toolbar entry sheet: per-message media preview (with pending/failed filter and retry)
  * plus a cross-session gallery with multi-select delete. Plugin's media preview modal +
- * gallery tabs, rewritten as a Material 3 bottom sheet.
+ * gallery tabs, rewritten as a Material 3 bottom sheet. Done items open the fullscreen
+ * [MediaLightbox] on tap (image zoom / video playback + declare + copy prompt); gallery
+ * selection happens through the checkboxes only.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaPreviewSheet(
     records: List<MediaRecord>,
     dataRoot: File,
+    videoDefaultSound: Boolean = false,
     onDismiss: () -> Unit,
     onRetry: (String) -> Unit,
     onLoadGallery: ((List<MediaRecord>) -> Unit) -> Unit,
@@ -64,6 +71,7 @@ fun MediaPreviewSheet(
     var pendingOnly by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf<List<MediaRecord>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var lightbox by remember { mutableStateOf<MediaRecord?>(null) }
 
     LaunchedEffect(tab) { if (tab == 1) onLoadGallery { gallery = it } }
 
@@ -92,6 +100,7 @@ fun MediaPreviewSheet(
                             record = record,
                             dataRoot = dataRoot,
                             onRetry = onRetry,
+                            onOpen = { lightbox = record },
                         )
                     }
                 }
@@ -123,32 +132,31 @@ fun MediaPreviewSheet(
                 ) {
                     items(done, key = { it.id }) { record ->
                         val isSelected = record.id in selected
-                        Column(
-                            modifier = Modifier
-                                .padding(4.dp)
-                                .clickable {
-                                    selected = if (isSelected) selected - record.id else selected + record.id
-                                },
-                        ) {
-                            val file = remember(record.relativePath) {
-                                record.relativePath?.let { rel -> dataRoot.resolve(rel).takeIf { it.isFile } }
-                            }
-                            if (file != null) {
-                                AsyncImage(
-                                    model = file,
-                                    contentDescription = record.rawPrompt,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(110.dp),
-                                )
-                            } else {
-                                SheetHint(stringResource(R.string.mediagen_media_slot_pending))
+                        Column(modifier = Modifier.padding(4.dp)) {
+                            // Tap previews (lightbox); the checkbox is the only selection input.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp)
+                                    .clickable { lightbox = record },
+                            ) {
+                                GalleryThumb(record = record, dataRoot = dataRoot, modifier = Modifier.fillMaxSize())
+                                if (record.mediaType == MEDIA_TYPE_VIDEO) {
+                                    Icon(
+                                        Icons.Filled.PlayArrow,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.9f),
+                                        modifier = Modifier.align(Alignment.Center).size(32.dp),
+                                    )
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = isSelected, onCheckedChange = {
                                     selected = if (it) selected + record.id else selected - record.id
                                 })
                                 Text(
-                                    text = "${record.sessionId.take(8)}…",
+                                    text = record.prefixName?.takeIf { it.isNotBlank() }
+                                        ?: "${record.sessionId.take(8)}…",
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                 )
@@ -159,6 +167,40 @@ fun MediaPreviewSheet(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    lightbox?.let { record ->
+        MediaLightbox(
+            record = record,
+            dataRoot = dataRoot,
+            defaultSound = videoDefaultSound,
+            onDismiss = { lightbox = null },
+        )
+    }
+}
+
+/** Gallery cell thumbnail: the poster frame for videos, the file itself for images. */
+@Composable
+private fun GalleryThumb(record: MediaRecord, dataRoot: File, modifier: Modifier = Modifier) {
+    val file = remember(record.relativePath, record.posterPath) {
+        val rel = record.posterPath?.takeIf { it.isNotBlank() && record.mediaType == MEDIA_TYPE_VIDEO }
+            ?: record.relativePath
+        rel?.let { dataRoot.resolve(it).takeIf { f -> f.isFile } }
+    }
+    if (file == null) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.mediagen_media_slot_pending),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    } else {
+        AsyncImage(
+            model = file,
+            contentDescription = record.rawPrompt,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
     }
 }
 
@@ -174,6 +216,7 @@ private fun MediaPreviewRow(
     record: MediaRecord,
     dataRoot: File,
     onRetry: (String) -> Unit,
+    onOpen: () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -201,19 +244,20 @@ private fun MediaPreviewRow(
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
             }
             if (record.status == MediaGenStatus.DONE) {
-                val file = remember(record.relativePath) {
-                    record.relativePath?.let { rel -> dataRoot.resolve(rel).takeIf { it.isFile } }
-                }
-                if (file != null) {
-                    AsyncImage(
-                        model = file,
-                        contentDescription = record.rawPrompt,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .padding(top = 4.dp),
+                Box(modifier = Modifier.padding(top = 4.dp).clickable(onClick = onOpen)) {
+                    GalleryThumb(
+                        record = record,
+                        dataRoot = dataRoot,
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
                     )
+                    if (record.mediaType == MEDIA_TYPE_VIDEO) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.align(Alignment.Center).size(32.dp),
+                        )
+                    }
                 }
             }
         }

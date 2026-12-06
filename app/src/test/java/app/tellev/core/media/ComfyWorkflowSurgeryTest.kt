@@ -151,6 +151,25 @@ class ComfyWorkflowSurgeryTest {
         assertTrue(parsed.toString().contains("a.safetensors"))
     }
 
+    @Test
+    fun `setLoraStrength rewrites the number and keeps other fields`() {
+        val out = ComfyWorkflowSurgery.setLoraStrength(loraWorkflow, "10", 0.75)
+        val parsed = kotlinx.serialization.json.Json.parseToJsonElement(out).jsonObject()
+        assertEquals(0.75, parsed.node("10").inputs()["strength_model"]!!.jsonPrimitive().content.toDouble(), 1e-9)
+        assertEquals("LoraLoader", parsed.node("10")["class_type"]?.toString()?.trim('"'))
+        assertEquals("a.safetensors", parsed.node("10").inputs()["lora_name"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun `setLoraStrength preserves a string-typed strength`() {
+        val quoted = loraWorkflow.replace("\"strength_model\": 1", "\"strength_model\": \"0.8\"")
+        val out = ComfyWorkflowSurgery.setLoraStrength(quoted, "10", 0.75)
+        val parsed = kotlinx.serialization.json.Json.parseToJsonElement(out).jsonObject()
+        val primitive = parsed.node("10").inputs()["strength_model"]!!.jsonPrimitive()
+        // The plugin keeps a quoted original quoted so the JSON shape never shifts.
+        assertEquals("\"0.75\"", primitive.toString())
+    }
+
     // ------------------------------------------------------------------
     // tiny json helpers
     // ------------------------------------------------------------------
@@ -162,6 +181,9 @@ class ComfyWorkflowSurgeryTest {
 
     private fun kotlinx.serialization.json.JsonObject.inputs(): kotlinx.serialization.json.JsonObject =
         this["inputs"] as kotlinx.serialization.json.JsonObject
+
+    private fun kotlinx.serialization.json.JsonElement.jsonPrimitive(): kotlinx.serialization.json.JsonPrimitive =
+        this as kotlinx.serialization.json.JsonPrimitive
 
     private fun kotlinx.serialization.json.JsonObject.text(a: String, b: String): String {
         val node = node(a).inputs()[b] as? kotlinx.serialization.json.JsonPrimitive

@@ -223,7 +223,7 @@ internal class ChatImageGenerationCoordinator(
                     requestPrompt = MediaPromptPipeline.buildFinalPrompt(
                         finalPrompt,
                         stylePick.style,
-                        mediaSettings.beautyPack,
+                        mediaSettings.effectiveBeautyPack(),
                     )
                     // Dialog negative first, then the style entry; no preset-level fallback.
                     val negative = negativePrompt.trim().ifBlank { stylePick.style.negative }

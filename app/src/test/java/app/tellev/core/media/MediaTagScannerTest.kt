@@ -163,4 +163,61 @@ class MediaTagScannerTest {
         val tags = scan("[image]first thing in message[/image]")
         assertEquals(1, tags.size)
     }
+
+    private fun scanMulti(
+        text: String,
+        regexes: List<String> = listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
+        characterTags: Map<String, String> = emptyMap(),
+    ) = MediaTagScanner.scanMediaTagsMulti(text, regexes, characterTags, allowUnclosedBranch = true)
+
+    @Test
+    fun `multi scan merges image and video patterns in text order`() {
+        val text = "[image]a[/image] mid [video]b[/video]"
+        val tags = scanMulti(text)
+        assertEquals(2, tags.size)
+        assertEquals("a", tags[0].rawPrompt)
+        assertEquals("b", tags[1].rawPrompt)
+        assertEquals(text.indexOf("[image]a"), tags[0].matchIndex)
+        assertEquals(text.indexOf("[video]b"), tags[1].matchIndex)
+    }
+
+    @Test
+    fun `overlapping matches across patterns are dropped by index`() {
+        // The image pattern also matches "[video]..." bodies' tags? No — but a custom
+        // pattern matching a prefix of another match must not create two slots.
+        val broad = """\[video\][\s\S]*"""
+        val text = "[video]trailer[/video]"
+        val tags = scanMulti(text, regexes = listOf(DEFAULT_MEDIA_VIDEO_TAG_REGEX, broad))
+        assertEquals(1, tags.size)
+    }
+
+    @Test
+    fun `occurrence numbering spans the merged list like the display scan`() {
+        val text = "[image]one[/image] [video]two[/video] [image]three[/image]"
+        val tags = scanMulti(text)
+        assertEquals(3, tags.size)
+        assertEquals(0, tags[0].occurrence)
+        assertEquals(1, tags[1].occurrence)
+        assertEquals(2, tags[2].occurrence)
+    }
+
+    @Test
+    fun `multi scan keeps guards from the single-pattern scan`() {
+        val text = "<think>[image]note[/image]</think> body [image]real[/image] [video]clip[/video]"
+        val tags = scanMulti(text)
+        assertEquals(2, tags.size)
+        assertEquals("real", tags[0].rawPrompt)
+        assertEquals("clip", tags[1].rawPrompt)
+    }
+
+    @Test
+    fun `empty regex list yields no tags (fallback lives in the coordinator)`() {
+        val tags = MediaTagScanner.scanMediaTagsMulti(
+            "[image]solo[/image]",
+            emptyList(),
+            emptyMap(),
+            allowUnclosedBranch = true,
+        )
+        assertTrue(tags.isEmpty())
+    }
 }

@@ -1,5 +1,6 @@
 package app.tellev.feature.chat
 
+import app.tellev.core.media.MEDIA_TYPE_IMAGE
 import app.tellev.core.media.MediaGenPreset
 import app.tellev.core.media.MediaGenSettings
 import app.tellev.core.media.MediaGenSettingsStore
@@ -64,6 +65,7 @@ class MediaGenerationCoordinatorTest {
 
     private fun settings() = MediaGenSettings(
         enabled = true,
+        mediaType = MEDIA_TYPE_IMAGE,
         comfyUrl = "http://127.0.0.1:8188",
         presets = listOf(
             MediaGenPreset(
@@ -261,5 +263,71 @@ class MediaGenerationCoordinatorTest {
         assertTrue(workflow.contains("ImageUpscaleWithModel"))
         assertNotNull(record.prefixName)
         assertNull(record.error)
+    }
+
+    @Test
+    fun `streaming trigger generates before finalize and lands on the floor`() {
+        val root = Files.createTempDirectory("tellev-mediagen-stream-")
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+        val adapter = FakeComfyAdapter(
+            GenerateChunk.Completed(Base64.getEncoder().encodeToString(pngBytes), "ok"),
+        )
+        val coordinator = newCoordinator(root, adapter, settings())
+        coordinator.loadSession("s1")
+
+        // Mid-stream tick: the paired tag is complete while the reply keeps streaming.
+        coordinator.onStreamingText("s1", "story text\n[image]stream girl[/image]\nstill typing", isRegeneration = false)
+        waitUntil { adapter.requests.size == 1 }
+
+        // Provisional slot appears for the streaming bubble and completes in place.
+        waitUntil { coordinator.streamingRecords.value.any { it.status == MediaGenStatus.DONE } }
+        val provisional = coordinator.streamingRecords.value.single()
+        assertEquals("streaming", provisional.messageId)
+        assertEquals(0, provisional.occurrence)
+        assertEquals("stream girl", provisional.rawPrompt)
+        assertTrue(provisional.relativePath!!.startsWith("user/images/"))
+
+        // No persisted record yet: it only lands when the floor finalizes (no duplicate trigger).
+        assertTrue(coordinator.mediaRecords.value.isEmpty())
+        val msg = message("story text\n[image]stream girl[/image]\nfull reply", id = "m1")
+        coordinator.onMessageFinalized(session(msg), "m1")
+        waitUntil { coordinator.mediaRecords.value.any { it.status == MediaGenStatus.DONE } }
+        assertEquals(1, adapter.requests.size)
+        // Handover: the provisional slot is gone once the persisted record exists.
+        assertTrue(coordinator.streamingRecords.value.isEmpty())
+        val record = coordinator.mediaRecords.value.single()
+        assertEquals("s1:m1:0", record.id)
+        assertEquals("stream girl", record.rawPrompt)
+        // Persisted.
+        assertEquals(1, MediaGenerationStore(StDirectoryLayout.fromRoot(root)).read("s1").size)
+    }
+
+    @Test
+    fun `unclosed streaming tags do not trigger until finalized`() {
+        val root = Files.createTempDirectory("tellev-mediagen-unclosed-")
+        val adapter = FakeComfyAdapter(GenerateChunk.Completed(Base64.getEncoder().encodeToString(byteArrayOf(1)), "ok"))
+        val coordinator = newCoordinator(root, adapter, settings())
+        coordinator.loadSession("s1")
+
+        // Half-open tag grows every tick mid-stream: only the finalized scan may act on it.
+        coordinator.onStreamingText("s1", "draft [image]half prompt that keeps", isRegeneration = false)
+        Thread.sleep(300)
+        assertEquals(0, adapter.requests.size)
+
+        coordinator.onMessageFinalized(session(message("draft [image]half prompt that keeps going", id = "m1")), "m1")
+        waitUntil { coordinator.mediaRecords.value.any { it.status == MediaGenStatus.DONE } }
+        assertEquals(1, adapter.requests.size)
+    }
+
+    @Test
+    fun `streaming trigger is skipped for regeneration and disabled settings`() {
+        val root = Files.createTempDirectory("tellev-mediagen-streamoff-")
+        val adapter = FakeComfyAdapter(GenerateChunk.Completed(Base64.getEncoder().encodeToString(byteArrayOf(1)), "ok"))
+        val coordinator = newCoordinator(root, adapter, settings())
+        coordinator.loadSession("s1")
+
+        coordinator.onStreamingText("s1", "[image]swiped girl[/image]", isRegeneration = true)
+        Thread.sleep(300)
+        assertEquals(0, adapter.requests.size)
     }
 }

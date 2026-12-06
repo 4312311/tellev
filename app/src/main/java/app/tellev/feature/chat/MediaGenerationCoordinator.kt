@@ -1,50 +1,26 @@
 package app.tellev.feature.chat
 
-import app.tellev.core.i18n.S
-import app.tellev.core.i18n.UiStrings
-import app.tellev.core.media.ComfyWorkflowSurgery
 import app.tellev.core.media.MediaGenSettings
 import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaGenerationQueue
+import app.tellev.core.media.MediaGenerationRunner
 import app.tellev.core.media.MediaGenerationStore
+import app.tellev.core.media.MediaPromptPipeline
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.media.MediaTagScanner
-import app.tellev.core.media.MediaPromptPipeline
-import app.tellev.core.media.toComfyUiSettings
 import app.tellev.core.model.ChatSession
-import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
-import app.tellev.core.model.TellevError
-import app.tellev.core.prompt.PromptBuildResult
-import app.tellev.core.prompt.PromptDiagnostics
-import app.tellev.core.prompt.PromptMessage
-import app.tellev.core.provider.ComfyUiSettings
-import app.tellev.core.provider.GenerateChunk
-import app.tellev.core.provider.GenerateRequest
-import app.tellev.core.provider.ProviderCatalog
-import app.tellev.core.provider.ProviderConfig
-import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.provider.ProviderRegistry
 import app.tellev.core.security.SecretStore
-import app.tellev.core.storage.DurableFileOps
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.put
-import java.util.Base64
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -65,13 +41,37 @@ internal class MediaGenerationCoordinator(
     private val queue = MediaGenerationQueue(scope)
     private val scope = scope
 
+    /** Shared one-shot generation engine (also backs the settings「测试生成」tab). */
+    private val runner = MediaGenerationRunner(
+        dataStore = dataStore,
+        providerRegistry = providerRegistry,
+        secretStore = secretStore,
+        settingsStore = settingsStore,
+        posterExtractor = AndroidMediaPosterExtractor,
+    )
+
     private val _mediaRecords = MutableStateFlow<List<MediaRecord>>(emptyList())
     /** Records of the currently loaded session, ordered by creation. */
     val mediaRecords: StateFlow<List<MediaRecord>> = _mediaRecords
 
-    /** Active tag regex, followed by the renderer so display splitting matches the scan. */
-    private val _tagRegex = MutableStateFlow(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX)
-    val tagRegex: StateFlow<String> = _tagRegex
+    /**
+     * Provisional records of streaming-triggered generations (not persisted; messageId is
+     * [STREAMING_MESSAGE_ID]). The streaming bubble resolves them like floor slots so a finished
+     * image swaps in immediately, then [landStreamingJob] hands over to the persisted record.
+     */
+    private val _streamingRecords = MutableStateFlow<List<MediaRecord>>(emptyList())
+    val streamingRecords: StateFlow<List<MediaRecord>> = _streamingRecords
+
+    /**
+     * Regex sources for the renderer's display splitting: image + video patterns, both always
+     * active (plugin display-scan parity — floors keep their media slots after mode switches).
+     */
+    private val _tagRegexes = MutableStateFlow(listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX))
+    val tagRegexes: StateFlow<List<String>> = _tagRegexes
+
+    /** Video playback default sound (plugin videoDefaultSound) for bubble/gallery viewers. */
+    private val _videoDefaultSound = MutableStateFlow(false)
+    val videoDefaultSound: StateFlow<Boolean> = _videoDefaultSound
 
     /** Prompt hash → timestamp of last trigger (plugin `promptHistory` cooldown map). */
     private val promptHistory = ConcurrentHashMap<String, Long>()
@@ -83,6 +83,29 @@ internal class MediaGenerationCoordinator(
     private val failedPrompts = object : LinkedHashMap<String, String>(0, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > FAILED_PROMPTS_CAP
     }
+
+    /**
+     * Streaming-triggered generation awaiting its floor (plugin `inFlightMedia`): the tag starts
+     * generating mid-stream keyed by prompt hash, the record lands when the floor finalizes.
+     */
+    private class StreamingJob(
+        val promptHash: String,
+        val rawPrompt: String,
+        val declare: String?,
+        val mediaType: String,
+        val modifiedPrompt: String,
+    ) {
+        /** Set once the finalized floor claims the job; the runner then writes straight into it. */
+        @Volatile var record: MediaRecord? = null
+        /** Completion results kept here when the runner finishes before the floor lands. */
+        @Volatile var output: MediaGenerationRunner.Output? = null
+        @Volatile var error: String? = null
+    }
+
+    private val streamingJobs = ConcurrentHashMap<String, StreamingJob>()
+
+    /** Length of the last streaming scan snapshot; a shorter snapshot means a fresh stream. */
+    @Volatile private var lastStreamScanLength = -1
 
     @Volatile
     private var loadedSessionId: String? = null
@@ -98,9 +121,8 @@ internal class MediaGenerationCoordinator(
             val settings = settingsStore.load()
             if (loadedSessionId == sessionId) {
                 _mediaRecords.value = records.sortedBy { it.createdAtMillis }
-                _tagRegex.value = settings.tagRegex.trim().ifBlank {
-                    app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX
-                }
+                _tagRegexes.value = displayRegexes(settings)
+                _videoDefaultSound.value = settings.videoDefaultSound
             }
         }
     }
@@ -108,6 +130,7 @@ internal class MediaGenerationCoordinator(
     fun clearSession() {
         loadedSessionId = null
         _mediaRecords.value = emptyList()
+        _streamingRecords.value = emptyList()
     }
 
     private fun applyRecord(record: MediaRecord) {
@@ -121,25 +144,119 @@ internal class MediaGenerationCoordinator(
     /**
      * Scan a finalized AI message and queue a generation per media tag. Guards mirror the
      * plugin: in-flight hash lock, cooldown, previously-failed prompts, and already-recorded
-     * slots (re-scans must not re-trigger).
+     * slots (re-scans must not re-trigger). The scan merges both tag patterns (display parity),
+     * but only tags matching the active [MediaGenSettings.mediaType] trigger generation —
+     * inactive tags still consume an occurrence so display splitting stays aligned.
      */
+    /**
+     * Streaming trigger (plugin's GENERATION_STARTED 500ms poll → processMessageContent(false,
+     * onlyTrigger=true)): completed paired tags start generating while the reply is still
+     * streaming, so ComfyUI works in parallel with the remaining text. Unclosed tags are ignored
+     * mid-stream — the half prompt grows every tick, so its hash changes and cooldown/locks would
+     * break (the unclosed branch only activates in the finalized scan). No records are created
+     * here; [onMessageFinalized] lands them onto the floor.
+     */
+    fun onStreamingText(sessionId: String, text: String, isRegeneration: Boolean) {
+        if (isRegeneration) return
+        scope.launch {
+            val settings = settingsStore.load()
+            if (!settings.enabled || settings.mediaType == app.tellev.core.media.MEDIA_TYPE_DISABLED) {
+                return@launch
+            }
+            // Text shrank since the last tick → a new stream started; drop unlanded entries of
+            // the abandoned attempt (plugin leak-prevention on swipe/rewrite).
+            if (text.length < lastStreamScanLength) {
+                streamingJobs.clear()
+                _streamingRecords.value = emptyList()
+            }
+            lastStreamScanLength = text.length
+            val tags = MediaTagScanner.scanMediaTagsMulti(
+                text,
+                displayRegexes(settings),
+                settings.characterTags,
+                allowUnclosedBranch = false,
+            )
+            val now = System.currentTimeMillis()
+            for (tag in tags) {
+                val tagType = if (tag.originalTag.startsWith("[video]", ignoreCase = true)) {
+                    app.tellev.core.media.MEDIA_TYPE_VIDEO
+                } else {
+                    app.tellev.core.media.MEDIA_TYPE_IMAGE
+                }
+                if (tagType != settings.mediaType) continue
+                if (streamingJobs.containsKey(tag.promptHash) || processingHashes.contains(tag.promptHash)) continue
+                val lastTrigger = promptHistory[tag.promptHash]
+                if (lastTrigger != null && now - lastTrigger < settings.cooldownMs) continue
+                // Failed prompts stay untouched mid-stream; the finalized scan renders the error card.
+                if (failedPrompts.containsKey(tag.promptHash)) continue
+                promptHistory[tag.promptHash] = now
+                processingHashes.add(tag.promptHash)
+                val job = StreamingJob(
+                    promptHash = tag.promptHash,
+                    rawPrompt = tag.rawPrompt,
+                    declare = tag.declare,
+                    mediaType = tagType,
+                    modifiedPrompt = tag.modifiedPrompt,
+                )
+                streamingJobs[tag.promptHash] = job
+                // Provisional slot for the streaming bubble (plugin streamInstantPreview parity):
+                // same messageId the streaming bubble resolves against, occurrence from the same scan.
+                _streamingRecords.value = _streamingRecords.value.filterNot {
+                    it.promptHash == tag.promptHash
+                } + MediaRecord(
+                    id = streamingRecordId(tag.promptHash),
+                    sessionId = sessionId,
+                    messageId = STREAMING_MESSAGE_ID,
+                    occurrence = tag.occurrence,
+                    promptHash = tag.promptHash,
+                    rawPrompt = tag.rawPrompt,
+                    declare = tag.declare,
+                    status = MediaGenStatus.QUEUED,
+                    mediaType = tagType,
+                    createdAtMillis = now,
+                )
+                queue.submit { executeStreamingJob(job) }
+            }
+        }
+    }
+
     fun onMessageFinalized(session: ChatSession, messageId: String) {
         scope.launch {
             val settings = settingsStore.load()
-            if (!settings.enabled) return@launch
+            if (!settings.enabled || settings.mediaType == app.tellev.core.media.MEDIA_TYPE_DISABLED) {
+                return@launch
+            }
             val message = session.messages.firstOrNull { it.id == messageId } ?: return@launch
             if (message.role != MessageRole.Assistant && message.role != MessageRole.Character) return@launch
             if (message.metadata["interrupted"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true) return@launch
             if (message.content.isBlank()) return@launch
 
-            val tags = MediaTagScanner.scanMediaTags(message.content, settings.tagRegex, settings.characterTags)
+            val tags = MediaTagScanner.scanMediaTagsMulti(
+                message.content,
+                displayRegexes(settings),
+                settings.characterTags,
+            )
             if (tags.isEmpty()) return@launch
 
             val existing = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.read(session.id) }
             val now = System.currentTimeMillis()
             for (tag in tags) {
+                // Mode gating: "[video]" prefixes only generate in video mode and vice versa.
+                val tagType = if (tag.originalTag.startsWith("[video]", ignoreCase = true)) {
+                    app.tellev.core.media.MEDIA_TYPE_VIDEO
+                } else {
+                    app.tellev.core.media.MEDIA_TYPE_IMAGE
+                }
+                if (tagType != settings.mediaType) continue
                 val slotId = MediaRecord.slotKey(session.id, messageId, tag.occurrence)
                 if (existing.any { it.id == slotId }) continue
+                // A streaming trigger may already run (or have finished) for this prompt:
+                // claim it and land the result on this floor instead of re-triggering.
+                val streaming = streamingJobs.remove(tag.promptHash)
+                if (streaming != null) {
+                    landStreamingJob(session.id, messageId, tag.occurrence, streaming)
+                    continue
+                }
                 if (processingHashes.contains(tag.promptHash)) continue
 
                 val record = MediaRecord(
@@ -151,6 +268,7 @@ internal class MediaGenerationCoordinator(
                     rawPrompt = tag.rawPrompt,
                     declare = tag.declare,
                     status = MediaGenStatus.IDLE,
+                    mediaType = tagType,
                     createdAtMillis = now,
                 )
 
@@ -174,6 +292,29 @@ internal class MediaGenerationCoordinator(
 
     /** Explicit user retry; bypasses cooldown and the failure table (plugin semantics). */
     fun regenerate(recordId: String) {
+        // Streaming-provisional cards retry in place (still unpersisted; lands at finalize).
+        val streaming = _streamingRecords.value.firstOrNull { it.id == recordId }
+        if (streaming != null) {
+            scope.launch {
+                val settings = settingsStore.load()
+                val tagModified = streaming.rawPrompt.let {
+                    MediaPromptPipeline.injectCharacterTags(it, settings.characterTags).modifiedPrompt
+                }
+                processingHashes.add(streaming.promptHash)
+                failedPrompts.remove(streaming.promptHash)
+                updateStreamingRecord(streaming.promptHash) { it.copy(status = MediaGenStatus.QUEUED, error = null) }
+                queue.submit {
+                    executeStreamingJob(StreamingJob(
+                        promptHash = streaming.promptHash,
+                        rawPrompt = streaming.rawPrompt,
+                        declare = streaming.declare,
+                        mediaType = streaming.mediaType,
+                        modifiedPrompt = tagModified,
+                    ))
+                }
+            }
+            return
+        }
         val record = _mediaRecords.value.firstOrNull { it.id == recordId } ?: return
         processingHashes.add(record.promptHash)
         failedPrompts.remove(record.promptHash)
@@ -264,89 +405,16 @@ internal class MediaGenerationCoordinator(
     }
 
     private suspend fun executeJob(record: MediaRecord, modifiedPrompt: String) {
-        // Re-read settings at job time: config edits made while queued apply immediately
-        // (plugin `generateViaComfy` reads the active preset inside the task).
-        val settings = settingsStore.load()
         var working = record.copy(status = MediaGenStatus.GENERATING)
         try {
-            val preset = settings.activePreset()
-                ?: error(UiStrings.get(S.mediagen_error_no_preset))
-
-            val stylePick = MediaPromptPipeline.pickPromptStyle(preset)
-            if (stylePick.updatedPreset != preset) {
-                settingsStore.save(replacePreset(settings, stylePick.updatedPreset))
-            }
-            val finalPrompt = MediaPromptPipeline.buildFinalPrompt(modifiedPrompt, stylePick.style, settings.beautyPack)
-            // Style-level negative is the sole negative source; blank keeps the workflow's own value.
-            val negative = stylePick.style.negative
-
-            val workflowJson = if (preset.upscaleModel.isNotBlank()) {
-                ComfyWorkflowSurgery.injectUpscale(preset.workflowJson, preset.upscaleModel)
-            } else {
-                preset.workflowJson
-            }
-            val comfySettings = preset.toComfyUiSettings(negative, workflowJson)
-            var config: ProviderConfig = ProviderConfigPersistence.loadProviderConfig(secretStore, ProviderCatalog.COMFYUI)
-            val baseUrl = settings.comfyUrl.trim().ifBlank { config.baseUrl }
-            if (baseUrl.isBlank()) error(UiStrings.get(S.mediagen_error_no_comfy_url))
-            config = config.copy(baseUrl = baseUrl, model = preset.model.ifBlank { config.model })
-
-            working = working.copy(finalPrompt = finalPrompt, prefixName = stylePick.style.name.ifBlank { null })
-            upsert(working)
-
-            val request = GenerateRequest(
-                prompt = PromptBuildResult(
-                    messages = listOf(PromptMessage(role = MessageRole.User, content = finalPrompt)),
-                    stop = emptyList(),
-                    maxTokens = null,
-                    providerType = ProviderCatalog.COMFYUI,
-                    diagnostics = PromptDiagnostics(activatedWorldEntryIds = emptyList()),
-                ),
-                preset = GenerationPreset(id = "media", name = "Media generation", providerType = ProviderCatalog.COMFYUI),
-                stream = false,
-                metadata = buildJsonObject {
-                    put("negative_prompt", negative)
-                    put("comfy_settings", Json.encodeToJsonElement(ComfyUiSettings.serializer(), comfySettings))
-                },
-            )
-
-            val adapter = providerRegistry.require(ProviderCatalog.COMFYUI)
-            var base64: String? = null
-            var failure: TellevError? = null
-            withTimeout(settings.imageGenTimeoutSec * 1000L) {
-                adapter.streamGenerate(config, request).collect { chunk ->
-                    when (chunk) {
-                        is GenerateChunk.Delta -> Unit
-                        is GenerateChunk.Completed -> base64 = chunk.text
-                        is GenerateChunk.Failed -> failure = chunk.error
-                    }
-                }
-            }
-
-            failure?.let { throw GenerationFailure(it.message) }
-            val encoded = base64
-            if (encoded.isNullOrBlank()) throw GenerationFailure(UiStrings.get(S.mediagen_error_no_data))
-
-            val fileName = "mag-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}.png"
-            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { Base64.getDecoder().decode(encoded) }
-            currentCoroutineContext().ensureActive()
-            withContext(kotlinx.coroutines.Dispatchers.IO) {
-                val dir = dataStore.layout.userImages.toFile().apply { mkdirs() }
-                DurableFileOps.write(java.io.File(dir, fileName).toPath(), bytes)
-            }
+            // Re-read settings at job time: config edits made while queued apply immediately
+            // (plugin `generateViaComfy` reads the active preset inside the task) — the runner
+            // owns that whole pipeline: style pick → prompt assembly → upscale → adapter call.
+            val output = runner.generate(modifiedPrompt, record.mediaType)
+            working = working.copy(finalPrompt = output.finalPrompt, prefixName = output.prefixName)
 
             failedPrompts.remove(record.promptHash)
-            upsert(
-                working.copy(
-                    status = MediaGenStatus.DONE,
-                    relativePath = "user/images/$fileName",
-                    error = null,
-                ),
-            )
-        } catch (e: TimeoutCancellationException) {
-            fail(working, UiStrings.get(S.mediagen_error_timeout, settings.imageGenTimeoutSec))
-        } catch (e: GenerationFailure) {
-            fail(working, e.message ?: "generation failed")
+            upsert(done(working, output))
         } catch (e: kotlinx.coroutines.CancellationException) {
             processingHashes.remove(record.promptHash)
             throw e
@@ -357,17 +425,97 @@ internal class MediaGenerationCoordinator(
         }
     }
 
+    /**
+     * Streaming-triggered job: identical pipeline, but the record may not exist yet — results
+     * park on the job until the finalized scan lands them ([landStreamingJob]). `output` is
+     * published before reading `record` so the two completion paths can never drop a result.
+     */
+    private suspend fun executeStreamingJob(job: StreamingJob) {
+        updateStreamingRecord(job.promptHash) { it.copy(status = MediaGenStatus.GENERATING) }
+        try {
+            val output = runner.generate(job.modifiedPrompt, job.mediaType)
+            job.output = output
+            updateStreamingRecord(job.promptHash) { done(it.copy(finalPrompt = output.finalPrompt, prefixName = output.prefixName), output) }
+            job.record?.let { record ->
+                failedPrompts.remove(job.promptHash)
+                upsert(done(record, output))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = e.message ?: e.javaClass.simpleName
+            job.error = message
+            failedPrompts[job.promptHash] = message
+            updateStreamingRecord(job.promptHash) { it.copy(status = MediaGenStatus.ERROR, error = message) }
+            job.record?.let { fail(it, message) }
+        } finally {
+            processingHashes.remove(job.promptHash)
+        }
+    }
+
+    /** Patch the provisional record of a streaming job in place. */
+    private fun updateStreamingRecord(promptHash: String, transform: (MediaRecord) -> MediaRecord) {
+        _streamingRecords.value = _streamingRecords.value.map {
+            if (it.promptHash == promptHash) transform(it) else it
+        }
+    }
+
+    /** Claim a streaming job's result onto the finalized floor's slot (plugin `landInFlightMedia`). */
+    private suspend fun landStreamingJob(sessionId: String, messageId: String, occurrence: Int, job: StreamingJob) {
+        // The persisted record takes over; drop the provisional so the slot doesn't render twice.
+        _streamingRecords.value = _streamingRecords.value.filterNot { it.promptHash == job.promptHash }
+        val record = MediaRecord(
+            id = MediaRecord.slotKey(sessionId, messageId, occurrence),
+            sessionId = sessionId,
+            messageId = messageId,
+            occurrence = occurrence,
+            promptHash = job.promptHash,
+            rawPrompt = job.rawPrompt,
+            declare = job.declare,
+            status = MediaGenStatus.GENERATING,
+            mediaType = job.mediaType,
+            createdAtMillis = System.currentTimeMillis(),
+        )
+        job.record = record
+        when {
+            job.error != null -> upsert(record.copy(status = MediaGenStatus.ERROR, error = job.error))
+            job.output != null -> {
+                failedPrompts.remove(job.promptHash)
+                upsert(done(record, job.output!!))
+            }
+            else -> upsert(record) // still running; executeStreamingJob finishes it into this record
+        }
+    }
+
+    private fun done(record: MediaRecord, output: MediaGenerationRunner.Output): MediaRecord = record.copy(
+        status = MediaGenStatus.DONE,
+        relativePath = output.relativePath,
+        mediaType = output.mediaType,
+        format = output.format,
+        posterPath = output.posterPath,
+        finalPrompt = output.finalPrompt,
+        prefixName = output.prefixName,
+        error = null,
+    )
+
     private suspend fun fail(record: MediaRecord, message: String) {
         failedPrompts[record.promptHash] = message
         upsert(record.copy(status = MediaGenStatus.ERROR, error = message))
     }
 
-    private class GenerationFailure(message: String) : Exception(message)
-
-    private fun replacePreset(settings: MediaGenSettings, updated: app.tellev.core.media.MediaGenPreset): MediaGenSettings =
-        settings.copy(presets = settings.presets.map { if (it.name == updated.name) updated else it })
+    /** Image + video patterns for display splitting; blank user patterns drop out. */
+    private fun displayRegexes(settings: MediaGenSettings): List<String> =
+        listOf(settings.tagRegex, settings.videoRegex)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX) }
 
     private companion object {
         const val FAILED_PROMPTS_CAP = 200
+
+        /** messageId the streaming bubble resolves against (ChatScreen's tavernRuntime.messageId). */
+        const val STREAMING_MESSAGE_ID = "streaming"
     }
+
+    private fun streamingRecordId(promptHash: String) = "stream:$promptHash"
 }

@@ -25,6 +25,21 @@ const val DEFAULT_MEDIA_FETCH_TIMEOUT_SEC: Int = 20
 /** Timeout for a single image generation request. */
 const val DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC: Int = 60
 
+/** `[video]` trigger tag, same two-branch shape as the image regex (plugin videoRegex default). */
+const val DEFAULT_MEDIA_VIDEO_TAG_REGEX: String =
+    """\[video\][ \t]*([\s\S]*?)[ \t]*\[/video\]|\[video\][ \t]*([^\n\[]+)"""
+
+/** Timeout for a single video generation request (multi-frame sampling takes minutes). */
+const val DEFAULT_MEDIA_VIDEO_TIMEOUT_SEC: Int = 300
+
+/** mediaType values (plugin mediaType select): disabled = no auto generation. */
+const val MEDIA_TYPE_DISABLED = "disabled"
+const val MEDIA_TYPE_IMAGE = "image"
+const val MEDIA_TYPE_VIDEO = "video"
+
+/** Video container extensions the output filename is checked against (plugin VIDEO_FORMATS). */
+val MEDIA_VIDEO_FORMATS: Set<String> = setOf("mp4", "webm", "mov", "avi", "mkv")
+
 @Serializable
 data class PromptStyleEntry(
     val name: String = "",
@@ -34,6 +49,15 @@ data class PromptStyleEntry(
     val negative: String = "",
     /** How many consecutive generations use this style while cycling; 0 = skipped when cycling. */
     val count: Int = 1,
+    /** Style thumbnail as a compressed data URL (plugin stores an ST file path instead). */
+    val image: String = "",
+)
+
+/** Named `[%beauty:name%]` token set; exactly one pack is active app-wide (plugin beautyPacks). */
+@Serializable
+data class MediaBeautyPack(
+    val name: String = "",
+    val items: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -68,6 +92,27 @@ data class MediaGenPreset(
 )
 
 /**
+ * Plugin duplicatePreset: unique `"${name} copy"` (then `"${base} 2"`, `"${base} 3"` …),
+ * per-entry style copies, cycle cursor reset so the copy starts from the first entry.
+ * The caller activates the returned copy.
+ */
+fun MediaGenPreset.duplicated(occupiedNames: Collection<String>): MediaGenPreset {
+    val base = "${name.ifBlank { "Preset" }} copy"
+    var candidate = base
+    var i = 2
+    while (occupiedNames.any { it == candidate }) {
+        candidate = "$base $i"
+        i++
+    }
+    return copy(
+        name = candidate,
+        styles = styles.map { it.copy() },
+        styleCursorRow = 0,
+        styleCursorUsed = 0,
+    )
+}
+
+/**
  * ComfyUI option lists cached across sessions (plugin comfyListCache): the connect button
  * refreshes them, the model/sampler/scheduler dropdowns and LoRA/upscale chips read them
  * without reconnecting. Reset when a connect against the same URL fails entirely.
@@ -76,6 +121,8 @@ data class MediaGenPreset(
 data class ComfyListCache(
     val url: String = "",
     val checkpoints: List<String> = emptyList(),
+    /** value → display label for diffusion-model entries ("UNet: x" / "GGUF: x"). */
+    val checkpointLabels: Map<String, String> = emptyMap(),
     val samplers: List<String> = emptyList(),
     val schedulers: List<String> = emptyList(),
     val loras: List<String> = emptyList(),
@@ -100,12 +147,40 @@ data class MediaGenSettings(
     val characterTags: Map<String, String> = emptyMap(),
     /** `[%beauty:name%]` token → replacement text; shared across presets. */
     val beautyPack: Map<String, String> = emptyMap(),
+    /** ── video generation (plugin mediaType block) ── */
+    /** Global single-select: disabled = no auto generation, image / video otherwise. */
+    val mediaType: String = MEDIA_TYPE_DISABLED,
+    /** `[video]` trigger regex; active while [mediaType] is video (display scans keep both). */
+    val videoRegex: String = DEFAULT_MEDIA_VIDEO_TAG_REGEX,
+    val videoGenTimeoutSec: Int = DEFAULT_MEDIA_VIDEO_TIMEOUT_SEC,
+    /** Chat/gallery/test video playback default: false = start muted, sound on user gesture. */
+    val videoDefaultSound: Boolean = false,
+    /** ── multi beauty packs (plugin beautyPacks) ── */
+    /** Named packs; empty = the legacy single [beautyPack] map is still the effective one. */
+    val beautyPacks: List<MediaBeautyPack> = emptyList(),
+    /** Globally active pack name; falls back to the first pack, then the legacy map. */
+    val activeBeautyPack: String = "",
 ) {
     fun activePreset(): MediaGenPreset? =
         presets.firstOrNull { it.name == activePresetName } ?: presets.firstOrNull()
 
     /** True when ComfyUI generation can run: an active preset with a pasted workflow. */
     fun comfyGenerationReady(): Boolean = activePreset()?.workflowJson?.isNotBlank() == true
+
+    /**
+     * The beauty pack the pipeline expands tokens against: the active named pack, else the
+     * first pack, else the legacy flat map. Keeps old settings.json working without migration.
+     */
+    fun effectiveBeautyPack(): Map<String, String> =
+        beautyPacks.firstOrNull { it.name == activeBeautyPack }?.items
+            ?: beautyPacks.firstOrNull()?.items
+            ?: beautyPack
+
+    /** Generation timeout seconds for the media type (plugin mediaGenTimeoutMs). */
+    fun genTimeoutSec(mediaType: String): Int = when (mediaType) {
+        MEDIA_TYPE_VIDEO -> videoGenTimeoutSec.takeIf { it > 0 } ?: DEFAULT_MEDIA_VIDEO_TIMEOUT_SEC
+        else -> imageGenTimeoutSec.takeIf { it > 0 } ?: DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC
+    }
 }
 
 enum class MediaGenStatus { IDLE, QUEUED, GENERATING, DONE, ERROR }
@@ -154,6 +229,12 @@ data class MediaRecord(
     val status: MediaGenStatus = MediaGenStatus.IDLE,
     /** Path relative to the data root, e.g. `user/images/mag-....png`. */
     val relativePath: String? = null,
+    /** "image" | "video" (plugin record mediaType); defaults keep old records as images. */
+    val mediaType: String = MEDIA_TYPE_IMAGE,
+    /** Actual container extension of [relativePath] ("png"/"mp4"/...; plugin format). */
+    val format: String = "png",
+    /** Extracted first-frame poster for video records, path relative to the data root. */
+    val posterPath: String? = null,
     val error: String? = null,
     val createdAtMillis: Long = 0L,
 ) {

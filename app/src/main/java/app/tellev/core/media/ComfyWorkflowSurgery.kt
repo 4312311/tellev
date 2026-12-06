@@ -245,6 +245,21 @@ object ComfyWorkflowSurgery {
         return stringify(JsonObject(updated))
     }
 
+    /**
+     * Rewrite one LoRA node's strength_model in place (plugin setLoraStrengthInJson). A
+     * string-typed old value (e.g. `"0.8"`) stays string-typed so the JSON shape never shifts.
+     */
+    fun setLoraStrength(workflowJson: String, nodeId: String, strength: Double): String {
+        val parsed = parse(workflowJson) ?: return workflowJson
+        val node = parsed[nodeId] as? JsonObject ?: return workflowJson
+        val inputs = node.nodeInputs() ?: return workflowJson
+        val old = inputs["strength_model"] as? JsonPrimitive ?: return workflowJson
+        val replacement = if (old.isString) JsonPrimitive(strength.toString()) else JsonPrimitive(strength)
+        val updatedInputs = JsonObject(inputs.toMutableMap().apply { put("strength_model", replacement) })
+        val updatedNode = JsonObject(node.toMutableMap().apply { put("inputs", updatedInputs) })
+        return stringify(JsonObject(parsed.toMutableMap().apply { put(nodeId, updatedNode) }))
+    }
+
     /** Rewire every input referencing `[fromId, slot]` to [slotReplacer]'s replacement. */
     private fun repointRefs(
         parsed: MutableMap<String, JsonElement>,
