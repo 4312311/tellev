@@ -25,6 +25,8 @@ object S {
     const val chatvm_switch_session_failed = "chatvm_switch_session_failed"
     const val chatvm_cleanup_images_failed = "chatvm_cleanup_images_failed"
     const val chatvm_delete_session_failed = "chatvm_delete_session_failed"
+    const val chatvm_delete_sessions_failed = "chatvm_delete_sessions_failed"
+    const val chatvm_rename_session_failed = "chatvm_rename_session_failed"
     const val chatvm_deleted_cleanup_failed = "chatvm_deleted_cleanup_failed"
     const val chatvm_deleted_refresh_failed = "chatvm_deleted_refresh_failed"
     const val chatvm_delete_image_failed = "chatvm_delete_image_failed"
@@ -156,10 +158,8 @@ object S {
     const val runlog_copy_input = "runlog_copy_input"
     const val runlog_copy_output = "runlog_copy_output"
     const val runlog_input = "runlog_input"
-    const val runlog_output = "runlog_output"
     const val runlog_raw_response = "runlog_raw_response"
     const val runlog_no_input = "runlog_no_input"
-    const val runlog_no_output = "runlog_no_output"
     const val runlog_receiving = "runlog_receiving"
     const val runlog_empty = "runlog_empty"
     const val runlog_refresh = "runlog_refresh"
@@ -620,6 +620,13 @@ object S {
     const val setabout_version = "setabout_version"
     const val setapp_accent_classic = "setapp_accent_classic"
     const val setapp_accent_label = "setapp_accent_label"
+    const val setapp_accent_amber = "setapp_accent_amber"
+    const val setapp_accent_forest = "setapp_accent_forest"
+    const val setapp_accent_lavender = "setapp_accent_lavender"
+    const val setapp_accent_midnight = "setapp_accent_midnight"
+    const val setapp_accent_mono = "setapp_accent_mono"
+    const val setapp_accent_ocean = "setapp_accent_ocean"
+    const val setapp_accent_sakura = "setapp_accent_sakura"
     const val setapp_accent_warm = "setapp_accent_warm"
     const val setapp_bubble_alpha = "setapp_bubble_alpha"
     const val setapp_font_size = "setapp_font_size"
@@ -629,6 +636,13 @@ object S {
     const val setapp_theme_system = "setapp_theme_system"
     const val setapp_title = "setapp_title"
     const val setappctl_accent_classic = "setappctl_accent_classic"
+    const val setappctl_accent_amber = "setappctl_accent_amber"
+    const val setappctl_accent_forest = "setappctl_accent_forest"
+    const val setappctl_accent_lavender = "setappctl_accent_lavender"
+    const val setappctl_accent_midnight = "setappctl_accent_midnight"
+    const val setappctl_accent_mono = "setappctl_accent_mono"
+    const val setappctl_accent_ocean = "setappctl_accent_ocean"
+    const val setappctl_accent_sakura = "setappctl_accent_sakura"
     const val setappctl_accent_switched = "setappctl_accent_switched"
     const val setappctl_accent_warm = "setappctl_accent_warm"
     const val setappctl_theme_dark = "setappctl_theme_dark"
@@ -1173,6 +1187,27 @@ object S {
     const val chat_card_interface = "chat_card_interface"
     const val chat_sessions = "chat_sessions"
     const val chat_delete_session = "chat_delete_session"
+    const val chat_session_count = "chat_session_count"
+    const val chat_session_manage = "chat_session_manage"
+    const val chat_session_done = "chat_session_done"
+    const val chat_session_selected = "chat_session_selected"
+    const val chat_session_select_all = "chat_session_select_all"
+    const val chat_session_delete_selected = "chat_session_delete_selected"
+    const val chat_session_current = "chat_session_current"
+    const val chat_session_meta_messages = "chat_session_meta_messages"
+    const val chat_session_meta_created = "chat_session_meta_created"
+    const val chat_session_meta_modified = "chat_session_meta_modified"
+    const val chat_session_sort = "chat_session_sort"
+    const val chat_session_sort_recent = "chat_session_sort_recent"
+    const val chat_session_sort_created = "chat_session_sort_created"
+    const val chat_session_sort_title = "chat_session_sort_title"
+    const val chat_session_more = "chat_session_more"
+    const val chat_rename_session = "chat_rename_session"
+    const val chat_rename_session_hint = "chat_rename_session_hint"
+    const val chat_session_save = "chat_session_save"
+    const val chat_delete_sessions_message = "chat_delete_sessions_message"
+    const val chat_sessions_deleted = "chat_sessions_deleted"
+    const val chat_drawer_manage_sessions = "chat_drawer_manage_sessions"
     const val chat_new_session = "chat_new_session"
     const val chat_more_options = "chat_more_options"
     const val chat_long_term_memory = "chat_long_term_memory"
@@ -1360,6 +1395,29 @@ object S {
     const val mediagen_tab_connection = "mediagen_tab_connection"
     const val mediagen_tab_style = "mediagen_tab_style"
     const val mediagen_no_preset_hint = "mediagen_no_preset_hint"
+    const val mediagen_no_match = "mediagen_no_match"
+    const val mediagen_lora_no_list = "mediagen_lora_no_list"
+    const val mediagen_lora_pick_hint = "mediagen_lora_pick_hint"
+    const val mediagen_lora_more = "mediagen_lora_more"
+    const val mediagen_duplicate_preset = "mediagen_duplicate_preset"
+    const val mediagen_duplicate_style = "mediagen_duplicate_style"
+    const val mediagen_media_type_disabled = "mediagen_media_type_disabled"
+    const val mediagen_media_type_image = "mediagen_media_type_image"
+    const val mediagen_media_type_video = "mediagen_media_type_video"
+    const val mediagen_video_regex = "mediagen_video_regex"
+    const val mediagen_video_timeout_sec = "mediagen_video_timeout_sec"
+    const val mediagen_video_default_sound = "mediagen_video_default_sound"
+    const val mediagen_video_default_sound_hint = "mediagen_video_default_sound_hint"
+    const val mediagen_beauty_pack_default = "mediagen_beauty_pack_default"
+    const val mediagen_beauty_pack_new = "mediagen_beauty_pack_new"
+    const val mediagen_beauty_pack_rename = "mediagen_beauty_pack_rename"
+    const val mediagen_beauty_pack_delete = "mediagen_beauty_pack_delete"
+    const val mediagen_tab_test = "mediagen_tab_test"
+    const val mediagen_test_hint = "mediagen_test_hint"
+    const val mediagen_test_generate_video = "mediagen_test_generate_video"
+    const val mediagen_style_image_upload = "mediagen_style_image_upload"
+    const val mediagen_style_image_replace = "mediagen_style_image_replace"
+    const val mediagen_style_image_remove = "mediagen_style_image_remove"
     const val settings_language = "settings_language"
     const val settings_language_system = "settings_language_system"
     const val nav_tab_wechat = "nav_tab_wechat"
@@ -1367,11 +1425,57 @@ object S {
     const val wx_tab_contacts = "wx_tab_contacts"
     const val wx_tab_discover = "wx_tab_discover"
     const val wx_tab_me = "wx_tab_me"
+    const val wx_search = "wx_search"
+    const val wx_time_yesterday = "wx_time_yesterday"
+    const val wx_more = "wx_more"
+    const val wx_menu_delete_chat = "wx_menu_delete_chat"
+    const val wx_delete_chat_confirm = "wx_delete_chat_confirm"
+    const val wx_voice_unsupported = "wx_voice_unsupported"
+    const val wx_plus_unsupported = "wx_plus_unsupported"
+    const val wx_emoji_panel = "wx_emoji_panel"
     const val wx_empty_chats = "wx_empty_chats"
     const val wx_chat_unnamed = "wx_chat_unnamed"
     const val wx_preview_image = "wx_preview_image"
     const val wx_preview_video = "wx_preview_video"
+    const val wx_preview_voice = "wx_preview_voice"
+    const val wx_preview_redpacket = "wx_preview_redpacket"
+    const val wx_preview_transfer = "wx_preview_transfer"
+    const val wx_preview_location = "wx_preview_location"
+    const val wx_preview_quote = "wx_preview_quote"
+    const val wx_msg_quote = "wx_msg_quote"
+    const val wx_msg_edit = "wx_msg_edit"
+    const val wx_msg_delete = "wx_msg_delete"
+    const val wx_msg_edit_title = "wx_msg_edit_title"
+    const val wx_msg_delete_confirm = "wx_msg_delete_confirm"
+    const val wx_quote_bar = "wx_quote_bar"
+    const val wx_redpacket_default_note = "wx_redpacket_default_note"
+    const val wx_redpacket_open = "wx_redpacket_open"
+    const val wx_redpacket_opened_amount = "wx_redpacket_opened_amount"
+    const val wx_transfer_to_you = "wx_transfer_to_you"
+    const val wx_transfer_to = "wx_transfer_to"
+    const val wx_transfer_accept = "wx_transfer_accept"
+    const val wx_transfer_return = "wx_transfer_return"
+    const val wx_transfer_accepted = "wx_transfer_accepted"
+    const val wx_transfer_returned = "wx_transfer_returned"
+    const val wx_location_view = "wx_location_view"
+    const val wx_location_no_app = "wx_location_no_app"
+    const val wx_sys_redpacket_claimed = "wx_sys_redpacket_claimed"
+    const val wx_sys_transfer_accepted = "wx_sys_transfer_accepted"
+    const val wx_sys_transfer_returned = "wx_sys_transfer_returned"
     const val wx_typing_indicator = "wx_typing_indicator"
+    const val wx_chat_time_label = "wx_chat_time_label"
+    const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
+    const val wx_time_stale_banner = "wx_time_stale_banner"
+    const val wx_time_set_manually = "wx_time_set_manually"
+    const val wx_time_resync = "wx_time_resync"
+    const val wx_time_dialog_title = "wx_time_dialog_title"
+    const val wx_time_dialog_invalid = "wx_time_dialog_invalid"
+    const val wx_time_dialog_note = "wx_time_dialog_note"
+    const val wx_time_unsynced_hint = "wx_time_unsynced_hint"
+    const val wx_time_input_disabled = "wx_time_input_disabled"
+    const val wx_pending_bar = "wx_pending_bar"
+    const val wx_generate_reply = "wx_generate_reply"
+    const val wx_pending_marker = "wx_pending_marker"
     const val wx_input_hint = "wx_input_hint"
     const val wx_send = "wx_send"
     const val wx_media_failed = "wx_media_failed"
@@ -1384,6 +1488,14 @@ object S {
     const val wx_menu_add = "wx_menu_add"
     const val wx_menu_add_contact = "wx_menu_add_contact"
     const val wx_menu_ai_contacts = "wx_menu_ai_contacts"
+    const val wx_me_ai_contacts_desc = "wx_me_ai_contacts_desc"
+    const val wx_ai_intro = "wx_ai_intro"
+    const val wx_ai_existing = "wx_ai_existing"
+    const val wx_ai_generating = "wx_ai_generating"
+    const val wx_ai_regenerate = "wx_ai_regenerate"
+    const val wx_ai_replace_confirm = "wx_ai_replace_confirm"
+    const val wx_ai_done = "wx_ai_done"
+    const val wx_close = "wx_close"
     const val wx_menu_new_group = "wx_menu_new_group"
     const val wx_contact_new = "wx_contact_new"
     const val wx_contact_edit = "wx_contact_edit"
@@ -1400,13 +1512,7 @@ object S {
     const val wx_save = "wx_save"
     const val wx_delete = "wx_delete"
     const val wx_cancel = "wx_cancel"
-    const val wx_ai_count = "wx_ai_count"
-    const val wx_ai_hint = "wx_ai_hint"
-    const val wx_ai_hint_hint = "wx_ai_hint_hint"
-    const val wx_ai_review = "wx_ai_review"
     const val wx_ai_generate = "wx_ai_generate"
-    const val wx_add = "wx_add"
-    const val wx_back = "wx_back"
     const val wx_group_name = "wx_group_name"
     const val wx_create = "wx_create"
     const val wx_moments_entry = "wx_moments_entry"
@@ -1425,27 +1531,97 @@ object S {
     const val wx_api_custom = "wx_api_custom"
     const val wx_api_custom_desc = "wx_api_custom_desc"
     const val wx_api_no_options = "wx_api_no_options"
+    const val wx_gen_max_tokens = "wx_gen_max_tokens"
+    const val wx_gen_max_tokens_hint = "wx_gen_max_tokens_hint"
+    const val wx_gen_temperature = "wx_gen_temperature"
     const val wx_prompt_jailbreak_label = "wx_prompt_jailbreak_label"
-    const val wx_prompt_chat_label = "wx_prompt_chat_label"
+    const val wx_prompt_single_label = "wx_prompt_single_label"
+    const val wx_prompt_group_label = "wx_prompt_group_label"
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
     const val wx_prompt_default_note = "wx_prompt_default_note"
-    const val wx_prompt_chat_default = "wx_prompt_chat_default"
+    const val wx_prompt_single_default = "wx_prompt_single_default"
+    const val wx_prompt_group_default = "wx_prompt_group_default"
     const val wx_prompt_ai_default = "wx_prompt_ai_default"
+    const val wx_prompt_story_label = "wx_prompt_story_label"
+    const val wx_prompt_story_default = "wx_prompt_story_default"
+    const val wx_prompt_reset = "wx_prompt_reset"
+    const val wx_prompt_reset_note = "wx_prompt_reset_note"
+    const val wx_prompt_inject_max = "wx_prompt_inject_max"
+    const val wx_prompt_inject_hint = "wx_prompt_inject_hint"
+    const val wx_prompt_inject_size = "wx_prompt_inject_size"
+    const val wx_prompt_inject_budget = "wx_prompt_inject_budget"
+    const val wx_prompt_inject_over = "wx_prompt_inject_over"
+    const val wx_prompt_story_vars = "wx_prompt_story_vars"
     const val wx_prompt_note = "wx_prompt_note"
     const val wx_worlds_desc = "wx_worlds_desc"
+    const val wx_session_settings_note = "wx_session_settings_note"
     const val wx_worlds_empty = "wx_worlds_empty"
+    const val wx_worlds_pick_entries = "wx_worlds_pick_entries"
+    const val wx_worlds_entries_summary = "wx_worlds_entries_summary"
+    const val wx_world_entry_untitled = "wx_world_entry_untitled"
+    const val wx_world_entry_constant = "wx_world_entry_constant"
+    const val wx_world_entry_keyed = "wx_world_entry_keyed"
+    const val wx_world_entry_disabled = "wx_world_entry_disabled"
+    const val wx_worlds_always_on = "wx_worlds_always_on"
+    const val wx_worlds_always_on_total = "wx_worlds_always_on_total"
+    const val wx_worlds_budget_label = "wx_worlds_budget_label"
+    const val wx_worlds_budget_hint = "wx_worlds_budget_hint"
     const val wx_story_include = "wx_story_include"
     const val wx_story_include_desc = "wx_story_include_desc"
     const val wx_story_floors = "wx_story_floors"
-    const val wx_story_char_limit = "wx_story_char_limit"
+    const val wx_story_filter_label = "wx_story_filter_label"
+    const val wx_story_filter_all = "wx_story_filter_all"
+    const val wx_story_filter_inside = "wx_story_filter_inside"
+    const val wx_story_filter_outside = "wx_story_filter_outside"
+    const val wx_story_filter_tag = "wx_story_filter_tag"
+    const val wx_story_filter_hint = "wx_story_filter_hint"
+    const val wx_story_filter_tags_found = "wx_story_filter_tags_found"
+    const val wx_story_estimate = "wx_story_estimate"
+    const val wx_story_preview_button = "wx_story_preview_button"
+    const val wx_story_preview_title = "wx_story_preview_title"
+    const val wx_story_preview_empty = "wx_story_preview_empty"
+    const val wx_story_preview_count = "wx_story_preview_count"
     const val wx_error_no_provider = "wx_error_no_provider"
     const val wx_error_chat_missing = "wx_error_chat_missing"
     const val wx_error_no_new_message = "wx_error_no_new_message"
     const val wx_error_generation_failed = "wx_error_generation_failed"
+    const val wx_error_empty_reply = "wx_error_empty_reply"
     const val wx_error_contact_parse = "wx_error_contact_parse"
+    const val wx_error_parse_failed = "wx_error_parse_failed"
+    const val wx_error_data_unreadable = "wx_error_data_unreadable"
+    const val wx_error_time_not_synced = "wx_error_time_not_synced"
+    const val wx_story_unrouted = "wx_story_unrouted"
     const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
     const val wx_send_message = "wx_send_message"
+    const val wx_moments_publish = "wx_moments_publish"
+    const val wx_moments_publish_hint = "wx_moments_publish_hint"
+    const val wx_moments_publish_send = "wx_moments_publish_send"
+    const val wx_moments_awaiting_bar = "wx_moments_awaiting_bar"
+    const val wx_moments_generate_interactions = "wx_moments_generate_interactions"
+    const val wx_moments_like = "wx_moments_like"
+    const val wx_moments_comment_action = "wx_moments_comment_action"
+    const val wx_moments_comment_hint = "wx_moments_comment_hint"
+    const val wx_moments_awaiting_reply = "wx_moments_awaiting_reply"
+    const val wx_moments_reply_hint = "wx_moments_reply_hint"
+    const val wx_moments_edit_post = "wx_moments_edit_post"
+    const val wx_moments_edit_comment = "wx_moments_edit_comment"
+    const val wx_moments_delete_post_confirm = "wx_moments_delete_post_confirm"
+    const val wx_moments_delete_comment_confirm = "wx_moments_delete_comment_confirm"
+    const val wx_moments_unrouted = "wx_moments_unrouted"
+    const val wx_moments_no_interaction = "wx_moments_no_interaction"
+    const val wx_prompt_inject_max_moments = "wx_prompt_inject_max_moments"
+    const val wx_prompt_inject_moments_hint = "wx_prompt_inject_moments_hint"
+    const val wx_prompt_moments_default = "wx_prompt_moments_default"
+    const val wx_prompt_moments_vars = "wx_prompt_moments_vars"
+    const val wx_settings_appearance = "wx_settings_appearance"
+    const val wx_theme_follow = "wx_theme_follow"
+    const val wx_theme_follow_desc = "wx_theme_follow_desc"
+    const val wx_theme_classic = "wx_theme_classic"
+    const val wx_theme_classic_desc = "wx_theme_classic_desc"
+    const val wx_theme_night = "wx_theme_night"
+    const val wx_theme_night_desc = "wx_theme_night_desc"
+    const val wx_theme_note = "wx_theme_note"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -1469,6 +1645,8 @@ object S {
         "chatvm_switch_session_failed" to R.string.chatvm_switch_session_failed,
         "chatvm_cleanup_images_failed" to R.string.chatvm_cleanup_images_failed,
         "chatvm_delete_session_failed" to R.string.chatvm_delete_session_failed,
+        "chatvm_delete_sessions_failed" to R.string.chatvm_delete_sessions_failed,
+        "chatvm_rename_session_failed" to R.string.chatvm_rename_session_failed,
         "chatvm_deleted_cleanup_failed" to R.string.chatvm_deleted_cleanup_failed,
         "chatvm_deleted_refresh_failed" to R.string.chatvm_deleted_refresh_failed,
         "chatvm_delete_image_failed" to R.string.chatvm_delete_image_failed,
@@ -1600,10 +1778,8 @@ object S {
         "runlog_copy_input" to R.string.runlog_copy_input,
         "runlog_copy_output" to R.string.runlog_copy_output,
         "runlog_input" to R.string.runlog_input,
-        "runlog_output" to R.string.runlog_output,
         "runlog_raw_response" to R.string.runlog_raw_response,
         "runlog_no_input" to R.string.runlog_no_input,
-        "runlog_no_output" to R.string.runlog_no_output,
         "runlog_receiving" to R.string.runlog_receiving,
         "runlog_empty" to R.string.runlog_empty,
         "runlog_refresh" to R.string.runlog_refresh,
@@ -2064,6 +2240,13 @@ object S {
         "setabout_version" to R.string.setabout_version,
         "setapp_accent_classic" to R.string.setapp_accent_classic,
         "setapp_accent_label" to R.string.setapp_accent_label,
+        "setapp_accent_amber" to R.string.setapp_accent_amber,
+        "setapp_accent_forest" to R.string.setapp_accent_forest,
+        "setapp_accent_lavender" to R.string.setapp_accent_lavender,
+        "setapp_accent_midnight" to R.string.setapp_accent_midnight,
+        "setapp_accent_mono" to R.string.setapp_accent_mono,
+        "setapp_accent_ocean" to R.string.setapp_accent_ocean,
+        "setapp_accent_sakura" to R.string.setapp_accent_sakura,
         "setapp_accent_warm" to R.string.setapp_accent_warm,
         "setapp_bubble_alpha" to R.string.setapp_bubble_alpha,
         "setapp_font_size" to R.string.setapp_font_size,
@@ -2073,6 +2256,13 @@ object S {
         "setapp_theme_system" to R.string.setapp_theme_system,
         "setapp_title" to R.string.setapp_title,
         "setappctl_accent_classic" to R.string.setappctl_accent_classic,
+        "setappctl_accent_amber" to R.string.setappctl_accent_amber,
+        "setappctl_accent_forest" to R.string.setappctl_accent_forest,
+        "setappctl_accent_lavender" to R.string.setappctl_accent_lavender,
+        "setappctl_accent_midnight" to R.string.setappctl_accent_midnight,
+        "setappctl_accent_mono" to R.string.setappctl_accent_mono,
+        "setappctl_accent_ocean" to R.string.setappctl_accent_ocean,
+        "setappctl_accent_sakura" to R.string.setappctl_accent_sakura,
         "setappctl_accent_switched" to R.string.setappctl_accent_switched,
         "setappctl_accent_warm" to R.string.setappctl_accent_warm,
         "setappctl_theme_dark" to R.string.setappctl_theme_dark,
@@ -2617,6 +2807,27 @@ object S {
         "chat_card_interface" to R.string.chat_card_interface,
         "chat_sessions" to R.string.chat_sessions,
         "chat_delete_session" to R.string.chat_delete_session,
+        "chat_session_count" to R.string.chat_session_count,
+        "chat_session_manage" to R.string.chat_session_manage,
+        "chat_session_done" to R.string.chat_session_done,
+        "chat_session_selected" to R.string.chat_session_selected,
+        "chat_session_select_all" to R.string.chat_session_select_all,
+        "chat_session_delete_selected" to R.string.chat_session_delete_selected,
+        "chat_session_current" to R.string.chat_session_current,
+        "chat_session_meta_messages" to R.string.chat_session_meta_messages,
+        "chat_session_meta_created" to R.string.chat_session_meta_created,
+        "chat_session_meta_modified" to R.string.chat_session_meta_modified,
+        "chat_session_sort" to R.string.chat_session_sort,
+        "chat_session_sort_recent" to R.string.chat_session_sort_recent,
+        "chat_session_sort_created" to R.string.chat_session_sort_created,
+        "chat_session_sort_title" to R.string.chat_session_sort_title,
+        "chat_session_more" to R.string.chat_session_more,
+        "chat_rename_session" to R.string.chat_rename_session,
+        "chat_rename_session_hint" to R.string.chat_rename_session_hint,
+        "chat_session_save" to R.string.chat_session_save,
+        "chat_delete_sessions_message" to R.string.chat_delete_sessions_message,
+        "chat_sessions_deleted" to R.string.chat_sessions_deleted,
+        "chat_drawer_manage_sessions" to R.string.chat_drawer_manage_sessions,
         "chat_new_session" to R.string.chat_new_session,
         "chat_more_options" to R.string.chat_more_options,
         "chat_long_term_memory" to R.string.chat_long_term_memory,
@@ -2766,11 +2977,6 @@ object S {
         "mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
         "mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
         "mediagen_fetching" to R.string.mediagen_fetching,
-    "mediagen_connect_success" to R.string.mediagen_connect_success,
-    "mediagen_connect_failed" to R.string.mediagen_connect_failed,
-    "mediagen_connect_partial" to R.string.mediagen_connect_partial,
-    "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
-    "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
         "mediagen_connect_success" to R.string.mediagen_connect_success,
         "mediagen_connect_failed" to R.string.mediagen_connect_failed,
         "mediagen_connect_partial" to R.string.mediagen_connect_partial,
@@ -2809,87 +3015,87 @@ object S {
         "mediagen_tab_connection" to R.string.mediagen_tab_connection,
         "mediagen_tab_style" to R.string.mediagen_tab_style,
         "mediagen_no_preset_hint" to R.string.mediagen_no_preset_hint,
+        "mediagen_no_match" to R.string.mediagen_no_match,
+        "mediagen_lora_no_list" to R.string.mediagen_lora_no_list,
+        "mediagen_lora_pick_hint" to R.string.mediagen_lora_pick_hint,
+        "mediagen_lora_more" to R.string.mediagen_lora_more,
+        "mediagen_duplicate_preset" to R.string.mediagen_duplicate_preset,
+        "mediagen_duplicate_style" to R.string.mediagen_duplicate_style,
+        "mediagen_media_type_disabled" to R.string.mediagen_media_type_disabled,
+        "mediagen_media_type_image" to R.string.mediagen_media_type_image,
+        "mediagen_media_type_video" to R.string.mediagen_media_type_video,
+        "mediagen_video_regex" to R.string.mediagen_video_regex,
+        "mediagen_video_timeout_sec" to R.string.mediagen_video_timeout_sec,
+        "mediagen_video_default_sound" to R.string.mediagen_video_default_sound,
+        "mediagen_video_default_sound_hint" to R.string.mediagen_video_default_sound_hint,
+        "mediagen_beauty_pack_default" to R.string.mediagen_beauty_pack_default,
+        "mediagen_beauty_pack_new" to R.string.mediagen_beauty_pack_new,
+        "mediagen_beauty_pack_rename" to R.string.mediagen_beauty_pack_rename,
+        "mediagen_beauty_pack_delete" to R.string.mediagen_beauty_pack_delete,
+        "mediagen_tab_test" to R.string.mediagen_tab_test,
+        "mediagen_test_hint" to R.string.mediagen_test_hint,
+        "mediagen_test_generate_video" to R.string.mediagen_test_generate_video,
+        "mediagen_style_image_upload" to R.string.mediagen_style_image_upload,
+        "mediagen_style_image_replace" to R.string.mediagen_style_image_replace,
+        "mediagen_style_image_remove" to R.string.mediagen_style_image_remove,
         "settings_language" to R.string.settings_language,
         "settings_language_system" to R.string.settings_language_system,
-    "mediagen_title" to R.string.mediagen_title,
-    "mediagen_desc" to R.string.mediagen_desc,
-    "mediagen_enabled" to R.string.mediagen_enabled,
-    "mediagen_tag_regex" to R.string.mediagen_tag_regex,
-    "mediagen_cooldown_sec" to R.string.mediagen_cooldown_sec,
-    "mediagen_fetch_timeout_sec" to R.string.mediagen_fetch_timeout_sec,
-    "mediagen_image_timeout_sec" to R.string.mediagen_image_timeout_sec,
-    "mediagen_comfy_url" to R.string.mediagen_comfy_url,
-    "mediagen_presets" to R.string.mediagen_presets,
-    "mediagen_preset_name" to R.string.mediagen_preset_name,
-    "mediagen_workflow_json" to R.string.mediagen_workflow_json,
-    "mediagen_model" to R.string.mediagen_model,
-    "mediagen_sampler" to R.string.mediagen_sampler,
-    "mediagen_scheduler" to R.string.mediagen_scheduler,
-    "mediagen_width" to R.string.mediagen_width,
-    "mediagen_height" to R.string.mediagen_height,
-    "mediagen_steps" to R.string.mediagen_steps,
-    "mediagen_scale" to R.string.mediagen_scale,
-    "mediagen_denoise" to R.string.mediagen_denoise,
-    "mediagen_seed" to R.string.mediagen_seed,
-    "mediagen_force_random_seed" to R.string.mediagen_force_random_seed,
-    "mediagen_upscale_model" to R.string.mediagen_upscale_model,
-    "mediagen_style_cycle" to R.string.mediagen_style_cycle,
-    "mediagen_styles" to R.string.mediagen_styles,
-    "mediagen_style_name" to R.string.mediagen_style_name,
-    "mediagen_style_prefix" to R.string.mediagen_style_prefix,
-    "mediagen_style_suffix" to R.string.mediagen_style_suffix,
-    "mediagen_style_negative" to R.string.mediagen_style_negative,
-    "mediagen_style_count" to R.string.mediagen_style_count,
-    "mediagen_character_tags" to R.string.mediagen_character_tags,
-    "mediagen_character_tags_hint" to R.string.mediagen_character_tags_hint,
-    "mediagen_beauty_pack" to R.string.mediagen_beauty_pack,
-    "mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
-    "mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
-    "mediagen_fetching" to R.string.mediagen_fetching,
-    "mediagen_connect_success" to R.string.mediagen_connect_success,
-    "mediagen_connect_failed" to R.string.mediagen_connect_failed,
-    "mediagen_connect_partial" to R.string.mediagen_connect_partial,
-    "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
-    "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
-    "mediagen_loras" to R.string.mediagen_loras,
-    "mediagen_add_lora" to R.string.mediagen_add_lora,
-    "mediagen_lora_strength" to R.string.mediagen_lora_strength,
-    "mediagen_test_generate" to R.string.mediagen_test_generate,
-    "mediagen_test_prompt" to R.string.mediagen_test_prompt,
-    "mediagen_test_generate_image" to R.string.mediagen_test_generate_image,
-    "mediagen_preview" to R.string.mediagen_preview,
-    "mediagen_preview_only_pending" to R.string.mediagen_preview_only_pending,
-    "mediagen_preview_floor" to R.string.mediagen_preview_floor,
-    "mediagen_retry" to R.string.mediagen_retry,
-    "mediagen_regenerate" to R.string.mediagen_regenerate,
-    "mediagen_copy_prompt" to R.string.mediagen_copy_prompt,
-    "mediagen_copy_final_prompt" to R.string.mediagen_copy_final_prompt,
-    "mediagen_zoom" to R.string.mediagen_zoom,
-    "mediagen_status_queued" to R.string.mediagen_status_queued,
-    "mediagen_status_generating" to R.string.mediagen_status_generating,
-    "mediagen_status_error" to R.string.mediagen_status_error,
-    "mediagen_status_done" to R.string.mediagen_status_done,
-    "mediagen_click_retry" to R.string.mediagen_click_retry,
-    "mediagen_gallery" to R.string.mediagen_gallery,
-    "mediagen_gallery_empty" to R.string.mediagen_gallery_empty,
-    "mediagen_select_all" to R.string.mediagen_select_all,
-    "mediagen_delete_selected" to R.string.mediagen_delete_selected,
-    "mediagen_error_no_preset" to R.string.mediagen_error_no_preset,
-    "mediagen_error_no_comfy_url" to R.string.mediagen_error_no_comfy_url,
-    "mediagen_error_no_data" to R.string.mediagen_error_no_data,
-    "mediagen_error_timeout" to R.string.mediagen_error_timeout,
-    "mediagen_media_slot_loading" to R.string.mediagen_media_slot_loading,
-    "mediagen_media_slot_pending" to R.string.mediagen_media_slot_pending,
         "nav_tab_wechat" to R.string.nav_tab_wechat,
         "wx_tab_chats" to R.string.wx_tab_chats,
         "wx_tab_contacts" to R.string.wx_tab_contacts,
         "wx_tab_discover" to R.string.wx_tab_discover,
         "wx_tab_me" to R.string.wx_tab_me,
+        "wx_search" to R.string.wx_search,
+        "wx_time_yesterday" to R.string.wx_time_yesterday,
+        "wx_more" to R.string.wx_more,
+        "wx_menu_delete_chat" to R.string.wx_menu_delete_chat,
+        "wx_delete_chat_confirm" to R.string.wx_delete_chat_confirm,
+        "wx_voice_unsupported" to R.string.wx_voice_unsupported,
+        "wx_plus_unsupported" to R.string.wx_plus_unsupported,
+        "wx_emoji_panel" to R.string.wx_emoji_panel,
         "wx_empty_chats" to R.string.wx_empty_chats,
         "wx_chat_unnamed" to R.string.wx_chat_unnamed,
         "wx_preview_image" to R.string.wx_preview_image,
         "wx_preview_video" to R.string.wx_preview_video,
+        "wx_preview_voice" to R.string.wx_preview_voice,
+        "wx_preview_redpacket" to R.string.wx_preview_redpacket,
+        "wx_preview_transfer" to R.string.wx_preview_transfer,
+        "wx_preview_location" to R.string.wx_preview_location,
+        "wx_preview_quote" to R.string.wx_preview_quote,
+        "wx_msg_quote" to R.string.wx_msg_quote,
+        "wx_msg_edit" to R.string.wx_msg_edit,
+        "wx_msg_delete" to R.string.wx_msg_delete,
+        "wx_msg_edit_title" to R.string.wx_msg_edit_title,
+        "wx_msg_delete_confirm" to R.string.wx_msg_delete_confirm,
+        "wx_quote_bar" to R.string.wx_quote_bar,
+        "wx_redpacket_default_note" to R.string.wx_redpacket_default_note,
+        "wx_redpacket_open" to R.string.wx_redpacket_open,
+        "wx_redpacket_opened_amount" to R.string.wx_redpacket_opened_amount,
+        "wx_transfer_to_you" to R.string.wx_transfer_to_you,
+        "wx_transfer_to" to R.string.wx_transfer_to,
+        "wx_transfer_accept" to R.string.wx_transfer_accept,
+        "wx_transfer_return" to R.string.wx_transfer_return,
+        "wx_transfer_accepted" to R.string.wx_transfer_accepted,
+        "wx_transfer_returned" to R.string.wx_transfer_returned,
+        "wx_location_view" to R.string.wx_location_view,
+        "wx_location_no_app" to R.string.wx_location_no_app,
+        "wx_sys_redpacket_claimed" to R.string.wx_sys_redpacket_claimed,
+        "wx_sys_transfer_accepted" to R.string.wx_sys_transfer_accepted,
+        "wx_sys_transfer_returned" to R.string.wx_sys_transfer_returned,
         "wx_typing_indicator" to R.string.wx_typing_indicator,
+        "wx_chat_time_label" to R.string.wx_chat_time_label,
+        "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
+        "wx_time_stale_banner" to R.string.wx_time_stale_banner,
+        "wx_time_set_manually" to R.string.wx_time_set_manually,
+        "wx_time_resync" to R.string.wx_time_resync,
+        "wx_time_dialog_title" to R.string.wx_time_dialog_title,
+        "wx_time_dialog_invalid" to R.string.wx_time_dialog_invalid,
+        "wx_time_dialog_note" to R.string.wx_time_dialog_note,
+        "wx_time_unsynced_hint" to R.string.wx_time_unsynced_hint,
+        "wx_time_input_disabled" to R.string.wx_time_input_disabled,
+        "wx_pending_bar" to R.string.wx_pending_bar,
+        "wx_generate_reply" to R.string.wx_generate_reply,
+        "wx_pending_marker" to R.string.wx_pending_marker,
         "wx_input_hint" to R.string.wx_input_hint,
         "wx_send" to R.string.wx_send,
         "wx_media_failed" to R.string.wx_media_failed,
@@ -2902,6 +3108,14 @@ object S {
         "wx_menu_add" to R.string.wx_menu_add,
         "wx_menu_add_contact" to R.string.wx_menu_add_contact,
         "wx_menu_ai_contacts" to R.string.wx_menu_ai_contacts,
+        "wx_me_ai_contacts_desc" to R.string.wx_me_ai_contacts_desc,
+        "wx_ai_intro" to R.string.wx_ai_intro,
+        "wx_ai_existing" to R.string.wx_ai_existing,
+        "wx_ai_generating" to R.string.wx_ai_generating,
+        "wx_ai_regenerate" to R.string.wx_ai_regenerate,
+        "wx_ai_replace_confirm" to R.string.wx_ai_replace_confirm,
+        "wx_ai_done" to R.string.wx_ai_done,
+        "wx_close" to R.string.wx_close,
         "wx_menu_new_group" to R.string.wx_menu_new_group,
         "wx_contact_new" to R.string.wx_contact_new,
         "wx_contact_edit" to R.string.wx_contact_edit,
@@ -2918,13 +3132,7 @@ object S {
         "wx_save" to R.string.wx_save,
         "wx_delete" to R.string.wx_delete,
         "wx_cancel" to R.string.wx_cancel,
-        "wx_ai_count" to R.string.wx_ai_count,
-        "wx_ai_hint" to R.string.wx_ai_hint,
-        "wx_ai_hint_hint" to R.string.wx_ai_hint_hint,
-        "wx_ai_review" to R.string.wx_ai_review,
         "wx_ai_generate" to R.string.wx_ai_generate,
-        "wx_add" to R.string.wx_add,
-        "wx_back" to R.string.wx_back,
         "wx_group_name" to R.string.wx_group_name,
         "wx_create" to R.string.wx_create,
         "wx_moments_entry" to R.string.wx_moments_entry,
@@ -2943,27 +3151,97 @@ object S {
         "wx_api_custom" to R.string.wx_api_custom,
         "wx_api_custom_desc" to R.string.wx_api_custom_desc,
         "wx_api_no_options" to R.string.wx_api_no_options,
+        "wx_gen_max_tokens" to R.string.wx_gen_max_tokens,
+        "wx_gen_max_tokens_hint" to R.string.wx_gen_max_tokens_hint,
+        "wx_gen_temperature" to R.string.wx_gen_temperature,
         "wx_prompt_jailbreak_label" to R.string.wx_prompt_jailbreak_label,
-        "wx_prompt_chat_label" to R.string.wx_prompt_chat_label,
+        "wx_prompt_single_label" to R.string.wx_prompt_single_label,
+        "wx_prompt_group_label" to R.string.wx_prompt_group_label,
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
         "wx_prompt_default_note" to R.string.wx_prompt_default_note,
-        "wx_prompt_chat_default" to R.string.wx_prompt_chat_default,
+        "wx_prompt_single_default" to R.string.wx_prompt_single_default,
+        "wx_prompt_group_default" to R.string.wx_prompt_group_default,
         "wx_prompt_ai_default" to R.string.wx_prompt_ai_default,
+        "wx_prompt_story_label" to R.string.wx_prompt_story_label,
+        "wx_prompt_story_default" to R.string.wx_prompt_story_default,
+        "wx_prompt_reset" to R.string.wx_prompt_reset,
+        "wx_prompt_reset_note" to R.string.wx_prompt_reset_note,
+        "wx_prompt_inject_max" to R.string.wx_prompt_inject_max,
+        "wx_prompt_inject_hint" to R.string.wx_prompt_inject_hint,
+        "wx_prompt_inject_size" to R.string.wx_prompt_inject_size,
+        "wx_prompt_inject_budget" to R.string.wx_prompt_inject_budget,
+        "wx_prompt_inject_over" to R.string.wx_prompt_inject_over,
+        "wx_prompt_story_vars" to R.string.wx_prompt_story_vars,
         "wx_prompt_note" to R.string.wx_prompt_note,
         "wx_worlds_desc" to R.string.wx_worlds_desc,
+        "wx_session_settings_note" to R.string.wx_session_settings_note,
         "wx_worlds_empty" to R.string.wx_worlds_empty,
+        "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
+        "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
+        "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
+        "wx_world_entry_constant" to R.string.wx_world_entry_constant,
+        "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
+        "wx_world_entry_disabled" to R.string.wx_world_entry_disabled,
+        "wx_worlds_always_on" to R.string.wx_worlds_always_on,
+        "wx_worlds_always_on_total" to R.string.wx_worlds_always_on_total,
+        "wx_worlds_budget_label" to R.string.wx_worlds_budget_label,
+        "wx_worlds_budget_hint" to R.string.wx_worlds_budget_hint,
         "wx_story_include" to R.string.wx_story_include,
         "wx_story_include_desc" to R.string.wx_story_include_desc,
         "wx_story_floors" to R.string.wx_story_floors,
-        "wx_story_char_limit" to R.string.wx_story_char_limit,
+        "wx_story_filter_label" to R.string.wx_story_filter_label,
+        "wx_story_filter_all" to R.string.wx_story_filter_all,
+        "wx_story_filter_inside" to R.string.wx_story_filter_inside,
+        "wx_story_filter_outside" to R.string.wx_story_filter_outside,
+        "wx_story_filter_tag" to R.string.wx_story_filter_tag,
+        "wx_story_filter_hint" to R.string.wx_story_filter_hint,
+        "wx_story_filter_tags_found" to R.string.wx_story_filter_tags_found,
+        "wx_story_estimate" to R.string.wx_story_estimate,
+        "wx_story_preview_button" to R.string.wx_story_preview_button,
+        "wx_story_preview_title" to R.string.wx_story_preview_title,
+        "wx_story_preview_empty" to R.string.wx_story_preview_empty,
+        "wx_story_preview_count" to R.string.wx_story_preview_count,
         "wx_error_no_provider" to R.string.wx_error_no_provider,
         "wx_error_chat_missing" to R.string.wx_error_chat_missing,
         "wx_error_no_new_message" to R.string.wx_error_no_new_message,
         "wx_error_generation_failed" to R.string.wx_error_generation_failed,
+        "wx_error_empty_reply" to R.string.wx_error_empty_reply,
         "wx_error_contact_parse" to R.string.wx_error_contact_parse,
+        "wx_error_parse_failed" to R.string.wx_error_parse_failed,
+        "wx_error_data_unreadable" to R.string.wx_error_data_unreadable,
+        "wx_error_time_not_synced" to R.string.wx_error_time_not_synced,
+        "wx_story_unrouted" to R.string.wx_story_unrouted,
         "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
         "wx_send_message" to R.string.wx_send_message,
+        "wx_moments_publish" to R.string.wx_moments_publish,
+        "wx_moments_publish_hint" to R.string.wx_moments_publish_hint,
+        "wx_moments_publish_send" to R.string.wx_moments_publish_send,
+        "wx_moments_awaiting_bar" to R.string.wx_moments_awaiting_bar,
+        "wx_moments_generate_interactions" to R.string.wx_moments_generate_interactions,
+        "wx_moments_like" to R.string.wx_moments_like,
+        "wx_moments_comment_action" to R.string.wx_moments_comment_action,
+        "wx_moments_comment_hint" to R.string.wx_moments_comment_hint,
+        "wx_moments_awaiting_reply" to R.string.wx_moments_awaiting_reply,
+        "wx_moments_reply_hint" to R.string.wx_moments_reply_hint,
+        "wx_moments_edit_post" to R.string.wx_moments_edit_post,
+        "wx_moments_edit_comment" to R.string.wx_moments_edit_comment,
+        "wx_moments_delete_post_confirm" to R.string.wx_moments_delete_post_confirm,
+        "wx_moments_delete_comment_confirm" to R.string.wx_moments_delete_comment_confirm,
+        "wx_moments_unrouted" to R.string.wx_moments_unrouted,
+        "wx_moments_no_interaction" to R.string.wx_moments_no_interaction,
+        "wx_prompt_inject_max_moments" to R.string.wx_prompt_inject_max_moments,
+        "wx_prompt_inject_moments_hint" to R.string.wx_prompt_inject_moments_hint,
+        "wx_prompt_moments_default" to R.string.wx_prompt_moments_default,
+        "wx_prompt_moments_vars" to R.string.wx_prompt_moments_vars,
+        "wx_settings_appearance" to R.string.wx_settings_appearance,
+        "wx_theme_follow" to R.string.wx_theme_follow,
+        "wx_theme_follow_desc" to R.string.wx_theme_follow_desc,
+        "wx_theme_classic" to R.string.wx_theme_classic,
+        "wx_theme_classic_desc" to R.string.wx_theme_classic_desc,
+        "wx_theme_night" to R.string.wx_theme_night,
+        "wx_theme_night_desc" to R.string.wx_theme_night_desc,
+        "wx_theme_note" to R.string.wx_theme_note,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -2988,6 +3266,8 @@ object S {
         "chatvm_switch_session_failed" to "切换会话失败：%1\$s",
         "chatvm_cleanup_images_failed" to "清理消息图片失败：%1\$s",
         "chatvm_delete_session_failed" to "删除会话失败：%1\$s",
+        "chatvm_delete_sessions_failed" to "%1\$d 个会话删除失败：%2\$s",
+        "chatvm_rename_session_failed" to "重命名会话失败：%1\$s",
         "chatvm_deleted_cleanup_failed" to "会话已删除，但清理未完成：%1\$s",
         "chatvm_deleted_refresh_failed" to "会话已删除，但刷新会话列表失败：%1\$s",
         "chatvm_delete_image_failed" to "删除图片失败：%1\$s",
@@ -3119,10 +3399,8 @@ object S {
         "runlog_copy_input" to "复制输入",
         "runlog_copy_output" to "复制输出",
         "runlog_input" to "发送内容",
-        "runlog_output" to "回复内容",
-        "runlog_raw_response" to "响应原文（未解析）",
+        "runlog_raw_response" to "响应原文",
         "runlog_no_input" to "（未记录请求内容）",
-        "runlog_no_output" to "（无回复内容）",
         "runlog_receiving" to "接收中…",
         "runlog_empty" to "暂无日志，发起一次对话后再来看",
         "runlog_refresh" to "刷新",
@@ -3582,7 +3860,14 @@ object S {
         "setabout_title" to "关于",
         "setabout_version" to "tellev v%1\$s",
         "setapp_accent_classic" to "经典蓝紫",
-        "setapp_accent_label" to "主题色",
+        "setapp_accent_label" to "配色主题",
+        "setapp_accent_amber" to "琥珀",
+        "setapp_accent_forest" to "森绿",
+        "setapp_accent_lavender" to "薰衣草",
+        "setapp_accent_midnight" to "夜幕",
+        "setapp_accent_mono" to "墨黑",
+        "setapp_accent_ocean" to "海青",
+        "setapp_accent_sakura" to "樱粉",
         "setapp_accent_warm" to "暖橘",
         "setapp_bubble_alpha" to "气泡不透明度：%1\$d%%",
         "setapp_font_size" to "对话字号：%1\$d sp",
@@ -3592,6 +3877,13 @@ object S {
         "setapp_theme_system" to "跟随系统",
         "setapp_title" to "主题",
         "setappctl_accent_classic" to "经典蓝紫",
+        "setappctl_accent_amber" to "琥珀",
+        "setappctl_accent_forest" to "森绿",
+        "setappctl_accent_lavender" to "薰衣草",
+        "setappctl_accent_midnight" to "夜幕",
+        "setappctl_accent_mono" to "墨黑",
+        "setappctl_accent_ocean" to "海青",
+        "setappctl_accent_sakura" to "樱粉",
         "setappctl_accent_switched" to "主题色已切换为%1\$s。",
         "setappctl_accent_warm" to "暖橘",
         "setappctl_theme_dark" to "深色",
@@ -4136,6 +4428,27 @@ object S {
         "chat_card_interface" to "卡片界面",
         "chat_sessions" to "会话",
         "chat_delete_session" to "删除会话",
+        "chat_session_count" to "共 %1\$d 个",
+        "chat_session_manage" to "管理",
+        "chat_session_done" to "完成",
+        "chat_session_selected" to "已选 %1\$d 个",
+        "chat_session_select_all" to "全选",
+        "chat_session_delete_selected" to "删除（%1\$d）",
+        "chat_session_current" to "当前",
+        "chat_session_meta_messages" to "%1\$d 条消息",
+        "chat_session_meta_created" to "创建于 %1\$s",
+        "chat_session_meta_modified" to "修改于 %1\$s",
+        "chat_session_sort" to "排序方式",
+        "chat_session_sort_recent" to "最近活动",
+        "chat_session_sort_created" to "创建时间",
+        "chat_session_sort_title" to "名称",
+        "chat_session_more" to "更多操作",
+        "chat_rename_session" to "重命名会话",
+        "chat_rename_session_hint" to "新名称只显示在会话列表里，不影响聊天内容。",
+        "chat_session_save" to "保存",
+        "chat_delete_sessions_message" to "将永久删除选中的 %1\$d 个会话及其全部消息、图片与聊天背景，无法恢复。",
+        "chat_sessions_deleted" to "已删除 %1\$d 个会话",
+        "chat_drawer_manage_sessions" to "会话管理",
         "chat_new_session" to "新建会话",
         "chat_more_options" to "更多选项",
         "chat_long_term_memory" to "长期记忆…",
@@ -4323,6 +4636,29 @@ object S {
         "mediagen_tab_connection" to "连接与预设",
         "mediagen_tab_style" to "风格·增强",
         "mediagen_no_preset_hint" to "先在「连接与预设」页新建配置档后再配置风格与增强。",
+        "mediagen_no_match" to "无匹配项",
+        "mediagen_lora_no_list" to "暂无 LoRA 列表，先在「连接与预设」页点「连接」拉取；也可直接输入完整文件名后确认",
+        "mediagen_lora_pick_hint" to "请从下拉列表中选择一个 LoRA（输入关键字过滤）",
+        "mediagen_lora_more" to "…共 %1\$d 项，输入关键字过滤",
+        "mediagen_duplicate_preset" to "复制配置档",
+        "mediagen_duplicate_style" to "复制风格",
+        "mediagen_media_type_disabled" to "关闭",
+        "mediagen_media_type_image" to "图片",
+        "mediagen_media_type_video" to "视频",
+        "mediagen_video_regex" to "视频标签正则",
+        "mediagen_video_timeout_sec" to "视频生成超时（秒）",
+        "mediagen_video_default_sound" to "视频默认有声",
+        "mediagen_video_default_sound_hint" to "播放新视频时默认开启声音",
+        "mediagen_beauty_pack_default" to "默认",
+        "mediagen_beauty_pack_new" to "新建美化包",
+        "mediagen_beauty_pack_rename" to "重命名美化包",
+        "mediagen_beauty_pack_delete" to "删除当前美化包",
+        "mediagen_tab_test" to "测试生成",
+        "mediagen_test_hint" to "用当前配置档的完整管线（风格 + 美化包 + 放大）单次生成，不带角色特征；结果同时进入图库",
+        "mediagen_test_generate_video" to "生成测试视频",
+        "mediagen_style_image_upload" to "上传参考图",
+        "mediagen_style_image_replace" to "替换参考图",
+        "mediagen_style_image_remove" to "移除参考图",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
         "nav_tab_wechat" to "微信",
@@ -4330,11 +4666,57 @@ object S {
         "wx_tab_contacts" to "通讯录",
         "wx_tab_discover" to "发现",
         "wx_tab_me" to "我",
+        "wx_search" to "搜索",
+        "wx_time_yesterday" to "昨天",
+        "wx_more" to "更多",
+        "wx_menu_delete_chat" to "删除该聊天",
+        "wx_delete_chat_confirm" to "将删除「%1\$s」的全部聊天记录，联系人会保留。",
+        "wx_voice_unsupported" to "这部手机不支持语音输入，请用键盘打字",
+        "wx_plus_unsupported" to "暂时只能发送文字和表情",
+        "wx_emoji_panel" to "表情",
         "wx_empty_chats" to "还没有聊天，去通讯录添加联系人吧",
         "wx_chat_unnamed" to "未命名",
         "wx_preview_image" to "[图片]",
         "wx_preview_video" to "[视频]",
+        "wx_preview_voice" to "[语音]",
+        "wx_preview_redpacket" to "[红包]",
+        "wx_preview_transfer" to "[转账]",
+        "wx_preview_location" to "[位置]",
+        "wx_preview_quote" to "[引用]",
+        "wx_msg_quote" to "引用",
+        "wx_msg_edit" to "编辑",
+        "wx_msg_delete" to "删除",
+        "wx_msg_edit_title" to "编辑消息",
+        "wx_msg_delete_confirm" to "删除这条消息？",
+        "wx_quote_bar" to "引用 %1\$s：%2\$s",
+        "wx_redpacket_default_note" to "恭喜发财，大吉大利",
+        "wx_redpacket_open" to "领取红包",
+        "wx_redpacket_opened_amount" to "已领取 %1\$s 元",
+        "wx_transfer_to_you" to "转账给你",
+        "wx_transfer_to" to "转账给%1\$s",
+        "wx_transfer_accept" to "收款",
+        "wx_transfer_return" to "退还",
+        "wx_transfer_accepted" to "已收款",
+        "wx_transfer_returned" to "已退还",
+        "wx_location_view" to "点击查看地图",
+        "wx_location_no_app" to "没有可用的地图应用",
+        "wx_sys_redpacket_claimed" to "你领取了%1\$s的红包",
+        "wx_sys_transfer_accepted" to "你已收下%1\$s的转账",
+        "wx_sys_transfer_returned" to "你已退还%1\$s的转账",
         "wx_typing_indicator" to "对方正在输入…",
+        "wx_chat_time_label" to "微信时间 %1\$s",
+        "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
+        "wx_time_stale_banner" to "最新一条正文回复没有时间标签，微信时间停留在 %1\$s，这一条的微信内容没有导入",
+        "wx_time_set_manually" to "手动设置时间",
+        "wx_time_resync" to "重新同步",
+        "wx_time_dialog_title" to "设置微信时间",
+        "wx_time_dialog_invalid" to "时间格式不对，按「年-月-日 时:分」填写，例如 2026-12-05 23:20",
+        "wx_time_dialog_note" to "正文下次给出时间时会以正文为准，微信时间可能回拨。",
+        "wx_time_unsynced_hint" to "微信时间未同步，点此手动设置",
+        "wx_time_input_disabled" to "时间未同步，暂时不能发消息",
+        "wx_pending_bar" to "已发送 %1\$d 条消息，尚未回复",
+        "wx_generate_reply" to "生成回复",
+        "wx_pending_marker" to "待回复 %1\$d",
         "wx_input_hint" to "发消息…",
         "wx_send" to "发送",
         "wx_media_failed" to "生成失败，点击重试",
@@ -4347,6 +4729,14 @@ object S {
         "wx_menu_add" to "添加",
         "wx_menu_add_contact" to "添加联系人",
         "wx_menu_ai_contacts" to "AI 生成联系人",
+        "wx_me_ai_contacts_desc" to "从勾选的世界书里提取主要角色",
+        "wx_ai_intro" to "根据「世界书设置」里勾选的条目和剧情背景，提取主要角色生成联系人。想调整结果，改「提示词设置」里的 AI 联系人生成提示词。",
+        "wx_ai_existing" to "已有 %1\$d 个 AI 生成的联系人",
+        "wx_ai_generating" to "正在分析世界书并生成联系人…",
+        "wx_ai_regenerate" to "重新生成",
+        "wx_ai_replace_confirm" to "重新生成会替换现有的 %1\$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。",
+        "wx_ai_done" to "已生成，通讯录共 %1\$d 个联系人",
+        "wx_close" to "关闭",
         "wx_menu_new_group" to "发起群聊",
         "wx_contact_new" to "添加联系人",
         "wx_contact_edit" to "联系人资料",
@@ -4363,18 +4753,12 @@ object S {
         "wx_save" to "保存",
         "wx_delete" to "删除",
         "wx_cancel" to "取消",
-        "wx_ai_count" to "生成数量",
-        "wx_ai_hint" to "补充要求（可留空）",
-        "wx_ai_hint_hint" to "例如：同事、同学、剧情新角色",
-        "wx_ai_review" to "确认要添加的联系人（取消勾选将跳过）",
         "wx_ai_generate" to "生成",
-        "wx_add" to "添加",
-        "wx_back" to "返回",
         "wx_group_name" to "群聊名称",
         "wx_create" to "创建",
         "wx_moments_entry" to "朋友圈",
         "wx_moments_title" to "朋友圈",
-        "wx_moments_empty" to "暂无动态（功能将在后续版本开放）",
+        "wx_moments_empty" to "暂无动态，下拉刷新或等朋友们发一条",
         "wx_me_default_nickname" to "我",
         "wx_me_no_session" to "未绑定聊天会话",
         "wx_settings_api" to "API 设置",
@@ -4388,26 +4772,96 @@ object S {
         "wx_api_custom" to "独立 API",
         "wx_api_custom_desc" to "为手机聊天单独选择一个模型服务配置",
         "wx_api_no_options" to "没有可选配置，请先在主设置中添加",
+        "wx_gen_max_tokens" to "回复 token 上限",
+        "wx_gen_max_tokens_hint" to "推理模型（GLM、R1 等）的思考过程也计入这个上限，太小会导致没有正文。建议 4096 以上",
+        "wx_gen_temperature" to "温度",
         "wx_prompt_jailbreak_label" to "破限提示词",
-        "wx_prompt_chat_label" to "聊天提示词（单聊/群聊）",
-        "wx_prompt_moments_label" to "朋友圈提示词（预留）",
+        "wx_prompt_single_label" to "单聊提示词",
+        "wx_prompt_group_label" to "群聊提示词",
+        "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
         "wx_prompt_default_note" to "留空使用默认",
-        "wx_prompt_chat_default" to "留空使用内置聊天规则",
+        "wx_prompt_single_default" to "留空使用内置单聊规则",
+        "wx_prompt_group_default" to "留空使用内置群聊规则",
         "wx_prompt_ai_default" to "留空使用内置格式",
-        "wx_prompt_note" to "支持变量：{{user}}、{{chatName}}、{{time}}、{{members}}",
+        "wx_prompt_story_label" to "正文微信提示词（写在正文里的微信回复）",
+        "wx_prompt_story_default" to "留空使用内置规则",
+        "wx_prompt_reset" to "恢复默认",
+        "wx_prompt_reset_note" to "「恢复默认」把这一栏换回内置文本，点「保存」后生效；你的其他修改不会被覆盖",
+        "wx_prompt_inject_max" to "注入正文的每个对话最大条数",
+        "wx_prompt_inject_hint" to "正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。",
+        "wx_prompt_inject_size" to "正文微信注入约 %1\$d tokens",
+        "wx_prompt_inject_budget" to "正文微信注入约 %1\$d tokens（世界书预算 %2\$d）",
+        "wx_prompt_inject_over" to "正文微信注入约 %1\$d tokens，超过世界书预算 %2\$d：注入仍会带上，但会挤掉其他世界书条目，请调小条数",
+        "wx_prompt_story_vars" to "正文微信提示词可用变量：{{wxMe}}（微信昵称）、{{wxContacts}}（联系人）、{{wxGroups}}（群聊和成员）、{{wxChats}}（各窗口的聊天记录）、{{wxStatus}}（以上全部，整块【微信当前状态】）。一个变量都不写时，【微信当前状态】会自动接在末尾。",
+        "wx_prompt_note" to "支持变量：{{user}}、{{chatName}}、{{chatType}}、{{date}}、{{now}}、{{members}}",
         "wx_worlds_desc" to "仅注入手机聊天请求，不影响主线剧情",
+        "wx_session_settings_note" to "世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择",
         "wx_worlds_empty" to "没有世界书",
+        "wx_worlds_pick_entries" to "选择条目",
+        "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，其中常驻 %3\$d 字",
+        "wx_world_entry_untitled" to "（无标题）",
+        "wx_world_entry_constant" to "常驻",
+        "wx_world_entry_keyed" to "关键词触发",
+        "wx_world_entry_disabled" to "世界书里已停用",
+        "wx_worlds_always_on" to "常驻 %1\$d 字",
+        "wx_worlds_always_on_total" to "已选世界书的常驻内容合计 %1\$d 字",
+        "wx_worlds_budget_label" to "世界书字数上限",
+        "wx_worlds_budget_hint" to "常驻条目每次请求都会带上；关键词条目只在聊天记录提到关键词时带上；超出上限时按条目优先级从高到低保留。填 0 表示不限制",
         "wx_story_include" to "携带剧情上下文",
         "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
         "wx_story_floors" to "楼层数量",
-        "wx_story_char_limit" to "每层截断字数",
+        "wx_story_filter_label" to "楼层内容过滤",
+        "wx_story_filter_all" to "整层原文",
+        "wx_story_filter_inside" to "只保留标签内的内容",
+        "wx_story_filter_outside" to "去掉标签内的内容",
+        "wx_story_filter_tag" to "标签（照楼层里的原样填，多个用逗号隔开）",
+        "wx_story_filter_hint" to "正文楼层往往还带着变量更新、思考等标签块，把它们照原样填进来即可按需取舍，例如 <content>、[content]、【正文】，闭合标签按同样的括号自动识别（[content] 对 [/content]）。不带括号时 <content> 和 [content] 都算。匹配不到这些标签的楼层整层不保留；选「去掉」时，只有整层都在标签里的楼层才会被丢弃。",
+        "wx_story_filter_tags_found" to "最近回复里发现的标签，点击选择",
+        "wx_story_estimate" to "按当前设置取最近 %1\$d 层：过滤前 %2\$d 字，过滤后 %3\$d 字",
+        "wx_story_preview_button" to "预览过滤结果",
+        "wx_story_preview_title" to "预览：将发给模型的剧情上下文",
+        "wx_story_preview_empty" to "没有可预览的楼层：微信还没有绑定到有消息的聊天会话",
+        "wx_story_preview_count" to "共 %1\$d 行，%2\$d 字。这就是请求里【最近剧情】的全文",
         "wx_error_no_provider" to "未配置可用的 API，请先在主设置或手机设置中选择",
         "wx_error_chat_missing" to "聊天窗口不存在",
         "wx_error_no_new_message" to "没有需要回复的新消息",
         "wx_error_generation_failed" to "生成失败，请检查 API 配置",
+        "wx_error_empty_reply" to "模型没有返回正文（思考可能占满了 token 上限），请调高「回复 token 上限」后重试",
         "wx_error_contact_parse" to "联系人解析失败，请重试",
+        "wx_error_parse_failed" to "回复无法解析为消息，请重试",
+        "wx_error_data_unreadable" to "手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据",
+        "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
+        "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
         "wx_contact_generate_user_turn" to "请按要求生成联系人。",
         "wx_send_message" to "发消息",
+        "wx_moments_publish" to "发布动态",
+        "wx_moments_publish_hint" to "此刻的想法…",
+        "wx_moments_publish_send" to "发表",
+        "wx_moments_awaiting_bar" to "朋友圈有 %1\$d 处待互动",
+        "wx_moments_generate_interactions" to "生成互动",
+        "wx_moments_like" to "赞",
+        "wx_moments_comment_action" to "评论",
+        "wx_moments_comment_hint" to "写评论…",
+        "wx_moments_awaiting_reply" to "待回复",
+        "wx_moments_reply_hint" to "回复 %1\$s",
+        "wx_moments_edit_post" to "编辑动态",
+        "wx_moments_edit_comment" to "编辑评论",
+        "wx_moments_delete_post_confirm" to "删除这条动态？它收到的评论和点赞也会一并删除。",
+        "wx_moments_delete_comment_confirm" to "删除这条评论？对它的回复也会一并删除。",
+        "wx_moments_unrouted" to "有 %1\$d 条朋友圈内容没找到对应的联系人，已跳过",
+        "wx_moments_no_interaction" to "这次没有产生新的互动，可以再试一次",
+        "wx_prompt_inject_max_moments" to "朋友圈注入条数上限",
+        "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",
+        "wx_prompt_moments_default" to "留空使用内置规则",
+        "wx_prompt_moments_vars" to "朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）",
+        "wx_settings_appearance" to "外观",
+        "wx_theme_follow" to "跟随 App 主题",
+        "wx_theme_follow_desc" to "微信页使用 App 当前配色的品牌色，明暗随 App 模式自动切换",
+        "wx_theme_classic" to "经典微信",
+        "wx_theme_classic_desc" to "官方浅色观感：微信绿品牌色 + 白色界面",
+        "wx_theme_night" to "夜间模式",
+        "wx_theme_night_desc" to "官方深色观感：微信绿品牌色 + 近黑界面",
+        "wx_theme_note" to "皮肤只影响微信页，不影响 App 的其他界面",
     )
 }

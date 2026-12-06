@@ -18,6 +18,8 @@ chatvm_memory_resume_failed	记忆恢复失败：%1$s
 chatvm_switch_session_failed	切换会话失败：%1$s
 chatvm_cleanup_images_failed	清理消息图片失败：%1$s
 chatvm_delete_session_failed	删除会话失败：%1$s
+chatvm_delete_sessions_failed	%1$d 个会话删除失败：%2$s
+chatvm_rename_session_failed	重命名会话失败：%1$s
 chatvm_deleted_cleanup_failed	会话已删除，但清理未完成：%1$s
 chatvm_deleted_refresh_failed	会话已删除，但刷新会话列表失败：%1$s
 chatvm_delete_image_failed	删除图片失败：%1$s

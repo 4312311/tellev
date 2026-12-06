@@ -93,6 +93,17 @@ def referenced_keys() -> set[str]:
             refs.update(m for m in pat_s.findall(text) if m not in ("idByName", "fallbackZh"))
     return refs
 
+def external_resource_keys() -> set[str]:
+    """Keys defined in hand-maintained resource files outside this pipeline
+    (e.g. values/ui_atmosphere.xml). They resolve at build time without TSV
+    rows, so the dangling-reference check must not demand them here."""
+    keys: set[str] = set()
+    for xml in RES_DIR.glob("values*/*.xml"):
+        if xml.name == "strings.xml":
+            continue
+        keys.update(re.findall(r'<string name="([^"]+)"', xml.read_text(encoding="utf-8")))
+    return keys
+
 def main() -> None:
     entries: dict[str, str] = {}
     order: list[str] = []
@@ -128,9 +139,13 @@ def main() -> None:
                 fail(f"{key}: mixes positional placeholders with bare % tokens (fix manually)")
 
     used = referenced_keys()
-    dangling = sorted(used - set(entries))
+    external = external_resource_keys()
+    dangling = sorted((used - set(entries)) - external)
     if dangling:
         fail(f"code references keys missing from TSVs: {dangling}")
+    outside = sorted((used & external) & set(entries))
+    if outside:
+        fail(f"keys defined both in TSVs and external resource files (would duplicate resources): {outside}")
     unused = sorted(set(entries) - used)
     if unused:
         print(f"WARN: {len(unused)} TSV keys not referenced in code (dead entries): {unused}")

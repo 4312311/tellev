@@ -71,3 +71,26 @@ mediagen_comfy_auth	连接鉴权（可选）
 mediagen_tab_connection	连接与预设
 mediagen_tab_style	风格·增强
 mediagen_no_preset_hint	先在「连接与预设」页新建配置档后再配置风格与增强。
+mediagen_no_match	无匹配项
+mediagen_lora_no_list	暂无 LoRA 列表，先在「连接与预设」页点「连接」拉取；也可直接输入完整文件名后确认
+mediagen_lora_pick_hint	请从下拉列表中选择一个 LoRA（输入关键字过滤）
+mediagen_lora_more	…共 %1$d 项，输入关键字过滤
+mediagen_duplicate_preset	复制配置档
+mediagen_duplicate_style	复制风格
+mediagen_media_type_disabled	关闭
+mediagen_media_type_image	图片
+mediagen_media_type_video	视频
+mediagen_video_regex	视频标签正则
+mediagen_video_timeout_sec	视频生成超时（秒）
+mediagen_video_default_sound	视频默认有声
+mediagen_video_default_sound_hint	播放新视频时默认开启声音
+mediagen_beauty_pack_default	默认
+mediagen_beauty_pack_new	新建美化包
+mediagen_beauty_pack_rename	重命名美化包
+mediagen_beauty_pack_delete	删除当前美化包
+mediagen_tab_test	测试生成
+mediagen_test_hint	用当前配置档的完整管线（风格 + 美化包 + 放大）单次生成，不带角色特征；结果同时进入图库
+mediagen_test_generate_video	生成测试视频
+mediagen_style_image_upload	上传参考图
+mediagen_style_image_replace	替换参考图
+mediagen_style_image_remove	移除参考图
