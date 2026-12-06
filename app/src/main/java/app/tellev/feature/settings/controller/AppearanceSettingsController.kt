@@ -82,5 +82,12 @@ internal class AppearanceSettingsController(
     private fun ThemeAccent.displayName(): String = when (this) {
         ThemeAccent.Warm -> UiStrings.get(S.setappctl_accent_warm)
         ThemeAccent.Classic -> UiStrings.get(S.setappctl_accent_classic)
+        ThemeAccent.Mono -> UiStrings.get(S.setappctl_accent_mono)
+        ThemeAccent.Sakura -> UiStrings.get(S.setappctl_accent_sakura)
+        ThemeAccent.Forest -> UiStrings.get(S.setappctl_accent_forest)
+        ThemeAccent.Ocean -> UiStrings.get(S.setappctl_accent_ocean)
+        ThemeAccent.Lavender -> UiStrings.get(S.setappctl_accent_lavender)
+        ThemeAccent.Amber -> UiStrings.get(S.setappctl_accent_amber)
+        ThemeAccent.Midnight -> UiStrings.get(S.setappctl_accent_midnight)
     }
 }
