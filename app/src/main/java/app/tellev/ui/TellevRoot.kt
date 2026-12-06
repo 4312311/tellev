@@ -72,6 +72,7 @@ import androidx.navigation.navArgument
 import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.guide.GuideKind
+import app.tellev.core.prompt.worldInfoBudgetFor
 import app.tellev.core.guide.StartupGuide
 import app.tellev.core.guide.decideStartupGuide
 import app.tellev.core.guide.hasAnyUserData
@@ -142,6 +143,8 @@ fun TellevRoot() {
             extensionHost = graph.extensionHost,
             permissionManager = graph.permissionManager,
             externalChatWritePort = graph.apiRouter.externalChatWrites,
+            // The WeChat phone's rules and state go into every story request as a world book.
+            extraActiveWorldBooks = { listOfNotNull(graph.wechatStoryBridge.storyWorldBook()) },
         ),
     )
 
@@ -187,16 +190,24 @@ fun TellevRoot() {
             extensionHost = graph.extensionHost,
             permissionManager = graph.permissionManager,
             settingsStore = graph.extensionSettingsStore,
+            secretStore = graph.secretStore,
             promptEngine = graph.promptEngine,
         ),
     )
 
     val wechatViewModel: WechatViewModel = viewModel(
         factory = WechatViewModelFactory(
+            dataStore = graph.dataStore,
             comms = graph.wechatComms,
             settingsStore = graph.wechatSettingsStore,
             store = graph.wechatStore,
             secretStore = graph.secretStore,
+            storyBridge = graph.wechatStoryBridge,
+            // The phone's injection is counted in the story's world-book budget.
+            storyWorldInfoBudget = { worldInfoBudgetFor(chatViewModel.uiState.value.selectedPreset?.maxContextTokens) },
+        ),
+    )
+
     val activityContext = LocalContext.current
     val packageInfo = remember(activityContext) {
         activityContext.packageManager.getPackageInfo(activityContext.packageName, 0)
@@ -257,6 +268,28 @@ fun TellevRoot() {
     // Hide bottom bar on detail/edit screens.
     val showBottomBar = isTopLevelScreen(currentDestination?.route)
     val chatState by chatViewModel.uiState.collectAsState()
+
+    // The WeChat phone belongs to the conversation open in the chat tab: switching to or
+    // starting a session there switches the phone's contacts and chats with it, and deleting
+    // the session deletes its phone.
+    val chatSession = chatState.currentSession
+    LaunchedEffect(chatSession?.id) {
+        wechatViewModel.bindTo(chatSession)
+    }
+    // Floors added, regenerated or deleted in the story are read into the phone (debounced in
+    // the view model: the session changes on every streamed token).
+    LaunchedEffect(
+        chatSession?.id,
+        chatSession?.messages?.size,
+        chatSession?.messages?.lastOrNull()?.id,
+        // A regenerated last floor keeps its id and the count: only its text tells.
+        chatSession?.messages?.lastOrNull()?.content?.hashCode(),
+    ) {
+        wechatViewModel.onStoryChanged(chatSession)
+    }
+    LaunchedEffect(Unit) {
+        chatViewModel.onSessionDeleted = { wechatViewModel.deletePhone(it) }
+    }
     var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
     val pageBackEnabled = !currentDestination?.route.isNullOrBlank() &&
         startupGuide == null && manualGuide == null &&
@@ -373,8 +406,12 @@ fun TellevRoot() {
                 )
             }
 
+            // WeChat phone module - full-screen immersion, no app bottom bar
             appPage(TellevTab.Wechat.route) {
-                WechatScreen(viewModel = wechatViewModel)
+                val wechatThemeAccent by graph.themeAccentFlow.collectAsState()
+                WechatScreen(viewModel = wechatViewModel, themeAccent = wechatThemeAccent)
+            }
+
             // Characters tab with sub-navigation
             navigation(
                 startDestination = "characters/list",

@@ -1,9 +1,14 @@
 package app.tellev.feature.wechat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,28 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,19 +38,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import app.tellev.LocalTellevGraph
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WX_API_CUSTOM
 import app.tellev.core.wechat.WX_API_MAIN
+import app.tellev.core.wechat.WX_WX_THEME_CLASSIC
+import app.tellev.core.wechat.WX_WX_THEME_FOLLOW_APP
+import app.tellev.core.wechat.WX_WX_THEME_NIGHT
 import app.tellev.core.wechat.WX_GENDER_FEMALE
 import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_GENDER_UNKNOWN
+import app.tellev.core.wechat.WechatData
+import app.tellev.core.prompt.TokenBudget
+import app.tellev.core.wechat.WechatPromptKit
+import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WX_STORY_FILTER_ALL
+import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
+import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.chat.ChatSessionAssets
 import java.io.File
@@ -64,46 +74,22 @@ import java.io.File
  * slots, phone-only world books and story-context options.
  */
 @Composable
-internal fun WechatDiscoverPage(viewModel: WechatViewModel) {
-    var showMoments by rememberSaveable { mutableStateOf(false) }
-    if (showMoments) {
-        MomentsPlaceholderPage(onBack = { showMoments = false })
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .clickable { showMoments = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.wx_moments_entry), fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFFBBBBBB))
+internal fun WechatDiscoverPage(viewModel: WechatViewModel, onOpenMoments: () -> Unit) {
+    val data by viewModel.data.collectAsState()
+    LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
+        item(key = "moments") {
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_moments_entry),
+                    onClick = onOpenMoments,
+                    leading = { WxIconChip(WxIcMoments, Wx.moments) },
+                    trailing = {
+                        // Unread moments the story added: the same red dot the bottom tab would show.
+                        WxBadge(data.momentsUnread, dot = true)
+                    },
+                    showDivider = false,
+                )
             }
-        }
-    }
-}
-
-/** Moments pages-only skeleton: dark cover header and an empty timeline. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MomentsPlaceholderPage(onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(WechatTheme.PageBackground)) {
-        TopAppBar(
-            title = { Text(stringResource(R.string.wx_moments_title), color = Color.White, fontWeight = FontWeight.Bold) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF333333)),
-        )
-        Box(Modifier.fillMaxWidth().height(160.dp).background(Color(0xFF4A4A4A)))
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.wx_moments_empty), color = Color(0xFF999999), fontSize = 14.sp)
         }
     }
 }
@@ -137,61 +123,103 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     val data by viewModel.data.collectAsState()
     var page by rememberSaveable { mutableStateOf("") }
     var nicknameDialog by rememberSaveable { mutableStateOf(false) }
+    var aiDialog by rememberSaveable { mutableStateOf(false) }
+
+    // System back leaves one settings level at a time; it must not drop out of the phone.
+    // Declared before the sub pages so that a page's own BackHandler (deeper level) wins.
+    BackHandler(enabled = page.isNotEmpty()) { page = "" }
 
     when (page) {
         "api" -> WechatApiSettingsPage(viewModel, settings, onBack = { page = "" })
+        "appearance" -> WechatAppearanceSettingsPage(viewModel, settings, onBack = { page = "" })
         "prompts" -> WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
-        "worlds" -> WechatWorldSettingsPage(viewModel, settings, onBack = { page = "" })
-        "story" -> WechatStorySettingsPage(viewModel, settings, onBack = { page = "" })
+        "worlds" -> WechatWorldSettingsPage(viewModel, settings, data, onBack = { page = "" })
+        "story" -> WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
         else -> {
-            LazyColumn(Modifier.fillMaxSize()) {
-                item {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(Color.White)
-                            .clickable { nicknameDialog = true }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val graph = LocalTellevGraph.current
-                        val avatar = remember(sessionInfo?.characterId) {
-                            sessionInfo?.characterId?.let {
-                                ChatSessionAssets.characterCardFile(it, graph.dataStore.layout)
+            LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
+                item(key = "profile") {
+                    WxCellsGroup {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Wx.bg2)
+                                .clickable { nicknameDialog = true }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            WxMeAvatar(
+                                data = data,
+                                sessionCharacterId = sessionInfo?.characterId,
+                                size = WxDim.AVATAR_ME_PROFILE.dp,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) },
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Wx.fg0,
+                                )
+                                Text(
+                                    sessionInfo?.title?.takeIf { it.isNotBlank() }
+                                        ?: stringResource(R.string.wx_me_no_session),
+                                    fontSize = 14.sp,
+                                    color = Wx.fg1,
+                                )
                             }
-                        }
-                        app.tellev.ui.CharacterAvatar(
-                            file = avatar,
-                            fallbackText = data.userInfo.nickname.ifBlank { "?" },
-                            modifier = Modifier.size(56.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) },
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                sessionInfo?.title?.takeIf { it.isNotBlank() }
-                                    ?: stringResource(R.string.wx_me_no_session),
-                                fontSize = 12.sp,
-                                color = Color(0xFF999999),
-                            )
+                            WxIcon(WxIcQrCode, contentDescription = null, tint = Wx.fg2, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
-                item { Spacer(Modifier.height(8.dp)) }
-                item { SettingsRow(stringResource(R.string.wx_settings_api)) { page = "api" } }
-                item { SettingsRow(stringResource(R.string.wx_settings_prompts)) { page = "prompts" } }
-                item { SettingsRow(stringResource(R.string.wx_settings_worlds)) { page = "worlds" } }
-                item { SettingsRow(stringResource(R.string.wx_settings_story)) { page = "story" } }
-                item { Spacer(Modifier.height(8.dp)) }
-                item {
+                item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
+                item(key = "ai") {
+                    WxCellsGroup {
+                        WxCell(
+                            title = stringResource(R.string.wx_menu_ai_contacts),
+                            desc = stringResource(R.string.wx_me_ai_contacts_desc),
+                            onClick = { aiDialog = true },
+                            leading = { WxIconChip(WxIcAddFriends, Wx.orange) },
+                            showDivider = false,
+                        )
+                    }
+                }
+                item(key = "gap-settings") { Spacer(Modifier.height(8.dp)) }
+                item(key = "settings") {
+                    WxCellsGroup {
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_appearance),
+                            onClick = { page = "appearance" },
+                            leading = { WxIconChip(WxIcSetting, Wx.coral) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_api),
+                            onClick = { page = "api" },
+                            leading = { WxIconChip(WxIcLink, Wx.blue) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_prompts),
+                            onClick = { page = "prompts" },
+                            leading = { WxIconChip(WxIcNote, Wx.purple) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_worlds),
+                            onClick = { page = "worlds" },
+                            leading = { WxIconChip(WxIcFolder, Wx.green) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_story),
+                            onClick = { page = "story" },
+                            leading = { WxIconChip(WxIcTime, Wx.coral) },
+                            showDivider = false,
+                        )
+                    }
+                }
+                item(key = "note") {
                     Text(
                         stringResource(R.string.wx_settings_note),
-                        fontSize = 12.sp,
-                        color = Color(0xFF999999),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.fg2,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -209,33 +237,86 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
             onDismiss = { nicknameDialog = false },
         )
     }
-}
-
-@Composable
-private fun SettingsRow(label: String, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Color.White)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFFBBBBBB))
+    if (aiDialog) {
+        AiContactsDialog(viewModel = viewModel, data = data, onDismiss = { aiDialog = false })
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * AI contact generation in one click. The request reads the attached world books and the story
+ * background (rules: the AI-contact prompt slot). When AI contacts already exist, regenerating
+ * asks first, because the ones the model no longer names leave together with their chats.
+ * Nothing is touched when the request fails.
+ */
+@Composable
+private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDismiss: () -> Unit) {
+    val generating by viewModel.generatingContacts.collectAsState()
+    val context = LocalContext.current
+    val doneMessage = remember(context) { { count: Int -> context.getString(R.string.wx_ai_done, count) } }
+    var confirmReplace by rememberSaveable { mutableStateOf(false) }
+    val aiCount = data.contacts.count { it.source == "ai" }
+
+    fun start() {
+        viewModel.regenerateContacts { count, error ->
+            if (error == null) {
+                viewModel.reportError(doneMessage(count ?: 0))
+                onDismiss()
+            }
+        }
+    }
+
+    when {
+        generating -> WxDialog(
+            onDismiss = {},
+            title = stringResource(R.string.wx_menu_ai_contacts),
+            content = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.wx_ai_generating), fontSize = 14.sp, color = Wx.fg0)
+                }
+            },
+        )
+        confirmReplace -> WxDialog(
+            onDismiss = { confirmReplace = false },
+            title = stringResource(R.string.wx_ai_regenerate),
+            text = stringResource(R.string.wx_ai_replace_confirm, aiCount),
+            confirmText = stringResource(R.string.wx_ai_regenerate),
+            onConfirm = {
+                confirmReplace = false
+                start()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+        else -> WxDialog(
+            onDismiss = onDismiss,
+            title = stringResource(R.string.wx_menu_ai_contacts),
+            content = {
+                Column {
+                    Text(stringResource(R.string.wx_ai_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
+                    if (aiCount > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.wx_ai_existing, aiCount),
+                            fontSize = 12.sp,
+                            color = Wx.fg1,
+                        )
+                    }
+                }
+            },
+            confirmText = stringResource(R.string.wx_ai_generate),
+            onConfirm = { if (aiCount > 0) confirmReplace = true else start() },
+            dismissText = stringResource(R.string.wx_close),
+        )
+    }
+}
+
+/** 子页骨架：44dp 顶栏 + bg0 内容列。 */
 @Composable
 private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(WechatTheme.PageBackground)) {
-        TopAppBar(
-            title = { Text(title, fontWeight = FontWeight.Bold) },
-            navigationIcon = { WxBackIcon(onBack) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = WechatTheme.TitleBar),
-        )
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+        WxTopBar(title = title, onBack = onBack)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             content()
         }
     }
@@ -244,28 +325,74 @@ private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composabl
 @Composable
 private fun NicknameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.wx_me_nickname_edit)) },
-        text = {
-            OutlinedTextField(
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_me_nickname_edit),
+        content = {
+            WxTextField(
                 name, { name = it },
-                label = { Text(stringResource(R.string.wx_field_nickname)) },
+                placeholder = stringResource(R.string.wx_field_nickname),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        confirmButton = {
-            Button(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.wx_save))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.wx_cancel)) } },
+        confirmText = stringResource(R.string.wx_save),
+        onConfirm = { onSave(name.trim()) },
+        dismissText = stringResource(R.string.wx_cancel),
     )
 }
 
 // ----------------------------------------------------------------------
 // API source page
 // ----------------------------------------------------------------------
+
+@Composable
+/**
+ * 微信页皮肤三选一：跟随 App 主题（品牌色随 App 配色、明暗跟随 App 模式）/ 经典微信
+ * （官方浅色）/ 夜间模式（官方深色）。切换立即生效——色板在 WechatScreen 根部解析。
+ */
+private fun WechatAppearanceSettingsPage(
+    viewModel: WechatViewModel,
+    settings: WechatSettings,
+    onBack: () -> Unit,
+) {
+    WechatSubPage(stringResource(R.string.wx_settings_appearance), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            val options = listOf(
+                Triple(WX_WX_THEME_FOLLOW_APP, stringResource(R.string.wx_theme_follow), stringResource(R.string.wx_theme_follow_desc)),
+                Triple(WX_WX_THEME_CLASSIC, stringResource(R.string.wx_theme_classic), stringResource(R.string.wx_theme_classic_desc)),
+                Triple(WX_WX_THEME_NIGHT, stringResource(R.string.wx_theme_night), stringResource(R.string.wx_theme_night_desc)),
+            )
+            options.forEachIndexed { index, (value, label, desc) ->
+                if (index > 0) Spacer(Modifier.height(8.dp))
+                WxCellsGroup {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = settings.wxTheme == value, onClick = {
+                                viewModel.saveSettings(settings.copy(wxTheme = value))
+                            })
+                            Text(label, fontSize = 17.sp, color = Wx.fg0)
+                        }
+                        Text(
+                            desc,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(start = 40.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.wx_theme_note),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg2,
+            )
+        }
+    }
+}
 
 @Composable
 private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
@@ -275,60 +402,96 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
 
     WechatSubPage(stringResource(R.string.wx_settings_api), onBack) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = settings.apiMode == WX_API_MAIN, onClick = {
-                    viewModel.saveSettings(settings.copy(apiMode = WX_API_MAIN))
-                })
-                Text(stringResource(R.string.wx_api_main), fontSize = 14.sp)
-            }
-            Text(
-                stringResource(R.string.wx_api_main_desc),
-                fontSize = 12.sp,
-                color = Color(0xFF999999),
-                modifier = Modifier.padding(start = 40.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = settings.apiMode == WX_API_CUSTOM, onClick = {
-                    viewModel.saveSettings(
-                        settings.copy(
-                            apiMode = WX_API_CUSTOM,
-                            customProviderId = customId.ifBlank { options.firstOrNull()?.id ?: "" },
-                        )
+            WxCellsGroup {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = settings.apiMode == WX_API_MAIN, onClick = {
+                            viewModel.saveSettings(settings.copy(apiMode = WX_API_MAIN))
+                        })
+                        Text(stringResource(R.string.wx_api_main), fontSize = 17.sp, color = Wx.fg0)
+                    }
+                    Text(
+                        stringResource(R.string.wx_api_main_desc),
+                        fontSize = 14.sp,
+                        color = Wx.fg1,
+                        modifier = Modifier.padding(start = 40.dp),
                     )
-                })
-                Text(stringResource(R.string.wx_api_custom), fontSize = 14.sp)
+                }
             }
-            Text(
-                stringResource(R.string.wx_api_custom_desc),
-                fontSize = 12.sp,
-                color = Color(0xFF999999),
-                modifier = Modifier.padding(start = 40.dp),
-            )
-            if (settings.apiMode == WX_API_CUSTOM) {
-                Spacer(Modifier.height(8.dp))
-                if (options.isEmpty()) {
-                    Text(stringResource(R.string.wx_api_no_options), fontSize = 13.sp, color = Color(0xFF999999))
-                } else {
-                    options.forEach { option ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    customId = option.id
-                                    viewModel.saveSettings(settings.copy(customProviderId = option.id))
-                                }
-                                .padding(start = 24.dp),
-                        ) {
-                            RadioButton(
-                                selected = settings.customProviderId == option.id,
-                                onClick = null,
+            Spacer(Modifier.height(8.dp))
+            WxCellsGroup {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = settings.apiMode == WX_API_CUSTOM, onClick = {
+                            viewModel.saveSettings(
+                                settings.copy(
+                                    apiMode = WX_API_CUSTOM,
+                                    customProviderId = customId.ifBlank { options.firstOrNull()?.id ?: "" },
+                                )
                             )
-                            Text(option.label, fontSize = 13.sp)
+                        })
+                        Text(stringResource(R.string.wx_api_custom), fontSize = 17.sp, color = Wx.fg0)
+                    }
+                    Text(
+                        stringResource(R.string.wx_api_custom_desc),
+                        fontSize = 14.sp,
+                        color = Wx.fg1,
+                        modifier = Modifier.padding(start = 40.dp),
+                    )
+                    if (settings.apiMode == WX_API_CUSTOM) {
+                        if (options.isEmpty()) {
+                            Text(stringResource(R.string.wx_api_no_options), fontSize = 13.sp, color = Wx.fg1)
+                        } else {
+                            options.forEach { option ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clickable {
+                                            customId = option.id
+                                            viewModel.saveSettings(settings.copy(customProviderId = option.id))
+                                        }
+                                        .padding(start = 24.dp),
+                                ) {
+                                    RadioButton(
+                                        selected = settings.customProviderId == option.id,
+                                        onClick = null,
+                                    )
+                                    Text(option.label, fontSize = 17.sp, color = Wx.fg0)
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            // Sampling parameters of phone requests. Reasoning models spend this budget on
+            // their hidden reasoning first, so it has to leave room for the reply itself.
+            Spacer(Modifier.height(16.dp))
+            var maxTokens by rememberSaveable(settings.maxTokens) { mutableStateOf(settings.maxTokens.toString()) }
+            var temperature by rememberSaveable(settings.temperature) { mutableStateOf(settings.temperature.toString()) }
+            WxSectionTitle(stringResource(R.string.wx_gen_max_tokens))
+            WxTextField(
+                maxTokens, { maxTokens = it },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_gen_max_tokens_hint), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            WxSectionTitle(stringResource(R.string.wx_gen_temperature))
+            WxTextField(
+                temperature, { temperature = it },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Spacer(Modifier.height(16.dp))
+            WxPrimaryButton(stringResource(R.string.wx_save)) {
+                val tokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: settings.maxTokens
+                val temp = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: settings.temperature
+                viewModel.saveSettings(settings.copy(maxTokens = tokens, temperature = temp))
             }
         }
     }
@@ -340,70 +503,166 @@ private fun LaunchedEffectCompat(block: suspend () -> Unit) {
 }
 
 // ----------------------------------------------------------------------
-// Prompts page (four slots)
+// Prompts page (five slots)
 // ----------------------------------------------------------------------
 
 @Composable
 private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
     var jailbreak by rememberSaveable(settings.jailbreakPrompt) { mutableStateOf(settings.jailbreakPrompt) }
-    var chat by rememberSaveable(settings.chatPrompt) { mutableStateOf(settings.chatPrompt) }
+    var single by rememberSaveable(settings.singleChatPrompt) { mutableStateOf(settings.singleChatPrompt) }
+    var group by rememberSaveable(settings.groupChatPrompt) { mutableStateOf(settings.groupChatPrompt) }
+    var story by rememberSaveable(settings.storyWechatPrompt) { mutableStateOf(settings.storyWechatPrompt) }
     var moments by rememberSaveable(settings.momentsPrompt) { mutableStateOf(settings.momentsPrompt) }
     var aiContacts by rememberSaveable(settings.aiContactPrompt) { mutableStateOf(settings.aiContactPrompt) }
+    var injectMax by rememberSaveable(settings.storyInjectMaxMessages) { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
+    var injectMaxMoments by rememberSaveable(settings.storyInjectMaxMoments) { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
 
     WechatSubPage(stringResource(R.string.wx_settings_prompts), onBack) {
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.wx_prompt_jailbreak_label), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                jailbreak, { jailbreak = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                placeholder = { Text(stringResource(R.string.wx_prompt_default_note), fontSize = 12.sp) },
-                minLines = 2, maxLines = 6,
+            Text(stringResource(R.string.wx_prompt_reset_note), fontSize = 14.sp, color = Wx.fg1)
+            Spacer(Modifier.height(12.dp))
+            PromptSlot(
+                label = R.string.wx_prompt_jailbreak_label, value = jailbreak, onChange = { jailbreak = it },
+                placeholder = R.string.wx_prompt_default_note, default = { WechatPromptKit.INITIAL_JAILBREAK_PROMPT }, maxLines = 6,
             )
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.wx_prompt_chat_label), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                chat, { chat = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                placeholder = { Text(stringResource(R.string.wx_prompt_chat_default), fontSize = 12.sp, maxLines = 3) },
-                minLines = 2, maxLines = 10,
+            PromptSlot(
+                label = R.string.wx_prompt_single_label, value = single, onChange = { single = it },
+                placeholder = R.string.wx_prompt_single_default, default = { WechatPromptKit.initialSingleChatPrompt() }, maxLines = 10,
             )
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.wx_prompt_moments_label), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                moments, { moments = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                placeholder = { Text(stringResource(R.string.wx_prompt_default_note), fontSize = 12.sp) },
-                minLines = 2, maxLines = 6,
+            PromptSlot(
+                label = R.string.wx_prompt_group_label, value = group, onChange = { group = it },
+                placeholder = R.string.wx_prompt_group_default, default = { WechatPromptKit.initialGroupChatPrompt() }, maxLines = 10,
             )
             Spacer(Modifier.height(12.dp))
-            Text(stringResource(R.string.wx_prompt_ai_contacts_label), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                aiContacts, { aiContacts = it },
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                placeholder = { Text(stringResource(R.string.wx_prompt_ai_default), fontSize = 12.sp, maxLines = 3) },
-                minLines = 2, maxLines = 6,
+            PromptSlot(
+                label = R.string.wx_prompt_story_label, value = story, onChange = { story = it },
+                placeholder = R.string.wx_prompt_story_default, default = { WechatPromptKit.initialStoryWechatPrompt() }, maxLines = 10,
+                note = R.string.wx_prompt_story_vars,
+            )
+            Spacer(Modifier.height(12.dp))
+            PromptSlot(
+                label = R.string.wx_prompt_ai_contacts_label, value = aiContacts, onChange = { aiContacts = it },
+                placeholder = R.string.wx_prompt_ai_default, default = { WechatPromptKit.initialContactPrompt() }, maxLines = 6,
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
+            WxTextField(
+                injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_inject_hint), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            // What the story is given for the phone, in tokens, against the world-book budget it is
+            // counted in. Red once it outgrows the budget: it goes in regardless, and being first
+            // in the budget's order it leaves none of it to the other entries.
+            val phone by viewModel.data.collectAsState()
+            val maxNow = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages
+            val injectTokens = remember(phone, story, maxNow) {
+                WechatPromptKit.storyEntryContent(
+                    story.ifBlank { WechatPromptKit.initialStoryWechatPrompt() }, phone, maxNow,
+                    injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
+                )?.let { TokenBudget.estimateTokens(it) } ?: 0
+            }
+            val budget = viewModel.storyWorldInfoBudget()
+            val over = budget != null && injectTokens > budget
+            Text(
+                when {
+                    budget == null -> stringResource(R.string.wx_prompt_inject_size, injectTokens)
+                    over -> stringResource(R.string.wx_prompt_inject_over, injectTokens, budget)
+                    else -> stringResource(R.string.wx_prompt_inject_budget, injectTokens, budget)
+                },
+                fontSize = 14.sp,
+                fontWeight = if (over) FontWeight.Bold else FontWeight.Normal,
+                color = if (over) Wx.red else Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max_moments))
+            WxTextField(
+                injectMaxMoments, { injectMaxMoments = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_inject_moments_hint), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            PromptSlot(
+                label = R.string.wx_prompt_moments_label, value = moments, onChange = { moments = it },
+                placeholder = R.string.wx_prompt_moments_default, default = { WechatPromptKit.initialMomentsPrompt() }, maxLines = 10,
+                note = R.string.wx_prompt_moments_vars,
             )
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    viewModel.saveSettings(
-                        settings.copy(
-                            jailbreakPrompt = jailbreak,
-                            chatPrompt = chat,
-                            momentsPrompt = moments,
-                            aiContactPrompt = aiContacts,
-                        )
+            WxPrimaryButton(
+                stringResource(R.string.wx_save),
+            ) {
+                viewModel.saveSettings(
+                    settings.copy(
+                        jailbreakPrompt = jailbreak,
+                        singleChatPrompt = single,
+                        groupChatPrompt = group,
+                        storyWechatPrompt = story,
+                        momentsPrompt = moments,
+                        aiContactPrompt = aiContacts,
+                        storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages,
+                        storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.wx_save)) }
+                )
+            }
             Text(
                 stringResource(R.string.wx_prompt_note),
-                fontSize = 12.sp,
-                color = Color(0xFF999999),
+                fontSize = 14.sp,
+                color = Wx.fg2,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+    }
+}
+
+/**
+ * One editable prompt slot: the label, the text field, and 「恢复默认」 — which puts the
+ * built-in text back into the field (it takes effect with 「保存」, like any edit). That is how
+ * a phone set up before a slot's text was improved adopts the new text; nothing is replaced
+ * behind the user's back. [default] returning blank hides the link (no built-in text to go to).
+ */
+@Composable
+private fun PromptSlot(
+    label: Int,
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: Int,
+    default: () -> String,
+    maxLines: Int,
+    note: Int? = null,
+) {
+    WxSectionTitle(stringResource(label))
+    WxTextField(
+        value, onChange,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        placeholder = stringResource(placeholder),
+        minLines = 2, maxLines = maxLines,
+    )
+    if (note != null) {
+        Text(
+            stringResource(note), fontSize = 14.sp, color = Wx.fg1,
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+        )
+    }
+    if (default().isNotBlank()) {
+        Text(
+            stringResource(R.string.wx_prompt_reset),
+            fontSize = 16.sp,
+            color = Wx.link,
+            modifier = Modifier
+                .padding(start = 16.dp, top = 4.dp)
+                .clickable { onChange(default()) },
+        )
     }
 }
 
@@ -412,30 +671,177 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
 // ----------------------------------------------------------------------
 
 @Composable
-private fun WechatWorldSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
-    var options by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+private fun WechatWorldSettingsPage(
+    viewModel: WechatViewModel,
+    settings: WechatSettings,
+    data: WechatData,
+    onBack: () -> Unit,
+) {
+    var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
     LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
-    val selected = settings.worldBookIds.toSet()
+    // Books and entry picks belong to this conversation; the character budget is phone-wide.
+    val own = data.sessionSettings ?: WechatSessionSettings()
+    val selected = own.worldBookIds.toSet()
+    var budget by rememberSaveable(settings.worldBookCharLimit) { mutableStateOf(settings.worldBookCharLimit.toString()) }
+    // The entry picker of one attached book; an id ("" = closed) so it survives recomposition.
+    var pickingBookId by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = pickingBookId.isNotEmpty()) { pickingBookId = "" }
+
+    options.firstOrNull { it.id == pickingBookId }?.let { book ->
+        WechatWorldEntriesPage(viewModel = viewModel, own = own, book = book, onBack = { pickingBookId = "" })
+        return
+    }
+
+    // Always-on characters a book still contributes: its constant entries minus the unchecked ones.
+    fun alwaysOn(book: WechatViewModel.WorldBookOption): Int =
+        WechatPromptKit.alwaysOnChars(book.entries, own.worldBookExcludedEntries[book.id].orEmpty().toSet())
 
     WechatSubPage(stringResource(R.string.wx_settings_worlds), onBack) {
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.wx_worlds_desc), fontSize = 12.sp, color = Color(0xFF999999))
+            Text(stringResource(R.string.wx_worlds_desc), fontSize = 14.sp, color = Wx.fg1)
+            Text(stringResource(R.string.wx_session_settings_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(8.dp))
             if (options.isEmpty()) {
-                Text(stringResource(R.string.wx_worlds_empty), fontSize = 13.sp, color = Color(0xFF999999))
+                Text(stringResource(R.string.wx_worlds_empty), fontSize = 13.sp, color = Wx.fg1)
             } else {
-                options.forEach { (id, name) ->
+                WxCellsGroup {
+                    options.forEach { option ->
+                        val attached = option.id in selected
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = if (attached) selected - option.id else selected + option.id
+                                    viewModel.updateSessionSettings { it.copy(worldBookIds = next.toList()) }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Checkbox(checked = attached, onCheckedChange = null)
+                            Column(Modifier.weight(1f)) {
+                                Text(option.name, fontSize = 17.sp, color = Wx.fg0)
+                                Text(
+                                    stringResource(R.string.wx_worlds_always_on, alwaysOn(option)),
+                                    fontSize = 11.sp,
+                                    color = Wx.fg1,
+                                )
+                            }
+                            if (attached) {
+                                Text(
+                                    stringResource(R.string.wx_worlds_pick_entries),
+                                    fontSize = 16.sp,
+                                    color = Wx.link,
+                                    modifier = Modifier.clickable { pickingBookId = option.id },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                // What every request will carry before keyed entries fire, against the budget.
+                val total = options.filter { it.id in selected }.sumOf { alwaysOn(it) }
+                Text(
+                    stringResource(R.string.wx_worlds_always_on_total, total),
+                    fontSize = 14.sp,
+                    color = Wx.fg1,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_worlds_budget_label))
+            WxTextField(
+                budget, { budget = it },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_worlds_budget_hint), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxPrimaryButton(stringResource(R.string.wx_save)) {
+                viewModel.saveSettings(
+                    settings.copy(worldBookCharLimit = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WechatWorldEntriesPage(
+    viewModel: WechatViewModel,
+    own: WechatSessionSettings,
+    book: WechatViewModel.WorldBookOption,
+    onBack: () -> Unit,
+) {
+    val excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet()
+    val effective = book.entries.count { it.enabled && it.id !in excluded }
+    val untitled = stringResource(R.string.wx_world_entry_untitled)
+    val constantLabel = stringResource(R.string.wx_world_entry_constant)
+    val keyedLabel = stringResource(R.string.wx_world_entry_keyed)
+    val disabledLabel = stringResource(R.string.wx_world_entry_disabled)
+
+    WechatSubPage(book.name, onBack) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                stringResource(
+                    R.string.wx_worlds_entries_summary,
+                    effective,
+                    book.entries.size,
+                    WechatPromptKit.alwaysOnChars(book.entries, excluded),
+                ),
+                fontSize = 14.sp,
+                color = Wx.fg1,
+            )
+            Spacer(Modifier.height(4.dp))
+            WxCellsGroup {
+                book.entries.forEachIndexed { index, entry ->
+                    val inBook = entry.enabled
+                    val checked = inBook && entry.id !in excluded
+                    val title = entry.comment.ifBlank { entry.content.lineSequence().firstOrNull().orEmpty() }
+                        .trim().take(40).ifBlank { untitled }
+                    val kind = when {
+                        !inBook -> disabledLabel
+                        entry.constant -> constantLabel
+                        else -> keyedLabel
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                val next = if (id in selected) selected - id else selected + id
-                                viewModel.saveSettings(settings.copy(worldBookIds = next.toList()))
-                            },
+                            .clickable(enabled = inBook) {
+                                viewModel.setWorldEntryExcluded(book.id, entry.id, checked)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Checkbox(checked = id in selected, onCheckedChange = null)
-                        Text(name, fontSize = 14.sp)
+                        Checkbox(checked = checked, onCheckedChange = null, enabled = inBook)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title,
+                                fontSize = 14.sp,
+                                color = if (inBook) Wx.fg0 else Wx.fg3,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "$kind · ${entry.content.length}",
+                                fontSize = 11.sp,
+                                color = Wx.fg1,
+                                maxLines = 1,
+                            )
+                            if (entry.keys.isNotEmpty()) {
+                                Text(
+                                    entry.keys.joinToString("、"),
+                                    fontSize = 11.sp,
+                                    color = Wx.fg1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    if (index != book.entries.lastIndex) {
+                        Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
                     }
                 }
             }
@@ -447,44 +853,213 @@ private fun WechatWorldSettingsPage(viewModel: WechatViewModel, settings: Wechat
 // Story context page
 // ----------------------------------------------------------------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
+private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: WechatSettings, data: WechatData, onBack: () -> Unit) {
+    // Floor count and filter belong to this conversation (re-keyed, so switching changes them);
+    // whether to carry the story at all is phone-wide.
+    val own = data.sessionSettings ?: WechatSessionSettings()
     var include by rememberSaveable(settings.includeStoryContext) { mutableStateOf(settings.includeStoryContext) }
-    var floors by rememberSaveable(settings.storyContextFloors) { mutableStateOf(settings.storyContextFloors.toString()) }
-    var charLimit by rememberSaveable(settings.storyContextFloorCharLimit) { mutableStateOf(settings.storyContextFloorCharLimit.toString()) }
+    var floors by rememberSaveable(own.storyContextFloors) { mutableStateOf(own.storyContextFloors.toString()) }
+    var filter by rememberSaveable(own.storyContextFilter) { mutableStateOf(own.storyContextFilter) }
+    var filterTags by rememberSaveable(own.storyContextFilterTags) { mutableStateOf(own.storyContextFilterTags) }
+    var sizes by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var preview by rememberSaveable { mutableStateOf(false) }
+    // Closed tags the latest AI floor carries, offered as taps instead of typing.
+    var suggestedTags by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // Live count of what the story context would carry under the values on screen (saved or not).
+    LaunchedEffect(floors, filter, filterTags) {
+        sizes = viewModel.storyContextSizes(floors.toIntOrNull() ?: 0, filter, filterTags)
+    }
+    LaunchedEffect(Unit) {
+        suggestedTags = viewModel.storySuggestedTags()
+    }
+
+    // System back closes the preview before it leaves the page.
+    BackHandler(enabled = preview) { preview = false }
+    if (preview) {
+        StoryPreviewPage(
+            viewModel = viewModel,
+            floors = floors.toIntOrNull() ?: 0,
+            mode = filter,
+            tagsRaw = filterTags,
+            onBack = { preview = false },
+        )
+        return
+    }
 
     WechatSubPage(stringResource(R.string.wx_settings_story), onBack) {
         Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.wx_story_include), fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Switch(checked = include, onCheckedChange = { include = it })
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.wx_story_include), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                    Switch(checked = include, onCheckedChange = { include = it })
+                }
             }
-            Text(stringResource(R.string.wx_story_include_desc), fontSize = 12.sp, color = Color(0xFF999999))
+            Text(
+                stringResource(R.string.wx_story_include_desc), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(stringResource(R.string.wx_session_settings_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
+            WxSectionTitle(stringResource(R.string.wx_story_floors))
+            WxTextField(
                 floors, { floors = it.filter(Char::isDigit).take(2) },
-                label = { Text(stringResource(R.string.wx_story_floors)) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_story_filter_label))
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                listOf(
+                    WX_STORY_FILTER_ALL to R.string.wx_story_filter_all,
+                    WX_STORY_FILTER_INSIDE to R.string.wx_story_filter_inside,
+                    WX_STORY_FILTER_OUTSIDE to R.string.wx_story_filter_outside,
+                ).forEach { (value, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable { filter = value },
+                    ) {
+                        RadioButton(selected = filter == value, onClick = null)
+                        Text(stringResource(label), fontSize = 17.sp, color = Wx.fg0)
+                    }
+                }
+            }
+            if (filter != WX_STORY_FILTER_ALL) {
+                if (suggestedTags.isNotEmpty()) {
+                    WxSectionTitle(stringResource(R.string.wx_story_filter_tags_found))
+                    val selectedTags = remember(filterTags) { WechatPromptKit.parseStoryFilterTags(filterTags) }
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        suggestedTags.forEach { tag ->
+                            StoryFilterTagChip(
+                                tag = tag,
+                                // Selection follows the filter's own case-insensitive matching.
+                                selected = selectedTags.any { it.equals(tag, ignoreCase = true) },
+                                onClick = {
+                                    val kept = selectedTags.filterNot { it.equals(tag, ignoreCase = true) }
+                                    filterTags =
+                                        if (kept.size != selectedTags.size) kept.joinToString(", ")
+                                        else (selectedTags + tag).joinToString(", ")
+                                },
+                            )
+                        }
+                    }
+                }
+                WxSectionTitle(stringResource(R.string.wx_story_filter_tag))
+                WxTextField(
+                    filterTags, { filterTags = it },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_story_filter_hint), fontSize = 14.sp, color = Wx.fg1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            sizes?.let { (before, after) ->
+                Text(
+                    stringResource(R.string.wx_story_estimate, floors.toIntOrNull() ?: 0, before, after),
+                    fontSize = 14.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            // The filtered text itself, exactly as a request would carry it.
+            Text(
+                stringResource(R.string.wx_story_preview_button),
+                fontSize = 16.sp,
+                color = Wx.link,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clickable { preview = true },
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                charLimit, { charLimit = it.filter(Char::isDigit).take(4) },
-                label = { Text(stringResource(R.string.wx_story_char_limit)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = {
-                    viewModel.saveSettings(
-                        settings.copy(
-                            includeStoryContext = include,
-                            storyContextFloors = floors.toIntOrNull() ?: settings.storyContextFloors,
-                            storyContextFloorCharLimit = charLimit.toIntOrNull() ?: settings.storyContextFloorCharLimit,
-                        )
+            WxPrimaryButton(stringResource(R.string.wx_save)) {
+                viewModel.saveSettings(settings.copy(includeStoryContext = include))
+                viewModel.updateSessionSettings {
+                    it.copy(
+                        storyContextFloors = floors.toIntOrNull() ?: it.storyContextFloors,
+                        storyContextFilter = filter,
+                        storyContextFilterTags = filterTags.trim(),
                     )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.wx_save)) }
+                }
+            }
+        }
+    }
+}
+
+/** One suggested filter tag, tapped in or out; the tag text is the written form (`<content>`). */
+@Composable
+private fun StoryFilterTagChip(tag: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        tag,
+        fontSize = 14.sp,
+        color = if (selected) Color.White else Wx.fg0,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Wx.green else Wx.bg1)
+            .border(1.dp, if (selected) Wx.green else Wx.lineStrong, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/**
+ * The story context a phone request would carry, under the values set on the story page (saved
+ * or not): the full 【最近剧情】 text, with its line and character count on top.
+ */
+@Composable
+private fun StoryPreviewPage(
+    viewModel: WechatViewModel,
+    floors: Int,
+    mode: String,
+    tagsRaw: String,
+    onBack: () -> Unit,
+) {
+    var lines by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(floors, mode, tagsRaw) {
+        lines = viewModel.storyPreview(floors, mode, tagsRaw)
+    }
+
+    WechatSubPage(stringResource(R.string.wx_story_preview_title), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            val shown = lines
+            when {
+                shown == null -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                shown.isEmpty() -> Text(stringResource(R.string.wx_story_preview_empty), fontSize = 13.sp, color = Wx.fg1)
+                else -> {
+                    Text(
+                        stringResource(R.string.wx_story_preview_count, shown.size, shown.sumOf { it.length }),
+                        fontSize = 14.sp,
+                        color = Wx.fg1,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SelectionContainer {
+                        Text(
+                            text = shown.joinToString("\n"),
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = Wx.fg0,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, Wx.lineStrong, RoundedCornerShape(6.dp))
+                                .padding(8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

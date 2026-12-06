@@ -7,30 +7,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,67 +40,69 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WX_CHAT_GROUP
+import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_MSG_IMAGE
+import app.tellev.core.wechat.WX_MSG_LOCATION
+import app.tellev.core.wechat.WX_MSG_QUOTE
+import app.tellev.core.wechat.WX_MSG_REDPACKET
 import app.tellev.core.wechat.WX_MSG_SYSTEM
+import app.tellev.core.wechat.WX_MSG_TRANSFER
+import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
+import app.tellev.ui.theme.ThemeAccent
+import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxChat
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-
-/** WeChat palette (visual mimicry of the standard WeChat client). */
-object WechatTheme {
-    val Brand = Color(0xFF07C160)
-    val BubbleMine = Color(0xFF95EC69)
-    val PageBackground = Color(0xFFF7F7F7)
-    val ChatBackground = Color(0xFFEDEDED)
-    val RowDivider = Color(0xFFE5E5E5)
-    val UnreadRed = Color(0xFFFA5151)
-    val TitleBar = Color(0xFFEDEDED)
-}
 
 /**
  * Root of the WeChat phone experience: a full-screen WeChat-like client with its own bottom
  * tab bar (微信 / 通讯录 / 发现 / 我). Reached as a first-class destination from the app's
  * bottom navigation; system back leaves the phone.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WechatScreen(viewModel: WechatViewModel) {
-    // The WeChat UI mimics the light WeChat client regardless of the app theme; without this
-    // wrapper dark-theme onSurface colors would render white text on the white list rows.
-    MaterialTheme(
-        colorScheme = lightColorScheme(
-            background = WechatTheme.PageBackground,
-            surface = Color.White,
-            onSurface = Color.Black,
-            onBackground = Color.Black,
-            primary = WechatTheme.Brand,
-        ),
-    ) {
-        WechatScreenContent(viewModel)
+fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent) {
+    // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
+    // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
+    // the real system bars in the WeChat palette and restores the app colors on exit.
+    val appBackground = androidx.compose.material3.MaterialTheme.colorScheme.background
+    val appNavBar = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow
+    val appDark = appBackground.luminance() < 0.5f
+    val settings by viewModel.settings.collectAsState()
+    val palette = resolveWxPalette(settings.wxTheme, appDark, themeAccent)
+    WxSystemBars(
+        palette = palette,
+        restoreStatusBar = appBackground,
+        restoreNavBar = appNavBar,
+        restoreDark = appDark,
+    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
+        androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
+            WechatScreenContent(viewModel)
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WechatScreenContent(viewModel: WechatViewModel) {
     val data by viewModel.data.collectAsState()
     val busyChatId by viewModel.busyChatId.collectAsState()
     val error by viewModel.error.collectAsState()
-    val generatingContacts by viewModel.generatingContacts.collectAsState()
-    val settings by viewModel.settings.collectAsState()
+    val timeSync by viewModel.timeSync.collectAsState()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showMoments by rememberSaveable { mutableStateOf(false) }
+    var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(error) {
@@ -113,38 +112,62 @@ private fun WechatScreenContent(viewModel: WechatViewModel) {
         }
     }
 
+    // Coming to the phone: read whatever the story added or changed meanwhile.
+    LaunchedEffect(Unit) { viewModel.resyncStory() }
+
+    // Manual clock entry, reachable from the chat list's time row and the window's subtitle.
+    WechatTimeDialog(
+        visible = showTimeDialog,
+        initialText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+        onDismiss = { showTimeDialog = false },
+        onConfirm = { millis ->
+            viewModel.setTimeManually(millis)
+            showTimeDialog = false
+        },
+    )
+
     val chat = openChatId?.let { id -> data.chat(id) }
     // The chat window is in-page state, not a nav destination: system back closes it first.
-    BackHandler(enabled = chat != null) { openChatId = null }
+    // Leaving it means what arrives next is unread again.
+    BackHandler(enabled = chat != null) {
+        viewModel.closeChat()
+        openChatId = null
+    }
     if (chat != null) {
         WechatChatWindow(
             viewModel = viewModel,
             data = data,
             chat = chat,
             generating = busyChatId == chat.id,
-            onBack = { openChatId = null },
+            onBack = {
+                viewModel.closeChat()
+                openChatId = null
+            },
+            onSetTime = { showTimeDialog = true },
         )
+        return
+    }
+    // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
+    BackHandler(enabled = showMoments) { showMoments = false }
+    if (showMoments) {
+        WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
         return
     }
 
     Scaffold(
-        containerColor = WechatTheme.PageBackground,
+        containerColor = Wx.bg0,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            when (tab) {
-                                0 -> R.string.wx_tab_chats
-                                1 -> R.string.wx_tab_contacts
-                                2 -> R.string.wx_tab_discover
-                                else -> R.string.wx_tab_me
-                            }
-                        ),
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
+            WxTopBar(
+                title = stringResource(
+                    when (tab) {
+                        0 -> R.string.wx_tab_chats
+                        1 -> R.string.wx_tab_contacts
+                        2 -> R.string.wx_tab_discover
+                        else -> R.string.wx_tab_me
+                    },
+                ),
                 actions = {
                     when (tab) {
                         0 -> WechatChatListMenu(viewModel, data, onOpenChat = { openChatId = it })
@@ -152,60 +175,97 @@ private fun WechatScreenContent(viewModel: WechatViewModel) {
                         else -> Unit
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = WechatTheme.TitleBar),
             )
         },
-        bottomBar = { WechatBottomBar(tab, data.chats.sumOf { it.unread }, onTab = { tab = it }) },
+        bottomBar = {
+            WxTabBar(
+                items = listOf(
+                    WxTabSpec(stringResource(R.string.wx_tab_chats), WxIcChats, WxIcChatsFilled),
+                    WxTabSpec(stringResource(R.string.wx_tab_contacts), WxIcContacts, WxIcContactsFilled),
+                    WxTabSpec(stringResource(R.string.wx_tab_discover), WxIcDiscover, WxIcDiscoverFilled),
+                    WxTabSpec(stringResource(R.string.wx_tab_me), WxIcMe, WxIcMeFilled),
+                ),
+                selected = tab,
+                onSelect = { tab = it },
+                badge = { index ->
+                    when (index) {
+                        0 -> data.chats.sumOf { it.unread }
+                        2 -> data.momentsUnread
+                        else -> 0
+                    }
+                },
+            )
+        },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (tab) {
-                0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it })
+                0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it }, onSetTime = { showTimeDialog = true })
                 1 -> WechatContactsPage(viewModel, data, onOpen = { openChatId = it })
-                2 -> WechatDiscoverPage(viewModel)
+                2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
                 else -> WechatMePage(viewModel)
+            }
+            // A message that arrived in another window while the user is here: a banner at the
+            // top, like WeChat's own in-app notice. Tap to open that chat.
+            val notice by viewModel.notice.collectAsState()
+            notice?.let { current ->
+                NewMessageBanner(
+                    notice = current,
+                    data = data,
+                    onDismiss = { viewModel.dismissNotice() },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    onClick = {
+                        viewModel.dismissNotice()
+                        viewModel.openChat(current.chatId)
+                        openChatId = current.chatId
+                    },
+                )
             }
         }
     }
 }
 
+/**
+ * In-app notice for a message that arrived in a window the user is not looking at. Goes away
+ * on its own after a few seconds, or when tapped (which opens that window).
+ */
 @Composable
-private fun WechatBottomBar(tab: Int, unreadTotal: Int, onTab: (Int) -> Unit) {
-    val labels = listOf(
-        R.string.wx_tab_chats,
-        R.string.wx_tab_contacts,
-        R.string.wx_tab_discover,
-        R.string.wx_tab_me,
-    )
-    Column {
-        HorizontalDivider(color = WechatTheme.RowDivider)
+private fun NewMessageBanner(
+    notice: WechatViewModel.NewMessageNotice,
+    data: WechatData,
+    onDismiss: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(notice.seq) {
+        kotlinx.coroutines.delay(5000)
+        onDismiss()
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = Wx.bg2,
+        shadowElevation = 8.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color.White).height(56.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            labels.forEachIndexed { index, labelRes ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable { onTab(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            stringResource(labelRes),
-                            fontSize = 11.sp,
-                            color = if (tab == index) WechatTheme.Brand else Color(0xFF999999),
-                            fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Normal,
-                        )
-                        if (index == 0 && unreadTotal > 0) {
-                            Spacer(Modifier.height(2.dp))
-                            Badge(containerColor = WechatTheme.UnreadRed) {
-                                Text("$unreadTotal", fontSize = 9.sp)
-                            }
-                        }
-                    }
-                }
+            val contact = data.chat(notice.chatId)?.takeIf { it.type == WX_CHAT_SINGLE }?.contactId
+            if (contact != null) {
+                WxContactAvatar(data = data, contactId = contact, size = 36.dp)
+            } else {
+                data.chat(notice.chatId)?.let { WxAvatarBox(data = data, chat = it, size = 36.dp) }
             }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(notice.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Wx.fg0, maxLines = 1)
+                Text(notice.preview, fontSize = 12.sp, color = Wx.fg1, maxLines = 1)
+            }
+            Spacer(Modifier.width(6.dp))
+            WxBadge(data.chat(notice.chatId)?.unread?.coerceAtLeast(1) ?: 1)
         }
     }
 }
@@ -219,38 +279,70 @@ internal fun WechatChatListPage(
     viewModel: WechatViewModel,
     data: WechatData,
     onOpen: (String) -> Unit,
+    onSetTime: () -> Unit = {},
 ) {
-    val chats = data.chats.sortedWith(
-        compareByDescending<WxChat> { it.pinned }
-            .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L }
-    )
-    if (chats.isEmpty()) {
-        EmptyHint(stringResource(R.string.wx_empty_chats))
+    val timeSync by viewModel.timeSync.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    val yesterday = stringResource(R.string.wx_time_yesterday)
+    val locale = Locale.getDefault()
+    // 「现在」一律用手机的共享时钟；未同步时回退系统时间。
+    val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+    val chats = data.chats
+        .filter { query.isBlank() || data.chatDisplayName(it).contains(query.trim(), ignoreCase = true) }
+        .sortedWith(
+            compareByDescending<WxChat> { it.pinned }
+                .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L },
+        )
+    if (chats.isEmpty() && query.isBlank()) {
+        Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
+            WechatClockHeader(timeSync, viewModel, onSetTime, Modifier.padding(vertical = 6.dp))
+            EmptyHint(stringResource(R.string.wx_empty_chats))
+        }
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
+        item(key = "search") {
+            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
+        }
+        item(key = "phone-clock") {
+            WechatClockHeader(timeSync, viewModel, onSetTime, Modifier.padding(vertical = 6.dp))
+        }
         items(chats, key = { it.id }) { chat ->
-            WechatChatRow(data, chat) {
+            WechatChatRow(data, chat, locale, yesterday, nowMillis) {
                 viewModel.openChat(chat.id)
                 onOpen(chat.id)
             }
-            HorizontalDivider(color = WechatTheme.RowDivider, modifier = Modifier.padding(start = 68.dp))
+            // 分割线从头像右缘（64dp）开始
+            Box(
+                Modifier
+                    .padding(start = 64.dp)
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Wx.line),
+            )
         }
     }
 }
 
 @Composable
-private fun WechatChatRow(data: WechatData, chat: WxChat, onClick: () -> Unit) {
+private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yesterdayLabel: String, nowMillis: Long, onClick: () -> Unit) {
     val name = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }
     val last = chat.messages.lastOrNull()
     val preview = when (last?.type) {
         WX_MSG_IMAGE -> stringResource(R.string.wx_preview_image)
         WX_MSG_VIDEO -> stringResource(R.string.wx_preview_video)
+        WX_MSG_VOICE -> stringResource(R.string.wx_preview_voice)
+        WX_MSG_REDPACKET -> stringResource(R.string.wx_preview_redpacket)
+        WX_MSG_TRANSFER -> stringResource(R.string.wx_preview_transfer)
+        WX_MSG_LOCATION -> stringResource(R.string.wx_preview_location)
+        // A quote replies with ordinary text: show that, with a marker in front.
+        WX_MSG_QUOTE -> stringResource(R.string.wx_preview_quote) + last.text
         WX_MSG_SYSTEM -> last.text
         WX_MSG_TEXT, null -> last?.text ?: ""
         else -> last.text
     }
-    val senderPrefix = if (chat.type == WX_CHAT_GROUP && last != null && last.type == WX_MSG_TEXT) {
+    val senderPrefix = if (chat.type == WX_CHAT_GROUP && last != null && last.type in listOf(WX_MSG_TEXT, WX_MSG_QUOTE, WX_MSG_VOICE)) {
         val sender = if (last.senderId == "me") {
             data.userInfo.nickname
         } else {
@@ -263,68 +355,199 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White)
+            .heightIn(min = WxDim.CHAT_ROW_HEIGHT.dp)
+            .background(if (chat.pinned) Wx.pinned else Wx.bg2)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WxAvatarBox(data = data, chat = chat, size = 48.dp)
+        // 头像右下角压未读徽标
+        Box {
+            WxAvatarBox(data = data, chat = chat, size = WxDim.AVATAR_LIST.dp)
+            if (chat.unread > 0) {
+                Box(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp)) {
+                    WxBadge(chat.unread)
+                }
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 16.sp, maxLines = 1)
+            Text(
+                name,
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                color = Wx.fg0,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 senderPrefix + preview,
-                fontSize = 13.sp,
-                color = Color(0xFF999999),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(formatChatListTime(last?.createdAtMillis ?: 0L), fontSize = 11.sp, color = Color(0xFFB2B2B2))
-            if (chat.unread > 0) {
+            Text(
+                WechatTimeFormat.listTime(last?.createdAtMillis ?: 0L, nowMillis, locale, yesterdayLabel),
+                fontSize = 12.sp,
+                color = Wx.fg2,
+            )
+            // Sent but not answered yet: the user has to ask for the reply (or wait for the story).
+            val pending = app.tellev.core.wechat.WechatPromptKit.latestUserMessages(chat).size
+            if (pending > 0) {
                 Spacer(Modifier.height(4.dp))
-                Badge(containerColor = WechatTheme.UnreadRed) { Text("${chat.unread}", fontSize = 10.sp) }
+                Text(stringResource(R.string.wx_pending_marker, pending), fontSize = 11.sp, color = Wx.orange)
             }
         }
-    }
-}
-
-internal fun formatChatListTime(millis: Long): String {
-    if (millis <= 0L) return ""
-    val now = Date()
-    val sameDay = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(now) ==
-        SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date(millis))
-    return if (sameDay) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
-    } else {
-        SimpleDateFormat("MM/dd", Locale.getDefault()).format(Date(millis))
     }
 }
 
 @Composable
 internal fun EmptyHint(text: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text, color = Color(0xFF999999), fontSize = 14.sp)
+        Text(text, color = Wx.fg1, fontSize = 14.sp)
     }
+}
+
+// ----------------------------------------------------------------------
+// The phone's clock: what the top of the page shows per sync state
+// ----------------------------------------------------------------------
+
+/**
+ * The clock header of the phone, per [WechatViewModel.TimeSync]: the synced time (a tap
+ * sets it by hand), or the loud banner that asks for a story round — or offers the same
+ * manual setting — when the story has not dated the phone (S0) or its newest floor carries no
+ * time tag (S1).
+ */
+@Composable
+internal fun WechatClockHeader(
+    timeSync: WechatViewModel.TimeSync,
+    viewModel: WechatViewModel,
+    onSetTime: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (timeSync.state) {
+        WechatViewModel.TimeSyncState.SYNCED -> Text(
+            stringResource(R.string.wx_chat_time_label, formatPhoneClock(timeSync.clockMillis)),
+            fontSize = 12.sp,
+            color = Wx.fg2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = modifier
+                .fillMaxWidth()
+                .background(Wx.bg0)
+                .clickable(onClick = onSetTime)
+                .padding(vertical = 6.dp),
+        )
+        else -> WechatTimeBanner(
+            stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
+            clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+            onSetTime = onSetTime,
+            onResync = { viewModel.resyncStory() },
+            modifier = modifier,
+        )
+    }
+}
+
+/** The orange S0 / S1 banner: what is wrong, then the two ways out. */
+@Composable
+internal fun WechatTimeBanner(
+    stale: Boolean,
+    clockText: String,
+    onSetTime: () -> Unit,
+    onResync: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    WxNoticeBar(
+        text = if (stale) stringResource(R.string.wx_time_stale_banner, clockText)
+        else stringResource(R.string.wx_time_unsynced_banner),
+        modifier = modifier,
+        actionText = stringResource(R.string.wx_time_set_manually),
+        onAction = onSetTime,
+        secondaryText = stringResource(R.string.wx_time_resync),
+        onSecondary = onResync,
+    )
+}
+
+/**
+ * Manual clock entry (the banner's / time row's dialog). The story's next dated floor wins
+ * over a hand-set time and may move the clock backwards — the note in the dialog says so.
+ */
+@Composable
+internal fun WechatTimeDialog(
+    visible: Boolean,
+    initialText: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    if (!visible) return
+    var text by remember { mutableStateOf(initialText) }
+    var invalid by remember { mutableStateOf(false) }
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_time_dialog_title),
+        content = {
+            Column {
+                WxTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        invalid = false
+                    },
+                    singleLine = true,
+                    placeholder = "2026-12-05 23:20",
+                )
+                if (invalid) {
+                    Text(
+                        stringResource(R.string.wx_time_dialog_invalid),
+                        fontSize = 12.sp,
+                        color = Wx.red,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Text(
+                    stringResource(R.string.wx_time_dialog_note),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        },
+        confirmText = stringResource(R.string.wx_save),
+        onConfirm = {
+            val millis = parseManualTime(text)
+            if (millis != null) onConfirm(millis) else invalid = true
+        },
+        dismissText = stringResource(R.string.wx_cancel),
+    )
+}
+
+/** `yyyy-MM-dd HH:mm` (also with `/`) → epoch millis; null when it is not a real time. */
+internal fun parseManualTime(raw: String): Long? {
+    val text = raw.trim()
+    for (pattern in listOf("yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm")) {
+        val format = java.text.SimpleDateFormat(pattern, Locale.getDefault()).apply { isLenient = false }
+        val parsed = runCatching { format.parse(text) }.getOrNull() ?: continue
+        // `parse` stops at the pattern's end: the formatted round trip must match exactly,
+        // so trailing junk and sloppy one-digit fields are refused.
+        if (format.format(parsed) == text) return parsed.time
+    }
+    return null
 }
 
 // ----------------------------------------------------------------------
 // Shared avatar resolution
 // ----------------------------------------------------------------------
 
-/** Group avatar: a brand-colored bubble icon with the member count; single: peer avatar. */
+/** Group avatar: the member grid; single: peer avatar. */
 @Composable
 internal fun WxAvatarBox(data: WechatData, chat: WxChat, size: androidx.compose.ui.unit.Dp) {
     if (chat.type == WX_CHAT_GROUP) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .background(WechatTheme.Brand, RoundedCornerShape(4.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("${chat.memberIds.size}", color = Color.White, fontWeight = FontWeight.Bold)
-        }
+        WxGroupAvatar(data = data, chat = chat, size = size)
     } else {
         WxContactAvatar(data = data, contactId = chat.contactId, size = size)
     }
@@ -334,17 +557,9 @@ internal fun WxAvatarBox(data: WechatData, chat: WxChat, size: androidx.compose.
 internal fun WxContactAvatar(data: WechatData, contactId: String, size: androidx.compose.ui.unit.Dp) {
     val contact = data.contact(contactId)
     val file = rememberWxAvatarFile(contact)
-    app.tellev.ui.CharacterAvatar(
+    WxAvatar(
         file = file,
-        fallbackText = contact?.displayName().orEmpty().ifBlank { "?" },
-        modifier = Modifier.size(size),
-        shape = RoundedCornerShape(4.dp),
+        name = contact?.displayName().orEmpty().ifBlank { "?" },
+        size = size,
     )
-}
-
-@Composable
-internal fun WxBackIcon(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.Black)
-    }
 }

@@ -1,0 +1,283 @@
+# 微信手机模块 — 现状参考
+
+> 给接手的人（或换了会话的模型）看的**现状文档**。读完这一份就能接着干活，不需要重新翻代码。
+> 时间模型与朋友圈两份设计文档已实现完毕并**合并进本文**（原 `WECHAT_TIME_SYNC_DESIGN.md` / `WECHAT_MOMENTS_DESIGN.md` 已删除），设计理由随各节内嵌。
+> 基准：`master` 工作区，最后一次微信提交是 `7284dd1`，**此后所有微信改动都未提交**（微信目录下 15 个文件改动 + 6 个新文件；主聊天接线、预算函数、i18n 生成物也改了，和工作区里其他未提交的改动混在一起）。用户明确要求：没有得到指令不要提交。
+
+## 0. 一句话模型
+
+微信是 App 里的一个原生「手机」：每个聊天会话各有一部独立手机（一份 JSON 文档），联系人/群聊由 AI 或用户创建，聊天回复由 LLM 生成并解析成带类型的消息；正文聊天可以把微信消息写进回复（`<wechat>` 块）由手机导入，手机状态也注入正文（变量替换成一条常驻世界书条目）。手机还有朋友圈（`<moments>` 块同样可导入，见 7.5 节）。**正文和微信共用一个「当前时间」**：手机没有自己的钟，时间完全来自正文楼层的时间标签（或用户手动设置），见第 6 节的时钟规则。
+
+## 1. 文件地图
+
+| 文件 | 职责 |
+|---|---|
+| `core/wechat/WechatModels.kt` | 常量 + 全部数据类（`WechatData` / `WxChat` / `WxMessage` / `WxContact` / `WxMomentPost` / `WxMomentComment` / `WxMomentImage` / `WechatSessionSettings` / `WxStoryImport`） |
+| `core/wechat/WechatSettings.kt` | `WechatSettings`（App 级设置）+ `WechatSettingsStore`（读写 + 提示词种子） |
+| `core/wechat/WechatStore.kt` | 每会话手机文档的读写/原子更新/回收站 |
+| `core/wechat/WechatReplyParser.kt` | 解析模型输出：`<wechat>` 块、行、八种消息类型、`<moments>` 块（`<post>/<like>/<comment>`）、`<CurrentDateTime>`、联系人行 |
+| `core/wechat/WechatReplyAssembler.kt` | **纯函数**：解析结果 → 存储消息、路由、正文楼层合并（聊天+朋友圈）、用户的编辑/删除/引用消息 |
+| `core/wechat/WechatMomentsOps.kt` | **纯函数**：朋友圈逻辑全集——`<moments>` 块合并、用户操作（发布/点赞/评论/编辑/删除）、联系人变动的级联清理、`{{wxMoments}}` 注入文本 |
+| `core/wechat/WechatPromptKit.kt` | 内置提示词文本、宏展开、聊天记录格式化、世界书选取、剧情过滤、正文变量、朋友圈系统提示词 |
+| `core/wechat/WechatComms.kt` | 手机侧 LLM 请求（聊天/联系人/朋友圈刷新/生成互动）+ 媒体生成 + 持久化（依赖多，**JVM 单测建不出来**） |
+| `core/wechat/WechatStoryBridge.kt` | 把手机状态做成一条世界书，供正文聊天注入 |
+| `core/wechat/WechatContactMerge.kt` | AI 联系人与现有联系人合并的纯函数（末尾接朋友圈的联系人清理） |
+| `core/wechat/WechatTimeFormat.kt` | **纯函数**：微信式分级时间（列表「下午 3:20 / 昨天 / 星期几 / 12月5日」、窗口分隔条、`yyyy-MM-dd HH:mm` 全时间） |
+| `feature/wechat/WechatViewModel.kt` | 状态与动作（绑定会话、同步正文、发送/生成、朋友圈动作、设置） |
+| `feature/wechat/WxTokens.kt` | 微信调色板（亮/暗两套 WeUI token）+ `Wx` 取色门面 + `WxDim` 尺寸字号常量 + `toMaterialScheme()`；feature/wechat 里唯一允许 `Color(0x...)` 的文件 |
+| `feature/wechat/WxIcons.kt` | 35 个微信风格图标（WeUI Icon v1.0.0 路径，MIT；「微信」tab 双气泡为原创绘制） |
+| `feature/wechat/WxKit.kt` | 原子组件：44dp 顶栏、tab 栏、白底分组单元格、搜索框、徽标、头像（含群九宫格/「我」头像）、按钮/输入框/对话框、深色长按菜单、提示条、系统栏接管、带尾巴气泡形状、聊天输入栏 |
+| `feature/wechat/WechatScreen.kt` | 根页面：四个 tab、聊天列表、新消息横幅、时钟三态、时间设置对话框 |
+| `feature/wechat/WechatChatWindow.kt` | 聊天窗口：带尾巴气泡、待回复条、深色长按菜单、引用栏、时间标签、语音/表情/＋ 输入栏、⋯ 菜单（资料/时间/删聊天） |
+| `feature/wechat/WechatMomentsPage.kt` | 朋友圈页：浮层顶栏（滚过封面变实底）+发布、渐变封面头、PullToRefreshBox 下拉刷新、待互动条、动态卡片（图片网格/···♡操作条/点赞评论链）、长按编辑删除、S0 只读 |
+| `feature/wechat/WechatContactsPages.kt` | 通讯录、联系人编辑、建群 |
+| `feature/wechat/WechatMePages.kt` | 发现页（朋友圈入口+红点）、我页及全部设置子页 |
+
+**分层规则**：需要单测的逻辑放 `WechatReplyAssembler` / `WechatMomentsOps` / `WechatPromptKit` / `WechatReplyParser`（纯函数，object）；`WechatComms` 和 `WechatViewModel` 只做编排和持久化。新增逻辑请沿用这个划分。
+
+单测在 `app/src/test/java/app/tellev/core/wechat/`：`WechatReplyAssemblerTest`、`WechatReplyParserTest`、`WechatPromptKitTest`、`WechatMomentsTest`、`WechatStoryBridgeTest`、`WechatStoreTest`、`WechatSettingsStoreTest`、`WechatContactMergeTest`，共 111 个。`WechatViewModel` 没有单测（需要 Android 环境）。
+
+## 2. 数据模型
+
+```
+WechatData（一个会话的整部手机，存 wechat/<sessionId>.json）
+ ├─ userInfo（我）            ← nickname 昵称 / avatarPath 头像
+ ├─ contacts（联系人）        ← WxContact：id、nickname、remark（备注，显示优先）、gender、relation、persona、characterId、blocked、source("manual"|"ai")
+ ├─ chats（聊天窗口）         ← WxChat：id、type(single|group)、contactId、groupName、memberIds、unread、pinned、messages
+ ├─ moments（朋友圈动态列表）  ← WxMomentPost，按 no 降序展示；最多保留 200 条（超出连评论一起丢）
+ ├─ momentsRefreshedAt（上次刷新时的时钟）← 新动态时间下限；首次刷新用 时钟 − 24h
+ ├─ momentsUnread（未看过的动态数）       ← 发现 tab 红点；进朋友圈页清零（mergeStory 导入新动态时累加，下拉刷新不累加）
+ ├─ nowMillis（共享时钟）     ← 微信「现在」；0 = 未同步（S0，界面锁定输入）；旧版本曾用系统时间种子，首同步时被 clockMigrated 退役
+ ├─ storyTimeMillis（正文时间）← 最近一次同步读到的正文标签；每次同步重算，可来回移动
+ ├─ clockMigrated（迁移标记）  ← 首次同步置 true：把旧版本写进 nowMillis 的系统时间种子退役，改由正文时间接管
+ ├─ sessionSettings（本会话的设置）← worldBookIds、worldBookExcludedEntries、storyContextFloors/Filter/FilterTags；null = 未初始化
+ └─ storyImports（正文楼层的记账）← WxStoryImport(storyMessageId, contentHash, messageIds, momentPostIds, momentCommentIds("postId:commentId"), momentLikes("postId:likerId"))：某楼层产生了哪些聊天消息和朋友圈内容，楼层重生成时据此撤回
+```
+
+朋友圈三条数据结构（设计理由：编号与待互动机制是为了让正文/AI 能稳定引用和感知义务）：
+```
+WxMomentPost（一条动态）
+ ├─ id
+ ├─ no（稳定编号）               ← 创建时 = 现有最大 no+1，注入正文显示 #no，永不改变（<like post="4"> 用它引用）
+ ├─ contactId（作者）            ← 联系人 id 或 WX_ME("me")；【坑】用户自己 ≠ 空串
+ ├─ text / createdAtMillis / fromAi / storyMessageId（来源楼层，""=非正文来源）
+ ├─ images（配图）               ← WxMomentImage(id, prompt, path, status, error)，复用 WX_MEDIA_* 状态，最多 4 张
+ ├─ likes（点赞者 id 列表）      ← 不记时间；重复点赞幂等
+ ├─ comments                     ← WxMomentComment(id, authorId, text, replyToId, createdAtMillis, fromAi, storyMessageId, awaitingReply)
+ └─ awaitingInteractions（待互动）← 仅用户自己的动态：发出后 true，AI 或正文点赞/评论后清除
+```
+`awaitingReply`（待回复）仅标在用户于联系人动态下的评论上：动态**作者**回复后清除（作者回复才清，别人回复不清）；用户删掉评论或评论的动态，义务随之消失。
+
+`timeSynced` 是 `nowMillis > 0` 的派生属性。`WechatViewModel.timeSync` 暴露三态：`UNSYNCED`（未同步，S0）→ `STALE`（最新正文楼层缺时间标签，S1）→ `SYNCED`（正常，S2）。
+
+`WxMessage` 要点：`senderId`（`me` 或联系人 id）、`type`（`WX_MSG_*` 九种）、`text`（文本/语音稿/媒体原始标签/引用的回复正文）、`amount`/`note`/`targetName`（红包转账定位的载荷）、`quoteSenderId`/`quoteSenderName`/`quoteText`、`createdAtMillis`、`fromAi`、`mediaStatus`/`mediaPath`/`posterPath`、`actionState`（红包领取/转账收退）。
+
+`WechatSettings`（App 级，存扩展设置 `extensions/wechat/settings.json` 的 `settings` 键）分四组：
+- 接口：`apiMode`、`customProviderId`、`temperature`、`maxTokens`（默认 4096）
+- 提示词槽：`jailbreakPrompt`、`singleChatPrompt`、`groupChatPrompt`、`storyWechatPrompt`、`aiContactPrompt`、`momentsPrompt`（朋友圈请求规则）
+- 手机全局：`worldBookCharLimit`、`includeStoryContext`、`historyMessageLimit`(40)、`storyInjectMaxMessages`(200)、`storyInjectMaxMoments`(10，注入正文的朋友圈上限)
+- 仅作首次种子（之后读 `sessionSettings`）：`worldBookIds`、`worldBookExcludedEntries`、`storyContextFloors/Filter/FilterTags`
+- 种子状态：`promptsInitialized`、`promptSeedVersion`(当前 2，轮 2 填 `momentsPrompt` 槽)、`legacySessionSettingsMigrated`
+
+## 3. 存储与生命周期
+
+- 文档：`<st-data 根>/wechat/<sessionId>.json`；删除会话 → 移到 `wechat/.deleted/`（`WechatStore.delete`），会话回来时 `restoreFromTrash` 自动恢复
+- **手机跟随会话**（`WechatViewModel.bindTo`）：聊天页切会话，微信跟着换；没打开会话时兜底显示最近修改的会话。所以「微信页是空的」多半是当前/最近的会话是新建的，不是数据丢了
+- 绑定时还会：迁入旧的 `wechat/default.json`（`adoptLegacyDefault`）、初始化 `sessionSettings`、把会话已不存在的手机移进回收站（`collectOrphanPhones`）、同步一次正文
+- **会话设置继承**：同一角色卡新建会话时，`sessionSettings` 复制自该角色上一个会话，之后各走各的；提示词等仍是全局
+- 会话删除：`ChatViewModel.onSessionDeleted` → `WechatViewModel.deletePhone`
+- `WechatStore.update` 遇到读不出的文档会抛 `WechatDocumentUnreadable` 中止，不会用空文档覆盖
+
+## 4. 手机侧请求链路
+
+`generateReply(chatId)` → `WechatComms.replyToChat`：
+1. 取手机数据、设置（`forSession` 把会话级世界书/过滤套到旧字段上）、provider
+2. `systemPrompt` = 破限 + 单聊/群聊规则 + 【基本信息】+ 联系人人设 + 【世界设定】+ 【最近剧情】+ 【剧情背景】+ 【聊天记录】（见 `WechatPromptKit.buildChatSystemPrompt`）；user 轮 = 用户待回复的那几条（`latestUserMessages`）
+3. `runGeneration`（非流式，一次 system + 一次 user）
+4. `WechatReplyParser` 解析 → `WechatReplyAssembler.messagesFromLines` → `appendReply` 落盘并启动媒体生成
+5. 时钟跟随本轮回复：手机轮的时间全部按共享时钟（`nowMillis`）解析，不碰系统时间；回复结束时间若晚于当前时钟则推进（**手机轮只进不退**，倒退只会来自正文标签变化）。未同步（nowMillis=0）时直接拒绝生成，绝不把系统时间戳进剧情
+
+要点：
+- **发消息只存库不请求**（`sendMessage`），回复靠「生成回复」按钮或正文
+- 世界书：常驻条目全带、关键词条目命中才带，再按 `worldBookCharLimit` 预算从高优先级保留；条目可在「世界书设置 → 选择条目」逐条勾选
+- 剧情上下文：最近 N 层，按标签过滤（`all` / `inside` 只保留标签内 / `outside` 去掉标签内；标签**照用户填写的原样带括号**，如 `[img_Declare]`、`<dream_summary>`、`【正文】`），「只保留」时没匹配到的楼层整层不要；楼层里的微信块和朋友圈块会先被 `stripWechat` 去掉
+- AI 联系人：入口在「我」页，一键生成；**联系人 id = 昵称**（用户要求，不加前缀；昵称恰好是 `me` 时用 `wxa-me`）；重新生成同名联系人保留其聊天，手动联系人永远保留，已有 AI 联系人时重新生成先弹确认；联系人消失时朋友圈的足迹级联清理（见第 6 节）
+
+### 4.1 朋友圈的两个手机侧入口
+
+共用背景块（`WechatPromptKit.buildMomentsSystemPrompt`）：破限 + 朋友圈提示词（`momentsPrompt` 槽）+ 联系人及人设（复用 `storyContacts`）+ 【朋友圈现状】（`injectText`，上限 `MOMENTS_FEED_LIMIT`=30）+ 世界书 + 【最近剧情】。两条都要求 `timeSynced`，未同步直接报错。
+
+| 入口 | 触发 | user 轮指令 | 结果处理 |
+|---|---|---|---|
+| **刷新** `refreshMoments` | 朋友圈页下拉 | 挑 1~3 位此刻有内容可发的联系人发新动态（不必人人发），也可顺带给已有动态点赞评论 | 内容入库；`momentsRefreshedAt = 时钟`；时钟按时间标签只进不退；不累加 momentsUnread（只从页面触发） |
+| **生成互动** `generateMomentInteractions` | 待互动条按钮 | 逐项列出待互动内容（`awaitingSummary`）：(a) 用户刚发的动态 → 挑合适联系人点赞/评论；(b) 用户在别人动态下的评论 → **该动态作者必须回复** | 入库并清除对应标记；没产生任何互动时报错提示可重试（标记保留） |
+
+块解析为空（只有时间标签）是合法结果，不算失败；解析不出块才算 `parse_failed`。新动态的配图走共享的 `MediaGenerationRunner` 生图管线（`generateMomentMedia` / `retryMomentMedia`）。
+
+## 5. 微信 → 正文（注入）
+
+`WechatStoryBridge.storyWorldBook()` 生成一条世界书：id `__wechat_story`，单条目 `rules`，`constant` + `enabled` + `ignoreBudget`，`insertionOrder = 1000`。经 `GenerationRuntimeResolver(extraActiveWorldBooks = …)` 并入主聊天的世界书，**不受聊天里的世界书开关影响**。手机上没有联系人、没有群、朋友圈也空时不注入。
+
+内容 = 用户的「正文微信提示词」，其中的**正文变量**在注入时被替换（`WechatPromptKit.storyEntryContent` / `expandStoryMacros`）：
+
+| 变量 | 内容 |
+|---|---|
+| `{{wxMe}}` | 用户的微信昵称 |
+| `{{wxNow}}` | （已随时间模型改造移除——正文自己有 `CurrentDateTime`，不该被微信的钟反向污染） |
+| `{{wxContacts}}` | 联系人 + 关系 + 人设（人设截 120 字） |
+| `{{wxGroups}}` | 群 + 成员 |
+| `{{wxChats}}` | 各窗口最近 `storyInjectMaxMessages` 条，行格式 `[月-日 时:分] [类型]昵称: 内容`；有待回复的窗口标「（最后 N 条是 xx 发出、尚未回复的消息）」 |
+| `{{wxMoments}}` | 朋友圈现状（最近 `storyInjectMaxMoments` 条 + 所有带待互动标记的动态，见 7.5 节的渲染格式） |
+| `{{wxStatus}}` | 以上全部拼成的【微信当前状态】整块（朋友圈非空时含「朋友圈现状：」段） |
+
+提示词里一个变量都没写 → 自动把整块接在末尾（兼容旧文本）。`{{user}}` 等正则宏由主聊天引擎展开，桥不碰。
+
+**预算**：世界书预算 = 最大上下文 tokens × 25%（`worldInfoBudgetFor`，预设没填时按 100 万算）。条目按 `insertionOrder` **降序**计入预算，微信这条排在最前，先吃预算；预算溢出后后面的普通条目全丢。所以「提示词设置」页实时显示「正文微信注入约 N tokens（世界书预算 M）」，N > M 标红。实测约 57 tokens/条消息。
+
+## 6. 正文 → 手机（导入）
+
+`WechatComms.syncWithStory` → `WechatReplyAssembler.mergeStory(data, messages)`（纯函数）：
+- 每个正文楼层只读一次，按 `(楼层 id, 正文 hash)` 记在 `storyImports`；楼层被重新生成（hash 变）或删除 → 先删掉它产生的消息再重读
+- 楼层里每个 `<wechat>` 块按 `chatName` 路由：`私聊` → 备名或昵称匹配的联系人（没有窗口就新建，窗口 id = 联系人 id）；`群聊` → 群名；没写类型先试联系人再试群。路由不到的块计入 `unrouted`，不误投，提示「有 N 个块没找到窗口」
+- **时钟规则**（`scanStoryTime` + `mergeStory`，纯函数、有单测）：从最新 AI 楼层往回扫，第一个有效 `<CurrentDateTime>` 是正文时间（无标签的楼层不挡扫描）；最新 AI 楼层自己没标签 = `STALE`，这一层的微信块整层不导入（补上标签后会重新读入）。时钟迁移一次（退役系统时间种子）之后跟着正文时间走——**正文前进、倒退、甚至退到「无」都照跟**；正文时间没动时保留手机自己走到的时间（手动设置的时间不会被冲掉）
+- 用户手动设置时间：横幅/时钟头的「手动设置时间」对话框，格式 `yyyy-MM-dd HH:mm`（也收 `/`），填错红框报错不关对话框；正文下次给出**不同**时间时以正文为准（可能回拨，对话框里有提示）
+- **朋友圈导入**：带标签楼层里的 `<moments>` 块用 `WechatMomentsOps.applyMomentsBlocks` 合并，`clock = 该楼层自己的标签时间`、`earliest = 0`（正文楼层的时间下界不钳到刷新水位）；产生的动态/评论/点赞记进 `WxStoryImport` 三字段；楼层重生成 → 先撤回再重读（撤评论连带其回复）；新增动态累加 `momentsUnread`。多楼层导入时用 `feedMoments` 变量贯穿楼层循环——**后面的楼层可以互动前面楼层刚发的动态**，但同一楼层的规则见 7.5 节硬规则
+- **联系人变动的级联清理**（`WechatMomentsOps.cleanupRemovedContacts`，`replaceAiContacts` 和 `deleteContact` 都接）：被删联系人的动态（连带评论）、他在别人动态下的点赞和评论一并删除，对被删评论的回复也级联删；导入记账同步擦除防止楼层重读带回。被拉黑的联系人：已有动态保留，但不再产生新互动（合并时名字过滤）
+- 回到微信前台、正文流式结束 800ms 后、进入微信页时各同步一次；非当前窗口有新消息 → 未读 + 顶部横幅（5 秒自动消失，点击跳转）
+
+**时间模型的设计理由**（原时间同步文档的决策，改代码前别推翻）：角色卡时间线与真实时间无关，旧版把微信时钟种子取系统时间并注入正文「不能早于它」，实测剧情在 2025-10 而时钟 2026-12、差 13 个月，正文标签被「只进不退」丢弃。所以：D1 初始为空、未同步只读；D2 允许手动设置但正文下次给时间以正文为准；D3 最新楼层缺标签用前一轮的（S1）；D4 无标签楼层不注入剧情上下文、块不导入不记账（补上标签后重读）；D5 允许回拨（删楼层/重生成时时钟跟着退、该楼层导入的内容撤回）；D6 正文不接收微信时间（`{{wxNow}}` 已删），靠聊天记录每行自带时间自行判断。老数据迁移靠 `clockMigrated`：首次同步无条件对齐一次（正文无标签就是 0 → 回 S0），退役系统时间种子。
+
+## 7. 回复格式（现行）
+
+手机和正文共用时间标签，**位置不限，必须有**：
+```
+<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>
+```
+解析器容忍 `current_time` / `currenttime`、`/` 或 `-` 分隔的日期、可选秒；年份早于 2001 或不是真实日期视为没有。
+
+微信块：
+```
+<wechat date="yyyy-mm-dd" chatType="私聊|群聊" chatName="窗口名">
+[HH:mm] [类型]发送人: 内容
+</wechat>
+```
+| 类型 | 内容写法 |
+|---|---|
+| `[文本]` | 直接写 |
+| `[语音]` | 说的话（App 显示时长 = 字数/4 秒，点击展开文字） |
+| `[图片]` | 英文提示词，`[image]…[/image]` 或纯文本或世界书的 `（中文）（英文）` |
+| `[视频]` | 英文提示词，`[video]…[/video]` |
+| `[红包]` | `金额元\|留言` |
+| `[转账]` | `金额元\|说明`，群里转给别人写 `收款人\|金额元\|说明` |
+| `[定位]` | `地点\|地址` |
+| `[引用]` | `被引用人: 原话\|回复` |
+
+`chatType`/`chatName` 属性是用户坚持保留的：正文里的块必须自带窗口信息才能路由。正文一次回复可以带多个块。单聊/群聊提示词里对三个属性有逐项说明和完整示例。
+
+手机提示词可用宏：`{{user}}`（微信昵称）、`{{chatName}}`、`{{chatType}}`、`{{date}}`、`{{now}}`/`{{time}}`、`{{members}}`。
+
+### 7.5 朋友圈块（`<moments>`）
+
+手机侧请求（刷新/生成互动）和正文共用同一个块格式，解析器只有一个（`extractMomentsBlocks`，先剥 think 和时间标签）：
+```
+<moments>
+<post author="江棠阿姨" time="2026-12-05 22:10" images="英文提示词1|英文提示词2">下班了，一杯酒</post>
+<like post="4" by="林芝夏"/>
+<comment post="4" by="林芝夏" time="22:15" replyTo="被回复评论者名字">又喝上了</comment>
+</moments>
+```
+- `author`/`by` 只能是联系人名单里的名字（按 displayName 或昵称匹配；**AI 不替用户发动态/点赞/评论**，`replyTo` 例外——用户昵称可作被回复人，`targetIdOf` 映射到 WX_ME）；匹配不到整行丢弃计 `unrouted`
+- `time` 缺省取时钟；`yyyy-MM-dd HH:mm` 或 `HH:mm`（同日）。钳制：动态 ∈ [刷新水位(手机侧)/不钳(正文), 时钟]，**没有聊天的「超前即昨天」解读，超前一律钳到 now**；评论 ∈ [所属动态时间, 时钟]
+- **硬规则 P6**（提示词写明、解析端兜底）：互动只对**本批次之前**已存在的动态（`existing` 快照按 no 索引）——同一次回复里新写的动态不能立刻被点赞/评论；解析端单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 张图（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
+- 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者）→ 清该评论 `awaitingReply`
+
+`{{wxMoments}}` 渲染格式（`WechatMomentsOps.injectText`）：
+```
+朋友圈（最近 N 条，# 后的编号供你引用）：
+#5 zyy 2026-12-05 23:40：今天生日过得真好
+（zyy 刚发的动态，还没有人评论点赞）
+#4 江棠阿姨 2026-12-05 22:10：下班了，一杯酒 [图片: a glass of whisky…]
+赞：林芝夏、zyy
+评论：
+4.1 林芝夏 22:15: 又喝上了
+4.2 江棠阿姨 22:16 回复 林芝夏: 就一杯
+4.3 zyy 23:50: 生日快乐姐（江棠阿姨 尚未回复）
+```
+待互动的动态即使超出条数上限也必带（正文不知道要回应谁就没人回应）。生成互动的 user 轮用 `awaitingSummary`（同样的义务清单）。朋友圈提示词（`momentsPrompt` 槽）可用自己的宏组：`{{user}}`、`{{contacts}}`、`{{moments}}`、`{{now}}`、`{{lastRefresh}}`——与正文变量表分开。
+
+## 8. 界面现状
+
+- **聊天列表**：顶部时钟头（三态：S2 灰色居中「微信时间 …」；S0/S1 是横幅——S0「微信时间未同步：先回正文聊一轮…」带「手动设置时间 / 重新同步」，S1「最新一条正文回复没有时间标签，微信时间停留在 …」）、置顶排序、未读红点、橙色「待回复 N」、底栏未读角标
+- **聊天窗口**：同款时钟头；S0 时输入框禁用（提示「时间未同步，暂时不能发消息」），生成回复按钮同样拒绝；有待回复消息时底部橙色条 + 绿色「生成回复」（生成中显示「对方正在输入…」）；每轮联系人回复下方显示完整时间 `yyyy-MM-dd HH:mm`，首条或间隔 ≥5 分钟有居中的完整时间线（回复上方不重复）
+- **手动设置时间对话框**：输入框 + 校验（错误红框不关窗）+ 回拨提示；列表页和聊天窗口都能开
+- **长按气泡** → 深色菜单：引用（输入框上方出现引用栏，发送后成为带引用头的消息）/ 编辑（对话框，仅文本、语音、引用类）/ 删除（带确认）。AI 生成的消息也可以编辑删除；来自正文楼层的消息在楼层重新生成时会按楼层重读
+- **我页**：AI 生成联系人、API 设置、提示词设置（每栏有「恢复默认」，正文栏下方列了变量并显示朋友圈注入条数输入框，注入条数下方显示 token 与预算）、世界书设置、剧情上下文（带过滤预览）
+- **发现页**：「朋友圈」入口行，有未看动态时红点（`momentsUnread`）
+- **朋友圈页**（`WechatMomentsPage.kt`）：深色顶栏（返回 + 相机=发布，S0 时置灰）、封面头（用户角色卡头像+昵称）、`PullToRefreshBox` 下拉刷新、橙色待互动条（「N 处待互动」+「生成互动」）、动态卡片（头像/蓝名字/文字/92dp 图片网格——pending spinner、error 点击重试、done 点开 `MediaLightbox`/完整时间 `yyyy-MM-dd HH:mm`/心形点赞切换/评论气泡按钮 → 底部行内输入框带「回复 X」提示）、灰色赞+评论块（评论行「名字 回复 名字：内容」，待回复的标橙色「待回复」）、长按动态/评论 → 深色菜单（编辑/删除，AI 和用户的都可，删除带确认并级联）、S0/S1 沿用时间横幅（S0 整页只读：相机置灰、下拉不请求、互动按钮禁用）；进页面清 `momentsUnread`
+
+## 9. 约定与坑
+
+**提示词种子**：内置文本只在首次写进设置槽（`promptsInitialized`），之后槽里的文本算用户的，内置默认更新**不会覆盖**。用户侧靠「恢复默认」；新增槽靠 `promptSeedVersion` 加轮次（轮 1=storyWechatPrompt，轮 2=momentsPrompt，当前 2）。设置槽为空时运行时回退内置默认。调试设备上想重看新默认：只清空对应槽不够，还要把 `promptsInitialized` 置 false、`promptSeedVersion` 归零，**不要删整个 settings.json**（会丢世界书勾选）。
+
+**朋友圈实现时修掉的三个坑**（测试覆盖了，改代码别退回去）：①用户动态/评论的 `contactId` 是 `WX_ME`("me") 不是空串——判断「用户自己的动态」要用 `== WX_ME`，`isBlank()` 永远不成立（曾导致待互动标记清不掉、自己动态下评论误标待回复）；②`replyTo` 写的是**用户昵称**，用户不在联系人表里，普通 `contactOf` 解析不到——要用 `targetIdOf`（昵称 → WX_ME）；③昵称为空时 `momentAuthorName` 回退显示 `wx_me_default_nickname`（「我」），不是英文 "User"。Kotlin 2.1 的坑：`run {}`/lambda 里不能 `break`/`continue`（2.2 才有），循环里直接用 `if (x == null) { …; continue }`。
+
+**i18n**：四语言同步。词条在 `_i18n/wechat.tsv`（`键\t中文`）和 `_i18n/translations.tsv`（`键\ten\tja\tko`），键前缀 `wx_`；跑 `python tools/i18n_consolidate.py` 生成 `strings.xml` ×4 和 `S.kt`（生成文件不要手改）。`&` 等保持原字符。Composable 里 `stringResource`，纯类里 `UiStrings.get(S.x)`，composable 文件的 lambda 里先 hoist `LocalContext.current`。
+
+**改代码的手法**：长片段用 Python 脚本做精确匹配替换（`assert s.count(old) == 1`），脚本放在 `F:/ai/tellev/dev-env/wx-dbg/`。两个实炸过的坑：bash heredoc 传 Python 时 `\\` 会被折叠成 `\`（含反斜杠的脚本改用 Write 工具写成文件再跑）；Kotlin 的 `//` 注释不要放进 heredoc 脚本。控制台是 GBK，打印中文会乱码，中文输出落到文件再读。
+
+**构建与测试**：
+```bash
+export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/ai/tellev/dev-env/gradle-home"
+"F:/ai/tellev/dev-env/gradle-dist/gradle-8.11.1/bin/gradle.bat" :app:testMvuValidationUnitTest --tests "app.tellev.core.wechat.*"
+… :app:testMvuValidationUnitTest      # 全量；CreationViewModelPersistenceTest 是已知 flaky，单跑即绿
+… :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+包名 `app.tellev.debug`。模拟器 `PixelTest`（`F:/ai/tellev/dev-env/avd/`），adb 在 `F:/android-sdk/platform-tools/`。
+
+**adb 操作**：`input text` 遇空格截断；长按 = `input swipe X Y X Y 900`；截图 `exec-out screencap -p`；读应用私有文件用 `adb shell "run-as app.tellev.debug cat <path>"` 再重定向到文件（别用 subprocess 传引号）。
+
+**调试设备数据**：改设备上用户的微信数据前先确认；自己发的测试消息测完删掉。
+
+## 10. 模拟器当前状态（2026-12-06，时间模型+朋友圈验收后）
+
+- 模拟器上「正文微信提示词」槽是**空的**（重置种子时被打断），运行时用内置默认，功能正常；想在设置页看到文本点「恢复默认」再保存
+- 角色卡「熟女双人的夜恋」下有十几个同名会话；有微信数据的是 `sess-d6f8462a-…`（会话列表第 6 个，验收时删了一个测试会话），其余几个空会话各有一部空手机
+- `sess-d6f8462a` 的手机已完成时钟迁移：剧情时间 2025-10-23 19:12（旧消息当年按系统时间 2026-12 记，正好是时间模型解决的那类错位）；验收时的改动（标签增删/改时间）都已恢复原状，仅消息 id 因楼层重读而重新生成过、江棠阿姨窗口残留 6 条未读
+- 验收中删掉的测试会话 `sess-bcf7ee46`（含其手机 JSON）已清理
+- **朋友圈快验**（2026-12-06，装 debug 包）：在会话列表第一个的空手机上做的——入口红点行、页面渲染（封面头像取会话角色卡）、发布对话框（空文本置灰）、发布→待互动条、点赞切换、长按菜单、级联删除，全部通过；两条测试动态已删除，数据干净。该手机无联系人，刷新/生成互动/正文 `<moments>` 导入没走通（见 §12）
+
+## 11. 接口速查
+
+**WechatViewModel（公开）**
+- 绑定与同步：`bindTo(session)`、`onStoryChanged(session)`、`resyncStory()`、`deletePhone(sessionId)`
+- 状态流：`data`、`settings`、`busyChatId`、`busyMoments`、`error`、`generatingContacts`、`openChatId`、`notice`、`timeSync`（三态时钟状态）、`sessionInfo`、`setTimeManually(millis)`
+- 聊天：`openChat`、`closeChat`、`openSingleChat(contactId, onOpened)`、`sendMessage(chatId, text, quote?, quoteText?)`、`editMessage`、`deleteMessage`、`generateReply(chatId)`、`retryMedia`、`claimRedpacket`、`answerTransfer`、`deleteChat`
+- 联系人：`saveContact`、`deleteContact`、`createGroup`、`regenerateContacts`、`setNickname`
+- 朋友圈：`markMomentsSeen()`、`publishMoment(text)`、`toggleMomentLike(postId)`、`commentMoment(postId, text, replyTo?)`、`editMomentPost` / `deleteMomentPost` / `editMomentComment` / `deleteMomentComment`、`refreshMoments()`、`generateMomentInteractions()`（无互动报 `wx_moments_no_interaction`）、`retryMomentMedia(postId, imageId)`；companion `newMomentPostId()` / `newMomentCommentId()`
+- 设置：`saveSettings`、`listWorldBookOptions`、`updateSessionSettings`、`setWorldEntryExcluded`、`storyContextSizes`、`storyPreview`、`listProviderOptions`
+- 构造参数 `storyWorldInfoBudget: () -> Int?`（预算标红用）
+
+**纯函数入口（都在 object 里，可直接单测）**
+- `WechatReplyAssembler`：`messagesFromLines`、`mergeStory`（返回 `StoryMerge(data, changed, addedPerChat, unrouted, media, momentMedia, unroutedMoments)`）、`routeBlock`、`scanStoryTime`（返回 `StoryTimeScan(latestTag, latestFloorHasTag, floorTimes, untagged)`，只扫最新 200 个 AI 楼层）、`userMessage`、`editedMessage`、`deletedMessage`
+- `WechatMomentsOps`：常量 `MAX_POSTS`(200)/`MAX_IMAGES_PER_POST`(4)/`MAX_NEW_POSTS_PER_REPLY`(5)、`nextNo`、`awaitingCount`、`applyMomentsBlocks`（返回 `MomentApply`，含 created 三列表供记账）、`resolveMomentTime`、用户操作 `userPost`/`toggleMyLike`/`userComment`/`editedPost`/`deletedPost`/`editedComment`/`deletedComment`、`cleanupRemovedContacts`、`injectText(data, maxMoments)`、`awaitingSummary`
+- `WechatReplyParser`：`extractReplyBlock` / `extractReplyBlocks`、`parseLines` / `parseBlock`、`extractMomentsBlocks`（`MomentsBlock(posts, likes, comments)`）、`extractCurrentTime`、`stripWechat`（同时剥 `<moments>`）、`parseContacts`、`resolveMessageTime`
+- `WechatPromptKit`：`buildChatSystemPrompt`、`buildChatMacros`、`formatHistory`、`latestUserMessages`、`storyLines` / `storySizes` / `filterStoryFloor`、`storyEntryContent` / `expandStoryMacros` / `storyStatusBlock`（都带 `maxMoments` 参数，默认 10）、`buildMomentsSystemPrompt` / `buildMomentsMacros`、`momentsRefreshUserTurn` / `momentsInteractionsUserTurn(summary)`、`initialMomentsPrompt`、`storyContacts` / `storyGroups` / `storyChats`、各 `initial*Prompt`
+- `WechatComms`（公开 suspend）：`replyToChat`、`appendReply`、`syncWithStory`、`generateMedia`、`generateContacts`、`refreshMoments`、`generateMomentInteractions`、`generateMomentMedia`
+
+**主聊天接线（`ui/TellevRoot.kt`）**
+- `ChatViewModelFactory(extraActiveWorldBooks = { wechatStoryBridge.storyWorldBook() })`
+- `WechatViewModelFactory(…, storyBridge, storyWorldInfoBudget = { 主聊天当前预设的最大上下文经 worldInfoBudgetFor })`
+- `LaunchedEffect`：按当前会话调 `bindTo`；按（会话 id、消息数、末条 id、末条内容 hash）调 `onStoryChanged`；`chatViewModel.onSessionDeleted = { deletePhone(it) }`
+- `ChatTavernStorage.activeWorldBooks` 是 `(active + bound)`，所以注入条目不受聊天内世界书开关影响
+- 媒体：`WechatComms.generateMedia` 走共享的 `MediaGenerationRunner`，提示词经 `MediaPromptPipeline.injectCharacterTags`；朋友圈配图要复用这条路
+
+## 12. 未完成事项
+
+| 事项 | 状态 |
+|---|---|
+| 时间模型改造 | **已实现并通过装机验收**：纯函数层 + VM 守卫 + UI 三态 + 手动设置对话框 + 四语言 i18n；设计理由见第 6 节。**未在设备上跑过的**：真实 LLM 轮次下的标签变化场景（验收是用正文文件编辑模拟的，走的同一条 mergeStory 路径）和微信轮推进时钟跨 tab 持久化（逻辑有单测）——要烧 API 配额，留待用户下次实聊时顺带验证 |
+| 朋友圈 | **手机侧+正文侧已实现**（2026-12-06）：数据/解析/合并/用户操作/注入/页面/设置/种子轮 2/i18n/17 个单测（微信包共 111 全绿）；装机快验过入口、发布、待互动条、点赞、长按编辑删除、级联删除。**未验（要真实会话+API 配额）**：下拉刷新/生成互动的真 LLM 轮、评论回复链、S0 只读态、正文 `<moments>` 块导入与撤回、配图生成 |
+| 朋友圈暂缓项 | 发布对话框的「帮我写」（AI 代写，用户明确以后再做） |
+| 「尚未回复 → 正文必须回应」路径 | 单测覆盖了状态块文字；设备上**没有实测过** |
+| 预算标红的红字状态 | 逻辑是简单比较；设备上只见过灰字（该预设预算 50 万，触发不了） |
+| 聊天暂缓项 | 撤回、表情包、拍一拍（用户明确暂不做） |

@@ -65,4 +65,60 @@ class WechatStoreTest {
         store.delete("s3")
         assertEquals(WechatData(), store.read("s3"))
     }
+
+    @Test fun `deleted phones rest in the trash and can be restored`() = runBlocking {
+        val store = newStore()
+        store.write("s3", WechatData(userInfo = WxUserInfo(nickname = "甲")))
+        store.write("s5", WechatData(userInfo = WxUserInfo(nickname = "乙")))
+        store.delete("s3")
+        // Gone from the live folder, present in the trash.
+        assertEquals(WechatData(), store.read("s3"))
+        assertTrue(store.listIds().contains("s5"))
+        assertTrue(store.listIds().contains("s3") == false)
+        assertEquals(listOf("s3"), store.listIds(inTrash = true))
+        assertTrue(store.exists("s3") == false)
+        // Restoring brings the whole phone back, byte for byte.
+        assertTrue(store.restoreFromTrash("s3"))
+        assertEquals("甲", store.read("s3").userInfo.nickname)
+        assertTrue(store.listIds(inTrash = true).isEmpty())
+        // A second restore has nothing to do; a live document is never overwritten by trash.
+        assertTrue(store.restoreFromTrash("s3") == false)
+        store.write("s3", WechatData(userInfo = WxUserInfo(nickname = "丙")))
+        assertTrue(store.restoreFromTrash("s3") == false)
+        assertEquals("丙", store.read("s3").userInfo.nickname)
+    }
+
+    @Test fun `the unbound phone document is handed to the bound session once`() = runBlocking {
+        val store = newStore()
+        store.write("default", WechatData(userInfo = WxUserInfo(nickname = "甲")))
+        store.adoptLegacyDefault("session-1")
+        assertEquals("甲", store.read("session-1").userInfo.nickname)
+        assertNull(store.readRaw("default"))
+        // A session that already has its own phone keeps it, and the pseudo document stays.
+        store.write("default", WechatData(userInfo = WxUserInfo(nickname = "甲")))
+        store.write("session-2", WechatData(userInfo = WxUserInfo(nickname = "乙")))
+        store.adoptLegacyDefault("session-2")
+        assertEquals("乙", store.read("session-2").userInfo.nickname)
+        assertEquals("甲", store.read("default").userInfo.nickname)
+    }
+
+    @Test fun `an unreadable document aborts the update instead of being rebuilt from empty`() = runBlocking {
+        val store = newStore()
+        store.write(
+            "s4",
+            WechatData(userInfo = WxUserInfo(nickname = "甲"), contacts = listOf(WxContact(id = "p1", nickname = "林雨"))),
+        )
+        val file = root.resolve("wechat").resolve("s4.json")
+        val damaged = store.readRaw("s4")!!.toMutableMap().apply {
+            put("contacts", kotlinx.serialization.json.JsonPrimitive("not a list"))
+        }
+        Files.write(file, kotlinx.serialization.json.JsonObject(damaged).toString().toByteArray())
+        // Reading for display falls back to empty…
+        assertEquals(WechatData(), store.read("s4"))
+        // …but a write must refuse to transform that stand-in.
+        val error = runCatching { store.update("s4") { it.copy(userInfo = WxUserInfo(nickname = "乙")) } }.exceptionOrNull()
+        assertTrue(error is WechatDocumentUnreadable)
+        // The damaged file is left exactly as it was found.
+        assertEquals("not a list", store.readRaw("s4")!!["contacts"].toString().trim('"'))
+    }
 }

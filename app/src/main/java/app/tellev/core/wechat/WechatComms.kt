@@ -28,7 +28,6 @@ import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
-import java.util.UUID
 
 /**
  * Phone-side communication engine: silent LLM requests (no chat floors) + media generation for
@@ -58,6 +57,17 @@ class WechatComms(
     /** Result of an AI contact generation round. */
     data class ContactsResult(val contacts: List<WxContact>, val error: String? = null)
 
+    /** Result of a moments request (refresh or 生成互动). */
+    data class MomentsResult(
+        val ok: Boolean,
+        val error: String? = null,
+        val addedPosts: Int = 0,
+        val addedComments: Int = 0,
+        val addedLikes: Int = 0,
+        /** Lines whose author or referenced post matched nothing on the phone. */
+        val unrouted: Int = 0,
+    )
+
     // ----------------------------------------------------------------------
     // Provider resolution
     // ----------------------------------------------------------------------
@@ -80,27 +90,76 @@ class WechatComms(
     // ----------------------------------------------------------------------
 
     /**
+     * The app's current persona — the first one, the same default [app.tellev.core.provider.GenerationRuntimeResolver]
+     * uses when the chat screen has not picked one. The phone's "我" inherits it ([withUser]).
+     */
+    private suspend fun currentPersona(): app.tellev.core.model.Persona? =
+        runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
+
+    /**
+     * Read one phone document with the persona-inherited user info applied. Requests must go
+     * through this, not the raw store, so prompts always see the inherited name and description.
+     */
+    private suspend fun readPhone(sessionId: String): WechatData =
+        store.read(sessionId).withUser(currentPersona())
+
+    /**
      * Generate one reply for [chatId] and append the parsed messages. Media tags in the reply
      * become media messages whose generation continues in the background.
      */
     suspend fun replyToChat(sessionId: String, chatId: String): SendResult {
-        val settings = settingsStore.load()
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
             ?: return SendResult.fail(UiStrings.get(S.wx_error_no_provider))
-        val data = store.read(sessionId)
         val chat = data.chat(chatId) ?: return SendResult.fail(UiStrings.get(S.wx_error_chat_missing))
+        // Without a synced clock nothing on the phone may be dated: refuse rather than stamp
+        // the real wall-clock time into a story that lives on its own timeline.
+        if (!data.timeSynced) return SendResult.fail(UiStrings.get(S.wx_error_time_not_synced))
         val latest = WechatPromptKit.latestUserMessages(chat)
         if (latest.isEmpty()) return SendResult.fail(UiStrings.get(S.wx_error_no_new_message))
 
-        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat)
-        val myName = data.userInfo.nickname.ifBlank { "User" }
-        val userTurn = latest.joinToString("\n") { "$myName: ${it.text}" }
+        // Every time in the request is dated from the phone's shared clock, not the system one.
+        val clock = data.nowMillis
+        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock)
+        // Same line format as the history block (`[月-日 时:分] 我的昵称: 内容`).
+        val userTurn = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE)
 
-        val reply = runGeneration(config, systemPrompt, userTurn, settings)
-            ?: return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+            is Generated.Text -> generated.value
+            // The call went through but carried no text: tell the user why instead of
+            // blaming the API configuration.
+            Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        }
 
-        appendReply(sessionId, chatId, data, reply)
+        val added = appendReply(sessionId, chatId, data, reply, clock)
+        if (added.isEmpty()) {
+            return SendResult.fail(UiStrings.get(S.wx_error_parse_failed))
+        }
+        // The shared clock moves to where the reply says this round ended — never behind its
+        // last message, and never backwards.
+        val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
+        val end = maxOf(stated, added.maxOf { it.createdAtMillis })
+        if (end > data.nowMillis) {
+            store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
+        }
         return SendResult.Ok
+    }
+
+    /**
+     * The settings a request is built from: the phone-wide ones, with this conversation's own
+     * world books and story filter in place of the legacy app-wide fields (see [WechatSettings]).
+     */
+    private fun WechatSettings.forSession(data: WechatData): WechatSettings {
+        val own = data.sessionSettings ?: return this
+        return copy(
+            worldBookIds = own.worldBookIds,
+            worldBookExcludedEntries = own.worldBookExcludedEntries,
+            storyContextFloors = own.storyContextFloors,
+            storyContextFilter = own.storyContextFilter,
+            storyContextFilterTags = own.storyContextFilterTags,
+        )
     }
 
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
@@ -109,58 +168,110 @@ class WechatComms(
         settings: WechatSettings,
         data: WechatData,
         chat: WxChat,
+        nowMillis: Long = data.nowMillis,
     ): String {
-        val worldText = buildWorldText(settings.worldBookIds)
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
-        val characterContext = buildCharacterContext(sessionId)
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        // History excludes the pending user turn (sent separately as the user message).
+        val latestCount = WechatPromptKit.latestUserMessages(chat).size
+        val historyText = WechatPromptKit.formatHistory(
+            data,
+            chat.copy(messages = chat.messages.dropLast(latestCount)),
+            settings.historyMessageLimit,
+        )
+        // Keyed world entries fire on anything said in this window (pending turn included).
+        val scanText = chat.messages.joinToString("\n") { it.text }
+        val worldText = buildWorldText(
+            settings.worldBookIds, scanText, settings.worldBookCharLimit, background, settings.worldBookExcludedEntries,
+        )
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
             chat = chat,
             worldText = worldText,
             storyContext = story,
-            characterContext = characterContext,
-            nowMillis = System.currentTimeMillis(),
+            characterContext = background.characterContext,
+            nowMillis = nowMillis,
+            historyText = historyText,
         )
     }
 
-    private suspend fun buildWorldText(bookIds: List<String>): String {
+    /**
+     * Text of the attached world books for one request: constant entries plus the keyed entries
+     * hit by [scanText] (see [WechatPromptKit.activeWorldEntries]), cut to [charLimit]. The
+     * entries are story text, so their `{{user}}`/`{{char}}` resolve like the card's
+     * ([StoryBackground.expand]).
+     */
+    private suspend fun buildWorldText(
+        bookIds: List<String>,
+        scanText: String,
+        charLimit: Int,
+        background: StoryBackground,
+        excluded: Map<String, List<String>> = emptyMap(),
+    ): String {
         if (bookIds.isEmpty()) return ""
         val chunks = mutableListOf<String>()
         for (id in bookIds) {
             val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: continue
-            val text = book.entries.filter { it.enabled }.sortedBy { it.insertionOrder }
-                .joinToString("\n") { it.content.trim() }
-            if (text.isNotBlank()) chunks += text
+            val active = WechatPromptKit.activeWorldEntries(book.entries, scanText, excluded[id]?.toSet().orEmpty())
+            chunks += active.map { background.expand(it.content.trim()) }
         }
-        return chunks.joinToString("\n\n")
+        return WechatPromptKit.fitCharBudget(chunks, charLimit).joinToString("\n\n")
     }
 
-    /** Recent story floors of the owning session (truncated), oldest first. */
-    private suspend fun buildStoryContext(sessionId: String, settings: WechatSettings): String {
-        val session = runCatching { dataStore.readChatSession(sessionId) }.getOrNull() ?: return ""
-        val limit = settings.storyContextFloors.coerceIn(0, 50)
-        val charLimit = settings.storyContextFloorCharLimit.coerceIn(50, 4000)
-        return session.messages
-            .asReversed()
-            .filter { it.role != MessageRole.System && it.content.isNotBlank() }
-            .take(limit)
-            .asReversed()
-            .joinToString("\n") { msg ->
-                val name = msg.name.ifBlank { if (msg.role == MessageRole.User) "User" else "Character" }
-                "${name}: ${msg.content.take(charLimit)}"
-            }
+    /**
+     * Recent story floors of the owning session, oldest first, each reduced to the part the
+     * story filter keeps ([WechatPromptKit.filterStoryFloor]); not truncated by length.
+     */
+    private suspend fun buildStoryContext(sessionId: String, settings: WechatSettings): String =
+        WechatPromptKit.storyLines(
+            readStoryMessages(sessionId),
+            settings.storyContextFloors,
+            settings.storyContextFilter,
+            WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
+        ).joinToString("\n")
+
+    /** Messages of the owning session, empty when there is none (the phone works without). */
+    private suspend fun readStoryMessages(sessionId: String): List<ChatMessage> =
+        runCatching { dataStore.readChatSession(sessionId).messages }.getOrDefault(emptyList())
+
+    /**
+     * The owning session's character card as loose background (contacts carry their own
+     * personas), with the names the story's `{{user}}`/`{{char}}` resolve to on this phone:
+     * the card and the attached world books are written for the story.
+     */
+    private data class StoryBackground(
+        val characterContext: String,
+        private val userName: String,
+        private val characterName: String,
+    ) {
+        fun expand(text: String): String = WechatPromptKit.expandStoryNames(text, userName, characterName)
+        fun withContext(text: String) = StoryBackground(text, userName, characterName)
     }
 
-    /** The owning session's character card as loose background (contacts carry their own personas). */
-    private suspend fun buildCharacterContext(sessionId: String): String {
-        val session = runCatching { dataStore.readChatSession(sessionId) }.getOrNull() ?: return ""
-        val characterId = session.characterId ?: return ""
-        val card = runCatching { dataStore.readCharacter(characterId) }.getOrNull() ?: return ""
+    private suspend fun storyBackground(sessionId: String, userName: String): StoryBackground {
+        val session = runCatching { dataStore.readChatSession(sessionId) }.getOrNull()
+        val card = session?.characterId?.let { id -> runCatching { dataStore.readCharacter(id) }.getOrNull() }
+        val names = StoryBackground("", userName.ifBlank { "User" }, card?.name.orEmpty())
+        if (card == null) return names
         val parts = mutableListOf("主角设定角色：${card.name}")
-        if (card.description.isNotBlank()) parts += card.description.take(600)
-        if (card.scenario.isNotBlank()) parts += "场景：${card.scenario.take(200)}"
-        return parts.joinToString("\n")
+        if (card.description.isNotBlank()) parts += names.expand(card.description).take(600)
+        if (card.scenario.isNotBlank()) parts += "场景：" + names.expand(card.scenario).take(200)
+        return names.withContext(parts.joinToString("\n"))
+    }
+
+    /** Outcome of one phone-side generation call. */
+    private sealed interface Generated {
+        data class Text(val value: String) : Generated
+
+        /** Transport / HTTP / provider error. */
+        data class Failed(val message: String) : Generated
+
+        /**
+         * The call went through but no text came back. A reasoning model can spend the whole
+         * token budget on its hidden reasoning and return an empty `content`.
+         */
+        data object Empty : Generated
     }
 
     /** Shared request/collect loop (media-runner pattern: stream=false, Completed.text). */
@@ -169,7 +280,7 @@ class WechatComms(
         systemPrompt: String,
         userTurn: String,
         settings: WechatSettings,
-    ): String? {
+    ): Generated {
         val adapter = providerRegistry.require(config.providerType)
         val request = GenerateRequest(
             prompt = PromptBuildResult(
@@ -193,82 +304,230 @@ class WechatComms(
             metadata = buildJsonObject { },
         )
         var text: String? = null
-        var failure: String? = null
+        var chunkFailure: String? = null
         withContext(Dispatchers.IO) {
             adapter.streamGenerate(config, request).collect { chunk ->
                 when (chunk) {
                     is GenerateChunk.Delta -> Unit
                     is GenerateChunk.Completed -> text = chunk.text
-                    is GenerateChunk.Failed -> failure = chunk.error.message
+                    is GenerateChunk.Failed -> chunkFailure = chunk.error.message
                 }
             }
         }
-        if (failure != null) return null
-        return text?.takeIf { it.isNotBlank() }
+        // A failure that still produced text (e.g. a cut-off stream) keeps the text.
+        val produced = text
+        return when {
+            produced != null && produced.isNotBlank() -> Generated.Text(produced)
+            chunkFailure != null -> Generated.Failed(chunkFailure)
+            else -> Generated.Empty
+        }
     }
 
-    /** Parse [reply] into messages and persist them. Exposed for tests. */
-    suspend fun appendReply(sessionId: String, chatId: String, data: WechatData, reply: String) {
-        val chat = data.chat(chatId) ?: return
-        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
-        val myName = data.userInfo.nickname.ifBlank { "User" }
-        val now = System.currentTimeMillis()
-        val newMessages = mutableListOf<WxMessage>()
-
-        for (line in WechatReplyParser.parseLines(reply)) {
-            // Sender attribution: group lines carry `昵称: `; unknown names stay as raw labels.
-            var senderId: String
-            var senderName: String = line.sender ?: ""
-            when {
-                chat.type != WX_CHAT_GROUP -> {
-                    senderId = chat.contactId
-                    senderName = ""
-                }
-                line.sender == null -> {
-                    senderId = members.firstOrNull()?.id ?: ""
-                    senderName = members.firstOrNull()?.displayName() ?: ""
-                }
-                line.sender == myName -> {
-                    senderId = WX_ME
-                    senderName = myName
-                }
-                else -> {
-                    val member = members.firstOrNull {
-                        it.displayName() == line.sender || it.nickname == line.sender
-                    }
-                    senderId = member?.id ?: ""
-                    senderName = line.sender
-                }
+    /**
+     * Parse [reply] into messages of their own types and append them to the window. Exposed for
+     * tests.
+     * @param clock the phone's "now", which the reply's times are resolved against
+     * @param markUnread count the messages as unread (they arrived with the window closed)
+     * @return the messages added; empty when nothing parsed, the window is gone or the document
+     * could not be written.
+     */
+    suspend fun appendReply(
+        sessionId: String,
+        chatId: String,
+        data: WechatData,
+        reply: String,
+        clock: Long = data.nowMillis,
+        markUnread: Boolean = false,
+    ): List<WxMessage> {
+        val chat = data.chat(chatId) ?: return emptyList()
+        val fresh = WechatReplyAssembler.messagesFromLines(chat, data, WechatReplyParser.parseLines(reply), clock)
+        if (fresh.isEmpty()) return emptyList()
+        val written = runCatching {
+            store.update(sessionId) { current ->
+                if (current.chat(chatId) == null) current else current.copy(
+                    chats = current.chats.map {
+                        if (it.id != chatId) it else it.copy(
+                            messages = it.messages + fresh,
+                            unread = if (markUnread) it.unread + fresh.size else 0,
+                        )
+                    },
+                )
             }
-            // Split the line into text parts and media tags (app media format parity).
-            val segments = splitMediaSegments(line.text)
-            for (segment in segments) {
-                when (segment) {
-                    is MediaSegment.Text -> newMessages += WxMessage(
-                        id = newId(), senderId = senderId, senderName = senderName,
-                        type = WX_MSG_TEXT, text = segment.value, createdAtMillis = now, fromAi = true,
-                    )
-                    is MediaSegment.Tag -> newMessages += WxMessage(
-                        id = newId(), senderId = senderId, senderName = senderName,
-                        type = if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE,
-                        text = segment.originalTag, mediaStatus = WX_MEDIA_PENDING,
-                        createdAtMillis = now, fromAi = true,
-                    )
-                }
-            }
-        }
-        if (newMessages.isEmpty()) return
+        }.getOrNull() ?: return emptyList()
+        if (written.chat(chatId) == null) return emptyList()
+        startMedia(sessionId, chatId, fresh)
+        return fresh
+    }
 
-        store.update(sessionId) { current ->
-            val updatedChat = current.chat(chatId)?.let { c ->
-                c.copy(messages = c.messages + newMessages, unread = 0)
-            } ?: return@update current
-            current.copy(chats = current.chats.map { if (it.id == chatId) updatedChat else it })
-        }
-
-        // Kick off media generation for the freshly added image/video messages.
-        for (msg in newMessages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }) {
+    /** Generate the pictures / videos among freshly added messages (status pending → done). */
+    private suspend fun startMedia(sessionId: String, chatId: String, messages: List<WxMessage>) {
+        for (msg in messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }) {
             generateMedia(sessionId, chatId, msg.id)
+        }
+    }
+
+    /**
+     * Bring the phone up to date with the story's floors [messages] ([mergeStory] under the
+     * store's lock, on the document as it is then), and start the media generation of what was
+     * added. Null when the document could not be written.
+     */
+    suspend fun syncWithStory(sessionId: String, messages: List<ChatMessage>): WechatReplyAssembler.StoryMerge? {
+        val holder = arrayOfNulls<WechatReplyAssembler.StoryMerge>(1)
+        // The transform is not suspend: resolve the persona before entering the store.
+        val persona = currentPersona()
+        val ok = runCatching {
+            store.update(sessionId) { current ->
+                // Routing runs on the inherited view (the model names the user by it); the
+                // stored document stays raw — only what was created may carry the name.
+                val merged = WechatReplyAssembler.mergeStory(current.withUser(persona), messages)
+                    .also { holder[0] = it }
+                merged.data.copy(userInfo = current.userInfo, userDescription = "")
+            }
+        }.isSuccess
+        val merge = holder[0] ?: return null
+        if (!ok) return null
+        for ((chatId, messageId) in merge.media) generateMedia(sessionId, chatId, messageId)
+        for ((postId, imageId) in merge.momentMedia) generateMomentMedia(sessionId, postId, imageId)
+        return merge
+    }
+
+    // ----------------------------------------------------------------------
+    // Moments requests
+    // ----------------------------------------------------------------------
+
+    /**
+     * The 下拉刷新 entry: ask the model for new posts (and stray likes / comments), merge them
+     * into the feed ([WechatMomentsOps.applyMomentsBlocks]) and move the refresh watermark and
+     * the clock forward. [countUnread] counts the new posts as unseen (the moments page was
+     * closed); the page's own pull-to-refresh passes false.
+     */
+    suspend fun refreshMoments(sessionId: String, countUnread: Boolean): MomentsResult =
+        runMomentsRequest(sessionId, WechatPromptKit.momentsRefreshUserTurn(), touchRefreshedAt = true, countUnread = countUnread)
+
+    /**
+     * The 待互动 entry: list what the user published / commented and owes responses on
+     * ([WechatMomentsOps.awaitingSummary]), and ask for the interactions. Producing none is
+     * not an error — the markers stay and the button can be pressed again.
+     */
+    suspend fun generateMomentInteractions(sessionId: String): MomentsResult {
+        val data = readPhone(sessionId)
+        return runMomentsRequest(
+            sessionId,
+            WechatPromptKit.momentsInteractionsUserTurn(WechatMomentsOps.awaitingSummary(data)),
+            touchRefreshedAt = false,
+            countUnread = false,
+        )
+    }
+
+    /** Shared request/merge/persist path of both moments entries; see [refreshMoments]. */
+    private suspend fun runMomentsRequest(
+        sessionId: String,
+        userTurn: String,
+        touchRefreshedAt: Boolean,
+        countUnread: Boolean,
+    ): MomentsResult {
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return MomentsResult(false, UiStrings.get(S.wx_error_no_provider))
+        // Same clock rule as every phone-side request: nothing is dated without a synced clock.
+        if (!data.timeSynced) return MomentsResult(false, UiStrings.get(S.wx_error_time_not_synced))
+
+        val clock = data.nowMillis
+        // New post times reach back to the refresh watermark (the first refresh reaches a day).
+        val earliest = data.momentsRefreshedAt.takeIf { it > 0L } ?: clock - 24L * 60 * 60 * 1000
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(
+            settings.worldBookIds,
+            story + "\n" + background.characterContext,
+            settings.worldBookCharLimit,
+            background,
+            settings.worldBookExcludedEntries,
+        )
+        val systemPrompt = WechatPromptKit.buildMomentsSystemPrompt(
+            settings = settings,
+            data = data,
+            worldText = worldText,
+            storyContext = story,
+            characterContext = background.characterContext,
+            nowMillis = clock,
+            lastRefreshMillis = data.momentsRefreshedAt,
+        )
+        // The mode's ask names the user the way the rules do.
+        val reply = when (val generated = runGeneration(config, systemPrompt, background.expand(userTurn), settings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return MomentsResult(false, UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return MomentsResult(false, UiStrings.get(S.wx_error_generation_failed))
+        }
+        val blocks = WechatReplyParser.extractMomentsBlocks(reply)
+        // A reply without any <moments> block said nothing the feed can read. An empty block
+        // (nobody had anything to post) is a fine outcome and still moves the watermark.
+        if (blocks.isEmpty()) return MomentsResult(false, UiStrings.get(S.wx_error_parse_failed))
+        val apply = WechatMomentsOps.applyMomentsBlocks(data, blocks, clock, fromAi = true, earliest = earliest)
+
+        // The clock moves to where the reply says this round ended — forward only, like a
+        // chat reply's.
+        val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
+        val end = maxOf(
+            stated,
+            apply.data.moments.maxOfOrNull { it.createdAtMillis } ?: 0L,
+            apply.data.moments.maxOfOrNull { post -> post.comments.maxOfOrNull { it.createdAtMillis } ?: 0L } ?: 0L,
+        )
+        val written = runCatching {
+            store.update(sessionId) { current ->
+                current.copy(
+                    moments = apply.data.moments,
+                    momentsRefreshedAt = if (touchRefreshedAt) maxOf(end, current.momentsRefreshedAt) else current.momentsRefreshedAt,
+                    nowMillis = if (end > current.nowMillis) end else current.nowMillis,
+                    momentsUnread = current.momentsUnread + if (countUnread) apply.addedPosts else 0,
+                )
+            }
+        }.getOrNull() ?: return MomentsResult(false, UiStrings.get(S.wx_error_data_unreadable))
+        for ((postId, imageId) in apply.media) generateMomentMedia(sessionId, postId, imageId)
+        return MomentsResult(
+            ok = true,
+            addedPosts = apply.addedPosts,
+            addedComments = apply.addedComments,
+            addedLikes = apply.addedLikes,
+            unrouted = apply.unrouted,
+        )
+    }
+
+    /**
+     * Generate one moments picture slot: the stored English prompt through the shared runner
+     * (active preset, styles), status persisted so the card shows pending → generating → done.
+     */
+    suspend fun generateMomentMedia(sessionId: String, postId: String, imageId: String) {
+        val data = readPhone(sessionId)
+        val post = data.momentPost(postId) ?: return
+        val image = post.images.firstOrNull { it.id == imageId } ?: return
+        if (image.prompt.isBlank()) return
+        val mediaSettings = mediaSettingsStore.load()
+        val modified = MediaPromptPipeline.injectCharacterTags(image.prompt, mediaSettings.characterTags).modifiedPrompt
+
+        patchMomentImage(sessionId, postId, imageId) { it.copy(status = WX_MEDIA_GENERATING, error = "") }
+        try {
+            val output = mediaRunner.generate(modified, MEDIA_TYPE_IMAGE)
+            patchMomentImage(sessionId, postId, imageId) {
+                it.copy(status = WX_MEDIA_DONE, path = output.relativePath, error = "")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            patchMomentImage(sessionId, postId, imageId) {
+                it.copy(status = WX_MEDIA_ERROR, error = e.message ?: "generation failed")
+            }
+        }
+    }
+
+    private suspend fun patchMomentImage(sessionId: String, postId: String, imageId: String, transform: (WxMomentImage) -> WxMomentImage) {
+        store.update(sessionId) { current ->
+            current.copy(moments = current.moments.map { post ->
+                if (post.id != postId) post else post.copy(images = post.images.map {
+                    if (it.id == imageId) transform(it) else it
+                })
+            })
         }
     }
 
@@ -282,7 +541,7 @@ class WechatComms(
      * can show pending → generating → done/error.
      */
     suspend fun generateMedia(sessionId: String, chatId: String, messageId: String) {
-        val data = store.read(sessionId)
+        val data = readPhone(sessionId)
         val chat = data.chat(chatId) ?: return
         val msg = chat.messages.firstOrNull { it.id == messageId } ?: return
         val tag = MediaTagScanner.scanMediaTagsMulti(
@@ -333,30 +592,46 @@ class WechatComms(
     // AI contact generation
     // ----------------------------------------------------------------------
 
-    /** Ask the model for [count] new contacts; returns parsed drafts (not yet persisted). */
-    suspend fun generateContacts(sessionId: String, count: Int, hint: String): ContactsResult {
-        val settings = settingsStore.load()
+    /**
+     * Ask the model for the phone's contacts (the AI-contact prompt decides who and how many):
+     * the attached world books' text, the story background and the card context go with the
+     * request. Returns parsed contacts, not yet persisted.
+     */
+    suspend fun generateContacts(sessionId: String): ContactsResult {
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
             ?: return ContactsResult(emptyList(), UiStrings.get(S.wx_error_no_provider))
-        val data = store.read(sessionId)
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
-        val characterContext = buildCharacterContext(sessionId)
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        // No window to scan here: keyed entries fire on the story and card background.
+        val worldText = buildWorldText(
+            settings.worldBookIds,
+            story + "\n" + background.characterContext,
+            settings.worldBookCharLimit,
+            background,
+            settings.worldBookExcludedEntries,
+        )
         val systemPrompt = WechatPromptKit.buildContactSystemPrompt(
             settings = settings,
-            count = count,
-            hint = hint,
+            userName = data.userInfo.nickname,
+            worldText = worldText,
             storyContext = story,
-            characterContext = characterContext,
-            existingNames = data.contacts.map { it.displayName() },
+            characterContext = background.characterContext,
             nowMillis = System.currentTimeMillis(),
         )
-        val reply = runGeneration(config, systemPrompt, UiStrings.get(S.wx_contact_generate_user_turn), settings)
-            ?: return ContactsResult(emptyList(), UiStrings.get(S.wx_error_generation_failed))
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_contact_generate_user_turn), settings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return ContactsResult(emptyList(), UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return ContactsResult(emptyList(), UiStrings.get(S.wx_error_generation_failed))
+        }
         val parsed = WechatReplyParser.parseContacts(reply)
         if (parsed.isEmpty()) return ContactsResult(emptyList(), UiStrings.get(S.wx_error_contact_parse))
         return ContactsResult(parsed.map { p ->
             WxContact(
-                id = newId(),
+                // The name is the id: regenerating the same character keeps its chats and
+                // group memberships instead of producing a second, orphaned contact.
+                id = WechatContactMerge.aiContactId(p.nickname),
                 nickname = p.nickname,
                 remark = p.remark,
                 gender = p.gender,
@@ -367,33 +642,4 @@ class WechatComms(
         })
     }
 
-    private fun newId(): String = "wx-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
-
-    /** Text/media segmentation of one reply line. */
-    private sealed class MediaSegment {
-        data class Text(val value: String) : MediaSegment()
-        data class Tag(val originalTag: String, val isVideo: Boolean) : MediaSegment()
-    }
-
-    private fun splitMediaSegments(text: String): List<MediaSegment> {
-        val tags = MediaTagScanner.scanMediaTagsMulti(
-            text,
-            listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
-        ).sortedBy { it.matchIndex }
-        if (tags.isEmpty()) {
-            return if (text.isBlank()) emptyList() else listOf(MediaSegment.Text(text.trim()))
-        }
-        val out = mutableListOf<MediaSegment>()
-        var cursor = 0
-        for (tag in tags) {
-            val before = text.substring(cursor, tag.matchIndex).trim()
-            if (before.isNotEmpty()) out += MediaSegment.Text(before)
-            val isVideo = tag.originalTag.startsWith("[video]", ignoreCase = true)
-            out += MediaSegment.Tag(tag.originalTag, isVideo)
-            cursor = tag.matchIndex + tag.originalTag.length
-        }
-        val tail = text.substring(cursor).trim()
-        if (tail.isNotEmpty()) out += MediaSegment.Text(tail)
-        return out
-    }
 }

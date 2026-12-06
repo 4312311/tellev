@@ -1,8 +1,18 @@
 package app.tellev.feature.wechat
 
+import app.tellev.core.wechat.WechatPromptKit
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,67 +20,84 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import app.tellev.LocalTellevGraph
+import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.LocalTellevGraph
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MEDIA_DONE
 import app.tellev.core.wechat.WX_MEDIA_ERROR
 import app.tellev.core.wechat.WX_MEDIA_GENERATING
 import app.tellev.core.wechat.WX_MEDIA_PENDING
+import app.tellev.core.wechat.WX_ACTION_ACCEPTED
+import app.tellev.core.wechat.WX_ACTION_CLAIMED
+import app.tellev.core.wechat.WX_ACTION_RETURNED
+import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_SYSTEM
+import app.tellev.core.wechat.WX_MSG_LOCATION
+import app.tellev.core.wechat.WX_MSG_QUOTE
+import app.tellev.core.wechat.WX_MSG_REDPACKET
+import app.tellev.core.wechat.WX_MSG_TRANSFER
+import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxMessage
 import coil.compose.SubcomposeAsyncImage
 import java.io.File
+import java.util.Locale
+
+/** Minimum gap between two messages before a centered time divider is shown. */
+private const val TIME_DIVIDER_GAP_MS = 5L * 60_000L
 
 /**
- * One WeChat chat window: WeChat-style bubbles (green = me, white = peers), an explicit send
- * button that triggers the silent generation, media slots driven by the shared ComfyUI pipeline
- * and a typing indicator while the reply is being generated.
+ * One WeChat chat window: WeChat-style bubbles (green = me, white = peers, both with tails),
+ * an explicit send button that triggers the silent generation, media slots driven by the shared
+ * ComfyUI pipeline and a typing indicator while the reply is being generated.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WechatChatWindow(
     viewModel: WechatViewModel,
@@ -78,12 +105,41 @@ internal fun WechatChatWindow(
     chat: WxChat,
     generating: Boolean,
     onBack: () -> Unit,
+    onSetTime: () -> Unit = {},
 ) {
     val graph = LocalTellevGraph.current
     val dataRoot = remember { graph.dataStore.layout.root.toFile() }
+    val context = LocalContext.current
     var input by rememberSaveable { mutableStateOf("") }
+    val timeSync by viewModel.timeSync.collectAsState()
+    val sessionInfo by viewModel.sessionInfo.collectAsState()
+    // Before the clock is synced (S0) the window is read-only: nothing may be sent or generated.
+    val synced = timeSync.state != WechatViewModel.TimeSyncState.UNSYNCED
+    val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+    val locale = Locale.getDefault()
+    val yesterday = stringResource(R.string.wx_time_yesterday)
     val listState = rememberLazyListState()
     var lightboxRecord by remember { mutableStateOf<MediaRecord?>(null) }
+    // Long-press on a bubble: its menu (quote / edit / delete), then the edit dialog, the delete
+    // confirmation, or the message being answered with a quote.
+    var menuFor by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
+    var editing by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
+    var deleting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
+    var quoting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
+    var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
+    var contactProfile by remember(chat.id) { mutableStateOf(false) }
+    var deleteChatConfirm by remember(chat.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // A quote names who said what earlier; scroll back to the newest matching message.
+    fun jumpToQuote(from: WxMessage, quoteText: String, quoteSenderName: String) {
+        if (quoteText.isBlank()) return
+        val index = chat.messages.indexOfLast { candidate ->
+            candidate !== from && candidate.text == quoteText &&
+                (quoteSenderName.isBlank() || senderDisplayName(data, chat, candidate) == quoteSenderName)
+        }
+        if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+    }
 
     LaunchedEffect(chat.messages.size, generating) {
         if (chat.messages.isNotEmpty()) {
@@ -94,82 +150,256 @@ internal fun WechatChatWindow(
     Column(
         Modifier
             .fillMaxSize()
-            .background(WechatTheme.ChatBackground)
+            .background(Wx.bg0)
+            .navigationBarsPadding()
             .imePadding(),
     ) {
-        TopAppBar(
-            title = {
-                Text(
-                    data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) },
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    maxLines = 1,
-                )
+        WxTopBar(
+            title = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) },
+            subtitle = if (synced) {
+                stringResource(R.string.wx_chat_time_label, formatPhoneClock(timeSync.clockMillis))
+            } else {
+                stringResource(R.string.wx_time_unsynced_hint)
             },
-            navigationIcon = { WxBackIcon(onBack) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = WechatTheme.TitleBar),
+            onBack = onBack,
+            actions = {
+                // ⋯ 菜单：联系人资料（单聊）/ 设置手机时间 / 删除该聊天。
+                Box {
+                    IconButton(onClick = { topMenuOpen = true }) {
+                        WxIcon(WxIcMore, contentDescription = stringResource(R.string.wx_more), tint = Wx.fg0)
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
+                        if (chat.type != WX_CHAT_GROUP && data.contact(chat.contactId) != null) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_contact_edit)) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    contactProfile = true
+                                },
+                            )
+                        }
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_time_set_manually)) },
+                            onClick = {
+                                topMenuOpen = false
+                                onSetTime()
+                            },
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_menu_delete_chat)) },
+                            onClick = {
+                                topMenuOpen = false
+                                deleteChatConfirm = true
+                            },
+                        )
+                    }
+                }
+            },
         )
 
         Box(Modifier.weight(1f)) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
             ) {
-                items(chat.messages, key = { it.id }) { msg ->
-                    WechatMessageRow(
-                        data = data,
-                        chat = chat,
-                        message = msg,
-                        dataRoot = dataRoot,
-                        onMediaClick = { record -> lightboxRecord = record },
-                        onRetryMedia = { viewModel.retryMedia(chat.id, msg.id) },
-                    )
+                itemsIndexed(chat.messages, key = { _, msg -> msg.id }) { index, msg ->
+                    // A contact's reply is a run of their messages between two of the user's.
+                    val prev = chat.messages.getOrNull(index - 1)
+                    val next = chat.messages.getOrNull(index + 1)
+                    fun theirs(m: WxMessage?) = m != null && m.type != WX_MSG_SYSTEM && m.senderId != WX_ME
+                    fun mineMsg(m: WxMessage?) = m != null && m.type != WX_MSG_SYSTEM && m.senderId == WX_ME
+                    val replyStart = theirs(msg) && !theirs(prev)
+                    val replyEnd = theirs(msg) && !theirs(next)
+                    // Centered time label: the first message, or a ≥5 min gap since the previous
+                    // one — except above a reply, which carries its time below it.
+                    val showTime = msg.createdAtMillis > 0L && !replyStart &&
+                        (prev == null || prev.createdAtMillis <= 0L ||
+                            msg.createdAtMillis - prev.createdAtMillis >= TIME_DIVIDER_GAP_MS)
+                    if (showTime) {
+                        Text(
+                            WechatTimeFormat.separator(msg.createdAtMillis, nowMillis, locale, yesterday),
+                            fontSize = 12.sp,
+                            color = Wx.fg2,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        )
+                    }
+                    // 消息间距：与上一条同一侧 4dp，换侧 12dp。
+                    val gap = when {
+                        prev == null || prev.type == WX_MSG_SYSTEM -> 6.dp
+                        (theirs(prev) && theirs(msg)) || (mineMsg(prev) && mineMsg(msg)) -> 4.dp
+                        else -> 12.dp
+                    }
+                    Box(Modifier.padding(top = if (showTime) 0.dp else gap)) {
+                        WechatMessageRow(
+                            data = data,
+                            chat = chat,
+                            message = msg,
+                            dataRoot = dataRoot,
+                            sessionCharacterId = sessionInfo?.characterId,
+                            onMediaClick = { record -> lightboxRecord = record },
+                            onRetryMedia = { viewModel.retryMedia(chat.id, msg.id) },
+                            onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
+                            onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
+                            onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
+                            menuOpen = menuFor === msg,
+                            onOpenMenu = { menuFor = msg },
+                            onDismissMenu = { menuFor = null },
+                            onQuote = {
+                                menuFor = null
+                                quoting = msg
+                            },
+                            onEdit = {
+                                menuFor = null
+                                editing = msg
+                            },
+                            onDelete = {
+                                menuFor = null
+                                deleting = msg
+                            },
+                        )
+                    }
+                    if (replyEnd) {
+                        // Every reply says when it came in — year, month, day, hour and minute.
+                        var first = index
+                        while (first > 0 && theirs(chat.messages.getOrNull(first - 1))) first--
+                        Text(
+                            formatPhoneClock(chat.messages[first].createdAtMillis),
+                            fontSize = 12.sp,
+                            color = Wx.fg2,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 56.dp, top = 2.dp),
+                        )
+                    }
                 }
                 if (generating) {
                     item(key = "typing") {
                         Text(
                             stringResource(R.string.wx_typing_indicator),
                             fontSize = 12.sp,
-                            color = Color(0xFF999999),
-                            modifier = Modifier.padding(vertical = 6.dp),
+                            color = Wx.fg2,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         )
                     }
                 }
             }
         }
 
-        HorizontalDivider(color = WechatTheme.RowDivider)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.White)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.wx_input_hint), fontSize = 14.sp) },
-                maxLines = 4,
-                textStyle = MaterialTheme.typography.bodyMedium,
+        // What the user sent since the last reply waits here until they ask for one (or the
+        // story answers it): sending does not request anything by itself. Unsynced there is
+        // nothing to answer with — the bar and its button stay hidden.
+        val pendingCount = WechatPromptKit.latestUserMessages(chat).size
+        if (pendingCount > 0 && synced) {
+            WxNoticeBar(
+                text = stringResource(R.string.wx_pending_bar, pendingCount),
+                actionText = stringResource(R.string.wx_generate_reply),
+                onAction = { viewModel.generateReply(chat.id) },
             )
-            val canSend = input.isNotBlank() && !generating
-            IconButton(
-                onClick = {
-                    viewModel.sendMessage(chat.id, input)
-                    input = ""
-                },
-                enabled = canSend,
+        }
+        // Answering with a quote: the message being answered sits above the input until it is
+        // sent or dropped.
+        quoting?.let { target ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1)
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(R.string.wx_send),
-                    tint = if (canSend) WechatTheme.Brand else Color(0xFFCCCCCC),
+                Text(
+                    stringResource(R.string.wx_quote_bar, senderDisplayName(data, chat, target), quotedExcerpt(context, target)),
+                    fontSize = 12.sp,
+                    color = Wx.fg1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = { quoting = null }) {
+                    WxIcon(WxIcClose, contentDescription = stringResource(R.string.wx_cancel), tint = Wx.fg1)
+                }
             }
         }
+        WxInputBar(
+            value = input,
+            onValueChange = { input = it },
+            enabled = synced,
+            placeholder = stringResource(if (synced) R.string.wx_input_hint else R.string.wx_time_input_disabled),
+            sendLabel = stringResource(R.string.wx_send),
+            onSend = {
+                viewModel.sendMessage(chat.id, input, quoting, quoting?.let { quotedExcerpt(context, it) }.orEmpty())
+                input = ""
+                quoting = null
+            },
+            onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
+            onPlusTap = { viewModel.reportError(context.getString(R.string.wx_plus_unsupported)) },
+        )
+    }
+
+    if (contactProfile && chat.type != WX_CHAT_GROUP) {
+        val contact = data.contact(chat.contactId)
+        if (contact != null) {
+            ContactEditDialog(
+                initial = contact,
+                onDismiss = { contactProfile = false },
+                onSave = { viewModel.saveContact(it); contactProfile = false },
+                onDelete = {
+                    viewModel.deleteContact(contact.id)
+                    contactProfile = false
+                },
+            )
+        } else {
+            contactProfile = false
+        }
+    }
+    if (deleteChatConfirm) {
+        WxDialog(
+            onDismiss = { deleteChatConfirm = false },
+            text = stringResource(R.string.wx_delete_chat_confirm, data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }),
+            confirmText = stringResource(R.string.wx_delete),
+            onConfirm = {
+                deleteChatConfirm = false
+                viewModel.deleteChat(chat.id)
+                onBack()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
+        )
+    }
+
+    // What the message menu started: the edit dialog, or the delete confirmation.
+    editing?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.text) }
+        WxDialog(
+            onDismiss = { editing = null },
+            title = stringResource(R.string.wx_msg_edit_title),
+            content = {
+                WxTextField(
+                    text, { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2, maxLines = 6,
+                )
+            },
+            confirmText = stringResource(R.string.wx_save),
+            onConfirm = {
+                viewModel.editMessage(chat.id, target.id, text)
+                editing = null
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    deleting?.let { target ->
+        WxDialog(
+            onDismiss = { deleting = null },
+            text = stringResource(R.string.wx_msg_delete_confirm),
+            confirmText = stringResource(R.string.wx_msg_delete),
+            onConfirm = {
+                viewModel.deleteMessage(chat.id, target.id)
+                deleting = null
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
+        )
     }
 
     lightboxRecord?.let { record ->
@@ -182,50 +412,118 @@ internal fun WechatChatWindow(
     }
 }
 
+/** The shared clock as the window header shows it: 年-月-日 时:分. */
+internal fun formatPhoneClock(millis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
+
+/** Takes a long-press — no ripple, taps still go to the bubble's own controls. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.messageLongPress(onLongPress: () -> Unit): Modifier = composed {
+    combinedClickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = {},
+        onLongClick = onLongPress,
+    )
+}
+
+/** How a message without text (a picture, a transfer…) is cited: its kind or its place. */
+private fun quotedExcerpt(context: android.content.Context, message: WxMessage): String = when (message.type) {
+    WX_MSG_IMAGE -> context.getString(R.string.wx_preview_image)
+    WX_MSG_VIDEO -> context.getString(R.string.wx_preview_video)
+    WX_MSG_VOICE -> message.text.ifBlank { context.getString(R.string.wx_preview_voice) }
+    WX_MSG_REDPACKET -> message.note.ifBlank { context.getString(R.string.wx_preview_redpacket) }
+    WX_MSG_TRANSFER -> message.note.ifBlank { context.getString(R.string.wx_preview_transfer) }
+    WX_MSG_LOCATION -> listOf(message.targetName, message.note).filter { it.isNotBlank() }.joinToString(" ")
+    else -> message.text
+}
+
 @Composable
 private fun WechatMessageRow(
     data: WechatData,
     chat: WxChat,
     message: WxMessage,
     dataRoot: File,
+    sessionCharacterId: String?,
     onMediaClick: (MediaRecord) -> Unit,
     onRetryMedia: () -> Unit,
+    onClaimRedpacket: () -> Unit,
+    onAnswerTransfer: (accept: Boolean) -> Unit,
+    onJumpToQuote: (quoteText: String, quoteSenderName: String) -> Unit,
+    menuOpen: Boolean,
+    onOpenMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
+    onQuote: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     when (message.type) {
-        WX_MSG_SYSTEM -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(message.text, fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f))
-        }
+        WX_MSG_SYSTEM -> WxSystemNotice(message.text)
         else -> {
             val mine = message.senderId == WX_ME
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = if (mine) androidx.compose.foundation.layout.Arrangement.End else androidx.compose.foundation.layout.Arrangement.Start,
+                horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
             ) {
                 if (!mine) {
                     WxMessageAvatar(data, chat, message)
                     Spacer(Modifier.width(8.dp))
                 }
-                Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                Column(
+                    // A long-press anywhere on the bubble opens the message menu.
+                    modifier = Modifier.messageLongPress(onOpenMenu),
+                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+                ) {
                     // Group chat shows the sender nickname above the bubble.
-                    if (chat.type == app.tellev.core.wechat.WX_CHAT_GROUP && !mine) {
+                    if (chat.type == WX_CHAT_GROUP && !mine) {
                         Text(
                             senderDisplayName(data, chat, message),
                             fontSize = 12.sp,
-                            color = Color(0xFF888888),
+                            color = Wx.fg1,
                         )
                     }
                     when (message.type) {
                         WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia)
+                        WX_MSG_VOICE -> WxVoiceBubble(message, mine)
+                        WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket)
+                        WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer)
+                        WX_MSG_LOCATION -> WxLocationBubble(message, mine)
+                        WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
+                            onJumpToQuote(message.quoteText, message.quoteSenderName)
+                        }
                         else -> WechatTextBubble(message.text, mine)
+                    }
+                    // The menu the long-press opens, dark like WeChat's own.
+                    WxDarkMenu(expanded = menuOpen, onDismiss = onDismissMenu) {
+                        WxMenuItem(stringResource(R.string.wx_msg_quote), onClick = onQuote)
+                        // Only what says something can be reworded.
+                        if (message.type == WX_MSG_TEXT || message.type == WX_MSG_VOICE || message.type == WX_MSG_QUOTE) {
+                            WxMenuItem(stringResource(R.string.wx_msg_edit), onClick = onEdit)
+                        }
+                        WxMenuItem(stringResource(R.string.wx_msg_delete), dangerous = true, onClick = onDelete)
                     }
                 }
                 if (mine) {
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(40.dp))
+                    // 「我」这一侧的头像：绑定的角色卡图，否则品牌绿底首字。
+                    WxMeAvatar(data = data, sessionCharacterId = sessionCharacterId, size = WxDim.AVATAR_MESSAGE.dp)
                 }
             }
         }
+    }
+}
+
+/** System notice ("你领取了…的红包"): plain grey text, centred, the same on both sides. */
+@Composable
+private fun WxSystemNotice(text: String) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            fontSize = 12.sp,
+            color = Wx.fg1,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -238,36 +536,25 @@ private fun senderDisplayName(data: WechatData, chat: WxChat, message: WxMessage
 
 @Composable
 private fun WxMessageAvatar(data: WechatData, chat: WxChat, message: WxMessage) {
-    if (message.senderId == WX_ME || message.senderId.isBlank()) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .background(WechatTheme.Brand, RoundedCornerShape(4.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                data.userInfo.nickname.take(1).ifBlank { "?" },
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    } else {
-        WxContactAvatar(data = data, contactId = message.senderId, size = 40.dp)
-    }
+    WxContactAvatar(data = data, contactId = message.senderId, size = WxDim.AVATAR_MESSAGE.dp)
+}
+
+/** 气泡正文的最大宽：屏宽（减去两侧头像与间距）× 72%。 */
+@Composable
+private fun bubbleMaxWidth(): androidx.compose.ui.unit.Dp {
+    val screenWidth = LocalConfiguration.current.screenWidthDp
+    return ((screenWidth - 24).dp) * 0.72f
 }
 
 @Composable
 private fun WechatTextBubble(text: String, mine: Boolean) {
     Box(
         modifier = Modifier
-            .widthIn(max = 260.dp)
-            .background(
-                if (mine) WechatTheme.BubbleMine else Color.White,
-                RoundedCornerShape(6.dp),
-            )
+            .widthIn(max = bubbleMaxWidth())
+            .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
             .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
-        Text(text, fontSize = 15.sp, color = Color(0xFF1A1A1A))
+        Text(text, fontSize = WxDim.BUBBLE_TEXT.sp, lineHeight = 24.sp, color = Wx.fg0)
     }
 }
 
@@ -297,7 +584,7 @@ private fun WechatMediaBubble(
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        Box(Modifier.fillMaxSize().background(Color(0xFF222222)))
+                        Box(Modifier.fillMaxSize().background(Wx.videoPosterBg))
                     }
                     Text(
                         "▶",
@@ -317,28 +604,28 @@ private fun WechatMediaBubble(
         }
         WX_MEDIA_ERROR -> Column(
             modifier = size
-                .background(Color(0xFFF0F0F0), RoundedCornerShape(6.dp))
+                .background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp))
                 .clickable(onClick = onRetryMedia)
                 .padding(8.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Default.Refresh, contentDescription = null, tint = WechatTheme.UnreadRed)
+            WxIcon(WxIcRefresh, contentDescription = null, tint = Wx.fg1)
             Text(
                 stringResource(R.string.wx_media_failed),
                 fontSize = 12.sp,
-                color = Color(0xFF999999),
+                color = Wx.fg1,
             )
         }
         else -> Box(
-            modifier = size.background(Color(0xFFF0F0F0), RoundedCornerShape(6.dp)),
+            modifier = size.background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(22.dp),
                     strokeWidth = 2.dp,
-                    color = if (message.mediaStatus == WX_MEDIA_GENERATING) WechatTheme.Brand else Color(0xFFBBBBBB),
+                    color = if (message.mediaStatus == WX_MEDIA_GENERATING) Wx.brand else Wx.fg2,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -347,12 +634,278 @@ private fun WechatMediaBubble(
                         else R.string.wx_media_queued
                     ),
                     fontSize = 11.sp,
-                    color = Color(0xFF999999),
+                    color = Wx.fg1,
                 )
             }
         }
     }
 }
+
+// ----------------------------------------------------------------------
+// Typed bubbles: voice, red packet, transfer, location, quote
+// ----------------------------------------------------------------------
+
+/** The text bubble's shape, for the bubbles composed of several parts. */
+@Composable
+private fun WxBubble(mine: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = modifier
+            .widthIn(max = bubbleMaxWidth())
+            .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        content = content,
+    )
+}
+
+/**
+ * Voice message. There is no speech synthesis in the app, so the bubble cannot play anything:
+ * it shows a length (derived from the words) and tapping it reveals what was said, like
+ * WeChat's "voice to text".
+ */
+@Composable
+private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
+    var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
+    // The bar's width encodes the duration. The revealed transcript sits below it and widens
+    // the bubble up to the text limit — wrapping inside the bar's width turned it into a
+    // narrow column with the icon drawn over the first line. The bar itself keeps its fixed
+    // width (a fillMaxWidth row here would stretch the whole bubble to the limit).
+    val barWidth = (60 + 6 * message.durationSec).dp.coerceIn(60.dp, 160.dp)
+    Column(
+        modifier = Modifier
+            .widthIn(min = barWidth, max = bubbleMaxWidth())
+            .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+            modifier = Modifier
+                .width(barWidth)
+                .align(if (mine) Alignment.End else Alignment.Start),
+        ) {
+            if (mine) {
+                Text("${message.durationSec}″", fontSize = 17.sp, color = Wx.fg0)
+                Spacer(Modifier.width(4.dp))
+            }
+            WxIcon(
+                WxIcVoice,
+                contentDescription = null,
+                tint = Wx.fg0,
+                // 「我」的声波图标镜像翻转，指向气泡内侧。
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer(scaleX = if (mine) -1f else 1f),
+            )
+            if (!mine) {
+                Spacer(Modifier.width(4.dp))
+                Text("${message.durationSec}″", fontSize = 17.sp, color = Wx.fg0)
+            }
+        }
+        if (expanded && message.text.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(message.text, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg0)
+        }
+    }
+}
+
+/** Red packet: orange envelope. The amount only shows after it has been opened. */
+@Composable
+private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit) {
+    val opened = message.actionState == WX_ACTION_CLAIMED
+    Column(
+        modifier = Modifier
+            .width(200.dp)
+            .shadow(1.dp, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
+            .background(
+                Brush.horizontalGradient(listOf(Wx.redpacketTop, Wx.redpacketBottom)),
+                RoundedCornerShape(WxDim.BUTTON_CORNER.dp),
+            )
+            .clickable(enabled = !mine && !opened, onClick = onClaim)
+            .padding(14.dp),
+    ) {
+        Text(
+            message.note.ifBlank { stringResource(R.string.wx_redpacket_default_note) },
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(22.dp))
+        Text(
+            if (mine || opened) stringResource(R.string.wx_redpacket_opened_amount, message.amount.ifBlank { "?" })
+            else stringResource(R.string.wx_redpacket_open),
+            color = Color.White,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+/** Transfer: yellow card with the amount. The recipient accepts or returns it once. */
+@Composable
+private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boolean) -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(230.dp)
+            .shadow(1.dp, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
+            .background(Wx.transferBg, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier
+                    .padding(top = 1.dp)
+                    .size(34.dp)
+                    .background(Wx.transferCoin, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("¥", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("¥${message.amount.ifBlank { "?" }}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Wx.fg0)
+                Text(
+                    if (message.targetName.isBlank()) stringResource(R.string.wx_transfer_to_you)
+                    else stringResource(R.string.wx_transfer_to, message.targetName),
+                    fontSize = 11.sp,
+                    color = Wx.transferInk,
+                )
+                if (message.note.isNotBlank()) {
+                    Text(message.note, fontSize = 11.sp, color = Wx.transferInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        // Only a transfer made out to the user waits for an answer: one the user sent, or one
+        // addressed to somebody else in a group, is simply shown.
+        if (!mine && message.targetName.isBlank() && message.actionState.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.transferDivider))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    stringResource(R.string.wx_transfer_return),
+                    fontSize = 13.sp,
+                    color = Wx.transferInk,
+                    modifier = Modifier.clickable { onAnswer(false) },
+                )
+                Text(
+                    stringResource(R.string.wx_transfer_accept),
+                    fontSize = 13.sp,
+                    color = Wx.transferInk,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onAnswer(true) },
+                )
+            }
+        } else if (message.actionState == WX_ACTION_ACCEPTED || message.actionState == WX_ACTION_RETURNED) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(if (message.actionState == WX_ACTION_ACCEPTED) R.string.wx_transfer_accepted else R.string.wx_transfer_returned),
+                fontSize = 13.sp,
+                color = Wx.transferInk,
+            )
+        }
+    }
+}
+
+/** Shared location: place and address. Tapping hands the address to a maps app. */
+@Composable
+private fun WxLocationBubble(message: WxMessage, mine: Boolean) {
+    val context = LocalContext.current
+    val noMap = stringResource(R.string.wx_location_no_app)
+    WxBubble(
+        mine,
+        modifier = Modifier.width(230.dp),
+        onClick = {
+            val query = listOf(message.targetName, message.note).filter { it.isNotBlank() }.joinToString(" ")
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query)))
+            if (intent.resolveActivity(context.packageManager) == null) {
+                Toast.makeText(context, noMap, Toast.LENGTH_SHORT).show()
+            } else {
+                context.startActivity(intent)
+            }
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            WxIcon(WxIcLocation, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(
+                    message.targetName.ifBlank { message.note },
+                    fontSize = 17.sp,
+                    lineHeight = 24.sp,
+                    color = Wx.fg0,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (message.targetName.isNotBlank() && message.note.isNotBlank()) {
+                    Text(message.note, fontSize = 12.sp, color = Wx.fg1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.wx_location_view), fontSize = 11.sp, color = Wx.fg1)
+    }
+}
+
+/** Reply to an earlier message: the quoted line on top, the answer right below it. */
+@Composable
+private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, onJump: () -> Unit) {
+    val quotedName = message.quoteSenderName.ifBlank {
+        when {
+            message.quoteSenderId == WX_ME -> data.userInfo.nickname
+            message.quoteSenderId.isNotBlank() -> data.contact(message.quoteSenderId)?.displayName() ?: "?"
+            else -> "?"
+        }
+    }
+    // Both parts take the width of the wider one, so the header sits flush on the reply.
+    Column(
+        horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        modifier = Modifier.widthIn(max = bubbleMaxWidth()).width(IntrinsicSize.Max),
+    ) {
+        val hasQuote = message.quoteText.isNotBlank()
+        if (hasQuote) {
+            Text(
+                "$quotedName: ${message.quoteText}",
+                fontSize = 12.sp,
+                color = Wx.fg1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                    .clickable(onClick = onJump)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+        Text(
+            message.text,
+            fontSize = WxDim.BUBBLE_TEXT.sp,
+            lineHeight = 24.sp,
+            color = Wx.fg0,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    if (mine) Wx.bubbleMine else Wx.bg2,
+                    remember(mine, hasQuote) { quoteTailShape(mine, hasQuote) },
+                )
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        )
+    }
+}
+
+/** 引用气泡的尾巴：上半截被引用条压住，只有下半截是圆角；mine 时右侧带尾巴。 */
+private fun quoteTailShape(mine: Boolean, hasQuote: Boolean): androidx.compose.ui.graphics.Shape =
+    if (hasQuote) {
+        androidx.compose.foundation.shape.RoundedCornerShape(
+            topStart = 0.dp, topEnd = 0.dp, bottomStart = WxDim.BUBBLE_CORNER.dp, bottomEnd = WxDim.BUBBLE_CORNER.dp,
+        )
+    } else {
+        wxBubbleShape(mine)
+    }
 
 /** Synthesize a lightbox record from a phone message (same viewer as the chat floors). */
 private fun WxMessage.toMediaRecord(): MediaRecord = MediaRecord(

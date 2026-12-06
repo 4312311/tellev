@@ -17,12 +17,30 @@ const val WX_GENDER_FEMALE = "female"
 const val WX_CHAT_SINGLE = "single"
 const val WX_CHAT_GROUP = "group"
 
+/** Story-floor filters for [WechatSettings.storyContextFilter]. */
+const val WX_STORY_FILTER_ALL = "all"
+const val WX_STORY_FILTER_INSIDE = "inside"
+const val WX_STORY_FILTER_OUTSIDE = "outside"
+
 /** Message types. Text messages carry the raw content; media messages keep [WxMessage.text] as
- *  the original prompt tag so the model context keeps seeing it (media-auto-gen parity). */
+ *  the original prompt tag so the model context keeps seeing it (media-auto-gen parity).
+ *  Voice: [WxMessage.text] is what was said. Red packet / transfer / location: the payload
+ *  sits in [WxMessage.amount] / [WxMessage.note] / [WxMessage.targetName]. Quote: a text reply
+ *  carrying [WxMessage.quoteText]. */
 const val WX_MSG_TEXT = "text"
 const val WX_MSG_IMAGE = "image"
 const val WX_MSG_VIDEO = "video"
 const val WX_MSG_SYSTEM = "system"
+const val WX_MSG_VOICE = "voice"
+const val WX_MSG_REDPACKET = "redpacket"
+const val WX_MSG_TRANSFER = "transfer"
+const val WX_MSG_LOCATION = "location"
+const val WX_MSG_QUOTE = "quote"
+
+/** User actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet. */
+const val WX_ACTION_CLAIMED = "claimed"
+const val WX_ACTION_ACCEPTED = "accepted"
+const val WX_ACTION_RETURNED = "returned"
 
 /** Media delivery states for [WxMessage.mediaStatus]. */
 const val WX_MEDIA_PENDING = "pending"
@@ -77,6 +95,20 @@ data class WxMessage(
     /** Floor index of the story message that produced this entry (-1 = user/phone-side). */
     val floorIndex: Int = -1,
     val fromAi: Boolean = false,
+    /** Red packet / transfer amount in yuan as written ("66.66"); blank when unparsable. */
+    val amount: String = "",
+    /** Red packet greeting, transfer description or the location's street address. */
+    val note: String = "",
+    /** Transfer recipient (blank = the user) or the location's place name. */
+    val targetName: String = "",
+    /** Voice message length in seconds (derived from the transcript length). */
+    val durationSec: Int = 0,
+    /** Quote reply: the quoted message's sender and text ([senderId] may be blank). */
+    val quoteSenderId: String = "",
+    val quoteSenderName: String = "",
+    val quoteText: String = "",
+    /** Red packet / transfer state after the user tapped it (see [WX_ACTION_CLAIMED]). */
+    val actionState: String = "",
 )
 
 @Serializable
@@ -100,14 +132,105 @@ data class WxUserInfo(
     val avatarPath: String = "",
 )
 
-/** Moments post — structure reserved for a later phase; the UI ships pages-only first. */
+/** Moments author id for the user's own posts, likes and comments ([WX_ME]). */
+const val WX_MOMENT_ME = WX_ME
+
+/** One picture slot of a moments post; generated through the shared media pipeline. */
+@Serializable
+data class WxMomentImage(
+    val id: String,
+    /** English image prompt; the only thing stored until the picture exists. */
+    val prompt: String,
+    /** Generated file path relative to the data root; blank until [WX_MEDIA_DONE]. */
+    val path: String = "",
+    /** [WX_MEDIA_PENDING] / GENERATING / DONE / ERROR. */
+    val status: String = WX_MEDIA_PENDING,
+    val error: String = "",
+)
+
+/**
+ * One comment (or reply to another comment) under a moments post. [replyToId] is blank for a
+ * direct comment on the post; otherwise the id of the comment being answered.
+ */
+@Serializable
+data class WxMomentComment(
+    val id: String,
+    /** A contact id, or [WX_MOMENT_ME] for the user. */
+    val authorId: String,
+    val text: String,
+    val replyToId: String = "",
+    val createdAtMillis: Long = 0L,
+    val fromAi: Boolean = false,
+    /** Story floor that produced this comment; blank = not from the story. */
+    val storyMessageId: String = "",
+    /**
+     * The user commented under a contact's post and the post's author still owes a reply; set
+     * for the user's own comments only, cleared when the author answers.
+     */
+    val awaitingReply: Boolean = false,
+)
+
+/**
+ * One moments post. [no] is the stable number the model references (`#no` in the injected
+ * text, `post="no"` in likes/comments) — it is assigned once at creation and never changes.
+ * [contactId] is blank for the user's own posts. Stories from a regenerated floor are
+ * withdrawn through [storyMessageId].
+ */
 @Serializable
 data class WxMomentPost(
     val id: String,
+    val no: Int,
+    /** Author contact id; blank = the user. */
     val contactId: String,
     val text: String = "",
-    val imagePaths: List<String> = emptyList(),
+    val images: List<WxMomentImage> = emptyList(),
     val createdAtMillis: Long = 0L,
+    /** From the phone-side requests or the story floors; the user's own writes are false. */
+    val fromAi: Boolean = false,
+    /** Story floor that produced this post; blank = not from the story. */
+    val storyMessageId: String = "",
+    /** Liker ids in like order: contact ids or [WX_MOMENT_ME]. */
+    val likes: List<String> = emptyList(),
+    val comments: List<WxMomentComment> = emptyList(),
+    /**
+     * The user's own post that no contact has liked or commented on yet; shown as the
+     * 「待互动」 bar until an interaction arrives (and kept when a round produced none).
+     */
+    val awaitingInteractions: Boolean = false,
+)
+
+/**
+ * Settings that belong to one conversation's phone rather than to the phone as a device: which
+ * world books (and entries) ride along and how story floors are filtered. A new conversation of
+ * the same character starts from a copy of the previous one's values, then goes its own way.
+ */
+@Serializable
+data class WechatSessionSettings(
+    val worldBookIds: List<String> = emptyList(),
+    /** Entries unchecked for the phone, per world book id (absent book = every enabled entry). */
+    val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
+    val storyContextFloors: Int = 10,
+    val storyContextFilter: String = WX_STORY_FILTER_INSIDE,
+    val storyContextFilterTags: String = "",
+)
+
+/**
+ * One story floor's contribution to the phone: the floor is identified by its message id and
+ * the hash of its text, so a floor that is regenerated (same id, new text) or deleted has the
+ * messages it produced removed before it is read again.
+ */
+@Serializable
+data class WxStoryImport(
+    val storyMessageId: String,
+    val contentHash: Int,
+    /** Ids of the phone messages created from this floor. */
+    val messageIds: List<String> = emptyList(),
+    /** Ids of the moments posts created from this floor (withdrawn with the floor). */
+    val momentPostIds: List<String> = emptyList(),
+    /** Comments this floor created, as `postId:commentId`. */
+    val momentCommentIds: List<String> = emptyList(),
+    /** Likes this floor created, as `postId:likerId` (withdrawn by removing the liker). */
+    val momentLikes: List<String> = emptyList(),
 )
 
 /** One session's whole phone state. */
@@ -117,14 +240,76 @@ data class WechatData(
     val contacts: List<WxContact> = emptyList(),
     val chats: List<WxChat> = emptyList(),
     val moments: List<WxMomentPost> = emptyList(),
+    /**
+     * The clock when the moments were last refreshed: the earliest time a refreshed post may
+     * carry (a floor of the timeline the feed has already covered). 0 = never refreshed; the
+     * first refresh then reaches one day back.
+     */
+    val momentsRefreshedAt: Long = 0L,
+    /** Posts that arrived while the moments page was closed; cleared when it is opened. */
+    val momentsUnread: Int = 0,
+    /**
+     * The phone's "now" in epoch millis: the one clock the phone and the story share. Every
+     * reply starts from it and names the time it ends at. 0 = not synced yet — nothing on the
+     * phone may be dated, so sending and generating are refused until the story (or the user,
+     * by hand) names a time.
+     */
+    val nowMillis: Long = 0L,
+    /**
+     * Where the story's timeline has reached: the newest valid time tag across its AI floors.
+     * Recomputed on every sync and allowed to move backwards (a regenerated floor can take the
+     * story back in time). 0 = the story carries no time tag.
+     */
+    val storyTimeMillis: Long = 0L,
+    /**
+     * Whether the clock has been realigned to the story once (older builds seeded it with the
+     * real clock, which must not survive as a seemingly-synced time). Set by the first sync.
+     */
+    val clockMigrated: Boolean = false,
+    /** This conversation's own settings; null = not initialized yet (see WechatViewModel). */
+    val sessionSettings: WechatSessionSettings? = null,
+    /** What the story's floors have added to the phone, per floor. */
+    val storyImports: List<WxStoryImport> = emptyList(),
+    /**
+     * The current persona's description, merged in at read time by [withUser] — never stored.
+     * Chat and moments prompts carry it as 用户描述 so the peers know who they are talking to.
+     */
+    @kotlinx.serialization.Transient val userDescription: String = "",
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 
+    /** False until the clock has a time to stand on (S0 — the phone is read-only then). */
+    val timeSynced: Boolean get() = nowMillis > 0L
+
     fun chat(id: String): WxChat? = chats.firstOrNull { it.id == id }
+
+    fun momentPost(id: String): WxMomentPost? = moments.firstOrNull { it.id == id }
+
+    /** Author display name of a moments post / comment / like: contact, or the user's nickname. */
+    fun momentAuthorName(authorId: String): String = when {
+        authorId == WX_ME || authorId.isBlank() ->
+            userInfo.nickname.ifBlank { app.tellev.core.i18n.UiStrings.get(app.tellev.core.i18n.S.wx_me_default_nickname) }
+        else -> contact(authorId)?.displayName() ?: authorId
+    }
 
     /** Chat display name: peer remark/nickname, or the group name. */
     fun chatDisplayName(chat: WxChat): String = when (chat.type) {
         WX_CHAT_GROUP -> chat.groupName
         else -> contact(chat.contactId)?.displayName() ?: ""
     }
+}
+
+/**
+ * Merge the app's current persona into a freshly read phone document (never persisted): a
+ * blank stored nickname inherits the persona's name, and the persona's description rides
+ * along as [WechatData.userDescription]. Everything downstream — prompts, UI, the story
+ * variables — reads `userInfo.nickname`, so this one wrapper inherits everywhere; switching
+ * or editing the persona moves the phone's "我" with it until the user sets a nickname by hand.
+ */
+fun WechatData.withUser(persona: app.tellev.core.model.Persona?): WechatData {
+    if (persona == null) return this
+    return copy(
+        userInfo = userInfo.copy(nickname = userInfo.nickname.ifBlank { persona.name }),
+        userDescription = persona.description.trim(),
+    )
 }

@@ -6,21 +6,52 @@ import androidx.lifecycle.viewModelScope
 import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
+import app.tellev.core.model.ChatMessage
+import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
+import app.tellev.core.wechat.WechatContactMerge
+import app.tellev.core.wechat.WechatMomentsOps
+import app.tellev.core.wechat.WechatSessionSettings
+import app.tellev.core.wechat.WechatStoryBridge
+import app.tellev.core.wechat.WX_MSG_IMAGE
+import app.tellev.core.wechat.WX_MSG_LOCATION
+import app.tellev.core.wechat.WX_MSG_QUOTE
+import app.tellev.core.wechat.WX_MSG_REDPACKET
+import app.tellev.core.wechat.WX_MSG_TRANSFER
+import app.tellev.core.wechat.WX_MSG_VIDEO
+import app.tellev.core.wechat.WX_STORY_FILTER_ALL
+import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
+import app.tellev.core.wechat.WX_MSG_VOICE
+import app.tellev.core.wechat.WechatPromptKit
+import app.tellev.core.wechat.WX_ACTION_ACCEPTED
+import app.tellev.core.wechat.WX_ACTION_CLAIMED
+import app.tellev.core.wechat.WX_ACTION_RETURNED
+import app.tellev.core.wechat.WX_MSG_SYSTEM
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.withUser
+import app.tellev.core.i18n.S
+import app.tellev.core.i18n.UiStrings
+import app.tellev.core.model.ChatSession
+import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.wechat.WechatSettings
 import app.tellev.core.wechat.WechatSettingsStore
 import app.tellev.core.wechat.WechatStore
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMessage
+import app.tellev.core.wechat.WxMomentComment
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
@@ -34,10 +65,26 @@ class WechatViewModel(
     private val settingsStore: WechatSettingsStore,
     private val store: WechatStore,
     private val secretStore: SecretStore,
+    /** Tells the story chat about this phone; null where the story bridge is not wired. */
+    private val storyBridge: WechatStoryBridge? = null,
+    /** The story's world-book token budget right now (null = unknown), for the injection size note. */
+    val storyWorldInfoBudget: () -> Int? = { null },
 ) : ViewModel() {
 
     private val _data = MutableStateFlow(WechatData())
     val data: StateFlow<WechatData> = _data
+
+    /**
+     * The app's current persona — the first one, the same default the chat screen starts from.
+     * The phone's "我" inherits its name and description ([withUser]) until the user sets a
+     * nickname by hand; editing or switching the persona moves the inherited values with it.
+     */
+    private suspend fun currentPersona(): app.tellev.core.model.Persona? =
+        runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
+
+    /** Read one phone document with the persona-inherited user info applied. */
+    private suspend fun readPhone(id: String): WechatData =
+        store.read(id).withUser(currentPersona())
 
     private val _settings = MutableStateFlow(WechatSettings())
     val settings: StateFlow<WechatSettings> = _settings
@@ -64,28 +111,297 @@ class WechatViewModel(
 
     data class SessionInfo(val sessionId: String, val title: String, val characterId: String?)
 
+    /** The window the user is looking at; what arrives elsewhere is unread and announced. */
+    private val _openChatId = MutableStateFlow<String?>(null)
+    val openChatId: StateFlow<String?> = _openChatId
+
+    /**
+     * A message that just arrived in a window the user is not looking at (a reply written in
+     * the story). Shown as a banner at the top of the phone, like WeChat's own in-app notice.
+     */
+    data class NewMessageNotice(val chatId: String, val title: String, val preview: String, val seq: Long)
+
+    private val _notice = MutableStateFlow<NewMessageNotice?>(null)
+    val notice: StateFlow<NewMessageNotice?> = _notice
+    private var noticeSeq = 0L
+
+    /** Where the phone's clock stands, from the story's newest AI floor ([TimeSyncState]). */
+    data class TimeSync(val state: TimeSyncState, val clockMillis: Long)
+
+    enum class TimeSyncState {
+        /** No clock at all: the phone is read-only until the story (or the user) names a time. */
+        UNSYNCED,
+        /** The newest AI floor has no time tag; the clock holds the floor before it. */
+        STALE,
+        /** The newest AI floor dates the story. */
+        SYNCED,
+    }
+
+    private val _timeSync = MutableStateFlow(TimeSync(TimeSyncState.UNSYNCED, 0L))
+    val timeSync: StateFlow<TimeSync> = _timeSync
+
     init {
+        viewModelScope.launch { _settings.value = settingsStore.load() }
+    }
+
+    /** The conversation the phone should show; the latest [bindTo] wins over earlier ones. */
+    private var wantedSession: ChatSession? = null
+    private var boundOnce = false
+    private val bindMutex = Mutex()
+
+    /**
+     * Bind the phone to the conversation open in the chat tab. Contacts, chats and moments are
+     * one document per session, so a new session (or another character's session) starts with
+     * an empty phone and switching back restores the previous one. With no conversation open
+     * (a fresh start, the chat tab still showing the cards) the phone shows the most recently
+     * used conversation, so it does not look empty until one is opened; with no conversation
+     * at all it lives under the unbound pseudo session.
+     */
+    fun bindTo(session: ChatSession?) {
+        wantedSession = session
+        val id = session?.id ?: DEFAULT_SESSION_ID
+        if (boundOnce && _sessionId.value == id) return
         viewModelScope.launch {
-            _settings.value = settingsStore.load()
-            val summaries = runCatching { dataStore.listChatSessionSummaries() }.getOrDefault(emptyList())
-            val session = summaries.firstOrNull()
-            val id = session?.id ?: DEFAULT_SESSION_ID
-            _sessionId.value = id
-            _sessionInfo.value = SessionInfo(
-                sessionId = id,
-                title = session?.title ?: "",
-                characterId = runCatching { dataStore.readChatSession(id).characterId }.getOrNull(),
-            )
-            _data.value = store.read(id)
+            bindMutex.withLock {
+                // Sessions can be switched quickly one after the other: only the last ask counts.
+                val target = wantedSession ?: latestConversation() ?: return@withLock
+                val targetId = target.id.ifBlank { DEFAULT_SESSION_ID }
+                if (boundOnce && _sessionId.value == targetId) return@withLock
+                // A phone that lived under the unbound pseudo session moves to the first real
+                // conversation once, so it does not look lost; one that was trashed comes back.
+                store.adoptLegacyDefault(targetId)
+                store.restoreFromTrash(targetId)
+                _sessionInfo.value = SessionInfo(
+                    sessionId = targetId,
+                    title = target.title,
+                    characterId = target.characterId,
+                )
+                _sessionId.value = targetId
+                _data.value = readPhone(targetId)
+                boundOnce = true
+                storyBridge?.sessionId = targetId
+                lastSession = target
+                initializeSessionSettings(target)
+                collectOrphanPhones()
+                syncStory(target.messages)
+            }
         }
+    }
+
+    /**
+     * Give a conversation its own world books and story filter the first time its phone is
+     * opened. A new conversation of the same character starts from what the previous
+     * conversation of that character had chosen, then goes its own way. The very first one
+     * keeps what the phone used app-wide before the split — once, so another character's first
+     * conversation does not inherit it.
+     */
+    private suspend fun initializeSessionSettings(session: ChatSession) {
+        val own = _data.value.sessionSettings
+        if (own == null) {
+            val initial = (previousConversationSettings(session) ?: takeLegacySessionSettings() ?: WechatSessionSettings())
+                .withoutLegacyFilterSeed()
+            updatePhone { current -> if (current.sessionSettings != null) current else current.copy(sessionSettings = initial) }
+            return
+        }
+        // Phones saved while the filter seeded `<content>` keep that example text forever —
+        // rewrite the old default pair (whole floor + `content`) to the new defaults, once. A
+        // pair the user deliberately changed no longer matches and is left alone.
+        if (own.storyContextFilter == WX_STORY_FILTER_ALL && own.storyContextFilterTags == "content") {
+            updateSessionSettings { it.copy(storyContextFilter = WX_STORY_FILTER_INSIDE, storyContextFilterTags = "") }
+        }
+    }
+
+    /** The seeded filter default of the earlier build is the app's example, not a user choice. */
+    private fun WechatSessionSettings.withoutLegacyFilterSeed(): WechatSessionSettings =
+        if (storyContextFilter == WX_STORY_FILTER_ALL && storyContextFilterTags == "content") {
+            copy(storyContextFilter = WX_STORY_FILTER_INSIDE, storyContextFilterTags = "")
+        } else {
+            this
+        }
+
+    /** What the previous conversation of the same character has set, newest conversation first. */
+    private suspend fun previousConversationSettings(session: ChatSession): WechatSessionSettings? {
+        val characterId = session.characterId ?: return null
+        val others = runCatching { dataStore.listChatSessionSummaries(characterId) }.getOrDefault(emptyList())
+            .filter { it.id != session.id }
+            .sortedByDescending { it.lastMessageAtMillis }
+        for (other in others) {
+            runCatching { store.read(other.id).sessionSettings }.getOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun takeLegacySessionSettings(): WechatSessionSettings? {
+        val settings = _settings.value
+        if (settings.legacySessionSettingsMigrated) return null
+        val next = settings.copy(legacySessionSettingsMigrated = true)
+        settingsStore.save(next)
+        _settings.value = next
+        return WechatSessionSettings(
+            worldBookIds = settings.worldBookIds,
+            worldBookExcludedEntries = settings.worldBookExcludedEntries,
+            storyContextFloors = settings.storyContextFloors,
+            storyContextFilter = settings.storyContextFilter,
+            storyContextFilterTags = settings.storyContextFilterTags,
+        )
+    }
+
+    /**
+     * Phones whose conversation no longer exists (a deleted conversation, also through a
+     * deleted character) move to the trash. Reversible by design: should a conversation come
+     * back, binding it puts its phone back, so a wrong listing costs nothing.
+     */
+    private suspend fun collectOrphanPhones() {
+        val live = runCatching { dataStore.listChatSessionSummaries() }.getOrElse { return }.map { it.id }.toSet()
+        for (id in store.listIds()) {
+            if (id != DEFAULT_SESSION_ID && id !in live) store.delete(id)
+        }
+    }
+
+    private var storySyncJob: Job? = null
+
+    /**
+     * The story's state changed (a reply finished, a floor was regenerated or deleted). It
+     * changes on every streamed token, so the phone waits for it to settle before reading.
+     */
+    fun onStoryChanged(session: ChatSession?) {
+        if (session == null || session.id != _sessionId.value) return
+        lastSession = session
+        storySyncJob?.cancel()
+        storySyncJob = viewModelScope.launch {
+            delay(800)
+            syncStory(session.messages)
+        }
+    }
+
+    /** The last story state seen; kept so the phone can re-read it when it comes to the front. */
+    private var lastSession: ChatSession? = null
+
+    /**
+     * The phone came to the foreground: read the story again. Changes that the root's trigger
+     * does not see (a floor in the middle edited or deleted) are caught here.
+     */
+    fun resyncStory() {
+        lastSession?.let { onStoryChanged(it) }
+    }
+
+    /**
+     * Read the story's floors into the phone ([WechatComms.syncWithStory]): the shared clock
+     * and the `<wechat>` blocks written in the story. What arrived in a window the user is not
+     * looking at stays unread and is announced once.
+     */
+    private suspend fun syncStory(messages: List<ChatMessage>) {
+        val id = _sessionId.value ?: return
+        val merge = comms.syncWithStory(id, messages) ?: run {
+            reportError(UiStrings.get(S.wx_error_data_unreadable))
+            return
+        }
+        if (merge.changed) {
+            val open = _openChatId.value
+            val data = if (open != null && (merge.addedPerChat[open] ?: 0) > 0) {
+                merge.data.copy(chats = merge.data.chats.map { if (it.id == open) it.copy(unread = 0) else it })
+            } else {
+                merge.data
+            }
+            _data.value = data.withUser(currentPersona())
+            when {
+                merge.unrouted > 0 -> reportError(UiStrings.get(S.wx_story_unrouted, merge.unrouted))
+                merge.unroutedMoments > 0 -> reportError(UiStrings.get(S.wx_moments_unrouted, merge.unroutedMoments))
+            }
+            val announced = merge.addedPerChat.keys.firstOrNull { it != open }
+            if (announced != null) {
+                val chat = data.chat(announced)
+                val last = chat?.messages?.lastOrNull()
+                if (chat != null && last != null) {
+                    _notice.value = NewMessageNotice(
+                        chatId = announced,
+                        title = data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                        preview = messagePreview(last),
+                        seq = ++noticeSeq,
+                    )
+                }
+            }
+        }
+        // The clock's state follows the story even when nothing else moved: an edit that only
+        // added or removed a time tag still changes what the banners must say.
+        updateTimeSync(messages)
+    }
+
+    /** Re-derive [TimeSync] from the phone's clock and the story's newest AI floor. */
+    private fun updateTimeSync(messages: List<ChatMessage>) {
+        val data = _data.value
+        _timeSync.value = when {
+            !data.timeSynced -> TimeSync(TimeSyncState.UNSYNCED, 0L)
+            !WechatReplyAssembler.scanStoryTime(messages).latestFloorHasTag ->
+                TimeSync(TimeSyncState.STALE, data.nowMillis)
+            else -> TimeSync(TimeSyncState.SYNCED, data.nowMillis)
+        }
+    }
+
+    /**
+     * The user sets the clock by hand (the banner / the time row's dialog). The story's next
+     * dated floor wins over it: [WechatData.storyTimeMillis] did not move, so the following
+     * sync keeps the manual time — and the one after a story change replaces it, possibly
+     * backwards, which the dialog warns about.
+     */
+    fun setTimeManually(millis: Long) {
+        if (millis <= 0L) return
+        viewModelScope.launch {
+            if (updatePhone { it.copy(nowMillis = millis) }) {
+                lastSession?.let { updateTimeSync(it.messages) }
+            }
+        }
+    }
+
+    /** Dismiss the new-message banner (it also dismisses itself after a while). */
+    fun dismissNotice() {
+        _notice.value = null
+    }
+
+    /** One-line preview of a message for lists and the banner. */
+    private fun messagePreview(message: WxMessage): String = when (message.type) {
+        WX_MSG_IMAGE -> UiStrings.get(S.wx_preview_image)
+        WX_MSG_VIDEO -> UiStrings.get(S.wx_preview_video)
+        WX_MSG_VOICE -> UiStrings.get(S.wx_preview_voice)
+        WX_MSG_REDPACKET -> UiStrings.get(S.wx_preview_redpacket)
+        WX_MSG_TRANSFER -> UiStrings.get(S.wx_preview_transfer)
+        WX_MSG_LOCATION -> UiStrings.get(S.wx_preview_location)
+        WX_MSG_QUOTE -> UiStrings.get(S.wx_preview_quote) + message.text
+        else -> message.text
+    }
+
+    /** The conversation with the newest message, shown when none is open. */
+    private suspend fun latestConversation(): ChatSession? = runCatching {
+        dataStore.listChatSessionSummaries().firstOrNull()?.let { dataStore.readChatSession(it.id) }
+    }.getOrNull()
+
+    /** The conversation was deleted in the chat tab: its phone goes with it. */
+    fun deletePhone(sessionId: String) {
+        viewModelScope.launch { store.delete(sessionId) }
     }
 
     fun consumeError() {
         _error.value = null
     }
 
-    private fun reportError(message: String?) {
+    /** Show one message on the phone's snackbar (errors and short confirmations alike). */
+    fun reportError(message: String?) {
         if (!message.isNullOrBlank()) _error.value = message
+    }
+
+    /**
+     * [WechatStore.update] on the bound session. A document that cannot be read aborts the
+     * write and is reported on the snackbar instead of crashing or overwriting the phone.
+     */
+    private suspend fun updatePhone(transform: (WechatData) -> WechatData): Boolean {
+        val id = _sessionId.value ?: return false
+        val updated = runCatching { store.update(id, transform) }.getOrElse {
+            reportError(UiStrings.get(S.wx_error_data_unreadable))
+            return false
+        }
+        // The stored document is raw; the screen keeps showing the inherited user info.
+        _data.value = updated.withUser(currentPersona())
+        return true
     }
 
     // ----------------------------------------------------------------------
@@ -93,15 +409,20 @@ class WechatViewModel(
     // ----------------------------------------------------------------------
 
     fun openChat(chatId: String) {
+        _openChatId.value = chatId
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            val updated = store.update(id) { current ->
+            updatePhone { current ->
                 current.copy(chats = current.chats.map {
                     if (it.id == chatId && it.unread > 0) it.copy(unread = 0) else it
                 })
             }
-            _data.value = updated
         }
+    }
+
+    /** The user left the chat window: what arrives from now on is unread again. */
+    fun closeChat() {
+        _openChatId.value = null
     }
 
     /**
@@ -112,46 +433,75 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             var chatId = ""
-            _data.value = store.update(id) { current ->
+            val stored = updatePhone { current ->
                 val existing = current.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
-                chatId = existing?.id ?: newChatId()
+                // A single chat is the conversation with one contact, so it takes the contact's
+                // id (unless something else already holds it, e.g. a chat from an older build).
+                chatId = existing?.id ?: contactId.takeIf { id -> current.chats.none { it.id == id } } ?: newChatId()
                 if (existing != null) current else current.copy(chats = current.chats + WxChat(
                     id = chatId,
                     type = WX_CHAT_SINGLE,
                     contactId = contactId,
                 ))
             }
-            onOpened(chatId)
+            if (stored) onOpened(chatId)
         }
     }
 
     /**
-     * Persist the user's message and start the reply generation. Returns immediately; progress
-     * is observable via [busyChatId].
+     * Persist the user's message. No reply is requested: the user can send several messages
+     * and ask for one reply with [generateReply], or let the story answer instead. With
+     * [quote] the message answers an earlier one (long-press → 引用), citing [quoteText].
      */
-    fun sendMessage(chatId: String, text: String) {
+    fun sendMessage(chatId: String, text: String, quote: WxMessage? = null, quoteText: String = quote?.text.orEmpty()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val id = _sessionId.value ?: return
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            store.update(id) { current ->
-                val chats = current.chats.map { chat ->
-                    if (chat.id != chatId) chat else chat.copy(
-                        messages = chat.messages + WxMessage(
-                            id = newMessageId(),
-                            senderId = WX_ME,
-                            type = WX_MSG_TEXT,
-                            text = trimmed,
-                            createdAtMillis = now,
-                        ),
-                    )
-                }
-                current.copy(chats = chats)
-            }
-            _data.value = store.read(id)
-            runReply(id, chatId)
+        // A message needs a time to be stamped with; before the sync there is none (S0).
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
         }
+        viewModelScope.launch {
+            // The message is dated from the phone's shared clock, like everything else.
+            val now = _data.value.nowMillis
+            updatePhone { current ->
+                val message = WechatReplyAssembler.userMessage(current, newMessageId(), trimmed, now, quote, quoteText)
+                current.copy(chats = current.chats.map { chat ->
+                    if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /** Change what a message says (long-press → 编辑). Blank text leaves it as it was. */
+    fun editMessage(chatId: String, messageId: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            updatePhone { WechatReplyAssembler.editedMessage(it, chatId, messageId, trimmed) }
+        }
+    }
+
+    /** Remove a message (long-press → 删除). */
+    fun deleteMessage(chatId: String, messageId: String) {
+        viewModelScope.launch {
+            updatePhone { WechatReplyAssembler.deletedMessage(it, chatId, messageId) }
+        }
+    }
+
+    /**
+     * Reply, in one go, to everything the user sent into [chatId] since its last reply — the
+     * 「生成回复」 button. Does nothing while another reply is being generated.
+     */
+    fun generateReply(chatId: String) {
+        val id = _sessionId.value ?: return
+        if (_busyChatId.value != null) return
+        // Same read-only rule as sending: an unsynced phone cannot hold a conversation.
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch { runReply(id, chatId) }
     }
 
     /** Manual media retry from a failed bubble. */
@@ -159,7 +509,49 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             comms.generateMedia(id, chatId, messageId)
-            _data.value = store.read(id)
+            _data.value = readPhone(id)
+        }
+    }
+
+    /** The user opened a red packet. */
+    fun claimRedpacket(chatId: String, messageId: String) = actOnMessage(chatId, messageId, WX_ACTION_CLAIMED)
+
+    /** The user accepted (or returned) a transfer. */
+    fun answerTransfer(chatId: String, messageId: String, accept: Boolean) =
+        actOnMessage(chatId, messageId, if (accept) WX_ACTION_ACCEPTED else WX_ACTION_RETURNED)
+
+    /**
+     * Mark the user's action on a red packet / transfer and leave a system line behind it, so
+     * the bubble shows the outcome and the model — who sees that line in the chat history —
+     * knows it happened.
+     */
+    private fun actOnMessage(chatId: String, messageId: String, action: String) {
+        viewModelScope.launch {
+            // The persisted notice names the user as the phone shows them (inherited persona
+            // name when no nickname is stored) — the transform itself is not suspend.
+            val myName = _data.value.userInfo.nickname
+            updatePhone { current ->
+                val chat = current.chats.firstOrNull { it.id == chatId } ?: return@updatePhone current
+                val message = chat.messages.firstOrNull { it.id == messageId } ?: return@updatePhone current
+                if (message.actionState.isNotEmpty()) return@updatePhone current
+                val sender = if (message.senderId == WX_ME) myName
+                else current.contact(message.senderId)?.displayName() ?: message.senderName
+                val notice = when (action) {
+                    WX_ACTION_CLAIMED -> UiStrings.get(S.wx_sys_redpacket_claimed, sender)
+                    WX_ACTION_ACCEPTED -> UiStrings.get(S.wx_sys_transfer_accepted, sender)
+                    else -> UiStrings.get(S.wx_sys_transfer_returned, sender)
+                }
+                val acted = message.copy(actionState = action)
+                val messages = chat.messages.map { if (it.id == messageId) acted else it } + WxMessage(
+                    id = newMessageId(),
+                    senderId = "",
+                    type = WX_MSG_SYSTEM,
+                    text = notice,
+                    // The notice sits on the story's timeline, not the real one.
+                    createdAtMillis = current.nowMillis,
+                )
+                current.copy(chats = current.chats.map { if (it.id == chatId) chat.copy(messages = messages) else it })
+            }
         }
     }
 
@@ -168,15 +560,150 @@ class WechatViewModel(
         val result = comms.replyToChat(sessionId, chatId)
         _busyChatId.value = null
         if (!result.ok) reportError(result.error)
-        _data.value = store.read(sessionId)
+        _data.value = readPhone(sessionId)
     }
 
     fun deleteChat(chatId: String) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            _data.value = store.update(id) { current ->
+            updatePhone { current ->
                 current.copy(chats = current.chats.filterNot { it.id == chatId })
             }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Moments
+    // ----------------------------------------------------------------------
+
+    /** True while a moments request (refresh or 生成互动) is running. */
+    private val _busyMoments = MutableStateFlow(false)
+    val busyMoments: StateFlow<Boolean> = _busyMoments
+
+    /** The user entered the moments page: the unseen posts have been seen. */
+    fun markMomentsSeen() {
+        if (_data.value.momentsUnread <= 0) return
+        viewModelScope.launch {
+            updatePhone { it.copy(momentsUnread = 0) }
+        }
+    }
+
+    /** The user publishes a text post (v1), dated from the phone clock, awaiting interactions. */
+    fun publishMoment(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            val now = _data.value.nowMillis
+            updatePhone { current -> WechatMomentsOps.userPost(current, newMomentPostId(), trimmed, now) }
+        }
+    }
+
+    /** The like of the user's own on a post, toggled. */
+    fun toggleMomentLike(postId: String) {
+        viewModelScope.launch { updatePhone { WechatMomentsOps.toggleMyLike(it, postId) } }
+    }
+
+    /** The user comments (or replies to [replyTo]) under a post; the post's author now owes a reply. */
+    fun commentMoment(postId: String, text: String, replyTo: WxMomentComment? = null) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            val now = _data.value.nowMillis
+            updatePhone {
+                WechatMomentsOps.userComment(it, postId, newMomentCommentId(), trimmed, now, replyTo?.id.orEmpty())
+            }
+        }
+    }
+
+    /** Change what a post says (long-press → 编辑). */
+    fun editMomentPost(postId: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { updatePhone { WechatMomentsOps.editedPost(it, postId, trimmed) } }
+    }
+
+    /** Remove a post; its comments go with it. */
+    fun deleteMomentPost(postId: String) {
+        viewModelScope.launch { updatePhone { WechatMomentsOps.deletedPost(it, postId) } }
+    }
+
+    /** Change what a comment says (long-press → 编辑). */
+    fun editMomentComment(postId: String, commentId: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { updatePhone { WechatMomentsOps.editedComment(it, postId, commentId, trimmed) } }
+    }
+
+    /** Remove a comment; the replies to it go with it. */
+    fun deleteMomentComment(postId: String, commentId: String) {
+        viewModelScope.launch { updatePhone { WechatMomentsOps.deletedComment(it, postId, commentId) } }
+    }
+
+    /**
+     * 下拉刷新: ask the model for 1–3 contacts' new posts. Always triggered from the moments
+     * page, so what arrives there is seen at once (nothing is counted unread).
+     */
+    fun refreshMoments() {
+        val id = _sessionId.value ?: return
+        if (_busyMoments.value) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _busyMoments.value = true
+            val result = comms.refreshMoments(id, countUnread = false)
+            _busyMoments.value = false
+            reportMomentsResult(result)
+            _data.value = readPhone(id)
+        }
+    }
+
+    /** The 待互动 bar's button: interactions for the user's posts and comments. */
+    fun generateMomentInteractions() {
+        val id = _sessionId.value ?: return
+        if (_busyMoments.value) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _busyMoments.value = true
+            val result = comms.generateMomentInteractions(id)
+            _busyMoments.value = false
+            if (result.ok && result.addedLikes == 0 && result.addedComments == 0) {
+                // The round settled nothing: the markers stay and the button can be pressed again.
+                reportError(UiStrings.get(S.wx_moments_no_interaction))
+            } else {
+                reportMomentsResult(result)
+            }
+            _data.value = readPhone(id)
+        }
+    }
+
+    /** A skipped-block notice, like the chat routing's. */
+    private fun reportMomentsResult(result: WechatComms.MomentsResult) {
+        if (!result.ok) {
+            reportError(result.error)
+        } else if (result.unrouted > 0) {
+            reportError(UiStrings.get(S.wx_moments_unrouted, result.unrouted))
+        }
+    }
+
+    /** Manual retry of a failed moments picture (from the image slot itself). */
+    fun retryMomentMedia(postId: String, imageId: String) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            comms.generateMomentMedia(id, postId, imageId)
+            _data.value = readPhone(id)
         }
     }
 
@@ -187,7 +714,7 @@ class WechatViewModel(
     fun saveContact(contact: WxContact) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            _data.value = store.update(id) { current ->
+            updatePhone { current ->
                 val exists = current.contacts.any { it.id == contact.id }
                 val contacts = if (exists) {
                     current.contacts.map { if (it.id == contact.id) contact else it }
@@ -202,12 +729,16 @@ class WechatViewModel(
     fun deleteContact(contactId: String) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            _data.value = store.update(id) { current ->
-                current.copy(
-                    contacts = current.contacts.filterNot { it.id == contactId },
-                    chats = current.chats.filterNot { chat ->
-                        chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
-                    },
+            updatePhone { current ->
+                // The contact's feed presence leaves with them: their posts, likes and comments.
+                WechatMomentsOps.cleanupRemovedContacts(
+                    current.copy(
+                        contacts = current.contacts.filterNot { it.id == contactId },
+                        chats = current.chats.filterNot { chat ->
+                            chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
+                        },
+                    ),
+                    setOf(contactId),
                 )
             }
         }
@@ -218,9 +749,9 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            _data.value = store.update(id) { current ->
+            updatePhone { current ->
                 if (current.chats.any { it.type == WX_CHAT_GROUP && it.groupName == name }) {
-                    return@update current
+                    return@updatePhone current
                 }
                 current.copy(chats = current.chats + WxChat(
                     id = newChatId(),
@@ -232,27 +763,32 @@ class WechatViewModel(
         }
     }
 
-    /** Ask the model for contact drafts; the UI shows them for confirmation via [onDone]. */
-    fun generateContacts(count: Int, hint: String, onDone: (List<WxContact>, String?) -> Unit) {
+    /**
+     * Generate the phone's contacts from the attached world books and replace the previous
+     * AI-generated set in one go. Manual contacts stay (and win over a generated one with the
+     * same name); an AI contact that is not generated any more leaves together with its single
+     * chat, while a regenerated one keeps its id, chats and user edits like avatar or blocking.
+     * [onDone] receives the number of contacts now on the phone, or null when the request
+     * failed (nothing is touched in that case).
+     */
+    fun regenerateContacts(onDone: (count: Int?, error: String?) -> Unit) {
         val id = _sessionId.value ?: return
         _generatingContacts.value = true
         viewModelScope.launch {
-            val result = comms.generateContacts(id, count, hint)
-            _generatingContacts.value = false
-            reportError(result.error)
-            onDone(result.contacts, result.error)
-        }
-    }
-
-    fun addContacts(contacts: List<WxContact>) {
-        if (contacts.isEmpty()) return
-        val id = _sessionId.value ?: return
-        viewModelScope.launch {
-            _data.value = store.update(id) { current ->
-                val existing = current.contacts.map { it.displayName() }.toSet()
-                val fresh = contacts.filter { it.nickname.isNotBlank() && it.nickname !in existing }
-                current.copy(contacts = current.contacts + fresh)
+            val result = comms.generateContacts(id)
+            var count: Int? = null
+            // A generation that cannot be stored counts as failed: the dialog must not
+            // report success while the contact list is untouched.
+            var failure = result.error
+            if (failure == null) {
+                val stored = updatePhone { current ->
+                    WechatContactMerge.replaceAiContacts(current, result.contacts)
+                }
+                if (stored) count = _data.value.contacts.size else failure = UiStrings.get(S.wx_error_data_unreadable)
             }
+            _generatingContacts.value = false
+            reportError(failure)
+            onDone(count, failure)
         }
     }
 
@@ -264,7 +800,7 @@ class WechatViewModel(
     fun setNickname(name: String) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            _data.value = store.update(id) { current ->
+            updatePhone { current ->
                 current.copy(userInfo = current.userInfo.copy(nickname = name.trim()))
             }
         }
@@ -281,14 +817,78 @@ class WechatViewModel(
         }
     }
 
-    /** World book options for the settings picker: id + name. */
-    fun listWorldBookOptions(onLoaded: (List<Pair<String, String>>) -> Unit) {
+    /** A world book as the settings picker shows it: id, name and its entries (for per-entry picks). */
+    data class WorldBookOption(val id: String, val name: String, val entries: List<WorldBookEntry>)
+
+    /** World book options for the settings picker, entries included. */
+    fun listWorldBookOptions(onLoaded: (List<WorldBookOption>) -> Unit) {
         viewModelScope.launch {
             val options = runCatching {
-                dataStore.listWorldBookSummaries().map { it.id to it.name }
+                dataStore.listWorldBooks().map { book ->
+                    WorldBookOption(id = book.id, name = book.name, entries = book.entries)
+                }
             }.getOrDefault(emptyList())
             onLoaded(options)
         }
+    }
+
+    /** Change this conversation's own phone settings (world books, story filter). */
+    fun updateSessionSettings(transform: (WechatSessionSettings) -> WechatSessionSettings) {
+        viewModelScope.launch {
+            updatePhone { current ->
+                current.copy(sessionSettings = transform(current.sessionSettings ?: WechatSessionSettings()))
+            }
+        }
+    }
+
+    /**
+     * Check or uncheck one world book entry for this conversation. The book's own enabled flag
+     * is not touched; the choice lives in [WechatSessionSettings.worldBookExcludedEntries].
+     */
+    fun setWorldEntryExcluded(bookId: String, entryId: String, excluded: Boolean) {
+        updateSessionSettings { own ->
+            val before = own.worldBookExcludedEntries[bookId].orEmpty()
+            val after = if (excluded) (before + entryId).distinct() else before - entryId
+            val map = if (after.isEmpty()) own.worldBookExcludedEntries - bookId else own.worldBookExcludedEntries + (bookId to after)
+            own.copy(worldBookExcludedEntries = map)
+        }
+    }
+
+    /**
+     * Character counts the story context would carry for the settings page: the selected floors
+     * before the filter and after it. Takes the page's draft values, saved or not.
+     */
+    suspend fun storyContextSizes(floors: Int, mode: String, tagsRaw: String): Pair<Int, Int> {
+        val id = _sessionId.value ?: return 0 to 0
+        val messages = runCatching { dataStore.readChatSession(id).messages }.getOrDefault(emptyList())
+        return WechatPromptKit.storySizes(
+            messages, floors, mode, WechatPromptKit.parseStoryFilterTags(tagsRaw),
+        )
+    }
+
+    /**
+     * The story lines a request would carry under the settings page's draft values, oldest
+     * first — the full text of the request's 【最近剧情】 block, for the preview page.
+     */
+    suspend fun storyPreview(floors: Int, mode: String, tagsRaw: String): List<String> {
+        val id = _sessionId.value ?: return emptyList()
+        val messages = runCatching { dataStore.readChatSession(id).messages }.getOrDefault(emptyList())
+        return WechatPromptKit.storyLines(
+            messages, floors, mode, WechatPromptKit.parseStoryFilterTags(tagsRaw),
+        )
+    }
+
+    /**
+     * The closed tags the most recent AI floor carries, for the story settings page's tag
+     * picker: the user taps the tags instead of typing them.
+     */
+    suspend fun storySuggestedTags(): List<String> {
+        val id = _sessionId.value ?: return emptyList()
+        val messages = runCatching { dataStore.readChatSession(id).messages }.getOrDefault(emptyList())
+        val latest = messages
+            .lastOrNull { it.role == MessageRole.Character && it.content.isNotBlank() }
+            ?: return emptyList()
+        return WechatPromptKit.scanClosedStoryTags(latest.content)
     }
 
     /**
@@ -321,6 +921,8 @@ class WechatViewModel(
 
         fun newMessageId() = "wxm-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
         fun newChatId() = "wxc-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
+        fun newMomentPostId() = "wxp-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
+        fun newMomentCommentId() = "wxc-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
     }
 }
 
@@ -330,8 +932,10 @@ class WechatViewModelFactory(
     private val settingsStore: WechatSettingsStore,
     private val store: WechatStore,
     private val secretStore: SecretStore,
+    private val storyBridge: WechatStoryBridge? = null,
+    private val storyWorldInfoBudget: () -> Int? = { null },
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        WechatViewModel(dataStore, comms, settingsStore, store, secretStore) as T
+        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget) as T
 }

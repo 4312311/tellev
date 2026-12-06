@@ -2,7 +2,7 @@ package app.tellev.feature.wechat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,28 +10,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,9 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
@@ -56,8 +44,8 @@ import app.tellev.core.wechat.WxContact
 import java.util.UUID
 
 /**
- * Contacts tab: groups on top, then the flat contact list. The header "+" menu offers manual
- * contact editing, AI contact generation (drafts → confirm) and group creation.
+ * Contacts tab: search bar, two feature entries, then group and contact sections in
+ * white cell groups with hairline dividers. The header "+" menu offers the same flows.
  */
 @Composable
 internal fun WechatContactsPage(
@@ -66,65 +54,96 @@ internal fun WechatContactsPage(
     onOpen: (String) -> Unit,
 ) {
     var editContact by remember { mutableStateOf<WxContact?>(null) }
-    var aiDialog by rememberSaveable { mutableStateOf(false) }
     var groupDialog by rememberSaveable { mutableStateOf(false) }
+    var newContact by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        if (data.chats.any { it.type == WX_CHAT_GROUP }) {
-            item { SectionLabel(stringResource(R.string.wx_section_groups)) }
-            items(data.chats.filter { it.type == WX_CHAT_GROUP }, key = { it.id }) { chat ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color.White)
-                        .clickable {
-                            viewModel.openChat(chat.id)
-                            onOpen(chat.id)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WxAvatarBox(data = data, chat = chat, size = 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(chat.groupName.ifBlank { stringResource(R.string.wx_chat_unnamed) }, fontSize = 15.sp)
-                }
-                HorizontalDivider(color = WechatTheme.RowDivider, modifier = Modifier.padding(start = 60.dp))
+    val groups = data.chats.filter { it.type == WX_CHAT_GROUP }
+    val contacts = data.contacts
+        .filter { query.isBlank() || it.displayName().contains(query.trim(), ignoreCase = true) }
+
+    LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
+        item(key = "search") {
+            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
+        }
+        item(key = "entries") {
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_menu_add_contact),
+                    onClick = { newContact = true },
+                    leading = { WxIconChip(WxIcAddFriends, Wx.orange) },
+                    showDivider = true,
+                )
+                WxCell(
+                    title = stringResource(R.string.wx_menu_new_group),
+                    onClick = { groupDialog = true },
+                    leading = { WxIconChip(WxIcGroup, Wx.green) },
+                    showDivider = false,
+                )
             }
         }
-        item { SectionLabel(stringResource(R.string.wx_section_contacts)) }
-        if (data.contacts.isEmpty()) {
-            item { EmptyHint(stringResource(R.string.wx_empty_contacts)) }
-        } else {
-            items(data.contacts, key = { it.id }) { contact ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color.White)
-                        .clickable { editContact = contact }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WxContactAvatar(data = data, contactId = contact.id, size = 40.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(contact.displayName(), fontSize = 15.sp)
-                        if (contact.relation.isNotBlank()) {
-                            Text(contact.relation, fontSize = 12.sp, color = Color(0xFF999999))
-                        }
-                    }
-                    if (contact.blocked) {
-                        Text(
-                            stringResource(R.string.wx_contact_blocked),
-                            fontSize = 11.sp,
-                            color = WechatTheme.UnreadRed,
+        if (groups.isNotEmpty()) {
+            item(key = "groups-title") { WxSectionTitle(stringResource(R.string.wx_section_groups)) }
+            item(key = "groups") {
+                WxCellsGroup {
+                    groups.forEachIndexed { index, chat ->
+                        WxCell(
+                            title = chat.groupName.ifBlank { stringResource(R.string.wx_chat_unnamed) },
+                            onClick = {
+                                viewModel.openChat(chat.id)
+                                onOpen(chat.id)
+                            },
+                            leading = { WxAvatarBox(data = data, chat = chat, size = 40.dp) },
+                            showDivider = index != groups.lastIndex,
+                            dividerInset = 16.dp + 40.dp + 12.dp,
                         )
                     }
                 }
-                HorizontalDivider(color = WechatTheme.RowDivider, modifier = Modifier.padding(start = 60.dp))
+            }
+        }
+        item(key = "contacts-title") { WxSectionTitle(stringResource(R.string.wx_section_contacts)) }
+        if (contacts.isEmpty()) {
+            item(key = "contacts-empty") { EmptyHint(stringResource(R.string.wx_empty_contacts)) }
+        } else {
+            item(key = "contacts") {
+                WxCellsGroup {
+                    contacts.forEachIndexed { index, contact ->
+                        WxCell(
+                            title = contact.displayName(),
+                            desc = contact.relation.ifBlank { null },
+                            onClick = { editContact = contact },
+                            leading = { WxContactAvatar(data = data, contactId = contact.id, size = 40.dp) },
+                            trailing = if (contact.blocked) {
+                                {
+                                    Text(
+                                        stringResource(R.string.wx_contact_blocked),
+                                        fontSize = 11.sp,
+                                        color = Wx.red,
+                                    )
+                                }
+                            } else null,
+                            showDivider = index != contacts.lastIndex,
+                            dividerInset = 16.dp + 40.dp + 12.dp,
+                        )
+                    }
+                }
             }
         }
     }
 
+    if (newContact) {
+        ContactEditDialog(
+            initial = WxContact(id = newContactId(), nickname = ""),
+            onDismiss = { newContact = false },
+            onSave = { contact ->
+                viewModel.saveContact(contact)
+                newContact = false
+                // WeChat-like flow: saving a new contact opens the conversation.
+                viewModel.openSingleChat(contact.id) { onOpen(it) }
+            },
+            onDelete = null,
+        )
+    }
     editContact?.let { contact ->
         ContactEditDialog(
             initial = contact,
@@ -142,12 +161,6 @@ internal fun WechatContactsPage(
             },
         )
     }
-    if (aiDialog) {
-        AiContactsDialog(
-            viewModel = viewModel,
-            onDismiss = { aiDialog = false },
-        )
-    }
     if (groupDialog) {
         NewGroupDialog(
             data = data,
@@ -160,25 +173,20 @@ internal fun WechatContactsPage(
     }
 }
 
-/** Header "+" actions of the contacts tab reuse the chat list menu (same three actions). */
+/** Header "+" actions of the contacts tab reuse the chat list menu (same flows). */
 
 @Composable
 internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, onOpenChat: (String) -> Unit = {}) {
     var expanded by remember { mutableStateOf(false) }
     var newContact by remember { mutableStateOf(false) }
-    var aiDialog by rememberSaveable { mutableStateOf(false) }
     var groupDialog by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { expanded = true }) {
-        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.wx_menu_add), tint = Color.Black)
+        WxIcon(WxIcAdd, contentDescription = stringResource(R.string.wx_menu_add), tint = Wx.fg0)
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.wx_menu_add_contact)) },
             onClick = { expanded = false; newContact = true },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.wx_menu_ai_contacts)) },
-            onClick = { expanded = false; aiDialog = true },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.wx_menu_new_group)) },
@@ -198,7 +206,6 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
             onDelete = null,
         )
     }
-    if (aiDialog) AiContactsDialog(viewModel, onDismiss = { aiDialog = false })
     if (groupDialog) {
         NewGroupDialog(
             data = data,
@@ -209,19 +216,6 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
             },
         )
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text,
-        fontSize = 13.sp,
-        color = Color(0xFF888888),
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(WechatTheme.PageBackground)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-    )
 }
 
 // ----------------------------------------------------------------------
@@ -247,145 +241,48 @@ internal fun ContactEditDialog(
         WX_GENDER_MALE to stringResource(R.string.wx_gender_male),
         WX_GENDER_FEMALE to stringResource(R.string.wx_gender_female),
     )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initial.nickname.isBlank()) stringResource(R.string.wx_contact_new) else stringResource(R.string.wx_contact_edit)) },
-        text = {
-            Column {
-                OutlinedTextField(nickname, { nickname = it }, label = { Text(stringResource(R.string.wx_field_nickname)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(remark, { remark = it }, label = { Text(stringResource(R.string.wx_field_remark)) }, modifier = Modifier.fillMaxWidth())
+    WxDialog(
+        onDismiss = onDismiss,
+        title = if (initial.nickname.isBlank()) stringResource(R.string.wx_contact_new) else stringResource(R.string.wx_contact_edit),
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WxTextField(nickname, { nickname = it }, placeholder = stringResource(R.string.wx_field_nickname), singleLine = true)
+                WxTextField(remark, { remark = it }, placeholder = stringResource(R.string.wx_field_remark), singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.wx_field_gender), fontSize = 13.sp)
+                    Text(stringResource(R.string.wx_field_gender), fontSize = 14.sp, color = Wx.fg1)
                     Spacer(Modifier.width(8.dp))
                     genders.forEach { (value, label) ->
                         RadioButton(selected = gender == value, onClick = { gender = value })
-                        Text(label, fontSize = 13.sp)
+                        Text(label, fontSize = 13.sp, color = Wx.fg0)
                     }
                 }
-                OutlinedTextField(relation, { relation = it }, label = { Text(stringResource(R.string.wx_field_relation)) }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(persona, { persona = it }, label = { Text(stringResource(R.string.wx_field_persona)) }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
-                OutlinedTextField(
-                    characterId, { characterId = it },
-                    label = { Text(stringResource(R.string.wx_field_character_id)) },
-                    supportingText = { Text(stringResource(R.string.wx_field_character_hint), fontSize = 11.sp) },
-                    modifier = Modifier.fillMaxWidth(),
+                WxTextField(relation, { relation = it }, placeholder = stringResource(R.string.wx_field_relation), singleLine = true)
+                WxTextField(persona, { persona = it }, placeholder = stringResource(R.string.wx_field_persona), minLines = 2, maxLines = 4)
+                WxTextField(characterId, { characterId = it }, placeholder = stringResource(R.string.wx_field_character_id), singleLine = true)
+                Text(
+                    stringResource(R.string.wx_field_character_hint),
+                    fontSize = 11.sp,
+                    color = Wx.fg2,
                 )
-            }
-        },
-        confirmButton = {
-            if (onOpenChat != null && initial.nickname.isNotBlank()) {
-                TextButton(onClick = onOpenChat) { Text(stringResource(R.string.wx_send_message)) }
-            }
-            Button(
-                onClick = {
-                    onSave(initial.copy(
-                        nickname = nickname.trim(),
-                        remark = remark.trim(),
-                        relation = relation.trim(),
-                        persona = persona.trim(),
-                        gender = gender,
-                        characterId = characterId.trim(),
-                    ))
-                },
-                enabled = nickname.isNotBlank(),
-            ) { Text(stringResource(R.string.wx_save)) }
-        },
-        dismissButton = {
-            if (onDelete != null) {
-                TextButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = WechatTheme.UnreadRed)
-                    Text(stringResource(R.string.wx_delete), color = WechatTheme.UnreadRed)
-                }
-            } else {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.wx_cancel)) }
-            }
-        },
-    )
-}
-
-// ----------------------------------------------------------------------
-// AI contact generation
-// ----------------------------------------------------------------------
-
-@Composable
-internal fun AiContactsDialog(viewModel: WechatViewModel, onDismiss: () -> Unit) {
-    var count by rememberSaveable { mutableStateOf("3") }
-    var hint by rememberSaveable { mutableStateOf("") }
-    val generating by viewModel.generatingContacts.collectAsState()
-    var drafts by remember { mutableStateOf<List<WxContact>>(emptyList()) }
-    val removed = remember { mutableStateOf(setOf<String>()) }
-
-    AlertDialog(
-        onDismissRequest = { if (!generating) onDismiss() },
-        title = { Text(stringResource(R.string.wx_menu_ai_contacts)) },
-        text = {
-            Column {
-                if (drafts.isEmpty()) {
-                    OutlinedTextField(
-                        count, { count = it.filter(Char::isDigit).take(2) },
-                        label = { Text(stringResource(R.string.wx_ai_count)) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        hint, { hint = it },
-                        label = { Text(stringResource(R.string.wx_ai_hint)) },
-                        supportingText = { Text(stringResource(R.string.wx_ai_hint_hint), fontSize = 11.sp) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        maxLines = 4,
-                    )
-                } else {
-                    Text(stringResource(R.string.wx_ai_review), fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    LazyColumn(modifier = Modifier.height(260.dp)) {
-                        items(drafts) { c ->
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                Checkbox(
-                                    checked = c.id !in removed.value,
-                                    onCheckedChange = { checked ->
-                                        removed.value = if (checked) removed.value - c.id else removed.value + c.id
-                                    },
-                                )
-                                Column {
-                                    Text("${c.displayName()}（${c.relation.ifBlank { stringResource(R.string.wx_gender_unknown) }}）", fontSize = 14.sp)
-                                    if (c.persona.isNotBlank()) {
-                                        Text(c.persona, fontSize = 11.sp, color = Color(0xFF888888), maxLines = 2)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                if (onOpenChat != null && initial.nickname.isNotBlank()) {
+                    WxTextButton(stringResource(R.string.wx_send_message), onOpenChat)
                 }
             }
         },
-        confirmButton = {
-            if (drafts.isEmpty()) {
-                Button(
-                    onClick = {
-                        viewModel.generateContacts(count.toIntOrNull()?.coerceIn(1, 10) ?: 3, hint) { result, err ->
-                            if (err == null) drafts = result
-                        }
-                    },
-                    enabled = !generating,
-                ) {
-                    if (generating) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(stringResource(R.string.wx_ai_generate))
-                    }
-                }
-            } else {
-                Button(onClick = {
-                    viewModel.addContacts(drafts.filter { it.id !in removed.value })
-                    onDismiss()
-                }) { Text(stringResource(R.string.wx_add)) }
-            }
+        confirmText = stringResource(R.string.wx_save),
+        onConfirm = {
+            onSave(initial.copy(
+                nickname = nickname.trim(),
+                remark = remark.trim(),
+                relation = relation.trim(),
+                persona = persona.trim(),
+                gender = gender,
+                characterId = characterId.trim(),
+            ))
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !generating) {
-                Text(if (drafts.isEmpty()) stringResource(R.string.wx_cancel) else stringResource(R.string.wx_back))
-            }
-        },
+        dismissText = if (onDelete != null) stringResource(R.string.wx_delete) else stringResource(R.string.wx_cancel),
+        onDismissConfirm = onDelete,
+        destructive = onDelete != null,
     )
 }
 
@@ -401,19 +298,19 @@ internal fun NewGroupDialog(
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     val selected = remember { mutableStateOf(setOf<String>()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.wx_menu_new_group)) },
-        text = {
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_menu_new_group),
+        content = {
             Column {
-                OutlinedTextField(
+                WxTextField(
                     name, { name = it },
-                    label = { Text(stringResource(R.string.wx_group_name)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = stringResource(R.string.wx_group_name),
+                    singleLine = true,
                 )
                 Spacer(Modifier.height(6.dp))
                 if (data.contacts.isEmpty()) {
-                    Text(stringResource(R.string.wx_empty_contacts), fontSize = 13.sp, color = Color(0xFF999999))
+                    Text(stringResource(R.string.wx_empty_contacts), fontSize = 13.sp, color = Wx.fg1)
                 } else {
                     LazyColumn(modifier = Modifier.height(260.dp)) {
                         items(data.contacts) { c ->
@@ -430,20 +327,16 @@ internal fun NewGroupDialog(
                                     },
                             ) {
                                 Checkbox(checked = c.id in selected.value, onCheckedChange = null)
-                                Text(c.displayName(), fontSize = 14.sp)
+                                Text(c.displayName(), fontSize = 14.sp, color = Wx.fg0)
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(name.trim(), selected.value.toList()) },
-                enabled = name.isNotBlank() && selected.value.isNotEmpty(),
-            ) { Text(stringResource(R.string.wx_create)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.wx_cancel)) } },
+        confirmText = stringResource(R.string.wx_create),
+        onConfirm = { onCreate(name.trim(), selected.value.toList()) },
+        dismissText = stringResource(R.string.wx_cancel),
     )
 }
 
