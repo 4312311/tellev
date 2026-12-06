@@ -29,14 +29,15 @@ sealed interface ChatDisplayEntry {
  * Split rendered segments into text/media display entries. Tags without a matching record
  * fall back to their original text so a disabled or unscanned message renders unchanged.
  * Occurrence numbering runs sequentially across segments so it matches the coordinator's
- * raw-content scan for unmodified display text.
+ * raw-content scan for unmodified display text. [regexSources] merges the image and video
+ * patterns into one scan so media slots survive a mode switch (plugin display parity).
  */
 fun splitMediaEntries(
     segments: List<TavernRenderSegment>,
     messageRole: MessageRole,
     messageId: String,
     records: List<MediaRecord>,
-    regexSource: String = DEFAULT_MEDIA_TAG_REGEX,
+    regexSources: List<String> = listOf(DEFAULT_MEDIA_TAG_REGEX),
     characterTags: Map<String, String> = emptyMap(),
 ): List<ChatDisplayEntry> {
     if (messageRole == MessageRole.User || records.isEmpty()) {
@@ -55,7 +56,7 @@ fun splitMediaEntries(
             continue
         }
         val text = textSegment.text
-        val tags = MediaTagScanner.scanMediaTags(text, regexSource, characterTags)
+        val tags = MediaTagScanner.scanMediaTagsMulti(text, regexSources, characterTags)
         if (tags.isEmpty()) {
             entries += ChatDisplayEntry.TextEntry(textSegment)
             continue

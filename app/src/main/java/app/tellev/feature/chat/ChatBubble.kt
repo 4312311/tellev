@@ -103,7 +103,8 @@ internal fun ChatBubble(
     useDsh: Boolean = false,
     mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
     onRegenerateMedia: (String) -> Unit = {},
-    mediaTagRegex: String = app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX,
+    mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
+    videoDefaultSound: Boolean = false,
 ) {
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
@@ -291,7 +292,7 @@ internal fun ChatBubble(
                 mediaRecords = mediaRecords,
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
-                mediaTagRegex = mediaTagRegex,
+                mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
                 modifier = Modifier.fillMaxWidth(),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -307,7 +308,7 @@ internal fun ChatBubble(
                 mediaRecords = mediaRecords,
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
-                mediaTagRegex = mediaTagRegex,
+                mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
                 modifier = textBubbleModifier.then(dragModifier),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -348,7 +349,7 @@ internal fun ChatBubble(
                         mediaRecords = mediaRecords,
                         onRegenerateMedia = onRegenerateMedia,
                         dataRoot = dataRoot,
-                        mediaTagRegex = mediaTagRegex,
+                        mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
                         modifier = Modifier.fillMaxWidth(),
                         tavernRuntime = tavernRuntime,
                         onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -382,17 +383,18 @@ internal fun TavernMessageContent(
     mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
     onRegenerateMedia: (String) -> Unit = {},
     dataRoot: java.io.File? = null,
-    mediaTagRegex: String = app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX,
+    mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
+    videoDefaultSound: Boolean = false,
 ) {
     val dialogueColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
-    val displayEntries = remember(segments, mediaRecords) {
+    val displayEntries = remember(segments, mediaRecords, mediaTagRegexes) {
         splitMediaEntries(
             segments = segments,
             messageRole = if (isUser) app.tellev.core.model.MessageRole.User else app.tellev.core.model.MessageRole.Assistant,
             messageId = tavernRuntime.messageId,
             records = mediaRecords,
-            regexSource = mediaTagRegex,
+            regexSources = mediaTagRegexes,
         )
     }
     Column(modifier = modifier.onSizeChanged {
@@ -408,6 +410,7 @@ internal fun TavernMessageContent(
                             record = entry.record,
                             dataRoot = root,
                             onRegenerate = onRegenerateMedia,
+                            videoDefaultSound = videoDefaultSound,
                         )
                     }
                 }
@@ -537,6 +540,11 @@ internal fun StreamingBubble(
     tavernRuntime: TavernMessageRuntime,
     onHtmlBoundaryDrag: (Float) -> Unit,
     macroContext: app.tellev.core.prompt.MacroContext? = null,
+    mediaRecords: List<app.tellev.core.media.MediaRecord> = emptyList(),
+    onRegenerateMedia: (String) -> Unit = {},
+    mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
+    videoDefaultSound: Boolean = false,
+    dataRoot: java.io.File? = null,
 ) {
     val streamingInputs = remember(text, reasoning, character, preset, userName, macroContext) {
         RenderInputs(
@@ -566,6 +574,11 @@ internal fun StreamingBubble(
             highlightDialogue = true,
             bubbleAlpha = bubbleAlpha,
             chatFontSizeSp = chatFontSizeSp,
+            mediaRecords = mediaRecords,
+            onRegenerateMedia = onRegenerateMedia,
+            mediaTagRegexes = mediaTagRegexes,
+            videoDefaultSound = videoDefaultSound,
+            dataRoot = dataRoot,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))

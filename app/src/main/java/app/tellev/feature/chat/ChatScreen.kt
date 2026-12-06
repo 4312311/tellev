@@ -169,7 +169,9 @@ private fun ChatContentScreen(
     modifier: Modifier = Modifier,
 ) {
     val mediaRecords by viewModel.mediaRecords.collectAsState()
-    val mediaTagRegex by viewModel.mediaTagRegex.collectAsState()
+    val streamingMediaRecords by viewModel.streamingMediaRecords.collectAsState()
+    val mediaTagRegexes by viewModel.mediaTagRegexes.collectAsState()
+    val mediaVideoDefaultSound by viewModel.mediaVideoDefaultSound.collectAsState()
     val globalVariables = viewModel.messageGlobalVariables()
     val renderMacroContext = remember(state.currentSession, state.selectedCharacter, state.selectedPersona,
         state.selectedPreset, state.providerConfig, globalVariables, state.globalRegexScripts) { viewModel.messageMacroContext(state) }
@@ -185,8 +187,8 @@ private fun ChatContentScreen(
     var followLatest by remember(state.currentSession?.id) { mutableStateOf(true) }
     val keyboardController = LocalSoftwareKeyboardController.current
     var inputText by rememberSaveable { mutableStateOf("") }
-    var showSessionMenu by remember { mutableStateOf(false) }
-    var sessionPendingDelete by remember { mutableStateOf<ChatSessionSummary?>(null) }
+    var showSessionPanel by rememberSaveable { mutableStateOf(false) }
+    var sessionsPendingDelete by remember { mutableStateOf<List<ChatSessionSummary>>(emptyList()) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showMemoryDialog by remember(state.currentSession?.id) { mutableStateOf(false) }
     var showCharacterInterface by remember(state.currentSession?.id) { mutableStateOf(false) }
@@ -355,7 +357,8 @@ private fun ChatContentScreen(
                 if (id != state.currentSession?.id) viewModel.switchSession(id)
             }
         },
-        onDeleteSession = { session -> closeDrawerThen { sessionPendingDelete = session } },
+        onDeleteSession = { session -> closeDrawerThen { sessionsPendingDelete = listOf(session) } },
+        onManageSessions = { closeDrawerThen { showSessionPanel = true } },
         onOpenPlugins = { closeDrawerThen(onOpenPlugins) },
         onOpenSettings = { closeDrawerThen(onOpenSettings) },
         drawerState = drawerState,
@@ -404,43 +407,9 @@ private fun ChatContentScreen(
                         Text(stringResource(R.string.chat_card_interface))
                     }
                 }
-                if (!useDsh && state.sessions.isNotEmpty()) {
-                    Box {
-                        TextButton(onClick = { showSessionMenu = true }) {
-                            Text(stringResource(R.string.chat_sessions))
-                        }
-                        DropdownMenu(
-                            expanded = showSessionMenu,
-                            onDismissRequest = { showSessionMenu = false },
-                        ) {
-                            state.sessions.forEach { session ->
-                                DropdownMenuItem(
-                                    text = { Text(session.title) },
-                                    onClick = {
-                                        // 点击当前会话不触发切换：切换会停掉进行中的生成。
-                                        if (session.id != state.currentSession?.id) {
-                                            viewModel.switchSession(session.id)
-                                        }
-                                        showSessionMenu = false
-                                    },
-                                    trailingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                sessionPendingDelete = session
-                                                showSessionMenu = false
-                                            },
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = stringResource(R.string.chat_delete_session),
-                                                modifier = Modifier.size(18.dp),
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
+                if (!useDsh) {
+                    TextButton(onClick = { showSessionPanel = true }) {
+                        Text(stringResource(R.string.chat_sessions))
                     }
                 }
 
@@ -608,7 +577,8 @@ private fun ChatContentScreen(
                             message = message,
                             mediaRecords = mediaRecords.filter { it.messageId == message.id },
                             onRegenerateMedia = { viewModel.regenerateMedia(it) },
-                            mediaTagRegex = mediaTagRegex,
+                            mediaTagRegexes = mediaTagRegexes,
+                            videoDefaultSound = mediaVideoDefaultSound,
                             character = state.selectedCharacter,
                             characterAvatar = state.characterAvatarFile,
                             dataRoot = dataRoot,
@@ -662,6 +632,11 @@ private fun ChatContentScreen(
                             macroContext = renderMacroContext,
                             text = state.streamingText,
                             reasoning = state.streamingReasoning,
+                            mediaRecords = streamingMediaRecords,
+                            onRegenerateMedia = { viewModel.regenerateMedia(it) },
+                            mediaTagRegexes = mediaTagRegexes,
+                            videoDefaultSound = mediaVideoDefaultSound,
+                            dataRoot = dataRoot,
                             characterName = state.selectedCharacter?.name ?: stringResource(R.string.chat_default_character_name),
                             character = state.selectedCharacter,
                             preset = state.selectedPreset,
@@ -760,20 +735,46 @@ private fun ChatContentScreen(
                 )
             }
         }
-        sessionPendingDelete?.let { session ->
+        if (sessionsPendingDelete.isNotEmpty()) {
             AlertDialog(
-                onDismissRequest = { sessionPendingDelete = null },
+                onDismissRequest = { sessionsPendingDelete = emptyList() },
                 title = { Text(stringResource(R.string.chat_delete_session)) },
-                text = { Text(stringResource(R.string.chat_delete_session_message, session.title)) },
+                text = {
+                    if (sessionsPendingDelete.size == 1) {
+                        Text(stringResource(R.string.chat_delete_session_message, sessionsPendingDelete.first().title))
+                    } else {
+                        Text(stringResource(R.string.chat_delete_sessions_message, sessionsPendingDelete.size))
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        viewModel.deleteSession(session.id)
-                        sessionPendingDelete = null
+                        viewModel.deleteSessions(sessionsPendingDelete.map { it.id })
+                        sessionsPendingDelete = emptyList()
                     }) { Text(stringResource(R.string.chat_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { sessionPendingDelete = null }) { Text(stringResource(R.string.chat_cancel)) }
+                    TextButton(onClick = { sessionsPendingDelete = emptyList() }) { Text(stringResource(R.string.chat_cancel)) }
                 },
+            )
+        }
+        if (showSessionPanel) {
+            ChatSessionSheet(
+                sessions = state.sessions,
+                currentSessionId = state.currentSession?.id,
+                busy = state.isLoading,
+                onOpenSession = { id ->
+                    showSessionPanel = false
+                    // 点击当前会话不触发切换：切换会停掉进行中的生成。
+                    if (id != state.currentSession?.id) viewModel.switchSession(id)
+                },
+                onRenameSession = viewModel::renameSession,
+                onDeleteSessions = { ids -> sessionsPendingDelete = state.sessions.filter { it.id in ids } },
+                onNewSession = {
+                    showSessionPanel = false
+                    viewModel.createNewSession()
+                },
+                onRefresh = viewModel::refreshSessions,
+                onDismiss = { showSessionPanel = false },
             )
         }
         if (state.imageGenError != null && state.imageGenDiagnostic == null) {
@@ -852,6 +853,7 @@ private fun ChatContentScreen(
             MediaPreviewSheet(
                 records = mediaRecords,
                 dataRoot = dataRoot,
+                videoDefaultSound = mediaVideoDefaultSound,
                 onDismiss = { showMediaPreview = false },
                 onRetry = { viewModel.regenerateMedia(it) },
                 onLoadGallery = viewModel::loadMediaGallery,

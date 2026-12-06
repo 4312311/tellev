@@ -112,10 +112,18 @@ class ChatViewModel(
     private val extensionHost: ExtensionHost,
     private val permissionManager: ExtensionPermissionManager,
     private val externalChatWritePort: MutableExternalChatWritePort? = null,
+    /** World books added to every request on top of the user's (the WeChat phone's story rules). */
+    private val extraActiveWorldBooks: (suspend () -> List<WorldBook>)? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    /**
+     * Called once a chat session has been deleted, for data another module keeps per session
+     * (the WeChat phone). Set by the root; it must not throw.
+     */
+    var onSessionDeleted: ((String) -> Unit)? = null
 
     private val sessionRuntime = ChatSessionRuntime(
         dataStore = dataStore,
@@ -144,8 +152,10 @@ class ChatViewModel(
             }
         },
     )
-    private val messageActions = ChatMessageActions(sessionRuntime, promptEngine) { _uiState.value }
-    private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
+    private val messageActions = ChatMessageActions(sessionRuntime, promptEngine, { _uiState.value },
+        // Pinpoints the script whose write reverted the greeting (MVU init, preset scripts).
+        onGreetingRebuilt = { android.util.Log.i("tellev-greeting", it) })
+    private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore, extraActiveWorldBooks)
     private val memoryService = MemoryService(dataStore, providerRegistry, secretStore)
     private val generatedImageStore = GeneratedImageStore(dataStore.layout)
     // Manual button and media auto-generation share one settings store instance.
@@ -167,8 +177,14 @@ class ChatViewModel(
     /** Media auto-generation records of the current session, for the bubble renderer. */
     val mediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.mediaRecords
 
-    /** Active media tag regex; the display split must use the same pattern as the scan. */
-    val mediaTagRegex: StateFlow<String> = mediaCoordinator.tagRegex
+    /** Unpersisted slots of streaming-triggered generations (messageId="streaming"). */
+    val streamingMediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.streamingRecords
+
+    /** Active media tag regexes (image + video); the display split must match the scan. */
+    val mediaTagRegexes: StateFlow<List<String>> = mediaCoordinator.tagRegexes
+
+    /** Video playback default sound for the media slots / gallery lightbox. */
+    val mediaVideoDefaultSound: StateFlow<Boolean> = mediaCoordinator.videoDefaultSound
 
     fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
 
@@ -182,6 +198,7 @@ class ChatViewModel(
         dataStore, providerRegistry, promptEngine, extensionHost, sessionRuntime, runtimeResolver, memoryService,
         awaitMessagePreparations = { messageActions.awaitPreparations() },
         onMessageFinalized = { session, messageId -> mediaCoordinator.onMessageFinalized(session, messageId) },
+        onStreamingText = { session, text, isRegeneration -> mediaCoordinator.onStreamingText(session.id, text, isRegeneration) },
     )
 
     private var characterScriptJob: Job? = null
@@ -239,6 +256,9 @@ class ChatViewModel(
                             else it
                         }
                     }
+                },
+                onScriptChatMessages = { before, updated ->
+                    messageActions.withScriptRebuiltGreeting(before, updated, _uiState.value, null)
                 },
                 onGenerateText = { options ->
                     generationCoordinator.generateTextFromExtension(options, _uiState)
@@ -981,19 +1001,62 @@ class ChatViewModel(
         }
     }
 
-    fun deleteSession(sessionId: String) {
+    /** 会话面板打开时刷新列表；持锁防止一次先于重命名启动的刷新把旧标题写回。 */
+    fun refreshSessions() {
+        viewModelScope.launch {
+            sessionRuntime.sessionTransitions.withLock {
+                val character = _uiState.value.selectedCharacter ?: return@withLock
+                val refreshed = runCatching { dataStore.listChatSessionSummaries(characterId = character.id) }
+                    .getOrNull() ?: return@withLock
+                if (_uiState.value.selectedCharacter?.id == character.id) {
+                    _uiState.update { it.copy(sessions = refreshed) }
+                }
+            }
+        }
+    }
+
+    /** 重命名会话：当前会话走写入协调器，后台会话直接提交；标题空串忽略。 */
+    fun renameSession(sessionId: String, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            sessionRuntime.sessionTransitions.withLock {
+                try {
+                    val current = _uiState.value.currentSession
+                    if (current?.id == sessionId) {
+                        sessionRuntime.persistSessionMutation(current, current.copy(title = trimmed)) { updated ->
+                            _uiState.update { if (it.currentSession?.id == updated.id) it.copy(currentSession = updated) else it }
+                        }
+                    } else {
+                        val loaded = dataStore.readChatSession(sessionId)
+                        dataStore.commitChatMutation(loaded, loaded.copy(title = trimmed))
+                    }
+                    _uiState.update { state ->
+                        state.copy(sessions = state.sessions.map {
+                            if (it.id == sessionId) it.copy(title = trimmed) else it
+                        })
+                    }
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(error = UiStrings.get(S.chatvm_rename_session_failed, e.message)) }
+                }
+            }
+        }
+    }
+
+    fun deleteSession(sessionId: String) = deleteSessions(listOf(sessionId))
+
+    fun deleteSessions(sessionIds: Collection<String>) {
+        val ids = sessionIds.distinct()
         viewModelScope.launch {
             sessionRuntime.sessionTransitions.withLock {
                 _uiState.update { it.copy(isLoading = true) }
                 val character = _uiState.value.selectedCharacter
-                val deletingCurrent = _uiState.value.currentSession?.id == sessionId
+                val currentId = _uiState.value.currentSession?.id
+                val deletingCurrent = currentId != null && currentId in ids
                 // 只停「归属于被删会话」的在途生图：当前会话删除时归属即当前；
                 // 无条件停会误杀属于其他会话（切换前启动）的生成。
-                val imageGenBelongsToSession = imageGenCoordinator.activeImageSessionId() == sessionId
-                // 区分「删除本身失败」与「删除成功后的后续步骤失败」：前者才需要恢复现场。
-                var deleteSucceeded = false
                 try {
-                    if (imageGenBelongsToSession) {
+                    if (ids.any { imageGenCoordinator.activeImageSessionId() == it }) {
                         // 停掉归属于被删会话的在途生图：否则完成后会给已删除的
                         // 会话重建画廊与图片文件，撤销级联清理。
                         stopImageGeneration()
@@ -1001,89 +1064,107 @@ class ChatViewModel(
                     if (deletingCurrent) {
                         retireSessionRuntime()
                     }
-                    dataStore.deleteChatSession(sessionId)
-                    // Media auto-generation records and files cascade with the chat.
-                    mediaCoordinator.deleteSessionMedia(sessionId)
-                    deleteSucceeded = true
-                    val remaining = if (character != null) {
-                        dataStore.listChatSessionSummaries(characterId = character.id)
-                    } else {
-                        emptyList()
-                    }
-                    if (!deletingCurrent) {
-                        // 删除的是后台会话：当前会话与其脚本/生成状态保持不动，仅刷新列表。
-                        _uiState.update { it.copy(sessions = remaining) }
-                        return@withLock
-                    }
-                    if (remaining.isEmpty()) {
-                        clearToNoSession()
-                        ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.CHAT_CHANGED, "")
-                    } else {
-                        val loadedNext = dataStore.readChatSession(remaining.first().id)
-                        val upgradedNext = withContext(Dispatchers.Default) { character?.let {
-                            loadedNext.withCharacterGreetingSwipes(it).withProcessedGreeting(it,
-                                _uiState.value.selectedPersona?.name ?: "User", promptEngine, _uiState.value.selectedPreset, dataStore.readGlobalRegexScripts())
-                        } ?: loadedNext }
-                        val next = if (upgradedNext != loadedNext) dataStore.commitChatMutation(loadedNext, upgradedNext) else loadedNext
-                        val token = sessionRuntime.activateSessionWrites(next)
-                        _uiState.update {
-                            it.copy(
-                                runtimeGeneration = token.generation,
-                                currentSession = next,
-                                messages = next.messages,
-                                chatBackgroundFile = ChatSessionAssets.chatBackgroundFileFor(next, dataStore.layout),
-                                sessions = remaining,
-                                generatedImages = emptyList(),
-                            )
+                    // 分三个桶记账：gone = 删除与级联都完成；failed = 文件还在、什么都没动；
+                    // cleanupFailed = jsonl 已不在但删除半提交或级联抛错。
+                    val gone = mutableListOf<String>()
+                    val failed = mutableListOf<String>()
+                    val cleanupFailed = mutableListOf<String>()
+                    var lastError: Throwable? = null
+                    for (id in ids) {
+                        val deleteError = runCatching { dataStore.deleteChatSession(id) }.exceptionOrNull()
+                        // journal 半提交可能抛错但文件已消失：以文件存在性为准。
+                        val stillExists = if (deleteError == null) false
+                        else runCatching { dataStore.chatSessionExists(id) }.getOrDefault(true)
+                        if (stillExists) {
+                            failed += id
+                            lastError = deleteError
+                            continue
                         }
-                        character?.let { reloadCharacterTavernHelperScripts(it) }
+                        // Media auto-generation records and files cascade with the chat;
+                        // per-session data of other modules (the WeChat phone) cascades too.
+                        val cascadeError = runCatching {
+                            mediaCoordinator.deleteSessionMedia(id)
+                            onSessionDeleted?.invoke(id)
+                        }.exceptionOrNull()
+                        if (deleteError == null && cascadeError == null) gone += id
+                        else {
+                            cleanupFailed += id
+                            lastError = cascadeError ?: deleteError
+                        }
+                    }
+                    // 恢复当前会话的写入口——只看「当前会话还在不在」，与 gone 是否为空无关。
+                    // 当前会话没删掉但写入环境在 retire 时被退役：不重新拉起的话之后每次写入都会抛
+                    // 「会话写入环境尚未初始化」（ChatSessionRuntime 的 requireNotNull）。
+                    if (deletingCurrent && currentId in failed) {
                         runCatching {
-                            imageGenCoordinator.refreshGeneratedImages(next.id) { targetSessionId, images ->
-                                _uiState.update { if (it.currentSession?.id == targetSessionId) it.copy(generatedImages = images) else it }
+                            val current = _uiState.value.currentSession
+                            if (current != null && sessionRuntime.currentRuntimeToken(currentId) == null) {
+                                val token = sessionRuntime.activateSessionWrites(current)
+                                _uiState.update { it.copy(runtimeGeneration = token.generation) }
                             }
+                            // retire 时角色脚本已被卸载，恢复现场需要重新加载。
+                            character?.let { reloadCharacterTavernHelperScripts(it) }
                         }
-                        ChatTavernAdapter.emitChatChanged(extensionHost, next)
-                        ChatTavernAdapter.emitRenderedEventsForMessages(extensionHost, next.messages)
                     }
-                } catch (e: Exception) {
-                    if (!deleteSucceeded) {
-                        // journal 半提交可能令删除抛错但文件已消失：以文件存在性为准，
-                        // 绝不为已删会话重建写入环境（会制造注定失败的存储 owner 卡死切换）。
-                        val stillExists = runCatching { dataStore.chatSessionExists(sessionId) }.getOrDefault(true)
-                        if (stillExists && deletingCurrent) {
-                            runCatching {
-                                val current = _uiState.value.currentSession
-                                if (current != null && sessionRuntime.currentRuntimeToken(sessionId) == null) {
-                                    val token = sessionRuntime.activateSessionWrites(current)
-                                    _uiState.update { it.copy(runtimeGeneration = token.generation) }
-                                }
-                                // retire 时角色脚本已被卸载，失败恢复需要重新加载。
-                                character?.let { reloadCharacterTavernHelperScripts(it) }
-                            }
-                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_delete_session_failed, e.message)) }
-                        } else if (stillExists) {
-                            // 后台会话删除失败：只报错，当前会话状态原封不动。
-                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_delete_session_failed, e.message)) }
-                        } else if (!deletingCurrent) {
-                            // 后台会话实际已被半提交删除：只报错并尽力刷新列表，
-                            // 当前会话视图绝不动。
-                            runCatching {
-                                val remaining = character?.let { dataStore.listChatSessionSummaries(characterId = it.id) }.orEmpty()
+                    // 刷新列表 + 切换。失败时：当前会话已经删掉 → clearToNoSession + 专用文案；
+                    // 否则只报文案、当前会话视图不动。
+                    val listError = runCatching {
+                        val remaining = character?.let { dataStore.listChatSessionSummaries(characterId = it.id) } ?: emptyList()
+                        when {
+                            !deletingCurrent || currentId in failed -> {
+                                // 当前会话没删（或删的全是后台会话）：只刷新列表。
                                 _uiState.update { it.copy(sessions = remaining) }
                             }
-                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_cleanup_failed, e.message)) }
-                        } else {
-                            clearToNoSession()
-                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_cleanup_failed, e.message)) }
+                            remaining.isEmpty() -> {
+                                clearToNoSession()
+                                ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.CHAT_CHANGED, "")
+                            }
+                            else -> {
+                                val loadedNext = dataStore.readChatSession(remaining.first().id)
+                                val upgradedNext = withContext(Dispatchers.Default) { character?.let {
+                                    loadedNext.withCharacterGreetingSwipes(it).withProcessedGreeting(it,
+                                        _uiState.value.selectedPersona?.name ?: "User", promptEngine, _uiState.value.selectedPreset, dataStore.readGlobalRegexScripts())
+                                } ?: loadedNext }
+                                val next = if (upgradedNext != loadedNext) dataStore.commitChatMutation(loadedNext, upgradedNext) else loadedNext
+                                val token = sessionRuntime.activateSessionWrites(next)
+                                _uiState.update {
+                                    it.copy(
+                                        runtimeGeneration = token.generation,
+                                        currentSession = next,
+                                        messages = next.messages,
+                                        chatBackgroundFile = ChatSessionAssets.chatBackgroundFileFor(next, dataStore.layout),
+                                        sessions = remaining,
+                                        generatedImages = emptyList(),
+                                    )
+                                }
+                                character?.let { reloadCharacterTavernHelperScripts(it) }
+                                runCatching {
+                                    imageGenCoordinator.refreshGeneratedImages(next.id) { targetSessionId, images ->
+                                        _uiState.update { if (it.currentSession?.id == targetSessionId) it.copy(generatedImages = images) else it }
+                                    }
+                                }
+                                ChatTavernAdapter.emitChatChanged(extensionHost, next)
+                                ChatTavernAdapter.emitRenderedEventsForMessages(extensionHost, next.messages)
+                            }
+                        }
+                    }.exceptionOrNull()
+                    // 提示。ChatUiState 只有 error 一个提示通道（后到的会顶掉先到的），
+                    // 所以只发一条，按严重程度取第一个命中的。
+                    when {
+                        failed.isNotEmpty() ->
+                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_delete_sessions_failed, failed.size, lastError?.message)) }
+                        cleanupFailed.isNotEmpty() ->
+                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_cleanup_failed, lastError?.message)) }
+                        listError != null && (deletingCurrent && currentId !in failed) -> {
+                            // 当前会话已删掉但刷新/切换失败：回角色选择页。
+                            if (currentId in gone || currentId in cleanupFailed) clearToNoSession()
+                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_refresh_failed, listError.message)) }
                             ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.CHAT_CHANGED, "")
                         }
-                    } else if (!deletingCurrent) {
-                        // 后台会话已删除、仅列表刷新失败：绝不动当前会话视图。
-                        _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_refresh_failed, e.message)) }
-                    } else {
-                        clearToNoSession()
-                        _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_refresh_failed, e.message)) }
-                        ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.CHAT_CHANGED, "")
+                        listError != null ->
+                            _uiState.update { it.copy(error = UiStrings.get(S.chatvm_deleted_refresh_failed, listError.message)) }
+                        gone.isNotEmpty() ->
+                            _uiState.update { it.copy(error = UiStrings.get(S.chat_sessions_deleted, gone.size)) }
                     }
                 } finally {
                     _uiState.update { it.copy(isLoading = false) }
@@ -1388,6 +1469,7 @@ class ChatViewModelFactory(
     private val extensionHost: ExtensionHost,
     private val permissionManager: ExtensionPermissionManager,
     private val externalChatWritePort: MutableExternalChatWritePort? = null,
+    private val extraActiveWorldBooks: (suspend () -> List<WorldBook>)? = null,
 ) : androidx.lifecycle.ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1400,6 +1482,7 @@ class ChatViewModelFactory(
                 extensionHost = extensionHost,
                 permissionManager = permissionManager,
                 externalChatWritePort = externalChatWritePort,
+                extraActiveWorldBooks = extraActiveWorldBooks,
             ) as T
         }
         throw IllegalArgumentException("未知 ViewModel 类型：${modelClass.name}")
