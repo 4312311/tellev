@@ -1,8 +1,12 @@
 package app.tellev.feature.chat
 
 import app.tellev.core.extension.*
+import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
 import app.tellev.core.prompt.*
+import app.tellev.core.provider.GenerateRequest
+import app.tellev.core.provider.OpenAiCompatibleAdapter
+import app.tellev.core.provider.ProviderConfig
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -27,6 +31,35 @@ class ChatCompletionEventsTest {
         }, prompt)
         assertSame(prompt, result)
         assertEquals(listOf(StEventCatalog.CHAT_COMPLETION_PROMPT_READY, StEventCatalog.GENERATE_AFTER_DATA, StEventCatalog.CHAT_COMPLETION_SETTINGS_READY), names)
+    }
+
+    @Test fun `script-injected EJS is rendered after the settings stage and completion settings follow`() = runBlocking {
+        // The build pass already persisted its own writes; the finalizer stands in
+        // for DefaultPromptTemplateProcessor.renderAfterScripts.
+        val built = prompt.copy(
+            promptTemplateVariableUpdates = PromptTemplateVariableUpdates(local = buildJsonObject { put("first", 1) }),
+            templateFinalizer = PromptTemplateFinalizer { messages ->
+                PromptTemplateResult(messages.map { message ->
+                    if (!message.content.contains("<%")) message else message.copy(content = message.content.replace("<%= 7*6 %>", "42"))
+                }, variableUpdates = PromptTemplateVariableUpdates(local = buildJsonObject { put("injected", 1) }))
+            },
+        )
+        val adapter = OpenAiCompatibleAdapter()
+        val result = ChatCompletionEvents.prepare(host { event ->
+            if (event.name != StEventCatalog.CHAT_COMPLETION_PROMPT_READY) event.payload else {
+                val data = event.payload.getValue("args").jsonArray.first().jsonObject
+                val chat = JsonArray(data.getValue("chat").jsonArray + buildJsonObject { put("role", "system"); put("content", "probe <%= 7*6 %>") })
+                buildJsonObject { put("args", JsonArray(listOf(JsonObject(data + ("chat" to chat))))) }
+            }
+        }, ProviderConfig("openai-compatible", "https://fixture.invalid/v1", model = "fixture"),
+            GenerateRequest(built, GenerationPreset("p", "p", "openai-compatible")), adapter).request
+        assertTrue(result.prompt.messages.any { it.content == "probe 42" })
+        assertTrue(result.prompt.messages.none { it.content.contains("<%") })
+        assertEquals(buildJsonObject { put("injected", 1) }, result.prompt.promptTemplateVariableUpdates.local)
+        // Completion-settings adapters send the settings JSON verbatim: it must carry the rendered messages too.
+        val wire = result.completionSettings!!.getValue("messages").jsonArray.map { it.jsonObject.getValue("content").jsonPrimitive.content }
+        assertTrue(wire.toString(), wire.any { it == "probe 42" })
+        assertTrue(wire.toString(), wire.none { it.contains("<%") })
     }
 
     @Test fun `invalid listener output stops the request instead of silently discarding script edits`() = runBlocking {

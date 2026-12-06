@@ -65,6 +65,8 @@ internal object ChatTavernAdapter {
         onGenerateText: suspend (options: JsonObject) -> JsonObject?,
         onCompatibilityStorage: suspend (String, JsonObject) -> JsonObject? = { _, _ -> null },
         onStopGeneration: (String?) -> Boolean,
+        /** Repairs the greeting a swipe-array rebuild reverted; see [ChatMessageActions.withScriptRebuiltGreeting]. */
+        onScriptChatMessages: (suspend (ChatSession, ChatSession) -> ChatSession)? = null,
     ): ExtensionContextProvider = object : ExtensionContextProvider {
         override fun snapshot(): JsonObject {
             val state = getCurrentState()
@@ -85,7 +87,8 @@ internal object ChatTavernAdapter {
         override suspend fun setChatMessages(messages: JsonArray, options: JsonObject): Boolean {
             val session = getCurrentState().currentSession ?: return false
             val updated = applyTavernChatMessages(session.messages, messages)
-            val next = session.copy(messages = updated)
+            val next = (if (rebuildsGreetingSwipes(messages, session.messages.size)) onScriptChatMessages else null)
+                ?.invoke(session, session.copy(messages = updated)) ?: session.copy(messages = updated)
             sessionRuntime.persistSessionMutation(session, next, onSessionUpdated)
             return true
         }
@@ -610,7 +613,10 @@ internal object ChatTavernAdapter {
                         val session = uiState.value.currentSession ?: error("No chat")
                         val updates = payload["messages"] as? JsonArray ?: error("Missing messages")
                         val messages = applyTavernChatMessages(session.messages, updates)
-                        val next = session.copy(messages = messages)
+                        // MVU's init writes the greeting's swipes_data while the chat is one floor old.
+                        val next = if (rebuildsGreetingSwipes(updates, session.messages.size)) {
+                            messageActions.withScriptRebuiltGreeting(session, session.copy(messages = messages), uiState.value, loadedCharacterScriptExtensionId)
+                        } else session.copy(messages = messages)
                         sessionRuntime.persistSessionMutation(session, next) { updated ->
                             uiState.update { if (it.currentSession?.id == updated.id) it.copy(currentSession = updated, messages = updated.messages) else it }
                         }
