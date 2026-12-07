@@ -128,6 +128,16 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         if (seeded.promptSeedVersion < 2) {
             seeded = seeded.copy(momentsPrompt = seeded.momentsPrompt.ifBlank { WechatPromptKit.initialMomentsPrompt() })
         }
+        // Round 3 rewrote the moments protocol (posts and comments carry ids, a reply can
+        // interact with the posts it writes itself): the old example taught a pattern the new
+        // parser cannot route, so the two slots are replaced outright — this deliberately
+        // overwrites edited texts once, because an old-format prompt cannot drive the parser.
+        if (seeded.promptSeedVersion < 3) {
+            seeded = seeded.copy(
+                storyWechatPrompt = WechatPromptKit.initialStoryWechatPrompt(),
+                momentsPrompt = WechatPromptKit.initialMomentsPrompt(),
+            )
+        }
         seeded = seeded.copy(promptSeedVersion = PROMPT_SEED_VERSION)
         runCatching { save(seeded) }
         return seeded
@@ -147,7 +157,7 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         const val EXTENSION_ID = "wechat"
         const val SETTINGS_KEY = "settings"
         /** The round of built-in prompt slots the current build seeds (bump when adding a slot). */
-        const val PROMPT_SEED_VERSION = 2
+        const val PROMPT_SEED_VERSION = 3
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     }
 }

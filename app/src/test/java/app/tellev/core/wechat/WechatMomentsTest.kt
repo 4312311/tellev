@@ -57,8 +57,8 @@ class WechatMomentsTest {
         comments = comments,
     )
 
-    private fun comment(id: String, authorId: String, text: String, awaitingReply: Boolean = false) =
-        WxMomentComment(id = id, authorId = authorId, text = text, awaitingReply = awaitingReply)
+    private fun comment(id: String, authorId: String, text: String, awaitingReply: Boolean = false, no: Int = 1) =
+        WxMomentComment(id = id, authorId = authorId, text = text, awaitingReply = awaitingReply, no = no)
 
     private fun floor(id: String, content: String, role: MessageRole = MessageRole.Character) =
         ChatMessage(id = id, role = role, name = "Char", content = content, createdAtMillis = 1L)
@@ -73,28 +73,27 @@ class WechatMomentsTest {
     @Test fun `moments block parses posts likes and comments`() {
         val reply = "<think>inner</think>\n<CurrentDateTime>2026-12-05 23:50:00</CurrentDateTime>\n" +
             moments(
-                """<post author="林雨" time="2026-12-05 23:40" images="a rainy street|warm coffee">加班到深夜</post>""",
-                """<post author="陈阳" time="23:10">周末终于来了</post>""",
-                """<like post="1" by="陈阳"/>""",
-                """<comment post="1" by="陈阳" time="23:45" replyTo="林雨">辛苦了</comment>""",
+                """<post id="7" author="林雨" time="2026-12-05 23:40" images="a rainy street|warm coffee">加班到深夜</post>""",
+                """<like post="7" by="陈阳"/>""",
+                """<comment id="7.1" post="7" by="陈阳" time="23:45" replyTo="7.2">辛苦了</comment>""",
             ) + "\n正文照常。"
         val blocks = WechatReplyParser.extractMomentsBlocks(reply)
         assertEquals(1, blocks.size)
         val block = blocks.single()
-        assertEquals(2, block.posts.size)
+        assertEquals(1, block.posts.size)
+        assertEquals("7", block.posts[0].id)
         assertEquals("林雨", block.posts[0].author)
         assertEquals("加班到深夜", block.posts[0].text)
         assertEquals(listOf("a rainy street", "warm coffee"), block.posts[0].imagePrompts)
         assertEquals(2026, block.posts[0].time?.year)
         assertEquals(23, block.posts[0].time?.hour)
         assertEquals(40, block.posts[0].time?.minute)
-        // A bare clock keeps year == 0: same-day reading against the phone's clock.
-        assertEquals(0, block.posts[1].time?.year)
-        assertEquals(listOf(WechatReplyParser.ParsedMomentLike(1, "陈阳")), block.likes)
+        assertEquals(listOf(WechatReplyParser.ParsedMomentLike("7", "陈阳")), block.likes)
         assertEquals(1, block.comments.size)
-        assertEquals(1, block.comments[0].postNo)
+        assertEquals("7.1", block.comments[0].id)
+        assertEquals("7", block.comments[0].post)
+        assertEquals("7.2", block.comments[0].replyTo)
         assertEquals("陈阳", block.comments[0].by)
-        assertEquals("林雨", block.comments[0].replyTo)
     }
 
     @Test fun `stripWechat removes wechat and moments blocks`() {
@@ -133,26 +132,160 @@ class WechatMomentsTest {
         assertEquals(listOf(created.id to created.images.single().id), out.media)
     }
 
-    @Test fun `a reply cannot interact with the posts it writes itself`() {
-        val d = data(contacts = listOf(contact("p1", "林雨")))
+    @Test fun `a reply can like comment on and answer under its own new posts`() {
+        // 旧动态占住 #1、#2，新动态从 #3 起——和提示词约定的编号一致。
+        val d = data(
+            contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")),
+            moments = listOf(post(1, "p2", "旧一"), post(2, "p2", "旧二")),
+        )
+        val clock = at(2026, 12, 5, 23, 50)
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
             WechatReplyParser.extractMomentsBlocks(
                 moments(
-                    """<post author="林雨">新动态</post>""",
-                    """<like post="1" by="林雨"/>""",
-                    """<comment post="1" by="林雨">自评</comment>""",
+                    """<post id="3" author="林雨" time="23:40">新动态</post>""",
+                    """<post id="4" author="陈阳" time="23:41">第二条</post>""",
+                    """<like post="3" by="陈阳"/>""",
+                    """<comment id="3.1" post="3" by="陈阳" time="23:42">不错</comment>""",
+                    """<comment id="3.2" post="3" by="林雨" time="23:43" replyTo="3.1">谢谢</comment>""",
+                    """<like post="4" by="林雨"/>""",
+                )
+            ),
+            clock = clock,
+            fromAi = true,
+        )
+        assertEquals(2, out.addedPosts)
+        assertEquals(2, out.addedLikes)
+        assertEquals(2, out.addedComments)
+        assertEquals(0, out.unrouted)
+        val post3 = out.data.moments.first { it.no == 3 }
+        val post4 = out.data.moments.first { it.no == 4 }
+        assertEquals(listOf("p2"), post3.likes)
+        assertEquals(2, post3.comments.size)
+        val reply = post3.comments[1]
+        assertEquals(2, reply.no)
+        assertEquals(post3.comments[0].id, reply.replyToId)
+        assertTrue(reply.createdAtMillis >= post3.comments[0].createdAtMillis)
+        assertTrue(reply.createdAtMillis >= post3.createdAtMillis)
+        // The second post's like reached it even though it was written earlier in the block.
+        assertEquals(listOf("p1"), post4.likes)
+        // Comment numbers continue per post: post #4 starts at 1 (no comments yet), post #3 got 1, 2.
+        assertEquals(listOf(1, 2), post3.comments.map { it.no })
+    }
+
+    @Test fun `new posts without declared ids resolve by their position numbers`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<post author="林雨" time="23:40">没有 id 的新动态</post>""",
+                    """<like post="1" by="陈阳"/>""",
+                    """<comment id="1.1" post="1" by="陈阳" time="23:42">不错</comment>""",
+                )
+            ),
+            clock = at(2026, 12, 5, 23, 50),
+            fromAi = true,
+        )
+        assertEquals(0, out.unrouted)
+        val created = out.data.moments.single()
+        assertEquals(1, created.no)
+        assertEquals(listOf("p2"), created.likes)
+        assertEquals(1, created.comments.single().no)
+    }
+
+    @Test fun `a declared number wins over an existing post with the same number`() {
+        // The feed already has #4; the model declared id="4" for its new post, so "4" means
+        // the new one — the declaration is the intent.
+        val d = data(
+            contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")),
+            moments = listOf(post(4, "p2", "旧动态")),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<post id="4" author="林雨" time="23:40">新动态</post>""",
+                    """<like post="4" by="陈阳"/>""",
                 )
             ),
             clock = at(2026, 12, 5, 23, 50),
             fromAi = true,
         )
         assertEquals(1, out.addedPosts)
+        assertEquals(1, out.addedLikes)
+        assertEquals(0, out.unrouted)
+        // The like landed on the new post (by its declared id), not on the existing #4.
+        val created = out.createdPosts.single()
+        assertEquals(listOf("p2"), out.data.moments.first { it.id == created.id }.likes)
+        assertEquals(0, out.data.moments.first { it.no == 4 && it.id == "p4" }.likes.size)
+    }
+
+    @Test fun `a miscounted comment id still routes the reply to it`() {
+        // The model numbers its own comment "2.1" while #2 already has 2.1: the declaration
+        // wins, and the stored number is the real next one (2.2).
+        val d = data(
+            contacts = listOf(contact("p1", "林雨")),
+            moments = listOf(post(2, "p1", comments = listOf(comment("c1", WX_ME, "带上我", no = 1)))),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<comment id="2.1" post="2" by="林雨" time="23:10">必须的</comment>""",
+                    """<comment id="2.2" post="2" by="林雨" time="23:11" replyTo="2.1">再加一条</comment>""",
+                )
+            ),
+            clock = at(2026, 12, 5, 23, 50),
+            fromAi = true,
+        )
+        assertEquals(0, out.unrouted)
+        val comments = out.data.moments.single().comments
+        assertEquals(listOf(1, 2, 3), comments.map { it.no })
+        // "2.1" meant the model's own first comment; its stored number is the real 2.
+        assertEquals(comments[1].id, comments[2].replyToId)
+    }
+
+    @Test fun `reply times are pinned and never run backwards`() {
+        val d = data(
+            contacts = listOf(contact("p1", "林雨")),
+            moments = listOf(post(2, "p1", createdAtMillis = at(2026, 12, 5, 22, 0), comments = listOf(
+                comment("c1", WX_ME, "带上我", no = 1),
+            ))),
+        )
+        val clock = at(2026, 12, 5, 23, 50)
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    // 21:00 predates the post, 22:30 predates the answered comment.
+                    """<comment post="2" by="林雨" time="21:00">早于动态</comment>""",
+                    """<comment post="2" by="林雨" time="22:30" replyTo="2.1">早于被回复评论</comment>""",
+                    // Same post: whatever the model writes, the batch's order holds.
+                    """<comment post="2" by="林雨" time="22:10">倒退的第三条</comment>""",
+                )
+            ),
+            clock = clock,
+            fromAi = true,
+        )
+        assertEquals(0, out.unrouted)
+        val times = out.data.moments.single().comments.drop(1).map { it.createdAtMillis }
+        assertTrue(times[0] >= at(2026, 12, 5, 22, 0))
+        assertTrue(times[1] >= times[0])
+        assertTrue(times[2] >= times[1])
+        assertTrue(times.all { it <= clock })
+    }
+
+    @Test fun `a contact does not like their own post`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(moments("""<like post="1" by="林雨"/>""")),
+            clock = at(2026, 12, 5, 23, 50),
+            fromAi = true,
+        )
+        assertEquals(1, out.unrouted)
         assertEquals(0, out.addedLikes)
-        assertEquals(0, out.addedComments)
-        assertEquals(2, out.unrouted)
-        assertEquals(0, out.data.moments.single().likes.size)
-        assertEquals(0, out.data.moments.single().comments.size)
     }
 
     @Test fun `interactions settle the user's obligations`() {
@@ -174,7 +307,7 @@ class WechatMomentsTest {
                 moments(
                     """<like post="1" by="林雨"/>""",
                     """<comment post="1" by="林雨">生日快乐</comment>""",
-                    """<comment post="2" by="林雨" replyTo="阿测">当然带上</comment>""",
+                    """<comment post="2" by="林雨" replyTo="2.1">当然带上</comment>""",
                 )
             ),
             clock = clock,
@@ -227,15 +360,15 @@ class WechatMomentsTest {
         assertEquals(0, WechatMomentsOps.awaitingCount(out.data))
     }
 
-    @Test fun `replyTo the default nickname answers the user even without one`() {
-        // 昵称留空的手机：模型 replyTo 写界面上显示的默认昵称（我）。
+    @Test fun `replyTo a comment number answers the user even without a nickname`() {
+        // 昵称留空的手机：按编号回复用户的评论，义务照样清掉。
         val d = data(nickname = "", contacts = listOf(contact("p1", "林雨")), moments = listOf(
             post(1, "p1", comments = listOf(comment("c1", WX_ME, "带上我", awaitingReply = true))),
         ))
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
             WechatReplyParser.extractMomentsBlocks(
-                moments("""<comment post="1" by="林雨" replyTo="我">好呀</comment>""")
+                moments("""<comment id="1.2" post="1" by="林雨" replyTo="1.1">好呀</comment>""")
             ),
             clock = at(2026, 12, 5, 23, 50),
             fromAi = true,
@@ -243,10 +376,15 @@ class WechatMomentsTest {
         assertEquals(0, WechatMomentsOps.awaitingCount(out.data))
         assertFalse(out.data.moments.single().comments.first { it.id == "c1" }.awaitingReply)
         assertEquals("c1", out.data.moments.single().comments.last().replyToId)
+        // The reply's stored number continues after the answered one.
+        assertEquals(2, out.data.moments.single().comments.last().no)
     }
 
     @Test fun `unrouted lines are counted and duplicates ignored`() {
-        val d = data(contacts = listOf(contact("p1", "林雨")), moments = listOf(post(1, "p1", likes = listOf("p1"))))
+        val d = data(
+            contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")),
+            moments = listOf(post(1, "p1", likes = listOf("p2"))),
+        )
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
             WechatReplyParser.extractMomentsBlocks(
@@ -254,7 +392,11 @@ class WechatMomentsTest {
                     """<post author="路人甲">不认识</post>""",
                     """<like post="9" by="林雨"/>""",
                     """<like post="1" by="路人甲"/>""",
+                    // 林雨 是 #1 的作者：给自己点赞无效。
                     """<like post="1" by="林雨"/>""",
+                    // 同一个赞写两遍只算一次，不算错误。
+                    """<like post="1" by="陈阳"/>""",
+                    """<like post="1" by="陈阳"/>""",
                     """<comment post="1" by="陌生人">嗯</comment>""",
                 )
             ),
@@ -262,11 +404,11 @@ class WechatMomentsTest {
             fromAi = true,
         )
         assertEquals(0, out.addedPosts)
-        // The like by 林雨 is the same like the fixture already carries, not a new one.
+        // 陈阳's like is already on the fixture: writing it twice adds nothing.
         assertEquals(0, out.addedLikes)
         assertEquals(0, out.addedComments)
-        assertEquals(4, out.unrouted)
-        assertEquals(listOf("p1"), out.data.moments.single().likes)
+        assertEquals(5, out.unrouted)
+        assertEquals(listOf("p2"), out.data.moments.single().likes)
     }
 
     @Test fun `five posts is the ceiling for one batch`() {
@@ -393,11 +535,12 @@ class WechatMomentsTest {
                 post(1, WX_ME, "今天生日", awaitingInteractions = true),
                 post(2, "p1", "出去玩吗", likes = listOf("p1"), comments = listOf(
                     comment("c1", WX_ME, "带上我", awaitingReply = true),
-                    comment("c2", "p1", "必须的").copy(replyToId = "c1"),
+                    comment("c2", "p1", "必须的", no = 2).copy(replyToId = "c1"),
                 )),
             ),
         )
         val text = WechatMomentsOps.injectText(d, 10)
+        assertTrue(text.contains("本次新发的动态编号从 #3 起"))
         assertTrue(text.contains("#1 阿测"))
         assertTrue(text.contains("（阿测 刚发的动态，还没有人评论点赞）"))
         assertTrue(text.contains("赞：林雨"))
@@ -502,22 +645,36 @@ class WechatMomentsTest {
     }
 
     // ----------------------------------------------------------------------
-    // Prompt slot seeding (round 2)
+    // Prompt slot seeding (round 3)
     // ----------------------------------------------------------------------
 
-    @Test fun `blank moments prompt is seeded by round 2`() = runBlocking {
+    @Test fun `fresh install seeds the new prompts and round 3 replaces old ones`() = runBlocking {
         val root = Files.createTempDirectory("tellev-wechat-moments-")
         try {
             val store = WechatSettingsStore(ExtensionSettingsStore(root))
+            // A fresh install seeds every slot with the current defaults.
             val loaded = store.load()
-            // A fresh install seeds every slot including the round-2 one.
             assertEquals(WechatPromptKit.initialMomentsPrompt(), loaded.momentsPrompt)
+            assertEquals(WechatPromptKit.initialStoryWechatPrompt(), loaded.storyWechatPrompt)
             assertEquals(WechatSettingsStore.PROMPT_SEED_VERSION, loaded.promptSeedVersion)
-            // A user who upgraded with an explicit prompt keeps theirs.
-            store.save(WechatSettings(promptsInitialized = true, promptSeedVersion = 1, momentsPrompt = "我自己的"))
+            // A phone upgraded from before round 3 gets its two slots replaced outright:
+            // the old example taught a pattern the new parser cannot route.
+            store.save(WechatSettings(
+                promptsInitialized = true,
+                promptSeedVersion = 2,
+                storyWechatPrompt = "旧的正文提示词",
+                momentsPrompt = "旧的朋友圈提示词",
+                singleChatPrompt = "用户自定义的私聊提示词",
+            ))
             val upgraded = store.load()
-            assertEquals("我自己的", upgraded.momentsPrompt)
-            assertEquals(WechatSettingsStore.PROMPT_SEED_VERSION, upgraded.promptSeedVersion)
+            assertEquals(WechatPromptKit.initialMomentsPrompt(), upgraded.momentsPrompt)
+            assertEquals(WechatPromptKit.initialStoryWechatPrompt(), upgraded.storyWechatPrompt)
+            // Other slots are the user's to keep.
+            assertEquals("用户自定义的私聊提示词", upgraded.singleChatPrompt)
+            // Round 3 runs once: afterwards the user's edits rule (clearing falls back to the
+            // built-in default at request time).
+            store.save(upgraded.copy(momentsPrompt = "我又改了"))
+            assertEquals("我又改了", store.load().momentsPrompt)
         } finally {
             root.toFile().deleteRecursively()
         }
@@ -526,14 +683,138 @@ class WechatMomentsTest {
     @Test fun `initial moments prompt names the output format`() {
         val prompt = WechatPromptKit.initialMomentsPrompt()
         assertTrue(prompt.contains("<moments>"))
-        assertTrue(prompt.contains("<post"))
-        assertTrue(prompt.contains("<like"))
-        assertTrue(prompt.contains("<comment"))
+        assertTrue(prompt.contains("<post id=\""))
+        assertTrue(prompt.contains("<like post=\""))
+        assertTrue(prompt.contains("<comment id=\""))
         assertTrue(prompt.contains("{{user}}"))
         assertTrue(prompt.contains("{{now}}"))
+        // The old example's shape (a bare post plus a magic "4") must not come back.
+        assertFalse(prompt.contains("<post author=\""))
+        assertFalse(prompt.contains("<comment post=\"4\""))
         // The story-side default tells the model about the same block.
         val story = WechatPromptKit.initialStoryWechatPrompt()
         assertTrue(story.contains("{{wxMoments}}"))
         assertTrue(story.contains("<moments>"))
+        assertFalse(story.contains("<post author=\""))
+    }
+
+    /** The `<moments>` example block of a built-in prompt, verbatim (the rule text says `<moments>…</moments>` inline; the real block starts on its own line). */
+    private fun exampleBlock(prompt: String): String =
+        Regex("""<moments>\n[\s\S]*?</moments>""").find(prompt)!!.value
+
+    /**
+     * 示例即测试：内置提示词里的示例必须能被真实解析器按「示例假设」正确路由。示例和
+     * 解析器任何一边改动导致对不上，这里直接红。
+     */
+    @Test fun `the moments prompt example routes through the real parser`() {
+        // The example's stated assumptions: the feed ends at #6 (so new posts start at #7),
+        // and #3 (江棠阿姨's) already carries comments 3.1 and 3.2.
+        val d = data(
+            contacts = listOf(contact("p1", "江棠阿姨"), contact("p2", "林芝夏"), contact("p3", "陈阳")),
+            moments = listOf(
+                post(3, "p1", "旧动态", comments = listOf(
+                    comment("c31", WX_ME, "第一条", no = 1),
+                    comment("c32", "p3", "第二条", no = 2),
+                )),
+                post(6, "p2", "最新一条", createdAtMillis = at(2026, 12, 5, 22, 0)),
+            ),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialMomentsPrompt())),
+            clock = at(2026, 12, 5, 23, 20),
+            fromAi = true,
+        )
+        assertEquals(0, out.unrouted)
+        assertEquals(2, out.addedPosts)
+        val post7 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 7 }.id }
+        val post8 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 8 }.id }
+        // post id="7" + 三行：新动态被林芝夏点赞、评论（7.1），江棠阿姨回复（7.2 → 7.1）。
+        assertEquals(listOf("p2"), post7.likes)
+        assertEquals(2, post7.comments.size)
+        assertEquals("p2", post7.comments[0].authorId)
+        assertEquals(1, post7.comments[0].no)
+        assertEquals("p1", post7.comments[1].authorId)
+        assertEquals(2, post7.comments[1].no)
+        assertEquals(post7.comments[0].id, post7.comments[1].replyToId)
+        // post id="8"：没人互动。
+        assertEquals(0, post8.likes.size)
+        assertEquals(0, post8.comments.size)
+        // post="3" 两行：赞落到已有动态 #3，评论编号接着 3.2 是 3.3，回复指向现状里的 3.2。
+        val feed3 = out.data.moments.first { it.no == 3 }
+        assertEquals(listOf("p2"), feed3.likes)
+        val fresh = feed3.comments.last()
+        assertEquals(3, fresh.no)
+        assertEquals("c32", fresh.replyToId)
+    }
+
+    @Test fun `the story prompt example routes through the real parser`() {
+        // The example's stated assumptions: the feed ends at #4 (new posts start at #5), and
+        // #2 already carries comment 2.1.
+        val d = data(
+            contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")),
+            moments = listOf(
+                post(2, "p2", "旧动态", comments = listOf(comment("c21", WX_ME, "2.1 的内容", no = 1))),
+                post(4, "p2", "最新一条", createdAtMillis = at(2026, 12, 5, 23, 0)),
+            ),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialStoryWechatPrompt())),
+            clock = at(2026, 12, 5, 23, 20),
+            fromAi = true,
+        )
+        assertEquals(0, out.unrouted)
+        assertEquals(2, out.addedPosts)
+        val post5 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 5 }.id }
+        assertEquals(listOf("p2"), post5.likes)
+        assertEquals(2, post5.comments.size)
+        assertEquals(post5.comments[0].id, post5.comments[1].replyToId)
+        val post6 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 6 }.id }
+        assertEquals(0, post6.likes.size + post6.comments.size)
+        val feed2 = out.data.moments.first { it.no == 2 }
+        assertEquals(listOf("p1"), feed2.likes)
+        val fresh = feed2.comments.last()
+        assertEquals(2, fresh.no)
+        assertEquals("c21", fresh.replyToId)
+    }
+
+    @Test fun `empty feed tells the model the starting number`() {
+        assertTrue(WechatMomentsOps.injectText(data(), 10).contains("本次新发的动态编号从 #1 起"))
+    }
+
+    @Test fun `comment numbers are backfilled by position and consistent gaps survive`() {
+        val legacy = data(moments = listOf(
+            post(1, "p1", comments = listOf(
+                comment("a", "p1", "一", no = 0),
+                comment("b", "p1", "二", no = 0),
+            )),
+            post(2, "p1", comments = listOf(
+                comment("c", "p1", "一", no = 1),
+                comment("d", "p1", "二", no = 3), // 2 was deleted: the gap is intentional
+            )),
+            post(3, "p1", comments = listOf(
+                comment("e", "p1", "一", no = 1),
+                comment("f", "p1", "二", no = 1), // duplicate: inconsistent, renumber
+            )),
+        ))
+        val fixed = WechatMomentsOps.withCommentNos(legacy)
+        assertEquals(listOf(1, 2), fixed.moments[0].comments.map { it.no })
+        assertEquals(listOf(1, 3), fixed.moments[1].comments.map { it.no })
+        assertEquals(listOf(1, 2), fixed.moments[2].comments.map { it.no })
+        // A consistent document is returned as is (the same instance, no rewrite).
+        assertTrue(WechatMomentsOps.withCommentNos(fixed) === fixed)
+    }
+
+    @Test fun `deleting a comment keeps the other numbers stable`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")), moments = listOf(
+            post(1, "p1", comments = listOf(
+                comment("c1", WX_ME, "一", no = 1),
+                comment("c2", "p1", "二", no = 2),
+                comment("c3", "p1", "三", no = 3),
+            )),
+        ))
+        val after = WechatMomentsOps.deletedComment(d, "p1", "c2")
+        assertEquals(listOf(1, 3), after.moments.single().comments.map { it.no })
     }
 }

@@ -27,6 +27,30 @@ object WechatMomentsOps {
     /** The number the next post gets; existing numbers never change. */
     fun nextNo(data: WechatData): Int = (data.moments.maxOfOrNull { it.no } ?: 0) + 1
 
+    /** The comment number the next comment under [post] gets; gaps after deletions stay. */
+    fun nextCommentNo(post: WxMomentPost): Int = (post.comments.maxOfOrNull { it.no } ?: 0) + 1
+
+    /**
+     * Backfill comment numbers for data written before [WxMomentComment.no] existed: any post
+     * holding a zero (or duplicate) number gets its whole comment list renumbered by position —
+     * which is exactly what the injected text used to display, so old story floors' references
+     * stay valid. Posts with consistent numbers (gaps after deletions included) are untouched.
+     */
+    fun withCommentNos(data: WechatData): WechatData {
+        var changed = false
+        val moments = data.moments.map { post ->
+            val seen = mutableSetOf<Int>()
+            var dirty = post.comments.any { it.no <= 0 }
+            for (comment in post.comments) {
+                if (comment.no > 0 && !seen.add(comment.no)) dirty = true
+            }
+            if (!dirty) return@map post
+            changed = true
+            post.copy(comments = post.comments.mapIndexed { index, comment -> comment.copy(no = index + 1) })
+        }
+        return if (changed) data.copy(moments = moments) else data
+    }
+
     /** Posts (or comments) on the feed that still owe an interaction, for the orange bar. */
     fun awaitingCount(data: WechatData): Int =
         data.moments.count { it.awaitingInteractions } +
@@ -58,12 +82,26 @@ object WechatMomentsOps {
      * Merge parsed `<moments>` blocks into [data]. Posts are numbered from [nextNo]; a reply
      * contributes at most [MAX_NEW_POSTS_PER_REPLY] of them, dated within `[earliest, clock]`
      * (a post stamped later than "now" is pinned to it, one older than the feed has reached is
-     * pinned to `earliest`). Likes and comments only reach posts that existed **before** this
-     * batch — the hard rule that what a reply just wrote cannot be interacted with in the same
-     * reply. Authors and likers must name a contact of the phone (the model never writes as
-     * the user); unmatched lines are dropped and counted in [MomentApply.unrouted]. An
-     * interaction with the user's own post clears its 待互动 marker; a reply by a post's author
-     * to the user's comment clears that comment's 待回复 marker.
+     * pinned to `earliest`).
+     *
+     * Interactions reach **any** post the reply names: the feed's existing ones by number, and
+     * the ones this same reply writes — by the `id` the model declared or by the real number it
+     * got. A number the model declared counts before the feed's, so a mis-declared id still
+     * resolves to what the model meant. Posts are processed first, then likes, then comments in
+     * their written order, so a comment can answer an earlier one of the same batch.
+     *
+     * Every comment carries a stable per-post number ([WxMomentComment.no], continuing after
+     * the post's existing ones); a declared id that differs is kept as an alias so the model's
+     * own `replyTo` still hits it. A `replyTo` that resolves to nothing leaves the comment as
+     * a plain comment (the text survives, only the link is lost).
+     *
+     * Times are pinned, never dropped: a comment is not older than its post, its answered
+     * comment, or the previous comment of this batch on the same post; nothing is newer than
+     * the clock. Authors and likers must name a contact of the phone (the model never writes
+     * as the user), and a contact does not like their own post; unmatched lines are dropped and
+     * counted in [MomentApply.unrouted]. An interaction with the user's own post clears its
+     * 待互动 marker; a reply by a post's author to the user's comment clears that comment's
+     * 待回复 marker.
      */
     fun applyMomentsBlocks(
         data: WechatData,
@@ -75,13 +113,6 @@ object WechatMomentsOps {
     ): MomentApply {
         val byName = data.contacts.filter { !it.blocked }.associateBy { it.displayName() }
         val byNickname = data.contacts.filter { !it.blocked }.associateBy { it.nickname }
-        val myName = data.userInfo.nickname.ifBlank { "User" }
-        // 用户昵称留空时，界面上显示的是默认昵称——`replyTo` 写它也算回复用户。
-        val myAliases = buildSet {
-            if (data.userInfo.nickname.isNotBlank()) add(data.userInfo.nickname)
-            add(app.tellev.core.i18n.UiStrings.get(app.tellev.core.i18n.S.wx_me_default_nickname))
-            add("User")
-        }
 
         fun contactOf(name: String?): WxContact? {
             val n = name?.trim().orEmpty()
@@ -89,27 +120,45 @@ object WechatMomentsOps {
             return byName[n] ?: byNickname[n]
         }
 
-        /**
-         * Who a `replyTo` names: contacts as above, plus the user themselves — their comments
-         * are answered by their nickname (or the default nickname shown when it is blank),
-         * neither of which is on any contact list.
-         */
-        fun targetIdOf(name: String?): String? {
-            val n = name?.trim().orEmpty()
-            if (n.isEmpty()) return null
-            if (n == myName || n in myAliases) return WX_ME
-            return contactOf(name)?.id
-        }
-
-        // Interactions resolve against the feed as it was: the posts this reply writes are
-        // out of reach for its own likes and comments.
+        // The feed as it was, plus the posts this batch creates; `idByNo` backs the story-floor
+        // bookkeeping, which needs the post's id for both kinds.
         val existing = data.moments.associateBy { it.no }
+        val idByNo = existing.values.associate { it.no to it.id }.toMutableMap()
         var no = nextNo(data)
         val posts = mutableListOf<WxMomentPost>()
         val likes = mutableListOf<Pair<Int, String>>() // postNo → liker id
         val comments = mutableListOf<Triple<Int, WxMomentComment, WxMomentComment?>>() // postNo, comment, cleared target
         var unrouted = 0
 
+        // What the model's written references mean. Declared ids count before the feed's own
+        // numbers: if the model numbered a new post "4" while an old #4 exists, "4" means the
+        // new one — the declaration is the intent.
+        val postByRef = mutableMapOf<String, WxMomentPost>()
+        val commentByRef = mutableMapOf<String, WxMomentComment>()
+
+        /** `12` → `3.12`: a bare sequence is read against the post it appears with. */
+        fun labelFor(postNo: Int, raw: String): String {
+            val ref = raw.trim().removePrefix("#")
+            return if (ref.contains('.')) ref else "$postNo.$ref"
+        }
+
+        fun resolvePost(refRaw: String): WxMomentPost? {
+            val ref = refRaw.trim().removePrefix("#")
+            if (ref.isEmpty()) return null
+            postByRef[ref]?.let { return it }
+            val numeric = ref.toIntOrNull() ?: return null
+            return existing[numeric] ?: posts.firstOrNull { it.no == numeric }
+        }
+
+        fun resolveComment(postNo: Int, refRaw: String): WxMomentComment? {
+            val label = labelFor(postNo, refRaw)
+            commentByRef[label]?.let { return it }
+            val seq = label.substringAfter('.', "").toIntOrNull() ?: return null
+            if (label.substringBefore('.') != postNo.toString()) return null
+            return existing[postNo]?.comments?.firstOrNull { it.no == seq }
+        }
+
+        // ① Posts first: interactions later in the same reply must be able to reach them.
         for (block in blocks) {
             for (parsed in block.posts) {
                 if (posts.size >= MAX_NEW_POSTS_PER_REPLY) break
@@ -123,7 +172,7 @@ object WechatMomentsOps {
                 val images = parsed.imagePrompts.take(MAX_IMAGES_PER_POST).map {
                     WxMomentImage(id = newId("wxi"), prompt = it)
                 }
-                posts += WxMomentPost(
+                val post = WxMomentPost(
                     id = newId("wxp"),
                     no = no++,
                     contactId = author.id,
@@ -133,36 +182,67 @@ object WechatMomentsOps {
                     fromAi = fromAi,
                     storyMessageId = storyMessageId,
                 )
+                posts += post
+                idByNo[post.no] = post.id
+                // A post the model did not number still resolves by its real number; one it
+                // did number resolves by that too (first declaration wins on a clash).
+                postByRef.putIfAbsent(post.no.toString(), post)
+                if (parsed.id.isNotEmpty()) postByRef.putIfAbsent(parsed.id, post)
             }
+        }
+
+        // Comments created so far per post: numbering and the "not before the previous one"
+        // floor both read this.
+        val batchComments = mutableMapOf<Int, MutableList<WxMomentComment>>()
+
+        // ② Likes (no time, no ids to keep).
+        for (block in blocks) {
             for (parsed in block.likes) {
-                val post = existing[parsed.postNo]
+                val post = resolvePost(parsed.post)
                 val liker = contactOf(parsed.by)
                 if (post == null || liker == null) {
+                    unrouted++
+                    continue
+                }
+                // A contact does not like their own post (WeChat has no such display).
+                if (liker.id == post.contactId) {
                     unrouted++
                     continue
                 }
                 // A like given twice is the same like, not an error.
                 if (liker.id !in post.likes) likes += post.no to liker.id
             }
+        }
+
+        // ③ Comments in written order, so a reply can answer an earlier one of this batch.
+        for (block in blocks) {
             for (parsed in block.comments) {
-                val post = existing[parsed.postNo]
+                val post = resolvePost(parsed.post)
                 val author = contactOf(parsed.by)
                 if (post == null || author == null) {
                     unrouted++
                     continue
                 }
-                // `replyTo` names the answered commenter: their latest comment on this post.
-                val replied = parsed.replyTo?.let { name ->
-                    post.comments.lastOrNull { it.authorId == targetIdOf(name) }
-                }
+                val replied = if (parsed.replyTo.isEmpty()) null else resolveComment(post.no, parsed.replyTo)
                 // 模型经常把「作者回复用户」写成不带 replyTo 的直接评论。作者在自己动态下
                 // 评论、而用户正好有一条待回复的评论时，按回复处理（微信里这就是回复），
                 // 义务才能真的被清掉；没有待回复评论时仍是普通评论。
-                val implicitReply = replied == null && parsed.replyTo.isNullOrBlank() &&
+                val implicitReply = replied == null && parsed.replyTo.isEmpty() &&
                     author.id == post.contactId && post.contactId.isNotBlank()
                 val answered = replied
                     ?: if (implicitReply) post.comments.lastOrNull { it.awaitingReply } else null
-                val floor = maxOf(post.createdAtMillis, 0L)
+                // Real number: continuing the post's existing ones and this batch's so far.
+                val seq = maxOf(
+                    post.comments.maxOfOrNull { it.no } ?: 0,
+                    batchComments[post.no]?.maxOfOrNull { it.no } ?: 0,
+                ) + 1
+                // Not older than the post, the answered comment, or the previous comment of
+                // this batch on the same post; pinned into [floor, clock].
+                val floor = maxOf(
+                    post.createdAtMillis,
+                    answered?.createdAtMillis ?: 0L,
+                    batchComments[post.no]?.lastOrNull()?.createdAtMillis ?: 0L,
+                )
                 val createdAt = resolveMomentTime(parsed.time, clock, floor, clock)
                 val comment = WxMomentComment(
                     id = newId("wxc"),
@@ -172,12 +252,19 @@ object WechatMomentsOps {
                     createdAtMillis = createdAt,
                     fromAi = fromAi,
                     storyMessageId = storyMessageId,
+                    no = seq,
                 )
                 // The post author answering the user's comment settles the 待回复 obligation.
                 val cleared = answered?.takeIf {
                     it.awaitingReply && author.id == post.contactId && post.contactId.isNotBlank()
                 }
+                batchComments.getOrPut(post.no) { mutableListOf() } += comment
                 comments += Triple(post.no, comment, cleared)
+                // The real label always resolves; a declared id that differs becomes an alias.
+                commentByRef["${post.no}.$seq"] = comment
+                if (parsed.id.isNotEmpty()) {
+                    commentByRef.putIfAbsent(labelFor(post.no, parsed.id), comment)
+                }
             }
         }
 
@@ -219,10 +306,10 @@ object WechatMomentsOps {
             media = posts.flatMap { post -> post.images.map { post.id to it.id } },
             createdPosts = posts,
             createdComments = comments.mapNotNull { (postNo, comment, _) ->
-                existing[postNo]?.id?.let { it to comment }
+                idByNo[postNo]?.let { it to comment }
             },
             createdLikes = likes.mapNotNull { (postNo, liker) ->
-                existing[postNo]?.id?.let { it to liker }
+                idByNo[postNo]?.let { it to liker }
             },
         )
     }
@@ -295,6 +382,7 @@ object WechatMomentsOps {
                     // Under a contact's post the comment starts a 待回复 obligation; under the
                     // user's own post (contactId = WX_ME) none arises.
                     awaitingReply = post.contactId != WX_ME,
+                    no = nextCommentNo(post),
                 ))
             },
         )
@@ -423,11 +511,13 @@ object WechatMomentsOps {
      * carry the stable `#no` the model's `<like post="…">` / `<comment post="…">` reference.
      */
     fun injectText(data: WechatData, maxMoments: Int): String {
-        if (data.moments.isEmpty()) return "朋友圈（还没有任何动态）"
+        val next = nextNo(data)
+        if (data.moments.isEmpty()) return "朋友圈（还没有任何动态；本次新发的动态编号从 #$next 起）"
         val owing = data.moments.filter { it.awaitingInteractions || it.comments.any { c -> c.awaitingReply } }.toSet()
         val selected = (data.moments.sortedByDescending { it.no }.take(maxMoments.coerceAtLeast(1)) + owing).distinct()
             .sortedByDescending { it.no }
-        val sb = StringBuilder("朋友圈（最近 ").append(selected.size).append(" 条，# 后的编号供你引用）：\n")
+        val sb = StringBuilder("朋友圈（最近 ").append(selected.size)
+            .append(" 条，# 后的编号供你引用；本次新发的动态编号从 #$next 起）：\n")
         selected.forEachIndexed { index, post ->
             if (index > 0) sb.append('\n')
             sb.append("#").append(post.no).append(' ').append(data.momentPromptName(post.contactId)).append(' ')
@@ -445,7 +535,7 @@ object WechatMomentsOps {
             if (post.comments.isNotEmpty()) {
                 sb.append('\n').append("评论：")
                 post.comments.forEachIndexed { ci, comment ->
-                    sb.append('\n').append(post.no).append('.').append(ci + 1).append(' ')
+                    sb.append('\n').append(post.no).append('.').append(comment.no.takeIf { it > 0 } ?: (ci + 1)).append(' ')
                         .append(data.momentPromptName(comment.authorId)).append(' ').append(formatClock(comment.createdAtMillis))
                     if (comment.replyToId.isNotBlank()) {
                         val target = post.comments.firstOrNull { it.id == comment.replyToId }
@@ -474,7 +564,7 @@ object WechatMomentsOps {
             for ((ci, comment) in post.comments.withIndex()) {
                 if (comment.awaitingReply) {
                     lines += "- 你在 #${post.no}（${data.momentPromptName(post.contactId)} 的动态）下的评论 " +
-                        "${post.no}.${ci + 1}「${comment.text}」，作者还没有回复"
+                        "${post.no}.${comment.no.takeIf { it > 0 } ?: (ci + 1)}「${comment.text}」，作者还没有回复"
                 }
             }
         }

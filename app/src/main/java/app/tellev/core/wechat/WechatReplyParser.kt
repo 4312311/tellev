@@ -148,8 +148,13 @@ object WechatReplyParser {
     // Moments blocks: <post> / <like> / <comment> lines of a <moments> block
     // ----------------------------------------------------------------------
 
-    /** One `<post author="…" time="…" images="a|b">text</post>` line of a moments block. */
+    /**
+     * One `<post id="7" author="…" time="…" images="a|b">text</post>` line of a moments block.
+     * [id] is the declared number of a new post; blank when the model left it off (the assembler
+     * then numbers the post by its position among the batch).
+     */
     data class ParsedMomentPost(
+        val id: String,
         val author: String,
         val text: String,
         val time: ParsedTime?,
@@ -157,19 +162,22 @@ object WechatReplyParser {
         val imagePrompts: List<String>,
     )
 
-    /** One `<like post="4" by="…"/>` line; [postNo] is the referenced post's `#no`. */
-    data class ParsedMomentLike(val postNo: Int, val by: String)
+    /** One `<like post="4" by="…"/>` line; [post] is the referenced post's number as written. */
+    data class ParsedMomentLike(val post: String, val by: String)
 
     /**
-     * One `<comment post="4" by="…" time="…" replyTo="…">text</comment>` line. [replyTo] is
-     * the answered comment author's name (blank = a direct comment on the post).
+     * One `<comment id="7.1" post="7" by="…" time="…" replyTo="7.1">text</comment>` line.
+     * [id] is the declared comment number (`动态号.序号`); [replyTo] the answered comment's
+     * number (blank = a direct comment on the post). Both are kept as written — the assembler
+     * assigns the real numbers and keeps the written ones as aliases.
      */
     data class ParsedMomentComment(
-        val postNo: Int,
+        val id: String,
+        val post: String,
         val by: String,
         val text: String,
         val time: ParsedTime?,
-        val replyTo: String?,
+        val replyTo: String,
     )
 
     /** One `<moments>` block: everything the model wrote into it, in order. */
@@ -214,23 +222,29 @@ object WechatReplyParser {
                 if (author.isEmpty() || text.isEmpty()) continue
                 val images = attrs["images"]?.split('|', '｜')
                     ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-                posts += ParsedMomentPost(author, text, momentTime(attrs["time"]), images)
+                posts += ParsedMomentPost(
+                    attrs["id"].orEmpty().trim().removePrefix("#"),
+                    author, text, momentTime(attrs["time"]), images,
+                )
             }
             for (like in MOMENT_LIKE.findAll(body)) {
                 val attrs = blockAttrs(like.groupValues[1])
-                val no = attrs["post"]?.trim()?.removePrefix("#")?.toIntOrNull() ?: continue
+                val post = attrs["post"]?.trim()?.removePrefix("#").orEmpty()
                 val by = attrs["by"]?.trim().orEmpty()
-                if (by.isEmpty()) continue
-                likes += ParsedMomentLike(no, by)
+                if (post.isEmpty() || by.isEmpty()) continue
+                likes += ParsedMomentLike(post, by)
             }
             for (comment in MOMENT_COMMENT.findAll(body)) {
                 val attrs = blockAttrs(comment.groupValues[1])
-                val no = attrs["post"]?.trim()?.removePrefix("#")?.toIntOrNull() ?: continue
+                val post = attrs["post"]?.trim()?.removePrefix("#").orEmpty()
                 val by = attrs["by"]?.trim().orEmpty()
                 val text = comment.groupValues[2].trim()
-                if (by.isEmpty() || text.isEmpty()) continue
-                val replyTo = attrs["replyto"]?.trim().takeUnless { it.isNullOrEmpty() }
-                comments += ParsedMomentComment(no, by, text, momentTime(attrs["time"]), replyTo)
+                if (post.isEmpty() || by.isEmpty() || text.isEmpty()) continue
+                comments += ParsedMomentComment(
+                    attrs["id"].orEmpty().trim().removePrefix("#"),
+                    post, by, text, momentTime(attrs["time"]),
+                    attrs["replyto"].orEmpty().trim().removePrefix("#"),
+                )
             }
             MomentsBlock(posts, likes, comments)
         }.toList()

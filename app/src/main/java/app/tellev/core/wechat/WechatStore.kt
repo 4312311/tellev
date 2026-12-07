@@ -45,7 +45,7 @@ class WechatStore(private val layout: StDirectoryLayout) {
         val file = fileFor(sessionId)
         if (!file.toFile().isFile) return@withContext WechatData()
         runCatching {
-            json.decodeFromString(WechatData.serializer(), file.toFile().readText())
+            WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), file.toFile().readText()))
         }.getOrDefault(WechatData())
     }
 
@@ -68,7 +68,7 @@ class WechatStore(private val layout: StDirectoryLayout) {
                 val file = fileFor(sessionId)
                 val current = if (file.toFile().isFile) {
                     runCatching {
-                        json.decodeFromString(WechatData.serializer(), file.toFile().readText())
+                        WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), file.toFile().readText()))
                     }.getOrElse { cause ->
                         throw WechatDocumentUnreadable(file.toString(), cause)
                     }

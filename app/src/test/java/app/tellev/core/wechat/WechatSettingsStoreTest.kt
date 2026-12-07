@@ -55,11 +55,15 @@ class WechatSettingsStoreTest {
             promptsInitialized = true,
         )
         store.save(settings)
-        // Loading runs the seed rounds the stored version is behind: round 1 filled the story
-        // slot, round 2 added nothing here (the moments slot has explicit text). Everything
-        // else comes back exactly as saved.
+        // Loading runs the seed rounds the stored version is behind: rounds 1–2 fill blanks
+        // (nothing to fill here), round 3 replaces the two moments-protocol slots outright
+        // because the old texts cannot drive the new parser. Everything else comes back as saved.
         assertEquals(
-            settings.copy(storyWechatPrompt = WechatPromptKit.initialStoryWechatPrompt(), promptSeedVersion = 2),
+            settings.copy(
+                storyWechatPrompt = WechatPromptKit.initialStoryWechatPrompt(),
+                momentsPrompt = WechatPromptKit.initialMomentsPrompt(),
+                promptSeedVersion = 3,
+            ),
             store.load(),
         )
     }

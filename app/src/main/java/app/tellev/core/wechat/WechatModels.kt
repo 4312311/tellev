@@ -168,6 +168,12 @@ data class WxMomentComment(
      * for the user's own comments only, cleared when the author answers.
      */
     val awaitingReply: Boolean = false,
+    /**
+     * The comment's stable number within its post (1-based, gaps kept after deletions): the
+     * model references it as `动态号.序号` (`id="3.2"` / `replyTo="3.2"`). Zero on data written
+     * before the field existed; [WechatMomentsOps.withCommentNos] backfills those by position.
+     */
+    val no: Int = 0,
 )
 
 /**

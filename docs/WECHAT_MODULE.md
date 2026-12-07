@@ -63,7 +63,7 @@ WxMomentPost（一条动态）
  ├─ text / createdAtMillis / fromAi / storyMessageId（来源楼层，""=非正文来源）
  ├─ images（配图）               ← WxMomentImage(id, prompt, path, status, error)，复用 WX_MEDIA_* 状态，最多 4 张
  ├─ likes（点赞者 id 列表）      ← 不记时间；重复点赞幂等
- ├─ comments                     ← WxMomentComment(id, authorId, text, replyToId, createdAtMillis, fromAi, storyMessageId, awaitingReply)
+ ├─ comments                     ← WxMomentComment(id, authorId, text, replyToId, createdAtMillis, fromAi, storyMessageId, awaitingReply, no=动态内稳定序号)
  └─ awaitingInteractions（待互动）← 仅用户自己的动态：发出后 true，AI 或正文点赞/评论后清除
 ```
 `awaitingReply`（待回复）仅标在用户于联系人动态下的评论上：动态**作者**回复后清除（作者回复才清，别人回复不清）；用户删掉评论或评论的动态，义务随之消失。
@@ -178,22 +178,29 @@ WxMomentPost（一条动态）
 
 ### 7.5 朋友圈块（`<moments>`）
 
-手机侧请求（刷新/生成互动）和正文共用同一个块格式，解析器只有一个（`extractMomentsBlocks`，先剥 think 和时间标签）：
+手机侧请求（刷新/生成互动）和正文共用同一个块格式，解析器只有一个（`extractMomentsBlocks`，先剥 think 和时间标签）。动态和评论都带数字 id，**同一次回复可以对自己新发的动态点赞、评论、回复**，互动紧跟所属动态：
 ```
 <moments>
-<post author="江棠阿姨" time="2026-12-05 22:10" images="英文提示词1|英文提示词2">下班了，一杯酒</post>
+<post id="7" author="江棠阿姨" time="2026-12-05 22:10" images="英文提示词1|英文提示词2">下班了，一杯酒</post>
+<like post="7" by="林芝夏"/>
+<comment id="7.1" post="7" by="林芝夏" time="22:15">又喝上了</comment>
+<comment id="7.2" post="7" by="江棠阿姨" time="22:16" replyTo="7.1">就一杯</comment>
 <like post="4" by="林芝夏"/>
-<comment post="4" by="林芝夏" time="22:15" replyTo="被回复评论者名字">又喝上了</comment>
+<comment id="4.3" post="4" by="林芝夏" time="22:20" replyTo="4.2">周末同去</comment>
 </moments>
 ```
-- `author`/`by` 只能是联系人名单里的名字（按 displayName 或昵称匹配；**AI 不替用户发动态/点赞/评论**，`replyTo` 例外——用户昵称可作被回复人，`targetIdOf` 映射到 WX_ME）；匹配不到整行丢弃计 `unrouted`
-- `time` 缺省取时钟；`yyyy-MM-dd HH:mm` 或 `HH:mm`（同日）。钳制：动态 ∈ [刷新水位(手机侧)/不钳(正文), 时钟]，**没有聊天的「超前即昨天」解读，超前一律钳到 now**；评论 ∈ [所属动态时间, 时钟]
-- **硬规则 P6**（提示词写明、解析端兜底）：互动只对**本批次之前**已存在的动态（`existing` 快照按 no 索引）——同一次回复里新写的动态不能立刻被点赞/评论；解析端单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 张图（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
-- 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者）→ 清该评论 `awaitingReply`
+- id 规则：动态 id 是它的编号——已有的用快照里 `#` 后的数字，**新发的由快照末尾预先告知起始编号**（`injectText` 表头「本次新发的动态编号从 #几 起」），依次递增；评论 id 是「动态编号.序号」，接着该动态下已有序号往后排。`post`/`replyTo` 一律写 id，全部是数字
+- `author`/`by` 只能是联系人名单里的名字（按 displayName 或昵称匹配；**AI 不替用户发动态/点赞/评论**，且联系人不能赞自己的动态）；匹配不到整行丢弃计 `unrouted`
+- 解析顺序：**① 建全部新动态 → ② 点赞 → ③ 评论（按书写顺序）**。引用解析优先级：本批次声明的 id > 已有动态编号 > 新动态真实编号；声明的 id 写错时入库用真实编号、声明作为别名保留，模型自己的 `replyTo` 仍能命中；`replyTo` 落空的评论保留为普通评论（只丢回复关系）
+- `time` 缺省取时钟；`yyyy-MM-dd HH:mm` 或 `HH:mm`（同日）。钳制（只钉正、不丢弃）：动态 ∈ [刷新水位(手机侧)/不钳(正文), 时钟]，**没有聊天的「超前即昨天」解读，超前一律钳到 now**；评论 ≥ max(所属动态时间，被回复评论时间，同动态下本批次上一条评论时间)，≤ 时钟
+- 评论稳定序号：`WxMomentComment.no` 按动态内递增（删除留空洞不重排），`injectText`/`awaitingSummary` 的标签用真实序号；旧数据 `no = 0` 在读取时按位置补号（`withCommentNos`，`WechatStore` 读路径接线）
+- 上限：单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 张图（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
+- 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者；作者无 replyTo 直接评论且有待回复评论时也按回复处理）→ 清该评论 `awaitingReply`
+- 提示词种子 round 3（`PROMPT_SEED_VERSION = 3`）：朋友圈提示词与正文微信提示词整块替换为新协议文本（旧示例教的是解析器已不支持的写法）；其余槽位不受影响，恢复默认按钮取当前内置文本
 
 `{{wxMoments}}` 渲染格式（`WechatMomentsOps.injectText`）：
 ```
-朋友圈（最近 N 条，# 后的编号供你引用）：
+朋友圈（最近 N 条，# 后的编号供你引用；本次新发的动态编号从 #6 起）：
 #5 zyy 2026-12-05 23:40：今天生日过得真好
 （zyy 刚发的动态，还没有人评论点赞）
 #4 江棠阿姨 2026-12-05 22:10：下班了，一杯酒 [图片: a glass of whisky…]
