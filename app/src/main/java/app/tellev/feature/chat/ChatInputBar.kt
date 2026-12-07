@@ -68,6 +68,8 @@ internal fun ChatInputBar(
     useDsh: Boolean = false,
     onOpenModelSettings: () -> Unit = {},
     onOpenMediaPreview: () -> Unit = {},
+    quickReplies: List<app.tellev.core.quickreply.QuickReplyNode> = emptyList(),
+    onQuickReplyTap: (app.tellev.core.quickreply.QuickReplyNode) -> Unit = {},
 ) {
     val context = LocalContext.current
     val canSend = text.isNotBlank() || attachments.isNotEmpty()
@@ -81,6 +83,24 @@ internal fun ChatInputBar(
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = bubbleAlpha))
                 .padding(8.dp)),
     ) {
+        // 快速回复按钮行：全局配置的 chips，folder 尾部带 › 表示下级菜单。
+        if (quickReplies.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                quickReplies.forEach { node ->
+                    androidx.compose.material3.FilterChip(
+                        selected = false,
+                        onClick = { onQuickReplyTap(node) },
+                        label = { Text(if (node.isFolder) node.name + " ›" else node.name, maxLines = 1) },
+                    )
+                }
+            }
+        }
         // 生图进行中的状态行（可随时用 Stop 按钮取消）。
         if (isGeneratingImage) {
             Row(

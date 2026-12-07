@@ -92,6 +92,10 @@ import app.tellev.ui.CharacterAvatar
 import app.tellev.core.extension.WebViewJsExtensionHost
 import app.tellev.core.model.Attachment
 import app.tellev.core.memory.MemoryMode
+import app.tellev.core.quickreply.QuickReplyConfig
+import app.tellev.core.quickreply.QuickReplyInsert
+import app.tellev.core.quickreply.QuickReplyNode
+import app.tellev.core.quickreply.QuickReplyStore
 import app.tellev.core.storage.GeneratedImage
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -199,6 +203,10 @@ private fun ChatContentScreen(
     var editTextField by remember { mutableStateOf("") }
     var pendingAttachments by rememberSaveable(stateSaver = ChatAttachmentStateSaver) { mutableStateOf(listOf<Attachment>()) }
     var showMediaPreview by remember { mutableStateOf(false) }
+    var showQuickReplyMenu by remember { mutableStateOf(false) }
+    var quickReplyMenuFolder by remember { mutableStateOf<QuickReplyNode?>(null) }
+    var showQuickReplyEdit by remember { mutableStateOf(false) }
+    var quickReplyPromptNode by remember { mutableStateOf<QuickReplyNode?>(null) }
     var showImageDialog by remember { mutableStateOf(false) }
     var showImageGallery by remember(state.currentSession?.id) { mutableStateOf(false) }
     // 画廊删空后必须复位标志：否则下次生成新图时对话框会凭空自动弹出。
@@ -275,6 +283,11 @@ private fun ChatContentScreen(
     val graph = LocalTellevGraph.current
     // st-data 根：用于把消息里的图片附件相对路径解析成本地文件。
     val dataRoot = graph.dataStore.layout.root.toFile()
+
+    // 快速回复：全局配置，启动时载入，编辑 sheet 内每次变更即存。
+    val quickReplyStore = remember { QuickReplyStore(graph.extensionSettingsStore) }
+    var quickReplyConfig by remember { mutableStateOf(QuickReplyConfig()) }
+    LaunchedEffect(Unit) { quickReplyConfig = quickReplyStore.load() }
 
     val pickImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -445,6 +458,13 @@ private fun ChatContentScreen(
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.qr_manage)) },
+                            onClick = {
+                                showQuickReplyEdit = true
+                                showMoreMenu = false
+                            },
+                        )
                         if (state.presets.isNotEmpty()) {
                             state.presets.forEach { preset ->
                                 DropdownMenuItem(
@@ -833,7 +853,51 @@ private fun ChatContentScreen(
             onStopImage = { viewModel.stopImageGeneration() },
             useDsh = useDsh,
             onOpenModelSettings = onOpenProviderSettings,
+            quickReplies = if (quickReplyConfig.enabled) quickReplyConfig.root else emptyList(),
+            onQuickReplyTap = { node ->
+                when {
+                    node.isFolder -> {
+                        quickReplyMenuFolder = node
+                        showQuickReplyMenu = true
+                    }
+                    node.promptInput -> quickReplyPromptNode = node
+                    else -> inputText = QuickReplyInsert.insertToInput(inputText, node.fixedContent)
+                }
+            },
         )
+
+        if (showQuickReplyMenu) {
+            // 点击了 folder chip 时直接落在该子菜单层。
+            QuickReplyMenuSheet(
+                root = quickReplyConfig.root,
+                initialPath = listOfNotNull(quickReplyMenuFolder),
+                onDismiss = {
+                    showQuickReplyMenu = false
+                    quickReplyMenuFolder = null
+                },
+                onInsert = { text -> inputText = QuickReplyInsert.insertToInput(inputText, text) },
+            )
+        }
+        if (showQuickReplyEdit) {
+            QuickReplyEditSheet(
+                config = quickReplyConfig,
+                onDismiss = { showQuickReplyEdit = false },
+                onChange = { newConfig ->
+                    quickReplyConfig = newConfig
+                    scope.launch { quickReplyStore.save(newConfig) }
+                },
+            )
+        }
+        quickReplyPromptNode?.let { node ->
+            QuickReplyPromptDialog(
+                node = node,
+                onConfirm = { text ->
+                    inputText = QuickReplyInsert.insertToInput(inputText, text)
+                    quickReplyPromptNode = null
+                },
+                onDismiss = { quickReplyPromptNode = null },
+            )
+        }
 
         if (showImageDialog) {
             ImageGenerationDialog(

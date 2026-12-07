@@ -1362,6 +1362,28 @@ object S {
     const val mediagen_connect_partial = "mediagen_connect_partial"
     const val mediagen_placeholder_title = "mediagen_placeholder_title"
     const val mediagen_workflow_invalid_json = "mediagen_workflow_invalid_json"
+    const val qr_title = "qr_title"
+    const val qr_manage = "qr_manage"
+    const val qr_back_parent = "qr_back_parent"
+    const val qr_menu_empty = "qr_menu_empty"
+    const val qr_insert_type = "qr_insert_type"
+    const val qr_prompt_type = "qr_prompt_type"
+    const val qr_folder_type = "qr_folder_type"
+    const val qr_add_item = "qr_add_item"
+    const val qr_add_folder = "qr_add_folder"
+    const val qr_edit_name = "qr_edit_name"
+    const val qr_edit_fixed = "qr_edit_fixed"
+    const val qr_prompt_input_hint = "qr_prompt_input_hint"
+    const val qr_prompt_dialog_title = "qr_prompt_dialog_title"
+    const val qr_prompt_placeholder_hint = "qr_prompt_placeholder_hint"
+    const val qr_edit = "qr_edit"
+    const val qr_move_up = "qr_move_up"
+    const val qr_move_down = "qr_move_down"
+    const val qr_delete = "qr_delete"
+    const val qr_save = "qr_save"
+    const val qr_cancel = "qr_cancel"
+    const val qr_edit_folder_title = "qr_edit_folder_title"
+    const val qr_edit_item_title = "qr_edit_item_title"
     const val mediagen_loras = "mediagen_loras"
     const val mediagen_add_lora = "mediagen_add_lora"
     const val mediagen_lora_strength = "mediagen_lora_strength"
@@ -2977,11 +2999,60 @@ object S {
         "mediagen_beauty_pack_hint" to R.string.mediagen_beauty_pack_hint,
         "mediagen_fetch_lists" to R.string.mediagen_fetch_lists,
         "mediagen_fetching" to R.string.mediagen_fetching,
+    "mediagen_connect_success" to R.string.mediagen_connect_success,
+    "mediagen_connect_failed" to R.string.mediagen_connect_failed,
+    "mediagen_connect_partial" to R.string.mediagen_connect_partial,
+    "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
+    "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
+    "qr_title" to R.string.qr_title,
+    "qr_manage" to R.string.qr_manage,
+    "qr_back_parent" to R.string.qr_back_parent,
+    "qr_menu_empty" to R.string.qr_menu_empty,
+    "qr_insert_type" to R.string.qr_insert_type,
+    "qr_prompt_type" to R.string.qr_prompt_type,
+    "qr_folder_type" to R.string.qr_folder_type,
+    "qr_add_item" to R.string.qr_add_item,
+    "qr_add_folder" to R.string.qr_add_folder,
+    "qr_edit_name" to R.string.qr_edit_name,
+    "qr_edit_fixed" to R.string.qr_edit_fixed,
+    "qr_prompt_input_hint" to R.string.qr_prompt_input_hint,
+    "qr_prompt_dialog_title" to R.string.qr_prompt_dialog_title,
+    "qr_prompt_placeholder_hint" to R.string.qr_prompt_placeholder_hint,
+    "qr_edit" to R.string.qr_edit,
+    "qr_move_up" to R.string.qr_move_up,
+    "qr_move_down" to R.string.qr_move_down,
+    "qr_delete" to R.string.qr_delete,
+    "qr_save" to R.string.qr_save,
+    "qr_cancel" to R.string.qr_cancel,
+    "qr_edit_folder_title" to R.string.qr_edit_folder_title,
+    "qr_edit_item_title" to R.string.qr_edit_item_title,
         "mediagen_connect_success" to R.string.mediagen_connect_success,
         "mediagen_connect_failed" to R.string.mediagen_connect_failed,
         "mediagen_connect_partial" to R.string.mediagen_connect_partial,
         "mediagen_placeholder_title" to R.string.mediagen_placeholder_title,
         "mediagen_workflow_invalid_json" to R.string.mediagen_workflow_invalid_json,
+        "qr_title" to R.string.qr_title,
+        "qr_manage" to R.string.qr_manage,
+        "qr_back_parent" to R.string.qr_back_parent,
+        "qr_menu_empty" to R.string.qr_menu_empty,
+        "qr_insert_type" to R.string.qr_insert_type,
+        "qr_prompt_type" to R.string.qr_prompt_type,
+        "qr_folder_type" to R.string.qr_folder_type,
+        "qr_add_item" to R.string.qr_add_item,
+        "qr_add_folder" to R.string.qr_add_folder,
+        "qr_edit_name" to R.string.qr_edit_name,
+        "qr_edit_fixed" to R.string.qr_edit_fixed,
+        "qr_prompt_input_hint" to R.string.qr_prompt_input_hint,
+        "qr_prompt_dialog_title" to R.string.qr_prompt_dialog_title,
+        "qr_prompt_placeholder_hint" to R.string.qr_prompt_placeholder_hint,
+        "qr_edit" to R.string.qr_edit,
+        "qr_move_up" to R.string.qr_move_up,
+        "qr_move_down" to R.string.qr_move_down,
+        "qr_delete" to R.string.qr_delete,
+        "qr_save" to R.string.qr_save,
+        "qr_cancel" to R.string.qr_cancel,
+        "qr_edit_folder_title" to R.string.qr_edit_folder_title,
+        "qr_edit_item_title" to R.string.qr_edit_item_title,
         "mediagen_loras" to R.string.mediagen_loras,
         "mediagen_add_lora" to R.string.mediagen_add_lora,
         "mediagen_lora_strength" to R.string.mediagen_lora_strength,
@@ -4603,6 +4674,28 @@ object S {
         "mediagen_connect_partial" to "部分失败：%1\$s",
         "mediagen_placeholder_title" to "工作流占位符",
         "mediagen_workflow_invalid_json" to "工作流 JSON 无效",
+        "qr_title" to "快速回复",
+        "qr_manage" to "快速回复管理",
+        "qr_back_parent" to "返回上一级",
+        "qr_menu_empty" to "暂无快速回复",
+        "qr_insert_type" to "插入",
+        "qr_prompt_type" to "弹窗拼接",
+        "qr_folder_type" to "子菜单",
+        "qr_add_item" to "添加条目",
+        "qr_add_folder" to "添加子菜单",
+        "qr_edit_name" to "名称",
+        "qr_edit_fixed" to "固定内容",
+        "qr_prompt_input_hint" to "请输入内容",
+        "qr_prompt_dialog_title" to "快速回复输入",
+        "qr_prompt_placeholder_hint" to "可在固定内容中用 %input% 占位符指定输入的插入位置，默认拼在固定内容之后",
+        "qr_edit" to "编辑",
+        "qr_move_up" to "上移",
+        "qr_move_down" to "下移",
+        "qr_delete" to "删除",
+        "qr_save" to "保存",
+        "qr_cancel" to "取消",
+        "qr_edit_folder_title" to "编辑子菜单",
+        "qr_edit_item_title" to "编辑条目",
         "mediagen_loras" to "LoRA 列表",
         "mediagen_add_lora" to "新增 LoRA",
         "mediagen_lora_strength" to "强度",

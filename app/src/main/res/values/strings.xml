@@ -1619,4 +1619,26 @@
     <string name="wx_theme_night">夜间模式</string>
     <string name="wx_theme_night_desc">官方深色观感：微信绿品牌色 + 近黑界面</string>
     <string name="wx_theme_note">皮肤只影响微信页，不影响 App 的其他界面</string>
+    <string name="qr_title">快速回复</string>
+    <string name="qr_manage">快速回复管理</string>
+    <string name="qr_back_parent">返回上一级</string>
+    <string name="qr_menu_empty">暂无快速回复</string>
+    <string name="qr_insert_type">插入</string>
+    <string name="qr_prompt_type">弹窗拼接</string>
+    <string name="qr_folder_type">子菜单</string>
+    <string name="qr_add_item">添加条目</string>
+    <string name="qr_add_folder">添加子菜单</string>
+    <string name="qr_edit_name">名称</string>
+    <string name="qr_edit_fixed">固定内容</string>
+    <string name="qr_prompt_input_hint">请输入内容</string>
+    <string name="qr_prompt_dialog_title">快速回复输入</string>
+    <string name="qr_prompt_placeholder_hint" formatted="false">可在固定内容中用 %input% 占位符指定输入的插入位置，默认拼在固定内容之后</string>
+    <string name="qr_edit">编辑</string>
+    <string name="qr_move_up">上移</string>
+    <string name="qr_move_down">下移</string>
+    <string name="qr_delete">删除</string>
+    <string name="qr_save">保存</string>
+    <string name="qr_cancel">取消</string>
+    <string name="qr_edit_folder_title">编辑子菜单</string>
+    <string name="qr_edit_item_title">编辑条目</string>
 </resources>

@@ -1619,4 +1619,26 @@
     <string name="wx_theme_night">Night mode</string>
     <string name="wx_theme_night_desc">The stock dark look: official WeChat green on near-black</string>
     <string name="wx_theme_note">Skins only affect the WeChat page, not the rest of the app</string>
+    <string name="qr_title">Quick Reply</string>
+    <string name="qr_manage">Manage quick replies</string>
+    <string name="qr_back_parent">Back to parent</string>
+    <string name="qr_menu_empty">No quick replies yet</string>
+    <string name="qr_insert_type">Insert</string>
+    <string name="qr_prompt_type">Prompt + append</string>
+    <string name="qr_folder_type">Submenu</string>
+    <string name="qr_add_item">Add item</string>
+    <string name="qr_add_folder">Add submenu</string>
+    <string name="qr_edit_name">Name</string>
+    <string name="qr_edit_fixed">Fixed content</string>
+    <string name="qr_prompt_input_hint">Enter text</string>
+    <string name="qr_prompt_dialog_title">Quick reply input</string>
+    <string name="qr_prompt_placeholder_hint" formatted="false">Use %input% inside the fixed content to place the entered text; it is appended after the fixed content by default</string>
+    <string name="qr_edit">Edit</string>
+    <string name="qr_move_up">Move up</string>
+    <string name="qr_move_down">Move down</string>
+    <string name="qr_delete">Delete</string>
+    <string name="qr_save">Save</string>
+    <string name="qr_cancel">Cancel</string>
+    <string name="qr_edit_folder_title">Edit submenu</string>
+    <string name="qr_edit_item_title">Edit item</string>
 </resources>

@@ -1615,3 +1615,25 @@ wx_theme_classic_desc	The stock light look: official WeChat green on white	公�
 wx_theme_night	Night mode	ナイトモード	야간 모드
 wx_theme_night_desc	The stock dark look: official WeChat green on near-black	公式のダーク外観：緑×黒に近い標準デザイン	공식 다크 모양: 검정에 가까운 공식 녹색
 wx_theme_note	Skins only affect the WeChat page, not the rest of the app	スキンはWeChatページにのみ適用され、アプリの他の画面には影響しません	스킨은 위챗 페이지에만 적용되며 앱의 다른 화면에는 영향을 주지 않습니다
+qr_title	Quick Reply	クイック返信	빠른 답장
+qr_manage	Manage quick replies	クイック返信の管理	빠른 답장 관리
+qr_back_parent	Back to parent	上の階層へ戻る	상위로 돌아가기
+qr_menu_empty	No quick replies yet	クイック返信はまだありません	빠른 답장이 없습니다
+qr_insert_type	Insert	挿入	삽입
+qr_prompt_type	Prompt + append	入力して追記	입력 후 결합
+qr_folder_type	Submenu	サブメニュー	하위 메뉴
+qr_add_item	Add item	項目を追加	항목 추가
+qr_add_folder	Add submenu	サブメニューを追加	하위 메뉴 추가
+qr_edit_name	Name	名前	이름
+qr_edit_fixed	Fixed content	固定内容	고정 내용
+qr_prompt_input_hint	Enter text	内容を入力	내용을 입력하세요
+qr_prompt_dialog_title	Quick reply input	クイック返信入力	빠른 답장 입력
+qr_prompt_placeholder_hint	Use %input% inside the fixed content to place the entered text; it is appended after the fixed content by default	固定内容内の %input% プレースホルダで入力位置を指定できます（既定では固定内容の後に追記）	고정 내용에 %input% 자리표시자를 넣어 입력 위치를 지정할 수 있으며, 기본값은 고정 내용 뒤에 붙입니다
+qr_edit	Edit	編集	편집
+qr_move_up	Move up	上へ移動	위로 이동
+qr_move_down	Move down	下へ移動	아래로 이동
+qr_delete	Delete	削除	삭제
+qr_save	Save	保存	저장
+qr_cancel	Cancel	キャンセル	취소
+qr_edit_folder_title	Edit submenu	サブメニューを編集	하위 메뉴 편집
+qr_edit_item_title	Edit item	項目を編集	항목 편집
