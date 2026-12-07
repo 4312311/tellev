@@ -385,6 +385,39 @@ class WechatReplyAssemblerTest {
         assertNull(WechatReplyParser.extractCurrentTime("没有任何时间标签"))
     }
 
+    @Test fun `extractCurrentTime takes the newest valid tag and ignores bad ones`() {
+        fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int) =
+            java.util.Calendar.getInstance().run {
+                clear()
+                set(year, month - 1, day, hour, minute, 0)
+                timeInMillis
+            }
+        // Several tags in one reply: the newest wins.
+        assertEquals(
+            at(2026, 12, 6, 8, 30),
+            WechatReplyParser.extractCurrentTime(
+                "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
+                    "<wechat>…</wechat>\n" +
+                    "<CurrentDateTime>2026-12-06 08:30</CurrentDateTime>",
+            ),
+        )
+        // A malformed or absurd tag never shadows a valid one after it.
+        assertEquals(
+            at(2026, 12, 6, 8, 30),
+            WechatReplyParser.extractCurrentTime(
+                "<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>\n" +
+                    "<CurrentDateTime>2026-12-06 08:30</CurrentDateTime>",
+            ),
+        )
+        // Only invalid tags: still no time at all.
+        assertNull(
+            WechatReplyParser.extractCurrentTime(
+                "<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>\n" +
+                    "<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>",
+            ),
+        )
+    }
+
     @Test fun `stripWechat removes blocks time tags and collapses the gaps`() {
         val text = "开头\n\n<CurrentDateTime>2026-12-05 23:14:30</CurrentDateTime>\n\n" +
             "<wechat chatType=\"私聊\" chatName=\"江棠\">[21:05] 嗨</wechat>\n\n结尾"

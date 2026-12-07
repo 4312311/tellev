@@ -310,7 +310,7 @@ object WechatReplyParser {
     }
 
     /**
-     * `<CurrentDateTime>2026-12-05 23:20:30</CurrentDateTime>`: the time a reply says it is over.
+     * `<CurrentDateTime>2026-12-05 23:20:30</CurrentDateTime>`: a time a reply says it is over.
      * Accepted with `/` or `-` in the date, with or without seconds, tag name case-insensitive
      * (`current_time` / `currenttime` spellings too).
      */
@@ -334,22 +334,27 @@ object WechatReplyParser {
 
     /**
      * The time a reply names as "now" once it is over ([CURRENT_TIME_TAG]), in epoch millis on
-     * the phone's calendar. Null when there is no tag, when it is not a real date, or when the
-     * year is absurd.
+     * the phone's calendar. A reply may carry several tags; the newest valid one wins — a
+     * malformed or implausible tag never shadows a good one. Null when no tag parses into a
+     * real date.
      */
-    fun extractCurrentTime(reply: String): Long? {
-        val m = CURRENT_TIME_TAG.find(THINK_BLOCK.replace(reply, " ")) ?: return null
-        return runCatching {
-            Calendar.getInstance().apply {
-                isLenient = false
-                clear()
-                set(
-                    m.groupValues[1].toInt(), m.groupValues[2].toInt() - 1, m.groupValues[3].toInt(),
-                    m.groupValues[4].toInt(), m.groupValues[5].toInt(), m.groupValues[6].toIntOrNull() ?: 0,
-                )
-            }.timeInMillis
-        }.getOrNull()?.takeIf { it >= MIN_PLAUSIBLE_TIME }
-    }
+    fun extractCurrentTime(reply: String): Long? =
+        CURRENT_TIME_TAG.findAll(THINK_BLOCK.replace(reply, " "))
+            .map { m ->
+                runCatching {
+                    Calendar.getInstance().apply {
+                        isLenient = false
+                        clear()
+                        set(
+                            m.groupValues[1].toInt(), m.groupValues[2].toInt() - 1, m.groupValues[3].toInt(),
+                            m.groupValues[4].toInt(), m.groupValues[5].toInt(), m.groupValues[6].toIntOrNull() ?: 0,
+                        )
+                    }.timeInMillis
+                }.getOrNull()
+            }
+            .filterNotNull()
+            .filter { it >= MIN_PLAUSIBLE_TIME }
+            .maxOrNull()
 
     /**
      * One body line (time stamp already removed) as a message.
