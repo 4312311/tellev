@@ -83,7 +83,8 @@ def kotlin_escape(value: str) -> str:
 
 def referenced_keys() -> set[str]:
     refs: set[str] = set()
-    pat_r = re.compile(r"R\.string\.([a-z][a-z0-9_]*)")
+    # Exclude framework resources (android.R.string.ok etc.) via lookbehind.
+    pat_r = re.compile(r"(?<!android\.)R\.string\.([a-z][a-z0-9_]*)")
     pat_s = re.compile(r"\bS\.([a-z][a-z0-9_]*)\b")
     for kt in SRC_DIR.rglob("*.kt"):
         text = kt.read_text(encoding="utf-8")
