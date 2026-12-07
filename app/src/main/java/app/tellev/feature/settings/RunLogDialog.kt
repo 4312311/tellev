@@ -48,7 +48,7 @@ import app.tellev.core.provider.ProviderCallLog
 /**
  * 运行日志查看页：展示 provider HTTP 调用的环形缓冲（最近 [ProviderCallLog.MAX_ENTRIES] 条，
  * 新的在前）。打开"记录请求与回复内容"后，每条可一键复制发给模型的完整内容和
- * 原始响应，点条目展开全文。排障入口：设置 → 数据 → 关于 → 运行日志。
+ * 合并后的回复文本，点条目展开全文（含 SSE 响应原文）。排障入口：设置 → 数据 → 关于 → 运行日志。
  */
 @Composable
 internal fun RunLogDialog(onDismiss: () -> Unit) {
@@ -179,7 +179,7 @@ private fun RunLogRow(entry: ProviderCallLog.Entry, expanded: Boolean, onToggle:
                         CopyButton(stringResource(R.string.runlog_copy_input)) { onCopy(request) }
                     }
                     if (detail.complete && !detail.response.isNullOrEmpty()) {
-                        CopyButton(stringResource(R.string.runlog_copy_output)) { onCopy(detail.response.orEmpty()) }
+                        CopyButton(stringResource(R.string.runlog_copy_output)) { onCopy(detail.responseText) }
                     }
                 }
             }
@@ -187,6 +187,9 @@ private fun RunLogRow(entry: ProviderCallLog.Entry, expanded: Boolean, onToggle:
         if (expanded && detail != null) {
             Spacer(modifier = Modifier.padding(top = 4.dp))
             DetailBlock(stringResource(R.string.runlog_input), detail.request ?: stringResource(R.string.runlog_no_input))
+            if (detail.responseText.isNotBlank()) {
+                DetailBlock(stringResource(R.string.runlog_reply), detail.responseText)
+            }
             val raw = detail.response.orEmpty()
             DetailBlock(
                 label = stringResource(R.string.runlog_raw_response),

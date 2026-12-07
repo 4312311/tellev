@@ -71,6 +71,28 @@
     <string name="updchk_empty_response_body">空のレスポンスボディ</string>
     <string name="updchk_apk_checksum_failed">APKのチェックサム検証に失敗しました</string>
     <string name="updchk_download_failed">ダウンロードに失敗しました</string>
+    <string name="qr_title">クイック返信</string>
+    <string name="qr_manage">クイック返信の管理</string>
+    <string name="qr_back_parent">上の階層へ戻る</string>
+    <string name="qr_menu_empty">クイック返信はまだありません</string>
+    <string name="qr_insert_type">挿入</string>
+    <string name="qr_prompt_type">入力して追記</string>
+    <string name="qr_folder_type">サブメニュー</string>
+    <string name="qr_add_item">項目を追加</string>
+    <string name="qr_add_folder">サブメニューを追加</string>
+    <string name="qr_edit_name">名前</string>
+    <string name="qr_edit_fixed">固定内容</string>
+    <string name="qr_prompt_input_hint">内容を入力</string>
+    <string name="qr_prompt_dialog_title">クイック返信入力</string>
+    <string name="qr_prompt_placeholder_hint" formatted="false">固定内容内の %input% プレースホルダで入力位置を指定できます（既定では固定内容の後に追記）</string>
+    <string name="qr_edit">編集</string>
+    <string name="qr_move_up">上へ移動</string>
+    <string name="qr_move_down">下へ移動</string>
+    <string name="qr_delete">削除</string>
+    <string name="qr_save">保存</string>
+    <string name="qr_cancel">キャンセル</string>
+    <string name="qr_edit_folder_title">サブメニューを編集</string>
+    <string name="qr_edit_item_title">項目を編集</string>
     <string name="comfy_status_connected">接続済み</string>
     <string name="comfy_status_connection_failed">接続に失敗しました - ComfyUIサーバーに到達できますか？</string>
     <string name="comfy_error_workflow_missing">ComfyUIワークフローが未設定です。先に設定でAPI形式のワークフローJSONを貼り付けてください</string>
@@ -155,6 +177,7 @@
     <string name="runlog_copy_input">入力をコピー</string>
     <string name="runlog_copy_output">出力をコピー</string>
     <string name="runlog_input">送信内容</string>
+    <string name="runlog_reply">結合済みの応答</string>
     <string name="runlog_raw_response">生の応答</string>
     <string name="runlog_no_input">（リクエスト本文は記録されていません）</string>
     <string name="runlog_receiving">受信中…</string>
@@ -1619,26 +1642,4 @@
     <string name="wx_theme_night">ナイトモード</string>
     <string name="wx_theme_night_desc">公式のダーク外観：緑×黒に近い標準デザイン</string>
     <string name="wx_theme_note">スキンはWeChatページにのみ適用され、アプリの他の画面には影響しません</string>
-    <string name="qr_title">クイック返信</string>
-    <string name="qr_manage">クイック返信の管理</string>
-    <string name="qr_back_parent">上の階層へ戻る</string>
-    <string name="qr_menu_empty">クイック返信はまだありません</string>
-    <string name="qr_insert_type">挿入</string>
-    <string name="qr_prompt_type">入力して追記</string>
-    <string name="qr_folder_type">サブメニュー</string>
-    <string name="qr_add_item">項目を追加</string>
-    <string name="qr_add_folder">サブメニューを追加</string>
-    <string name="qr_edit_name">名前</string>
-    <string name="qr_edit_fixed">固定内容</string>
-    <string name="qr_prompt_input_hint">内容を入力</string>
-    <string name="qr_prompt_dialog_title">クイック返信入力</string>
-    <string name="qr_prompt_placeholder_hint" formatted="false">固定内容内の %input% プレースホルダで入力位置を指定できます（既定では固定内容の後に追記）</string>
-    <string name="qr_edit">編集</string>
-    <string name="qr_move_up">上へ移動</string>
-    <string name="qr_move_down">下へ移動</string>
-    <string name="qr_delete">削除</string>
-    <string name="qr_save">保存</string>
-    <string name="qr_cancel">キャンセル</string>
-    <string name="qr_edit_folder_title">サブメニューを編集</string>
-    <string name="qr_edit_item_title">項目を編集</string>
 </resources>

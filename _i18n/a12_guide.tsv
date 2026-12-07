@@ -18,6 +18,7 @@ runlog_detail_hint	开启后完整保留发给模型的内容（含聊天记录�
 runlog_copy_input	复制输入
 runlog_copy_output	复制输出
 runlog_input	发送内容
+runlog_reply	回复内容（已合并）
 runlog_raw_response	响应原文
 runlog_no_input	（未记录请求内容）
 runlog_receiving	接收中…

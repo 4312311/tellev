@@ -256,8 +256,12 @@ object ProviderCallLog {
     private fun truncate(text: String): String =
         if (text.length <= DETAIL_LIMIT) text else text.take(DETAIL_LIMIT) + "\n...[truncated, ${text.length} chars total]"
 
-    /** 承载回复正文的字段名；覆盖 OpenAI / Anthropic / Gemini / TextGen / Ollama 的流式与非流式形态。 */
-    private val textKeys = setOf("content", "text", "thinking", "reasoning_content", "reasoning", "response")
+    /**
+     * 承载回复正文的字段名；覆盖 OpenAI / Anthropic / Gemini / TextGen / Ollama
+     * 的流式与非流式形态。白名单之外的字段（含 `reasoning_content` / `thinking`
+     * 等思维链）一律跳过，合并输出只保留回复正文；要看推理过程请展开响应原文。
+     */
+    private val textKeys = setOf("content", "text", "response")
 
     /**
      * 从响应体里尽力提取可读回复：SSE 的每个 `data:` 事件按 JSON 解析，非流式

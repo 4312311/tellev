@@ -151,12 +151,19 @@ class ProviderCallLogTest {
 
     @Test
     fun `extractText joins sse deltas and unwraps json responses`() {
-        // Anthropic: thinking_delta / text_delta carry the text under `thinking` / `text`
+        // Anthropic: text_delta carries the reply under `text`; thinking_delta is a
+        // reasoning field and must not leak into the merged reply text.
         val anthropic = listOf(
             """data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"let me"}}""",
             """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}""",
         ).joinToString("\n\n")
-        assertEquals("let meHi", ProviderCallLog.extractText(anthropic))
+        assertEquals("Hi", ProviderCallLog.extractText(anthropic))
+        // OpenAI-compatible stream with a separate chain-of-thought field
+        val glm = listOf(
+            """data: {"choices":[{"delta":{"content":null,"reasoning_content":"有一梦"}}]}""",
+            """data: {"choices":[{"delta":{"content":"你好"}}]}""",
+        ).joinToString("\n\n")
+        assertEquals("你好", ProviderCallLog.extractText(glm))
         // Gemini streaming without alt=sse: a JSON array of chunks
         assertEquals(
             "Hello",

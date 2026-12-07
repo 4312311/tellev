@@ -71,6 +71,28 @@
     <string name="updchk_empty_response_body">Empty response body</string>
     <string name="updchk_apk_checksum_failed">APK checksum verification failed</string>
     <string name="updchk_download_failed">Download failed</string>
+    <string name="qr_title">Quick Reply</string>
+    <string name="qr_manage">Manage quick replies</string>
+    <string name="qr_back_parent">Back to parent</string>
+    <string name="qr_menu_empty">No quick replies yet</string>
+    <string name="qr_insert_type">Insert</string>
+    <string name="qr_prompt_type">Prompt + append</string>
+    <string name="qr_folder_type">Submenu</string>
+    <string name="qr_add_item">Add item</string>
+    <string name="qr_add_folder">Add submenu</string>
+    <string name="qr_edit_name">Name</string>
+    <string name="qr_edit_fixed">Fixed content</string>
+    <string name="qr_prompt_input_hint">Enter text</string>
+    <string name="qr_prompt_dialog_title">Quick reply input</string>
+    <string name="qr_prompt_placeholder_hint" formatted="false">Use %input% inside the fixed content to place the entered text; it is appended after the fixed content by default</string>
+    <string name="qr_edit">Edit</string>
+    <string name="qr_move_up">Move up</string>
+    <string name="qr_move_down">Move down</string>
+    <string name="qr_delete">Delete</string>
+    <string name="qr_save">Save</string>
+    <string name="qr_cancel">Cancel</string>
+    <string name="qr_edit_folder_title">Edit submenu</string>
+    <string name="qr_edit_item_title">Edit item</string>
     <string name="comfy_status_connected">Connected</string>
     <string name="comfy_status_connection_failed">Connection failed - is the ComfyUI server reachable?</string>
     <string name="comfy_error_workflow_missing">No ComfyUI workflow configured. Paste an API-format workflow JSON in Settings first</string>
@@ -155,6 +177,7 @@
     <string name="runlog_copy_input">Copy input</string>
     <string name="runlog_copy_output">Copy output</string>
     <string name="runlog_input">Sent</string>
+    <string name="runlog_reply">Merged reply</string>
     <string name="runlog_raw_response">Raw response</string>
     <string name="runlog_no_input">(request body not captured)</string>
     <string name="runlog_receiving">Receiving…</string>
@@ -1619,26 +1642,4 @@
     <string name="wx_theme_night">Night mode</string>
     <string name="wx_theme_night_desc">The stock dark look: official WeChat green on near-black</string>
     <string name="wx_theme_note">Skins only affect the WeChat page, not the rest of the app</string>
-    <string name="qr_title">Quick Reply</string>
-    <string name="qr_manage">Manage quick replies</string>
-    <string name="qr_back_parent">Back to parent</string>
-    <string name="qr_menu_empty">No quick replies yet</string>
-    <string name="qr_insert_type">Insert</string>
-    <string name="qr_prompt_type">Prompt + append</string>
-    <string name="qr_folder_type">Submenu</string>
-    <string name="qr_add_item">Add item</string>
-    <string name="qr_add_folder">Add submenu</string>
-    <string name="qr_edit_name">Name</string>
-    <string name="qr_edit_fixed">Fixed content</string>
-    <string name="qr_prompt_input_hint">Enter text</string>
-    <string name="qr_prompt_dialog_title">Quick reply input</string>
-    <string name="qr_prompt_placeholder_hint" formatted="false">Use %input% inside the fixed content to place the entered text; it is appended after the fixed content by default</string>
-    <string name="qr_edit">Edit</string>
-    <string name="qr_move_up">Move up</string>
-    <string name="qr_move_down">Move down</string>
-    <string name="qr_delete">Delete</string>
-    <string name="qr_save">Save</string>
-    <string name="qr_cancel">Cancel</string>
-    <string name="qr_edit_folder_title">Edit submenu</string>
-    <string name="qr_edit_item_title">Edit item</string>
 </resources>

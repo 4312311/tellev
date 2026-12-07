@@ -1347,6 +1347,7 @@ runlog_detail_hint	Keeps the full text sent to the model (including chat history
 runlog_copy_input	Copy input	入力をコピー	입력 복사
 runlog_copy_output	Copy output	出力をコピー	출력 복사
 runlog_input	Sent	送信内容	전송 내용
+runlog_reply	Merged reply	結合済みの応答	병합된 응답
 runlog_raw_response	Raw response	生の応答	원본 응답
 runlog_no_input	(request body not captured)	（リクエスト本文は記録されていません）	(요청 본문이 기록되지 않음)
 runlog_receiving	Receiving…	受信中…	수신 중…
