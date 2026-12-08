@@ -15,11 +15,6 @@ class WechatStoryBridge(
     private val store: WechatStore,
     private val settingsStore: WechatSettingsStore,
     /**
-     * The app's current persona (null when none), so the phone's "我" inherits its name the
-     * same way the phone-side requests do ([withUser]); the story's `{{wxMe}}` then shows it.
-     */
-    private val personaProvider: (suspend () -> app.tellev.core.model.Persona?)? = null,
-    /**
      * App 级「使用微信」开关。false 时正文上下文不注入任何微信内容（这是微信进
      * 正文的唯一通道），返回 null 即可整体跳过。默认恒真。
      */
@@ -33,8 +28,8 @@ class WechatStoryBridge(
     suspend fun storyWorldBook(): WorldBook? {
         if (!enabled()) return null
         val id = sessionId ?: return null
-        val data = (runCatching { store.read(id) }.getOrNull() ?: return null)
-            .withUser(personaProvider?.invoke())
+        // 用户信息是微信自有存档（跟随正文身份拷贝一次），不实时读 App。
+        val data = runCatching { store.read(id) }.getOrNull() ?: return null
         val settings = runCatching { settingsStore.load() }.getOrNull() ?: return null
         val rules = settings.storyWechatPrompt.ifBlank { WechatPromptKit.initialStoryWechatPrompt() }
         // Null when the phone has nobody on it: nothing to tell the story then.

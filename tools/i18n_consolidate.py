@@ -87,6 +87,10 @@ def referenced_keys() -> set[str]:
     pat_r = re.compile(r"(?<!android\.)R\.string\.([a-z][a-z0-9_]*)")
     pat_s = re.compile(r"\bS\.([a-z][a-z0-9_]*)\b")
     for kt in SRC_DIR.rglob("*.kt"):
+        # Skip the generated file entirely: it regenerates from the TSVs, and a removed
+        # key would otherwise keep "being referenced" by its own previous output.
+        if kt == GEN_KT:
+            continue
         text = kt.read_text(encoding="utf-8")
         refs.update(pat_r.findall(text))
         # S constants live in app.tellev.core.i18n; skip S.kt itself (its map holds keys as strings).

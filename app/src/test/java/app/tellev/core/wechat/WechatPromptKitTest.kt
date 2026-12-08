@@ -16,8 +16,12 @@ class WechatPromptKitTest {
         relation = "", persona = "", avatarPath = "", characterId = "",
     )
 
-    private fun data(nickname: String = "阿测", contacts: List<WxContact> = emptyList()) = WechatData(
-        userInfo = WxUserInfo(nickname = nickname),
+    private fun data(
+        nickname: String = "阿测",
+        description: String = "",
+        contacts: List<WxContact> = emptyList(),
+    ) = WechatData(
+        userInfo = WxUserInfo(nickname = nickname, description = description),
         contacts = contacts,
     )
 
@@ -581,38 +585,48 @@ class WechatPromptKitTest {
         assertTrue(out.contains("[23:19] [引用]林雨: zyy: 在吗|怎么突然问这个"))
     }
 
-    @Test fun `withUser inherits the persona name and description until a nickname is stored`() {
-        val persona = Persona(id = "p", name = "小陆", description = "25 岁外卖骑手")
-        // Blank stored nickname: the persona name rides in, with its description.
-        val blank = WechatData().withUser(persona)
-        assertEquals("小陆", blank.userInfo.nickname)
-        assertEquals("25 岁外卖骑手", blank.userDescription)
-        // A nickname set by hand wins; the description still follows the persona.
-        val own = data(nickname = "阿测").withUser(persona)
-        assertEquals("阿测", own.userInfo.nickname)
-        assertEquals("25 岁外卖骑手", own.userDescription)
-        // No persona: nothing is inherited and nothing is described.
-        assertEquals("", WechatData().withUser(null).userInfo.nickname)
-        assertEquals("", WechatData().withUser(null).userDescription)
+    @Test fun `withPersonaCopied copies the persona into the phone's own user info`() {
+        val persona = Persona(id = "p", name = "小陆", description = "  25 岁外卖骑手  ")
+        val copied = WechatData(userInfo = WxUserInfo(nickname = "阿测", description = "旧的描述"))
+            .withPersonaCopied(persona)
+        // 拷贝即覆盖：微信自有存档拿到身份的昵称与描述（trim 过），并记下来源身份。
+        assertEquals("小陆", copied.userInfo.nickname)
+        assertEquals("25 岁外卖骑手", copied.userInfo.description)
+        assertEquals("p", copied.personaSourceId)
+        // 没有可选身份时原样返回（不写入来源）。
+        val untouched = WechatData(userInfo = WxUserInfo(nickname = "阿测")).withPersonaCopied(null)
+        assertEquals("阿测", untouched.userInfo.nickname)
+        assertEquals(null, untouched.personaSourceId)
     }
 
-    @Test fun `a stored role description permanently overrides the persona's`() {
-        val persona = Persona(id = "p", name = "小陆", description = "25 岁外卖骑手")
-        val other = Persona(id = "q", name = "老白", description = "40 岁语文老师")
-        // 留空 = 实时继承：换 persona 跟着换。
-        assertEquals("25 岁外卖骑手", WechatData().withUser(persona).userDescription)
-        assertEquals("40 岁语文老师", WechatData().withUser(other).userDescription)
-        // 填了 = 永久覆盖：persona 怎么换都是写的这份；trim 掉首尾空白。
-        val described = WechatData(userInfo = WxUserInfo(nickname = "小陆", description = "  沉默寡言的程序员  "))
-            .withUser(persona)
-        assertEquals("沉默寡言的程序员", described.userDescription)
-        assertEquals("沉默寡言的程序员", described.withUser(other).userDescription)
-        // 覆盖在 persona 为空时仍然生效（注入不依赖 persona 是否存在）。
-        assertEquals("沉默寡言的程序员", described.withUser(null).userDescription)
+    @Test fun `the stored user description is what the prompts inject`() {
+        // 存档写什么注入什么（trim 是写入点的事，拷贝与手填两处都已做）；不再有隐式继承。
+        val described = data(nickname = "小陆", description = "沉默寡言的程序员")
+        val chatPrompt = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = described,
+            chat = singleChat("p1"),
+            worldText = "",
+            storyContext = "",
+            characterContext = "",
+            nowMillis = 1_760_000_000_000L,
+        )
+        assertTrue(chatPrompt.contains("用户描述：沉默寡言的程序员"))
+        // 没写描述：整行不加，无兜底继承。
+        val undescribed = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = data(),
+            chat = singleChat("p1"),
+            worldText = "",
+            storyContext = "",
+            characterContext = "",
+            nowMillis = 1_760_000_000_000L,
+        )
+        assertFalse(undescribed.contains("用户描述"))
     }
 
-    @Test fun `chat and moments prompts carry the inherited user description`() {
-        val described = data(nickname = "小陆").copy(userDescription = "25 岁外卖骑手，话不多")
+    @Test fun `chat and moments prompts carry the stored user description`() {
+        val described = data(nickname = "小陆", description = "25 岁外卖骑手，话不多")
         val chatPrompt = WechatPromptKit.buildChatSystemPrompt(
             settings = WechatSettings(),
             data = described,
@@ -623,7 +637,7 @@ class WechatPromptKitTest {
             nowMillis = 1_760_000_000_000L,
         )
         assertTrue(chatPrompt.contains("用户描述：25 岁外卖骑手，话不多"))
-        // The description line carries no content of its own beyond the persona text.
+        // The description line carries no content of its own beyond the stored text.
         assertFalse(chatPrompt.contains("用户描述：\n"))
         assertFalse(chatPrompt.contains("用户描述：\n用户昵称"))
         val momentsPrompt = WechatPromptKit.buildMomentsSystemPrompt(
@@ -636,17 +650,6 @@ class WechatPromptKitTest {
             lastRefreshMillis = 0L,
         )
         assertTrue(momentsPrompt.contains("用户描述：25 岁外卖骑手，话不多"))
-        // No description: the line is left out whole.
-        val undescribed = WechatPromptKit.buildChatSystemPrompt(
-            settings = WechatSettings(),
-            data = data(),
-            chat = singleChat("p1"),
-            worldText = "",
-            storyContext = "",
-            characterContext = "",
-            nowMillis = 1_760_000_000_000L,
-        )
-        assertFalse(undescribed.contains("用户描述"))
     }
 
     @Test fun `story names resolve in carried story text and other macros stay`() {

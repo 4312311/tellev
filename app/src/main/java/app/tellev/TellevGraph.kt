@@ -83,7 +83,6 @@ class TellevGraph private constructor(
         WechatStoryBridge(
             wechatStore,
             wechatSettingsStore,
-            personaProvider = { dataStore.listPersonas().firstOrNull() },
             enabled = { appPreferences.wechatEnabled },
         )
     }

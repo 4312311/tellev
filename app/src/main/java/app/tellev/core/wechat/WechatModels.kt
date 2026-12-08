@@ -131,8 +131,8 @@ data class WxUserInfo(
     val nickname: String = "",
     val avatarPath: String = "",
     /**
-     * 「我」的角色描述。留空 = 实时继承正文聊天当前选择的角色身份（persona）；
-     * 非空 = 永久覆盖，不再跟随 persona 变化。生效值见 [withUser]。
+     * 「我」的角色描述。微信自有存档：跟随正文身份拷贝而来，或用户在「我」页手填。
+     * 填什么注入什么（聊天与朋友圈 prompt 的「用户描述」段），不再隐式继承。
      */
     val description: String = "",
 )
@@ -290,10 +290,11 @@ data class WechatData(
     /** What the story's floors have added to the phone, per floor. */
     val storyImports: List<WxStoryImport> = emptyList(),
     /**
-     * The current persona's description, merged in at read time by [withUser] — never stored.
-     * Chat and moments prompts carry it as 用户描述 so the peers know who they are talking to.
+     * 微信身份的拷贝来源：上次「跟随正文身份」时拷贝的身份 id（null = 还没拷贝过）。
+     * 微信的用户信息是自有存档（[WxUserInfo]），从不实时读 App；这个字段只用于检测
+     * 正文选择的身份是否已经换人——换了就进「我」页时询问是否跟随。
      */
-    @kotlinx.serialization.Transient val userDescription: String = "",
+    val personaSourceId: String? = null,
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 
@@ -319,17 +320,17 @@ data class WechatData(
 }
 
 /**
- * Merge the app's current persona into a freshly read phone document (never persisted): a
- * blank stored nickname inherits the persona's name, and the persona's description rides
- * along as [WechatData.userDescription]. Everything downstream — prompts, UI, the story
- * variables — reads `userInfo.nickname`, so this one wrapper inherits everywhere; switching
- * or editing the persona moves the phone's "我" with it until the user sets a nickname by hand.
+ * Copy a persona into the phone's own user info: the one-shot "跟随正文身份" action. The
+ * phone keeps this snapshot afterwards — nothing re-reads the app, so edits on either side
+ * stay independent until the user follows again.
  */
-fun WechatData.withUser(persona: app.tellev.core.model.Persona?): WechatData {
+fun WechatData.withPersonaCopied(persona: app.tellev.core.model.Persona?): WechatData {
+    if (persona == null) return this
     return copy(
-        userInfo = userInfo.copy(nickname = userInfo.nickname.ifBlank { persona?.name.orEmpty() }),
-        // 角色描述：用户填过的（非空）永久覆盖；留空则实时继承当前 persona——
-        // persona 为空时用 nil，注入处按空串跳过「用户描述：」段。
-        userDescription = userInfo.description.trim().ifBlank { persona?.description?.trim().orEmpty() },
+        userInfo = userInfo.copy(
+            nickname = persona.name.trim(),
+            description = persona.description.trim(),
+        ),
+        personaSourceId = persona.id,
     )
 }

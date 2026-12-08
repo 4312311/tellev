@@ -207,18 +207,11 @@ class WechatComms(
     // ----------------------------------------------------------------------
 
     /**
-     * The app's current persona — the first one, the same default [app.tellev.core.provider.GenerationRuntimeResolver]
-     * uses when the chat screen has not picked one. The phone's "我" inherits it ([withUser]).
-     */
-    private suspend fun currentPersona(): app.tellev.core.model.Persona? =
-        runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
-
-    /**
-     * Read one phone document with the persona-inherited user info applied. Requests must go
-     * through this, not the raw store, so prompts always see the inherited name and description.
+     * Read one phone document as stored. The user info is the phone's own copy (跟随正文身份
+     * copies it once, see [withPersonaCopied]) — prompts see exactly what the phone keeps.
      */
     private suspend fun readPhone(sessionId: String): WechatData =
-        store.read(sessionId).withUser(currentPersona())
+        store.read(sessionId)
 
     /**
      * Generate one reply for [chatId] and append the parsed messages. Media tags in the reply
@@ -511,13 +504,10 @@ class WechatComms(
     ): WechatReplyAssembler.StoryMerge? {
         if (!enabled()) return null
         val holder = arrayOfNulls<WechatReplyAssembler.StoryMerge>(1)
-        // The transform is not suspend: resolve the persona before entering the store.
-        val persona = currentPersona()
         val ok = runCatching {
             store.update(sessionId) { current ->
-                // Routing runs on the inherited view (the model names the user by it); the
-                // stored document stays raw — only what was created may carry the name.
-                var merged = WechatReplyAssembler.mergeStory(current.withUser(persona), messages)
+                // Routing names the user by the phone's own stored nickname.
+                var merged = WechatReplyAssembler.mergeStory(current, messages)
                 if (readChatId != null && (merged.addedPerChat[readChatId] ?: 0) > 0) {
                     // Seen as it arrived: stored read, so a later re-read does not badge it.
                     merged = merged.copy(data = merged.data.copy(chats = merged.data.chats.map {
@@ -525,7 +515,7 @@ class WechatComms(
                     }))
                 }
                 holder[0] = merged
-                merged.data.copy(userInfo = current.userInfo, userDescription = "")
+                merged.data
             }
         }.isSuccess
         val merge = holder[0] ?: return null

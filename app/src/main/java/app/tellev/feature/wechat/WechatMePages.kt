@@ -125,12 +125,15 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     val sessionInfo by viewModel.sessionInfo.collectAsState()
     val data by viewModel.data.collectAsState()
     var page by rememberSaveable { mutableStateOf("") }
-    var nicknameDialog by rememberSaveable { mutableStateOf(false) }
-    var descriptionDialog by rememberSaveable { mutableStateOf(false) }
+    // 个人信息（头像/昵称/描述）合并在一个编辑层里改；头像点进去仍是原来的选图弹层。
+    var editMe by rememberSaveable { mutableStateOf(false) }
     var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
-    val persona by viewModel.persona.collectAsState()
     val context = LocalContext.current
+    // 正文身份与微信存档不一致的询问：进页时检查一次，选择「保持」会弹二次警告。
+    val personaMismatch by viewModel.personaMismatch.collectAsState()
+    var keepWarning by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.onMePageEntered() }
     // 「我」的头像上传：选图 → 裁剪（复用联系人的 AvatarCropDialog）→ 存 av-me-*.png。
     var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
     val pickMeAvatar = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -154,7 +157,7 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                             Modifier
                                 .fillMaxWidth()
                                 .background(Wx.bg2)
-                                .clickable { nicknameDialog = true }
+                                .clickable { editMe = true }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -162,10 +165,6 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                                 data = data,
                                 sessionCharacterId = sessionInfo?.characterId,
                                 size = WxDim.AVATAR_ME_PROFILE.dp,
-                                modifier = Modifier.clickable(
-                                    indication = null,
-                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                ) { avatarSheet = true },
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -176,7 +175,7 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                                     color = Wx.fg0,
                                 )
                                 Text(
-                                    sessionInfo?.title?.takeIf { it.isNotBlank() }
+                                    meSessionSubtitle(sessionInfo)
                                         ?: stringResource(R.string.wx_me_no_session),
                                     fontSize = 14.sp,
                                     color = Wx.fg1,
@@ -184,21 +183,6 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                             }
                             WxIcon(WxIcQrCode, contentDescription = null, tint = Wx.fg2, modifier = Modifier.size(20.dp))
                         }
-                    }
-                }
-                item(key = "gap-desc") { Spacer(Modifier.height(8.dp)) }
-                item(key = "description") {
-                    WxCellsGroup {
-                        WxCell(
-                            title = stringResource(R.string.wx_me_description),
-                            desc = if (data.userInfo.description.isBlank()) {
-                                stringResource(R.string.wx_me_description_inherit)
-                            } else {
-                                stringResource(R.string.wx_me_description_custom)
-                            },
-                            onClick = { descriptionDialog = true },
-                            showDivider = false,
-                        )
                     }
                 }
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
@@ -288,25 +272,20 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     }
     }
 
-    if (nicknameDialog) {
-        NicknameDialog(
-            current = data.userInfo.nickname,
-            onSave = {
-                viewModel.setNickname(it)
-                nicknameDialog = false
-            },
-            onDismiss = { nicknameDialog = false },
-        )
-    }
-    if (descriptionDialog) {
-        DescriptionDialog(
-            current = data.userInfo.description,
-            onSave = {
-                viewModel.setUserDescription(it)
-                descriptionDialog = false
-            },
-            onDismiss = { descriptionDialog = false },
-        )
+    if (editMe) {
+        WxSlideOver(visible = true) {
+            WechatMeProfileSheet(
+                data = data,
+                sessionCharacterId = sessionInfo?.characterId,
+                onOpenAvatar = { avatarSheet = true },
+                onSave = { name, desc ->
+                    viewModel.setNickname(name)
+                    viewModel.setUserDescription(desc)
+                    editMe = false
+                },
+                onBack = { editMe = false },
+            )
+        }
     }
     if (avatarSheet) {
         WxSlideOver(visible = true) {
@@ -337,6 +316,95 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     }
     if (aiDialog) {
         AiContactsDialog(viewModel = viewModel, data = data, onDismiss = { aiDialog = false })
+    }
+    // 正文身份与微信存档不一致：先问是否跟随；选「保持」再警告一次后果。
+    personaMismatch?.let {
+        WxDialog(
+            onDismiss = { keepWarning = true },
+            title = stringResource(R.string.wx_me_mismatch_title),
+            text = stringResource(R.string.wx_me_mismatch_text),
+            confirmText = stringResource(R.string.wx_me_mismatch_follow),
+            onConfirm = { viewModel.followChatPersona() },
+            dismissText = stringResource(R.string.wx_me_mismatch_keep),
+        )
+    }
+    if (keepWarning) {
+        WxDialog(
+            onDismiss = { keepWarning = false },
+            title = stringResource(R.string.wx_me_mismatch_keep_title),
+            text = stringResource(R.string.wx_me_mismatch_keep_text),
+            confirmText = stringResource(R.string.wx_ok),
+            onConfirm = {
+                keepWarning = false
+                viewModel.keepChatPersona()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+}
+
+/** 「我」行副标题：角色卡名称-创建时间；没有会话（或时间未知）时退回单值。 */
+private fun meSessionSubtitle(sessionInfo: WechatViewModel.SessionInfo?): String? {
+    val title = sessionInfo?.title?.takeIf { it.isNotBlank() } ?: return null
+    val created = sessionInfo.createdAtMillis.takeIf { it > 0L }?.let {
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")
+            .format(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()))
+    }
+    return if (created != null) "$title-$created" else title
+}
+
+/**
+ * 个人信息编辑层：头像（点开选图弹层）、昵称、描述一次改完。用户信息是微信自有
+ * 存档——这里保存的就是最终注入 prompt 的值；「跟随正文身份」的弹窗会整体覆盖。
+ */
+@Composable
+private fun WechatMeProfileSheet(
+    data: WechatData,
+    sessionCharacterId: String?,
+    onOpenAvatar: () -> Unit,
+    onSave: (String, String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(data.userInfo.nickname) }
+    var desc by rememberSaveable { mutableStateOf(data.userInfo.description) }
+    WechatSubPage(stringResource(R.string.wx_me_profile_edit), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            WxMeAvatar(
+                data = data,
+                sessionCharacterId = sessionCharacterId,
+                size = 72.dp,
+                modifier = Modifier.clickable(onClick = onOpenAvatar),
+            )
+            Spacer(Modifier.height(20.dp))
+            Text(
+                stringResource(R.string.wx_field_nickname),
+                fontSize = WxDim.SECTION_TITLE.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            WxTextField(
+                name, { name = it },
+                placeholder = stringResource(R.string.wx_field_nickname),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.wx_me_description),
+                fontSize = WxDim.SECTION_TITLE.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            WxTextField(
+                desc, { desc = it },
+                placeholder = stringResource(R.string.wx_me_description_hint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            )
+            Spacer(Modifier.height(20.dp))
+            WxPrimaryButton(stringResource(R.string.wx_save)) { onSave(name.trim(), desc.trim()) }
+        }
     }
 }
 
@@ -406,26 +474,6 @@ private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composabl
     }
 }
 
-@Composable
-private fun NicknameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(current) }
-    WxDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.wx_me_nickname_edit),
-        content = {
-            WxTextField(
-                name, { name = it },
-                placeholder = stringResource(R.string.wx_field_nickname),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmText = stringResource(R.string.wx_save),
-        onConfirm = { onSave(name.trim()) },
-        dismissText = stringResource(R.string.wx_cancel),
-    )
-}
-
 /** 「我」的头像弹层：上传（相册 → 裁剪）或选一个内置默认头像（仅「我」可用）。 */
 @Composable
 private fun WechatMeAvatarSheet(
@@ -476,26 +524,6 @@ private fun WechatMeAvatarSheet(
             }
         }
     }
-}
-
-/** 「我」的角色描述编辑：留空 = 继承正文聊天当前选择的角色身份；填了即永久覆盖。 */
-@Composable
-private fun DescriptionDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf(current) }
-    WxDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.wx_me_description),
-        content = {
-            WxTextField(
-                text, { text = it },
-                placeholder = stringResource(R.string.wx_me_description_hint),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-            )
-        },
-        confirmText = stringResource(R.string.wx_save),
-        onConfirm = { onSave(text) },
-        dismissText = stringResource(R.string.wx_cancel),
-    )
 }
 
 // ----------------------------------------------------------------------

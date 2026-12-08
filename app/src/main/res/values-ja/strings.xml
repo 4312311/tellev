@@ -1552,7 +1552,6 @@
     <string name="wx_settings_worlds">ワールドブック</string>
     <string name="wx_settings_story">ストーリー文脈</string>
     <string name="wx_settings_note">電話データはセッションごとに保存。画像生成はチャットと同じプリセットを使用</string>
-    <string name="wx_me_nickname_edit">ニックネームを変更</string>
     <string name="wx_api_main">メインAPIを使用</string>
     <string name="wx_api_main_desc">メイン画面で選択中のモデル設定を使用</string>
     <string name="wx_api_custom">独立API</string>
@@ -1673,9 +1672,14 @@
     <string name="wx_mask_go_settings">設定を開く</string>
     <string name="wx_mask_no_chat">先にチャットタブで会話を開いてからWeChatを使用してください</string>
     <string name="wx_me_description">キャラ説明</string>
-    <string name="wx_me_description_inherit">現在のチャットで選択中のペルソナを引き継ぐ</string>
-    <string name="wx_me_description_custom">カスタム済み</string>
-    <string name="wx_me_description_hint">空欄の場合は現在のチャットで選択中のペルソナを使用</string>
+    <string name="wx_me_description_hint">AIに見せるユーザー説明。WeChatメッセージとモーメントの生成に注入されます</string>
+    <string name="wx_me_profile_edit">プロフィール</string>
+    <string name="wx_me_mismatch_title">ストーリーのペルソナが変更されました</string>
+    <string name="wx_me_mismatch_text">ストーリーチャットで選択中のペルソナが、WeChatの現在のユーザー情報と一致していません。追従すると、ストーリーのペルソナの名前と説明でWeChatの情報を上書きします</string>
+    <string name="wx_me_mismatch_follow">追従</string>
+    <string name="wx_me_mismatch_keep">維持</string>
+    <string name="wx_me_mismatch_keep_title">現在の情報を維持しますか？</string>
+    <string name="wx_me_mismatch_keep_text">WeChatは現在のユーザー情報を使い続けます。ストーリーのペルソナと一致しない場合、生成されるWeChatメッセージやモーメントがストーリーとずれる可能性があります</string>
     <string name="wx_me_avatar_title">マイアバター</string>
     <string name="wx_me_avatar_upload">アルバムから選択</string>
     <string name="wx_me_avatar_defaults">デフォルトアバター</string>

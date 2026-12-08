@@ -418,7 +418,7 @@ object WechatPromptKit {
         val sb = StringBuilder()
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
-        if (data.userDescription.isNotBlank()) sb.append("用户描述：${data.userDescription}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
         sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "单聊"}）\n")
         sb.append("当前时间：${vars.getValue("time")}\n")
         if (chat.type == WX_CHAT_GROUP) {
@@ -884,7 +884,7 @@ object WechatPromptKit {
         sb.append(expandMacros(rules, vars)).append("\n\n")
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
-        if (data.userDescription.isNotBlank()) sb.append("用户描述：${data.userDescription}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
         sb.append("当前时间：${vars.getValue("now")}\n")
         sb.append("上次刷新朋友圈：${vars.getValue("lastRefresh")}\n")
         // Full personas here (the story's {{wxContacts}} cuts them to a headline): the moments

@@ -1555,7 +1555,6 @@ object S {
     const val wx_settings_worlds = "wx_settings_worlds"
     const val wx_settings_story = "wx_settings_story"
     const val wx_settings_note = "wx_settings_note"
-    const val wx_me_nickname_edit = "wx_me_nickname_edit"
     const val wx_api_main = "wx_api_main"
     const val wx_api_main_desc = "wx_api_main_desc"
     const val wx_api_custom = "wx_api_custom"
@@ -1676,9 +1675,14 @@ object S {
     const val wx_mask_go_settings = "wx_mask_go_settings"
     const val wx_mask_no_chat = "wx_mask_no_chat"
     const val wx_me_description = "wx_me_description"
-    const val wx_me_description_inherit = "wx_me_description_inherit"
-    const val wx_me_description_custom = "wx_me_description_custom"
     const val wx_me_description_hint = "wx_me_description_hint"
+    const val wx_me_profile_edit = "wx_me_profile_edit"
+    const val wx_me_mismatch_title = "wx_me_mismatch_title"
+    const val wx_me_mismatch_text = "wx_me_mismatch_text"
+    const val wx_me_mismatch_follow = "wx_me_mismatch_follow"
+    const val wx_me_mismatch_keep = "wx_me_mismatch_keep"
+    const val wx_me_mismatch_keep_title = "wx_me_mismatch_keep_title"
+    const val wx_me_mismatch_keep_text = "wx_me_mismatch_keep_text"
     const val wx_me_avatar_title = "wx_me_avatar_title"
     const val wx_me_avatar_upload = "wx_me_avatar_upload"
     const val wx_me_avatar_defaults = "wx_me_avatar_defaults"
@@ -3243,7 +3247,6 @@ object S {
         "wx_settings_worlds" to R.string.wx_settings_worlds,
         "wx_settings_story" to R.string.wx_settings_story,
         "wx_settings_note" to R.string.wx_settings_note,
-        "wx_me_nickname_edit" to R.string.wx_me_nickname_edit,
         "wx_api_main" to R.string.wx_api_main,
         "wx_api_main_desc" to R.string.wx_api_main_desc,
         "wx_api_custom" to R.string.wx_api_custom,
@@ -3364,9 +3367,14 @@ object S {
         "wx_mask_go_settings" to R.string.wx_mask_go_settings,
         "wx_mask_no_chat" to R.string.wx_mask_no_chat,
         "wx_me_description" to R.string.wx_me_description,
-        "wx_me_description_inherit" to R.string.wx_me_description_inherit,
-        "wx_me_description_custom" to R.string.wx_me_description_custom,
         "wx_me_description_hint" to R.string.wx_me_description_hint,
+        "wx_me_profile_edit" to R.string.wx_me_profile_edit,
+        "wx_me_mismatch_title" to R.string.wx_me_mismatch_title,
+        "wx_me_mismatch_text" to R.string.wx_me_mismatch_text,
+        "wx_me_mismatch_follow" to R.string.wx_me_mismatch_follow,
+        "wx_me_mismatch_keep" to R.string.wx_me_mismatch_keep,
+        "wx_me_mismatch_keep_title" to R.string.wx_me_mismatch_keep_title,
+        "wx_me_mismatch_keep_text" to R.string.wx_me_mismatch_keep_text,
         "wx_me_avatar_title" to R.string.wx_me_avatar_title,
         "wx_me_avatar_upload" to R.string.wx_me_avatar_upload,
         "wx_me_avatar_defaults" to R.string.wx_me_avatar_defaults,
@@ -4932,7 +4940,6 @@ object S {
         "wx_settings_worlds" to "世界书设置",
         "wx_settings_story" to "剧情上下文",
         "wx_settings_note" to "手机数据按会话独立保存；生图使用媒体生成预设，与聊天生图共用配置",
-        "wx_me_nickname_edit" to "修改昵称",
         "wx_api_main" to "沿用主设置 API",
         "wx_api_main_desc" to "使用主界面当前选择的模型服务配置",
         "wx_api_custom" to "独立 API",
@@ -5053,9 +5060,14 @@ object S {
         "wx_mask_go_settings" to "去设置",
         "wx_mask_no_chat" to "请先在聊天页打开一个对话，再使用微信",
         "wx_me_description" to "角色描述",
-        "wx_me_description_inherit" to "继承当前聊天选择的角色身份",
-        "wx_me_description_custom" to "已自定义",
-        "wx_me_description_hint" to "留空则使用当前聊天选择的角色身份",
+        "wx_me_description_hint" to "给 AI 看的用户描述，会注入微信消息与朋友圈的生成",
+        "wx_me_profile_edit" to "个人信息",
+        "wx_me_mismatch_title" to "正文身份已切换",
+        "wx_me_mismatch_text" to "正文聊天选择的身份与微信当前的用户信息不一致。跟随会用正文身份的昵称和描述覆盖微信里的信息。",
+        "wx_me_mismatch_follow" to "跟随",
+        "wx_me_mismatch_keep" to "保持",
+        "wx_me_mismatch_keep_title" to "保持当前信息？",
+        "wx_me_mismatch_keep_text" to "微信将继续使用当前的用户信息。与正文身份不一致可能导致生成的微信消息和朋友圈内容与正文剧情对不上。",
         "wx_me_avatar_title" to "我的头像",
         "wx_me_avatar_upload" to "从相册选择",
         "wx_me_avatar_defaults" to "默认头像",

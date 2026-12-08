@@ -1552,7 +1552,6 @@
     <string name="wx_settings_worlds">월드북</string>
     <string name="wx_settings_story">스토리 맥락</string>
     <string name="wx_settings_note">휴대폰 데이터는 세션별로 저장, 이미지 생성은 채팅과 같은 프리셋 사용</string>
-    <string name="wx_me_nickname_edit">닉네임 수정</string>
     <string name="wx_api_main">기본 API 사용</string>
     <string name="wx_api_main_desc">기본 화면에서 선택한 모델 설정 사용</string>
     <string name="wx_api_custom">독립 API</string>
@@ -1673,9 +1672,14 @@
     <string name="wx_mask_go_settings">설정 열기</string>
     <string name="wx_mask_no_chat">위챗을 사용하려면 먼저 채팅 탭에서 대화를 열어 주세요</string>
     <string name="wx_me_description">캐릭터 설명</string>
-    <string name="wx_me_description_inherit">현재 채팅에서 선택한 페르소나를 상속</string>
-    <string name="wx_me_description_custom">직접 설정함</string>
-    <string name="wx_me_description_hint">비워 두면 현재 채팅에서 선택한 페르소나를 사용합니다</string>
+    <string name="wx_me_description_hint">AI에게 보여줄 사용자 설명으로, WeChat 메시지와 모먼트 생성에 주입됩니다</string>
+    <string name="wx_me_profile_edit">내 정보</string>
+    <string name="wx_me_mismatch_title">스토리 페르소나가 변경되었습니다</string>
+    <string name="wx_me_mismatch_text">스토리 채팅에서 선택한 페르소나가 WeChat의 현재 사용자 정보와 일치하지 않습니다. 따라가면 스토리 페르소나의 이름과 설명으로 WeChat 정보를 덮어씁니다</string>
+    <string name="wx_me_mismatch_follow">따라가기</string>
+    <string name="wx_me_mismatch_keep">유지</string>
+    <string name="wx_me_mismatch_keep_title">현재 정보를 유지할까요?</string>
+    <string name="wx_me_mismatch_keep_text">WeChat은 현재 사용자 정보를 계속 사용합니다. 스토리 페르소나와 불일치하면 생성되는 WeChat 메시지와 모먼트가 스토리와 어긋날 수 있습니다</string>
     <string name="wx_me_avatar_title">내 아바타</string>
     <string name="wx_me_avatar_upload">앨범에서 선택</string>
     <string name="wx_me_avatar_defaults">기본 아바타</string>

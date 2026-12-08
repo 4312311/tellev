@@ -1552,7 +1552,6 @@
     <string name="wx_settings_worlds">World books</string>
     <string name="wx_settings_story">Story context</string>
     <string name="wx_settings_note">Phone data is stored per session; image generation shares the media presets used by chat</string>
-    <string name="wx_me_nickname_edit">Edit nickname</string>
     <string name="wx_api_main">Use main API</string>
     <string name="wx_api_main_desc">Use the model service currently selected in the main settings</string>
     <string name="wx_api_custom">Separate API</string>
@@ -1673,9 +1672,14 @@
     <string name="wx_mask_go_settings">Open Settings</string>
     <string name="wx_mask_no_chat">Open a conversation on the chat tab first to use WeChat</string>
     <string name="wx_me_description">My role description</string>
-    <string name="wx_me_description_inherit">Inherits the persona selected in the current chat</string>
-    <string name="wx_me_description_custom">Customized</string>
-    <string name="wx_me_description_hint">Leave empty to use the persona selected in the current chat</string>
+    <string name="wx_me_description_hint">User description for the AI; injected into WeChat message and moments generation</string>
+    <string name="wx_me_profile_edit">My profile</string>
+    <string name="wx_me_mismatch_title">Story persona has changed</string>
+    <string name="wx_me_mismatch_text">The persona selected in the story chat differs from WeChat\'s current user info. Following copies the story persona\'s name and description over the WeChat info.</string>
+    <string name="wx_me_mismatch_follow">Follow</string>
+    <string name="wx_me_mismatch_keep">Keep</string>
+    <string name="wx_me_mismatch_keep_title">Keep current info?</string>
+    <string name="wx_me_mismatch_keep_text">WeChat will keep using its current user info. A mismatch with the story persona may make generated WeChat messages and moments drift from the story.</string>
     <string name="wx_me_avatar_title">My avatar</string>
     <string name="wx_me_avatar_upload">Choose from album</string>
     <string name="wx_me_avatar_defaults">Default avatars</string>

@@ -1524,7 +1524,6 @@ wx_settings_prompts	Prompt settings	プロンプト設定	프롬프트 설정
 wx_settings_worlds	World books	ワールドブック	월드북
 wx_settings_story	Story context	ストーリー文脈	스토리 맥락
 wx_settings_note	Phone data is stored per session; image generation shares the media presets used by chat	電話データはセッションごとに保存。画像生成はチャットと同じプリセットを使用	휴대폰 데이터는 세션별로 저장, 이미지 생성은 채팅과 같은 프리셋 사용
-wx_me_nickname_edit	Edit nickname	ニックネームを変更	닉네임 수정
 wx_api_main	Use main API	メインAPIを使用	기본 API 사용
 wx_api_main_desc	Use the model service currently selected in the main settings	メイン画面で選択中のモデル設定を使用	기본 화면에서 선택한 모델 설정 사용
 wx_api_custom	Separate API	独立API	독립 API
@@ -1669,9 +1668,14 @@ settings_wechat_title	Use WeChat	WeChatを使用	위챗 사용
 settings_wechat_subtitle	When off, nothing from WeChat is injected into the chat context and the WeChat screen is unavailable.	オフにすると、チャットのコンテキストにWeChatの内容が一切含まれず、WeChat画面も使用できなくなります。	끄면 채팅 컨텍스트에 위챗 내용이 전혀 포함되지 않고 위챗 화면도 사용할 수 없습니다.
 wx_mask_no_chat	Open a conversation on the chat tab first to use WeChat	先にチャットタブで会話を開いてからWeChatを使用してください	위챗을 사용하려면 먼저 채팅 탭에서 대화를 열어 주세요
 wx_me_description	My role description	キャラ説明	캐릭터 설명
-wx_me_description_inherit	Inherits the persona selected in the current chat	現在のチャットで選択中のペルソナを引き継ぐ	현재 채팅에서 선택한 페르소나를 상속
-wx_me_description_custom	Customized	カスタム済み	직접 설정함
-wx_me_description_hint	Leave empty to use the persona selected in the current chat	空欄の場合は現在のチャットで選択中のペルソナを使用	비워 두면 현재 채팅에서 선택한 페르소나를 사용합니다
+wx_me_description_hint	User description for the AI; injected into WeChat message and moments generation	AIに見せるユーザー説明。WeChatメッセージとモーメントの生成に注入されます	AI에게 보여줄 사용자 설명으로, WeChat 메시지와 모먼트 생성에 주입됩니다
+wx_me_profile_edit	My profile	プロフィール	내 정보
+wx_me_mismatch_title	Story persona has changed	ストーリーのペルソナが変更されました	스토리 페르소나가 변경되었습니다
+wx_me_mismatch_text	The persona selected in the story chat differs from WeChat's current user info. Following copies the story persona's name and description over the WeChat info.	ストーリーチャットで選択中のペルソナが、WeChatの現在のユーザー情報と一致していません。追従すると、ストーリーのペルソナの名前と説明でWeChatの情報を上書きします	스토리 채팅에서 선택한 페르소나가 WeChat의 현재 사용자 정보와 일치하지 않습니다. 따라가면 스토리 페르소나의 이름과 설명으로 WeChat 정보를 덮어씁니다
+wx_me_mismatch_follow	Follow	追従	따라가기
+wx_me_mismatch_keep	Keep	維持	유지
+wx_me_mismatch_keep_title	Keep current info?	現在の情報を維持しますか？	현재 정보를 유지할까요?
+wx_me_mismatch_keep_text	WeChat will keep using its current user info. A mismatch with the story persona may make generated WeChat messages and moments drift from the story.	WeChatは現在のユーザー情報を使い続けます。ストーリーのペルソナと一致しない場合、生成されるWeChatメッセージやモーメントがストーリーとずれる可能性があります	WeChat은 현재 사용자 정보를 계속 사용합니다. 스토리 페르소나와 불일치하면 생성되는 WeChat 메시지와 모먼트가 스토리와 어긋날 수 있습니다
 wx_me_avatar_title	My avatar	マイアバター	내 아바타
 wx_me_avatar_upload	Choose from album	アルバムから選択	앨범에서 선택
 wx_me_avatar_defaults	Default avatars	デフォルトアバター	기본 아바타

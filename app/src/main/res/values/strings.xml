@@ -1552,7 +1552,6 @@
     <string name="wx_settings_worlds">世界书设置</string>
     <string name="wx_settings_story">剧情上下文</string>
     <string name="wx_settings_note">手机数据按会话独立保存；生图使用媒体生成预设，与聊天生图共用配置</string>
-    <string name="wx_me_nickname_edit">修改昵称</string>
     <string name="wx_api_main">沿用主设置 API</string>
     <string name="wx_api_main_desc">使用主界面当前选择的模型服务配置</string>
     <string name="wx_api_custom">独立 API</string>
@@ -1673,9 +1672,14 @@
     <string name="wx_mask_go_settings">去设置</string>
     <string name="wx_mask_no_chat">请先在聊天页打开一个对话，再使用微信</string>
     <string name="wx_me_description">角色描述</string>
-    <string name="wx_me_description_inherit">继承当前聊天选择的角色身份</string>
-    <string name="wx_me_description_custom">已自定义</string>
-    <string name="wx_me_description_hint">留空则使用当前聊天选择的角色身份</string>
+    <string name="wx_me_description_hint">给 AI 看的用户描述，会注入微信消息与朋友圈的生成</string>
+    <string name="wx_me_profile_edit">个人信息</string>
+    <string name="wx_me_mismatch_title">正文身份已切换</string>
+    <string name="wx_me_mismatch_text">正文聊天选择的身份与微信当前的用户信息不一致。跟随会用正文身份的昵称和描述覆盖微信里的信息。</string>
+    <string name="wx_me_mismatch_follow">跟随</string>
+    <string name="wx_me_mismatch_keep">保持</string>
+    <string name="wx_me_mismatch_keep_title">保持当前信息？</string>
+    <string name="wx_me_mismatch_keep_text">微信将继续使用当前的用户信息。与正文身份不一致可能导致生成的微信消息和朋友圈内容与正文剧情对不上。</string>
     <string name="wx_me_avatar_title">我的头像</string>
     <string name="wx_me_avatar_upload">从相册选择</string>
     <string name="wx_me_avatar_defaults">默认头像</string>

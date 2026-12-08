@@ -88,18 +88,14 @@ class WechatStoryBridgeTest {
         assertEquals(1, worldInfoBudgetFor(3))
     }
 
-    @Test fun `the me line inherits the persona name when no nickname is stored`() = runBlocking {
+    @Test fun `the me line comes from the phone's own stored user info`() = runBlocking {
+        // 微信不再实时继承 App 身份：存档空昵称兜底 "User"，存了什么注入什么。
         store.write("s1", phone().copy(userInfo = WxUserInfo(nickname = "")))
-        val inherited = WechatStoryBridge(store, settingsStore, personaProvider = { Persona(id = "p", name = "小陆", description = "骑手") })
-        inherited.sessionId = "s1"
-        val content = inherited.storyWorldBook()!!.entries.single().content
-        // The rules carry {{wxMe}}: it expands to the inherited name…
-        assertTrue("got: " + content.take(200), content.contains("微信昵称是「小陆」"))
-        // …and the status block (appended because the example rules use no variable) says it too.
-        settingsStore.save(settingsStore.load().copy(storyWechatPrompt = "只管写正文。"))
-        assertTrue(inherited.storyWorldBook()!!.entries.single().content.contains("小陆 在微信里的昵称：小陆"))
-        // Without a persona the stored (blank) nickname falls back as before.
         bridge.sessionId = "s1"
+        settingsStore.save(settingsStore.load().copy(storyWechatPrompt = "只管写正文。"))
         assertTrue(bridge.storyWorldBook()!!.entries.single().content.contains("User 在微信里的昵称：User"))
+        // 「跟随正文身份」拷贝一次之后，存档里的昵称就是注入值（无 persona 参数可传）。
+        store.write("s1", phone().copy(userInfo = WxUserInfo(nickname = "")).withPersonaCopied(Persona(id = "p", name = "小陆", description = "骑手")))
+        assertTrue(bridge.storyWorldBook()!!.entries.single().content.contains("小陆 在微信里的昵称：小陆"))
     }
 }

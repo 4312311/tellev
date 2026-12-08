@@ -34,7 +34,7 @@ import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WechatData
-import app.tellev.core.wechat.withUser
+import app.tellev.core.wechat.withPersonaCopied
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.ChatSession
@@ -82,20 +82,59 @@ class WechatViewModel(
     val data: StateFlow<WechatData> = _data
 
     /**
-     * The persona the phone inherits from: the one the bound story conversation has picked
-     * (passed in by [bindTo]); without a selection, the first persona — the same default the
-     * chat engine starts from. The phone's "我" inherits its name and description ([withUser])
-     * until the user sets a nickname / description by hand.
+     * The persona the story conversation has picked (passed in by [bindTo]). The phone does
+     * NOT read the app live: its user info is its own copy ([WechatData.personaSourceId],
+     * [withPersonaCopied]). This only drives the mismatch prompt — when the story switches
+     * to another persona, entering 我 asks whether to follow.
      */
     private val _persona = MutableStateFlow<app.tellev.core.model.Persona?>(null)
     val persona: StateFlow<app.tellev.core.model.Persona?> = _persona
 
-    private suspend fun currentPersona(): app.tellev.core.model.Persona? =
-        _persona.value ?: runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
+    /** Read one phone document as stored — the user info is the phone's own copy. */
+    private suspend fun readPhone(id: String): WechatData = store.read(id)
 
-    /** Read one phone document with the persona-inherited user info applied. */
-    private suspend fun readPhone(id: String): WechatData =
-        store.read(id).withUser(currentPersona())
+    /**
+     * 正文身份与微信存档不一致时给出询问：值 = 正文当前选中的身份。进「我」页时检查
+     * （[onMePageEntered]）；选择保持后本轮压下（[keepChatPersona]），重新进页或换人
+     * 后若仍不一致会再弹。
+     */
+    private val _personaMismatch = MutableStateFlow<app.tellev.core.model.Persona?>(null)
+    val personaMismatch: StateFlow<app.tellev.core.model.Persona?> = _personaMismatch
+
+    /** 本轮选择「保持」时压下的身份 id；null = 没有压下（进页时清空）。 */
+    private var suppressedPersonaId: String? = null
+
+    private fun refreshPersonaMismatch() {
+        val persona = _persona.value
+        _personaMismatch.value = if (
+            persona != null &&
+            persona.id != suppressedPersonaId &&
+            persona.id != _data.value.personaSourceId
+        ) persona else null
+    }
+
+    /** Called when the 我 page is entered: a previous 「保持」 suppression ends there. */
+    fun onMePageEntered() {
+        suppressedPersonaId = null
+        refreshPersonaMismatch()
+    }
+
+    /** 「跟随正文身份」：把正文选中的身份（昵称+描述）拷贝进微信自有存档。 */
+    fun followChatPersona() {
+        val persona = _persona.value ?: return
+        viewModelScope.launch {
+            if (updatePhone { it.withPersonaCopied(persona) }) {
+                suppressedPersonaId = null
+                refreshPersonaMismatch()
+            }
+        }
+    }
+
+    /** 「保持」：本轮不再询问；界面先弹过「不一致可能影响生成」的警告才走到这。 */
+    fun keepChatPersona() {
+        suppressedPersonaId = _persona.value?.id
+        refreshPersonaMismatch()
+    }
 
     private val _settings = MutableStateFlow(WechatSettings())
     val settings: StateFlow<WechatSettings> = _settings
@@ -143,7 +182,13 @@ class WechatViewModel(
     private val _skippedNotice = MutableStateFlow<String?>(null)
     val skippedNotice: StateFlow<String?> = _skippedNotice
 
-    data class SessionInfo(val sessionId: String, val title: String, val characterId: String?)
+    data class SessionInfo(
+        val sessionId: String,
+        val title: String,
+        val characterId: String?,
+        /** 会话创建时间（首条楼层的时间）；0 = 未知，「我」页副标题用它。 */
+        val createdAtMillis: Long = 0L,
+    )
 
     /** The window the user is looking at; what arrives elsewhere is unread and announced. */
     private val _openChatId = MutableStateFlow<String?>(null)
@@ -282,9 +327,10 @@ class WechatViewModel(
      */
     fun bindTo(session: ChatSession?, persona: app.tellev.core.model.Persona? = null) {
         wantedSession = session
-        // 角色身份的生效值在提前返回之前就要更新：同一会话内切换 persona 不经过
-        // 任何绑定流程，只改这一处。
+        // 正文身份在提前返回之前就要更新：同一会话内切换 persona 不经过任何绑定流程。
+        // 换人后微信不实时跟随（用户信息是自有存档），只刷新不一致询问的状态。
         _persona.value = persona
+        refreshPersonaMismatch()
         if (session == null) {
             if (!boundOnce && _sessionId.value == null) return
             viewModelScope.launch {
@@ -316,9 +362,11 @@ class WechatViewModel(
                     sessionId = targetId,
                     title = target.title,
                     characterId = target.characterId,
+                    createdAtMillis = target.messages.firstOrNull()?.createdAtMillis ?: 0L,
                 )
                 _sessionId.value = targetId
                 _data.value = readPhone(targetId)
+                refreshPersonaMismatch()
                 boundOnce = true
                 storyBridge?.sessionId = targetId
                 lastSession = target
@@ -435,10 +483,6 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         // 开关关着时不同步（comms 里也有闸门；这里提前走，避免误报「文档不可读」）。
         if (!enabled.value) return
-        // Resolved before the store is written: between that write and the state at the end
-        // nothing suspends, so a sync cancelled on the way cannot leave the phone showing
-        // what was before the write (an edited time tag the clock never took).
-        val persona = currentPersona()
         val open = _openChatId.value
         val merge = comms.syncWithStory(
             id, messages, readChatId = open, mediaScope = viewModelScope,
@@ -471,7 +515,7 @@ class WechatViewModel(
         // Also when nothing changed: the state is the document as stored, never a view that a
         // cancelled sync left behind. The pictures of this merge are still being generated on
         // their own job; each one updates the state as it lands.
-        _data.value = merge.data.withUser(persona)
+        _data.value = merge.data
         // The clock's state follows the story even when nothing else moved: an edit that only
         // added or removed a time tag still changes what the banners must say.
         updateTimeSync(messages)
@@ -578,8 +622,8 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_data_unreadable))
             return false
         }
-        // The stored document is raw; the screen keeps showing the inherited user info.
-        _data.value = updated.withUser(currentPersona())
+        // The stored document is what the screen shows: the user info is the phone's own copy.
+        _data.value = updated
         return true
     }
 
@@ -1079,8 +1123,8 @@ class WechatViewModel(
     }
 
     /**
-     * 「我」的角色描述：留空 = 实时继承正文聊天当前选择的角色身份；填了即永久
-     * 覆盖（[withUser] 决定生效值）。清空文本即回到继承。
+     * 「我」的角色描述：微信自有存档，填什么注入什么（聊天与朋友圈 prompt 的
+     * 「用户描述」段）。跟随正文身份会整体覆盖它。
      */
     fun setUserDescription(description: String) {
         val id = _sessionId.value ?: return
