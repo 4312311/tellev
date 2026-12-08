@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1268,6 +1269,55 @@ internal fun WxSelectCircle(selected: Boolean) {
                     path, Color.White,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
                 )
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 顶部横幅（页内与全局共用）
+// ----------------------------------------------------------------------
+
+/**
+ * 微信样式的顶部横幅：12dp 圆角、bg2 底、8dp 阴影，36dp 头像 + 标题/预览 + 角标。
+ * 5 秒自动消失（[token] 变化即重新计时），点击整个横幅触发 [onClick]。
+ * 页内（WechatScreen）与 app 全局（WxGlobalBannerHost）共用这一个组件。
+ */
+@Composable
+internal fun WxBanner(
+    token: Any,
+    avatar: @Composable () -> Unit,
+    title: String,
+    preview: String,
+    badge: Int,
+    onDismiss: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(token) {
+        kotlinx.coroutines.delay(5000)
+        onDismiss()
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = Wx.bg2,
+        shadowElevation = 8.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            avatar()
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Wx.fg0, maxLines = 1)
+                Text(preview, fontSize = 12.sp, color = Wx.fg1, maxLines = 1)
+            }
+            if (badge > 0) {
+                Spacer(Modifier.width(6.dp))
+                WxBadge(badge)
             }
         }
     }

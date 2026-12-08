@@ -91,6 +91,7 @@ import app.tellev.feature.chat.ChatViewModelFactory
 import app.tellev.feature.extensions.ExtensionsScreen
 import app.tellev.feature.extensions.ExtensionsViewModel
 import app.tellev.feature.extensions.ExtensionsViewModelFactory
+import app.tellev.feature.wechat.WxGlobalBannerHost
 import app.tellev.feature.wechat.WechatScreen
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WechatViewModelFactory
@@ -411,6 +412,11 @@ fun TellevRoot() {
             // WeChat phone module - full-screen immersion, no app bottom bar
             appPage(TellevTab.Wechat.route) {
                 val wechatThemeAccent by graph.themeAccentFlow.collectAsState()
+                // 在微信 tab 期间新消息走页内横幅；离开 tab 后才走全局横幅。
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    wechatViewModel.setTabActive(true)
+                    onDispose { wechatViewModel.setTabActive(false) }
+                }
                 WechatScreen(
                     viewModel = wechatViewModel,
                     themeAccent = wechatThemeAccent,
@@ -672,6 +678,15 @@ fun TellevRoot() {
     manualGuide?.let { kind ->
         GuideOverlay(kind = kind, onDismiss = { manualGuide = null })
     }
+
+    // 微信的全局顶部横幅（新单聊/群聊消息、朋友圈生成成功）：只在用户不在微信 tab
+    // 时排队显示（队列由 ViewModel 控制），点横幅跳进微信对应位置。
+    val wechatData by wechatViewModel.data.collectAsState()
+    WxGlobalBannerHost(
+        viewModel = wechatViewModel,
+        data = wechatData,
+        onNavigateToWechat = { navController.navigate(TellevTab.Wechat.route) },
+    )
     }
 
     if (showExitConfirmation) {

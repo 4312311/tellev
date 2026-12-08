@@ -1686,4 +1686,5 @@
     <string name="wx_ai_done_title">生成完成</string>
     <string name="wx_ai_failed_title">生成失败</string>
     <string name="wx_ok">好</string>
+    <string name="wx_banner_moments_new">有 %1$d 条新动态</string>
 </resources>

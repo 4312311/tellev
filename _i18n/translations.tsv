@@ -1682,3 +1682,4 @@ wx_multi_delete_confirm	Delete the %1$d selected messages?	選択した%1$d件�
 wx_ai_done_title	Generation finished	生成完了	생성 완료
 wx_ai_failed_title	Generation failed	生成失敗	생성 실패
 wx_ok	OK	OK	확인
+wx_banner_moments_new	%1$d new post(s)	新着投稿が%1$d件あります	새 게시물 %1$d개

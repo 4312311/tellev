@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -180,6 +181,14 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
+    // 全局横幅点了朋友圈动态：跳进微信并直接打开朋友圈子页。
+    val openMomentsRequest by viewModel.openMomentsRequest.collectAsState()
+    LaunchedEffect(openMomentsRequest) {
+        if (openMomentsRequest > 0) {
+            showMoments = true
+            viewModel.consumeOpenMomentsRequest()
+        }
+    }
 
     // 推入层在 Scaffold 之上：进窗口 / 朋友圈从右滑入，退出滑回（WxSlideOver）。
     // 退场动画期间目标已清空，用最后一次的非空值把页面撑住滑完。
@@ -260,6 +269,36 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     },
                 )
             }
+            // 朋友圈生成成功：页内也走全局横幅样式（点它回朋友圈子页）。
+            val momentsNotice by viewModel.globalNotices.collectAsState()
+            momentsNotice.filter { it.key == WechatViewModel.MOMENTS_NOTICE_KEY }.forEach { current ->
+                WxBanner(
+                    token = current.seq,
+                    avatar = {
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
+                                .background(Wx.moments),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WxIcon(WxIcMoments, Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    },
+                    title = current.title,
+                    preview = current.preview,
+                    badge = current.count,
+                    onDismiss = { viewModel.dismissGlobalNotice(current.seq) },
+                    onClick = {
+                        viewModel.dismissGlobalNotice(current.seq)
+                        viewModel.requestOpenMoments()
+                        showMoments = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
     }
         // 聊天窗口 / 朋友圈：盖在 Scaffold 上的推入层。
@@ -301,36 +340,23 @@ private fun NewMessageBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(notice.seq) {
-        kotlinx.coroutines.delay(5000)
-        onDismiss()
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = Wx.bg2,
-        shadowElevation = 8.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    WxBanner(
+        token = notice.seq,
+        avatar = {
             val contact = data.chat(notice.chatId)?.takeIf { it.type == WX_CHAT_SINGLE }?.contactId
             if (contact != null) {
                 WxContactAvatar(data = data, contactId = contact, size = 36.dp)
             } else {
                 data.chat(notice.chatId)?.let { WxAvatarBox(data = data, chat = it, size = 36.dp) }
             }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(notice.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Wx.fg0, maxLines = 1)
-                Text(notice.preview, fontSize = 12.sp, color = Wx.fg1, maxLines = 1)
-            }
-            Spacer(Modifier.width(6.dp))
-            WxBadge(data.chat(notice.chatId)?.unread?.coerceAtLeast(1) ?: 1)
-        }
-    }
+        },
+        title = notice.title,
+        preview = notice.preview,
+        badge = data.chat(notice.chatId)?.unread?.coerceAtLeast(1) ?: 1,
+        onDismiss = onDismiss,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 // ----------------------------------------------------------------------

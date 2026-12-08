@@ -159,6 +159,81 @@ class WechatViewModel(
     val notice: StateFlow<NewMessageNotice?> = _notice
     private var noticeSeq = 0L
 
+    /**
+     * 用户当前是否在微信 tab（TellevRoot 上报）。决定新消息横幅走页内还是全局：
+     * 在 → 页内横幅（WechatScreen）；不在 → 全局队列（app 其它页面顶部）。
+     */
+    private val _tabActive = MutableStateFlow(false)
+    fun setTabActive(active: Boolean) {
+        _tabActive.value = active
+    }
+
+    /**
+     * App 内全局顶部横幅（微信样式）：不在微信 tab 时用户也要看到新单聊/群聊消息与
+     * 朋友圈生成成功。一次显示一条（队列 FIFO），同 key 合并：预览换成最新、计数累加。
+     * 宿主 [WxGlobalBannerHost] 依次显示、5 秒或点按消失（[dismissGlobalNotice]）。
+     */
+    data class GlobalNotice(
+        val key: String,
+        val chatId: String?,
+        val title: String,
+        val preview: String,
+        val count: Int,
+        val seq: Long,
+    )
+
+    private val _globalNotices = MutableStateFlow<List<GlobalNotice>>(emptyList())
+    val globalNotices: StateFlow<List<GlobalNotice>> = _globalNotices
+
+    fun dismissGlobalNotice(seq: Long) {
+        _globalNotices.value = _globalNotices.value.filterNot { it.seq == seq }
+    }
+
+    private fun enqueueGlobalNotice(key: String, chatId: String?, title: String, preview: String) {
+        val list = _globalNotices.value.toMutableList()
+        val existing = list.indexOfFirst { it.key == key }
+        if (existing >= 0) {
+            val old = list[existing]
+            list[existing] = old.copy(preview = preview, count = old.count + 1, seq = ++noticeSeq)
+        } else {
+            list += GlobalNotice(key, chatId, title, preview, 1, ++noticeSeq)
+        }
+        _globalNotices.value = list
+    }
+
+    /** 新消息横幅的路由：人在微信 → 页内；不在 → 全局队列。 */
+    private fun announceNewMessage(chatId: String, title: String, preview: String) {
+        if (_tabActive.value) {
+            _notice.value = NewMessageNotice(chatId, title, preview, ++noticeSeq)
+        } else {
+            enqueueGlobalNotice("chat:$chatId", chatId, title, preview)
+        }
+    }
+
+    /** 朋友圈生成成功：无论人在哪都全局横幅（微信页内也显示这一条）。 */
+    private fun announceMomentsResult(addedPosts: Int, addedComments: Int) {
+        val count = addedPosts + addedComments
+        if (count > 0) {
+            enqueueGlobalNotice(
+                MOMENTS_NOTICE_KEY, null,
+                UiStrings.get(S.wx_tab_discover),
+                UiStrings.get(S.wx_banner_moments_new, count),
+            )
+        }
+    }
+
+    /** 点朋友圈横幅：请 [app.tellev.feature.wechat.WechatScreen] 打开朋友圈子页。 */
+    private val _openMomentsRequest = MutableStateFlow(0)
+    val openMomentsRequest: StateFlow<Int> = _openMomentsRequest
+
+    fun requestOpenMoments() {
+        _openMomentsRequest.value++
+    }
+
+    fun consumeOpenMomentsRequest() {
+        if (_openMomentsRequest.value > 0) _openMomentsRequest.value = 0
+    }
+
     /** Where the phone's clock stands, from the story's newest AI floor ([TimeSyncState]). */
     data class TimeSync(val state: TimeSyncState, val clockMillis: Long)
 
@@ -385,11 +460,10 @@ class WechatViewModel(
                 val chat = merge.data.chat(announced)
                 val last = chat?.messages?.lastOrNull()
                 if (chat != null && last != null) {
-                    _notice.value = NewMessageNotice(
-                        chatId = announced,
-                        title = merge.data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
-                        preview = messagePreview(last),
-                        seq = ++noticeSeq,
+                    announceNewMessage(
+                        announced,
+                        merge.data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                        messagePreview(last),
                     )
                 }
             }
@@ -685,11 +759,10 @@ class WechatViewModel(
             val chat = data.chat(chatId)
             val last = chat?.messages?.lastOrNull()
             if (chat != null && last != null) {
-                _notice.value = NewMessageNotice(
-                    chatId = chatId,
-                    title = data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
-                    preview = messagePreview(last),
-                    seq = ++noticeSeq,
+                announceNewMessage(
+                    chatId,
+                    data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                    messagePreview(last),
                 )
             }
         }
@@ -794,6 +867,7 @@ class WechatViewModel(
             _busyMoments.value = true
             val result = comms.refreshMoments(id, countUnread = false)
             _busyMoments.value = false
+            if (result.ok) announceMomentsResult(result.addedPosts, result.addedComments)
             reportMomentsResult(result)
             _data.value = readPhone(id)
         }
@@ -815,6 +889,7 @@ class WechatViewModel(
                 // The round settled nothing: the markers stay and the button can be pressed again.
                 reportError(UiStrings.get(S.wx_moments_no_interaction))
             } else {
+                if (result.ok) announceMomentsResult(result.addedPosts, result.addedComments)
                 reportMomentsResult(result)
             }
             _data.value = readPhone(id)
@@ -1175,15 +1250,18 @@ class WechatViewModel(
 
     data class ProviderOption(val id: String, val label: String)
 
-    private companion object {
+    companion object {
+        /** 朋友圈类横幅的队列 key（同 key 合并计数）。 */
+        const val MOMENTS_NOTICE_KEY = "moments"
+
         /** Pseudo session when the app has no chat sessions yet; the phone still works. */
-        const val DEFAULT_SESSION_ID = "default"
+        private const val DEFAULT_SESSION_ID = "default"
 
         /** Skipped moments lines the notice names at most. */
-        const val UNROUTED_NAMED = 5
+        private const val UNROUTED_NAMED = 5
 
         /** Chat-capable built-in providers offered in the API picker. */
-        val BUILTIN_CHAT_PROVIDERS = listOf(
+        private val BUILTIN_CHAT_PROVIDERS = listOf(
             "openai-compatible", "anthropic", "gemini", "openrouter", "deepseek",
             "kobold", "koboldcpp", "textgen-webui", "ollama", "llama-cpp", "azure-openai",
         )
