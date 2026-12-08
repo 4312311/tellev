@@ -63,7 +63,7 @@ data class WechatSettings(
     val includeStoryContext: Boolean = true,
     /** Legacy app-wide story floor count / filter (see [worldBookIds]); seeds the conversation once. */
     val storyContextFloors: Int = 10,
-    val storyContextFilter: String = WX_STORY_FILTER_INSIDE,
+    val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",
     /** How many recent window messages to include as chat history. */
     val historyMessageLimit: Int = 40,

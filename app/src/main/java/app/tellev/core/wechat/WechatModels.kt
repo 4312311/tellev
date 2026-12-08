@@ -216,7 +216,7 @@ data class WechatSessionSettings(
     /** Entries unchecked for the phone, per world book id (absent book = every enabled entry). */
     val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
     val storyContextFloors: Int = 10,
-    val storyContextFilter: String = WX_STORY_FILTER_INSIDE,
+    val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",
 )
 
