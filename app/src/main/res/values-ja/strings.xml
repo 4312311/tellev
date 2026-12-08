@@ -1683,4 +1683,7 @@
     <string name="wx_msg_multiselect">複数選択</string>
     <string name="wx_multi_selected">%1$d件選択中</string>
     <string name="wx_multi_delete_confirm">選択した%1$d件のメッセージを削除しますか？</string>
+    <string name="wx_ai_done_title">生成完了</string>
+    <string name="wx_ai_failed_title">生成失敗</string>
+    <string name="wx_ok">OK</string>
 </resources>

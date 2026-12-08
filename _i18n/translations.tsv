@@ -1679,3 +1679,6 @@ wx_me_avatar_default_cd	Default avatar %1$d	デフォルトアバター %1$d	기
 wx_msg_multiselect	Multi-select	複数選択	여러 개 선택
 wx_multi_selected	%1$d selected	%1$d件選択中	%1$d개 선택됨
 wx_multi_delete_confirm	Delete the %1$d selected messages?	選択した%1$d件のメッセージを削除しますか？	선택한 %1$d개의 메시지를 삭제할까요?
+wx_ai_done_title	Generation finished	生成完了	생성 완료
+wx_ai_failed_title	Generation failed	生成失敗	생성 실패
+wx_ok	OK	OK	확인

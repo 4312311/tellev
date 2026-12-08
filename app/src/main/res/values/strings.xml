@@ -1683,4 +1683,7 @@
     <string name="wx_msg_multiselect">多选</string>
     <string name="wx_multi_selected">已选 %1$d 项</string>
     <string name="wx_multi_delete_confirm">删除选中的 %1$d 条消息？</string>
+    <string name="wx_ai_done_title">生成完成</string>
+    <string name="wx_ai_failed_title">生成失败</string>
+    <string name="wx_ok">好</string>
 </resources>

@@ -203,12 +203,26 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                 }
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
                 item(key = "ai") {
+                    val generating by viewModel.generatingContacts.collectAsState()
                     WxCellsGroup {
                         WxCell(
                             title = stringResource(R.string.wx_menu_ai_contacts),
-                            desc = stringResource(R.string.wx_me_ai_contacts_desc),
-                            onClick = { aiDialog = true },
+                            desc = if (generating) {
+                                stringResource(R.string.wx_ai_generating)
+                            } else {
+                                stringResource(R.string.wx_me_ai_contacts_desc)
+                            },
+                            onClick = if (generating) null else ({ aiDialog = true }),
                             leading = { WxIconChip(WxIcAddFriends, Wx.orange) },
+                            trailing = if (generating) {
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Wx.brand,
+                                    )
+                                }
+                            } else null,
                             showDivider = false,
                         )
                     }
@@ -335,32 +349,10 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
 @Composable
 private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDismiss: () -> Unit) {
     val generating by viewModel.generatingContacts.collectAsState()
-    val context = LocalContext.current
-    val doneMessage = remember(context) { { count: Int -> context.getString(R.string.wx_ai_done, count) } }
     var confirmReplace by rememberSaveable { mutableStateOf(false) }
     val aiCount = data.contacts.count { it.source == "ai" }
 
-    fun start() {
-        viewModel.regenerateContacts { count, error ->
-            if (error == null) {
-                viewModel.reportError(doneMessage(count ?: 0))
-                onDismiss()
-            }
-        }
-    }
-
     when {
-        generating -> WxDialog(
-            onDismiss = {},
-            title = stringResource(R.string.wx_menu_ai_contacts),
-            content = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.wx_ai_generating), fontSize = 14.sp, color = Wx.fg0)
-                }
-            },
-        )
         confirmReplace -> WxDialog(
             onDismiss = { confirmReplace = false },
             title = stringResource(R.string.wx_ai_regenerate),
@@ -368,7 +360,8 @@ private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDis
             confirmText = stringResource(R.string.wx_ai_regenerate),
             onConfirm = {
                 confirmReplace = false
-                start()
+                onDismiss()
+                viewModel.regenerateContacts()
             },
             dismissText = stringResource(R.string.wx_cancel),
         )
@@ -389,7 +382,14 @@ private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDis
                 }
             },
             confirmText = stringResource(R.string.wx_ai_generate),
-            onConfirm = { if (aiCount > 0) confirmReplace = true else start() },
+            onConfirm = {
+                if (aiCount > 0) {
+                    confirmReplace = true
+                } else {
+                    onDismiss()
+                    viewModel.regenerateContacts()
+                }
+            },
             dismissText = stringResource(R.string.wx_close),
         )
     }

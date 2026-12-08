@@ -113,6 +113,18 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         WxBlockMask(message = stringResource(R.string.wx_mask_no_chat))
         return
     }
+    // 生成类操作的完成/失败弹窗（如 AI 联系人）：宿主在微信根，任何子页都能看到；
+    // 不在微信 tab 时留存在 ViewModel，重新进入立刻弹出。
+    val pendingDialog by viewModel.pendingDialog.collectAsState()
+    pendingDialog?.let { dialog ->
+        WxDialog(
+            onDismiss = { viewModel.consumePendingDialog() },
+            title = dialog.title,
+            text = dialog.message,
+            confirmText = stringResource(R.string.wx_ok),
+            onConfirm = { viewModel.consumePendingDialog() },
+        )
+    }
     val data by viewModel.data.collectAsState()
     val busyChatId by viewModel.busyChatId.collectAsState()
     val error by viewModel.error.collectAsState()

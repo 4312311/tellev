@@ -1683,4 +1683,7 @@
     <string name="wx_msg_multiselect">Multi-select</string>
     <string name="wx_multi_selected">%1$d selected</string>
     <string name="wx_multi_delete_confirm">Delete the %1$d selected messages?</string>
+    <string name="wx_ai_done_title">Generation finished</string>
+    <string name="wx_ai_failed_title">Generation failed</string>
+    <string name="wx_ok">OK</string>
 </resources>

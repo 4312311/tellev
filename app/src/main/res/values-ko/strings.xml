@@ -1683,4 +1683,7 @@
     <string name="wx_msg_multiselect">여러 개 선택</string>
     <string name="wx_multi_selected">%1$d개 선택됨</string>
     <string name="wx_multi_delete_confirm">선택한 %1$d개의 메시지를 삭제할까요?</string>
+    <string name="wx_ai_done_title">생성 완료</string>
+    <string name="wx_ai_failed_title">생성 실패</string>
+    <string name="wx_ok">확인</string>
 </resources>

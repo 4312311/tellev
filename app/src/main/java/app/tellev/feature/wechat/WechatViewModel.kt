@@ -116,6 +116,21 @@ class WechatViewModel(
     private val _generatingContacts = MutableStateFlow(false)
     val generatingContacts: StateFlow<Boolean> = _generatingContacts
 
+    /**
+     * Result popup that outlives leaving the phone: set when AI contact generation settles,
+     * shown by WechatScreen's root wherever the user happens to be. If the story session was
+     * switched mid-flight the popup is dropped (the result still landed in the session's own
+     * phone); consumed on OK.
+     */
+    data class PendingDialog(val title: String, val message: String)
+
+    private val _pendingDialog = MutableStateFlow<PendingDialog?>(null)
+    val pendingDialog: StateFlow<PendingDialog?> = _pendingDialog
+
+    fun consumePendingDialog() {
+        _pendingDialog.value = null
+    }
+
     /** One-shot error snackbar text. */
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
@@ -898,24 +913,39 @@ class WechatViewModel(
      * [onDone] receives the number of contacts now on the phone, or null when the request
      * failed (nothing is touched in that case).
      */
-    fun regenerateContacts(onDone: (count: Int?, error: String?) -> Unit) {
+    /**
+     * AI 联系人生成：入口行上转圈（[generatingContacts]），完成/失败经 [pendingDialog]
+     * 弹窗——用户已切出微信时先暂存，重新进入立刻弹出；期间切换了正文会话则丢弃弹窗
+     * （结果仍写入发起时的那个会话手机）。
+     */
+    fun regenerateContacts() {
         val id = _sessionId.value ?: return
         _generatingContacts.value = true
         viewModelScope.launch {
             val result = comms.generateContacts(id)
-            var count: Int? = null
-            // A generation that cannot be stored counts as failed: the dialog must not
-            // report success while the contact list is untouched.
             var failure = result.error
+            var count = 0
+            // A generation that cannot be stored counts as failed: the popup must not
+            // report success while the contact list is untouched.
             if (failure == null) {
-                val stored = updatePhone { current ->
-                    WechatContactMerge.replaceAiContacts(current, result.contacts)
+                val stored = runCatching {
+                    store.update(id) { WechatContactMerge.replaceAiContacts(it, result.contacts) }
+                }.isSuccess
+                if (stored) {
+                    count = result.contacts.size
+                    if (_sessionId.value == id) _data.value = readPhone(id)
+                } else {
+                    failure = UiStrings.get(S.wx_error_data_unreadable)
                 }
-                if (stored) count = _data.value.contacts.size else failure = UiStrings.get(S.wx_error_data_unreadable)
             }
             _generatingContacts.value = false
-            reportError(failure)
-            onDone(count, failure)
+            if (_sessionId.value == id) {
+                _pendingDialog.value = if (failure == null) {
+                    PendingDialog(UiStrings.get(S.wx_ai_done_title), UiStrings.get(S.wx_ai_done, count))
+                } else {
+                    PendingDialog(UiStrings.get(S.wx_ai_failed_title), failure)
+                }
+            }
         }
     }
 
