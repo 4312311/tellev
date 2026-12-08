@@ -1,21 +1,25 @@
 # Release 签名与打包流程
 
-签名材料永不入 git；本文档只记流程与指纹，随仓库走。发布内容门禁（版本号、四语言更新指引、
-tag 与 APK 资产命名）见根目录 `CLAUDE.md` 与 `AGENTS.md`，此处不重复。
+**签名材料临时入 git**（2026-12-08 所有者决定）：`.keystore/tellev.jks` 与 `signing.properties`
+均随仓库走，任何机器 clone 后即可用同一把 key 打包。这是便利性与安全性的权衡——
+私钥与密码在 git 历史里明文可见，**该阶段结束时应换新 key 并废弃本仓库历史里的这份材料**。
+发布内容门禁（版本号、四语言更新指引、tag 与 APK 资产命名）见根目录 `CLAUDE.md` 与
+`AGENTS.md`，此处不重复。
 
-## 签名四字段（gitignored 的 `local.properties`）
+## 签名四字段（仓库内 `signing.properties`）
 
 | 字段 | 值 |
 | --- | --- |
 | `tellevStoreFile` | `.keystore/tellev.jks`（相对仓库根；`mnn-image-gen` 渠道用 `tellevMnn*` 系列字段） |
-| `tellevStorePassword` / `tellevKeyPassword` | 明文只写在 `local.properties`，同一个值 |
+| `tellevStorePassword` / `tellevKeyPassword` | 明文写在 `signing.properties`，同一个值 |
 | `tellevKeyAlias` | `tellev` |
 
 - keystore：`.keystore/tellev.jks`，RSA 4096，有效期 100 年，DN `CN=tellev, O=tellev, C=CN`。
 - 证书 SHA-256：`cc9b6e2743de48fb77a5677bbab2e825781c6f67cbbe9de04200cc0016b2df1f`
   （校验新包用；与已发布包的签名不一致说明拿错了 key）。
-- `.keystore/` 与 `local.properties` 均在 `.gitignore` 里（第 5、11 行），**git clone 不会带上**，
-  换电脑必须手工迁移（见文末清单）。2026-12-07 之前分发的 APK 是另一套签名，与本 key 互不覆盖。
+- 凭据读取优先级（`app/build.gradle.kts` 的 `prop()`）：命令行 `-P` → `local.properties`
+  （gitignored，只放 `sdk.dir` 等本机配置）→ `signing.properties`。
+- 2026-12-07 之前分发的 APK 是另一套签名，与本 key 互不覆盖。
 
 ## 打包流程
 
@@ -43,8 +47,8 @@ gradle.bat :app:assembleRelease
 - [ ] README 顶部更新日志与「当前源码版本」、新增 `docs/RELEASE_X.md`
 - [ ] tag `vX.Y.Z` + 资产 `tellev-X.Y.Z.apk`（MNN 渠道 `-mnn` 后缀，互不可混用）
 
-## 换电脑迁移清单
+## 换电脑
 
-1. 备份恢复 `.keystore/tellev.jks`（不可再生资产：丢失后已发布包永远无法同签名更新，务必备份在 git 之外的安全处）；
-2. 新建 `local.properties`：`sdk.dir` + 上表四字段（密码从备份取，仓库与本文档都没有）；
-3. 其余全部可从仓库推出（JDK/SDK 路径、gradle 环境变量等本机配置看根目录 `CLAUDE.md` 常用命令节）。
+clone 即可打包，无需迁移签名材料（keystore 与四字段都在仓库里）。仍需本机配置：
+`local.properties` 写 `sdk.dir`，JDK/SDK 路径与 gradle 环境变量看根目录 `CLAUDE.md` 常用命令节。
+仓库外的 `.keystore/tellev.jks` 冷备份仍建议保留一份（不可再生资产：丢失后已发布包永远无法同签名更新）。

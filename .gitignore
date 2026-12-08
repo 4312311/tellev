@@ -8,6 +8,5 @@ captures/
 *.aab
 *.iml
 backup-*/
-.keystore/
 
 .claude/settings.local.json

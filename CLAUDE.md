@@ -19,13 +19,13 @@ JVM 单测 117 个文件（`app/src/test`），Instrumentation 测试在 `app/sr
 ./gradlew test                              # JVM 单元测试，提交前必跑
 ./gradlew :app:verifyUpdateGuides           # 校验四语言更新指引与 versionName 一致（preReleaseBuild 依赖它）
 ./gradlew assembleDebug                     # 调试包，applicationId 带 .debug 后缀
-./gradlew assembleRelease                   # 正式包，需要 local.properties 里的签名凭据
+./gradlew assembleRelease                   # 正式包，签名凭据在仓库 signing.properties（见 docs/RELEASE-SIGNING.md）
 ./gradlew dependencyReport                  # 重新生成 DEPENDENCIES.md
 node --test tools/openai-relay.test.mjs     # Node 工具链（tools/openai-relay.mjs）测试
 python tools/i18n_consolidate.py            # 由 strings.xml 重新生成四套资源与 core/i18n/S.kt
 ```
 
-Release 签名凭据放在 gitignored 的 `local.properties`（`tellevStoreFile` 等四个字段），密钥文件在 `.keystore/`。绝不提交签名材料。
+Release 签名凭据（`tellevStoreFile` 等四个字段）与密钥文件 `.keystore/tellev.jks` 都随仓库走（`signing.properties` + `.keystore/`），clone 后即可用同一把 key 打包；读取优先级 `-P` → gitignored 的 `local.properties`（现只放 `sdk.dir`）→ `signing.properties`。这是 2026-12-08 起的临时安排，阶段结束应换新 key 并从历史移除材料；详见 `docs/RELEASE-SIGNING.md`。
 
 ## 代码结构
 
