@@ -1441,6 +1441,8 @@
     <string name="mediagen_style_image_remove">Remove reference image</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">Follow system</string>
+    <string name="settings_wechat_title">Use WeChat</string>
+    <string name="settings_wechat_subtitle">When off, nothing from WeChat is injected into the chat context and the WeChat screen is unavailable.</string>
     <string name="nav_tab_wechat">WeChat</string>
     <string name="wx_tab_chats">Chats</string>
     <string name="wx_tab_contacts">Contacts</string>
@@ -1666,4 +1668,7 @@
     <string name="wx_theme_night">Night mode</string>
     <string name="wx_theme_night_desc">The stock dark look: official WeChat green on near-black</string>
     <string name="wx_theme_note">Skins only affect the WeChat page, not the rest of the app</string>
+    <string name="wx_error_wechat_disabled">WeChat is turned off</string>
+    <string name="wx_mask_disabled">WeChat is turned off. Turn on “Use WeChat” in the app settings, then come back.</string>
+    <string name="wx_mask_go_settings">Open Settings</string>
 </resources>

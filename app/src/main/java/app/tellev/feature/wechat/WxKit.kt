@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -1064,5 +1065,54 @@ internal fun wxBubbleShape(mine: Boolean): Shape = object : Shape {
             path.close()
         }
         return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+/**
+ * 整页遮罩：微信不可用时（总开关关闭 / 没有绑定正文会话）盖住全部内容，吞掉所有
+ * 点击，只留居中的图标、说明文字和可选按钮（如「去设置」）。
+ */
+@Composable
+internal fun WxBlockMask(
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Wx.bg0)
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent() } } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            WxIcon(WxIcChats, Wx.fg3, modifier = Modifier.size(56.dp))
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                message,
+                fontSize = 15.sp,
+                color = Wx.fg1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp),
+            )
+            if (actionLabel != null) {
+                Spacer(Modifier.height(20.dp))
+                Surface(
+                    onClick = onAction,
+                    shape = RoundedCornerShape(WxDim.BUTTON_CORNER.dp),
+                    color = Wx.bg0,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Wx.brand),
+                ) {
+                    Text(
+                        actionLabel,
+                        fontSize = 15.sp,
+                        color = Wx.brand,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
     }
 }

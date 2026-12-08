@@ -205,6 +205,7 @@ fun TellevRoot() {
             storyBridge = graph.wechatStoryBridge,
             // The phone's injection is counted in the story's world-book budget.
             storyWorldInfoBudget = { worldInfoBudgetFor(chatViewModel.uiState.value.selectedPreset?.maxContextTokens) },
+            enabled = graph.wechatEnabledFlow,
         ),
     )
 
@@ -409,7 +410,11 @@ fun TellevRoot() {
             // WeChat phone module - full-screen immersion, no app bottom bar
             appPage(TellevTab.Wechat.route) {
                 val wechatThemeAccent by graph.themeAccentFlow.collectAsState()
-                WechatScreen(viewModel = wechatViewModel, themeAccent = wechatThemeAccent)
+                WechatScreen(
+                    viewModel = wechatViewModel,
+                    themeAccent = wechatThemeAccent,
+                    onOpenAppSettings = { navController.navigate(TellevTab.Settings.route) },
+                )
             }
 
             // Characters tab with sub-navigation

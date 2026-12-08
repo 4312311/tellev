@@ -70,6 +70,12 @@ class WechatViewModel(
     private val storyBridge: WechatStoryBridge? = null,
     /** The story's world-book token budget right now (null = unknown), for the injection size note. */
     val storyWorldInfoBudget: () -> Int? = { null },
+    /**
+     * App 级「使用微信」总开关（App 设置里，运行时镜像在 [app.tellev.TellevGraph]）。
+     * 关闭时本 ViewModel 停止故事同步；重新打开的上升沿触发一次补读，把关闭期间
+     * 正文里产生的楼层解析进来。
+     */
+    val enabled: StateFlow<Boolean> = MutableStateFlow(true),
 ) : ViewModel() {
 
     private val _data = MutableStateFlow(WechatData())
@@ -157,6 +163,15 @@ class WechatViewModel(
 
     init {
         viewModelScope.launch { _settings.value = settingsStore.load() }
+        // 总开关重新打开：补读关闭期间正文里新增或变化的楼层（逐层只读一次的记录
+        // 仍在，没读过的层按正常规则导入）。
+        var wasEnabled = enabled.value
+        viewModelScope.launch {
+            enabled.collect { on ->
+                if (on && !wasEnabled) resyncStory()
+                wasEnabled = on
+            }
+        }
     }
 
     /** The conversation the phone should show; the latest [bindTo] wins over earlier ones. */
@@ -307,6 +322,8 @@ class WechatViewModel(
      */
     private suspend fun syncStory(messages: List<ChatMessage>) {
         val id = _sessionId.value ?: return
+        // 开关关着时不同步（comms 里也有闸门；这里提前走，避免误报「文档不可读」）。
+        if (!enabled.value) return
         // Resolved before the store is written: between that write and the state at the end
         // nothing suspends, so a sync cancelled on the way cannot leave the phone showing
         // what was before the write (an edited time tag the clock never took).
@@ -1087,8 +1104,9 @@ class WechatViewModelFactory(
     private val secretStore: SecretStore,
     private val storyBridge: WechatStoryBridge? = null,
     private val storyWorldInfoBudget: () -> Int? = { null },
+    private val enabled: StateFlow<Boolean> = MutableStateFlow(true),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget) as T
+        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget, enabled) as T
 }

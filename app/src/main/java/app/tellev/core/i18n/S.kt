@@ -1444,6 +1444,8 @@ object S {
     const val mediagen_style_image_remove = "mediagen_style_image_remove"
     const val settings_language = "settings_language"
     const val settings_language_system = "settings_language_system"
+    const val settings_wechat_title = "settings_wechat_title"
+    const val settings_wechat_subtitle = "settings_wechat_subtitle"
     const val nav_tab_wechat = "nav_tab_wechat"
     const val wx_tab_chats = "wx_tab_chats"
     const val wx_tab_contacts = "wx_tab_contacts"
@@ -1669,6 +1671,9 @@ object S {
     const val wx_theme_night = "wx_theme_night"
     const val wx_theme_night_desc = "wx_theme_night_desc"
     const val wx_theme_note = "wx_theme_note"
+    const val wx_error_wechat_disabled = "wx_error_wechat_disabled"
+    const val wx_mask_disabled = "wx_mask_disabled"
+    const val wx_mask_go_settings = "wx_mask_go_settings"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3111,6 +3116,8 @@ object S {
         "mediagen_style_image_remove" to R.string.mediagen_style_image_remove,
         "settings_language" to R.string.settings_language,
         "settings_language_system" to R.string.settings_language_system,
+        "settings_wechat_title" to R.string.settings_wechat_title,
+        "settings_wechat_subtitle" to R.string.settings_wechat_subtitle,
         "nav_tab_wechat" to R.string.nav_tab_wechat,
         "wx_tab_chats" to R.string.wx_tab_chats,
         "wx_tab_contacts" to R.string.wx_tab_contacts,
@@ -3336,6 +3343,9 @@ object S {
         "wx_theme_night" to R.string.wx_theme_night,
         "wx_theme_night_desc" to R.string.wx_theme_night_desc,
         "wx_theme_note" to R.string.wx_theme_note,
+        "wx_error_wechat_disabled" to R.string.wx_error_wechat_disabled,
+        "wx_mask_disabled" to R.string.wx_mask_disabled,
+        "wx_mask_go_settings" to R.string.wx_mask_go_settings,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -4779,6 +4789,8 @@ object S {
         "mediagen_style_image_remove" to "移除参考图",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
+        "settings_wechat_title" to "使用微信",
+        "settings_wechat_subtitle" to "关闭后，聊天上下文不包含任何微信内容，微信页面不可用。",
         "nav_tab_wechat" to "微信",
         "wx_tab_chats" to "微信",
         "wx_tab_contacts" to "通讯录",
@@ -5004,5 +5016,8 @@ object S {
         "wx_theme_night" to "夜间模式",
         "wx_theme_night_desc" to "官方深色观感：微信绿品牌色 + 近黑界面",
         "wx_theme_note" to "皮肤只影响微信页，不影响 App 的其他界面",
+        "wx_error_wechat_disabled" to "微信已关闭",
+        "wx_mask_disabled" to "微信已关闭。请在 App 设置中打开「使用微信」后再回来。",
+        "wx_mask_go_settings" to "去设置",
     )
 }

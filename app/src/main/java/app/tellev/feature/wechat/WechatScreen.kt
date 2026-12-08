@@ -72,7 +72,7 @@ import java.util.Locale
  * bottom navigation; system back leaves the phone.
  */
 @Composable
-fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent) {
+fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent, onOpenAppSettings: () -> Unit = {}) {
     // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
     // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
     // the real system bars in the WeChat palette and restores the app colors on exit.
@@ -89,13 +89,23 @@ fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent) {
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
-            WechatScreenContent(viewModel)
+            WechatScreenContent(viewModel, onOpenAppSettings)
         }
     }
 }
 
 @Composable
-private fun WechatScreenContent(viewModel: WechatViewModel) {
+private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: () -> Unit) {
+    // App 级「使用微信」总开关：关闭时整页遮罩，正文上下文也不注入任何微信内容。
+    val enabled by viewModel.enabled.collectAsState()
+    if (!enabled) {
+        WxBlockMask(
+            message = stringResource(R.string.wx_mask_disabled),
+            actionLabel = stringResource(R.string.wx_mask_go_settings),
+            onAction = onOpenAppSettings,
+        )
+        return
+    }
     val data by viewModel.data.collectAsState()
     val busyChatId by viewModel.busyChatId.collectAsState()
     val error by viewModel.error.collectAsState()

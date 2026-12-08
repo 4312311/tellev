@@ -223,3 +223,6 @@ wx_theme_classic_desc	官方浅色观感：微信绿品牌色 + 白色界面
 wx_theme_night	夜间模式
 wx_theme_night_desc	官方深色观感：微信绿品牌色 + 近黑界面
 wx_theme_note	皮肤只影响微信页，不影响 App 的其他界面
+wx_error_wechat_disabled	微信已关闭
+wx_mask_disabled	微信已关闭。请在 App 设置中打开「使用微信」后再回来。
+wx_mask_go_settings	去设置

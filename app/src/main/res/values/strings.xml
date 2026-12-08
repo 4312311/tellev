@@ -1441,6 +1441,8 @@
     <string name="mediagen_style_image_remove">移除参考图</string>
     <string name="settings_language">语言</string>
     <string name="settings_language_system">跟随系统</string>
+    <string name="settings_wechat_title">使用微信</string>
+    <string name="settings_wechat_subtitle">关闭后，聊天上下文不包含任何微信内容，微信页面不可用。</string>
     <string name="nav_tab_wechat">微信</string>
     <string name="wx_tab_chats">微信</string>
     <string name="wx_tab_contacts">通讯录</string>
@@ -1666,4 +1668,7 @@
     <string name="wx_theme_night">夜间模式</string>
     <string name="wx_theme_night_desc">官方深色观感：微信绿品牌色 + 近黑界面</string>
     <string name="wx_theme_note">皮肤只影响微信页，不影响 App 的其他界面</string>
+    <string name="wx_error_wechat_disabled">微信已关闭</string>
+    <string name="wx_mask_disabled">微信已关闭。请在 App 设置中打开「使用微信」后再回来。</string>
+    <string name="wx_mask_go_settings">去设置</string>
 </resources>

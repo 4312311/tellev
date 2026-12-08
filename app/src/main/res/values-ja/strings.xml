@@ -1441,6 +1441,8 @@
     <string name="mediagen_style_image_remove">参照画像を削除</string>
     <string name="settings_language">言語</string>
     <string name="settings_language_system">システムに従う</string>
+    <string name="settings_wechat_title">WeChatを使用</string>
+    <string name="settings_wechat_subtitle">オフにすると、チャットのコンテキストにWeChatの内容が一切含まれず、WeChat画面も使用できなくなります。</string>
     <string name="nav_tab_wechat">WeChat</string>
     <string name="wx_tab_chats">トーク</string>
     <string name="wx_tab_contacts">連絡先</string>
@@ -1666,4 +1668,7 @@
     <string name="wx_theme_night">ナイトモード</string>
     <string name="wx_theme_night_desc">公式のダーク外観：緑×黒に近い標準デザイン</string>
     <string name="wx_theme_note">スキンはWeChatページにのみ適用され、アプリの他の画面には影響しません</string>
+    <string name="wx_error_wechat_disabled">WeChatはオフです</string>
+    <string name="wx_mask_disabled">WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。</string>
+    <string name="wx_mask_go_settings">設定を開く</string>
 </resources>

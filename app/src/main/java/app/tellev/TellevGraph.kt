@@ -80,7 +80,12 @@ class TellevGraph private constructor(
     val wechatSettingsStore by lazy { WechatSettingsStore(extensionSettingsStore) }
     val wechatStore by lazy { WechatStore(dataStore.layout) }
     val wechatStoryBridge by lazy {
-        WechatStoryBridge(wechatStore, wechatSettingsStore, personaProvider = { dataStore.listPersonas().firstOrNull() })
+        WechatStoryBridge(
+            wechatStore,
+            wechatSettingsStore,
+            personaProvider = { dataStore.listPersonas().firstOrNull() },
+            enabled = { appPreferences.wechatEnabled },
+        )
     }
     val wechatComms by lazy {
         WechatComms(
@@ -97,7 +102,20 @@ class TellevGraph private constructor(
                 AndroidMediaPosterExtractor,
             ),
             mediaSettingsStore = MediaGenSettingsStore(extensionSettingsStore),
+            enabled = { appPreferences.wechatEnabled },
         )
+    }
+
+    /**
+     * 「使用微信」总开关的运行时镜像（同 themeModeFlow 的模式）：设置页开关写
+     * [setWechatEnabled]，微信 ViewModel 与微信页面收集它即时生效。
+     */
+    val wechatEnabledFlow = MutableStateFlow(appPreferences.wechatEnabled)
+
+    /** Persist the WeChat master switch and push it to every reader. */
+    fun setWechatEnabled(value: Boolean) {
+        appPreferences.wechatEnabled = value
+        wechatEnabledFlow.value = value
     }
 
     /**

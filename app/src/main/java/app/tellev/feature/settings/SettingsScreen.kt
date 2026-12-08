@@ -300,6 +300,15 @@ internal fun SettingsScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     }
 
+                    item(key = "wechat_switch") {
+                        val wechatEnabled by graph.wechatEnabledFlow.collectAsState()
+                        WechatSwitchCard(enabled = wechatEnabled, onToggle = graph::setWechatEnabled)
+                    }
+
+                    item(key = "wechat_switch_divider") {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    }
+
                     presetSectionItems(
                         state = state,
                         selectedPresetCategory = selectedPresetCategory,

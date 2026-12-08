@@ -1662,3 +1662,8 @@ qr_save	Save	保存	저장
 qr_cancel	Cancel	キャンセル	취소
 qr_edit_folder_title	Edit submenu	サブメニューを編集	하위 메뉴 편집
 qr_edit_item_title	Edit item	項目を編集	항목 편집
+wx_error_wechat_disabled	WeChat is turned off	WeChatはオフです	위챗이 꺼져 있습니다
+wx_mask_disabled	WeChat is turned off. Turn on “Use WeChat” in the app settings, then come back.	WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。	위챗이 꺼져 있습니다. 앱 설정에서 ‘위챗 사용’을 켠 후 다시 오세요.
+wx_mask_go_settings	Open Settings	設定を開く	설정 열기
+settings_wechat_title	Use WeChat	WeChatを使用	위챗 사용
+settings_wechat_subtitle	When off, nothing from WeChat is injected into the chat context and the WeChat screen is unavailable.	オフにすると、チャットのコンテキストにWeChatの内容が一切含まれず、WeChat画面も使用できなくなります。	끄면 채팅 컨텍스트에 위챗 내용이 전혀 포함되지 않고 위챗 화면도 사용할 수 없습니다.

@@ -1441,6 +1441,8 @@
     <string name="mediagen_style_image_remove">참조 이미지 제거</string>
     <string name="settings_language">언어</string>
     <string name="settings_language_system">시스템 설정 따름</string>
+    <string name="settings_wechat_title">위챗 사용</string>
+    <string name="settings_wechat_subtitle">끄면 채팅 컨텍스트에 위챗 내용이 전혀 포함되지 않고 위챗 화면도 사용할 수 없습니다.</string>
     <string name="nav_tab_wechat">위챗</string>
     <string name="wx_tab_chats">채팅</string>
     <string name="wx_tab_contacts">연락처</string>
@@ -1666,4 +1668,7 @@
     <string name="wx_theme_night">야간 모드</string>
     <string name="wx_theme_night_desc">공식 다크 모양: 검정에 가까운 공식 녹색</string>
     <string name="wx_theme_note">스킨은 위챗 페이지에만 적용되며 앱의 다른 화면에는 영향을 주지 않습니다</string>
+    <string name="wx_error_wechat_disabled">위챗이 꺼져 있습니다</string>
+    <string name="wx_mask_disabled">위챗이 꺼져 있습니다. 앱 설정에서 ‘위챗 사용’을 켠 후 다시 오세요.</string>
+    <string name="wx_mask_go_settings">설정 열기</string>
 </resources>

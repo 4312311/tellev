@@ -56,7 +56,17 @@ class WechatComms(
     private val store: WechatStore,
     private val mediaRunner: MediaGenerationRunner,
     private val mediaSettingsStore: MediaGenSettingsStore,
+    /**
+     * App 级「使用微信」开关的实时读数。false 时一切生成/写入停摆：入口直接返回
+     * 「未启用」不发请求；已发出的请求在返回落盘前再查一次，关闭后结果丢弃
+     * （关闭 = 微信数据冻结）。默认恒真，便于单测。
+     */
+    private val enabled: () -> Boolean = { true },
 ) {
+
+    /** 微信被总开关关掉时的统一失败文案。 */
+    private val disabledError: String
+        get() = UiStrings.get(S.wx_error_wechat_disabled)
 
     /**
      * 拉模型列表专用的 HTTP client：同主设置的 5 分钟超时，不挂 ProviderCallLog
@@ -217,6 +227,7 @@ class WechatComms(
      * false counts the fresh messages as unread (the reply arrived elsewhere, it owes a badge).
      */
     suspend fun replyToChat(sessionId: String, chatId: String, windowOpen: () -> Boolean = { true }): SendResult {
+        if (!enabled()) return SendResult.fail(disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
@@ -453,6 +464,8 @@ class WechatComms(
         val chat = data.chat(chatId) ?: return emptyList()
         val fresh = WechatReplyAssembler.messagesFromLines(chat, data, WechatReplyParser.parseLines(reply), clock)
         if (fresh.isEmpty()) return emptyList()
+        // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
+        if (!enabled()) return emptyList()
         val written = runCatching {
             store.update(sessionId) { current ->
                 if (current.chat(chatId) == null) current else current.copy(
@@ -496,6 +509,7 @@ class WechatComms(
         mediaScope: CoroutineScope? = null,
         onMediaSettled: suspend () -> Unit = {},
     ): WechatReplyAssembler.StoryMerge? {
+        if (!enabled()) return null
         val holder = arrayOfNulls<WechatReplyAssembler.StoryMerge>(1)
         // The transform is not suspend: resolve the persona before entering the store.
         val persona = currentPersona()
@@ -516,6 +530,8 @@ class WechatComms(
         }.isSuccess
         val merge = holder[0] ?: return null
         if (!ok) return null
+        // 同步本身被开关挡住：什么都不读，也什么都不写。
+        if (!enabled()) return null
         if (merge.media.isEmpty() && merge.momentMedia.isEmpty()) return merge
         if (mediaScope == null) {
             generateStoryMedia(sessionId, merge.media, merge.momentMedia, onMediaSettled)
@@ -576,6 +592,7 @@ class WechatComms(
         touchRefreshedAt: Boolean,
         countUnread: Boolean,
     ): MomentsResult {
+        if (!enabled()) return MomentsResult(false, disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
@@ -614,6 +631,8 @@ class WechatComms(
         // A reply without any <moments> block said nothing the feed can read. An empty block
         // (nobody had anything to post) is a fine outcome and still moves the watermark.
         if (blocks.isEmpty()) return MomentsResult(false, UiStrings.get(S.wx_error_parse_failed))
+        // 在途期间被关掉：结果丢弃不落盘。
+        if (!enabled()) return MomentsResult(false, disabledError)
         val apply = WechatMomentsOps.applyMomentsBlocks(data, blocks, clock, fromAi = true, earliest = earliest)
 
         // The clock moves to where the reply says this round ended — forward only, like a
@@ -650,6 +669,7 @@ class WechatComms(
      * (active preset, styles), status persisted so the card shows pending → generating → done.
      */
     suspend fun generateMomentMedia(sessionId: String, postId: String, imageId: String) {
+        if (!enabled()) return
         val data = readPhone(sessionId)
         val post = data.momentPost(postId) ?: return
         val image = post.images.firstOrNull { it.id == imageId } ?: return
@@ -692,6 +712,7 @@ class WechatComms(
      * can show pending → generating → done/error.
      */
     suspend fun generateMedia(sessionId: String, chatId: String, messageId: String) {
+        if (!enabled()) return
         val data = readPhone(sessionId)
         val chat = data.chat(chatId) ?: return
         val msg = chat.messages.firstOrNull { it.id == messageId } ?: return
@@ -749,6 +770,7 @@ class WechatComms(
      * request. Returns parsed contacts, not yet persisted.
      */
     suspend fun generateContacts(sessionId: String): ContactsResult {
+        if (!enabled()) return ContactsResult(emptyList(), disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)

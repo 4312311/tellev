@@ -19,6 +19,11 @@ class WechatStoryBridge(
      * same way the phone-side requests do ([withUser]); the story's `{{wxMe}}` then shows it.
      */
     private val personaProvider: (suspend () -> app.tellev.core.model.Persona?)? = null,
+    /**
+     * App 级「使用微信」开关。false 时正文上下文不注入任何微信内容（这是微信进
+     * 正文的唯一通道），返回 null 即可整体跳过。默认恒真。
+     */
+    private val enabled: () -> Boolean = { true },
 ) {
     /** The conversation whose phone the story is told about; the phone sets it as it binds. */
     @Volatile
@@ -26,6 +31,7 @@ class WechatStoryBridge(
 
     /** The world book to inject; null when there is no phone (yet) to tell the story about. */
     suspend fun storyWorldBook(): WorldBook? {
+        if (!enabled()) return null
         val id = sessionId ?: return null
         val data = (runCatching { store.read(id) }.getOrNull() ?: return null)
             .withUser(personaProvider?.invoke())

@@ -57,6 +57,17 @@ class WechatStoryBridgeTest {
         assertNull(bridge.storyWorldBook())
     }
 
+    @Test fun `the app-level switch off keeps every wechat content out of the story`() = runBlocking {
+        store.write("s1", phone())
+        val off = WechatStoryBridge(store, settingsStore, enabled = { false })
+        off.sessionId = "s1"
+        assertNull(off.storyWorldBook())
+        // 开着时同一部手机照常注入。
+        val on = WechatStoryBridge(store, settingsStore, enabled = { true })
+        on.sessionId = "s1"
+        assertTrue(on.storyWorldBook() != null)
+    }
+
     @Test fun `the user's rules decide where the phone's facts go`() = runBlocking {
         store.write("s1", phone())
         bridge.sessionId = "s1"

@@ -74,6 +74,15 @@ class AppPreferences(
         get() = prefs.getString(KEY_LANGUAGE_TAG, DEFAULT_LANGUAGE_TAG) ?: DEFAULT_LANGUAGE_TAG
         set(value) = prefs.edit().putString(KEY_LANGUAGE_TAG, value).apply()
 
+    /**
+     * 微信手机模块的总开关。关闭时正文上下文不注入任何微信内容、微信侧的一切
+     * 生成/写入停止，微信页面整体遮罩；数据保留，重新打开即恢复。默认 true，
+     * 保持现有安装的行为。
+     */
+    var wechatEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WECHAT_ENABLED, DEFAULT_WECHAT_ENABLED)
+        set(value) = prefs.edit().putBoolean(KEY_WECHAT_ENABLED, value).apply()
+
     fun shouldShowPresetLimitUpgradeNotice(
         firstInstallTime: Long,
         lastUpdateTime: Long,
@@ -145,6 +154,10 @@ class AppPreferences(
         const val KEY_CHAT_BUBBLE_ALPHA = "chat_bubble_alpha"
         const val KEY_CHAT_FONT_SIZE = "chat_font_size_sp"
         const val KEY_LANGUAGE_TAG = "language_tag"
+        const val KEY_WECHAT_ENABLED = "wechat_enabled"
+
+        /** Defaults to on so an upgrade keeps the previous behaviour. */
+        const val DEFAULT_WECHAT_ENABLED = true
 
         /** Defaults to on so an upgrade keeps the previous launch-check behaviour. */
         const val DEFAULT_AUTO_UPDATE_CHECK = true
