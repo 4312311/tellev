@@ -138,11 +138,15 @@ internal fun WechatChatWindow(
     val listState = rememberLazyListState()
     var lightboxRecord by remember { mutableStateOf<MediaRecord?>(null) }
     // Long-press on a bubble: its menu (quote / edit / delete), then the edit dialog, the delete
-    // confirmation, or the message being answered with a quote.
-    var menuFor by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
-    var editing by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
-    var deleting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
-    var quoting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
+    // confirmation, or the message being answered with a quote. These hold message IDS, not
+    // instances: every store write re-parses the document from disk, so all WxMessage objects
+    // are replaced — a captured instance would go stale: the long-press menu would silently
+    // stop matching (and dialogs would hold dead objects). Ids survive every re-parse.
+    var menuForId by remember(chat.id) { mutableStateOf<String?>(null) }
+    var editingId by remember(chat.id) { mutableStateOf<String?>(null) }
+    var deletingId by remember(chat.id) { mutableStateOf<String?>(null) }
+    var quotingId by remember(chat.id) { mutableStateOf<String?>(null) }
+    fun messageById(id: String?): WxMessage? = id?.let { want -> chat.messages.firstOrNull { it.id == want } }
     var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
     // 多选删除模式：勾选若干条后整批删除（逐条走 deleteMessage，导入记录同步清理）。
     var selecting by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -334,20 +338,20 @@ internal fun WechatChatWindow(
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
                             onAvatarTap = { target -> data.contact(target.senderId)?.let { profileContact = it } },
-                            menuOpen = menuFor === msg,
-                            onOpenMenu = { menuFor = msg },
-                            onDismissMenu = { menuFor = null },
+                            menuOpen = menuForId == msg.id,
+                            onOpenMenu = { menuForId = msg.id },
+                            onDismissMenu = { menuForId = null },
                             onQuote = {
-                                menuFor = null
-                                quoting = msg
+                                menuForId = null
+                                quotingId = msg.id
                             },
                             onEdit = {
-                                menuFor = null
-                                editing = msg
+                                menuForId = null
+                                editingId = msg.id
                             },
                             onDelete = {
-                                menuFor = null
-                                deleting = msg
+                                menuForId = null
+                                deletingId = msg.id
                             },
                             selecting = selecting,
                             selected = msg.id in selectedIds,
@@ -355,7 +359,7 @@ internal fun WechatChatWindow(
                                 if (msg.id in selectedIds) selectedIds.remove(msg.id) else selectedIds.add(msg.id)
                             },
                             onEnterSelecting = {
-                                menuFor = null
+                                menuForId = null
                                 selecting = true
                                 selectedIds.add(msg.id)
                             },
@@ -400,7 +404,7 @@ internal fun WechatChatWindow(
         }
         // Answering with a quote: the message being answered sits above the input until it is
         // sent or dropped.
-        quoting?.takeIf { !selecting }?.let { target ->
+        messageById(quotingId)?.takeIf { !selecting }?.let { target ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -416,7 +420,7 @@ internal fun WechatChatWindow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { quoting = null }) {
+                IconButton(onClick = { quotingId = null }) {
                     WxIcon(WxIcClose, contentDescription = stringResource(R.string.wx_cancel), tint = Wx.fg1)
                 }
             }
@@ -438,9 +442,10 @@ internal fun WechatChatWindow(
             placeholder = stringResource(if (synced) R.string.wx_input_hint else R.string.wx_time_input_disabled),
             sendLabel = stringResource(R.string.wx_send),
             onSend = {
-                viewModel.sendMessage(chat.id, input, quoting, quoting?.let { quotedExcerpt(context, it) }.orEmpty())
+                val quoteTarget = messageById(quotingId)
+                viewModel.sendMessage(chat.id, input, quoteTarget, quoteTarget?.let { quotedExcerpt(context, it) }.orEmpty())
                 input = ""
-                quoting = null
+                quotingId = null
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
             onPlusTap = { viewModel.reportError(context.getString(R.string.wx_plus_unsupported)) },
@@ -494,11 +499,12 @@ internal fun WechatChatWindow(
         )
     }
 
-    // What the message menu started: the edit dialog, or the delete confirmation.
-    editing?.let { target ->
+    // What the message menu started: the edit dialog, or the delete confirmation. Resolved from
+    // the id against the current document, so a stale id (message already gone) shows nothing.
+    messageById(editingId)?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.text) }
         WxDialog(
-            onDismiss = { editing = null },
+            onDismiss = { editingId = null },
             title = stringResource(R.string.wx_msg_edit_title),
             content = {
                 WxTextField(
@@ -510,19 +516,19 @@ internal fun WechatChatWindow(
             confirmText = stringResource(R.string.wx_save),
             onConfirm = {
                 viewModel.editMessage(chat.id, target.id, text)
-                editing = null
+                editingId = null
             },
             dismissText = stringResource(R.string.wx_cancel),
         )
     }
-    deleting?.let { target ->
+    messageById(deletingId)?.let { target ->
         WxDialog(
-            onDismiss = { deleting = null },
+            onDismiss = { deletingId = null },
             text = stringResource(R.string.wx_msg_delete_confirm),
             confirmText = stringResource(R.string.wx_msg_delete),
             onConfirm = {
                 viewModel.deleteMessage(chat.id, target.id)
-                deleting = null
+                deletingId = null
             },
             dismissText = stringResource(R.string.wx_cancel),
             destructive = true,
