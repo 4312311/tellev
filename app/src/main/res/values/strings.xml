@@ -1680,4 +1680,7 @@
     <string name="wx_me_avatar_upload">从相册选择</string>
     <string name="wx_me_avatar_defaults">默认头像</string>
     <string name="wx_me_avatar_default_cd">默认头像 %1$d</string>
+    <string name="wx_msg_multiselect">多选</string>
+    <string name="wx_multi_selected">已选 %1$d 项</string>
+    <string name="wx_multi_delete_confirm">删除选中的 %1$d 条消息？</string>
 </resources>

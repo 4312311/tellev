@@ -1,6 +1,8 @@
 package app.tellev.feature.wechat
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1149,6 +1151,123 @@ internal fun WxBlockMask(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 长按菜单（真微信样式）与多选
+// ----------------------------------------------------------------------
+
+/** 真微信样式深色横条菜单的项：高 44dp、17sp、横排，文字左右各留 14dp。 */
+@Composable
+internal fun WxBubbleMenuItem(text: String, dangerous: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(44.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 17.sp, color = if (dangerous) Wx.red else Wx.menuFg, maxLines = 1)
+    }
+}
+
+/**
+ * 真微信样式的长按菜单：深色横条贴在气泡上方（自己发的右对齐、对方的左对齐），
+ * 横排放不下时折行，下缘带指向气泡的小三角；点菜单外任意处关闭。
+ * [anchor] 是气泡在窗口坐标系的 bounds（气泡 onGloballyPositioned 捕获）。
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun WxBubbleMenu(
+    expanded: Boolean,
+    anchor: androidx.compose.ui.geometry.Rect?,
+    mine: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (!expanded || anchor == null) return
+    val density = LocalDensity.current
+    val screenWidth = with(density) { androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.widthPixels.toDp() }
+    // 气泡靠左半屏 → 菜单左对齐（三角在左），靠右 → 右对齐。
+    val alignLeft = with(density) { anchor.center.x < screenWidth.toPx() / 2f }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = if (alignLeft) {
+                    anchorBounds.left.coerceAtLeast(8)
+                } else {
+                    (anchorBounds.right - popupContentSize.width).coerceAtMost(windowSize.width - popupContentSize.width - 8)
+                }
+                var y = anchorBounds.top - popupContentSize.height - 10
+                // 上方放不下（贴近顶栏）：翻到气泡下方。
+                if (y < 60) y = anchorBounds.bottom + 10
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        },
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        val menuBg = Wx.menuBg
+        Column {
+            Surface(
+                shape = RoundedCornerShape(WxDim.MENU_CORNER.dp),
+                color = menuBg,
+                shadowElevation = 8.dp,
+            ) {
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.padding(vertical = 2.dp).widthIn(max = screenWidth - 16.dp),
+                    maxItemsInEachRow = 5,
+                ) { content() }
+            }
+            // 指向气泡的小三角（实心菱形，与菜单同色）。
+            androidx.compose.foundation.Canvas(Modifier.size(12.dp, 6.dp)) {
+                val w = size.width
+                val h = size.height
+                val cx = if (alignLeft) 24.dp.toPx() else w - 24.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path()
+                path.moveTo(cx - 6.dp.toPx(), 0f)
+                path.lineTo(cx, h)
+                path.lineTo(cx + 6.dp.toPx(), 0f)
+                path.close()
+                drawPath(path, menuBg)
+            }
+        }
+    }
+}
+
+/** 多选模式的圆形勾选框：未选空心，选中品牌绿底白勾。 */
+@Composable
+internal fun WxSelectCircle(selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .then(
+                if (selected) Modifier.background(Wx.brand)
+                else Modifier.border(1.5.dp, Wx.fg2, androidx.compose.foundation.shape.CircleShape)
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            androidx.compose.foundation.Canvas(Modifier.size(12.dp)) {
+                val w = size.width
+                val h = size.height
+                val path = androidx.compose.ui.graphics.Path()
+                path.moveTo(w * 0.15f, h * 0.55f)
+                path.lineTo(w * 0.42f, h * 0.8f)
+                path.lineTo(w * 0.85f, h * 0.22f)
+                drawPath(
+                    path, Color.White,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
             }
         }
     }

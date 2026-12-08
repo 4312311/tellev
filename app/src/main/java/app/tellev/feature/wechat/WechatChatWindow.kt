@@ -45,12 +45,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.random.Random
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -62,6 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -140,6 +144,15 @@ internal fun WechatChatWindow(
     var deleting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
     var quoting by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
     var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
+    // 多选删除模式：勾选若干条后整批删除（逐条走 deleteMessage，导入记录同步清理）。
+    var selecting by rememberSaveable(chat.id) { mutableStateOf(false) }
+    val selectedIds = remember(chat.id) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var multiDeleteConfirm by remember(chat.id) { mutableStateOf(false) }
+    fun exitSelecting() {
+        selecting = false
+        selectedIds.clear()
+    }
+    BackHandler(enabled = selecting) { exitSelecting() }
     // 正在看资料的联系人（⋯ 菜单「联系人资料」或点头像进来）；null = 关着。
     var profileContact by remember(chat.id) { mutableStateOf<WxContact?>(null) }
     var groupInfo by remember(chat.id) { mutableStateOf(false) }
@@ -216,14 +229,20 @@ internal fun WechatChatWindow(
             .imePadding(),
     ) {
         WxTopBar(
-            title = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) },
-            subtitle = if (synced) {
-                stringResource(R.string.wx_chat_time_label, formatPhoneClock(timeSync.clockMillis))
+            title = if (selecting) {
+                if (selectedIds.isEmpty()) stringResource(R.string.wx_msg_multiselect)
+                else stringResource(R.string.wx_multi_selected, selectedIds.size)
+            } else {
+                data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }
+            },
+            subtitle = if (selecting || synced) {
+                if (!selecting) stringResource(R.string.wx_chat_time_label, formatPhoneClock(timeSync.clockMillis)) else null
             } else {
                 stringResource(R.string.wx_time_unsynced_hint)
             },
-            onBack = onBack,
+            onBack = if (selecting) ({ exitSelecting() }) else onBack,
             actions = {
+                if (selecting) return@WxTopBar
                 // ⋯ 菜单：联系人资料（单聊）/ 设置手机时间 / 删除该聊天。
                 Box {
                     IconButton(onClick = { topMenuOpen = true }) {
@@ -330,6 +349,16 @@ internal fun WechatChatWindow(
                                 menuFor = null
                                 deleting = msg
                             },
+                            selecting = selecting,
+                            selected = msg.id in selectedIds,
+                            onToggleSelect = {
+                                if (msg.id in selectedIds) selectedIds.remove(msg.id) else selectedIds.add(msg.id)
+                            },
+                            onEnterSelecting = {
+                                menuFor = null
+                                selecting = true
+                                selectedIds.add(msg.id)
+                            },
                         )
                     }
                     if (replyEnd) {
@@ -371,7 +400,7 @@ internal fun WechatChatWindow(
         }
         // Answering with a quote: the message being answered sits above the input until it is
         // sent or dropped.
-        quoting?.let { target ->
+        quoting?.takeIf { !selecting }?.let { target ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -392,7 +421,17 @@ internal fun WechatChatWindow(
                 }
             }
         }
-        WxInputBar(
+        if (selecting) {
+            // 多选模式：输入条换成「删除」操作条，0 项置灰。
+            Box(Modifier.fillMaxWidth().background(Wx.bg1)) {
+                WxPrimaryButton(
+                    stringResource(R.string.wx_msg_delete),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    enabled = selectedIds.isNotEmpty(),
+                    destructive = true,
+                ) { multiDeleteConfirm = true }
+            }
+        } else WxInputBar(
             value = input,
             onValueChange = { input = it },
             enabled = synced,
@@ -490,6 +529,22 @@ internal fun WechatChatWindow(
         )
     }
 
+    if (multiDeleteConfirm) {
+        WxDialog(
+            onDismiss = { multiDeleteConfirm = false },
+            text = stringResource(R.string.wx_multi_delete_confirm, selectedIds.size),
+            confirmText = stringResource(R.string.wx_msg_delete),
+            onConfirm = {
+                // 逐条走 deleteMessage：导入来的消息同步从 storyImports 记录里移除，不会导回。
+                selectedIds.forEach { viewModel.deleteMessage(chat.id, it) }
+                multiDeleteConfirm = false
+                exitSelecting()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
+        )
+    }
+
     lightboxRecord?.let { record ->
         app.tellev.feature.chat.MediaLightbox(
             record = record,
@@ -545,6 +600,10 @@ private fun WechatMessageRow(
     onQuote: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    onEnterSelecting: () -> Unit = {},
 ) {
     when (message.type) {
         WX_MSG_SYSTEM -> WxSystemNotice(message.text)
@@ -552,23 +611,34 @@ private fun WechatMessageRow(
             val mine = message.senderId == WX_ME
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
             ) {
+                // 多选时勾选框在头像的对侧：自己的在气泡左，对方的在气泡右。
+                if (mine && selecting) {
+                    WxSelectCircle(selected = selected)
+                    Spacer(Modifier.width(10.dp))
+                }
                 if (!mine) {
                     // 点联系人头像直接打开资料（群成员同名册里的也行）。
                     Box(
                         Modifier.clickable(
-                            enabled = message.senderId != WX_ME && message.senderId.isNotBlank(),
+                            enabled = !selecting && message.senderId != WX_ME && message.senderId.isNotBlank(),
                         ) { onAvatarTap(message) },
                     ) {
                         WxMessageAvatar(data, chat, message)
                     }
                     Spacer(Modifier.width(8.dp))
                 }
+                // 气泡 bounds（窗口坐标），长按菜单贴它定位。
+                var bubbleAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
                 Column(
-                    // A long-press anywhere on the bubble opens the message menu.
-                    modifier = Modifier.messageLongPress(onOpenMenu),
+                    modifier = Modifier
+                        .onGloballyPositioned { bubbleAnchor = it.boundsInRoot() }
+                        .then(
+                            if (selecting) Modifier.clickable { onToggleSelect() }
+                            else Modifier.messageLongPress(onOpenMenu)
+                        ),
                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                 ) {
                     // Group chat shows the sender nickname above the bubble.
@@ -579,31 +649,48 @@ private fun WechatMessageRow(
                             color = Wx.fg1,
                         )
                     }
-                    when (message.type) {
-                        WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia)
-                        WX_MSG_VOICE -> WxVoiceBubble(message, mine)
-                        WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket)
-                        WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer)
-                        WX_MSG_LOCATION -> WxLocationBubble(message, mine)
-                        WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
-                            onJumpToQuote(message.quoteText, message.quoteSenderName)
+                    Box {
+                        when (message.type) {
+                            WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia)
+                            WX_MSG_VOICE -> WxVoiceBubble(message, mine)
+                            WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket)
+                            WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer)
+                            WX_MSG_LOCATION -> WxLocationBubble(message, mine)
+                            WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
+                                onJumpToQuote(message.quoteText, message.quoteSenderName)
+                            }
+                            else -> WechatTextBubble(message.text, mine)
                         }
-                        else -> WechatTextBubble(message.text, mine)
+                        // 菜单打开期间气泡加深（微信的选中态）。
+                        if (menuOpen && !selecting) {
+                            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.15f)))
+                        }
                     }
-                    // The menu the long-press opens, dark like WeChat's own.
-                    WxDarkMenu(expanded = menuOpen, onDismiss = onDismissMenu) {
-                        WxMenuItem(stringResource(R.string.wx_msg_quote), onClick = onQuote)
+                    // The menu the long-press opens: WeChat's own dark bubble bar.
+                    WxBubbleMenu(
+                        expanded = menuOpen && !selecting,
+                        anchor = bubbleAnchor,
+                        mine = mine,
+                        onDismiss = onDismissMenu,
+                    ) {
+                        WxBubbleMenuItem(stringResource(R.string.wx_msg_quote), onClick = onQuote)
                         // Only what says something can be reworded.
                         if (message.type == WX_MSG_TEXT || message.type == WX_MSG_VOICE || message.type == WX_MSG_QUOTE) {
-                            WxMenuItem(stringResource(R.string.wx_msg_edit), onClick = onEdit)
+                            WxBubbleMenuItem(stringResource(R.string.wx_msg_edit), onClick = onEdit)
                         }
-                        WxMenuItem(stringResource(R.string.wx_msg_delete), dangerous = true, onClick = onDelete)
+                        WxBubbleMenuItem(stringResource(R.string.wx_msg_multiselect), onClick = onEnterSelecting)
+                        WxBubbleMenuItem(stringResource(R.string.wx_msg_delete), dangerous = true, onClick = onDelete)
                     }
                 }
-                if (mine) {
+                if (mine && !selecting) {
                     Spacer(Modifier.width(8.dp))
                     // 「我」这一侧的头像：绑定的角色卡图，否则品牌绿底首字。
                     WxMeAvatar(data = data, sessionCharacterId = sessionCharacterId, size = WxDim.AVATAR_MESSAGE.dp)
+                }
+                // 多选时头像换成勾选框放对侧：对方的在气泡右。
+                if (!mine && selecting) {
+                    Spacer(Modifier.width(10.dp))
+                    WxSelectCircle(selected = selected)
                 }
             }
         }

@@ -1676,3 +1676,6 @@ wx_me_avatar_title	My avatar	マイアバター	내 아바타
 wx_me_avatar_upload	Choose from album	アルバムから選択	앨범에서 선택
 wx_me_avatar_defaults	Default avatars	デフォルトアバター	기본 아바타
 wx_me_avatar_default_cd	Default avatar %1$d	デフォルトアバター %1$d	기본 아바타 %1$d
+wx_msg_multiselect	Multi-select	複数選択	여러 개 선택
+wx_multi_selected	%1$d selected	%1$d件選択中	%1$d개 선택됨
+wx_multi_delete_confirm	Delete the %1$d selected messages?	選択した%1$d件のメッセージを削除しますか？	선택한 %1$d개의 메시지를 삭제할까요?

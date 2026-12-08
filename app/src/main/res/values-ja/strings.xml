@@ -1680,4 +1680,7 @@
     <string name="wx_me_avatar_upload">アルバムから選択</string>
     <string name="wx_me_avatar_defaults">デフォルトアバター</string>
     <string name="wx_me_avatar_default_cd">デフォルトアバター %1$d</string>
+    <string name="wx_msg_multiselect">複数選択</string>
+    <string name="wx_multi_selected">%1$d件選択中</string>
+    <string name="wx_multi_delete_confirm">選択した%1$d件のメッセージを削除しますか？</string>
 </resources>

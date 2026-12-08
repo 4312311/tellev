@@ -1683,6 +1683,9 @@ object S {
     const val wx_me_avatar_upload = "wx_me_avatar_upload"
     const val wx_me_avatar_defaults = "wx_me_avatar_defaults"
     const val wx_me_avatar_default_cd = "wx_me_avatar_default_cd"
+    const val wx_msg_multiselect = "wx_msg_multiselect"
+    const val wx_multi_selected = "wx_multi_selected"
+    const val wx_multi_delete_confirm = "wx_multi_delete_confirm"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3364,6 +3367,9 @@ object S {
         "wx_me_avatar_upload" to R.string.wx_me_avatar_upload,
         "wx_me_avatar_defaults" to R.string.wx_me_avatar_defaults,
         "wx_me_avatar_default_cd" to R.string.wx_me_avatar_default_cd,
+        "wx_msg_multiselect" to R.string.wx_msg_multiselect,
+        "wx_multi_selected" to R.string.wx_multi_selected,
+        "wx_multi_delete_confirm" to R.string.wx_multi_delete_confirm,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5046,5 +5052,8 @@ object S {
         "wx_me_avatar_upload" to "从相册选择",
         "wx_me_avatar_defaults" to "默认头像",
         "wx_me_avatar_default_cd" to "默认头像 %1\$d",
+        "wx_msg_multiselect" to "多选",
+        "wx_multi_selected" to "已选 %1\$d 项",
+        "wx_multi_delete_confirm" to "删除选中的 %1\$d 条消息？",
     )
 }

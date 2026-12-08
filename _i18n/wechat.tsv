@@ -235,3 +235,6 @@ wx_me_avatar_title	我的头像
 wx_me_avatar_upload	从相册选择
 wx_me_avatar_defaults	默认头像
 wx_me_avatar_default_cd	默认头像 %1$d
+wx_msg_multiselect	多选
+wx_multi_selected	已选 %1$d 项
+wx_multi_delete_confirm	删除选中的 %1$d 条消息？

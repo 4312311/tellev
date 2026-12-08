@@ -1680,4 +1680,7 @@
     <string name="wx_me_avatar_upload">앨범에서 선택</string>
     <string name="wx_me_avatar_defaults">기본 아바타</string>
     <string name="wx_me_avatar_default_cd">기본 아바타 %1$d</string>
+    <string name="wx_msg_multiselect">여러 개 선택</string>
+    <string name="wx_multi_selected">%1$d개 선택됨</string>
+    <string name="wx_multi_delete_confirm">선택한 %1$d개의 메시지를 삭제할까요?</string>
 </resources>
