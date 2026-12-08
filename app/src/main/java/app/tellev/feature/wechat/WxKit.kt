@@ -16,9 +16,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,10 +69,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -122,6 +130,8 @@ internal fun WxTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
+    /** 有值时替代 [title]（富文本：微信页标题带灰色未读数）。 */
+    titleAnnotated: androidx.compose.ui.text.AnnotatedString? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: Boolean = false,
 ) {
@@ -150,14 +160,25 @@ internal fun WxTopBar(
                 Spacer(Modifier.width(8.dp))
             }
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    title,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ink,
-                    maxLines = if (subtitle == null) 1 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (titleAnnotated != null) {
+                    Text(
+                        titleAnnotated,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Text(
+                        title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (subtitle != null) {
                     Spacer(Modifier.height(2.dp))
                     Text(subtitle, fontSize = 11.sp, color = if (overlay) Color.White.copy(alpha = 0.8f) else Wx.fg1)
@@ -437,10 +458,12 @@ internal fun WxAvatar(
     modifier: Modifier = Modifier,
     corner: Dp = WxDim.AVATAR_CORNER.dp,
 ) {
+    // 占位首字随头像尺寸缩放：大头像（列表/资料）用固定规格，小头像（消息 40dp、
+    // 群九宫格格子更小）按尺寸比例缩，避免字溢出格子。
     val labelSize = when {
         size >= 56.dp -> 24.sp
         size >= 48.dp -> 20.sp
-        else -> 18.sp
+        else -> minOf(size.value * 0.42f, 18f).sp
     }
     Box(
         modifier = modifier
@@ -953,8 +976,9 @@ private val WxEmojiSet = listOf(
 )
 
 /**
- * 微信式输入栏：语音键 - 白色圆角输入框 - 表情键 -「＋」；有字时出现绿色「发送」。
- * 表情键展开/收起输入栏上方的 48 宫格 emoji 面板，点选追加到输入框末尾。
+ * 微信式输入栏：语音键 - 白色圆角输入框 - 表情键 -「＋」；有字时「＋」淡出、绿色「发送」
+ * 淡入（150ms 缩放+透明过渡）。表情键展开/收起输入栏上方的 48 宫格 emoji 面板。
+ * [onInputFocus] 在输入框获得焦点时回调（聊天窗口用它把列表带回最底）。
  */
 @Composable
 internal fun WxInputBar(
@@ -966,6 +990,7 @@ internal fun WxInputBar(
     onSend: () -> Unit,
     onVoiceTap: () -> Unit,
     onPlusTap: () -> Unit,
+    onInputFocus: () -> Unit = {},
 ) {
     var emojiOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.background(Wx.bg0)) {
@@ -999,71 +1024,95 @@ internal fun WxInputBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Wx.bg0)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clickable(onClick = onVoiceTap),
                 contentAlignment = Alignment.Center,
             ) {
                 WxIcon(WxIcVoice, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
             }
+            // 输入框：单行 ~36dp（正文 22sp 行高 + 上下 7dp），多行随内容长高到 4 行。
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .background(Wx.bg2, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .defaultMinSize(minHeight = WxDim.TEXT_FIELD_MIN_HEIGHT.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .defaultMinSize(minHeight = 22.dp),
             ) {
+                val textStyle = TextStyle(
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    color = Wx.fg0,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                )
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     enabled = enabled,
                     maxLines = 4,
-                    textStyle = TextStyle(fontSize = 17.sp, color = Wx.fg0),
+                    textStyle = textStyle,
                     cursorBrush = SolidColor(Wx.brand),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) onInputFocus() },
                 )
                 if (value.isEmpty()) {
                     Text(
                         placeholder,
-                        fontSize = 17.sp,
-                        color = Wx.fg2,
+                        style = textStyle.copy(color = Wx.fg2),
                         maxLines = 1,
-                        modifier = Modifier.padding(top = 1.dp),
                     )
                 }
             }
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clickable { emojiOpen = !emojiOpen },
                 contentAlignment = Alignment.Center,
             ) {
                 WxIcon(WxIcSticker, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
             }
-            if (value.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .padding(start = 2.dp)
-                        .height(36.dp)
-                        .background(Wx.brand, RoundedCornerShape(WxDim.SEND_CORNER.dp))
-                        .clickable(enabled = enabled, onClick = onSend)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(sendLabel, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable(onClick = onPlusTap),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WxIcon(WxIcAdd, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
+            // ＋ ↔ 发送：淡出/淡入带轻微缩放，不再瞬切。两侧同高避免行高跳变。
+            AnimatedContent(
+                targetState = value.isNotBlank(),
+                transitionSpec = {
+                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.6f, animationSpec = tween(150))) togetherWith
+                        (fadeOut(tween(150)) + scaleOut(targetScale = 0.6f, animationSpec = tween(150)))
+                },
+                contentAlignment = Alignment.Center,
+                label = "wx-input-trailing",
+            ) { hasText ->
+                if (hasText) {
+                    Box(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .padding(start = 2.dp, top = 2.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .background(Wx.brand, RoundedCornerShape(WxDim.SEND_CORNER.dp))
+                                .clickable(enabled = enabled, onClick = onSend)
+                                .padding(horizontal = 14.dp)
+                                .heightIn(min = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(sendLabel, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(onClick = onPlusTap),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WxIcon(WxIcAdd, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
+                    }
                 }
             }
         }

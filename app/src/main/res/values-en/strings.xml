@@ -1489,7 +1489,6 @@
     <string name="wx_chat_time_label">WeChat time %1$s</string>
     <string name="wx_time_unsynced_banner">The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand</string>
     <string name="wx_time_stale_banner">The newest story reply has no time tag; the WeChat clock stays at %1$s and this reply\'s WeChat content was not imported</string>
-    <string name="wx_time_inferred_banner">The newest story reply has no time tag; the WeChat clock was inferred from its last message as %1$s</string>
     <string name="wx_time_set_manually">Set time manually</string>
     <string name="wx_time_resync">Resync</string>
     <string name="wx_time_dialog_title">Set WeChat time</string>

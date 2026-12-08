@@ -1489,7 +1489,6 @@
     <string name="wx_chat_time_label">위챗 시간 %1$s</string>
     <string name="wx_time_unsynced_banner">위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요</string>
     <string name="wx_time_stale_banner">최신 본문 답장에 시간 태그가 없어 위챗 시간은 %1$s에 머물러 있으며, 이 답장의 위챗 내용은 가져오지 않았습니다</string>
-    <string name="wx_time_inferred_banner">최신 본문 답장에 시간 태그가 없어 위챗 시간은 마지막 메시지 기준 %1$s로 추정되었습니다</string>
     <string name="wx_time_set_manually">시간 직접 설정</string>
     <string name="wx_time_resync">다시 동기화</string>
     <string name="wx_time_dialog_title">위챗 시간 설정</string>

@@ -40,12 +40,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,15 +208,33 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
             }
         },
         topBar = {
+            // 正版样式：微信页标题带全量未读数（小一号灰字），其余页只有标题。
+            val chatUnread = data.chats.sumOf { it.unread }
+            val title = stringResource(
+                when (tab) {
+                    0 -> R.string.wx_tab_chats
+                    1 -> R.string.wx_tab_contacts
+                    2 -> R.string.wx_tab_discover
+                    else -> R.string.wx_tab_me
+                },
+            )
+            val titleAnnotated = if (tab == 0 && chatUnread > 0) {
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append(title)
+                    withStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Wx.fg1,
+                        ),
+                    ) { append("($chatUnread)") }
+                }
+            } else {
+                null
+            }
             WxTopBar(
-                title = stringResource(
-                    when (tab) {
-                        0 -> R.string.wx_tab_chats
-                        1 -> R.string.wx_tab_contacts
-                        2 -> R.string.wx_tab_discover
-                        else -> R.string.wx_tab_me
-                    },
-                ),
+                title = title,
+                titleAnnotated = titleAnnotated,
                 actions = {
                     when (tab) {
                         0 -> WechatChatListMenu(viewModel, data, onOpenChat = { openChatId = it })
@@ -441,12 +461,21 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
     } else {
         ""
     }
+    // 按压态：整行灰底（正版的按压反馈），不用 ripple 叠加。
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = WxDim.CHAT_ROW_HEIGHT.dp)
-            .background(if (chat.pinned) Wx.pinned else Wx.bg2)
-            .clickable(onClick = onClick)
+            .background(
+                when {
+                    pressed -> Wx.active
+                    chat.pinned -> Wx.pinned
+                    else -> Wx.bg2
+                },
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -533,7 +562,6 @@ internal fun WechatClockHeader(
         )
         else -> WechatTimeBanner(
             stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
-            inferred = timeSync.state == WechatViewModel.TimeSyncState.INFERRED,
             clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
             onSetTime = onSetTime,
             onResync = { viewModel.resyncStory() },
@@ -543,9 +571,9 @@ internal fun WechatClockHeader(
 }
 
 /**
- * The orange banner: what is off about the phone's time, then the two ways out. [inferred] is
- * the mildest — the time was taken from the floor's last message because the floor has no tag;
- * the content is in, the banner only says where the time came from.
+ * The orange banner: what is off about the phone's time, then the two ways out. Shown only
+ * when the newest floor carries no dating at all — a floor dated by wechat/moments blocks
+ * alone is synced quietly (the clock rule already takes the newest of the three tags).
  */
 @Composable
 internal fun WechatTimeBanner(
@@ -554,11 +582,9 @@ internal fun WechatTimeBanner(
     onSetTime: () -> Unit,
     onResync: () -> Unit,
     modifier: Modifier = Modifier,
-    inferred: Boolean = false,
 ) {
     WxNoticeBar(
         text = when {
-            inferred -> stringResource(R.string.wx_time_inferred_banner, clockText)
             stale -> stringResource(R.string.wx_time_stale_banner, clockText)
             else -> stringResource(R.string.wx_time_unsynced_banner)
         },

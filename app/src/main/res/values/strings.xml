@@ -1489,7 +1489,6 @@
     <string name="wx_chat_time_label">微信时间 %1$s</string>
     <string name="wx_time_unsynced_banner">微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间</string>
     <string name="wx_time_stale_banner">最新一条正文回复没有时间标签，微信时间停留在 %1$s，这一条的微信内容没有导入</string>
-    <string name="wx_time_inferred_banner">最新一条正文回复没有时间标签，微信时间按其中最后一条消息推定为 %1$s</string>
     <string name="wx_time_set_manually">手动设置时间</string>
     <string name="wx_time_resync">重新同步</string>
     <string name="wx_time_dialog_title">设置微信时间</string>

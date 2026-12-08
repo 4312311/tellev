@@ -285,15 +285,16 @@ class WechatViewModel(
     enum class TimeSyncState {
         /** No clock at all: the phone is read-only until the story (or the user) names a time. */
         UNSYNCED,
-        /** The newest AI floor has no time tag; the clock holds the floor before it. */
+        /**
+         * The newest AI floor has neither a time tag nor dated blocks; the clock holds the
+         * floor before it (the banner asks for a dated floor or a manual time).
+         */
         STALE,
         /**
-         * The newest AI floor has no time tag but its blocks date it: the clock was inferred
-         * from the floor's last complete message time. Everything is usable as in [SYNCED];
-         * the banner says the time is inferred so the tag can still be fixed.
+         * The newest AI floor dates the story — a time tag, or dated wechat/moments blocks
+         * alone: the clock rule takes the newest of the three, so blocks-only floors are
+         * quietly usable and raise no banner.
          */
-        INFERRED,
-        /** The newest AI floor dates the story. */
         SYNCED,
     }
 
@@ -541,9 +542,10 @@ class WechatViewModel(
         val scan = WechatReplyAssembler.scanStoryTime(messages)
         _timeSync.value = when {
             !data.timeSynced -> TimeSync(TimeSyncState.UNSYNCED, 0L)
-            scan.latestFloorInferred -> TimeSync(TimeSyncState.INFERRED, data.nowMillis)
-            !scan.latestFloorHasTag -> TimeSync(TimeSyncState.STALE, data.nowMillis)
-            else -> TimeSync(TimeSyncState.SYNCED, data.nowMillis)
+            // 时间规则本来就是三个标签取最大：wechat/moments 块单独给了时间也算同步，
+            // 不再弹「推定」横幅；最新一层三层都没有才提示（STALE）。
+            scan.latestFloorHasTag || scan.latestFloorInferred -> TimeSync(TimeSyncState.SYNCED, data.nowMillis)
+            else -> TimeSync(TimeSyncState.STALE, data.nowMillis)
         }
     }
 

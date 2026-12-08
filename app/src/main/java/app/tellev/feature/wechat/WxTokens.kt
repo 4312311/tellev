@@ -251,13 +251,16 @@ object WxDim {
     const val CELL_TITLE = 17
     const val CELL_DESC = 14
     const val SECTION_TITLE = 14
-    const val CHAT_ROW_HEIGHT = 64
+    const val CHAT_ROW_HEIGHT = 72
     const val AVATAR_LIST = 48
     const val AVATAR_MESSAGE = 40
     const val AVATAR_ME_PROFILE = 56
     const val AVATAR_COVER = 60
-    const val AVATAR_CORNER = 6
+    /** 正版头像是 4dp 的小圆角方形。 */
+    const val AVATAR_CORNER = 4
     const val BUBBLE_CORNER = 6
+    /** 气泡尾巴的长度（dp）：贴在主体外，正文内边距要在尾巴侧多让一份。 */
+    const val BUBBLE_TAIL = 6
     const val BUBBLE_TEXT = 17
     const val BADGE_TEXT = 12
     const val DIALOG_WIDTH = 300

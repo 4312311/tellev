@@ -215,7 +215,10 @@ internal fun WechatChatWindow(
         }
     }
 
-    LaunchedEffect(chat.messages.size, generating, revealed) {
+    // 自上次回复以来用户发的条数：待回复条出现/消失会改变列表视口，滚到底时要算上它。
+    val pendingCount = WechatPromptKit.latestUserMessages(chat).size
+
+    LaunchedEffect(chat.messages.size, generating, revealed, pendingCount) {
         val count = minOf(revealed, chat.messages.size)
         // 生成中滚到「输入中」气泡那一项（下标 = 已揭示数），其余时候滚到最后一条已揭示的。
         if (generating) {
@@ -223,6 +226,22 @@ internal fun WechatChatWindow(
         } else if (count > 0) {
             listState.animateScrollToItem(count - 1)
         }
+    }
+
+    // 输入框聚焦期间，键盘弹出/收起、待回复条出现等改变视口时把最后一条带回可见区。
+    var inputFocused by remember(chat.id) { mutableStateOf(false) }
+    LaunchedEffect(inputFocused) {
+        if (!inputFocused) return@LaunchedEffect
+        var lastHeight = listState.layoutInfo.viewportSize.height
+        snapshotFlow { listState.layoutInfo.viewportSize.height }
+            .collectLatest { height ->
+                if (height == lastHeight) return@collectLatest
+                lastHeight = height
+                if (listState.canScrollForward) {
+                    val count = minOf(revealed, chat.messages.size)
+                    listState.animateScrollToItem(if (generating) count else count - 1)
+                }
+            }
     }
 
     Column(
@@ -387,8 +406,8 @@ internal fun WechatChatWindow(
 
         // What the user sent since the last reply waits here until they ask for one (or the
         // story answers it): sending does not request anything by itself. Unsynced there is
-        // nothing to answer with — the bar and its button stay hidden.
-        val pendingCount = WechatPromptKit.latestUserMessages(chat).size
+        // nothing to answer with — the bar and its button stay hidden. ([pendingCount] itself
+        // is computed above, where the auto-scroll effect keys on it.)
         if (pendingCount > 0 && synced) {
             // 生成中：文字换「对方正在输入…」、按钮位换转圈——点没点上，一眼可见，也无法再点。
             WxNoticeBar(
@@ -449,6 +468,14 @@ internal fun WechatChatWindow(
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
             onPlusTap = { viewModel.reportError(context.getString(R.string.wx_plus_unsupported)) },
+            onInputFocus = {
+                inputFocused = true
+                // 滑在前面的消息时点输入框：带动画滚回最后一条，不要瞬跳。
+                if (listState.canScrollForward) {
+                    val count = minOf(revealed, chat.messages.size)
+                    scope.launch { listState.animateScrollToItem(if (generating) count else count - 1) }
+                }
+            },
         )
     }
 
@@ -735,15 +762,44 @@ private fun bubbleMaxWidth(): androidx.compose.ui.unit.Dp {
     return ((screenWidth - 24).dp) * 0.72f
 }
 
+/**
+ * 气泡内文内边距：正文 12dp，尾巴一侧再加 6dp（尾巴贴在主体外，12dp 的 padding 落在
+ * 整个气泡上，尾巴侧实际只剩 6dp）。
+ */
+private fun bubbleInset(mine: Boolean, horizontal: androidx.compose.ui.unit.Dp, vertical: androidx.compose.ui.unit.Dp) =
+    androidx.compose.foundation.layout.PaddingValues(
+        start = horizontal + (if (!mine) WxDim.BUBBLE_TAIL.dp else 0.dp),
+        top = vertical,
+        end = horizontal + (if (mine) WxDim.BUBBLE_TAIL.dp else 0.dp),
+        bottom = vertical,
+    )
+
+/** 纯 emoji（无文字数字、不超过 4 个）：按正版习惯放大字号、收紧内边距。 */
+private fun isEmojiOnly(text: String): Boolean {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty() || trimmed.length > 8) return false
+    return trimmed.all { !it.isLetterOrDigit() }
+}
+
 @Composable
 private fun WechatTextBubble(text: String, mine: Boolean) {
+    val emojiOnly = isEmojiOnly(text)
     Box(
         modifier = Modifier
             .widthIn(max = bubbleMaxWidth())
             .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(bubbleInset(mine, 12.dp, if (emojiOnly) 5.dp else 9.dp)),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text, fontSize = WxDim.BUBBLE_TEXT.sp, lineHeight = 24.sp, color = Wx.fg0)
+        Text(
+            text,
+            fontSize = if (emojiOnly) 28.sp else WxDim.BUBBLE_TEXT.sp,
+            lineHeight = if (emojiOnly) 32.sp else 22.sp,
+            color = Wx.fg0,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            ),
+        )
     }
 }
 
@@ -884,7 +940,7 @@ private fun WxBubble(mine: Boolean, modifier: Modifier = Modifier, onClick: (() 
             .widthIn(max = bubbleMaxWidth())
             .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(bubbleInset(mine, 12.dp, 9.dp)),
         content = content,
     )
 }
@@ -1115,7 +1171,7 @@ private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, o
         Text(
             message.text,
             fontSize = WxDim.BUBBLE_TEXT.sp,
-            lineHeight = 24.sp,
+            lineHeight = 22.sp,
             color = Wx.fg0,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1123,7 +1179,7 @@ private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, o
                     if (mine) Wx.bubbleMine else Wx.bg2,
                     remember(mine, hasQuote) { quoteTailShape(mine, hasQuote) },
                 )
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(bubbleInset(mine, 12.dp, 9.dp)),
         )
     }
 }

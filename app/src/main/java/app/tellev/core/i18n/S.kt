@@ -1492,7 +1492,6 @@ object S {
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
     const val wx_time_stale_banner = "wx_time_stale_banner"
-    const val wx_time_inferred_banner = "wx_time_inferred_banner"
     const val wx_time_set_manually = "wx_time_set_manually"
     const val wx_time_resync = "wx_time_resync"
     const val wx_time_dialog_title = "wx_time_dialog_title"
@@ -3184,7 +3183,6 @@ object S {
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
         "wx_time_stale_banner" to R.string.wx_time_stale_banner,
-        "wx_time_inferred_banner" to R.string.wx_time_inferred_banner,
         "wx_time_set_manually" to R.string.wx_time_set_manually,
         "wx_time_resync" to R.string.wx_time_resync,
         "wx_time_dialog_title" to R.string.wx_time_dialog_title,
@@ -4877,7 +4875,6 @@ object S {
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
         "wx_time_stale_banner" to "最新一条正文回复没有时间标签，微信时间停留在 %1\$s，这一条的微信内容没有导入",
-        "wx_time_inferred_banner" to "最新一条正文回复没有时间标签，微信时间按其中最后一条消息推定为 %1\$s",
         "wx_time_set_manually" to "手动设置时间",
         "wx_time_resync" to "重新同步",
         "wx_time_dialog_title" to "设置微信时间",
