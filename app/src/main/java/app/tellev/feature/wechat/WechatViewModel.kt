@@ -183,18 +183,32 @@ class WechatViewModel(
      * Bind the phone to the conversation open in the chat tab. Contacts, chats and moments are
      * one document per session, so a new session (or another character's session) starts with
      * an empty phone and switching back restores the previous one. With no conversation open
-     * (a fresh start, the chat tab still showing the cards) the phone shows the most recently
-     * used conversation, so it does not look empty until one is opened; with no conversation
-     * at all it lives under the unbound pseudo session.
+     * the phone shows nothing at all (the screen masks with a hint); its stored document is
+     * untouched and comes back when that conversation is opened again.
      */
     fun bindTo(session: ChatSession?) {
         wantedSession = session
-        val id = session?.id ?: DEFAULT_SESSION_ID
+        if (session == null) {
+            if (!boundOnce && _sessionId.value == null) return
+            viewModelScope.launch {
+                bindMutex.withLock {
+                    // A real session may have been picked while this unbind was queued.
+                    if (wantedSession != null) return@withLock
+                    _sessionId.value = null
+                    _sessionInfo.value = null
+                    _data.value = WechatData()
+                    storyBridge?.sessionId = null
+                    lastSession = null
+                }
+            }
+            return
+        }
+        val id = session.id
         if (boundOnce && _sessionId.value == id) return
         viewModelScope.launch {
             bindMutex.withLock {
                 // Sessions can be switched quickly one after the other: only the last ask counts.
-                val target = wantedSession ?: latestConversation() ?: return@withLock
+                val target = wantedSession ?: return@withLock
                 val targetId = target.id.ifBlank { DEFAULT_SESSION_ID }
                 if (boundOnce && _sessionId.value == targetId) return@withLock
                 // A phone that lived under the unbound pseudo session moves to the first real
@@ -424,11 +438,6 @@ class WechatViewModel(
         WX_MSG_QUOTE -> UiStrings.get(S.wx_preview_quote) + message.text
         else -> message.text
     }
-
-    /** The conversation with the newest message, shown when none is open. */
-    private suspend fun latestConversation(): ChatSession? = runCatching {
-        dataStore.listChatSessionSummaries().firstOrNull()?.let { dataStore.readChatSession(it.id) }
-    }.getOrNull()
 
     /** The conversation was deleted in the chat tab: its phone goes with it. */
     fun deletePhone(sessionId: String) {

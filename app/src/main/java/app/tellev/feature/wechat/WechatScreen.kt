@@ -106,6 +106,13 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         )
         return
     }
+    // 没有打开任何正文对话：微信里没有可用的手机，整页遮罩提示；数据不动，
+    // 打开对话后原样回来。
+    val sessionId by viewModel.sessionId.collectAsState()
+    if (sessionId == null) {
+        WxBlockMask(message = stringResource(R.string.wx_mask_no_chat))
+        return
+    }
     val data by viewModel.data.collectAsState()
     val busyChatId by viewModel.busyChatId.collectAsState()
     val error by viewModel.error.collectAsState()

@@ -1667,3 +1667,4 @@ wx_mask_disabled	WeChat is turned off. Turn on “Use WeChat” in the app setti
 wx_mask_go_settings	Open Settings	設定を開く	설정 열기
 settings_wechat_title	Use WeChat	WeChatを使用	위챗 사용
 settings_wechat_subtitle	When off, nothing from WeChat is injected into the chat context and the WeChat screen is unavailable.	オフにすると、チャットのコンテキストにWeChatの内容が一切含まれず、WeChat画面も使用できなくなります。	끄면 채팅 컨텍스트에 위챗 내용이 전혀 포함되지 않고 위챗 화면도 사용할 수 없습니다.
+wx_mask_no_chat	Open a conversation on the chat tab first to use WeChat	先にチャットタブで会話を開いてからWeChatを使用してください	위챗을 사용하려면 먼저 채팅 탭에서 대화를 열어 주세요

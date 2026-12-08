@@ -1671,4 +1671,5 @@
     <string name="wx_error_wechat_disabled">WeChatはオフです</string>
     <string name="wx_mask_disabled">WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。</string>
     <string name="wx_mask_go_settings">設定を開く</string>
+    <string name="wx_mask_no_chat">先にチャットタブで会話を開いてからWeChatを使用してください</string>
 </resources>

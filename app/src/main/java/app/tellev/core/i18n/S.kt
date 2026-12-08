@@ -1674,6 +1674,7 @@ object S {
     const val wx_error_wechat_disabled = "wx_error_wechat_disabled"
     const val wx_mask_disabled = "wx_mask_disabled"
     const val wx_mask_go_settings = "wx_mask_go_settings"
+    const val wx_mask_no_chat = "wx_mask_no_chat"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3346,6 +3347,7 @@ object S {
         "wx_error_wechat_disabled" to R.string.wx_error_wechat_disabled,
         "wx_mask_disabled" to R.string.wx_mask_disabled,
         "wx_mask_go_settings" to R.string.wx_mask_go_settings,
+        "wx_mask_no_chat" to R.string.wx_mask_no_chat,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5019,5 +5021,6 @@ object S {
         "wx_error_wechat_disabled" to "微信已关闭",
         "wx_mask_disabled" to "微信已关闭。请在 App 设置中打开「使用微信」后再回来。",
         "wx_mask_go_settings" to "去设置",
+        "wx_mask_no_chat" to "请先在聊天页打开一个对话，再使用微信",
     )
 }
