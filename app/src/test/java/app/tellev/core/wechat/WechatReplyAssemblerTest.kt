@@ -102,6 +102,44 @@ class WechatReplyAssemblerTest {
         assertEquals(at(2026, 12, 4, 21, 5), out[0].createdAtMillis)
     }
 
+    @Test fun `stamped lines move as a whole with shiftMs and unstamped ones keep the clock`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val day = 24L * 60 * 60 * 1000
+        val stamped = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "[21:05] 早", "[21:06] 中", "[21:07] 晚"))
+        )
+        val moved = WechatReplyAssembler.messagesFromLines(
+            singleChat("c1", "p1"), d, stamped, clock = at(2026, 12, 4, 21, 10),
+            // The story path is the only shiftMs caller: the floor's time is the truth.
+            clampToWindow = false, shiftMs = day,
+        )
+        assertEquals(
+            listOf(at(2026, 12, 5, 21, 5), at(2026, 12, 5, 21, 6), at(2026, 12, 5, 21, 7)),
+            moved.map { it.createdAtMillis },
+        )
+        // An unstamped line is not part of the shift: it takes the clock.
+        val unstamped = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "没戳的一句"))
+        )
+        val kept = WechatReplyAssembler.messagesFromLines(
+            singleChat("c1", "p1"), d, unstamped, clock = at(2026, 12, 4, 21, 10), shiftMs = day,
+        )
+        assertEquals(at(2026, 12, 4, 21, 10), kept[0].createdAtMillis)
+    }
+
+    @Test fun `a block dated before midnight but written after it lands after the message it answers`() {
+        val mine = WxMessage(id = "u1", senderId = WX_ME, createdAtMillis = at(2026, 10, 31, 0, 1))
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1", listOf(mine))))
+        val body = "<wechat date=\"2026-10-30\" chatType=\"私聊\" chatName=\"江棠\">\n" +
+            "[00:03] [文本]江棠: 哪条小路，我今晚就在围岭那片拍的\n" +
+            "[00:15] [文本]江棠: 没看见，我在楼上\n</wechat>"
+        val merge = WechatReplyAssembler.mergeStory(
+            d, listOf(taggedFloor("f1", body, time = "2026-10-31 00:16:00")),
+        )
+        val imported = merge.data.chat("c1")!!.messages.filterNot { it.id == "u1" }
+        assertEquals(listOf(at(2026, 10, 31, 0, 3), at(2026, 10, 31, 0, 15)), imported.map { it.createdAtMillis })
+    }
+
     @Test fun `typed payload lines map onto the stored message fields`() {
         val d = data(contacts = listOf(contact("p1", "江棠")))
         val lines = WechatReplyParser.parseBlock(
@@ -144,6 +182,42 @@ class WechatReplyAssemblerTest {
         val out = WechatReplyAssembler.messagesFromLines(singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 1))
         assertEquals(listOf(WX_MSG_TEXT, WX_MSG_IMAGE, WX_MSG_TEXT), out.map { it.type })
         assertEquals(WX_MEDIA_PENDING, out[1].mediaStatus)
+    }
+
+    @Test fun `a declare in front of a picture stays out of the words around it`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(
+                block(
+                    "江棠", "私聊",
+                    "[21:00] [文本]江棠: 看这个 [img_Declare]一只猫[/img_Declare][image]a cat[/image] 好玩吧",
+                    "[21:01] [图片]江棠: [img_Declare]一只狗[/img_Declare][image]a dog[/image]",
+                ),
+            ),
+        )
+        val out = WechatReplyAssembler.messagesFromLines(singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 1))
+        assertEquals(listOf(WX_MSG_TEXT, WX_MSG_IMAGE, WX_MSG_TEXT, WX_MSG_IMAGE), out.map { it.type })
+        // The declare never shows up as bubble text; it belongs to the picture.
+        assertEquals(listOf("看这个", "好玩吧"), out.filter { it.type == WX_MSG_TEXT }.map { it.text })
+        assertEquals(listOf("一只猫", "一只狗"), out.filter { it.type == WX_MSG_IMAGE }.map { it.declare })
+        assertEquals("[image]a cat[/image]", out[1].text)
+    }
+
+    @Test fun `a reworded summary alone keeps the finished picture`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val body = block("江棠", "私聊", "[21:05] [图片]江棠: [img_Declare]一只猫[/img_Declare][image]a cat[/image]")
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
+        assertEquals(1, first.media.size)
+        val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
+        val second = WechatReplyAssembler.mergeStory(
+            generated, listOf(taggedFloor("f1", body.replace("一只猫", "一只橘猫"), time = "2026-12-04 22:30:00")),
+        )
+        // Kind and prompt are the same: nothing is generated again, and the new summary is kept.
+        assertEquals(emptyList<Pair<String, String>>(), second.media)
+        val kept = second.data.chat("c1")!!.messages.single()
+        assertEquals("一只橘猫", kept.declare)
+        assertEquals(WX_MEDIA_DONE, kept.mediaStatus)
+        assertEquals("user/generated/0.webp", kept.mediaPath)
     }
 
     // ----------------------------------------------------------------------

@@ -102,17 +102,57 @@ class WechatReplyParserTest {
         assertEquals("https://example.com/a", parsed[2].text)
     }
 
-    @Test fun `chinese image notation folds into the app tag with the english prompt`() {
-        val line = "江棠: [图片]（深夜卧室自拍,不露脸）（High-angle selfie in a dim bedroom (man offscreen), warm lamp light）"
-        val parsed = WechatReplyParser.parseLines("<wechat>\n[21:05] $line\n</wechat>")
-        assertEquals("江棠", parsed[0].sender)
-        assertEquals("[image]High-angle selfie in a dim bedroom (man offscreen), warm lamp light[/image]", parsed[0].text)
-        // Without a parenthesised prompt the description itself is used; other English openers
-        // are folded onto the app tag as well.
-        assertEquals("[image]一只猫[/image]", WechatReplyParser.normalizeMediaLine("[图片]（一只猫）"))
-        assertEquals("[video]a city timelapse[/video]", WechatReplyParser.normalizeMediaLine("[视频]（城市延时）（a city timelapse）"))
-        assertEquals("[image]a cat[/image]", WechatReplyParser.normalizeMediaLine("[img]a cat[/img]"))
-        assertEquals("随便聊聊", WechatReplyParser.normalizeMediaLine("随便聊聊"))
+    @Test fun `a picture line carries its prompt and the declare in front as its summary`() {
+        fun one(line: String) = WechatReplyParser.parseLines("<wechat>$line</wechat>").single()
+        val picture = one(
+            "[21:05] [图片]江棠: [img_Declare]深夜卧室自拍，不露脸[/img_Declare]" +
+                "[image]High-angle selfie in a dim bedroom (man offscreen), warm lamp light[/image]",
+        )
+        assertEquals("江棠", picture.sender)
+        assertEquals(WX_MSG_IMAGE, picture.type)
+        assertEquals("[image]High-angle selfie in a dim bedroom (man offscreen), warm lamp light[/image]", picture.text)
+        assertEquals("深夜卧室自拍，不露脸", picture.declare)
+
+        val video = one("[21:06] [视频]江棠: [video_Declare]城市延时[/video_Declare][video]a city timelapse[/video]")
+        assertEquals(WX_MSG_VIDEO, video.type)
+        assertEquals("[video]a city timelapse[/video]", video.text)
+        assertEquals("城市延时", video.declare)
+
+        // No declare: the summary is blank. `[img]…[/img]` folds onto the app tag; a bare prompt is wrapped.
+        val plain = one("[21:07] [图片]江棠: [image]a cat[/image]")
+        assertEquals("[image]a cat[/image]", plain.text)
+        assertEquals("", plain.declare)
+        assertEquals("[image]a cat[/image]", one("[21:07] [图片]江棠: [img]a cat[/img]").text)
+        assertEquals("[image]a cat[/image]", one("[21:07] [图片]江棠: a cat").text)
+    }
+
+    @Test fun `other image notations are the prompt verbatim`() {
+        fun one(line: String) = WechatReplyParser.parseLines("<wechat>$line</wechat>").single()
+        // The `[图片]（中文描述）（英文提示词）` world books ask for is not the phone's format:
+        // nothing is read out of the brackets, the whole content is the prompt.
+        assertEquals(
+            "[image]（不露脸的自拍）（English prompt (soft light)）[/image]",
+            one("[图片]江棠: （不露脸的自拍）（English prompt (soft light)）").text,
+        )
+        // The brackets name no sender either; the line continues the previous speaker.
+        val noSender = one("[图片]（一只猫）（a cat on a sofa）")
+        assertNull(noSender.sender)
+        assertEquals("[image]（一只猫）（a cat on a sofa）[/image]", noSender.text)
+    }
+
+    @Test fun `a picture line with only a declare has no prompt and is dropped`() {
+        val parsed = WechatReplyParser.parseLines("<wechat>[21:05] [图片]江棠: [img_Declare]只有简述[/img_Declare]\n[21:06] [图片]江棠: </wechat>")
+        assertTrue(parsed.isEmpty())
+    }
+
+    @Test fun `a media tag with its declare opens a line without a type tag or sender`() {
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat>[21:07] [video_Declare]夜景[/video_Declare][video]night city street, cinematic: rainy[/video]</wechat>",
+        )
+        assertNull(parsed[0].sender)
+        assertEquals(WX_MSG_VIDEO, parsed[0].type)
+        assertEquals("[video]night city street, cinematic: rainy[/video]", parsed[0].text)
+        assertEquals("夜景", parsed[0].declare)
     }
 
     @Test fun `message time resolves against the phone clock`() {
@@ -218,14 +258,8 @@ class WechatReplyParserTest {
         assertEquals("一点心意", one("[红包]陈阳: 一点心意").note)
         assertEquals("", one("[红包]陈阳: 一点心意").amount)
 
-        // Picture prompts: plain, the world books' parenthesised notation, with or without a sender.
+        // Picture prompts: plain (no tag around it), with or without a sender.
         assertEquals("[image]a candid selfie[/image]", one("[图片]江棠: a candid selfie").text)
-        assertEquals(
-            "[image]English prompt (soft light)[/image]",
-            one("[图片]江棠: （不露脸的自拍）（English prompt (soft light)）").text,
-        )
-        assertEquals("[image]a cat on a sofa[/image]", one("[图片]（一只猫）（a cat on a sofa）").text)
-        assertNull(one("[图片]（一只猫）（a cat on a sofa）").sender)
         assertEquals(WX_MSG_VIDEO, one("[视频]江棠: a city timelapse").type)
         assertEquals("[video]a city timelapse[/video]", one("[视频]江棠: a city timelapse").text)
 
@@ -317,5 +351,167 @@ class WechatReplyParserTest {
 
     @Test fun `text without phone blocks owns nothing`() {
         assertTrue(WechatReplyParser.phoneBlockRanges("普通正文[image]a[/image]").isEmpty())
+    }
+
+    // ----------------------------------------------------------------------
+    // Missing / broken close tag, stray block tags, midnight shift
+    // ----------------------------------------------------------------------
+
+    /** A real reply that shipped without its `</wechat>` close tag (deepseek group chat). */
+    private val unclosedReply = """
+        <CurrentDateTime>2026-10-31 00:21</CurrentDateTime>
+        <wechat date="2026-10-31" chatType="群聊" chatName="觅食群">
+        [00:17] [文本]苏芮: 怎么个吓尿法，说清楚点
+        [00:18] [文本]方叙: 先说人在哪。你现在是在屋里还是在外面
+        [00:19] [文本]周野: 在我旁边呢 门链挂上了
+        [00:20] [文本]陈默: 这个点别再出门了，有热水就先喝一口
+        [00:21] [文本]林晚: 明天还上班呢 先坐下 缓一缓
+    """.trimIndent()
+
+    @Test fun `a reply missing its close tag still parses as a block`() {
+        val block = WechatReplyParser.extractReplyBlock(unclosedReply)
+        assertEquals(WechatReplyParser.ParsedTime(2026, 10, 31, 0, 0), block.date)
+        assertEquals(WX_CHAT_GROUP, block.chatType)
+        assertEquals("觅食群", block.chatName)
+
+        val parsed = WechatReplyParser.parseLines(unclosedReply)
+        assertEquals(5, parsed.size)
+        parsed.forEach { assertTrue(it.text.contains("<wechat").not()) }
+        assertEquals("苏芮", parsed[0].sender)
+        val times = parsed.map { it.time }
+        // The stamps are 00:17 … 00:21 on the block's day.
+        assertEquals(listOf(17, 18, 19, 20, 21), times.map { it!!.minute })
+        times.forEach {
+            assertEquals(0, it!!.hour)
+            assertEquals(2026, it.year)
+            assertEquals(10, it.month)
+            assertEquals(31, it.day)
+        }
+    }
+
+    @Test fun `a broken close tag still parses as a block`() {
+        val parsed = WechatReplyParser.parseLines(unclosedReply + "\n</wechat date=\"x\">")
+        assertEquals(5, parsed.size)
+        parsed.forEach { assertTrue(it.text.contains("<wechat").not()) }
+    }
+
+    @Test fun `a reply cut off mid line still parses its complete lines`() {
+        val parsed = WechatReplyParser.parseLines(unclosedReply + "\n[00:22] [文本]苏芮: 你")
+        assertEquals(6, parsed.size)
+        assertEquals("你", parsed[5].text)
+    }
+
+    @Test fun `bare block tag lines never become messages`() {
+        val parsed = WechatReplyParser.parseLines("在吗\n</wechat>\n<moments>\n[00:17] </wechat>\n在干嘛")
+        assertEquals(listOf("在吗", "在干嘛"), parsed.map { it.text })
+    }
+
+    @Test fun `a stamp a little ahead of the clock is kept not read as yesterday`() {
+        fun at(month: Int, day: Int, hour: Int, minute: Int) = java.util.Calendar.getInstance().run {
+            set(2026, month - 1, day, hour, minute, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            timeInMillis
+        }
+        fun time(h: Int, m: Int, month: Int = 0, day: Int = 0, year: Int = 0) =
+            WechatReplyParser.ParsedTime(year, month, day, h, m)
+        val now = at(12, 4, 0, 16)
+        // Three minutes ahead: a reply running past "now", kept as written.
+        assertEquals(at(12, 4, 0, 19), WechatReplyParser.resolveMessageTime(time(0, 19), now, now))
+        // A full block date a little ahead is kept too.
+        assertEquals(at(12, 4, 0, 21), WechatReplyParser.resolveMessageTime(time(0, 21, 12, 4, 2026), now, now))
+        // Nearly six hours ahead is still kept (prev 0 so the kept stamp is not clamped back).
+        assertEquals(at(12, 4, 5, 0), WechatReplyParser.resolveMessageTime(time(5, 0), now, 0L))
+        // Beyond six hours means an earlier day.
+        assertEquals(at(12, 3, 7, 0), WechatReplyParser.resolveMessageTime(time(7, 0), now, 0L))
+    }
+
+    @Test fun `midnightShift moves a block dated with the evening it started in`() {
+        fun at(month: Int, day: Int, hour: Int, minute: Int) = java.util.Calendar.getInstance().run {
+            set(2026, month - 1, day, hour, minute, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            timeInMillis
+        }
+        fun stamped(month: Int, day: Int, hour: Int, minute: Int) = listOf(
+            WechatReplyParser.ParsedLine(null, "x", time = WechatReplyParser.ParsedTime(2026, month, day, hour, minute)),
+        )
+        val last = at(10, 31, 0, 1)
+        val floor = at(10, 31, 0, 16)
+        val start = at(10, 30, 0, 3)
+
+        // 10-30 00:03 with the answer at 10-31 00:01: one day forward, landing 10-31 00:03.
+        val shift = WechatReplyParser.midnightShiftMs(stamped(10, 30, 0, 3), last, floor)
+        assertEquals(at(10, 31, 0, 3), start + shift)
+
+        // One day later would be past the floor's own end: no shift.
+        assertEquals(0L, WechatReplyParser.midnightShiftMs(stamped(10, 30, 0, 3), last, at(10, 30, 23, 50)))
+        // Still earlier than the answered message even a day later: a flashback, no shift.
+        assertEquals(0L, WechatReplyParser.midnightShiftMs(stamped(10, 30, 0, 3), at(10, 31, 0, 10), floor))
+        // The block already sits after the last message: no shift.
+        assertEquals(0L, WechatReplyParser.midnightShiftMs(stamped(10, 30, 0, 3), at(10, 29, 23, 0), floor))
+        // A time of day with no date borrows no day.
+        assertEquals(
+            0L,
+            WechatReplyParser.midnightShiftMs(
+                listOf(WechatReplyParser.ParsedLine(null, "x", time = WechatReplyParser.ParsedTime(0, 0, 0, 0, 3))),
+                last, floor,
+            ),
+        )
+    }
+
+    @Test fun `a moments block missing its close tag still parses its lines`() {
+        val reply = """
+            <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
+            <moments>
+            <post id="7" author="江棠" time="2026-12-05 22:10" images="a glass of whisky">下班了</post>
+            <like post="7" by="林雨"/>
+            <comment id="7.1" post="7" by="林雨" time="22:15">又喝上了</comment>
+        """.trimIndent()
+        val blocks = WechatReplyParser.extractMomentsBlocks(reply)
+        assertEquals(1, blocks.size)
+        assertEquals(1, blocks[0].posts.size)
+        assertEquals("下班了", blocks[0].posts[0].text)
+        // The `images="…"` attribute is the older built-in format, still read.
+        assertEquals(listOf("a glass of whisky"), blocks[0].posts[0].media.map { it.prompt })
+        assertEquals(1, blocks[0].likes.size)
+        assertEquals("7", blocks[0].likes[0].post)
+        assertEquals(1, blocks[0].comments.size)
+        assertEquals("又喝上了", blocks[0].comments[0].text)
+    }
+
+    @Test fun `a moments post carries pictures and videos in its body behind the words`() {
+        val reply = "<moments>\n" +
+            "<post id=\"7\" author=\"江棠\" time=\"2026-12-05 22:10\">下班了" +
+            "[img_Declare]一杯威士忌[/img_Declare][image]a glass of whisky[/image]" +
+            "[video_Declare]出租车窗外的夜景[/video_Declare][video]night city street[/video]</post>\n" +
+            "<post id=\"8\" author=\"江棠\">只有文字</post>\n" +
+            "<post id=\"9\" author=\"江棠\">[image]a cat[/image]</post>\n" +
+            "</moments>"
+        val posts = WechatReplyParser.extractMomentsBlocks(reply).single().posts
+        // Two posts: #9 has pictures but no words, and words are what make a post.
+        assertEquals(2, posts.size)
+        assertEquals("下班了", posts[0].text)
+        assertEquals(listOf(WX_MSG_IMAGE, WX_MSG_VIDEO), posts[0].media.map { it.type })
+        assertEquals(listOf("a glass of whisky", "night city street"), posts[0].media.map { it.prompt })
+        assertEquals(listOf("一杯威士忌", "出租车窗外的夜景"), posts[0].media.map { it.declare })
+        assertEquals("只有文字", posts[1].text)
+        assertTrue(posts[1].media.isEmpty())
+    }
+
+    @Test fun `a moments opening tag with attributes still parses`() {
+        val reply = "<moments id=\"feed\"><post author=\"江棠\">在吗</post></moments>"
+        val blocks = WechatReplyParser.extractMomentsBlocks(reply)
+        assertEquals(1, blocks.size)
+        assertEquals("在吗", blocks[0].posts.single().text)
+        // The attribute form works on the unclosed path too.
+        val unclosed = WechatReplyParser.extractMomentsBlocks("<moments id=\"feed\"><post author=\"江棠\">在吗</post>")
+        assertEquals("在吗", unclosed.single().posts.single().text)
+    }
+
+    @Test fun `stripWechat removes an unclosed moments block`() {
+        val text = "正文一段。\n<moments>\n<post author=\"江棠\">下班了</post>\n<like post=\"1\" by=\"林雨\"/>"
+        assertEquals("正文一段。", WechatReplyParser.stripWechat(text))
+        // A closed block is still stripped whole, untouched by the fallback (gaps collapse 3+ only).
+        val closed = "正文一段。\n<moments><post author=\"江棠\">下班了</post></moments>\n结尾一段。"
+        assertEquals("正文一段。\n\n结尾一段。", WechatReplyParser.stripWechat(closed))
     }
 }

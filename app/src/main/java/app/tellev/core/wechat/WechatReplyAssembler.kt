@@ -18,7 +18,8 @@ object WechatReplyAssembler {
      * Parsed lines as stored messages of [chat]. Stamped times resolve against [clock] and never
      * precede the window's last message; an unstamped line takes the clock. In a window that has
      * no message yet they start from [earliest] instead (a story block is dated before the story's
-     * end, so an empty window must not push its messages forward to the clock).
+     * end, so an empty window must not push its messages forward to the clock). [shiftMs] moves
+     * the stamped lines of a block as a whole ([WechatReplyParser.midnightShiftMs]).
      */
     fun messagesFromLines(
         chat: WxChat,
@@ -27,6 +28,7 @@ object WechatReplyAssembler {
         clock: Long,
         earliest: Long = clock,
         clampToWindow: Boolean = true,
+        shiftMs: Long = 0L,
     ): List<WxMessage> {
         val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -41,6 +43,9 @@ object WechatReplyAssembler {
         } else {
             0L
         }
+        // resolve() clamps against the unshifted previous stamp; the shift moves the whole
+        // block afterwards, so one shifted line never double-shifts the next one.
+        var prevResolved = prevTime
         // A line without a sender (the older prompt-only media lines) continues the previous speaker.
         var lastSenderName: String? = null
 
@@ -57,7 +62,11 @@ object WechatReplyAssembler {
         for (line in lines) {
             val (senderId, senderName) = senderOf(line.sender ?: lastSenderName)
             lastSenderName = line.sender ?: lastSenderName
-            val createdAt = WechatReplyParser.resolveMessageTime(line.time, now, prevTime)
+            // Only stamped lines move with the block; an unstamped one takes the clock as before.
+            val resolved = WechatReplyParser.resolveMessageTime(line.time, now, prevResolved)
+            var createdAt = resolved + if (line.time != null) shiftMs else 0L
+            prevResolved = resolved
+            if (createdAt < prevTime) createdAt = prevTime
             prevTime = createdAt
             fun message(type: String, text: String) = WxMessage(
                 id = newId(), senderId = senderId, senderName = senderName,
@@ -71,10 +80,11 @@ object WechatReplyAssembler {
                         is MediaSegment.Tag -> newMessages += message(
                             if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE,
                             segment.originalTag,
-                        ).copy(mediaStatus = WX_MEDIA_PENDING)
+                        ).copy(mediaStatus = WX_MEDIA_PENDING, declare = segment.declare)
                     }
                 }
-                WX_MSG_IMAGE, WX_MSG_VIDEO -> newMessages += message(line.type, line.text).copy(mediaStatus = WX_MEDIA_PENDING)
+                WX_MSG_IMAGE, WX_MSG_VIDEO -> newMessages += message(line.type, line.text)
+                    .copy(mediaStatus = WX_MEDIA_PENDING, declare = line.declare)
                 // There is no speech synthesis: the bubble shows a length derived from the words.
                 WX_MSG_VOICE -> newMessages += message(WX_MSG_VOICE, line.text)
                     .copy(durationSec = (line.text.length / 4).coerceIn(1, 60))
@@ -226,8 +236,14 @@ object WechatReplyAssembler {
                 }
                 val (window, isNew) = routed
                 // Times resolve against this floor's own tag, not the window's last message.
+                val lines = WechatReplyParser.parseBlock(block)
                 var fresh = messagesFromLines(
-                    window, data, WechatReplyParser.parseBlock(block), floorTime, clampToWindow = false,
+                    window, data, lines, floorTime, clampToWindow = false,
+                    // A block dated with the evening it started in but written after midnight
+                    // must not land before the message it answers.
+                    shiftMs = WechatReplyParser.midnightShiftMs(
+                        lines, window.messages.lastOrNull()?.createdAtMillis ?: 0L, floorTime,
+                    ),
                 )
                 if (fresh.isEmpty()) {
                     unrouted++
@@ -345,7 +361,11 @@ object WechatReplyAssembler {
             if (index < 0) continue
             val old = earlier.removeAt(index)
             if (created.images.size != old.images.size) continue
-            if (created.images.indices.any { created.images[it].prompt != old.images[it].prompt }) continue
+            // Kind and prompt decide the slot; a reworded summary alone keeps the picture.
+            if (created.images.indices.any {
+                    created.images[it].type != old.images[it].type || created.images[it].prompt != old.images[it].prompt
+                }
+            ) continue
             // The feed's own copy of the post is edited in place: it also carries the likes
             // and comments this same batch gave it.
             moments = moments.map { stored ->
@@ -354,7 +374,7 @@ object WechatReplyAssembler {
                         val picture = old.images[i]
                         if (picture.status == WX_MEDIA_DONE && picture.path.isNotBlank()) {
                             pending.removeAll { (postId, imageId) -> postId == created.id && imageId == image.id }
-                            image.copy(status = WX_MEDIA_DONE, path = picture.path, error = "")
+                            image.copy(status = WX_MEDIA_DONE, path = picture.path, error = "", format = picture.format, posterPath = picture.posterPath)
                         } else {
                             image
                         }
@@ -512,7 +532,8 @@ object WechatReplyAssembler {
     /** Text/media segmentation of one reply line. */
     private sealed class MediaSegment {
         data class Text(val value: String) : MediaSegment()
-        data class Tag(val originalTag: String, val isVideo: Boolean) : MediaSegment()
+        /** [declare] is the Chinese summary written right in front of the tag, when there is one. */
+        data class Tag(val originalTag: String, val isVideo: Boolean, val declare: String) : MediaSegment()
     }
 
     private fun splitMediaSegments(text: String): List<MediaSegment> {
@@ -526,10 +547,12 @@ object WechatReplyAssembler {
         val out = mutableListOf<MediaSegment>()
         var cursor = 0
         for (tag in tags) {
-            val before = text.substring(cursor, tag.matchIndex).trim()
+            // The declare block belongs to the picture, not to the words before it.
+            val from = MediaTagScanner.declareSpanBefore(text, tag.matchIndex)?.range?.first ?: tag.matchIndex
+            val before = text.substring(cursor, from).trim()
             if (before.isNotEmpty()) out += MediaSegment.Text(before)
             val isVideo = tag.originalTag.startsWith("[video]", ignoreCase = true)
-            out += MediaSegment.Tag(tag.originalTag, isVideo)
+            out += MediaSegment.Tag(tag.originalTag, isVideo, tag.declare.orEmpty())
             cursor = tag.matchIndex + tag.originalTag.length
         }
         val tail = text.substring(cursor).trim()

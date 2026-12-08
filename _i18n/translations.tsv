@@ -1477,6 +1477,7 @@ wx_send	Send	送信	보내기
 wx_media_failed	Failed, tap to retry	失敗、タップで再試行	실패, 탭하여 재시도
 wx_media_generating	Generating…	生成中…	생성 중…
 wx_media_queued	Queued…	待機中…	대기 중…
+wx_media_declare	Summary	概要	요약
 wx_section_groups	Groups	グループチャット	단체 채팅
 wx_section_contacts	Contacts	連絡先	연락처
 wx_empty_contacts	No contacts yet	まだ連絡先がありません	아직 연락처가 없습니다
@@ -1549,14 +1550,19 @@ wx_prompt_single_label	Single chat prompt	個人チャットプロンプト	개�
 wx_prompt_group_label	Group chat prompt	グループチャットプロンプト	단체 채팅 프롬프트
 wx_prompt_moments_label	Moments prompt	モーメンツプロンプト	모멘츠 프롬프트
 wx_prompt_ai_contacts_label	AI contact prompt	AI連絡先プロンプト	AI 연락처 프롬프트
-wx_prompt_default_note	Empty = built-in default	空欄でデフォルト使用	비우면 기본값 사용
-wx_prompt_single_default	Empty = built-in single chat rules	空欄で内蔵個人チャット規則	비우면 내장 개인 채팅 규칙 사용
-wx_prompt_group_default	Empty = built-in group chat rules	空欄で内蔵グループチャット規則	비우면 내장 단체 채팅 규칙 사용
-wx_prompt_ai_default	Empty = built-in format	空欄で内蔵フォーマット	비우면 내장 형식 사용
+wx_prompt_slots_note	Each prompt picks the text it uses from the menu: the built-in 「Default」 is read-only and changes with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」	各プロンプトはメニューで使う版を選びます：内蔵の「デフォルト」は読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更は「保存」で反映されます	각 프롬프트는 메뉴에서 사용할 버전을 고릅니다: 기본 내장 문구는 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 「저장」 후 적용됩니다
+wx_prompt_preset_default	Default	デフォルト	기본
+wx_prompt_preset_add	Add	追加	추가
+wx_prompt_preset_copy	Copy	複製	복사
+wx_prompt_preset_name	Title (the name shown in the menu)	タイトル（メニューに表示される名前）	제목 (메뉴에 표시되는 이름)
+wx_prompt_preset_new_name	New prompt	新しいプロンプト	새 프롬프트
+wx_prompt_preset_copy_name	%1$s - copy	%1$s - コピー	%1$s - 복사본
+wx_prompt_preset_untitled	Untitled	無題	제목 없음
+wx_prompt_preset_blank	Empty = built-in default	空欄で内蔵デフォルトを使用	비우면 기본 내장 문구 사용
+wx_prompt_preset_readonly	Built-in text, read-only	内蔵テキスト（読み取り専用）	기본 내장 문구 (읽기 전용)
+wx_prompt_preset_delete_title	Delete 「%1$s」?	「%1$s」を削除しますか？	「%1$s」을(를) 삭제할까요?
+wx_prompt_preset_delete_text	This version is deleted and the prompt goes back to 「Default」. Takes effect on 「Save」	この版は削除され、プロンプトは「デフォルト」に戻ります。「保存」で反映されます	이 버전이 삭제되고 프롬프트는 「기본」으로 돌아갑니다. 「저장」 후 적용됩니다
 wx_prompt_story_label	Story WeChat prompt (WeChat replies written inside the story)	本文用微信プロンプト（本文の中に書く微信の返信）	본문 위챗 프롬프트(본문 안에 쓰는 위챗 답장)
-wx_prompt_story_default	Empty = built-in rules	空欄で内蔵ルールを使用	비우면 내장 규칙 사용
-wx_prompt_reset	Reset to default	デフォルトに戻す	기본값으로 복원
-wx_prompt_reset_note	"Reset to default" puts the built-in text back in this slot and takes effect on "Save"; nothing else you changed is touched	「デフォルトに戻す」でこの欄を内蔵テキストに戻し、「保存」で確定します。他の変更には触れません	"기본값으로 복원"은 이 칸만 내장 텍스트로 되돌리며 "저장"해야 적용됩니다. 다른 변경은 건드리지 않습니다
 wx_prompt_inject_max	Most recent messages per conversation injected into the story	本文に注入する各会話の最大メッセージ数	본문에 주입하는 대화별 최대 메시지 수
 wx_prompt_inject_hint	Every story request carries the story WeChat prompt plus the recent history of each phone conversation, so the story knows what was said on the phone. More messages are more complete and cost more tokens.	本文のリクエストには毎回、本文用微信プロンプトと電話の各会話の最近の記録が載ります。多いほど完全ですがトークンも増えます。	본문 요청마다 본문 위챗 프롬프트와 휴대폰 각 대화의 최근 기록이 함께 들어갑니다. 많을수록 완전하지만 토큰도 늘어납니다.
 wx_prompt_inject_size	Story WeChat injection: about %1$d tokens	本文への微信注入は約 %1$d トークン	본문 위챗 주입 약 %1$d 토큰
@@ -1629,7 +1635,6 @@ wx_moments_unrouted_comment	the comment by "%1$s" under %2$s	「%1$s」が %2$s 
 wx_moments_no_interaction	No new interactions this time; try again	今回は新しいインタラクションがありませんでした。もう一度お試しください	이번에는 새로운 상호작용이 없었습니다. 다시 시도해 보세요
 wx_prompt_inject_max_moments	Moments inject limit	モーメンツ注入上限	모먼츠 주입 상한
 wx_prompt_inject_moments_hint	Max moments lines injected into the story (1-200); posts awaiting interaction are always included	本文に注入するモーメンツの最大件数（1〜200）。未反応の投稿は常に含まれます	본문에 주입할 모먼츠 최대 항목 수(1-200). 상호작용 대기 게시물은 항상 포함됩니다
-wx_prompt_moments_default	Leave empty to use the built-in rules	空欄で内蔵ルールを使用	비워두면 내장 규칙 사용
 wx_prompt_moments_vars	Moments prompt variables: {{user}} (your nickname), {{contacts}} (contacts), {{moments}} (the feed), {{now}} (current time), {{lastRefresh}} (last refresh)	モーメンツプロンプトの変数：{{user}}（あなたのニックネーム）、{{contacts}}（連絡先）、{{moments}}（モーメンツの現状）、{{now}}（現在時刻）、{{lastRefresh}}（最終更新）	모먼츠 프롬프트 변수: {{user}}(내 닉네임), {{contacts}}(연락처), {{moments}}(모먼츠 현황), {{now}}(현재 시간), {{lastRefresh}}(마지막 새로고침)
 wx_settings_appearance	Appearance	外観	외관
 wx_theme_follow	Follow app theme	アプリのテーマに従う	앱 테마 따라가기

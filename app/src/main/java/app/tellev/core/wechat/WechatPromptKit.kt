@@ -21,8 +21,9 @@ import java.util.Locale
 object WechatPromptKit {
 
     // ----------------------------------------------------------------------
-    // Initial prompt texts: written into the settings store once on first
-    // load so the user sees and edits the real strings (no hidden fallback).
+    // Initial prompt texts: the built-in defaults of the prompt slots
+    // ([WechatPromptSlot.defaultText]); a picked user preset replaces them,
+    // see WechatPromptSlots.kt.
     // ----------------------------------------------------------------------
 
     /** Immersion preamble written into the jailbreak slot on first load. */
@@ -38,22 +39,24 @@ object WechatPromptKit {
         你正在微信上和 {{user}} 私聊，扮演「{{chatName}}」。微信里的当前时间是 {{now}}。请遵守：
         1. 整个回复由两部分组成：第一行是时间标签，其余是一个 <wechat>…</wechat> 块。除此之外不得输出任何文字（禁止"好的""以下是回复"等前言后语、旁白、动作描写、心理活动或任何解释）。
         2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「年-月-日 时:分」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走，连发几条消息通常只过去几分钟；如果是隔了很久才回（比如第二天才回），就写那个时间。
-        3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="私聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，私聊只能填 私聊；chatName 说明这是和谁的聊天，私聊填对方的昵称，在这里就是 {{chatName}}。
+        3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="私聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，私聊只能填 私聊；chatName 说明这是和谁的聊天，私聊填对方的昵称，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。
         4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人一律写「{{chatName}}」。
         5. 消息类型用方括号标在发送人前面，共八种，各自的「消息内容」写法如下：
         - [文本]：直接写内容。
         - [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。
-        - [图片]：写英文生图提示词，放在 [image]…[/image] 里。如果世界书或其他设定规定了别的图片写法（例如 [图片]（描述）（提示词）），忽略那套格式，只沿用它的提示词写法。
-        - [视频]：写英文视频提示词，放在 [video]…[/video] 里。
+        - [图片]：先写 [img_Declare]这张图画了什么的中文简述[/img_Declare]（一句话，30 字以内，像给朋友介绍这张照片），紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。
+        - [视频]：写法同图片：简述写在 [video_Declare]…[/video_Declare] 里，英文视频提示词写在 [video]…[/video] 里。
         - [红包]：写「金额元|留言」，例如 66.66元|拿去买点好吃的。
         - [转账]：写「金额元|说明」，例如 500元|这个月的房租。
         - [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。
         - [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住 {{user}} 说过的某一句话。
-        6. 绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用：情绪上来了、话多的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。
+        6. 绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用：情绪上来了、话多的时候发 [语音]；想给 {{user}} 看什么时发 [图片]（一张自拍、眼前的风景、一张截图），想给 {{user}} 看一段会动的画面时发 [视频]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。
         7. 禁止替 {{user}} 发言或描写 {{user}} 的行为；{{user}} 没有新消息时不要自问自答。
         8. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。
         9. 一次回复 1~6 条消息为宜，长短句自然交错，禁止每轮复读上一轮的句式、标点和 emoji 习惯。
         10. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。
+
+        输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。
 
         输出格式示例（假设当前时间是 2026-12-05 23:14；把各类型演示一遍，实际回复按需选用，不要每轮都用全）：
         <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
@@ -61,10 +64,11 @@ object WechatPromptKit {
         [23:15] [文本]{{chatName}}: 在吗
         [23:15] [文本]{{chatName}}: 刚下班，累死了
         [23:16] [语音]{{chatName}}: 我跟你说，今天那个客户真是气死我了
-        [23:17] [图片]{{chatName}}: [image]a tired young woman slumping on a sofa at night, warm anime style[/image]
-        [23:18] [红包]{{chatName}}: 66.66元|拿去买点好吃的
-        [23:18] [转账]{{chatName}}: 500元|这个月的房租
-        [23:19] [定位]{{chatName}}: 江边小酒馆|滨江路88号
+        [23:17] [图片]{{chatName}}: [img_Declare]窝在沙发上累瘫了[/img_Declare][image]a tired young woman slumping on a sofa at night, warm anime style[/image]
+        [23:18] [视频]{{chatName}}: [video_Declare]窗外在下雨[/video_Declare][video]rain streaking down a window at night, city lights outside, cinematic[/video]
+        [23:19] [红包]{{chatName}}: 66.66元|拿去买点好吃的
+        [23:19] [转账]{{chatName}}: 500元|这个月的房租
+        [23:20] [定位]{{chatName}}: 江边小酒馆|滨江路88号
         [23:20] [引用]{{chatName}}: {{user}}: 在吗|怎么突然问这个
         </wechat>
     """.trimIndent()
@@ -74,30 +78,33 @@ object WechatPromptKit {
         你正在微信群聊「{{chatName}}」中，扮演群里的多位成员。微信里的当前时间是 {{now}}。请遵守：
         1. 整个回复由两部分组成：第一行是时间标签，其余是一个 <wechat>…</wechat> 块。除此之外不得输出任何文字（禁止前言后语、旁白、剧情描写或任何解释）。
         2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「年-月-日 时:分」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走；如果是隔了很久才回，就写那个时间。
-        3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="群聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，群聊只能填 群聊；chatName 说明这是哪个群的聊天，填群名，在这里就是 {{chatName}}。
+        3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="群聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，群聊只能填 群聊；chatName 说明这是哪个群的聊天，填群名，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。
         4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，包括图片、红包在内，都要带发送人。
         5. 消息类型用方括号标在发送人前面，共八种，各自的「消息内容」写法如下：
         - [文本]：直接写内容。
         - [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。
-        - [图片]：写英文生图提示词，放在 [image]…[/image] 里。如果世界书或其他设定规定了别的图片写法（例如 [图片]（描述）（提示词）），忽略那套格式，只沿用它的提示词写法。
-        - [视频]：写英文视频提示词，放在 [video]…[/video] 里。
+        - [图片]：先写 [img_Declare]这张图画了什么的中文简述[/img_Declare]（一句话，30 字以内，像给群友介绍这张照片），紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。
+        - [视频]：写法同图片：简述写在 [video_Declare]…[/video_Declare] 里，英文视频提示词写在 [video]…[/video] 里。
         - [红包]：发给全群，写「金额元|留言」，例如 8.88元|沾沾喜气。
         - [转账]：发给 {{user}} 写「金额元|说明」；发给群里某个人写「那个人的名字|金额元|说明」。
         - [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。
         - [引用]：写「被引用那句的发送人: 原话|你的回复」。
-        6. 绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。
+        6. 绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用：有人想给大家看什么时发 [图片]（一张自拍、眼前的风景、一张截图），想给大家看一段会动的画面时发 [视频]。不要为了展示功能硬用。
         7. 群成员名单以外的人禁止发言；不要把名单外的角色、私聊内容或剧情旁白带进群聊。
         8. 可以让多位群成员接话、调侃、互相回复，按各自人设差异化发言；对 {{user}} 的发言要按人设积极回应，禁止集体无视。禁止替 {{user}} 发言或描写 {{user}} 的行为。
         9. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话，不要当成刚看到就秒回。
         10. 一次回复合计 1~8 条消息为宜，长短句自然交错，同一轮连发的消息时间相同或只相差几分钟，符合真实群聊的热闹氛围。
+
+        输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。
 
         输出格式示例（假设当前时间是 2026-12-05 23:14；成员名仅作演示，实际用群成员名单里的名字；把各类型演示一遍，实际回复按需选用）：
         <CurrentDateTime>2026-12-05 23:21</CurrentDateTime>
         <wechat date="2026-12-05" chatType="群聊" chatName="{{chatName}}">
         [23:15] [文本]林雨: 哈哈哈真的假的
         [23:15] [文本]陈阳: 别不信，我刚看到的
-        [23:16] [图片]林雨: [image]a funny cat stuck in a cardboard box, photo style[/image]
-        [23:16] [语音]陈阳: 我跟你们说，这事儿离谱得很
+        [23:16] [图片]林雨: [img_Declare]卡在纸箱里的猫[/img_Declare][image]a funny cat stuck in a cardboard box, photo style[/image]
+        [23:16] [视频]陈阳: [video_Declare]楼下有人在遛一只大狗[/video_Declare][video]a big dog trotting down a residential street, handheld phone footage[/video]
+        [23:17] [语音]陈阳: 我跟你们说，这事儿离谱得很
         [23:17] [红包]陈阳: 8.88元|沾沾喜气
         [23:17] [转账]陈阳: 林雨|50元|上次欠你的
         [23:18] [定位]林雨: 江边小酒馆|滨江路88号
@@ -112,9 +119,9 @@ object WechatPromptKit {
      */
     fun initialMomentsPrompt(): String = """
         你在为 {{user}} 的微信朋友圈生成内容，扮演「联系人」里列出的角色们。微信里的当前时间是 {{now}}。请遵守：
-        1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「年-月-日 时:分」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。
+        1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「年-月-日 时:分」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。块以单独一行 </moments> 结束：最后一条动态或互动写完后必须紧接它，不能省略。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。
         2. <moments> 块内可以有三种行：
-        - <post id="编号" author="联系人名字" time="2026-12-05 22:10" images="英文提示词1|英文提示词2">动态文字</post>：发一条新动态。id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。author 必须一字不差取自联系人名单；time 可省略（默认当前时间），必须晚于或等于「上次刷新朋友圈」的时间、不能晚于当前时间；images 可省略，最多 4 个英文生图提示词，用 | 分隔，不发图就整个省略；标签内写动态文字。
+        - <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]</post>：发一条新动态。id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。author 必须一字不差取自联系人名单；time 可省略（默认当前时间），必须晚于或等于「上次刷新朋友圈」的时间、不能晚于当前时间。标签内先写动态文字（必须有，不能只发图）；要配图或配视频就接在动态文字后面，每个都是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]；最多 4 组，不发就整个省略。
         - <like post="动态编号" by="联系人名字"/>：给一条动态点赞。post 写这条动态的编号：新动态写你给它的 id，已有动态写朋友圈现状里 # 后面的数字；by 写点赞的联系人。
         - <comment id="评论编号" post="动态编号" by="联系人名字" time="22:15" replyTo="被回复评论的编号">评论内容</comment>：评论或回复。id 写这条评论的编号，格式是「动态编号.序号」：新动态下的评论从 .1 开始；已有动态下，接着朋友圈现状里已有的序号往后排（现状里 #3 下已有 3.1、3.2，新评论就是 3.3）。replyTo 写被回复那条评论的编号，直接评论动态时省略。time 可省略（默认当前时间），不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。
         3. 每条动态的点赞和评论，紧跟在这条动态的后面写。这一次新发的动态可以被点赞、评论（用它的 id 引用），朋友圈现状里已有的动态也可以（用 # 编号引用）。按真人节奏：不必每条动态都有人互动，互动的时间要晚于动态。
@@ -122,10 +129,12 @@ object WechatPromptKit {
         5. 动态和评论要符合各联系人的人设、与 {{user}} 的关系以及最近剧情：口语化、像真人发朋友圈，有生活细节和情绪；禁止书面语、列表排版。
         6. 不要人人都发动态、人人都来点赞：按人设和关系自然取舍，没人有内容可发时可以只写时间标签和空的 <moments></moments> 块。
 
+        输出前自查一遍：最后有没有单独一行 </moments>？没有就补上。
+
         格式示例（名字、时间和内容只是示意。这个示例假设：上面朋友圈现状的最后一条是 #6，所以本次新发的动态编号从 #7 起；现状里的 #3 是江棠阿姨的动态，它下面已有评论 3.1、3.2）：
         <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
         <moments>
-        <post id="7" author="江棠阿姨" time="2026-12-05 22:10" images="a glass of whisky on a bar counter|night city street from a taxi window">下班了，一杯酒</post>
+        <post id="7" author="江棠阿姨" time="2026-12-05 22:10">下班了，一杯酒[img_Declare]吧台上的一杯威士忌[/img_Declare][image]a glass of whisky on a bar counter[/image][img_Declare]出租车窗外的城市夜景[/img_Declare][image]night city street from a taxi window[/image]</post>
         <like post="7" by="林芝夏"/>
         <comment id="7.1" post="7" by="林芝夏" time="22:15">又喝上了</comment>
         <comment id="7.2" post="7" by="江棠阿姨" time="22:16" replyTo="7.1">就一杯</comment>
@@ -156,10 +165,14 @@ object WechatPromptKit {
             "互动的时间要接在对应动态/评论之后。"
 
     /**
-     * Rules for writing WeChat replies inside the story chat, written into the story-WeChat
-     * slot on first load and injected into the story's request like a constant world book entry.
-     * The phone's own facts go in through the story variables ([expandStoryMacros]); `{{user}}`
-     * and the story's other macros are left to the story's prompt engine.
+     * Rules for writing WeChat replies inside the story chat: the built-in text of the story
+     * slot ([WechatPromptSlot.STORY]), injected into the story's request like a constant world
+     * book entry. The phone's own facts go in through the story variables ([expandStoryMacros]);
+     * `{{user}}` and the story's other macros are left to the story's prompt engine.
+     *
+     * The time tag comes first and apart from the WeChat rules on purpose. Framed as one more
+     * WeChat rule, it was skipped whenever a reply had no WeChat in it — a story floor then
+     * carries no time for the phone to place it by.
      */
     fun initialStoryWechatPrompt(): String = """
         【正文里的微信】
@@ -175,27 +188,35 @@ object WechatPromptKit {
         {{user}} 的朋友圈（最近几条，# 后的编号供你引用，末尾写了本次新发动态的起始编号）：
         {{wxMoments}}
 
-        写正文时要把微信一并顾到：
+        写正文时必须遵守下面三部分要求。
+
+        【一、时间标签：每次回复都必须写，和有没有微信内容无关】
+        每次回复都必须带一个时间标签 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，表示这段正文结束时的时间，例如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>。
+        - 它不是微信的规则：这一轮没有任何微信内容、只写了正文，也必须写，一次都不能漏。
+        - 位置固定：放在这一次所有 <wechat>、<moments> 块的后面；没有块时，紧跟在正文叙述结束的地方。
+        - 时间按剧情自己的时间线写，与现实时间无关；不能早于上面聊天记录里最晚一条消息的时间（每行开头中括号里就是那条消息的时间）。正文和微信共用同一条时间线：微信消息的时间要和正文里发生的事对得上，正文里过了多久，微信里也过了多久。
+
+        【二、微信内容：有待处理的事必须写，没有就按剧情决定】
         1. 记录里标了"尚未回复"的窗口，表示 {{user}} 在微信里发了消息但还没得到回应：这次回复必须替对应的联系人或群聊把回应写出来，放进 <wechat> 块；其余正文照常写。{{user}} 已经发出的那几条就在聊天记录里，不要再写一遍，只写对方的回应。
-        2. 朋友圈里标了「还没有人评论点赞」的，是 {{user}} 刚发的动态：要有合适的联系人去点赞或评论；标了「XX 尚未回复」的评论，该动态的作者必须回复它。
-        3. 剧情合适的时候，联系人或群聊也可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要每轮都发，没有内容时可以不输出。
-        4. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：
-        - <post id="编号" author="联系人昵称" time="年-月-日 时:分" images="英文提示词1|英文提示词2">动态文字</post> 发新动态：id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time/images 可省略，图最多 4 张。
+        2. 朋友圈里标了「还没有人评论点赞」的，是 {{user}} 刚发的动态：必须有合适的联系人去点赞或评论；标了「XX 尚未回复」的评论，该动态的作者必须回复它。
+        3. 没有上面这些待处理的事时，写不写微信由剧情决定：剧情合适的时候，联系人或群聊可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要为了写而写，不要每轮都发；没有合适的内容，这一轮就一个块都不写、只写正文——这是完全正常的（但时间标签照常必须写）。
+        4. 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。
+
+        【三、块的写法】
+        1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：
+        - <post id="编号" author="联系人昵称" time="年-月-日 时:分">动态文字[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]</post> 发新动态：id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time 可省略。标签内先写动态文字（必须有，不能只发图）；配图或配视频接在动态文字后面，每个都是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]；最多 4 组，不发就整个省略。
         - <like post="动态编号" by="联系人昵称"/> 点赞：post 写动态编号，新动态用它的 id，已有动态用朋友圈现状里 # 后面的数字。
         - <comment id="评论编号" post="动态编号" by="联系人昵称" time="时:分" replyTo="被回复评论的编号">评论内容</comment> 评论或回复：评论编号是「动态编号.序号」，新动态下的从 .1 开始，已有动态下接着现状里已有的序号往后排；replyTo 写被回复评论的编号，直接评论时省略；时间不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。
         - 可以对这一次新发的动态互动（用它的 id 引用），也可以对朋友圈现状里已有的动态互动（用 # 编号引用）；不必每条动态都有人互动；昵称一字不差用联系人名单里的昵称；禁止替 {{user}} 发动态、点赞或评论。
-        5. 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。
-        6. 每次回复都必须带一个时间标签 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，表示这段正文结束时的时间。没有任何块时也要写，写在哪里都可以，但不能漏。时间按剧情自己的时间线写，与现实时间无关；它不能早于上面聊天记录里最晚一条消息的时间（每行开头中括号里就是那条消息的时间）。正文和微信共用同一条时间线：微信消息的时间要和正文里发生的事对得上，正文里过了多久，微信里也过了多久。
-        7. <wechat> 块以 <wechat date="年-月-日" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。
-        8. 消息类型共八种，用方括号标在发送人前面：[文本] 直接写内容；[语音] 写说出来的话；[图片] 写英文生图提示词并放在 [image]…[/image] 里；[视频] 写英文视频提示词并放在 [video]…[/video] 里；[红包] 写「金额元|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」。
-        9. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。
+        2. <wechat> 块以 <wechat date="年-月-日" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。
+        3. 消息类型共八种，用方括号标在发送人前面：[文本] 直接写内容；[语音] 写说出来的话；[图片] 先写 [img_Declare]图片的中文简述[/img_Declare]（一句话，30 字以内），紧接着写英文生图提示词并放在 [image]…[/image] 里；[视频] 写法同图片，简述写在 [video_Declare]…[/video_Declare] 里，英文视频提示词写在 [video]…[/video] 里；[红包] 写「金额元|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」。
+        4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。
 
-        格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）：
-        <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
+        格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。时间标签按第一部分的要求，放在所有块的后面。这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）：
         <wechat date="2026-12-05" chatType="私聊" chatName="林雨">
         [23:15] [文本]林雨: 在吗
         [23:16] [语音]林雨: 我跟你说，今天真是累死我了
-        [23:17] [图片]林雨: [image]a tired young woman slumping on a sofa at night, warm anime style[/image]
+        [23:17] [图片]林雨: [img_Declare]窝在沙发上累瘫了[/img_Declare][image]a tired young woman slumping on a sofa at night, warm anime style[/image]
         [23:18] [红包]林雨: 66.66元|拿去喝杯热的
         [23:19] [引用]林雨: {{wxMe}}: 在吗|怎么突然问这个
         </wechat>
@@ -203,11 +224,11 @@ object WechatPromptKit {
         [23:15] [文本]陈阳: 周末爬山定了吗
         [23:16] [文本]林雨: 定了，周六早上八点山下集合
         [23:17] [转账]陈阳: 林雨|50元|上次买水的钱
-        [23:18] [视频]林雨: [video]morning mist over a green mountain trail, cinematic[/video]
+        [23:18] [视频]林雨: [video_Declare]清晨山间起雾的步道[/video_Declare][video]morning mist over a green mountain trail, cinematic[/video]
         [23:19] [定位]林雨: 云顶山步道入口|云顶山路12号
         </wechat>
         <moments>
-        <post id="5" author="林雨" time="2026-12-05 23:10">今天晚风很好</post>
+        <post id="5" author="林雨" time="2026-12-05 23:10">今天晚风很好[img_Declare]江边的晚霞[/img_Declare][image]sunset glow over a riverside promenade, warm tones[/image]</post>
         <like post="5" by="陈阳"/>
         <comment id="5.1" post="5" by="陈阳" time="23:11">风速正好</comment>
         <comment id="5.2" post="5" by="林雨" time="23:12" replyTo="5.1">周末去这里看日落吧</comment>
@@ -215,7 +236,10 @@ object WechatPromptKit {
         <like post="2" by="林雨"/>
         <comment id="2.2" post="2" by="陈阳" time="23:14" replyTo="2.1">我也去</comment>
         </moments>
+        <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
         <moments> 部分说明：post id="5" 是林雨新发的动态，后面三行是它的赞、评论和对评论的回复（5.2 回复 5.1）；post id="6" 是陈阳新发的动态，没有人互动；最后两行是对已有动态 #2 的赞和评论，因为 #2 下已有 2.1，新评论的编号是 2.2。
+
+        输出前自查一遍：这次回复里有没有 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。
     """.trimIndent()
 
     // ----------------------------------------------------------------------
@@ -383,6 +407,28 @@ object WechatPromptKit {
     // ----------------------------------------------------------------------
 
     /**
+     * Format reminder that ends the user turn of a chat reply (single and group alike): the
+     * rules sit at the top of a long system prompt, this is the last thing the model reads
+     * before writing. Never starts with `[`, so it cannot read as a message line.
+     */
+    private const val CHAT_REPLY_FORMAT_REMINDER =
+        "（以上是 {{user}} 刚发的新消息，不是让你复述的内容。请按格式回复：第一行写时间标签 " +
+            "<CurrentDateTime>年-月-日 时:分</CurrentDateTime>；然后写一个 " +
+            "<wechat date=\"年-月-日\" chatType=\"{{chatType}}\" chatName=\"{{chatName}}\"> 块，" +
+            "块内每行「[时:分] [消息类型]发送人: 消息内容」；最后一条消息写完后另起一行写 </wechat>，不能省略。" +
+            "除此之外不要输出任何文字。）"
+
+    /**
+     * The user turn of a chat reply: the pending user messages in the history line format
+     * ([formatHistory]), then the format reminder with the window's macros expanded.
+     */
+    fun chatUserTurn(data: WechatData, chat: WxChat, nowMillis: Long = data.nowMillis): String {
+        val latest = latestUserMessages(chat)
+        val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE)
+        return history + "\n\n" + expandMacros(CHAT_REPLY_FORMAT_REMINDER, buildChatMacros(data, chat, nowMillis))
+    }
+
+    /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
      * joined content of the phone-only world books; [storyContext] is the joined recent floors;
      * [historyText] is the formatted window history ([formatHistory]) — the pending user turn
@@ -402,17 +448,12 @@ object WechatPromptKit {
         val parts = mutableListOf<String>()
         // Settings slots first (initialized with the default texts so the user can edit
         // them); a blank slot still falls back to the built-in default at request time.
-        val jailbreak = settings.jailbreakPrompt.trim().ifBlank { INITIAL_JAILBREAK_PROMPT }
+        val jailbreak = settings.promptText(WechatPromptSlot.JAILBREAK)
         parts += expandMacros(jailbreak, vars)
-        // Window-type slot wins; a legacy custom chatPrompt (pre-split setting) applies to both.
-        val chatRules = when (chat.type) {
-            WX_CHAT_GROUP -> settings.groupChatPrompt.trim().ifBlank {
-                settings.chatPrompt.trim().ifBlank { initialGroupChatPrompt() }
-            }
-            else -> settings.singleChatPrompt.trim().ifBlank {
-                settings.chatPrompt.trim().ifBlank { initialSingleChatPrompt() }
-            }
-        }
+        // The window type picks the slot: one-on-one and group windows have their own rules.
+        val chatRules = settings.promptText(
+            if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE,
+        )
         parts += expandMacros(chatRules, vars)
 
         val sb = StringBuilder()
@@ -490,15 +531,20 @@ object WechatPromptKit {
      * Format the window history in the reply format the prompts ask for, so the model reads the
      * conversation exactly like its own output:
      * `[月-日 时:分] [类型]昵称: 内容`. Red packet / transfer / location / quote lines carry the
-     * same `|-separated` payload; pictures and videos keep a short head of their prompt; system
-     * notices read `（系统提示）内容`. The same line format is used for single and group chats.
+     * same `|-separated` payload; pictures and videos carry their Chinese summary and — for
+     * the newest few — their whole prompt, the older ones a short head of it
+     * ([mediaHistoryText]); system notices read `（系统提示）内容`. The same line format is
+     * used for single and group chats.
      */
     fun formatHistory(data: WechatData, chat: WxChat, limit: Int): String {
         val messages = chat.messages.takeLast(limit.coerceAtLeast(1))
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        return messages.joinToString("\n") { msg ->
+        // The newest few pictures / videos keep their whole prompt, the older ones a head of it.
+        val full = messages.indices.filter { messages[it].type == WX_MSG_IMAGE || messages[it].type == WX_MSG_VIDEO }
+            .takeLast(HISTORY_FULL_MEDIA_COUNT).toSet()
+        return messages.mapIndexed { index, msg ->
             val stamp = historyStamp(msg.createdAtMillis)
-            if (msg.type == WX_MSG_SYSTEM) return@joinToString "${stamp}（系统提示）${msg.text}"
+            if (msg.type == WX_MSG_SYSTEM) return@mapIndexed "${stamp}（系统提示）${msg.text}"
             // The nickname resolves by id, so a senderName stored under an older remark still
             // shows as the one identity; the stored name only serves unlisted group senders.
             val name = when {
@@ -510,7 +556,7 @@ object WechatPromptKit {
                 fields.mapNotNull { it?.takeIf { field -> field.isNotBlank() } }.joinToString("|")
             val amount = msg.amount.takeIf { it.isNotBlank() }?.let { "${it}元" }
             val body = when (msg.type) {
-                WX_MSG_IMAGE, WX_MSG_VIDEO -> mediaPlaceholder(msg)
+                WX_MSG_IMAGE, WX_MSG_VIDEO -> mediaPlaceholder(msg, index in full)
                 WX_MSG_REDPACKET -> payload(amount, msg.note)
                 WX_MSG_TRANSFER -> payload(msg.targetName, amount, msg.note)
                 WX_MSG_LOCATION -> payload(msg.targetName, msg.note)
@@ -526,7 +572,7 @@ object WechatPromptKit {
                 else -> msg.text
             }
             "$stamp${historyTypeTag(msg)}$name: $body"
-        }
+        }.joinToString("\n")
     }
 
     // ----------------------------------------------------------------------
@@ -671,16 +717,21 @@ object WechatPromptKit {
 
     /**
      * The story lines of a request, oldest first: the last [floors] non-system messages that
-     * still have text after filtering, each one `名字: 内容`. An AI floor without a valid time
-     * tag is left out — the phone only carries story it can place on its timeline; user floors
-     * are kept whatever they say.
+     * still have text after filtering, each one `名字: 内容`. An AI floor the phone cannot
+     * date is left out whole — no time tag and no complete time in its blocks; the phone only
+     * carries story it can place on its timeline. One dated by its blocks alone
+     * ([WechatReplyParser.latestBlockTime], the same rule that imports it) is story like any
+     * other. User floors are kept whatever they say.
      */
     fun storyLines(messages: List<ChatMessage>, floors: Int, mode: String, tags: List<String>): List<String> =
         messages
             .filter { it.role != MessageRole.System && it.content.isNotBlank() }
             .takeLast(floors.coerceIn(0, 50))
             .mapNotNull { msg ->
-                if (msg.role == MessageRole.Character && WechatReplyParser.extractCurrentTime(msg.content) == null) {
+                if (msg.role == MessageRole.Character &&
+                    WechatReplyParser.extractCurrentTime(msg.content) == null &&
+                    WechatReplyParser.latestBlockTime(msg.content) == null
+                ) {
                     return@mapNotNull null
                 }
                 // The story's own WeChat blocks are in the phone's chat records already.
@@ -770,26 +821,39 @@ object WechatPromptKit {
     /** Prompt text inside a stored `[image]…[/image]` / `[video]…[/video]` tag. */
     private val MEDIA_TAG_PROMPT = Regex("""^\[(?:image|video)\]([\s\S]*)\[/[^\]]+\]$""", RegexOption.IGNORE_CASE)
 
-    /** How much of a generated picture's prompt the history keeps (prompts run over 1,000 chars). */
+    /** How much of an older picture's prompt the history keeps (prompts run over 1,000 characters). */
     private const val HISTORY_MEDIA_PROMPT_CHARS = 80
 
     /**
-     * History text of a media message: its `[image]…[/image]` / `[video]…[/video]` tag with the
-     * prompt cut to a short head. The tag of a generated picture carries its whole prompt (easily
-     * over a thousand characters); history only needs to know what was sent.
+     * How many of the newest pictures / videos a request's history keeps with their whole
+     * prompt: the model sees what a complete prompt of its own looks like, without every
+     * earlier one riding along whole. The moments feed counts the same way
+     * ([WechatMomentsOps.injectText]).
      */
-    private fun mediaPlaceholder(msg: WxMessage): String {
-        val video = msg.type == WX_MSG_VIDEO
-        val open = if (video) "[video]" else "[image]"
-        val close = if (video) "[/video]" else "[/image]"
-        val prompt = MEDIA_TAG_PROMPT.find(msg.text)?.groupValues?.get(1)?.trim().orEmpty()
+    const val HISTORY_FULL_MEDIA_COUNT = 2
+
+    /** The prompt inside a stored `[image]…[/image]` / `[video]…[/video]` tag; blank when there is none. */
+    fun mediaPrompt(tag: String): String = MEDIA_TAG_PROMPT.find(tag)?.groupValues?.get(1)?.trim().orEmpty()
+
+    /**
+     * History text of one picture / video: its Chinese summary when it has one (always whole —
+     * it is a sentence, and for an older picture it is what tells the model what was shown),
+     * then the `[image]…[/image]` / `[video]…[/video]` tag — with the whole prompt for the
+     * newest ones ([full]), a short head of it for the older ones, 「（已发送）」 when nothing
+     * of a prompt was stored.
+     */
+    fun mediaHistoryText(type: String, prompt: String, declare: String, full: Boolean): String {
         val head = when {
             prompt.isEmpty() -> "（已发送）"
-            prompt.length > HISTORY_MEDIA_PROMPT_CHARS -> prompt.take(HISTORY_MEDIA_PROMPT_CHARS) + "…"
+            !full && prompt.length > HISTORY_MEDIA_PROMPT_CHARS -> prompt.take(HISTORY_MEDIA_PROMPT_CHARS) + "…"
             else -> prompt
         }
-        return open + head + close
+        val summary = declare.trim().let { if (it.isEmpty()) "" else declareOpenTag(type) + it + declareCloseTag(type) }
+        return summary + WechatReplyParser.mediaTag(type, head)
     }
+
+    private fun mediaPlaceholder(msg: WxMessage, full: Boolean): String =
+        mediaHistoryText(msg.type, mediaPrompt(msg.text), msg.declare, full)
 
     /** Latest user turn: the trailing messages the user sent since the last AI reply. */
     fun latestUserMessages(chat: WxChat, myId: String = WX_ME): List<WxMessage> {
@@ -820,7 +884,7 @@ object WechatPromptKit {
         characterContext: String,
         nowMillis: Long,
     ): String {
-        val template = settings.aiContactPrompt.trim().ifBlank { initialContactPrompt() }
+        val template = settings.promptText(WechatPromptSlot.AI_CONTACTS)
         val vars = mapOf<String, String>(
             "user" to userName.ifBlank { "User" },
             "time" to SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis)),
@@ -877,11 +941,11 @@ object WechatPromptKit {
         lastRefreshMillis: Long,
     ): String {
         val vars = buildMomentsMacros(data, nowMillis, lastRefreshMillis)
-        val jailbreak = settings.jailbreakPrompt.trim().ifBlank { INITIAL_JAILBREAK_PROMPT }
-        val rules = settings.momentsPrompt.trim().ifBlank { initialMomentsPrompt() }
+        val jailbreak = expandMacros(settings.promptText(WechatPromptSlot.JAILBREAK), vars)
+        val rules = expandMacros(settings.promptText(WechatPromptSlot.MOMENTS), vars)
         val sb = StringBuilder()
-        sb.append(expandMacros(jailbreak, vars)).append("\n\n")
-        sb.append(expandMacros(rules, vars)).append("\n\n")
+        sb.append(jailbreak).append("\n\n")
+        sb.append(rules).append("\n\n")
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")

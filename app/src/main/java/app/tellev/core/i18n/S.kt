@@ -1507,6 +1507,7 @@ object S {
     const val wx_media_failed = "wx_media_failed"
     const val wx_media_generating = "wx_media_generating"
     const val wx_media_queued = "wx_media_queued"
+    const val wx_media_declare = "wx_media_declare"
     const val wx_section_groups = "wx_section_groups"
     const val wx_section_contacts = "wx_section_contacts"
     const val wx_empty_contacts = "wx_empty_contacts"
@@ -1579,14 +1580,19 @@ object S {
     const val wx_prompt_group_label = "wx_prompt_group_label"
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
-    const val wx_prompt_default_note = "wx_prompt_default_note"
-    const val wx_prompt_single_default = "wx_prompt_single_default"
-    const val wx_prompt_group_default = "wx_prompt_group_default"
-    const val wx_prompt_ai_default = "wx_prompt_ai_default"
+    const val wx_prompt_slots_note = "wx_prompt_slots_note"
+    const val wx_prompt_preset_default = "wx_prompt_preset_default"
+    const val wx_prompt_preset_add = "wx_prompt_preset_add"
+    const val wx_prompt_preset_copy = "wx_prompt_preset_copy"
+    const val wx_prompt_preset_name = "wx_prompt_preset_name"
+    const val wx_prompt_preset_new_name = "wx_prompt_preset_new_name"
+    const val wx_prompt_preset_copy_name = "wx_prompt_preset_copy_name"
+    const val wx_prompt_preset_untitled = "wx_prompt_preset_untitled"
+    const val wx_prompt_preset_blank = "wx_prompt_preset_blank"
+    const val wx_prompt_preset_readonly = "wx_prompt_preset_readonly"
+    const val wx_prompt_preset_delete_title = "wx_prompt_preset_delete_title"
+    const val wx_prompt_preset_delete_text = "wx_prompt_preset_delete_text"
     const val wx_prompt_story_label = "wx_prompt_story_label"
-    const val wx_prompt_story_default = "wx_prompt_story_default"
-    const val wx_prompt_reset = "wx_prompt_reset"
-    const val wx_prompt_reset_note = "wx_prompt_reset_note"
     const val wx_prompt_inject_max = "wx_prompt_inject_max"
     const val wx_prompt_inject_hint = "wx_prompt_inject_hint"
     const val wx_prompt_inject_size = "wx_prompt_inject_size"
@@ -1659,7 +1665,6 @@ object S {
     const val wx_moments_no_interaction = "wx_moments_no_interaction"
     const val wx_prompt_inject_max_moments = "wx_prompt_inject_max_moments"
     const val wx_prompt_inject_moments_hint = "wx_prompt_inject_moments_hint"
-    const val wx_prompt_moments_default = "wx_prompt_moments_default"
     const val wx_prompt_moments_vars = "wx_prompt_moments_vars"
     const val wx_settings_appearance = "wx_settings_appearance"
     const val wx_theme_follow = "wx_theme_follow"
@@ -3198,6 +3203,7 @@ object S {
         "wx_media_failed" to R.string.wx_media_failed,
         "wx_media_generating" to R.string.wx_media_generating,
         "wx_media_queued" to R.string.wx_media_queued,
+        "wx_media_declare" to R.string.wx_media_declare,
         "wx_section_groups" to R.string.wx_section_groups,
         "wx_section_contacts" to R.string.wx_section_contacts,
         "wx_empty_contacts" to R.string.wx_empty_contacts,
@@ -3270,14 +3276,19 @@ object S {
         "wx_prompt_group_label" to R.string.wx_prompt_group_label,
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
-        "wx_prompt_default_note" to R.string.wx_prompt_default_note,
-        "wx_prompt_single_default" to R.string.wx_prompt_single_default,
-        "wx_prompt_group_default" to R.string.wx_prompt_group_default,
-        "wx_prompt_ai_default" to R.string.wx_prompt_ai_default,
+        "wx_prompt_slots_note" to R.string.wx_prompt_slots_note,
+        "wx_prompt_preset_default" to R.string.wx_prompt_preset_default,
+        "wx_prompt_preset_add" to R.string.wx_prompt_preset_add,
+        "wx_prompt_preset_copy" to R.string.wx_prompt_preset_copy,
+        "wx_prompt_preset_name" to R.string.wx_prompt_preset_name,
+        "wx_prompt_preset_new_name" to R.string.wx_prompt_preset_new_name,
+        "wx_prompt_preset_copy_name" to R.string.wx_prompt_preset_copy_name,
+        "wx_prompt_preset_untitled" to R.string.wx_prompt_preset_untitled,
+        "wx_prompt_preset_blank" to R.string.wx_prompt_preset_blank,
+        "wx_prompt_preset_readonly" to R.string.wx_prompt_preset_readonly,
+        "wx_prompt_preset_delete_title" to R.string.wx_prompt_preset_delete_title,
+        "wx_prompt_preset_delete_text" to R.string.wx_prompt_preset_delete_text,
         "wx_prompt_story_label" to R.string.wx_prompt_story_label,
-        "wx_prompt_story_default" to R.string.wx_prompt_story_default,
-        "wx_prompt_reset" to R.string.wx_prompt_reset,
-        "wx_prompt_reset_note" to R.string.wx_prompt_reset_note,
         "wx_prompt_inject_max" to R.string.wx_prompt_inject_max,
         "wx_prompt_inject_hint" to R.string.wx_prompt_inject_hint,
         "wx_prompt_inject_size" to R.string.wx_prompt_inject_size,
@@ -3350,7 +3361,6 @@ object S {
         "wx_moments_no_interaction" to R.string.wx_moments_no_interaction,
         "wx_prompt_inject_max_moments" to R.string.wx_prompt_inject_max_moments,
         "wx_prompt_inject_moments_hint" to R.string.wx_prompt_inject_moments_hint,
-        "wx_prompt_moments_default" to R.string.wx_prompt_moments_default,
         "wx_prompt_moments_vars" to R.string.wx_prompt_moments_vars,
         "wx_settings_appearance" to R.string.wx_settings_appearance,
         "wx_theme_follow" to R.string.wx_theme_follow,
@@ -4890,6 +4900,7 @@ object S {
         "wx_media_failed" to "生成失败，点击重试",
         "wx_media_generating" to "生成中…",
         "wx_media_queued" to "排队中…",
+        "wx_media_declare" to "简述",
         "wx_section_groups" to "群聊",
         "wx_section_contacts" to "联系人",
         "wx_empty_contacts" to "还没有联系人",
@@ -4962,14 +4973,19 @@ object S {
         "wx_prompt_group_label" to "群聊提示词",
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
-        "wx_prompt_default_note" to "留空使用默认",
-        "wx_prompt_single_default" to "留空使用内置单聊规则",
-        "wx_prompt_group_default" to "留空使用内置群聊规则",
-        "wx_prompt_ai_default" to "留空使用内置格式",
+        "wx_prompt_slots_note" to "每个提示词在下拉框里选要用哪一版：内置的「默认」只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效",
+        "wx_prompt_preset_default" to "默认",
+        "wx_prompt_preset_add" to "新增",
+        "wx_prompt_preset_copy" to "复制",
+        "wx_prompt_preset_name" to "标题（下拉框里显示的名字）",
+        "wx_prompt_preset_new_name" to "新建提示词",
+        "wx_prompt_preset_copy_name" to "%1\$s - 副本",
+        "wx_prompt_preset_untitled" to "未命名",
+        "wx_prompt_preset_blank" to "留空则使用内置默认",
+        "wx_prompt_preset_readonly" to "内置文本，只读",
+        "wx_prompt_preset_delete_title" to "删除「%1\$s」？",
+        "wx_prompt_preset_delete_text" to "这一版会被删除，这个提示词改回「默认」。点「保存」后生效",
         "wx_prompt_story_label" to "正文微信提示词（写在正文里的微信回复）",
-        "wx_prompt_story_default" to "留空使用内置规则",
-        "wx_prompt_reset" to "恢复默认",
-        "wx_prompt_reset_note" to "「恢复默认」把这一栏换回内置文本，点「保存」后生效；你的其他修改不会被覆盖",
         "wx_prompt_inject_max" to "注入正文的每个对话最大条数",
         "wx_prompt_inject_hint" to "正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。",
         "wx_prompt_inject_size" to "正文微信注入约 %1\$d tokens",
@@ -5042,7 +5058,6 @@ object S {
         "wx_moments_no_interaction" to "这次没有产生新的互动，可以再试一次",
         "wx_prompt_inject_max_moments" to "朋友圈注入条数上限",
         "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",
-        "wx_prompt_moments_default" to "留空使用内置规则",
         "wx_prompt_moments_vars" to "朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）",
         "wx_settings_appearance" to "外观",
         "wx_theme_follow" to "跟随 App 主题",

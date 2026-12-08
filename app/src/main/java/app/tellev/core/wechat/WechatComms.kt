@@ -235,8 +235,8 @@ class WechatComms(
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
         val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock)
-        // Same line format as the history block (`[月-日 时:分] 我的昵称: 内容`).
-        val userTurn = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE)
+        // Same line format as the history block, then the format reminder (last thing read).
+        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock)
 
         val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
             is Generated.Text -> generated.value
@@ -655,8 +655,9 @@ class WechatComms(
     }
 
     /**
-     * Generate one moments picture slot: the stored English prompt through the shared runner
+     * Generate one moments media slot: the stored English prompt through the shared runner
      * (active preset, styles), status persisted so the card shows pending → generating → done.
+     * A video slot ([WxMomentImage.type]) gets a poster next to its file.
      */
     suspend fun generateMomentMedia(sessionId: String, postId: String, imageId: String) {
         if (!enabled()) return
@@ -666,12 +667,13 @@ class WechatComms(
         if (image.prompt.isBlank()) return
         val mediaSettings = mediaSettingsStore.load()
         val modified = MediaPromptPipeline.injectCharacterTags(image.prompt, mediaSettings.characterTags).modifiedPrompt
+        val isVideo = image.type == WX_MSG_VIDEO
 
         patchMomentImage(sessionId, postId, imageId) { it.copy(status = WX_MEDIA_GENERATING, error = "") }
         try {
-            val output = mediaRunner.generate(modified, MEDIA_TYPE_IMAGE)
+            val output = mediaRunner.generate(modified, if (isVideo) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE)
             patchMomentImage(sessionId, postId, imageId) {
-                it.copy(status = WX_MEDIA_DONE, path = output.relativePath, error = "")
+                it.copy(status = WX_MEDIA_DONE, path = output.relativePath, format = output.format, posterPath = output.posterPath ?: "", error = "")
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

@@ -15,7 +15,7 @@ object WechatMomentsOps {
     /** The feed keeps only the most recent posts; older ones drop with their comments. */
     const val MAX_POSTS = 200
 
-    /** Picture slots accepted per post; anything beyond is dropped at parse time. */
+    /** Media items accepted per post (pictures and videos alike); anything beyond is dropped at parse time. */
     const val MAX_IMAGES_PER_POST = 4
 
     /** New posts accepted from one reply (the prompts ask for 1–3). */
@@ -185,8 +185,8 @@ object WechatMomentsOps {
                     continue
                 }
                 val createdAt = resolveMomentTime(parsed.time, clock, earliest, clock)
-                val images = parsed.imagePrompts.take(MAX_IMAGES_PER_POST).map {
-                    WxMomentImage(id = newId("wxi"), prompt = it)
+                val images = parsed.media.take(MAX_IMAGES_PER_POST).map {
+                    WxMomentImage(id = newId("wxi"), type = it.type, prompt = it.prompt, declare = it.declare)
                 }
                 val post = WxMomentPost(
                     id = newId("wxp"),
@@ -538,12 +538,18 @@ object WechatMomentsOps {
             .sortedByDescending { it.no }
         val sb = StringBuilder("朋友圈（最近 ").append(selected.size)
             .append(" 条，# 后的编号供你引用；本次新发的动态编号从 #$next 起）：\n")
+        // The newest pictures / videos keep their whole prompt, the older ones a head of it —
+        // the same rule as the chat history ([WechatPromptKit.mediaHistoryText]).
+        val full = selected.flatMap { post -> post.images.map { post.id to it.id } }
+            .takeLast(WechatPromptKit.HISTORY_FULL_MEDIA_COUNT).toSet()
         selected.forEachIndexed { index, post ->
             if (index > 0) sb.append('\n')
             sb.append("#").append(post.no).append(' ').append(data.momentPromptName(post.contactId)).append(' ')
                 .append(formatFull(post.createdAtMillis)).append("：").append(post.text)
-            if (post.images.isNotEmpty()) {
-                sb.append(" [图片: ").append(post.images.joinToString("；") { it.prompt }).append(']')
+            post.images.forEach { image ->
+                sb.append(' ').append(
+                    WechatPromptKit.mediaHistoryText(image.type, image.prompt, image.declare, (post.id to image.id) in full),
+                )
             }
             if (post.awaitingInteractions) {
                 sb.append('\n').append("（").append(data.momentPromptName(post.contactId))

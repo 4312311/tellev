@@ -174,13 +174,41 @@ object MediaTagScanner {
      * The declare block immediately preceding position [pos] (only whitespace between them)
      * is associated with the media tag; anything further away is not (plugin `declareForPosition`).
      */
-    private fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? {
+    private fun declareForPosition(declares: List<DeclareMatch>, text: String, pos: Int): String? =
+        declareMatchBefore(declares, text, pos)?.text
+
+    private fun declareMatchBefore(declares: List<DeclareMatch>, text: String, pos: Int): DeclareMatch? {
         for (d in declares.asReversed()) {
             if (d.endExclusive > pos) continue
             val gap = text.substring(d.endExclusive, pos)
-            return if (gap.isBlank()) d.text else null
+            return if (gap.isBlank()) d else null
         }
         return null
+    }
+
+    /** A declare block of a text: the chars its whole tag pair takes, and the description inside. */
+    data class DeclareSpan(val range: IntRange, val text: String)
+
+    /**
+     * The declare block that sits immediately before [pos] (only whitespace between them), as
+     * the span of its whole tag pair — the same association the scan makes for a media tag
+     * ([declareForPosition]). Null when there is none.
+     */
+    fun declareSpanBefore(text: String, pos: Int): DeclareSpan? {
+        if (pos <= 0 || pos > text.length) return null
+        val match = declareMatchBefore(collectDeclares(text), text, pos) ?: return null
+        return DeclareSpan(match.start until match.endExclusive, match.text)
+    }
+
+    /**
+     * The declare block that opens [text] (nothing but whitespace in front of it) and the rest
+     * behind it: `null to text` when the text does not open with one.
+     */
+    fun takeLeadingDeclare(text: String): Pair<String?, String> {
+        val start = text.indexOfFirst { !it.isWhitespace() }
+        if (start < 0) return null to text
+        val match = collectDeclares(text).firstOrNull { it.start == start } ?: return null to text
+        return match.text to text.substring(match.endExclusive)
     }
 
     // ---------------------------------------------------------------------------

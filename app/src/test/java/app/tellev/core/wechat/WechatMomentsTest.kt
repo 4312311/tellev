@@ -1,16 +1,13 @@
 package app.tellev.core.wechat
 
-import app.tellev.core.extension.ExtensionSettingsStore
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.file.Files
 
 class WechatMomentsTest {
 
@@ -84,7 +81,7 @@ class WechatMomentsTest {
         assertEquals("7", block.posts[0].id)
         assertEquals("林雨", block.posts[0].author)
         assertEquals("加班到深夜", block.posts[0].text)
-        assertEquals(listOf("a rainy street", "warm coffee"), block.posts[0].imagePrompts)
+        assertEquals(listOf("a rainy street", "warm coffee"), block.posts[0].media.map { it.prompt })
         assertEquals(2026, block.posts[0].time?.year)
         assertEquals(23, block.posts[0].time?.hour)
         assertEquals(40, block.posts[0].time?.minute)
@@ -130,6 +127,38 @@ class WechatMomentsTest {
         assertEquals(at(2026, 12, 5, 23, 40), created.createdAtMillis)
         assertEquals(1, created.images.size)
         assertEquals(listOf(created.id to created.images.single().id), out.media)
+    }
+
+    @Test fun `a post's media keeps its kind and summary and the feed tells the newest ones whole`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val long = "b".repeat(120)
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<post author="林雨" time="23:40">下班[img_Declare]夜景[/img_Declare][image]$long[/image][video_Declare]车流[/video_Declare][video]a traffic timelapse[/video]</post>""",
+                    """<post author="林雨" time="23:45">周末[img_Declare]海边[/img_Declare][image]a seaside town $long[/image]</post>""",
+                ),
+            ),
+            clock = at(2026, 12, 5, 23, 50),
+            fromAi = true,
+        )
+        val posts = out.data.moments
+        assertEquals("下班", posts[0].text)
+        // A video slot next to a picture one, each with the summary written in front of it.
+        assertEquals(listOf(WX_MSG_IMAGE, WX_MSG_VIDEO), posts[0].images.map { it.type })
+        assertEquals(listOf("夜景", "车流"), posts[0].images.map { it.declare })
+        assertEquals(3, out.media.size)
+        val text = WechatMomentsOps.injectText(out.data, 10)
+        // The same notation as the chat history; the newest two media whole, the older one a
+        // head of 80 characters, prefix included.
+        val head = ("a seaside town $long").take(80)
+        assertTrue(text.contains("：周末 [img_Declare]海边[/img_Declare][image]$head…[/image]"))
+        assertTrue(
+            text.contains(
+                "：下班 [img_Declare]夜景[/img_Declare][image]$long[/image] [video_Declare]车流[/video_Declare][video]a traffic timelapse[/video]",
+            ),
+        )
     }
 
     @Test fun `a reply can like comment on and answer under its own new posts`() {
@@ -689,40 +718,8 @@ class WechatMomentsTest {
     }
 
     // ----------------------------------------------------------------------
-    // Prompt slot seeding (round 3)
+    // Built-in prompts
     // ----------------------------------------------------------------------
-
-    @Test fun `fresh install seeds the new prompts and round 3 replaces old ones`() = runBlocking {
-        val root = Files.createTempDirectory("tellev-wechat-moments-")
-        try {
-            val store = WechatSettingsStore(ExtensionSettingsStore(root))
-            // A fresh install seeds every slot with the current defaults.
-            val loaded = store.load()
-            assertEquals(WechatPromptKit.initialMomentsPrompt(), loaded.momentsPrompt)
-            assertEquals(WechatPromptKit.initialStoryWechatPrompt(), loaded.storyWechatPrompt)
-            assertEquals(WechatSettingsStore.PROMPT_SEED_VERSION, loaded.promptSeedVersion)
-            // A phone upgraded from before round 3 gets its two slots replaced outright:
-            // the old example taught a pattern the new parser cannot route.
-            store.save(WechatSettings(
-                promptsInitialized = true,
-                promptSeedVersion = 2,
-                storyWechatPrompt = "旧的正文提示词",
-                momentsPrompt = "旧的朋友圈提示词",
-                singleChatPrompt = "用户自定义的私聊提示词",
-            ))
-            val upgraded = store.load()
-            assertEquals(WechatPromptKit.initialMomentsPrompt(), upgraded.momentsPrompt)
-            assertEquals(WechatPromptKit.initialStoryWechatPrompt(), upgraded.storyWechatPrompt)
-            // Other slots are the user's to keep.
-            assertEquals("用户自定义的私聊提示词", upgraded.singleChatPrompt)
-            // Round 3 runs once: afterwards the user's edits rule (clearing falls back to the
-            // built-in default at request time).
-            store.save(upgraded.copy(momentsPrompt = "我又改了"))
-            assertEquals("我又改了", store.load().momentsPrompt)
-        } finally {
-            root.toFile().deleteRecursively()
-        }
-    }
 
     @Test fun `initial moments prompt names the output format`() {
         val prompt = WechatPromptKit.initialMomentsPrompt()
@@ -732,6 +729,9 @@ class WechatMomentsTest {
         assertTrue(prompt.contains("<comment id=\""))
         assertTrue(prompt.contains("{{user}}"))
         assertTrue(prompt.contains("{{now}}"))
+        // The close tag is demanded as its own line, with a self-check to catch it.
+        assertTrue(prompt.contains("单独一行 </moments> 结束"))
+        assertTrue(prompt.contains("输出前自查一遍"))
         // The old example's shape (a bare post plus a magic "4") must not come back.
         assertFalse(prompt.contains("<post author=\""))
         assertFalse(prompt.contains("<comment post=\"4\""))

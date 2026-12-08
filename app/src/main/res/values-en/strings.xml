@@ -1504,6 +1504,7 @@
     <string name="wx_media_failed">Failed, tap to retry</string>
     <string name="wx_media_generating">Generating…</string>
     <string name="wx_media_queued">Queued…</string>
+    <string name="wx_media_declare">Summary</string>
     <string name="wx_section_groups">Groups</string>
     <string name="wx_section_contacts">Contacts</string>
     <string name="wx_empty_contacts">No contacts yet</string>
@@ -1576,14 +1577,19 @@
     <string name="wx_prompt_group_label">Group chat prompt</string>
     <string name="wx_prompt_moments_label">Moments prompt</string>
     <string name="wx_prompt_ai_contacts_label">AI contact prompt</string>
-    <string name="wx_prompt_default_note">Empty = built-in default</string>
-    <string name="wx_prompt_single_default">Empty = built-in single chat rules</string>
-    <string name="wx_prompt_group_default">Empty = built-in group chat rules</string>
-    <string name="wx_prompt_ai_default">Empty = built-in format</string>
+    <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the menu: the built-in 「Default」 is read-only and changes with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」</string>
+    <string name="wx_prompt_preset_default">Default</string>
+    <string name="wx_prompt_preset_add">Add</string>
+    <string name="wx_prompt_preset_copy">Copy</string>
+    <string name="wx_prompt_preset_name">Title (the name shown in the menu)</string>
+    <string name="wx_prompt_preset_new_name">New prompt</string>
+    <string name="wx_prompt_preset_copy_name">%1$s - copy</string>
+    <string name="wx_prompt_preset_untitled">Untitled</string>
+    <string name="wx_prompt_preset_blank">Empty = built-in default</string>
+    <string name="wx_prompt_preset_readonly">Built-in text, read-only</string>
+    <string name="wx_prompt_preset_delete_title">Delete 「%1$s」?</string>
+    <string name="wx_prompt_preset_delete_text">This version is deleted and the prompt goes back to 「Default」. Takes effect on 「Save」</string>
     <string name="wx_prompt_story_label">Story WeChat prompt (WeChat replies written inside the story)</string>
-    <string name="wx_prompt_story_default">Empty = built-in rules</string>
-    <string name="wx_prompt_reset">Reset to default</string>
-    <string name="wx_prompt_reset_note">\"Reset to default\" puts the built-in text back in this slot and takes effect on \"Save\"; nothing else you changed is touched</string>
     <string name="wx_prompt_inject_max">Most recent messages per conversation injected into the story</string>
     <string name="wx_prompt_inject_hint">Every story request carries the story WeChat prompt plus the recent history of each phone conversation, so the story knows what was said on the phone. More messages are more complete and cost more tokens.</string>
     <string name="wx_prompt_inject_size">Story WeChat injection: about %1$d tokens</string>
@@ -1656,7 +1662,6 @@
     <string name="wx_moments_no_interaction">No new interactions this time; try again</string>
     <string name="wx_prompt_inject_max_moments">Moments inject limit</string>
     <string name="wx_prompt_inject_moments_hint">Max moments lines injected into the story (1-200); posts awaiting interaction are always included</string>
-    <string name="wx_prompt_moments_default">Leave empty to use the built-in rules</string>
     <string name="wx_prompt_moments_vars">Moments prompt variables: {{user}} (your nickname), {{contacts}} (contacts), {{moments}} (the feed), {{now}} (current time), {{lastRefresh}} (last refresh)</string>
     <string name="wx_settings_appearance">Appearance</string>
     <string name="wx_theme_follow">Follow app theme</string>

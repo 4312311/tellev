@@ -60,6 +60,7 @@ wx_send	发送
 wx_media_failed	生成失败，点击重试
 wx_media_generating	生成中…
 wx_media_queued	排队中…
+wx_media_declare	简述
 wx_section_groups	群聊
 wx_section_contacts	联系人
 wx_empty_contacts	还没有联系人
@@ -132,14 +133,19 @@ wx_prompt_single_label	单聊提示词
 wx_prompt_group_label	群聊提示词
 wx_prompt_moments_label	朋友圈提示词
 wx_prompt_ai_contacts_label	AI 联系人生成提示词
-wx_prompt_default_note	留空使用默认
-wx_prompt_single_default	留空使用内置单聊规则
-wx_prompt_group_default	留空使用内置群聊规则
-wx_prompt_ai_default	留空使用内置格式
+wx_prompt_slots_note	每个提示词在下拉框里选要用哪一版：内置的「默认」只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效
+wx_prompt_preset_default	默认
+wx_prompt_preset_add	新增
+wx_prompt_preset_copy	复制
+wx_prompt_preset_name	标题（下拉框里显示的名字）
+wx_prompt_preset_new_name	新建提示词
+wx_prompt_preset_copy_name	%1$s - 副本
+wx_prompt_preset_untitled	未命名
+wx_prompt_preset_blank	留空则使用内置默认
+wx_prompt_preset_readonly	内置文本，只读
+wx_prompt_preset_delete_title	删除「%1$s」？
+wx_prompt_preset_delete_text	这一版会被删除，这个提示词改回「默认」。点「保存」后生效
 wx_prompt_story_label	正文微信提示词（写在正文里的微信回复）
-wx_prompt_story_default	留空使用内置规则
-wx_prompt_reset	恢复默认
-wx_prompt_reset_note	「恢复默认」把这一栏换回内置文本，点「保存」后生效；你的其他修改不会被覆盖
 wx_prompt_inject_max	注入正文的每个对话最大条数
 wx_prompt_inject_hint	正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。
 wx_prompt_inject_size	正文微信注入约 %1$d tokens
@@ -212,7 +218,6 @@ wx_moments_unrouted_comment	「%1$s」在 %2$s 下的评论
 wx_moments_no_interaction	这次没有产生新的互动，可以再试一次
 wx_prompt_inject_max_moments	朋友圈注入条数上限
 wx_prompt_inject_moments_hint	注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制
-wx_prompt_moments_default	留空使用内置规则
 wx_prompt_moments_vars	朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）
 wx_settings_appearance	外观
 wx_theme_follow	跟随 App 主题

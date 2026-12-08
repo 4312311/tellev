@@ -36,7 +36,7 @@ class WechatPromptKitTest {
 
     @Test fun `chat system prompt carries sections and persona`() {
         val contact = contact("p1", "林雨").copy(relation = "同学", gender = WX_GENDER_FEMALE, persona = "文静")
-        val settings = WechatSettings(jailbreakPrompt = "破限内容 {{user}}")
+        val settings = using(WechatPromptSlot.JAILBREAK, "破限内容 {{user}}")
         val prompt = WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data(contacts = listOf(contact)),
@@ -86,37 +86,35 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("彻底放下 AI 助手身份"))
     }
 
-    @Test fun `dedicated single and group slots override legacy chat prompt`() {
-        val both = WechatSettings(chatPrompt = "旧聊天规则")
+    @Test fun `single and group windows each use their own slot's text`() {
+        val both = using(
+            WechatPromptSlot.GROUP, "群聊专属规则",
+            using(WechatPromptSlot.SINGLE, "单聊专属规则"),
+        )
         val single = singleChat("p1")
         val group = WxChat(id = "g", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("p1"))
 
-        val legacySingle = WechatPromptKit.buildChatSystemPrompt(
+        val singlePrompt = WechatPromptKit.buildChatSystemPrompt(
             settings = both, data = data(), chat = single,
             worldText = "", storyContext = "", characterContext = "", nowMillis = 1L,
         )
-        val legacyGroup = WechatPromptKit.buildChatSystemPrompt(
+        val groupPrompt = WechatPromptKit.buildChatSystemPrompt(
             settings = both, data = data(), chat = group,
             worldText = "", storyContext = "", characterContext = "", nowMillis = 1L,
         )
-        assertTrue(legacySingle.contains("旧聊天规则"))
-        assertTrue(legacyGroup.contains("旧聊天规则"))
-        assertFalse(legacySingle.contains(WechatPromptKit.initialSingleChatPrompt()))
-
-        val split = both.copy(singleChatPrompt = "单聊专属规则", groupChatPrompt = "群聊专属规则")
-        val splitSingle = WechatPromptKit.buildChatSystemPrompt(
-            settings = split, data = data(), chat = single,
-            worldText = "", storyContext = "", characterContext = "", nowMillis = 1L,
-        )
-        val splitGroup = WechatPromptKit.buildChatSystemPrompt(
-            settings = split, data = data(), chat = group,
-            worldText = "", storyContext = "", characterContext = "", nowMillis = 1L,
-        )
-        assertTrue(splitSingle.contains("单聊专属规则"))
-        assertTrue(splitGroup.contains("群聊专属规则"))
-        assertFalse(splitSingle.contains("群聊专属规则"))
-        assertFalse(splitGroup.contains("旧聊天规则"))
+        assertTrue(singlePrompt.contains("单聊专属规则"))
+        assertTrue(groupPrompt.contains("群聊专属规则"))
+        assertFalse(singlePrompt.contains("群聊专属规则"))
+        assertFalse(groupPrompt.contains("单聊专属规则"))
+        // A slot on a preset sends that alone, never the built-in text beside it.
+        assertFalse(singlePrompt.contains(WechatPromptKit.initialSingleChatPrompt()))
     }
+
+    /** [base] with one preset for [slot] and the slot picked on it. */
+    private fun using(slot: WechatPromptSlot, text: String, base: WechatSettings = WechatSettings()) = base.copy(
+        promptPresets = base.promptPresets + (slot.id to listOf(WechatPromptPreset("id", "我的版本", text))),
+        promptSelection = base.promptSelection + (slot.id to "id"),
+    )
 
     @Test fun `history section carries formatted messages and skips pending turn`() {
         val messages = listOf(
@@ -167,6 +165,8 @@ class WechatPromptKitTest {
         val at = cal.timeInMillis
         val longPrompt = "a".repeat(300)
         val messages = listOf(
+            // An old picture: its summary whole, its prompt cut to a head.
+            WxMessage(id = "m0", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]$longPrompt[/image]", declare = "一张很长的图"),
             WxMessage(id = "m1", senderId = "p1", type = WX_MSG_TEXT, text = "带时间", createdAtMillis = at),
             WxMessage(id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "无时间"),
             WxMessage(id = "m3", senderId = WX_ME, type = WX_MSG_TEXT, text = "我说的", createdAtMillis = at),
@@ -177,6 +177,8 @@ class WechatPromptKitTest {
             WxMessage(id = "m8", senderId = "p1", type = WX_MSG_TRANSFER, amount = "50", note = "欠你的", targetName = "陈阳"),
             WxMessage(id = "m9", senderId = "p1", type = WX_MSG_LOCATION, targetName = "江边小酒馆", note = "滨江路88号"),
             WxMessage(id = "m10", senderId = "p1", type = WX_MSG_QUOTE, text = "就来这家", quoteSenderId = WX_ME, quoteText = "晚上聚吗"),
+            // The newest two media (a video and a picture) keep their whole prompt.
+            WxMessage(id = "m10b", senderId = WX_ME, type = WX_MSG_VIDEO, text = "[video]$longPrompt[/video]", declare = "夜景"),
             WxMessage(id = "m11", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]$longPrompt[/image]"),
         )
         val lines = WechatPromptKit.formatHistory(
@@ -185,6 +187,8 @@ class WechatPromptKitTest {
         ).lines()
         assertEquals(
             listOf(
+                // The oldest picture: its summary whole, its prompt cut to a head.
+                "[图片]林雨: [img_Declare]一张很长的图[/img_Declare][image]${"a".repeat(80)}…[/image]",
                 "[12-03 12:30] [文本]林雨: 带时间",
                 "[文本]林雨: 无时间",
                 "[12-03 12:30] [文本]阿测: 我说的",
@@ -195,8 +199,9 @@ class WechatPromptKitTest {
                 "[转账]林雨: 陈阳|50元|欠你的",
                 "[定位]林雨: 江边小酒馆|滨江路88号",
                 "[引用]林雨: 阿测: 晚上聚吗|就来这家",
-                // A generated picture's full prompt is not worth its tokens in every later request.
-                "[图片]林雨: [image]${"a".repeat(80)}…[/image]",
+                // The newest media: what the model wrote is what it reads back.
+                "[视频]阿测: [video_Declare]夜景[/video_Declare][video]$longPrompt[/video]",
+                "[图片]林雨: [image]$longPrompt[/image]",
             ),
             lines,
         )
@@ -338,6 +343,26 @@ class WechatPromptKitTest {
         assertEquals(170 to 17, WechatPromptKit.storySizes(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")))
     }
 
+    @Test fun `an AI floor dated by its blocks alone still tells its story`() {
+        // The 2026-12-07 revision dates such a floor by the newest complete time in its blocks
+        // and imports it; its story belongs in the request like a tagged floor's.
+        val dated = "<wechat date=\"2026-12-05\" chatType=\"私聊\" chatName=\"林雨\">\n[23:15] [文本]林雨: 在吗\n</wechat>"
+        val undated = "<wechat chatType=\"私聊\" chatName=\"林雨\">\n[23:15] [文本]林雨: 在吗\n</wechat>"
+        fun msg(id: String, name: String, content: String) =
+            ChatMessage(id = id, role = MessageRole.Character, name = name, content = content, createdAtMillis = 0L)
+        val messages = listOf(
+            msg("m1", "陈阳", "他回到家，累坏了\n$dated"),
+            // No tag and nothing to infer one from: still left out whole.
+            msg("m2", "林芝夏", "块里没有日期\n$undated"),
+            msg("m3", "江棠", "连块都没有"),
+        )
+        // The blocks themselves never enter: the phone's chat records hold what they said.
+        assertEquals(
+            listOf("陈阳: 他回到家，累坏了"),
+            WechatPromptKit.storyLines(messages, 10, WX_STORY_FILTER_ALL, listOf("content")),
+        )
+    }
+
     @Test fun `world entries activate like SillyTavern and respect the character budget`() {
         fun entry(id: String, order: Int, content: String, constant: Boolean = false, keys: List<String> = emptyList()) =
             app.tellev.core.model.WorldBookEntry(
@@ -390,8 +415,55 @@ class WechatPromptKitTest {
                 assertTrue("not a well-formed example line: $line", ok)
             }
         }
-        // The format other image world books ask for must not leak into the output.
-        assertTrue(WechatPromptKit.initialSingleChatPrompt().contains("[图片]（描述）（提示词）"))
+        // Pictures and videos are asked for in one notation: a Chinese declare, then the prompt
+        // tag. No other image format is mentioned, not even to rule it out.
+        assertTrue(WechatPromptKit.initialSingleChatPrompt().contains("[img_Declare]"))
+        assertTrue(WechatPromptKit.initialSingleChatPrompt().contains("[video_Declare]"))
+        assertTrue(WechatPromptKit.initialGroupChatPrompt().contains("[img_Declare]"))
+        assertFalse(WechatPromptKit.initialSingleChatPrompt().contains("（描述）（提示词）"))
+        assertFalse(WechatPromptKit.initialGroupChatPrompt().contains("世界书"))
+        // The examples show the notation; through the real parser they are stored with the summary.
+        val parsed = WechatReplyParser.parseLines(
+            WechatPromptKit.initialSingleChatPrompt().substringAfterLast("<wechat ").substringBefore("</wechat>")
+                .let { "<wechat>$it</wechat>" },
+        )
+        val examplePicture = parsed.first { it.type == WX_MSG_IMAGE }
+        assertEquals("[image]a tired young woman slumping on a sofa at night, warm anime style[/image]", examplePicture.text)
+        assertEquals("窝在沙发上累瘫了", examplePicture.declare)
+        assertEquals("窗外在下雨", parsed.first { it.type == WX_MSG_VIDEO }.declare)
+    }
+
+    @Test fun `built-in chat prompts demand the wechat close tag`() {
+        listOf(
+            "私聊" to WechatPromptKit.initialSingleChatPrompt(),
+            "群聊" to WechatPromptKit.initialGroupChatPrompt(),
+        ).forEach { (_, prompt) ->
+            assertTrue(prompt.contains("单独一行 </wechat> 结束"))
+            assertTrue(prompt.contains("输出前自查一遍"))
+        }
+    }
+
+    @Test fun `chat user turn carries the pending messages and the format reminder`() {
+        val contact = contact("p1", "林雨")
+        val chat = singleChat(
+            "p1",
+            listOf(
+                WxMessage(id = "a1", senderId = "p1", text = "早", fromAi = true, createdAtMillis = 1L),
+                WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "吃了吗", createdAtMillis = 2L),
+            ),
+        )
+        val turn = WechatPromptKit.chatUserTurn(data(contacts = listOf(contact)), chat)
+        // The pending message in the history line format, then the reminder as the last word.
+        assertTrue(turn.contains("[文本]阿测: 吃了吗"))
+        assertTrue(turn.substringAfterLast("\n\n").endsWith("）"))
+        assertTrue(turn.contains("</wechat>"))
+        assertTrue(turn.contains("chatType=\"私聊\""))
+        assertTrue(turn.contains("chatName=\"林雨\""))
+        assertFalse(turn.contains("{{"))
+
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "觅食群", memberIds = listOf("p1"), messages = chat.messages)
+        val groupTurn = WechatPromptKit.chatUserTurn(data(contacts = listOf(contact)), group)
+        assertTrue(groupTurn.contains("chatType=\"群聊\""))
     }
 
     @Test fun `chat macros name the window, its type and the day`() {
@@ -453,7 +525,7 @@ class WechatPromptKitTest {
 
     @Test fun `contact prompt uses the slot text when the user wrote one`() {
         val prompt = WechatPromptKit.buildContactSystemPrompt(
-            settings = WechatSettings(aiContactPrompt = "只输出 {{user}} 的家人们"),
+            settings = using(WechatPromptSlot.AI_CONTACTS, "只输出 {{user}} 的家人们"),
             userName = "阿测",
             worldText = "", storyContext = "", characterContext = "",
             nowMillis = 1L,
@@ -578,6 +650,12 @@ class WechatPromptKitTest {
         assertFalse(prompt.contains("联系人名字"))
         assertTrue(prompt.contains("私聊填联系人的昵称"))
         assertTrue(prompt.contains("多个 <wechat> 块"))
+        // The time tag is not a WeChat rule: a reply with no WeChat in it still has one, its
+        // place is fixed, and the example shows it after the last block.
+        assertTrue(prompt.contains("只写了正文，也必须写"))
+        assertTrue(prompt.contains("紧跟在正文叙述结束的地方"))
+        assertTrue(prompt.contains("这一轮就一个块都不写"))
+        assertTrue(prompt.lastIndexOf("<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>") > prompt.lastIndexOf("</moments>"))
         // Expanded for a real phone nothing is left unreplaced; the story's own macros survive.
         val out = WechatPromptKit.expandStoryMacros(prompt, storyPhone(), 200)
         assertFalse(out.contains("{{wx"))

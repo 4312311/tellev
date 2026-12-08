@@ -42,6 +42,20 @@ const val WX_ACTION_CLAIMED = "claimed"
 const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
 
+/**
+ * The declare block in front of a picture / video: the model's one-sentence Chinese summary
+ * of what the media shows, written `[img_Declare]…[/img_Declare]` right before the
+ * `[image]…[/image]` tag (same notation as the story chat, see MediaTagScanner).
+ */
+const val WX_DECLARE_IMAGE = "[img_Declare]"
+const val WX_DECLARE_VIDEO = "[video_Declare]"
+
+/** The declare block's opening tag for a `WX_MSG_IMAGE` / `WX_MSG_VIDEO` item. */
+fun declareOpenTag(type: String): String = if (type == WX_MSG_VIDEO) WX_DECLARE_VIDEO else WX_DECLARE_IMAGE
+
+/** The declare block's closing tag for a `WX_MSG_IMAGE` / `WX_MSG_VIDEO` item. */
+fun declareCloseTag(type: String): String = if (type == WX_MSG_VIDEO) "[/video_Declare]" else "[/img_Declare]"
+
 /** Media delivery states for [WxMessage.mediaStatus]. */
 const val WX_MEDIA_PENDING = "pending"
 const val WX_MEDIA_GENERATING = "generating"
@@ -83,6 +97,8 @@ data class WxMessage(
     val type: String = WX_MSG_TEXT,
     /** Text content; for media messages the original `[image]…`/`[video]…` tag. */
     val text: String = "",
+    /** Picture / video: the Chinese summary the model wrote in front of the tag; shown and fed back, never generated from. */
+    val declare: String = "",
     val mediaStatus: String = "",
     /** Generated media path relative to the data root (see [WX_MEDIA_DONE]). */
     val mediaPath: String = "",
@@ -151,6 +167,14 @@ data class WxMomentImage(
     /** [WX_MEDIA_PENDING] / GENERATING / DONE / ERROR. */
     val status: String = WX_MEDIA_PENDING,
     val error: String = "",
+    /** [WX_MSG_IMAGE] (default) or [WX_MSG_VIDEO]: pictures and videos share the slot. */
+    val type: String = WX_MSG_IMAGE,
+    /** The Chinese summary in front of the prompt ([WxMessage.declare]). */
+    val declare: String = "",
+    /** "png" | "mp4" | … */
+    val format: String = "png",
+    /** First-frame poster for videos, path relative to the data root. */
+    val posterPath: String = "",
 )
 
 /**

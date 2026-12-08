@@ -13,14 +13,15 @@
 | 文件 | 职责 |
 |---|---|
 | `core/wechat/WechatModels.kt` | 常量 + 全部数据类（`WechatData` / `WxChat` / `WxMessage` / `WxContact` / `WxMomentPost` / `WxMomentComment` / `WxMomentImage` / `WechatSessionSettings` / `WxStoryImport`） |
-| `core/wechat/WechatSettings.kt` | `WechatSettings`（App 级设置）+ `WechatSettingsStore`（读写 + 提示词种子） |
+| `core/wechat/WechatSettings.kt` | `WechatSettings`（App 级设置）+ `WechatSettingsStore`（读写） |
 | `core/wechat/WechatStore.kt` | 每会话手机文档的读写/原子更新/回收站 |
 | `core/wechat/WechatReplyParser.kt` | 解析模型输出：`<wechat>` 块、行、八种消息类型、`<moments>` 块（`<post>/<like>/<comment>`）、`<CurrentDateTime>`、联系人行 |
 | `core/wechat/WechatReplyAssembler.kt` | **纯函数**：解析结果 → 存储消息、路由、正文楼层合并（聊天+朋友圈）、用户的编辑/删除/引用消息 |
 | `core/wechat/WechatMomentsOps.kt` | **纯函数**：朋友圈逻辑全集——`<moments>` 块合并、用户操作（发布/点赞/评论/编辑/删除）、联系人变动的级联清理、`{{wxMoments}}` 注入文本 |
 | `core/wechat/WechatPromptKit.kt` | 内置提示词文本、宏展开、聊天记录格式化、世界书选取、剧情过滤、正文变量、朋友圈系统提示词 |
+| `core/wechat/WechatPromptSlots.kt` | 六个提示词槽（`WechatPromptSlot`）+ 用户的自定义提示词（`WechatPromptPreset`）+ 「槽当前用哪段文本」的统一取法（`promptText`） |
 | `core/wechat/WechatComms.kt` | 手机侧 LLM 请求（聊天/联系人/朋友圈刷新/生成互动）+ 媒体生成 + 持久化（依赖多，**JVM 单测建不出来**） |
-| `core/wechat/WechatStoryBridge.kt` | 把手机状态做成一条世界书，供正文聊天注入 |
+| `core/wechat/WechatStoryBridge.kt` | 把手机状态做成世界书（`rules` 规则条目 + `time-tag` 时间标签提醒条目），供正文聊天注入 |
 | `core/wechat/WechatContactMerge.kt` | AI 联系人与现有联系人合并的纯函数（末尾接朋友圈的联系人清理） |
 | `core/wechat/WechatTimeFormat.kt` | **纯函数**：微信式分级时间（列表「下午 3:20 / 昨天 / 星期几 / 12月5日」、窗口分隔条、`yyyy-MM-dd HH:mm` 全时间） |
 | `feature/wechat/WechatViewModel.kt` | 状态与动作（绑定会话、同步正文、发送/生成、朋友圈动作、设置） |
@@ -74,10 +75,10 @@ WxMomentPost（一条动态）
 
 `WechatSettings`（App 级，存扩展设置 `extensions/wechat/settings.json` 的 `settings` 键）分四组：
 - 接口：`apiMode`（`main` 沿用主设置当前选中服务 / `custom` 独立 API——`customBaseUrl` + `customModel` 存设置 json，密钥存 SecretStore `wechat-custom-api-key`，按 openai-compatible 发请求；`customProviderId` 为废弃字段仅保数据兼容）、`temperature`、`maxTokens`（默认 20000）
-- 提示词槽：`jailbreakPrompt`、`singleChatPrompt`、`groupChatPrompt`、`storyWechatPrompt`、`aiContactPrompt`、`momentsPrompt`（朋友圈请求规则）
+- 提示词槽：六个槽（`WechatPromptSlot`：破限 / 单聊 / 群聊 / 正文微信 / AI 联系人 / 朋友圈）。存档只存用户自己的提示词 `promptPresets`（槽 id → `WechatPromptPreset(id, name, text)` 列表）和各槽选中的 id `promptSelection`；**内置默认文本不进存档**，升级后自动用新版。取文本一律走 `settings.promptText(slot)`：选中的自定义（文本非空）> 内置默认
 - 手机全局：`worldBookCharLimit`、`includeStoryContext`、`historyMessageLimit`(40)、`storyInjectMaxMessages`(200)、`storyInjectMaxMoments`(10，注入正文的朋友圈上限)
 - 仅作首次种子（之后读 `sessionSettings`）：`worldBookIds`、`worldBookExcludedEntries`、`storyContextFloors/Filter/FilterTags`
-- 种子状态：`promptsInitialized`、`promptSeedVersion`(当前 2，轮 2 填 `momentsPrompt` 槽)、`legacySessionSettingsMigrated`
+- 种子状态：`legacySessionSettingsMigrated`（提示词种子机制 `promptsInitialized` / `promptSeedVersion` 已随槽位改造删除；旧存档里的提示词文本字段按未知键忽略，不做迁移——模块发布前改的）
 
 ## 3. 存储与生命周期
 
@@ -92,10 +93,10 @@ WxMomentPost（一条动态）
 
 `generateReply(chatId)` → `WechatComms.replyToChat`：
 1. 取手机数据、设置（`forSession` 把会话级世界书/过滤套到旧字段上）、provider
-2. `systemPrompt` = 破限 + 单聊/群聊规则 + 【基本信息】+ 联系人人设 + 【世界设定】+ 【最近剧情】+ 【剧情背景】+ 【聊天记录】（见 `WechatPromptKit.buildChatSystemPrompt`）；user 轮 = 用户待回复的那几条（`latestUserMessages`）
+2. `systemPrompt` = 破限 + 单聊/群聊规则 + 【基本信息】+ 联系人人设 + 【世界设定】+ 【最近剧情】+ 【剧情背景】+ 【聊天记录】（见 `WechatPromptKit.buildChatSystemPrompt`）；user 轮 = 用户待回复的那几条（`latestUserMessages`）+ 格式提醒（`chatUserTurn`，把「时间标签 + `<wechat>` 块 + `</wechat>` 不能省略」放到模型最后读到的地方）
 3. `runGeneration`（非流式，一次 system + 一次 user）
-4. `WechatReplyParser` 解析 → `WechatReplyAssembler.messagesFromLines` → `appendReply` 落盘并启动媒体生成
-5. 时钟跟随本轮回复：手机轮的时间全部按共享时钟（`nowMillis`）解析，不碰系统时间；回复结束时间若晚于当前时钟则推进（**手机轮只进不退**，倒退只会来自正文标签变化）。未同步（nowMillis=0）时直接拒绝生成，绝不把系统时间戳进剧情
+4. `WechatReplyParser` 解析 → `WechatReplyAssembler.messagesFromLines` → `appendReply` 落盘并启动媒体生成。模型漏写 `</wechat>`（或闭合写坏）时，有起始标签就把起始标签之后当块正文照常解析，裸块标签行丢弃，标签不会变成消息气泡
+5. 时钟跟随本轮回复：手机轮的时间全部按共享时钟（`nowMillis`）解析，不碰系统时间；回复结束时间若晚于当前时钟则推进（**手机轮只进不退**，倒退只会来自正文标签变化）。行级戳超前时钟 6 小时内按原样保留（回复自然往后走几分钟），超过才回拨「昨天/去年」或钉回时钟。未同步（nowMillis=0）时直接拒绝生成，绝不把系统时间戳进剧情
 
 要点：
 - **发消息只存库不请求**（`sendMessage`），回复靠「生成回复」按钮或正文
@@ -112,11 +113,14 @@ WxMomentPost（一条动态）
 | **刷新** `refreshMoments` | 朋友圈页下拉 | 挑 1~3 位此刻有内容可发的联系人发新动态（不必人人发），也可顺带给已有动态点赞评论 | 内容入库；`momentsRefreshedAt = 时钟`；时钟按时间标签只进不退；不累加 momentsUnread（只从页面触发） |
 | **生成互动** `generateMomentInteractions` | 待互动条按钮 | 逐项列出待互动内容（`awaitingSummary`）：(a) 用户刚发的动态 → 挑合适联系人点赞/评论；(b) 用户在别人动态下的评论 → **该动态作者必须回复** | 入库并清除对应标记；没产生任何互动时报错提示可重试（标记保留） |
 
-块解析为空（只有时间标签）是合法结果，不算失败；解析不出块才算 `parse_failed`。新动态的配图走共享的 `MediaGenerationRunner` 生图管线（`generateMomentMedia` / `retryMomentMedia`）。
+块解析为空（只有时间标签）是合法结果，不算失败；解析不出块才算 `parse_failed`。模型漏写 `</moments>`（或起始标签带属性）时，`extractMomentsBlocks` 回退取起始标签之后到结尾为块体，`stripWechat` 也把未闭合块剥掉，post/like/comment 照常解析。新动态的配图走共享的 `MediaGenerationRunner` 生图管线（`generateMomentMedia` / `retryMomentMedia`）。
 
 ## 5. 微信 → 正文（注入）
 
-`WechatStoryBridge.storyWorldBook()` 生成一条世界书：id `__wechat_story`，单条目 `rules`，`constant` + `enabled` + `ignoreBudget`，`insertionOrder = 1000`。经 `GenerationRuntimeResolver(extraActiveWorldBooks = …)` 并入主聊天的世界书，**不受聊天里的世界书开关影响**。手机上没有联系人、没有群、朋友圈也空时不注入。
+`WechatStoryBridge.storyWorldBook()` 生成一本世界书：id `__wechat_story`，两条条目，都是 `constant` + `enabled` + `ignoreBudget`、`insertionOrder = 1000`。经 `GenerationRuntimeResolver(extraActiveWorldBooks = …)` 并入主聊天的世界书，**不受聊天里的世界书开关影响**。手机上没有联系人、没有群、朋友圈也空时不注入。
+
+- `rules`（位置 ↑Char，角色定义之前）：正文微信提示词，手机事实填进正文变量（见下表）
+- `time-tag`（**@D 深度 1、system 角色**，即聊天记录倒数第二条消息之前）：三句话的时间标签提醒（2026-12-08 加）。起因：规则条目离生成点很远，模型写完长篇正文切到预设的附加格式段时偶发漏掉 `<CurrentDateTime>`，纯正文楼层尤其容易漏，手机就没法给楼层定时间。提醒条目不经过提示词槽（用户自定义了正文提示词也照样带），只讲「每次必有 / 纯正文也要写 / 固定位置 / 不早于聊天记录最晚一条」，格式与理由仍留在规则条目里。`rules` 条目同期重写为三段：**时间标签（无条件，放最前 + 结尾自查）→ 微信内容取舍（有待回复/待互动必须写；没有则按剧情，整轮不写微信是正常的）→ 块格式**；示例里时间标签移到最后一个块之后
 
 内容 = 用户的「正文微信提示词」，其中的**正文变量**在注入时被替换（`WechatPromptKit.storyEntryContent` / `expandStoryMacros`）：
 
@@ -147,10 +151,12 @@ WxMomentPost（一条动态）
 
 **时间模型的设计理由**（原时间同步文档的决策，改代码前别推翻）：角色卡时间线与真实时间无关，旧版把微信时钟种子取系统时间并注入正文「不能早于它」，实测剧情在 2025-10 而时钟 2026-12、差 13 个月，正文标签被「只进不退」丢弃。所以：D1 初始为空、未同步只读；D2 允许手动设置但正文下次给时间以正文为准；D3 最新楼层缺标签用前一轮的（S1）；D4 无标签楼层不注入剧情上下文、块不导入不记账（补上标签后重读）；D5 允许回拨（删楼层/重生成时时钟跟着退、该楼层导入的内容撤回）；D6 正文不接收微信时间（`{{wxNow}}` 已删），靠聊天记录每行自带时间自行判断。老数据迁移靠 `clockMigrated`：首次同步无条件对齐一次（正文无标签就是 0 → 回 S0），退役系统时间种子。
 **2026-12-07 修订**：D3/D4 的「缺标签整层不导入」放宽为「块内最晚完整时间顶上」（INFERRED，内容照常导入）——微信块自带 `date=`，`date+时分` 就能拼出完整时间，整层丢弃太伤；楼层时间一律取标签与块内时间的最大值。D4 的「两样都没有才整层跳过」和其余决策不变。代价：块内写错时分（如 `01:12` 写成 `13:12`）会把时钟带偏，靠下一楼标签纠正。
+**2026-12-08 补漏**：D4 的「不注入剧情上下文」同步放宽——`WechatPromptKit.storyLines` 原先仍按「有没有标签」过滤，推定楼层（INFERRED）的正文进不了微信请求的【最近剧情】；现在与导入同一口径：标签或块内时间有其一就保留正文，两样都没有才整层跳过。
+**2026-12-08 跨午夜块修正**：模型常把块的 `date=` 写成入夜那天、行时分却已过午夜（`date="10-30"` 配 `[00:03]`），整块落在它所回复消息的前一天。导入时 `midnightShiftMs` 判定：块首行带日期时间早于窗口最后一条、**且**加一天后落在 [最后一条, 楼层时间] 区间内，整块带戳行平移一天；倒叙块（平移后仍早于最后一条）不动。
 
 ## 7. 回复格式（现行）
 
-手机和正文共用时间标签，**位置不限；正文楼层缺它时，块内最晚的完整时间会顶上（时钟标记为 INFERRED 推定），两样都没有的楼层整层不导入**：
+手机和正文共用时间标签，**解析器位置不限（提示词要求正文写在所有块之后）**；正文楼层缺它时，块内最晚的完整时间会顶上（时钟标记为 INFERRED 推定），两样都没有的楼层整层不导入：
 ```
 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>
 ```
@@ -166,14 +172,18 @@ WxMomentPost（一条动态）
 |---|---|
 | `[文本]` | 直接写 |
 | `[语音]` | 说的话（App 显示时长 = 字数/4 秒，点击展开文字） |
-| `[图片]` | 英文提示词，`[image]…[/image]` 或纯文本或世界书的 `（中文）（英文）` |
-| `[视频]` | 英文提示词，`[video]…[/video]` |
+| `[图片]` | `[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]`（简述可省；没包标签的裸提示词、`[img]…[/img]` 也收） |
+| `[视频]` | `[video_Declare]视频的中文简述[/video_Declare][video]英文提示词[/video]` |
 | `[红包]` | `金额元\|留言` |
 | `[转账]` | `金额元\|说明`，群里转给别人写 `收款人\|金额元\|说明` |
 | `[定位]` | `地点\|地址` |
 | `[引用]` | `被引用人: 原话\|回复` |
 
 `chatType`/`chatName` 属性是用户坚持保留的：正文里的块必须自带窗口信息才能路由。正文一次回复可以带多个块。单聊/群聊提示词里对三个属性有逐项说明和完整示例。
+
+**媒体只认一种写法**（2026-12-09 起）：微信是公共平台，不绑定某一本世界书，解析端不再折叠 `[图片]（中文描述）（英文提示词）` 这类记法——除上面的 app 格式外，`[图片]` 行的内容原样当提示词。简述（Declare，与主聊天 media-auto-generation 的 `[img_Declare]` 同一名法）解析后单独存 `WxMessage.declare`，不进 `text`、不进生图提示词；聊天气泡/朋友圈格右下角的「简述」角标点开大图查看器看全文。楼层重读时只有类型和提示词决定是否复用旧图，只改简述不重跑 ComfyUI。
+
+**历史回灌**（`formatHistory` / 朋友圈现状 `injectText` 共用 `mediaHistoryText`）：简述永远完整；提示词只对本次请求里最新的 2 个图片/视频（`HISTORY_FULL_MEDIA_COUNT`）保留全文，更早的截前 80 字加 `…`，没有提示词显示 `（已发送）`。
 
 手机提示词可用宏：`{{user}}`（微信昵称）、`{{chatName}}`、`{{chatType}}`、`{{date}}`、`{{now}}`/`{{time}}`、`{{members}}`。
 
@@ -182,7 +192,7 @@ WxMomentPost（一条动态）
 手机侧请求（刷新/生成互动）和正文共用同一个块格式，解析器只有一个（`extractMomentsBlocks`，先剥 think 和时间标签）。动态和评论都带数字 id，**同一次回复可以对自己新发的动态点赞、评论、回复**，互动紧跟所属动态：
 ```
 <moments>
-<post id="7" author="江棠阿姨" time="2026-12-05 22:10" images="英文提示词1|英文提示词2">下班了，一杯酒</post>
+<post id="7" author="江棠阿姨" time="2026-12-05 22:10">下班了，一杯酒[img_Declare]吧台上的威士忌[/img_Declare][image]英文提示词1[/image][video_Declare]车流[/video_Declare][video]英文视频提示词[/video]</post>
 <like post="7" by="林芝夏"/>
 <comment id="7.1" post="7" by="林芝夏" time="22:15">又喝上了</comment>
 <comment id="7.2" post="7" by="江棠阿姨" time="22:16" replyTo="7.1">就一杯</comment>
@@ -195,9 +205,10 @@ WxMomentPost（一条动态）
 - 解析顺序：**① 建全部新动态 → ② 点赞 → ③ 评论（按书写顺序）**。引用解析优先级：本批次声明的 id > 已有动态编号 > 新动态真实编号；声明的 id 写错时入库用真实编号、声明作为别名保留，模型自己的 `replyTo` 仍能命中；`replyTo` 落空的评论保留为普通评论（只丢回复关系）
 - `time` 缺省取时钟；`yyyy-MM-dd HH:mm` 或 `HH:mm`（同日）。钳制（只钉正、不丢弃）：动态 ∈ [刷新水位(手机侧)/不钳(正文), 时钟]，**没有聊天的「超前即昨天」解读，超前一律钳到 now**；评论 ≥ max(所属动态时间，被回复评论时间，同动态下本批次上一条评论时间)，≤ 时钟
 - 评论稳定序号：`WxMomentComment.no` 按动态内递增（删除留空洞不重排），`injectText`/`awaitingSummary` 的标签用真实序号；旧数据 `no = 0` 在读取时按位置补号（`withCommentNos`，`WechatStore` 读路径接线）
-- 上限：单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 张图（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
+- 上限：单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 个图/视频（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
+- 动态配图/视频（2026-12-09 起）：与聊天同一种写法，写在动态文字后面——`[img_Declare]简述[/img_Declare][image]提示词[/image]`、`[video_Declare]简述[/video_Declare][video]提示词[/video]`，解析器 `parseInlineMedia` 把它们取出，剩下的文字是动态正文；**动态必须有文字，只有图没有文字的整条丢弃**。朋友圈由此支持视频（`WxMomentImage.type/format/posterPath`）。旧的 `images="a|b"` 属性仍解析（老的自定义提示词可能还在写），内置提示词已不再提它
 - 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者；作者无 replyTo 直接评论且有待回复评论时也按回复处理）→ 清该评论 `awaitingReply`
-- 提示词种子 round 3（`PROMPT_SEED_VERSION = 3`）：朋友圈提示词与正文微信提示词整块替换为新协议文本（旧示例教的是解析器已不支持的写法）；其余槽位不受影响，恢复默认按钮取当前内置文本
+- 提示词槽改造（2026-12-08，取代旧的「内置文本复制进存档 + 恢复默认 + 种子轮次」）：内置默认只读、随版本更新；每个槽有下拉框选「默认」或自己的某一条，「新增」建空白一条、「复制」拷贝当前这版再改、「删除」只对自定义可用（有确认），自定义的标题就是下拉框里显示的名字。所有改动点「保存」后生效。朋友圈提示词与正文微信提示词的协议变更今后直接改内置文本即可
 
 `{{wxMoments}}` 渲染格式（`WechatMomentsOps.injectText`）：
 ```
@@ -250,7 +261,7 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 
 ## 10. 模拟器当前状态（2026-12-06，时间模型+朋友圈验收后）
 
-- 模拟器上「正文微信提示词」槽是**空的**（重置种子时被打断），运行时用内置默认，功能正常；想在设置页看到文本点「恢复默认」再保存
+- 提示词槽改造后存档不再存内置文本，「正文微信提示词」等六个槽一律默认选中「默认」（2026-12-08）
 - 角色卡「熟女双人的夜恋」下有十几个同名会话；有微信数据的是 `sess-d6f8462a-…`（会话列表第 6 个，验收时删了一个测试会话），其余几个空会话各有一部空手机
 - `sess-d6f8462a` 的手机已完成时钟迁移：剧情时间 2025-10-23 19:12（旧消息当年按系统时间 2026-12 记，正好是时间模型解决的那类错位）；验收时的改动（标签增删/改时间）都已恢复原状，仅消息 id 因楼层重读而重新生成过、江棠阿姨窗口残留 6 条未读
 - 验收中删掉的测试会话 `sess-bcf7ee46`（含其手机 JSON）已清理

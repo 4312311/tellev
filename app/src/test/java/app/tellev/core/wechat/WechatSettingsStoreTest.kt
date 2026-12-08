@@ -2,6 +2,8 @@ package app.tellev.core.wechat
 
 import app.tellev.core.extension.ExtensionSettingsStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,23 +14,8 @@ class WechatSettingsStoreTest {
     private val root = Files.createTempDirectory("tellev-wechat-settings-")
     @After fun clean() { root.toFile().deleteRecursively() }
 
-    @Test fun `missing settings get prompt slots seeded once`() = runBlocking {
-        val store = WechatSettingsStore(ExtensionSettingsStore(root))
-        val loaded = store.load()
-        assertTrue(loaded.promptsInitialized)
-        assertEquals(WechatPromptKit.INITIAL_JAILBREAK_PROMPT, loaded.jailbreakPrompt)
-        assertEquals(WechatPromptKit.initialSingleChatPrompt(), loaded.singleChatPrompt)
-        assertEquals(WechatPromptKit.initialGroupChatPrompt(), loaded.groupChatPrompt)
-        assertEquals(WechatPromptKit.initialContactPrompt(), loaded.aiContactPrompt)
-        // Seeding persisted: a fresh store reads the seeded values instead of re-seeding.
-        assertEquals(loaded, WechatSettingsStore(ExtensionSettingsStore(root)).load())
-    }
-
-    @Test fun `blank slots are not re-seeded after initialization`() = runBlocking {
-        val store = WechatSettingsStore(ExtensionSettingsStore(root))
-        store.load()
-        store.save(WechatSettings(jailbreakPrompt = "", promptsInitialized = true))
-        assertEquals("", store.load().jailbreakPrompt)
+    @Test fun `missing settings load as the defaults`() = runBlocking {
+        assertEquals(WechatSettings(), WechatSettingsStore(ExtensionSettingsStore(root)).load())
     }
 
     @Test fun `save then load roundtrips all fields`() = runBlocking {
@@ -36,12 +23,10 @@ class WechatSettingsStoreTest {
         val settings = WechatSettings(
             apiMode = WX_API_CUSTOM,
             customProviderId = "custom:abc",
-            jailbreakPrompt = "破限",
-            chatPrompt = "规则",
-            singleChatPrompt = "单聊",
-            groupChatPrompt = "群聊",
-            momentsPrompt = "朋友圈",
-            aiContactPrompt = "联系人",
+            promptPresets = mapOf(
+                WechatPromptSlot.SINGLE.id to listOf(WechatPromptPreset("p-1", "我的单聊", "单聊")),
+            ),
+            promptSelection = mapOf(WechatPromptSlot.SINGLE.id to "p-1"),
             worldBookIds = listOf("w1", "w2"),
             worldBookCharLimit = 8000,
             worldBookExcludedEntries = mapOf("w1" to listOf("0", "3")),
@@ -52,32 +37,35 @@ class WechatSettingsStoreTest {
             historyMessageLimit = 20,
             temperature = 0.9,
             maxTokens = 512,
-            promptsInitialized = true,
         )
         store.save(settings)
-        // Loading runs the seed rounds the stored version is behind: rounds 1–2 fill blanks
-        // (nothing to fill here), round 3 replaces the two moments-protocol slots outright
-        // because the old texts cannot drive the new parser. Everything else comes back as saved.
-        assertEquals(
-            settings.copy(
-                storyWechatPrompt = WechatPromptKit.initialStoryWechatPrompt(),
-                momentsPrompt = WechatPromptKit.initialMomentsPrompt(),
-                promptSeedVersion = 3,
-            ),
-            store.load(),
-        )
+        assertEquals(settings, store.load())
+    }
+
+    @Test fun `prompt texts stored by builds before presets are ignored, not migrated`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("jailbreakPrompt", JsonPrimitive("旧破限"))
+                put("storyWechatPrompt", JsonPrimitive("旧的正文提示词"))
+                put("promptsInitialized", JsonPrimitive(true))
+                put("promptSeedVersion", JsonPrimitive(3))
+            })
+        })
+        // The module had not shipped: the slots simply start on their built-in texts.
+        assertEquals(WechatSettings(), WechatSettingsStore(base).load())
     }
 
     @Test fun `unrelated extension settings are not clobbered`() = runBlocking {
         val base = ExtensionSettingsStore(root)
-        base.saveSettings("other_ext", kotlinx.serialization.json.buildJsonObject {
-            put("keep", kotlinx.serialization.json.JsonPrimitive(7))
+        base.saveSettings("other_ext", buildJsonObject {
+            put("keep", JsonPrimitive(7))
         })
-        WechatSettingsStore(base).save(WechatSettings(chatPrompt = "规则"))
+        WechatSettingsStore(base).save(WechatSettings(customBaseUrl = "https://example.com"))
         assertEquals(
             7,
             base.getSettings("other_ext")["keep"]!!.toString().toInt(),
         )
-        assertTrue(base.getSettings("wechat")["settings"].toString().contains("规则"))
+        assertTrue(base.getSettings("wechat")["settings"].toString().contains("example.com"))
     }
 }

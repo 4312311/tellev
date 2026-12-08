@@ -1,5 +1,6 @@
 package app.tellev.core.wechat
 
+import app.tellev.core.media.MediaTagScanner
 import java.util.Calendar
 
 /**
@@ -13,8 +14,11 @@ import java.util.Calendar
  */
 object WechatReplyParser {
 
-    /** Tolerated slack when a stamped time is "in the future" relative to the phone clock. */
-    private const val FUTURE_SLACK_MS = 2L * 60 * 1000
+    /**
+     * How far ahead of the phone clock a stamped time may lie and still be kept: a reply runs
+     * a few minutes, at most a few hours, past "now". Further ahead means an earlier day.
+     */
+    private const val AHEAD_TOLERANCE_MS = 6L * 60 * 60 * 1000
 
     /**
      * One message line of a reply. [type] is a `WX_MSG_*` constant; [text] is the text, the voice
@@ -32,6 +36,8 @@ object WechatReplyParser {
         val targetName: String = "",
         val quoteSender: String? = null,
         val quoteText: String = "",
+        /** Picture / video: the Chinese summary written in front of the prompt tag. */
+        val declare: String = "",
     )
 
     /**
@@ -73,6 +79,12 @@ object WechatReplyParser {
      */
     private val WECHAT_BLOCK = Regex("""<wechat\s*([^>]*)>([\s\S]*?)</wechat\s*>""", RegexOption.IGNORE_CASE)
 
+    /** The first opening `<wechat …>` tag, closed or not: the fallback of [extractReplyBlock]. */
+    private val WECHAT_OPEN = Regex("""<wechat\b\s*([^>]*)>""", RegexOption.IGNORE_CASE)
+
+    /** A block tag standing alone on a line (`<wechat …>`, `</wechat>`, `<moments>`). */
+    private val BARE_BLOCK_TAG = Regex("""^</?\s*(?:wechat|moments)\b[^<>]*>$""", RegexOption.IGNORE_CASE)
+
     /** One `name="value"` attribute of the opening tag (straight or curly quotes). */
     private val BLOCK_ATTR = Regex("""(\w+)\s*=\s*["“]([^"”]*)["”]""")
 
@@ -107,30 +119,79 @@ object WechatReplyParser {
     private val ANY_CLOSE_TAG = Regex("""\[/[^\]\s]+\]\s*$""")
 
     /**
-     * Opening media markers at the start of a line body: the app's own tags plus the Chinese
-     * notation image-gen world books ask for (`[图片]（中文描述）（英文提示词）`).
+     * Opening media tag: the app's own `[image]` / `[video]` and the `[img]` alias, nothing
+     * else. `[img_Declare]` does not match (the bracket must follow the word).
      */
-    private val MEDIA_HEAD = Regex("""^\[(image|img|photo|图片|照片|video|视频)\]""", RegexOption.IGNORE_CASE)
+    private val MEDIA_HEAD = Regex("""^\[(image|img|video)\]""", RegexOption.IGNORE_CASE)
 
     /**
-     * Inner text of the last top-level parenthesised group of the Chinese notation, which is
-     * where image-gen world books put the English prompt. Depth-matched so a prompt that itself
-     * contains brackets (`(man offscreen)`) is kept whole.
+     * A media tag inside a running text (a moments post's body) and what it wraps: closed by
+     * any closing tag, or unclosed to the end of its line.
      */
-    private fun lastParenGroup(body: String): String? {
-        val close = body.lastOrNull() ?: return null
-        if (close != '）' && close != ')') return null
-        var depth = 0
-        for (i in body.indices.reversed()) {
-            when (body[i]) {
-                '）', ')' -> depth++
-                '（', '(' -> {
-                    depth--
-                    if (depth == 0) return body.substring(i + 1, body.length - 1).trim()
-                }
-            }
+    private val INLINE_MEDIA = Regex("""\[(image|img|video)\][ \t]*([\s\S]*?)(?:\[/[^\]\n]*\]|(?=\n)|\z)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * One picture / video as written: [type] a `WX_MSG_*` constant, [prompt] what goes to the
+     * generator, [declare] the Chinese summary in front of it (blank when none was written).
+     */
+    data class ParsedMedia(val type: String, val prompt: String, val declare: String) {
+        /** The stored form: the prompt in the app's own tag. */
+        val tag: String get() = mediaTag(type, prompt)
+    }
+
+    /** `[image]prompt[/image]` / `[video]prompt[/video]`: the one stored form of a media prompt. */
+    fun mediaTag(type: String, prompt: String): String = when (type) {
+        WX_MSG_VIDEO -> "[video]$prompt[/video]"
+        else -> "[image]$prompt[/image]"
+    }
+
+    /**
+     * The media item of a `[图片]` / `[视频]` line's content, or null when it carries no
+     * prompt. The content is `[img_Declare]中文简述[/img_Declare][image]prompt[/image]`: an
+     * optional declare block opens it, then the app's own tag (`[img]…[/img]` folds onto it)
+     * or, with no tag, the bare prompt. Nothing else is interpreted — whatever else was
+     * written is the prompt, other image notations included.
+     */
+    fun parseMedia(content: String, type: String): ParsedMedia? {
+        val (declare, rest) = MediaTagScanner.takeLeadingDeclare(content)
+        val text = rest.trim()
+        val head = MEDIA_HEAD.find(text)
+        val prompt = (if (head != null) text.substring(head.range.last + 1).replace(ANY_CLOSE_TAG, "") else text)
+            .trim()
+        if (prompt.isEmpty()) return null
+        val video = if (head != null) head.groupValues[1].equals("video", ignoreCase = true) else type == WX_MSG_VIDEO
+        return ParsedMedia(if (video) WX_MSG_VIDEO else WX_MSG_IMAGE, prompt, declare.orEmpty())
+    }
+
+    /**
+     * The media items of a moments post's body and the words left between them. Each
+     * `[img_Declare]简述[/img_Declare][image]prompt[/image]` (the declare optional; videos the
+     * same with `video`) is taken out in order of appearance; the remainder is the post's text.
+     */
+    fun parseInlineMedia(body: String): Pair<List<ParsedMedia>, String> {
+        val media = mutableListOf<ParsedMedia>()
+        val spans = mutableListOf<IntRange>()
+        for (match in INLINE_MEDIA.findAll(body)) {
+            val declare = MediaTagScanner.declareSpanBefore(body, match.range.first)
+            spans += (declare?.range?.first ?: match.range.first)..match.range.last
+            val prompt = match.groupValues[2].trim()
+            if (prompt.isEmpty()) continue
+            media += ParsedMedia(
+                if (match.groupValues[1].equals("video", ignoreCase = true)) WX_MSG_VIDEO else WX_MSG_IMAGE,
+                prompt,
+                declare?.text.orEmpty(),
+            )
         }
-        return null
+        if (spans.isEmpty()) return emptyList<ParsedMedia>() to body.trim()
+        val text = buildString {
+            var cursor = 0
+            for (span in spans) {
+                append(body, cursor, span.first)
+                cursor = span.last + 1
+            }
+            append(body, cursor, body.length)
+        }.replace(Regex("""\s+"""), " ").trim()
+        return media to text
     }
 
     /** The `<wechat>` block of a reply: its body and what the opening tag declares. */
@@ -149,17 +210,17 @@ object WechatReplyParser {
     // ----------------------------------------------------------------------
 
     /**
-     * One `<post id="7" author="…" time="…" images="a|b">text</post>` line of a moments block.
-     * [id] is the declared number of a new post; blank when the model left it off (the assembler
-     * then numbers the post by its position among the batch).
+     * One `<post id="7" author="…" time="…">text[img_Declare]…[/img_Declare][image]…[/image]</post>`
+     * line of a moments block. [id] is the declared number of a new post; blank when the model
+     * left it off (the assembler then numbers the post by its position among the batch).
      */
     data class ParsedMomentPost(
         val id: String,
         val author: String,
         val text: String,
         val time: ParsedTime?,
-        /** English image prompts; more than four are dropped by the assembler. */
-        val imagePrompts: List<String>,
+        /** The pictures / videos written in the body, then those of the older `images="a|b"` attribute. */
+        val media: List<ParsedMedia>,
     )
 
     /** One `<like post="4" by="…"/>` line; [post] is the referenced post's number as written. */
@@ -187,7 +248,10 @@ object WechatReplyParser {
         val comments: List<ParsedMomentComment>,
     )
 
-    private val MOMENTS_BLOCK = Regex("""<moments\s*>([\s\S]*?)</moments\s*>""", RegexOption.IGNORE_CASE)
+    private val MOMENTS_BLOCK = Regex("""<moments\b[^>]*>([\s\S]*?)</moments\s*>""", RegexOption.IGNORE_CASE)
+
+    /** The first opening `<moments …>` tag, closed or not: the fallback of [extractMomentsBlocks]. */
+    private val MOMENTS_OPEN = Regex("""<moments\b[^>]*>""", RegexOption.IGNORE_CASE)
     private val MOMENT_POST = Regex("""<post\s*([^>]*)>([\s\S]*?)</post\s*>""", RegexOption.IGNORE_CASE)
     private val MOMENT_LIKE = Regex("""<like\s+([^>]*?)/?\s*>\s*(?:</like\s*>)?""", RegexOption.IGNORE_CASE)
     private val MOMENT_COMMENT = Regex("""<comment\s*([^>]*)>([\s\S]*?)</comment\s*>""", RegexOption.IGNORE_CASE)
@@ -210,21 +274,32 @@ object WechatReplyParser {
     /** Every `<moments>` block of a text, in order (phone requests and story floors share it). */
     fun extractMomentsBlocks(reply: String): List<MomentsBlock> {
         val withoutThink = THINK_BLOCK.replace(reply, " ")
-        return MOMENTS_BLOCK.findAll(withoutThink).map { match ->
-            val body = CURRENT_TIME_TAG.replace(match.groupValues[1], " ")
+        val bodies = MOMENTS_BLOCK.findAll(withoutThink).map { it.groupValues[1] }.toList()
+        // No closed block but an opening tag: the model left the closer off, or the reply was
+        // cut. From that tag to the end is the feed — post/like/comment scanners read it the
+        // same way, and stray lines inside are ignored as they always were.
+        val allBodies = if (bodies.isEmpty()) {
+            MOMENTS_OPEN.find(withoutThink)?.let { listOf(withoutThink.substring(it.range.last + 1)) } ?: emptyList()
+        } else bodies
+        return allBodies.map { raw ->
+            val body = CURRENT_TIME_TAG.replace(raw, " ")
             val posts = mutableListOf<ParsedMomentPost>()
             val likes = mutableListOf<ParsedMomentLike>()
             val comments = mutableListOf<ParsedMomentComment>()
             for (post in MOMENT_POST.findAll(body)) {
                 val attrs = blockAttrs(post.groupValues[1])
-                val text = post.groupValues[2].trim()
                 val author = attrs["author"]?.trim().orEmpty()
+                // A post needs its words: pictures alone are not a post.
+                val (media, text) = parseInlineMedia(post.groupValues[2])
                 if (author.isEmpty() || text.isEmpty()) continue
-                val images = attrs["images"]?.split('|', '｜')
-                    ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                // `images="a|b"` is what earlier built-in prompts asked for; a user's own
+                // preset may still write it.
+                val older = attrs["images"]?.split('|', '｜')
+                    ?.map { it.trim() }?.filter { it.isNotEmpty() }
+                    ?.map { ParsedMedia(WX_MSG_IMAGE, it, "") }.orEmpty()
                 posts += ParsedMomentPost(
                     attrs["id"].orEmpty().trim().removePrefix("#"),
-                    author, text, momentTime(attrs["time"]), images,
+                    author, text, momentTime(attrs["time"]), media + older,
                 )
             }
             for (like in MOMENT_LIKE.findAll(body)) {
@@ -261,9 +336,14 @@ object WechatReplyParser {
      */
     fun extractReplyBlock(reply: String): ReplyBlock {
         val withoutThink = THINK_BLOCK.replace(reply, " ")
-        val match = WECHAT_BLOCK.find(withoutThink)
-            ?: return ReplyBlock(withoutThink.trim(), null, null, null)
-        return toReplyBlock(match)
+        WECHAT_BLOCK.find(withoutThink)?.let { return toReplyBlock(it) }
+        // No closed block but an opening tag: the model left the closer off, or the reply was
+        // cut. From that tag to the end is the block; read line by line instead, the tag
+        // itself would become a message with no sender.
+        WECHAT_OPEN.find(withoutThink)?.let { open ->
+            return toReplyBlock(open.groupValues[1], withoutThink.substring(open.range.last + 1).trim())
+        }
+        return ReplyBlock(withoutThink.trim(), null, null, null)
     }
 
     /** Every `<wechat>` block of a text, in order (a story floor may talk to several windows). */
@@ -297,8 +377,11 @@ object WechatReplyParser {
         return ranges
     }
 
-    private fun toReplyBlock(match: MatchResult): ReplyBlock {
-        val attrs = BLOCK_ATTR.findAll(match.groupValues[1])
+    private fun toReplyBlock(match: MatchResult): ReplyBlock =
+        toReplyBlock(match.groupValues[1], match.groupValues[2].trim())
+
+    private fun toReplyBlock(rawAttrs: String, body: String): ReplyBlock {
+        val attrs = BLOCK_ATTR.findAll(rawAttrs)
             .associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
         val date = attrs["date"]?.let { BLOCK_DATE.find(it) }?.let { m ->
             parsedTime(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(), 0, 0)
@@ -310,7 +393,7 @@ object WechatReplyParser {
                 else -> null
             }
         }
-        return ReplyBlock(match.groupValues[2].trim(), date, chatType, attrs["chatname"])
+        return ReplyBlock(body, date, chatType, attrs["chatname"])
     }
 
     /** The message lines of a reply: its `<wechat>` block body, or the whole text. */
@@ -341,6 +424,9 @@ object WechatReplyParser {
             var time = stamped.first
             line = stamped.second.trim()
             if (line.isEmpty()) continue
+            // A block tag on a line of its own is structure, never a message — even with a
+            // stamp in front of it.
+            if (BARE_BLOCK_TAG.containsMatchIn(line)) continue
             val blockDate = block.date
             if (time != null && blockDate != null && time.year == 0 && time.month == 0) {
                 time = ParsedTime(blockDate.year, blockDate.month, blockDate.day, time.hour, time.minute)
@@ -363,12 +449,16 @@ object WechatReplyParser {
     /**
      * A text without its `<wechat>` / `<moments>` blocks and time tags, for showing a story
      * floor to the model as plain story: the phone's own chat records and feed already hold
-     * what those blocks said.
+     * what those blocks said. An unclosed trailing moments block goes too — the closed-pass
+     * above removes whole blocks, so any opening tag left in the text is one whose closer
+     * never came, and everything from it on belongs to the feed.
      */
-    fun stripWechat(text: String): String =
-        CURRENT_TIME_TAG.replace(MOMENTS_BLOCK.replace(WECHAT_BLOCK.replace(text, ""), ""), "")
-            .replace(Regex("""\n{3,}"""), "\n\n")
-            .trim()
+    fun stripWechat(text: String): String {
+        var out = CURRENT_TIME_TAG.replace(MOMENTS_BLOCK.replace(WECHAT_BLOCK.replace(text, ""), ""), "")
+        val unclosed = MOMENTS_OPEN.find(out)
+        if (unclosed != null) out = out.substring(0, unclosed.range.first)
+        return out.replace(Regex("""\n{3,}"""), "\n\n").trim()
+    }
 
     /** The first instant of 2001: a date before it is a slip of the pen, not a time to keep. */
     private const val MIN_PLAUSIBLE_TIME = 978307200000L
@@ -460,8 +550,8 @@ object WechatReplyParser {
      * One body line (time stamp already removed) as a message.
      *
      * With a type tag the rest is `发送人: 内容` and the content is read per type:
-     *  - 文本: the text; `[图片]` / `[视频]`: the image prompt (the app form `[image]…[/image]`,
-     *    plain, or the image-gen world books' `（中文）（英文）` whose last group is the prompt);
+     *  - 文本: the text; `[图片]` / `[视频]`: the prompt and its summary ([parseMedia]); a
+     *    line without a prompt is dropped;
      *  - 语音: what was said; 红包 / 转账: `金额元|留言`, a transfer to someone else in a group
      *    `收款人|金额元|说明`; 定位: `地点|地址`; 引用: `对方的名字: 原话|回复`.
      * Without a type tag the line is the older form: a text line with an optional sender, or an
@@ -472,44 +562,33 @@ object WechatReplyParser {
         if (tagMatch != null) {
             val type = TYPE_ALIASES[tagMatch.groupValues[1].lowercase()] ?: WX_MSG_TEXT
             val split = splitSenderPrefix(line.substring(tagMatch.range.last + 1).trim())
-            // `[图片]（中文）（英文）` with no sender is the world books' notation: a prompt only.
-            if (split.first == null && (type == WX_MSG_IMAGE || type == WX_MSG_VIDEO)) {
-                return ParsedLine(null, normalizeMediaLine(line), type, time)
-            }
             val content = split.second.trim()
             if (content.isEmpty()) return null
-            // A matching closing tag (`[/语音]`) is accepted and dropped; media keep theirs.
-            val body = if (type == WX_MSG_IMAGE || type == WX_MSG_VIDEO) content else content.replace(ANY_CLOSE_TAG, "").trim()
+            if (type == WX_MSG_IMAGE || type == WX_MSG_VIDEO) {
+                val media = parseMedia(content, type) ?: return null
+                return ParsedLine(split.first, media.tag, media.type, time, declare = media.declare)
+            }
+            // A matching closing tag (`[/语音]`) is accepted and dropped.
+            val body = content.replace(ANY_CLOSE_TAG, "").trim()
             if (body.isEmpty()) return null
             return buildTyped(type, split.first, body, time)
         }
-        // Older form: an English prompt tag opens the line and has no sender prefix.
-        if (MEDIA_HEAD.containsMatchIn(line)) {
-            val type = if (line.startsWith("[video]", ignoreCase = true)) WX_MSG_VIDEO else WX_MSG_IMAGE
-            return ParsedLine(null, normalizeMediaLine(line), type, time)
+        // Older form: a media tag (its declare in front) opens the line and has no sender prefix.
+        val bare = MediaTagScanner.takeLeadingDeclare(line).second.trimStart()
+        if (MEDIA_HEAD.containsMatchIn(bare)) {
+            val media = parseMedia(line, WX_MSG_IMAGE) ?: return null
+            return ParsedLine(null, media.tag, media.type, time, declare = media.declare)
         }
         val split = splitSenderPrefix(line)
-        val content = normalizeMediaLine(split.second)
+        val content = split.second.trim()
         if (content.isEmpty()) return null
         return ParsedLine(split.first, content, WX_MSG_TEXT, time)
     }
 
-    /** Content of a typed line, read per message type. */
+    /** Content of a typed line, read per message type (pictures and videos are read by [parseMedia]). */
     private fun buildTyped(type: String, sender: String?, content: String, time: ParsedTime?): ParsedLine? {
         val parts = content.split('|', '｜').map { it.trim() }
         return when (type) {
-            WX_MSG_IMAGE, WX_MSG_VIDEO -> {
-                val open = if (type == WX_MSG_VIDEO) "[video]" else "[image]"
-                val close = if (type == WX_MSG_VIDEO) "[/video]" else "[/image]"
-                val prompt = when {
-                    // Already the app form, or the world books' `[图片]…` / `[img]…[/img]` notation.
-                    MEDIA_HEAD.containsMatchIn(content) -> normalizeMediaLine(content)
-                    // `（中文描述）（英文提示词）`: the last parenthesised group is the prompt.
-                    content.startsWith("（") || content.startsWith("(") -> open + (lastParenGroup(content) ?: content) + close
-                    else -> open + content + close
-                }
-                ParsedLine(sender, prompt, type, time)
-            }
             WX_MSG_VOICE -> ParsedLine(sender, content, type, time)
             WX_MSG_REDPACKET -> {
                 // `金额元|留言`; a line with no number in front is a greeting only.
@@ -554,7 +633,7 @@ object WechatReplyParser {
                     quoteText = quoted.second.trim(),
                 )
             }
-            else -> ParsedLine(sender, normalizeMediaLine(content), WX_MSG_TEXT, time)
+            else -> ParsedLine(sender, content, WX_MSG_TEXT, time)
         }
     }
 
@@ -609,35 +688,11 @@ object WechatReplyParser {
     }
 
     /**
-     * Fold the media notations into the app's own `[image]提示词[/image]` / `[video]…[/video]`
-     * tag, the only form the shared generation pipeline scans:
-     *  - already in app form → unchanged (tags lower-cased);
-     *  - `[图片]（中文描述）（英文提示词）` / `[视频]（…）（…）` → the last parenthesised group
-     *    is the prompt (image-gen world books put the English prompt there);
-     *  - `[image]prompt` / `[img]prompt[/img]` (other opening word or no close tag) → the
-     *    remaining text is the prompt.
-     * Anything without a usable prompt is returned unchanged and becomes a text bubble.
-     */
-    fun normalizeMediaLine(line: String): String {
-        val head = MEDIA_HEAD.find(line) ?: return line
-        val word = head.groupValues[1].lowercase()
-        val isVideo = word == "video" || word == "视频"
-        val open = if (isVideo) "[video]" else "[image]"
-        val close = if (isVideo) "[/video]" else "[/image]"
-        val body = line.substring(head.range.last + 1).trim()
-        val prompt = when {
-            word == "图片" || word == "照片" || word == "视频" -> lastParenGroup(body) ?: body
-            else -> body.replace(ANY_CLOSE_TAG, "")
-        }.trim()
-        if (prompt.isEmpty()) return line
-        return open + prompt + close
-    }
-
-    /**
      * Turn a parsed `[date time]` prefix into epoch millis on the phone clock. Missing fields
-     * come from [now]; a stamped time in the future (beyond [FUTURE_SLACK_MS]) means the model
-     * meant the previous day (`HH:mm`) or the previous year (`MM-dd HH:mm`); the result never
-     * precedes [prev] (the message before it in the same reply), so one reply stays monotonic.
+     * come from [now]; a stamped time far ahead of the clock (beyond [AHEAD_TOLERANCE_MS]) means
+     * the model meant the previous day (`HH:mm`) or the previous year (`MM-dd HH:mm`); the
+     * result never precedes [prev] (the message before it in the same reply), so one reply
+     * stays monotonic.
      */
     fun resolveMessageTime(time: ParsedTime?, now: Long, prev: Long): Long {
         if (time == null) return maxOf(now, prev)
@@ -654,7 +709,9 @@ object WechatReplyParser {
             cal.set(Calendar.DAY_OF_MONTH, time.day.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
         }
         var result = cal.timeInMillis
-        if (result > now + FUTURE_SLACK_MS) {
+        // A stamped time a little ahead of the clock is this reply running past "now": kept as
+        // written. Only one far ahead is read as an earlier day or pinned to now.
+        if (result - now > AHEAD_TOLERANCE_MS) {
             when {
                 // A time of day that is still ahead of us belongs to yesterday.
                 time.year == 0 && time.month == 0 -> {
@@ -673,6 +730,35 @@ object WechatReplyParser {
         // One reply never goes backwards (a stamp earlier than the line before it is a slip).
         if (result < prev) result = prev
         return result
+    }
+
+    /**
+     * How far a story block's dated lines move forward when the model dated its opening tag
+     * with the evening the scene started in but wrote the lines after midnight
+     * (`date="2026-10-30"` with `[00:03]`): the block then lands the day before the message
+     * it answers. One day only when the block's first dated line is earlier than the window's
+     * last message ([lastMessageMillis]) AND one day later lies between that message and the
+     * floor's own end ([floorTime]); zero otherwise.
+     */
+    fun midnightShiftMs(lines: List<ParsedLine>, lastMessageMillis: Long, floorTime: Long): Long {
+        if (lastMessageMillis <= 0L) return 0L
+        val first = lines.firstNotNullOfOrNull { it.time }?.takeIf { it.month > 0 } ?: return 0L
+        val at = Calendar.getInstance()
+        at.isLenient = false
+        at.clear()
+        at.timeInMillis = floorTime
+        if (first.year > 0) at.set(Calendar.YEAR, first.year)
+        at.set(Calendar.MONTH, first.month - 1)
+        at.set(Calendar.DAY_OF_MONTH, first.day.coerceIn(1, at.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        at.set(Calendar.HOUR_OF_DAY, first.hour)
+        at.set(Calendar.MINUTE, first.minute)
+        val start = runCatching { at.timeInMillis }.getOrNull() ?: return 0L
+        if (start >= lastMessageMillis) return 0L
+        at.add(Calendar.DAY_OF_MONTH, 1)
+        val shifted = runCatching { at.timeInMillis }.getOrNull() ?: return 0L
+        // The shift only exists to put the block back after the message it answers, inside
+        // the floor: a block still earlier after it (a flashback) is left as written.
+        return if (shifted in lastMessageMillis..floorTime) shifted - start else 0L
     }
 
     data class ParsedContact(
