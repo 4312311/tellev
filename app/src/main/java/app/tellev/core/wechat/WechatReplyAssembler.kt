@@ -142,8 +142,20 @@ object WechatReplyAssembler {
         val scan = scanStoryTime(messages)
         val storyTime = scan.latestTag ?: 0L
         val byId = messages.associateBy { it.id }
-        // 1. Floors read earlier that changed or are gone lose what they had produced.
-        val valid = data.storyImports.filter { byId[it.storyMessageId]?.content?.hashCode() == it.contentHash }
+        // 1. Floors read earlier whose TIME changed, or that are gone, lose what they had
+        // produced. Content-only edits leave both the phone's data and the record alone
+        // (方案 a：只有时间变才动); the user's WeChat-side edits on that floor survive them.
+        val valid = data.storyImports.filter { imp ->
+            if (!byId.containsKey(imp.storyMessageId)) return@filter false
+            val current = scan.floorTimes[imp.storyMessageId]
+            when {
+                // 楼层还在但已无时间（标签被删）：时间变了 → 撤回；重读循环里无时间
+                // 楼层整层跳过，所以只撤不重导。
+                current == null -> imp.storyMessageId !in scan.untagged
+                // 扫描窗口内可比对：只有时间相同才算未变（内容改了不算）。
+                else -> current == imp.floorTime
+            }
+        }
         val stale = data.storyImports.filterNot { it in valid }
         var chats = data.chats
         var moments = data.moments
@@ -255,7 +267,7 @@ object WechatReplyAssembler {
             }
             imports += WxStoryImport(
                 storyMessageId = floor.id,
-                contentHash = floor.content.hashCode(),
+                floorTime = floorTime,
                 messageIds = created,
                 momentPostIds = momentApply?.createdPosts?.map { it.id } ?: emptyList(),
                 momentCommentIds = momentApply?.createdComments?.map { "${it.first}:${it.second.id}" } ?: emptyList(),

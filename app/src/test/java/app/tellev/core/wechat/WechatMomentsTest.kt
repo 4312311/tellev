@@ -501,7 +501,7 @@ class WechatMomentsTest {
             moments = listOf(gone),
             storyImports = listOf(WxStoryImport(
                 storyMessageId = "f1",
-                contentHash = 1,
+                floorTime = 1L,
                 messageIds = listOf("m1"),
                 momentPostIds = listOf("gone", "keep"),
                 momentCommentIds = listOf("keep:kc", "gone:gc"),
@@ -638,8 +638,15 @@ class WechatMomentsTest {
         // Re-reading the same floors changes nothing.
         assertFalse(WechatReplyAssembler.mergeStory(first.data, listOf(floor1)).changed)
 
-        // Editing the floor withdraws what it had produced.
-        val edited = floor("f1", content.replace("今天真累", "今天累但开心"))
+        // A text-only edit with the time untouched changes nothing (方案 a：只看时间).
+        val touched = floor("f1", content.replace("今天真累", "今天累但开心"))
+        assertFalse(WechatReplyAssembler.mergeStory(first.data, listOf(touched)).changed)
+
+        // Editing the floor AND its time withdraws what it had produced, then re-reads it.
+        val edited = floor(
+            "f1",
+            content.replace("今天真累", "今天累但开心").replace("2026-12-05 23:20:30", "2026-12-05 23:50:30"),
+        )
         val second = WechatReplyAssembler.mergeStory(first.data, listOf(edited))
         assertTrue(second.changed)
         assertEquals(1, second.data.moments.size)

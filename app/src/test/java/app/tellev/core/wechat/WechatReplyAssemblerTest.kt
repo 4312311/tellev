@@ -193,21 +193,25 @@ class WechatReplyAssemblerTest {
         assertEquals(2, chat.unread)
         assertEquals(2, merge.addedPerChat["c1"])
         assertTrue(merge.media.isEmpty())
-        assertEquals(listOf(WxStoryImport("f1", floor.content.hashCode(), chat.messages.map { it.id })), merge.data.storyImports)
+        assertEquals(listOf(WxStoryImport("f1", at(2026, 12, 4, 21, 10), chat.messages.map { it.id })), merge.data.storyImports)
         // The clock takes the story's latest time (the first sync also migrates it).
         assertEquals(at(2026, 12, 4, 21, 10), merge.data.nowMillis)
         assertEquals(at(2026, 12, 4, 21, 10), merge.data.storyTimeMillis)
         assertEquals(true, merge.data.clockMigrated)
     }
 
-    @Test fun `a regenerated floor loses its old messages and is read again`() {
+    @Test fun `a regenerated floor whose time moved is withdrawn and read again`() {
         val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
         val original = taggedFloor("f1", block("江棠", "私聊", "[21:05] 旧内容"))
         val first = WechatReplyAssembler.mergeStory(d, listOf(original))
         val oldIds = first.data.chat("c1")!!.messages.map { it.id }
 
-        // Same floor id, new text: a regeneration.
-        val regenerated = taggedFloor("f1", block("江棠", "私聊", "[21:05] 新内容", "[21:06] 再说一句"))
+        // Same floor id, new text and a moved time tag: a regeneration the phone must follow.
+        val regenerated = taggedFloor(
+            "f1",
+            block("江棠", "私聊", "[21:05] 新内容", "[21:06] 再说一句"),
+            time = "2026-12-04 22:00:00",
+        )
         val second = WechatReplyAssembler.mergeStory(first.data, listOf(regenerated))
         assertTrue(second.changed)
         val chat = second.data.chat("c1")!!
@@ -215,6 +219,47 @@ class WechatReplyAssemblerTest {
         assertTrue(oldIds.none { id -> chat.messages.any { it.id == id } })
         assertEquals(2, chat.messages.size)
         assertEquals("新内容", chat.messages[0].text)
+    }
+
+    @Test fun `a regenerated floor that keeps its time does not touch the phone`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val original = taggedFloor("f1", block("江棠", "私聊", "[21:05] 旧内容"))
+        val first = WechatReplyAssembler.mergeStory(d, listOf(original))
+        val messages = first.data.chat("c1")!!.messages
+
+        // Same floor id, rewritten text, same time: 方案 a — the phone keeps what it has,
+        // even though the story's text is different now.
+        val regenerated = taggedFloor("f1", block("江棠", "私聊", "[21:05] 新内容"))
+        val second = WechatReplyAssembler.mergeStory(first.data, listOf(regenerated))
+        assertEquals(false, second.changed)
+        assertEquals(first.data, second.data)
+        assertEquals(messages, second.data.chat("c1")!!.messages)
+    }
+
+    @Test fun `an edited floor that keeps its time keeps the wechat side edits too`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val floor = taggedFloor("f1", block("江棠", "私聊", "[21:05] 你好"))
+        val first = WechatReplyAssembler.mergeStory(d, listOf(floor))
+        // The user edited the imported message by hand (deleted it) in WeChat.
+        val edited = WechatReplyAssembler.deletedMessage(first.data, "c1", first.data.chat("c1")!!.messages[0].id)
+        // A pure story-text edit with the time untouched must not bring the message back.
+        val rewritten = taggedFloor("f1", "她想了想。\n" + block("江棠", "私聊", "[21:05] 你好"))
+        val second = WechatReplyAssembler.mergeStory(edited, listOf(rewritten))
+        assertEquals(false, second.changed)
+        assertTrue(second.data.chat("c1")!!.messages.isEmpty())
+    }
+
+    @Test fun `a floor whose time is removed is withdrawn`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", block("江棠", "私聊", "[21:05] 你好"))))
+        assertTrue(first.data.chat("c1")!!.messages.isNotEmpty())
+        // The user deleted the time tag, and the block's lines carry no stamps either:
+        // the floor is undated now, so its contribution is withdrawn and not re-read.
+        val untaggedFloor = floor("f1", "<wechat date=\"2026-12-04\" chatType=\"私聊\" chatName=\"江棠\">\n你好\n</wechat>")
+        val second = WechatReplyAssembler.mergeStory(first.data, listOf(untaggedFloor))
+        assertTrue(second.changed)
+        assertTrue(second.data.chat("c1")!!.messages.isEmpty())
+        assertTrue(second.data.storyImports.isEmpty())
     }
 
     @Test fun `a deleted floor takes its messages away`() {
@@ -307,8 +352,9 @@ class WechatReplyAssemblerTest {
         val body = block("江棠", "私聊", pictureLine)
         val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
         val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
+        // The prompt change rides in with a moved time tag: only a time change re-reads a floor.
         val second = WechatReplyAssembler.mergeStory(
-            generated, listOf(taggedFloor("f1", body.replace("a cat", "a dog"))),
+            generated, listOf(taggedFloor("f1", body.replace("a cat", "a dog"), time = "2026-12-04 22:30:00")),
         )
         assertEquals(1, second.media.size)
         assertEquals(WX_MEDIA_PENDING, second.data.chat("c1")!!.messages.single().mediaStatus)
@@ -369,9 +415,9 @@ class WechatReplyAssemblerTest {
         // The like of the same batch survives the pictures being put back.
         assertEquals(listOf("p2"), post.likes)
 
-        // A changed prompt (two slots, one of them new) generates both again.
+        // A changed prompt (two slots, one of them new) with a moved tag generates both again.
         val third = WechatReplyAssembler.mergeStory(
-            second.data, listOf(taggedFloor("f1", body.replace("a dog", "a bird"), time = "2026-12-04 22:30:00")),
+            second.data, listOf(taggedFloor("f1", body.replace("a dog", "a bird"), time = "2026-12-04 23:30:00")),
         )
         assertEquals(2, third.momentMedia.size)
         assertEquals(listOf(WX_MEDIA_PENDING, WX_MEDIA_PENDING), third.data.moments.single().images.map { it.status })
@@ -694,7 +740,7 @@ class WechatReplyAssemblerTest {
                 WxMessage(id = "m1", senderId = "p1", text = "留", fromAi = true),
                 WxMessage(id = "m2", senderId = "p1", text = "删", fromAi = true),
             ))),
-            storyImports = listOf(WxStoryImport("f1", 1, listOf("m1", "m2"))),
+            storyImports = listOf(WxStoryImport("f1", 1L, listOf("m1", "m2"))),
         )
         val out = WechatReplyAssembler.deletedMessage(d, "c1", "m2")
         assertEquals(listOf("留"), out.chat("c1")!!.messages.map { it.text })
@@ -702,7 +748,7 @@ class WechatReplyAssemblerTest {
         // A floor that did not change does not bring the deleted message back.
         val floor = taggedFloor("f1", block("江棠", "私聊", "[21:05] 留", "[21:06] 删"))
         val read = out
-            .copy(storyImports = listOf(WxStoryImport("f1", floor.content.hashCode(), listOf("m1"))))
+            .copy(storyImports = listOf(WxStoryImport("f1", at(2026, 12, 4, 21, 10), listOf("m1"))))
             .copy(nowMillis = at(2026, 12, 4, 21, 10), storyTimeMillis = at(2026, 12, 4, 21, 10), clockMigrated = true)
         assertEquals(false, WechatReplyAssembler.mergeStory(read, listOf(floor)).changed)
     }

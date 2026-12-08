@@ -227,13 +227,15 @@ data class WechatSessionSettings(
 
 /**
  * One story floor's contribution to the phone: the floor is identified by its message id and
- * the hash of its text, so a floor that is regenerated (same id, new text) or deleted has the
- * messages it produced removed before it is read again.
+ * the time it carried at import, so a floor whose time the user changed (or that is deleted)
+ * has the messages it produced removed before it is read again. Edits that leave the time
+ * alone never touch the phone — not even to redo WeChat-side edits.
  */
 @Serializable
 data class WxStoryImport(
     val storyMessageId: String,
-    val contentHash: Int,
+    /** The floor's resolved time (tag, or block-inferred) as it stood at import. */
+    val floorTime: Long,
     /** Ids of the phone messages created from this floor. */
     val messageIds: List<String> = emptyList(),
     /** Ids of the moments posts created from this floor (withdrawn with the floor). */
