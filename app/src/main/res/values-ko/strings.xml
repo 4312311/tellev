@@ -1672,4 +1672,8 @@
     <string name="wx_mask_disabled">위챗이 꺼져 있습니다. 앱 설정에서 ‘위챗 사용’을 켠 후 다시 오세요.</string>
     <string name="wx_mask_go_settings">설정 열기</string>
     <string name="wx_mask_no_chat">위챗을 사용하려면 먼저 채팅 탭에서 대화를 열어 주세요</string>
+    <string name="wx_me_description">캐릭터 설명</string>
+    <string name="wx_me_description_inherit">현재 채팅에서 선택한 페르소나를 상속</string>
+    <string name="wx_me_description_custom">직접 설정함</string>
+    <string name="wx_me_description_hint">비워 두면 현재 채팅에서 선택한 페르소나를 사용합니다</string>
 </resources>

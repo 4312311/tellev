@@ -1672,4 +1672,8 @@
     <string name="wx_mask_disabled">WeChat is turned off. Turn on “Use WeChat” in the app settings, then come back.</string>
     <string name="wx_mask_go_settings">Open Settings</string>
     <string name="wx_mask_no_chat">Open a conversation on the chat tab first to use WeChat</string>
+    <string name="wx_me_description">My role description</string>
+    <string name="wx_me_description_inherit">Inherits the persona selected in the current chat</string>
+    <string name="wx_me_description_custom">Customized</string>
+    <string name="wx_me_description_hint">Leave empty to use the persona selected in the current chat</string>
 </resources>

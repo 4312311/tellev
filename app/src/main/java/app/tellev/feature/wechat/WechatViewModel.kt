@@ -82,12 +82,16 @@ class WechatViewModel(
     val data: StateFlow<WechatData> = _data
 
     /**
-     * The app's current persona — the first one, the same default the chat screen starts from.
-     * The phone's "我" inherits its name and description ([withUser]) until the user sets a
-     * nickname by hand; editing or switching the persona moves the inherited values with it.
+     * The persona the phone inherits from: the one the bound story conversation has picked
+     * (passed in by [bindTo]); without a selection, the first persona — the same default the
+     * chat engine starts from. The phone's "我" inherits its name and description ([withUser])
+     * until the user sets a nickname / description by hand.
      */
+    private val _persona = MutableStateFlow<app.tellev.core.model.Persona?>(null)
+    val persona: StateFlow<app.tellev.core.model.Persona?> = _persona
+
     private suspend fun currentPersona(): app.tellev.core.model.Persona? =
-        runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
+        _persona.value ?: runCatching { dataStore.listPersonas().firstOrNull() }.getOrNull()
 
     /** Read one phone document with the persona-inherited user info applied. */
     private suspend fun readPhone(id: String): WechatData =
@@ -186,8 +190,11 @@ class WechatViewModel(
      * the phone shows nothing at all (the screen masks with a hint); its stored document is
      * untouched and comes back when that conversation is opened again.
      */
-    fun bindTo(session: ChatSession?) {
+    fun bindTo(session: ChatSession?, persona: app.tellev.core.model.Persona? = null) {
         wantedSession = session
+        // 角色身份的生效值在提前返回之前就要更新：同一会话内切换 persona 不经过
+        // 任何绑定流程，只改这一处。
+        _persona.value = persona
         if (session == null) {
             if (!boundOnce && _sessionId.value == null) return
             viewModelScope.launch {
@@ -922,6 +929,19 @@ class WechatViewModel(
         viewModelScope.launch {
             updatePhone { current ->
                 current.copy(userInfo = current.userInfo.copy(nickname = name.trim()))
+            }
+        }
+    }
+
+    /**
+     * 「我」的角色描述：留空 = 实时继承正文聊天当前选择的角色身份；填了即永久
+     * 覆盖（[withUser] 决定生效值）。清空文本即回到继承。
+     */
+    fun setUserDescription(description: String) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            updatePhone { current ->
+                current.copy(userInfo = current.userInfo.copy(description = description.trim()))
             }
         }
     }

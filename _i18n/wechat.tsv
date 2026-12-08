@@ -227,3 +227,7 @@ wx_error_wechat_disabled	微信已关闭
 wx_mask_disabled	微信已关闭。请在 App 设置中打开「使用微信」后再回来。
 wx_mask_go_settings	去设置
 wx_mask_no_chat	请先在聊天页打开一个对话，再使用微信
+wx_me_description	角色描述
+wx_me_description_inherit	继承当前聊天选择的角色身份
+wx_me_description_custom	已自定义
+wx_me_description_hint	留空则使用当前聊天选择的角色身份

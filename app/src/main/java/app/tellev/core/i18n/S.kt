@@ -1675,6 +1675,10 @@ object S {
     const val wx_mask_disabled = "wx_mask_disabled"
     const val wx_mask_go_settings = "wx_mask_go_settings"
     const val wx_mask_no_chat = "wx_mask_no_chat"
+    const val wx_me_description = "wx_me_description"
+    const val wx_me_description_inherit = "wx_me_description_inherit"
+    const val wx_me_description_custom = "wx_me_description_custom"
+    const val wx_me_description_hint = "wx_me_description_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3348,6 +3352,10 @@ object S {
         "wx_mask_disabled" to R.string.wx_mask_disabled,
         "wx_mask_go_settings" to R.string.wx_mask_go_settings,
         "wx_mask_no_chat" to R.string.wx_mask_no_chat,
+        "wx_me_description" to R.string.wx_me_description,
+        "wx_me_description_inherit" to R.string.wx_me_description_inherit,
+        "wx_me_description_custom" to R.string.wx_me_description_custom,
+        "wx_me_description_hint" to R.string.wx_me_description_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5022,5 +5030,9 @@ object S {
         "wx_mask_disabled" to "微信已关闭。请在 App 设置中打开「使用微信」后再回来。",
         "wx_mask_go_settings" to "去设置",
         "wx_mask_no_chat" to "请先在聊天页打开一个对话，再使用微信",
+        "wx_me_description" to "角色描述",
+        "wx_me_description_inherit" to "继承当前聊天选择的角色身份",
+        "wx_me_description_custom" to "已自定义",
+        "wx_me_description_hint" to "留空则使用当前聊天选择的角色身份",
     )
 }

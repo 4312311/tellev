@@ -272,10 +272,11 @@ fun TellevRoot() {
 
     // The WeChat phone belongs to the conversation open in the chat tab: switching to or
     // starting a session there switches the phone's contacts and chats with it, and deleting
-    // the session deletes its phone.
+    // the session deletes its phone. The selected persona rides along so the phone's "我"
+    // inherits the description of the persona this story is actually played with.
     val chatSession = chatState.currentSession
-    LaunchedEffect(chatSession?.id) {
-        wechatViewModel.bindTo(chatSession)
+    LaunchedEffect(chatSession?.id, chatState.selectedPersona?.id) {
+        wechatViewModel.bindTo(chatSession, chatState.selectedPersona)
     }
     // Floors added, regenerated or deleted in the story are read into the phone (debounced in
     // the view model: the session changes on every streamed token).

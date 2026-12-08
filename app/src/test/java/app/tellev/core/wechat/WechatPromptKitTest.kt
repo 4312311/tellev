@@ -596,6 +596,21 @@ class WechatPromptKitTest {
         assertEquals("", WechatData().withUser(null).userDescription)
     }
 
+    @Test fun `a stored role description permanently overrides the persona's`() {
+        val persona = Persona(id = "p", name = "小陆", description = "25 岁外卖骑手")
+        val other = Persona(id = "q", name = "老白", description = "40 岁语文老师")
+        // 留空 = 实时继承：换 persona 跟着换。
+        assertEquals("25 岁外卖骑手", WechatData().withUser(persona).userDescription)
+        assertEquals("40 岁语文老师", WechatData().withUser(other).userDescription)
+        // 填了 = 永久覆盖：persona 怎么换都是写的这份；trim 掉首尾空白。
+        val described = WechatData(userInfo = WxUserInfo(nickname = "小陆", description = "  沉默寡言的程序员  "))
+            .withUser(persona)
+        assertEquals("沉默寡言的程序员", described.userDescription)
+        assertEquals("沉默寡言的程序员", described.withUser(other).userDescription)
+        // 覆盖在 persona 为空时仍然生效（注入不依赖 persona 是否存在）。
+        assertEquals("沉默寡言的程序员", described.withUser(null).userDescription)
+    }
+
     @Test fun `chat and moments prompts carry the inherited user description`() {
         val described = data(nickname = "小陆").copy(userDescription = "25 岁外卖骑手，话不多")
         val chatPrompt = WechatPromptKit.buildChatSystemPrompt(

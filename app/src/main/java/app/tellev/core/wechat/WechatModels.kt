@@ -130,6 +130,11 @@ data class WxChat(
 data class WxUserInfo(
     val nickname: String = "",
     val avatarPath: String = "",
+    /**
+     * 「我」的角色描述。留空 = 实时继承正文聊天当前选择的角色身份（persona）；
+     * 非空 = 永久覆盖，不再跟随 persona 变化。生效值见 [withUser]。
+     */
+    val description: String = "",
 )
 
 /** Moments author id for the user's own posts, likes and comments ([WX_ME]). */
@@ -313,9 +318,10 @@ data class WechatData(
  * or editing the persona moves the phone's "我" with it until the user sets a nickname by hand.
  */
 fun WechatData.withUser(persona: app.tellev.core.model.Persona?): WechatData {
-    if (persona == null) return this
     return copy(
-        userInfo = userInfo.copy(nickname = userInfo.nickname.ifBlank { persona.name }),
-        userDescription = persona.description.trim(),
+        userInfo = userInfo.copy(nickname = userInfo.nickname.ifBlank { persona?.name.orEmpty() }),
+        // 角色描述：用户填过的（非空）永久覆盖；留空则实时继承当前 persona——
+        // persona 为空时用 nil，注入处按空串跳过「用户描述：」段。
+        userDescription = userInfo.description.trim().ifBlank { persona?.description?.trim().orEmpty() },
     )
 }

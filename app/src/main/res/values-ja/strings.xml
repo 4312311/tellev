@@ -1672,4 +1672,8 @@
     <string name="wx_mask_disabled">WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。</string>
     <string name="wx_mask_go_settings">設定を開く</string>
     <string name="wx_mask_no_chat">先にチャットタブで会話を開いてからWeChatを使用してください</string>
+    <string name="wx_me_description">キャラ説明</string>
+    <string name="wx_me_description_inherit">現在のチャットで選択中のペルソナを引き継ぐ</string>
+    <string name="wx_me_description_custom">カスタム済み</string>
+    <string name="wx_me_description_hint">空欄の場合は現在のチャットで選択中のペルソナを使用</string>
 </resources>

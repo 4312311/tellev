@@ -30,6 +30,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,7 +126,9 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     val data by viewModel.data.collectAsState()
     var page by rememberSaveable { mutableStateOf("") }
     var nicknameDialog by rememberSaveable { mutableStateOf(false) }
+    var descriptionDialog by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
+    val persona by viewModel.persona.collectAsState()
 
     // System back leaves one settings level at a time; it must not drop out of the phone.
     // Declared before the sub pages so that a page's own BackHandler (deeper level) wins.
@@ -170,6 +173,21 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                             }
                             WxIcon(WxIcQrCode, contentDescription = null, tint = Wx.fg2, modifier = Modifier.size(20.dp))
                         }
+                    }
+                }
+                item(key = "gap-desc") { Spacer(Modifier.height(8.dp)) }
+                item(key = "description") {
+                    WxCellsGroup {
+                        WxCell(
+                            title = stringResource(R.string.wx_me_description),
+                            desc = if (data.userInfo.description.isBlank()) {
+                                stringResource(R.string.wx_me_description_inherit)
+                            } else {
+                                stringResource(R.string.wx_me_description_custom)
+                            },
+                            onClick = { descriptionDialog = true },
+                            showDivider = false,
+                        )
                     }
                 }
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
@@ -253,6 +271,16 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                 nicknameDialog = false
             },
             onDismiss = { nicknameDialog = false },
+        )
+    }
+    if (descriptionDialog) {
+        DescriptionDialog(
+            current = data.userInfo.description,
+            onSave = {
+                viewModel.setUserDescription(it)
+                descriptionDialog = false
+            },
+            onDismiss = { descriptionDialog = false },
         )
     }
     if (aiDialog) {
@@ -356,6 +384,26 @@ private fun NicknameDialog(current: String, onSave: (String) -> Unit, onDismiss:
         },
         confirmText = stringResource(R.string.wx_save),
         onConfirm = { onSave(name.trim()) },
+        dismissText = stringResource(R.string.wx_cancel),
+    )
+}
+
+/** 「我」的角色描述编辑：留空 = 继承正文聊天当前选择的角色身份；填了即永久覆盖。 */
+@Composable
+private fun DescriptionDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(current) }
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_me_description),
+        content = {
+            WxTextField(
+                text, { text = it },
+                placeholder = stringResource(R.string.wx_me_description_hint),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+            )
+        },
+        confirmText = stringResource(R.string.wx_save),
+        onConfirm = { onSave(text) },
         dismissText = stringResource(R.string.wx_cancel),
     )
 }
