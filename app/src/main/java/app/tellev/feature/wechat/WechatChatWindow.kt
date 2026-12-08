@@ -879,30 +879,46 @@ private fun WechatMediaBubble(
                         fontSize = 32.sp,
                         modifier = Modifier.align(Alignment.Center),
                     )
+                    // 生成完了简述才有处可看：角标点开大图。
+                    WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
+                        onMediaClick(message.toMediaRecord())
+                    }
                 }
             } else {
-                SubcomposeAsyncImage(
-                    model = file,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = size.clickable { onMediaClick(message.toMediaRecord()) },
-                )
+                ) {
+                    SubcomposeAsyncImage(
+                        model = file,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
+                        onMediaClick(message.toMediaRecord())
+                    }
+                }
             }
         }
-        WX_MEDIA_ERROR -> Column(
-            modifier = size
-                .background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp))
-                .clickable(onClick = onRetryMedia)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        WX_MEDIA_ERROR -> Box(
+            modifier = size.background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp)),
         ) {
-            WxIcon(WxIcRefresh, contentDescription = null, tint = Wx.fg1)
-            Text(
-                stringResource(R.string.wx_media_failed),
-                fontSize = 12.sp,
-                color = Wx.fg1,
-            )
+            Column(
+                modifier = Modifier.fillMaxSize().clickable(onClick = onRetryMedia).padding(8.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                WxIcon(WxIcRefresh, contentDescription = null, tint = Wx.fg1)
+                Text(
+                    stringResource(R.string.wx_media_failed),
+                    fontSize = 12.sp,
+                    color = Wx.fg1,
+                )
+            }
+            // 图没生成出来，简述还能告诉用户这本该是一张什么图。
+            WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
+                onMediaClick(message.toMediaRecord())
+            }
         }
         else -> Box(
             modifier = size.background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp)),
@@ -1201,10 +1217,33 @@ private fun WxMessage.toMediaRecord(): MediaRecord = MediaRecord(
     messageId = id,
     occurrence = 0,
     promptHash = "",
-    rawPrompt = text,
+    // The viewer shows and copies the prompt itself, not the tag around it.
+    rawPrompt = WechatPromptKit.mediaPrompt(text).ifBlank { text },
     status = app.tellev.core.media.MediaGenStatus.DONE,
     relativePath = mediaPath,
     mediaType = if (type == WX_MSG_VIDEO) app.tellev.core.media.MEDIA_TYPE_VIDEO else app.tellev.core.media.MEDIA_TYPE_IMAGE,
     format = mediaFormat,
     posterPath = posterPath.takeIf { it.isNotBlank() },
+    // The viewer prints the Chinese summary under the picture; the「简述」badge leads there.
+    declare = declare.takeIf { it.isNotBlank() },
 )
+
+/**
+ * 图片/视频右下角的「简述」角标：半透明黑底白字，只在模型写了中文简述时出现。
+ * 点它和点图走同一个大图查看器，简述全文显示在图下面。
+ */
+@Composable
+private fun WxDeclareChip(declare: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (declare.isBlank()) return
+    Text(
+        stringResource(R.string.wx_media_declare),
+        color = Color.White,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        modifier = modifier
+            .padding(6.dp)
+            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}

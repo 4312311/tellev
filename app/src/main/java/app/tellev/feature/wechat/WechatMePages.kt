@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -36,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +68,9 @@ import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.prompt.TokenBudget
 import app.tellev.core.wechat.WechatPromptKit
+import app.tellev.core.wechat.WechatPromptPreset
+import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.newPromptPresetId
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatSettings
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
@@ -71,10 +78,12 @@ import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
 import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.chat.ChatSessionAssets
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * 发现 tab (moments pages-only entry) and 我 tab (phone settings): API source, the four prompt
+ * 发现 tab (moments pages-only entry) and 我 tab (phone settings): API source, the six prompt
  * slots, phone-only world books and story-context options.
  */
 @Composable
@@ -794,50 +803,110 @@ private fun LaunchedEffectCompat(block: suspend () -> Unit) {
 }
 
 // ----------------------------------------------------------------------
-// Prompts page (five slots)
+// Prompts page (six slots)
 // ----------------------------------------------------------------------
+
+/**
+ * What the prompts page shows, saved or not: every slot's presets and which one it has picked.
+ * The edits each return the changed copy, the way a text field's value is set.
+ */
+private data class PromptDraft(
+    val presets: Map<String, List<WechatPromptPreset>> = emptyMap(),
+    val picked: Map<String, String> = emptyMap(),
+) {
+    constructor(settings: WechatSettings) : this(settings.promptPresets, settings.promptSelection)
+
+    fun list(slot: WechatPromptSlot): List<WechatPromptPreset> = presets[slot.id].orEmpty()
+
+    /** Null while the slot is on its built-in text. */
+    fun selection(slot: WechatPromptSlot): WechatPromptPreset? = list(slot).firstOrNull { it.id == picked[slot.id] }
+
+    /** A picked preset shows its own text, blank included (it is being written); a request still falls back. */
+    fun text(slot: WechatPromptSlot): String = selection(slot)?.text ?: slot.defaultText()
+
+    private fun setList(slot: WechatPromptSlot, list: List<WechatPromptPreset>) =
+        copy(presets = if (list.isEmpty()) presets - slot.id else presets + (slot.id to list))
+
+    fun use(slot: WechatPromptSlot, id: String?) =
+        copy(picked = if (id == null) picked - slot.id else picked + (slot.id to id))
+
+    fun add(slot: WechatPromptSlot, name: String, text: String): PromptDraft {
+        val preset = WechatPromptPreset(newPromptPresetId(), name, text)
+        return setList(slot, list(slot) + preset).use(slot, preset.id)
+    }
+
+    fun remove(slot: WechatPromptSlot, id: String): PromptDraft =
+        setList(slot, list(slot).filterNot { it.id == id }).use(slot, picked[slot.id]?.takeIf { it != id })
+
+    fun rename(slot: WechatPromptSlot, id: String, name: String) =
+        setList(slot, list(slot).map { if (it.id == id) it.copy(name = name) else it })
+
+    fun rewrite(slot: WechatPromptSlot, id: String, text: String) =
+        setList(slot, list(slot).map { if (it.id == id) it.copy(text = text) else it })
+
+    fun toSettings(settings: WechatSettings) =
+        settings.copy(promptPresets = presets, promptSelection = picked)
+}
+
+private val promptDraftJson = Json { ignoreUnknownKeys = true }
+private val promptPresetListSerializer = ListSerializer(WechatPromptPreset.serializer())
+
+/** [PromptDraft] for `rememberSaveable`: each slot's presets as JSON, each pick as the picked id. */
+private val PromptDraftSaver = mapSaver(
+    save = { draft ->
+        buildMap {
+            draft.presets.forEach { (slot, list) -> put(slot, promptDraftJson.encodeToString(promptPresetListSerializer, list)) }
+            draft.picked.forEach { (slot, id) -> put("$slot#picked", id) }
+        }
+    },
+    restore = { map ->
+        PromptDraft(
+            presets = WechatPromptSlot.entries.associate { slot ->
+                slot.id to (map[slot.id] as? String)?.let { text ->
+                    runCatching { promptDraftJson.decodeFromString(promptPresetListSerializer, text) }.getOrNull()
+                }.orEmpty()
+            }.filterValues { it.isNotEmpty() },
+            picked = WechatPromptSlot.entries.mapNotNull { slot ->
+                (map["${slot.id}#picked"] as? String)?.let { slot.id to it }
+            }.toMap(),
+        )
+    },
+)
 
 @Composable
 private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
-    var jailbreak by rememberSaveable(settings.jailbreakPrompt) { mutableStateOf(settings.jailbreakPrompt) }
-    var single by rememberSaveable(settings.singleChatPrompt) { mutableStateOf(settings.singleChatPrompt) }
-    var group by rememberSaveable(settings.groupChatPrompt) { mutableStateOf(settings.groupChatPrompt) }
-    var story by rememberSaveable(settings.storyWechatPrompt) { mutableStateOf(settings.storyWechatPrompt) }
-    var moments by rememberSaveable(settings.momentsPrompt) { mutableStateOf(settings.momentsPrompt) }
-    var aiContacts by rememberSaveable(settings.aiContactPrompt) { mutableStateOf(settings.aiContactPrompt) }
+    var draft by rememberSaveable(settings, stateSaver = PromptDraftSaver) { mutableStateOf(PromptDraft(settings)) }
+    // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
+    var deleting by rememberSaveable { mutableStateOf("") }
+    val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
     var injectMax by rememberSaveable(settings.storyInjectMaxMessages) { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
     var injectMaxMoments by rememberSaveable(settings.storyInjectMaxMoments) { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
 
     WechatSubPage(stringResource(R.string.wx_settings_prompts), onBack) {
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.wx_prompt_reset_note), fontSize = 14.sp, color = Wx.fg1)
+            Text(stringResource(R.string.wx_prompt_slots_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_jailbreak_label, value = jailbreak, onChange = { jailbreak = it },
-                placeholder = R.string.wx_prompt_default_note, default = { WechatPromptKit.INITIAL_JAILBREAK_PROMPT }, maxLines = 6,
+                WechatPromptSlot.JAILBREAK, R.string.wx_prompt_jailbreak_label, draft, maxLines = 6,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
-            Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_single_label, value = single, onChange = { single = it },
-                placeholder = R.string.wx_prompt_single_default, default = { WechatPromptKit.initialSingleChatPrompt() }, maxLines = 10,
+                WechatPromptSlot.SINGLE, R.string.wx_prompt_single_label, draft, maxLines = 10,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
-            Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_group_label, value = group, onChange = { group = it },
-                placeholder = R.string.wx_prompt_group_default, default = { WechatPromptKit.initialGroupChatPrompt() }, maxLines = 10,
+                WechatPromptSlot.GROUP, R.string.wx_prompt_group_label, draft, maxLines = 10,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
-            Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_story_label, value = story, onChange = { story = it },
-                placeholder = R.string.wx_prompt_story_default, default = { WechatPromptKit.initialStoryWechatPrompt() }, maxLines = 10,
+                WechatPromptSlot.STORY, R.string.wx_prompt_story_label, draft, maxLines = 10,
                 note = R.string.wx_prompt_story_vars,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
-            Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_ai_contacts_label, value = aiContacts, onChange = { aiContacts = it },
-                placeholder = R.string.wx_prompt_ai_default, default = { WechatPromptKit.initialContactPrompt() }, maxLines = 6,
+                WechatPromptSlot.AI_CONTACTS, R.string.wx_prompt_ai_contacts_label, draft, maxLines = 6,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
-            Spacer(Modifier.height(12.dp))
             WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
             WxTextField(
                 injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
@@ -853,9 +922,9 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // in the budget's order it leaves none of it to the other entries.
             val phone by viewModel.data.collectAsState()
             val maxNow = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages
-            val injectTokens = remember(phone, story, maxNow) {
+            val injectTokens = remember(phone, draft, maxNow) {
                 WechatPromptKit.storyEntryContent(
-                    story.ifBlank { WechatPromptKit.initialStoryWechatPrompt() }, phone, maxNow,
+                    draft.text(WechatPromptSlot.STORY), phone, maxNow,
                     injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
@@ -885,9 +954,9 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             )
             Spacer(Modifier.height(12.dp))
             PromptSlot(
-                label = R.string.wx_prompt_moments_label, value = moments, onChange = { moments = it },
-                placeholder = R.string.wx_prompt_moments_default, default = { WechatPromptKit.initialMomentsPrompt() }, maxLines = 10,
+                WechatPromptSlot.MOMENTS, R.string.wx_prompt_moments_label, draft, maxLines = 10,
                 note = R.string.wx_prompt_moments_vars,
+                onDeleteRequest = askDelete, onChange = { draft = it },
             )
             Spacer(Modifier.height(16.dp))
             val ctx = LocalContext.current
@@ -895,13 +964,7 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 stringResource(R.string.wx_save),
             ) {
                 viewModel.saveSettings(
-                    settings.copy(
-                        jailbreakPrompt = jailbreak,
-                        singleChatPrompt = single,
-                        groupChatPrompt = group,
-                        storyWechatPrompt = story,
-                        momentsPrompt = moments,
-                        aiContactPrompt = aiContacts,
+                    draft.toSettings(settings).copy(
                         storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages,
                         storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     )
@@ -916,47 +979,134 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             )
         }
     }
+    // Deleting a preset asks first: a long hand-written text should not go on one mis-tap.
+    val untitled = stringResource(R.string.wx_prompt_preset_untitled)
+    WechatPromptSlot.entries.firstOrNull { it.id == deleting.substringBefore('|') }?.let { slot ->
+        val id = deleting.substringAfter('|')
+        val name = draft.selection(slot)?.takeIf { it.id == id }?.name.orEmpty().ifBlank { untitled }
+        WxDialog(
+            onDismiss = { deleting = "" },
+            title = stringResource(R.string.wx_prompt_preset_delete_title, name),
+            text = stringResource(R.string.wx_prompt_preset_delete_text),
+            dismissText = stringResource(R.string.wx_cancel),
+            confirmText = stringResource(R.string.wx_delete),
+            destructive = true,
+            onConfirm = { draft = draft.remove(slot, id) },
+        )
+    }
 }
 
 /**
- * One editable prompt slot: the label, the text field, and 「恢复默认」 — which puts the
- * built-in text back into the field (it takes effect with 「保存」, like any edit). That is how
- * a phone set up before a slot's text was improved adopts the new text; nothing is replaced
- * behind the user's back. [default] returning blank hides the link (no built-in text to go to).
+ * One prompt slot. The picker says which text it uses: the built-in one, read-only and the same
+ * on every phone, or a preset the user added or copied. The title and the text edit the picked
+ * preset; the built-in text has neither, and is never deleted. As everywhere on the page, the
+ * change takes effect with 「保存」.
  */
 @Composable
 private fun PromptSlot(
+    slot: WechatPromptSlot,
     label: Int,
-    value: String,
-    onChange: (String) -> Unit,
-    placeholder: Int,
-    default: () -> String,
+    draft: PromptDraft,
     maxLines: Int,
+    onDeleteRequest: (WechatPromptSlot, String) -> Unit,
+    onChange: (PromptDraft) -> Unit,
     note: Int? = null,
 ) {
-    WxSectionTitle(stringResource(label))
+    val picked = draft.selection(slot)
+    val defaultName = stringResource(R.string.wx_prompt_preset_default)
+    val untitled = stringResource(R.string.wx_prompt_preset_untitled)
+    val copyName = stringResource(R.string.wx_prompt_preset_copy_name, picked?.name?.ifBlank { untitled } ?: defaultName)
+    val newName = stringResource(R.string.wx_prompt_preset_new_name)
+    val blankNote = stringResource(R.string.wx_prompt_preset_blank)
+    val readonlyNote = stringResource(R.string.wx_prompt_preset_readonly)
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        WxSectionTitle(stringResource(label), modifier = Modifier.weight(1f))
+        // A copy starts from what the slot shows now: the built-in text or the picked preset.
+        WxTextButton(stringResource(R.string.wx_prompt_preset_copy), onClick = {
+            onChange(draft.add(slot, copyName, draft.text(slot)))
+        })
+        WxTextButton(stringResource(R.string.wx_prompt_preset_add), onClick = {
+            onChange(draft.add(slot, newName, ""))
+        })
+        WxTextButton(
+            stringResource(R.string.wx_delete),
+            onClick = { picked?.let { onDeleteRequest(slot, it.id) } },
+            color = if (picked == null) Wx.fg3 else Wx.red,
+        )
+    }
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(44.dp)
+                .background(Wx.bg2, RoundedCornerShape(4.dp))
+                .clickable { menuOpen = true }
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                picked?.name?.ifBlank { untitled } ?: defaultName,
+                fontSize = 17.sp,
+                color = Wx.fg0,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Wx.fg2,
+                modifier = Modifier.size(width = 16.dp, height = 24.dp),
+            )
+        }
+        // The menu is as wide as its widest item: a two-character 「默认」 alone would squeeze it
+        // to one character a line, so every item gets a floor.
+        WxDarkMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {
+            WxMenuItem(defaultName, modifier = Modifier.widthIn(min = 200.dp)) {
+                menuOpen = false
+                onChange(draft.use(slot, null))
+            }
+            draft.list(slot).forEach { preset ->
+                WxMenuItem(preset.name.ifBlank { untitled }, modifier = Modifier.widthIn(min = 200.dp)) {
+                    menuOpen = false
+                    onChange(draft.use(slot, preset.id))
+                }
+            }
+        }
+    }
+    if (picked != null) {
+        Text(
+            stringResource(R.string.wx_prompt_preset_name), fontSize = 14.sp, color = Wx.fg1,
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+        )
+        WxTextField(
+            picked.name, { onChange(draft.rename(slot, picked.id, it)) },
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+            placeholder = untitled,
+            singleLine = true,
+        )
+    }
+    Spacer(Modifier.height(8.dp))
     WxTextField(
-        value, onChange,
+        draft.text(slot), { onChange(draft.rewrite(slot, picked?.id.orEmpty(), it)) },
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-        placeholder = stringResource(placeholder),
+        placeholder = if (picked == null) null else blankNote,
         minLines = 2, maxLines = maxLines,
+        readOnly = picked == null,
     )
+    if (picked == null) {
+        Text(readonlyNote, fontSize = 13.sp, color = Wx.fg2, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+    }
     if (note != null) {
         Text(
             stringResource(note), fontSize = 14.sp, color = Wx.fg1,
             modifier = Modifier.padding(start = 16.dp, top = 4.dp),
         )
     }
-    if (default().isNotBlank()) {
-        Text(
-            stringResource(R.string.wx_prompt_reset),
-            fontSize = 16.sp,
-            color = Wx.link,
-            modifier = Modifier
-                .padding(start = 16.dp, top = 4.dp)
-                .clickable { onChange(default()) },
-        )
-    }
+    Spacer(Modifier.height(12.dp))
 }
 
 // ----------------------------------------------------------------------

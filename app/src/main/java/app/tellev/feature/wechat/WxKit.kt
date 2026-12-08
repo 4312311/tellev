@@ -653,6 +653,8 @@ internal fun WxTextField(
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     enabled: Boolean = true,
+    /** 只读展示：文字可选中复制但不能改（内置提示词），字色淡一档以示区别。 */
+    readOnly: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -671,7 +673,8 @@ internal fun WxTextField(
             minLines = minLines,
             maxLines = maxLines,
             enabled = enabled,
-            textStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, color = Wx.fg0),
+            readOnly = readOnly,
+            textStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, color = if (readOnly) Wx.fg1 else Wx.fg0),
             cursorBrush = SolidColor(Wx.brand),
             modifier = Modifier.fillMaxWidth(),
         )

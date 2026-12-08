@@ -60,12 +60,14 @@ import androidx.compose.ui.unit.sp
 import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.media.MEDIA_TYPE_IMAGE
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MEDIA_DONE
 import app.tellev.core.wechat.WX_MEDIA_ERROR
 import app.tellev.core.wechat.WX_MEDIA_GENERATING
+import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatMomentsOps
 import app.tellev.core.wechat.WxMomentComment
@@ -316,8 +318,8 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
     }
     lightboxImage?.let { image ->
         val graph = LocalTellevGraph.current
-        // The moments picture as a plain done image record, which is all the viewer needs.
-        val record = remember(image.id, image.path, image.prompt) {
+        // The moments picture / video as a plain done image record, which is all the viewer needs.
+        val record = remember(image.id, image.path, image.prompt, image.declare, image.type) {
             MediaRecord(
                 id = image.id,
                 sessionId = "",
@@ -327,8 +329,10 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
                 rawPrompt = image.prompt,
                 status = MediaGenStatus.DONE,
                 relativePath = image.path,
-                mediaType = MEDIA_TYPE_IMAGE,
-                format = image.path.substringAfterLast('.').ifBlank { "png" },
+                mediaType = if (image.type == WX_MSG_VIDEO) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE,
+                format = image.format.ifBlank { image.path.substringAfterLast('.').ifBlank { "png" } },
+                posterPath = image.posterPath.takeIf { it.isNotBlank() },
+                declare = image.declare.takeIf { it.isNotBlank() },
             )
         }
         MediaLightbox(
@@ -555,7 +559,7 @@ private fun commentLine(
     }
 }
 
-/** The post's pictures: up to three per row; slots still generating keep spinning. */
+/** The post's pictures and videos: up to three per row; slots still generating keep spinning. */
 @Composable
 private fun MomentImageGrid(
     images: List<WxMomentImage>,
@@ -574,23 +578,55 @@ private fun MomentImageGrid(
                 when (image.status) {
                     WX_MEDIA_DONE -> {
                         val file = remember(image.path) { File(dataRoot, image.path) }
-                        SubcomposeAsyncImage(
-                            model = file,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = slot.clickable { onClick(image) },
-                        )
+                        if (image.type == WX_MSG_VIDEO) {
+                            // 同聊天气泡：封面 + ▶；没有封面时用视频底色。
+                            Box(modifier = slot.clickable { onClick(image) }) {
+                                val poster = remember(image.posterPath) {
+                                    image.posterPath.takeIf { it.isNotBlank() }?.let { File(dataRoot, it) }
+                                }
+                                if (poster != null && poster.isFile) {
+                                    SubcomposeAsyncImage(
+                                        model = poster,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxSize().background(Wx.videoPosterBg))
+                                }
+                                Text(
+                                    "▶",
+                                    color = Color.White,
+                                    fontSize = 24.sp,
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+                                MomentDeclareChip(image.declare, Modifier.align(Alignment.BottomEnd)) { onClick(image) }
+                            }
+                        } else {
+                            Box(modifier = slot.clickable { onClick(image) }) {
+                                SubcomposeAsyncImage(
+                                    model = file,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                MomentDeclareChip(image.declare, Modifier.align(Alignment.BottomEnd)) { onClick(image) }
+                            }
+                        }
                     }
-                    WX_MEDIA_ERROR -> Column(
-                        modifier = slot
-                            .background(Wx.bg1, RoundedCornerShape(4.dp))
-                            .clickable { onRetry(image) }
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    WX_MEDIA_ERROR -> Box(
+                        modifier = slot.background(Wx.bg1, RoundedCornerShape(4.dp)),
                     ) {
-                        WxIcon(WxIcRefresh, contentDescription = null, tint = Wx.fg1)
-                        Text(stringResource(R.string.wx_media_failed), fontSize = 10.sp, color = Wx.fg1)
+                        Column(
+                            modifier = Modifier.fillMaxSize().clickable { onRetry(image) }.padding(8.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            WxIcon(WxIcRefresh, contentDescription = null, tint = Wx.fg1)
+                            Text(stringResource(R.string.wx_media_failed), fontSize = 10.sp, color = Wx.fg1)
+                        }
+                        // 图没生成出来，简述还能告诉用户这本该是一张什么图。
+                        MomentDeclareChip(image.declare, Modifier.align(Alignment.BottomEnd)) { onClick(image) }
                     }
                     else -> Box(
                         modifier = slot.background(Wx.bg1, RoundedCornerShape(4.dp)),
@@ -606,6 +642,26 @@ private fun MomentImageGrid(
             }
         }
     }
+}
+
+/**
+ * 图片/视频格右下角的「简述」角标（同聊天气泡）：半透明黑底白字，只在模型写了中文简述时
+ * 出现；点它和点图走同一个大图查看器，简述全文显示在图下面。
+ */
+@Composable
+private fun MomentDeclareChip(declare: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (declare.isBlank()) return
+    Text(
+        stringResource(R.string.wx_media_declare),
+        color = Color.White,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        modifier = modifier
+            .padding(4.dp)
+            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 /** The inline comment input pinned to the page bottom (with its 回复 hint). */
