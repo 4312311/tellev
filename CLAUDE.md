@@ -63,3 +63,4 @@ app/src/main/java/app/tellev/
 - `./gradlew test` 在并行负载下偶发 flaky：`CreationViewModelPersistenceTest` 与 `ChatSessionManagementTest`，单独重跑即过，不要当真失败处理。
 - 多步改动先完整说明方案（改哪些位置、不改什么、风险）再动手，用户会打断闷头开改的行为。
 - 微信「我」的身份设计取向：应是拷贝自正文所选身份后自行维护的一份，不每次从 app 读取；正文切换身份时进「我」页要提示询问是否跟随切换（微信内已手改过也要提示）。
+- 本机 git http.proxy 指向本地代理 127.0.0.1:7897，该代理常不在线：push 失败报 Couldn't connect to 127.0.0.1:7897 时，用 `git -c http.proxy= -c https.proxy= push` 直连绕过（仅本次命令覆盖，不改 git 配置）。
