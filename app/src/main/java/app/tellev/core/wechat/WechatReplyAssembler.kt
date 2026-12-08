@@ -117,6 +117,8 @@ object WechatReplyAssembler {
         val momentMedia: List<Pair<String, String>> = emptyList(),
         /** Moments lines whose author or referenced post matched nothing on the phone. */
         val unroutedMoments: Int = 0,
+        /** What each skipped moments line was, for the notice ([WechatMomentsOps.SkippedLine]). */
+        val skippedMoments: List<WechatMomentsOps.SkippedLine> = emptyList(),
     )
 
     /**
@@ -125,7 +127,11 @@ object WechatReplyAssembler {
      *
      * Every floor is read once — tracked by its id and the hash of its text — so a floor that is
      * regenerated or edited loses the messages it had produced and is read again, and a floor
-     * that disappears takes its messages along. An AI floor without a valid time tag is not
+     * that disappears takes its messages along. A re-read floor that writes the same picture
+     * gets the picture it had back ([reusePicture], [reusePostPictures]): an edit that only moved
+     * the time tag costs no ComfyUI run and does not change what the window shows. An AI floor
+     * that holds no time at all (no valid tag, no complete time in its blocks — see
+     * [scanStoryTime]) is not
      * story the phone can date: its blocks are skipped and it is left unread, so a later edit
      * that adds the tag brings its content in. The clock follows [scanStoryTime]: while the
      * story's time stays put the phone keeps whatever time it reached on its own; the moment it
@@ -170,6 +176,16 @@ object WechatReplyAssembler {
                 }
             }
         }
+        // What the stale floors had stored, floor by floor: a re-read floor's pictures are
+        // looked up in what its previous read left (see reusePicture / reusePostPictures).
+        val removedMessages = data.chats.flatMap { it.messages }.associateBy { it.id }
+        val removedPosts = data.moments.associateBy { it.id }
+        val earlierPictures = stale.associate { imp ->
+            imp.storyMessageId to imp.messageIds.mapNotNull { removedMessages[it] }.toMutableList()
+        }
+        val earlierPosts = stale.associate { imp ->
+            imp.storyMessageId to imp.momentPostIds.mapNotNull { removedPosts[it] }.toMutableList()
+        }
         // 2. Floors not read yet (new, or changed in step 1) have their blocks added.
         val base = data.copy(chats = chats, moments = moments)
         val imports = valid.toMutableList()
@@ -178,14 +194,15 @@ object WechatReplyAssembler {
         val momentMedia = mutableListOf<Pair<String, String>>()
         var unrouted = 0
         var unroutedMoments = 0
+        val skippedMoments = mutableListOf<WechatMomentsOps.SkippedLine>()
         var addedMomentPosts = 0
         // The feed as the floors so far have built it: each floor's interactions reach the
         // posts the floors before it created, never the ones it writes itself.
         var feedMoments = moments
         for (floor in messages) {
             if (floor.role != MessageRole.Character || imports.any { it.storyMessageId == floor.id }) continue
-            // An undated floor is skipped whole: no blocks, no import record — until the user
-            // edits the tag in, this read never happened.
+            // A floor without any time is skipped whole: no blocks, no import record — until
+            // the user edits a tag in, this read never happened.
             val floorTime = scan.floorTimes[floor.id] ?: continue
             val created = mutableListOf<String>()
             var momentApply: WechatMomentsOps.MomentApply? = null
@@ -197,36 +214,44 @@ object WechatReplyAssembler {
                 }
                 val (window, isNew) = routed
                 // Times resolve against this floor's own tag, not the window's last message.
-                val fresh = messagesFromLines(
+                var fresh = messagesFromLines(
                     window, data, WechatReplyParser.parseBlock(block), floorTime, clampToWindow = false,
                 )
                 if (fresh.isEmpty()) {
                     unrouted++
                     continue
                 }
+                earlierPictures[floor.id]?.let { spare -> fresh = fresh.map { reusePicture(it, spare) } }
                 if (isNew) chats = chats + window
                 chats = chats.map {
                     if (it.id != window.id) it else it.copy(messages = it.messages + fresh, unread = it.unread + fresh.size)
                 }
                 created += fresh.map { it.id }
                 addedPerChat[window.id] = (addedPerChat[window.id] ?: 0) + fresh.size
-                media += fresh.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }.map { window.id to it.id }
+                // A picture taken back from the earlier read is finished already: only the
+                // rest is generated.
+                media += fresh.filter {
+                    (it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO) && it.mediaStatus == WX_MEDIA_PENDING
+                }.map { window.id to it.id }
             }
             // The same floor's moments: posts by contacts, likes and comments on the feed as
             // it stands. A floor never interacts with what it itself wrote.
             val momentBlocks = WechatReplyParser.extractMomentsBlocks(floor.content)
             if (momentBlocks.isNotEmpty()) {
-                momentApply = WechatMomentsOps.applyMomentsBlocks(
+                var apply = WechatMomentsOps.applyMomentsBlocks(
                     base.copy(chats = chats, moments = feedMoments),
                     momentBlocks,
                     clock = floorTime,
                     fromAi = true,
                     storyMessageId = floor.id,
                 )
-                feedMoments = momentApply.data.moments
-                addedMomentPosts += momentApply.addedPosts
-                unroutedMoments += momentApply.unrouted
-                momentMedia += momentApply.media
+                apply = reusePostPictures(apply, earlierPosts[floor.id])
+                momentApply = apply
+                feedMoments = apply.data.moments
+                addedMomentPosts += apply.addedPosts
+                unroutedMoments += apply.unrouted
+                skippedMoments += apply.skipped
+                momentMedia += apply.media
             }
             imports += WxStoryImport(
                 storyMessageId = floor.id,
@@ -262,7 +287,70 @@ object WechatReplyAssembler {
             storyTimeMillis = storyTime,
             clockMigrated = clockMigrated,
         )
-        return StoryMerge(merged, changed, addedPerChat, unrouted, media, momentMedia, unroutedMoments)
+        return StoryMerge(
+            merged, changed, addedPerChat, unrouted, media, momentMedia, unroutedMoments, skippedMoments,
+        )
+    }
+
+    /**
+     * A line of a re-read floor as stored, with the picture this floor's previous read made
+     * for the same line (type, prompt and sender) when that one had finished. The earlier
+     * pictures are taken in order, so two equal lines keep two pictures. A line whose earlier
+     * picture had not finished — or that has none — stays pending and is generated again.
+     */
+    private fun reusePicture(message: WxMessage, earlier: MutableList<WxMessage>): WxMessage {
+        if (message.type != WX_MSG_IMAGE && message.type != WX_MSG_VIDEO) return message
+        val index = earlier.indexOfFirst {
+            it.type == message.type && it.text == message.text && it.senderId == message.senderId &&
+                it.mediaStatus == WX_MEDIA_DONE && it.mediaPath.isNotBlank()
+        }
+        if (index < 0) return message
+        val picture = earlier.removeAt(index)
+        return message.copy(
+            mediaStatus = WX_MEDIA_DONE,
+            mediaPath = picture.mediaPath,
+            mediaFormat = picture.mediaFormat,
+            posterPath = picture.posterPath,
+        )
+    }
+
+    /**
+     * The batch as applied, with the pictures of this floor's previous read in place of the
+     * ones it just created: a new post takes the pictures of the same author's post of that
+     * read when both ask for the same prompts in the same order, slot by slot (a slot whose
+     * earlier picture had not finished is still generated). A post with no counterpart is left
+     * as written. [earlier] is consumed; null when the floor had no previous read.
+     */
+    private fun reusePostPictures(
+        apply: WechatMomentsOps.MomentApply,
+        earlier: MutableList<WxMomentPost>?,
+    ): WechatMomentsOps.MomentApply {
+        if (earlier == null || apply.createdPosts.isEmpty() || apply.media.isEmpty()) return apply
+        var moments = apply.data.moments
+        val pending = apply.media.toMutableList()
+        for (created in apply.createdPosts) {
+            val index = earlier.indexOfFirst { it.contactId == created.contactId }
+            if (index < 0) continue
+            val old = earlier.removeAt(index)
+            if (created.images.size != old.images.size) continue
+            if (created.images.indices.any { created.images[it].prompt != old.images[it].prompt }) continue
+            // The feed's own copy of the post is edited in place: it also carries the likes
+            // and comments this same batch gave it.
+            moments = moments.map { stored ->
+                if (stored.id != created.id) stored else stored.copy(
+                    images = stored.images.mapIndexed { i, image ->
+                        val picture = old.images[i]
+                        if (picture.status == WX_MEDIA_DONE && picture.path.isNotBlank()) {
+                            pending.removeAll { (postId, imageId) -> postId == created.id && imageId == image.id }
+                            image.copy(status = WX_MEDIA_DONE, path = picture.path, error = "")
+                        } else {
+                            image
+                        }
+                    },
+                )
+            }
+        }
+        return apply.copy(data = apply.data.copy(moments = moments), media = pending)
     }
 
     /**
@@ -293,34 +381,64 @@ object WechatReplyAssembler {
 
     /** How the story's floors date themselves; see [scanStoryTime]. */
     data class StoryTimeScan(
-        /** The newest valid tag scanning backwards from the latest AI floor; null = none. */
+        /** The story's time: that of the newest AI floor that has one; null = none. */
         val latestTag: Long?,
-        /** Whether the newest AI floor itself carries a tag (true when there is no AI floor). */
+        /** Whether the newest AI floor itself carries a time tag (true when there is no AI floor). */
         val latestFloorHasTag: Boolean,
-        /** Valid tag of each dated AI floor, by floor id (the newest 200 floors only). */
+        /** Time of each dated AI floor, by floor id (the newest 200 floors only). */
         val floorTimes: Map<String, Long>,
-        /** Ids of the AI floors without a valid tag — the phone skips them whole. */
+        /** Ids of the AI floors that hold no time at all — the phone skips them whole. */
         val untagged: Set<String>,
+        /** Ids of the AI floors dated by their blocks, they being without a valid time tag. */
+        val inferred: Set<String>,
+        /** Whether the newest AI floor is one of [inferred] (false when there is no AI floor). */
+        val latestFloorInferred: Boolean,
     )
 
     /**
-     * Where the story's timeline stands: scanning backwards from the newest AI floor, the first
-     * valid `<CurrentDateTime>` tag is the story's time (a floor without a tag does not stop the
-     * scan — the floor before it still dates the phone). Only AI floors count; a tag in a user
-     * message is the user's quoting, not the story's clock. Only the newest 200 floors are read:
-     * only floors at the end ever get imported, and a long session must not rescan everything.
+     * Where the story's timeline stands. A floor's time is the newest of what it says itself:
+     * its `<CurrentDateTime>` tags (the newest valid one) and the complete times its
+     * `<wechat>` / `<moments>` blocks carry ([WechatReplyParser.latestBlockTime]) — the tag
+     * names the time when the floor is over, but a floor whose tag is missing, or older than
+     * its own last message, is still dated by what its messages say. A floor with neither is
+     * not story the phone can date.
+     *
+     * Scanning backwards from the newest AI floor, the first floor with a time sets the
+     * story's time (a floor without one does not stop the scan — the floor before it still
+     * dates the phone). Only AI floors count; a tag in a user message is the user's quoting,
+     * not the story's clock. Only the newest 200 floors are read: only floors at the end ever
+     * get imported, and a long session must not rescan everything.
      */
     fun scanStoryTime(messages: List<ChatMessage>): StoryTimeScan {
         val aiFloors = messages.filter { it.role == MessageRole.Character }.takeLast(200)
         val floorTimes = mutableMapOf<String, Long>()
+        val tagged = mutableSetOf<String>()
+        val inferred = mutableSetOf<String>()
         val untagged = mutableSetOf<String>()
         for (floor in aiFloors) {
-            val time = WechatReplyParser.extractCurrentTime(floor.content)
-            if (time == null) untagged += floor.id else floorTimes[floor.id] = time
+            val tag = WechatReplyParser.extractCurrentTime(floor.content)
+            val fromBlocks = WechatReplyParser.latestBlockTime(floor.content)
+            val time = when {
+                tag == null -> fromBlocks
+                fromBlocks == null -> tag
+                else -> maxOf(tag, fromBlocks)
+            }
+            when {
+                time == null -> untagged += floor.id
+                tag == null -> {
+                    floorTimes[floor.id] = time
+                    inferred += floor.id
+                }
+                else -> {
+                    floorTimes[floor.id] = time
+                    tagged += floor.id
+                }
+            }
         }
         val latestTag = aiFloors.lastOrNull { it.id in floorTimes }?.let { floorTimes[it.id] }
-        val latestFloorHasTag = aiFloors.isEmpty() || aiFloors.last().id in floorTimes
-        return StoryTimeScan(latestTag, latestFloorHasTag, floorTimes, untagged)
+        val latestFloorHasTag = aiFloors.isEmpty() || aiFloors.last().id in tagged
+        val latestFloorInferred = aiFloors.isNotEmpty() && aiFloors.last().id in inferred
+        return StoryTimeScan(latestTag, latestFloorHasTag, floorTimes, untagged, inferred, latestFloorInferred)
     }
 
     // ----------------------------------------------------------------------

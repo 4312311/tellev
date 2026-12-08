@@ -23,11 +23,19 @@ import app.tellev.core.provider.ProviderCatalog
 import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.provider.ProviderDefaults
 import app.tellev.core.provider.ProviderRegistry
+import app.tellev.core.provider.ProviderStatus
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Phone-side communication engine: silent LLM requests (no chat floors) + media generation for
@@ -36,6 +44,10 @@ import kotlinx.serialization.json.buildJsonObject
  * single system prompt and one user turn, mirroring how a person opens WeChat and reads the
  * conversation before replying.
  */
+
+/** SecretStore id of the 独立 API key (not in the settings json, same discipline as the main keys). */
+const val WX_CUSTOM_API_KEY_SECRET_ID = "wechat-custom-api-key"
+
 class WechatComms(
     private val dataStore: StDataStore,
     private val providerRegistry: ProviderRegistry,
@@ -45,6 +57,19 @@ class WechatComms(
     private val mediaRunner: MediaGenerationRunner,
     private val mediaSettingsStore: MediaGenSettingsStore,
 ) {
+
+    /**
+     * 拉模型列表专用的 HTTP client：同主设置的 5 分钟超时，不挂 ProviderCallLog
+     * （配置页的取列表请求不该刷满运行日志）。
+     */
+    private val listClient: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     /** Outcome of an attempted generation; [error] is a user-presentable message. */
     data class SendResult(val ok: Boolean, val error: String? = null) {
@@ -66,23 +91,105 @@ class WechatComms(
         val addedLikes: Int = 0,
         /** Lines whose author or referenced post matched nothing on the phone. */
         val unrouted: Int = 0,
+        /** What each skipped line was, for the notice. */
+        val skipped: List<WechatMomentsOps.SkippedLine> = emptyList(),
     )
 
     // ----------------------------------------------------------------------
     // Provider resolution
     // ----------------------------------------------------------------------
 
-    /** The provider config phone requests use: the main selection, or the custom override. */
+    /** The provider config phone requests use: the main selection, or the phone's own custom fields. */
     suspend fun resolveProviderConfig(settings: WechatSettings): ProviderConfig? {
-        val providerId = if (settings.apiMode == WX_API_CUSTOM && settings.customProviderId.isNotBlank()) {
-            settings.customProviderId
-        } else {
-            secretStore.readSecret(ProviderDefaults.SELECTED_PROVIDER_SECRET_ID)
-                ?: ProviderCatalog.OPENAI_COMPATIBLE
+        if (settings.apiMode == WX_API_CUSTOM) {
+            // 独立 API：URL/模型来自微信设置，密钥单独存 SecretStore（同主设置的密钥纪律）。
+            val baseUrl = settings.customBaseUrl.trim()
+            if (baseUrl.isBlank()) return null
+            val key = runCatching { secretStore.readSecret(WX_CUSTOM_API_KEY_SECRET_ID) }.getOrNull()
+            return customApiConfig(
+                baseUrl = baseUrl,
+                key = key.orEmpty(),
+                model = settings.customModel,
+                modelsPath = settings.customModelsPath,
+                chatPath = settings.customChatPath,
+            )
         }
+        val providerId = secretStore.readSecret(ProviderDefaults.SELECTED_PROVIDER_SECRET_ID)
+            ?: ProviderCatalog.OPENAI_COMPATIBLE
         return runCatching {
             ProviderConfigPersistence.loadProviderConfig(secretStore, providerId)
         }.getOrNull()?.takeIf { it.baseUrl.isNotBlank() }
+    }
+
+    /**
+     * 独立 API 的配置：openai-compatible 协议，模型列表/对话路径走 options
+     * （适配器的 endpoint() 会处理 base 与 path 的 /v1 去重）。
+     * supportsModelListing=false：关掉 checkStatus 的「模型列表通即算通」捷径，
+     * 测试连接必须真打对话接口——中转站常见 /v1/models 通但对话路径另填，捷径会给出假阳性。
+     */
+    fun customApiConfig(baseUrl: String, key: String, model: String, modelsPath: String, chatPath: String): ProviderConfig =
+        ProviderConfig(
+            providerType = ProviderCatalog.OPENAI_COMPATIBLE,
+            baseUrl = baseUrl.trim(),
+            apiKey = key.trim().takeIf { it.isNotBlank() },
+            model = model.trim().takeIf { it.isNotBlank() },
+            options = buildJsonObject {
+                put("modelsPath", kotlinx.serialization.json.JsonPrimitive(modelsPath.trim().ifBlank { "/v1/models" }))
+                put("chatCompletionsPath", kotlinx.serialization.json.JsonPrimitive(chatPath.trim().ifBlank { "/v1/chat/completions" }))
+                put("supportsModelListing", kotlinx.serialization.json.JsonPrimitive(false))
+            },
+        )
+
+    /** 独立 API 连接测试：和主设置的「测试连接」一样走适配器的 checkStatus（须在 IO 线程）。 */
+    suspend fun testCustomApi(config: ProviderConfig): ProviderStatus =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                providerRegistry.require(ProviderCatalog.OPENAI_COMPATIBLE).checkStatus(config)
+            }.getOrElse {
+                ProviderStatus(available = false, message = it.message ?: "failed")
+            }
+        }
+
+    /**
+     * 独立 API 拉取模型列表。不走适配器的 listModels——它把非 200/解析失败全部吞成
+     * 空列表，路径填错时用户只会看到"没反应"；这里自己发请求，把状态码和响应体带回来。
+     */
+    suspend fun fetchCustomModels(config: ProviderConfig): Result<List<String>> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val path = (config.options["modelsPath"] as? kotlinx.serialization.json.JsonPrimitive)
+                    ?.contentOrNull?.takeIf { it.isNotBlank() } ?: "/v1/models"
+                val url = joinEndpoint(config.baseUrl, path)
+                val request = okhttp3.Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer " + config.apiKey.orEmpty())
+                    .get()
+                    .build()
+                listClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        error("HTTP ${response.code} $url：${body.take(160)}")
+                    }
+                    val data = json.parseToJsonElement(body).jsonObject["data"]?.jsonArray
+                        ?: error("响应不是模型列表格式（缺 data 数组）：${body.take(160)}")
+                    val ids = data.mapNotNull { item ->
+                        ((item as? kotlinx.serialization.json.JsonObject)?.get("id"))
+                            ?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+                    }.filter { it.isNotBlank() }
+                    if (ids.isEmpty()) error("接口返回 200 但模型列表为空，请核对模型列表路径（当前 $path）")
+                    ids
+                }
+            }
+        }
+
+    /** Base URL 与路径的 /v1 去重拼接（与 OpenAiCompatibleAdapter.endpoint 同规则）。 */
+    private fun joinEndpoint(baseUrl: String, path: String): String {
+        val base = baseUrl.trim().trimEnd('/')
+        var suffix = if (path.startsWith('/')) path else "/$path"
+        if (base.endsWith("/v1", ignoreCase = true) && suffix.startsWith("/v1/", ignoreCase = true)) {
+            suffix = suffix.removePrefix("/v1")
+        }
+        return base + suffix
     }
 
     // ----------------------------------------------------------------------
@@ -105,9 +212,11 @@ class WechatComms(
 
     /**
      * Generate one reply for [chatId] and append the parsed messages. Media tags in the reply
-     * become media messages whose generation continues in the background.
+     * become media messages whose generation continues in the background. [windowOpen] is read
+     * when the reply **lands** (generation takes seconds — the user may have left meanwhile):
+     * false counts the fresh messages as unread (the reply arrived elsewhere, it owes a badge).
      */
-    suspend fun replyToChat(sessionId: String, chatId: String): SendResult {
+    suspend fun replyToChat(sessionId: String, chatId: String, windowOpen: () -> Boolean = { true }): SendResult {
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
@@ -133,7 +242,9 @@ class WechatComms(
             is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
         }
 
-        val added = appendReply(sessionId, chatId, data, reply, clock)
+        // The read/unread call happens now, not when the request was made: between tap and
+        // landing the user may have left the window.
+        val added = appendReply(sessionId, chatId, data, reply, clock, markUnread = !windowOpen())
         if (added.isEmpty()) {
             return SendResult.fail(UiStrings.get(S.wx_error_parse_failed))
         }
@@ -368,10 +479,23 @@ class WechatComms(
 
     /**
      * Bring the phone up to date with the story's floors [messages] ([mergeStory] under the
-     * store's lock, on the document as it is then), and start the media generation of what was
-     * added. Null when the document could not be written.
+     * store's lock, on the document as it is then). What the merge added to the window the
+     * user is looking at ([readChatId]) is stored as read. Null when the document could not be
+     * written.
+     *
+     * The pictures the merge needs are not what this returns on: with [mediaScope] they run as
+     * a job of their own, launched right after the write — the calling sync may be cancelled
+     * (the phone came to the front again) without losing them — and [onMediaSettled] runs after
+     * each one. Inline (no scope), the caller waits for ComfyUI first, the way the phone-side
+     * flows do; the story's clock would move only once the pictures are done.
      */
-    suspend fun syncWithStory(sessionId: String, messages: List<ChatMessage>): WechatReplyAssembler.StoryMerge? {
+    suspend fun syncWithStory(
+        sessionId: String,
+        messages: List<ChatMessage>,
+        readChatId: String? = null,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
+    ): WechatReplyAssembler.StoryMerge? {
         val holder = arrayOfNulls<WechatReplyAssembler.StoryMerge>(1)
         // The transform is not suspend: resolve the persona before entering the store.
         val persona = currentPersona()
@@ -379,16 +503,42 @@ class WechatComms(
             store.update(sessionId) { current ->
                 // Routing runs on the inherited view (the model names the user by it); the
                 // stored document stays raw — only what was created may carry the name.
-                val merged = WechatReplyAssembler.mergeStory(current.withUser(persona), messages)
-                    .also { holder[0] = it }
+                var merged = WechatReplyAssembler.mergeStory(current.withUser(persona), messages)
+                if (readChatId != null && (merged.addedPerChat[readChatId] ?: 0) > 0) {
+                    // Seen as it arrived: stored read, so a later re-read does not badge it.
+                    merged = merged.copy(data = merged.data.copy(chats = merged.data.chats.map {
+                        if (it.id == readChatId) it.copy(unread = 0) else it
+                    }))
+                }
+                holder[0] = merged
                 merged.data.copy(userInfo = current.userInfo, userDescription = "")
             }
         }.isSuccess
         val merge = holder[0] ?: return null
         if (!ok) return null
-        for ((chatId, messageId) in merge.media) generateMedia(sessionId, chatId, messageId)
-        for ((postId, imageId) in merge.momentMedia) generateMomentMedia(sessionId, postId, imageId)
+        if (merge.media.isEmpty() && merge.momentMedia.isEmpty()) return merge
+        if (mediaScope == null) {
+            generateStoryMedia(sessionId, merge.media, merge.momentMedia, onMediaSettled)
+        } else {
+            mediaScope.launch { generateStoryMedia(sessionId, merge.media, merge.momentMedia, onMediaSettled) }
+        }
         return merge
+    }
+
+    private suspend fun generateStoryMedia(
+        sessionId: String,
+        media: List<Pair<String, String>>,
+        momentMedia: List<Pair<String, String>>,
+        onMediaSettled: suspend () -> Unit,
+    ) {
+        for ((chatId, messageId) in media) {
+            generateMedia(sessionId, chatId, messageId)
+            onMediaSettled()
+        }
+        for ((postId, imageId) in momentMedia) {
+            generateMomentMedia(sessionId, postId, imageId)
+            onMediaSettled()
+        }
     }
 
     // ----------------------------------------------------------------------
@@ -491,6 +641,7 @@ class WechatComms(
             addedComments = apply.addedComments,
             addedLikes = apply.addedLikes,
             unrouted = apply.unrouted,
+            skipped = apply.skipped,
         )
     }
 

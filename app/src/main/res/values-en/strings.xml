@@ -1271,6 +1271,7 @@
     <string name="chat_cancel_image_gen">Cancel image generation</string>
     <string name="chat_remove_attachment">Remove attachment</string>
     <string name="chat_add_image">Add image</string>
+    <string name="chat_more_tools">More tools</string>
     <string name="chat_generate_image">Generate image</string>
     <string name="chat_input_hint">Message</string>
     <string name="chat_stop_generation">Stop</string>
@@ -1486,6 +1487,7 @@
     <string name="wx_chat_time_label">WeChat time %1$s</string>
     <string name="wx_time_unsynced_banner">The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand</string>
     <string name="wx_time_stale_banner">The newest story reply has no time tag; the WeChat clock stays at %1$s and this reply\'s WeChat content was not imported</string>
+    <string name="wx_time_inferred_banner">The newest story reply has no time tag; the WeChat clock was inferred from its last message as %1$s</string>
     <string name="wx_time_set_manually">Set time manually</string>
     <string name="wx_time_resync">Resync</string>
     <string name="wx_time_dialog_title">Set WeChat time</string>
@@ -1519,6 +1521,8 @@
     <string name="wx_menu_new_group">New group chat</string>
     <string name="wx_contact_new">Add contact</string>
     <string name="wx_contact_edit">Contact profile</string>
+    <string name="wx_group_info">Group info</string>
+    <string name="wx_group_delete_confirm">All messages in the group \"%1$s\" will be deleted.</string>
     <string name="wx_field_nickname">Nickname</string>
     <string name="wx_field_remark">Remark</string>
     <string name="wx_field_gender">Gender</string>
@@ -1530,6 +1534,7 @@
     <string name="wx_gender_male">Male</string>
     <string name="wx_gender_female">Female</string>
     <string name="wx_save">Save</string>
+    <string name="wx_saved">Saved</string>
     <string name="wx_delete">Delete</string>
     <string name="wx_cancel">Cancel</string>
     <string name="wx_ai_generate">Generate</string>
@@ -1549,7 +1554,19 @@
     <string name="wx_api_main">Use main API</string>
     <string name="wx_api_main_desc">Use the model service currently selected in the main settings</string>
     <string name="wx_api_custom">Separate API</string>
-    <string name="wx_api_custom_desc">Pick a dedicated model service for phone chats</string>
+    <string name="wx_api_custom_desc">Fill in the endpoint, API key and model directly; independent from the main settings.</string>
+    <string name="wx_api_custom_url">Endpoint (Base URL with /v1)</string>
+    <string name="wx_api_custom_key">API key</string>
+    <string name="wx_api_custom_model">Model name</string>
+    <string name="wx_api_custom_models_path">Models list path</string>
+    <string name="wx_api_custom_chat_path">Chat endpoint path</string>
+    <string name="wx_api_test">Test connection</string>
+    <string name="wx_api_testing">Testing…</string>
+    <string name="wx_api_fetch_models">Fetch model list</string>
+    <string name="wx_api_test_ok">Connection OK, the endpoint works.</string>
+    <string name="wx_api_test_failed">Connection failed: %1$s</string>
+    <string name="wx_api_models_found">Fetched %1$d models, tap to use</string>
+    <string name="wx_api_need_baseurl">Fill in the endpoint first</string>
     <string name="wx_api_no_options">No configs available. Add one in the main settings first.</string>
     <string name="wx_gen_max_tokens">Reply token limit</string>
     <string name="wx_gen_max_tokens_hint">Reasoning models (GLM, R1, …) count their thinking against this limit; too small leaves no room for the reply. 4096 or more is recommended</string>
@@ -1614,6 +1631,10 @@
     <string name="wx_story_unrouted">%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped</string>
     <string name="wx_contact_generate_user_turn">Generate the contacts as instructed.</string>
     <string name="wx_send_message">Send message</string>
+    <string name="wx_avatar_change">Change avatar</string>
+    <string name="wx_avatar_crop">Crop avatar</string>
+    <string name="wx_contact_delete_confirm">\"%1$s\" will be deleted together with the chat window and all of their moments content.</string>
+    <string name="wx_group_members_count">%1$d selected</string>
     <string name="wx_moments_publish">New post</string>
     <string name="wx_moments_publish_hint">What\'s on your mind…</string>
     <string name="wx_moments_publish_send">Post</string>
@@ -1628,7 +1649,10 @@
     <string name="wx_moments_edit_comment">Edit comment</string>
     <string name="wx_moments_delete_post_confirm">Delete this post? Its comments and likes will be removed too.</string>
     <string name="wx_moments_delete_comment_confirm">Delete this comment? Replies to it will be removed too.</string>
-    <string name="wx_moments_unrouted">%1$d moments entry(ies) matched no contact on the phone and were skipped</string>
+    <string name="wx_moments_unrouted">%1$d moments entry(ies) matched no contact or post on the phone and were skipped: %2$s</string>
+    <string name="wx_moments_unrouted_post">the post by \"%1$s\"</string>
+    <string name="wx_moments_unrouted_like">the like by \"%1$s\" on %2$s</string>
+    <string name="wx_moments_unrouted_comment">the comment by \"%1$s\" under %2$s</string>
     <string name="wx_moments_no_interaction">No new interactions this time; try again</string>
     <string name="wx_prompt_inject_max_moments">Moments inject limit</string>
     <string name="wx_prompt_inject_moments_hint">Max moments lines injected into the story (1-200); posts awaiting interaction are always included</string>

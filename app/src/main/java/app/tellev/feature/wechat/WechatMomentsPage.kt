@@ -128,6 +128,7 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
                 // It sits below the floating 44dp top bar and above the status bar inset.
                 WechatTimeBanner(
                     stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
+                    inferred = timeSync.state == WechatViewModel.TimeSyncState.INFERRED,
                     clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
                     onSetTime = { showTimeDialog = true },
                     onResync = { viewModel.resyncStory() },

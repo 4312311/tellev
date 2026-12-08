@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -79,12 +86,13 @@ import java.io.File
 /**
  * WeUI 图标绘制组件：在 24×24 视口上画 [WxIconData]（EvenOdd 镂空由 Path.setFillType
  * 保证，见 WxIcons.kt 头注），自动缩放到 modifier 给定的尺寸。
+ * 默认 24dp——Canvas 没有尺寸就是 0×0，图标会整个消失（历史 bug：⋯/＋ 因此隐形）。
  */
 @Composable
 internal fun WxIcon(
     data: WxIconData,
     tint: Color,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier.size(24.dp),
     contentDescription: String? = null,
 ) {
     androidx.compose.foundation.Canvas(
@@ -115,12 +123,14 @@ internal fun WxTopBar(
 ) {
     val bg = if (overlay) Color.Transparent else Wx.bg0
     val ink = if (overlay) Color.White else Wx.fg0
+    // 带副标题的顶栏加高 16dp：标题/副标题居中，底下留出呼吸空间（之前副标题贴着消息区）。
+    val barHeight = WxDim.TOP_BAR + if (subtitle != null) 16 else 0
     Column(modifier = modifier.background(bg)) {
         Row(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .height(WxDim.TOP_BAR.dp),
+                .height(barHeight.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -145,10 +155,11 @@ internal fun WxTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
+                    Spacer(Modifier.height(2.dp))
                     Text(subtitle, fontSize = 11.sp, color = if (overlay) Color.White.copy(alpha = 0.8f) else Wx.fg1)
                 }
             }
-            Row(modifier = Modifier.height(WxDim.TOP_BAR.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.height(barHeight.dp), verticalAlignment = Alignment.CenterVertically) {
                 actions()
             }
         }
@@ -306,13 +317,13 @@ internal fun WxIconChip(icon: WxIconData, tint: Color, size: Dp = 28.dp) {
 }
 
 @Composable
-internal fun WxSectionTitle(text: String) {
+internal fun WxSectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         fontSize = WxDim.SECTION_TITLE.sp,
         lineHeight = 20.sp,
         color = Wx.fg1,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
     )
 }
 
@@ -367,9 +378,9 @@ internal fun WxSearchBar(
     }
 }
 
-/** 未读徽标：数字或圆点；count <= 0 不画。 */
+/** 未读徽标：数字或圆点；count <= 0 不画。[ring] 在数字徽标外圈加 2dp 白边（压在头像上时用）。 */
 @Composable
-internal fun WxBadge(count: Int, modifier: Modifier = Modifier, dot: Boolean = false) {
+internal fun WxBadge(count: Int, modifier: Modifier = Modifier, dot: Boolean = false, ring: Boolean = false) {
     if (count <= 0) return
     if (dot) {
         Box(
@@ -378,20 +389,33 @@ internal fun WxBadge(count: Int, modifier: Modifier = Modifier, dot: Boolean = f
                 .background(Wx.red, RoundedCornerShape(4.dp)),
         )
     } else {
-        Box(
-            modifier = modifier
-                .defaultMinSize(minWidth = 18.dp)
-                .height(18.dp)
-                .background(Wx.red, RoundedCornerShape(9.dp))
-                .padding(horizontal = 5.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                if (count > 99) "99+" else count.toString(),
-                fontSize = WxDim.BADGE_TEXT.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
+        val badge: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 18.dp)
+                    .height(18.dp)
+                    .background(Wx.red, RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (count > 99) "99+" else count.toString(),
+                    fontSize = WxDim.BADGE_TEXT.sp,
+                    lineHeight = WxDim.BADGE_TEXT.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+            }
+        }
+        if (ring) {
+            // 白描边：外层白底圆角垫在徽标底下，各边露出 2dp。
+            Box(
+                modifier = modifier
+                    .background(Wx.bg2, RoundedCornerShape(11.dp))
+                    .padding(2.dp),
+            ) { badge() }
+        } else {
+            Box(modifier = modifier) { badge() }
         }
     }
 }
@@ -511,9 +535,12 @@ internal fun WxPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    /** true = 浅底绿字的次级样式：在表单/对话框里醒目但不压过整页的实心主按钮。 */
+    tonal: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val container = if (destructive) Wx.red else Wx.brand
+    val solid = if (destructive) Wx.red else Wx.brand
+    val container = if (tonal) solid.copy(alpha = 0.12f) else solid
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -525,7 +552,16 @@ internal fun WxPrimaryButton(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(
+            text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = when {
+                !enabled -> Color.White.copy(alpha = 0.6f)
+                tonal -> solid
+                else -> Color.White
+            },
+        )
     }
 }
 
@@ -591,9 +627,15 @@ internal fun WxDialog(
     content: (@Composable () -> Unit)? = null,
     confirmText: String? = null,
     onConfirm: (() -> Unit)? = null,
+    confirmEnabled: Boolean = true,
     dismissText: String? = null,
     onDismissConfirm: (() -> Unit)? = null,
     destructive: Boolean = false,
+    /** 底栏的删除位染红（destructive 染的是确认位；删除在删除位时用它）。 */
+    dismissDestructive: Boolean = false,
+    /** 底栏中间的第三个动作（如「发消息」），绿色文字钮。 */
+    middleText: String? = null,
+    onMiddle: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -631,17 +673,31 @@ internal fun WxDialog(
                     }
                     content?.invoke()
                 }
-                if (confirmText != null || dismissText != null) {
+                if (confirmText != null || dismissText != null || middleText != null) {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.line))
                     Row(modifier = Modifier.height(56.dp)) {
+                        var placed = false
                         if (dismissText != null) {
-                            DialogButton(dismissText, Wx.fg0, onClick = { onDismissConfirm?.invoke(); onDismiss() })
-                            if (confirmText != null) {
-                                Box(Modifier.width(1.dp).fillMaxHeight().background(Wx.line))
-                            }
+                            DialogButton(
+                                dismissText,
+                                if (dismissDestructive) Wx.red else Wx.fg0,
+                                onClick = { onDismissConfirm?.invoke(); onDismiss() },
+                            )
+                            placed = true
+                        }
+                        if (middleText != null) {
+                            if (placed) Box(Modifier.width(1.dp).fillMaxHeight().background(Wx.line))
+                            DialogButton(middleText, Wx.brand, onClick = { onMiddle?.invoke() })
+                            placed = true
                         }
                         if (confirmText != null) {
-                            DialogButton(confirmText, if (destructive) Wx.red else Wx.brand, onClick = { onConfirm?.invoke(); onDismiss() })
+                            if (placed) Box(Modifier.width(1.dp).fillMaxHeight().background(Wx.line))
+                            DialogButton(
+                                confirmText,
+                                if (destructive) Wx.red else Wx.brand,
+                                enabled = confirmEnabled,
+                                onClick = { if (confirmEnabled) { onConfirm?.invoke(); onDismiss() } },
+                            )
                         }
                     }
                 }
@@ -650,17 +706,18 @@ internal fun WxDialog(
     }
 }
 
-/** 对话框底部按钮：占满剩余宽度，点击有 ripple。 */
+/** 对话框底部按钮：占满剩余宽度，点击有 ripple；[enabled] false 时整钮变灰不可点。 */
 @Composable
-private fun RowScope.DialogButton(text: String, color: Color, onClick: () -> Unit) {
+private fun RowScope.DialogButton(text: String, color: Color, onClick: () -> Unit, enabled: Boolean = true) {
+    val ink = if (enabled) color else Wx.fg3
     Box(
         modifier = Modifier
             .weight(1f)
             .fillMaxSize()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)
     }
 }
 
@@ -710,7 +767,7 @@ internal fun WxMenuItem(text: String, modifier: Modifier = Modifier, dangerous: 
     }
 }
 
-/** 提示条（待回复 / 手机时间未同步）：warnBg 底，文字在上、文字按钮一行在下。 */
+/** 提示条（待回复 / 手机时间未同步）：warnBg 底，文字在上、文字按钮一行在下；[busy] 时按钮位换转圈。 */
 @Composable
 internal fun WxNoticeBar(
     text: String,
@@ -719,6 +776,7 @@ internal fun WxNoticeBar(
     onAction: (() -> Unit)? = null,
     secondaryText: String? = null,
     onSecondary: (() -> Unit)? = null,
+    busy: Boolean = false,
 ) {
     Column(
         modifier = modifier
@@ -732,9 +790,17 @@ internal fun WxNoticeBar(
             lineHeight = 18.sp,
             color = Wx.warnInk,
         )
-        if ((actionText != null && onAction != null) || (secondaryText != null && onSecondary != null)) {
+        if (busy || (actionText != null && onAction != null) || (secondaryText != null && onSecondary != null)) {
             Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (actionText != null && onAction != null) {
+                if (busy) {
+                    // 生成中的待回复条：动作还在跑，转圈顶掉按钮——再点也没有了。
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = Wx.brand,
+                    )
+                }
+                if (!busy && actionText != null && onAction != null) {
                     Text(
                         actionText,
                         fontSize = 13.sp,
@@ -760,6 +826,34 @@ internal fun WxNoticeBar(
                 }
             }
         }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 页面推入过渡
+// ----------------------------------------------------------------------
+
+/** 微信式推入页的时长与曲线（进出共用 280ms，标准减速）。 */
+private val WxPushSpec = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
+
+/**
+ * 微信式推入层：[visible] 时内容从右侧滑入盖住底页，退场滑回右侧。
+ * 退场动画期间内容仍组合着滑出去——调用方传「最后一次的非空目标」即可，
+ * 别因为状态清空（回到 null/""）让内容当场消失。全屏不透明（bg0 打底）。
+ */
+@Composable
+internal fun WxSlideOver(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInHorizontally(WxPushSpec) { it },
+        exit = slideOutHorizontally(WxPushSpec) { it },
+    ) {
+        Box(Modifier.fillMaxSize().background(Wx.bg0)) { content() }
     }
 }
 

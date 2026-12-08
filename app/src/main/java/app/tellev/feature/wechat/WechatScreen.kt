@@ -24,6 +24,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -104,11 +106,25 @@ private fun WechatScreenContent(viewModel: WechatViewModel) {
     var showMoments by rememberSaveable { mutableStateOf(false) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val skippedNotice by viewModel.skippedNotice.collectAsState()
 
+    // One notice at a time: a new one replaces what is showing instead of queuing behind it
+    // (a sticky one below would otherwise hold every later message back).
     LaunchedEffect(error) {
         error?.let {
+            snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(it)
             viewModel.consumeError()
+        }
+    }
+
+    // What the phone skipped stays until tapped: a line the user has to read to know what
+    // was lost is not served by vanishing after a few seconds.
+    LaunchedEffect(skippedNotice) {
+        skippedNotice?.let {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(it, duration = SnackbarDuration.Indefinite)
+            viewModel.consumeSkippedNotice()
         }
     }
 
@@ -133,31 +149,24 @@ private fun WechatScreenContent(viewModel: WechatViewModel) {
         viewModel.closeChat()
         openChatId = null
     }
-    if (chat != null) {
-        WechatChatWindow(
-            viewModel = viewModel,
-            data = data,
-            chat = chat,
-            generating = busyChatId == chat.id,
-            onBack = {
-                viewModel.closeChat()
-                openChatId = null
-            },
-            onSetTime = { showTimeDialog = true },
-        )
-        return
-    }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
-    if (showMoments) {
-        WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
-        return
-    }
 
-    Scaffold(
+    // 推入层在 Scaffold 之上：进窗口 / 朋友圈从右滑入，退出滑回（WxSlideOver）。
+    // 退场动画期间目标已清空，用最后一次的非空值把页面撑住滑完。
+    var lastChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (chat != null) lastChatId = chat.id
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
         containerColor = Wx.bg0,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbar) },
+        // Tapping the notice anywhere dismisses it (the sticky ones have no button of their own).
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(data, modifier = Modifier.clickable { data.dismiss() })
+            }
+        },
         topBar = {
             WxTopBar(
                 title = stringResource(
@@ -222,6 +231,31 @@ private fun WechatScreenContent(viewModel: WechatViewModel) {
                     },
                 )
             }
+        }
+    }
+        // 聊天窗口 / 朋友圈：盖在 Scaffold 上的推入层。
+        WxSlideOver(visible = chat != null) {
+            val shown = chat ?: lastChatId?.let { id -> data.chat(id) }
+            if (shown != null) {
+                WechatChatWindow(
+                    viewModel = viewModel,
+                    data = data,
+                    chat = shown,
+                    generating = busyChatId == shown.id,
+                    onBack = {
+                        viewModel.closeChat()
+                        openChatId = null
+                    },
+                    onSetTime = { showTimeDialog = true },
+                    onOpenChat = { id ->
+                        viewModel.openChat(id)
+                        openChatId = id
+                    },
+                )
+            }
+        }
+        WxSlideOver(visible = showMoments) {
+            WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
         }
     }
 }
@@ -361,12 +395,12 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 头像右下角压未读徽标
+        // 未读徽标压在头像右上角，带白描边、微微探出角外（真微信的位置）。
         Box {
             WxAvatarBox(data = data, chat = chat, size = WxDim.AVATAR_LIST.dp)
             if (chat.unread > 0) {
-                Box(modifier = Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 2.dp)) {
-                    WxBadge(chat.unread)
+                Box(modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)) {
+                    WxBadge(chat.unread, ring = true)
                 }
             }
         }
@@ -444,6 +478,7 @@ internal fun WechatClockHeader(
         )
         else -> WechatTimeBanner(
             stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
+            inferred = timeSync.state == WechatViewModel.TimeSyncState.INFERRED,
             clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
             onSetTime = onSetTime,
             onResync = { viewModel.resyncStory() },
@@ -452,7 +487,11 @@ internal fun WechatClockHeader(
     }
 }
 
-/** The orange S0 / S1 banner: what is wrong, then the two ways out. */
+/**
+ * The orange banner: what is off about the phone's time, then the two ways out. [inferred] is
+ * the mildest — the time was taken from the floor's last message because the floor has no tag;
+ * the content is in, the banner only says where the time came from.
+ */
 @Composable
 internal fun WechatTimeBanner(
     stale: Boolean,
@@ -460,10 +499,14 @@ internal fun WechatTimeBanner(
     onSetTime: () -> Unit,
     onResync: () -> Unit,
     modifier: Modifier = Modifier,
+    inferred: Boolean = false,
 ) {
     WxNoticeBar(
-        text = if (stale) stringResource(R.string.wx_time_stale_banner, clockText)
-        else stringResource(R.string.wx_time_unsynced_banner),
+        text = when {
+            inferred -> stringResource(R.string.wx_time_inferred_banner, clockText)
+            stale -> stringResource(R.string.wx_time_stale_banner, clockText)
+            else -> stringResource(R.string.wx_time_unsynced_banner)
+        },
         modifier = modifier,
         actionText = stringResource(R.string.wx_time_set_manually),
         onAction = onSetTime,

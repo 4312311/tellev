@@ -411,6 +411,43 @@ class WechatMomentsTest {
         assertEquals(listOf("p2"), out.data.moments.single().likes)
     }
 
+    @Test fun `skipped lines are named for the notice in the order they were handled`() {
+        val d = data(
+            contacts = listOf(contact("p1", "林雨")),
+            nickname = "阿测",
+            moments = listOf(post(1, "p1")),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<post author="路人甲">不认识</post>""",
+                    // #9 does not exist; 阿测 is the user (the story must not act as them);
+                    // 林雨 is the author of #1.
+                    """<like post="9" by="林雨"/>""",
+                    """<like post="1" by="阿测"/>""",
+                    """<like post="1" by="林雨"/>""",
+                    """<comment post="1" by="阿测">嗯</comment>""",
+                    """<comment post="1" by="陈阳">在</comment>""",
+                )
+            ),
+            clock = at(2026, 12, 5, 23, 50),
+            fromAi = true,
+        )
+        assertEquals(6, out.unrouted)
+        assertEquals(
+            listOf(
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.POST, "路人甲"),
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.LIKE, "林雨", "9"),
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.LIKE, "阿测", "1"),
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.LIKE, "林雨", "1"),
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.COMMENT, "阿测", "1"),
+                WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.COMMENT, "陈阳", "1"),
+            ),
+            out.skipped,
+        )
+    }
+
     @Test fun `five posts is the ceiling for one batch`() {
         val d = data(contacts = listOf(contact("p1", "林雨")))
         val lines = (1..7).map { """<post author="林雨">第$it 条</post>""" }

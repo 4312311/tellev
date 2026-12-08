@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Close
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +32,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.tellev.ui.dsh.DshComposer
 import app.tellev.R
@@ -196,51 +204,63 @@ internal fun ChatInputBar(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = onPickImage,
-                enabled = !isGenerating,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleAlpha)),
-            ) {
-                Icon(
-                    Icons.Default.AddPhotoAlternate,
-                    contentDescription = stringResource(R.string.chat_add_image),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // 媒体自动生成入口：媒体预览浮窗（含图库）。
-            IconButton(
-                onClick = onOpenMediaPreview,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleAlpha)),
-            ) {
-                Icon(
-                    Icons.Default.Collections,
-                    contentDescription = stringResource(R.string.mediagen_preview),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // 生图入口：仅在生图模型已配置时出现，未配置不占位、不影响布局。
-            if (imageGenAvailable) {
+            // 添加图片 / 媒体预览 / 生成图片合并成一个「+」入口：点开才列出，输入框
+            // 左边不再被三个按钮占满。各项的可用规则与原来并列时一致。
+            var toolsOpen by rememberSaveable { mutableStateOf(false) }
+            Box {
                 IconButton(
-                    onClick = onGenerateImage,
-                    enabled = !isGenerating && !isGeneratingImage,
+                    onClick = { toolsOpen = true },
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bubbleAlpha)),
                 ) {
                     Icon(
-                        Icons.Default.Palette,
-                        contentDescription = stringResource(R.string.chat_generate_image),
+                        Icons.Default.Add,
+                        contentDescription = stringResource(R.string.chat_more_tools),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                DropdownMenu(
+                    expanded = toolsOpen,
+                    offset = DpOffset(0.dp, (-8).dp),
+                    onDismissRequest = { toolsOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_add_image)) },
+                        leadingIcon = {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                        },
+                        enabled = !isGenerating,
+                        onClick = {
+                            toolsOpen = false
+                            onPickImage()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.mediagen_preview)) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Collections, contentDescription = null)
+                        },
+                        onClick = {
+                            toolsOpen = false
+                            onOpenMediaPreview()
+                        },
+                    )
+                    // 生图一项：仅在生图模型已配置时出现，未配置不占位。
+                    if (imageGenAvailable) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_generate_image)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Palette, contentDescription = null)
+                            },
+                            enabled = !isGenerating && !isGeneratingImage,
+                            onClick = {
+                                toolsOpen = false
+                                onGenerateImage()
+                            },
+                        )
+                    }
                 }
             }
 

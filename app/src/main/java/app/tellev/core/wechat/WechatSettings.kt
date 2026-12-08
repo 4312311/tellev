@@ -26,10 +26,17 @@ const val WX_WX_THEME_NIGHT = "night"
  */
 @Serializable
 data class WechatSettings(
-    /** [WX_API_MAIN] = reuse the main chat provider; [WX_API_CUSTOM] = separate provider id. */
+    /** [WX_API_MAIN] = reuse the main chat provider; [WX_API_CUSTOM] = the fields below. */
     val apiMode: String = WX_API_MAIN,
-    /** Selected provider id when [apiMode] is custom (built-in catalog id or `custom:<name>`). */
+    /** Legacy: a provider id from the main settings. Unused since the custom mode grew its own URL/key/model fields. */
     val customProviderId: String = "",
+    /** 独立 API 的接口地址（Base URL，同主设置的自定义服务；/v1 拼接去重由适配器处理）。 */
+    val customBaseUrl: String = "",
+    /** 独立 API 的模型名。 */
+    val customModel: String = "",
+    /** 模型列表路径与对话接口路径：不同中转的拼接习惯不同，可改（同主设置的高级兼容字段）。 */
+    val customModelsPath: String = "/v1/models",
+    val customChatPath: String = "/v1/chat/completions",
     /** 破限提示词: prepended to every phone-side request. */
     val jailbreakPrompt: String = "",
     /** 聊天提示词 (legacy): applied to both windows when the split slots below are blank. */
@@ -66,7 +73,7 @@ data class WechatSettings(
      * Max tokens for a phone reply. Reasoning models spend it on hidden reasoning first, so a
      * small value can leave the reply itself empty.
      */
-    val maxTokens: Int = 4096,
+    val maxTokens: Int = 20000,
     /**
      * 正文微信提示词: the rules the story chat gets for writing WeChat replies inside the
      * story (injected like a constant world book entry); blank = built-in default.

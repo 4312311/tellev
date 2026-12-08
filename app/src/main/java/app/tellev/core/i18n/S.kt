@@ -1274,6 +1274,7 @@ object S {
     const val chat_cancel_image_gen = "chat_cancel_image_gen"
     const val chat_remove_attachment = "chat_remove_attachment"
     const val chat_add_image = "chat_add_image"
+    const val chat_more_tools = "chat_more_tools"
     const val chat_generate_image = "chat_generate_image"
     const val chat_input_hint = "chat_input_hint"
     const val chat_stop_generation = "chat_stop_generation"
@@ -1489,6 +1490,7 @@ object S {
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
     const val wx_time_stale_banner = "wx_time_stale_banner"
+    const val wx_time_inferred_banner = "wx_time_inferred_banner"
     const val wx_time_set_manually = "wx_time_set_manually"
     const val wx_time_resync = "wx_time_resync"
     const val wx_time_dialog_title = "wx_time_dialog_title"
@@ -1522,6 +1524,8 @@ object S {
     const val wx_menu_new_group = "wx_menu_new_group"
     const val wx_contact_new = "wx_contact_new"
     const val wx_contact_edit = "wx_contact_edit"
+    const val wx_group_info = "wx_group_info"
+    const val wx_group_delete_confirm = "wx_group_delete_confirm"
     const val wx_field_nickname = "wx_field_nickname"
     const val wx_field_remark = "wx_field_remark"
     const val wx_field_gender = "wx_field_gender"
@@ -1533,6 +1537,7 @@ object S {
     const val wx_gender_male = "wx_gender_male"
     const val wx_gender_female = "wx_gender_female"
     const val wx_save = "wx_save"
+    const val wx_saved = "wx_saved"
     const val wx_delete = "wx_delete"
     const val wx_cancel = "wx_cancel"
     const val wx_ai_generate = "wx_ai_generate"
@@ -1553,6 +1558,18 @@ object S {
     const val wx_api_main_desc = "wx_api_main_desc"
     const val wx_api_custom = "wx_api_custom"
     const val wx_api_custom_desc = "wx_api_custom_desc"
+    const val wx_api_custom_url = "wx_api_custom_url"
+    const val wx_api_custom_key = "wx_api_custom_key"
+    const val wx_api_custom_model = "wx_api_custom_model"
+    const val wx_api_custom_models_path = "wx_api_custom_models_path"
+    const val wx_api_custom_chat_path = "wx_api_custom_chat_path"
+    const val wx_api_test = "wx_api_test"
+    const val wx_api_testing = "wx_api_testing"
+    const val wx_api_fetch_models = "wx_api_fetch_models"
+    const val wx_api_test_ok = "wx_api_test_ok"
+    const val wx_api_test_failed = "wx_api_test_failed"
+    const val wx_api_models_found = "wx_api_models_found"
+    const val wx_api_need_baseurl = "wx_api_need_baseurl"
     const val wx_api_no_options = "wx_api_no_options"
     const val wx_gen_max_tokens = "wx_gen_max_tokens"
     const val wx_gen_max_tokens_hint = "wx_gen_max_tokens_hint"
@@ -1617,6 +1634,10 @@ object S {
     const val wx_story_unrouted = "wx_story_unrouted"
     const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
     const val wx_send_message = "wx_send_message"
+    const val wx_avatar_change = "wx_avatar_change"
+    const val wx_avatar_crop = "wx_avatar_crop"
+    const val wx_contact_delete_confirm = "wx_contact_delete_confirm"
+    const val wx_group_members_count = "wx_group_members_count"
     const val wx_moments_publish = "wx_moments_publish"
     const val wx_moments_publish_hint = "wx_moments_publish_hint"
     const val wx_moments_publish_send = "wx_moments_publish_send"
@@ -1632,6 +1653,9 @@ object S {
     const val wx_moments_delete_post_confirm = "wx_moments_delete_post_confirm"
     const val wx_moments_delete_comment_confirm = "wx_moments_delete_comment_confirm"
     const val wx_moments_unrouted = "wx_moments_unrouted"
+    const val wx_moments_unrouted_post = "wx_moments_unrouted_post"
+    const val wx_moments_unrouted_like = "wx_moments_unrouted_like"
+    const val wx_moments_unrouted_comment = "wx_moments_unrouted_comment"
     const val wx_moments_no_interaction = "wx_moments_no_interaction"
     const val wx_prompt_inject_max_moments = "wx_prompt_inject_max_moments"
     const val wx_prompt_inject_moments_hint = "wx_prompt_inject_moments_hint"
@@ -2917,6 +2941,7 @@ object S {
         "chat_cancel_image_gen" to R.string.chat_cancel_image_gen,
         "chat_remove_attachment" to R.string.chat_remove_attachment,
         "chat_add_image" to R.string.chat_add_image,
+        "chat_more_tools" to R.string.chat_more_tools,
         "chat_generate_image" to R.string.chat_generate_image,
         "chat_input_hint" to R.string.chat_input_hint,
         "chat_stop_generation" to R.string.chat_stop_generation,
@@ -3132,6 +3157,7 @@ object S {
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
         "wx_time_stale_banner" to R.string.wx_time_stale_banner,
+        "wx_time_inferred_banner" to R.string.wx_time_inferred_banner,
         "wx_time_set_manually" to R.string.wx_time_set_manually,
         "wx_time_resync" to R.string.wx_time_resync,
         "wx_time_dialog_title" to R.string.wx_time_dialog_title,
@@ -3165,6 +3191,8 @@ object S {
         "wx_menu_new_group" to R.string.wx_menu_new_group,
         "wx_contact_new" to R.string.wx_contact_new,
         "wx_contact_edit" to R.string.wx_contact_edit,
+        "wx_group_info" to R.string.wx_group_info,
+        "wx_group_delete_confirm" to R.string.wx_group_delete_confirm,
         "wx_field_nickname" to R.string.wx_field_nickname,
         "wx_field_remark" to R.string.wx_field_remark,
         "wx_field_gender" to R.string.wx_field_gender,
@@ -3176,6 +3204,7 @@ object S {
         "wx_gender_male" to R.string.wx_gender_male,
         "wx_gender_female" to R.string.wx_gender_female,
         "wx_save" to R.string.wx_save,
+        "wx_saved" to R.string.wx_saved,
         "wx_delete" to R.string.wx_delete,
         "wx_cancel" to R.string.wx_cancel,
         "wx_ai_generate" to R.string.wx_ai_generate,
@@ -3196,6 +3225,18 @@ object S {
         "wx_api_main_desc" to R.string.wx_api_main_desc,
         "wx_api_custom" to R.string.wx_api_custom,
         "wx_api_custom_desc" to R.string.wx_api_custom_desc,
+        "wx_api_custom_url" to R.string.wx_api_custom_url,
+        "wx_api_custom_key" to R.string.wx_api_custom_key,
+        "wx_api_custom_model" to R.string.wx_api_custom_model,
+        "wx_api_custom_models_path" to R.string.wx_api_custom_models_path,
+        "wx_api_custom_chat_path" to R.string.wx_api_custom_chat_path,
+        "wx_api_test" to R.string.wx_api_test,
+        "wx_api_testing" to R.string.wx_api_testing,
+        "wx_api_fetch_models" to R.string.wx_api_fetch_models,
+        "wx_api_test_ok" to R.string.wx_api_test_ok,
+        "wx_api_test_failed" to R.string.wx_api_test_failed,
+        "wx_api_models_found" to R.string.wx_api_models_found,
+        "wx_api_need_baseurl" to R.string.wx_api_need_baseurl,
         "wx_api_no_options" to R.string.wx_api_no_options,
         "wx_gen_max_tokens" to R.string.wx_gen_max_tokens,
         "wx_gen_max_tokens_hint" to R.string.wx_gen_max_tokens_hint,
@@ -3260,6 +3301,10 @@ object S {
         "wx_story_unrouted" to R.string.wx_story_unrouted,
         "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
         "wx_send_message" to R.string.wx_send_message,
+        "wx_avatar_change" to R.string.wx_avatar_change,
+        "wx_avatar_crop" to R.string.wx_avatar_crop,
+        "wx_contact_delete_confirm" to R.string.wx_contact_delete_confirm,
+        "wx_group_members_count" to R.string.wx_group_members_count,
         "wx_moments_publish" to R.string.wx_moments_publish,
         "wx_moments_publish_hint" to R.string.wx_moments_publish_hint,
         "wx_moments_publish_send" to R.string.wx_moments_publish_send,
@@ -3275,6 +3320,9 @@ object S {
         "wx_moments_delete_post_confirm" to R.string.wx_moments_delete_post_confirm,
         "wx_moments_delete_comment_confirm" to R.string.wx_moments_delete_comment_confirm,
         "wx_moments_unrouted" to R.string.wx_moments_unrouted,
+        "wx_moments_unrouted_post" to R.string.wx_moments_unrouted_post,
+        "wx_moments_unrouted_like" to R.string.wx_moments_unrouted_like,
+        "wx_moments_unrouted_comment" to R.string.wx_moments_unrouted_comment,
         "wx_moments_no_interaction" to R.string.wx_moments_no_interaction,
         "wx_prompt_inject_max_moments" to R.string.wx_prompt_inject_max_moments,
         "wx_prompt_inject_moments_hint" to R.string.wx_prompt_inject_moments_hint,
@@ -4561,6 +4609,7 @@ object S {
         "chat_cancel_image_gen" to "取消生图",
         "chat_remove_attachment" to "移除附件",
         "chat_add_image" to "添加图片",
+        "chat_more_tools" to "更多功能",
         "chat_generate_image" to "生成图片",
         "chat_input_hint" to "输入消息",
         "chat_stop_generation" to "停止生成",
@@ -4776,6 +4825,7 @@ object S {
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
         "wx_time_stale_banner" to "最新一条正文回复没有时间标签，微信时间停留在 %1\$s，这一条的微信内容没有导入",
+        "wx_time_inferred_banner" to "最新一条正文回复没有时间标签，微信时间按其中最后一条消息推定为 %1\$s",
         "wx_time_set_manually" to "手动设置时间",
         "wx_time_resync" to "重新同步",
         "wx_time_dialog_title" to "设置微信时间",
@@ -4809,6 +4859,8 @@ object S {
         "wx_menu_new_group" to "发起群聊",
         "wx_contact_new" to "添加联系人",
         "wx_contact_edit" to "联系人资料",
+        "wx_group_info" to "群聊信息",
+        "wx_group_delete_confirm" to "将删除群聊「%1\$s」的全部聊天记录。",
         "wx_field_nickname" to "昵称",
         "wx_field_remark" to "备注",
         "wx_field_gender" to "性别",
@@ -4820,6 +4872,7 @@ object S {
         "wx_gender_male" to "男",
         "wx_gender_female" to "女",
         "wx_save" to "保存",
+        "wx_saved" to "已保存",
         "wx_delete" to "删除",
         "wx_cancel" to "取消",
         "wx_ai_generate" to "生成",
@@ -4839,7 +4892,19 @@ object S {
         "wx_api_main" to "沿用主设置 API",
         "wx_api_main_desc" to "使用主界面当前选择的模型服务配置",
         "wx_api_custom" to "独立 API",
-        "wx_api_custom_desc" to "为手机聊天单独选择一个模型服务配置",
+        "wx_api_custom_desc" to "直接填写接口地址、密钥和模型名，与主设置互不影响",
+        "wx_api_custom_url" to "接口地址（Base URL，含 /v1）",
+        "wx_api_custom_key" to "API 密钥",
+        "wx_api_custom_model" to "模型名",
+        "wx_api_custom_models_path" to "模型列表路径",
+        "wx_api_custom_chat_path" to "对话接口路径",
+        "wx_api_test" to "测试连接",
+        "wx_api_testing" to "测试中…",
+        "wx_api_fetch_models" to "拉取模型列表",
+        "wx_api_test_ok" to "连接正常，接口可用",
+        "wx_api_test_failed" to "连接失败：%1\$s",
+        "wx_api_models_found" to "拉取到 %1\$d 个模型，点击选用",
+        "wx_api_need_baseurl" to "请先填写接口地址",
         "wx_api_no_options" to "没有可选配置，请先在主设置中添加",
         "wx_gen_max_tokens" to "回复 token 上限",
         "wx_gen_max_tokens_hint" to "推理模型（GLM、R1 等）的思考过程也计入这个上限，太小会导致没有正文。建议 4096 以上",
@@ -4904,6 +4969,10 @@ object S {
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
         "wx_contact_generate_user_turn" to "请按要求生成联系人。",
         "wx_send_message" to "发消息",
+        "wx_avatar_change" to "更换头像",
+        "wx_avatar_crop" to "裁剪头像",
+        "wx_contact_delete_confirm" to "将删除联系人「%1\$s」：聊天窗口和 TA 的朋友圈内容会一并删除。",
+        "wx_group_members_count" to "已选 %1\$d 人",
         "wx_moments_publish" to "发布动态",
         "wx_moments_publish_hint" to "此刻的想法…",
         "wx_moments_publish_send" to "发表",
@@ -4918,7 +4987,10 @@ object S {
         "wx_moments_edit_comment" to "编辑评论",
         "wx_moments_delete_post_confirm" to "删除这条动态？它收到的评论和点赞也会一并删除。",
         "wx_moments_delete_comment_confirm" to "删除这条评论？对它的回复也会一并删除。",
-        "wx_moments_unrouted" to "有 %1\$d 条朋友圈内容没找到对应的联系人，已跳过",
+        "wx_moments_unrouted" to "有 %1\$d 条朋友圈内容没找到对应的联系人或动态，已跳过：%2\$s",
+        "wx_moments_unrouted_post" to "「%1\$s」发的动态",
+        "wx_moments_unrouted_like" to "「%1\$s」给 %2\$s 的点赞",
+        "wx_moments_unrouted_comment" to "「%1\$s」在 %2\$s 下的评论",
         "wx_moments_no_interaction" to "这次没有产生新的互动，可以再试一次",
         "wx_prompt_inject_max_moments" to "朋友圈注入条数上限",
         "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",

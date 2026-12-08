@@ -68,6 +68,8 @@ object WechatMomentsOps {
         val addedLikes: Int = 0,
         /** Lines whose author named nobody on the phone, or that referenced an unknown post. */
         val unrouted: Int = 0,
+        /** What each skipped line was, in written order (the notice names them). */
+        val skipped: List<SkippedLine> = emptyList(),
         /** (postId, imageId) of the picture slots that need generation. */
         val media: List<Pair<String, String>> = emptyList(),
         /** The posts this batch created, for the story-floor bookkeeping. */
@@ -77,6 +79,18 @@ object WechatMomentsOps {
         /** (postId, likerId) this batch created, for the story-floor bookkeeping. */
         val createdLikes: List<Pair<String, String>> = emptyList(),
     )
+
+    /**
+     * A moments line the phone could not place: who wrote it ([name] as the model spelled it,
+     * the user's own name included — the story must not act as the user), and for a like or a
+     * comment the post it named ([post] without its `#`, "?" when it named none).
+     */
+    data class SkippedLine(val kind: Kind, val name: String, val post: String = "") {
+        enum class Kind { POST, LIKE, COMMENT }
+    }
+
+    /** `#4` / `4` / `` → what [SkippedLine.post] holds. */
+    private fun postRef(raw: String?): String = raw.orEmpty().trim().removePrefix("#").ifEmpty { "?" }
 
     /**
      * Merge parsed `<moments>` blocks into [data]. Posts are numbered from [nextNo]; a reply
@@ -129,6 +143,7 @@ object WechatMomentsOps {
         val likes = mutableListOf<Pair<Int, String>>() // postNo → liker id
         val comments = mutableListOf<Triple<Int, WxMomentComment, WxMomentComment?>>() // postNo, comment, cleared target
         var unrouted = 0
+        val skipped = mutableListOf<SkippedLine>()
 
         // What the model's written references mean. Declared ids count before the feed's own
         // numbers: if the model numbered a new post "4" while an old #4 exists, "4" means the
@@ -166,6 +181,7 @@ object WechatMomentsOps {
                 val author = contactOf(parsed.author)
                 if (author == null) {
                     unrouted++
+                    skipped += SkippedLine(SkippedLine.Kind.POST, parsed.author.trim())
                     continue
                 }
                 val createdAt = resolveMomentTime(parsed.time, clock, earliest, clock)
@@ -202,11 +218,13 @@ object WechatMomentsOps {
                 val liker = contactOf(parsed.by)
                 if (post == null || liker == null) {
                     unrouted++
+                    skipped += SkippedLine(SkippedLine.Kind.LIKE, parsed.by.trim(), postRef(parsed.post))
                     continue
                 }
                 // A contact does not like their own post (WeChat has no such display).
                 if (liker.id == post.contactId) {
                     unrouted++
+                    skipped += SkippedLine(SkippedLine.Kind.LIKE, parsed.by.trim(), post.no.toString())
                     continue
                 }
                 // A like given twice is the same like, not an error.
@@ -221,6 +239,7 @@ object WechatMomentsOps {
                 val author = contactOf(parsed.by)
                 if (post == null || author == null) {
                     unrouted++
+                    skipped += SkippedLine(SkippedLine.Kind.COMMENT, parsed.by.trim(), postRef(parsed.post))
                     continue
                 }
                 val replied = if (parsed.replyTo.isEmpty()) null else resolveComment(post.no, parsed.replyTo)
@@ -303,6 +322,7 @@ object WechatMomentsOps {
             addedComments = comments.size,
             addedLikes = likes.size,
             unrouted = unrouted,
+            skipped = skipped,
             media = posts.flatMap { post -> post.images.map { post.id to it.id } },
             createdPosts = posts,
             createdComments = comments.mapNotNull { (postNo, comment, _) ->

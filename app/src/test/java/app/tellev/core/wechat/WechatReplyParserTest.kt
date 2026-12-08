@@ -277,4 +277,45 @@ class WechatReplyParserTest {
         val rows = WechatReplyParser.parseContacts("神秘人||其他||")
         assertEquals(WX_GENDER_UNKNOWN, rows[0].gender)
     }
+
+    // ----------------------------------------------------------------------
+    // phoneBlockRanges
+    // ----------------------------------------------------------------------
+
+    private fun rangeOf(vararg pairs: Pair<Int, Int>): List<IntRange> =
+        pairs.map { IntRange(it.first, it.second) }
+
+    @Test fun `phone block ranges cover closed wechat and moments bodies`() {
+        val text = "故事前文<wechat>块内一[image]提示[/image]尾</wechat>故事后文<moments><post author=\"阿野\">动态</post></moments>结尾"
+        val wechatStart = text.indexOf("<wechat>")
+        val bodyStart = wechatStart + "<wechat>".length
+        val bodyEnd = text.indexOf("</wechat>") - 1
+        val momentsBodyStart = text.indexOf("<moments>") + "<moments>".length
+        val momentsBodyEnd = text.lastIndexOf("</post>") + "</post>".length - 1
+        assertEquals(
+            rangeOf(bodyStart to bodyEnd, momentsBodyStart to momentsBodyEnd),
+            WechatReplyParser.phoneBlockRanges(text),
+        )
+    }
+
+    @Test fun `unclosed trailing wechat block owns everything to the end`() {
+        val text = "正文<wechat date=\"2026-12-07\" chatName=\"酒友群\">[21:00] 图片[image]a cat[/image]"
+        val bodyStart = text.indexOf(">") + 1
+        val end = text.length - 1
+        assertEquals(
+            rangeOf(bodyStart to end),
+            WechatReplyParser.phoneBlockRanges(text),
+        )
+    }
+
+    @Test fun `closed trailing block does not extend past its close tag`() {
+        val text = "<wechat>内</wechat>正文[image]外面的图[/image]"
+        val bodyStart = "<wechat>".length
+        val bodyEnd = text.indexOf("</wechat>") - 1
+        assertEquals(rangeOf(bodyStart to bodyEnd), WechatReplyParser.phoneBlockRanges(text))
+    }
+
+    @Test fun `text without phone blocks owns nothing`() {
+        assertTrue(WechatReplyParser.phoneBlockRanges("普通正文[image]a[/image]").isEmpty())
+    }
 }

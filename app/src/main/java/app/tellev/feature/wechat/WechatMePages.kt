@@ -1,5 +1,6 @@
 package app.tellev.feature.wechat
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import app.tellev.LocalTellevGraph
+import app.tellev.core.i18n.S
+import app.tellev.core.i18n.UiStrings
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -98,16 +101,15 @@ internal fun WechatDiscoverPage(viewModel: WechatViewModel, onOpenMoments: () ->
 // Avatar helper
 // ----------------------------------------------------------------------
 
-/** Resolve a contact avatar: linked character card file first, then the stored avatar path. */
+/** Resolve a contact avatar: the uploaded avatar file first, then the linked character card. */
 @Composable
 internal fun rememberWxAvatarFile(contact: WxContact?): File? {
     val graph = LocalTellevGraph.current
     return remember(contact?.id, contact?.characterId, contact?.avatarPath) {
-        val characterFile = contact?.characterId?.takeIf { it.isNotBlank() }?.let {
-            ChatSessionAssets.characterCardFile(it, graph.dataStore.layout)
-        }
-        characterFile ?: contact?.avatarPath?.takeIf { it.isNotBlank() }?.let {
+        contact?.avatarPath?.takeIf { it.isNotBlank() }?.let {
             File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
+        } ?: contact?.characterId?.takeIf { it.isNotBlank() }?.let {
+            ChatSessionAssets.characterCardFile(it, graph.dataStore.layout)
         }
     }
 }
@@ -129,12 +131,11 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     // Declared before the sub pages so that a page's own BackHandler (deeper level) wins.
     BackHandler(enabled = page.isNotEmpty()) { page = "" }
 
+    // 子页是推入层（右侧滑入/滑出），不是整页替换——退场动画期间页面还得挂着。
+    // 底层「我」主页只在 page 为空时画（when 的 else 分支原样保留）。
+    Box(Modifier.fillMaxSize()) {
+    if (page.isEmpty()) {
     when (page) {
-        "api" -> WechatApiSettingsPage(viewModel, settings, onBack = { page = "" })
-        "appearance" -> WechatAppearanceSettingsPage(viewModel, settings, onBack = { page = "" })
-        "prompts" -> WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
-        "worlds" -> WechatWorldSettingsPage(viewModel, settings, data, onBack = { page = "" })
-        "story" -> WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
         else -> {
             LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
                 item(key = "profile") {
@@ -225,6 +226,23 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                 }
             }
         }
+    }
+    }
+    WxSlideOver(visible = page == "api") {
+        WechatApiSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "appearance") {
+        WechatAppearanceSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "prompts") {
+        WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "worlds") {
+        WechatWorldSettingsPage(viewModel, settings, data, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "story") {
+        WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
+    }
     }
 
     if (nicknameDialog) {
@@ -396,9 +414,17 @@ private fun WechatAppearanceSettingsPage(
 
 @Composable
 private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
-    var options by remember { mutableStateOf<List<WechatViewModel.ProviderOption>>(emptyList()) }
-    LaunchedEffectCompat { viewModel.listProviderOptions { options = it } }
-    var customId by rememberSaveable { mutableStateOf(settings.customProviderId) }
+    // 独立 API 的字段 + 密钥（密钥单独存 SecretStore，不进设置 json）。
+    var customBaseUrl by rememberSaveable(settings.customBaseUrl) { mutableStateOf(settings.customBaseUrl) }
+    var customModel by rememberSaveable(settings.customModel) { mutableStateOf(settings.customModel) }
+    var customModelsPath by rememberSaveable(settings.customModelsPath) { mutableStateOf(settings.customModelsPath) }
+    var customChatPath by rememberSaveable(settings.customChatPath) { mutableStateOf(settings.customChatPath) }
+    var customKey by rememberSaveable { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testOk by remember { mutableStateOf(false) }
+    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffectCompat { viewModel.loadCustomApiKey { customKey = it } }
 
     WechatSubPage(stringResource(R.string.wx_settings_api), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -423,12 +449,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = settings.apiMode == WX_API_CUSTOM, onClick = {
-                            viewModel.saveSettings(
-                                settings.copy(
-                                    apiMode = WX_API_CUSTOM,
-                                    customProviderId = customId.ifBlank { options.firstOrNull()?.id ?: "" },
-                                )
-                            )
+                            viewModel.saveSettings(settings.copy(apiMode = WX_API_CUSTOM))
                         })
                         Text(stringResource(R.string.wx_api_custom), fontSize = 17.sp, color = Wx.fg0)
                     }
@@ -439,28 +460,120 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                         modifier = Modifier.padding(start = 40.dp),
                     )
                     if (settings.apiMode == WX_API_CUSTOM) {
-                        if (options.isEmpty()) {
-                            Text(stringResource(R.string.wx_api_no_options), fontSize = 13.sp, color = Wx.fg1)
-                        } else {
-                            options.forEach { option ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .clickable {
-                                            customId = option.id
-                                            viewModel.saveSettings(settings.copy(customProviderId = option.id))
-                                        }
-                                        .padding(start = 24.dp),
-                                ) {
-                                    RadioButton(
-                                        selected = settings.customProviderId == option.id,
-                                        onClick = null,
+                        Spacer(Modifier.height(10.dp))
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_url), modifier = Modifier.padding(top = 0.dp))
+                        WxTextField(
+                            customBaseUrl, { customBaseUrl = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                        )
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_key))
+                        WxTextField(
+                            customKey, { customKey = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                        )
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_model))
+                        WxTextField(
+                            customModel, { customModel = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                        )
+                        // 拉取到的模型候选：点一条直接填进模型名。
+                        if (fetchedModels.isNotEmpty()) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Wx.bg1),
+                            ) {
+                                Text(
+                                    stringResource(R.string.wx_api_models_found, fetchedModels.size),
+                                    fontSize = 12.sp,
+                                    color = Wx.fg1,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                                fetchedModels.take(12).forEach { id ->
+                                    Text(
+                                        id,
+                                        fontSize = 14.sp,
+                                        color = Wx.fg0,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                customModel = id
+                                                viewModel.saveSettings(settings.copy(customModel = id))
+                                                // 选完收起列表，模型名已在上方字段里可见。
+                                                fetchedModels = emptyList()
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                     )
-                                    Text(option.label, fontSize = 17.sp, color = Wx.fg0)
                                 }
                             }
+                        }
+                        // 两条接口路径：不同中转的拼接习惯不同（/v1/chat/completions vs /chat/completions）。
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_models_path))
+                        WxTextField(
+                            customModelsPath, { customModelsPath = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                        )
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_chat_path))
+                        WxTextField(
+                            customChatPath, { customChatPath = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            singleLine = true,
+                        )
+                        // 测试连接 / 拉取模型：用页面当前值，不必先保存。
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            WxPrimaryButton(
+                                text = if (testing) stringResource(R.string.wx_api_testing) else stringResource(R.string.wx_api_test),
+                                modifier = Modifier.weight(1f),
+                                enabled = !testing,
+                                onClick = {
+                                    testing = true
+                                    testResult = null
+                                    viewModel.testCustomApi(
+                                        customBaseUrl.trim(), customKey.trim(), customModel.trim(),
+                                        customModelsPath.trim(), customChatPath.trim(),
+                                    ) { status ->
+                                        testing = false
+                                        testOk = status.available
+                                        testResult = if (status.available) {
+                                            UiStrings.get(S.wx_api_test_ok)
+                                        } else {
+                                            UiStrings.get(S.wx_api_test_failed, status.message)
+                                        }
+                                    }
+                                },
+                            )
+                            WxPrimaryButton(
+                                text = stringResource(R.string.wx_api_fetch_models),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    viewModel.fetchCustomModels(
+                                        customBaseUrl.trim(), customKey.trim(), customModelsPath.trim(),
+                                    ) { result ->
+                                        result.onSuccess { fetchedModels = it }
+                                        result.onFailure { testResult = UiStrings.get(S.wx_api_test_failed, it.message ?: "") }
+                                    }
+                                },
+                            )
+                        }
+                        testResult?.let {
+                            Text(
+                                it,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                color = if (testOk) Wx.brand else Wx.red,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
                         }
                     }
                 }
@@ -488,10 +601,22 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                 singleLine = true,
             )
             Spacer(Modifier.height(16.dp))
+            val ctx = LocalContext.current
             WxPrimaryButton(stringResource(R.string.wx_save)) {
                 val tokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: settings.maxTokens
                 val temp = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: settings.temperature
-                viewModel.saveSettings(settings.copy(maxTokens = tokens, temperature = temp))
+                viewModel.saveSettings(
+                    settings.copy(
+                        maxTokens = tokens,
+                        temperature = temp,
+                        customBaseUrl = customBaseUrl.trim(),
+                        customModel = customModel.trim(),
+                        customModelsPath = customModelsPath.trim(),
+                        customChatPath = customChatPath.trim(),
+                    )
+                )
+                viewModel.saveCustomApiKey(customKey)
+                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -599,6 +724,7 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 note = R.string.wx_prompt_moments_vars,
             )
             Spacer(Modifier.height(16.dp))
+            val ctx = LocalContext.current
             WxPrimaryButton(
                 stringResource(R.string.wx_save),
             ) {
@@ -614,6 +740,7 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                         storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     )
                 )
+                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
             }
             Text(
                 stringResource(R.string.wx_prompt_note),
@@ -686,11 +813,9 @@ private fun WechatWorldSettingsPage(
     // The entry picker of one attached book; an id ("" = closed) so it survives recomposition.
     var pickingBookId by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = pickingBookId.isNotEmpty()) { pickingBookId = "" }
-
-    options.firstOrNull { it.id == pickingBookId }?.let { book ->
-        WechatWorldEntriesPage(viewModel = viewModel, own = own, book = book, onBack = { pickingBookId = "" })
-        return
-    }
+    // 条目页是推入层：退场动画期间 pickingBookId 已清空，用最后一次的书撑住内容。
+    var lastPickedBook by remember { mutableStateOf<WechatViewModel.WorldBookOption?>(null) }
+    options.firstOrNull { it.id == pickingBookId }?.let { lastPickedBook = it }
 
     // Always-on characters a book still contributes: its constant entries minus the unchecked ones.
     fun alwaysOn(book: WechatViewModel.WorldBookOption): Int =
@@ -758,11 +883,18 @@ private fun WechatWorldSettingsPage(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
+            val ctx = LocalContext.current
             WxPrimaryButton(stringResource(R.string.wx_save)) {
                 viewModel.saveSettings(
                     settings.copy(worldBookCharLimit = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0)
                 )
+                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+    WxSlideOver(visible = pickingBookId.isNotEmpty()) {
+        (options.firstOrNull { it.id == pickingBookId } ?: lastPickedBook)?.let { book ->
+            WechatWorldEntriesPage(viewModel = viewModel, own = own, book = book, onBack = { pickingBookId = "" })
         }
     }
 }
@@ -878,16 +1010,6 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
 
     // System back closes the preview before it leaves the page.
     BackHandler(enabled = preview) { preview = false }
-    if (preview) {
-        StoryPreviewPage(
-            viewModel = viewModel,
-            floors = floors.toIntOrNull() ?: 0,
-            mode = filter,
-            tagsRaw = filterTags,
-            onBack = { preview = false },
-        )
-        return
-    }
 
     WechatSubPage(stringResource(R.string.wx_settings_story), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -985,6 +1107,7 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
                     .clickable { preview = true },
             )
             Spacer(Modifier.height(8.dp))
+            val ctx = LocalContext.current
             WxPrimaryButton(stringResource(R.string.wx_save)) {
                 viewModel.saveSettings(settings.copy(includeStoryContext = include))
                 viewModel.updateSessionSettings {
@@ -994,8 +1117,18 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
                         storyContextFilterTags = filterTags.trim(),
                     )
                 }
+                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
             }
         }
+    }
+    WxSlideOver(visible = preview) {
+        StoryPreviewPage(
+            viewModel = viewModel,
+            floors = floors.toIntOrNull() ?: 0,
+            mode = filter,
+            tagsRaw = filterTags,
+            onBack = { preview = false },
+        )
     }
 }
 

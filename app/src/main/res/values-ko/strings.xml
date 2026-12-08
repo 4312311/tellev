@@ -1271,6 +1271,7 @@
     <string name="chat_cancel_image_gen">이미지 생성 취소</string>
     <string name="chat_remove_attachment">첨부 파일 제거</string>
     <string name="chat_add_image">이미지 추가</string>
+    <string name="chat_more_tools">더 보기</string>
     <string name="chat_generate_image">이미지 생성</string>
     <string name="chat_input_hint">메시지 입력</string>
     <string name="chat_stop_generation">생성 중지</string>
@@ -1486,6 +1487,7 @@
     <string name="wx_chat_time_label">위챗 시간 %1$s</string>
     <string name="wx_time_unsynced_banner">위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요</string>
     <string name="wx_time_stale_banner">최신 본문 답장에 시간 태그가 없어 위챗 시간은 %1$s에 머물러 있으며, 이 답장의 위챗 내용은 가져오지 않았습니다</string>
+    <string name="wx_time_inferred_banner">최신 본문 답장에 시간 태그가 없어 위챗 시간은 마지막 메시지 기준 %1$s로 추정되었습니다</string>
     <string name="wx_time_set_manually">시간 직접 설정</string>
     <string name="wx_time_resync">다시 동기화</string>
     <string name="wx_time_dialog_title">위챗 시간 설정</string>
@@ -1519,6 +1521,8 @@
     <string name="wx_menu_new_group">단체 채팅 만들기</string>
     <string name="wx_contact_new">연락처 추가</string>
     <string name="wx_contact_edit">연락처 정보</string>
+    <string name="wx_group_info">그룹 정보</string>
+    <string name="wx_group_delete_confirm">그룹 \"%1$s\"의 메시지가 모두 삭제됩니다.</string>
     <string name="wx_field_nickname">닉네임</string>
     <string name="wx_field_remark">별명</string>
     <string name="wx_field_gender">성별</string>
@@ -1530,6 +1534,7 @@
     <string name="wx_gender_male">남성</string>
     <string name="wx_gender_female">여성</string>
     <string name="wx_save">저장</string>
+    <string name="wx_saved">저장됨</string>
     <string name="wx_delete">삭제</string>
     <string name="wx_cancel">취소</string>
     <string name="wx_ai_generate">생성</string>
@@ -1549,7 +1554,19 @@
     <string name="wx_api_main">기본 API 사용</string>
     <string name="wx_api_main_desc">기본 화면에서 선택한 모델 설정 사용</string>
     <string name="wx_api_custom">독립 API</string>
-    <string name="wx_api_custom_desc">휴대폰 전용 모델 설정 선택</string>
+    <string name="wx_api_custom_desc">엔드포인트, API 키, 모델명을 직접 입력합니다. 메인 설정과 독립적입니다.</string>
+    <string name="wx_api_custom_url">엔드포인트(/v1 포함 Base URL)</string>
+    <string name="wx_api_custom_key">API 키</string>
+    <string name="wx_api_custom_model">모델명</string>
+    <string name="wx_api_custom_models_path">모델 목록 경로</string>
+    <string name="wx_api_custom_chat_path">채팅 엔드포인트 경로</string>
+    <string name="wx_api_test">연결 테스트</string>
+    <string name="wx_api_testing">테스트 중…</string>
+    <string name="wx_api_fetch_models">모델 목록 가져오기</string>
+    <string name="wx_api_test_ok">연결 정상, 엔드포인트를 사용할 수 있습니다.</string>
+    <string name="wx_api_test_failed">연결 실패: %1$s</string>
+    <string name="wx_api_models_found">모델 %1$d개를 가져왔습니다. 탭하여 선택</string>
+    <string name="wx_api_need_baseurl">먼저 엔드포인트를 입력하세요</string>
     <string name="wx_api_no_options">사용 가능한 설정이 없습니다. 기본 설정에서 먼저 추가하세요.</string>
     <string name="wx_gen_max_tokens">답장 토큰 한도</string>
     <string name="wx_gen_max_tokens_hint">추론 모델(GLM, R1 등)의 사고 과정도 이 한도에 포함됩니다. 너무 작으면 본문이 비니 4096 이상을 권장합니다</string>
@@ -1614,6 +1631,10 @@
     <string name="wx_story_unrouted">본문의 위챗 메시지 %1$d개가 연락처나 그룹과 일치하지 않아 건너뛰었습니다</string>
     <string name="wx_contact_generate_user_turn">지시에 따라 연락처를 생성하세요.</string>
     <string name="wx_send_message">메시지 보내기</string>
+    <string name="wx_avatar_change">프로필 사진 변경</string>
+    <string name="wx_avatar_crop">프로필 사진 자르기</string>
+    <string name="wx_contact_delete_confirm">\"%1$s\"을(를) 삭제합니다. 채팅창과 모먼츠 내용도 함께 삭제됩니다.</string>
+    <string name="wx_group_members_count">%1$d명 선택</string>
     <string name="wx_moments_publish">새 게시물</string>
     <string name="wx_moments_publish_hint">지금 생각을 공유…</string>
     <string name="wx_moments_publish_send">게시</string>
@@ -1628,7 +1649,10 @@
     <string name="wx_moments_edit_comment">댓글 편집</string>
     <string name="wx_moments_delete_post_confirm">이 게시물을 삭제할까요? 댓글과 좋아요도 함께 삭제됩니다.</string>
     <string name="wx_moments_delete_comment_confirm">이 댓글을 삭제할까요? 답글도 함께 삭제됩니다.</string>
-    <string name="wx_moments_unrouted">모먼츠 내용 %1$d개가 해당 연락처를 찾지 못해 건너뛰었습니다</string>
+    <string name="wx_moments_unrouted">모먼츠 내용 %1$d개가 해당 연락처나 게시물을 찾지 못해 건너뛰었습니다: %2$s</string>
+    <string name="wx_moments_unrouted_post">\"%1$s\"의 게시물</string>
+    <string name="wx_moments_unrouted_like">\"%1$s\"의 %2$s 좋아요</string>
+    <string name="wx_moments_unrouted_comment">\"%1$s\"의 %2$s 댓글</string>
     <string name="wx_moments_no_interaction">이번에는 새로운 상호작용이 없었습니다. 다시 시도해 보세요</string>
     <string name="wx_prompt_inject_max_moments">모먼츠 주입 상한</string>
     <string name="wx_prompt_inject_moments_hint">본문에 주입할 모먼츠 최대 항목 수(1-200). 상호작용 대기 게시물은 항상 포함됩니다</string>

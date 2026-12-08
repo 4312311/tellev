@@ -270,6 +270,33 @@ object WechatReplyParser {
     fun extractReplyBlocks(reply: String): List<ReplyBlock> =
         WECHAT_BLOCK.findAll(THINK_BLOCK.replace(reply, " ")).map { toReplyBlock(it) }.toList()
 
+    /** An opening `<wechat …>` / `<moments>` tag (its name captured). */
+    private val PHONE_BLOCK_OPEN = Regex("""<(wechat|moments)\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Char ranges of a floor that the phone owns: the bodies of every closed `<wechat …>` /
+     * `<moments>` block, plus a trailing open block without its close tag yet (a reply still
+     * streaming, or a model that forgot the closer) — everything from that tag to the end.
+     * Media tags inside these ranges belong to the phone: the story's media pipeline must not
+     * generate them (the phone imports the block and generates there), while the occurrence
+     * numbering still comes from the unmasked scan, so callers skip matches by position.
+     */
+    fun phoneBlockRanges(reply: String): List<IntRange> {
+        val ranges = mutableListOf<IntRange>()
+        for (match in WECHAT_BLOCK.findAll(reply)) match.groups[2]?.let { ranges += it.range }
+        for (match in MOMENTS_BLOCK.findAll(reply)) match.groups[1]?.let { ranges += it.range }
+        // Only the last open tag can be unclosed — earlier ones are inside blocks covered above.
+        val lastOpen = PHONE_BLOCK_OPEN.findAll(reply).lastOrNull()
+        if (lastOpen != null) {
+            val name = lastOpen.groupValues[1].lowercase()
+            val close = if (name == "moments") "</moments" else "</wechat"
+            if (reply.indexOf(close, lastOpen.range.last, ignoreCase = true) < 0) {
+                ranges += lastOpen.range.last + 1 until reply.length
+            }
+        }
+        return ranges
+    }
+
     private fun toReplyBlock(match: MatchResult): ReplyBlock {
         val attrs = BLOCK_ATTR.findAll(match.groupValues[1])
             .associate { it.groupValues[1].lowercase() to it.groupValues[2].trim() }
@@ -369,6 +396,65 @@ object WechatReplyParser {
             .filterNotNull()
             .filter { it >= MIN_PLAUSIBLE_TIME }
             .maxOrNull()
+
+    /**
+     * The newest complete time a floor's `<wechat>` / `<moments>` blocks carry, in epoch millis.
+     * Complete means a calendar date and a time of day: a wechat line's own date, else its
+     * block's `date` plus the line's time of day; a moments line's full `time`, else its time
+     * of day on the date of the floor's wechat blocks. A wechat block without `date`, a moments
+     * line that has no date to borrow, and lines without a time (they take the floor's time
+     * when imported) contribute nothing. Null when the blocks hold no complete time.
+     *
+     * A floor is dated by the newest of this and its time tags
+     * ([WechatReplyAssembler.scanStoryTime]): a floor whose tag is missing or stale is still
+     * dated by what its messages say.
+     */
+    fun latestBlockTime(reply: String): Long? {
+        val text = THINK_BLOCK.replace(reply, " ")
+        var latest: Long? = null
+        var sharedDate: ParsedTime? = null
+        fun offer(time: ParsedTime?) {
+            if (time == null || time.year <= 0) return
+            val millis = runCatching {
+                Calendar.getInstance().apply {
+                    isLenient = false
+                    clear()
+                    set(time.year, time.month - 1, time.day, time.hour, time.minute, 0)
+                }.timeInMillis
+            }.getOrNull() ?: return
+            if (millis >= MIN_PLAUSIBLE_TIME && (latest == null || millis > latest!!)) latest = millis
+        }
+        for (block in extractReplyBlocks(text)) {
+            // The date every line of the block is read on; a block without one dates nothing.
+            val date = block.date ?: continue
+            if (sharedDate == null) sharedDate = date
+            for (line in parseBlock(block)) {
+                val time = line.time ?: continue
+                offer(
+                    if (time.month > 0) time.copy(year = if (time.year > 0) time.year else date.year)
+                    else ParsedTime(date.year, date.month, date.day, time.hour, time.minute),
+                )
+            }
+        }
+        // A moments time of day alone has no date: the floor's wechat blocks lend theirs (a
+        // full time needs no lender).
+        for (moments in extractMomentsBlocks(text)) {
+            for (post in moments.posts) offer(withDate(post.time, sharedDate))
+            for (comment in moments.comments) offer(withDate(comment.time, sharedDate))
+        }
+        return latest
+    }
+
+    /**
+     * A moments time on [date] when it carries no date of its own; null when it has neither
+     * ([date] null = the floor's wechat blocks lend none).
+     */
+    private fun withDate(time: ParsedTime?, date: ParsedTime?): ParsedTime? {
+        if (time == null) return null
+        if (time.year > 0 && time.month > 0) return time
+        if (date == null) return null
+        return ParsedTime(date.year, date.month, date.day, time.hour, time.minute)
+    }
 
     /**
      * One body line (time stamp already removed) as a message.

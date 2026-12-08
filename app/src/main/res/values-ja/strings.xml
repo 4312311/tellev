@@ -1271,6 +1271,7 @@
     <string name="chat_cancel_image_gen">画像生成をキャンセル</string>
     <string name="chat_remove_attachment">添付を削除</string>
     <string name="chat_add_image">画像を追加</string>
+    <string name="chat_more_tools">その他の機能</string>
     <string name="chat_generate_image">画像を生成</string>
     <string name="chat_input_hint">メッセージ를入力</string>
     <string name="chat_stop_generation">生成を停止</string>
@@ -1486,6 +1487,7 @@
     <string name="wx_chat_time_label">WeChatの現在時刻 %1$s</string>
     <string name="wx_time_unsynced_banner">WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください</string>
     <string name="wx_time_stale_banner">最新の本文返信に時刻タグがありません。WeChatの時刻は %1$s のままで、この返信のWeChat内容は取り込まれていません</string>
+    <string name="wx_time_inferred_banner">最新の本文返信に時刻タグがありません。WeChatの時刻は最後のメッセージから %1$s と推定されました</string>
     <string name="wx_time_set_manually">時刻を手動設定</string>
     <string name="wx_time_resync">再同期</string>
     <string name="wx_time_dialog_title">WeChatの時刻を設定</string>
@@ -1519,6 +1521,8 @@
     <string name="wx_menu_new_group">グループチャットを作成</string>
     <string name="wx_contact_new">連絡先を追加</string>
     <string name="wx_contact_edit">連絡先情報</string>
+    <string name="wx_group_info">グループ情報</string>
+    <string name="wx_group_delete_confirm">グループ「%1$s」のメッセージをすべて削除します。</string>
     <string name="wx_field_nickname">ニックネーム</string>
     <string name="wx_field_remark">備考</string>
     <string name="wx_field_gender">性別</string>
@@ -1530,6 +1534,7 @@
     <string name="wx_gender_male">男</string>
     <string name="wx_gender_female">女</string>
     <string name="wx_save">保存</string>
+    <string name="wx_saved">保存しました</string>
     <string name="wx_delete">削除</string>
     <string name="wx_cancel">キャンセル</string>
     <string name="wx_ai_generate">生成</string>
@@ -1549,7 +1554,19 @@
     <string name="wx_api_main">メインAPIを使用</string>
     <string name="wx_api_main_desc">メイン画面で選択中のモデル設定を使用</string>
     <string name="wx_api_custom">独立API</string>
-    <string name="wx_api_custom_desc">電話専用のモデル設定を選択</string>
+    <string name="wx_api_custom_desc">エンドポイント・APIキー・モデル名を直接入力します。メイン設定とは独立しています。</string>
+    <string name="wx_api_custom_url">エンドポイント（/v1付きBase URL）</string>
+    <string name="wx_api_custom_key">APIキー</string>
+    <string name="wx_api_custom_model">モデル名</string>
+    <string name="wx_api_custom_models_path">モデル一覧パス</string>
+    <string name="wx_api_custom_chat_path">チャットAPIパス</string>
+    <string name="wx_api_test">接続テスト</string>
+    <string name="wx_api_testing">テスト中…</string>
+    <string name="wx_api_fetch_models">モデル一覧を取得</string>
+    <string name="wx_api_test_ok">接続OK。エンドポイントは利用可能です。</string>
+    <string name="wx_api_test_failed">接続失敗：%1$s</string>
+    <string name="wx_api_models_found">%1$d個のモデルを取得しました。タップして選択</string>
+    <string name="wx_api_need_baseurl">先にエンドポイントを入力してください</string>
     <string name="wx_api_no_options">利用可能な設定がありません。先にメイン設定で追加してください。</string>
     <string name="wx_gen_max_tokens">返信トークン上限</string>
     <string name="wx_gen_max_tokens_hint">推論モデル（GLM、R1 など）の思考もこの上限に含まれます。小さすぎると本文が空になります。4096以上を推奨</string>
@@ -1614,6 +1631,10 @@
     <string name="wx_story_unrouted">本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました</string>
     <string name="wx_contact_generate_user_turn">指示に従って連絡先を生成してください。</string>
     <string name="wx_send_message">メッセージ送信</string>
+    <string name="wx_avatar_change">アバターを変更</string>
+    <string name="wx_avatar_crop">アバターを切り抜く</string>
+    <string name="wx_contact_delete_confirm">「%1$s」を削除します。チャットとモーメンツの内容も一緒に削除されます。</string>
+    <string name="wx_group_members_count">%1$d人を選択</string>
     <string name="wx_moments_publish">投稿する</string>
     <string name="wx_moments_publish_hint">今の気分を共有…</string>
     <string name="wx_moments_publish_send">投稿</string>
@@ -1628,7 +1649,10 @@
     <string name="wx_moments_edit_comment">コメントを編集</string>
     <string name="wx_moments_delete_post_confirm">この投稿を削除しますか？コメントといいねも一緒に削除されます。</string>
     <string name="wx_moments_delete_comment_confirm">このコメントを削除しますか？返信も一緒に削除されます。</string>
-    <string name="wx_moments_unrouted">モーメンツの内容 %1$d 件は該当する連絡先がなく、スキップしました</string>
+    <string name="wx_moments_unrouted">モーメンツの内容 %1$d 件は該当する連絡先や投稿がなく、スキップしました：%2$s</string>
+    <string name="wx_moments_unrouted_post">「%1$s」の投稿</string>
+    <string name="wx_moments_unrouted_like">「%1$s」が %2$s にしたいいね</string>
+    <string name="wx_moments_unrouted_comment">「%1$s」が %2$s にしたコメント</string>
     <string name="wx_moments_no_interaction">今回は新しいインタラクションがありませんでした。もう一度お試しください</string>
     <string name="wx_prompt_inject_max_moments">モーメンツ注入上限</string>
     <string name="wx_prompt_inject_moments_hint">本文に注入するモーメンツの最大件数（1〜200）。未反応の投稿は常に含まれます</string>

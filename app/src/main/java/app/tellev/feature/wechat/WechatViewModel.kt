@@ -13,6 +13,7 @@ import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMomentsOps
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
+import app.tellev.core.wechat.WX_CUSTOM_API_KEY_SECRET_ID
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_LOCATION
 import app.tellev.core.wechat.WX_MSG_QUOTE
@@ -109,6 +110,14 @@ class WechatViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    /**
+     * A notice that content was skipped (a story line the phone could not place). Unlike
+     * [error] it stays on the phone until the user taps it away: it explains what was lost,
+     * and vanishing after a few seconds left the user guessing what the number meant.
+     */
+    private val _skippedNotice = MutableStateFlow<String?>(null)
+    val skippedNotice: StateFlow<String?> = _skippedNotice
+
     data class SessionInfo(val sessionId: String, val title: String, val characterId: String?)
 
     /** The window the user is looking at; what arrives elsewhere is unread and announced. */
@@ -133,6 +142,12 @@ class WechatViewModel(
         UNSYNCED,
         /** The newest AI floor has no time tag; the clock holds the floor before it. */
         STALE,
+        /**
+         * The newest AI floor has no time tag but its blocks date it: the clock was inferred
+         * from the floor's last complete message time. Everything is usable as in [SYNCED];
+         * the banner says the time is inferred so the tag can still be fixed.
+         */
+        INFERRED,
         /** The newest AI floor dates the story. */
         SYNCED,
     }
@@ -292,48 +307,71 @@ class WechatViewModel(
      */
     private suspend fun syncStory(messages: List<ChatMessage>) {
         val id = _sessionId.value ?: return
-        val merge = comms.syncWithStory(id, messages) ?: run {
+        // Resolved before the store is written: between that write and the state at the end
+        // nothing suspends, so a sync cancelled on the way cannot leave the phone showing
+        // what was before the write (an edited time tag the clock never took).
+        val persona = currentPersona()
+        val open = _openChatId.value
+        val merge = comms.syncWithStory(
+            id, messages, readChatId = open, mediaScope = viewModelScope,
+            onMediaSettled = {
+                // The phone may have been rebound to another conversation meanwhile.
+                if (_sessionId.value == id) _data.value = readPhone(id)
+            },
+        ) ?: run {
             reportError(UiStrings.get(S.wx_error_data_unreadable))
             return
         }
         if (merge.changed) {
-            val open = _openChatId.value
-            val data = if (open != null && (merge.addedPerChat[open] ?: 0) > 0) {
-                merge.data.copy(chats = merge.data.chats.map { if (it.id == open) it.copy(unread = 0) else it })
-            } else {
-                merge.data
-            }
-            _data.value = data.withUser(currentPersona())
             when {
-                merge.unrouted > 0 -> reportError(UiStrings.get(S.wx_story_unrouted, merge.unrouted))
-                merge.unroutedMoments > 0 -> reportError(UiStrings.get(S.wx_moments_unrouted, merge.unroutedMoments))
+                merge.unrouted > 0 -> _skippedNotice.value = UiStrings.get(S.wx_story_unrouted, merge.unrouted)
+                merge.unroutedMoments > 0 -> reportMomentsUnrouted(merge.unroutedMoments, merge.skippedMoments)
             }
             val announced = merge.addedPerChat.keys.firstOrNull { it != open }
             if (announced != null) {
-                val chat = data.chat(announced)
+                val chat = merge.data.chat(announced)
                 val last = chat?.messages?.lastOrNull()
                 if (chat != null && last != null) {
                     _notice.value = NewMessageNotice(
                         chatId = announced,
-                        title = data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                        title = merge.data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
                         preview = messagePreview(last),
                         seq = ++noticeSeq,
                     )
                 }
             }
         }
+        // Also when nothing changed: the state is the document as stored, never a view that a
+        // cancelled sync left behind. The pictures of this merge are still being generated on
+        // their own job; each one updates the state as it lands.
+        _data.value = merge.data.withUser(persona)
         // The clock's state follows the story even when nothing else moved: an edit that only
         // added or removed a time tag still changes what the banners must say.
         updateTimeSync(messages)
     }
 
+    /** The notice for skipped moments lines, naming what each one was (up to a few). */
+    private fun reportMomentsUnrouted(count: Int, skipped: List<WechatMomentsOps.SkippedLine>) {
+        val lines = skipped.take(UNROUTED_NAMED).joinToString(" / ") { line ->
+            when (line.kind) {
+                WechatMomentsOps.SkippedLine.Kind.POST -> UiStrings.get(S.wx_moments_unrouted_post, line.name)
+                WechatMomentsOps.SkippedLine.Kind.LIKE ->
+                    UiStrings.get(S.wx_moments_unrouted_like, line.name, "#" + line.post)
+                WechatMomentsOps.SkippedLine.Kind.COMMENT ->
+                    UiStrings.get(S.wx_moments_unrouted_comment, line.name, "#" + line.post)
+            }
+        }
+        _skippedNotice.value = UiStrings.get(S.wx_moments_unrouted, count, lines)
+    }
+
     /** Re-derive [TimeSync] from the phone's clock and the story's newest AI floor. */
     private fun updateTimeSync(messages: List<ChatMessage>) {
         val data = _data.value
+        val scan = WechatReplyAssembler.scanStoryTime(messages)
         _timeSync.value = when {
             !data.timeSynced -> TimeSync(TimeSyncState.UNSYNCED, 0L)
-            !WechatReplyAssembler.scanStoryTime(messages).latestFloorHasTag ->
-                TimeSync(TimeSyncState.STALE, data.nowMillis)
+            scan.latestFloorInferred -> TimeSync(TimeSyncState.INFERRED, data.nowMillis)
+            !scan.latestFloorHasTag -> TimeSync(TimeSyncState.STALE, data.nowMillis)
             else -> TimeSync(TimeSyncState.SYNCED, data.nowMillis)
         }
     }
@@ -384,9 +422,28 @@ class WechatViewModel(
         _error.value = null
     }
 
+    fun consumeSkippedNotice() {
+        _skippedNotice.value = null
+    }
+
     /** Show one message on the phone's snackbar (errors and short confirmations alike). */
     fun reportError(message: String?) {
         if (!message.isNullOrBlank()) _error.value = message
+    }
+
+    /** 把裁好的头像字节写进 user/avatars/，回调返回数据根的相对路径（联系人存它）。 */
+    fun saveContactAvatar(contactId: String, bytes: ByteArray, onSaved: (String) -> Unit) {
+        viewModelScope.launch {
+            val rel = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(dataStore.layout.root.toFile(), "user/avatars").apply { mkdirs() }
+                    val name = "av-${contactId}-${System.currentTimeMillis()}.png"
+                    app.tellev.core.storage.DurableFileOps.write(java.io.File(dir, name).toPath(), bytes)
+                    "user/avatars/$name"
+                }.getOrNull()
+            }
+            if (rel != null) onSaved(rel)
+        }
     }
 
     /**
@@ -410,6 +467,11 @@ class WechatViewModel(
 
     fun openChat(chatId: String) {
         _openChatId.value = chatId
+        // 揭示动画的条数在 unread 清零前快照（窗口拿不到清零前的状态了）：
+        // 未读都在窗口尾部，「最后 N 条」就是新到的消息。
+        _data.value.chat(chatId)?.takeIf { it.unread > 0 }?.let { chat ->
+            pendingReveals[chatId] = chat.unread.coerceAtMost(chat.messages.size)
+        }
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             updatePhone { current ->
@@ -419,6 +481,14 @@ class WechatViewModel(
             }
         }
     }
+
+    /**
+     * 进聊天窗口要逐条揭示的未读条数（[openChat] 快照），取走即清。
+     * Null = 这窗口没有待揭示的（已读窗口直接满列表）。
+     */
+    fun takePendingReveal(chatId: String): Int? = pendingReveals.remove(chatId)
+
+    private val pendingReveals = mutableMapOf<String, Int>()
 
     /** The user left the chat window: what arrives from now on is unread again. */
     fun closeChat() {
@@ -557,10 +627,24 @@ class WechatViewModel(
 
     private suspend fun runReply(sessionId: String, chatId: String) {
         _busyChatId.value = chatId
-        val result = comms.replyToChat(sessionId, chatId)
+        // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
+        val result = comms.replyToChat(sessionId, chatId, windowOpen = { _openChatId.value == chatId })
         _busyChatId.value = null
         if (!result.ok) reportError(result.error)
-        _data.value = readPhone(sessionId)
+        val data = readPhone(sessionId)
+        _data.value = data
+        if (result.ok && _openChatId.value != chatId) {
+            val chat = data.chat(chatId)
+            val last = chat?.messages?.lastOrNull()
+            if (chat != null && last != null) {
+                _notice.value = NewMessageNotice(
+                    chatId = chatId,
+                    title = data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                    preview = messagePreview(last),
+                    seq = ++noticeSeq,
+                )
+            }
+        }
     }
 
     fun deleteChat(chatId: String) {
@@ -694,7 +778,7 @@ class WechatViewModel(
         if (!result.ok) {
             reportError(result.error)
         } else if (result.unrouted > 0) {
-            reportError(UiStrings.get(S.wx_moments_unrouted, result.unrouted))
+            reportMomentsUnrouted(result.unrouted, result.skipped)
         }
     }
 
@@ -759,6 +843,16 @@ class WechatViewModel(
                     groupName = name,
                     memberIds = memberIds,
                 ))
+            }
+        }
+    }
+
+    /** Group info edits (name / members) applied to the stored chat; messages are kept. */
+    fun saveGroup(chat: WxChat) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            updatePhone { current ->
+                current.copy(chats = current.chats.map { if (it.id == chat.id) chat else it })
             }
         }
     }
@@ -907,11 +1001,70 @@ class WechatViewModel(
         }
     }
 
+    /** 独立 API 的密钥（SecretStore，不进设置 json）。 */
+    fun loadCustomApiKey(onLoaded: (String) -> Unit) {
+        viewModelScope.launch {
+            onLoaded(runCatching { secretStore.readSecret(WX_CUSTOM_API_KEY_SECRET_ID) }.getOrNull().orEmpty())
+        }
+    }
+
+    fun saveCustomApiKey(key: String) {
+        viewModelScope.launch {
+            runCatching {
+                val trimmed = key.trim()
+                if (trimmed.isEmpty()) {
+                    secretStore.deleteSecret(WX_CUSTOM_API_KEY_SECRET_ID)
+                } else {
+                    secretStore.putSecret(WX_CUSTOM_API_KEY_SECRET_ID, trimmed)
+                }
+            }
+        }
+    }
+
+    /** 用页面当前填的字段测独立 API 连接（不必先保存），复用适配器的 checkStatus。 */
+    fun testCustomApi(
+        baseUrl: String,
+        key: String,
+        model: String,
+        modelsPath: String,
+        chatPath: String,
+        onResult: (app.tellev.core.provider.ProviderStatus) -> Unit,
+    ) {
+        viewModelScope.launch {
+            if (baseUrl.isBlank()) {
+                onResult(app.tellev.core.provider.ProviderStatus(false, UiStrings.get(S.wx_api_need_baseurl)))
+                return@launch
+            }
+            val config = comms.customApiConfig(baseUrl, key, model, modelsPath, chatPath)
+            onResult(comms.testCustomApi(config))
+        }
+    }
+
+    /** 用页面当前填的字段拉模型列表。 */
+    fun fetchCustomModels(
+        baseUrl: String,
+        key: String,
+        modelsPath: String,
+        onModels: (Result<List<String>>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            if (baseUrl.isBlank()) {
+                onModels(Result.failure(IllegalStateException(UiStrings.get(S.wx_api_need_baseurl))))
+                return@launch
+            }
+            val config = comms.customApiConfig(baseUrl, key, "", modelsPath, "/v1/chat/completions")
+            onModels(comms.fetchCustomModels(config))
+        }
+    }
+
     data class ProviderOption(val id: String, val label: String)
 
     private companion object {
         /** Pseudo session when the app has no chat sessions yet; the phone still works. */
         const val DEFAULT_SESSION_ID = "default"
+
+        /** Skipped moments lines the notice names at most. */
+        const val UNROUTED_NAMED = 5
 
         /** Chat-capable built-in providers offered in the API picker. */
         val BUILTIN_CHAT_PROVIDERS = listOf(

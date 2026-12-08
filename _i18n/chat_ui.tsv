@@ -68,6 +68,7 @@ chat_generating_image	正在生成图片…
 chat_cancel_image_gen	取消生图
 chat_remove_attachment	移除附件
 chat_add_image	添加图片
+chat_more_tools	更多功能
 chat_generate_image	生成图片
 chat_input_hint	输入消息
 chat_stop_generation	停止生成

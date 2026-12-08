@@ -13,6 +13,7 @@ import app.tellev.core.model.ChatSession
 import app.tellev.core.model.MessageRole
 import app.tellev.core.provider.ProviderRegistry
 import app.tellev.core.security.SecretStore
+import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -170,12 +171,13 @@ internal class MediaGenerationCoordinator(
                 _streamingRecords.value = emptyList()
             }
             lastStreamScanLength = text.length
+            val phoneRanges = WechatReplyParser.phoneBlockRanges(text)
             val tags = MediaTagScanner.scanMediaTagsMulti(
                 text,
                 displayRegexes(settings),
                 settings.characterTags,
                 allowUnclosedBranch = false,
-            )
+            ).filter { tag -> phoneRanges.none { tag.matchIndex in it } }
             val now = System.currentTimeMillis()
             for (tag in tags) {
                 val tagType = if (tag.originalTag.startsWith("[video]", ignoreCase = true)) {
@@ -231,11 +233,14 @@ internal class MediaGenerationCoordinator(
             if (message.metadata["interrupted"]?.let { (it as? JsonPrimitive)?.booleanOrNull } == true) return@launch
             if (message.content.isBlank()) return@launch
 
+            // Tags inside <wechat>/<moments> blocks belong to the phone (it imports the block
+            // and generates there): the story side skips them, without renumbering the rest.
+            val phoneRanges = WechatReplyParser.phoneBlockRanges(message.content)
             val tags = MediaTagScanner.scanMediaTagsMulti(
                 message.content,
                 displayRegexes(settings),
                 settings.characterTags,
-            )
+            ).filter { tag -> phoneRanges.none { tag.matchIndex in it } }
             if (tags.isEmpty()) return@launch
 
             val existing = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.read(session.id) }

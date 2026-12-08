@@ -155,6 +155,7 @@ chat_generating_image	Generating image...	画像を生成中…	이미지 생성
 chat_cancel_image_gen	Cancel image generation	画像生成をキャンセル	이미지 생성 취소
 chat_remove_attachment	Remove attachment	添付を削除	첨부 파일 제거
 chat_add_image	Add image	画像を追加	이미지 추가
+chat_more_tools	More tools	その他の機能	더 보기
 chat_generate_image	Generate image	画像を生成	이미지 생성
 chat_input_hint	Message	メッセージ를入力	메시지 입력
 chat_stop_generation	Stop	生成を停止	생성 중지
@@ -1460,6 +1461,7 @@ wx_typing_indicator	Typing…	入力中…	상대가 입력 중…
 wx_chat_time_label	WeChat time %1$s	WeChatの現在時刻 %1$s	위챗 시간 %1$s
 wx_time_unsynced_banner	The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand	WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요
 wx_time_stale_banner	The newest story reply has no time tag; the WeChat clock stays at %1$s and this reply's WeChat content was not imported	最新の本文返信に時刻タグがありません。WeChatの時刻は %1$s のままで、この返信のWeChat内容は取り込まれていません	최신 본문 답장에 시간 태그가 없어 위챗 시간은 %1$s에 머물러 있으며, 이 답장의 위챗 내용은 가져오지 않았습니다
+wx_time_inferred_banner	The newest story reply has no time tag; the WeChat clock was inferred from its last message as %1$s	最新の本文返信に時刻タグがありません。WeChatの時刻は最後のメッセージから %1$s と推定されました	최신 본문 답장에 시간 태그가 없어 위챗 시간은 마지막 메시지 기준 %1$s로 추정되었습니다
 wx_time_set_manually	Set time manually	時刻を手動設定	시간 직접 설정
 wx_time_resync	Resync	再同期	다시 동기화
 wx_time_dialog_title	Set WeChat time	WeChatの時刻を設定	위챗 시간 설정
@@ -1493,6 +1495,8 @@ wx_close	Close	閉じる	닫기
 wx_menu_new_group	New group chat	グループチャットを作成	단체 채팅 만들기
 wx_contact_new	Add contact	連絡先を追加	연락처 추가
 wx_contact_edit	Contact profile	連絡先情報	연락처 정보
+wx_group_info	Group info	グループ情報	그룹 정보
+wx_group_delete_confirm	All messages in the group "%1$s" will be deleted.	グループ「%1$s」のメッセージをすべて削除します。	그룹 "%1$s"의 메시지가 모두 삭제됩니다.
 wx_field_nickname	Nickname	ニックネーム	닉네임
 wx_field_remark	Remark	備考	별명
 wx_field_gender	Gender	性別	성별
@@ -1504,6 +1508,7 @@ wx_gender_unknown	Unknown	不明	미지정
 wx_gender_male	Male	男	남성
 wx_gender_female	Female	女	여성
 wx_save	Save	保存	저장
+wx_saved	Saved	保存しました	저장됨
 wx_delete	Delete	削除	삭제
 wx_cancel	Cancel	キャンセル	취소
 wx_ai_generate	Generate	生成	생성
@@ -1523,7 +1528,19 @@ wx_me_nickname_edit	Edit nickname	ニックネームを変更	닉네임 수정
 wx_api_main	Use main API	メインAPIを使用	기본 API 사용
 wx_api_main_desc	Use the model service currently selected in the main settings	メイン画面で選択中のモデル設定を使用	기본 화면에서 선택한 모델 설정 사용
 wx_api_custom	Separate API	独立API	독립 API
-wx_api_custom_desc	Pick a dedicated model service for phone chats	電話専用のモデル設定を選択	휴대폰 전용 모델 설정 선택
+wx_api_custom_desc	Fill in the endpoint, API key and model directly; independent from the main settings.	エンドポイント・APIキー・モデル名を直接入力します。メイン設定とは独立しています。	엔드포인트, API 키, 모델명을 직접 입력합니다. 메인 설정과 독립적입니다.
+wx_api_custom_url	Endpoint (Base URL with /v1)	エンドポイント（/v1付きBase URL）	엔드포인트(/v1 포함 Base URL)
+wx_api_custom_key	API key	APIキー	API 키
+wx_api_custom_model	Model name	モデル名	모델명
+wx_api_custom_models_path	Models list path	モデル一覧パス	모델 목록 경로
+wx_api_custom_chat_path	Chat endpoint path	チャットAPIパス	채팅 엔드포인트 경로
+wx_api_test	Test connection	接続テスト	연결 테스트
+wx_api_testing	Testing…	テスト中…	테스트 중…
+wx_api_fetch_models	Fetch model list	モデル一覧を取得	모델 목록 가져오기
+wx_api_test_ok	Connection OK, the endpoint works.	接続OK。エンドポイントは利用可能です。	연결 정상, 엔드포인트를 사용할 수 있습니다.
+wx_api_test_failed	Connection failed: %1$s	接続失敗：%1$s	연결 실패: %1$s
+wx_api_models_found	Fetched %1$d models, tap to use	%1$d個のモデルを取得しました。タップして選択	모델 %1$d개를 가져왔습니다. 탭하여 선택
+wx_api_need_baseurl	Fill in the endpoint first	先にエンドポイントを入力してください	먼저 엔드포인트를 입력하세요
 wx_api_no_options	No configs available. Add one in the main settings first.	利用可能な設定がありません。先にメイン設定で追加してください。	사용 가능한 설정이 없습니다. 기본 설정에서 먼저 추가하세요.
 wx_gen_max_tokens	Reply token limit	返信トークン上限	답장 토큰 한도
 wx_gen_max_tokens_hint	Reasoning models (GLM, R1, …) count their thinking against this limit; too small leaves no room for the reply. 4096 or more is recommended	推論モデル（GLM、R1 など）の思考もこの上限に含まれます。小さすぎると本文が空になります。4096以上を推奨	추론 모델(GLM, R1 등)의 사고 과정도 이 한도에 포함됩니다. 너무 작으면 본문이 비니 4096 이상을 권장합니다
@@ -1588,6 +1605,10 @@ wx_error_time_not_synced	The WeChat clock is not synced yet; chat one round in t
 wx_story_unrouted	%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped	本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました	본문의 위챗 메시지 %1$d개가 연락처나 그룹과 일치하지 않아 건너뛰었습니다
 wx_contact_generate_user_turn	Generate the contacts as instructed.	指示に従って連絡先を生成してください。	지시에 따라 연락처를 생성하세요.
 wx_send_message	Send message	メッセージ送信	메시지 보내기
+wx_avatar_change	Change avatar	アバターを変更	프로필 사진 변경
+wx_avatar_crop	Crop avatar	アバターを切り抜く	프로필 사진 자르기
+wx_contact_delete_confirm	"%1$s" will be deleted together with the chat window and all of their moments content.	「%1$s」を削除します。チャットとモーメンツの内容も一緒に削除されます。	"%1$s"을(를) 삭제합니다. 채팅창과 모먼츠 내용도 함께 삭제됩니다.
+wx_group_members_count	%1$d selected	%1$d人を選択	%1$d명 선택
 wx_moments_publish	New post	投稿する	새 게시물
 wx_moments_publish_hint	What's on your mind…	今の気分を共有…	지금 생각을 공유…
 wx_moments_publish_send	Post	投稿	게시
@@ -1602,7 +1623,10 @@ wx_moments_edit_post	Edit post	投稿を編集	게시물 편집
 wx_moments_edit_comment	Edit comment	コメントを編集	댓글 편집
 wx_moments_delete_post_confirm	Delete this post? Its comments and likes will be removed too.	この投稿を削除しますか？コメントといいねも一緒に削除されます。	이 게시물을 삭제할까요? 댓글과 좋아요도 함께 삭제됩니다.
 wx_moments_delete_comment_confirm	Delete this comment? Replies to it will be removed too.	このコメントを削除しますか？返信も一緒に削除されます。	이 댓글을 삭제할까요? 답글도 함께 삭제됩니다.
-wx_moments_unrouted	%1$d moments entry(ies) matched no contact on the phone and were skipped	モーメンツの内容 %1$d 件は該当する連絡先がなく、スキップしました	모먼츠 내용 %1$d개가 해당 연락처를 찾지 못해 건너뛰었습니다
+wx_moments_unrouted	%1$d moments entry(ies) matched no contact or post on the phone and were skipped: %2$s	モーメンツの内容 %1$d 件は該当する連絡先や投稿がなく、スキップしました：%2$s	모먼츠 내용 %1$d개가 해당 연락처나 게시물을 찾지 못해 건너뛰었습니다: %2$s
+wx_moments_unrouted_post	the post by "%1$s"	「%1$s」の投稿	"%1$s"의 게시물
+wx_moments_unrouted_like	the like by "%1$s" on %2$s	「%1$s」が %2$s にしたいいね	"%1$s"의 %2$s 좋아요
+wx_moments_unrouted_comment	the comment by "%1$s" under %2$s	「%1$s」が %2$s にしたコメント	"%1$s"의 %2$s 댓글
 wx_moments_no_interaction	No new interactions this time; try again	今回は新しいインタラクションがありませんでした。もう一度お試しください	이번에는 새로운 상호작용이 없었습니다. 다시 시도해 보세요
 wx_prompt_inject_max_moments	Moments inject limit	モーメンツ注入上限	모먼츠 주입 상한
 wx_prompt_inject_moments_hint	Max moments lines injected into the story (1-200); posts awaiting interaction are always included	本文に注入するモーメンツの最大件数（1〜200）。未反応の投稿は常に含まれます	본문에 주입할 모먼츠 최대 항목 수(1-200). 상호작용 대기 게시물은 항상 포함됩니다

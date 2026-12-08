@@ -240,6 +240,143 @@ class WechatReplyAssemblerTest {
         assertEquals(first.data, second.data)
     }
 
+    // ----------------------------------------------------------------------
+    // mergeStory: pictures of a re-read floor
+    // ----------------------------------------------------------------------
+
+    private val pictureLine = "[21:05] [图片]江棠: [image]a cat[/image]"
+
+    /** The phone with every picture message in chat `c1` stored as generated. */
+    private fun WechatData.withPictures(status: String, path: (Int) -> String) = copy(
+        chats = chats.map { chat ->
+            if (chat.id != "c1") chat else chat.copy(messages = chat.messages.mapIndexed { index, message ->
+                if (message.type != WX_MSG_IMAGE) message
+                else message.copy(mediaStatus = status, mediaPath = path(index), mediaFormat = "webp")
+            })
+        },
+    )
+
+    @Test fun `a like the story writes as the user is skipped and named`() {
+        val d = data(contacts = listOf(contact("p1", "江棠"), contact("p2", "老王")), nickname = "阿测")
+        val merge = WechatReplyAssembler.mergeStory(
+            d,
+            listOf(
+                taggedFloor(
+                    "f1",
+                    "<moments>\n<post author=\"江棠\" time=\"21:00\">到家了</post>\n" +
+                        "<like post=\"1\" by=\"老王\"/>\n<like post=\"1\" by=\"阿测\"/>\n</moments>",
+                ),
+            ),
+        )
+        assertEquals(1, merge.data.moments.single().likes.size)
+        assertEquals(1, merge.unroutedMoments)
+        assertEquals(
+            listOf(WechatMomentsOps.SkippedLine(WechatMomentsOps.SkippedLine.Kind.LIKE, "阿测", "1")),
+            merge.skippedMoments,
+        )
+    }
+
+    @Test fun `editing only the time tag keeps the picture the floor had`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val body = block("江棠", "私聊", pictureLine, "[21:06] [文本]江棠: 到了")
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
+        assertEquals(1, first.media.size)
+        val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
+        val oldPicture = generated.chat("c1")!!.messages.first()
+
+        // The same floor with its time tag moved: a re-read, but the picture line is the same.
+        val second = WechatReplyAssembler.mergeStory(
+            generated, listOf(taggedFloor("f1", body, time = "2026-12-04 22:30:00")),
+        )
+        assertTrue(second.changed)
+        assertEquals(at(2026, 12, 4, 22, 30), second.data.nowMillis)
+        assertEquals(emptyList<Pair<String, String>>(), second.media)
+        val messages = second.data.chat("c1")!!.messages
+        assertEquals(2, messages.size)
+        // Re-read: a new message carrying the finished picture, not a pending one.
+        assertTrue(messages.none { it.id == oldPicture.id })
+        assertEquals(WX_MEDIA_DONE, messages[0].mediaStatus)
+        assertEquals(oldPicture.mediaPath, messages[0].mediaPath)
+        assertEquals("webp", messages[0].mediaFormat)
+        // The line keeps its own stamp, read on the floor's (new) day.
+        assertEquals(at(2026, 12, 4, 21, 5), messages[0].createdAtMillis)
+    }
+
+    @Test fun `a picture whose prompt changed is generated again`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val body = block("江棠", "私聊", pictureLine)
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
+        val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
+        val second = WechatReplyAssembler.mergeStory(
+            generated, listOf(taggedFloor("f1", body.replace("a cat", "a dog"))),
+        )
+        assertEquals(1, second.media.size)
+        assertEquals(WX_MEDIA_PENDING, second.data.chat("c1")!!.messages.single().mediaStatus)
+    }
+
+    @Test fun `a picture that had not finished is not taken back`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", block("江棠", "私聊", pictureLine))))
+        val unfinished = first.data.withPictures(WX_MEDIA_GENERATING) { "" }
+        val second = WechatReplyAssembler.mergeStory(
+            unfinished, listOf(taggedFloor("f1", block("江棠", "私聊", pictureLine), time = "2026-12-04 22:30:00")),
+        )
+        assertEquals(1, second.media.size)
+        assertEquals(WX_MEDIA_PENDING, second.data.chat("c1")!!.messages.single().mediaStatus)
+    }
+
+    @Test fun `two equal picture lines keep their two pictures`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val body = block("江棠", "私聊", pictureLine, "[21:06] [图片]江棠: [image]a cat[/image]")
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
+        assertEquals(2, first.media.size)
+        val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
+        val second = WechatReplyAssembler.mergeStory(
+            generated, listOf(taggedFloor("f1", body, time = "2026-12-04 22:30:00")),
+        )
+        assertEquals(emptyList<Pair<String, String>>(), second.media)
+        assertEquals(
+            listOf("user/generated/0.webp", "user/generated/1.webp"),
+            second.data.chat("c1")!!.messages.map { it.mediaPath },
+        )
+    }
+
+    @Test fun `a re-read post takes back its pictures and keeps this batch's interactions`() {
+        val d = data(contacts = listOf(contact("p1", "江棠"), contact("p2", "老王")))
+        val body = "<moments>\n<post author=\"江棠\" time=\"21:00\" images=\"a cat|a dog\">到家了</post>\n" +
+            "<like post=\"1\" by=\"老王\"/>\n</moments>"
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
+        assertEquals(1, first.data.moments.size)
+        assertEquals(2, first.momentMedia.size)
+        val oldPost = first.data.moments.single()
+        val generated = first.data.copy(
+            moments = first.data.moments.map { post ->
+                post.copy(images = post.images.mapIndexed { index, image ->
+                    image.copy(status = WX_MEDIA_DONE, path = "user/generated/m$index.webp")
+                })
+            },
+        )
+
+        val second = WechatReplyAssembler.mergeStory(
+            generated, listOf(taggedFloor("f1", body, time = "2026-12-04 22:30:00")),
+        )
+        assertTrue(second.changed)
+        assertEquals(emptyList<Pair<String, String>>(), second.momentMedia)
+        val post = second.data.moments.single()
+        assertTrue(post.id != oldPost.id)
+        assertEquals(listOf(WX_MEDIA_DONE, WX_MEDIA_DONE), post.images.map { it.status })
+        assertEquals(listOf("user/generated/m0.webp", "user/generated/m1.webp"), post.images.map { it.path })
+        // The like of the same batch survives the pictures being put back.
+        assertEquals(listOf("p2"), post.likes)
+
+        // A changed prompt (two slots, one of them new) generates both again.
+        val third = WechatReplyAssembler.mergeStory(
+            second.data, listOf(taggedFloor("f1", body.replace("a dog", "a bird"), time = "2026-12-04 22:30:00")),
+        )
+        assertEquals(2, third.momentMedia.size)
+        assertEquals(listOf(WX_MEDIA_PENDING, WX_MEDIA_PENDING), third.data.moments.single().images.map { it.status })
+    }
+
     @Test fun `blocks that match no window are counted as unrouted`() {
         val d = data(contacts = listOf(contact("p1", "江棠")))
         val merge = WechatReplyAssembler.mergeStory(
@@ -289,22 +426,94 @@ class WechatReplyAssemblerTest {
         assertEquals(true, merge.data.clockMigrated)
     }
 
-    @Test fun `an untagged floor is skipped until the tag is edited in`() {
+    @Test fun `a floor with neither a tag nor a complete block time is skipped until the tag is edited in`() {
         val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
-        // The block exists but the floor carries no time tag: nothing is imported or recorded.
-        val untagged = WechatReplyAssembler.mergeStory(d, listOf(floor("f1", block("江棠", "私聊", "[21:05] 你好"))))
+        // A block without `date`: its line's time of day alone dates nothing.
+        val undated = "<wechat chatType=\"私聊\" chatName=\"江棠\">\n[21:05] 你好\n</wechat>"
+        val untagged = WechatReplyAssembler.mergeStory(d, listOf(floor("f1", undated)))
         assertTrue(untagged.data.chat("c1")!!.messages.isEmpty())
         assertTrue(untagged.data.storyImports.isEmpty())
         assertTrue(untagged.data.nowMillis == 0L)
 
         // The user edits the tag in (same floor id, new text): now the floor is read.
         val tagged = WechatReplyAssembler.mergeStory(
-            untagged.data, listOf(taggedFloor("f1", block("江棠", "私聊", "[21:05] 你好"))),
+            untagged.data, listOf(floor("f1", undated + "\n<CurrentDateTime>2026-12-04 21:10:00</CurrentDateTime>")),
         )
         assertTrue(tagged.changed)
         assertEquals(1, tagged.data.chat("c1")!!.messages.size)
         assertEquals(1, tagged.data.storyImports.size)
     }
+
+    // ----------------------------------------------------------------------
+    // mergeStory: a floor's time is the newest of its tag and its blocks
+    // ----------------------------------------------------------------------
+
+    @Test fun `a floor without a tag is dated by the last complete time its blocks carry`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        // block() writes date="2026-12-04": date + the lines' times of day are complete.
+        val merge = WechatReplyAssembler.mergeStory(
+            d, listOf(floor("f1", block("江棠", "私聊", "[21:05] 早的", "[21:40] 晚的", "没戳的一句"))),
+        )
+        assertTrue(merge.changed)
+        // The content is imported, the clock takes the last time of day, the unstamped line
+        // takes it too — where the old rule skipped the floor whole.
+        assertEquals(3, merge.data.chat("c1")!!.messages.size)
+        assertEquals(at(2026, 12, 4, 21, 40), merge.data.chat("c1")!!.messages[2].createdAtMillis)
+        assertEquals(at(2026, 12, 4, 21, 40), merge.data.nowMillis)
+        assertEquals(at(2026, 12, 4, 21, 40), merge.data.storyTimeMillis)
+        val scan = WechatReplyAssembler.scanStoryTime(mergeStoryFloors(block("江棠", "私聊", "[21:05] 早的", "[21:40] 晚的")))
+        assertEquals(false, scan.latestFloorHasTag)
+        assertEquals(true, scan.latestFloorInferred)
+        assertEquals(setOf("f1"), scan.inferred)
+        assertTrue(scan.untagged.isEmpty())
+    }
+
+    @Test fun `the floor time is the newest of its tag and its blocks`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        // The tag says 21:10, the floor's own last message says 21:40: the message wins.
+        val late = taggedFloor("f1", block("江棠", "私聊", "[21:05] 早的", "[21:40] 晚于标签的"), time = "2026-12-04 21:10:00")
+        val merge = WechatReplyAssembler.mergeStory(d, listOf(late))
+        assertEquals(at(2026, 12, 4, 21, 40), merge.data.nowMillis)
+        // Read as today's 21:40 (the old rule read a stamp past the tag as yesterday's).
+        assertEquals(listOf(at(2026, 12, 4, 21, 5), at(2026, 12, 4, 21, 40)), merge.data.chat("c1")!!.messages.map { it.createdAtMillis })
+        val scan = WechatReplyAssembler.scanStoryTime(mergeStoryFloors(late.content))
+        assertEquals(true, scan.latestFloorHasTag)
+        assertEquals(false, scan.latestFloorInferred)
+        assertTrue(scan.inferred.isEmpty())
+
+        // A tag later than every block time is the floor's time, as before.
+        val early = taggedFloor("f1", block("江棠", "私聊", "[21:05] 早的"), time = "2026-12-04 21:10:00")
+        assertEquals(at(2026, 12, 4, 21, 10), WechatReplyAssembler.mergeStory(d, listOf(early)).data.nowMillis)
+    }
+
+    @Test fun `latestBlockTime reads what the blocks can date and nothing else`() {
+        // Wechat: a line's own month-day (year from the block) counts like the block's date;
+        // a block without date dates nothing.
+        assertEquals(
+            at(2026, 12, 5, 0, 10),
+            WechatReplyParser.latestBlockTime(block("江棠", "私聊", "[21:05] 早的", "[12-05 00:10] 带日期的")),
+        )
+        assertNull(WechatReplyParser.latestBlockTime("<wechat chatType=\"私聊\" chatName=\"江棠\">\n[21:05] 你好\n</wechat>"))
+        // Moments: a full time counts on its own; a time of day needs the floor's wechat date.
+        assertEquals(
+            at(2026, 12, 4, 22, 15),
+            WechatReplyParser.latestBlockTime("<moments><post author=\"江棠\" time=\"2026-12-04 22:15\">到了</post></moments>"),
+        )
+        assertNull(WechatReplyParser.latestBlockTime("<moments><post author=\"江棠\" time=\"22:15\">到了</post></moments>"))
+        assertEquals(
+            at(2026, 12, 4, 22, 15),
+            WechatReplyParser.latestBlockTime(
+                block("江棠", "私聊", "[21:05] 你好") +
+                    "<moments><post author=\"江棠\" time=\"22:15\">到了</post>" +
+                    "<comment post=\"1\" by=\"江棠\" time=\"21:50\">自己评</comment></moments>",
+            ),
+        )
+        // Nothing dated at all.
+        assertNull(WechatReplyParser.latestBlockTime("普通正文，没有任何块。"))
+    }
+
+    private fun mergeStoryFloors(vararg contents: String): List<ChatMessage> =
+        contents.mapIndexed { index, content -> floor("f${index + 1}", content) }
 
     @Test fun `imported messages take the floor's own time not the window's`() {
         val d = data(contacts = listOf(contact("p1", "江棠")))
@@ -320,12 +529,13 @@ class WechatReplyAssemblerTest {
         val merge = WechatReplyAssembler.mergeStory(d2, listOf(floor))
         val out = merge.data.chat("c1")!!.messages.filterNot { it.id == "old" }
         assertEquals(3, out.size)
-        // The stamp resolves against the floor's 22:00, not the window's 23:00.
+        // The stamp resolves against the floor's day, not the window's.
         assertEquals(at(2026, 12, 4, 21, 5), out[0].createdAtMillis)
-        // An unstamped line takes the floor's tag time.
-        assertEquals(at(2026, 12, 4, 22, 0), out[1].createdAtMillis)
-        // A stamp past the floor's time is clamped to it; the block stays monotonic.
-        assertEquals(at(2026, 12, 4, 22, 0), out[2].createdAtMillis)
+        // The floor's own last line (23:30) is later than its tag (22:00): the floor's time
+        // is 23:30, so the unstamped line takes 23:30 and the late line keeps its stamp.
+        assertEquals(at(2026, 12, 4, 23, 30), merge.data.nowMillis)
+        assertEquals(at(2026, 12, 4, 23, 30), out[1].createdAtMillis)
+        assertEquals(at(2026, 12, 4, 23, 30), out[2].createdAtMillis)
     }
 
     @Test fun `scanStoryTime reads the newest dated AI floor and skips the rest`() {

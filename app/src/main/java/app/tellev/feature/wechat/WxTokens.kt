@@ -259,7 +259,7 @@ object WxDim {
     const val AVATAR_CORNER = 6
     const val BUBBLE_CORNER = 6
     const val BUBBLE_TEXT = 17
-    const val BADGE_TEXT = 11
+    const val BADGE_TEXT = 12
     const val DIALOG_WIDTH = 300
     const val DIALOG_CORNER = 12
     const val BUTTON_HEIGHT = 48

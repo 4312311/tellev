@@ -1271,6 +1271,7 @@
     <string name="chat_cancel_image_gen">取消生图</string>
     <string name="chat_remove_attachment">移除附件</string>
     <string name="chat_add_image">添加图片</string>
+    <string name="chat_more_tools">更多功能</string>
     <string name="chat_generate_image">生成图片</string>
     <string name="chat_input_hint">输入消息</string>
     <string name="chat_stop_generation">停止生成</string>
@@ -1486,6 +1487,7 @@
     <string name="wx_chat_time_label">微信时间 %1$s</string>
     <string name="wx_time_unsynced_banner">微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间</string>
     <string name="wx_time_stale_banner">最新一条正文回复没有时间标签，微信时间停留在 %1$s，这一条的微信内容没有导入</string>
+    <string name="wx_time_inferred_banner">最新一条正文回复没有时间标签，微信时间按其中最后一条消息推定为 %1$s</string>
     <string name="wx_time_set_manually">手动设置时间</string>
     <string name="wx_time_resync">重新同步</string>
     <string name="wx_time_dialog_title">设置微信时间</string>
@@ -1519,6 +1521,8 @@
     <string name="wx_menu_new_group">发起群聊</string>
     <string name="wx_contact_new">添加联系人</string>
     <string name="wx_contact_edit">联系人资料</string>
+    <string name="wx_group_info">群聊信息</string>
+    <string name="wx_group_delete_confirm">将删除群聊「%1$s」的全部聊天记录。</string>
     <string name="wx_field_nickname">昵称</string>
     <string name="wx_field_remark">备注</string>
     <string name="wx_field_gender">性别</string>
@@ -1530,6 +1534,7 @@
     <string name="wx_gender_male">男</string>
     <string name="wx_gender_female">女</string>
     <string name="wx_save">保存</string>
+    <string name="wx_saved">已保存</string>
     <string name="wx_delete">删除</string>
     <string name="wx_cancel">取消</string>
     <string name="wx_ai_generate">生成</string>
@@ -1549,7 +1554,19 @@
     <string name="wx_api_main">沿用主设置 API</string>
     <string name="wx_api_main_desc">使用主界面当前选择的模型服务配置</string>
     <string name="wx_api_custom">独立 API</string>
-    <string name="wx_api_custom_desc">为手机聊天单独选择一个模型服务配置</string>
+    <string name="wx_api_custom_desc">直接填写接口地址、密钥和模型名，与主设置互不影响</string>
+    <string name="wx_api_custom_url">接口地址（Base URL，含 /v1）</string>
+    <string name="wx_api_custom_key">API 密钥</string>
+    <string name="wx_api_custom_model">模型名</string>
+    <string name="wx_api_custom_models_path">模型列表路径</string>
+    <string name="wx_api_custom_chat_path">对话接口路径</string>
+    <string name="wx_api_test">测试连接</string>
+    <string name="wx_api_testing">测试中…</string>
+    <string name="wx_api_fetch_models">拉取模型列表</string>
+    <string name="wx_api_test_ok">连接正常，接口可用</string>
+    <string name="wx_api_test_failed">连接失败：%1$s</string>
+    <string name="wx_api_models_found">拉取到 %1$d 个模型，点击选用</string>
+    <string name="wx_api_need_baseurl">请先填写接口地址</string>
     <string name="wx_api_no_options">没有可选配置，请先在主设置中添加</string>
     <string name="wx_gen_max_tokens">回复 token 上限</string>
     <string name="wx_gen_max_tokens_hint">推理模型（GLM、R1 等）的思考过程也计入这个上限，太小会导致没有正文。建议 4096 以上</string>
@@ -1614,6 +1631,10 @@
     <string name="wx_story_unrouted">正文里有 %1$d 段微信消息找不到对应的联系人或群聊，已跳过</string>
     <string name="wx_contact_generate_user_turn">请按要求生成联系人。</string>
     <string name="wx_send_message">发消息</string>
+    <string name="wx_avatar_change">更换头像</string>
+    <string name="wx_avatar_crop">裁剪头像</string>
+    <string name="wx_contact_delete_confirm">将删除联系人「%1$s」：聊天窗口和 TA 的朋友圈内容会一并删除。</string>
+    <string name="wx_group_members_count">已选 %1$d 人</string>
     <string name="wx_moments_publish">发布动态</string>
     <string name="wx_moments_publish_hint">此刻的想法…</string>
     <string name="wx_moments_publish_send">发表</string>
@@ -1628,7 +1649,10 @@
     <string name="wx_moments_edit_comment">编辑评论</string>
     <string name="wx_moments_delete_post_confirm">删除这条动态？它收到的评论和点赞也会一并删除。</string>
     <string name="wx_moments_delete_comment_confirm">删除这条评论？对它的回复也会一并删除。</string>
-    <string name="wx_moments_unrouted">有 %1$d 条朋友圈内容没找到对应的联系人，已跳过</string>
+    <string name="wx_moments_unrouted">有 %1$d 条朋友圈内容没找到对应的联系人或动态，已跳过：%2$s</string>
+    <string name="wx_moments_unrouted_post">「%1$s」发的动态</string>
+    <string name="wx_moments_unrouted_like">「%1$s」给 %2$s 的点赞</string>
+    <string name="wx_moments_unrouted_comment">「%1$s」在 %2$s 下的评论</string>
     <string name="wx_moments_no_interaction">这次没有产生新的互动，可以再试一次</string>
     <string name="wx_prompt_inject_max_moments">朋友圈注入条数上限</string>
     <string name="wx_prompt_inject_moments_hint">注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制</string>
