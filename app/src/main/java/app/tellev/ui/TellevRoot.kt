@@ -298,6 +298,18 @@ fun TellevRoot() {
         startupGuide == null && manualGuide == null &&
         !showPresetLimitUpgradeNotice && !showQqGroupNotice
 
+    // 底部 tab 与「进设置」统一的导航选项。注意不能用裸 navigate 把 tab 级目的地
+    // 压到栈顶（如从聊天页 ⚙️ / 微信遮罩「去设置」进设置页）：那样 tab 的
+    // saveState/restoreState 会被污染，之后点 tab 时 navigate 报成功但栈顶不变，
+    // 界面卡在原地。
+    fun navigateToTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     fun returnToChatHome() {
         chatViewModel.deselectCharacter()
         navController.navigate(TellevTab.Chat.route) {
@@ -337,19 +349,7 @@ fun TellevRoot() {
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             ),
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    // Pop up to the graph's start destination to avoid
-                                    // building up a large stack of destinations
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    // Avoid multiple copies of the same destination
-                                    launchSingleTop = true
-                                    // Restore state when re-selecting a previously selected item
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = stringResource(tabLabelRes)) },
                             label = {
                                 Text(
@@ -403,8 +403,8 @@ fun TellevRoot() {
                     bubbleAlpha = bubbleAlpha,
                     chatFontSizeSp = chatFontSizeSp,
                     interfaceStyle = interfaceStyle,
-                    onOpenSettings = { navController.navigate(TellevTab.Settings.route) },
-                    onOpenPlugins = { navController.navigate(TellevTab.Extensions.route) },
+                    onOpenSettings = { navigateToTab(TellevTab.Settings.route) },
+                    onOpenPlugins = { navigateToTab(TellevTab.Extensions.route) },
                     onOpenProviderSettings = { navController.navigate("settings/providers") },
                 )
             }
@@ -420,7 +420,7 @@ fun TellevRoot() {
                 WechatScreen(
                     viewModel = wechatViewModel,
                     themeAccent = wechatThemeAccent,
-                    onOpenAppSettings = { navController.navigate(TellevTab.Settings.route) },
+                    onOpenAppSettings = { navigateToTab(TellevTab.Settings.route) },
                 )
             }
 
@@ -685,7 +685,7 @@ fun TellevRoot() {
     WxGlobalBannerHost(
         viewModel = wechatViewModel,
         data = wechatData,
-        onNavigateToWechat = { navController.navigate(TellevTab.Wechat.route) },
+        onNavigateToWechat = { navigateToTab(TellevTab.Wechat.route) },
     )
     }
 
@@ -729,11 +729,7 @@ fun TellevRoot() {
                     onClick = {
                         closeNotice()
                         presetFocusRequest += 1
-                        navController.navigate(TellevTab.Settings.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTab(TellevTab.Settings.route)
                     },
                 ) { Text(stringResource(R.string.nav_go_to_preset_settings)) }
             },

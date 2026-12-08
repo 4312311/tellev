@@ -234,8 +234,14 @@ data class WechatSessionSettings(
 @Serializable
 data class WxStoryImport(
     val storyMessageId: String,
-    /** The floor's resolved time (tag, or block-inferred) as it stood at import. */
-    val floorTime: Long,
+    /**
+     * The floor's resolved time (tag, or block-inferred) as it stood at import. Default 0
+     * covers documents written before this field existed (they carried `contentHash`
+     * instead): 0 never matches a real floor time, so those records re-import once — the
+     * documented upgrade behaviour for the hash → time switch. Without the default, reading
+     * an old document would throw and every phone write would report 数据不可读.
+     */
+    val floorTime: Long = 0L,
     /** Ids of the phone messages created from this floor. */
     val messageIds: List<String> = emptyList(),
     /** Ids of the moments posts created from this floor (withdrawn with the floor). */
