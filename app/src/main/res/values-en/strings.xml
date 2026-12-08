@@ -1676,4 +1676,8 @@
     <string name="wx_me_description_inherit">Inherits the persona selected in the current chat</string>
     <string name="wx_me_description_custom">Customized</string>
     <string name="wx_me_description_hint">Leave empty to use the persona selected in the current chat</string>
+    <string name="wx_me_avatar_title">My avatar</string>
+    <string name="wx_me_avatar_upload">Choose from album</string>
+    <string name="wx_me_avatar_defaults">Default avatars</string>
+    <string name="wx_me_avatar_default_cd">Default avatar %1$d</string>
 </resources>

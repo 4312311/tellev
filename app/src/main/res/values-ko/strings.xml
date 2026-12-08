@@ -1676,4 +1676,8 @@
     <string name="wx_me_description_inherit">현재 채팅에서 선택한 페르소나를 상속</string>
     <string name="wx_me_description_custom">직접 설정함</string>
     <string name="wx_me_description_hint">비워 두면 현재 채팅에서 선택한 페르소나를 사용합니다</string>
+    <string name="wx_me_avatar_title">내 아바타</string>
+    <string name="wx_me_avatar_upload">앨범에서 선택</string>
+    <string name="wx_me_avatar_defaults">기본 아바타</string>
+    <string name="wx_me_avatar_default_cd">기본 아바타 %1$d</string>
 </resources>

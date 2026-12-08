@@ -496,9 +496,46 @@ internal fun WxGroupAvatar(data: WechatData, chat: WxChat, size: Dp) {
     }
 }
 
-/** 「我」的唯一头像来源：绑定的角色卡图，否则品牌绿底白字首字。 */
+/**
+ * 「我」的内置默认头像（有设计感的固定配色矢量，仅「我」可选，不开放给联系人）。
+ * userInfo.avatarPath 以 `builtin:<1-based 序号>` 存储；这是唯一的解析入口。
+ */
+internal val WX_DEFAULT_AVATARS: List<Int> = listOf(
+    app.tellev.R.drawable.wx_avatar_01,
+    app.tellev.R.drawable.wx_avatar_02,
+    app.tellev.R.drawable.wx_avatar_03,
+    app.tellev.R.drawable.wx_avatar_04,
+    app.tellev.R.drawable.wx_avatar_05,
+    app.tellev.R.drawable.wx_avatar_06,
+    app.tellev.R.drawable.wx_avatar_07,
+    app.tellev.R.drawable.wx_avatar_08,
+)
+
+internal const val WX_AVATAR_BUILTIN_PREFIX = "builtin:"
+
+/** 「我」的唯一头像来源：内置默认头像 / 上传的图片 / 绑定的角色卡图，否则品牌绿底白字首字。 */
 @Composable
 internal fun WxMeAvatar(data: WechatData, sessionCharacterId: String?, size: Dp, modifier: Modifier = Modifier) {
+    val stored = data.userInfo.avatarPath
+    if (stored.startsWith(WX_AVATAR_BUILTIN_PREFIX)) {
+        val index = stored.removePrefix(WX_AVATAR_BUILTIN_PREFIX).toIntOrNull()
+        val res = index?.let { WX_DEFAULT_AVATARS.getOrNull(it - 1) }
+        if (res != null) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(res),
+                contentDescription = null,
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp)),
+            )
+            return
+        }
+    } else if (stored.isNotBlank()) {
+        val graph = LocalTellevGraph.current
+        val file = remember(stored) { java.io.File(graph.dataStore.layout.root.toFile(), stored) }
+        WxAvatar(file = file, name = data.userInfo.nickname, size = size, modifier = modifier)
+        return
+    }
     val graph = LocalTellevGraph.current
     val file = remember(sessionCharacterId) {
         sessionCharacterId?.takeIf { it.isNotBlank() }?.let {

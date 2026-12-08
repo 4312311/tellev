@@ -231,3 +231,7 @@ wx_me_description	角色描述
 wx_me_description_inherit	继承当前聊天选择的角色身份
 wx_me_description_custom	已自定义
 wx_me_description_hint	留空则使用当前聊天选择的角色身份
+wx_me_avatar_title	我的头像
+wx_me_avatar_upload	从相册选择
+wx_me_avatar_defaults	默认头像
+wx_me_avatar_default_cd	默认头像 %1$d

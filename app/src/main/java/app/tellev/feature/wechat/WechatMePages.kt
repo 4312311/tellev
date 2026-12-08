@@ -127,8 +127,15 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     var page by rememberSaveable { mutableStateOf("") }
     var nicknameDialog by rememberSaveable { mutableStateOf(false) }
     var descriptionDialog by rememberSaveable { mutableStateOf(false) }
+    var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
     val persona by viewModel.persona.collectAsState()
+    val context = LocalContext.current
+    // 「我」的头像上传：选图 → 裁剪（复用联系人的 AvatarCropDialog）→ 存 av-me-*.png。
+    var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pickMeAvatar = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) cropSource = uri }
 
     // System back leaves one settings level at a time; it must not drop out of the phone.
     // Declared before the sub pages so that a page's own BackHandler (deeper level) wins.
@@ -155,6 +162,10 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                                 data = data,
                                 sessionCharacterId = sessionInfo?.characterId,
                                 size = WxDim.AVATAR_ME_PROFILE.dp,
+                                modifier = Modifier.clickable(
+                                    indication = null,
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                ) { avatarSheet = true },
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -283,6 +294,33 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
             onDismiss = { descriptionDialog = false },
         )
     }
+    if (avatarSheet) {
+        WxSlideOver(visible = true) {
+            WechatMeAvatarSheet(
+                current = data.userInfo.avatarPath,
+                onPickImage = {
+                    avatarSheet = false
+                    pickMeAvatar.launch("image/*")
+                },
+                onPickBuiltin = { index ->
+                    viewModel.setMeAvatar("$WX_AVATAR_BUILTIN_PREFIX$index")
+                    avatarSheet = false
+                },
+                onBack = { avatarSheet = false },
+            )
+        }
+    }
+    cropSource?.let { uri ->
+        AvatarCropDialog(
+            uri = uri,
+            context = context,
+            onDismiss = { cropSource = null },
+            onCropped = { bytes ->
+                viewModel.saveMeAvatar(bytes)
+                cropSource = null
+            },
+        )
+    }
     if (aiDialog) {
         AiContactsDialog(viewModel = viewModel, data = data, onDismiss = { aiDialog = false })
     }
@@ -386,6 +424,58 @@ private fun NicknameDialog(current: String, onSave: (String) -> Unit, onDismiss:
         onConfirm = { onSave(name.trim()) },
         dismissText = stringResource(R.string.wx_cancel),
     )
+}
+
+/** 「我」的头像弹层：上传（相册 → 裁剪）或选一个内置默认头像（仅「我」可用）。 */
+@Composable
+private fun WechatMeAvatarSheet(
+    current: String,
+    onPickImage: () -> Unit,
+    onPickBuiltin: (Int) -> Unit,
+    onBack: () -> Unit,
+) {
+    WechatSubPage(stringResource(R.string.wx_me_avatar_title), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            WxPrimaryButton(stringResource(R.string.wx_me_avatar_upload), tonal = true, onClick = onPickImage)
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.wx_me_avatar_defaults),
+                fontSize = WxDim.SECTION_TITLE.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            val columns = 4
+            val rows = (WX_DEFAULT_AVATARS.size + columns - 1) / columns
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(rows) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        repeat(columns) { col ->
+                            val index = row * columns + col + 1
+                            if (index <= WX_DEFAULT_AVATARS.size) {
+                                val selected = current == "$WX_AVATAR_BUILTIN_PREFIX$index"
+                                val painter = androidx.compose.ui.res.painterResource(WX_DEFAULT_AVATARS[index - 1])
+                                androidx.compose.foundation.Image(
+                                    painter,
+                                    contentDescription = stringResource(R.string.wx_me_avatar_default_cd, index),
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
+                                        .then(
+                                            if (selected) Modifier.border(2.dp, Wx.brand, RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
+                                            else Modifier,
+                                        )
+                                        .clickable { onPickBuiltin(index) },
+                                )
+                            } else {
+                                Spacer(Modifier.size(64.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** 「我」的角色描述编辑：留空 = 继承正文聊天当前选择的角色身份；填了即永久覆盖。 */

@@ -1679,6 +1679,10 @@ object S {
     const val wx_me_description_inherit = "wx_me_description_inherit"
     const val wx_me_description_custom = "wx_me_description_custom"
     const val wx_me_description_hint = "wx_me_description_hint"
+    const val wx_me_avatar_title = "wx_me_avatar_title"
+    const val wx_me_avatar_upload = "wx_me_avatar_upload"
+    const val wx_me_avatar_defaults = "wx_me_avatar_defaults"
+    const val wx_me_avatar_default_cd = "wx_me_avatar_default_cd"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3356,6 +3360,10 @@ object S {
         "wx_me_description_inherit" to R.string.wx_me_description_inherit,
         "wx_me_description_custom" to R.string.wx_me_description_custom,
         "wx_me_description_hint" to R.string.wx_me_description_hint,
+        "wx_me_avatar_title" to R.string.wx_me_avatar_title,
+        "wx_me_avatar_upload" to R.string.wx_me_avatar_upload,
+        "wx_me_avatar_defaults" to R.string.wx_me_avatar_defaults,
+        "wx_me_avatar_default_cd" to R.string.wx_me_avatar_default_cd,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5034,5 +5042,9 @@ object S {
         "wx_me_description_inherit" to "继承当前聊天选择的角色身份",
         "wx_me_description_custom" to "已自定义",
         "wx_me_description_hint" to "留空则使用当前聊天选择的角色身份",
+        "wx_me_avatar_title" to "我的头像",
+        "wx_me_avatar_upload" to "从相册选择",
+        "wx_me_avatar_defaults" to "默认头像",
+        "wx_me_avatar_default_cd" to "默认头像 %1\$d",
     )
 }

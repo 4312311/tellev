@@ -1676,4 +1676,8 @@
     <string name="wx_me_description_inherit">現在のチャットで選択中のペルソナを引き継ぐ</string>
     <string name="wx_me_description_custom">カスタム済み</string>
     <string name="wx_me_description_hint">空欄の場合は現在のチャットで選択中のペルソナを使用</string>
+    <string name="wx_me_avatar_title">マイアバター</string>
+    <string name="wx_me_avatar_upload">アルバムから選択</string>
+    <string name="wx_me_avatar_defaults">デフォルトアバター</string>
+    <string name="wx_me_avatar_default_cd">デフォルトアバター %1$d</string>
 </resources>

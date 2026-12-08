@@ -923,6 +923,46 @@ class WechatViewModel(
     // Profile
     // ----------------------------------------------------------------------
 
+    /**
+     * 「我」的头像：[path] 可以是数据根的相对路径（上传裁剪后的 PNG），或
+     * `builtin:<n>`（内置默认头像，见 [WX_DEFAULT_AVATARS]）。换掉上一张自上传
+     * 的文件时顺带删除，避免 user/avatars/ 里堆积旧图。
+     */
+    fun setMeAvatar(path: String, onDone: (Boolean) -> Unit = {}) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            val previous = _data.value.userInfo.avatarPath
+            val ok = updatePhone { it.copy(userInfo = it.userInfo.copy(avatarPath = path)) }
+            if (ok && previous.startsWith("user/avatars/av-me-")) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.io.File(dataStore.layout.root.toFile(), previous).delete() }
+                }
+            }
+            onDone(ok)
+        }
+    }
+
+    /** 把裁好的头像字节写进 user/avatars/av-me-*.png 并记进 userInfo.avatarPath。 */
+    fun saveMeAvatar(bytes: ByteArray, onDone: (Boolean) -> Unit = {}) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            val rel = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(dataStore.layout.root.toFile(), "user/avatars").apply { mkdirs() }
+                    val name = "av-me-${System.currentTimeMillis()}.png"
+                    app.tellev.core.storage.DurableFileOps.write(java.io.File(dir, name).toPath(), bytes)
+                    "user/avatars/$name"
+                }.getOrNull()
+            }
+            if (rel == null) {
+                reportError(UiStrings.get(S.wx_error_data_unreadable))
+                onDone(false)
+            } else {
+                setMeAvatar(rel, onDone)
+            }
+        }
+    }
+
     /** Persist the user's WeChat nickname into the bound session document. */
     fun setNickname(name: String) {
         val id = _sessionId.value ?: return
