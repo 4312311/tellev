@@ -497,6 +497,18 @@ class WechatReplyParserTest {
         assertTrue(posts[1].media.isEmpty())
     }
 
+    @Test fun `a pipe between a post's pictures is a separator and never part of its words`() {
+        // The older format separated prompts with `|`; written between the groups it is dropped.
+        val (media, text) = WechatReplyParser.parseInlineMedia(
+            "下班了，一杯酒 | [img_Declare]一杯威士忌[/img_Declare][image]a glass of whisky[/image] ｜ \n" +
+                "[image]night city street[/image] |",
+        )
+        assertEquals(2, media.size)
+        assertEquals("下班了，一杯酒", text)
+        // A pipe that is part of the words, away from any picture, stays.
+        assertEquals("打折 | 好消息", WechatReplyParser.parseInlineMedia("打折 | 好消息[image]a cat[/image]").second)
+    }
+
     @Test fun `a moments opening tag with attributes still parses`() {
         val reply = "<moments id=\"feed\"><post author=\"江棠\">在吗</post></moments>"
         val blocks = WechatReplyParser.extractMomentsBlocks(reply)

@@ -784,6 +784,12 @@ class WechatMomentsTest {
         // post id="8"：没人互动。
         assertEquals(0, post8.likes.size)
         assertEquals(0, post8.comments.size)
+        // 示例即测试：配图数量「1~3 个不等」在示例里要有体现——#7 三张、#8 一张，都不带分隔符。
+        assertEquals(3, post7.images.size)
+        assertEquals(listOf("吧台上的一杯威士忌", "窗外的雨夜街景", "吧台角落打盹的猫"), post7.images.map { it.declare })
+        assertEquals("下班了，一杯酒", post7.text)
+        assertEquals(1, post8.images.size)
+        assertEquals("今天他回来吃饭了", post8.text)
         // post="3" 两行：赞落到已有动态 #3，评论编号接着 3.2 是 3.3，回复指向现状里的 3.2。
         val feed3 = out.data.moments.first { it.no == 3 }
         assertEquals(listOf("p2"), feed3.likes)

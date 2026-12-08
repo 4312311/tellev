@@ -206,7 +206,7 @@ WxMomentPost（一条动态）
 - `time` 缺省取时钟；`yyyy-MM-dd HH:mm` 或 `HH:mm`（同日）。钳制（只钉正、不丢弃）：动态 ∈ [刷新水位(手机侧)/不钳(正文), 时钟]，**没有聊天的「超前即昨天」解读，超前一律钳到 now**；评论 ≥ max(所属动态时间，被回复评论时间，同动态下本批次上一条评论时间)，≤ 时钟
 - 评论稳定序号：`WxMomentComment.no` 按动态内递增（删除留空洞不重排），`injectText`/`awaitingSummary` 的标签用真实序号；旧数据 `no = 0` 在读取时按位置补号（`withCommentNos`，`WechatStore` 读路径接线）
 - 上限：单次最多 5 条新动态（`MAX_NEW_POSTS_PER_REPLY`）、4 个图/视频（`MAX_IMAGES_PER_POST`）、动态总量 200 条（`MAX_POSTS`）
-- 动态配图/视频（2026-12-09 起）：与聊天同一种写法，写在动态文字后面——`[img_Declare]简述[/img_Declare][image]提示词[/image]`、`[video_Declare]简述[/video_Declare][video]提示词[/video]`，解析器 `parseInlineMedia` 把它们取出，剩下的文字是动态正文；**动态必须有文字，只有图没有文字的整条丢弃**。朋友圈由此支持视频（`WxMomentImage.type/format/posterPath`）。旧的 `images="a|b"` 属性仍解析（老的自定义提示词可能还在写），内置提示词已不再提它
+- 动态配图/视频（2026-12-09 起）：与聊天同一种写法，写在动态文字后面——`[img_Declare]简述[/img_Declare][image]提示词[/image]`、`[video_Declare]简述[/video_Declare][video]提示词[/video]`，解析器 `parseInlineMedia` 把它们取出，剩下的文字是动态正文；**动态必须有文字，只有图没有文字的整条丢弃**。内置提示词要求每条动态配 1~3 个不等（代码上限仍是 4），多个**一组接一组直接挨着写、不需要分隔符**；模型照旧习惯在两组之间写的 `|`/`｜` 会被解析器丢弃，不进动态文字。朋友圈由此支持视频（`WxMomentImage.type/format/posterPath`）。旧的 `images="a|b"` 属性仍解析（老的自定义提示词可能还在写），内置提示词已不再提它
 - 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者；作者无 replyTo 直接评论且有待回复评论时也按回复处理）→ 清该评论 `awaitingReply`
 - 提示词槽改造（2026-12-08，取代旧的「内置文本复制进存档 + 恢复默认 + 种子轮次」）：内置默认只读、随版本更新；每个槽有下拉框选「默认」或自己的某一条，「新增」建空白一条、「复制」拷贝当前这版再改、「删除」只对自定义可用（有确认），自定义的标题就是下拉框里显示的名字。所有改动点「保存」后生效。朋友圈提示词与正文微信提示词的协议变更今后直接改内置文本即可
 

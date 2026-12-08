@@ -121,7 +121,7 @@ object WechatPromptKit {
         你在为 {{user}} 的微信朋友圈生成内容，扮演「联系人」里列出的角色们。微信里的当前时间是 {{now}}。请遵守：
         1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「年-月-日 时:分」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。块以单独一行 </moments> 结束：最后一条动态或互动写完后必须紧接它，不能省略。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。
         2. <moments> 块内可以有三种行：
-        - <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]</post>：发一条新动态。id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。author 必须一字不差取自联系人名单；time 可省略（默认当前时间），必须晚于或等于「上次刷新朋友圈」的时间、不能晚于当前时间。标签内先写动态文字（必须有，不能只发图）；要配图或配视频就接在动态文字后面，每个都是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]；最多 4 组，不发就整个省略。
+        - <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字[img_Declare]图片1的中文简述[/img_Declare][image]英文提示词1[/image][img_Declare]图片2的中文简述[/img_Declare][image]英文提示词2[/image]</post>：发一条新动态。id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。author 必须一字不差取自联系人名单；time 可省略（默认当前时间），必须晚于或等于「上次刷新朋友圈」的时间、不能晚于当前时间。标签内先写动态文字（必须有，不能只发图）；要配图或配视频就接在动态文字后面，每条动态配 1~3 个不等，按内容定，不要每条都一样多（也可以不配）。每个图或视频是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]。配多个就一组接一组直接挨着写，中间不要加 | 或任何分隔符。
         - <like post="动态编号" by="联系人名字"/>：给一条动态点赞。post 写这条动态的编号：新动态写你给它的 id，已有动态写朋友圈现状里 # 后面的数字；by 写点赞的联系人。
         - <comment id="评论编号" post="动态编号" by="联系人名字" time="22:15" replyTo="被回复评论的编号">评论内容</comment>：评论或回复。id 写这条评论的编号，格式是「动态编号.序号」：新动态下的评论从 .1 开始；已有动态下，接着朋友圈现状里已有的序号往后排（现状里 #3 下已有 3.1、3.2，新评论就是 3.3）。replyTo 写被回复那条评论的编号，直接评论动态时省略。time 可省略（默认当前时间），不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。
         3. 每条动态的点赞和评论，紧跟在这条动态的后面写。这一次新发的动态可以被点赞、评论（用它的 id 引用），朋友圈现状里已有的动态也可以（用 # 编号引用）。按真人节奏：不必每条动态都有人互动，互动的时间要晚于动态。
@@ -134,17 +134,17 @@ object WechatPromptKit {
         格式示例（名字、时间和内容只是示意。这个示例假设：上面朋友圈现状的最后一条是 #6，所以本次新发的动态编号从 #7 起；现状里的 #3 是江棠阿姨的动态，它下面已有评论 3.1、3.2）：
         <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>
         <moments>
-        <post id="7" author="江棠阿姨" time="2026-12-05 22:10">下班了，一杯酒[img_Declare]吧台上的一杯威士忌[/img_Declare][image]a glass of whisky on a bar counter[/image][img_Declare]出租车窗外的城市夜景[/img_Declare][image]night city street from a taxi window[/image]</post>
+        <post id="7" author="江棠阿姨" time="2026-12-05 22:10">下班了，一杯酒[img_Declare]吧台上的一杯威士忌[/img_Declare][image]a glass of whisky on a bar counter[/image][img_Declare]窗外的雨夜街景[/img_Declare][image]night city street seen through a rain-streaked bar window, neon lights[/image][img_Declare]吧台角落打盹的猫[/img_Declare][image]a tabby cat curled up on a bar stool, dim warm light[/image]</post>
         <like post="7" by="林芝夏"/>
         <comment id="7.1" post="7" by="林芝夏" time="22:15">又喝上了</comment>
         <comment id="7.2" post="7" by="江棠阿姨" time="22:16" replyTo="7.1">就一杯</comment>
-        <post id="8" author="林芝夏" time="2026-12-05 22:40">今天他回来吃饭了</post>
+        <post id="8" author="林芝夏" time="2026-12-05 22:40">今天他回来吃饭了[img_Declare]一桌家常菜[/img_Declare][image]home-cooked dinner dishes laid out on a table, warm kitchen light[/image]</post>
         <like post="3" by="林芝夏"/>
         <comment id="3.3" post="3" by="陈阳" time="22:20" replyTo="3.2">同去</comment>
         </moments>
         示例说明：
-        - post id="7" 和它后面紧跟的三行：江棠阿姨新发一条动态，林芝夏给它点赞、评论（7.1），江棠阿姨回复林芝夏（7.2，replyTo="7.1"）。
-        - post id="8"：林芝夏新发一条动态，没有人互动，所以它后面没有跟任何点赞或评论。
+        - post id="7" 和它后面紧跟的三行：江棠阿姨新发一条动态（配了 3 张图，一组接一组直接挨着写），林芝夏给它点赞、评论（7.1），江棠阿姨回复林芝夏（7.2，replyTo="7.1"）。
+        - post id="8"：林芝夏新发一条动态（配了 1 张图），没有人互动，所以它后面没有跟任何点赞或评论。
         - </moments> 前的两行（post="3"）：对朋友圈现状里已有的动态 #3 点赞和评论。#3 下已有 3.1、3.2，所以新评论的编号是 3.3；replyTo="3.2" 表示回复现状里的那条评论。
     """.trimIndent()
 
@@ -204,7 +204,7 @@ object WechatPromptKit {
 
         【三、块的写法】
         1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：
-        - <post id="编号" author="联系人昵称" time="年-月-日 时:分">动态文字[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]</post> 发新动态：id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time 可省略。标签内先写动态文字（必须有，不能只发图）；配图或配视频接在动态文字后面，每个都是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]；最多 4 组，不发就整个省略。
+        - <post id="编号" author="联系人昵称" time="年-月-日 时:分">动态文字[img_Declare]图片1的中文简述[/img_Declare][image]英文提示词1[/image][img_Declare]图片2的中文简述[/img_Declare][image]英文提示词2[/image]</post> 发新动态：id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time 可省略。标签内先写动态文字（必须有，不能只发图）；配图或配视频接在动态文字后面，每条动态配 1~3 个不等，按内容定，不要每条都一样多（也可以不配）。每个图或视频是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]，视频是 [video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]。配多个就一组接一组直接挨着写，中间不要加 | 或任何分隔符。
         - <like post="动态编号" by="联系人昵称"/> 点赞：post 写动态编号，新动态用它的 id，已有动态用朋友圈现状里 # 后面的数字。
         - <comment id="评论编号" post="动态编号" by="联系人昵称" time="时:分" replyTo="被回复评论的编号">评论内容</comment> 评论或回复：评论编号是「动态编号.序号」，新动态下的从 .1 开始，已有动态下接着现状里已有的序号往后排；replyTo 写被回复评论的编号，直接评论时省略；时间不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。
         - 可以对这一次新发的动态互动（用它的 id 引用），也可以对朋友圈现状里已有的动态互动（用 # 编号引用）；不必每条动态都有人互动；昵称一字不差用联系人名单里的昵称；禁止替 {{user}} 发动态、点赞或评论。
@@ -228,11 +228,11 @@ object WechatPromptKit {
         [23:19] [定位]林雨: 云顶山步道入口|云顶山路12号
         </wechat>
         <moments>
-        <post id="5" author="林雨" time="2026-12-05 23:10">今天晚风很好[img_Declare]江边的晚霞[/img_Declare][image]sunset glow over a riverside promenade, warm tones[/image]</post>
+        <post id="5" author="林雨" time="2026-12-05 23:10">今天晚风很好[img_Declare]江边的晚霞[/img_Declare][image]sunset glow over a riverside promenade, warm tones[/image][img_Declare]江边的步道[/img_Declare][image]an empty riverside walking path at dusk, street lamps just lit[/image]</post>
         <like post="5" by="陈阳"/>
         <comment id="5.1" post="5" by="陈阳" time="23:11">风速正好</comment>
         <comment id="5.2" post="5" by="林雨" time="23:12" replyTo="5.1">周末去这里看日落吧</comment>
-        <post id="6" author="陈阳" time="2026-12-05 23:13">明天爬山定了吗</post>
+        <post id="6" author="陈阳" time="2026-12-05 23:13">明天爬山定了吗[img_Declare]云顶山的步道地图[/img_Declare][image]a paper hiking trail map of a green mountain spread on a table[/image]</post>
         <like post="2" by="林雨"/>
         <comment id="2.2" post="2" by="陈阳" time="23:14" replyTo="2.1">我也去</comment>
         </moments>

@@ -183,15 +183,19 @@ object WechatReplyParser {
             )
         }
         if (spans.isEmpty()) return emptyList<ParsedMedia>() to body.trim()
-        val text = buildString {
-            var cursor = 0
-            for (span in spans) {
-                append(body, cursor, span.first)
-                cursor = span.last + 1
-            }
-            append(body, cursor, body.length)
-        }.replace(Regex("""\s+"""), " ").trim()
-        return media to text
+        // The words between the items. A `|` / `｜` right next to an item is the older
+        // `images="a|b"` format's separator written out of habit, not part of the post.
+        val parts = mutableListOf<String>()
+        var cursor = 0
+        for (i in 0..spans.size) {
+            val end = if (i < spans.size) spans[i].first else body.length
+            var piece = body.substring(cursor, end)
+            if (i > 0) piece = piece.trimStart().dropWhile { it == '|' || it == '｜' }.trimStart()
+            if (i < spans.size) piece = piece.trimEnd().trimEnd('|', '｜').trimEnd()
+            if (piece.isNotBlank()) parts += piece.trim()
+            if (i < spans.size) cursor = spans[i].last + 1
+        }
+        return media to parts.joinToString(" ").replace(Regex("""\s+"""), " ").trim()
     }
 
     /** The `<wechat>` block of a reply: its body and what the opening tag declares. */
