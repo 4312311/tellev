@@ -1461,7 +1461,6 @@ wx_typing_indicator	Typing…	入力中…	상대가 입력 중…
 wx_chat_time_label	WeChat time %1$s	WeChatの現在時刻 %1$s	위챗 시간 %1$s
 wx_time_unsynced_banner	The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand	WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요
 wx_time_stale_banner	The newest story reply has no time tag; the WeChat clock stays at %1$s and this reply's WeChat content was not imported	最新の本文返信に時刻タグがありません。WeChatの時刻は %1$s のままで、この返信のWeChat内容は取り込まれていません	최신 본문 답장에 시간 태그가 없어 위챗 시간은 %1$s에 머물러 있으며, 이 답장의 위챗 내용은 가져오지 않았습니다
-wx_time_inferred_banner	The newest story reply has no time tag; the WeChat clock was inferred from its last message as %1$s	最新の本文返信に時刻タグがありません。WeChatの時刻は最後のメッセージから %1$s と推定されました	최신 본문 답장에 시간 태그가 없어 위챗 시간은 마지막 메시지 기준 %1$s로 추정되었습니다
 wx_time_set_manually	Set time manually	時刻を手動設定	시간 직접 설정
 wx_time_resync	Resync	再同期	다시 동기화
 wx_time_dialog_title	Set WeChat time	WeChatの時刻を設定	위챗 시간 설정
