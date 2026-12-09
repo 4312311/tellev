@@ -816,6 +816,10 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("都不能像是听见了它"))
         // 示例里演示了内心写法。
         assertTrue(prompt.contains("[文本]林雨: 在吗[内心]正想找你"))
+        // 正文里写的微信块同样带活人感指引。
+        assertTrue(prompt.contains("可以夹 emoji"))
+        assertTrue(prompt.contains("拆成两三条连发"))
+        assertTrue(prompt.contains("打字习惯跟人设走"))
     }
 
     @Test fun `built-in chat prompts ask for livelier typing habits and capped media`() {
