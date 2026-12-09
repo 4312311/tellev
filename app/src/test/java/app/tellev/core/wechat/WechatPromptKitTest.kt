@@ -441,11 +441,11 @@ class WechatPromptKitTest {
         )
         val examplePicture = parsed.first { it.type == WX_MSG_IMAGE }
         assertEquals(
-            "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
-                "slumping on a sofa at night rubbing her neck, warm anime style[/image]",
+            "[image]a young woman with long chestnut hair taking a mirror selfie in the hallway, still in the dress she wore out, " +
+                "the hem lifted a little, looking back over her shoulder with a smile, warm indoor light, anime style[/image]",
             examplePicture.text,
         )
-        assertEquals("栗色长发的{{chatName}}窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈", examplePicture.declare)
+        assertEquals("栗色长发的{{chatName}}刚进门还没换下外面那条裙子，站在玄关的镜子前回头自拍，裙摆掀起一角，冲镜头笑", examplePicture.declare)
         val videoExample = WechatReplyParser.parseLines(
             WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO).substringAfterLast("<wechat ").substringBefore("</wechat>")
                 .let { "<wechat>$it</wechat>" },
@@ -851,5 +851,40 @@ class WechatPromptKitTest {
         val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
         assertTrue(story.contains("联系人的动态大多配图"))
         assertTrue(story.contains("一轮最多两张"))
+    }
+
+    @Test fun `no contact sends the user to bed in any tier`() {
+        for (tier in WX_TIERS) {
+            val single = WechatPromptKit.initialSingleChatPrompt(tier)
+            assertTrue("tier $tier single", single.contains("不要催 {{user}} 睡觉"))
+            // 只有 TA 自己说要睡了才道晚安；留钩子不替对话收尾。
+            assertTrue(single.contains("只有 {{user}} 自己说要睡了或明确结束话题时才道晚安"))
+            assertTrue(single.contains("留个钩子"))
+            val group = WechatPromptKit.initialGroupChatPrompt(tier)
+            assertTrue("tier $tier group", group.contains("不要催 {{user}} 睡觉"))
+            // 示例不再用客气话把人送走，示例里的人深夜也不是累垮的（不给「该睡了」留引子）。
+            assertFalse("tier $tier example", single.contains("你先忙"))
+            assertFalse("tier $tier dismissal", single.contains("你忙你的吧"))
+            assertFalse("tier $tier tired", single.contains("累"))
+            assertTrue(single.contains("留个钩子"))
+            assertTrue(single.contains("自己也不要动不动就说困了"))
+            assertTrue(single.contains("谁想你了[内心]刚才还在翻你的朋友圈"))
+            // 正文里写的微信块同样不催。
+            assertTrue("tier $tier story", WechatPromptKit.initialStoryWechatPrompt(tier).contains("不在微信里催 {{user}} 睡觉"))
+            // 朋友圈评论也不催。
+            assertTrue("tier $tier moments", WechatPromptKit.initialMomentsPrompt(tier).contains("评论里不要催 {{user}} 睡觉"))
+            // 类型清单不自相矛盾：视频版第 4 条不再拿「图片」举例；「大家」两侧没有多余的空格。
+            assertFalse("tier $tier picture mention", group.contains("包括图片、红包在内"))
+            assertFalse("tier $tier spaced 大家", group.contains(" 大家 "))
+        }
+    }
+
+    @Test fun `the chat user turn ends with the no-nag line and no macros left`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val chat = singleChat("p1", listOf(WxMessage(id = "m1", senderId = WX_ME, text = "在吗")))
+        val turn = WechatPromptKit.chatUserTurn(d, chat, nowMillis = 1L)
+        // 末尾提醒是模型动笔前最后读到的：禁令的短版在这，且不在提示词槽里（自定义提示词也生效）。
+        assertTrue(turn.contains("不要催 阿测 睡觉，也不要用晚安收尾——除非 TA 自己说了要睡。"))
+        assertFalse(turn.contains("{{"))
     }
 }

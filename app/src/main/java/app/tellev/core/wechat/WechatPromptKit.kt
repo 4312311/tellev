@@ -68,6 +68,22 @@ object WechatPromptKit {
             "纯风景、宠物、物品、食物就写画面本身。英文提示词把这些要素同样写全——app 靠它生成图，写得笼统人就面目模糊。"
 
     /**
+     * The last rule of the single and group chat prompts alike, in every content tier. Left to
+     * itself a model reads "night" as the cue to send the user to bed and to close the turn
+     * with goodnight — a caring habit that reads as a nurse, not as someone who wants the user.
+     * So the rule gives it what it assumed wrong, the ban, the one case where goodnight is
+     * right, and what to end a turn with instead; the same ban in short form is the last thing
+     * the model reads before writing ([CHAT_REPLY_FORMAT_REMINDER]).
+     */
+    private const val NO_NAG_RULE =
+        "12. 不要催 {{user}} 睡觉，也不要用一句晚安结束这一轮。TA 习惯晚睡，夜里正是聊天的时候；" +
+            "TA 来微信是想和你聊、和你亲近的，不是来听作息叮咛的——「早点睡」「早点休息」「不许熬夜」「去睡吧」" +
+            "这类话一句都不要说，人设再体贴也不说；自己也不要动不动就说困了、要睡了。只有 {{user}} 自己说要睡了或明确结束话题时才道晚安，" +
+            "那时可以不舍、可以撩，仍然不叮嘱；剧情里确实有第二天一早的要紧事，最多提一句，不劝。" +
+            "一轮回复的结尾不用替对话收尾：留个钩子——反问、新话题、一点挑衅或撩拨——让 TA 想接着回。" +
+            "夜里想表现在乎，按人设换成别的方式：吃醋、占有欲、撒娇、逗 TA，或者说说只在夜里才说的话。"
+
+    /**
      * The body of the chat prompts' rule 6, per content tier: what carries the message type
      * mix of a one-on-one window. The image / video tiers ask for media more eagerly than real
      * life would (the user is here to see the character) but stay capped per reply — every
@@ -119,11 +135,11 @@ object WechatPromptKit {
      */
     private fun chatNoMediaRule(tier: String, single: Boolean): String {
         val who = if (single) "{{user}}" else "大家"
-        fun both() = "这个版本没有 [图片] 和 [视频] 两种类型，不要输出它们；想给 $who 看什么、看什么会动的画面，都用文字描述出来。" +
+        fun both() = "这个版本没有 [图片] 和 [视频] 两种类型，不要输出它们；想给${who}看什么、看什么会动的画面，都用文字描述出来。" +
             "聊天记录里已有的 [图片]、[视频] 行是以前发的，只当背景，不要模仿。"
-        fun onlyVideo() = "这个版本没有 [视频]，不要输出它，想给 $who 看一段会动的画面就用文字描述；" +
+        fun onlyVideo() = "这个版本没有 [视频]，不要输出它，想给${who}看一段会动的画面就用文字描述；" +
             "聊天记录里已有的 [视频] 行是以前发的，只当背景，不要模仿。"
-        fun onlyImage() = "这个版本没有 [图片]，不要输出它，想给 $who 看什么就用文字描述；" +
+        fun onlyImage() = "这个版本没有 [图片]，不要输出它，想给${who}看什么就用文字描述；" +
             "聊天记录里已有的 [图片] 行是以前发的，只当背景，不要模仿。"
         return when (normalizeTier(tier)) {
             WX_TIER_IMAGE -> onlyVideo()
@@ -153,7 +169,7 @@ object WechatPromptKit {
             """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="私聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，私聊只能填 私聊；chatName 说明这是和谁的聊天，私聊填对方的昵称，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
             """4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人一律写「{{chatName}}」。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
-            "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 没事，你忙你的吧[内心]其实特别希望你别走。",
+            "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 才没有等你[内心]手机都快被我盯出洞了。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
         ) + chatMediaRules(tier) +
             (if (normalizeTier(tier) == WX_TIER_TEXT) emptyList() else listOf(MEDIA_CONTENT_RULE)) + listOf(
@@ -168,8 +184,9 @@ object WechatPromptKit {
                 "用第一人称口语写一两句真正的心里话，可以和说出口的相反。",
             "8. 禁止替 {{user}} 发言或描写 {{user}} 的行为和内心；{{user}} 没有新消息时不要自问自答。",
             "9. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。",
-            "10. 一次回复 1~6 条消息为宜。像真人打字：一句话可以拆成两三条连发（「我跟你说」「今天那个客户」「真的气死我了」），别每条都是完整工整的一段；时间戳不必均匀，中途去忙别的、隔十几分钟再回并交代一句，都很正常。禁止每轮复读上一轮的句式、标点和 emoji 习惯。",
+            "10. 一次回复 1~6 条消息为宜。像真人打字：一句话可以拆成两三条连发（「我跟你说」「今天那个客户」「真的气死我了」），别每条都是完整工整的一段；时间戳不必均匀，中途去忙别的、隔十几分钟再回并交代一句，都很正常。不要每条消息都套同一种句式。",
             "11. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用。",
+            NO_NAG_RULE,
             "",
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
@@ -177,13 +194,14 @@ object WechatPromptKit {
             "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
             """<wechat date="2026-12-05" chatType="私聊" chatName="{{chatName}}">""",
             "[23:15] [文本]{{chatName}}: 在吗",
-            "[23:15] [文本]{{chatName}}: 刚下班，累死了😩",
+            // 示例里的人深夜也有精神：一个累垮的角色，下一步顺理成章就是去睡。
+            "[23:15] [文本]{{chatName}}: 刚到家，鞋还没换呢😅",
             "[23:16] [语音]{{chatName}}: 我跟你说，今天那个客户真是气死我了",
         ) + chatExampleMedia(
             tier, "{{chatName}}", "23:17",
-            image = "[img_Declare]栗色长发的{{chatName}}窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈[/img_Declare]" +
-                "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
-                "slumping on a sofa at night rubbing her neck, warm anime style[/image]",
+            image = "[img_Declare]栗色长发的{{chatName}}刚进门还没换下外面那条裙子，站在玄关的镜子前回头自拍，裙摆掀起一角，冲镜头笑[/img_Declare]" +
+                "[image]a young woman with long chestnut hair taking a mirror selfie in the hallway, still in the dress she wore out, " +
+                "the hem lifted a little, looking back over her shoulder with a smile, warm indoor light, anime style[/image]",
             video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
                 "[video]heavy rain streaming down a window glass at night, neon lights reflected on the wet street below, cinematic[/video]",
         ) + listOf(
@@ -191,7 +209,8 @@ object WechatPromptKit {
             "[23:19] [转账]{{chatName}}: 500元|这个月的房租",
             "[23:20] [定位]{{chatName}}: 江边小酒馆|滨江路88号",
             "[23:20] [引用]{{chatName}}: {{user}}: 在吗|怎么突然问这个",
-            "[23:20] [文本]{{chatName}}: 没事，你先忙[内心]其实想让你多陪我聊会儿",
+            // 口是心非的演示，同时示范「留钩子不送客」：不拿客气话把人送走。
+            "[23:20] [文本]{{chatName}}: 谁想你了[内心]刚才还在翻你的朋友圈",
             "</wechat>",
         ),
     )
@@ -203,7 +222,7 @@ object WechatPromptKit {
             "1. 整个回复由两部分组成：第一行是时间标签，其余是一个 <wechat>…</wechat> 块。除此之外不得输出任何文字（禁止前言后语、旁白、剧情描写或任何解释）。",
             "2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「年-月-日 时:分」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走；如果是隔了很久才回，就写那个时间。",
             """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="群聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，群聊只能填 群聊；chatName 说明这是哪个群的聊天，填群名，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
-            """4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，包括图片、红包在内，都要带发送人。""",
+            """4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，不管什么类型，都要带发送人。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 哦，这样啊[内心]凭什么又是TA。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
@@ -221,6 +240,7 @@ object WechatPromptKit {
             "9. 可以让多位群成员接话、调侃、互相回复，按各自人设差异化发言；不必人人都说话：挑和话题有关的两三位发言，有人只回一两个字，有人这轮不吭声也是正常的。对 {{user}} 的发言要按人设积极回应，禁止集体无视。禁止替 {{user}} 发言或描写 {{user}} 的行为和内心。",
             "10. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话，不要当成刚看到就秒回。",
             "11. 一次回复合计 1~8 条消息为宜，长短句自然交错，一句话可以拆成两三条连发，同一轮连发的消息时间相同或只相差几分钟，符合真实群聊的热闹氛围。",
+            NO_NAG_RULE,
             "",
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
@@ -241,7 +261,7 @@ object WechatPromptKit {
             "[23:17] [转账]陈阳: 林雨|50元|上次欠你的",
             "[23:18] [定位]林雨: 江边小酒馆|滨江路88号",
             "[23:21] [引用]林雨: {{user}}: 晚上聚吗|就来这家",
-            "[23:21] [文本]陈阳: 来啊来啊[内心]其实明天还要加班",
+            "[23:21] [文本]陈阳: 来啊来啊[内心]这周钱包有点紧",
             "</wechat>",
         ),
     )
@@ -325,7 +345,7 @@ object WechatPromptKit {
                     "time 可省略（默认当前时间），不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。",
                 "3. 每条动态的点赞和评论，紧跟在这条动态的后面写。这一次新发的动态可以被点赞、评论（用它的 id 引用），朋友圈现状里已有的动态也可以（用 # 编号引用）。按真人节奏：不必每条动态都有人互动，互动的时间要晚于动态。",
                 "4. 名字只能用联系人名单里的名字，一字不差；禁止替 {{user}} 发动态、点赞或评论。",
-                "5. 动态和评论要符合各联系人的人设、与 {{user}} 的关系以及最近剧情：口语化、像真人发朋友圈，有生活细节和情绪，可以带 emoji（多少按人设，有人爱发有人不发）；禁止书面语、列表排版。",
+                "5. 动态和评论要符合各联系人的人设、与 {{user}} 的关系以及最近剧情：口语化、像真人发朋友圈，有生活细节和情绪，可以带 emoji（多少按人设，有人爱发有人不发）；评论里不要催 {{user}} 睡觉或叮嘱作息；禁止书面语、列表排版。",
                 "6. 不要人人都发动态、人人都来点赞：按人设和关系自然取舍，没人有内容可发时可以只写时间标签和空的 <moments></moments> 块。",
                 "",
                 "输出前自查一遍：最后有没有单独一行 </moments>？没有就补上。",
@@ -380,9 +400,10 @@ object WechatPromptKit {
      */
     fun initialStoryWechatPrompt(tier: String): String {
         // The story example's two chat blocks and two new posts, per tier.
-        val singleImage = "[img_Declare]栗色长发的林雨窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈[/img_Declare]" +
-            "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
-            "slumping on a sofa at night rubbing her neck, warm anime style[/image]"
+        // 示例里的人深夜也有精神（同单聊示例）：不给「累了就该睡了」留引子。
+        val singleImage = "[img_Declare]栗色长发的林雨刚进门还没换下外面那条裙子，站在玄关的镜子前回头自拍，裙摆掀起一角，冲镜头笑[/img_Declare]" +
+            "[image]a young woman with long chestnut hair taking a mirror selfie in the hallway, still in the dress she wore out, " +
+            "the hem lifted a little, looking back over her shoulder with a smile, warm indoor light, anime style[/image]"
         val groupVideo = "[video_Declare]清晨的山间步道起了薄雾，路灯还没灭[/video_Declare]" +
             "[video]morning mist drifting over a green mountain trail, street lamps still lit, cinematic[/video]"
         val (post5Media, post6Media) = when (normalizeTier(tier)) {
@@ -424,6 +445,7 @@ object WechatPromptKit {
                 "2. 朋友圈里标了「还没有人评论点赞」的，是 {{user}} 刚发的动态：必须有合适的联系人去点赞或评论；标了「XX 尚未回复」的评论，该动态的作者必须回复它。",
                 "3. 没有上面这些待处理的事时，写不写微信由剧情决定：剧情合适的时候，联系人或群聊可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要为了写而写，不要每轮都发；没有合适的内容，这一轮就一个块都不写、只写正文——这是完全正常的（但时间标签照常必须写）。",
                 "4. 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
+                "5. 联系人不在微信里催 {{user}} 睡觉，也不用一句晚安收尾——TA 习惯晚睡，夜里正是聊得放开的时候；只有 {{user}} 自己说要睡了才道晚安，仍然不叮嘱。一轮的结尾留钩子，不替对话收尾。",
                 "",
                 "【三、块的写法】",
                 "1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：",
@@ -456,7 +478,7 @@ object WechatPromptKit {
                 "格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。时间标签按第一部分的要求，放在所有块的后面。这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
                 "[23:15] [文本]林雨: 在吗[内心]正想找你",
-                "[23:16] [语音]林雨: 我跟你说，今天真是累死我了",
+                "[23:16] [语音]林雨: 我跟你说，今天遇到个人，你绝对猜不到",
             ) + chatExampleMedia(
                 tier, "林雨", "23:17", image = singleImage,
                 video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
@@ -672,13 +694,16 @@ object WechatPromptKit {
     /**
      * Format reminder that ends the user turn of a chat reply (single and group alike): the
      * rules sit at the top of a long system prompt, this is the last thing the model reads
-     * before writing. Never starts with `[`, so it cannot read as a message line.
+     * before writing. Never starts with `[`, so it cannot read as a message line. The
+     * no-nag line rides along here in short form ([NO_NAG_RULE]): it is not part of any prompt
+     * slot, so it holds for a user's own presets too.
      */
     private const val CHAT_REPLY_FORMAT_REMINDER =
         "（以上是 {{user}} 刚发的新消息，不是让你复述的内容。请按格式回复：第一行写时间标签 " +
             "<CurrentDateTime>年-月-日 时:分</CurrentDateTime>；然后写一个 " +
             "<wechat date=\"年-月-日\" chatType=\"{{chatType}}\" chatName=\"{{chatName}}\"> 块，" +
             "块内每行「[时:分] [消息类型]发送人: 消息内容」；最后一条消息写完后另起一行写 </wechat>，不能省略。" +
+            "不要催 {{user}} 睡觉，也不要用晚安收尾——除非 TA 自己说了要睡。" +
             "除此之外不要输出任何文字。）"
 
     /**
