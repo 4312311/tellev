@@ -46,7 +46,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -382,8 +381,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
 }
 
 /**
- * 无会话遮罩：微信底色 62% 透明的 scrim 盖住整页（吞掉所有点击），此时不渲染任何
- * 微信 UI，底下直接透出宿主的 app 页面；左上角返回键离开微信，居中是提示说明。
+ * 无会话遮罩：微信底色 62% 透明的 scrim 盖住整页，此时不渲染任何微信 UI，底下直接
+ * 透出宿主的 app 页面；点击遮罩任意位置或左上角返回键离开微信，居中是提示说明。
  */
 @Composable
 private fun WxNoSessionScrim(message: String, onExit: () -> Unit, modifier: Modifier = Modifier) {
@@ -392,9 +391,7 @@ private fun WxNoSessionScrim(message: String, onExit: () -> Unit, modifier: Modi
             Modifier
                 .matchParentSize()
                 .background(Wx.bg0.copy(alpha = 0.62f))
-                .pointerInput(Unit) {
-                    awaitPointerEventScope { while (true) { awaitPointerEvent() } }
-                },
+                .clickable(onClick = onExit),
         )
         Box(
             Modifier
