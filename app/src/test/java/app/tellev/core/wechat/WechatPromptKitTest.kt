@@ -440,13 +440,17 @@ class WechatPromptKitTest {
                 .let { "<wechat>$it</wechat>" },
         )
         val examplePicture = parsed.first { it.type == WX_MSG_IMAGE }
-        assertEquals("[image]a tired young woman slumping on a sofa at night, warm anime style[/image]", examplePicture.text)
-        assertEquals("窝在沙发上累瘫了", examplePicture.declare)
+        assertEquals(
+            "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
+                "slumping on a sofa at night rubbing her neck, warm anime style[/image]",
+            examplePicture.text,
+        )
+        assertEquals("栗色长发的{{chatName}}窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈", examplePicture.declare)
         val videoExample = WechatReplyParser.parseLines(
             WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO).substringAfterLast("<wechat ").substringBefore("</wechat>")
                 .let { "<wechat>$it</wechat>" },
         )
-        assertEquals("窗外在下雨", videoExample.first { it.type == WX_MSG_VIDEO }.declare)
+        assertEquals("窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上", videoExample.first { it.type == WX_MSG_VIDEO }.declare)
     }
 
     @Test fun `built-in chat prompts demand the wechat close tag`() {

@@ -44,22 +44,28 @@ object WechatPromptKit {
 
     /**
      * Rule 5's picture line / video line of the chat prompts: the one kind the tier asks for,
-     * written out whole (the tier never has the other one to refer to). [who] is who the summary
-     * is written for.
+     * written out whole (the tier never has the other one to refer to).
      */
-    private fun chatMediaRules(tier: String, who: String): List<String> = when (normalizeTier(tier)) {
+    private fun chatMediaRules(tier: String): List<String> = when (normalizeTier(tier)) {
         WX_TIER_IMAGE -> listOf(
-            "- [图片]：先写 [img_Declare]这张图画了什么的中文简述[/img_Declare]" +
-                "（一句话，30 字以内，像给${who}介绍这张照片），紧接着写英文生图提示词，放在 [image]…[/image] 里。" +
-                "两个标签紧挨着写，中间不换行。",
+            "- [图片]：先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），" +
+                "紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。",
         )
         WX_TIER_VIDEO -> listOf(
-            "- [视频]：先写 [video_Declare]这段视频拍了什么的中文简述[/video_Declare]" +
-                "（一句话，30 字以内，像给${who}介绍这段视频），紧接着写英文视频提示词，放在 [video]…[/video] 里。" +
-                "两个标签紧挨着写，中间不换行。",
+            "- [视频]：先写 [video_Declare]画面里谁在做什么[/video_Declare] 的中文描述（40~80 字），" +
+                "紧接着写英文视频提示词，放在 [video]…[/video] 里。两个标签紧挨着写，中间不换行。",
         )
         else -> emptyList()
     }
+
+    /**
+     * What a picture / video's Chinese description and English prompt must cover: who is in it,
+     * hair, clothing and how much it leaves bare, what they are doing, their expression — the
+     * prompt is what the generator reads, so a vague one comes out as a faceless body.
+     */
+    private const val MEDIA_CONTENT_RULE =
+        "- 中文描述要写全画面：人物是谁（名字或身份）、发型发色、穿了什么、暴露程度、在做什么、表情神态；" +
+            "纯风景、宠物、物品、食物就写画面本身。英文提示词把这些要素同样写全——app 靠它生成图，写得笼统人就面目模糊。"
 
     /**
      * The closing sentence of the chat prompts' rule 6: the kinds this tier does not have are
@@ -104,7 +110,8 @@ object WechatPromptKit {
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
-        ) + chatMediaRules(tier, "朋友") + listOf(
+        ) + chatMediaRules(tier) +
+            (if (normalizeTier(tier) == WX_TIER_TEXT) emptyList() else listOf(MEDIA_CONTENT_RULE)) + listOf(
             "- [红包]：写「金额元|留言」，例如 66.66元|拿去买点好吃的。",
             "- [转账]：写「金额元|说明」，例如 500元|这个月的房租。",
             "- [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。",
@@ -132,8 +139,11 @@ object WechatPromptKit {
             "[23:16] [语音]{{chatName}}: 我跟你说，今天那个客户真是气死我了",
         ) + chatExampleMedia(
             tier, "{{chatName}}", "23:17",
-            image = "[img_Declare]窝在沙发上累瘫了[/img_Declare][image]a tired young woman slumping on a sofa at night, warm anime style[/image]",
-            video = "[video_Declare]窗外在下雨[/video_Declare][video]rain streaking down a window at night, city lights outside, cinematic[/video]",
+            image = "[img_Declare]栗色长发的{{chatName}}窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈[/img_Declare]" +
+                "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
+                "slumping on a sofa at night rubbing her neck, warm anime style[/image]",
+            video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
+                "[video]heavy rain streaming down a window glass at night, neon lights reflected on the wet street below, cinematic[/video]",
         ) + listOf(
             "[23:19] [红包]{{chatName}}: 66.66元|拿去买点好吃的",
             "[23:19] [转账]{{chatName}}: 500元|这个月的房租",
@@ -154,7 +164,8 @@ object WechatPromptKit {
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
-        ) + chatMediaRules(tier, "群友") + listOf(
+        ) + chatMediaRules(tier) +
+            (if (normalizeTier(tier) == WX_TIER_TEXT) emptyList() else listOf(MEDIA_CONTENT_RULE)) + listOf(
             "- [红包]：发给全群，写「金额元|留言」，例如 8.88元|沾沾喜气。",
             "- [转账]：发给 {{user}} 写「金额元|说明」；发给群里某个人写「那个人的名字|金额元|说明」。",
             "- [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。",
@@ -180,8 +191,10 @@ object WechatPromptKit {
             "[23:15] [文本]陈阳: 别不信，我刚看到的",
         ) + chatExampleMedia(
             tier, "林雨", "23:16",
-            image = "[img_Declare]卡在纸箱里的猫[/img_Declare][image]a funny cat stuck in a cardboard box, photo style[/image]",
-            video = "[video_Declare]楼下有人在遛一只大狗[/video_Declare][video]a big dog trotting down a residential street, handheld phone footage[/video]",
+            image = "[img_Declare]一只圆滚滚的橘猫卡在纸箱里，只露出个脑袋[/img_Declare]" +
+                "[image]a chubby orange tabby cat stuck in a cardboard box, only its head poking out, photo style[/image]",
+            video = "[video_Declare]邻居家没人牵的金毛在楼下小跑，绳子拖在地上[/video_Declare]" +
+                "[video]a golden retriever trotting down a residential street dragging its loose leash, handheld phone footage[/video]",
         ) + listOf(
             "[23:17] [语音]陈阳: 我跟你们说，这事儿离谱得很",
             "[23:17] [红包]陈阳: 8.88元|沾沾喜气",
@@ -212,12 +225,14 @@ object WechatPromptKit {
         return when (normalizeTier(tier)) {
             WX_TIER_IMAGE ->
                 "标签内先写动态文字（必须有，不能只发图）；要配图就接在动态文字后面，每条动态配 1~3 张不等，按内容定，不要每条都一样多（也可以不配）。" +
-                    "每张图是一组：[img_Declare]一句话中文简述[/img_Declare] 紧跟 [image]英文生图提示词[/image]。" +
+                    "每张图是一组：[img_Declare]画面里谁在做什么[/img_Declare] 紧跟 [image]英文生图提示词[/image]。" +
+                    MEDIA_CONTENT_RULE.drop(2) +
                     "配多张就一组接一组直接挨着写，中间不要加 | 或任何分隔符。" +
                     noMedia("视频", "video_Declare", "video")
             WX_TIER_VIDEO ->
                 "标签内先写动态文字（必须有，不能只发视频）；要配视频就接在动态文字后面，每条动态配 1~3 段不等，按内容定，不要每条都一样多（也可以不配）。" +
-                    "每段视频是一组：[video_Declare]一句话中文简述[/video_Declare] 紧跟 [video]英文视频提示词[/video]。" +
+                    "每段视频是一组：[video_Declare]画面里谁在做什么[/video_Declare] 紧跟 [video]英文视频提示词[/video]。" +
+                    MEDIA_CONTENT_RULE.drop(2) +
                     "配多段就一组接一组直接挨着写，中间不要加 | 或任何分隔符。" +
                     noMedia("图片", "img_Declare", "image")
             else ->
@@ -228,14 +243,14 @@ object WechatPromptKit {
 
     /** The pictures / videos of the moments example's two new posts, per tier. */
     private fun momentsExampleMedia(tier: String): Pair<String, String> = when (normalizeTier(tier)) {
-        WX_TIER_IMAGE -> "[img_Declare]吧台上的一杯威士忌[/img_Declare][image]a glass of whisky on a bar counter[/image]" +
-            "[img_Declare]窗外的雨夜街景[/img_Declare][image]night city street seen through a rain-streaked bar window, neon lights[/image]" +
-            "[img_Declare]吧台角落打盹的猫[/img_Declare][image]a tabby cat curled up on a bar stool, dim warm light[/image]" to
-            "[img_Declare]一桌家常菜[/img_Declare][image]home-cooked dinner dishes laid out on a table, warm kitchen light[/image]"
-        WX_TIER_VIDEO -> "[video_Declare]吧台上晃动的威士忌[/video_Declare][video]whisky swirling slowly in a glass on a bar counter, cinematic[/video]" +
-            "[video_Declare]窗外的雨夜街景[/video_Declare][video]night city street seen through a rain-streaked bar window, neon lights[/video]" +
-            "[video_Declare]吧台角落打盹的猫[/video_Declare][video]a tabby cat curled up on a bar stool, dim warm light[/video]" to
-            "[video_Declare]一桌家常菜冒着热气[/video_Declare][video]home-cooked dinner dishes on a table, steam rising, warm kitchen light[/video]"
+        WX_TIER_IMAGE -> "[img_Declare]吧台上的一杯威士忌，冰球慢慢化开[/img_Declare][image]a glass of whisky on a bar counter, an ice sphere slowly melting, dim warm light[/image]" +
+            "[img_Declare]窗外雨夜的街景，霓虹映在湿漉漉的马路上[/img_Declare][image]night city street seen through a rain-streaked bar window, neon signs reflected on the wet road[/image]" +
+            "[img_Declare]吧台角落打盹的橘猫，尾巴垂了下来[/img_Declare][image]an orange tabby cat curled up dozing on a bar stool, tail hanging down, dim warm light[/image]" to
+            "[img_Declare]一桌冒着热气的家常菜，四菜一汤[/img_Declare][image]a table of home-cooked dishes with steam rising, four dishes and a soup, warm kitchen light[/image]"
+        WX_TIER_VIDEO -> "[video_Declare]杯里的威士忌晃出一圈圈波纹，冰球贴着杯壁转[/video_Declare][video]whisky swirling slowly in a glass on a bar counter, an ice sphere rolling along the glass, cinematic[/video]" +
+            "[video_Declare]窗外的雨夜街景，霓虹灯在雨里晕开[/video_Declare][video]night city street seen through a rain-streaked bar window, neon signs blooming in the rain[/video]" +
+            "[video_Declare]吧台角落的橘猫翻了个身继续打盹[/video_Declare][video]an orange tabby cat on a bar stool rolling over and dozing on, dim warm light[/video]" to
+            "[video_Declare]家常菜端上桌，热气往上冒[/video_Declare][video]home-cooked dinner dishes carried to a table, steam rising, warm kitchen light[/video]"
         else -> "" to ""
     }
 
@@ -324,17 +339,20 @@ object WechatPromptKit {
      */
     fun initialStoryWechatPrompt(tier: String): String {
         // The story example's two chat blocks and two new posts, per tier.
-        val singleImage = "[img_Declare]窝在沙发上累瘫了[/img_Declare][image]a tired young woman slumping on a sofa at night, warm anime style[/image]"
-        val groupVideo = "[video_Declare]清晨山间起雾的步道[/video_Declare][video]morning mist over a green mountain trail, cinematic[/video]"
+        val singleImage = "[img_Declare]栗色长发的林雨窝在沙发上，宽大的T恤滑出半边肩，累得闭着眼揉着后颈[/img_Declare]" +
+            "[image]a tired young woman with long chestnut hair, oversized t-shirt slipping off one shoulder, " +
+            "slumping on a sofa at night rubbing her neck, warm anime style[/image]"
+        val groupVideo = "[video_Declare]清晨的山间步道起了薄雾，路灯还没灭[/video_Declare]" +
+            "[video]morning mist drifting over a green mountain trail, street lamps still lit, cinematic[/video]"
         val (post5Media, post6Media) = when (normalizeTier(tier)) {
             WX_TIER_IMAGE ->
-                "[img_Declare]江边的晚霞[/img_Declare][image]sunset glow over a riverside promenade, warm tones[/image]" +
-                    "[img_Declare]江边的步道[/img_Declare][image]an empty riverside walking path at dusk, street lamps just lit[/image]" to
-                    "[img_Declare]云顶山的步道地图[/img_Declare][image]a paper hiking trail map of a green mountain spread on a table[/image]"
+                "[img_Declare]江边的晚霞把云烧成橘红色[/img_Declare][image]sunset glow burning the clouds orange over a riverside promenade, warm tones[/image]" +
+                    "[img_Declare]入夜的江边步道空无一人，路灯刚亮[/img_Declare][image]an empty riverside walking path at dusk, street lamps just lit, warm tones[/image]" to
+                    "[img_Declare]摊在木桌上的云顶山步道地图，边角起了毛[/img_Declare][image]a well-worn paper hiking trail map of a green mountain spread on a wooden table[/image]"
             WX_TIER_VIDEO ->
-                "[video_Declare]江边晚霞里的流云[/video_Declare][video]clouds drifting over a riverside promenade at sunset, warm tones[/video]" +
-                    "[video_Declare]入夜后亮起路灯的江边步道[/video_Declare][video]an empty riverside walking path at dusk, street lamps just lit[/video]" to
-                    "[video_Declare]摊在桌上的云顶山步道地图[/video_Declare][video]a paper hiking trail map of a green mountain spread on a table, handheld pan[/video]"
+                "[video_Declare]晚霞里的流云慢慢从江面飘过[/video_Declare][video]clouds drifting slowly over a riverside promenade at sunset, warm tones[/video]" +
+                    "[video_Declare]路灯刚亮的江边步道，晚风把落叶吹起[/video_Declare][video]an empty riverside walking path at dusk with fallen leaves swept by the wind, street lamps just lit[/video]" to
+                    "[video_Declare]手指沿着云顶山步道地图上的路线划过去[/video_Declare][video]a finger tracing the route on a paper hiking trail map of a green mountain spread on a table, handheld close-up[/video]"
             else -> "" to ""
         }
         return promptLines(
@@ -379,14 +397,14 @@ object WechatPromptKit {
                 """2. <wechat> 块以 <wechat date="年-月-日" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。""",
                 "3. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种：[文本] 直接写内容；[语音] 写说出来的话；" +
                     when (normalizeTier(tier)) {
-                        WX_TIER_IMAGE -> "[图片] 先写 [img_Declare]图片的中文简述[/img_Declare]（一句话，30 字以内），紧接着写英文生图提示词并放在 [image]…[/image] 里；"
-                        WX_TIER_VIDEO -> "[视频] 先写 [video_Declare]视频的中文简述[/video_Declare]（一句话，30 字以内），紧接着写英文视频提示词并放在 [video]…[/video] 里；"
+                        WX_TIER_IMAGE -> "[图片] 先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），紧接着写英文生图提示词并放在 [image]…[/image] 里；"
+                        WX_TIER_VIDEO -> "[视频] 先写 [video_Declare]画面里谁在做什么[/video_Declare] 的中文描述（40~80 字），紧接着写英文视频提示词并放在 [video]…[/video] 里；"
                         else -> ""
                     } +
                     "[红包] 写「金额元|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」。" +
                     when (normalizeTier(tier)) {
-                        WX_TIER_IMAGE -> "这个版本没有 [视频]，不要输出它；聊天记录里已有的 [视频] 行是以前发的，只当背景，不要模仿。"
-                        WX_TIER_VIDEO -> "这个版本没有 [图片]，不要输出它；聊天记录里已有的 [图片] 行是以前发的，只当背景，不要模仿。"
+                        WX_TIER_IMAGE -> "这个版本没有 [视频]，不要输出它；聊天记录里已有的 [视频] 行是以前发的，只当背景，不要模仿。" + MEDIA_CONTENT_RULE.drop(2)
+                        WX_TIER_VIDEO -> "这个版本没有 [图片]，不要输出它；聊天记录里已有的 [图片] 行是以前发的，只当背景，不要模仿。" + MEDIA_CONTENT_RULE.drop(2)
                         else -> "这个版本没有 [图片] 和 [视频]，不要输出它们；聊天记录里已有的 [图片]、[视频] 行是以前发的，只当背景，不要模仿。"
                     },
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。",
@@ -397,7 +415,8 @@ object WechatPromptKit {
                 "[23:16] [语音]林雨: 我跟你说，今天真是累死我了",
             ) + chatExampleMedia(
                 tier, "林雨", "23:17", image = singleImage,
-                video = "[video_Declare]窗外在下雨[/video_Declare][video]rain streaking down a window at night, city lights outside, cinematic[/video]",
+                video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
+                    "[video]heavy rain streaming down a window glass at night, neon lights reflected on the wet street below, cinematic[/video]",
             ) + listOf(
                 "[23:18] [红包]林雨: 66.66元|拿去喝杯热的",
                 "[23:19] [引用]林雨: {{wxMe}}: 在吗|怎么突然问这个",

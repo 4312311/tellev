@@ -795,7 +795,10 @@ class WechatMomentsTest {
         assertEquals(0, post8.comments.size)
         // 示例即测试：配图数量「1~3 个不等」在示例里要有体现——#7 三张、#8 一张，都不带分隔符。
         assertEquals(3, post7.images.size)
-        assertEquals(listOf("吧台上的一杯威士忌", "窗外的雨夜街景", "吧台角落打盹的猫"), post7.images.map { it.declare })
+        assertEquals(
+            listOf("吧台上的一杯威士忌，冰球慢慢化开", "窗外雨夜的街景，霓虹映在湿漉漉的马路上", "吧台角落打盹的橘猫，尾巴垂了下来"),
+            post7.images.map { it.declare },
+        )
         assertEquals("下班了，一杯酒", post7.text)
         assertEquals(1, post8.images.size)
         assertEquals("今天他回来吃饭了", post8.text)
