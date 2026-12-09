@@ -75,7 +75,7 @@ WxMomentPost（一条动态）
 
 `WechatSettings`（App 级，存扩展设置 `extensions/wechat/settings.json` 的 `settings` 键）分四组：
 - 接口：`apiMode`（`main` 沿用主设置当前选中服务 / `custom` 独立 API——`customBaseUrl` + `customModel` 存设置 json，密钥存 SecretStore `wechat-custom-api-key`，按 openai-compatible 发请求；`customProviderId` 为废弃字段仅保数据兼容）、`temperature`、`maxTokens`（默认 20000）
-- 提示词槽：六个槽（`WechatPromptSlot`：破限 / 单聊 / 群聊 / 正文微信 / AI 联系人 / 朋友圈）。存档只存用户自己的提示词 `promptPresets`（槽 id → `WechatPromptPreset(id, name, text)` 列表）和各槽选中的 id `promptSelection`；**内置默认文本不进存档**，升级后自动用新版。取文本一律走 `settings.promptText(slot)`：选中的自定义（文本非空）> 内置默认
+- 提示词槽：六个槽（`WechatPromptSlot`：破限 / 单聊 / 群聊 / 正文微信 / AI 联系人 / 朋友圈）。存档只存用户自己的提示词 `promptPresets`（槽 id → `WechatPromptPreset(id, name, text)` 列表）、各槽选中的 id `promptSelection`、以及带档位的槽当前选的内置版本 `promptTiers`（槽 id → `WX_TIERS` 之一，见 7.5 节「内容版本」）；**内置默认文本不进存档**，升级后自动用新版。取文本一律走 `settings.promptText(slot)`：选中的自定义（文本非空）> 内置默认（按 `promptTiers` 取那一版）。「内容版本」单选的最后一次选择存 `contentTier`，只用于回显
 - 手机全局：`worldBookCharLimit`、`includeStoryContext`、`historyMessageLimit`(40)、`storyInjectMaxMessages`(200)、`storyInjectMaxMoments`(10，注入正文的朋友圈上限)
 - 仅作首次种子（之后读 `sessionSettings`）：`worldBookIds`、`worldBookExcludedEntries`、`storyContextFloors/Filter/FilterTags`
 - 种子状态：`legacySessionSettingsMigrated`（提示词种子机制 `promptsInitialized` / `promptSeedVersion` 已随槽位改造删除；旧存档里的提示词文本字段按未知键忽略，不做迁移——模块发布前改的）
@@ -209,6 +209,7 @@ WxMomentPost（一条动态）
 - 动态配图/视频（2026-12-09 起）：与聊天同一种写法，写在动态文字后面——`[img_Declare]简述[/img_Declare][image]提示词[/image]`、`[video_Declare]简述[/video_Declare][video]提示词[/video]`，解析器 `parseInlineMedia` 把它们取出，剩下的文字是动态正文；**动态必须有文字，只有图没有文字的整条丢弃**。内置提示词要求每条动态配 1~3 个不等（代码上限仍是 4），多个**一组接一组直接挨着写、不需要分隔符**；模型照旧习惯在两组之间写的 `|`/`｜` 会被解析器丢弃，不进动态文字。朋友圈由此支持视频（`WxMomentImage.type/format/posterPath`）。旧的 `images="a|b"` 属性仍解析（老的自定义提示词可能还在写），内置提示词已不再提它
 - 义务清结：互动落在 `contactId == WX_ME` 的动态上 → 清 `awaitingInteractions`；动态**作者**回复用户评论（`replyTo` 命中且作者 = 动态作者；作者无 replyTo 直接评论且有待回复评论时也按回复处理）→ 清该评论 `awaitingReply`
 - 提示词槽改造（2026-12-08，取代旧的「内置文本复制进存档 + 恢复默认 + 种子轮次」）：内置默认只读、随版本更新；每个槽有下拉框选「默认」或自己的某一条，「新增」建空白一条、「复制」拷贝当前这版再改、「删除」只对自定义可用（有确认），自定义的标题就是下拉框里显示的名字。所有改动点「保存」后生效。朋友圈提示词与正文微信提示词的协议变更今后直接改内置文本即可
+- 内容版本（2026-12-09 起）：单聊、群聊、正文、朋友圈四个槽的内置文本各有**文字版 / 生图版 / 视频版**三版（`WX_TIERS`）——文字版六种消息类型不教图视频，生图版只教 `[图片]`，视频版只教 `[视频]`；默认文字版（新装与老数据都是）。原因：激活的 ComfyUI 预设一次只能产一种文件（`MediaGenerationRunner` 只用 mediaType 选超时，产出类型由 workflow 决定），旧默认「图视频都教」必有一边产出类型错位。设置入口：「提示词设置」页顶部「内容版本」三选一（一键把四格全换成那版，自定义提示词被换下不删除，选择记 `contentTier` + `promptTiers`），每格选择单里也可单独换；选择用新的 `WxActionSheet`（微信式底部弹出选择单，取代该页原来的 WxDarkMenu 浮层）。运行时配套（`tierShows`/`tierAllows`）：聊天解析（`messagesFromLines`）、朋友圈块应用（`applyMomentsBlocks`）、正文导入（`mergeStory`）按各槽档位把越界的媒体降级/丢弃——聊天里降成文字消息（内容用中文简述）、朋友圈里直接丢弃（动态必须有文字，纯媒体动态本就被解析器丢弃）；聊天记录回灌（`formatHistory`/`mediaHistoryText`/`injectText`）里档位外的媒体行只留「（简述）」不带标签，不给模型可模仿的写法。档位只作用于内置文本；选了自定义提示词的槽，档位仍约束媒体降级与历史回灌
 
 `{{wxMoments}}` 渲染格式（`WechatMomentsOps.injectText`）：
 ```
@@ -232,7 +233,7 @@ WxMomentPost（一条动态）
 - **长按气泡** → 真微信样式深色横条菜单（`WxBubbleMenu`：贴气泡上方、自己右对齐/对方左对齐、指向三角、折行、气泡加深为选中态）：引用 / 编辑（仅文本、语音、引用类）/ 多选 / 删除（红）。**多选**：勾选框在头像对侧、顶栏「已选 N 项」、底部删除操作条（确认后逐条 `deleteMessage`，导入消息同步清 `storyImports` 记录不导回）。AI 生成的消息也可编辑删除；来自正文楼层的消息只在楼层**时间**变化时撤回重读（见第 6 节）
 - **全局横幅**：不在微信 tab 时，新单聊/群聊消息与朋友圈生成成功走 app 根层的 `WxGlobalBannerHost`（微信样式 `WxBanner`，5 秒自动消失，队列 FIFO、同聊天合并计数）；点聊天横幅跳微信开窗、点朋友圈横幅跳微信进朋友圈。人在微信 tab 时聊天新消息仍走页内横幅；朋友圈横幅页内也渲染同款
 - **遮罩**：App 设置「使用微信」总开关关闭 → 整页 `WxBlockMask`（去设置按钮）；没有打开任何正文对话 → 整页遮罩提示先打开对话（不再回退显示最近会话的手机）。开关闸门三处：`WechatStoryBridge` 不注入、`WechatComms` 全部入口不请求（在途结果落盘前丢弃 = 数据冻结）、重开时 `resyncStory()` 补读关闭期间的楼层
-- **我页**：头像（上传裁剪或 8 个内置默认头像，`builtin:<n>` 存 `avatarPath`，`WxMeAvatar` 统一解析：builtin → 上传文件 → 角色卡图 → 首字）、角色描述（留空继承当前聊天选中的 persona，填了永久覆盖；继承源已从「第一个 persona」改为正文聊天选中的）、AI 生成联系人（入口行转圈，完成/失败弹窗，切出微信暂存回来即弹）、API 设置、提示词设置（每栏有「恢复默认」，正文栏下方列了变量并显示朋友圈注入条数输入框，注入条数下方显示 token 与预算）、世界书设置、剧情上下文（带过滤预览）
+- **我页**：头像（上传裁剪或 8 个内置默认头像，`builtin:<n>` 存 `avatarPath`，`WxMeAvatar` 统一解析：builtin → 上传文件 → 角色卡图 → 首字）、角色描述（留空继承当前聊天选中的 persona，填了永久覆盖；继承源已从「第一个 persona」改为正文聊天选中的）、AI 生成联系人（入口行转圈，完成/失败弹窗，切出微信暂存回来即弹）、API 设置、提示词设置（顶部「内容版本」三选一 + 每槽选择单（`WxActionSheet`，底部弹出）；正文栏下方列了变量并显示朋友圈注入条数输入框，注入条数下方显示 token 与预算，随档位变化）、世界书设置、剧情上下文（带过滤预览）
 - **发现页**：「朋友圈」入口行，有未看动态时红点（`momentsUnread`）
 - **朋友圈页**（`WechatMomentsPage.kt`）：深色顶栏（返回 + 相机=发布，S0 时置灰）、封面头（用户角色卡头像+昵称）、`PullToRefreshBox` 下拉刷新、橙色待互动条（「N 处待互动」+「生成互动」）、动态卡片（头像/蓝名字/文字/92dp 图片网格——pending spinner、error 点击重试、done 点开 `MediaLightbox`/完整时间 `yyyy-MM-dd HH:mm`/心形点赞切换/评论气泡按钮 → 底部行内输入框带「回复 X」提示）、灰色赞+评论块（评论行「名字 回复 名字：内容」，待回复的标橙色「待回复」）、长按动态/评论 → 深色菜单（编辑/删除，AI 和用户的都可，删除带确认并级联）、S0/S1 沿用时间横幅（S0 整页只读：相机置灰、下拉不请求、互动按钮禁用）；进页面清 `momentsUnread`
 
