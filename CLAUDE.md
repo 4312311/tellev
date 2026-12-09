@@ -64,3 +64,5 @@ app/src/main/java/app/tellev/
 - 多步改动先完整说明方案（改哪些位置、不改什么、风险）再动手，用户会打断闷头开改的行为。
 - 微信「我」的身份设计取向：应是拷贝自正文所选身份后自行维护的一份，不每次从 app 读取；正文切换身份时进「我」页要提示询问是否跟随切换（微信内已手改过也要提示）。
 - 本机 git http.proxy 指向本地代理 127.0.0.1:7897，该代理常不在线：push 失败报 Couldn't connect to 127.0.0.1:7897 时，用 `git -c http.proxy= -c https.proxy= push` 直连绕过（仅本次命令覆盖，不改 git 配置）。
+- 用户经 QQ 传文件时落在 `~/Library/Containers/com.tencent.qq/Data/Downloads/`；分析「新导出」的提示词 dump 前先与旧文件比 MD5，确认确实是新数据再下结论（曾发生同一份旧文件被当成新导出）。
+- 本机模拟器启动必须带 `-dns-server 223.5.5.5,119.29.29.29`：Mac 首选 DNS 是 IPv6 地址，模拟器 DNS 转发走不了 IPv6，不带该参数时公网 IP 能 ping 通但所有域名解析失败；带参重启即可恢复，已装的包和数据保留。
