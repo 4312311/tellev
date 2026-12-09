@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -75,7 +77,13 @@ import java.util.Locale
  * bottom navigation; system back leaves the phone.
  */
 @Composable
-fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent, onOpenAppSettings: () -> Unit = {}) {
+fun WechatScreen(
+    viewModel: WechatViewModel,
+    themeAccent: ThemeAccent,
+    onOpenAppSettings: () -> Unit = {},
+    /** 离开微信（无会话遮罩的返回键）：由宿主关闭覆盖层。 */
+    onExit: () -> Unit = {},
+) {
     // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
     // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
     // the real system bars in the WeChat palette and restores the app colors on exit.
@@ -92,14 +100,15 @@ fun WechatScreen(viewModel: WechatViewModel, themeAccent: ThemeAccent, onOpenApp
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
-            WechatScreenContent(viewModel, onOpenAppSettings)
+            WechatScreenContent(viewModel, onOpenAppSettings, onExit)
         }
     }
 }
 
 @Composable
-private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: () -> Unit) {
-    // App 级「使用微信」总开关：关闭时整页遮罩，正文上下文也不注入任何微信内容。
+private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: () -> Unit, onExit: () -> Unit) {
+    // App 级「使用微信」总开关：关闭时整页遮罩（不透明——功能关了底下没有内容可透），
+    // 正文上下文也不注入任何微信内容。
     val enabled by viewModel.enabled.collectAsState()
     if (!enabled) {
         WxBlockMask(
@@ -109,11 +118,15 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         )
         return
     }
-    // 没有打开任何正文对话：微信里没有可用的手机，整页遮罩提示；数据不动，
-    // 打开对话后原样回来。
+    // 没有打开任何正文对话：微信里没有可用的手机。只渲染半透明遮罩（不渲染微信
+    // 自己的顶栏/底栏/列表），底下透出宿主的 app 页面；打开对话后原样回来。
     val sessionId by viewModel.sessionId.collectAsState()
     if (sessionId == null) {
-        WxBlockMask(message = stringResource(R.string.wx_mask_no_chat))
+        WxNoSessionScrim(
+            message = stringResource(R.string.wx_mask_no_chat),
+            onExit = onExit,
+            modifier = Modifier.fillMaxSize(),
+        )
         return
     }
     // 生成类操作的完成/失败弹窗（如 AI 联系人）：宿主在微信根，任何子页都能看到；
@@ -265,11 +278,31 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it }, onSetTime = { showTimeDialog = true })
-                1 -> WechatContactsPage(viewModel, data, onOpen = { openChatId = it })
-                2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
-                else -> WechatMePage(viewModel)
+            // 左右滑动切换 tab（正版微信没有、这里按需求加）：pager 与 tab 双向同步。
+            val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+                initialPage = tab,
+                pageCount = { 4 },
+            )
+            LaunchedEffect(tab) {
+                if (pagerState.targetPage != tab || pagerState.currentPage != tab) {
+                    pagerState.animateScrollToPage(tab)
+                }
+            }
+            LaunchedEffect(pagerState) {
+                androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect { page ->
+                    if (page != tab) tab = page
+                }
+            }
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                when (page) {
+                    0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it }, onSetTime = { showTimeDialog = true })
+                    1 -> WechatContactsPage(viewModel, data, onOpen = { openChatId = it })
+                    2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
+                    else -> WechatMePage(viewModel)
+                }
             }
             // A message that arrived in another window while the user is here: a banner at the
             // top, like WeChat's own in-app notice. Tap to open that chat.
@@ -344,6 +377,53 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         }
         WxSlideOver(visible = showMoments) {
             WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
+        }
+    }
+}
+
+/**
+ * 无会话遮罩：微信底色 62% 透明的 scrim 盖住整页（吞掉所有点击），此时不渲染任何
+ * 微信 UI，底下直接透出宿主的 app 页面；左上角返回键离开微信，居中是提示说明。
+ */
+@Composable
+private fun WxNoSessionScrim(message: String, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(Wx.bg0.copy(alpha = 0.62f))
+                .pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) { awaitPointerEvent() } }
+                },
+        )
+        Box(
+            Modifier
+                .statusBarsPadding()
+                .padding(start = 4.dp, top = 4.dp)
+                .size(44.dp)
+                .clickable(onClick = onExit),
+            contentAlignment = Alignment.Center,
+        ) {
+            WxIcon(
+                WxIcBack,
+                tint = Wx.fg0,
+                modifier = Modifier.size(24.dp),
+                contentDescription = stringResource(R.string.wx_mask_back),
+            )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            WxIcon(WxIcChats, Wx.fg1, modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(16.dp))
+            Text(
+                message,
+                fontSize = 15.sp,
+                color = Wx.fg1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp),
+            )
         }
     }
 }

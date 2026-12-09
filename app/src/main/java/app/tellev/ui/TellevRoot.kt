@@ -269,6 +269,10 @@ fun TellevRoot() {
 
     // Hide bottom bar on detail/edit screens.
     val showBottomBar = isTopLevelScreen(currentDestination?.route)
+
+    // 微信手机是覆盖层而不是导航目的地：整页盖在 app 内容之上，这样无会话遮罩的
+    // 半透明 scrim 透出的是真实的 app 页面。底栏在覆盖层期间隐藏（微信有自己的 tab 栏）。
+    var wechatOpen by rememberSaveable { mutableStateOf(false) }
     val chatState by chatViewModel.uiState.collectAsState()
 
     // The WeChat phone belongs to the conversation open in the chat tab: switching to or
@@ -326,7 +330,7 @@ fun TellevRoot() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBottomBar) {
+            if (showBottomBar && !wechatOpen) {
                 Surface(
                     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -343,13 +347,16 @@ fun TellevRoot() {
                             TellevTab.Settings -> R.string.nav_tab_settings
                         }
                         NavigationBarItem(
-                            selected = currentTab == tab,
+                            // 微信 tab：覆盖层打开时点亮（底栏此时隐藏，回来时保持选中一致）。
+                            selected = (tab == TellevTab.Wechat && wechatOpen) || currentTab == tab,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             ),
-                            onClick = { navigateToTab(tab.route) },
+                            onClick = {
+                                if (tab == TellevTab.Wechat) wechatOpen = true else navigateToTab(tab.route)
+                            },
                             icon = { Icon(tab.icon, contentDescription = stringResource(tabLabelRes)) },
                             label = {
                                 Text(
@@ -406,21 +413,6 @@ fun TellevRoot() {
                     onOpenSettings = { navigateToTab(TellevTab.Settings.route) },
                     onOpenPlugins = { navigateToTab(TellevTab.Extensions.route) },
                     onOpenProviderSettings = { navController.navigate("settings/providers") },
-                )
-            }
-
-            // WeChat phone module - full-screen immersion, no app bottom bar
-            appPage(TellevTab.Wechat.route) {
-                val wechatThemeAccent by graph.themeAccentFlow.collectAsState()
-                // 在微信 tab 期间新消息走页内横幅；离开 tab 后才走全局横幅。
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    wechatViewModel.setTabActive(true)
-                    onDispose { wechatViewModel.setTabActive(false) }
-                }
-                WechatScreen(
-                    viewModel = wechatViewModel,
-                    themeAccent = wechatThemeAccent,
-                    onOpenAppSettings = { navigateToTab(TellevTab.Settings.route) },
                 )
             }
 
@@ -653,6 +645,34 @@ fun TellevRoot() {
         }
     }
 
+    // 微信覆盖层：盖在 app 内容（含底栏位置）之上。back 先被子页（聊天窗口/朋友圈）
+    // 的 BackHandler 吃掉，这里兜底关层。无会话时微信页的遮罩是半透明的，
+    // 底下这个真实 app 页面就是透出来的内容。
+    if (wechatOpen) {
+        BackHandler { wechatOpen = false }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = wechatOpen,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)),
+    ) {
+        val wechatThemeAccent by graph.themeAccentFlow.collectAsState()
+        // 在微信期间新消息走页内横幅；离开后才走全局横幅。
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            wechatViewModel.setTabActive(true)
+            onDispose { wechatViewModel.setTabActive(false) }
+        }
+        WechatScreen(
+            viewModel = wechatViewModel,
+            themeAccent = wechatThemeAccent,
+            onExit = { wechatOpen = false },
+            onOpenAppSettings = {
+                wechatOpen = false
+                navigateToTab(TellevTab.Settings.route)
+            },
+        )
+    }
+
     // 首次打开指引排在所有启动弹窗最前面：它是本版本发布的主角。看到它时
     // 下面几个通知与更新提示都让位，保证一次只弹一个。
     val guide = startupGuide
@@ -685,7 +705,7 @@ fun TellevRoot() {
     WxGlobalBannerHost(
         viewModel = wechatViewModel,
         data = wechatData,
-        onNavigateToWechat = { navigateToTab(TellevTab.Wechat.route) },
+        onNavigateToWechat = { wechatOpen = true },
     )
     }
 

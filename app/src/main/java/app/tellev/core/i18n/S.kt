@@ -1678,6 +1678,7 @@ object S {
     const val wx_mask_disabled = "wx_mask_disabled"
     const val wx_mask_go_settings = "wx_mask_go_settings"
     const val wx_mask_no_chat = "wx_mask_no_chat"
+    const val wx_mask_back = "wx_mask_back"
     const val wx_me_description = "wx_me_description"
     const val wx_me_description_hint = "wx_me_description_hint"
     const val wx_me_profile_edit = "wx_me_profile_edit"
@@ -3374,6 +3375,7 @@ object S {
         "wx_mask_disabled" to R.string.wx_mask_disabled,
         "wx_mask_go_settings" to R.string.wx_mask_go_settings,
         "wx_mask_no_chat" to R.string.wx_mask_no_chat,
+        "wx_mask_back" to R.string.wx_mask_back,
         "wx_me_description" to R.string.wx_me_description,
         "wx_me_description_hint" to R.string.wx_me_description_hint,
         "wx_me_profile_edit" to R.string.wx_me_profile_edit,
@@ -5071,6 +5073,7 @@ object S {
         "wx_mask_disabled" to "微信已关闭。请在 App 设置中打开「使用微信」后再回来。",
         "wx_mask_go_settings" to "去设置",
         "wx_mask_no_chat" to "请先在聊天页打开一个对话，再使用微信",
+        "wx_mask_back" to "返回",
         "wx_me_description" to "角色描述",
         "wx_me_description_hint" to "给 AI 看的用户描述，会注入微信消息与朋友圈的生成",
         "wx_me_profile_edit" to "个人信息",

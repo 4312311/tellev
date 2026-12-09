@@ -1675,6 +1675,7 @@
     <string name="wx_mask_disabled">WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。</string>
     <string name="wx_mask_go_settings">設定を開く</string>
     <string name="wx_mask_no_chat">先にチャットタブで会話を開いてからWeChatを使用してください</string>
+    <string name="wx_mask_back">戻る</string>
     <string name="wx_me_description">キャラ説明</string>
     <string name="wx_me_description_hint">AIに見せるユーザー説明。WeChatメッセージとモーメントの生成に注入されます</string>
     <string name="wx_me_profile_edit">プロフィール</string>
