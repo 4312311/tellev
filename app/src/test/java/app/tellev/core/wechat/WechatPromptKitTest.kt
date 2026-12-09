@@ -817,4 +817,35 @@ class WechatPromptKitTest {
         // 示例里演示了内心写法。
         assertTrue(prompt.contains("[文本]林雨: 在吗[内心]正想找你"))
     }
+
+    @Test fun `built-in chat prompts ask for livelier typing habits and capped media`() {
+        val textSingle = WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT)
+        assertTrue(textSingle.contains("emoji 夹在字里"))
+        assertTrue(textSingle.contains("拆成两三条连发"))
+        assertTrue(textSingle.contains("打字习惯也跟人设走"))
+        assertTrue(textSingle.contains("时间戳不必均匀"))
+        // 文字版不催发图。
+        assertFalse(textSingle.contains("发图要比现实中勤"))
+        val imageSingle = WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE)
+        assertTrue(imageSingle.contains("发图要比现实中勤"))
+        assertTrue(imageSingle.contains("一轮最多两张"))
+        val videoSingle = WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO)
+        assertTrue(videoSingle.contains("一轮最多一段"))
+        val group = WechatPromptKit.initialGroupChatPrompt(WX_TIER_TEXT)
+        assertTrue(group.contains("不必人人都说话"))
+        val imageGroup = WechatPromptKit.initialGroupChatPrompt(WX_TIER_IMAGE)
+        assertTrue(imageGroup.contains("群里要比现实中更热闹"))
+        assertTrue(imageGroup.contains("一轮里合计最多三张"))
+    }
+
+    @Test fun `built-in moments prompt asks for emoji and mostly illustrated posts`() {
+        val imagePrompt = WechatPromptKit.initialMomentsPrompt(WX_TIER_IMAGE)
+        assertTrue(imagePrompt.contains("可以带 emoji"))
+        assertTrue(imagePrompt.contains("联系人的动态大多配图"))
+        assertTrue(WechatPromptKit.initialMomentsPrompt(WX_TIER_VIDEO).contains("联系人的动态大多配视频"))
+        // 正文里的 <post> 规则同样要求大多配图；聊天图片比现实勤、带一轮上限。
+        val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
+        assertTrue(story.contains("联系人的动态大多配图"))
+        assertTrue(story.contains("一轮最多两张"))
+    }
 }
