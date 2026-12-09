@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -159,6 +160,7 @@ internal fun LazyListScope.appearanceSectionItems(
     onSetThemeAccent: (ThemeAccent) -> Unit,
     onSetChatBubbleAlpha: (Float) -> Unit,
     onSetChatFontSizeSp: (Int) -> Unit,
+    onSetChatImmersive: (Boolean) -> Unit,
     onSetInterfaceStyle: (app.tellev.ui.theme.InterfaceStyle) -> Unit,
 ) {
     item(key = "theme_header") {
@@ -248,6 +250,31 @@ internal fun LazyListScope.appearanceSectionItems(
         }
     }
 
+    }
+
+    item(key = "chat_immersive") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.setapp_immersive_chat),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    stringResource(R.string.setapp_immersive_chat_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = state.chatImmersive,
+                onCheckedChange = onSetChatImmersive,
+            )
+        }
     }
 
     item(key = "bubble_alpha") {

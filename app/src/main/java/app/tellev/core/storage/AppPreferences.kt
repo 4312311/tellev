@@ -55,6 +55,15 @@ class AppPreferences(
         get() = prefs.getFloat(KEY_CHAT_BUBBLE_ALPHA, DEFAULT_CHAT_BUBBLE_ALPHA)
         set(value) = prefs.edit().putFloat(KEY_CHAT_BUBBLE_ALPHA, value).apply()
 
+    /**
+     * 沉浸式聊天：开启后聊天页在拖动列表时收起顶栏/底栏/输入栏、滚回最底部
+     * 或点击消息区恢复，同时三条栏使用紧凑尺寸、底部导航栏贴到屏幕最下沿。
+     * 默认 false，保持现有安装的界面逐像素不变。
+     */
+    var chatImmersive: Boolean
+        get() = prefs.getBoolean(KEY_CHAT_IMMERSIVE, DEFAULT_CHAT_IMMERSIVE)
+        set(value) = prefs.edit().putBoolean(KEY_CHAT_IMMERSIVE, value).apply()
+
     /** Existing installs keep the classic interface until the user switches. */
     var interfaceStyleName: String
         get() = prefs.getString("interface_style", "Classic") ?: "Classic"
@@ -155,6 +164,10 @@ class AppPreferences(
         const val KEY_CHAT_FONT_SIZE = "chat_font_size_sp"
         const val KEY_LANGUAGE_TAG = "language_tag"
         const val KEY_WECHAT_ENABLED = "wechat_enabled"
+        const val KEY_CHAT_IMMERSIVE = "chat_immersive"
+
+        /** Defaults to off so an upgrade keeps the previous chat layout. */
+        const val DEFAULT_CHAT_IMMERSIVE = false
 
         /** Defaults to on so an upgrade keeps the previous behaviour. */
         const val DEFAULT_WECHAT_ENABLED = true

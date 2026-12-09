@@ -650,6 +650,8 @@
     <string name="setapp_accent_warm">Warm orange</string>
     <string name="setapp_bubble_alpha">Bubble opacity: %1$d%%</string>
     <string name="setapp_font_size">Chat font size: %1$d sp</string>
+    <string name="setapp_immersive_chat">Immersive chat</string>
+    <string name="setapp_immersive_chat_desc">Drag the chat to hide the top and input bars; scroll back to the bottom or tap to restore. All bars switch to a compact size.</string>
     <string name="setapp_preview_text">Preview: this is a sample chat message</string>
     <string name="setapp_theme_dark">Dark</string>
     <string name="setapp_theme_light">Light</string>

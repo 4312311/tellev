@@ -17,6 +17,7 @@ internal class AppearanceSettingsController(
     private val themeAccentFlow: MutableStateFlow<ThemeAccent>,
     private val chatBubbleAlphaFlow: MutableStateFlow<Float>,
     private val chatFontSizeSpFlow: MutableStateFlow<Int>,
+    private val chatImmersiveFlow: MutableStateFlow<Boolean>,
     private val interfaceStyleFlow: MutableStateFlow<InterfaceStyle> = MutableStateFlow(parseInterfaceStyle(appPreferences.interfaceStyleName)),
     private val stateFlow: MutableStateFlow<SettingsUiState>,
 ) {
@@ -62,6 +63,12 @@ internal class AppearanceSettingsController(
         appPreferences.chatFontSizeSp = selected
         chatFontSizeSpFlow.value = selected
         stateFlow.update { it.copy(chatFontSizeSp = selected) }
+    }
+
+    fun setChatImmersive(enabled: Boolean) {
+        appPreferences.chatImmersive = enabled
+        chatImmersiveFlow.value = enabled
+        stateFlow.update { it.copy(chatImmersive = enabled) }
     }
 
     /**

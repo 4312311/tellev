@@ -650,6 +650,8 @@
     <string name="setapp_accent_warm">ウォームオレンジ</string>
     <string name="setapp_bubble_alpha">バブル不透明度：%1$d%%</string>
     <string name="setapp_font_size">チャット文字サイズ：%1$d sp</string>
+    <string name="setapp_immersive_chat">没入型チャット</string>
+    <string name="setapp_immersive_chat_desc">チャットをドラッグすると上部バーと入力バーが隠れ、最下部までスクロールするかタップで戻ります。すべてのバーはコンパクトサイズになります</string>
     <string name="setapp_preview_text">プレビュー：これはチャット文字のサンプルです</string>
     <string name="setapp_theme_dark">ダーク</string>
     <string name="setapp_theme_light">ライト</string>

@@ -80,6 +80,7 @@ data class SettingsUiState(
     val themeAccent: ThemeAccent = ThemeAccent.Warm,
     val chatBubbleAlpha: Float = 0.6f,
     val chatFontSizeSp: Int = 16,
+    val chatImmersive: Boolean = false,
     val languageTag: String = "",
     val isLoading: Boolean = false,
     val error: String? = null,
@@ -105,6 +106,7 @@ class SettingsViewModel(
     private val themeAccentFlow: MutableStateFlow<ThemeAccent>,
     private val chatBubbleAlphaFlow: MutableStateFlow<Float>,
     private val chatFontSizeSpFlow: MutableStateFlow<Int>,
+    private val chatImmersiveFlow: MutableStateFlow<Boolean>,
     private val interfaceStyleFlow: MutableStateFlow<InterfaceStyle> = MutableStateFlow(parseInterfaceStyle(appPreferences.interfaceStyleName)),
 ) : ViewModel() {
 
@@ -152,6 +154,7 @@ class SettingsViewModel(
         themeAccentFlow = themeAccentFlow,
         chatBubbleAlphaFlow = chatBubbleAlphaFlow,
         chatFontSizeSpFlow = chatFontSizeSpFlow,
+        chatImmersiveFlow = chatImmersiveFlow,
         interfaceStyleFlow = interfaceStyleFlow,
         stateFlow = _uiState,
     )
@@ -234,6 +237,7 @@ class SettingsViewModel(
                         themeAccent = parseThemeAccent(appPreferences.themeAccentName),
                         chatBubbleAlpha = appPreferences.chatBubbleAlpha,
                         chatFontSizeSp = appPreferences.chatFontSizeSp,
+                        chatImmersive = appPreferences.chatImmersive,
                         languageTag = appPreferences.languageTag,
                         baseUrl = fields.baseUrl,
                         apiKey = fields.apiKey,
@@ -410,6 +414,7 @@ class SettingsViewModel(
     fun setThemeAccent(accent: ThemeAccent) = appearanceController.setThemeAccent(accent)
     fun setChatBubbleAlpha(alpha: Float) = appearanceController.setChatBubbleAlpha(alpha)
     fun setChatFontSizeSp(size: Int) = appearanceController.setChatFontSizeSp(size)
+    fun setChatImmersive(enabled: Boolean) = appearanceController.setChatImmersive(enabled)
     fun setLanguage(tag: String) = appearanceController.setLanguage(tag)
 
     // ── Backup Actions ──
@@ -437,6 +442,7 @@ class SettingsViewModelFactory(
     private val themeAccentFlow: MutableStateFlow<ThemeAccent>,
     private val chatBubbleAlphaFlow: MutableStateFlow<Float>,
     private val chatFontSizeSpFlow: MutableStateFlow<Int>,
+    private val chatImmersiveFlow: MutableStateFlow<Boolean>,
     private val interfaceStyleFlow: MutableStateFlow<InterfaceStyle> = MutableStateFlow(parseInterfaceStyle(appPreferences.interfaceStyleName)),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
@@ -451,6 +457,7 @@ class SettingsViewModelFactory(
                 themeAccentFlow = themeAccentFlow,
                 chatBubbleAlphaFlow = chatBubbleAlphaFlow,
                 chatFontSizeSpFlow = chatFontSizeSpFlow,
+                chatImmersiveFlow = chatImmersiveFlow,
         interfaceStyleFlow = interfaceStyleFlow,
             ) as T
         }

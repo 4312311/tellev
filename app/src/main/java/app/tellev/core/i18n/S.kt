@@ -653,6 +653,8 @@ object S {
     const val setapp_accent_warm = "setapp_accent_warm"
     const val setapp_bubble_alpha = "setapp_bubble_alpha"
     const val setapp_font_size = "setapp_font_size"
+    const val setapp_immersive_chat = "setapp_immersive_chat"
+    const val setapp_immersive_chat_desc = "setapp_immersive_chat_desc"
     const val setapp_preview_text = "setapp_preview_text"
     const val setapp_theme_dark = "setapp_theme_dark"
     const val setapp_theme_light = "setapp_theme_light"
@@ -2358,6 +2360,8 @@ object S {
         "setapp_accent_warm" to R.string.setapp_accent_warm,
         "setapp_bubble_alpha" to R.string.setapp_bubble_alpha,
         "setapp_font_size" to R.string.setapp_font_size,
+        "setapp_immersive_chat" to R.string.setapp_immersive_chat,
+        "setapp_immersive_chat_desc" to R.string.setapp_immersive_chat_desc,
         "setapp_preview_text" to R.string.setapp_preview_text,
         "setapp_theme_dark" to R.string.setapp_theme_dark,
         "setapp_theme_light" to R.string.setapp_theme_light,
@@ -4064,6 +4068,8 @@ object S {
         "setapp_accent_warm" to "暖橘",
         "setapp_bubble_alpha" to "气泡不透明度：%1\$d%%",
         "setapp_font_size" to "对话字号：%1\$d sp",
+        "setapp_immersive_chat" to "沉浸式聊天",
+        "setapp_immersive_chat_desc" to "拖动对话时收起顶栏与输入栏，滚回最底部或点击恢复；三条栏变为紧凑尺寸",
         "setapp_preview_text" to "预览：这是一段对话文字",
         "setapp_theme_dark" to "深色",
         "setapp_theme_light" to "浅色",

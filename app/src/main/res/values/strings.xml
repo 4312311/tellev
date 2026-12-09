@@ -650,6 +650,8 @@
     <string name="setapp_accent_warm">暖橘</string>
     <string name="setapp_bubble_alpha">气泡不透明度：%1$d%%</string>
     <string name="setapp_font_size">对话字号：%1$d sp</string>
+    <string name="setapp_immersive_chat">沉浸式聊天</string>
+    <string name="setapp_immersive_chat_desc">拖动对话时收起顶栏与输入栏，滚回最底部或点击恢复；三条栏变为紧凑尺寸</string>
     <string name="setapp_preview_text">预览：这是一段对话文字</string>
     <string name="setapp_theme_dark">深色</string>
     <string name="setapp_theme_light">浅色</string>

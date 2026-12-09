@@ -6,6 +6,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -181,6 +189,7 @@ fun TellevRoot() {
             themeAccentFlow = graph.themeAccentFlow,
             chatBubbleAlphaFlow = graph.chatBubbleAlphaFlow,
             chatFontSizeSpFlow = graph.chatFontSizeSpFlow,
+            chatImmersiveFlow = graph.chatImmersiveFlow,
             interfaceStyleFlow = graph.interfaceStyleFlow,
         ),
     )
@@ -270,10 +279,21 @@ fun TellevRoot() {
     // Hide bottom bar on detail/edit screens.
     val showBottomBar = isTopLevelScreen(currentDestination?.route)
 
+    // 沉浸式聊天：开启后底栏压缩且背景贴到屏幕最下沿（手势条叠在底栏上，微信式），
+    // 聊天页三栏也切换到紧凑尺寸并支持滚动收起。
+    val chatImmersive by graph.chatImmersiveFlow.collectAsState()
+
     // 微信手机是覆盖层而不是导航目的地：整页盖在 app 内容之上，这样无会话遮罩的
     // 半透明 scrim 透出的是真实的 app 页面。底栏在覆盖层期间隐藏（微信有自己的 tab 栏）。
     var wechatOpen by rememberSaveable { mutableStateOf(false) }
     val chatState by chatViewModel.uiState.collectAsState()
+
+    // 聊天页三栏的显隐由 ChatScreen 内的状态机驱动，这里只镜像导航栏那份。
+    var chatBarsVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(chatImmersive, wechatOpen, currentTab) {
+        // 开关关闭 / 微信覆盖层打开 / 离开聊天页：回到显示。
+        if (!chatImmersive || wechatOpen || currentTab != TellevTab.Chat) chatBarsVisible = true
+    }
 
     // The WeChat phone belongs to the conversation open in the chat tab: switching to or
     // starting a session there switches the phone's contacts and chats with it, and deleting
@@ -330,13 +350,30 @@ fun TellevRoot() {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBottomBar && !wechatOpen) {
+            val navBarVisible = showBottomBar && !wechatOpen &&
+                (!chatImmersive || currentTab != TellevTab.Chat || chatBarsVisible)
+            AnimatedVisibility(
+                visible = navBarVisible,
+                enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(200)) + fadeIn(tween(200)),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(200)) + fadeOut(tween(200)),
+            ) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    shape = RoundedCornerShape(
+                        topStart = if (chatImmersive) 20.dp else 24.dp,
+                        topEnd = if (chatImmersive) 20.dp else 24.dp,
+                    ),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shadowElevation = 8.dp,
                 ) {
-                NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+                NavigationBar(
+                    containerColor = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    // 沉浸模式：压掉 NavigationBar 自带的底部 inset，改由外层
+                    // navigationBarsPadding 撑出这段高度——Surface 背景随之画到
+                    // 屏幕最下沿，手势条叠在底栏上而不是露出一截黑边。
+                    windowInsets = if (chatImmersive) WindowInsets(0, 0, 0, 0) else NavigationBarDefaults.windowInsets,
+                    modifier = if (chatImmersive) Modifier.navigationBarsPadding().height(64.dp) else Modifier,
+                ) {
                     TellevTab.entries.forEach { tab ->
                         val tabLabelRes = when (tab) {
                             TellevTab.Chat -> R.string.nav_tab_chat
@@ -357,7 +394,13 @@ fun TellevRoot() {
                             onClick = {
                                 if (tab == TellevTab.Wechat) wechatOpen = true else navigateToTab(tab.route)
                             },
-                            icon = { Icon(tab.icon, contentDescription = stringResource(tabLabelRes)) },
+                            icon = {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = stringResource(tabLabelRes),
+                                    modifier = Modifier.size(if (chatImmersive) 22.dp else 24.dp),
+                                )
+                            },
                             label = {
                                 Text(
                                     text = stringResource(tabLabelRes),
@@ -410,6 +453,8 @@ fun TellevRoot() {
                     bubbleAlpha = bubbleAlpha,
                     chatFontSizeSp = chatFontSizeSp,
                     interfaceStyle = interfaceStyle,
+                    immersive = chatImmersive,
+                    onBarsVisibleChange = { chatBarsVisible = it },
                     onOpenSettings = { navigateToTab(TellevTab.Settings.route) },
                     onOpenPlugins = { navigateToTab(TellevTab.Extensions.route) },
                     onOpenProviderSettings = { navController.navigate("settings/providers") },
