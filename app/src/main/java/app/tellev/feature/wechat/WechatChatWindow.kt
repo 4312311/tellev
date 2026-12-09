@@ -7,9 +7,11 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -622,15 +624,38 @@ internal fun WechatChatWindow(
 internal fun formatPhoneClock(millis: Long): String =
     java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
 
-/** Takes a long-press — no ripple, taps still go to the bubble's own controls. */
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.messageLongPress(onLongPress: () -> Unit): Modifier = composed {
-    combinedClickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        onClick = {},
-        onLongClick = onLongPress,
-    )
+/**
+ * Takes a long-press — no ripple, taps still go to the bubble's own controls.
+ * 气泡内的 clickable（点图、点语音、展开内心，enabled = false 也一样）在 Main pass 先拿到 down/up 并
+ * 消费掉，外层的 combinedClickable 等不到未消费的 down，所以手写检测：down 照收，超时靠 withTimeoutOrNull
+ * 计时——手指不动时 Press 与 Release 之间没有任何事件，按「事件到达」计时的写法永远不会触发；
+ * 等待期间列表滚动接管（move 被消费）即取消；长按触发后吃掉剩余的 up，气泡内不再当成一次点击。
+ */
+private fun Modifier.messageLongPress(onLongPress: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        // Final pass：气泡内 clickable 和列表滚动在这一轮有没有接管，这时都已见分晓。
+        // null = 等到超时，是长按；非 null = 已抬起或被滚动接管。
+        val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.type == PointerEventType.Release) break
+                // Press 在 Final pass 会再派发一次且已被气泡内 clickable 消费，不算接管。
+                if (event.type != PointerEventType.Press && change.isConsumed) break // 列表滚动接管了这次手势
+            }
+        } == null
+        if (!timedOut) return@awaitEachGesture
+        down.consume()
+        onLongPress()
+        // 长按已开菜单：这次手势剩下的事件（尤其 up）在 Initial pass 先吃掉，气泡内的
+        // clickable 就不会再把它当成一次点击。
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            event.changes.forEach { it.consume() }
+            if (event.changes.all { !it.pressed }) break
+        }
+    }
 }
 
 /** How a message without text (a picture, a transfer…) is cited: its kind or its place. */
@@ -933,16 +958,15 @@ private fun WechatMediaBubble(
     onMediaClick: (MediaRecord) -> Unit,
     onRetryMedia: () -> Unit,
 ) {
-    val size = Modifier.size(width = 180.dp, height = 140.dp)
+    // 宽度固定 180dp，高度按图片真实比例自适应（读不出比例时退回原来的 180×140）。
+    val width = 180.dp
+    val height = 140.dp
     when (message.mediaStatus) {
         WX_MEDIA_DONE -> {
-            val file = File(dataRoot, message.mediaPath)
+            val file = remember(message.mediaPath) { File(dataRoot, message.mediaPath) }
             if (message.type == WX_MSG_VIDEO) {
-                Box(
-                    modifier = size.clickable {
-                        onMediaClick(message.toMediaRecord())
-                    },
-                ) {
+                // 视频是封面 + ▶，封面不随比例变高。
+                WxMediaSlot(width, height, message.declare, onOpen = { onMediaClick(message.toMediaRecord()) }) {
                     val poster = message.posterPath.takeIf { it.isNotBlank() }?.let { File(dataRoot, it) }
                     if (poster != null && poster.isFile) {
                         SubcomposeAsyncImage(
@@ -960,14 +984,12 @@ private fun WechatMediaBubble(
                         fontSize = 32.sp,
                         modifier = Modifier.align(Alignment.Center),
                     )
-                    // 生成完了简述才有处可看：角标点开大图。
-                    WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
-                        onMediaClick(message.toMediaRecord())
-                    }
                 }
             } else {
-                Box(
-                    modifier = size.clickable { onMediaClick(message.toMediaRecord()) },
+                WxMediaSlot(
+                    width, height, message.declare,
+                    onOpen = { onMediaClick(message.toMediaRecord()) },
+                    adaptTo = file,
                 ) {
                     SubcomposeAsyncImage(
                         model = file,
@@ -975,17 +997,13 @@ private fun WechatMediaBubble(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
-                        onMediaClick(message.toMediaRecord())
-                    }
                 }
             }
         }
-        WX_MEDIA_ERROR -> Box(
-            modifier = size.background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp)),
-        ) {
+        // 图没生成出来，简述还能告诉用户这本该是一张什么图（角标原地看）。
+        WX_MEDIA_ERROR -> WxMediaSlot(width, height, message.declare, onOpen = onRetryMedia) {
             Column(
-                modifier = Modifier.fillMaxSize().clickable(onClick = onRetryMedia).padding(8.dp),
+                modifier = Modifier.fillMaxSize().background(Wx.bg1).padding(8.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -996,13 +1014,9 @@ private fun WechatMediaBubble(
                     color = Wx.fg1,
                 )
             }
-            // 图没生成出来，简述还能告诉用户这本该是一张什么图。
-            WxDeclareChip(message.declare, Modifier.align(Alignment.BottomEnd)) {
-                onMediaClick(message.toMediaRecord())
-            }
         }
         else -> Box(
-            modifier = size.background(Wx.bg1, RoundedCornerShape(WxDim.BUBBLE_CORNER.dp)),
+            modifier = Modifier.size(width, height).wxMediaFrame().background(Wx.bg1),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1305,26 +1319,6 @@ private fun WxMessage.toMediaRecord(): MediaRecord = MediaRecord(
     mediaType = if (type == WX_MSG_VIDEO) app.tellev.core.media.MEDIA_TYPE_VIDEO else app.tellev.core.media.MEDIA_TYPE_IMAGE,
     format = mediaFormat,
     posterPath = posterPath.takeIf { it.isNotBlank() },
-    // The viewer prints the Chinese summary under the picture; the「简述」badge leads there.
-    declare = declare.takeIf { it.isNotBlank() },
+    // 简述在气泡的图片位上原地看（「简述」角标），大图查看器里不再重复。
+    declare = null,
 )
-
-/**
- * 图片/视频右下角的「简述」角标：半透明黑底白字，只在模型写了中文简述时出现。
- * 点它和点图走同一个大图查看器，简述全文显示在图下面。
- */
-@Composable
-private fun WxDeclareChip(declare: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    if (declare.isBlank()) return
-    Text(
-        stringResource(R.string.wx_media_declare),
-        color = Color.White,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        modifier = modifier
-            .padding(6.dp)
-            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    )
-}

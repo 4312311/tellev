@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -61,13 +62,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +82,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +96,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import app.tellev.LocalTellevGraph
+import app.tellev.R
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WechatData
 import app.tellev.feature.chat.ChatSessionAssets
@@ -1436,6 +1443,114 @@ internal fun WxSelectCircle(selected: Boolean) {
             }
         }
     }
+}
+
+// ----------------------------------------------------------------------
+// 图片位（聊天气泡与朋友圈共用）：外框、自适应高度、简述角标
+// ----------------------------------------------------------------------
+
+/** 自适应高度的限幅：高 = 宽 × 真实高宽比，夹在 0.5~1.6 倍宽之间（长图不至于撑爆列表）。 */
+private const val WX_IMAGE_MIN_RATIO = 0.5f
+private const val WX_IMAGE_MAX_RATIO = 1.6f
+
+private val wxImageRatioCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+/**
+ * 图片的真实高宽比（高/宽）：只读文件头、不解码位图；文件缺失或读不出来返回 null。
+ * 结果按「路径 + 修改时间 + 大小」缓存，图被重新生成后不会拿到旧比例。
+ */
+internal fun wxImageHeightRatio(file: File): Float? {
+    if (!file.isFile) return null
+    val key = "${file.path}:${file.lastModified()}:${file.length()}"
+    wxImageRatioCache[key]?.let { return it }
+    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(file.path, opts)
+    val ratio = if (opts.outWidth > 0 && opts.outHeight > 0) opts.outHeight.toFloat() / opts.outWidth else null
+    if (ratio != null) {
+        if (wxImageRatioCache.size > 512) wxImageRatioCache.clear()
+        wxImageRatioCache[key] = ratio
+    }
+    return ratio
+}
+
+/** 图片/视频位的外框：圆角、极浅投影、压在图上的一圈发丝线（随主题明暗）。 */
+internal fun Modifier.wxMediaFrame(): Modifier = composed {
+    val shape = RoundedCornerShape(WxDim.MEDIA_FRAME_CORNER.dp)
+    val line = Wx.lineStrong
+    this
+        .shadow(1.dp, shape)
+        .clip(shape)
+        .drawWithContent {
+            drawContent()
+            // 线宽 2dp 压在边缘上，外半被圆角裁掉，图上留下 1dp 的一圈。
+            drawRoundRect(
+                color = line,
+                cornerRadius = CornerRadius(shape.topStart.toPx(size, this)),
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+}
+
+/**
+ * 一张图片位：宽固定、高按图片真实高宽比自适应（[adaptTo] 传图片文件；读不出比例时用
+ * [fallbackHeight]），带 [wxMediaFrame] 外框和右下角「简述」角标。
+ * 点图是 [onOpen]（大图查看器，里面不再重复简述）；点角标，图片位原地换成随主题的简述板
+ * （亮色白板、暗色黑板，上面是 declare 全文），再点一下回到图。
+ */
+@Composable
+internal fun WxMediaSlot(
+    width: Dp,
+    fallbackHeight: Dp,
+    declare: String,
+    onOpen: () -> Unit,
+    adaptTo: File? = null,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val ratio = adaptTo?.let { remember(it) { wxImageHeightRatio(it) } }
+    val imageHeight = ratio?.let { width * it.coerceIn(WX_IMAGE_MIN_RATIO, WX_IMAGE_MAX_RATIO) } ?: fallbackHeight
+    var showDeclare by remember(declare) { mutableStateOf(false) }
+    Box(
+        Modifier
+            .width(width)
+            // 简述板至少占图的高度，文字更长时向下撑开，不截断。
+            .then(if (showDeclare) Modifier.heightIn(min = imageHeight) else Modifier.height(imageHeight))
+            .wxMediaFrame()
+            .background(if (showDeclare) Wx.bg2 else Color.Transparent)
+            .clickable { if (showDeclare) showDeclare = false else onOpen() },
+    ) {
+        if (showDeclare) {
+            Text(
+                declare,
+                color = Wx.fg0,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(10.dp),
+            )
+        } else {
+            content()
+        }
+        if (declare.isNotBlank()) {
+            WxDeclareChip(active = showDeclare, modifier = Modifier.align(Alignment.BottomEnd)) {
+                showDeclare = !showDeclare
+            }
+        }
+    }
+}
+
+/** 「简述」角标：半透明黑底白字；[active]（正显示简述板）时换成品牌色底，表示点它切回图片。 */
+@Composable
+internal fun WxDeclareChip(active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Text(
+        stringResource(R.string.wx_media_declare),
+        color = Color.White,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        modifier = modifier
+            .padding(6.dp)
+            .background(if (active) Wx.brand else Color.Black.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 // ----------------------------------------------------------------------

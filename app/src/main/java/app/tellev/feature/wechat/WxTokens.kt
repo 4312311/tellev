@@ -261,6 +261,8 @@ object WxDim {
     const val BUBBLE_CORNER = 6
     /** 气泡尾巴的长度（dp）：贴在主体外，正文内边距要在尾巴侧多让一份。 */
     const val BUBBLE_TAIL = 6
+    /** 图片/视频位的圆角（dp）：聊天气泡与朋友圈九宫格共用的外框。 */
+    const val MEDIA_FRAME_CORNER = 6
     const val BUBBLE_TEXT = 17
     const val BADGE_TEXT = 12
     const val DIALOG_WIDTH = 300
