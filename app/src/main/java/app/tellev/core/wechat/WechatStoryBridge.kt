@@ -49,6 +49,11 @@ class WechatStoryBridge(
                     enabled = true,
                     constant = true,
                     insertionOrder = STORY_INSERTION_ORDER,
+                    // ↓Char (after the character definitions): cards keep personas at ↑Char
+                    // and their deeper lore at ↓Char, and a position bucket always renders
+                    // before any ↓Char entry — this must join the card's deeper lore for the
+                    // big order below to put it last (verified with the 熟女双人的夜恋 card).
+                    position = WorldInfoPosition.AFTER.value,
                     // The user asked for this injection; the world-info budget must not drop it.
                     ignoreBudget = true,
                     comment = "正文里的微信",
@@ -65,9 +70,13 @@ class WechatStoryBridge(
         const val TIME_ENTRY_ID = "time-tag"
 
         /**
-         * After the card's own entries (world info text sorts ascending by order): the
-         * story's lore stays whole, and this entry — the one block whose chat records and
-         * moments change every turn — is the last thing read before the chat history.
+         * After the card's own entries: world info sorts ascending by order within one
+         * position bucket, so a large order only helps once this entry sits in the last
+         * bucket (↓Char) — cards commonly keep their personas at ↑Char and everything else
+         * at ↓Char, and order alone would then leave it stuck mid-lore. This entry — the
+         * one block whose chat records and moments change every turn — ends up the last
+         * thing read before the chat history. Only a card entry at ↓Char with a yet larger
+         * order would come after it.
          */
         private const val STORY_INSERTION_ORDER = 100_000
 
