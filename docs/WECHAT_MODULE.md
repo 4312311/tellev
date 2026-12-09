@@ -71,7 +71,7 @@ WxMomentPost（一条动态）
 
 `timeSynced` 是 `nowMillis > 0` 的派生属性。`WechatViewModel.timeSync` 暴露四态：`UNSYNCED`（未同步，S0）→ `STALE`（最新正文楼层既没有标签、块里也拼不出完整时间，S1）/ `INFERRED`（最新楼层缺标签，但时钟已按其块内最晚完整时间推定，内容正常导入）→ `SYNCED`（正常，S2）。
 
-`WxMessage` 要点：`senderId`（`me` 或联系人 id）、`type`（`WX_MSG_*` 九种）、`text`（文本/语音稿/媒体原始标签/引用的回复正文）、`amount`/`note`/`targetName`（红包转账定位的载荷）、`quoteSenderId`/`quoteSenderName`/`quoteText`、`createdAtMillis`、`fromAi`、`mediaStatus`/`mediaPath`/`posterPath`、`actionState`（红包领取/转账收退）。
+`WxMessage` 要点：`senderId`（`me` 或联系人 id）、`type`（`WX_MSG_*` 九种）、`text`（文本/语音稿/媒体原始标签/引用的回复正文）、`inner`（文本消息的内心描写，2026-12-09 起，见第 7 节）、`amount`/`note`/`targetName`（红包转账定位的载荷）、`quoteSenderId`/`quoteSenderName`/`quoteText`、`createdAtMillis`、`fromAi`、`mediaStatus`/`mediaPath`/`posterPath`、`actionState`（红包领取/转账收退）。
 
 `WechatSettings`（App 级，存扩展设置 `extensions/wechat/settings.json` 的 `settings` 键）分四组：
 - 接口：`apiMode`（`main` 沿用主设置当前选中服务 / `custom` 独立 API——`customBaseUrl` + `customModel` 存设置 json，密钥存 SecretStore `wechat-custom-api-key`，按 openai-compatible 发请求；`customProviderId` 为废弃字段仅保数据兼容）、`temperature`、`maxTokens`（默认 20000）
@@ -95,7 +95,7 @@ WxMomentPost（一条动态）
 1. 取手机数据、设置（`forSession` 把会话级世界书/过滤套到旧字段上）、provider
 2. `systemPrompt` = 破限 + 单聊/群聊规则 + 【基本信息】+ 联系人人设 + 【世界设定】+ 【最近剧情】+ 【剧情背景】+ 【聊天记录】（见 `WechatPromptKit.buildChatSystemPrompt`）；user 轮 = 用户待回复的那几条（`latestUserMessages`）+ 格式提醒（`chatUserTurn`，把「时间标签 + `<wechat>` 块 + `</wechat>` 不能省略」放到模型最后读到的地方）
 3. `runGeneration`（非流式，一次 system + 一次 user）
-4. `WechatReplyParser` 解析 → `WechatReplyAssembler.messagesFromLines` → `appendReply` 落盘并启动媒体生成。模型漏写 `</wechat>`（或闭合写坏）时，有起始标签就把起始标签之后当块正文照常解析，裸块标签行丢弃，标签不会变成消息气泡
+4. `WechatReplyParser` 解析 → `WechatReplyAssembler.messagesFromLines` → `appendReply` 落盘；配图/视频**后台逐张生成**（ViewModel 传 `mediaScope`，busy 锁在文字落地时即解除，期间可继续发消息/点下一次生成；每张落定回调刷新数据；不传 scope 则保持旧的同步等待语义）。模型漏写 `</wechat>`（或闭合写坏）时，有起始标签就把起始标签之后当块正文照常解析，裸块标签行丢弃，标签不会变成消息气泡
 5. 时钟跟随本轮回复：手机轮的时间全部按共享时钟（`nowMillis`）解析，不碰系统时间；回复结束时间若晚于当前时钟则推进（**手机轮只进不退**，倒退只会来自正文标签变化）。行级戳超前时钟 6 小时内按原样保留（回复自然往后走几分钟），超过才回拨「昨天/去年」或钉回时钟。未同步（nowMillis=0）时直接拒绝生成，绝不把系统时间戳进剧情
 
 要点：
@@ -113,7 +113,7 @@ WxMomentPost（一条动态）
 | **刷新** `refreshMoments` | 朋友圈页下拉 | 挑 1~3 位此刻有内容可发的联系人发新动态（不必人人发），也可顺带给已有动态点赞评论 | 内容入库；`momentsRefreshedAt = 时钟`；时钟按时间标签只进不退；不累加 momentsUnread（只从页面触发） |
 | **生成互动** `generateMomentInteractions` | 待互动条按钮 | 逐项列出待互动内容（`awaitingSummary`）：(a) 用户刚发的动态 → 挑合适联系人点赞/评论；(b) 用户在别人动态下的评论 → **该动态作者必须回复** | 入库并清除对应标记；没产生任何互动时报错提示可重试（标记保留） |
 
-块解析为空（只有时间标签）是合法结果，不算失败；解析不出块才算 `parse_failed`。模型漏写 `</moments>`（或起始标签带属性）时，`extractMomentsBlocks` 回退取起始标签之后到结尾为块体，`stripWechat` 也把未闭合块剥掉，post/like/comment 照常解析。新动态的配图走共享的 `MediaGenerationRunner` 生图管线（`generateMomentMedia` / `retryMomentMedia`）。
+块解析为空（只有时间标签）是合法结果，不算失败；解析不出块才算 `parse_failed`。模型漏写 `</moments>`（或起始标签带属性）时，`extractMomentsBlocks` 回退取起始标签之后到结尾为块体，`stripWechat` 也把未闭合块剥掉，post/like/comment 照常解析。新动态的配图走共享的 `MediaGenerationRunner` 生图管线（`generateMomentMedia` / `retryMomentMedia`），**后台逐张生成、不阻塞请求返回**（2026-12-09 起，与聊天回复同规则）。
 
 ## 5. 微信 → 正文（注入）
 
@@ -170,7 +170,7 @@ WxMomentPost（一条动态）
 ```
 | 类型 | 内容写法 |
 |---|---|
-| `[文本]` | 直接写 |
+| `[文本]` | 直接写（可夹 emoji）；后面可以跟 `[内心]心里话`（见下） |
 | `[语音]` | 说的话（App 显示时长 = 字数/4 秒，点击展开文字） |
 | `[图片]` | `[img_Declare]图片的中文简述[/img_Declare][image]英文提示词[/image]`（简述可省；没包标签的裸提示词、`[img]…[/img]` 也收） |
 | `[视频]` | `[video_Declare]视频的中文简述[/video_Declare][video]英文提示词[/video]` |
@@ -182,6 +182,8 @@ WxMomentPost（一条动态）
 `chatType`/`chatName` 属性是用户坚持保留的：正文里的块必须自带窗口信息才能路由。正文一次回复可以带多个块。单聊/群聊提示词里对三个属性有逐项说明和完整示例。
 
 **媒体只认一种写法**（2026-12-09 起）：微信是公共平台，不绑定某一本世界书，解析端不再折叠 `[图片]（中文描述）（英文提示词）` 这类记法——除上面的 app 格式外，`[图片]` 行的内容原样当提示词。简述（Declare，与主聊天 media-auto-generation 的 `[img_Declare]` 同一名法）解析后单独存 `WxMessage.declare`，不进 `text`、不进生图提示词；聊天气泡/朋友圈格右下角的「简述」角标点开大图查看器看全文。楼层重读时只有类型和提示词决定是否复用旧图，只改简述不重跑 ComfyUI。
+
+**内心描写**（2026-12-09 起）：文本消息说出口的话后面跟 `说出口的话[内心]没说出口的话`，只教给 `[文本]`——口是心非或情绪起伏大才写，一轮最多 1~2 条，不能单独成条。解析（`splitInnerThought`）认 `[内心]`/`[内心描写]`/`[内心独白]`/`[心声]`/`[OS]`/`[内心：`/`（内心：` 各写法，剥习惯性 `[/内心]`；内心自成一行时并入上一条**同发送人**的文本消息（名字对不上、或前面没有文本消息则整行丢弃）；一轮硬上限 2 条（`MAX_INNER_PER_REPLY`，超出只留说出口的话，标记也剥掉）。语音/引用行里的 `[内心]` 原样保留不解析。存 `WxMessage.inner` 独立字段：列表预览、横幅、引用摘要都只读 `text` 不外泄。气泡默认折叠（下方灰色思考泡+「内心」标记），点气泡展开（虚线下淡色斜体），编辑对话框有选填内心栏（清空即删）；展开状态按消息 id 记在窗口级，离开窗口恢复折叠。`formatHistory` 回灌拼回 `内容[内心]心里话`（只对文本消息），模型记得自己上次的口是心非。约束：只解析 AI 发的消息，「我」发的消息不解析；群聊规则是成员看不见彼此的内心，正文规则是 {{user}} 和别的角色不能像是听见了它。
 
 **历史回灌**（`formatHistory` / 朋友圈现状 `injectText` 共用 `mediaHistoryText`）：简述永远完整；提示词只对本次请求里最新的 2 个图片/视频（`HISTORY_FULL_MEDIA_COUNT`）保留全文，更早的截前 80 字加 `…`，没有提示词显示 `（已发送）`。
 
@@ -228,7 +230,7 @@ WxMomentPost（一条动态）
 ## 8. 界面现状
 
 - **聊天列表**：顶部时钟头（S2 灰色居中「微信时间 …」；S0/S1/INFERRED 是横幅——S0「微信时间未同步：先回正文聊一轮…」、S1「最新一条正文回复没有时间标签，微信时间停留在 …」（均带「手动设置时间 / 重新同步」），INFERRED「…微信时间按其中最后一条消息推定为 …」）、置顶排序、未读徽标（头像右上角、白描边、压角露出 3dp）、橙色「待回复 N」、底栏未读角标。**页面切换是微信式推入过渡**（`WxSlideOver`：280ms 右侧滑入/滑出）：聊天窗口、朋友圈、「我」页五个子页、世界书条目页、剧情预览都走它
-- **聊天窗口**：同款时钟头；S0 时输入框禁用（提示「时间未同步，暂时不能发消息」），生成回复按钮同样拒绝；有待回复消息时底部橙色条 + 绿色「生成回复」，生成中橙条文字换成「对方正在输入…」、按钮位换成转圈（不可再点），列表底部出现对方侧「输入中」气泡（头像 + 三个跳动小点），并自动滚到该气泡；**新消息逐条揭示**——进窗口带着未读时从「总数 − 未读」开始每 0.9~1.5s 随机放出一条，看着窗口时新到达的同样逐条播（纯显示层，数据始终整批入库）；每轮联系人回复下方显示完整时间 `yyyy-MM-dd HH:mm`，首条或间隔 ≥5 分钟有居中的完整时间线（回复上方不重复）
+- **聊天窗口**：同款时钟头；S0 时输入框禁用（提示「时间未同步，暂时不能发消息」），生成回复按钮同样拒绝；有待回复消息时底部橙色条 + 绿色「生成回复」，生成中橙条文字换成「对方正在输入…」、按钮位换成转圈（不可再点），列表底部出现对方侧「输入中」气泡（头像 + 三个跳动小点），并自动滚到该气泡；**新消息逐条揭示**——进窗口带着未读时从「总数 − 未读」开始每 0.9~1.5s 随机放出一条，看着窗口时新到达的同样逐条播（纯显示层，数据始终整批入库）；每轮联系人回复下方显示完整时间 `yyyy-MM-dd HH:mm`，首条或间隔 ≥5 分钟有居中的完整时间线（回复上方不重复）；**内心折叠**：带内心描写的文本气泡默认只显示正文，下方灰色思考泡+「内心」小字标记，点气泡展开（180ms 动画，虚线下淡色斜体显示没说出口的话），再点收起；长按菜单/多选/引用不受影响
 - **手动设置时间对话框**：输入框 + 校验（错误红框不关窗）+ 回拨提示；列表页和聊天窗口都能开
 - **长按气泡** → 真微信样式深色横条菜单（`WxBubbleMenu`：贴气泡上方、自己右对齐/对方左对齐、指向三角、折行、气泡加深为选中态）：引用 / 编辑（仅文本、语音、引用类）/ 多选 / 删除（红）。**多选**：勾选框在头像对侧、顶栏「已选 N 项」、底部删除操作条（确认后逐条 `deleteMessage`，导入消息同步清 `storyImports` 记录不导回）。AI 生成的消息也可编辑删除；来自正文楼层的消息只在楼层**时间**变化时撤回重读（见第 6 节）
 - **全局横幅**：不在微信 tab 时，新单聊/群聊消息与朋友圈生成成功走 app 根层的 `WxGlobalBannerHost`（微信样式 `WxBanner`，5 秒自动消失，队列 FIFO、同聊天合并计数）；点聊天横幅跳微信开窗、点朋友圈横幅跳微信进朋友圈。人在微信 tab 时聊天新消息仍走页内横幅；朋友圈横幅页内也渲染同款
