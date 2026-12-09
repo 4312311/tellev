@@ -25,6 +25,8 @@ setapp_accent_sakura	樱粉
 setapp_accent_warm	暖橘
 setapp_bubble_alpha	气泡不透明度：%1$d%%
 setapp_font_size	对话字号：%1$d sp
+setapp_immersive_chat	沉浸式聊天
+setapp_immersive_chat_desc	拖动对话时收起顶栏与输入栏，滚回最底部或点击恢复；三条栏变为紧凑尺寸
 setapp_preview_text	预览：这是一段对话文字
 setapp_theme_dark	深色
 setapp_theme_light	浅色

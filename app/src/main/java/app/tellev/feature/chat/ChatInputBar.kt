@@ -74,6 +74,7 @@ internal fun ChatInputBar(
     onStop: () -> Unit,
     onStopImage: () -> Unit = {},
     useDsh: Boolean = false,
+    compact: Boolean = false,
     onOpenModelSettings: () -> Unit = {},
     onOpenMediaPreview: () -> Unit = {},
     quickReplies: List<app.tellev.core.quickreply.QuickReplyNode> = emptyList(),
@@ -82,14 +83,19 @@ internal fun ChatInputBar(
     val context = LocalContext.current
     val canSend = text.isNotBlank() || attachments.isNotEmpty()
 
+    // 沉浸模式的紧凑尺寸：只减内外留白，输入框/按钮本体尺寸不动，保证好按。
+    val outerVertical = if (compact) 6.dp else 10.dp
+    val outerHorizontal = if (compact) 10.dp else 14.dp
+    val innerPadding = if (compact) 4.dp else 8.dp
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (useDsh) Modifier.padding(vertical = 10.dp) else Modifier
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(28.dp))
+            .then(if (useDsh) Modifier.padding(vertical = outerVertical) else Modifier
+                .padding(horizontal = outerHorizontal, vertical = outerVertical)
+                .clip(RoundedCornerShape(if (compact) 24.dp else 28.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = bubbleAlpha))
-                .padding(8.dp)),
+                .padding(innerPadding)),
     ) {
         // 快速回复按钮行：全局配置的 chips，folder 尾部带 › 表示下级菜单。
         if (quickReplies.isNotEmpty()) {

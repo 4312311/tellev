@@ -4,6 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -19,12 +25,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -75,6 +85,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +114,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +125,8 @@ fun ChatScreen(
     chatFontSizeSp: Int = 16,
     modifier: Modifier = Modifier,
     interfaceStyle: InterfaceStyle = InterfaceStyle.Classic,
+    immersive: Boolean = false,
+    onBarsVisibleChange: (Boolean) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenProviderSettings: () -> Unit = {},
@@ -149,6 +163,8 @@ fun ChatScreen(
                 bubbleAlpha = bubbleAlpha,
                 chatFontSizeSp = chatFontSizeSp,
                 useDsh = interfaceStyle == InterfaceStyle.Dsh,
+                immersive = immersive,
+                onBarsVisibleChange = onBarsVisibleChange,
                 onOpenSettings = onOpenSettings,
                 onOpenPlugins = onOpenPlugins,
                 onOpenProviderSettings = onOpenProviderSettings,
@@ -167,6 +183,8 @@ private fun ChatContentScreen(
     bubbleAlpha: Float,
     chatFontSizeSp: Int,
     useDsh: Boolean,
+    immersive: Boolean,
+    onBarsVisibleChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenProviderSettings: () -> Unit,
@@ -360,6 +378,51 @@ private fun ChatContentScreen(
     val imeExtraPx = maxOf(WindowInsets.ime.getBottom(density) - bottomBarReservePx, 0f)
     val imeExtraPadding = with(density) { imeExtraPx.toDp() }
 
+    // ── 沉浸模式：三栏（顶栏 / 底部导航栏 / 输入栏）显隐 ──
+    // 状态机是唯一事实来源：顶部/输入栏直接读 barsVisible，底部导航栏由
+    // onBarsVisibleChange 同步到 TellevRoot（转换发生在手势处理里，同步回调
+    // 落在下一帧重组之前，三栏同帧联动，不会错帧）。
+    val barsVisibility = remember(state.currentSession?.id) { ChatBarsVisibility() }
+    var barsVisible by remember(state.currentSession?.id) { mutableStateOf(true) }
+    val onBarsVisibleChangeState = rememberUpdatedState(onBarsVisibleChange)
+    LaunchedEffect(barsVisibility) {
+        barsVisibility.onTransition = { visible ->
+            barsVisible = visible
+            onBarsVisibleChangeState.value(visible)
+        }
+    }
+    // 键盘弹出强制显示（关闭不改变状态）。
+    val imeOpen = rememberUpdatedState(WindowInsets.ime.getBottom(density) > 0)
+    LaunchedEffect(barsVisibility) {
+        snapshotFlow { imeOpen.value }
+            .collect { open -> barsVisibility.onImeChanged(open) }
+    }
+    // 沉浸模式下的手势监听只对「非键盘弹出」时的用户拖动/点击生效。
+    val barsGestureEnabled = rememberUpdatedState(immersive && !imeOpen.value)
+
+    // 三栏显隐的滚动补偿：顶栏收起/展开会让列表顶边移动 56dp，内容在屏幕上跟着
+    // 跳，用等量反向滚动把内容钉回原位。停在最底部时的显隐由 scrollToItem 钉底
+    // 处理：显示时在三栏动画期间逐帧把最底部钉在视口底（否则最后一条消息会被
+    // 滑入的输入栏盖住），隐藏时接受底部让出的空白。
+    var lastBarsVisible by remember(state.currentSession?.id) { mutableStateOf(true) }
+    LaunchedEffect(barsVisible) {
+        if (barsVisible == lastBarsVisible) return@LaunchedEffect
+        val showing = barsVisible
+        lastBarsVisible = barsVisible
+        val topBarPx = with(density) { 56.dp.toPx() }
+        val lastIndex = state.messages.lastIndex.coerceAtLeast(0)
+        if (showing && barsVisibility.settledAtBottom) {
+            repeat(14) {
+                if (listTouch) return@LaunchedEffect
+                runCatching { listState.scrollToItem(lastIndex, Int.MAX_VALUE) }
+                withFrameNanos { }
+            }
+        } else if (!listState.isScrollInProgress) {
+            // 用户正在拖动/惯性中时不抢滚动权，让手势自己决定位置。
+            listState.scrollBy(if (showing) topBarPx else -topBarPx)
+        }
+    }
+
     DshDrawer(
         enabled = useDsh,
         sessions = state.sessions,
@@ -378,7 +441,26 @@ private fun ChatContentScreen(
         chatState = state,
     ) { state ->
     Column(modifier = modifier.fillMaxSize().padding(bottom = imeExtraPadding)) {
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(200)) + fadeIn(tween(200)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(200)) + fadeOut(tween(200)),
+        ) {
+        Column {
+        // 紧凑顶栏不能直接 Modifier.height(56)：TopAppBar 内部按「状态栏 inset +
+        // 64dp」自排，外部压缩会把内容裁没。改为清零自身 inset，状态栏区域用
+        // 同色条垫出，顶栏本体拿干净的高度。
+        if (immersive) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .height(with(density) { WindowInsets.statusBars.getTop(density).toDp() }),
+            )
+        }
         TopAppBar(
+            modifier = if (immersive) Modifier.height(56.dp) else Modifier,
+            windowInsets = if (immersive) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -531,6 +613,19 @@ private fun ChatContentScreen(
                 }.padding(horizontal = 16.dp, vertical = 6.dp),
             )
         }
+        }
+        }
+
+        // 顶栏收起后正文仍不进入状态栏区域：垫一条与顶栏同色的状态栏条，
+        // 避免时间/电量图标压在消息文字上，也避免顶部出现色差。
+        if (!barsVisible) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .height(with(density) { WindowInsets.statusBars.getTop(density).toDp() }),
+            )
+        }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -543,8 +638,14 @@ private fun ChatContentScreen(
             val panelViewportHeight = with(density) {
                 (constraints.maxHeight + imeExtraPx).toDp()
             }
+            // 沉浸模式三栏全收起时视口就是整个屏幕，卡片面板不再扣掉工具栏高度，
+            // 竖图能接近整屏显示。
             val htmlPanelMaxHeight =
-                if (panelViewportHeight > 112.dp) panelViewportHeight - 112.dp else panelViewportHeight
+                when {
+                    immersive && !barsVisible -> panelViewportHeight
+                    panelViewportHeight > 112.dp -> panelViewportHeight - 112.dp
+                    else -> panelViewportHeight
+                }
 
             // Per-session background: full-bleed image with a surface-tinted
             // scrim so bubbles of both roles keep readable contrast.
@@ -571,14 +672,51 @@ private fun ChatContentScreen(
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             followLatest = false
                             listTouch = true
+                            var dragged = false
+                            var travelled = 0f
+                            val slop = viewConfiguration.touchSlop
                             try {
-                                do { val event = awaitPointerEvent(PointerEventPass.Initial) }
-                                while (event.changes.any { it.pressed })
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (barsGestureEnabled.value) {
+                                        // 拖动（含长卡片内被 WebView 接管的触摸）→ 通知状态机；
+                                        // 程序化滚动（流式跟随）不会进入这里。位移按手势累计，
+                                        // 慢速拖动（单帧位移小于 slop）也能被识别。
+                                        event.changes.forEach { travelled += it.positionChange().getDistance() }
+                                        if (!dragged && travelled > slop) {
+                                            dragged = true
+                                            barsVisibility.onDragStart(!listState.canScrollForward)
+                                        }
+                                        if (dragged) barsVisibility.onDragMove(!listState.canScrollForward)
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                if (barsGestureEnabled.value) {
+                                    if (!dragged) {
+                                        // 读取收尾事件在 Final pass 的消费情况：图片、按钮
+                                        // 等子节点吃掉的点击不触发沉浸切换。
+                                        val upEvent = awaitPointerEvent(PointerEventPass.Final)
+                                        if (!upEvent.changes.any { it.isConsumed }) barsVisibility.onTap()
+                                    } else {
+                                        // 等惯性滚动结束再判定停点是否在最底部。
+                                        // awaitEachGesture 是受限挂起作用域，等待要放到
+                                        // 子协程里做。
+                                        scope.launch {
+                                            snapshotFlow { listState.isScrollInProgress }.first { !it }
+                                            barsVisibility.onDragSettled(!listState.canScrollForward)
+                                        }
+                                    }
+                                }
                             } finally { listTouch = false }
                         }
                     }
                     .padding(horizontal = 12.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
+                // 三栏收起时列表直抵屏幕下沿，末尾留白要含手势条高度，最后一条
+                // 消息的操作按钮不被手势条压住；显示时保持现状。
+                contentPadding = PaddingValues(
+                    bottom = if (barsVisible) 16.dp else with(density) {
+                        16.dp + WindowInsets.navigationBars.getBottom(density).toDp()
+                    },
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(state.messages, key = { _, msg -> msg.id }) { index, message ->
@@ -702,7 +840,7 @@ private fun ChatContentScreen(
             }
         }
 
-        if (state.generatedImages.isNotEmpty()) {
+        if (state.generatedImages.isNotEmpty() && barsVisible) {
             TextButton(onClick = { showImageGallery = true }) {
                 Text(stringResource(R.string.chat_view_generated_images, state.generatedImages.size))
             }
@@ -806,7 +944,13 @@ private fun ChatContentScreen(
             )
         }
 
+        AnimatedVisibility(
+            visible = barsVisible,
+            enter = expandVertically(expandFrom = Alignment.Bottom, animationSpec = tween(200)) + fadeIn(tween(200)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom, animationSpec = tween(200)) + fadeOut(tween(200)),
+        ) {
         ChatInputBar(
+            compact = immersive,
             text = inputText,
             onTextChange = { inputText = it },
             isGenerating = state.isGenerating,
@@ -865,6 +1009,7 @@ private fun ChatContentScreen(
                 }
             },
         )
+        }
 
         if (showQuickReplyMenu) {
             // 点击了 folder chip 时直接落在该子菜单层。

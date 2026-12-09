@@ -650,6 +650,8 @@
     <string name="setapp_accent_warm">웜 오렌지</string>
     <string name="setapp_bubble_alpha">말풍선 불투명도: %1$d%%</string>
     <string name="setapp_font_size">채팅 글자 크기: %1$d sp</string>
+    <string name="setapp_immersive_chat">몰입형 채팅</string>
+    <string name="setapp_immersive_chat_desc">대화를 드래그하면 상단 바와 입력 바가 숨겨지고, 맨 아래로 스크롤하거나 탭하면 돌아옵니다. 모든 바는 컴팩트 크기로 바뀝니다</string>
     <string name="setapp_preview_text">미리보기: 채팅 텍스트 샘플입니다</string>
     <string name="setapp_theme_dark">다크</string>
     <string name="setapp_theme_light">라이트</string>

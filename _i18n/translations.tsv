@@ -743,6 +743,8 @@ setapp_accent_sakura	Sakura	サクラ	사쿠라
 setapp_accent_warm	Warm orange	ウォームオレンジ	웜 오렌지
 setapp_bubble_alpha	Bubble opacity: %1$d%%	バブル不透明度：%1$d%%	말풍선 불투명도: %1$d%%
 setapp_font_size	Chat font size: %1$d sp	チャット文字サイズ：%1$d sp	채팅 글자 크기: %1$d sp
+setapp_immersive_chat	Immersive chat	没入型チャット	몰입형 채팅
+setapp_immersive_chat_desc	Drag the chat to hide the top and input bars; scroll back to the bottom or tap to restore. All bars switch to a compact size.	チャットをドラッグすると上部バーと入力バーが隠れ、最下部までスクロールするかタップで戻ります。すべてのバーはコンパクトサイズになります	대화를 드래그하면 상단 바와 입력 바가 숨겨지고, 맨 아래로 스크롤하거나 탭하면 돌아옵니다. 모든 바는 컴팩트 크기로 바뀝니다
 setapp_preview_text	Preview: this is a sample chat message	プレビュー：これはチャット文字のサンプルです	미리보기: 채팅 텍스트 샘플입니다
 setapp_theme_dark	Dark	ダーク	다크
 setapp_theme_light	Light	ライト	라이트

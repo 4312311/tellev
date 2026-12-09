@@ -1,0 +1,115 @@
+package app.tellev.feature.chat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChatBarsVisibilityTest {
+
+    private fun newMachine(transitions: MutableList<Boolean> = mutableListOf()) =
+        ChatBarsVisibility(initialVisible = true).also { it.onTransition = { transitions += it } }
+
+    @Test
+    fun `初始为显示且无转换`() {
+        val transitions = mutableListOf<Boolean>()
+        val bars = newMachine(transitions)
+        assertTrue(bars.visible)
+        assertTrue(transitions.isEmpty())
+    }
+
+    @Test
+    fun `拖动离开底部后停下隐藏`() {
+        val bars = newMachine()
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+        assertFalse(bars.settledAtBottom)
+    }
+
+    @Test
+    fun `在底部原地曳动不改变状态`() {
+        val transitions = mutableListOf<Boolean>()
+        val bars = newMachine(transitions)
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = true)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        assertTrue(transitions.isEmpty())
+        assertFalse(bars.settledAtBottom)
+    }
+
+    @Test
+    fun `滚回最底部停下时显示`() {
+        val bars = newMachine()
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        assertTrue(bars.settledAtBottom)
+    }
+
+    @Test
+    fun `点击切换显隐`() {
+        val bars = newMachine()
+        bars.onTap()
+        assertFalse(bars.visible)
+        bars.onTap()
+        assertTrue(bars.visible)
+    }
+
+    @Test
+    fun `流式期间底部点击隐藏后保持隐藏`() {
+        val bars = newMachine()
+        // 停在最底部点一下隐藏
+        bars.onTap()
+        assertFalse(bars.visible)
+        // 程序化滚动不会发事件；用户按住让流式停留也不改变状态
+        assertFalse(bars.visible)
+        // 上滑再滑回底部才恢复
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+    }
+
+    @Test
+    fun `键盘弹出强制显示且收起不隐藏`() {
+        val bars = newMachine()
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+        bars.onImeChanged(open = true)
+        assertTrue(bars.visible)
+        bars.onImeChanged(open = false)
+        assertTrue(bars.visible)
+    }
+
+    @Test
+    fun `重置回到显示`() {
+        val bars = newMachine()
+        bars.onTap()
+        assertFalse(bars.visible)
+        bars.reset()
+        assertTrue(bars.visible)
+    }
+
+    @Test
+    fun `重复的落地与无效事件不产生多余转换`() {
+        val transitions = mutableListOf<Boolean>()
+        val bars = newMachine(transitions)
+        bars.onDragSettled(atBottom = true) // 没有进行中的拖动
+        bars.onTap()
+        assertEquals(listOf(false), transitions)
+        bars.onTap()
+        assertEquals(listOf(false, true), transitions)
+    }
+}

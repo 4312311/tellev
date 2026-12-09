@@ -138,6 +138,7 @@ class TellevGraph private constructor(
     val chatBubbleAlphaFlow = MutableStateFlow(appPreferences.chatBubbleAlpha)
     val interfaceStyleFlow = MutableStateFlow(app.tellev.ui.theme.parseInterfaceStyle(appPreferences.interfaceStyleName))
     val chatFontSizeSpFlow = MutableStateFlow(appPreferences.chatFontSizeSp)
+    val chatImmersiveFlow = MutableStateFlow(appPreferences.chatImmersive)
 
     /**
      * Persist updated compat-module settings and push them to every

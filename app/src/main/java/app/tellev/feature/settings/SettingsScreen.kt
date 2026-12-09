@@ -352,6 +352,7 @@ internal fun SettingsScreen(
                         onSetThemeAccent = viewModel::setThemeAccent,
                         onSetChatBubbleAlpha = viewModel::setChatBubbleAlpha,
                         onSetChatFontSizeSp = viewModel::setChatFontSizeSp,
+                        onSetChatImmersive = viewModel::setChatImmersive,
                         onSetInterfaceStyle = viewModel::setInterfaceStyle,
                     )
 
