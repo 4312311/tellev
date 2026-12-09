@@ -775,4 +775,46 @@ class WechatPromptKitTest {
             assertFalse(WechatPromptKit.expandStoryNames(turn, "阿测", "").contains("{{"))
         }
     }
+
+    // ----------------------------------------------------------------------
+    // 内心描写
+    // ----------------------------------------------------------------------
+
+    @Test fun `history feeds an inner thought back in the taught notation`() {
+        val messages = listOf(
+            WxMessage(id = "m1", senderId = "p1", type = WX_MSG_TEXT, text = "没事，你忙你的吧", inner = "其实特别希望你别走"),
+            WxMessage(id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "没有内心的"),
+            WxMessage(id = "m3", senderId = "p1", type = WX_MSG_VOICE, text = "语音不带内心", inner = "不应出现"),
+        )
+        val lines = WechatPromptKit.formatHistory(
+            data(contacts = listOf(contact("p1", "林雨"))),
+            singleChat("p1", messages), 40,
+        ).lines()
+        assertEquals("[文本]林雨: 没事，你忙你的吧[内心]其实特别希望你别走", lines[0])
+        assertEquals("[文本]林雨: 没有内心的", lines[1])
+        // 语音（及引用等类型）不携带内心，原样回灌。
+        assertEquals("[语音]林雨: 语音不带内心", lines[2])
+    }
+
+    @Test fun `built-in chat prompts teach the inner notation and its limits`() {
+        for (tier in WX_TIERS) {
+            val single = WechatPromptKit.initialSingleChatPrompt(tier)
+            assertTrue("tier $tier single", single.contains("[内心]心里话"))
+            assertTrue("tier $tier single limits", single.contains("大多数轮一条都没有"))
+            assertTrue("tier $tier single only after text", single.contains("不能单独成一条"))
+            val group = WechatPromptKit.initialGroupChatPrompt(tier)
+            assertTrue("tier $tier group", group.contains("[内心]心里话"))
+            // 群成员看不见彼此的内心。
+            assertTrue("tier $tier group privacy", group.contains("看不见彼此的内心"))
+            assertTrue("tier $tier group forbids speaking for user", group.contains("行为和内心"))
+        }
+    }
+
+    @Test fun `built-in story prompt keeps inner thoughts private to their speaker`() {
+        val prompt = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_TEXT)
+        assertTrue(prompt.contains("[内心]心里话"))
+        assertTrue(prompt.contains("都不能像是听见了它"))
+        // 示例里演示了内心写法。
+        assertTrue(prompt.contains("[文本]林雨: 在吗[内心]正想找你"))
+    }
 }

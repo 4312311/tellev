@@ -76,19 +76,26 @@ object WechatReplyAssembler {
             )
             when (line.type) {
                 // Text lines may embed media tags (app media format parity).
-                WX_MSG_TEXT -> for (segment in splitMediaSegments(line.text)) {
-                    when (segment) {
-                        is MediaSegment.Text -> newMessages += message(WX_MSG_TEXT, segment.value)
-                        is MediaSegment.Tag -> {
-                            val kind = if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE
-                            // A kind the window's content tier does not ask for degrades to a text
-                            // message saying what it showed: the model wrote past its rules, and a
-                            // media bubble here would only run into generation (or the wrong kind).
-                            if (tierShows(mediaTier, kind)) {
-                                newMessages += message(kind, segment.originalTag)
-                                    .copy(mediaStatus = WX_MEDIA_PENDING, declare = segment.declare)
-                            } else if (segment.declare.isNotBlank()) {
-                                newMessages += message(WX_MSG_TEXT, segment.declare.trim())
+                WX_MSG_TEXT -> {
+                    val segments = splitMediaSegments(line.text)
+                    // The thought rides the line's last text segment (a line that only shows
+                    // something has no words to hide a thought behind — it is dropped).
+                    val lastText = segments.indexOfLast { it is MediaSegment.Text }
+                    segments.forEachIndexed { i, segment ->
+                        when (segment) {
+                            is MediaSegment.Text -> newMessages += message(WX_MSG_TEXT, segment.value)
+                                .let { if (i == lastText && line.inner.isNotBlank()) it.copy(inner = line.inner) else it }
+                            is MediaSegment.Tag -> {
+                                val kind = if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE
+                                // A kind the window's content tier does not ask for degrades to a text
+                                // message saying what it showed: the model wrote past its rules, and a
+                                // media bubble here would only run into generation (or the wrong kind).
+                                if (tierShows(mediaTier, kind)) {
+                                    newMessages += message(kind, segment.originalTag)
+                                        .copy(mediaStatus = WX_MEDIA_PENDING, declare = segment.declare)
+                                } else if (segment.declare.isNotBlank()) {
+                                    newMessages += message(WX_MSG_TEXT, segment.declare.trim())
+                                }
                             }
                         }
                     }
@@ -524,11 +531,20 @@ object WechatReplyAssembler {
         )
     }
 
-    /** The phone with the message [messageId] of the window [chatId] saying [text] instead. */
-    fun editedMessage(data: WechatData, chatId: String, messageId: String, text: String): WechatData = data.copy(
+    /**
+     * The phone with the message [messageId] of the window [chatId] saying [text] instead.
+     * [inner] rewrites the withheld thought too; null leaves it alone, blank clears it.
+     */
+    fun editedMessage(
+        data: WechatData,
+        chatId: String,
+        messageId: String,
+        text: String,
+        inner: String? = null,
+    ): WechatData = data.copy(
         chats = data.chats.map { chat ->
             if (chat.id != chatId) chat else chat.copy(messages = chat.messages.map {
-                if (it.id != messageId) it else it.copy(text = text)
+                if (it.id != messageId) it else it.copy(text = text, inner = inner ?: it.inner)
             })
         },
     )

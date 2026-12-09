@@ -97,6 +97,8 @@ data class WxMessage(
     val type: String = WX_MSG_TEXT,
     /** Text content; for media messages the original `[image]…`/`[video]…` tag. */
     val text: String = "",
+    /** Text messages: the thought the model wrote after `[内心]` — words nobody in the story hears. Blank on everything else. */
+    val inner: String = "",
     /** Picture / video: the Chinese summary the model wrote in front of the tag; shown and fed back, never generated from. */
     val declare: String = "",
     val mediaStatus: String = "",

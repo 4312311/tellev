@@ -526,4 +526,86 @@ class WechatReplyParserTest {
         val closed = "正文一段。\n<moments><post author=\"江棠\">下班了</post></moments>\n结尾一段。"
         assertEquals("正文一段。\n\n结尾一段。", WechatReplyParser.stripWechat(closed))
     }
+
+    // ----------------------------------------------------------------------
+    // 内心描写：说出口的话 [内心] 没说出口的话
+    // ----------------------------------------------------------------------
+
+    @Test fun `a text line splits at the inner marker`() {
+        fun one(line: String) = WechatReplyParser.parseLines(line).single()
+        val parsed = one("[21:05] [文本]林雨: 没事，你忙你的吧[内心]其实特别希望你别走")
+        assertEquals("林雨", parsed.sender)
+        assertEquals("没事，你忙你的吧", parsed.text)
+        assertEquals("其实特别希望你别走", parsed.inner)
+        // 无类型标签的旧格式行同样切分。
+        val bare = one("[21:06] 林雨: 哦，这样啊[内心]凭什么又是TA")
+        assertEquals("哦，这样啊", bare.text)
+        assertEquals("凭什么又是TA", bare.inner)
+    }
+
+    @Test fun `inner marker spellings fold onto one notation`() {
+        fun inner(line: String) = WechatReplyParser.parseLines(line).single().inner
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[内心描写]累了"))
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[内心独白]累了"))
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[心声]累了"))
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[OS]累了"))
+        // 带冒号的写法收下；括号写法顺带剥掉收尾的右括号。
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[内心：累了"))
+        assertEquals("累了", inner("[21:05] 林雨: 好呀（内心：累了）"))
+        // 写进心里的闭合标签是习惯性多余，剥掉。
+        assertEquals("累了", inner("[21:05] [文本]林雨: 好呀[内心]累了[/内心]"))
+    }
+
+    @Test fun `a thought on its own line continues the sender's previous text message`() {
+        val parsed = WechatReplyParser.parseLines(
+            "[21:05] [文本]林雨: 没事，你忙你的吧\n[21:06] [内心]林雨: 其实特别希望你别走"
+        )
+        assertEquals(1, parsed.size)
+        assertEquals("没事，你忙你的吧", parsed[0].text)
+        assertEquals("其实特别希望你别走", parsed[0].inner)
+        // 不带名字、不带时间戳的裸行也并入。
+        val bare = WechatReplyParser.parseLines("[文本]林雨: 好呀\n[内心]其实不想去")
+        assertEquals(1, bare.size)
+        assertEquals("好呀", bare[0].text)
+        assertEquals("其实不想去", bare[0].inner)
+    }
+
+    @Test fun `a thought naming another speaker or without a text before it is dropped`() {
+        // 上一条是别人的消息：名字对不上，整行丢弃。
+        val other = WechatReplyParser.parseLines("[文本]陈阳: 来啊\n[内心]林雨: 其实不想去\n[文本]陈阳: 定了")
+        assertEquals(2, other.size)
+        assertEquals("", other[0].inner)
+        assertEquals("定了", other[1].text)
+        // 开头第一条就是纯内心：没有可依附的文本，丢弃。
+        val leading = WechatReplyParser.parseLines("[内心]林雨: 其实想让你陪\n[文本]林雨: 好呀")
+        assertEquals(1, leading.size)
+        assertEquals("好呀", leading[0].text)
+        assertEquals("", leading[0].inner)
+    }
+
+    @Test fun `only the first two inner thoughts of a reply survive`() {
+        val parsed = WechatReplyParser.parseLines("[文本]A: 一[内心]甲\n[文本]A: 二[内心]乙\n[文本]A: 三[内心]丙")
+        assertEquals(3, parsed.size)
+        assertEquals("甲", parsed[0].inner)
+        assertEquals("乙", parsed[1].inner)
+        assertEquals("三", parsed[2].text)
+        assertEquals("", parsed[2].inner)
+    }
+
+    @Test fun `voice and quote lines keep an inner marker as written`() {
+        val parsed = WechatReplyParser.parseLines(
+            "[语音]林雨: 今晚吃啥[内心]想吃火锅\n[引用]林雨: 甲: 在吗|在的[内心]不想理你"
+        )
+        assertEquals(WX_MSG_VOICE, parsed[0].type)
+        assertEquals("今晚吃啥[内心]想吃火锅", parsed[0].text)
+        assertEquals("", parsed[0].inner)
+        assertEquals(WX_MSG_QUOTE, parsed[1].type)
+        assertEquals("在的[内心]不想理你", parsed[1].text)
+        assertEquals("", parsed[1].inner)
+    }
+
+    @Test fun `splitInnerThought leaves a text without any marker untouched`() {
+        assertEquals("就是心里想的", WechatReplyParser.splitInnerThought("就是心里想的").first)
+        assertEquals("", WechatReplyParser.splitInnerThought("就是心里想的").second)
+    }
 }

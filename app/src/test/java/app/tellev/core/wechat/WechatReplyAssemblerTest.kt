@@ -867,4 +867,43 @@ class WechatReplyAssemblerTest {
             .copy(nowMillis = at(2026, 12, 4, 21, 10), storyTimeMillis = at(2026, 12, 4, 21, 10), clockMigrated = true)
         assertEquals(false, WechatReplyAssembler.mergeStory(read, listOf(floor)).changed)
     }
+
+    // ----------------------------------------------------------------------
+    // 内心描写
+    // ----------------------------------------------------------------------
+
+    @Test fun `the inner thought rides the text segment of its line`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(
+                block(
+                    "林雨", "私聊",
+                    "[21:05] [文本]林雨: 看这张[img_Declare]一只猫[/img_Declare][image]a cat[/image][内心]其实怕你不喜欢猫",
+                    "[21:06] [文本]林雨: 晚点聊[内心]舍不得下线",
+                ),
+            ),
+        )
+        val out = WechatReplyAssembler.messagesFromLines(singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 10))
+        assertEquals(listOf(WX_MSG_TEXT, WX_MSG_IMAGE, WX_MSG_TEXT), out.map { it.type })
+        // 内心落在这行仅有的文本段（图前的「看这张」）上；图片消息自己不带内心。
+        assertEquals("其实怕你不喜欢猫", out[0].inner)
+        assertEquals("", out[1].inner)
+        assertEquals("舍不得下线", out[2].inner)
+    }
+
+    @Test fun `edited message rewrites clears or keeps the inner thought`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")), chats = listOf(
+            singleChat("c1", "p1", listOf(
+                WxMessage(id = "m1", senderId = "p1", text = "没事", inner = "其实很在意", createdAtMillis = 1L),
+            )),
+        ))
+        val rewritten = WechatReplyAssembler.editedMessage(d, "c1", "m1", "好的", inner = "更在意了")
+        assertEquals("更在意了", rewritten.chat("c1")!!.messages[0].inner)
+        // 传空串是清空；不传则不动。
+        val cleared = WechatReplyAssembler.editedMessage(d, "c1", "m1", "好的", inner = "")
+        assertEquals("", cleared.chat("c1")!!.messages[0].inner)
+        val kept = WechatReplyAssembler.editedMessage(d, "c1", "m1", "好的")
+        assertEquals("其实很在意", kept.chat("c1")!!.messages[0].inner)
+        assertEquals("好的", kept.chat("c1")!!.messages[0].text)
+    }
 }

@@ -38,6 +38,8 @@ object WechatReplyParser {
         val quoteText: String = "",
         /** Picture / video: the Chinese summary written in front of the prompt tag. */
         val declare: String = "",
+        /** Text messages: the thought withheld after `[内心]` — words nobody in the story hears. */
+        val inner: String = "",
     )
 
     /**
@@ -117,6 +119,36 @@ object WechatReplyParser {
 
     /** Closing tag of any paired media notation, e.g. `[/img]`. */
     private val ANY_CLOSE_TAG = Regex("""\[/[^\]\s]+\]\s*$""")
+
+    /**
+     * Inner-thought markers: `[内心]` and its spellings open the part nobody else hears
+     * ([splitInnerThought]). A marker never carries its content inside brackets — the thought
+     * just runs to the end of the line (the paren form sheds its closing bracket).
+     */
+    private val INNER_OPEN = Regex(
+        """\[(?:内心(?:描写|独白)?|心声|os)]|【(?:内心(?:描写|独白)?|心声)】|\[(?:内心(?:描写|独白)?|心声|os)[：:]|[(（](?:内心|inner[ ]thought)[：:]""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A closing tag written into the thought itself (`好呀[内心]累了[/内心]`) is dropped. */
+    private val INNER_CLOSE = Regex("""\[/?(?:内心(?:描写|独白)?|心声|os)]""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Split a text message into the words spoken and the thought withheld
+     * (`说出口的话[内心]心里话`): the first inner marker opens the part nobody else hears, which
+     * runs to the end of the line. The second value is blank when no marker opens a thought —
+     * the text then comes back untouched.
+     */
+    fun splitInnerThought(text: String): Pair<String, String> {
+        val mark = INNER_OPEN.find(text) ?: return text to ""
+        val spoken = text.substring(0, mark.range.first).trim()
+        var inner = text.substring(mark.range.last + 1).trim()
+        if (inner.isNotEmpty()) {
+            inner = INNER_CLOSE.replace(inner, "").trim()
+            if (mark.value.startsWith("（") || mark.value.startsWith("(")) inner = inner.trimEnd('）', ')').trim()
+        }
+        return spoken to inner
+    }
 
     /**
      * Opening media tag: the app's own `[image]` / `[video]` and the `[img]` alias, nothing
@@ -435,9 +467,58 @@ object WechatReplyParser {
             if (time != null && blockDate != null && time.year == 0 && time.month == 0) {
                 time = ParsedTime(blockDate.year, blockDate.month, blockDate.day, time.hour, time.minute)
             }
-            parseMessageLine(line, time)?.let(out::add)
+            parseMessageLine(line, time)?.let { parsed -> addParsed(out, parsed) }
         }
         return out
+    }
+
+    /**
+     * A reply keeps at most [MAX_INNER_PER_REPLY] inner thoughts; beyond it the words survive
+     * and the thought is dropped (a model that took the notation as an every-line habit would
+     * otherwise fill the window with it).
+     */
+    private const val MAX_INNER_PER_REPLY = 2
+
+    /**
+     * One parsed line into the output, reading the inner-thought notation on text messages
+     * ([splitInnerThought]). A thought standing on its own line — nothing spoken, only
+     * `[内心]…` — continues the previous text message when it belongs to the same speaker
+     * (a nameless line inherits them) and is dropped whole otherwise; so is a marker with
+     * nothing on either side of it.
+     */
+    private fun addParsed(out: MutableList<ParsedLine>, parsed: ParsedLine) {
+        if (parsed.type != WX_MSG_TEXT) {
+            out += parsed
+            return
+        }
+        val (spoken, inner) = splitInnerThought(parsed.text)
+        when {
+            spoken.isEmpty() && inner.isEmpty() -> return // a marker alone on a line: noise
+            spoken.isEmpty() -> {
+                // A thought on its own line continues the previous speaker's text message.
+                val last = out.lastOrNull() ?: return
+                if (last.type != WX_MSG_TEXT) return
+                var thought = inner
+                if (parsed.sender != null && parsed.sender != last.sender) return
+                if (parsed.sender == null && last.sender != null) {
+                    // The thought may carry the name (`[内心]林雨: …`): strip it when it names
+                    // the same speaker; a different name (or a colon that is part of the words,
+                    // read as a name) is not this speaker's thought — the line is dropped.
+                    val split = splitSenderPrefix(inner)
+                    when (split.first) {
+                        null -> {}
+                        last.sender -> thought = split.second
+                        else -> return
+                    }
+                }
+                out[out.lastIndex] = last.copy(inner = (last.inner + "\n" + thought).trim())
+            }
+            inner.isEmpty() -> out += parsed
+            // Over the per-reply cap: the words survive, the thought is dropped — and the
+            // marker with it (the raw text still carries it here).
+            out.count { it.inner.isNotBlank() } >= MAX_INNER_PER_REPLY -> out += parsed.copy(text = spoken)
+            else -> out += parsed.copy(text = spoken, inner = inner)
+        }
     }
 
     /**
