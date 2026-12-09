@@ -796,7 +796,14 @@ class WechatViewModel(
     private suspend fun runReply(sessionId: String, chatId: String) {
         _busyChatId.value = chatId
         // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
-        val result = comms.replyToChat(sessionId, chatId, windowOpen = { _openChatId.value == chatId })
+        // 配图在 viewModelScope 里后台生成：busy 在文字落地时即解除，不等 ComfyUI；
+        // 每张图出完刷新一次数据，气泡从占位变图。
+        val result = comms.replyToChat(
+            sessionId, chatId,
+            windowOpen = { _openChatId.value == chatId },
+            mediaScope = viewModelScope,
+            onMediaSettled = { if (_sessionId.value == sessionId) _data.value = readPhone(sessionId) },
+        )
         _busyChatId.value = null
         if (!result.ok) reportError(result.error)
         val data = readPhone(sessionId)
@@ -911,7 +918,12 @@ class WechatViewModel(
         }
         viewModelScope.launch {
             _busyMoments.value = true
-            val result = comms.refreshMoments(id, countUnread = false)
+            // 配图后台生成：busy 只盖住 LLM 请求，图出完一张刷新一次。
+            val result = comms.refreshMoments(
+                id, countUnread = false,
+                mediaScope = viewModelScope,
+                onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
+            )
             _busyMoments.value = false
             if (result.ok) announceMomentsResult(result.addedPosts, result.addedComments)
             reportMomentsResult(result)
@@ -929,7 +941,12 @@ class WechatViewModel(
         }
         viewModelScope.launch {
             _busyMoments.value = true
-            val result = comms.generateMomentInteractions(id)
+            // 配图后台生成：busy 只盖住 LLM 请求，图出完一张刷新一次。
+            val result = comms.generateMomentInteractions(
+                id,
+                mediaScope = viewModelScope,
+                onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
+            )
             _busyMoments.value = false
             if (result.ok && result.addedLikes == 0 && result.addedComments == 0) {
                 // The round settled nothing: the markers stay and the button can be pressed again.

@@ -219,7 +219,14 @@ class WechatComms(
      * when the reply **lands** (generation takes seconds — the user may have left meanwhile):
      * false counts the fresh messages as unread (the reply arrived elsewhere, it owes a badge).
      */
-    suspend fun replyToChat(sessionId: String, chatId: String, windowOpen: () -> Boolean = { true }): SendResult {
+    suspend fun replyToChat(
+        sessionId: String,
+        chatId: String,
+        windowOpen: () -> Boolean = { true },
+        /** Given, the reply's pictures / videos generate in this scope and this returns at once. */
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
+    ): SendResult {
         if (!enabled()) return SendResult.fail(disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
@@ -248,7 +255,7 @@ class WechatComms(
 
         // The read/unread call happens now, not when the request was made: between tap and
         // landing the user may have left the window.
-        val added = appendReply(sessionId, chatId, data, reply, clock, markUnread = !windowOpen())
+        val added = appendReply(sessionId, chatId, data, reply, clock, markUnread = !windowOpen(), mediaScope, onMediaSettled)
         if (added.isEmpty()) {
             return SendResult.fail(UiStrings.get(S.wx_error_parse_failed))
         }
@@ -448,6 +455,9 @@ class WechatComms(
      * tests.
      * @param clock the phone's "now", which the reply's times are resolved against
      * @param markUnread count the messages as unread (they arrived with the window closed)
+     * @param mediaScope given, the pictures / videos generate in this scope and this returns as
+     *   soon as the text is stored — the bubbles sit pending until each one settles
+     * @param onMediaSettled runs after each picture / video finishes (success or failure)
      * @return the messages added; empty when nothing parsed, the window is gone or the document
      * could not be written.
      */
@@ -458,6 +468,8 @@ class WechatComms(
         reply: String,
         clock: Long = data.nowMillis,
         markUnread: Boolean = false,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
     ): List<WxMessage> {
         val chat = data.chat(chatId) ?: return emptyList()
         // The window's content tier decides what the reply's picture / video lines become.
@@ -482,14 +494,25 @@ class WechatComms(
             }
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
-        startMedia(sessionId, chatId, fresh)
+        // 文字先落地（气泡逐条揭示照常播），图在后台一张张填进来：生图不再扣住整轮回复。
+        val media = fresh.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
+        if (media.isNotEmpty()) {
+            if (mediaScope != null) mediaScope.launch { startMedia(sessionId, chatId, media, onMediaSettled) }
+            else startMedia(sessionId, chatId, media, onMediaSettled)
+        }
         return fresh
     }
 
     /** Generate the pictures / videos among freshly added messages (status pending → done). */
-    private suspend fun startMedia(sessionId: String, chatId: String, messages: List<WxMessage>) {
+    private suspend fun startMedia(
+        sessionId: String,
+        chatId: String,
+        messages: List<WxMessage>,
+        onMediaSettled: suspend () -> Unit = {},
+    ) {
         for (msg in messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }) {
             generateMedia(sessionId, chatId, msg.id)
+            onMediaSettled()
         }
     }
 
@@ -502,8 +525,9 @@ class WechatComms(
      * The pictures the merge needs are not what this returns on: with [mediaScope] they run as
      * a job of their own, launched right after the write — the calling sync may be cancelled
      * (the phone came to the front again) without losing them — and [onMediaSettled] runs after
-     * each one. Inline (no scope), the caller waits for ComfyUI first, the way the phone-side
-     * flows do; the story's clock would move only once the pictures are done.
+     * each one. Inline (no scope), the caller waits for ComfyUI first; the story's clock would
+     * move only once the pictures are done. The phone-side flows ([replyToChat], the moments
+     * requests) share the same two parameters.
      */
     suspend fun syncWithStory(
         sessionId: String,
@@ -568,21 +592,34 @@ class WechatComms(
      * the clock forward. [countUnread] counts the new posts as unseen (the moments page was
      * closed); the page's own pull-to-refresh passes false.
      */
-    suspend fun refreshMoments(sessionId: String, countUnread: Boolean): MomentsResult =
-        runMomentsRequest(sessionId, WechatPromptKit.momentsRefreshUserTurn(), touchRefreshedAt = true, countUnread = countUnread)
+    suspend fun refreshMoments(
+        sessionId: String,
+        countUnread: Boolean,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
+    ): MomentsResult =
+        runMomentsRequest(
+            sessionId, WechatPromptKit.momentsRefreshUserTurn(), touchRefreshedAt = true, countUnread = countUnread,
+            mediaScope, onMediaSettled,
+        )
 
     /**
      * The 待互动 entry: list what the user published / commented and owes responses on
      * ([WechatMomentsOps.awaitingSummary]), and ask for the interactions. Producing none is
      * not an error — the markers stay and the button can be pressed again.
      */
-    suspend fun generateMomentInteractions(sessionId: String): MomentsResult {
+    suspend fun generateMomentInteractions(
+        sessionId: String,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
+    ): MomentsResult {
         val data = readPhone(sessionId)
         return runMomentsRequest(
             sessionId,
             WechatPromptKit.momentsInteractionsUserTurn(WechatMomentsOps.awaitingSummary(data)),
             touchRefreshedAt = false,
             countUnread = false,
+            mediaScope, onMediaSettled,
         )
     }
 
@@ -592,6 +629,8 @@ class WechatComms(
         userTurn: String,
         touchRefreshedAt: Boolean,
         countUnread: Boolean,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
     ): MomentsResult {
         if (!enabled()) return MomentsResult(false, disabledError)
         val data = readPhone(sessionId)
@@ -657,7 +696,22 @@ class WechatComms(
                 )
             }
         }.getOrNull() ?: return MomentsResult(false, UiStrings.get(S.wx_error_data_unreadable))
-        for ((postId, imageId) in apply.media) generateMomentMedia(sessionId, postId, imageId)
+        // 动态先入库（卡片先以占位出现），配图在后台一张张填进来：刷新不等 ComfyUI。
+        if (apply.media.isNotEmpty()) {
+            if (mediaScope != null) {
+                mediaScope.launch {
+                    for ((postId, imageId) in apply.media) {
+                        generateMomentMedia(sessionId, postId, imageId)
+                        onMediaSettled()
+                    }
+                }
+            } else {
+                for ((postId, imageId) in apply.media) {
+                    generateMomentMedia(sessionId, postId, imageId)
+                    onMediaSettled()
+                }
+            }
+        }
         return MomentsResult(
             ok = true,
             addedPosts = apply.addedPosts,
