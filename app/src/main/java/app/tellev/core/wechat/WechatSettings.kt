@@ -22,9 +22,10 @@ const val WX_WX_THEME_NIGHT = "night"
 /**
  * Global WeChat module settings (app-wide, not per session), persisted in the extension settings
  * JSON under the `wechat` extension id. The prompt slots keep only the user's own prompts
- * ([promptPresets]) and which one each slot has picked ([promptSelection]): the built-in texts
- * live in [WechatPromptKit], so an update reaches every phone and never touches what the user
- * wrote ([WechatPromptSlot], [promptText]).
+ * ([promptPresets]), which one each slot has picked ([promptSelection]) and which content tier
+ * its built-in text is read in ([promptTiers]): the built-in texts live in [WechatPromptKit],
+ * so an update reaches every phone and never touches what the user wrote ([WechatPromptSlot],
+ * [promptText]).
  */
 @Serializable
 data class WechatSettings(
@@ -43,6 +44,16 @@ data class WechatSettings(
     val promptPresets: Map<String, List<WechatPromptPreset>> = emptyMap(),
     /** 各槽位当前选用的提示词（[WechatPromptSlot.id] → 提示词 id）。没记录或指向不存在的 = 用内置默认。 */
     val promptSelection: Map<String, String> = emptyMap(),
+    /**
+     * 带档位的槽位（[WechatPromptSlot.tiered]）当前选用的内置版本（[WechatPromptSlot.id] →
+     * [WX_TIERS] 之一）。没记录或不认识 = 文字版。
+     */
+    val promptTiers: Map<String, String> = emptyMap(),
+    /**
+     * 提示词设置页顶部「内容版本」单选最后选的版本（[WX_TIERS] 之一）。点它把四个带档位的
+     * 槽位一起换成那一版；之后各槽位实际用的是哪个版本以 [promptTiers] 为准。
+     */
+    val contentTier: String = WX_TIER_TEXT,
     /**
      * World books attached to the phone — legacy, app-wide. These now live per conversation
      * ([WechatSessionSettings]); the value here only seeds a conversation's phone the first

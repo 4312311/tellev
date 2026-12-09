@@ -55,4 +55,45 @@ class WechatPromptSlotsTest {
         val ids = List(200) { newPromptPresetId() }
         assertEquals(ids.size, ids.toSet().size)
     }
+
+    @Test fun `tiered slots read their built-in text in the stored tier`() {
+        val tiered = WechatPromptSlot.entries.filter { it.tiered }
+        assertEquals(setOf(WechatPromptSlot.SINGLE, WechatPromptSlot.GROUP, WechatPromptSlot.STORY, WechatPromptSlot.MOMENTS), tiered.toSet())
+        // Nothing stored: the text tier.
+        val settings = WechatSettings()
+        tiered.forEach { slot ->
+            assertEquals(WX_TIER_TEXT, settings.slotTier(slot))
+            assertEquals(slot.defaultText(WX_TIER_TEXT), settings.promptText(slot))
+            assertTrue(settings.promptText(slot).contains("不要模仿"))
+        }
+        // A stored tier switches the built-in text; a preset pick still wins over it.
+        val video = settings.copy(promptTiers = mapOf(WechatPromptSlot.SINGLE.id to WX_TIER_VIDEO))
+        assertEquals(WX_TIER_VIDEO, video.slotTier(WechatPromptSlot.SINGLE))
+        assertTrue(video.promptText(WechatPromptSlot.SINGLE).contains("[video_Declare]"))
+        assertFalse(video.promptText(WechatPromptSlot.SINGLE).contains("[img_Declare]"))
+        // An unknown stored value reads as the text tier.
+        val broken = settings.copy(promptTiers = mapOf(WechatPromptSlot.GROUP.id to "whatever"))
+        assertEquals(WX_TIER_TEXT, broken.slotTier(WechatPromptSlot.GROUP))
+        // A picked preset is sent verbatim regardless of the tier.
+        val picked = using(WechatPromptSlot.SINGLE, "只发文字。").copy(promptTiers = mapOf(WechatPromptSlot.SINGLE.id to WX_TIER_VIDEO))
+        assertEquals("只发文字。", picked.promptText(WechatPromptSlot.SINGLE))
+    }
+
+    @Test fun `tiers gate the media kinds they ask for`() {
+        assertFalse(tierAllows(WX_TIER_TEXT, WX_MSG_IMAGE))
+        assertFalse(tierAllows(WX_TIER_TEXT, WX_MSG_VIDEO))
+        assertTrue(tierAllows(WX_TIER_IMAGE, WX_MSG_IMAGE))
+        assertFalse(tierAllows(WX_TIER_IMAGE, WX_MSG_VIDEO))
+        assertFalse(tierAllows(WX_TIER_VIDEO, WX_MSG_IMAGE))
+        assertTrue(tierAllows(WX_TIER_VIDEO, WX_MSG_VIDEO))
+        // The unrestricted read (no tier) keeps both kinds.
+        assertTrue(tierShows(null, WX_MSG_IMAGE))
+        assertTrue(tierShows(null, WX_MSG_VIDEO))
+    }
+
+    @Test fun `a damaged stored tier reads as the text tier`() {
+        assertEquals(WX_TIER_TEXT, normalizeTier(null))
+        assertEquals(WX_TIER_TEXT, normalizeTier("nope"))
+        assertEquals(WX_TIER_VIDEO, normalizeTier(WX_TIER_VIDEO))
+    }
 }

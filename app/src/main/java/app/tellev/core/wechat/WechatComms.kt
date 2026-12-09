@@ -236,7 +236,7 @@ class WechatComms(
         val clock = data.nowMillis
         val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock)
         // Same line format as the history block, then the format reminder (last thing read).
-        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock)
+        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)))
 
         val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
             is Generated.Text -> generated.value
@@ -261,6 +261,10 @@ class WechatComms(
         }
         return SendResult.Ok
     }
+
+    /** The slot whose rules one window's request is built from (see [WechatPromptKit.buildChatSystemPrompt]). */
+    private fun chatPromptSlot(chat: WxChat): WechatPromptSlot =
+        if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE
 
     /**
      * The settings a request is built from: the phone-wide ones, with this conversation's own
@@ -293,6 +297,7 @@ class WechatComms(
             data,
             chat.copy(messages = chat.messages.dropLast(latestCount)),
             settings.historyMessageLimit,
+            settings.slotTier(chatPromptSlot(chat)),
         )
         // Keyed world entries fire on anything said in this window (pending turn included).
         val scanText = chat.messages.joinToString("\n") { it.text }
@@ -455,7 +460,12 @@ class WechatComms(
         markUnread: Boolean = false,
     ): List<WxMessage> {
         val chat = data.chat(chatId) ?: return emptyList()
-        val fresh = WechatReplyAssembler.messagesFromLines(chat, data, WechatReplyParser.parseLines(reply), clock)
+        // The window's content tier decides what the reply's picture / video lines become.
+        val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
+        val fresh = WechatReplyAssembler.messagesFromLines(
+            chat, data, WechatReplyParser.parseLines(reply), clock,
+            mediaTier = tier,
+        )
         if (fresh.isEmpty()) return emptyList()
         // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
         if (!enabled()) return emptyList()
@@ -504,10 +514,11 @@ class WechatComms(
     ): WechatReplyAssembler.StoryMerge? {
         if (!enabled()) return null
         val holder = arrayOfNulls<WechatReplyAssembler.StoryMerge>(1)
+        val tier = settingsStore.load().slotTier(WechatPromptSlot.STORY)
         val ok = runCatching {
             store.update(sessionId) { current ->
                 // Routing names the user by the phone's own stored nickname.
-                var merged = WechatReplyAssembler.mergeStory(current, messages)
+                var merged = WechatReplyAssembler.mergeStory(current, messages, tier)
                 if (readChatId != null && (merged.addedPerChat[readChatId] ?: 0) > 0) {
                     // Seen as it arrived: stored read, so a later re-read does not badge it.
                     merged = merged.copy(data = merged.data.copy(chats = merged.data.chats.map {
@@ -623,7 +634,10 @@ class WechatComms(
         if (blocks.isEmpty()) return MomentsResult(false, UiStrings.get(S.wx_error_parse_failed))
         // 在途期间被关掉：结果丢弃不落盘。
         if (!enabled()) return MomentsResult(false, disabledError)
-        val apply = WechatMomentsOps.applyMomentsBlocks(data, blocks, clock, fromAi = true, earliest = earliest)
+        val apply = WechatMomentsOps.applyMomentsBlocks(
+            data, blocks, clock, fromAi = true, earliest = earliest,
+            mediaTier = settings.slotTier(WechatPromptSlot.MOMENTS),
+        )
 
         // The clock moves to where the reply says this round ended — forward only, like a
         // chat reply's.

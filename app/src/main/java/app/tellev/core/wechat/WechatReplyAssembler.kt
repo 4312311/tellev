@@ -29,6 +29,8 @@ object WechatReplyAssembler {
         earliest: Long = clock,
         clampToWindow: Boolean = true,
         shiftMs: Long = 0L,
+        /** The content tier of the window's slot; a kind it does not ask for degrades to text. */
+        mediaTier: String? = null,
     ): List<WxMessage> {
         val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -77,14 +79,27 @@ object WechatReplyAssembler {
                 WX_MSG_TEXT -> for (segment in splitMediaSegments(line.text)) {
                     when (segment) {
                         is MediaSegment.Text -> newMessages += message(WX_MSG_TEXT, segment.value)
-                        is MediaSegment.Tag -> newMessages += message(
-                            if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE,
-                            segment.originalTag,
-                        ).copy(mediaStatus = WX_MEDIA_PENDING, declare = segment.declare)
+                        is MediaSegment.Tag -> {
+                            val kind = if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE
+                            // A kind the window's content tier does not ask for degrades to a text
+                            // message saying what it showed: the model wrote past its rules, and a
+                            // media bubble here would only run into generation (or the wrong kind).
+                            if (tierShows(mediaTier, kind)) {
+                                newMessages += message(kind, segment.originalTag)
+                                    .copy(mediaStatus = WX_MEDIA_PENDING, declare = segment.declare)
+                            } else if (segment.declare.isNotBlank()) {
+                                newMessages += message(WX_MSG_TEXT, segment.declare.trim())
+                            }
+                        }
                     }
                 }
-                WX_MSG_IMAGE, WX_MSG_VIDEO -> newMessages += message(line.type, line.text)
-                    .copy(mediaStatus = WX_MEDIA_PENDING, declare = line.declare)
+                WX_MSG_IMAGE, WX_MSG_VIDEO ->
+                    if (tierShows(mediaTier, line.type)) {
+                        newMessages += message(line.type, line.text)
+                            .copy(mediaStatus = WX_MEDIA_PENDING, declare = line.declare)
+                    } else if (line.declare.isNotBlank()) {
+                        newMessages += message(WX_MSG_TEXT, line.declare.trim())
+                    }
                 // There is no speech synthesis: the bubble shows a length derived from the words.
                 WX_MSG_VOICE -> newMessages += message(WX_MSG_VOICE, line.text)
                     .copy(durationSec = (line.text.length / 4).coerceIn(1, 60))
@@ -148,7 +163,7 @@ object WechatReplyAssembler {
      * moves — forward or back — the clock moves with it. The first sync ever also realigns once
      * unconditionally, retiring the real-clock seed older builds wrote into `nowMillis`.
      */
-    fun mergeStory(data: WechatData, messages: List<ChatMessage>): StoryMerge {
+    fun mergeStory(data: WechatData, messages: List<ChatMessage>, mediaTier: String? = null): StoryMerge {
         val scan = scanStoryTime(messages)
         val storyTime = scan.latestTag ?: 0L
         val byId = messages.associateBy { it.id }
@@ -244,6 +259,7 @@ object WechatReplyAssembler {
                     shiftMs = WechatReplyParser.midnightShiftMs(
                         lines, window.messages.lastOrNull()?.createdAtMillis ?: 0L, floorTime,
                     ),
+                    mediaTier = mediaTier,
                 )
                 if (fresh.isEmpty()) {
                     unrouted++
@@ -272,6 +288,7 @@ object WechatReplyAssembler {
                     clock = floorTime,
                     fromAi = true,
                     storyMessageId = floor.id,
+                    mediaTier = mediaTier,
                 )
                 apply = reusePostPictures(apply, earlierPosts[floor.id])
                 momentApply = apply

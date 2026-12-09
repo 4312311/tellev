@@ -107,7 +107,7 @@ class WechatPromptKitTest {
         assertFalse(singlePrompt.contains("群聊专属规则"))
         assertFalse(groupPrompt.contains("单聊专属规则"))
         // A slot on a preset sends that alone, never the built-in text beside it.
-        assertFalse(singlePrompt.contains(WechatPromptKit.initialSingleChatPrompt()))
+        assertFalse(singlePrompt.contains(WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO)))
     }
 
     /** [base] with one preset for [slot] and the slot picked on it. */
@@ -396,47 +396,63 @@ class WechatPromptKitTest {
         assertEquals(listOf("命中条目", "常驻A"), WechatPromptKit.fitCharBudget(listOf("命中条目", "常驻A"), 0))
     }
 
-    @Test fun `built-in chat prompts describe the typed line format with every message type`() {
+    @Test fun `built-in chat prompts describe the typed line format with the tier's message types`() {
         val lineShape = Regex("""^\[\d{2}:\d{2}] \[[^\]]+][^:：]+[:：] .*""")
-        listOf("私聊" to WechatPromptKit.initialSingleChatPrompt(), "群聊" to WechatPromptKit.initialGroupChatPrompt()).forEach { (kind, prompt) ->
-            // The block names its conversation and day; the kind is fixed per prompt, the name
-            // comes from a macro.
-            assertTrue(prompt.contains("""<wechat date="{{date}}" chatType="$kind" chatName="{{chatName}}">"""))
-            assertTrue(prompt.contains("[时:分] [消息类型]发送人: 消息内容"))
-            // All eight types are spelled out…
-            val types = listOf("[文本]", "[语音]", "[图片]", "[视频]", "[红包]", "[转账]", "[定位]", "[引用]")
-            types.forEach { tag -> assertTrue(prompt.contains(tag)) }
-            // …and every example line follows the line shape, type tag and sender included.
-            val example = prompt.substringAfterLast("<wechat ").substringBefore("</wechat>")
-            val lines = example.lines().filter { it.isNotBlank() }.drop(1)
-            assertTrue("expected all types in the example, got ${lines.size} lines", lines.size >= types.size)
-            lines.forEach { line ->
-                val ok = lineShape.matches(line.trim())
-                assertTrue("not a well-formed example line: $line", ok)
+        // 每档的规则里只教自己能产出的类型；示例里也只出现这些（排除句里点到被排除的类型名不算）。
+        val typesByTier = mapOf(
+            WX_TIER_TEXT to listOf("[文本]", "[语音]", "[红包]", "[转账]", "[定位]", "[引用]"),
+            WX_TIER_IMAGE to listOf("[文本]", "[语音]", "[图片]", "[红包]", "[转账]", "[定位]", "[引用]"),
+            WX_TIER_VIDEO to listOf("[文本]", "[语音]", "[视频]", "[红包]", "[转账]", "[定位]", "[引用]"),
+        )
+        WX_TIERS.forEach { tier ->
+            listOf(
+                "私聊" to WechatPromptKit.initialSingleChatPrompt(tier),
+                "群聊" to WechatPromptKit.initialGroupChatPrompt(tier),
+            ).forEach { (kind, prompt) ->
+                // The block names its conversation and day; the kind is fixed per prompt, the name
+                // comes from a macro.
+                assertTrue(prompt.contains("""<wechat date="{{date}}" chatType="$kind" chatName="{{chatName}}">"""))
+                assertTrue(prompt.contains("[时:分] [消息类型]发送人: 消息内容"))
+                // The tier's types are spelled out…
+                val types = typesByTier.getValue(tier)
+                types.forEach { tag -> assertTrue("$tier/$kind lacks $tag", prompt.contains(tag)) }
+                // …and every example line follows the line shape, and carries a type the tier has.
+                val example = prompt.substringAfterLast("<wechat ").substringBefore("</wechat>")
+                val lines = example.lines().filter { it.isNotBlank() }.drop(1)
+                assertTrue("expected all types in the example, got ${lines.size} lines", lines.size >= types.size)
+                lines.forEach { line ->
+                    assertTrue("not a well-formed example line: $line", lineShape.matches(line.trim()))
+                    val tag = Regex("""^\[\d{2}:\d{2}] \[([^\]]+)]""").find(line.trim())?.groupValues?.get(1)
+                    assertTrue("example line of a type the tier lacks: $line", "[$tag]" in types)
+                }
             }
         }
         // Pictures and videos are asked for in one notation: a Chinese declare, then the prompt
         // tag. No other image format is mentioned, not even to rule it out.
-        assertTrue(WechatPromptKit.initialSingleChatPrompt().contains("[img_Declare]"))
-        assertTrue(WechatPromptKit.initialSingleChatPrompt().contains("[video_Declare]"))
-        assertTrue(WechatPromptKit.initialGroupChatPrompt().contains("[img_Declare]"))
-        assertFalse(WechatPromptKit.initialSingleChatPrompt().contains("（描述）（提示词）"))
-        assertFalse(WechatPromptKit.initialGroupChatPrompt().contains("世界书"))
+        assertTrue(WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE).contains("[img_Declare]"))
+        assertTrue(WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO).contains("[video_Declare]"))
+        assertTrue(WechatPromptKit.initialGroupChatPrompt(WX_TIER_IMAGE).contains("[img_Declare]"))
+        assertFalse(WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE).contains("（描述）（提示词）"))
+        assertFalse(WechatPromptKit.initialGroupChatPrompt(WX_TIER_TEXT).contains("世界书"))
         // The examples show the notation; through the real parser they are stored with the summary.
         val parsed = WechatReplyParser.parseLines(
-            WechatPromptKit.initialSingleChatPrompt().substringAfterLast("<wechat ").substringBefore("</wechat>")
+            WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE).substringAfterLast("<wechat ").substringBefore("</wechat>")
                 .let { "<wechat>$it</wechat>" },
         )
         val examplePicture = parsed.first { it.type == WX_MSG_IMAGE }
         assertEquals("[image]a tired young woman slumping on a sofa at night, warm anime style[/image]", examplePicture.text)
         assertEquals("窝在沙发上累瘫了", examplePicture.declare)
-        assertEquals("窗外在下雨", parsed.first { it.type == WX_MSG_VIDEO }.declare)
+        val videoExample = WechatReplyParser.parseLines(
+            WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO).substringAfterLast("<wechat ").substringBefore("</wechat>")
+                .let { "<wechat>$it</wechat>" },
+        )
+        assertEquals("窗外在下雨", videoExample.first { it.type == WX_MSG_VIDEO }.declare)
     }
 
     @Test fun `built-in chat prompts demand the wechat close tag`() {
         listOf(
-            "私聊" to WechatPromptKit.initialSingleChatPrompt(),
-            "群聊" to WechatPromptKit.initialGroupChatPrompt(),
+            "私聊" to WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT),
+            "群聊" to WechatPromptKit.initialGroupChatPrompt(WX_TIER_VIDEO),
         ).forEach { (_, prompt) ->
             assertTrue(prompt.contains("单独一行 </wechat> 结束"))
             assertTrue(prompt.contains("输出前自查一遍"))
@@ -618,7 +634,7 @@ class WechatPromptKitTest {
     }
 
     @Test fun `built-in story prompt uses the variables and shows a whole block`() {
-        val prompt = WechatPromptKit.initialStoryWechatPrompt()
+        val prompt = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO)
         listOf("wxMe", "wxContacts", "wxGroups", "wxChats").forEach {
             assertTrue("missing {{wx*}} variable $it", prompt.contains("{{$it}}"))
         }
@@ -643,8 +659,24 @@ class WechatPromptKitTest {
         assertTrue("example has no message lines", lines.isNotEmpty())
         val lineShape = Regex("""^\[\d{2}:\d{2}] \[[^\]]+][^:：]+[:：] .*""")
         lines.forEach { assertTrue("not a well-formed example line: $it", lineShape.matches(it)) }
-        listOf("[文本]", "[语音]", "[图片]", "[视频]", "[红包]", "[转账]", "[定位]", "[引用]").forEach { tag ->
+        listOf("[文本]", "[语音]", "[视频]", "[红包]", "[转账]", "[定位]", "[引用]").forEach { tag ->
             assertTrue("example lacks $tag", lines.any { it.contains(tag) })
+        }
+        // The story prompt comes in all three tiers: the example blocks only ever carry the
+        // tier's own kinds, and the text tier says outright that neither kind exists.
+        WechatPromptKit.initialStoryWechatPrompt(WX_TIER_TEXT).let { textPrompt ->
+            assertTrue(textPrompt.contains("没有 [图片] 和 [视频]"))
+            val textLines = textPrompt.substringAfter("<wechat ").substringBeforeLast("</wechat>").lines()
+                .map { it.trim() }.filter { it.startsWith("[") }
+            assertTrue(textLines.isNotEmpty())
+            assertFalse("text tier example asks for media", textLines.any { it.contains("[图片]") || it.contains("[视频]") })
+        }
+        WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE).let { imagePrompt ->
+            assertTrue(imagePrompt.contains("[img_Declare]"))
+            val imageLines = imagePrompt.substringAfter("<wechat ").substringBeforeLast("</wechat>").lines()
+                .map { it.trim() }.filter { it.startsWith("[") }
+            assertFalse("image tier example asks for video", imageLines.any { it.contains("[视频]") })
+            assertTrue("image tier example shows a picture", imageLines.any { it.contains("[图片]") })
         }
         // The nickname is the word: the rules and the example never call a contact 名字.
         assertFalse(prompt.contains("联系人名字"))

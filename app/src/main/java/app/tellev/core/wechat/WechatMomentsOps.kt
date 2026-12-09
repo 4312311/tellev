@@ -124,6 +124,8 @@ object WechatMomentsOps {
         fromAi: Boolean,
         storyMessageId: String = "",
         earliest: Long = 0L,
+        /** The content tier of the moments slot; a kind it does not ask for is dropped to text. */
+        mediaTier: String? = null,
     ): MomentApply {
         val byName = data.contacts.filter { !it.blocked }.associateBy { it.displayName() }
         val byNickname = data.contacts.filter { !it.blocked }.associateBy { it.nickname }
@@ -185,7 +187,9 @@ object WechatMomentsOps {
                     continue
                 }
                 val createdAt = resolveMomentTime(parsed.time, clock, earliest, clock)
-                val images = parsed.media.take(MAX_IMAGES_PER_POST).map {
+                // A kind the feed's content tier does not ask for is dropped (the model wrote
+                // past its rules); what the post showed beyond its text is lost with it.
+                val images = parsed.media.filter { tierShows(mediaTier, it.type) }.take(MAX_IMAGES_PER_POST).map {
                     WxMomentImage(id = newId("wxi"), type = it.type, prompt = it.prompt, declare = it.declare)
                 }
                 val post = WxMomentPost(
@@ -530,7 +534,7 @@ object WechatMomentsOps {
      * many newer posts there are: the story must see what it is asked to respond to. Lines
      * carry the stable `#no` the model's `<like post="…">` / `<comment post="…">` reference.
      */
-    fun injectText(data: WechatData, maxMoments: Int): String {
+    fun injectText(data: WechatData, maxMoments: Int, mediaTier: String? = null): String {
         val next = nextNo(data)
         if (data.moments.isEmpty()) return "朋友圈（还没有任何动态；本次新发的动态编号从 #$next 起）"
         val owing = data.moments.filter { it.awaitingInteractions || it.comments.any { c -> c.awaitingReply } }.toSet()
@@ -548,7 +552,7 @@ object WechatMomentsOps {
                 .append(formatFull(post.createdAtMillis)).append("：").append(post.text)
             post.images.forEach { image ->
                 sb.append(' ').append(
-                    WechatPromptKit.mediaHistoryText(image.type, image.prompt, image.declare, (post.id to image.id) in full),
+                    WechatPromptKit.mediaHistoryText(image.type, image.prompt, image.declare, (post.id to image.id) in full, mediaTier),
                 )
             }
             if (post.awaitingInteractions) {

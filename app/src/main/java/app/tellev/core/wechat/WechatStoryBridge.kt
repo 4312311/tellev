@@ -37,6 +37,7 @@ class WechatStoryBridge(
         // Null when the phone has nobody on it: nothing to tell the story then.
         val content = WechatPromptKit.storyEntryContent(
             settings.promptText(WechatPromptSlot.STORY), data, settings.storyInjectMaxMessages, settings.storyInjectMaxMoments,
+            settings.slotTier(WechatPromptSlot.STORY),
         ) ?: return null
         return WorldBook(
             id = STORY_BOOK_ID,

@@ -722,7 +722,7 @@ class WechatMomentsTest {
     // ----------------------------------------------------------------------
 
     @Test fun `initial moments prompt names the output format`() {
-        val prompt = WechatPromptKit.initialMomentsPrompt()
+        val prompt = WechatPromptKit.initialMomentsPrompt(WX_TIER_VIDEO)
         assertTrue(prompt.contains("<moments>"))
         assertTrue(prompt.contains("<post id=\""))
         assertTrue(prompt.contains("<like post=\""))
@@ -736,10 +736,19 @@ class WechatMomentsTest {
         assertFalse(prompt.contains("<post author=\""))
         assertFalse(prompt.contains("<comment post=\"4\""))
         // The story-side default tells the model about the same block.
-        val story = WechatPromptKit.initialStoryWechatPrompt()
+        val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO)
         assertTrue(story.contains("{{wxMoments}}"))
         assertTrue(story.contains("<moments>"))
         assertFalse(story.contains("<post author=\""))
+        // The text tier asks for words only, the image tier for pictures only.
+        val text = WechatPromptKit.initialMomentsPrompt(WX_TIER_TEXT)
+        assertTrue(text.contains("不配图也不配视频"))
+        assertTrue(text.contains(">动态文字</post>"))
+        assertFalse(exampleBlock(text).contains("[image]"))
+        val image = WechatPromptKit.initialMomentsPrompt(WX_TIER_IMAGE)
+        assertTrue(image.contains("配 1~3 张"))
+        assertFalse(image.contains("配 1~3 个"))
+        assertFalse(exampleBlock(image).contains("[video]"))
     }
 
     /** The `<moments>` example block of a built-in prompt, verbatim (the rule text says `<moments>…</moments>` inline; the real block starts on its own line). */
@@ -765,7 +774,7 @@ class WechatMomentsTest {
         )
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
-            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialMomentsPrompt())),
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialMomentsPrompt(WX_TIER_IMAGE))),
             clock = at(2026, 12, 5, 23, 20),
             fromAi = true,
         )
@@ -798,6 +807,61 @@ class WechatMomentsTest {
         assertEquals("c32", fresh.replyToId)
     }
 
+    @Test fun `the text tier's moments example has no media and still routes`() {
+        val d = data(
+            contacts = listOf(contact("p1", "江棠阿姨"), contact("p2", "林芝夏"), contact("p3", "陈阳")),
+            moments = listOf(
+                post(3, "p1", "旧动态", comments = listOf(
+                    comment("c31", WX_ME, "第一条", no = 1),
+                    comment("c32", "p3", "第二条", no = 2),
+                )),
+                post(6, "p2", "最新一条", createdAtMillis = at(2026, 12, 5, 22, 0)),
+            ),
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialMomentsPrompt(WX_TIER_TEXT))),
+            clock = at(2026, 12, 5, 23, 20),
+            fromAi = true,
+            mediaTier = WX_TIER_TEXT,
+        )
+        assertEquals(0, out.unrouted)
+        assertEquals(2, out.addedPosts)
+        val post7 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 7 }.id }
+        assertEquals("下班了，一杯酒", post7.text)
+        assertEquals(0, post7.images.size)
+        val post8 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 8 }.id }
+        assertEquals("今天他回来吃饭了", post8.text)
+        assertEquals(0, post8.images.size)
+    }
+
+    @Test fun `moment media of a kind the feed's content tier lacks is dropped`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val blocks = WechatReplyParser.extractMomentsBlocks(
+            "<moments>" +
+                "<post author=\"林雨\" time=\"23:10\">看这个[img_Declare]一只猫[/img_Declare][image]a cat[/image][video_Declare]一段视频[/video_Declare][video]a clip[/video]</post>" +
+                "</moments>",
+        )
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d, blocks, clock = at(2026, 12, 5, 23, 20), fromAi = true, mediaTier = WX_TIER_TEXT,
+        )
+        assertEquals(1, out.addedPosts)
+        assertEquals(0, out.media.size)
+        assertEquals("看这个", out.data.moments.single().text)
+        assertEquals(0, out.data.moments.single().images.size)
+        // 视频版只留视频，生图版只留图。
+        val videoOnly = WechatMomentsOps.applyMomentsBlocks(
+            d, blocks, clock = at(2026, 12, 5, 23, 20), fromAi = true, mediaTier = WX_TIER_VIDEO,
+        ).data.moments.single()
+        assertEquals(1, videoOnly.images.size)
+        assertEquals(WX_MSG_VIDEO, videoOnly.images[0].type)
+        val imageOnly = WechatMomentsOps.applyMomentsBlocks(
+            d, blocks, clock = at(2026, 12, 5, 23, 20), fromAi = true, mediaTier = WX_TIER_IMAGE,
+        ).data.moments.single()
+        assertEquals(1, imageOnly.images.size)
+        assertEquals(WX_MSG_IMAGE, imageOnly.images[0].type)
+    }
+
     @Test fun `the story prompt example routes through the real parser`() {
         // The example's stated assumptions: the feed ends at #4 (new posts start at #5), and
         // #2 already carries comment 2.1.
@@ -810,7 +874,7 @@ class WechatMomentsTest {
         )
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
-            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialStoryWechatPrompt())),
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE))),
             clock = at(2026, 12, 5, 23, 20),
             fromAi = true,
         )

@@ -76,6 +76,47 @@ class WechatReplyAssemblerTest {
         assertEquals(true, out[0].fromAi)
     }
 
+    @Test fun `a media line of a kind the window's content tier lacks degrades to text`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val chat = singleChat("c1", "p1")
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(
+                block(
+                    "江棠", "私聊",
+                    "[21:05] [图片]江棠: [img_Declare]一只猫[/img_Declare][image]a cat[/image]",
+                    "[21:06] [视频]江棠: [video_Declare]城市夜景[/video_Declare][video]a city at night[/video]",
+                ),
+            ),
+        )
+        // 默认（视频版）：两张都成媒体消息。
+        val videoTier = WechatReplyAssembler.messagesFromLines(chat, d, lines, clock = at(2026, 12, 4, 21, 10))
+        assertEquals(listOf(WX_MSG_IMAGE, WX_MSG_VIDEO), videoTier.map { it.type })
+        assertEquals(WX_MEDIA_PENDING, videoTier[0].mediaStatus)
+        // 生图版：图片保留，视频降成文字（用中文简述）。
+        val imageTier = WechatReplyAssembler.messagesFromLines(
+            chat, d, lines, clock = at(2026, 12, 4, 21, 10), mediaTier = WX_TIER_IMAGE,
+        )
+        assertEquals(listOf(WX_MSG_IMAGE, WX_MSG_TEXT), imageTier.map { it.type })
+        assertEquals("城市夜景", imageTier[1].text)
+        // 文字版：两张都降成文字。
+        val textTier = WechatReplyAssembler.messagesFromLines(
+            chat, d, lines, clock = at(2026, 12, 4, 21, 10), mediaTier = WX_TIER_TEXT,
+        )
+        assertEquals(listOf(WX_MSG_TEXT, WX_MSG_TEXT), textTier.map { it.type })
+        assertEquals(listOf("一只猫", "城市夜景"), textTier.map { it.text })
+    }
+
+    @Test fun `a media line without a summary is dropped whole when the tier lacks it`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "[21:05] [图片]江棠: [image]a cat[/image]")),
+        )
+        val out = WechatReplyAssembler.messagesFromLines(
+            singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 10), mediaTier = WX_TIER_TEXT,
+        )
+        assertTrue(out.isEmpty())
+    }
+
     @Test fun `unstamped lines take the clock and never precede the window's last message`() {
         val d = data(contacts = listOf(contact("p1", "江棠")))
         val lines = WechatReplyParser.parseBlock(WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "好", "嗯")))
