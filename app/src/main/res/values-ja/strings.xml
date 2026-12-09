@@ -1704,4 +1704,7 @@
     <string name="wx_ai_failed_title">生成失敗</string>
     <string name="wx_ok">OK</string>
     <string name="wx_banner_moments_new">新着投稿が%1$d件あります</string>
+    <string name="wx_inner_label">心の声</string>
+    <string name="wx_inner_collapse">閉じる</string>
+    <string name="wx_inner_edit_hint">心の声（任意、口に出さなかった言葉）</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -70,6 +71,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,6 +148,8 @@ internal fun WechatChatWindow(
     var editingId by remember(chat.id) { mutableStateOf<String?>(null) }
     var deletingId by remember(chat.id) { mutableStateOf<String?>(null) }
     var quotingId by remember(chat.id) { mutableStateOf<String?>(null) }
+    // 内心描写展开的消息 id：默认折叠（默认不展示），点带内心的气泡切换；离开窗口即重置。
+    var innerOpenId by remember(chat.id) { mutableStateOf<String?>(null) }
     fun messageById(id: String?): WxMessage? = id?.let { want -> chat.messages.firstOrNull { it.id == want } }
     var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
     // 多选删除模式：勾选若干条后整批删除（逐条走 deleteMessage，导入记录同步清理）。
@@ -351,6 +355,16 @@ internal fun WechatChatWindow(
                             message = msg,
                             dataRoot = dataRoot,
                             sessionCharacterId = sessionInfo?.characterId,
+                            innerOpen = innerOpenId == msg.id,
+                            onToggleInner = {
+                                // 展开是把内心接到这条消息下面：展开的是靠后的消息时滚过去，别被裁掉。
+                                val opening = innerOpenId != msg.id
+                                innerOpenId = if (opening) msg.id else null
+                                if (opening) scope.launch {
+                                    val index = chat.messages.indexOfFirst { it.id == msg.id }
+                                    if (index >= 0) listState.animateScrollToItem(index)
+                                }
+                            },
                             onMediaClick = { record -> lightboxRecord = record },
                             onRetryMedia = { viewModel.retryMedia(chat.id, msg.id) },
                             onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
@@ -530,19 +544,35 @@ internal fun WechatChatWindow(
     // the id against the current document, so a stale id (message already gone) shows nothing.
     messageById(editingId)?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.text) }
+        // 文本消息多一个选填的内心栏：填什么存什么，清空即删掉内心。
+        var inner by remember(target.id) { mutableStateOf(target.inner) }
         WxDialog(
             onDismiss = { editingId = null },
             title = stringResource(R.string.wx_msg_edit_title),
             content = {
-                WxTextField(
-                    text, { text = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2, maxLines = 6,
-                )
+                androidx.compose.foundation.layout.Column {
+                    WxTextField(
+                        text, { text = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2, maxLines = 6,
+                    )
+                    if (target.type == WX_MSG_TEXT) {
+                        Spacer(Modifier.height(10.dp))
+                        WxTextField(
+                            inner, { inner = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(R.string.wx_inner_edit_hint),
+                            minLines = 1, maxLines = 4,
+                        )
+                    }
+                }
             },
             confirmText = stringResource(R.string.wx_save),
             onConfirm = {
-                viewModel.editMessage(chat.id, target.id, text)
+                viewModel.editMessage(
+                    chat.id, target.id, text,
+                    if (target.type == WX_MSG_TEXT) inner else null,
+                )
                 editingId = null
             },
             dismissText = stringResource(R.string.wx_cancel),
@@ -621,6 +651,9 @@ private fun WechatMessageRow(
     message: WxMessage,
     dataRoot: File,
     sessionCharacterId: String?,
+    /** 内心描写展开与否，及点气泡切换（仅文本气泡带内心时生效）。 */
+    innerOpen: Boolean = false,
+    onToggleInner: () -> Unit = {},
     onMediaClick: (MediaRecord) -> Unit,
     onRetryMedia: () -> Unit,
     onClaimRedpacket: () -> Unit,
@@ -692,7 +725,7 @@ private fun WechatMessageRow(
                             WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
                                 onJumpToQuote(message.quoteText, message.quoteSenderName)
                             }
-                            else -> WechatTextBubble(message.text, mine)
+                            else -> WechatTextBubble(message.text, message.inner, mine, innerOpen, onToggleInner)
                         }
                         // 菜单打开期间气泡加深（微信的选中态）。
                         if (menuOpen && !selecting) {
@@ -781,23 +814,71 @@ private fun isEmojiOnly(text: String): Boolean {
     return trimmed.all { !it.isLetterOrDigit() }
 }
 
+/**
+ * 文本气泡。带内心描写（[inner] 非空）时默认只显示说出口的话，下面一行灰色「内心」折叠标记；
+ * 点气泡展开——虚线之下是没说出口的那句话（淡色斜体），再点收起。长按菜单、多选不受影响。
+ */
 @Composable
-private fun WechatTextBubble(text: String, mine: Boolean) {
-    val emojiOnly = isEmojiOnly(text)
+private fun WechatTextBubble(text: String, inner: String, mine: Boolean, expanded: Boolean, onToggleInner: () -> Unit) {
+    val emojiOnly = inner.isBlank() && isEmojiOnly(text)
+    val hasInner = inner.isNotBlank()
     Box(
         modifier = Modifier
             .widthIn(max = bubbleMaxWidth())
+            .clickable(enabled = hasInner, onClick = onToggleInner)
             .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
             .padding(bubbleInset(mine, 12.dp, if (emojiOnly) 5.dp else 9.dp)),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(
-            text,
-            fontSize = if (emojiOnly) 28.sp else WxDim.BUBBLE_TEXT.sp,
-            lineHeight = if (emojiOnly) 32.sp else 22.sp,
-            color = Wx.fg0,
-            style = androidx.compose.ui.text.TextStyle(
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+        Column(Modifier.animateContentSize(animationSpec = tween(180))) {
+            Text(
+                text,
+                fontSize = if (emojiOnly) 28.sp else WxDim.BUBBLE_TEXT.sp,
+                lineHeight = if (emojiOnly) 32.sp else 22.sp,
+                color = Wx.fg0,
+                style = androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
+            )
+            if (hasInner) {
+                val ink = Wx.fg0.copy(alpha = 0.45f)
+                if (expanded) {
+                    Spacer(Modifier.height(6.dp))
+                    WxDashedDivider(ink.copy(alpha = 0.5f))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        inner,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = Wx.fg0.copy(alpha = 0.6f),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(stringResource(R.string.wx_inner_collapse), fontSize = 11.sp, color = ink)
+                } else {
+                    Spacer(Modifier.height(5.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WxIcon(WxIcInner, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.wx_inner_label), fontSize = 12.sp, color = ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 1dp 虚线：内心描写展开态与说出口的话之间的分隔。 */
+@Composable
+private fun WxDashedDivider(color: Color) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(1.dp)) {
+        drawLine(
+            color = color,
+            start = androidx.compose.ui.geometry.Offset(0f, size.height / 2),
+            end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2),
+            strokeWidth = size.height,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                floatArrayOf(3.dp.toPx(), 3.dp.toPx()),
             ),
         )
     }

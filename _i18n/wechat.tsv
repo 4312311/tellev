@@ -259,3 +259,6 @@ wx_ai_done_title	生成完成
 wx_ai_failed_title	生成失败
 wx_ok	好
 wx_banner_moments_new	有 %1$d 条新动态
+wx_inner_label	内心
+wx_inner_collapse	收起内心
+wx_inner_edit_hint	内心描写（选填，没说出口的话）

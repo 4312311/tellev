@@ -1707,6 +1707,9 @@ object S {
     const val wx_ai_failed_title = "wx_ai_failed_title"
     const val wx_ok = "wx_ok"
     const val wx_banner_moments_new = "wx_banner_moments_new"
+    const val wx_inner_label = "wx_inner_label"
+    const val wx_inner_collapse = "wx_inner_collapse"
+    const val wx_inner_edit_hint = "wx_inner_edit_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3412,6 +3415,9 @@ object S {
         "wx_ai_failed_title" to R.string.wx_ai_failed_title,
         "wx_ok" to R.string.wx_ok,
         "wx_banner_moments_new" to R.string.wx_banner_moments_new,
+        "wx_inner_label" to R.string.wx_inner_label,
+        "wx_inner_collapse" to R.string.wx_inner_collapse,
+        "wx_inner_edit_hint" to R.string.wx_inner_edit_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5118,5 +5124,8 @@ object S {
         "wx_ai_failed_title" to "生成失败",
         "wx_ok" to "好",
         "wx_banner_moments_new" to "有 %1\$d 条新动态",
+        "wx_inner_label" to "内心",
+        "wx_inner_collapse" to "收起内心",
+        "wx_inner_edit_hint" to "内心描写（选填，没说出口的话）",
     )
 }

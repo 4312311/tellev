@@ -1704,4 +1704,7 @@
     <string name="wx_ai_failed_title">생성 실패</string>
     <string name="wx_ok">확인</string>
     <string name="wx_banner_moments_new">새 게시물 %1$d개</string>
+    <string name="wx_inner_label">속마음</string>
+    <string name="wx_inner_collapse">접기</string>
+    <string name="wx_inner_edit_hint">속마음 (선택, 입 밖에 내지 않은 말)</string>
 </resources>

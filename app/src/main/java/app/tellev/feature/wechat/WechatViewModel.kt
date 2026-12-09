@@ -712,11 +712,11 @@ class WechatViewModel(
     }
 
     /** Change what a message says (long-press → 编辑). Blank text leaves it as it was. */
-    fun editMessage(chatId: String, messageId: String, text: String) {
+    fun editMessage(chatId: String, messageId: String, text: String, inner: String? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            updatePhone { WechatReplyAssembler.editedMessage(it, chatId, messageId, trimmed) }
+            updatePhone { WechatReplyAssembler.editedMessage(it, chatId, messageId, trimmed, inner?.trim()) }
         }
     }
 
