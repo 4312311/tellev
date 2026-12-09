@@ -1581,7 +1581,16 @@ object S {
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
     const val wx_prompt_slots_note = "wx_prompt_slots_note"
+    const val wx_prompt_tier_section = "wx_prompt_tier_section"
+    const val wx_prompt_tier_hint = "wx_prompt_tier_hint"
+    const val wx_prompt_tier_text = "wx_prompt_tier_text"
+    const val wx_prompt_tier_text_note = "wx_prompt_tier_text_note"
+    const val wx_prompt_tier_image = "wx_prompt_tier_image"
+    const val wx_prompt_tier_image_note = "wx_prompt_tier_image_note"
+    const val wx_prompt_tier_video = "wx_prompt_tier_video"
+    const val wx_prompt_tier_video_note = "wx_prompt_tier_video_note"
     const val wx_prompt_preset_default = "wx_prompt_preset_default"
+    const val wx_mask_back = "wx_mask_back"
     const val wx_prompt_preset_add = "wx_prompt_preset_add"
     const val wx_prompt_preset_copy = "wx_prompt_preset_copy"
     const val wx_prompt_preset_name = "wx_prompt_preset_name"
@@ -1678,7 +1687,6 @@ object S {
     const val wx_mask_disabled = "wx_mask_disabled"
     const val wx_mask_go_settings = "wx_mask_go_settings"
     const val wx_mask_no_chat = "wx_mask_no_chat"
-    const val wx_mask_back = "wx_mask_back"
     const val wx_me_description = "wx_me_description"
     const val wx_me_description_hint = "wx_me_description_hint"
     const val wx_me_profile_edit = "wx_me_profile_edit"
@@ -3278,7 +3286,16 @@ object S {
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
         "wx_prompt_slots_note" to R.string.wx_prompt_slots_note,
+        "wx_prompt_tier_section" to R.string.wx_prompt_tier_section,
+        "wx_prompt_tier_hint" to R.string.wx_prompt_tier_hint,
+        "wx_prompt_tier_text" to R.string.wx_prompt_tier_text,
+        "wx_prompt_tier_text_note" to R.string.wx_prompt_tier_text_note,
+        "wx_prompt_tier_image" to R.string.wx_prompt_tier_image,
+        "wx_prompt_tier_image_note" to R.string.wx_prompt_tier_image_note,
+        "wx_prompt_tier_video" to R.string.wx_prompt_tier_video,
+        "wx_prompt_tier_video_note" to R.string.wx_prompt_tier_video_note,
         "wx_prompt_preset_default" to R.string.wx_prompt_preset_default,
+        "wx_mask_back" to R.string.wx_mask_back,
         "wx_prompt_preset_add" to R.string.wx_prompt_preset_add,
         "wx_prompt_preset_copy" to R.string.wx_prompt_preset_copy,
         "wx_prompt_preset_name" to R.string.wx_prompt_preset_name,
@@ -3375,7 +3392,6 @@ object S {
         "wx_mask_disabled" to R.string.wx_mask_disabled,
         "wx_mask_go_settings" to R.string.wx_mask_go_settings,
         "wx_mask_no_chat" to R.string.wx_mask_no_chat,
-        "wx_mask_back" to R.string.wx_mask_back,
         "wx_me_description" to R.string.wx_me_description,
         "wx_me_description_hint" to R.string.wx_me_description_hint,
         "wx_me_profile_edit" to R.string.wx_me_profile_edit,
@@ -4975,8 +4991,17 @@ object S {
         "wx_prompt_group_label" to "群聊提示词",
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
-        "wx_prompt_slots_note" to "每个提示词在下拉框里选要用哪一版：内置的「默认」只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效",
+        "wx_prompt_slots_note" to "每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效",
+        "wx_prompt_tier_section" to "内容版本",
+        "wx_prompt_tier_hint" to "一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。",
+        "wx_prompt_tier_text" to "文字版",
+        "wx_prompt_tier_text_note" to "不配图不配视频",
+        "wx_prompt_tier_image" to "生图版",
+        "wx_prompt_tier_image_note" to "可以发图片",
+        "wx_prompt_tier_video" to "视频版",
+        "wx_prompt_tier_video_note" to "可以发视频",
         "wx_prompt_preset_default" to "默认",
+        "wx_mask_back" to "返回",
         "wx_prompt_preset_add" to "新增",
         "wx_prompt_preset_copy" to "复制",
         "wx_prompt_preset_name" to "标题（下拉框里显示的名字）",
@@ -5073,7 +5098,6 @@ object S {
         "wx_mask_disabled" to "微信已关闭。请在 App 设置中打开「使用微信」后再回来。",
         "wx_mask_go_settings" to "去设置",
         "wx_mask_no_chat" to "请先在聊天页打开一个对话，再使用微信",
-        "wx_mask_back" to "返回",
         "wx_me_description" to "角色描述",
         "wx_me_description_hint" to "给 AI 看的用户描述，会注入微信消息与朋友圈的生成",
         "wx_me_profile_edit" to "个人信息",

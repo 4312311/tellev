@@ -1577,8 +1577,17 @@
     <string name="wx_prompt_group_label">群聊提示词</string>
     <string name="wx_prompt_moments_label">朋友圈提示词</string>
     <string name="wx_prompt_ai_contacts_label">AI 联系人生成提示词</string>
-    <string name="wx_prompt_slots_note">每个提示词在下拉框里选要用哪一版：内置的「默认」只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效</string>
+    <string name="wx_prompt_slots_note">每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效</string>
+    <string name="wx_prompt_tier_section">内容版本</string>
+    <string name="wx_prompt_tier_hint">一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。</string>
+    <string name="wx_prompt_tier_text">文字版</string>
+    <string name="wx_prompt_tier_text_note">不配图不配视频</string>
+    <string name="wx_prompt_tier_image">生图版</string>
+    <string name="wx_prompt_tier_image_note">可以发图片</string>
+    <string name="wx_prompt_tier_video">视频版</string>
+    <string name="wx_prompt_tier_video_note">可以发视频</string>
     <string name="wx_prompt_preset_default">默认</string>
+    <string name="wx_mask_back">返回</string>
     <string name="wx_prompt_preset_add">新增</string>
     <string name="wx_prompt_preset_copy">复制</string>
     <string name="wx_prompt_preset_name">标题（下拉框里显示的名字）</string>
@@ -1675,7 +1684,6 @@
     <string name="wx_mask_disabled">微信已关闭。请在 App 设置中打开「使用微信」后再回来。</string>
     <string name="wx_mask_go_settings">去设置</string>
     <string name="wx_mask_no_chat">请先在聊天页打开一个对话，再使用微信</string>
-    <string name="wx_mask_back">返回</string>
     <string name="wx_me_description">角色描述</string>
     <string name="wx_me_description_hint">给 AI 看的用户描述，会注入微信消息与朋友圈的生成</string>
     <string name="wx_me_profile_edit">个人信息</string>

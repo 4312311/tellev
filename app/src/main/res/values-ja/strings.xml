@@ -1577,8 +1577,17 @@
     <string name="wx_prompt_group_label">グループチャットプロンプト</string>
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>
-    <string name="wx_prompt_slots_note">各プロンプトはメニューで使う版を選びます：内蔵の「デフォルト」は読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更は「保存」で反映されます</string>
+    <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更は「保存」で反映されます</string>
+    <string name="wx_prompt_tier_section">コンテンツバージョン</string>
+    <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
+    <string name="wx_prompt_tier_text">テキストのみ</string>
+    <string name="wx_prompt_tier_text_note">画像も動画も送らない</string>
+    <string name="wx_prompt_tier_image">画像あり</string>
+    <string name="wx_prompt_tier_image_note">画像を送れます</string>
+    <string name="wx_prompt_tier_video">動画あり</string>
+    <string name="wx_prompt_tier_video_note">動画を送れます</string>
     <string name="wx_prompt_preset_default">デフォルト</string>
+    <string name="wx_mask_back">戻る</string>
     <string name="wx_prompt_preset_add">追加</string>
     <string name="wx_prompt_preset_copy">複製</string>
     <string name="wx_prompt_preset_name">タイトル（メニューに表示される名前）</string>
@@ -1675,7 +1684,6 @@
     <string name="wx_mask_disabled">WeChatはオフです。アプリの設定で「WeChatを使用」をオンにしてから戻ってきてください。</string>
     <string name="wx_mask_go_settings">設定を開く</string>
     <string name="wx_mask_no_chat">先にチャットタブで会話を開いてからWeChatを使用してください</string>
-    <string name="wx_mask_back">戻る</string>
     <string name="wx_me_description">キャラ説明</string>
     <string name="wx_me_description_hint">AIに見せるユーザー説明。WeChatメッセージとモーメントの生成に注入されます</string>
     <string name="wx_me_profile_edit">プロフィール</string>

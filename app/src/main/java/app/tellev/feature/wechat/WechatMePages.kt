@@ -76,6 +76,11 @@ import app.tellev.core.wechat.WechatSettings
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
 import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
 import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
+import app.tellev.core.wechat.WX_TIERS
+import app.tellev.core.wechat.WX_TIER_IMAGE
+import app.tellev.core.wechat.WX_TIER_TEXT
+import app.tellev.core.wechat.WX_TIER_VIDEO
+import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.chat.ChatSessionAssets
 import kotlinx.serialization.builtins.ListSerializer
@@ -807,28 +812,50 @@ private fun LaunchedEffectCompat(block: suspend () -> Unit) {
 // ----------------------------------------------------------------------
 
 /**
- * What the prompts page shows, saved or not: every slot's presets and which one it has picked.
- * The edits each return the changed copy, the way a text field's value is set.
+ * What the prompts page shows, saved or not: every slot's presets, which one it has picked and
+ * which content tier its built-in text is read in, plus the 「内容版本」 the top selector last
+ * switched to. The edits each return the changed copy, the way a text field's value is set.
  */
 private data class PromptDraft(
     val presets: Map<String, List<WechatPromptPreset>> = emptyMap(),
     val picked: Map<String, String> = emptyMap(),
+    val tiers: Map<String, String> = emptyMap(),
+    val contentTier: String = WX_TIER_TEXT,
 ) {
-    constructor(settings: WechatSettings) : this(settings.promptPresets, settings.promptSelection)
+    constructor(settings: WechatSettings) : this(
+        settings.promptPresets, settings.promptSelection, settings.promptTiers, settings.contentTier,
+    )
 
     fun list(slot: WechatPromptSlot): List<WechatPromptPreset> = presets[slot.id].orEmpty()
 
     /** Null while the slot is on its built-in text. */
     fun selection(slot: WechatPromptSlot): WechatPromptPreset? = list(slot).firstOrNull { it.id == picked[slot.id] }
 
+    /** The tier a slot's built-in text is read in; a picked preset is shown regardless of it. */
+    fun tier(slot: WechatPromptSlot): String = normalizeTier(tiers[slot.id])
+
     /** A picked preset shows its own text, blank included (it is being written); a request still falls back. */
-    fun text(slot: WechatPromptSlot): String = selection(slot)?.text ?: slot.defaultText()
+    fun text(slot: WechatPromptSlot): String = selection(slot)?.text ?: slot.defaultText(tier(slot))
 
     private fun setList(slot: WechatPromptSlot, list: List<WechatPromptPreset>) =
         copy(presets = if (list.isEmpty()) presets - slot.id else presets + (slot.id to list))
 
     fun use(slot: WechatPromptSlot, id: String?) =
         copy(picked = if (id == null) picked - slot.id else picked + (slot.id to id))
+
+    /** Switch one slot's built-in text to [tier]; the pick (if any) stays picked. */
+    fun useTier(slot: WechatPromptSlot, tier: String) = copy(tiers = tiers + (slot.id to normalizeTier(tier)))
+
+    /** 「内容版本」: all four tiered slots switch to [tier]; user presets are deselected, not deleted. */
+    fun useContentTier(tier: String): PromptDraft {
+        val t = normalizeTier(tier)
+        val tieredIds = WechatPromptSlot.entries.filter { it.tiered }.map { it.id }.toSet()
+        return copy(
+            contentTier = t,
+            tiers = tiers + tieredIds.associateWith { t },
+            picked = picked - tieredIds,
+        )
+    }
 
     fun add(slot: WechatPromptSlot, name: String, text: String): PromptDraft {
         val preset = WechatPromptPreset(newPromptPresetId(), name, text)
@@ -844,19 +871,25 @@ private data class PromptDraft(
     fun rewrite(slot: WechatPromptSlot, id: String, text: String) =
         setList(slot, list(slot).map { if (it.id == id) it.copy(text = text) else it })
 
-    fun toSettings(settings: WechatSettings) =
-        settings.copy(promptPresets = presets, promptSelection = picked)
+    fun toSettings(settings: WechatSettings) = settings.copy(
+        promptPresets = presets,
+        promptSelection = picked,
+        promptTiers = tiers,
+        contentTier = contentTier,
+    )
 }
 
 private val promptDraftJson = Json { ignoreUnknownKeys = true }
 private val promptPresetListSerializer = ListSerializer(WechatPromptPreset.serializer())
 
-/** [PromptDraft] for `rememberSaveable`: each slot's presets as JSON, each pick as the picked id. */
+/** [PromptDraft] for `rememberSaveable`: each slot's presets as JSON, each pick and tier as its id. */
 private val PromptDraftSaver = mapSaver(
     save = { draft ->
         buildMap {
             draft.presets.forEach { (slot, list) -> put(slot, promptDraftJson.encodeToString(promptPresetListSerializer, list)) }
             draft.picked.forEach { (slot, id) -> put("$slot#picked", id) }
+            draft.tiers.forEach { (slot, tier) -> put("$slot#tier", tier) }
+            put("contentTier", draft.contentTier)
         }
     },
     restore = { map ->
@@ -869,6 +902,10 @@ private val PromptDraftSaver = mapSaver(
             picked = WechatPromptSlot.entries.mapNotNull { slot ->
                 (map["${slot.id}#picked"] as? String)?.let { slot.id to it }
             }.toMap(),
+            tiers = WechatPromptSlot.entries.mapNotNull { slot ->
+                (map["${slot.id}#tier"] as? String)?.let { slot.id to it }
+            }.toMap(),
+            contentTier = (map["contentTier"] as? String) ?: WX_TIER_TEXT,
         )
     },
 )
@@ -885,6 +922,36 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     WechatSubPage(stringResource(R.string.wx_settings_prompts), onBack) {
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_prompt_slots_note), fontSize = 14.sp, color = Wx.fg1)
+            Spacer(Modifier.height(16.dp))
+            // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
+            WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WX_TIERS.forEach { tier ->
+                    val selected = draft.contentTier == tier
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                if (selected) Wx.brand.copy(alpha = 0.12f) else Wx.bg1,
+                                RoundedCornerShape(6.dp),
+                            )
+                            .clickable { draft = draft.useContentTier(tier) }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            tierLabel(tier),
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) Wx.brand else Wx.fg0,
+                        )
+                    }
+                }
+            }
+            Text(
+                stringResource(R.string.wx_prompt_tier_hint),
+                fontSize = 14.sp,
+                color = Wx.fg1,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
             Spacer(Modifier.height(12.dp))
             PromptSlot(
                 WechatPromptSlot.JAILBREAK, R.string.wx_prompt_jailbreak_label, draft, maxLines = 6,
@@ -1015,10 +1082,11 @@ private fun PromptSlot(
     val picked = draft.selection(slot)
     val defaultName = stringResource(R.string.wx_prompt_preset_default)
     val untitled = stringResource(R.string.wx_prompt_preset_untitled)
-    val copyName = stringResource(R.string.wx_prompt_preset_copy_name, picked?.name?.ifBlank { untitled } ?: defaultName)
+    val copyName = stringResource(R.string.wx_prompt_preset_copy_name, picked?.name?.ifBlank { untitled } ?: builtInName(slot, draft))
     val newName = stringResource(R.string.wx_prompt_preset_new_name)
     val blankNote = stringResource(R.string.wx_prompt_preset_blank)
     val readonlyNote = stringResource(R.string.wx_prompt_preset_readonly)
+    val cancelText = stringResource(R.string.wx_cancel)
     var menuOpen by rememberSaveable { mutableStateOf(false) }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1048,7 +1116,7 @@ private fun PromptSlot(
                 .padding(horizontal = 12.dp),
         ) {
             Text(
-                picked?.name?.ifBlank { untitled } ?: defaultName,
+                picked?.name?.ifBlank { untitled } ?: builtInName(slot, draft),
                 fontSize = 17.sp,
                 color = Wx.fg0,
                 maxLines = 1,
@@ -1062,19 +1130,40 @@ private fun PromptSlot(
                 modifier = Modifier.size(width = 16.dp, height = 24.dp),
             )
         }
-        // The menu is as wide as its widest item: a two-character 「默认」 alone would squeeze it
-        // to one character a line, so every item gets a floor.
-        WxDarkMenu(expanded = menuOpen, onDismiss = { menuOpen = false }) {
-            WxMenuItem(defaultName, modifier = Modifier.widthIn(min = 200.dp)) {
-                menuOpen = false
-                onChange(draft.use(slot, null))
-            }
-            draft.list(slot).forEach { preset ->
-                WxMenuItem(preset.name.ifBlank { untitled }, modifier = Modifier.widthIn(min = 200.dp)) {
-                    menuOpen = false
-                    onChange(draft.use(slot, preset.id))
+        if (menuOpen) {
+            // 微信式底部选择单：内置的在前（带档位说明），自己的提示词在后。
+            data class Choice(val item: WxActionSheetItem, val select: () -> Unit)
+            val choices = buildList {
+                if (slot.tiered) {
+                    WX_TIERS.forEach { tier ->
+                        add(
+                            Choice(
+                                WxActionSheetItem(
+                                    label = tierLabel(tier),
+                                    note = tierNote(tier),
+                                    selected = picked == null && draft.tier(slot) == tier,
+                                ),
+                            ) { onChange(draft.useTier(slot, tier)) },
+                        )
+                    }
+                } else {
+                    add(Choice(WxActionSheetItem(label = defaultName, selected = picked == null)) { onChange(draft.use(slot, null)) })
+                }
+                draft.list(slot).forEach { preset ->
+                    add(Choice(WxActionSheetItem(label = preset.name.ifBlank { untitled }, selected = picked?.id == preset.id)) {
+                        onChange(draft.use(slot, preset.id))
+                    })
                 }
             }
+            WxActionSheet(
+                onDismiss = { menuOpen = false },
+                items = choices.map { it.item },
+                cancelText = cancelText,
+                onSelectItem = { index ->
+                    menuOpen = false
+                    choices.getOrNull(index)?.select?.invoke()
+                },
+            )
         }
     }
     if (picked != null) {
@@ -1107,6 +1196,27 @@ private fun PromptSlot(
         )
     }
     Spacer(Modifier.height(12.dp))
+}
+
+/** 选择框在槽位回到内置文本时显示的名字：带档位的显示版本名，其余是「默认」。 */
+@Composable
+private fun builtInName(slot: WechatPromptSlot, draft: PromptDraft): String =
+    if (slot.tiered) tierLabel(draft.tier(slot)) else stringResource(R.string.wx_prompt_preset_default)
+
+/** 「文字版」「生图版」「视频版」——版本单选和每格选择框共用。 */
+@Composable
+private fun tierLabel(tier: String): String = when (normalizeTier(tier)) {
+    WX_TIER_IMAGE -> stringResource(R.string.wx_prompt_tier_image)
+    WX_TIER_VIDEO -> stringResource(R.string.wx_prompt_tier_video)
+    else -> stringResource(R.string.wx_prompt_tier_text)
+}
+
+/** 版本差别的一行小字，选择单里放在版本名下面。 */
+@Composable
+private fun tierNote(tier: String): String = when (normalizeTier(tier)) {
+    WX_TIER_IMAGE -> stringResource(R.string.wx_prompt_tier_image_note)
+    WX_TIER_VIDEO -> stringResource(R.string.wx_prompt_tier_video_note)
+    else -> stringResource(R.string.wx_prompt_tier_text_note)
 }
 
 // ----------------------------------------------------------------------

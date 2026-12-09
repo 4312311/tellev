@@ -37,14 +37,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,6 +87,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import app.tellev.LocalTellevGraph
 import app.tellev.core.wechat.WxChat
@@ -787,6 +792,113 @@ private fun RowScope.DialogButton(text: String, color: Color, onClick: () -> Uni
         Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)
     }
 }
+
+// ----------------------------------------------------------------------
+// 底部弹出选择单（action sheet）
+// ----------------------------------------------------------------------
+
+/** [WxActionSheet] 的一行。 */
+internal data class WxActionSheetItem(
+    val label: String,
+    /** 一行灰色小字说明（内置档位的差别）；空白不显示。 */
+    val note: String = "",
+    /** 当前行：label 染品牌色、行首打绿勾。 */
+    val selected: Boolean = false,
+)
+
+/**
+ * 微信式底部弹出选择单：上半屏变暗，下半屏是一组圆角条目（点第 [onSelectItem] 行，调用方
+ * 负责关掉），外加单独一格的取消键；点空白、下滑、系统返回键都走 [onDismiss]。底层用
+ * [ModalBottomSheet]（定位、insets、下滑手势都是它管），微信皮自己包。比 [WxDarkMenu] 适合
+ * 「从 N 项里选一个」的表单场景——浮层盖住正文，这个铺满宽度、不遮内容。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun WxActionSheet(
+    onDismiss: () -> Unit,
+    items: List<WxActionSheetItem>,
+    cancelText: String,
+    modifier: Modifier = Modifier,
+    onSelectItem: (index: Int) -> Unit = {},
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+    ) {
+        Column(modifier.fillMaxWidth().padding(horizontal = 8.dp).navigationBarsPadding()) {
+            // 条目多了就内部滚动、压住高度上限：取消键必须一直在底部够得着。
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = SHEET_MAX_CONTENT.dp)
+                    .verticalScroll(rememberScrollState())
+                    .background(Wx.bg2, RoundedCornerShape(WxDim.DIALOG_CORNER.dp))
+                    .padding(vertical = 4.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = WxDim.CELL_MIN_HEIGHT.dp)
+                            .clickable { onSelectItem(index) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        if (item.selected) {
+                            val brand = Wx.brand
+                            androidx.compose.foundation.Canvas(Modifier.size(20.dp)) {
+                                val path = androidx.compose.ui.graphics.Path()
+                                path.moveTo(size.width * 0.15f, size.height * 0.55f)
+                                path.lineTo(size.width * 0.42f, size.height * 0.82f)
+                                path.lineTo(size.width * 0.85f, size.height * 0.18f)
+                                drawPath(
+                                    path, brand,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 2.2.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                                    ),
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                item.label,
+                                fontSize = 17.sp,
+                                lineHeight = 23.sp,
+                                color = if (item.selected) Wx.brand else Wx.fg0,
+                            )
+                            if (item.note.isNotBlank()) {
+                                Text(item.note, fontSize = 13.sp, lineHeight = 18.sp, color = Wx.fg1)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg2, RoundedCornerShape(WxDim.DIALOG_CORNER.dp))
+                    .clickable(onClick = onDismiss)
+                    .padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(cancelText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Wx.fg0)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** [WxActionSheet] 条目区的滚动上限（dp）：超过它内部滚动，取消键不被顶出屏幕。 */
+private const val SHEET_MAX_CONTENT = 420
 
 /** 长按菜单：保留 M3 DropdownMenu 的定位与关闭行为，换微信深色皮。 */
 @Composable

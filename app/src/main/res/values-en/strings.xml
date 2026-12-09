@@ -1577,8 +1577,17 @@
     <string name="wx_prompt_group_label">Group chat prompt</string>
     <string name="wx_prompt_moments_label">Moments prompt</string>
     <string name="wx_prompt_ai_contacts_label">AI contact prompt</string>
-    <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the menu: the built-in 「Default」 is read-only and changes with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」</string>
+    <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」</string>
+    <string name="wx_prompt_tier_section">Content version</string>
+    <string name="wx_prompt_tier_hint">Switch the single-chat, group, story and moments prompts to this version in one tap (your own presets are deselected, not deleted); each slot can also be switched on its own below.</string>
+    <string name="wx_prompt_tier_text">Text only</string>
+    <string name="wx_prompt_tier_text_note">No pictures, no videos</string>
+    <string name="wx_prompt_tier_image">Pictures</string>
+    <string name="wx_prompt_tier_image_note">Can send pictures</string>
+    <string name="wx_prompt_tier_video">Videos</string>
+    <string name="wx_prompt_tier_video_note">Can send videos</string>
     <string name="wx_prompt_preset_default">Default</string>
+    <string name="wx_mask_back">Back</string>
     <string name="wx_prompt_preset_add">Add</string>
     <string name="wx_prompt_preset_copy">Copy</string>
     <string name="wx_prompt_preset_name">Title (the name shown in the menu)</string>
@@ -1675,7 +1684,6 @@
     <string name="wx_mask_disabled">WeChat is turned off. Turn on “Use WeChat” in the app settings, then come back.</string>
     <string name="wx_mask_go_settings">Open Settings</string>
     <string name="wx_mask_no_chat">Open a conversation on the chat tab first to use WeChat</string>
-    <string name="wx_mask_back">Back</string>
     <string name="wx_me_description">My role description</string>
     <string name="wx_me_description_hint">User description for the AI; injected into WeChat message and moments generation</string>
     <string name="wx_me_profile_edit">My profile</string>

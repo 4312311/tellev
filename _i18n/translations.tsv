@@ -1549,8 +1549,17 @@ wx_prompt_single_label	Single chat prompt	個人チャットプロンプト	개�
 wx_prompt_group_label	Group chat prompt	グループチャットプロンプト	단체 채팅 프롬프트
 wx_prompt_moments_label	Moments prompt	モーメンツプロンプト	모멘츠 프롬프트
 wx_prompt_ai_contacts_label	AI contact prompt	AI連絡先プロンプト	AI 연락처 프롬프트
-wx_prompt_slots_note	Each prompt picks the text it uses from the menu: the built-in 「Default」 is read-only and changes with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」	各プロンプトはメニューで使う版を選びます：内蔵の「デフォルト」は読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更は「保存」で反映されます	각 프롬프트는 메뉴에서 사용할 버전을 고릅니다: 기본 내장 문구는 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 「저장」 후 적용됩니다
+wx_prompt_slots_note	Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect on 「Save」	各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更は「保存」で反映されます	각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 「저장」 후 적용됩니다
+wx_prompt_tier_section	Content version	コンテンツバージョン	콘텐츠 버전
+wx_prompt_tier_hint	Switch the single-chat, group, story and moments prompts to this version in one tap (your own presets are deselected, not deleted); each slot can also be switched on its own below.	ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。	한 번에 싱글 채팅·그룹 채팅·본문·모멘츠를 이 버전으로 바꿉니다(사용 중인 내 프리셋은 선택 해제될 뿐 삭제되지 않습니다). 각 슬롯은 아래 메뉴에서 개별적으로 바꿀 수도 있습니다.
+wx_prompt_tier_text	Text only	テキストのみ	텍스트만
+wx_prompt_tier_text_note	No pictures, no videos	画像も動画も送らない	그림도 동영상도 없음
+wx_prompt_tier_image	Pictures	画像あり	그림 포함
+wx_prompt_tier_image_note	Can send pictures	画像を送れます	그림을 보낼 수 있음
+wx_prompt_tier_video	Videos	動画あり	동영상 포함
+wx_prompt_tier_video_note	Can send videos	動画を送れます	동영상을 보낼 수 있음
 wx_prompt_preset_default	Default	デフォルト	기본
+wx_mask_back	Back	戻る	뒤로
 wx_prompt_preset_add	Add	追加	추가
 wx_prompt_preset_copy	Copy	複製	복사
 wx_prompt_preset_name	Title (the name shown in the menu)	タイトル（メニューに表示される名前）	제목 (메뉴에 표시되는 이름)
