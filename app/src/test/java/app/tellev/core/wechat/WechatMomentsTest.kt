@@ -799,9 +799,9 @@ class WechatMomentsTest {
             listOf("吧台上的一杯威士忌，冰球慢慢化开", "窗外雨夜的街景，霓虹映在湿漉漉的马路上", "吧台角落打盹的橘猫，尾巴垂了下来"),
             post7.images.map { it.declare },
         )
-        assertEquals("下班了，一杯酒", post7.text)
+        assertEquals("下班了，一杯酒🥃", post7.text)
         assertEquals(1, post8.images.size)
-        assertEquals("今天他回来吃饭了", post8.text)
+        assertEquals("今天他回来吃饭了😄", post8.text)
         // post="3" 两行：赞落到已有动态 #3，评论编号接着 3.2 是 3.3，回复指向现状里的 3.2。
         val feed3 = out.data.moments.first { it.no == 3 }
         assertEquals(listOf("p2"), feed3.likes)
@@ -831,10 +831,10 @@ class WechatMomentsTest {
         assertEquals(0, out.unrouted)
         assertEquals(2, out.addedPosts)
         val post7 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 7 }.id }
-        assertEquals("下班了，一杯酒", post7.text)
+        assertEquals("下班了，一杯酒🥃", post7.text)
         assertEquals(0, post7.images.size)
         val post8 = out.data.moments.first { it.id == out.createdPosts.first { p -> p.no == 8 }.id }
-        assertEquals("今天他回来吃饭了", post8.text)
+        assertEquals("今天他回来吃饭了😄", post8.text)
         assertEquals(0, post8.images.size)
     }
 
