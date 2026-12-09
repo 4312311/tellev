@@ -64,8 +64,12 @@ class WechatStoryBridge(
         const val STORY_ENTRY_ID = "rules"
         const val TIME_ENTRY_ID = "time-tag"
 
-        /** Before the usual 100-order entries: it frames how the reply is to be written. */
-        private const val STORY_INSERTION_ORDER = 1000
+        /**
+         * After the card's own entries (world info text sorts ascending by order): the
+         * story's lore stays whole, and this entry — the one block whose chat records and
+         * moments change every turn — is the last thing read before the chat history.
+         */
+        private const val STORY_INSERTION_ORDER = 100_000
 
         /**
          * The one thing every story reply owes the phone, said right where the model writes.
