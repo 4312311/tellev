@@ -887,13 +887,13 @@ object WechatPromptKit {
      * characters, most of it things like variable updates or analysis wrapped in tags; [tags]
      * are those tags as typed.
      *  - [WX_STORY_FILTER_INSIDE]: only what they wrap, in order of appearance — a floor with
-     *    none of them is left out entirely;
+     *    none of them is left out entirely, and an empty [tags] list keeps nothing;
      *  - [WX_STORY_FILTER_OUTSIDE]: everything but those tags and what they wrap — a floor that
-     *    is nothing but them is left out entirely;
+     *    is nothing but them is left out entirely, and an empty [tags] list removes nothing;
      *  - [WX_STORY_FILTER_ALL]: the floor as it is.
      */
     fun filterStoryFloor(text: String, mode: String, tags: List<String>): String {
-        if (mode == WX_STORY_FILTER_ALL || tags.isEmpty()) return text
+        if (mode == WX_STORY_FILTER_ALL) return text
         // Group 1 is the wrapped text; the whole match is the tag pair including what they wrap.
         // The same span can match twice (a bare `content` and a typed `<content>` are both kept),
         // so "keep only" would repeat it — duplicates of a range collapse.
@@ -1009,29 +1009,32 @@ object WechatPromptKit {
 
     /**
      * The story lines of a request, oldest first: the last [floors] non-system messages that
-     * still have text after filtering, each one `名字: 内容`. An AI floor the phone cannot
-     * date is left out whole — no time tag and no complete time in its blocks; the phone only
-     * carries story it can place on its timeline. One dated by its blocks alone
-     * ([WechatReplyParser.latestBlockTime], the same rule that imports it) is story like any
-     * other. User floors are kept whatever they say.
+     * still have text after filtering, each one `名字: 内容`. Whether a floor is carried is
+     * decided by the filter alone — a floor without a time tag is story like any other; the
+     * phone places it by whatever the request still knows. The greeting (the session's first
+     * real floor) is exempt: when the window covers it, it rides along whole whatever the
+     * filter would do to it; outside the window it is not added back. The story's own WeChat
+     * blocks never enter — the phone's chat records hold what they said.
      */
-    fun storyLines(messages: List<ChatMessage>, floors: Int, mode: String, tags: List<String>): List<String> =
-        messages
-            .filter { it.role != MessageRole.System && it.content.isNotBlank() }
+    fun storyLines(messages: List<ChatMessage>, floors: Int, mode: String, tags: List<String>): List<String> {
+        val greetingIndex = messages.indexOfFirst { it.role != MessageRole.System && it.content.isNotBlank() }
+        return messages
+            .withIndex()
+            .filter { it.value.role != MessageRole.System && it.value.content.isNotBlank() }
             .takeLast(floors.coerceIn(0, 50))
-            .mapNotNull { msg ->
-                if (msg.role == MessageRole.Character &&
-                    WechatReplyParser.extractCurrentTime(msg.content) == null &&
-                    WechatReplyParser.latestBlockTime(msg.content) == null
-                ) {
-                    return@mapNotNull null
-                }
+            .mapNotNull { (index, msg) ->
                 // The story's own WeChat blocks are in the phone's chat records already.
-                val kept = filterStoryFloor(WechatReplyParser.stripWechat(msg.content), mode, tags).trim()
+                val stripped = WechatReplyParser.stripWechat(msg.content)
+                val kept = if (index == greetingIndex) {
+                    stripped.trim()
+                } else {
+                    filterStoryFloor(stripped, mode, tags).trim()
+                }
                 if (kept.isEmpty()) return@mapNotNull null
                 val name = msg.name.ifBlank { if (msg.role == MessageRole.User) "User" else "Character" }
                 "$name: $kept"
             }
+    }
 
     /**
      * Character counts behind [storyLines] for the settings page: the selected floors before

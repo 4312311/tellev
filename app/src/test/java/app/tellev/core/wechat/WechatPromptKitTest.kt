@@ -308,57 +308,70 @@ class WechatPromptKitTest {
         )
     }
 
-    @Test fun `story lines skip system floors untagged AI floors and floors emptied by the filter`() {
+    @Test fun `story lines filter by tags alone the greeting rides whole and an empty tag list keeps only it`() {
         fun msg(id: String, role: MessageRole, name: String, content: String) =
             ChatMessage(id = id, role = role, name = name, content = content, createdAtMillis = 0L)
         val tag = "<CurrentDateTime>2026-12-04 21:00</CurrentDateTime>"
         val messages = listOf(
             msg("m0", MessageRole.System, "", "<content>系统设定</content>"),
+            // The greeting (first real floor) is exempt from the filter: carried whole.
             msg("m1", MessageRole.Character, "江棠", "早<content>今晚来喝酒</content>$tag"),
             msg("m2", MessageRole.User, "", "好呀"),
             msg("m3", MessageRole.Character, "陈阳", "<content>只有标签</content>$tag"),
             msg("m4", MessageRole.Character, "林雨", "  "),
-            // An AI floor without a time tag is not story the phone can date: left out whole.
+            // A time tag decides nothing here: an AI floor without one is story like any other.
             msg("m5", MessageRole.Character, "无标签", "这一层没有时间标签"),
             // A user floor needs no tag of its own.
             msg("m6", MessageRole.User, "", "用户楼层不用带标签"),
         )
-        // Outside on a floor that is nothing but the element leaves nothing: the floor is dropped.
+        // Outside drops the floor that is nothing but the element; the greeting keeps its prose
+        // whole (stripWechat has already taken its time tag, the same as every floor).
         assertEquals(
-            listOf("江棠: 早", "User: 好呀", "User: 用户楼层不用带标签"),
+            listOf(
+                "江棠: 早<content>今晚来喝酒</content>",
+                "User: 好呀",
+                "无标签: 这一层没有时间标签",
+                "User: 用户楼层不用带标签",
+            ),
             WechatPromptKit.storyLines(messages, 10, WX_STORY_FILTER_OUTSIDE, listOf("content")),
         )
-        // The last N floors that have text, oldest first, unfiltered when set to all; the
-        // untagged AI floor among them is gone, the user floor after it stays.
+        // The last N floors that have text, oldest first, unfiltered when set to all — the
+        // window no longer covers the greeting, and the untagged AI floor among them stays.
         assertEquals(
-            listOf("User: 用户楼层不用带标签"),
+            listOf("无标签: 这一层没有时间标签", "User: 用户楼层不用带标签"),
             WechatPromptKit.storyLines(messages, 2, WX_STORY_FILTER_ALL, listOf("content")),
         )
-        // "Keep only" leaves out every floor without the element, the user's "好呀" included.
+        // "Keep only" leaves out every floor without the element, the user's "好呀" included;
+        // the greeting is not filtered even though it is more than the element alone.
         assertEquals(
-            listOf("江棠: 今晚来喝酒", "陈阳: 只有标签"),
+            listOf("江棠: 早<content>今晚来喝酒</content>", "陈阳: 只有标签"),
             WechatPromptKit.storyLines(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")),
         )
+        // No tag selected at all: "keep only" carries nothing but the greeting.
+        assertEquals(
+            listOf("江棠: 早<content>今晚来喝酒</content>"),
+            WechatPromptKit.storyLines(messages, 10, WX_STORY_FILTER_INSIDE, emptyList()),
+        )
         // Before: the selected floors as they are (time tags included); after: the lines sent.
-        assertEquals(170 to 17, WechatPromptKit.storySizes(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")))
+        assertEquals(170 to 37, WechatPromptKit.storySizes(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")))
     }
 
     @Test fun `an AI floor dated by its blocks alone still tells its story`() {
-        // The 2026-12-07 revision dates such a floor by the newest complete time in its blocks
-        // and imports it; its story belongs in the request like a tagged floor's.
+        // Dating no longer gates the story context: a floor whose wechat blocks carry no date,
+        // or that has no blocks at all, is carried like any other — the blocks themselves
+        // never enter, the phone's chat records hold what they said.
         val dated = "<wechat date=\"2026-12-05\" chatType=\"私聊\" chatName=\"林雨\">\n[23:15] [文本]林雨: 在吗\n</wechat>"
         val undated = "<wechat chatType=\"私聊\" chatName=\"林雨\">\n[23:15] [文本]林雨: 在吗\n</wechat>"
         fun msg(id: String, name: String, content: String) =
             ChatMessage(id = id, role = MessageRole.Character, name = name, content = content, createdAtMillis = 0L)
         val messages = listOf(
+            // The greeting rides whole: its wechat block is stripped, the prose stays.
             msg("m1", "陈阳", "他回到家，累坏了\n$dated"),
-            // No tag and nothing to infer one from: still left out whole.
             msg("m2", "林芝夏", "块里没有日期\n$undated"),
             msg("m3", "江棠", "连块都没有"),
         )
-        // The blocks themselves never enter: the phone's chat records hold what they said.
         assertEquals(
-            listOf("陈阳: 他回到家，累坏了"),
+            listOf("陈阳: 他回到家，累坏了", "林芝夏: 块里没有日期", "江棠: 连块都没有"),
             WechatPromptKit.storyLines(messages, 10, WX_STORY_FILTER_ALL, listOf("content")),
         )
     }
