@@ -113,6 +113,22 @@ class TavernCompatibilityRegressionTest {
         assertEquals(repaired, repaired.withScriptRebuiltGreeting(shown, c, "Bob", engine))
     }
 
+    /** A welcome page jumping to a greeting: setChatMessage(swipe text, 0, {swipe_id}). */
+    @Test fun `a script handing a raw swipe back to floor 0 gets the greeting expanded`() {
+        val c = card("Hi {{user}}", alternatives = listOf("second", "{{user}} again"))
+        val engine = DefaultPromptEngine()
+        val shown = session(c).withProcessedGreeting(c, "Bob", engine)
+        // The swipe it hands back is the raw one scripts read from the chat.
+        val jumped = shown.copy(messages = shown.messages.toMutableList().also {
+            it[0] = setTavernMessageSwipe(it[0], it[0].swipes[2], 2)
+        })
+        assertEquals("{{user}} again", jumped.messages.first().content)
+        val repaired = jumped.withScriptRebuiltGreeting(shown, c, "Bob", engine)
+        assertEquals("Bob again", repaired.messages.first().content)
+        assertEquals(2, repaired.messages.first().swipeIndex)
+        assertEquals(repaired, repaired.withScriptRebuiltGreeting(shown, c, "Bob", engine))
+    }
+
     @Test fun `carrying the greeting record keeps Normal regex from running twice`() {
         val c = card("a", listOf(script("/a$/g", "aa")))
         val engine = DefaultPromptEngine()

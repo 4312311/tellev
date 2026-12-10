@@ -676,7 +676,12 @@ internal object ChatTavernAdapter {
                         val requestedSwipe = options["swipe_id"]?.jsonPrimitive?.content?.toIntOrNull()
                         val updated = setTavernMessageSwipe(original, content, requestedSwipe)
                         messages[index] = updated
-                        val updatedSession = session.copy(messages = messages)
+                        // A welcome page jumps greetings by handing a swipe's text back: the
+                        // unselected greetings are the card's raw text, so floor 0 needs the
+                        // expansion a manual swipe gets, or it shows as `{{user}}`.
+                        val updatedSession = if (index == 0 && updated != original) {
+                            messageActions.withScriptRebuiltGreeting(session, session.copy(messages = messages), uiState.value, "setChatMessage swipe_id")
+                        } else session.copy(messages = messages)
                         sessionRuntime.persistSessionMutation(session, updatedSession) { updatedSessionVal ->
                             uiState.update { if (it.currentSession?.id == updatedSessionVal.id) it.copy(currentSession = updatedSessionVal, messages = updatedSessionVal.messages) else it }
                         }
