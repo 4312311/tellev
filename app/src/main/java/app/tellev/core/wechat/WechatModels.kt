@@ -360,3 +360,16 @@ fun WechatData.withPersonaCopied(persona: app.tellev.core.model.Persona?): Wecha
         personaSourceId = persona.id,
     )
 }
+
+/**
+ * Whether the story's persona has drifted from the phone's own copy: another persona was
+ * picked (different id), or the current persona's name/description was edited so the
+ * snapshot in the phone no longer matches. A hand-edited nickname on the phone counts too
+ * — following is always an explicit choice, never silent.
+ */
+fun WechatData.personaDiffersFromPhone(persona: app.tellev.core.model.Persona?): Boolean {
+    persona ?: return false
+    return persona.id != personaSourceId ||
+        userInfo.nickname != persona.name.trim() ||
+        userInfo.description != persona.description.trim()
+}

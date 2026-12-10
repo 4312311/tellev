@@ -304,7 +304,14 @@ fun TellevRoot() {
     // the session deletes its phone. The selected persona rides along so the phone's "我"
     // inherits the description of the persona this story is actually played with.
     val chatSession = chatState.currentSession
-    LaunchedEffect(chatSession?.id, chatState.selectedPersona?.id) {
+    // key 带上身份的名称/描述：改身份内容（id 不变）也要把新身份递给微信侧，
+    // 否则「我」页的不一致询问拿到的还是改名前的旧对象，内容变更测不出来。
+    LaunchedEffect(
+        chatSession?.id,
+        chatState.selectedPersona?.id,
+        chatState.selectedPersona?.name,
+        chatState.selectedPersona?.description,
+    ) {
         wechatViewModel.bindTo(chatSession, chatState.selectedPersona)
     }
     // Floors added, regenerated or deleted in the story are read into the phone (debounced in

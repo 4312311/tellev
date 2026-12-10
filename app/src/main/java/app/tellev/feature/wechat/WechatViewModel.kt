@@ -34,6 +34,7 @@ import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
@@ -85,7 +86,7 @@ class WechatViewModel(
      * The persona the story conversation has picked (passed in by [bindTo]). The phone does
      * NOT read the app live: its user info is its own copy ([WechatData.personaSourceId],
      * [withPersonaCopied]). This only drives the mismatch prompt — when the story switches
-     * to another persona, entering 我 asks whether to follow.
+     * to another persona or edits the current one, entering 我 asks whether to follow.
      */
     private val _persona = MutableStateFlow<app.tellev.core.model.Persona?>(null)
     val persona: StateFlow<app.tellev.core.model.Persona?> = _persona
@@ -97,6 +98,9 @@ class WechatViewModel(
      * 正文身份与微信存档不一致时给出询问：值 = 正文当前选中的身份。进「我」页时检查
      * （[onMePageEntered]）；选择保持后本轮压下（[keepChatPersona]），重新进页或换人
      * 后若仍不一致会再弹。
+     *
+     * 「不一致」不只是换人（id 不同）：正文身份的名称/描述改了（id 不变），存档里
+     * 拷贝的那份也就过期了，同样要问；微信里手改过的昵称/描述也视为不一致。
      */
     private val _personaMismatch = MutableStateFlow<app.tellev.core.model.Persona?>(null)
     val personaMismatch: StateFlow<app.tellev.core.model.Persona?> = _personaMismatch
@@ -106,11 +110,9 @@ class WechatViewModel(
 
     private fun refreshPersonaMismatch() {
         val persona = _persona.value
-        _personaMismatch.value = if (
-            persona != null &&
-            persona.id != suppressedPersonaId &&
-            persona.id != _data.value.personaSourceId
-        ) persona else null
+        _personaMismatch.value =
+            if (persona != null && persona.id != suppressedPersonaId && _data.value.personaDiffersFromPhone(persona)) persona
+            else null
     }
 
     /** Called when the 我 page is entered: a previous 「保持」 suppression ends there. */
