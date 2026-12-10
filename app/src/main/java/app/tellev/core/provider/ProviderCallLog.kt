@@ -67,7 +67,7 @@ object ProviderCallLog {
     private const val BODY_SAMPLE_LIMIT = 800
 
     /** 请求体 / 响应体全文各自的最大字符数。 */
-    private const val DETAIL_LIMIT = 128 * 1024
+    private const val DETAIL_LIMIT = 500_000
 
     /** 日志文件上限，超过后保留后半段。 */
     private const val FILE_MAX_BYTES = 512L * 1024
