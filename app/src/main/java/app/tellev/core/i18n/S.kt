@@ -5162,6 +5162,6 @@ object S {
         "wx_inner_collapse" to "收起内心",
         "wx_inner_edit_hint" to "内心描写（选填，没说出口的话）",
         "wx_prompt_timetag_label" to "时间标签提醒",
-        "wx_prompt_timetag_note" to "每次正文请求的最后一行都会注入这段提醒，要求模型的回复带 <CurrentDateTime>年-月-日 时:分</CurrentDateTime> 时间标签。内置文案只读，点「复制」改成自己的预设后可修改；不选预设时用内置文案。",
+        "wx_prompt_timetag_note" to "每次正文请求的最后一行都会注入这段提醒，要求模型的回复带 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime> 时间标签。内置文案只读，点「复制」改成自己的预设后可修改；不选预设时用内置文案。",
     )
 }

@@ -165,9 +165,9 @@ object WechatPromptKit {
         listOf(
             "你正在微信上和 {{user}} 私聊，扮演「{{chatName}}」。微信里的当前时间是 {{now}}。请遵守：",
             "1. 整个回复由两部分组成：第一行是时间标签，其余是一个 <wechat>…</wechat> 块。除此之外不得输出任何文字（禁止\"好的\"\"以下是回复\"等前言后语、旁白、动作描写或任何解释）。",
-            "2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「年-月-日 时:分」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走，连发几条消息通常只过去几分钟；如果是隔了很久才回（比如第二天才回），就写那个时间。",
-            """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="私聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，私聊只能填 私聊；chatName 说明这是和谁的聊天，私聊填对方的昵称，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
-            """4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人一律写「{{chatName}}」。""",
+            "2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「yyyy-MM-dd HH:mm」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走，连发几条消息通常只过去几分钟；如果是隔了很久才回（比如第二天才回），就写那个时间。",
+            """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="私聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（yyyy-MM-dd），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，私聊只能填 私聊；chatName 说明这是和谁的聊天，私聊填对方的昵称，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
+            """4. 块内每行是一条微信消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人一律写「{{chatName}}」。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 才没有等你[内心]手机都快被我盯出洞了。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
@@ -220,9 +220,9 @@ object WechatPromptKit {
         listOf(
             "你正在微信群聊「{{chatName}}」中，扮演群里的多位成员。微信里的当前时间是 {{now}}。请遵守：",
             "1. 整个回复由两部分组成：第一行是时间标签，其余是一个 <wechat>…</wechat> 块。除此之外不得输出任何文字（禁止前言后语、旁白、剧情描写或任何解释）。",
-            "2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「年-月-日 时:分」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走；如果是隔了很久才回，就写那个时间。",
-            """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="群聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（年-月-日），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，群聊只能填 群聊；chatName 说明这是哪个群的聊天，填群名，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
-            """4. 块内每行是一条微信消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，不管什么类型，都要带发送人。""",
+            "2. 时间标签写成 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式是「yyyy-MM-dd HH:mm」。它表示这一轮聊天结束时的时间：从上面的当前时间出发，按真人聊天的节奏往后走；如果是隔了很久才回，就写那个时间。",
+            """3. <wechat> 起始标签写成 <wechat date="{{date}}" chatType="群聊" chatName="{{chatName}}">。三个属性的含义：date 是这批消息所在的日期（yyyy-MM-dd），默认取当前时间的日期，时间标签跨到了别的日子就写那一天；chatType 说明这是哪一种聊天窗口，群聊只能填 群聊；chatName 说明这是哪个群的聊天，填群名，在这里就是 {{chatName}}。块以单独一行 </wechat> 结束：最后一条消息写完后必须紧接它，不能省略。""",
+            """4. 块内每行是一条微信消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，不管什么类型，都要带发送人。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 哦，这样啊[内心]凭什么又是TA。",
             "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
@@ -332,7 +332,7 @@ object WechatPromptKit {
         return promptLines(
             listOf(
                 "你在为 {{user}} 的微信朋友圈生成内容，扮演「联系人」里列出的角色们。微信里的当前时间是 {{now}}。请遵守：",
-                "1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「年-月-日 时:分」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。块以单独一行 </moments> 结束：最后一条动态或互动写完后必须紧接它，不能省略。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。",
+                "1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「yyyy-MM-dd HH:mm」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。块以单独一行 </moments> 结束：最后一条动态或互动写完后必须紧接它，不能省略。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。",
                 """2. <moments> 块内可以有三种行：""",
                 """- <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字${postExampleTemplate(tier)}</post>：发一条新动态。""" +
                     "id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。" +
@@ -426,7 +426,7 @@ object WechatPromptKit {
                 "{{wxContacts}}",
                 "{{wxGroups}}",
                 "",
-                "各窗口的聊天记录（由早到晚，每行一条，格式：[月-日 时:分] [消息类型]昵称: 内容）：",
+                "各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）：",
                 "{{wxChats}}",
                 "",
                 "{{user}} 的朋友圈（最近几条，# 后的编号供你引用，末尾写了本次新发动态的起始编号）：",
@@ -435,7 +435,7 @@ object WechatPromptKit {
                 "写正文时必须遵守下面三部分要求。",
                 "",
                 "【一、时间标签：每次回复都必须写，和有没有微信内容无关】",
-                "每次回复都必须带一个时间标签 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，表示这段正文结束时的时间，例如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>。",
+                "每次回复都必须带一个时间标签 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>，表示这段正文结束时的时间，例如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>。",
                 "- 它不是微信的规则：这一轮没有任何微信内容、只写了正文，也必须写，一次都不能漏。",
                 "- 位置固定：放在这一次所有 <wechat>、<moments> 块的后面；这次没有写任何 <wechat>、<moments> 块时，紧跟在正文叙述结束的地方。",
                 "- 时间按剧情自己的时间线写，与现实时间无关；不能早于上面聊天记录里最晚一条消息的时间（每行开头中括号里就是那条消息的时间）。正文和微信共用同一条时间线：微信消息的时间要和正文里发生的事对得上，正文里过了多久，微信里也过了多久。",
@@ -449,15 +449,15 @@ object WechatPromptKit {
                 "",
                 "【三、块的写法】",
                 "1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：",
-                """- <post id="编号" author="联系人昵称" time="年-月-日 时:分">动态文字${postExampleTemplate(tier)}</post> 发新动态：""" +
+                """- <post id="编号" author="联系人昵称" time="yyyy-MM-dd HH:mm">动态文字${postExampleTemplate(tier)}</post> 发新动态：""" +
                     "id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time 可省略。" +
                     postMediaRule(tier, "上面朋友圈"),
                 """- <like post="动态编号" by="联系人昵称"/> 点赞：post 写动态编号，新动态用它的 id，已有动态用朋友圈现状里 # 后面的数字。""",
-                """- <comment id="评论编号" post="动态编号" by="联系人昵称" time="时:分" replyTo="被回复评论的编号">评论内容</comment> 评论或回复：""" +
+                """- <comment id="评论编号" post="动态编号" by="联系人昵称" time="HH:mm" replyTo="被回复评论的编号">评论内容</comment> 评论或回复：""" +
                     "评论编号是「动态编号.序号」，新动态下的从 .1 开始，已有动态下接着现状里已有的序号往后排；replyTo 写被回复评论的编号，直接评论时省略；" +
                     "时间不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。",
                 "- 可以对这一次新发的动态互动（用它的 id 引用），也可以对朋友圈现状里已有的动态互动（用 # 编号引用）；不必每条动态都有人互动；昵称一字不差用联系人名单里的昵称；禁止替 {{user}} 发动态、点赞或评论。",
-                """2. <wechat> 块以 <wechat date="年-月-日" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[时:分] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。""",
+                """2. <wechat> 块以 <wechat date="yyyy-MM-dd" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。""",
                 "3. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种：[文本] 直接写内容（可以夹 emoji），" +
                     "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条，只能跟在 [文本] 后面；[语音] 写说出来的话；" +
                     when (normalizeTier(tier)) {
@@ -509,7 +509,7 @@ object WechatPromptKit {
                 "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
                 """<moments> 部分说明：post id="5" 是林雨新发的动态，后面三行是它的赞、评论和对评论的回复（5.2 回复 5.1）；post id="6" 是陈阳新发的动态，没有人互动；最后两行是对已有动态 #2 的赞和评论，因为 #2 下已有 2.1，新评论的编号是 2.2。""",
                 "",
-                "输出前自查一遍：这次回复里有没有 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。",
+                "输出前自查一遍：这次回复里有没有 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。",
             ),
         )
     }
@@ -641,7 +641,7 @@ object WechatPromptKit {
         if (withMessages.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
         return buildString {
-            append("各窗口的聊天记录（由早到晚，每行一条，格式：[月-日 时:分] [消息类型]昵称: 内容）：\n")
+            append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）：\n")
             withMessages.forEach { chat ->
                 val pending = latestUserMessages(chat).size
                 val name = data.chatPromptName(chat).ifBlank { "?" }
@@ -700,9 +700,9 @@ object WechatPromptKit {
      */
     private const val CHAT_REPLY_FORMAT_REMINDER =
         "（以上是 {{user}} 刚发的新消息，不是让你复述的内容。请按格式回复：第一行写时间标签 " +
-            "<CurrentDateTime>年-月-日 时:分</CurrentDateTime>；然后写一个 " +
-            "<wechat date=\"年-月-日\" chatType=\"{{chatType}}\" chatName=\"{{chatName}}\"> 块，" +
-            "块内每行「[时:分] [消息类型]发送人: 消息内容」；最后一条消息写完后另起一行写 </wechat>，不能省略。" +
+            "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>；然后写一个 " +
+            "<wechat date=\"yyyy-MM-dd\" chatType=\"{{chatType}}\" chatName=\"{{chatName}}\"> 块，" +
+            "块内每行「[HH:mm] [消息类型]发送人: 消息内容」；最后一条消息写完后另起一行写 </wechat>，不能省略。" +
             "不要催 {{user}} 睡觉，也不要用晚安收尾——除非 TA 自己说了要睡。" +
             "除此之外不要输出任何文字。）"
 
@@ -755,7 +755,7 @@ object WechatPromptKit {
         }
         if (historyText.isNotBlank()) {
             // Legend so the history lines read the same way to the model as its own output.
-            sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[月-日 时:分] [消息类型]昵称: 内容）\n$historyText\n")
+            sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
         }
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
@@ -799,9 +799,9 @@ object WechatPromptKit {
         )
     }
 
-    /** Message time in the prompt's stamp format, `[月-日 时:分]`; empty when undated. */
+    /** Message time in the prompt's stamp format, `[yyyy-MM-dd HH:mm]`; empty when undated. */
     private fun historyStamp(millis: Long): String =
-        if (millis > 0L) "[${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(millis))}] " else ""
+        if (millis > 0L) "[${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))}] " else ""
 
     /** The `[类型]` tag the reply format puts in front of the sender, for one stored message. */
     private fun historyTypeTag(msg: WxMessage): String = when (msg.type) {
@@ -818,7 +818,7 @@ object WechatPromptKit {
     /**
      * Format the window history in the reply format the prompts ask for, so the model reads the
      * conversation exactly like its own output:
-     * `[月-日 时:分] [类型]昵称: 内容`. Red packet / transfer / location / quote lines carry the
+     * `[yyyy-MM-dd HH:mm] [类型]昵称: 内容`. Red packet / transfer / location / quote lines carry the
      * same `|-separated` payload; pictures and videos carry their Chinese summary and — for
      * the newest few — their whole prompt, the older ones a short head of it
      * ([mediaHistoryText]); system notices read `（系统提示）内容`. The same line format is

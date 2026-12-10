@@ -1718,5 +1718,5 @@
     <string name="wx_inner_collapse">접기</string>
     <string name="wx_inner_edit_hint">속마음 (선택, 입 밖에 내지 않은 말)</string>
     <string name="wx_prompt_timetag_label">시간 태그 알림</string>
-    <string name="wx_prompt_timetag_note">본문 요청의 마지막 줄에 매번 이 알림이 주입되어, 모델이 &lt;CurrentDateTime&gt;년-월-일 시:분&lt;/CurrentDateTime&gt; 시간 태그를 붙이도록 요구합니다. 내장 문구는 읽기 전용이며, \'복사\'를 눌러 자기 프리셋으로 만들면 수정할 수 있습니다. 프리셋을 선택하지 않으면 내장 문구가 사용됩니다.</string>
+    <string name="wx_prompt_timetag_note">본문 요청의 마지막 줄에 매번 이 알림이 주입되어, 모델이 &lt;CurrentDateTime&gt;yyyy-MM-dd HH:mm&lt;/CurrentDateTime&gt; 시간 태그를 붙이도록 요구합니다. 내장 문구는 읽기 전용이며, \'복사\'를 눌러 자기 프리셋으로 만들면 수정할 수 있습니다. 프리셋을 선택하지 않으면 내장 문구가 사용됩니다.</string>
 </resources>

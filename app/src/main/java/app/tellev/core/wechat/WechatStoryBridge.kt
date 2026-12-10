@@ -101,7 +101,7 @@ class WechatStoryBridge(
          * WeChat in it.
          */
         const val TIME_TAG_REMINDER =
-            "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，" +
+            "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>，" +
                 "表示这段正文结束时的时间。只写正文、没有任何微信内容时也必须写，一次都不能漏。\n" +
                 "它放在这次回复里所有微信块的后面。微信块指 <wechat>…</wechat>（聊天记录块）和 " +
                 "<moments>…</moments>（朋友圈块）。顺序示例：\n" +

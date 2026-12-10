@@ -1718,5 +1718,5 @@
     <string name="wx_inner_collapse">閉じる</string>
     <string name="wx_inner_edit_hint">心の声（任意、口に出さなかった言葉）</string>
     <string name="wx_prompt_timetag_label">時間タグのリマインダー</string>
-    <string name="wx_prompt_timetag_note">本文リクエストの最終行に毎回この注意書きが注入され、モデルは必ず &lt;CurrentDateTime&gt;年-月-日 時:分&lt;/CurrentDateTime&gt; の時間タグを付けるよう求められます。内蔵文は読み取り専用で、「コピー」をタップして自分のプリセットにすれば編集できます。プリセット未選択のときは内蔵文が使われます。</string>
+    <string name="wx_prompt_timetag_note">本文リクエストの最終行に毎回この注意書きが注入され、モデルは必ず &lt;CurrentDateTime&gt;yyyy-MM-dd HH:mm&lt;/CurrentDateTime&gt; の時間タグを付けるよう求められます。内蔵文は読み取り専用で、「コピー」をタップして自分のプリセットにすれば編集できます。プリセット未選択のときは内蔵文が使われます。</string>
 </resources>

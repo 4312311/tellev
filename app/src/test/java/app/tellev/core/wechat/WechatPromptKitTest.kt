@@ -189,10 +189,10 @@ class WechatPromptKitTest {
             listOf(
                 // The oldest picture: its summary whole, its prompt cut to a head.
                 "[图片]林雨: [img_Declare]一张很长的图[/img_Declare][image]${"a".repeat(80)}…[/image]",
-                "[12-03 12:30] [文本]林雨: 带时间",
+                "[2026-12-03 12:30] [文本]林雨: 带时间",
                 "[文本]林雨: 无时间",
-                "[12-03 12:30] [文本]阿测: 我说的",
-                "[12-03 12:30] （系统提示）你已添加对方",
+                "[2026-12-03 12:30] [文本]阿测: 我说的",
+                "[2026-12-03 12:30] （系统提示）你已添加对方",
                 "[语音]林雨: 今天累坏了",
                 "[红包]林雨: 66.66元|辛苦啦",
                 "[转账]林雨: 500元|房租",
@@ -425,7 +425,7 @@ class WechatPromptKitTest {
                 // The block names its conversation and day; the kind is fixed per prompt, the name
                 // comes from a macro.
                 assertTrue(prompt.contains("""<wechat date="{{date}}" chatType="$kind" chatName="{{chatName}}">"""))
-                assertTrue(prompt.contains("[时:分] [消息类型]发送人: 消息内容"))
+                assertTrue(prompt.contains("[HH:mm] [消息类型]发送人: 消息内容"))
                 // The tier's types are spelled out…
                 val types = typesByTier.getValue(tier)
                 types.forEach { tag -> assertTrue("$tier/$kind lacks $tag", prompt.contains(tag)) }

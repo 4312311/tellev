@@ -99,7 +99,7 @@ class WechatStoryBridgeTest {
         val reminder = book.tailPrompt!!
         // Not an entry: a depth line gets folded into the chat by presets that squash it.
         assertEquals(listOf(WechatStoryBridge.STORY_ENTRY_ID), book.entries.map { it.id })
-        assertTrue(reminder.contains("<CurrentDateTime>年-月-日 时:分</CurrentDateTime>"))
+        assertTrue(reminder.contains("<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>"))
         // A reply with no WeChat in it still has to carry the tag.
         assertTrue(reminder.contains("没有任何微信内容时也必须写"))
         // Says what a block is, and shows the order with and without one.
