@@ -146,6 +146,9 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     val timeSync by viewModel.timeSync.collectAsState()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 「我」tab 的子页（设置各页 / 资料编辑）：状态提在屏幕级，打开时外层顶栏让位
+    // （见下方 topBar）、pager 暂停左右滑——子页于是盖住整个内容区，不再叠着「我」标题。
+    val meSubPage = rememberSaveable { mutableStateOf("") }
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMoments by rememberSaveable { mutableStateOf(false) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
@@ -220,6 +223,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
             }
         },
         topBar = {
+            // 「我」的子页推入时顶栏整个让位：子页自己的 WxTopBar 直接顶到状态栏下。
+            if (!(tab == 3 && meSubPage.value.isNotEmpty())) {
             // 正版样式：微信页标题带全量未读数（小一号灰字），其余页只有标题。
             val chatUnread = data.chats.sumOf { it.unread }
             val title = stringResource(
@@ -255,6 +260,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     }
                 },
             )
+            }
         },
         bottomBar = {
             WxTabBar(
@@ -294,13 +300,15 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
             }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
+                // 「我」的子页开着时暂停手势切页：滑走会丢掉子页状态。
+                userScrollEnabled = meSubPage.value.isEmpty(),
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 when (page) {
                     0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it }, onSetTime = { showTimeDialog = true })
                     1 -> WechatContactsPage(viewModel, data, onOpen = { openChatId = it })
                     2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
-                    else -> WechatMePage(viewModel)
+                    else -> WechatMePage(viewModel, meSubPage)
                 }
             }
             // A message that arrived in another window while the user is here: a banner at the

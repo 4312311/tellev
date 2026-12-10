@@ -54,8 +54,12 @@ import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.storage.StDataStore
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,11 +144,12 @@ internal fun rememberWxAvatarFile(contact: WxContact?): File? {
 // ----------------------------------------------------------------------
 
 @Composable
-internal fun WechatMePage(viewModel: WechatViewModel) {
+internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compose.runtime.MutableState<String>) {
+    // 子页状态提在 WechatScreen（pageState）：它据此隐藏外层顶栏、暂停 pager 手势。
     val settings by viewModel.settings.collectAsState()
     val sessionInfo by viewModel.sessionInfo.collectAsState()
     val data by viewModel.data.collectAsState()
-    var page by rememberSaveable { mutableStateOf("") }
+    var page by pageState
     // 个人信息（头像/昵称/描述）合并在一个编辑层里改；头像点进去仍是原来的选图弹层。
     var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
@@ -1664,20 +1669,18 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
             Spacer(Modifier.height(8.dp))
             sizes?.let { (before, after) ->
                 Text(
-                    stringResource(R.string.wx_story_estimate, floors.toIntOrNull() ?: 0, before, after),
+                    storyEstimateText(floors.toIntOrNull() ?: 0, before, after),
                     fontSize = 14.sp,
                     color = Wx.fg1,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
             // The filtered text itself, exactly as a request would carry it.
-            Text(
-                stringResource(R.string.wx_story_preview_button),
-                fontSize = 16.sp,
-                color = Wx.link,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clickable { preview = true },
+            WxPrimaryButton(
+                text = stringResource(R.string.wx_story_preview_button),
+                tonal = true,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                onClick = { preview = true },
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -1690,6 +1693,35 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
             tagsRaw = filterTags,
             onBack = { preview = false },
         )
+    }
+}
+
+/**
+ * 预估行：过滤前/后两个数字换成主题色加粗，其余保持灰字。数字经 « » 哨兵占位符传进
+ * 文案（占位符是 %2$s/%3$s），拼好后按哨兵拆开定位加粗区间。
+ */
+@Composable
+private fun storyEstimateText(floors: Int, before: Int, after: Int): AnnotatedString {
+    val marked = stringResource(
+        R.string.wx_story_estimate, floors,
+        "«$before", "»$after",
+    )
+    return buildAnnotatedString {
+        var i = 0
+        while (i < marked.length) {
+            val c = marked[i]
+            if (c == '«' || c == '»') {
+                i++
+                val start = i
+                while (i < marked.length && marked[i].isDigit()) i++
+                withStyle(SpanStyle(color = Wx.brand, fontWeight = FontWeight.SemiBold)) {
+                    append(marked.substring(start, i))
+                }
+            } else {
+                append(c)
+                i++
+            }
+        }
     }
 }
 
