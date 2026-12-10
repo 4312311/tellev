@@ -119,6 +119,16 @@ class WechatStoryBridgeTest {
         assertNull(off.storyWorldBook())
     }
 
+    @Test fun `the tail reminder is the user-editable timeTag slot`() = runBlocking {
+        store.write("s1", phone())
+        bridge.sessionId = "s1"
+        // 没选预设：用内置文案。
+        assertEquals(WechatStoryBridge.TIME_TAG_REMINDER, bridge.storyWorldBook()!!.tailPrompt)
+        // 选了自己的预设：注入用户文本。
+        settingsStore.save(settingsStore.load().using(WechatPromptSlot.TIME_TAG, "每条回复结尾写时间标签。"))
+        assertEquals("每条回复结尾写时间标签。", bridge.storyWorldBook()!!.tailPrompt)
+    }
+
     @Test fun `world book budget is a quarter of the context`() {
         assertEquals(2000, worldInfoBudgetFor(8000))
         assertEquals(250_000, worldInfoBudgetFor(null))

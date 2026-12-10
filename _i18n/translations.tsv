@@ -1705,3 +1705,5 @@ wx_banner_moments_new	%1$d new post(s)	新着投稿が%1$d件あります	새 �
 wx_inner_label	Inner voice	心の声	속마음
 wx_inner_collapse	Hide	閉じる	접기
 wx_inner_edit_hint	Inner voice (optional; the words never said)	心の声（任意、口に出さなかった言葉）	속마음 (선택, 입 밖에 내지 않은 말)
+wx_prompt_timetag_label	Time tag reminder	時間タグのリマインダー	시간 태그 알림
+wx_prompt_timetag_note	This reminder is injected as the very last line of every story request, asking the model to end each reply with a <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime> time tag. The built-in text is read-only; tap Copy to turn it into your own preset and edit it. With no preset picked, the built-in text is used.	本文リクエストの最終行に毎回この注意書きが注入され、モデルは必ず <CurrentDateTime>年-月-日 時:分</CurrentDateTime> の時間タグを付けるよう求められます。内蔵文は読み取り専用で、「コピー」をタップして自分のプリセットにすれば編集できます。プリセット未選択のときは内蔵文が使われます。	본문 요청의 마지막 줄에 매번 이 알림이 주입되어, 모델이 <CurrentDateTime>년-월-일 시:분</CurrentDateTime> 시간 태그를 붙이도록 요구합니다. 내장 문구는 읽기 전용이며, '복사'를 눌러 자기 프리셋으로 만들면 수정할 수 있습니다. 프리셋을 선택하지 않으면 내장 문구가 사용됩니다.

@@ -1709,4 +1709,6 @@
     <string name="wx_inner_label">内心</string>
     <string name="wx_inner_collapse">收起内心</string>
     <string name="wx_inner_edit_hint">内心描写（选填，没说出口的话）</string>
+    <string name="wx_prompt_timetag_label">时间标签提醒</string>
+    <string name="wx_prompt_timetag_note">每次正文请求的最后一行都会注入这段提醒，要求模型的回复带 &lt;CurrentDateTime&gt;年-月-日 时:分&lt;/CurrentDateTime&gt; 时间标签。内置文案只读，点「复制」改成自己的预设后可修改；不选预设时用内置文案。</string>
 </resources>

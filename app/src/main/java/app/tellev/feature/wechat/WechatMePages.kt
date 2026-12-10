@@ -1082,6 +1082,11 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 note = R.string.wx_prompt_moments_vars,
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
+            PromptSlot(
+                WechatPromptSlot.TIME_TAG, R.string.wx_prompt_timetag_label, draft, maxLines = 10,
+                note = R.string.wx_prompt_timetag_note,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 stringResource(R.string.wx_prompt_note),

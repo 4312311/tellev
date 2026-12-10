@@ -1709,4 +1709,6 @@
     <string name="wx_inner_label">Inner voice</string>
     <string name="wx_inner_collapse">Hide</string>
     <string name="wx_inner_edit_hint">Inner voice (optional; the words never said)</string>
+    <string name="wx_prompt_timetag_label">Time tag reminder</string>
+    <string name="wx_prompt_timetag_note">This reminder is injected as the very last line of every story request, asking the model to end each reply with a &lt;CurrentDateTime&gt;yyyy-MM-dd HH:mm&lt;/CurrentDateTime&gt; time tag. The built-in text is read-only; tap Copy to turn it into your own preset and edit it. With no preset picked, the built-in text is used.</string>
 </resources>

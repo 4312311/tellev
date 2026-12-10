@@ -43,7 +43,13 @@ enum class WechatPromptSlot(val id: String) {
     /** Rules of the request that writes the contacts. */
     AI_CONTACTS("aiContacts"),
     /** Rules of the moments requests (refresh / 生成互动). */
-    MOMENTS("moments");
+    MOMENTS("moments"),
+    /**
+     * The reminder said once more as the very last line of every story request: the reply
+     * must carry a `<CurrentDateTime>` time tag. See [WechatStoryBridge.TIME_TAG_REMINDER]
+     * for why it rides the tail instead of a depth entry.
+     */
+    TIME_TAG("timeTag");
 
     /**
      * Whether the built-in text asks for pictures / videos at all. These slots come in one text
@@ -66,6 +72,7 @@ enum class WechatPromptSlot(val id: String) {
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier))
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
         MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier))
+        TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
     }
 
     /** The built-in text of the text tier. */

@@ -13,7 +13,8 @@ import app.tellev.core.prompt.WorldInfoPosition
  *    — and can answer in `<wechat>` blocks, which the phone then imports
  *    ([WechatComms.syncWithStory]);
  *  - the time tag, said once more as the very last line of the request
- *    ([WorldBook.tailPrompt], [TIME_TAG_REMINDER]).
+ *    ([WorldBook.tailPrompt]; the user-editable text of [WechatPromptSlot.TIME_TAG],
+ *    falling back to [TIME_TAG_REMINDER]).
  */
 class WechatStoryBridge(
     private val store: WechatStore,
@@ -61,7 +62,7 @@ class WechatStoryBridge(
                     comment = "正文里的微信",
                 ),
             ),
-            tailPrompt = TIME_TAG_REMINDER,
+            tailPrompt = settings.promptText(WechatPromptSlot.TIME_TAG),
         )
     }
 
