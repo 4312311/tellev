@@ -1473,20 +1473,25 @@ internal fun wxImageHeightRatio(file: File): Float? {
     return ratio
 }
 
-/** 图片/视频位的外框：圆角、极浅投影、压在图上的一圈发丝线（随主题明暗）。 */
+/** 图片/视频位的外框：像装裱照片——圆角白色卡纸衬一圈，内嵌发丝线，底下垫极浅投影。 */
 internal fun Modifier.wxMediaFrame(): Modifier = composed {
-    val shape = RoundedCornerShape(WxDim.MEDIA_FRAME_CORNER.dp)
+    val outerShape = RoundedCornerShape(WxDim.MEDIA_FRAME_CORNER.dp)
+    val innerShape = RoundedCornerShape((WxDim.MEDIA_FRAME_CORNER - 2).dp)
+    val matte = Wx.bg2 // 卡纸：亮色白、暗色深板，随主题
     val line = Wx.lineStrong
     this
-        .shadow(1.dp, shape)
-        .clip(shape)
+        .shadow(2.dp, outerShape)
+        .clip(outerShape)
+        .background(matte)
+        .padding(WxDim.FRAME_MATTE.dp)
+        .clip(innerShape)
         .drawWithContent {
             drawContent()
-            // 线宽 2dp 压在边缘上，外半被圆角裁掉，图上留下 1dp 的一圈。
+            // 发丝线画在内缘上，让卡纸和图的分界始终可见（上一版压在图边缘的线太淡看不见）。
             drawRoundRect(
                 color = line,
-                cornerRadius = CornerRadius(shape.topStart.toPx(size, this)),
-                style = Stroke(width = 2.dp.toPx()),
+                cornerRadius = CornerRadius(innerShape.topStart.toPx(size, this)),
+                style = Stroke(width = 1.dp.toPx()),
             )
         }
 }

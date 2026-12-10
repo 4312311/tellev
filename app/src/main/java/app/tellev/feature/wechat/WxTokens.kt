@@ -263,6 +263,8 @@ object WxDim {
     const val BUBBLE_TAIL = 6
     /** 图片/视频位的圆角（dp）：聊天气泡与朋友圈九宫格共用的外框。 */
     const val MEDIA_FRAME_CORNER = 6
+    /** 图片外框白色卡纸的厚度（dp）：图片和外线之间的一圈衬边。 */
+    const val FRAME_MATTE = 3
     const val BUBBLE_TEXT = 17
     const val BADGE_TEXT = 12
     const val DIALOG_WIDTH = 300

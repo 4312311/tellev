@@ -961,12 +961,20 @@ private fun WechatMediaBubble(
     // 宽度固定 180dp，高度按图片真实比例自适应（读不出比例时退回原来的 180×140）。
     val width = 180.dp
     val height = 140.dp
-    when (message.mediaStatus) {
-        WX_MEDIA_DONE -> {
-            val file = remember(message.mediaPath) { File(dataRoot, message.mediaPath) }
-            if (message.type == WX_MSG_VIDEO) {
-                // 视频是封面 + ▶，封面不随比例变高。
-                WxMediaSlot(width, height, message.declare, onOpen = { onMediaClick(message.toMediaRecord()) }) {
+    // 文字气泡的可见主体比布局列缩进一个尾巴的宽度（尾巴凸向头像），图片贴列边就显得偏左；
+    // 尾巴一侧补同样的缩进，图片外缘与白气泡的外缘对齐。
+    val mine = message.senderId == WX_ME
+    val alignWithBubbles = Modifier.padding(
+        start = if (!mine) WxDim.BUBBLE_TAIL.dp else 0.dp,
+        end = if (mine) WxDim.BUBBLE_TAIL.dp else 0.dp,
+    )
+    Box(alignWithBubbles) {
+        when (message.mediaStatus) {
+            WX_MEDIA_DONE -> {
+                val file = remember(message.mediaPath) { File(dataRoot, message.mediaPath) }
+                if (message.type == WX_MSG_VIDEO) {
+                    // 视频是封面 + ▶，封面不随比例变高。
+                    WxMediaSlot(width, height, message.declare, onOpen = { onMediaClick(message.toMediaRecord()) }) {
                     val poster = message.posterPath.takeIf { it.isNotBlank() }?.let { File(dataRoot, it) }
                     if (poster != null && poster.isFile) {
                         SubcomposeAsyncImage(
@@ -1035,6 +1043,7 @@ private fun WechatMediaBubble(
                     color = Wx.fg1,
                 )
             }
+        }
         }
     }
 }
