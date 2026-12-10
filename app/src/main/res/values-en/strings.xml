@@ -1631,16 +1631,16 @@
     <string name="wx_worlds_budget_hint">Always-on entries ride along on every request; keyed entries only when the chat mentions a key. Past the limit, entries are kept by priority, highest first. 0 = unlimited</string>
     <string name="wx_story_include">Include story context</string>
     <string name="wx_story_include_desc">Phone requests carry recent floors as background</string>
-    <string name="wx_story_floors">Floor count</string>
+    <string name="wx_story_floors">Recent floor count</string>
     <string name="wx_story_filter_label">Floor content filter</string>
     <string name="wx_story_filter_all">Whole floor as written</string>
     <string name="wx_story_filter_inside">Keep only what the tags wrap</string>
     <string name="wx_story_filter_outside">Remove what the tags wrap</string>
     <string name="wx_story_filter_tag">Tags, typed as they appear (comma-separated)</string>
-    <string name="wx_story_filter_hint">Story floors often carry variable updates, analysis and other tagged blocks; type those tags as they appear, e.g. &lt;content&gt;, [content], 【正文】. The closing tag is the same brackets around a slash ([content] is closed by [/content]); a name without brackets matches &lt;content&gt; and [content] alike. A floor with none of these tags is left out entirely; with \"Remove\", only a floor that is nothing but those tags is.</string>
+    <string name="wx_story_filter_hint">Story floors often carry variable updates, analysis and other tagged blocks; type those tags as they appear, e.g. &lt;content&gt;, [content], 【正文】. The closing tag is the same brackets around a slash ([content] is closed by [/content]); a name without brackets matches &lt;content&gt; and [content] alike. A floor with none of these tags is left out entirely; with \"Remove\", only a floor that is nothing but those tags is. The greeting is exempt from the filter: while it falls within the last N floors it is carried whole, and it is not added back once it falls outside. With no tag selected at all, nothing but the greeting is carried.</string>
     <string name="wx_story_filter_tags_found">Tags found in the latest reply — tap to pick</string>
-    <string name="wx_story_estimate">With the values on screen, the last %1$d floors come to %2$d characters before filtering and %3$d after</string>
-    <string name="wx_story_preview_button">Preview filtered result</string>
+    <string name="wx_story_estimate">With the values on screen, the last %1$d floors come to %2$s characters before filtering and %3$s after</string>
+    <string name="wx_story_preview_button">Tap to preview the filtered result</string>
     <string name="wx_story_preview_title">Preview: the story context sent to the model</string>
     <string name="wx_story_preview_empty">Nothing to preview: the phone is not bound to a chat session with messages yet</string>
     <string name="wx_story_preview_count">%1$d lines, %2$d characters: the full story-context block of the request</string>
