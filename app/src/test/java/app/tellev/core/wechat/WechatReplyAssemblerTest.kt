@@ -750,10 +750,25 @@ class WechatReplyAssemblerTest {
             at(2026, 12, 5, 23, 14),
             WechatReplyParser.extractCurrentTime("正文<CURRENTTIME>2026-12-05 23:14</CURRENTTIME>尾随"),
         )
+        // The Chinese wordings the prompts once bred: 年月日, with the year…
+        assertEquals(
+            at(2026, 10, 15, 20, 35),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>2026年10月15日 20:35</CurrentDateTime>"),
+        )
+        // …and without one — that reads as the phone's current year.
+        val thisYear = java.time.LocalDate.now().year
+        assertEquals(
+            at(thisYear, 10, 15, 20, 35),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>10月15日 20:35</CurrentDateTime>"),
+        )
         // Absurd years and dates that do not exist are refused, not crashed on.
         assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>"))
         assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>"))
+        assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>1899年1月1日 00:00</CurrentDateTime>"))
         assertNull(WechatReplyParser.extractCurrentTime("没有任何时间标签"))
+        // A Chinese-spelled tag is stripped from the story text like the numeric one.
+        val chinese = "开头\n\n<CurrentDateTime>10月15日 20:35</CurrentDateTime>\n\n结尾"
+        assertEquals("开头\n\n结尾", WechatReplyParser.stripWechat(chinese))
     }
 
     @Test fun `extractCurrentTime takes the newest valid tag and ignores bad ones`() {

@@ -524,10 +524,12 @@ object WechatReplyParser {
     /**
      * `<CurrentDateTime>2026-12-05 23:20:30</CurrentDateTime>`: a time a reply says it is over.
      * Accepted with `/` or `-` in the date, with or without seconds, tag name case-insensitive
-     * (`current_time` / `currenttime` spellings too).
+     * (`current_time` / `currenttime` spellings too). The model now and then copies the Chinese
+     * wording the prompts once used, so `2026年12月5日 23:20` and `12月5日 23:20` read the same —
+     * a missing year falls back to the phone's current year ([extractCurrentTime]).
      */
     private val CURRENT_TIME_TAG = Regex(
-        """<\s*(?:CurrentDateTime|current_time|currenttime)\s*>\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*<\s*/\s*\w+\s*>""",
+        """<\s*(?:CurrentDateTime|current_time|currenttime)\s*>\s*(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*(?:日\s*|[ T]+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*<\s*/\s*\w+\s*>""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -551,18 +553,22 @@ object WechatReplyParser {
     /**
      * The time a reply names as "now" once it is over ([CURRENT_TIME_TAG]), in epoch millis on
      * the phone's calendar. A reply may carry several tags; the newest valid one wins — a
-     * malformed or implausible tag never shadows a good one. Null when no tag parses into a
-     * real date.
+     * malformed or implausible tag never shadows a good one. A tag with no year reads as the
+     * phone's current year. Null when no tag parses into a real date.
      */
-    fun extractCurrentTime(reply: String): Long? =
-        CURRENT_TIME_TAG.findAll(THINK_BLOCK.replace(reply, " "))
+    fun extractCurrentTime(reply: String): Long? {
+        // Read the phone's year up front: the parse Calendar is clear()ed before set(), and a
+        // field read on a cleared calendar is garbage.
+        val thisYear = Calendar.getInstance().get(Calendar.YEAR)
+        return CURRENT_TIME_TAG.findAll(THINK_BLOCK.replace(reply, " "))
             .map { m ->
                 runCatching {
                     Calendar.getInstance().apply {
                         isLenient = false
                         clear()
                         set(
-                            m.groupValues[1].toInt(), m.groupValues[2].toInt() - 1, m.groupValues[3].toInt(),
+                            m.groupValues[1].toIntOrNull() ?: thisYear,
+                            m.groupValues[2].toInt() - 1, m.groupValues[3].toInt(),
                             m.groupValues[4].toInt(), m.groupValues[5].toInt(), m.groupValues[6].toIntOrNull() ?: 0,
                         )
                     }.timeInMillis
@@ -571,6 +577,7 @@ object WechatReplyParser {
             .filterNotNull()
             .filter { it >= MIN_PLAUSIBLE_TIME }
             .maxOrNull()
+    }
 
     /**
      * The newest complete time a floor's `<wechat>` / `<moments>` blocks carry, in epoch millis.
