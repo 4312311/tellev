@@ -389,8 +389,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
 }
 
 /**
- * 无会话遮罩：微信底色 62% 透明的 scrim 盖住整页，此时不渲染任何微信 UI，底下直接
- * 透出宿主的 app 页面；点击遮罩任意位置或左上角返回键离开微信，居中是提示说明。
+ * 无会话遮罩：微信底色 95% 不透明的 scrim 盖住整页，此时不渲染任何微信 UI，底下仅
+ * 隐约透出宿主的 app 页面；点击遮罩任意位置或左上角返回键离开微信，居中是提示说明。
  */
 @Composable
 private fun WxNoSessionScrim(message: String, onExit: () -> Unit, modifier: Modifier = Modifier) {
@@ -398,7 +398,7 @@ private fun WxNoSessionScrim(message: String, onExit: () -> Unit, modifier: Modi
         Box(
             Modifier
                 .matchParentSize()
-                .background(Wx.bg0.copy(alpha = 0.62f))
+                .background(Wx.bg0.copy(alpha = 0.95f))
                 .clickable(onClick = onExit),
         )
         Box(
