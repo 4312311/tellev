@@ -66,3 +66,7 @@ app/src/main/java/app/tellev/
 - 本机 git http.proxy 指向本地代理 127.0.0.1:7897，该代理常不在线：push 失败报 Couldn't connect to 127.0.0.1:7897 时，用 `git -c http.proxy= -c https.proxy= push` 直连绕过（仅本次命令覆盖，不改 git 配置）。
 - 用户经 QQ 传文件时落在 `~/Library/Containers/com.tencent.qq/Data/Downloads/`；分析「新导出」的提示词 dump 前先与旧文件比 MD5，确认确实是新数据再下结论（曾发生同一份旧文件被当成新导出）。
 - 本机模拟器启动必须带 `-dns-server 223.5.5.5,119.29.29.29`：Mac 首选 DNS 是 IPv6 地址，模拟器 DNS 转发走不了 IPv6，不带该参数时公网 IP 能 ping 通但所有域名解析失败；带参重启即可恢复，已装的包和数据保留。
+- 用户常用预设开了 squash 且用 MVU 的 `{{压缩相邻消息}}`：该脚本在扩展阶段把聊天楼层连同 depth 0/1 注入一起折进一条 assistant 大消息，PromptEngine 的 depth 注入对这种预设形同虚设；需要贴近生成点的注入应改在扩展脚本处理完之后（ChatCompletionEvents.prepare 的 finalPrompt 之后）追加。
+- ST 兼容性 bug 不要建议「逐卡 / 逐预设改数据」的治标方案：用户明确否决过（「难道以后所有卡都得改一遍」），要的是 app 层对所有卡通用生效的修复。
+- 模拟器（AVD tellev）同时装着 `app.tellev` 和 `app.tellev.debug`，用户日常实际用的是 debug 包（usagestats 可见其活跃）：复现 / 装新包优先对 `app.tellev.debug` 操作，release 包用桌面交付的 APK 替换。
+- 本机验 APK 签名必须用 build-tools 35.0.0 的 apksigner（36.0.0 会报 Unsupported command），且要 `JAVA_HOME=~/tools/jdk17/Contents/Home` 前缀；不要用 `build-tools/*/apksigner` 通配。
