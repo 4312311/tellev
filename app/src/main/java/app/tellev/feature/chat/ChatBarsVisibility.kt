@@ -45,7 +45,7 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
         if (dragging && !atBottom) dragLeftBottom = true
     }
 
-    /** 手势（含惯性）停下来。[atBottom]：停点是否在最底部。 */
+    /** 手势（含惯性）停下来。[atBottom]：停点是否在最底部（或距底端阈值内，由调用方放宽）。 */
     fun onDragSettled(atBottom: Boolean) {
         if (!dragging) return
         dragging = false

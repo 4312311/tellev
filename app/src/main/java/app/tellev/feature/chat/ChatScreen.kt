@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -674,6 +675,10 @@ private fun ChatContentScreen(
                 )
             }
 
+            // 沉浸模式「到底」判定阈值：惯性减速常停在真正的底端之前几十像素，
+            // 严格判底会漏触发；停点距底端该距离内即视为到达底部。
+            val nearEndPx = with(density) { 48.dp.toPx() }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -723,7 +728,9 @@ private fun ChatContentScreen(
                                         // 子协程里做。
                                         scope.launch {
                                             snapshotFlow { listState.isScrollInProgress }.first { !it }
-                                            barsVisibility.onDragSettled(!listState.canScrollForward)
+                                            // 停点判定放宽到距底端 nearEndPx 以内：惯性停在
+                                            // 底端前几十像素也算「到底」，不再漏触发退出。
+                                            barsVisibility.onDragSettled(listState.settledNearEnd(nearEndPx))
                                         }
                                     }
                                 }
@@ -1121,4 +1128,16 @@ private fun ChatContentScreen(
     }
     MemoryChatDialogs(state, viewModel, showMemoryDialog) { showMemoryDialog = false }
     } // DSH drawer content
+}
+
+/**
+ * 列表是否停在距最底端 [extraPx] 以内：最后一个 item 已进入视口、且其末尾距
+ * 视口底沿不超过阈值即算到底（惯性减速常停在严格底端之前，严格判底会漏触发）。
+ * 列表本来就停在最底端时距离为 0，同样命中。
+ */
+private fun LazyListState.settledNearEnd(extraPx: Float): Boolean {
+    val info = layoutInfo
+    val items = info.visibleItemsInfo
+    if (items.isEmpty() || items.last().index != info.totalItemsCount - 1) return false
+    return items.last().offset + items.last().size - info.viewportEndOffset <= extraPx
 }
