@@ -35,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +85,9 @@ import app.tellev.core.wechat.WX_TIER_VIDEO
 import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.chat.ChatSessionAssets
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -488,6 +493,43 @@ private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composabl
     }
 }
 
+/** 即时保存后的提示：复用全局「已保存」文案。 */
+@Composable
+private fun rememberSavedToast(): () -> Unit {
+    val ctx = LocalContext.current
+    return remember(ctx) {
+        {
+            Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/**
+ * 文本类修改的防抖即时保存：屏幕上的值停顿 [delayMs] 后落盘并提示。设置子页没有
+ * 「保存」按钮，修改即生效。页面滑出（退场动画结束、组合卸载）时把尚未落盘的
+ * 最后一笔立即补存——退场期间协程会被取消，靠这里兜底；补存不弹提示。
+ */
+@Composable
+private fun DebouncedAutoSaveEffect(
+    values: () -> List<Any?>,
+    save: () -> Unit,
+    delayMs: Long = 400,
+) {
+    val toast = rememberSavedToast()
+    LaunchedEffect(Unit) {
+        snapshotFlow(values)
+            .drop(1)
+            .collectLatest {
+                delay(delayMs)
+                save()
+                toast()
+            }
+    }
+    DisposableEffect(Unit) {
+        onDispose { save() }
+    }
+}
+
 /** 「我」的头像弹层：上传（相册 → 裁剪）或选一个内置默认头像（仅「我」可用）。 */
 @Composable
 private fun WechatMeAvatarSheet(
@@ -554,6 +596,7 @@ private fun WechatAppearanceSettingsPage(
     settings: WechatSettings,
     onBack: () -> Unit,
 ) {
+    val toast = rememberSavedToast()
     WechatSubPage(stringResource(R.string.wx_settings_appearance), onBack) {
         Column(Modifier.padding(16.dp)) {
             val options = listOf(
@@ -567,7 +610,8 @@ private fun WechatAppearanceSettingsPage(
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = settings.wxTheme == value, onClick = {
-                                viewModel.saveSettings(settings.copy(wxTheme = value))
+                                viewModel.saveSettings(viewModel.settings.value.copy(wxTheme = value))
+                                toast()
                             })
                             Text(label, fontSize = 17.sp, color = Wx.fg0)
                         }
@@ -594,26 +638,47 @@ private fun WechatAppearanceSettingsPage(
 
 @Composable
 private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
+    val toast = rememberSavedToast()
     // 独立 API 的字段 + 密钥（密钥单独存 SecretStore，不进设置 json）。
-    var customBaseUrl by rememberSaveable(settings.customBaseUrl) { mutableStateOf(settings.customBaseUrl) }
-    var customModel by rememberSaveable(settings.customModel) { mutableStateOf(settings.customModel) }
-    var customModelsPath by rememberSaveable(settings.customModelsPath) { mutableStateOf(settings.customModelsPath) }
-    var customChatPath by rememberSaveable(settings.customChatPath) { mutableStateOf(settings.customChatPath) }
+    // 即时保存：字段只在进页时初始化一次，不再跟 settings 重挂（否则每次落盘
+    // 都会重建输入框、丢焦点）。落盘用 viewModel.settings.value 取最新值合并。
+    var apiMode by rememberSaveable { mutableStateOf(settings.apiMode) }
+    var customBaseUrl by rememberSaveable { mutableStateOf(settings.customBaseUrl) }
+    var customModel by rememberSaveable { mutableStateOf(settings.customModel) }
+    var customModelsPath by rememberSaveable { mutableStateOf(settings.customModelsPath) }
+    var customChatPath by rememberSaveable { mutableStateOf(settings.customChatPath) }
+    var maxTokens by rememberSaveable { mutableStateOf(settings.maxTokens.toString()) }
+    var temperature by rememberSaveable { mutableStateOf(settings.temperature.toString()) }
     var customKey by rememberSaveable { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffectCompat { viewModel.loadCustomApiKey { customKey = it } }
+    DebouncedAutoSaveEffect(
+        values = { listOf(apiMode, customBaseUrl, customModel, customModelsPath, customChatPath, maxTokens, temperature, customKey) },
+        save = {
+            viewModel.saveSettings(
+                viewModel.settings.value.copy(
+                    apiMode = apiMode,
+                    maxTokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: viewModel.settings.value.maxTokens,
+                    temperature = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: viewModel.settings.value.temperature,
+                    customBaseUrl = customBaseUrl.trim(),
+                    customModel = customModel.trim(),
+                    customModelsPath = customModelsPath.trim(),
+                    customChatPath = customChatPath.trim(),
+                )
+            )
+            viewModel.saveCustomApiKey(customKey)
+        },
+    )
 
     WechatSubPage(stringResource(R.string.wx_settings_api), onBack) {
         Column(Modifier.padding(16.dp)) {
             WxCellsGroup {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.apiMode == WX_API_MAIN, onClick = {
-                            viewModel.saveSettings(settings.copy(apiMode = WX_API_MAIN))
-                        })
+                        RadioButton(selected = apiMode == WX_API_MAIN, onClick = { apiMode = WX_API_MAIN })
                         Text(stringResource(R.string.wx_api_main), fontSize = 17.sp, color = Wx.fg0)
                     }
                     Text(
@@ -628,9 +693,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
             WxCellsGroup {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.apiMode == WX_API_CUSTOM, onClick = {
-                            viewModel.saveSettings(settings.copy(apiMode = WX_API_CUSTOM))
-                        })
+                        RadioButton(selected = apiMode == WX_API_CUSTOM, onClick = { apiMode = WX_API_CUSTOM })
                         Text(stringResource(R.string.wx_api_custom), fontSize = 17.sp, color = Wx.fg0)
                     }
                     Text(
@@ -639,7 +702,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                         color = Wx.fg1,
                         modifier = Modifier.padding(start = 40.dp),
                     )
-                    if (settings.apiMode == WX_API_CUSTOM) {
+                    if (apiMode == WX_API_CUSTOM) {
                         Spacer(Modifier.height(10.dp))
                         WxSectionTitle(stringResource(R.string.wx_api_custom_url), modifier = Modifier.padding(top = 0.dp))
                         WxTextField(
@@ -685,7 +748,6 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                                             .fillMaxWidth()
                                             .clickable {
                                                 customModel = id
-                                                viewModel.saveSettings(settings.copy(customModel = id))
                                                 // 选完收起列表，模型名已在上方字段里可见。
                                                 fetchedModels = emptyList()
                                             }
@@ -762,8 +824,6 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
             // Sampling parameters of phone requests. Reasoning models spend this budget on
             // their hidden reasoning first, so it has to leave room for the reply itself.
             Spacer(Modifier.height(16.dp))
-            var maxTokens by rememberSaveable(settings.maxTokens) { mutableStateOf(settings.maxTokens.toString()) }
-            var temperature by rememberSaveable(settings.temperature) { mutableStateOf(settings.temperature.toString()) }
             WxSectionTitle(stringResource(R.string.wx_gen_max_tokens))
             WxTextField(
                 maxTokens, { maxTokens = it },
@@ -780,24 +840,6 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 singleLine = true,
             )
-            Spacer(Modifier.height(16.dp))
-            val ctx = LocalContext.current
-            WxPrimaryButton(stringResource(R.string.wx_save)) {
-                val tokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: settings.maxTokens
-                val temp = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: settings.temperature
-                viewModel.saveSettings(
-                    settings.copy(
-                        maxTokens = tokens,
-                        temperature = temp,
-                        customBaseUrl = customBaseUrl.trim(),
-                        customModel = customModel.trim(),
-                        customModelsPath = customModelsPath.trim(),
-                        customChatPath = customChatPath.trim(),
-                    )
-                )
-                viewModel.saveCustomApiKey(customKey)
-                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
-            }
         }
     }
 }
@@ -912,12 +954,27 @@ private val PromptDraftSaver = mapSaver(
 
 @Composable
 private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
-    var draft by rememberSaveable(settings, stateSaver = PromptDraftSaver) { mutableStateOf(PromptDraft(settings)) }
+    // 即改即存：draft 只在进页时初始化一次，每次修改由 DebouncedAutoSaveEffect 落盘。
+    // 不再以 settings 作 rememberSaveable key——否则落盘后 settings 更新会重建
+    // 输入框，正在打字时丢焦点。
+    var draft by rememberSaveable(stateSaver = PromptDraftSaver) { mutableStateOf(PromptDraft(settings)) }
     // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
     var deleting by rememberSaveable { mutableStateOf("") }
     val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
-    var injectMax by rememberSaveable(settings.storyInjectMaxMessages) { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
-    var injectMaxMoments by rememberSaveable(settings.storyInjectMaxMoments) { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
+    var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
+    var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
+    DebouncedAutoSaveEffect(
+        values = { listOf(draft, injectMax, injectMaxMoments) },
+        save = {
+            val latest = viewModel.settings.value
+            viewModel.saveSettings(
+                draft.toSettings(latest).copy(
+                    storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
+                    storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
+                )
+            )
+        },
+    )
 
     WechatSubPage(stringResource(R.string.wx_settings_prompts), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -1026,18 +1083,6 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
             Spacer(Modifier.height(16.dp))
-            val ctx = LocalContext.current
-            WxPrimaryButton(
-                stringResource(R.string.wx_save),
-            ) {
-                viewModel.saveSettings(
-                    draft.toSettings(settings).copy(
-                        storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages,
-                        storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
-                    )
-                )
-                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
-            }
             Text(
                 stringResource(R.string.wx_prompt_note),
                 fontSize = 14.sp,
@@ -1067,7 +1112,7 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
  * One prompt slot. The picker says which text it uses: the built-in one, read-only and the same
  * on every phone, or a preset the user added or copied. The title and the text edit the picked
  * preset; the built-in text has neither, and is never deleted. As everywhere on the page, the
- * change takes effect with 「保存」.
+ * change takes effect immediately.
  */
 @Composable
 private fun PromptSlot(
@@ -1232,10 +1277,21 @@ private fun WechatWorldSettingsPage(
 ) {
     var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
     LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
+    val toast = rememberSavedToast()
     // Books and entry picks belong to this conversation; the character budget is phone-wide.
     val own = data.sessionSettings ?: WechatSessionSettings()
     val selected = own.worldBookIds.toSet()
-    var budget by rememberSaveable(settings.worldBookCharLimit) { mutableStateOf(settings.worldBookCharLimit.toString()) }
+    var budget by rememberSaveable { mutableStateOf(settings.worldBookCharLimit.toString()) }
+    DebouncedAutoSaveEffect(
+        values = { listOf(budget) },
+        save = {
+            viewModel.saveSettings(
+                viewModel.settings.value.copy(
+                    worldBookCharLimit = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                )
+            )
+        },
+    )
     // The entry picker of one attached book; an id ("" = closed) so it survives recomposition.
     var pickingBookId by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = pickingBookId.isNotEmpty()) { pickingBookId = "" }
@@ -1265,6 +1321,7 @@ private fun WechatWorldSettingsPage(
                                 .clickable {
                                     val next = if (attached) selected - option.id else selected + option.id
                                     viewModel.updateSessionSettings { it.copy(worldBookIds = next.toList()) }
+                                    toast()
                                 }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
@@ -1308,14 +1365,6 @@ private fun WechatWorldSettingsPage(
                 stringResource(R.string.wx_worlds_budget_hint), fontSize = 14.sp, color = Wx.fg1,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            Spacer(Modifier.height(12.dp))
-            val ctx = LocalContext.current
-            WxPrimaryButton(stringResource(R.string.wx_save)) {
-                viewModel.saveSettings(
-                    settings.copy(worldBookCharLimit = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0)
-                )
-                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
-            }
         }
     }
     WxSlideOver(visible = pickingBookId.isNotEmpty()) {
@@ -1414,13 +1463,15 @@ private fun WechatWorldEntriesPage(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: WechatSettings, data: WechatData, onBack: () -> Unit) {
-    // Floor count and filter belong to this conversation (re-keyed, so switching changes them);
-    // whether to carry the story at all is phone-wide.
+    // Floor count and filter belong to this conversation; whether to carry the story at all is
+    // phone-wide. 即改即存：各字段只在进页时初始化一次，修改由即时保存（开关）和
+    // DebouncedAutoSaveEffect（文本）落盘，不再以设置值作 rememberSaveable key。
     val own = data.sessionSettings ?: WechatSessionSettings()
-    var include by rememberSaveable(settings.includeStoryContext) { mutableStateOf(settings.includeStoryContext) }
-    var floors by rememberSaveable(own.storyContextFloors) { mutableStateOf(own.storyContextFloors.toString()) }
-    var filter by rememberSaveable(own.storyContextFilter) { mutableStateOf(own.storyContextFilter) }
-    var filterTags by rememberSaveable(own.storyContextFilterTags) { mutableStateOf(own.storyContextFilterTags) }
+    val toast = rememberSavedToast()
+    var include by rememberSaveable { mutableStateOf(settings.includeStoryContext) }
+    var floors by rememberSaveable { mutableStateOf(own.storyContextFloors.toString()) }
+    var filter by rememberSaveable { mutableStateOf(own.storyContextFilter) }
+    var filterTags by rememberSaveable { mutableStateOf(own.storyContextFilterTags) }
     var sizes by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var preview by rememberSaveable { mutableStateOf(false) }
     // Closed tags the latest AI floor carries, offered as taps instead of typing.
@@ -1433,6 +1484,18 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
     LaunchedEffect(Unit) {
         suggestedTags = viewModel.storySuggestedTags()
     }
+    DebouncedAutoSaveEffect(
+        values = { listOf(floors, filter, filterTags) },
+        save = {
+            viewModel.updateSessionSettings {
+                it.copy(
+                    storyContextFloors = floors.toIntOrNull() ?: it.storyContextFloors,
+                    storyContextFilter = filter,
+                    storyContextFilterTags = filterTags.trim(),
+                )
+            }
+        },
+    )
 
     // System back closes the preview before it leaves the page.
     BackHandler(enabled = preview) { preview = false }
@@ -1445,7 +1508,11 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.wx_story_include), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
-                    Switch(checked = include, onCheckedChange = { include = it })
+                    Switch(checked = include, onCheckedChange = {
+                        include = it
+                        viewModel.saveSettings(viewModel.settings.value.copy(includeStoryContext = it))
+                        toast()
+                    })
                 }
             }
             Text(
@@ -1533,18 +1600,6 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
                     .clickable { preview = true },
             )
             Spacer(Modifier.height(8.dp))
-            val ctx = LocalContext.current
-            WxPrimaryButton(stringResource(R.string.wx_save)) {
-                viewModel.saveSettings(settings.copy(includeStoryContext = include))
-                viewModel.updateSessionSettings {
-                    it.copy(
-                        storyContextFloors = floors.toIntOrNull() ?: it.storyContextFloors,
-                        storyContextFilter = filter,
-                        storyContextFilterTags = filterTags.trim(),
-                    )
-                }
-                Toast.makeText(ctx, ctx.getString(R.string.wx_saved), Toast.LENGTH_SHORT).show()
-            }
         }
     }
     WxSlideOver(visible = preview) {
