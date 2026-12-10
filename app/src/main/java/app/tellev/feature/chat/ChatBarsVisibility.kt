@@ -4,9 +4,9 @@ package app.tellev.feature.chat
  * 沉浸式聊天三栏（顶栏 / 底部导航栏 / 输入栏）显隐状态机。纯逻辑，可 JVM 单测。
  *
  * 规则（事件来源见 ChatScreen 的列表手势监听）：
- * - 用户拖动列表：隐藏；只有这次拖动确实离开了最底部才生效（在最底部原地曳动
- *   不闪隐）。
- * - 拖动（含惯性）停下来时位于最底部：显示，并视为一次「到达底部」。
+ * - 拖动列表：不改变三栏显隐（收起/展开只由双击切换）。
+ * - 拖动（含惯性）停下来时位于最底部：显示，并视为一次「到达底部」；这次拖动
+ *   必须确实离开过最底部（在最底部原地曳动不算，避免把双击收起立刻顶回去）。
  * - 双击消息区：切换（单击不算，见 ChatScreen 的手势监听）。
  * - 流式生成等程序化滚动：不触发任何事件，不改变状态。
  * - 键盘弹出：强制显示。
@@ -44,12 +44,12 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
         if (!dragging) return
         dragging = false
         if (!dragLeftBottom) {
-            // 在底部原地曳动：不算到达事件，保持现状（避免闪隐闪现）。
+            // 在底部原地曳动：不算到达事件，保持现状（避免把双击收起顶回去）。
             settledAtBottom = false
             return
         }
         settledAtBottom = atBottom
-        set(atBottom)
+        if (atBottom) set(true)
     }
 
     /** 点击消息区切换。 */

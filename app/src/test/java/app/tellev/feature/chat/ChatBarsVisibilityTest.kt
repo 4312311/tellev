@@ -19,13 +19,26 @@ class ChatBarsVisibilityTest {
     }
 
     @Test
-    fun `拖动离开底部后停下隐藏`() {
+    fun `拖动离开底部后停下不再隐藏`() {
+        val transitions = mutableListOf<Boolean>()
+        val bars = newMachine(transitions)
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertTrue(bars.visible)
+        assertTrue(transitions.isEmpty())
+        assertFalse(bars.settledAtBottom)
+    }
+
+    @Test
+    fun `收起状态下滚到中途不恢复`() {
         val bars = newMachine()
+        bars.onTap()
+        assertFalse(bars.visible)
         bars.onDragStart(atBottom = true)
         bars.onDragMove(atBottom = false)
         bars.onDragSettled(atBottom = false)
         assertFalse(bars.visible)
-        assertFalse(bars.settledAtBottom)
     }
 
     @Test
@@ -43,9 +56,7 @@ class ChatBarsVisibilityTest {
     @Test
     fun `滚回最底部停下时显示`() {
         val bars = newMachine()
-        bars.onDragStart(atBottom = true)
-        bars.onDragMove(atBottom = false)
-        bars.onDragSettled(atBottom = false)
+        bars.onTap()
         assertFalse(bars.visible)
         bars.onDragStart(atBottom = false)
         bars.onDragSettled(atBottom = true)
@@ -70,7 +81,7 @@ class ChatBarsVisibilityTest {
         assertFalse(bars.visible)
         // 程序化滚动不会发事件；用户按住让流式停留也不改变状态
         assertFalse(bars.visible)
-        // 上滑再滑回底部才恢复
+        // 滑动不改变状态，滚回底部才恢复
         bars.onDragStart(atBottom = true)
         bars.onDragMove(atBottom = false)
         bars.onDragSettled(atBottom = false)
@@ -83,9 +94,7 @@ class ChatBarsVisibilityTest {
     @Test
     fun `键盘弹出强制显示且收起不隐藏`() {
         val bars = newMachine()
-        bars.onDragStart(atBottom = true)
-        bars.onDragMove(atBottom = false)
-        bars.onDragSettled(atBottom = false)
+        bars.onTap()
         assertFalse(bars.visible)
         bars.onImeChanged(open = true)
         assertTrue(bars.visible)
