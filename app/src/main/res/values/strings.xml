@@ -651,7 +651,7 @@
     <string name="setapp_bubble_alpha">气泡不透明度：%1$d%%</string>
     <string name="setapp_font_size">对话字号：%1$d sp</string>
     <string name="setapp_immersive_chat">沉浸式聊天</string>
-    <string name="setapp_immersive_chat_desc">拖动对话时收起顶栏与输入栏，滚回最底部或点击恢复；三条栏变为紧凑尺寸</string>
+    <string name="setapp_immersive_chat_desc">拖动对话时收起顶栏与输入栏，滚回最底部或双击消息区恢复；三条栏变为紧凑尺寸，边框极窄</string>
     <string name="setapp_preview_text">预览：这是一段对话文字</string>
     <string name="setapp_theme_dark">深色</string>
     <string name="setapp_theme_light">浅色</string>
@@ -1579,7 +1579,7 @@
     <string name="wx_prompt_group_label">群聊提示词</string>
     <string name="wx_prompt_moments_label">朋友圈提示词</string>
     <string name="wx_prompt_ai_contacts_label">AI 联系人生成提示词</string>
-    <string name="wx_prompt_slots_note">每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动点「保存」后生效</string>
+    <string name="wx_prompt_slots_note">每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效</string>
     <string name="wx_prompt_tier_section">内容版本</string>
     <string name="wx_prompt_tier_hint">一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。</string>
     <string name="wx_prompt_tier_text">文字版</string>
@@ -1599,7 +1599,7 @@
     <string name="wx_prompt_preset_blank">留空则使用内置默认</string>
     <string name="wx_prompt_preset_readonly">内置文本，只读</string>
     <string name="wx_prompt_preset_delete_title">删除「%1$s」？</string>
-    <string name="wx_prompt_preset_delete_text">这一版会被删除，这个提示词改回「默认」。点「保存」后生效</string>
+    <string name="wx_prompt_preset_delete_text">这一版会被删除，这个提示词改回「默认」。删除立即生效</string>
     <string name="wx_prompt_story_label">正文微信提示词（写在正文里的微信回复）</string>
     <string name="wx_prompt_inject_max">注入正文的每个对话最大条数</string>
     <string name="wx_prompt_inject_hint">正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。</string>

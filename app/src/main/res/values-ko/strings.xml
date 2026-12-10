@@ -651,7 +651,7 @@
     <string name="setapp_bubble_alpha">말풍선 불투명도: %1$d%%</string>
     <string name="setapp_font_size">채팅 글자 크기: %1$d sp</string>
     <string name="setapp_immersive_chat">몰입형 채팅</string>
-    <string name="setapp_immersive_chat_desc">대화를 드래그하면 상단 바와 입력 바가 숨겨지고, 맨 아래로 스크롤하거나 탭하면 돌아옵니다. 모든 바는 컴팩트 크기로 바뀝니다</string>
+    <string name="setapp_immersive_chat_desc">대화를 드래그하면 상단 바와 입력 바가 숨겨지고, 맨 아래로 스크롤하거나 메시지 영역을 더블 탭하면 돌아옵니다. 모든 바는 컴팩트 크기로 바뀌고 여백도 극도로 좁아집니다</string>
     <string name="setapp_preview_text">미리보기: 채팅 텍스트 샘플입니다</string>
     <string name="setapp_theme_dark">다크</string>
     <string name="setapp_theme_light">라이트</string>
@@ -1579,7 +1579,7 @@
     <string name="wx_prompt_group_label">단체 채팅 프롬프트</string>
     <string name="wx_prompt_moments_label">모멘츠 프롬프트</string>
     <string name="wx_prompt_ai_contacts_label">AI 연락처 프롬프트</string>
-    <string name="wx_prompt_slots_note">각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 「저장」 후 적용됩니다</string>
+    <string name="wx_prompt_slots_note">각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 즉시 적용됩니다</string>
     <string name="wx_prompt_tier_section">콘텐츠 버전</string>
     <string name="wx_prompt_tier_hint">한 번에 싱글 채팅·그룹 채팅·본문·모멘츠를 이 버전으로 바꿉니다(사용 중인 내 프리셋은 선택 해제될 뿐 삭제되지 않습니다). 각 슬롯은 아래 메뉴에서 개별적으로 바꿀 수도 있습니다.</string>
     <string name="wx_prompt_tier_text">텍스트만</string>
@@ -1599,7 +1599,7 @@
     <string name="wx_prompt_preset_blank">비우면 기본 내장 문구 사용</string>
     <string name="wx_prompt_preset_readonly">기본 내장 문구 (읽기 전용)</string>
     <string name="wx_prompt_preset_delete_title">「%1$s」을(를) 삭제할까요?</string>
-    <string name="wx_prompt_preset_delete_text">이 버전이 삭제되고 프롬프트는 「기본」으로 돌아갑니다. 「저장」 후 적용됩니다</string>
+    <string name="wx_prompt_preset_delete_text">이 버전이 삭제되고 프롬프트는 「기본」으로 돌아갑니다. 즉시 적용됩니다</string>
     <string name="wx_prompt_story_label">본문 위챗 프롬프트(본문 안에 쓰는 위챗 답장)</string>
     <string name="wx_prompt_inject_max">본문에 주입하는 대화별 최대 메시지 수</string>
     <string name="wx_prompt_inject_hint">본문 요청마다 본문 위챗 프롬프트와 휴대폰 각 대화의 최근 기록이 함께 들어갑니다. 많을수록 완전하지만 토큰도 늘어납니다.</string>

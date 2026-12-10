@@ -290,9 +290,13 @@ fun TellevRoot() {
 
     // 聊天页三栏的显隐由 ChatScreen 内的状态机驱动，这里只镜像导航栏那份。
     var chatBarsVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(chatImmersive, wechatOpen, currentTab) {
-        // 开关关闭 / 微信覆盖层打开 / 离开聊天页：回到显示。
-        if (!chatImmersive || wechatOpen || currentTab != TellevTab.Chat) chatBarsVisible = true
+    LaunchedEffect(chatImmersive, wechatOpen, currentTab, chatState.selectedCharacter) {
+        // 开关关闭 / 微信覆盖层打开 / 离开聊天页 / 退出对话回到选角页：回到显示。
+        // 聊天页内部的三栏状态机会随会话清空自行复位，但那份镜像（本变量）不会
+        // 收到回调（新状态机从显示态起步，没有转换），必须在导航层补上复位。
+        if (!chatImmersive || wechatOpen || currentTab != TellevTab.Chat || chatState.selectedCharacter == null) {
+            chatBarsVisible = true
+        }
     }
 
     // The WeChat phone belongs to the conversation open in the chat tab: switching to or

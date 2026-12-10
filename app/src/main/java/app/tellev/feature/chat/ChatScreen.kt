@@ -1,6 +1,7 @@
 package app.tellev.feature.chat
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,6 +115,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -397,6 +399,15 @@ private fun ChatContentScreen(
         snapshotFlow { imeOpen.value }
             .collect { open -> barsVisibility.onImeChanged(open) }
     }
+    // 脚本「选项」/ 快捷回复等把内容写进输入框时，三栏若收起则恢复显示——
+    // 写入要让用户看得见、可编辑；键盘弹出的强制显示覆盖不到这条路径。
+    LaunchedEffect(barsVisibility) {
+        snapshotFlow { inputText }
+            .drop(1)
+            .collect { text ->
+                if (text.isNotEmpty() && !barsVisibility.visible) barsVisibility.reset(true)
+            }
+    }
     // 沉浸模式下的手势监听只对「非键盘弹出」时的用户拖动/点击生效。
     val barsGestureEnabled = rememberUpdatedState(immersive && !imeOpen.value)
 
@@ -668,6 +679,8 @@ private fun ChatContentScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(state.currentSession?.id) {
+                        // 双击切换三栏显隐：间隔超过系统双击窗口的单击不算数。
+                        var lastTapAt = 0L
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             followLatest = false
@@ -695,7 +708,15 @@ private fun ChatContentScreen(
                                         // 读取收尾事件在 Final pass 的消费情况：图片、按钮
                                         // 等子节点吃掉的点击不触发沉浸切换。
                                         val upEvent = awaitPointerEvent(PointerEventPass.Final)
-                                        if (!upEvent.changes.any { it.isConsumed }) barsVisibility.onTap()
+                                        if (!upEvent.changes.any { it.isConsumed }) {
+                                            val now = SystemClock.uptimeMillis()
+                                            if (now - lastTapAt <= viewConfiguration.doubleTapTimeoutMillis) {
+                                                lastTapAt = 0L
+                                                barsVisibility.onTap()
+                                            } else {
+                                                lastTapAt = now
+                                            }
+                                        }
                                     } else {
                                         // 等惯性滚动结束再判定停点是否在最底部。
                                         // awaitEachGesture 是受限挂起作用域，等待要放到
@@ -709,7 +730,7 @@ private fun ChatContentScreen(
                             } finally { listTouch = false }
                         }
                     }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = if (immersive) 2.dp else 12.dp),
                 // 三栏收起时列表直抵屏幕下沿，末尾留白要含手势条高度，最后一条
                 // 消息的操作按钮不被手势条压住；显示时保持现状。
                 contentPadding = PaddingValues(
