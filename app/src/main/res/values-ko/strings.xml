@@ -1490,6 +1490,7 @@
     <string name="wx_typing_indicator">상대가 입력 중…</string>
     <string name="wx_chat_time_label">위챗 시간 %1$s</string>
     <string name="wx_time_unsynced_banner">위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요</string>
+    <string name="wx_time_unsynced_no_contacts">위챗 시간이 아직 동기화되지 않았습니다. 먼저「나」페이지에서 연락처를 생성한 뒤 본문에서 한 차례 대화하세요(답장에 시간 태그가 붙음)</string>
     <string name="wx_time_stale_banner">최신 본문 답장에 시간 태그가 없어 위챗 시간은 %1$s에 머물러 있으며, 이 답장의 위챗 내용은 가져오지 않았습니다</string>
     <string name="wx_time_set_manually">시간 직접 설정</string>
     <string name="wx_time_resync">다시 동기화</string>
@@ -1517,6 +1518,8 @@
     <string name="wx_me_ai_contacts_desc">연결한 월드북에서 주요 인물 추출</string>
     <string name="wx_ai_intro">「월드북 설정」에서 체크한 항목과 스토리 배경에서 주요 인물을 추출해 연락처를 생성합니다. 결과를 바꾸려면 「프롬프트 설정」의 AI 연락처 프롬프트를 편집하세요.</string>
     <string name="wx_ai_existing">AI 생성 연락처가 이미 %1$d개 있습니다</string>
+    <string name="wx_ai_no_worlds">아직 월드북 항목을 체크하지 않았습니다. AI 연락처는 \'월드북 설정\'에서 체크한 항목으로 생성됩니다. 먼저 체크하세요.</string>
+    <string name="wx_ai_go_worlds">월드북 선택하기</string>
     <string name="wx_ai_generating">월드북을 분석하여 연락처를 생성하는 중…</string>
     <string name="wx_ai_regenerate">다시 생성</string>
     <string name="wx_ai_replace_confirm">다시 생성하면 기존 AI 생성 연락처 %1$d개를 교체합니다. 다시 나오지 않는 연락처는 채팅과 함께 삭제됩니다. 직접 추가한 연락처는 영향을 받지 않으며, 다시 생성된 연락처는 채팅을 유지합니다.</string>
@@ -1611,6 +1614,11 @@
     <string name="wx_worlds_desc">휴대폰 요청에만 주입, 메인 스토리에는 영향 없음</string>
     <string name="wx_session_settings_note">월드북과 스토리 필터는 대화별로 독립적이며, 같은 캐릭터의 새 대화는 이전 대화의 선택에서 시작합니다</string>
     <string name="wx_worlds_empty">월드북 없음</string>
+    <string name="wx_worlds_search_empty">일치하는 월드북이 없습니다</string>
+    <string name="wx_worlds_linked_badge">캐릭터 연동</string>
+    <string name="wx_worlds_over_limit_title">상시 콘텐츠가 상한을 초과했습니다</string>
+    <string name="wx_worlds_over_limit_body">체크한 항목의 상시 콘텐츠 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.</string>
+    <string name="wx_worlds_over_limit_ok">확인</string>
     <string name="wx_worlds_pick_entries">항목 선택</string>
     <string name="wx_worlds_entries_summary">전체 %2$d개 중 %1$d개가 위챗에서 적용되며 상시 삽입은 %3$d자입니다</string>
     <string name="wx_world_entry_untitled">(제목 없음)</string>

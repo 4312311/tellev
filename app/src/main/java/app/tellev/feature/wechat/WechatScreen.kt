@@ -482,7 +482,7 @@ internal fun WechatChatListPage(
     if (chats.isEmpty() && query.isBlank()) {
         Column(Modifier.fillMaxSize().background(Wx.bg0)) {
             WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
-            WechatClockHeader(timeSync, viewModel, onSetTime, Modifier.padding(vertical = 6.dp))
+            WechatClockHeader(timeSync, viewModel, onSetTime, data.contacts.isNotEmpty(), Modifier.padding(vertical = 6.dp))
             EmptyHint(stringResource(R.string.wx_empty_chats))
         }
         return
@@ -492,7 +492,7 @@ internal fun WechatChatListPage(
             WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
         }
         item(key = "phone-clock") {
-            WechatClockHeader(timeSync, viewModel, onSetTime, Modifier.padding(vertical = 6.dp))
+            WechatClockHeader(timeSync, viewModel, onSetTime, data.contacts.isNotEmpty(), Modifier.padding(vertical = 6.dp))
         }
         items(chats, key = { it.id }) { chat ->
             WechatChatRow(data, chat, locale, yesterday, nowMillis) {
@@ -616,13 +616,15 @@ internal fun EmptyHint(text: String) {
  * The clock header of the phone, per [WechatViewModel.TimeSync]: the synced time (a tap
  * sets it by hand), or the loud banner that asks for a story round — or offers the same
  * manual setting — when the story has not dated the phone (S0) or its newest floor carries no
- * time tag (S1).
+ * time tag (S1). An empty phone has no contact generation behind it yet, and the banner says
+ * that first ([hasContacts]).
  */
 @Composable
 internal fun WechatClockHeader(
     timeSync: WechatViewModel.TimeSync,
     viewModel: WechatViewModel,
     onSetTime: () -> Unit,
+    hasContacts: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     when (timeSync.state) {
@@ -640,6 +642,7 @@ internal fun WechatClockHeader(
         else -> WechatTimeBanner(
             stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
             clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+            hasContacts = hasContacts,
             onSetTime = onSetTime,
             onResync = { viewModel.resyncStory() },
             modifier = modifier,
@@ -651,23 +654,27 @@ internal fun WechatClockHeader(
  * The orange banner: what is off about the phone's time, then the two ways out. Shown only
  * when the newest floor carries no dating at all — a floor dated by wechat/moments blocks
  * alone is synced quietly (the clock rule already takes the newest of the three tags).
+ * Without contacts there is nothing to chat about yet, so the banner points at contact
+ * generation first (no manual-setting way out — the clock is not the missing piece).
  */
 @Composable
 internal fun WechatTimeBanner(
     stale: Boolean,
     clockText: String,
+    hasContacts: Boolean,
     onSetTime: () -> Unit,
     onResync: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     WxNoticeBar(
         text = when {
+            !hasContacts -> stringResource(R.string.wx_time_unsynced_no_contacts)
             stale -> stringResource(R.string.wx_time_stale_banner, clockText)
             else -> stringResource(R.string.wx_time_unsynced_banner)
         },
         modifier = modifier,
-        actionText = stringResource(R.string.wx_time_set_manually),
-        onAction = onSetTime,
+        actionText = if (hasContacts) stringResource(R.string.wx_time_set_manually) else null,
+        onAction = if (hasContacts) onSetTime else null,
         secondaryText = stringResource(R.string.wx_time_resync),
         onSecondary = onResync,
     )

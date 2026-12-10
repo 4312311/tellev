@@ -131,6 +131,7 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
                 WechatTimeBanner(
                     stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
                     clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+                    hasContacts = data.contacts.isNotEmpty(),
                     onSetTime = { showTimeDialog = true },
                     onResync = { viewModel.resyncStory() },
                     modifier = Modifier.statusBarsPadding().padding(top = 44.dp),

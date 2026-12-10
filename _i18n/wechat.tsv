@@ -43,6 +43,7 @@ wx_sys_transfer_returned	你已退还%1$s的转账
 wx_typing_indicator	对方正在输入…
 wx_chat_time_label	微信时间 %1$s
 wx_time_unsynced_banner	微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间
+wx_time_unsynced_no_contacts	微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）
 wx_time_stale_banner	最新一条正文回复没有时间标签，微信时间停留在 %1$s，这一条的微信内容没有导入
 wx_time_set_manually	手动设置时间
 wx_time_resync	重新同步
@@ -70,6 +71,8 @@ wx_menu_ai_contacts	AI 生成联系人
 wx_me_ai_contacts_desc	从勾选的世界书里提取主要角色
 wx_ai_intro	根据「世界书设置」里勾选的条目和剧情背景，提取主要角色生成联系人。想调整结果，改「提示词设置」里的 AI 联系人生成提示词。
 wx_ai_existing	已有 %1$d 个 AI 生成的联系人
+wx_ai_no_worlds	还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。
+wx_ai_go_worlds	去选择世界书
 wx_ai_generating	正在分析世界书并生成联系人…
 wx_ai_regenerate	重新生成
 wx_ai_replace_confirm	重新生成会替换现有的 %1$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。
@@ -164,6 +167,11 @@ wx_prompt_note	支持变量：{{user}}、{{chatName}}、{{chatType}}、{{date}}�
 wx_worlds_desc	仅注入手机聊天请求，不影响主线剧情
 wx_session_settings_note	世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择
 wx_worlds_empty	没有世界书
+wx_worlds_search_empty	没有匹配的世界书
+wx_worlds_linked_badge	角色卡关联
+wx_worlds_over_limit_title	常驻内容超出上限
+wx_worlds_over_limit_body	勾选条目的常驻内容合计 %1$d 字，超过上限 %2$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。
+wx_worlds_over_limit_ok	知道了
 wx_worlds_pick_entries	选择条目
 wx_worlds_entries_summary	微信里生效 %1$d / %2$d 条，其中常驻 %3$d 字
 wx_world_entry_untitled	（无标题）

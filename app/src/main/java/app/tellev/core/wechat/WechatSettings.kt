@@ -61,7 +61,7 @@ data class WechatSettings(
      */
     val worldBookIds: List<String> = emptyList(),
     /** Character budget for the attached world books per request; 0 = unlimited. */
-    val worldBookCharLimit: Int = 24000,
+    val worldBookCharLimit: Int = 50000,
     /** Legacy app-wide entry exclusions (see [worldBookIds]); seeds [WechatSessionSettings] once. */
     val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
     /** Carry recent story floors into phone requests as background context. */

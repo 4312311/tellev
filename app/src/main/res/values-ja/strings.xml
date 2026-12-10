@@ -1490,6 +1490,7 @@
     <string name="wx_typing_indicator">入力中…</string>
     <string name="wx_chat_time_label">WeChatの現在時刻 %1$s</string>
     <string name="wx_time_unsynced_banner">WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください</string>
+    <string name="wx_time_unsynced_no_contacts">WeChatの時刻が未同期です。まず「マイ」ページで連絡先を生成してから、本文で一輪会話してください（返信に時刻タグが付きます）</string>
     <string name="wx_time_stale_banner">最新の本文返信に時刻タグがありません。WeChatの時刻は %1$s のままで、この返信のWeChat内容は取り込まれていません</string>
     <string name="wx_time_set_manually">時刻を手動設定</string>
     <string name="wx_time_resync">再同期</string>
@@ -1517,6 +1518,8 @@
     <string name="wx_me_ai_contacts_desc">紐付けた世界書から主要キャラクターを抽出</string>
     <string name="wx_ai_intro">「世界書設定」でチェックしたエントリとストーリー背景から主要キャラクターを抽出して連絡先を生成します。結果を調整するには「プロンプト設定」のAI連絡先プロンプトを編集してください。</string>
     <string name="wx_ai_existing">既に %1$d 件のAI生成連絡先があります</string>
+    <string name="wx_ai_no_worlds">まだワールドブックの項目がチェックされていません。AI連絡先は「ワールドブック設定」でチェックした項目から生成されます。先にチェックしてください。</string>
+    <string name="wx_ai_go_worlds">ワールドブックを選ぶ</string>
     <string name="wx_ai_generating">世界書を解析して連絡先を生成しています…</string>
     <string name="wx_ai_regenerate">再生成</string>
     <string name="wx_ai_replace_confirm">再生成すると既存の %1$d 件のAI生成連絡先を置き換えます。再び出てこない連絡先はチャットと一緒に削除されます。手動で追加した連絡先には影響せず、再生成された連絡先はチャットを保持します。</string>
@@ -1611,6 +1614,11 @@
     <string name="wx_worlds_desc">電話リクエストにのみ注入、メインストーリーには影響なし</string>
     <string name="wx_session_settings_note">世界帳とストーリーフィルターは会話ごとに独立します。同じキャラの新しい会話は前の会話の選択から始まります</string>
     <string name="wx_worlds_empty">ワールドブックなし</string>
+    <string name="wx_worlds_search_empty">一致するワールドブックがありません</string>
+    <string name="wx_worlds_linked_badge">キャラクター関連付け</string>
+    <string name="wx_worlds_over_limit_title">常駐コンテンツが上限を超えています</string>
+    <string name="wx_worlds_over_limit_body">チェックした項目の常駐コンテンツ合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。</string>
+    <string name="wx_worlds_over_limit_ok">わかった</string>
     <string name="wx_worlds_pick_entries">エントリを選択</string>
     <string name="wx_worlds_entries_summary">%2$d 件中 %1$d 件がWeChatで有効（常時挿入 %3$d 文字）</string>
     <string name="wx_world_entry_untitled">（無題）</string>

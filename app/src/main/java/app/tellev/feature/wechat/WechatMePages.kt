@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.tellev.LocalTellevGraph
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.storage.StDataStore
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +146,6 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
     val data by viewModel.data.collectAsState()
     var page by rememberSaveable { mutableStateOf("") }
     // 个人信息（头像/昵称/描述）合并在一个编辑层里改；头像点进去仍是原来的选图弹层。
-    var editMe by rememberSaveable { mutableStateOf(false) }
     var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -176,7 +176,7 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                             Modifier
                                 .fillMaxWidth()
                                 .background(Wx.bg2)
-                                .clickable { editMe = true }
+                                .clickable { page = "profile" }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -284,30 +284,18 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
         WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "worlds") {
-        WechatWorldSettingsPage(viewModel, settings, data, onBack = { page = "" })
+        WechatWorldSettingsPage(viewModel, settings, data, sessionInfo, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "story") {
         WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
     }
-    }
 
-    if (editMe) {
-        WxSlideOver(visible = true) {
-            WechatMeProfileSheet(
-                data = data,
-                sessionCharacterId = sessionInfo?.characterId,
-                onOpenAvatar = { avatarSheet = true },
-                onSave = { name, desc ->
-                    viewModel.setNickname(name)
-                    viewModel.setUserDescription(desc)
-                    editMe = false
-                },
-                onBack = { editMe = false },
-            )
-        }
-    }
-    if (avatarSheet) {
-        WxSlideOver(visible = true) {
+    // 资料编辑层与头像弹层：必须留在上面这个 Box 里——Pager 页内容只摆放第一个
+    // 根布局节点，放在 Box 外的层（旧写法 if (editMe) { WxSlideOver(visible=true) }）
+    // 从来就显示不出来，表现为点「资料」行毫无反应。
+    if (page == "profile") {
+        Box(Modifier.fillMaxSize().background(Wx.bg0)) {
+        if (avatarSheet) {
             WechatMeAvatarSheet(
                 current = data.userInfo.avatarPath,
                 onPickImage = {
@@ -320,8 +308,24 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
                 },
                 onBack = { avatarSheet = false },
             )
+        } else {
+            WechatMeProfileSheet(
+                data = data,
+                sessionCharacterId = sessionInfo?.characterId,
+                onOpenAvatar = { avatarSheet = true },
+                onSave = { name, desc ->
+                    viewModel.setNickname(name)
+                    viewModel.setUserDescription(desc)
+                    page = ""
+                    avatarSheet = false
+                },
+                onBack = { page = ""; avatarSheet = false },
+            )
+        }
         }
     }
+    }
+
     cropSource?.let { uri ->
         AvatarCropDialog(
             uri = uri,
@@ -334,7 +338,7 @@ internal fun WechatMePage(viewModel: WechatViewModel) {
         )
     }
     if (aiDialog) {
-        AiContactsDialog(viewModel = viewModel, data = data, onDismiss = { aiDialog = false })
+        AiContactsDialog(viewModel = viewModel, data = data, onGoWorlds = { page = "worlds" }, onDismiss = { aiDialog = false })
     }
     // 正文身份与微信存档不一致：先问是否跟随；选「保持」再警告一次后果。
     personaMismatch?.let {
@@ -434,10 +438,24 @@ private fun WechatMeProfileSheet(
  * Nothing is touched when the request fails.
  */
 @Composable
-private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDismiss: () -> Unit) {
+private fun AiContactsDialog(
+    viewModel: WechatViewModel,
+    data: WechatData,
+    onGoWorlds: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val generating by viewModel.generatingContacts.collectAsState()
     var confirmReplace by rememberSaveable { mutableStateOf(false) }
     val aiCount = data.contacts.count { it.source == "ai" }
+    // 这个会话勾选的世界书里还有没有可用条目（启用且未被逐条取消）：一本都没有
+    // 就生成不出联系人，先把用户引到世界书设置页。
+    var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
+    LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
+    val own = data.sessionSettings ?: WechatSessionSettings()
+    val excluded = own.worldBookExcludedEntries
+    val hasUsableWorld = options.any {
+        it.id in own.worldBookIds && it.entries.any { e -> e.enabled && e.id !in excluded[it.id].orEmpty() }
+    }
 
     when {
         confirmReplace -> WxDialog(
@@ -458,6 +476,15 @@ private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDis
             content = {
                 Column {
                     Text(stringResource(R.string.wx_ai_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
+                    if (!hasUsableWorld) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            stringResource(R.string.wx_ai_no_worlds),
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = Wx.orange,
+                        )
+                    }
                     if (aiCount > 0) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -468,9 +495,12 @@ private fun AiContactsDialog(viewModel: WechatViewModel, data: WechatData, onDis
                     }
                 }
             },
-            confirmText = stringResource(R.string.wx_ai_generate),
+            confirmText = stringResource(if (hasUsableWorld) R.string.wx_ai_generate else R.string.wx_ai_go_worlds),
             onConfirm = {
-                if (aiCount > 0) {
+                if (!hasUsableWorld) {
+                    onDismiss()
+                    onGoWorlds()
+                } else if (aiCount > 0) {
                     confirmReplace = true
                 } else {
                     onDismiss()
@@ -1278,6 +1308,7 @@ private fun WechatWorldSettingsPage(
     viewModel: WechatViewModel,
     settings: WechatSettings,
     data: WechatData,
+    sessionInfo: WechatViewModel.SessionInfo?,
     onBack: () -> Unit,
 ) {
     var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
@@ -1303,21 +1334,56 @@ private fun WechatWorldSettingsPage(
     // 条目页是推入层：退场动画期间 pickingBookId 已清空，用最后一次的书撑住内容。
     var lastPickedBook by remember { mutableStateOf<WechatViewModel.WorldBookOption?>(null) }
     options.firstOrNull { it.id == pickingBookId }?.let { lastPickedBook = it }
+    // 名称过滤：搜索只影响显示，勾选状态与排序不受它影响。
+    var query by rememberSaveable { mutableStateOf("") }
+
+    // 当前角色卡内嵌的世界书排最前（带标记，不自动勾选），已勾选的排在未勾选之前。
+    val linkedId = sessionInfo?.characterId?.takeIf { it.isNotBlank() }
+        ?.let(StDataStore::embeddedCharacterBookId)
+    val ordered = remember(options, selected, linkedId) {
+        options.sortedWith(
+            compareByDescending<WechatViewModel.WorldBookOption> { it.id == linkedId }
+                .thenByDescending { it.id in selected },
+        )
+    }
+    val visible = query.trim().let { q ->
+        if (q.isEmpty()) ordered else ordered.filter { it.name.contains(q, ignoreCase = true) }
+    }
 
     // Always-on characters a book still contributes: its constant entries minus the unchecked ones.
     fun alwaysOn(book: WechatViewModel.WorldBookOption): Int =
         WechatPromptKit.alwaysOnChars(book.entries, own.worldBookExcludedEntries[book.id].orEmpty().toSet())
+
+    // 常驻合计超过上限：弹一次窗说明后果，确认后不再重复弹，直到回到限内再次超限。
+    val total = options.filter { it.id in selected }.sumOf { alwaysOn(it) }
+    val budgetValue = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
+    val overLimit = total > budgetValue
+    var overLimitAcked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(total, budgetValue) { if (!overLimit) overLimitAcked = false }
+    if (overLimit && !overLimitAcked) {
+        WxDialog(
+            onDismiss = { overLimitAcked = true },
+            title = stringResource(R.string.wx_worlds_over_limit_title),
+            text = stringResource(R.string.wx_worlds_over_limit_body, total, budgetValue),
+            confirmText = stringResource(R.string.wx_worlds_over_limit_ok),
+            onConfirm = { overLimitAcked = true },
+        )
+    }
 
     WechatSubPage(stringResource(R.string.wx_settings_worlds), onBack) {
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_worlds_desc), fontSize = 14.sp, color = Wx.fg1)
             Text(stringResource(R.string.wx_session_settings_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(8.dp))
+            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
+            Spacer(Modifier.height(4.dp))
             if (options.isEmpty()) {
                 Text(stringResource(R.string.wx_worlds_empty), fontSize = 13.sp, color = Wx.fg1)
+            } else if (visible.isEmpty()) {
+                Text(stringResource(R.string.wx_worlds_search_empty), fontSize = 13.sp, color = Wx.fg1)
             } else {
                 WxCellsGroup {
-                    options.forEach { option ->
+                    visible.forEach { option ->
                         val attached = option.id in selected
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1332,7 +1398,17 @@ private fun WechatWorldSettingsPage(
                         ) {
                             Checkbox(checked = attached, onCheckedChange = null)
                             Column(Modifier.weight(1f)) {
-                                Text(option.name, fontSize = 17.sp, color = Wx.fg0)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(option.name, fontSize = 17.sp, color = Wx.fg0)
+                                    if (option.id == linkedId) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            stringResource(R.string.wx_worlds_linked_badge),
+                                            fontSize = 11.sp,
+                                            color = Wx.orange,
+                                        )
+                                    }
+                                }
                                 Text(
                                     stringResource(R.string.wx_worlds_always_on, alwaysOn(option)),
                                     fontSize = 11.sp,
@@ -1352,11 +1428,10 @@ private fun WechatWorldSettingsPage(
                 }
                 Spacer(Modifier.height(8.dp))
                 // What every request will carry before keyed entries fire, against the budget.
-                val total = options.filter { it.id in selected }.sumOf { alwaysOn(it) }
                 Text(
                     stringResource(R.string.wx_worlds_always_on_total, total),
                     fontSize = 14.sp,
-                    color = Wx.fg1,
+                    color = if (overLimit) Wx.red else Wx.fg1,
                 )
             }
             Spacer(Modifier.height(12.dp))

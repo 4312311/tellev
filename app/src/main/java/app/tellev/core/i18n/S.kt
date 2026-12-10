@@ -1493,6 +1493,7 @@ object S {
     const val wx_typing_indicator = "wx_typing_indicator"
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
+    const val wx_time_unsynced_no_contacts = "wx_time_unsynced_no_contacts"
     const val wx_time_stale_banner = "wx_time_stale_banner"
     const val wx_time_set_manually = "wx_time_set_manually"
     const val wx_time_resync = "wx_time_resync"
@@ -1520,6 +1521,8 @@ object S {
     const val wx_me_ai_contacts_desc = "wx_me_ai_contacts_desc"
     const val wx_ai_intro = "wx_ai_intro"
     const val wx_ai_existing = "wx_ai_existing"
+    const val wx_ai_no_worlds = "wx_ai_no_worlds"
+    const val wx_ai_go_worlds = "wx_ai_go_worlds"
     const val wx_ai_generating = "wx_ai_generating"
     const val wx_ai_regenerate = "wx_ai_regenerate"
     const val wx_ai_replace_confirm = "wx_ai_replace_confirm"
@@ -1614,6 +1617,11 @@ object S {
     const val wx_worlds_desc = "wx_worlds_desc"
     const val wx_session_settings_note = "wx_session_settings_note"
     const val wx_worlds_empty = "wx_worlds_empty"
+    const val wx_worlds_search_empty = "wx_worlds_search_empty"
+    const val wx_worlds_linked_badge = "wx_worlds_linked_badge"
+    const val wx_worlds_over_limit_title = "wx_worlds_over_limit_title"
+    const val wx_worlds_over_limit_body = "wx_worlds_over_limit_body"
+    const val wx_worlds_over_limit_ok = "wx_worlds_over_limit_ok"
     const val wx_worlds_pick_entries = "wx_worlds_pick_entries"
     const val wx_worlds_entries_summary = "wx_worlds_entries_summary"
     const val wx_world_entry_untitled = "wx_world_entry_untitled"
@@ -3205,6 +3213,7 @@ object S {
         "wx_typing_indicator" to R.string.wx_typing_indicator,
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
+        "wx_time_unsynced_no_contacts" to R.string.wx_time_unsynced_no_contacts,
         "wx_time_stale_banner" to R.string.wx_time_stale_banner,
         "wx_time_set_manually" to R.string.wx_time_set_manually,
         "wx_time_resync" to R.string.wx_time_resync,
@@ -3232,6 +3241,8 @@ object S {
         "wx_me_ai_contacts_desc" to R.string.wx_me_ai_contacts_desc,
         "wx_ai_intro" to R.string.wx_ai_intro,
         "wx_ai_existing" to R.string.wx_ai_existing,
+        "wx_ai_no_worlds" to R.string.wx_ai_no_worlds,
+        "wx_ai_go_worlds" to R.string.wx_ai_go_worlds,
         "wx_ai_generating" to R.string.wx_ai_generating,
         "wx_ai_regenerate" to R.string.wx_ai_regenerate,
         "wx_ai_replace_confirm" to R.string.wx_ai_replace_confirm,
@@ -3326,6 +3337,11 @@ object S {
         "wx_worlds_desc" to R.string.wx_worlds_desc,
         "wx_session_settings_note" to R.string.wx_session_settings_note,
         "wx_worlds_empty" to R.string.wx_worlds_empty,
+        "wx_worlds_search_empty" to R.string.wx_worlds_search_empty,
+        "wx_worlds_linked_badge" to R.string.wx_worlds_linked_badge,
+        "wx_worlds_over_limit_title" to R.string.wx_worlds_over_limit_title,
+        "wx_worlds_over_limit_body" to R.string.wx_worlds_over_limit_body,
+        "wx_worlds_over_limit_ok" to R.string.wx_worlds_over_limit_ok,
         "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
         "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
         "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
@@ -4918,6 +4934,7 @@ object S {
         "wx_typing_indicator" to "对方正在输入…",
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
+        "wx_time_unsynced_no_contacts" to "微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）",
         "wx_time_stale_banner" to "最新一条正文回复没有时间标签，微信时间停留在 %1\$s，这一条的微信内容没有导入",
         "wx_time_set_manually" to "手动设置时间",
         "wx_time_resync" to "重新同步",
@@ -4945,6 +4962,8 @@ object S {
         "wx_me_ai_contacts_desc" to "从勾选的世界书里提取主要角色",
         "wx_ai_intro" to "根据「世界书设置」里勾选的条目和剧情背景，提取主要角色生成联系人。想调整结果，改「提示词设置」里的 AI 联系人生成提示词。",
         "wx_ai_existing" to "已有 %1\$d 个 AI 生成的联系人",
+        "wx_ai_no_worlds" to "还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。",
+        "wx_ai_go_worlds" to "去选择世界书",
         "wx_ai_generating" to "正在分析世界书并生成联系人…",
         "wx_ai_regenerate" to "重新生成",
         "wx_ai_replace_confirm" to "重新生成会替换现有的 %1\$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。",
@@ -5039,6 +5058,11 @@ object S {
         "wx_worlds_desc" to "仅注入手机聊天请求，不影响主线剧情",
         "wx_session_settings_note" to "世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择",
         "wx_worlds_empty" to "没有世界书",
+        "wx_worlds_search_empty" to "没有匹配的世界书",
+        "wx_worlds_linked_badge" to "角色卡关联",
+        "wx_worlds_over_limit_title" to "常驻内容超出上限",
+        "wx_worlds_over_limit_body" to "勾选条目的常驻内容合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
+        "wx_worlds_over_limit_ok" to "知道了",
         "wx_worlds_pick_entries" to "选择条目",
         "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，其中常驻 %3\$d 字",
         "wx_world_entry_untitled" to "（无标题）",

@@ -1490,6 +1490,7 @@
     <string name="wx_typing_indicator">Typing…</string>
     <string name="wx_chat_time_label">WeChat time %1$s</string>
     <string name="wx_time_unsynced_banner">The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand</string>
+    <string name="wx_time_unsynced_no_contacts">The WeChat clock is not synced: generate contacts on the「Me」page first, then chat one round in the story (its reply carries the time tag)</string>
     <string name="wx_time_stale_banner">The newest story reply has no time tag; the WeChat clock stays at %1$s and this reply\'s WeChat content was not imported</string>
     <string name="wx_time_set_manually">Set time manually</string>
     <string name="wx_time_resync">Resync</string>
@@ -1517,6 +1518,8 @@
     <string name="wx_me_ai_contacts_desc">Main characters drawn from the attached world books</string>
     <string name="wx_ai_intro">Generates contacts from the main characters in the entries checked under World book settings and the story background. To change the result, edit the AI contact prompt under Prompt settings.</string>
     <string name="wx_ai_existing">%1$d AI-generated contacts already exist</string>
+    <string name="wx_ai_no_worlds">No world book entries are checked yet. AI contacts are generated from the entries checked in World book settings — go check some first.</string>
+    <string name="wx_ai_go_worlds">Pick world books</string>
     <string name="wx_ai_generating">Reading the world books and generating contacts…</string>
     <string name="wx_ai_regenerate">Regenerate</string>
     <string name="wx_ai_replace_confirm">Regenerating replaces the %1$d AI-generated contacts: anyone no longer generated is deleted together with their chat. Manually added contacts are not affected, and a regenerated contact keeps its chat.</string>
@@ -1611,6 +1614,11 @@
     <string name="wx_worlds_desc">Injected into phone requests only; the main story is unaffected</string>
     <string name="wx_session_settings_note">World books and the story filter belong to each conversation; a new conversation of the same character starts from what the previous one had chosen</string>
     <string name="wx_worlds_empty">No world books</string>
+    <string name="wx_worlds_search_empty">No matching world books</string>
+    <string name="wx_worlds_linked_badge">Character-linked</string>
+    <string name="wx_worlds_over_limit_title">Persistent content over the limit</string>
+    <string name="wx_worlds_over_limit_body">The checked entries\' persistent content totals %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.</string>
+    <string name="wx_worlds_over_limit_ok">Got it</string>
     <string name="wx_worlds_pick_entries">Pick entries</string>
     <string name="wx_worlds_entries_summary">%1$d of %2$d entries take effect in WeChat, %3$d of their characters always on</string>
     <string name="wx_world_entry_untitled">(untitled)</string>
