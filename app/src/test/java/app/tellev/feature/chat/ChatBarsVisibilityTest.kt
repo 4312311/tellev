@@ -19,15 +19,43 @@ class ChatBarsVisibilityTest {
     }
 
     @Test
-    fun `拖动离开底部后停下不再隐藏`() {
-        val transitions = mutableListOf<Boolean>()
-        val bars = newMachine(transitions)
+    fun `自动显示时拖动离开底部后停下重新收起`() {
+        val bars = newMachine()
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+        assertFalse(bars.settledAtBottom)
+        // 滚回底部再走，循环往复。
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+    }
+
+    @Test
+    fun `双击唤出的三栏不被滚动收走`() {
+        val bars = newMachine()
+        bars.onTap()
+        assertFalse(bars.visible)
+        bars.onTap()
+        assertTrue(bars.visible)
+        // 手动显示：拖离底部停下保持显示。
         bars.onDragStart(atBottom = true)
         bars.onDragMove(atBottom = false)
         bars.onDragSettled(atBottom = false)
         assertTrue(bars.visible)
-        assertTrue(transitions.isEmpty())
-        assertFalse(bars.settledAtBottom)
+        // 直到到底部转回自动显示，之后拖离底部重新收起。
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        bars.onDragStart(atBottom = true)
+        bars.onDragMove(atBottom = false)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
     }
 
     @Test

@@ -4,10 +4,13 @@ package app.tellev.feature.chat
  * 沉浸式聊天三栏（顶栏 / 底部导航栏 / 输入栏）显隐状态机。纯逻辑，可 JVM 单测。
  *
  * 规则（事件来源见 ChatScreen 的列表手势监听）：
- * - 拖动列表：不改变三栏显隐（收起/展开只由双击切换）。
  * - 拖动（含惯性）停下来时位于最底部：显示，并视为一次「到达底部」；这次拖动
  *   必须确实离开过最底部（在最底部原地曳动不算，避免把双击收起立刻顶回去）。
- * - 双击消息区：切换（单击不算，见 ChatScreen 的手势监听）。
+ *   这是「自动恢复」：只帮用户回到可输入状态，之后拖离底部停下时自动再收起。
+ * - 拖动停下来时不在最底部：收起，但仅当当前显示不是用户双击手动唤出的——
+ *   手动唤出的三栏只听双击，不被滚动收走。
+ * - 双击消息区：切换（单击不算，见 ChatScreen 的手势监听）；双击唤出即转为
+ *   手动显示。
  * - 流式生成等程序化滚动：不触发任何事件，不改变状态。
  * - 键盘弹出：强制显示。
  * - [reset]：开关关闭 / 离开聊天页等场景直接回到显示。
@@ -23,6 +26,9 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
     /** 最近一次显隐转换是否由「停在/到达最底部」引发（显示时用于吸附回底部）。 */
     var settledAtBottom: Boolean = false
         private set
+
+    /** 当前显示是否为双击手动唤出：手动的不被「拖离底部」自动收起。 */
+    private var manualShow = false
 
     private var dragging = false
     private var dragLeftBottom = false
@@ -49,12 +55,16 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
             return
         }
         settledAtBottom = atBottom
-        if (atBottom) set(true)
+        when {
+            atBottom -> { manualShow = false; set(true) }
+            !manualShow -> set(false)
+        }
     }
 
-    /** 点击消息区切换。 */
+    /** 点击消息区切换。双击唤出的显示是手动的，不被滚动自动收起。 */
     fun onTap() {
         settledAtBottom = false
+        manualShow = !visible
         set(!visible)
     }
 
@@ -67,6 +77,7 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
     fun reset(show: Boolean = true) {
         dragging = false
         settledAtBottom = false
+        manualShow = false
         set(show)
     }
 
