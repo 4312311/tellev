@@ -339,7 +339,13 @@ internal class ChatGenerationCoordinator(
                     ),
                 )
 
+                // The phone's time-tag reminder is for the story reply only, never for a
+                // script's background request (summaries and the like).
                 val promptResult = ChatPromptBuilder.buildPromptWithSessionScope(promptRequest, promptSession, promptEngine)
+                    .let { result ->
+                        runtime.activeWorldBooks.firstNotNullOfOrNull { it.tailPrompt }
+                            ?.let { result.copy(tailPrompt = it) } ?: result
+                    }
                 ChatPromptBuilder.persistPromptTemplateVariableUpdates(
                     updates = promptResult.promptTemplateVariableUpdates,
                     targetSessionId = updatedSession.id,

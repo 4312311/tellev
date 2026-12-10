@@ -3,7 +3,6 @@ package app.tellev.core.wechat
 import app.tellev.core.extension.ExtensionSettingsStore
 import app.tellev.core.model.Persona
 import app.tellev.core.prompt.worldInfoBudgetFor
-import app.tellev.core.prompt.WorldInfoPosition
 import app.tellev.core.storage.StDirectoryLayout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -93,26 +92,27 @@ class WechatStoryBridgeTest {
         assertTrue(bridge.storyWorldBook()!!.entries.single { it.id == WechatStoryBridge.STORY_ENTRY_ID }.content.startsWith("只管写正文。\n\n【微信当前状态】\nzyy 在微信里的昵称：zyy"))
     }
 
-    @Test fun `the time tag is said once more next to where the model writes`() = runBlocking {
+    @Test fun `the time tag is said once more as the last line of the request`() = runBlocking {
         store.write("s1", phone())
         bridge.sessionId = "s1"
-        val tag = bridge.storyWorldBook()!!.entries.single { it.id == WechatStoryBridge.TIME_ENTRY_ID }
-        // Always sent; placed in the chat one message from the end as a system line, not up
-        // with the other world info the rules entry sits in.
-        assertTrue(tag.constant)
-        assertTrue(tag.enabled)
-        assertTrue(tag.ignoreBudget)
-        assertEquals(WorldInfoPosition.AT_DEPTH.value, tag.position)
-        assertEquals(1, tag.depth)
-        assertEquals(0, tag.role)
-        assertTrue(tag.content.contains("<CurrentDateTime>年-月-日 时:分</CurrentDateTime>"))
+        val book = bridge.storyWorldBook()!!
+        val reminder = book.tailPrompt!!
+        // Not an entry: a depth line gets folded into the chat by presets that squash it.
+        assertEquals(listOf(WechatStoryBridge.STORY_ENTRY_ID), book.entries.map { it.id })
+        assertTrue(reminder.contains("<CurrentDateTime>年-月-日 时:分</CurrentDateTime>"))
         // A reply with no WeChat in it still has to carry the tag.
-        assertTrue(tag.content.contains("没有任何微信内容时也必须写"))
+        assertTrue(reminder.contains("没有任何微信内容时也必须写"))
+        // Says what a block is, and shows the order with and without one.
+        assertTrue(reminder.contains("微信块指 <wechat>…</wechat>（聊天记录块）和 <moments>…</moments>（朋友圈块）"))
+        assertTrue(reminder.contains("正文 → <wechat>…</wechat>、<moments>…</moments> → <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>"))
+        assertTrue(reminder.contains("只写正文：正文 → <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>"))
+        assertTrue(reminder.contains("示例里的时间只是示意"))
         // It rides whatever rules the story slot uses: the user's own preset included.
         useStoryRules("只管写正文。")
         val entries = bridge.storyWorldBook()!!.entries
-        assertEquals(listOf(WechatStoryBridge.STORY_ENTRY_ID, WechatStoryBridge.TIME_ENTRY_ID), entries.map { it.id })
+        assertEquals(listOf(WechatStoryBridge.STORY_ENTRY_ID), entries.map { it.id })
         assertTrue(entries.first().content.startsWith("只管写正文。"))
+        assertEquals(reminder, bridge.storyWorldBook()!!.tailPrompt)
         // And it is part of the same switch: off means nothing of the phone reaches the story.
         val off = WechatStoryBridge(store, settingsStore, enabled = { false })
         off.sessionId = "s1"

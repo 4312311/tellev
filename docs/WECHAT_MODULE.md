@@ -21,7 +21,7 @@
 | `core/wechat/WechatPromptKit.kt` | 内置提示词文本、宏展开、聊天记录格式化、世界书选取、剧情过滤、正文变量、朋友圈系统提示词 |
 | `core/wechat/WechatPromptSlots.kt` | 六个提示词槽（`WechatPromptSlot`）+ 用户的自定义提示词（`WechatPromptPreset`）+ 「槽当前用哪段文本」的统一取法（`promptText`） |
 | `core/wechat/WechatComms.kt` | 手机侧 LLM 请求（聊天/联系人/朋友圈刷新/生成互动）+ 媒体生成 + 持久化（依赖多，**JVM 单测建不出来**） |
-| `core/wechat/WechatStoryBridge.kt` | 把手机状态做成世界书（`rules` 规则条目 + `time-tag` 时间标签提醒条目），供正文聊天注入 |
+| `core/wechat/WechatStoryBridge.kt` | 把手机状态做成世界书（`rules` 规则条目 + 请求末尾的时间标签提醒 `tailPrompt`），供正文聊天注入 |
 | `core/wechat/WechatContactMerge.kt` | AI 联系人与现有联系人合并的纯函数（末尾接朋友圈的联系人清理） |
 | `core/wechat/WechatTimeFormat.kt` | **纯函数**：微信式分级时间（列表「下午 3:20 / 昨天 / 星期几 / 12月5日」、窗口分隔条、`yyyy-MM-dd HH:mm` 全时间） |
 | `feature/wechat/WechatViewModel.kt` | 状态与动作（绑定会话、同步正文、发送/生成、朋友圈动作、设置） |
@@ -117,10 +117,10 @@ WxMomentPost（一条动态）
 
 ## 5. 微信 → 正文（注入）
 
-`WechatStoryBridge.storyWorldBook()` 生成一本世界书：id `__wechat_story`，两条条目，都是 `constant` + `enabled` + `ignoreBudget`、`insertionOrder = 1000`。经 `GenerationRuntimeResolver(extraActiveWorldBooks = …)` 并入主聊天的世界书，**不受聊天里的世界书开关影响**。手机上没有联系人、没有群、朋友圈也空时不注入。
+`WechatStoryBridge.storyWorldBook()` 生成一本世界书：id `__wechat_story`，一条条目 `rules`（`constant` + `enabled` + `ignoreBudget`、位置 ↓Char、`insertionOrder = 100000`），外加一个不落盘的 `tailPrompt`（时间标签提醒）。经 `GenerationRuntimeResolver(extraActiveWorldBooks = …)` 并入主聊天的世界书，**不受聊天里的世界书开关影响**。手机上没有联系人、没有群、朋友圈也空时不注入。
 
-- `rules`（位置 ↑Char，角色定义之前）：正文微信提示词，手机事实填进正文变量（见下表）
-- `time-tag`（**@D 深度 1、system 角色**，即聊天记录倒数第二条消息之前）：三句话的时间标签提醒（2026-12-08 加）。起因：规则条目离生成点很远，模型写完长篇正文切到预设的附加格式段时偶发漏掉 `<CurrentDateTime>`，纯正文楼层尤其容易漏，手机就没法给楼层定时间。提醒条目不经过提示词槽（用户自定义了正文提示词也照样带），只讲「每次必有 / 纯正文也要写 / 固定位置 / 不早于聊天记录最晚一条」，格式与理由仍留在规则条目里。`rules` 条目同期重写为三段：**时间标签（无条件，放最前 + 结尾自查）→ 微信内容取舍（有待回复/待互动必须写；没有则按剧情，整轮不写微信是正常的）→ 块格式**；示例里时间标签移到最后一个块之后
+- `rules`（位置 ↓Char，角色定义之后、排在卡片世界书后面）：正文微信提示词，手机事实填进正文变量（见下表）
+- 时间标签提醒（`WorldBook.tailPrompt`，**整个请求的最后一条消息**，2026-12-10 起；此前是 `time-tag` 条目，@D 深度 1）：起因：规则条目离生成点很远，模型写完长篇正文切到预设的附加格式段时偶发漏掉 `<CurrentDateTime>`，纯正文楼层尤其容易漏，手机就没法给楼层定时间。深度 1 不够的原因：预设开了 `squash_system_messages` 并用 `{{压缩相邻消息}}` 之类的脚本折叠聊天时，深度注入会被卷进折叠后的那条 assistant 消息中段，离生成点几万字，后面还压着深度 0 的世界书。所以改成在脚本全部跑完之后、发请求之前追加（`ChatGenerationCoordinator` 只给正文回复请求带上，脚本的总结/标题等后台请求不带；`ChatCompletionEvents.prepare` 追加，末尾是 assistant 预填时插在它前面）。提醒不经过提示词槽（用户自定义了正文提示词也照样带），讲「每次必有 / 纯正文也要写 / 微信块是什么、放在所有微信块之后（带两种情况的顺序示例） / 不早于聊天记录最晚一条」，格式与理由仍留在规则条目里。示例只写顺序、不写完整的 `<wechat>` 块，免得模型照抄出一个本轮不该有的块。`rules` 条目的三段结构：**时间标签（无条件，放最前 + 结尾自查）→ 微信内容取舍（有待回复/待互动必须写；没有则按剧情，整轮不写微信是正常的）→ 块格式**；示例里时间标签在最后一个块之后
 
 内容 = 用户的「正文微信提示词」，其中的**正文变量**在注入时被替换（`WechatPromptKit.storyEntryContent` / `expandStoryMacros`）：
 

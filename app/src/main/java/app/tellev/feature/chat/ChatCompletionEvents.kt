@@ -54,7 +54,7 @@ internal object ChatCompletionEvents {
         val finalized = request.prompt.templateFinalizer?.let { withContext(Dispatchers.Default) { it.render(scripted.messages) } }
         // The first pass's updates were persisted before the script stage; the
         // final prompt carries only what the post-script pass wrote.
-        val finalPrompt = if (finalized == null) scripted else scripted.copy(
+        val finalPrompt = (if (finalized == null) scripted else scripted.copy(
             messages = finalized.messages.mapIndexed { index, message ->
                 if (message === scripted.messages.getOrNull(index)) message
                 // A rendered message's wire form must follow its text; the
@@ -62,8 +62,10 @@ internal object ChatCompletionEvents {
                 else message.copy(wireFields = message.wireFields?.let { JsonObject(it - "content") })
             },
             promptTemplateVariableUpdates = finalized.variableUpdates,
-        )
-        val finalSettings = if (finalized == null) settings else JsonObject(settings + ("messages" to wireMessages(finalPrompt)))
+        )).withTailPrompt()
+        // A tail reminder that was added must reach completion-settings adapters too.
+        val finalSettings = if (finalized == null && finalPrompt === scripted) settings
+            else JsonObject(settings + ("messages" to wireMessages(finalPrompt)))
         if (adapter != null && adapter !is CompletionSettingsAdapter) {
             require(finalMessages.all { message ->
                 val value = message.jsonObject
@@ -113,6 +115,18 @@ internal object ChatCompletionEvents {
             prompt = finalPrompt.copy(stop = stop, maxTokens = maxTokens),
             preset = preset, stream = stream,
             completionSettings = if (adapter is CompletionSettingsAdapter) finalSettings else null))
+    }
+
+    /**
+     * The app-level tail reminder ([PromptBuildResult.tailPrompt], the WeChat time tag)
+     * as the last line before the reply. It goes in here, after every script ran: a
+     * depth entry was folded into the chat by presets that squash it. Ahead of a
+     * trailing assistant prefill, which the model goes on writing.
+     */
+    private fun PromptBuildResult.withTailPrompt(): PromptBuildResult {
+        val tail = tailPrompt?.trim()?.takeIf { it.isNotEmpty() } ?: return this
+        val index = if (messages.lastOrNull()?.role == MessageRole.Assistant) messages.lastIndex else messages.size
+        return copy(messages = messages.take(index) + PromptMessage(MessageRole.System, content = tail) + messages.drop(index))
     }
 
     // Kept for callers interested only in the outgoing prompt projection.

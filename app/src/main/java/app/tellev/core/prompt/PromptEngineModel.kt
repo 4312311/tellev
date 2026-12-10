@@ -81,6 +81,12 @@ data class PromptBuildResult(
      * module is off or nothing in the build needed it.
      */
     @Transient val templateFinalizer: PromptTemplateFinalizer? = null,
+    /**
+     * App-level reminder that becomes the last message of the request after scripts ran
+     * (ChatCompletionEvents.prepare), so it is the last thing the model reads. Set by the
+     * caller for story replies only; null everywhere else.
+     */
+    @Transient val tailPrompt: String? = null,
 )
 
 @Serializable

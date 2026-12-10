@@ -62,6 +62,45 @@ class ChatCompletionEventsTest {
         assertTrue(wire.toString(), wire.none { it.contains("<%") })
     }
 
+    @Test fun `the tail reminder is the last line, after scripts folded the chat`() = runBlocking {
+        val adapter = OpenAiCompatibleAdapter()
+        val config = ProviderConfig("openai-compatible", "https://fixture.invalid/v1", model = "fixture")
+        // A squashing preset's script: the main prompt and the newest floor stay, the floors
+        // before them become one message.
+        val folding = host { event ->
+            if (event.name != StEventCatalog.CHAT_COMPLETION_PROMPT_READY) event.payload else {
+                val data = event.payload.getValue("args").jsonArray.first().jsonObject
+                val chat = data.getValue("chat").jsonArray
+                val folded = chat.drop(1).dropLast(1).joinToString("\n") { it.jsonObject.getValue("content").jsonPrimitive.content }
+                buildJsonObject { put("args", JsonArray(listOf(JsonObject(data + ("chat" to JsonArray(listOf(
+                    chat.first(),
+                    buildJsonObject { put("role", "assistant"); put("content", "folded $folded") },
+                    chat.last(),
+                ))))))) }
+            }
+        }
+        suspend fun send(built: PromptBuildResult) = ChatCompletionEvents.prepare(folding, config,
+            GenerateRequest(built, GenerationPreset("p", "p", "openai-compatible")), adapter).request
+
+        val tailed = send(prompt.copy(tailPrompt = "【时间标签】"))
+        // No script saw it; it still ends the request.
+        assertEquals(4, tailed.prompt.messages.size)
+        assertEquals("folded story\n<StatusPlaceHolderImpl/>", tailed.prompt.messages[1].content)
+        assertEquals(MessageRole.System, tailed.prompt.messages.last().role)
+        assertEquals("【时间标签】", tailed.prompt.messages.last().content)
+        // Completion-settings adapters send the settings JSON: it carries the tail too.
+        assertEquals("【时间标签】", tailed.completionSettings!!.getValue("messages").jsonArray.last().jsonObject.getValue("content").jsonPrimitive.content)
+        // Ahead of a prefill, which the model goes on writing.
+        val prefill = send(prompt.copy(
+            messages = prompt.messages + PromptMessage(MessageRole.Assistant, content = "prefill"),
+            tailPrompt = "【时间标签】",
+        )).prompt.messages
+        assertEquals("prefill", prefill.last().content)
+        assertEquals("【时间标签】", prefill.dropLast(1).last().content)
+        // Without one nothing is added.
+        assertEquals(3, send(prompt).prompt.messages.size)
+    }
+
     @Test fun `invalid listener output stops the request instead of silently discarding script edits`() = runBlocking {
         for (invalid in listOf(JsonNull, JsonPrimitive("bad"), JsonArray(listOf(buildJsonObject {
             put("role", "unknown"); put("content", "wrong")

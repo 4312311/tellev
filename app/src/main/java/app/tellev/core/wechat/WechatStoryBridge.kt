@@ -12,7 +12,8 @@ import app.tellev.core.prompt.WorldInfoPosition
  *    model knows who is on the phone, what was said in every window, what is still unanswered
  *    — and can answer in `<wechat>` blocks, which the phone then imports
  *    ([WechatComms.syncWithStory]);
- *  - the time tag, said once more next to where the model writes ([timeTagEntry]).
+ *  - the time tag, said once more as the very last line of the request
+ *    ([WorldBook.tailPrompt], [TIME_TAG_REMINDER]).
  */
 class WechatStoryBridge(
     private val store: WechatStore,
@@ -59,8 +60,8 @@ class WechatStoryBridge(
                     ignoreBudget = true,
                     comment = "正文里的微信",
                 ),
-                timeTagEntry(),
             ),
+            tailPrompt = TIME_TAG_REMINDER,
         )
     }
 
@@ -68,7 +69,6 @@ class WechatStoryBridge(
         const val STORY_BOOK_ID = "__wechat_story"
         const val STORY_BOOK_NAME = "微信（正文）"
         const val STORY_ENTRY_ID = "rules"
-        const val TIME_ENTRY_ID = "time-tag"
 
         /**
          * After the card's own entries: world info sorts ascending by order within one
@@ -82,31 +82,31 @@ class WechatStoryBridge(
         private const val STORY_INSERTION_ORDER = 100_000
 
         /**
-         * The one thing every story reply owes the phone, said right where the model writes.
+         * The one thing every story reply owes the phone, said right before the reply.
          * The rules entry sits with the rest of the world info, far above the chat; after a
-         * long floor of story the model now and then drops the `<CurrentDateTime>` tag on the
-         * way from the narrative to whatever format follows it — most often on floors that had
-         * no WeChat in them — and the phone then cannot date the floor. This entry goes into
-         * the chat, one message from the end, so it is the last thing read before the reply;
-         * it rides whatever text the story slot uses, the user's own included. It is a
-         * reminder, not the rule: the format and the reasoning stay in the rules entry.
+         * long floor of story the model now and then drops the `<CurrentDateTime>` tag on
+         * the way from the narrative to whatever format follows it — most often on floors
+         * that had no WeChat in them — and the phone then cannot date the floor.
+         *
+         * This is the last line of the request, added after scripts ran: a depth entry was
+         * not enough. With a preset that folds the chat (`squash_system_messages`,
+         * `{{压缩相邻消息}}`), a depth-1 line lands inside the folded assistant message,
+         * tens of thousands of characters from the reply, behind whatever world book sat at
+         * depth 0. It rides whatever text the story slot uses, the user's own included. It
+         * is a reminder, not the rule: the format and the reasoning stay in the rules entry.
+         *
+         * The examples only show the order. A whole `<wechat>` block written out here, as
+         * the last thing read, invited the model to copy one into a floor that had no
+         * WeChat in it.
          */
-        private fun timeTagEntry() = WorldBookEntry(
-            id = TIME_ENTRY_ID,
-            keys = emptyList(),
-            content = "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，" +
-                "表示这段正文结束时的时间。只写正文、没有任何微信内容时也必须写，一次都不能漏。" +
-                "位置：所有 <wechat>、<moments> 块的后面；没有块就紧跟在正文叙述结束的地方。" +
-                "时间按剧情自己的时间线写，不能早于微信聊天记录里最晚一条消息的时间。",
-            enabled = true,
-            constant = true,
-            insertionOrder = STORY_INSERTION_ORDER,
-            ignoreBudget = true,
-            comment = "时间标签提醒",
-            // Into the chat, one message from the end, as a system line.
-            position = WorldInfoPosition.AT_DEPTH.value,
-            depth = 1,
-            role = 0,
-        )
+        const val TIME_TAG_REMINDER =
+            "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>年-月-日 时:分</CurrentDateTime>，" +
+                "表示这段正文结束时的时间。只写正文、没有任何微信内容时也必须写，一次都不能漏。\n" +
+                "它放在这次回复里所有微信块的后面。微信块指 <wechat>…</wechat>（聊天记录块）和 " +
+                "<moments>…</moments>（朋友圈块）。顺序示例：\n" +
+                "- 这一轮写了微信内容：正文 → <wechat>…</wechat>、<moments>…</moments> → " +
+                "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
+                "- 这一轮没有微信块、只写正文：正文 → <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
+                "时间按剧情自己的时间线写，不能早于微信聊天记录里最晚一条消息的时间。示例里的时间只是示意。"
     }
 }
