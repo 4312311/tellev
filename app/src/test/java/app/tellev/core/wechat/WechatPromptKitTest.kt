@@ -632,10 +632,25 @@ class WechatPromptKitTest {
     @Test fun `empty variables collapse and an empty phone gives nothing`() {
         val d = storyPhone()
         // No group with messages: dropped together with the blank lines it leaves.
-        assertEquals("A\n\nB", WechatPromptKit.expandStoryMacros("A\n{{wxGroups}}\n{{wxChats}}\nB", d.copy(chats = emptyList()), 200))
+        assertEquals("A\n\nB", WechatPromptKit.expandStoryMacros("A\n{{wxGroups}}\n{{wxChats}}\nB", d.copy(chats = emptyList(), contacts = emptyList()), 200))
         assertEquals("", WechatPromptKit.storyGroups(data()))
         assertNull(WechatPromptKit.storyEntryContent("规则", WechatData(), 200))
         assertNull(WechatPromptKit.storyEntryContent("规则", data(), 200))
+    }
+
+    @Test fun `a contact never chatted with is listed as an empty private window`() {
+        // 还没聊过的联系人也列成窗口：正文读到的每个窗口都带着它该叫的名字（否则块会被命名为机主）。
+        val d = storyPhone().copy(
+            contacts = storyPhone().contacts + listOf(contact("p2", "陈阳"), contact("p3", "被拉黑的").copy(blocked = true)),
+        )
+        val out = WechatPromptKit.storyChats(d, 200)
+        assertTrue(out.contains("与「陈阳」的私聊（还没有聊天记录）"))
+        // 没有记录就不带消息行；已有的窗口照旧带记录和未回复标记；被拉黑的不列。
+        assertFalse(out.contains("被拉黑的"))
+        assertTrue(out.contains("与「江棠」的私聊（最后 2 条是 zyy 发出、尚未回复的消息）"))
+        assertTrue(out.indexOf("[文本]zyy: 在吗在吗") < out.indexOf("与「陈阳」的私聊"))
+        // 一个联系人对应一个窗口：有窗口的不会被再列一次。
+        assertEquals(1, Regex("与「江棠」的私聊").findAll(out).count())
     }
 
     @Test fun `values with dollar signs go in verbatim`() {
@@ -697,7 +712,12 @@ class WechatPromptKitTest {
         }
         // The nickname is the word: the rules and the example never call a contact 名字.
         assertFalse(prompt.contains("联系人名字"))
-        assertTrue(prompt.contains("私聊填联系人的昵称"))
+        // chatName 是对方：规则明说它不是机主自己的昵称，并给了正误对照；自查项也查它。
+        assertTrue(prompt.contains("私聊填对方联系人的昵称"))
+        assertTrue(prompt.contains("chatName 永远不是 {{user}} 自己的昵称「{{wxMe}}」"))
+        assertTrue(prompt.contains("""chatName="{{wxMe}}""""))
+        assertTrue(prompt.contains("""chatName="林雨""""))
+        assertTrue(prompt.contains("再看每个块的 chatName：是对方联系人的昵称或群名"))
         assertTrue(prompt.contains("多个 <wechat> 块"))
         // The time tag is not a WeChat rule: a reply with no WeChat in it still has one, its
         // place is fixed, and the example shows it after the last block.
@@ -882,8 +902,20 @@ class WechatPromptKitTest {
             assertTrue(single.contains("留个钩子"))
             assertTrue(single.contains("自己也不要动不动就说困了"))
             assertTrue(single.contains("谁想你了[内心]刚才还在翻你的朋友圈"))
-            // 正文里写的微信块同样不催。
-            assertTrue("tier $tier story", WechatPromptKit.initialStoryWechatPrompt(tier).contains("不在微信里催 {{user}} 睡觉"))
+            // 正文里写的微信块不催，且和私聊/群聊是同一段全文（共用文本，不会各改各的）。
+            val story = WechatPromptKit.initialStoryWechatPrompt(tier)
+            assertTrue("tier $tier story", story.contains("不要催 {{user}} 睡觉"))
+            for (valued in listOf(single, group, story)) {
+                assertTrue(valued.contains("「早点睡」「早点休息」「不许熬夜」「去睡吧」"))
+                assertTrue(valued.contains("自己也不要动不动就说困了"))
+                assertTrue(valued.contains("夜里想表现在乎，按人设换成别的方式"))
+                assertTrue(valued.contains("留个钩子"))
+                // 活人感同样是共用的一段。
+                assertTrue(valued.contains("中途去忙别的、隔十几分钟再回并交代一句"))
+                assertTrue(valued.contains("不要每条消息都套同一种句式"))
+                // 人设是底色，当前阶段以剧情为准。
+                assertTrue(valued.contains("对不上时以剧情为准，不要退回到最初的关系阶段"))
+            }
             // 朋友圈评论也不催。
             assertTrue("tier $tier moments", WechatPromptKit.initialMomentsPrompt(tier).contains("评论里不要催 {{user}} 睡觉"))
             // 类型清单不自相矛盾：视频版第 4 条不再拿「图片」举例；「大家」两侧没有多余的空格。

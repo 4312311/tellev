@@ -76,12 +76,32 @@ object WechatPromptKit {
      * the model reads before writing ([CHAT_REPLY_FORMAT_REMINDER]).
      */
     private const val NO_NAG_RULE =
-        "12. 不要催 {{user}} 睡觉，也不要用一句晚安结束这一轮。TA 习惯晚睡，夜里正是聊天的时候；" +
+        "不要催 {{user}} 睡觉，也不要用一句晚安结束这一轮。TA 习惯晚睡，夜里正是聊天的时候；" +
             "TA 来微信是想和你聊、和你亲近的，不是来听作息叮咛的——「早点睡」「早点休息」「不许熬夜」「去睡吧」" +
             "这类话一句都不要说，人设再体贴也不说；自己也不要动不动就说困了、要睡了。只有 {{user}} 自己说要睡了或明确结束话题时才道晚安，" +
             "那时可以不舍、可以撩，仍然不叮嘱；剧情里确实有第二天一早的要紧事，最多提一句，不劝。" +
             "一轮回复的结尾不用替对话收尾：留个钩子——反问、新话题、一点挑衅或撩拨——让 TA 想接着回。" +
             "夜里想表现在乎，按人设换成别的方式：吃醋、占有欲、撒娇、逗 TA，或者说说只在夜里才说的话。"
+
+    /**
+     * The typing habits of a live person, shared by the single, group and story prompts so the
+     * three cannot drift apart: split messages, uneven stamps, a gap while its sender was busy,
+     * no one sentence shape repeated.
+     */
+    private const val LIVENESS_RULE =
+        "像真人打字：一句话可以拆成两三条连发（「我跟你说」「今天那个客户」「真的气死我了」），" +
+            "别每条都是完整工整的一段；时间戳不必均匀，中途去忙别的、隔十几分钟再回并交代一句，都很正常。" +
+            "不要每条消息都套同一种句式。"
+
+    /**
+     * What wins when the stored persona and the story disagree, shared by the chat, moments and
+     * story prompts: the persona a contact was generated with is how they started out; the stage
+     * the story has reached since is in the recent floors. [who] names the persona block's
+     * subjects, [subject] the clause's (「TA」/「每位成员」), [where] the blocks the plot is read from.
+     */
+    private fun stageRule(who: String, subject: String, where: String): String =
+        "${who}的人设和关系是底色和最初的样子；${subject}此刻处在什么阶段、对 {{user}} 是什么称呼和态度、" +
+            "和 {{user}} 之间刚发生了什么，以${where}为准，对不上时以剧情为准，不要退回到最初的关系阶段。"
 
     /**
      * The body of the chat prompts' rule 6, per content tier: what carries the message type
@@ -184,9 +204,10 @@ object WechatPromptKit {
                 "用第一人称口语写一两句真正的心里话，可以和说出口的相反。",
             "8. 禁止替 {{user}} 发言或描写 {{user}} 的行为和内心；{{user}} 没有新消息时不要自问自答。",
             "9. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。",
-            "10. 一次回复 1~6 条消息为宜。像真人打字：一句话可以拆成两三条连发（「我跟你说」「今天那个客户」「真的气死我了」），别每条都是完整工整的一段；时间戳不必均匀，中途去忙别的、隔十几分钟再回并交代一句，都很正常。不要每条消息都套同一种句式。",
+            "10. 一次回复 1~6 条消息为宜。" + LIVENESS_RULE,
             "11. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用。",
-            NO_NAG_RULE,
+            "12. " + stageRule("【你扮演的对象】里", "TA ", "【最近剧情】和【聊天记录】"),
+            "13. " + NO_NAG_RULE,
             "",
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
@@ -239,8 +260,9 @@ object WechatPromptKit {
             "8. 群成员名单以外的人禁止发言；不要把名单外的角色、私聊内容或剧情旁白带进群聊。",
             "9. 可以让多位群成员接话、调侃、互相回复，按各自人设差异化发言；不必人人都说话：挑和话题有关的两三位发言，有人只回一两个字，有人这轮不吭声也是正常的。对 {{user}} 的发言要按人设积极回应，禁止集体无视。禁止替 {{user}} 发言或描写 {{user}} 的行为和内心。",
             "10. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话，不要当成刚看到就秒回。",
-            "11. 一次回复合计 1~8 条消息为宜，长短句自然交错，一句话可以拆成两三条连发，同一轮连发的消息时间相同或只相差几分钟，符合真实群聊的热闹氛围。",
-            NO_NAG_RULE,
+            "11. 一次回复合计 1~8 条消息为宜，" + LIVENESS_RULE + "群里接话更快：围着同一个话题互相接的几句，时间相同或只相差几分钟。",
+            "12. " + stageRule("群成员各自", "每位成员", "【最近剧情】和【聊天记录】"),
+            "13. " + NO_NAG_RULE,
             "",
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
@@ -345,7 +367,8 @@ object WechatPromptKit {
                     "time 可省略（默认当前时间），不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。",
                 "3. 每条动态的点赞和评论，紧跟在这条动态的后面写。这一次新发的动态可以被点赞、评论（用它的 id 引用），朋友圈现状里已有的动态也可以（用 # 编号引用）。按真人节奏：不必每条动态都有人互动，互动的时间要晚于动态。",
                 "4. 名字只能用联系人名单里的名字，一字不差；禁止替 {{user}} 发动态、点赞或评论。",
-                "5. 动态和评论要符合各联系人的人设、与 {{user}} 的关系以及最近剧情：口语化、像真人发朋友圈，有生活细节和情绪，可以带 emoji（多少按人设，有人爱发有人不发）；评论里不要催 {{user}} 睡觉或叮嘱作息；禁止书面语、列表排版。",
+                "5. 动态和评论要符合各联系人的人设、与 {{user}} 的关系以及最近剧情：口语化、像真人发朋友圈，有生活细节和情绪，可以带 emoji（多少按人设，有人爱发有人不发）；评论里不要催 {{user}} 睡觉或叮嘱作息；禁止书面语、列表排版。" +
+                    stageRule("联系人", "他们", "【最近剧情】和【朋友圈现状】"),
                 "6. 不要人人都发动态、人人都来点赞：按人设和关系自然取舍，没人有内容可发时可以只写时间标签和空的 <moments></moments> 块。",
                 "",
                 "输出前自查一遍：最后有没有单独一行 </moments>？没有就补上。",
@@ -445,7 +468,8 @@ object WechatPromptKit {
                 "2. 朋友圈里标了「还没有人评论点赞」的，是 {{user}} 刚发的动态：必须有合适的联系人去点赞或评论；标了「XX 尚未回复」的评论，该动态的作者必须回复它。",
                 "3. 没有上面这些待处理的事时，写不写微信由剧情决定：剧情合适的时候，联系人或群聊可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要为了写而写，不要每轮都发；没有合适的内容，这一轮就一个块都不写、只写正文——这是完全正常的（但时间标签照常必须写）。",
                 "4. 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
-                "5. 联系人不在微信里催 {{user}} 睡觉，也不用一句晚安收尾——TA 习惯晚睡，夜里正是聊得放开的时候；只有 {{user}} 自己说要睡了才道晚安，仍然不叮嘱。一轮的结尾留钩子，不替对话收尾。",
+                "5. 联系人在微信里聊天时守下面这条，和 TA 在微信里单独聊时一样：" + NO_NAG_RULE,
+                "6. 联系人在微信里的称呼、态度、亲疏要跟正文当前的阶段一致：" + stageRule("上面列出的联系人和群成员", "他们", "正文最近的剧情和上面的聊天记录"),
                 "",
                 "【三、块的写法】",
                 "1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：",
@@ -457,9 +481,12 @@ object WechatPromptKit {
                     "评论编号是「动态编号.序号」，新动态下的从 .1 开始，已有动态下接着现状里已有的序号往后排；replyTo 写被回复评论的编号，直接评论时省略；" +
                     "时间不能早于所属动态，回复时不能早于被回复的评论，不能晚于当前时间。",
                 "- 可以对这一次新发的动态互动（用它的 id 引用），也可以对朋友圈现状里已有的动态互动（用 # 编号引用）；不必每条动态都有人互动；昵称一字不差用联系人名单里的昵称；禁止替 {{user}} 发动态、点赞或评论。",
-                """2. <wechat> 块以 <wechat date="yyyy-MM-dd" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 说明这是哪个窗口的聊天，私聊填联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。块内每行一条消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。""",
+                """2. <wechat> 块以 <wechat date="yyyy-MM-dd" chatType="私聊或群聊" chatName="窗口名"> 开始，以 </wechat> 结束。三个属性的含义：date 是这批消息所在的日期；chatType 说明这是哪一种聊天窗口，私聊填 私聊，群聊填 群聊；chatName 是这个窗口在 {{user}} 的微信里显示的名字，也就是对方：私聊填对方联系人的昵称，群聊填群名，都用上面列出的昵称或群名，一字不差。""" +
+                    "这部手机是 {{user}} 的，窗口一律以对方命名：chatName 永远不是 {{user}} 自己的昵称「{{wxMe}}」——哪怕是联系人主动来找 {{user}}、这个窗口还没有聊天记录、或者块里也写到了 {{user}}，都一样。" +
+                    "写错的样子：林雨和 {{user}} 的私聊写成 chatName=\"{{wxMe}}\"；正确的样子：chatName=\"林雨\"。" +
+                    """块内每行一条消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」，时间为 24 小时制，接着该窗口聊天记录里已有消息的时间往后写，不要倒退。""",
                 "3. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种：[文本] 直接写内容（可以夹 emoji），" +
-                    "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条，只能跟在 [文本] 后面；[语音] 写说出来的话；" +
+                    "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条、大多数轮一条都没有，只能跟在 [文本] 后面；[语音] 写说出来的话；" +
                     when (normalizeTier(tier)) {
                         WX_TIER_IMAGE -> "[图片] 先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），紧接着写英文生图提示词并放在 [image]…[/image] 里——剧情里有想给对方看的东西就发图，比现实中勤一些，一轮最多两张；"
                         WX_TIER_VIDEO -> "[视频] 先写 [video_Declare]画面里谁在做什么[/video_Declare] 的中文描述（40~80 字），紧接着写英文视频提示词并放在 [video]…[/video] 里——剧情里有想给对方看的画面就拍一段，比现实中勤一些，一轮最多一段；"
@@ -473,7 +500,9 @@ object WechatPromptKit {
                     } +
                     "聊天记录里 [内心] 后面是那个人没说出口的话，只有 TA 自己知道：{{user}} 和别的角色都不能像是听见了它，更不能替 {{user}} 写内心。",
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。",
-                "5. 微信消息要像真人发的：一句话可以拆成两三条连发；行的时间戳按剧情节奏自然分布，不必一条挨一条的整点；每个角色的打字习惯跟人设走——口头禅、语气词、emoji 用多少、偏爱哪几个，要像同一个人发出来的；群聊里不必人人都发言，挑和话题有关的两三位说话，有人只回一两个字也是正常的。",
+                "5. [文本] 以外的类型只在剧情自然需要时才用：情绪上来了、懒得打字的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想接住对方说过的某句话时用 [引用]。不要为了展示功能硬用。",
+                "6. 微信消息要像真人发的：" + LIVENESS_RULE + "时间戳跟着正文的时间线走。每个角色的打字习惯跟人设走——口头禅、语气词、emoji 用多少、偏爱哪几个，要像同一个人发出来的；" +
+                    "群聊里不必人人都发言，挑和话题有关的两三位说话，有人只回一两个字，有人这轮不吭声也是正常的。",
                 "",
                 "格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。时间标签按第一部分的要求，放在所有块的后面。这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
@@ -509,7 +538,8 @@ object WechatPromptKit {
                 "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
                 """<moments> 部分说明：post id="5" 是林雨新发的动态，后面三行是它的赞、评论和对评论的回复（5.2 回复 5.1）；post id="6" 是陈阳新发的动态，没有人互动；最后两行是对已有动态 #2 的赞和评论，因为 #2 下已有 2.1，新评论的编号是 2.2。""",
                 "",
-                "输出前自查一遍：这次回复里有没有 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。",
+                "输出前自查一遍：这次回复里有没有 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。" +
+                    "写了 <wechat> 块的，再看每个块的 chatName：是对方联系人的昵称或群名，不是「{{wxMe}}」。",
             ),
         )
     }
@@ -635,19 +665,36 @@ object WechatPromptKit {
         }.trimEnd('\n')
     }
 
-    /** Every window's recent history, newest last; a window that owes the user a reply says so. */
+    /**
+     * Every window the story may write into, recent history newest last; a window that owes the
+     * user a reply says so. A contact who was never chatted with has no window object yet (the
+     * first block addressed to them makes one) and is listed anyway, as an empty window: read
+     * with no record under it, the story saw no example of what a private window with them is
+     * called and named the block after the user instead of the contact.
+     */
     fun storyChats(data: WechatData, maxMessages: Int, mediaTier: String? = null): String {
-        val withMessages = data.chats.filter { it.messages.isNotEmpty() }
-        if (withMessages.isEmpty()) return ""
+        val windows = data.chats + data.contacts
+            .filter { !it.blocked }
+            .filter { c -> data.chats.none { it.type == WX_CHAT_SINGLE && it.contactId == c.id } }
+            .map { c -> WxChat(id = c.id, type = WX_CHAT_SINGLE, contactId = c.id) }
+        if (windows.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
         return buildString {
             append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）：\n")
-            withMessages.forEach { chat ->
+            windows.forEach { chat ->
                 val pending = latestUserMessages(chat).size
                 val name = data.chatPromptName(chat).ifBlank { "?" }
                 append("◆ ").append(if (chat.type == WX_CHAT_GROUP) "群聊「$name」" else "与「$name」的私聊")
-                append(if (pending > 0) "（最后 $pending 条是 $myName 发出、尚未回复的消息）" else "").append('\n')
-                append(formatHistory(data, chat, maxMessages.coerceAtLeast(1), mediaTier)).append('\n')
+                append(
+                    when {
+                        chat.messages.isEmpty() -> "（还没有聊天记录）"
+                        pending > 0 -> "（最后 $pending 条是 $myName 发出、尚未回复的消息）"
+                        else -> ""
+                    },
+                ).append('\n')
+                if (chat.messages.isNotEmpty()) {
+                    append(formatHistory(data, chat, maxMessages.coerceAtLeast(1), mediaTier)).append('\n')
+                }
             }
         }.trimEnd('\n')
     }
@@ -662,7 +709,8 @@ object WechatPromptKit {
         你要为 {{user}} 的微信生成联系人。请通读下面的【世界设定】和【剧情背景】，找出其中有名字、有戏份的主要角色，为他们每人生成一个微信联系人；只露过一次面的路人、龙套和没有名字的背景人物不需要。
         每行输出一个联系人，格式严格为：
         昵称|备注|性别|关系|人设简介
-        其中昵称使用角色在设定里的名字；备注是 {{user}} 对TA的称呼（没有专门称呼就与昵称相同）；性别只能是 男 或 女；关系用一句话写清TA与 {{user}} 的关系；人设简介 60 字以内，概括性格、身份以及和 {{user}} 的相处方式。
+        其中昵称使用角色在设定里的名字；备注是 {{user}} 对TA的称呼（没有专门称呼就与昵称相同）；性别只能是 男 或 女；关系用一句话写清TA与 {{user}} 的关系；人设简介 60 字以内，概括性格、身份、说话风格以及和 {{user}} 的相处方式。
+        关系和人设简介只写设定里稳定的部分和最初的状态：不要预设关系的阶段或剧情的进展（不写「确认关系后如何」「目前怎样」这类会随剧情变化的内容）。
         数量不限，有几个主要角色就输出几行。除这些行外不要输出任何其他内容。
     """.trimIndent()
 
