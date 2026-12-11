@@ -305,4 +305,55 @@ class MediaTagScannerTest {
         assertEquals(1, tags.size)
         assertEquals(0, tags[0].sourceIndex)
     }
+
+
+    // ---------------------------------------------------------------------------
+    // floorTagsText (media preview floor copy)
+    // ---------------------------------------------------------------------------
+
+    private fun floorText(
+        text: String,
+        regexes: List<String> = listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
+        declareNames: List<String> = emptyList(),
+        exclude: List<IntRange> = emptyList(),
+    ) = MediaTagScanner.floorTagsText(text, regexes, declareNames, exclude)
+
+    @Test
+    fun `floor text keeps declares and tags in order and drops the body`() {
+        val text = "before [img_Declare]a girl in a car[/img_Declare] mid [image]1girl, smile[/image] after"
+        assertEquals("[img_Declare]a girl in a car[/img_Declare]\n[image]1girl, smile[/image]", floorText(text))
+    }
+
+    @Test
+    fun `floor text keeps all three legacy declare formats`() {
+        val text = "<pic_Declare>old style</pic_Declare> x [video_Declare]clip desc[/video_Declare] y [video]road[/video]"
+        assertEquals(
+            "<pic_Declare>old style</pic_Declare>\n[video_Declare]clip desc[/video_Declare]\n[video]road[/video]",
+            floorText(text),
+        )
+    }
+
+    @Test
+    fun `floor text includes configured declare names`() {
+        val text = "[style_Declare]cinematic[/style_Declare] [image]a[/image]"
+        assertEquals("[style_Declare]cinematic[/style_Declare]\n[image]a[/image]", floorText(text, declareNames = listOf("style_Declare")))
+    }
+
+    @Test
+    fun `floor text skips think-block format examples`() {
+        val text = "<think>output [image]example[/image] and [img_Declare]desc[/img_Declare]</think> [image]real[/image]"
+        assertEquals("[image]real[/image]", floorText(text))
+    }
+
+    @Test
+    fun `floor text skips excluded ranges like phone blocks`() {
+        val text = "[image]story[/image] <wechat>hi [image]phone[/image] [img_Declare]phone desc[/img_Declare]</wechat>"
+        val ranges = app.tellev.core.wechat.WechatReplyParser.phoneBlockRanges(text)
+        assertEquals("[image]story[/image]", floorText(text, exclude = ranges))
+    }
+
+    @Test
+    fun `floor text of a bodyless floor is empty`() {
+        assertEquals("", floorText("plain narration only"))
+    }
 }

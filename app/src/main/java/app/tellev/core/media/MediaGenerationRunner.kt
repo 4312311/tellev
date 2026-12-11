@@ -70,8 +70,15 @@ class MediaGenerationRunner(
      * Run one generation against the active preset. Throws [IllegalStateException] with a
      * localized message on configuration/generation failure and [TimeoutCancellationException]-
      * derived failures are translated into the same; callers only handle success vs message.
+     *
+     * [forceRandomSeed] overrides a preset's fixed seed for this one generation (floor
+     * regeneration: a fixed seed would reproduce nearly the same image, plugin semantics).
      */
-    suspend fun generate(modifiedPrompt: String, mediaType: String): Output {
+    suspend fun generate(
+        modifiedPrompt: String,
+        mediaType: String,
+        forceRandomSeed: Boolean = false,
+    ): Output {
         val settings = settingsStore.load()
         val preset = settings.activePreset()
             ?: error(UiStrings.get(S.mediagen_error_no_preset))
@@ -93,7 +100,11 @@ class MediaGenerationRunner(
         } else {
             preset.workflowJson
         }
-        val comfySettings = preset.toComfyUiSettings(negative, workflowJson)
+        val comfySettings = if (forceRandomSeed && !preset.forceRandomSeed) {
+            preset.copy(forceRandomSeed = true).toComfyUiSettings(negative, workflowJson)
+        } else {
+            preset.toComfyUiSettings(negative, workflowJson)
+        }
         var config: ProviderConfig = ProviderConfigPersistence.loadProviderConfig(secretStore, ProviderCatalog.COMFYUI)
         val baseUrl = settings.comfyUrl.trim().ifBlank { config.baseUrl }
         if (baseUrl.isBlank()) error(UiStrings.get(S.mediagen_error_no_comfy_url))

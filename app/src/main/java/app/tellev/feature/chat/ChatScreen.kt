@@ -91,10 +91,12 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight.Companion.Bold
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -147,6 +149,7 @@ fun ChatScreen(
 
     // 重新生成的成败走 Snackbar：成功「已重新生成」，失败报原因（旧图保留在卡片上）。
     val ctx = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     LaunchedEffect(Unit) {
         viewModel.mediaRegenEvents.collect { event ->
             snackbarHostState.showSnackbar(
@@ -182,6 +185,7 @@ fun ChatScreen(
                 onOpenSettings = onOpenSettings,
                 onOpenPlugins = onOpenPlugins,
                 onOpenProviderSettings = onOpenProviderSettings,
+                pageSnackbarHostState = snackbarHostState,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -202,6 +206,8 @@ private fun ChatContentScreen(
     onOpenSettings: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenProviderSettings: () -> Unit,
+    /** Page-level snackbar (the outer Scaffold's host); the preview dialog covers it. */
+    pageSnackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     val mediaRecords by viewModel.mediaRecords.collectAsState()
@@ -210,6 +216,9 @@ private fun ChatContentScreen(
     val mediaVideoDefaultSound by viewModel.mediaVideoDefaultSound.collectAsState()
     val mediaDeclareTagNames by viewModel.mediaDeclareTagNames.collectAsState()
     val mediaRegeneratingIds by viewModel.mediaRegeneratingIds.collectAsState()
+    val floorRegenBusy by viewModel.mediaFloorRegenBusy.collectAsState()
+    val ctx = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val globalVariables = viewModel.messageGlobalVariables()
     val renderMacroContext = remember(state.currentSession, state.selectedCharacter, state.selectedPersona,
         state.selectedPreset, state.providerConfig, globalVariables, state.globalRegexScripts) { viewModel.messageMacroContext(state) }
@@ -237,6 +246,35 @@ private fun ChatContentScreen(
     var editTextField by remember { mutableStateOf("") }
     var pendingAttachments by rememberSaveable(stateSaver = ChatAttachmentStateSaver) { mutableStateOf(listOf<Attachment>()) }
     var showMediaPreview by remember { mutableStateOf(false) }
+    // 全屏媒体预览的状态在重开之间保持（tab / 过滤态）；模型由数据变化触发后台重建。
+    var mediaPreviewTab by remember { mutableStateOf(0) }
+    var mediaPreviewPendingOnly by remember { mutableStateOf(false) }
+    var mediaPreviewModel by remember { mutableStateOf<MediaPreviewModel?>(null) }
+    val mediaPreviewSnackbar = remember { SnackbarHostState() }
+    LaunchedEffect(
+        showMediaPreview,
+        state.messages,
+        state.isGenerating,
+        mediaRecords,
+        streamingMediaRecords,
+        mediaTagRegexes,
+        mediaDeclareTagNames,
+    ) {
+        if (!showMediaPreview) return@LaunchedEffect
+        kotlinx.coroutines.delay(150) // collapse rapid stream-tick rebuilds
+        viewModel.buildMediaPreview(state.messages, state.isGenerating) { mediaPreviewModel = it }
+    }
+    // 整层重生成的汇总提示：预览开着走预览内的 Snackbar（对话框盖住了页面），关着走页面。
+    LaunchedEffect(showMediaPreview) {
+        viewModel.mediaFloorRegenEvents.collect { event ->
+            val text = if (event.fail == 0) {
+                ctx.getString(R.string.mediagen_floor_regen_done, event.floorIndex, event.ok)
+            } else {
+                ctx.getString(R.string.mediagen_floor_regen_partial, event.floorIndex, event.ok, event.fail)
+            }
+            (if (showMediaPreview) mediaPreviewSnackbar else pageSnackbarHostState).showSnackbar(text)
+        }
+    }
     var showQuickReplyMenu by remember { mutableStateOf(false) }
     var quickReplyMenuFolder by remember { mutableStateOf<QuickReplyNode?>(null) }
     var showQuickReplyEdit by remember { mutableStateOf(false) }
@@ -1103,14 +1141,50 @@ private fun ChatContentScreen(
             )
         }
         if (showMediaPreview) {
-            MediaPreviewSheet(
-                records = mediaRecords,
+            MediaPreviewScreen(
+                model = mediaPreviewModel,
+                tab = mediaPreviewTab,
+                onTabChange = { mediaPreviewTab = it },
+                pendingOnly = mediaPreviewPendingOnly,
+                onPendingOnlyChange = { mediaPreviewPendingOnly = it },
                 dataRoot = dataRoot,
                 videoDefaultSound = mediaVideoDefaultSound,
-                onDismiss = { showMediaPreview = false },
-                onRetry = { viewModel.regenerateMedia(it) },
+                regeneratingIds = mediaRegeneratingIds,
+                floorRegenBusy = floorRegenBusy,
+                snackbarHostState = mediaPreviewSnackbar,
+                onRetryPending = { item ->
+                    val accepted = viewModel.retryMediaPending(state.messages, state.isGenerating, item)
+                    if (!accepted) {
+                        scope.launch {
+                            mediaPreviewSnackbar.showSnackbar(
+                                ctx.getString(R.string.mediagen_retry_streaming)
+                            )
+                        }
+                    }
+                },
+                onRegenerateFloor = { floor ->
+                    viewModel.regenerateMediaFloor(floor.index, floor.messageId)
+                },
+                onCopyFloor = { floor ->
+                    val session = state.currentSession ?: return@MediaPreviewScreen
+                    viewModel.mediaFloorTagsText(session, floor.messageId) { text ->
+                        scope.launch {
+                            if (text.isBlank()) {
+                                mediaPreviewSnackbar.showSnackbar(
+                                    ctx.getString(R.string.mediagen_floor_copy_empty)
+                                )
+                            } else {
+                                clipboardManager.setText(AnnotatedString(text))
+                                mediaPreviewSnackbar.showSnackbar(
+                                    ctx.getString(R.string.mediagen_copied_floor)
+                                )
+                            }
+                        }
+                    }
+                },
                 onLoadGallery = viewModel::loadMediaGallery,
                 onDeleteMedia = { viewModel.deleteMediaRecords(it) },
+                onClose = { showMediaPreview = false },
             )
         }
         if (showImageDiagnostic && state.imageGenDiagnostic != null) {

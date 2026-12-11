@@ -288,7 +288,7 @@ private fun CopyPromptButton(prompt: String, contentDescription: String, enabled
 
 /** Scrim + spinner over the old image while an in-place regeneration runs. */
 @Composable
-private fun RegenOverlay() {
+internal fun RegenOverlay() {
     Box(
         modifier = Modifier
             .fillMaxWidth()

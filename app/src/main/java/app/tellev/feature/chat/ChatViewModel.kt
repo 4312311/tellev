@@ -200,6 +200,41 @@ class ChatViewModel(
 
     fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
 
+    /** Floors with a batch regeneration running (preview floor regen button spinner). */
+    val mediaFloorRegenBusy: StateFlow<Set<String>> = mediaCoordinator.floorRegenBusy
+
+    /** Summary outcomes (成功 X 张 / 失败 Y 张) of floor batch regenerations. */
+    internal val mediaFloorRegenEvents: Flow<MediaGenerationCoordinator.FloorRegenEvent> =
+        mediaCoordinator.floorRegenEvents
+
+    /** Build the fullscreen preview model; floor numbering matches the given message list. */
+    fun buildMediaPreview(
+        messages: List<ChatMessage>,
+        streamActive: Boolean,
+        onReady: (MediaPreviewModel) -> Unit,
+    ) = mediaCoordinator.buildPreviewModel(messages, streamActive, onReady)
+
+    /**
+     * Retry a preview「未生成/失败」entry. Refuses the streaming target floor (its half-written
+     * tags are unstable and any write would be flushed); returns false so the caller hints.
+     */
+    fun retryMediaPending(
+        messages: List<ChatMessage>,
+        isGenerating: Boolean,
+        item: MediaPreviewItem.Pending,
+    ): Boolean {
+        if (isGenerating && messages.lastOrNull()?.id == item.messageId) return false
+        mediaCoordinator.retryUnfulfilled(item)
+        return true
+    }
+
+    fun regenerateMediaFloor(floorIndex: Int, messageId: String) =
+        mediaCoordinator.regenerateFloor(floorIndex, messageId)
+
+    /** Whole-floor declare + tag originals for the preview copy button (async callback). */
+    fun mediaFloorTagsText(session: ChatSession, messageId: String, onReady: (String) -> Unit) =
+        mediaCoordinator.floorTagsText(session, messageId, onReady)
+
     fun loadMediaGallery(onLoaded: (List<app.tellev.core.media.MediaRecord>) -> Unit) =
         mediaCoordinator.readAllMedia(onLoaded)
 

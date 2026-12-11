@@ -10,6 +10,7 @@ import app.tellev.core.media.MediaPromptPipeline
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.media.MediaRecordRescan
 import app.tellev.core.media.MediaTagScanner
+import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.ChatSession
 import app.tellev.core.model.MessageRole
 import app.tellev.core.provider.ProviderRegistry
@@ -17,6 +18,7 @@ import app.tellev.core.security.SecretStore
 import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +96,16 @@ internal class MediaGenerationCoordinator(
 
     private val _regenEvents = Channel<RegenEvent>(Channel.BUFFERED)
     val regenEvents: Flow<RegenEvent> = _regenEvents.receiveAsFlow()
+
+    /** Floors with a batch regeneration running (preview floor regen button → spinner). */
+    private val _floorRegenBusy = MutableStateFlow(emptySet<String>())
+    val floorRegenBusy: StateFlow<Set<String>> = _floorRegenBusy
+
+    /** Summary of a finished floor regeneration: 成功 ok 张 / 失败 fail 张. */
+    data class FloorRegenEvent(val floorIndex: Int, val ok: Int, val fail: Int)
+
+    private val _floorRegenEvents = Channel<FloorRegenEvent>(Channel.BUFFERED)
+    val floorRegenEvents: Flow<FloorRegenEvent> = _floorRegenEvents.receiveAsFlow()
 
     /** Prompt hash → timestamp of last trigger (plugin `promptHistory` cooldown map). */
     private val promptHistory = ConcurrentHashMap<String, Long>()
@@ -353,6 +365,8 @@ internal class MediaGenerationCoordinator(
         }
         val record = _mediaRecords.value.firstOrNull { it.id == recordId } ?: return
         if (processingHashes.contains(record.promptHash)) return // double-click guard
+        // A batch floor regeneration owns this floor's queue slot; ignore single clicks meanwhile.
+        if (_floorRegenBusy.value.contains(record.messageId)) return
         processingHashes.add(record.promptHash)
         failedPrompts.remove(record.promptHash)
         scope.launch {
@@ -477,8 +491,24 @@ internal class MediaGenerationCoordinator(
      * one is in place. The outcome goes out through [regenEvents] for the chat snackbar.
      */
     private suspend fun executeRegenJob(record: MediaRecord, modifiedPrompt: String) {
+        regenerateOne(record, modifiedPrompt, forceRandomSeed = false, emitEvent = true)
+        _regeneratingIds.value = _regeneratingIds.value - record.id
+    }
+
+    /**
+     * Regenerate one DONE record in place. [forceRandomSeed] overrides a fixed preset seed
+     * (floor regeneration parity: same seed would reproduce nearly the same image). When
+     * [emitEvent] the outcome also goes out through [regenEvents]; the floor batch path
+     * aggregates its own summary instead. Returns success.
+     */
+    private suspend fun regenerateOne(
+        record: MediaRecord,
+        modifiedPrompt: String,
+        forceRandomSeed: Boolean,
+        emitEvent: Boolean,
+    ): Boolean {
         try {
-            val output = runner.generate(modifiedPrompt, record.mediaType)
+            val output = runner.generate(modifiedPrompt, record.mediaType, forceRandomSeed)
             val finished = done(record.copy(finalPrompt = output.finalPrompt, prefixName = output.prefixName), output)
             upsert(finished)
             record.relativePath?.takeIf { it.isNotBlank() && it != finished.relativePath }?.let { oldRel ->
@@ -487,16 +517,136 @@ internal class MediaGenerationCoordinator(
                 }
             }
             failedPrompts.remove(record.promptHash)
-            _regenEvents.send(RegenEvent(record.id, success = true, errorMessage = null))
+            if (emitEvent) _regenEvents.send(RegenEvent(record.id, success = true, errorMessage = null))
+            return true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             failedPrompts[record.promptHash] = e.message ?: e.javaClass.simpleName
             // The record stays DONE with its old image; the error only surfaces in the snackbar.
-            _regenEvents.send(RegenEvent(record.id, success = false, errorMessage = e.message ?: e.javaClass.simpleName))
+            if (emitEvent) _regenEvents.send(RegenEvent(record.id, success = false, errorMessage = e.message ?: e.javaClass.simpleName))
+            return false
         } finally {
             processingHashes.remove(record.promptHash)
-            _regeneratingIds.value = _regeneratingIds.value - record.id
+        }
+    }
+
+    /**
+     * Batch regeneration of one floor's generated media (media preview floor button, plugin
+     * regenerateFloorMedia): records run sequentially through the serial queue, each with a
+     * forced random seed and no cooldown (explicit user action). Records already generating
+     * elsewhere are skipped; one failure keeps the old image and never stops the batch.
+     */
+    fun regenerateFloor(floorIndex: Int, messageId: String) {
+        if (_floorRegenBusy.value.contains(messageId)) return
+        val records = _mediaRecords.value.filter {
+            it.messageId == messageId && it.status == MediaGenStatus.DONE && !it.relativePath.isNullOrBlank()
+        }
+        if (records.isEmpty()) return
+        _floorRegenBusy.value = _floorRegenBusy.value + messageId
+        queue.submit {
+            var ok = 0
+            var fail = 0
+            try {
+                val settings = settingsStore.load()
+                for (record in records) {
+                    if (processingHashes.contains(record.promptHash)) { fail++; continue }
+                    processingHashes.add(record.promptHash)
+                    val modified = MediaPromptPipeline
+                        .injectCharacterTags(record.rawPrompt, settings.characterTags)
+                        .modifiedPrompt
+                    if (regenerateOne(record, modified, forceRandomSeed = true, emitEvent = false)) ok++ else fail++
+                }
+            } finally {
+                _floorRegenBusy.value = _floorRegenBusy.value - messageId
+                _floorRegenEvents.send(FloorRegenEvent(floorIndex, ok, fail))
+            }
+        }
+    }
+
+    /**
+     * Media preview「未生成/失败」retry: existing records go through [regenerate]; bare dormant
+     * tags (no record yet — imported chats, mode flips, cooldown collisions) first get their
+     * slot record created, then enqueue like a normal trigger. Both bypass the cooldown.
+     */
+    fun retryUnfulfilled(item: MediaPreviewItem.Pending) {
+        if (item.recordId != null) {
+            regenerate(item.recordId)
+            return
+        }
+        if (processingHashes.contains(item.promptHash)) return // double-tap guard
+        val sessionId = loadedSessionId ?: return
+        // Already retried (slot record exists): the model just hasn't rebuilt yet.
+        if (_mediaRecords.value.any { it.id == MediaRecord.slotKey(sessionId, item.messageId, item.occurrence) }) return
+        processingHashes.add(item.promptHash)
+        failedPrompts.remove(item.promptHash)
+        val record = MediaRecord(
+            id = MediaRecord.slotKey(sessionId, item.messageId, item.occurrence),
+            sessionId = sessionId,
+            messageId = item.messageId,
+            occurrence = item.occurrence,
+            promptHash = item.promptHash,
+            rawPrompt = item.rawPrompt,
+            declare = item.declare,
+            status = MediaGenStatus.QUEUED,
+            mediaType = item.mediaType,
+            createdAtMillis = System.currentTimeMillis(),
+        )
+        scope.launch { upsert(record) }
+        enqueue(record, item.modifiedPrompt)
+    }
+
+    /**
+     * Build the fullscreen preview model off the main thread (scan can be heavy on long
+     * chats). Messages come from the caller so floor numbering matches what the UI renders.
+     */
+    fun buildPreviewModel(
+        messages: List<ChatMessage>,
+        streamActive: Boolean,
+        onReady: (MediaPreviewModel) -> Unit,
+    ) {
+        scope.launch {
+            val settings = settingsStore.load()
+            val model = withContext(Dispatchers.Default) {
+                MediaPreviewModelBuilder.build(
+                    messages = messages,
+                    records = _mediaRecords.value,
+                    streamingRecords = _streamingRecords.value,
+                    regexSources = displayRegexes(settings),
+                    sourceMediaTypes = displaySourceTypes(settings),
+                    characterTags = settings.characterTags,
+                    declareTagNames = settings.effectiveDeclareTags(),
+                    generatingHashes = processingHashes,
+                    failedPrompts = failedPrompts.toMap(),
+                    streamActive = streamActive,
+                )
+            }
+            onReady(model)
+        }
+    }
+
+    /** Media type per display-regex source (image/video); indices match [displayRegexes]. */
+    private fun displaySourceTypes(settings: MediaGenSettings): List<String> =
+        displayRegexes(settings).mapIndexed { i, _ -> settings.tagMediaType(i) }
+
+    /**
+     * Whole-floor「declare blocks + media tag originals」text (preview floor copy). Scanned off
+     * the current message content on the caller's session; phone blocks are excluded like the
+     * preview itself. Empty result = nothing copyable in that floor.
+     */
+    fun floorTagsText(session: ChatSession, messageId: String, onReady: (String) -> Unit) {
+        scope.launch {
+            val settings = settingsStore.load()
+            val message = session.messages.firstOrNull { it.id == messageId }
+            val text = if (message == null) "" else withContext(Dispatchers.Default) {
+                MediaTagScanner.floorTagsText(
+                    message.content,
+                    displayRegexes(settings),
+                    settings.effectiveDeclareTags(),
+                    WechatReplyParser.phoneBlockRanges(message.content),
+                )
+            }
+            onReady(text)
         }
     }
 

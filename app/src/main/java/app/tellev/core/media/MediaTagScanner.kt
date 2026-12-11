@@ -261,6 +261,52 @@ object MediaTagScanner {
         return null
     }
 
+    /**
+     * Whole-floor「declare blocks + media tag originals」plain text (media preview floor copy,
+     * plugin buildFloorTagsText). Keeps only declare blocks and tag originals in source order —
+     * every other part of the message body is dropped — joined by newlines. tellev never rewrites
+     * the message content, so tag originals are read directly instead of being rebuilt from HTML
+     * attributes like the plugin does.
+     *
+     * Guards mirror the unfulfilled-media collection: declare blocks and tags inside
+     * chain-of-thought ranges are skipped (format-spec examples), and [excludeRanges] (e.g. the
+     * phone-block ranges a story floor owns) drops both declares and tags inside. Tag scanning
+     * runs through [scanMediaTagsMulti] so HTML-comment masking, attribute guards and the merged
+     * image+video source list all match the display split.
+     */
+    fun floorTagsText(
+        text: String,
+        regexSources: List<String>,
+        declareTagNames: List<String> = emptyList(),
+        excludeRanges: List<IntRange> = emptyList(),
+    ): String {
+        if (text.isBlank()) return ""
+        val thinkRanges = collectThinkRanges(text)
+        fun excluded(start: Int, endExclusive: Int): Boolean =
+            excludeRanges.any { start < it.last + 1 && endExclusive > it.first }
+        val segments = mutableListOf<Pair<Int, String>>()
+        // Declare blocks verbatim (legacy + configured union, whole tag pair like the plugin).
+        // Overlaps across patterns collapse first-wins, same as the display collection.
+        val declareSpans = mutableListOf<Pair<Int, String>>()
+        for (pattern in displayDeclarePatterns(declareTagNames)) {
+            for (m in pattern.findAll(text)) {
+                if (isInsideThinkRanges(thinkRanges, m.range.first, m.range.last + 1)) continue
+                if (excluded(m.range.first, m.range.last + 1)) continue
+                declareSpans += m.range.first to m.value
+            }
+        }
+        for ((start, block) in declareSpans.sortedBy { it.first }) {
+            if (segments.any { it.first <= start && start < it.first + it.second.length }) continue
+            segments += start to block
+        }
+        // Tag originals, generated or not (display-split parity: both regex sources always scan).
+        for (tag in scanMediaTagsMulti(text, regexSources)) {
+            if (excluded(tag.matchIndex, tag.matchIndex + tag.originalTag.length)) continue
+            segments += tag.matchIndex to tag.originalTag
+        }
+        return segments.sortedBy { it.first }.joinToString("\n") { it.second }
+    }
+
     /** A declare block of a text: the chars its whole tag pair takes, and the description inside. */
     data class DeclareSpan(val range: IntRange, val text: String)
 

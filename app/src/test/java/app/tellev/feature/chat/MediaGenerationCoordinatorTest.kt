@@ -1,11 +1,13 @@
 package app.tellev.feature.chat
 
+import app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX
 import app.tellev.core.media.MEDIA_TYPE_IMAGE
 import app.tellev.core.media.MediaGenPreset
 import app.tellev.core.media.MediaGenSettings
 import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaGenerationStore
+import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.media.PromptStyleEntry
 import app.tellev.core.extension.ExtensionSettingsStore
 import app.tellev.core.model.ChatMessage
@@ -26,11 +28,13 @@ import app.tellev.core.storage.FileStDataStore
 import app.tellev.core.storage.StDirectoryLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -329,5 +333,109 @@ class MediaGenerationCoordinatorTest {
         coordinator.onStreamingText("s1", "[image]swiped girl[/image]", isRegeneration = true)
         Thread.sleep(300)
         assertEquals(0, adapter.requests.size)
+    }
+
+
+    /** Adapter whose outcomes follow a script (call N gets outcomes[N], the last one repeats). */
+    private class ScriptedAdapter(private val outcomes: List<GenerateChunk>) : ProviderAdapter {
+        override val id: String = ProviderCatalog.COMFYUI
+        override val displayName = "Scripted"
+        override val capabilities = setOf(ProviderCapability.Images)
+        val requests = mutableListOf<Pair<ProviderConfig, GenerateRequest>>()
+        private val calls = java.util.concurrent.atomic.AtomicInteger()
+        override suspend fun checkStatus(config: ProviderConfig) = ProviderStatus(true, "test")
+        override suspend fun listModels(config: ProviderConfig) = emptyList<ProviderModel>()
+        override fun streamGenerate(config: ProviderConfig, request: GenerateRequest): kotlinx.coroutines.flow.Flow<GenerateChunk> {
+            val index = calls.getAndIncrement()
+            requests += config to request
+            return flowOf(if (index < outcomes.size) outcomes[index] else outcomes.last())
+        }
+    }
+
+    private fun pendingBare(
+        messageId: String = "m1",
+        occurrence: Int = 0,
+        text: String = "[image]imported girl[/image]",
+    ): MediaPreviewItem.Pending {
+        val tag = MediaTagScanner.scanMediaTagsMulti(text, listOf(DEFAULT_MEDIA_TAG_REGEX))[occurrence]
+        return MediaPreviewItem.Pending(
+            recordId = null,
+            messageId = messageId,
+            occurrence = occurrence,
+            promptHash = tag.promptHash,
+            modifiedPrompt = tag.modifiedPrompt,
+            rawPrompt = tag.rawPrompt,
+            declare = null,
+            mediaType = MEDIA_TYPE_IMAGE,
+            kind = MediaPreviewItemKind.PENDING,
+            error = null,
+            seq = 1,
+        )
+    }
+
+    @Test
+    fun `bare dormant tag retry creates its slot record and generates`() {
+        val root = Files.createTempDirectory("tellev-mediagen-bare-")
+        val adapter = FakeComfyAdapter(
+            GenerateChunk.Completed(Base64.getEncoder().encodeToString(byteArrayOf(9)), "ok"),
+        )
+        val coordinator = newCoordinator(root, adapter, settings())
+        coordinator.loadSession("s1")
+
+        // An imported floor that never went through the trigger: a bare tag, no record.
+        coordinator.retryUnfulfilled(pendingBare())
+
+        waitUntil { coordinator.mediaRecords.value.any { it.status == MediaGenStatus.DONE } }
+        val record = coordinator.mediaRecords.value.single()
+        assertEquals("s1:m1:0", record.id)
+        assertEquals("imported girl", record.rawPrompt)
+        assertEquals(1, adapter.requests.size)
+        // The retry generates through the same style pipeline as an automatic trigger.
+        assertEquals("masterpiece,imported girl, detailed", record.finalPrompt)
+        // Double-tap while generating is a no-op (hash lock).
+        coordinator.retryUnfulfilled(pendingBare())
+        Thread.sleep(200)
+        assertEquals(1, adapter.requests.size)
+    }
+
+    @Test
+    fun `floor regeneration forces random seed, skips past failures and reports a summary`() {
+        val root = Files.createTempDirectory("tellev-mediagen-floor-")
+        val ok = GenerateChunk.Completed(Base64.getEncoder().encodeToString(byteArrayOf(1)), "ok")
+        val boom = GenerateChunk.Failed(TellevError("boom", "regen fails once"))
+        // Calls: two initial generations succeed, the first regen call fails, the second succeeds.
+        val adapter = ScriptedAdapter(listOf(ok, ok, boom, ok))
+        val fixedSeed = settings().let { s ->
+            s.copy(presets = s.presets.map { p -> p.copy(seed = 42L, forceRandomSeed = false) })
+        }
+        val coordinator = newCoordinator(root, adapter, fixedSeed)
+        coordinator.loadSession("s1")
+
+        val content = "[image]aa[/image][image]bb[/image]"
+        coordinator.onMessageFinalized(session(message(content)), "m1")
+        waitUntil { coordinator.mediaRecords.value.count { it.status == MediaGenStatus.DONE } == 2 }
+        assertEquals(2, adapter.requests.size)
+        // Automatic triggers honor the preset's fixed seed.
+        adapter.requests.forEach { (_, request) ->
+            val comfy = request.metadata["comfy_settings"]!!.jsonObject
+            assertEquals(42L, comfy["seed"]!!.jsonPrimitive.long)
+        }
+
+        coordinator.regenerateFloor(floorIndex = 0, messageId = "m1")
+        waitUntil { adapter.requests.size == 4 }
+        waitUntil { coordinator.floorRegenBusy.value.isEmpty() }
+        // Floor regeneration forces the seed random per generation. The settings JSON omits
+        // default-valued fields, so a forced random seed (-1) may be absent entirely.
+        val regenSeeds = adapter.requests.drop(2).map { (_, request) ->
+            request.metadata["comfy_settings"]!!.jsonObject["seed"]?.jsonPrimitive?.long ?: -1L
+        }
+        assertEquals(listOf(-1L, -1L), regenSeeds)
+        // A failed regeneration keeps its record DONE (old image stays).
+        assertTrue(coordinator.mediaRecords.value.all { it.status == MediaGenStatus.DONE })
+        // Summary event: 1 success, 1 failure.
+        val event = runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { coordinator.floorRegenEvents.first() }
+        }
+        assertEquals(MediaGenerationCoordinator.FloorRegenEvent(0, ok = 1, fail = 1), event)
     }
 }
