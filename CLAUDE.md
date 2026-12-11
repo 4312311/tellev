@@ -70,3 +70,5 @@ app/src/main/java/app/tellev/
 - ST 兼容性 bug 不要建议「逐卡 / 逐预设改数据」的治标方案：用户明确否决过（「难道以后所有卡都得改一遍」），要的是 app 层对所有卡通用生效的修复。
 - 模拟器（AVD tellev）同时装着 `app.tellev` 和 `app.tellev.debug`，用户日常实际用的是 debug 包（usagestats 可见其活跃）：复现 / 装新包优先对 `app.tellev.debug` 操作，release 包用桌面交付的 APK 替换。
 - 本机验 APK 签名必须用 build-tools 35.0.0 的 apksigner（36.0.0 会报 Unsupported command），且要 `JAVA_HOME=~/tools/jdk17/Contents/Home` 前缀；不要用 `build-tools/*/apksigner` 通配。
+- GitHub 直连也不是总通：2026-12-11 出现代理与直连 443 同时不可达（`nc -z 127.0.0.1 7897` 与 `nc -z github.com 443` 都 down），HTTP/1.1 降级和多次重试 fetch 全失败；先探测两条路，都不通说明要等用户开代理，不要空转重试。
+- shell 里 `git push 2>&1 | tail -2 || 兜底命令` 的 `||` 永远不触发（管道退出码取自 tail）：失败兜底要单独跑一条命令，不能挂在管道后面。
