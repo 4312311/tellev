@@ -18,16 +18,6 @@ val localProps = Properties().apply {
     }
 }
 
-// Signing credentials committed to the repo (owner's temporary decision:
-// every machine signs with the same key straight from a fresh clone;
-// rotate the key and strip this file when that period ends).
-val signingProps = Properties().apply {
-    val file = rootProject.file("signing.properties")
-    if (file.exists()) {
-        file.inputStream().use { load(it) }
-    }
-}
-
 android {
     namespace = "app.tellev"
     compileSdk = 36
@@ -44,13 +34,11 @@ android {
 
     // ── Release signing ────────────────────────────────────────────────
     // Credentials come from (in priority order): Gradle project properties
-    // (-P on CLI / ~/.gradle/gradle.properties) → local.properties →
-    // signing.properties (committed). The keystore itself lives under
-    // .keystore/ and is committed alongside it for the same reason.
+    // (-P on CLI / ~/.gradle/gradle.properties) → local.properties.
+    // The keystore itself lives under .keystore/ (gitignored).
     fun prop(name: String): String? =
         (project.findProperty(name) as String?)
             ?: localProps.getProperty(name)
-            ?: signingProps.getProperty(name)
 
     val tellevStoreFile = prop("tellevStoreFile")
     val tellevStorePassword = prop("tellevStorePassword")
