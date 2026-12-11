@@ -9,6 +9,7 @@ import app.tellev.core.extension.VariableStore
 import app.tellev.core.extension.EjsTemplateSettings
 import app.tellev.core.extension.TavernHelperSettings
 import app.tellev.core.extension.WebViewJsExtensionHost
+import app.tellev.core.media.MediaGenSettings
 import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.media.MediaGenerationRunner
 import app.tellev.core.media.migrateLegacyComfyImageConfig
@@ -54,6 +55,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -74,6 +76,14 @@ class TellevGraph private constructor(
     val updateChecker: UpdateChecker,
 ) {
     val importedCardSignal = MutableStateFlow(0L)
+
+    /**
+     * Media-gen settings saved from the settings screen (the only emitter — runner-side
+     * cursor/preset writes go straight to the store and don't emit). The chat ViewModel
+     * collects it to rescan the latest floor when the generation gate flips (master switch
+     * on, image↔video), healing a floor finalized under the wrong mode.
+     */
+    val mediaSettingsChanges = MutableSharedFlow<MediaGenSettings>(extraBufferCapacity = 1)
 
     // WeChat phone module: settings store, per-session document store, and the
     // comms engine (built lazily since it owns its own MediaGenerationRunner).

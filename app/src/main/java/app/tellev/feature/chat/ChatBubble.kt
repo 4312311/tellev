@@ -105,6 +105,10 @@ internal fun ChatBubble(
     onRegenerateMedia: (String) -> Unit = {},
     mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
     videoDefaultSound: Boolean = false,
+    /** Configured declare tag names; the display split strips them from the正文. */
+    declareTagNames: List<String> = emptyList(),
+    /** Record ids currently re-generating in place (old image under a spinner overlay). */
+    regeneratingMediaIds: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
@@ -293,6 +297,7 @@ internal fun ChatBubble(
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
                 mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
+                declareTagNames = declareTagNames, regeneratingMediaIds = regeneratingMediaIds,
                 modifier = Modifier.fillMaxWidth(),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -309,6 +314,7 @@ internal fun ChatBubble(
                 onRegenerateMedia = onRegenerateMedia,
                 dataRoot = dataRoot,
                 mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
+                declareTagNames = declareTagNames, regeneratingMediaIds = regeneratingMediaIds,
                 modifier = textBubbleModifier.then(dragModifier),
                 tavernRuntime = tavernRuntime,
                 onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -350,6 +356,7 @@ internal fun ChatBubble(
                         onRegenerateMedia = onRegenerateMedia,
                         dataRoot = dataRoot,
                         mediaTagRegexes = mediaTagRegexes, videoDefaultSound = videoDefaultSound,
+                        declareTagNames = declareTagNames, regeneratingMediaIds = regeneratingMediaIds,
                         modifier = Modifier.fillMaxWidth(),
                         tavernRuntime = tavernRuntime,
                         onHtmlBoundaryDrag = onHtmlBoundaryDrag,
@@ -385,16 +392,19 @@ internal fun TavernMessageContent(
     dataRoot: java.io.File? = null,
     mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
     videoDefaultSound: Boolean = false,
+    declareTagNames: List<String> = emptyList(),
+    regeneratingMediaIds: Set<String> = emptySet(),
 ) {
     val dialogueColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
-    val displayEntries = remember(segments, mediaRecords, mediaTagRegexes) {
+    val displayEntries = remember(segments, mediaRecords, mediaTagRegexes, declareTagNames) {
         splitMediaEntries(
             segments = segments,
             messageRole = if (isUser) app.tellev.core.model.MessageRole.User else app.tellev.core.model.MessageRole.Assistant,
             messageId = tavernRuntime.messageId,
             records = mediaRecords,
             regexSources = mediaTagRegexes,
+            declareTagNames = declareTagNames,
         )
     }
     Column(modifier = modifier.onSizeChanged {
@@ -411,6 +421,7 @@ internal fun TavernMessageContent(
                             dataRoot = root,
                             onRegenerate = onRegenerateMedia,
                             videoDefaultSound = videoDefaultSound,
+                            regenerating = entry.record?.id in regeneratingMediaIds,
                         )
                     }
                 }
@@ -545,6 +556,7 @@ internal fun StreamingBubble(
     mediaTagRegexes: List<String> = listOf(app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX),
     videoDefaultSound: Boolean = false,
     dataRoot: java.io.File? = null,
+    declareTagNames: List<String> = emptyList(),
 ) {
     val streamingInputs = remember(text, reasoning, character, preset, userName, macroContext) {
         RenderInputs(
@@ -579,6 +591,7 @@ internal fun StreamingBubble(
             mediaTagRegexes = mediaTagRegexes,
             videoDefaultSound = videoDefaultSound,
             dataRoot = dataRoot,
+            declareTagNames = declareTagNames,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))

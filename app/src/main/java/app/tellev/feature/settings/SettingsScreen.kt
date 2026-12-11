@@ -106,7 +106,10 @@ internal fun SettingsScreen(
     // tab switcher and auto-save 600 ms after the last change (debounced).
     val graph = LocalTellevGraph.current
     val mediaGen = remember {
-        MediaGenEditState(MediaGenSettingsStore(graph.extensionSettingsStore))
+        MediaGenEditState(MediaGenSettingsStore(graph.extensionSettingsStore)) {
+            // 设置页保存即广播：聊天侧收集后补扫最新楼层，错误模式下 finalized 的楼层自愈。
+            graph.mediaSettingsChanges.emit(it)
+        }
     }
     val comfyAdapter = remember {
         (graph.providerRegistry.find(ProviderCatalog.COMFYUI) as? ComfyUiAdapter)

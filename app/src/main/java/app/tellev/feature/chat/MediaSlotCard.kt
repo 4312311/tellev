@@ -1,5 +1,6 @@
 package app.tellev.feature.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,8 @@ internal fun MediaSlotCard(
     dataRoot: File,
     onRegenerate: (String) -> Unit,
     videoDefaultSound: Boolean = false,
+    /** In-place regeneration of a DONE record: old image stays under a spinner overlay. */
+    regenerating: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var showLightbox by remember { mutableStateOf(false) }
@@ -72,6 +75,7 @@ internal fun MediaSlotCard(
                 dataRoot = dataRoot,
                 onRegenerate = onRegenerate,
                 videoDefaultSound = videoDefaultSound,
+                regenerating = regenerating,
                 onOpen = { showLightbox = true },
             )
             MediaGenStatus.QUEUED, MediaGenStatus.IDLE -> PendingMediaContent(
@@ -102,6 +106,7 @@ private fun GeneratedMediaContent(
     dataRoot: File,
     onRegenerate: (String) -> Unit,
     videoDefaultSound: Boolean,
+    regenerating: Boolean,
     onOpen: () -> Unit,
 ) {
     val prompt = record?.finalPrompt?.ifBlank { record.rawPrompt }.orEmpty()
@@ -121,12 +126,21 @@ private fun GeneratedMediaContent(
         }
     }
     Column {
+        // 描述在图上方（卡片里唯一显示处，正文已剥离），不截断。
+        record?.declare?.takeIf { it.isNotBlank() }?.let { declare ->
+            Text(
+                text = declare,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
+            )
+        }
         if (isVideo) {
             // Poster-first playback (plugin buildMediaWrap): tap the first frame to watch.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpen),
+                    .clickable(enabled = !regenerating, onClick = onOpen),
             ) {
                 AsyncImage(
                     model = poster ?: file,
@@ -140,19 +154,17 @@ private fun GeneratedMediaContent(
                     tint = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier.align(Alignment.Center).size(48.dp),
                 )
+                if (regenerating) RegenOverlay()
             }
         } else {
-            ChatBubbleImage(file = file)
-        }
-        record?.declare?.takeIf { it.isNotBlank() }?.let { declare ->
-            Text(
-                text = declare,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !regenerating, onClick = onOpen),
+            ) {
+                ChatBubbleImage(file = file)
+                if (regenerating) RegenOverlay()
+            }
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -166,8 +178,15 @@ private fun GeneratedMediaContent(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            CopyPromptButton(prompt = prompt, contentDescription = stringResource(R.string.mediagen_copy_prompt))
-            TextButton(onClick = { record?.let { onRegenerate(it.id) } }) {
+            CopyPromptButton(
+                prompt = prompt,
+                contentDescription = stringResource(R.string.mediagen_copy_prompt),
+                enabled = !regenerating,
+            )
+            TextButton(
+                onClick = { record?.let { onRegenerate(it.id) } },
+                enabled = !regenerating,
+            ) {
                 Text(stringResource(R.string.mediagen_regenerate))
             }
         }
@@ -257,12 +276,33 @@ private fun ErrorMediaContent(record: MediaRecord, onRegenerate: (String) -> Uni
 }
 
 @Composable
-private fun CopyPromptButton(prompt: String, contentDescription: String) {
+private fun CopyPromptButton(prompt: String, contentDescription: String, enabled: Boolean = true) {
     val clipboard = LocalClipboardManager.current
     TextButton(
         onClick = { clipboard.setText(AnnotatedString(prompt)) },
-        enabled = prompt.isNotBlank(),
+        enabled = enabled && prompt.isNotBlank(),
     ) {
         Text(contentDescription, maxLines = 1)
+    }
+}
+
+/** Scrim + spinner over the old image while an in-place regeneration runs. */
+@Composable
+private fun RegenOverlay() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.mediagen_regen_running),
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White,
+            )
+        }
     }
 }

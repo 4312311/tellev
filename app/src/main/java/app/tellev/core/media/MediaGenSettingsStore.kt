@@ -16,7 +16,9 @@ class MediaGenSettingsStore(private val settingsStore: ExtensionSettingsStore) {
     suspend fun load(): MediaGenSettings = runCatching {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching MediaGenSettings()
-        settingsJson.decodeFromJsonElement(MediaGenSettings.serializer(), element.jsonObject)
+        val settings = settingsJson.decodeFromJsonElement(MediaGenSettings.serializer(), element.jsonObject)
+        // 「关闭」没有独立档位（总开关 enabled 承担停用）：历史 disabled 值收敛为图片模式。
+        if (settings.mediaType == MEDIA_TYPE_DISABLED) settings.copy(mediaType = MEDIA_TYPE_IMAGE) else settings
     }.getOrDefault(MediaGenSettings())
 
     suspend fun save(settings: MediaGenSettings) {

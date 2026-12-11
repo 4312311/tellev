@@ -1350,6 +1350,8 @@ object S {
     const val ui_placeholder_message = "ui_placeholder_message"
     const val mediagen_title = "mediagen_title"
     const val mediagen_desc = "mediagen_desc"
+    const val mediagen_desc_video = "mediagen_desc_video"
+    const val mediagen_desc_disabled = "mediagen_desc_disabled"
     const val mediagen_enabled = "mediagen_enabled"
     const val mediagen_tag_regex = "mediagen_tag_regex"
     const val mediagen_cooldown_sec = "mediagen_cooldown_sec"
@@ -1396,6 +1398,28 @@ object S {
     const val mediagen_test_generate_image = "mediagen_test_generate_image"
     const val mediagen_preview = "mediagen_preview"
     const val mediagen_preview_only_pending = "mediagen_preview_only_pending"
+    const val mediagen_preview_latest = "mediagen_preview_latest"
+    const val mediagen_preview_floor_media = "mediagen_preview_floor_media"
+    const val mediagen_preview_seq = "mediagen_preview_seq"
+    const val mediagen_preview_pending_seq = "mediagen_preview_pending_seq"
+    const val mediagen_preview_floor_regen = "mediagen_preview_floor_regen"
+    const val mediagen_preview_floor_copy = "mediagen_preview_floor_copy"
+    const val mediagen_copy_raw_prompt = "mediagen_copy_raw_prompt"
+    const val mediagen_copied_final = "mediagen_copied_final"
+    const val mediagen_copied_raw = "mediagen_copied_raw"
+    const val mediagen_copied_floor = "mediagen_copied_floor"
+    const val mediagen_floor_copy_empty = "mediagen_floor_copy_empty"
+    const val mediagen_kind_pending = "mediagen_kind_pending"
+    const val mediagen_kind_failed = "mediagen_kind_failed"
+    const val mediagen_kind_generating = "mediagen_kind_generating"
+    const val mediagen_tag_image = "mediagen_tag_image"
+    const val mediagen_tag_video = "mediagen_tag_video"
+    const val mediagen_retry_title = "mediagen_retry_title"
+    const val mediagen_preview_empty = "mediagen_preview_empty"
+    const val mediagen_preview_pending_empty = "mediagen_preview_pending_empty"
+    const val mediagen_floor_regen_done = "mediagen_floor_regen_done"
+    const val mediagen_floor_regen_partial = "mediagen_floor_regen_partial"
+    const val mediagen_retry_streaming = "mediagen_retry_streaming"
     const val mediagen_preview_floor = "mediagen_preview_floor"
     const val mediagen_retry = "mediagen_retry"
     const val mediagen_regenerate = "mediagen_regenerate"
@@ -1419,6 +1443,7 @@ object S {
     const val mediagen_media_slot_pending = "mediagen_media_slot_pending"
     const val mediagen_comfy_auth = "mediagen_comfy_auth"
     const val mediagen_tab_connection = "mediagen_tab_connection"
+    const val mediagen_tab_auto = "mediagen_tab_auto"
     const val mediagen_tab_style = "mediagen_tab_style"
     const val mediagen_no_preset_hint = "mediagen_no_preset_hint"
     const val mediagen_no_match = "mediagen_no_match"
@@ -1431,6 +1456,11 @@ object S {
     const val mediagen_media_type_image = "mediagen_media_type_image"
     const val mediagen_media_type_video = "mediagen_media_type_video"
     const val mediagen_video_regex = "mediagen_video_regex"
+    const val mediagen_declare_tags = "mediagen_declare_tags"
+    const val mediagen_declare_tags_hint = "mediagen_declare_tags_hint"
+    const val mediagen_regen_running = "mediagen_regen_running"
+    const val mediagen_regen_done = "mediagen_regen_done"
+    const val mediagen_regen_failed = "mediagen_regen_failed"
     const val mediagen_video_timeout_sec = "mediagen_video_timeout_sec"
     const val mediagen_video_default_sound = "mediagen_video_default_sound"
     const val mediagen_video_default_sound_hint = "mediagen_video_default_sound_hint"
@@ -1444,6 +1474,23 @@ object S {
     const val mediagen_style_image_upload = "mediagen_style_image_upload"
     const val mediagen_style_image_replace = "mediagen_style_image_replace"
     const val mediagen_style_image_remove = "mediagen_style_image_remove"
+    const val mediagen_preset_new = "mediagen_preset_new"
+    const val mediagen_preset_delete = "mediagen_preset_delete"
+    const val mediagen_preset_delete_confirm = "mediagen_preset_delete_confirm"
+    const val mediagen_preset_empty = "mediagen_preset_empty"
+    const val mediagen_preset_name_taken = "mediagen_preset_name_taken"
+    const val mediagen_style_hint_fixed = "mediagen_style_hint_fixed"
+    const val mediagen_style_hint_cycle = "mediagen_style_hint_cycle"
+    const val mediagen_style_unnamed = "mediagen_style_unnamed"
+    const val mediagen_style_add = "mediagen_style_add"
+    const val mediagen_style_empty = "mediagen_style_empty"
+    const val mediagen_style_delete = "mediagen_style_delete"
+    const val mediagen_style_delete_confirm = "mediagen_style_delete_confirm"
+    const val mediagen_crop_title = "mediagen_crop_title"
+    const val mediagen_crop_free = "mediagen_crop_free"
+    const val mediagen_crop_skip = "mediagen_crop_skip"
+    const val mediagen_crop_confirm = "mediagen_crop_confirm"
+    const val mediagen_crop_failed = "mediagen_crop_failed"
     const val settings_language = "settings_language"
     const val settings_language_system = "settings_language_system"
     const val settings_wechat_title = "settings_wechat_title"
@@ -3070,6 +3117,8 @@ object S {
         "ui_placeholder_message" to R.string.ui_placeholder_message,
         "mediagen_title" to R.string.mediagen_title,
         "mediagen_desc" to R.string.mediagen_desc,
+        "mediagen_desc_video" to R.string.mediagen_desc_video,
+        "mediagen_desc_disabled" to R.string.mediagen_desc_disabled,
         "mediagen_enabled" to R.string.mediagen_enabled,
         "mediagen_tag_regex" to R.string.mediagen_tag_regex,
         "mediagen_cooldown_sec" to R.string.mediagen_cooldown_sec,
@@ -3116,6 +3165,28 @@ object S {
         "mediagen_test_generate_image" to R.string.mediagen_test_generate_image,
         "mediagen_preview" to R.string.mediagen_preview,
         "mediagen_preview_only_pending" to R.string.mediagen_preview_only_pending,
+        "mediagen_preview_latest" to R.string.mediagen_preview_latest,
+        "mediagen_preview_floor_media" to R.string.mediagen_preview_floor_media,
+        "mediagen_preview_seq" to R.string.mediagen_preview_seq,
+        "mediagen_preview_pending_seq" to R.string.mediagen_preview_pending_seq,
+        "mediagen_preview_floor_regen" to R.string.mediagen_preview_floor_regen,
+        "mediagen_preview_floor_copy" to R.string.mediagen_preview_floor_copy,
+        "mediagen_copy_raw_prompt" to R.string.mediagen_copy_raw_prompt,
+        "mediagen_copied_final" to R.string.mediagen_copied_final,
+        "mediagen_copied_raw" to R.string.mediagen_copied_raw,
+        "mediagen_copied_floor" to R.string.mediagen_copied_floor,
+        "mediagen_floor_copy_empty" to R.string.mediagen_floor_copy_empty,
+        "mediagen_kind_pending" to R.string.mediagen_kind_pending,
+        "mediagen_kind_failed" to R.string.mediagen_kind_failed,
+        "mediagen_kind_generating" to R.string.mediagen_kind_generating,
+        "mediagen_tag_image" to R.string.mediagen_tag_image,
+        "mediagen_tag_video" to R.string.mediagen_tag_video,
+        "mediagen_retry_title" to R.string.mediagen_retry_title,
+        "mediagen_preview_empty" to R.string.mediagen_preview_empty,
+        "mediagen_preview_pending_empty" to R.string.mediagen_preview_pending_empty,
+        "mediagen_floor_regen_done" to R.string.mediagen_floor_regen_done,
+        "mediagen_floor_regen_partial" to R.string.mediagen_floor_regen_partial,
+        "mediagen_retry_streaming" to R.string.mediagen_retry_streaming,
         "mediagen_preview_floor" to R.string.mediagen_preview_floor,
         "mediagen_retry" to R.string.mediagen_retry,
         "mediagen_regenerate" to R.string.mediagen_regenerate,
@@ -3139,6 +3210,7 @@ object S {
         "mediagen_media_slot_pending" to R.string.mediagen_media_slot_pending,
         "mediagen_comfy_auth" to R.string.mediagen_comfy_auth,
         "mediagen_tab_connection" to R.string.mediagen_tab_connection,
+        "mediagen_tab_auto" to R.string.mediagen_tab_auto,
         "mediagen_tab_style" to R.string.mediagen_tab_style,
         "mediagen_no_preset_hint" to R.string.mediagen_no_preset_hint,
         "mediagen_no_match" to R.string.mediagen_no_match,
@@ -3151,6 +3223,11 @@ object S {
         "mediagen_media_type_image" to R.string.mediagen_media_type_image,
         "mediagen_media_type_video" to R.string.mediagen_media_type_video,
         "mediagen_video_regex" to R.string.mediagen_video_regex,
+        "mediagen_declare_tags" to R.string.mediagen_declare_tags,
+        "mediagen_declare_tags_hint" to R.string.mediagen_declare_tags_hint,
+        "mediagen_regen_running" to R.string.mediagen_regen_running,
+        "mediagen_regen_done" to R.string.mediagen_regen_done,
+        "mediagen_regen_failed" to R.string.mediagen_regen_failed,
         "mediagen_video_timeout_sec" to R.string.mediagen_video_timeout_sec,
         "mediagen_video_default_sound" to R.string.mediagen_video_default_sound,
         "mediagen_video_default_sound_hint" to R.string.mediagen_video_default_sound_hint,
@@ -3164,6 +3241,23 @@ object S {
         "mediagen_style_image_upload" to R.string.mediagen_style_image_upload,
         "mediagen_style_image_replace" to R.string.mediagen_style_image_replace,
         "mediagen_style_image_remove" to R.string.mediagen_style_image_remove,
+        "mediagen_preset_new" to R.string.mediagen_preset_new,
+        "mediagen_preset_delete" to R.string.mediagen_preset_delete,
+        "mediagen_preset_delete_confirm" to R.string.mediagen_preset_delete_confirm,
+        "mediagen_preset_empty" to R.string.mediagen_preset_empty,
+        "mediagen_preset_name_taken" to R.string.mediagen_preset_name_taken,
+        "mediagen_style_hint_fixed" to R.string.mediagen_style_hint_fixed,
+        "mediagen_style_hint_cycle" to R.string.mediagen_style_hint_cycle,
+        "mediagen_style_unnamed" to R.string.mediagen_style_unnamed,
+        "mediagen_style_add" to R.string.mediagen_style_add,
+        "mediagen_style_empty" to R.string.mediagen_style_empty,
+        "mediagen_style_delete" to R.string.mediagen_style_delete,
+        "mediagen_style_delete_confirm" to R.string.mediagen_style_delete_confirm,
+        "mediagen_crop_title" to R.string.mediagen_crop_title,
+        "mediagen_crop_free" to R.string.mediagen_crop_free,
+        "mediagen_crop_skip" to R.string.mediagen_crop_skip,
+        "mediagen_crop_confirm" to R.string.mediagen_crop_confirm,
+        "mediagen_crop_failed" to R.string.mediagen_crop_failed,
         "settings_language" to R.string.settings_language,
         "settings_language_system" to R.string.settings_language_system,
         "settings_wechat_title" to R.string.settings_wechat_title,
@@ -4791,8 +4885,10 @@ object S {
         "ui_placeholder_message" to "架构入口已就绪，具体功能实现放在当前模块。",
         "mediagen_title" to "媒体自动生成",
         "mediagen_desc" to "AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片",
+        "mediagen_desc_video" to "AI 回复含 [video] 标签时自动调用 ComfyUI 生成视频",
+        "mediagen_desc_disabled" to "不自动生成媒体；聊天中的标签仅用于展示",
         "mediagen_enabled" to "启用媒体自动生成",
-        "mediagen_tag_regex" to "触发标签正则",
+        "mediagen_tag_regex" to "图片标签正则",
         "mediagen_cooldown_sec" to "相同提示词冷却（秒）",
         "mediagen_fetch_timeout_sec" to "连接超时（秒）",
         "mediagen_image_timeout_sec" to "图片生成超时（秒）",
@@ -4837,6 +4933,28 @@ object S {
         "mediagen_test_generate_image" to "生成测试图",
         "mediagen_preview" to "媒体预览",
         "mediagen_preview_only_pending" to "只看未生成/失败",
+        "mediagen_preview_latest" to "最新",
+        "mediagen_preview_floor_media" to "第 %1\$d 楼的图片",
+        "mediagen_preview_seq" to "第 %1\$d 张",
+        "mediagen_preview_pending_seq" to "第 %1\$d 个",
+        "mediagen_preview_floor_regen" to "重新生成本楼层全部媒体",
+        "mediagen_preview_floor_copy" to "复制本楼层全部描述和图片/视频标签原文",
+        "mediagen_copy_raw_prompt" to "复制原始提示词",
+        "mediagen_copied_final" to "已复制完整提示词",
+        "mediagen_copied_raw" to "已复制原始提示词",
+        "mediagen_copied_floor" to "已复制本楼层的描述和图片/视频标签",
+        "mediagen_floor_copy_empty" to "该楼层没有可复制的描述或图片/视频标签",
+        "mediagen_kind_pending" to "未生成",
+        "mediagen_kind_failed" to "生成失败",
+        "mediagen_kind_generating" to "生成中",
+        "mediagen_tag_image" to "图片标签",
+        "mediagen_tag_video" to "视频标签",
+        "mediagen_retry_title" to "重试生成",
+        "mediagen_preview_empty" to "当前聊天暂无生成媒体",
+        "mediagen_preview_pending_empty" to "没有未生成或失败的媒体",
+        "mediagen_floor_regen_done" to "第 %1\$d 楼重新生成完成：成功 %2\$d 张",
+        "mediagen_floor_regen_partial" to "第 %1\$d 楼重新生成完成：成功 %2\$d 张，失败 %3\$d 张",
+        "mediagen_retry_streaming" to "该楼层正在生成回复，等回复结束再重试",
         "mediagen_preview_floor" to "第 %1\$s 楼",
         "mediagen_retry" to "重试",
         "mediagen_regenerate" to "重新生成",
@@ -4859,11 +4977,12 @@ object S {
         "mediagen_media_slot_loading" to "生成图片中…",
         "mediagen_media_slot_pending" to "待生成",
         "mediagen_comfy_auth" to "连接鉴权（可选）",
-        "mediagen_tab_connection" to "连接与预设",
-        "mediagen_tab_style" to "风格·增强",
-        "mediagen_no_preset_hint" to "先在「连接与预设」页新建配置档后再配置风格与增强。",
+        "mediagen_tab_connection" to "连接",
+        "mediagen_tab_auto" to "基础",
+        "mediagen_tab_style" to "风格",
+        "mediagen_no_preset_hint" to "先在「连接」页新建配置档后再配置风格与增强。",
         "mediagen_no_match" to "无匹配项",
-        "mediagen_lora_no_list" to "暂无 LoRA 列表，先在「连接与预设」页点「连接」拉取；也可直接输入完整文件名后确认",
+        "mediagen_lora_no_list" to "暂无 LoRA 列表，先在「连接」页点「连接」拉取；也可直接输入完整文件名后确认",
         "mediagen_lora_pick_hint" to "请从下拉列表中选择一个 LoRA（输入关键字过滤）",
         "mediagen_lora_more" to "…共 %1\$d 项，输入关键字过滤",
         "mediagen_duplicate_preset" to "复制配置档",
@@ -4872,6 +4991,11 @@ object S {
         "mediagen_media_type_image" to "图片",
         "mediagen_media_type_video" to "视频",
         "mediagen_video_regex" to "视频标签正则",
+        "mediagen_declare_tags" to "描述标签",
+        "mediagen_declare_tags_hint" to "逗号分隔的标签名，如 img_Declare,video_Declare；每个名字匹配 [名]…[/名] 与 <名>…</名>；留空不捕获描述",
+        "mediagen_regen_running" to "重新生成中…",
+        "mediagen_regen_done" to "图片已重新生成",
+        "mediagen_regen_failed" to "重新生成失败：%1\$s",
         "mediagen_video_timeout_sec" to "视频生成超时（秒）",
         "mediagen_video_default_sound" to "视频默认有声",
         "mediagen_video_default_sound_hint" to "播放新视频时默认开启声音",
@@ -4879,12 +5003,29 @@ object S {
         "mediagen_beauty_pack_new" to "新建美化包",
         "mediagen_beauty_pack_rename" to "重命名美化包",
         "mediagen_beauty_pack_delete" to "删除当前美化包",
-        "mediagen_tab_test" to "测试生成",
+        "mediagen_tab_test" to "测试",
         "mediagen_test_hint" to "用当前配置档的完整管线（风格 + 美化包 + 放大）单次生成，不带角色特征；结果同时进入图库",
         "mediagen_test_generate_video" to "生成测试视频",
-        "mediagen_style_image_upload" to "上传参考图",
-        "mediagen_style_image_replace" to "替换参考图",
-        "mediagen_style_image_remove" to "移除参考图",
+        "mediagen_style_image_upload" to "上传预览图",
+        "mediagen_style_image_replace" to "更换预览图",
+        "mediagen_style_image_remove" to "删除预览图",
+        "mediagen_preset_new" to "新建配置档",
+        "mediagen_preset_delete" to "删除配置档",
+        "mediagen_preset_delete_confirm" to "删除配置档「%1\$s」？工作流、风格和参数会一并删除，已生成的测试图不受影响。",
+        "mediagen_preset_empty" to "暂无配置档，点右侧 ＋ 新建",
+        "mediagen_preset_name_taken" to "名称已被其他配置档使用",
+        "mediagen_style_hint_fixed" to "点缩略图切换生成使用的风格",
+        "mediagen_style_hint_cycle" to "按各条「循环次数」整组轮换；点缩略图查看或编辑",
+        "mediagen_style_unnamed" to "风格 %1\$d",
+        "mediagen_style_add" to "新增风格",
+        "mediagen_style_empty" to "暂无风格，点下方按钮新增",
+        "mediagen_style_delete" to "删除此风格",
+        "mediagen_style_delete_confirm" to "删除风格「%1\$s」？",
+        "mediagen_crop_title" to "裁剪风格图",
+        "mediagen_crop_free" to "自由",
+        "mediagen_crop_skip" to "跳过，用原图",
+        "mediagen_crop_confirm" to "确认裁剪",
+        "mediagen_crop_failed" to "裁剪导出失败，请重试",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
         "settings_wechat_title" to "使用微信",

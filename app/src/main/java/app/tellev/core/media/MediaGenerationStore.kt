@@ -45,6 +45,22 @@ class MediaGenerationStore(private val layout: StDirectoryLayout) {
         Unit
     }
 
+    /**
+     * Locked read-modify-write over one session's index: [block] maps the current records to
+     * the next list inside the session lock, so a bulk rewrite cannot clobber a concurrent
+     * single-record [upsert] (or vice versa). Empty result deletes the index file.
+     */
+    fun mutateSession(sessionId: String, block: (List<MediaRecord>) -> List<MediaRecord>) = withSessionLock(sessionId) {
+        val next = block(read(sessionId))
+        val file = path(sessionId)
+        if (next.isEmpty()) {
+            if (file.exists()) writer.delete(file)
+        } else {
+            writer.write(file, json.encodeToString(next).toByteArray(Charsets.UTF_8))
+        }
+        Unit
+    }
+
     fun remove(sessionId: String, recordId: String): MediaRecord? = withSessionLock(sessionId) {
         val previous = read(sessionId)
         val target = previous.firstOrNull { it.id == recordId } ?: return@withSessionLock null

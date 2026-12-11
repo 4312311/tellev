@@ -1275,8 +1275,10 @@ ri_too_large	Regex files must be 12 MB or smaller	正規表現ファイルは 12
 ri_read_failed	Unable to read the regex file	正規表現ファイルを読み取れません	정규식 파일을 읽을 수 없습니다
 mediagen_title	Media Auto Generation	メディア自動生成	미디어 자동 생성
 mediagen_desc	Auto-generate images via ComfyUI when replies contain [image] tags	返信に[image]タグが含まれる場合、ComfyUIで自動生成	응답에 [image] 태그가 있으면 ComfyUI로 자동 생성
+mediagen_desc_video	Auto-generate videos via ComfyUI when replies contain [video] tags	返信に[video]タグが含まれる場合、ComfyUIで動画を自動生成	응답에 [video] 태그가 있으면 ComfyUI로 동영상을 자동 생성
+mediagen_desc_disabled	No automatic media generation; tags in chats are display-only	メディアは自動生成しません。チャット内のタグは表示専用です	미디어를 자동 생성하지 않습니다. 채팅의 태그는 표시 전용입니다
 mediagen_enabled	Enable media auto generation	メディア自動生成を有効化	미디어 자동 생성 활성화
-mediagen_tag_regex	Trigger tag regex	トリガータグ正規表現	트리거 태그 정규식
+mediagen_tag_regex	Image tag regex	画像タグ正規表現	이미지 태그 정규식
 mediagen_cooldown_sec	Same-prompt cooldown (seconds)	同一プロンプトのクールダウン（秒）	동일 프롬프트 쿨다운(초)
 mediagen_fetch_timeout_sec	Connection timeout (seconds)	接続タイムアウト（秒）	연결 시간 초과(초)
 mediagen_image_timeout_sec	Image generation timeout (seconds)	画像生成タイムアウト（秒）	이미지 생성 시간 초과(초)
@@ -1391,11 +1393,12 @@ time_days_short	%1$dd	%1$d日	%1$d일
 time_hours_short	%1$dh	%1$d時間	%1$d시간
 time_now	Just now	たった今	방금
 mediagen_comfy_auth	Connection auth (optional)	接続認証（省略可）	연결 인증(선택)
-mediagen_tab_connection	Connection & presets	接続とプリセット	연결 및 프리셋
-mediagen_tab_style	Style & enhancement	スタイル・強化	스타일 및 강화
-mediagen_no_preset_hint	Create a preset on the Connection & Presets tab first.	先に「接続とプリセット」タブでプロファイルを作成してください。	먼저 「연결 및 프리셋」 탭에서 프리셋을 만들어 주세요.
+mediagen_tab_connection	Connect	接続	연결
+mediagen_tab_auto	Basic	基本	기본
+mediagen_tab_style	Style	スタイル	스타일
+mediagen_no_preset_hint	Create a preset on the Connection tab first.	先に「接続」タブでプロファイルを作成してください。	먼저 「연결」 탭에서 프리셋을 만들어 주세요.
 mediagen_no_match	No matches	該当なし	일치 항목 없음
-mediagen_lora_no_list	No LoRA list yet — tap Connect on the Connection & Presets tab, or type a full file name and confirm.	LoRA リストがまだありません。「接続とプリセット」タブで「接続」を押して取得するか、完全なファイル名を入力して確定してください。	LoRA 목록이 아직 없습니다. 「연결 및 프리셋」 탭에서 「연결」을 눌러 가져오거나 전체 파일 이름을 입력 후 확인해 주세요.
+mediagen_lora_no_list	No LoRA list yet. Tap Connect on the Connection tab to fetch one, or type the exact file name to confirm.	LoRA リストがありません。先に「接続」タブの「接続」で取得するか、完全なファイル名を直接入力して確定してください。	LoRA 목록이 없습니다. 먼저 「연결」 탭의 「연결」로 가져오거나 전체 파일명을 직접 입력해 확인하세요.
 mediagen_lora_pick_hint	Pick a LoRA from the dropdown (type to filter).	ドロップダウンから LoRA を選択してください（入力で絞り込み）。	드롭다운에서 LoRA를 선택해 주세요(입력으로 필터링).
 mediagen_lora_more	… %1$d in total, type to filter	…全 %1$d 件、入力で絞り込み	…총 %1$d개, 입력으로 필터링
 mediagen_duplicate_preset	Duplicate preset	プリセットを複製	프리셋 복제
@@ -1404,6 +1407,11 @@ mediagen_media_type_disabled	Disabled	無効	끔
 mediagen_media_type_image	Image	画像	이미지
 mediagen_media_type_video	Video	動画	동영상
 mediagen_video_regex	Video tag regex	動画タグ正規表現	동영상 태그 정규식
+mediagen_declare_tags	Description tags	説明タグ	설명 태그
+mediagen_declare_tags_hint	Comma-separated tag names, e.g. img_Declare,video_Declare; each matches [name]…[/name] and <name>…</name>; leave blank to skip capture	カン区切りのタグ名（例: img_Declare,video_Declare）。各名は [名]…[/名] と <名>…</名> に一致。空欄なら説明を取得しない	쉼표로 구분된 태그 이름(예: img_Declare,video_Declare). 각 이름은 [이름]…[/이름] 및 <이름>…</이름>과 일치. 비워 두면 설명을 수집하지 않음
+mediagen_regen_running	Regenerating…	再生成中…	다시 생성 중…
+mediagen_regen_done	Image regenerated	画像を再生成しました	이미지가 다시 생성되었습니다
+mediagen_regen_failed	Regeneration failed: %1$s	再生成に失敗しました：%1$s	다시 생성 실패: %1$s
 mediagen_video_timeout_sec	Video generation timeout (sec)	動画生成タイムアウト（秒）	동영상 생성 제한 시간(초)
 mediagen_video_default_sound	Video sound on by default	動画の既定で音声あり	동영상 기본 소리 켜기
 mediagen_video_default_sound_hint	Play new videos with sound by default	新しい動画を既定で音声ありで再生	새 동영상을 기본으로 소리 켜고 재생
@@ -1414,9 +1422,9 @@ mediagen_beauty_pack_delete	Delete current beauty pack	現在の美パックを�
 mediagen_tab_test	Test	テスト	테스트
 mediagen_test_hint	One-shot generation through the active preset's full pipeline (styles + beauty pack + upscale), no character tags; results also land in the gallery	現在のプリセットの完全なパイプライン（スタイル＋美パック＋アップスケール）で単発生成。キャラクタータグは付与されません。結果はギャラリーにも保存されます	활성 프리셋의 전체 파이프라인(스타일 + 뷰티 팩 + 업스케일)으로 단일 생성하며 캐릭터 태그는 넣지 않습니다. 결과는 갤러리에도 저장됩니다
 mediagen_test_generate_video	Generate test video	テスト動画を生成	테스트 동영상 생성
-mediagen_style_image_upload	Upload reference image	参照画像をアップロード	참조 이미지 업로드
-mediagen_style_image_replace	Replace reference image	参照画像を置き換え	참조 이미지 교체
-mediagen_style_image_remove	Remove reference image	参照画像を削除	참조 이미지 제거
+mediagen_style_image_upload	Upload preview image	プレビュー画像をアップロード	미리보기 이미지 업로드
+mediagen_style_image_replace	Change preview image	プレビュー画像を変更	미리보기 이미지 변경
+mediagen_style_image_remove	Remove preview image	プレビュー画像を削除	미리보기 이미지 삭제
 nav_tab_wechat	WeChat	WeChat	위챗
 wx_tab_chats	Chats	トーク	채팅
 wx_tab_contacts	Contacts	連絡先	연락처
@@ -1722,3 +1730,42 @@ wx_worlds_linked_badge	Character-linked	キャラクター関連付け	캐릭터
 wx_worlds_over_limit_title	Persistent content over the limit	常駐コンテンツが上限を超えています	상시 콘텐츠가 상한을 초과했습니다
 wx_worlds_over_limit_body	The checked entries' persistent content totals %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.	チェックした項目の常駐コンテンツ合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。	체크한 항목의 상시 콘텐츠 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.
 wx_worlds_over_limit_ok	Got it	わかった	확인
+mediagen_preset_new	New preset	新規プリセット	새 프리셋
+mediagen_preset_delete	Delete preset	プリセットを削除	프리셋 삭제
+mediagen_preset_delete_confirm	Delete preset "%1$s"? Its workflow, styles and parameters are removed; generated test images are kept.	プリセット「%1$s」を削除しますか？ワークフロー・スタイル・パラメータが削除されます。生成済みのテスト画像は残ります。	프리셋 "%1$s"을(를) 삭제할까요? 워크플로, 스타일, 매개변수가 함께 삭제됩니다. 생성된 테스트 이미지는 유지됩니다.
+mediagen_preset_empty	No presets yet. Tap + to create one	プリセットがありません。＋で作成してください	프리셋이 없습니다. +로 만드세요
+mediagen_preset_name_taken	Name already used by another preset	この名前は他のプリセットで使用中です	다른 프리셋이 사용 중인 이름입니다
+mediagen_style_hint_fixed	Tap a thumbnail to switch the style used for generation	サムネイルをタップして使用するスタイルを切替	썸네일을 탭해 사용할 스타일을 전환
+mediagen_style_hint_cycle	Styles rotate by each cycle count; tap a thumbnail to view or edit	各「ループ回数」で順にローテーションします。サムネイルをタップして表示・編集	각 「순환 횟수」마다 순환합니다. 썸네일을 탭해 보거나 편집
+mediagen_style_unnamed	Style %1$d	スタイル %1$d	스타일 %1$d
+mediagen_style_add	Add style	スタイルを追加	스타일 추가
+mediagen_style_empty	No styles yet. Tap the button below to add one	スタイルがありません。下のボタンで追加してください	스타일이 없습니다. 아래 버튼으로 추가하세요
+mediagen_style_delete	Delete style	このスタイルを削除	이 스타일 삭제
+mediagen_style_delete_confirm	Delete style "%1$s"?	スタイル「%1$s」を削除しますか？	스타일 "%1$s"을(를) 삭제할까요?
+mediagen_crop_title	Crop style image	スタイル画像を切り抜き	스타일 이미지 자르기
+mediagen_crop_free	Free	自由	자유
+mediagen_crop_skip	Skip, use original	スキップして元画像を使用	건너뛰고 원본 사용
+mediagen_crop_confirm	Crop	切り抜く	자르기
+mediagen_crop_failed	Crop export failed. Please retry.	切り抜きに失敗しました。もう一度お試しください。	자르기 내보내기에 실패했습니다. 다시 시도하세요.
+mediagen_preview_latest	Latest	最新	최신
+mediagen_preview_floor_media	Images of floor %1$d	第 %1$d 楼の画像	%1$d번째 층의 이미지
+mediagen_preview_seq	Image %1$d	第 %1$d 枚目	%1$d번째 이미지
+mediagen_preview_pending_seq	Item %1$d	第 %1$d 件目	%1$d번째 항목
+mediagen_preview_floor_regen	Regenerate all media in this floor	このフロートのメディアをすべて再生成	이 층의 모든 미디어 다시 생성
+mediagen_preview_floor_copy	Copy all descriptions and image/video tags of this floor	このフロートの説明と画像/動画タグ原文をコピー	이 층의 설명과 이미지/영상 태그 원문 복사
+mediagen_copy_raw_prompt	Copy original prompt	元のプロンプトをコピー	원본 프롬프트 복사
+mediagen_copied_final	Copied full prompt	完全なプロンプトをコピーしました	전체 프롬프트 복사됨
+mediagen_copied_raw	Copied original prompt	元のプロンプトをコピーしました	원본 프롬프트 복사됨
+mediagen_copied_floor	Copied this floor's descriptions and image/video tags	このフロートの説明とタグ原文をコピーしました	이 층의 설명과 태그 원문 복사됨
+mediagen_floor_copy_empty	Nothing to copy here: no descriptions or media tags	コピーできる説明やタグがありません	복사할 설명이나 태그가 없습니다
+mediagen_kind_pending	Not generated	未生成	미생성
+mediagen_kind_failed	Failed	生成失敗	생성 실패
+mediagen_kind_generating	Generating	生成中	생성 중
+mediagen_tag_image	image tag	画像タグ	이미지 태그
+mediagen_tag_video	video tag	動画タグ	영상 태그
+mediagen_retry_title	Retry generation	再試行	재시도 생성
+mediagen_preview_empty	No generated media in this chat yet	まだメディアが生成されていません	아직 생성된 미디어가 없습니다
+mediagen_preview_pending_empty	Nothing pending or failed	未生成・失敗はありません	미생성/실패 항목이 없습니다
+mediagen_floor_regen_done	Floor %1$d regenerated: %2$d succeeded	第 %1$d 楼の再生成完了：成功 %2$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공
+mediagen_floor_regen_partial	Floor %1$d regenerated: %2$d succeeded, %3$d failed	第 %1$d 楼の再生成完了：成功 %2$d 枚、失敗 %3$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공, %3$d장 실패
+mediagen_retry_streaming	This floor is still generating; retry after the reply finishes	このフロートは生成中です。返信完了後に再試行してください	이 층은 아직 응답 생성 중입니다. 완료 후 다시 시도하세요

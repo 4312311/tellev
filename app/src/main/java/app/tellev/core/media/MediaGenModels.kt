@@ -16,6 +16,9 @@ import kotlinx.serialization.Serializable
 const val DEFAULT_MEDIA_TAG_REGEX: String =
     """\[image\][ \t]*([\s\S]*?)[ \t]*\[/image\]|\[image\][ \t]*([^\n\[]+)"""
 
+/** Default declare tag names (`MediaGenSettings.declareTags`); blank setting = capture off. */
+const val DEFAULT_MEDIA_DECLARE_TAGS: String = "img_Declare,video_Declare"
+
 /** Prompt cooldown before the same (normalized) prompt triggers a new generation again. */
 const val DEFAULT_MEDIA_COOLDOWN_MS: Long = 180_000L
 
@@ -112,6 +115,73 @@ fun MediaGenPreset.duplicated(occupiedNames: Collection<String>): MediaGenPreset
     )
 }
 
+// ── preset 编辑纯函数（连接页工具栏的落库规则，全部可单测） ──
+
+/** 新建配置档：取最小未占用的「Preset n」并激活（plugin createPreset 的 getUniqueName 语义）。 */
+fun MediaGenSettings.withNewPreset(): MediaGenSettings {
+    val occupied = presets.mapTo(HashSet()) { it.name }
+    var n = 1
+    while ("Preset $n" in occupied) n++
+    val name = "Preset $n"
+    return copy(presets = presets + MediaGenPreset(name = name), activePresetName = name)
+}
+
+/** 删除指定配置档；激活指针失效时回落到剩余第一档（plugin deletePreset）。 */
+fun MediaGenSettings.withoutPreset(name: String): MediaGenSettings {
+    val remaining = presets.filterNot { it.name == name }
+    val active = remaining.firstOrNull { it.name == activePresetName }?.name
+        ?: remaining.firstOrNull()?.name
+        ?: ""
+    return copy(presets = remaining, activePresetName = active)
+}
+
+/**
+ * 重命名当前激活配置档并同步 [MediaGenSettings.activePresetName]。空名/重名/无变化原样返回
+ * ——名字是配置档唯一键，调用方（参数卡名称字段）负责提前校验并报错。
+ */
+fun MediaGenSettings.withActivePresetRenamed(newName: String): MediaGenSettings {
+    val trimmed = newName.trim()
+    val active = activePreset() ?: return this
+    if (trimmed.isEmpty() || trimmed == active.name || presets.any { it.name == trimmed }) return this
+    return copy(
+        presets = presets.map { if (it.name == active.name) it.copy(name = trimmed) else it },
+        activePresetName = if (activePresetName == active.name) trimmed else activePresetName,
+    )
+}
+
+// ── 风格条目编辑纯函数（风格页网格/编辑器的落库规则） ──
+
+/** 新增风格条目并选中新格（plugin mag_style_add_btn：追加 + activeStyleIndex 指向新条）。 */
+fun MediaGenPreset.withStyleAdded(): MediaGenPreset = copy(
+    styles = styles + PromptStyleEntry(),
+    activeStyleIndex = styles.size,
+)
+
+/** 复制风格条目：副本追加到末尾并选中（app 扩展，原版无单条复制；越界原样返回）。 */
+fun MediaGenPreset.withStyleDuplicated(index: Int): MediaGenPreset {
+    if (index !in styles.indices) return this
+    return copy(
+        styles = styles + styles[index].copy(),
+        activeStyleIndex = styles.size,
+    )
+}
+
+/**
+ * 删除风格条目（plugin mag_style_remove_btn）：选中条按新长度钳回；删中的是循环游标行时该行
+ * `styleCursorUsed` 清零（现在指向挤上来的下一条），删游标之前的行时 `styleCursorRow` 前移一位。
+ * 取模与快进由 MediaPromptPipeline.pickPromptStyle 二道自愈。
+ */
+fun MediaGenPreset.withStyleRemoved(index: Int): MediaGenPreset {
+    if (index !in styles.indices) return this
+    val remaining = styles.filterIndexed { i, _ -> i != index }
+    return copy(
+        styles = remaining,
+        activeStyleIndex = if (remaining.isEmpty()) 0 else activeStyleIndex.coerceIn(0, remaining.lastIndex),
+        styleCursorRow = if (styleCursorRow > index) styleCursorRow - 1 else styleCursorRow,
+        styleCursorUsed = if (styleCursorRow == index) 0 else styleCursorUsed,
+    )
+}
+
 /**
  * ComfyUI option lists cached across sessions (plugin comfyListCache): the connect button
  * refreshes them, the model/sampler/scheduler dropdowns and LoRA/upscale chips read them
@@ -134,6 +204,12 @@ data class MediaGenSettings(
     val enabled: Boolean = false,
     /** JS-style regex literal allowed (`/.../gi`); plain pattern bodies also accepted. */
     val tagRegex: String = DEFAULT_MEDIA_TAG_REGEX,
+    /**
+     * Comma-separated declare tag names (e.g. `img_Declare,video_Declare`): the Chinese
+     * description block captured into [MediaRecord.declare] and shown on the media card.
+     * Each name matches both `[name]…[/name]` and `<name>…</name>`; blank = no capture.
+     */
+    val declareTags: String = DEFAULT_MEDIA_DECLARE_TAGS,
     val cooldownMs: Long = DEFAULT_MEDIA_COOLDOWN_MS,
     val fetchTimeoutSec: Int = DEFAULT_MEDIA_FETCH_TIMEOUT_SEC,
     val imageGenTimeoutSec: Int = DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC,
@@ -148,8 +224,10 @@ data class MediaGenSettings(
     /** `[%beauty:name%]` token → replacement text; shared across presets. */
     val beautyPack: Map<String, String> = emptyMap(),
     /** ── video generation (plugin mediaType block) ── */
-    /** Global single-select: disabled = no auto generation, image / video otherwise. */
-    val mediaType: String = MEDIA_TYPE_DISABLED,
+    /** Global single-select (image / video): decides which tag set generates. No separate
+     * "disabled" — the master [enabled] switch owns that, legacy disabled values coerce to
+     * image at load ([MediaGenSettingsStore.load]). */
+    val mediaType: String = MEDIA_TYPE_IMAGE,
     /** `[video]` trigger regex; active while [mediaType] is video (display scans keep both). */
     val videoRegex: String = DEFAULT_MEDIA_VIDEO_TAG_REGEX,
     val videoGenTimeoutSec: Int = DEFAULT_MEDIA_VIDEO_TIMEOUT_SEC,
@@ -176,10 +254,26 @@ data class MediaGenSettings(
             ?: beautyPacks.firstOrNull()?.items
             ?: beautyPack
 
+    /** Parsed [declareTags]: trimmed non-empty names; empty list = declare capture disabled. */
+    fun effectiveDeclareTags(): List<String> =
+        declareTags.split(',', '，', '、', ';', '；').map { it.trim() }.filter { it.isNotEmpty() }
+
     /** Generation timeout seconds for the media type (plugin mediaGenTimeoutMs). */
     fun genTimeoutSec(mediaType: String): Int = when (mediaType) {
         MEDIA_TYPE_VIDEO -> videoGenTimeoutSec.takeIf { it > 0 } ?: DEFAULT_MEDIA_VIDEO_TIMEOUT_SEC
         else -> imageGenTimeoutSec.takeIf { it > 0 } ?: DEFAULT_MEDIA_IMAGE_TIMEOUT_SEC
+    }
+
+    /**
+     * Media type of a tag whose match came from the [sourceIndex]-th entry of the merged
+     * display-scan source list (image regex first, video second, blanks dropped). The matched
+     * pattern decides the type — not a `[video]` literal prefix — so customized regexes keep
+     * routing to the right generator. No video regex = everything is an image tag.
+     */
+    fun tagMediaType(sourceIndex: Int): String {
+        if (videoRegex.trim().isEmpty()) return MEDIA_TYPE_IMAGE
+        val videoIndex = if (tagRegex.trim().isEmpty()) 0 else 1
+        return if (sourceIndex == videoIndex) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE
     }
 }
 
@@ -243,5 +337,59 @@ data class MediaRecord(
     companion object {
         fun slotKey(sessionId: String, messageId: String, occurrence: Int): String =
             "$sessionId:$messageId:$occurrence"
+    }
+}
+
+/**
+ * Re-key persisted records after a fresh scan of the same message. An edited floor (or one
+ * finalized under an older, misnumbering scan) can hold records whose occurrence no longer
+ * matches the current text. Matching by [MediaRecord.promptHash] moves every existing
+ * generation to the slot its prompt now occupies — nothing regenerates, and hashes without
+ * a record fall through to the caller's fresh-creation path. Records whose prompt vanished
+ * from the text (tag removed, or the media type flipped) stay where they are.
+ */
+object MediaRecordRescan {
+    /**
+     * Media type a scanned tag would generate ("image" unless the tag is a `[video]` tag),
+     * matching the trigger loop's own derivation.
+     */
+    fun mediaTypeOf(tag: MediaTagScanner.ScannedMediaTag): String =
+        if (tag.originalTag.startsWith("[video]", ignoreCase = true)) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE
+
+    /**
+     * Occurrence-aligned copy of [records]. Only records of [messageId] whose promptHash
+     * matches a scanned tag (with the same media type) move to that tag's slot; a moved
+     * record wins a slot over a stale one still sitting on it. The list is returned
+     * unchanged when nothing needs to move.
+     */
+    fun rekey(
+        records: List<MediaRecord>,
+        tags: List<MediaTagScanner.ScannedMediaTag>,
+        sessionId: String,
+        messageId: String,
+    ): List<MediaRecord> {
+        val tagsByHash = tags.associateBy { it.promptHash }
+        val moved = mutableListOf<MediaRecord>()
+        val kept = mutableListOf<MediaRecord>()
+        for (record in records) {
+            if (record.messageId != messageId) {
+                kept += record
+                continue
+            }
+            val tag = tagsByHash[record.promptHash]
+            if (tag == null || mediaTypeOf(tag) != record.mediaType) {
+                kept += record
+                continue
+            }
+            val slotId = MediaRecord.slotKey(sessionId, messageId, tag.occurrence)
+            if (slotId == record.id) {
+                kept += record
+                continue
+            }
+            moved += record.copy(id = slotId, occurrence = tag.occurrence)
+        }
+        if (moved.isEmpty()) return records
+        val movedTargets = moved.mapTo(mutableSetOf()) { it.id }
+        return moved + kept.filterNot { it.id in movedTargets }
     }
 }

@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +115,8 @@ class ChatViewModel(
     private val externalChatWritePort: MutableExternalChatWritePort? = null,
     /** World books added to every request on top of the user's (the WeChat phone's story rules). */
     private val extraActiveWorldBooks: (suspend () -> List<WorldBook>)? = null,
+    /** Settings-screen media settings saves; a gate flip rescans the latest floor. */
+    private val mediaSettingsChanges: Flow<app.tellev.core.media.MediaGenSettings>? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -183,6 +186,15 @@ class ChatViewModel(
     /** Active media tag regexes (image + video); the display split must match the scan. */
     val mediaTagRegexes: StateFlow<List<String>> = mediaCoordinator.tagRegexes
 
+    /** Configured declare tag names; the display split strips them from the正文. */
+    val mediaDeclareTagNames: StateFlow<List<String>> = mediaCoordinator.declareTagNames
+
+    /** Records re-generating in place; their cards keep the old image under a spinner. */
+    val mediaRegeneratingIds: StateFlow<Set<String>> = mediaCoordinator.regeneratingIds
+
+    /** One-shot outcomes of in-place regenerations, surfaced as a snackbar. */
+    internal val mediaRegenEvents: Flow<MediaGenerationCoordinator.RegenEvent> = mediaCoordinator.regenEvents
+
     /** Video playback default sound for the media slots / gallery lightbox. */
     val mediaVideoDefaultSound: StateFlow<Boolean> = mediaCoordinator.videoDefaultSound
 
@@ -212,6 +224,19 @@ class ChatViewModel(
         viewModelScope.launch {
             _uiState.map { it.currentSession?.id }.distinctUntilChanged().collect { sessionId ->
                 if (sessionId == null) mediaCoordinator.clearSession() else mediaCoordinator.loadSession(sessionId)
+            }
+        }
+        // 设置页保存媒体设置即补扫最新楼层：错误模式（总开关关着、video 模式收到图片标签）
+        // 下 finalized 的楼层在这里自愈；已有槽位靠 hash/槽位/冷却去重，不会重复生成。
+        if (mediaSettingsChanges != null) {
+            viewModelScope.launch {
+                mediaSettingsChanges.collect {
+                    val session = _uiState.value.currentSession ?: return@collect
+                    val latest = session.messages.lastOrNull { message ->
+                        message.role == MessageRole.Assistant || message.role == MessageRole.Character
+                    } ?: return@collect
+                    mediaCoordinator.onMessageFinalized(session, latest.id)
+                }
             }
         }
         // The extension virtual API saves/appends chats straight to storage; these hooks
@@ -912,6 +937,7 @@ class ChatViewModel(
     }
 
     fun editMessage(messageIndex: Int, newContent: String) {
+        val editSession = _uiState.value.currentSession
         messageActions.editMessage(
             messageIndex = messageIndex,
             newContent = newContent,
@@ -928,6 +954,14 @@ class ChatViewModel(
                 ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.MESSAGE_EDITED, messageIndex)
                 ChatTavernAdapter.emitStEvent(extensionHost, StEventCatalog.MESSAGE_UPDATED, messageIndex)
                 ChatTavernAdapter.emitRenderedEventForMessage(extensionHost, messageIndex, updated, "edit")
+                // Edited floors rescan for media tags: newly pasted [image] blocks enqueue,
+                // existing records re-key by promptHash instead of regenerating.
+                if (editSession != null) {
+                    val hookSession = editSession.copy(
+                        messages = editSession.messages.map { if (it.id == updated.id) updated else it },
+                    )
+                    mediaCoordinator.onMessageFinalized(hookSession, updated.id)
+                }
             },
             onUserMessageEdit = { baseSession, trimmedSession, trimmedMessages, rawContent, attachments, updatedMessage ->
                 val reportError: (String) -> Unit = { error -> _uiState.update { it.copy(error = error) } }
@@ -1470,6 +1504,7 @@ class ChatViewModelFactory(
     private val permissionManager: ExtensionPermissionManager,
     private val externalChatWritePort: MutableExternalChatWritePort? = null,
     private val extraActiveWorldBooks: (suspend () -> List<WorldBook>)? = null,
+    private val mediaSettingsChanges: Flow<app.tellev.core.media.MediaGenSettings>? = null,
 ) : androidx.lifecycle.ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1483,6 +1518,7 @@ class ChatViewModelFactory(
                 permissionManager = permissionManager,
                 externalChatWritePort = externalChatWritePort,
                 extraActiveWorldBooks = extraActiveWorldBooks,
+                mediaSettingsChanges = mediaSettingsChanges,
             ) as T
         }
         throw IllegalArgumentException("未知 ViewModel 类型：${modelClass.name}")

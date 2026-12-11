@@ -6,32 +6,37 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.AlertDialog
@@ -63,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,7 +84,6 @@ import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.media.ComfyListCache
 import app.tellev.core.media.ComfyWorkflowSurgery
-import app.tellev.core.media.MEDIA_TYPE_DISABLED
 import app.tellev.core.media.MEDIA_TYPE_IMAGE
 import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.media.MediaBeautyPack
@@ -88,6 +93,12 @@ import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.PromptStyleEntry
 import app.tellev.core.media.duplicated
+import app.tellev.core.media.withActivePresetRenamed
+import app.tellev.core.media.withNewPreset
+import app.tellev.core.media.withoutPreset
+import app.tellev.core.media.withStyleAdded
+import app.tellev.core.media.withStyleDuplicated
+import app.tellev.core.media.withStyleRemoved
 import app.tellev.core.provider.ComfyConnectionLists
 import app.tellev.core.provider.ComfyUiAdapter
 import app.tellev.core.provider.ComfyWorkflowTemplate
@@ -107,18 +118,31 @@ import kotlinx.serialization.json.buildJsonObject
  * switcher so in-flight edits survive tab changes; the host composable owns the debounced
  * auto-save loop (600 ms) that used to live in the standalone media settings screen.
  */
-internal class MediaGenEditState(private val store: MediaGenSettingsStore) {
+internal class MediaGenEditState(
+    private val store: MediaGenSettingsStore,
+    /** Called after each persist; the settings screen emits into [TellevGraph.mediaSettingsChanges]. */
+    private val onSaved: (suspend (MediaGenSettings) -> Unit)? = null,
+) {
     var settings by mutableStateOf<MediaGenSettings?>(null)
         private set
     var comfyStatusText by mutableStateOf("")
     var comfyConnecting by mutableStateOf(false)
+
+    /** 配置档名称输入草稿（null = 无进行中输入；切档/新建/复制/删除时清空）。 */
+    var nameDraft by mutableStateOf<String?>(null)
+
+    /** 裁剪对话框的比例选择（会话内记忆，默认自由；plugin styleCropState.aspect 同款）。 */
+    var cropAspectLocked by mutableStateOf(false)
 
     suspend fun load() {
         settings = store.load()
     }
 
     suspend fun save() {
-        settings?.let { store.save(it) }
+        settings?.let {
+            store.save(it)
+            onSaved?.invoke(it)
+        }
     }
 
     fun update(transform: (MediaGenSettings) -> MediaGenSettings) {
@@ -203,8 +227,9 @@ internal class MediaGenEditState(private val store: MediaGenSettingsStore) {
 }
 
 /**
- * Tab 1「连接与预设」: ComfyUI connection (URL, auth, list fetch) plus the active preset
- * chip row and its parameter card (replaces the legacy single-workflow ComfyUI block).
+ * Tab 2「连接」: preset toolbar (dropdown + new/duplicate/delete) on top, then the ComfyUI
+ * connection (URL, auth, list fetch) and the active preset's parameter card. The preset owns
+ * auth and parameters while the URL is global, so the order is select → connect → parameters.
  */
 internal fun LazyListScope.mediaGenConnectionItems(
     mg: MediaGenEditState,
@@ -212,6 +237,103 @@ internal fun LazyListScope.mediaGenConnectionItems(
     onNotify: (String) -> Unit = {},
 ) {
     val s = mg.settings ?: return
+
+    // ── 配置档工具栏（plugin renderPresetDropdown 同款语义）：下拉切换 + 新建/复制/删除。──
+    item(key = "mg_presets_header") {
+        Column {
+            Text(stringResource(R.string.mediagen_presets), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            var menuOpen by remember { mutableStateOf(false) }
+            var deleteConfirm by remember { mutableStateOf<String?>(null) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 触发器：readOnly 字段在本页 LazyColumn 有吞点击前科（见 MediaGenComboField 注释），
+                // 上面盖一层透明点击层自己接管展开。
+                Box(Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = s.activePreset()?.name ?: "",
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        placeholder = { Text(stringResource(R.string.mediagen_preset_empty)) },
+                        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clickable { menuOpen = true },
+                    )
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        s.presets.forEach { preset ->
+                            DropdownMenuItem(
+                                text = { Text(preset.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = if (preset.name == s.activePresetName) {
+                                    {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    mg.nameDraft = null
+                                    mg.update { it.copy(activePresetName = preset.name) }
+                                    menuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+                // ＋ 新建：取最小未占用「Preset n」并激活（plugin createPreset；按数量取名在支持删除后会撞名）
+                IconButton(onClick = {
+                    mg.nameDraft = null
+                    mg.update { it.withNewPreset() }
+                }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.mediagen_preset_new)) }
+                // ⧉ 复制当前配置档（plugin duplicatePreset）：名字去重 + 风格逐条拷贝 + 游标归零，并激活副本。
+                IconButton(
+                    enabled = s.presets.isNotEmpty(),
+                    onClick = {
+                        mg.nameDraft = null
+                        mg.update { cur ->
+                            val source = cur.activePreset() ?: return@update cur
+                            val copy = source.duplicated(cur.presets.map { it.name })
+                            cur.copy(
+                                presets = cur.presets + copy,
+                                activePresetName = copy.name,
+                            )
+                        }
+                    },
+                ) { Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.mediagen_duplicate_preset)) }
+                // 🗑 删除当前配置档（plugin deletePreset）：确认后删除，激活指针回落到剩余第一档；
+                //   测试图按配置档名分库，不随档删除。
+                IconButton(
+                    enabled = s.presets.isNotEmpty(),
+                    onClick = { deleteConfirm = s.activePresetName },
+                ) { Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.mediagen_preset_delete)) }
+            }
+            deleteConfirm?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { deleteConfirm = null },
+                    title = { Text(stringResource(R.string.mediagen_preset_delete)) },
+                    text = { Text(stringResource(R.string.mediagen_preset_delete_confirm, target)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            mg.nameDraft = null
+                            mg.update { it.withoutPreset(target) }
+                            deleteConfirm = null
+                        }) { Text(stringResource(R.string.setimg_ok)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deleteConfirm = null }) { Text(stringResource(R.string.setimg_cancel)) }
+                    },
+                )
+            }
+        }
+    }
+
     item(key = "mg_comfy_url") {
         LabeledSectionMediaGen(title = stringResource(R.string.mediagen_comfy_url)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,8 +354,11 @@ internal fun LazyListScope.mediaGenConnectionItems(
                 Text(mg.comfyStatusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        val active = s.activePreset()
-        if (active != null) {
+    }
+
+    val active = s.activePreset()
+    if (active != null) {
+        item(key = "mg_comfy_auth") {
             LabeledSectionMediaGen(title = stringResource(R.string.mediagen_comfy_auth)) {
                 OutlinedTextField(
                     value = active.comfyAuth,
@@ -244,56 +369,6 @@ internal fun LazyListScope.mediaGenConnectionItems(
                 )
             }
         }
-    }
-
-    item(key = "mg_presets_header") {
-        Column {
-            Text(stringResource(R.string.mediagen_presets), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.presets.forEach { preset ->
-                    FilterChip(
-                        selected = preset.name == s.activePresetName,
-                        onClick = { mg.update { it.copy(activePresetName = preset.name) } },
-                        label = { Text(preset.name) },
-                    )
-                }
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        mg.update { cur ->
-                            val name = "Preset ${cur.presets.size + 1}"
-                            cur.copy(
-                                presets = cur.presets + MediaGenPreset(name = name),
-                                activePresetName = name,
-                            )
-                        }
-                    },
-                    label = { Icon(Icons.Filled.Add, contentDescription = null) },
-                )
-                // 复制当前配置档（plugin duplicatePreset）：名字去重 + 风格逐条拷贝 + 游标归零，并激活副本。
-                FilterChip(
-                    selected = false,
-                    enabled = s.presets.isNotEmpty(),
-                    onClick = {
-                        mg.update { cur ->
-                            val source = cur.activePreset() ?: return@update cur
-                            val copy = source.duplicated(cur.presets.map { it.name })
-                            cur.copy(
-                                presets = cur.presets + copy,
-                                activePresetName = copy.name,
-                            )
-                        }
-                    },
-                    label = {
-                        Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.mediagen_duplicate_preset))
-                    },
-                )
-            }
-        }
-    }
-
-    val active = s.activePreset()
-    if (active != null) {
         item(key = "mg_preset_params") {
             // Parameter titles stay in English (ComfyUI terms, deliberately not localized);
             // the used-placeholder set drives the green border on fields the workflow binds.
@@ -302,9 +377,30 @@ internal fun LazyListScope.mediaGenConnectionItems(
             }
             Card(colors = CardDefaults.cardColors()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MediaGenTextFieldRow(stringResource(R.string.mediagen_preset_name), active.name) { v ->
-                        mg.updatePreset { it.copy(name = v) }
-                    }
+                    // 名称输入走草稿：合法（trim 非空且不与其他档重名）即时落库并同步激活指针
+                    //（withActivePresetRenamed 对非法值原样返回）；非法时不落库只标错；失焦丢弃草稿回显已存名。
+                    // 修掉旧实现两个 bug：改名不同步 activePresetName（激活档非首位时改名即回落写串档）、改名可重名。
+                    val nameInvalid = mg.nameDraft?.trim()?.let { t ->
+                        t.isNotEmpty() && s.presets.any { it.name == t && it.name != active.name }
+                    } == true
+                    OutlinedTextField(
+                        value = mg.nameDraft ?: active.name,
+                        onValueChange = { v ->
+                            mg.nameDraft = v
+                            mg.update { it.withActivePresetRenamed(v) }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { if (!it.isFocused) mg.nameDraft = null },
+                        label = { Text(stringResource(R.string.mediagen_preset_name)) },
+                        singleLine = true,
+                        isError = nameInvalid,
+                        supportingText = if (nameInvalid) {
+                            { Text(stringResource(R.string.mediagen_preset_name_taken)) }
+                        } else {
+                            null
+                        },
+                    )
                     val cache = s.comfyListCache
                     MediaGenComboField(
                         label = "Model",
@@ -647,7 +743,7 @@ private const val LORA_DROPDOWN_LIMIT = 100
 private fun mediaGenStrengthText(strength: Double): String =
     if (strength == strength.toLong().toDouble()) strength.toLong().toString() else strength.toString()
 
-/** Tab 2「风格·增强」: style entries + cycling, upscale model, LoRA surgery on the workflow. */
+/** Tab 3「风格」: thumbnail grid (tap = switch/view) + single editor for the selected entry, then upscale / LoRA surgery. */
 internal fun LazyListScope.mediaGenStyleItems(mg: MediaGenEditState) {
     val s = mg.settings ?: return
     val active = s.activePreset()
@@ -668,64 +764,101 @@ internal fun LazyListScope.mediaGenStyleItems(mg: MediaGenEditState) {
                 Text(stringResource(R.string.mediagen_style_cycle), style = MaterialTheme.typography.bodySmall)
                 Switch(checked = active.styleCycle, onCheckedChange = { v -> mg.updatePreset { it.copy(styleCycle = v) } })
             }
-            if (!active.styleCycle && active.styles.isNotEmpty()) {
+            Text(
+                stringResource(if (active.styleCycle) R.string.mediagen_style_hint_cycle else R.string.mediagen_style_hint_fixed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // 缩略图网格（plugin renderStyleGallery）：点格子 = 设 activeStyleIndex——循环关即直接切换
+            // 生成用的风格，循环开仅切换查看/编辑目标。chunked(4) 平铺 + 末行补空位保持等宽。
+            active.styles.chunked(STYLE_GRID_COLUMNS).forEachIndexed { rowIdx, rowStyles ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    active.styles.forEachIndexed { idx, style ->
-                        FilterChip(
-                            selected = active.activeStyleIndex == idx,
+                    rowStyles.forEachIndexed { colIdx, style ->
+                        val idx = rowIdx * STYLE_GRID_COLUMNS + colIdx
+                        StyleGalleryCell(
+                            style = style,
+                            label = style.name.ifBlank { stringResource(R.string.mediagen_style_unnamed, idx + 1) },
+                            selected = active.activeStyleIndex.coerceIn(0, active.styles.lastIndex) == idx,
                             onClick = { mg.updatePreset { it.copy(activeStyleIndex = idx) } },
-                            label = { Text(style.name.ifBlank { "${idx + 1}" }) },
-                            leadingIcon = style.image.takeIf { it.isNotBlank() }?.let {
-                                { StyleThumb(it) }
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(STYLE_GRID_COLUMNS - rowStyles.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (active.styles.isEmpty()) {
+                Text(
+                    stringResource(R.string.mediagen_style_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { mg.updatePreset { it.withStyleAdded() } }) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Text(stringResource(R.string.mediagen_style_add))
+            }
+        }
+    }
+
+    // 单编辑器（plugin renderStyleEditor）：永远只渲染选中的一条。
+    if (active.styles.isNotEmpty()) {
+        item(key = "mg_style_editor") {
+            val selIdx = active.activeStyleIndex.coerceIn(0, active.styles.lastIndex)
+            val style = active.styles[selIdx]
+            var deleteOpen by remember { mutableStateOf(false) }
+            Card(colors = CardDefaults.cardColors()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.mediagen_style_name) + " ${selIdx + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 复制本风格条目：副本追加到末尾并选中（app 扩展，原版无单条复制）。
+                        IconButton(onClick = { mg.updatePreset { it.withStyleDuplicated(selIdx) } }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.mediagen_duplicate_style))
+                        }
+                        IconButton(onClick = { deleteOpen = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.mediagen_style_delete))
+                        }
+                    }
+                    if (deleteOpen) {
+                        val label = style.name.ifBlank { stringResource(R.string.mediagen_style_unnamed, selIdx + 1) }
+                        AlertDialog(
+                            onDismissRequest = { deleteOpen = false },
+                            title = { Text(stringResource(R.string.mediagen_style_delete)) },
+                            text = { Text(stringResource(R.string.mediagen_style_delete_confirm, label)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    mg.updatePreset { it.withStyleRemoved(selIdx) }
+                                    deleteOpen = false
+                                }) { Text(stringResource(R.string.setimg_ok)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { deleteOpen = false }) { Text(stringResource(R.string.setimg_cancel)) }
                             },
                         )
                     }
-                }
-            }
-            active.styles.forEachIndexed { idx, style ->
-                Card(colors = CardDefaults.cardColors()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(R.string.mediagen_style_name) + " ${idx + 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            // 复制本风格条目（plugin per-entry style copy）。
-                            IconButton(onClick = {
-                                mg.updatePreset { it.copy(styles = it.styles + style.copy()) }
-                            }) { Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.mediagen_duplicate_style)) }
-                            IconButton(onClick = {
-                                mg.updatePreset { it.copy(styles = it.styles.filterIndexed { i, _ -> i != idx }) }
-                            }) { Icon(Icons.Filled.Delete, contentDescription = null) }
+                    // 预览图（plugin mag_style_img_wrap）：点击放大，右上角悬浮 更换/删除。
+                    MediaGenStyleImageRow(mg = mg, idx = selIdx, image = style.image)
+                    MediaGenTextFieldRow(stringResource(R.string.mediagen_style_name), style.name) { v ->
+                        mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == selIdx) e.copy(name = v) else e }) }
+                    }
+                    MediaGenTextFieldRow(stringResource(R.string.mediagen_style_prefix), style.prefix) { v ->
+                        mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == selIdx) e.copy(prefix = v) else e }) }
+                    }
+                    MediaGenTextFieldRow(stringResource(R.string.mediagen_style_suffix), style.suffix) { v ->
+                        mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == selIdx) e.copy(suffix = v) else e }) }
+                    }
+                    MediaGenTextFieldRow(stringResource(R.string.mediagen_style_negative), style.negative) { v ->
+                        mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == selIdx) e.copy(negative = v) else e }) }
+                    }
+                    MediaGenNumberFieldLabeled(stringResource(R.string.mediagen_style_count), style.count.toString()) { v ->
+                        v.toIntOrNull()?.let { n ->
+                            mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == selIdx) e.copy(count = n) else e }) }
                         }
-                        MediaGenTextFieldRow(stringResource(R.string.mediagen_style_name), style.name) { v ->
-                            mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(name = v) else e }) }
-                        }
-                        MediaGenTextFieldRow(stringResource(R.string.mediagen_style_prefix), style.prefix) { v ->
-                            mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(prefix = v) else e }) }
-                        }
-                        MediaGenTextFieldRow(stringResource(R.string.mediagen_style_suffix), style.suffix) { v ->
-                            mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(suffix = v) else e }) }
-                        }
-                        MediaGenTextFieldRow(stringResource(R.string.mediagen_style_negative), style.negative) { v ->
-                            mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(negative = v) else e }) }
-                        }
-                        MediaGenNumberFieldLabeled(stringResource(R.string.mediagen_style_count), style.count.toString()) { v ->
-                            v.toIntOrNull()?.let { n ->
-                                mg.updatePreset { p -> p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(count = n) else e }) }
-                            }
-                        }
-                        // 风格参考图：相册选图 → 压缩 data URL；点击缩略图放大，可替换/移除。
-                        MediaGenStyleImageRow(mg = mg, idx = idx, image = style.image)
                     }
                 }
-            }
-            TextButton(onClick = {
-                mg.updatePreset { it.copy(styles = it.styles + PromptStyleEntry(name = "")) }
-            }) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Text(stringResource(R.string.mediagen_styles))
             }
         }
     }
@@ -803,7 +936,7 @@ internal fun LazyListScope.mediaGenStyleItems(mg: MediaGenEditState) {
     }
 }
 
-/** Tab 3「媒体自动生成」: trigger behavior — master switch, regex, cooldown, tags, beauty pack. */
+/** Tab 1「基础」: trigger behavior — master switch, regex, cooldown, tags, beauty pack. */
 internal fun LazyListScope.mediaGenAutoItems(mg: MediaGenEditState) {
     val s = mg.settings ?: return
     item(key = "mg_master") {
@@ -817,17 +950,19 @@ internal fun LazyListScope.mediaGenAutoItems(mg: MediaGenEditState) {
                 Switch(checked = s.enabled, onCheckedChange = { v -> mg.update { it.copy(enabled = v) } })
             }
             Text(
-                stringResource(R.string.mediagen_desc),
+                stringResource(
+                    when (s.mediaType) {
+                        MEDIA_TYPE_VIDEO -> R.string.mediagen_desc_video
+                        else -> R.string.mediagen_desc
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // 媒体类型（plugin mediaType 单选）：关闭 = 不自动生成；图片/视频决定扫描哪套标签。
+            // 媒体类型（plugin mediaType 单选）：图片/视频决定扫描哪套标签；「关闭」不设
+            // 独立档位——总开关（enabled）已经承担停用，存储里的旧 disabled 值在 load 时
+            // 收敛为图片模式。
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
-                    selected = s.mediaType == MEDIA_TYPE_DISABLED,
-                    onClick = { mg.update { it.copy(mediaType = MEDIA_TYPE_DISABLED) } },
-                    label = { Text(stringResource(R.string.mediagen_media_type_disabled)) },
-                )
                 FilterChip(
                     selected = s.mediaType == MEDIA_TYPE_IMAGE,
                     onClick = { mg.update { it.copy(mediaType = MEDIA_TYPE_IMAGE) } },
@@ -843,26 +978,39 @@ internal fun LazyListScope.mediaGenAutoItems(mg: MediaGenEditState) {
     }
 
     item(key = "mg_trigger") {
-        LabeledSectionMediaGen(title = stringResource(R.string.mediagen_tag_regex)) {
+        // 媒体类型决定本区块展示哪套字段：另一类型的正则/超时保留数值但不显示
+        // （显示拆分仍扫两套正则，旧楼层的媒体槽不受影响）。
+        val isVideo = s.mediaType == MEDIA_TYPE_VIDEO
+        LabeledSectionMediaGen(
+            title = stringResource(if (isVideo) R.string.mediagen_video_regex else R.string.mediagen_tag_regex),
+        ) {
             OutlinedTextField(
-                value = s.tagRegex,
-                onValueChange = { v -> mg.update { it.copy(tagRegex = v) } },
+                value = if (isVideo) s.videoRegex else s.tagRegex,
+                onValueChange = { v ->
+                    if (isVideo) mg.update { it.copy(videoRegex = v) } else mg.update { it.copy(tagRegex = v) }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                placeholder = {
+                    Text(
+                        if (isVideo) "[video]…[/video]" else "[image]…[/image]",
+                        fontFamily = FontFamily.Monospace,
+                    )
+                },
             )
         }
-        if (s.mediaType == MEDIA_TYPE_VIDEO) {
-            LabeledSectionMediaGen(title = stringResource(R.string.mediagen_video_regex)) {
-                OutlinedTextField(
-                    value = s.videoRegex,
-                    onValueChange = { v -> mg.update { it.copy(videoRegex = v) } },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    placeholder = { Text("[video]…[/video]", fontFamily = FontFamily.Monospace) },
-                )
-            }
+        // 描述标签（settings declareTags）：图片与视频共用，卡片描述的来源标签名，空 = 不捕获。
+        LabeledSectionMediaGen(title = stringResource(R.string.mediagen_declare_tags)) {
+            OutlinedTextField(
+                value = s.declareTags,
+                onValueChange = { v -> mg.update { it.copy(declareTags = v) } },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                placeholder = { Text("img_Declare,video_Declare", fontFamily = FontFamily.Monospace) },
+                supportingText = { Text(stringResource(R.string.mediagen_declare_tags_hint)) },
+            )
         }
         LabeledSectionMediaGen(title = stringResource(R.string.mediagen_cooldown_sec)) {
             MediaGenNumberField(
@@ -883,30 +1031,28 @@ internal fun LazyListScope.mediaGenAutoItems(mg: MediaGenEditState) {
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                LabeledSectionMediaGen(title = stringResource(R.string.mediagen_image_timeout_sec)) {
-                    MediaGenNumberField(
-                        value = s.imageGenTimeoutSec.toString(),
-                        onChanged = { v -> v.toIntOrNull()?.let { n -> mg.update { it.copy(imageGenTimeoutSec = n) } } },
-                    )
-                }
-            }
-        }
-        if (s.mediaType == MEDIA_TYPE_VIDEO) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(modifier = Modifier.weight(1f)) {
-                    LabeledSectionMediaGen(title = stringResource(R.string.mediagen_video_timeout_sec)) {
+                LabeledSectionMediaGen(
+                    title = stringResource(if (isVideo) R.string.mediagen_video_timeout_sec else R.string.mediagen_image_timeout_sec),
+                ) {
+                    if (isVideo) {
                         MediaGenNumberField(
                             value = s.videoGenTimeoutSec.toString(),
                             onChanged = { v -> v.toIntOrNull()?.let { n -> mg.update { it.copy(videoGenTimeoutSec = n) } } },
                         )
+                    } else {
+                        MediaGenNumberField(
+                            value = s.imageGenTimeoutSec.toString(),
+                            onChanged = { v -> v.toIntOrNull()?.let { n -> mg.update { it.copy(imageGenTimeoutSec = n) } } },
+                        )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    LabeledSectionMediaGen(title = stringResource(R.string.mediagen_video_default_sound)) {
-                        MediaGenSwitchRow(stringResource(R.string.mediagen_video_default_sound_hint), s.videoDefaultSound) { v ->
-                            mg.update { it.copy(videoDefaultSound = v) }
-                        }
-                    }
+            }
+        }
+        if (isVideo) {
+            // 播放行为设置，对所有已生成视频生效；仅在视频模式露出。
+            LabeledSectionMediaGen(title = stringResource(R.string.mediagen_video_default_sound)) {
+                MediaGenSwitchRow(stringResource(R.string.mediagen_video_default_sound_hint), s.videoDefaultSound) { v ->
+                    mg.update { it.copy(videoDefaultSound = v) }
                 }
             }
         }
@@ -1177,22 +1323,102 @@ private fun MediaGenSwitchRow(label: String, checked: Boolean, onChanged: (Boole
     }
 }
 
-/** 风格缩略图小片（配置风格 chip / 测试区共用）：28dp 圆角裁剪。 */
+/** 风格网格列数（plugin mag-style-thumb 网格在手机宽度下的等宽列数）。 */
+private const val STYLE_GRID_COLUMNS = 4
+
+/**
+ * 风格缩略图格子（plugin mag-style-thumb）：正方形，无图时占位图标；底部名字条半透明黑底白字
+ * 单行省略；选中 = primary 描边 + 右上角 ✓ 徽标。点击由外层设 activeStyleIndex。
+ */
 @Composable
-private fun StyleThumb(dataUrl: String) {
-    AsyncImage(
-        model = dataUrl,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(28.dp)
-            .clip(MaterialTheme.shapes.extraSmall),
-    )
+private fun StyleGalleryCell(
+    style: PromptStyleEntry,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick),
+    ) {
+        if (style.image.isNotBlank()) {
+            AsyncImage(
+                model = style.image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                Icons.Filled.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(24.dp),
+            )
+        }
+        Text(
+            label,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color(0x66000000))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+        if (selected) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 悬浮在预览图右上角的半透明圆形小按钮（plugin mag_style_img_actions 同位）。 */
+@Composable
+private fun StyleOverlayButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(Color(0x66000000))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(18.dp))
+    }
 }
 
 /**
- * 风格参考图行（plugin 上传图片，落在风格条目里）：相册 Photo Picker 选图 → 压缩为 data URL
- * 存进风格条目；已有图时按钮变为替换，并出现移除；点击缩略图全屏放大。
+ * 风格预览图区（plugin mag_style_img_wrap）：16:9 预览；空态整块可点上传；有图时点击放大，
+ * 右上角悬浮「更换 / 删除」。选图先弹裁剪对话框（plugin openStyleImageCrop：跳过 = 原图直存，
+ * 确认 = 裁剪产物压成 data URL 落进风格条目）。
  */
 @Composable
 private fun MediaGenStyleImageRow(mg: MediaGenEditState, idx: Int, image: String) {
@@ -1200,56 +1426,105 @@ private fun MediaGenStyleImageRow(mg: MediaGenEditState, idx: Int, image: String
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
+    var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        scope.launch {
-            val url = MediaStyleImage.decodeToDataUrl(context, uri)
-            busy = false
-            if (url != null) {
+        if (uri != null) cropSource = uri
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        if (image.isBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    Icons.Filled.AddPhotoAlternate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.mediagen_style_image_upload),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            AsyncImage(
+                model = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { zoomed = true },
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StyleOverlayButton(
+                    icon = Icons.Filled.Refresh,
+                    desc = stringResource(R.string.mediagen_style_image_replace),
+                ) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                StyleOverlayButton(
+                    icon = Icons.Filled.Delete,
+                    desc = stringResource(R.string.mediagen_style_image_remove),
+                ) {
+                    mg.updatePreset { p ->
+                        p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(image = "") else e })
+                    }
+                }
+            }
+        }
+        if (busy) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(24.dp),
+                strokeWidth = 2.dp,
+            )
+        }
+    }
+
+    cropSource?.let { uri ->
+        StyleCropDialog(
+            uri = uri,
+            aspectLocked = mg.cropAspectLocked,
+            onAspectChange = { mg.cropAspectLocked = it },
+            onDismiss = { cropSource = null },
+            onSkip = {
+                cropSource = null
+                busy = true
+                scope.launch {
+                    val url = MediaStyleImage.decodeToDataUrl(context, uri)
+                    busy = false
+                    if (url != null) {
+                        mg.updatePreset { p ->
+                            p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(image = url) else e })
+                        }
+                    }
+                }
+            },
+            onCropped = { url ->
+                cropSource = null
                 mg.updatePreset { p ->
                     p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(image = url) else e })
                 }
-            }
-        }
+            },
+        )
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(MaterialTheme.shapes.small),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (image.isNotBlank()) {
-                AsyncImage(
-                    model = image,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { zoomed = true },
-                )
-            }
-            if (busy) CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-        }
-        TextButton(
-            enabled = !busy,
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        ) {
-            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(stringResource(if (image.isBlank()) R.string.mediagen_style_image_upload else R.string.mediagen_style_image_replace))
-        }
-        if (image.isNotBlank()) {
-            TextButton(onClick = {
-                mg.updatePreset { p ->
-                    p.copy(styles = p.styles.mapIndexed { i, e -> if (i == idx) e.copy(image = "") else e })
-                }
-            }) {
-                Icon(Icons.Filled.HideImage, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(stringResource(R.string.mediagen_style_image_remove))
-            }
-        }
-    }
+
     if (zoomed && image.isNotBlank()) {
         Dialog(onDismissRequest = { zoomed = false }) {
             AsyncImage(

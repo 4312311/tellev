@@ -169,7 +169,7 @@ internal fun LazyListScope.imageGenDetailsItems(
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
     }
 
-    // ── 生图模型（ComfyUI）：媒体预设系统，区块内三页签（连接与预设 / 风格·增强 / 媒体自动生成）；
+    // ── 生图模型（ComfyUI）：媒体预设系统，区块内四页签（自动 / 连接 / 风格 / 测试）；
     //    激活预设带工作流时聊天界面才出现生图入口 ──
     item(key = "comfy_header") {
         SectionHeader(
@@ -182,17 +182,17 @@ internal fun LazyListScope.imageGenDetailsItems(
             Tab(
                 selected = comfyTab == 0,
                 onClick = { onComfyTabChange(0) },
-                text = { Text(stringResource(R.string.mediagen_tab_connection), maxLines = 1) },
+                text = { Text(stringResource(R.string.mediagen_tab_auto), maxLines = 1) },
             )
             Tab(
                 selected = comfyTab == 1,
                 onClick = { onComfyTabChange(1) },
-                text = { Text(stringResource(R.string.mediagen_tab_style), maxLines = 1) },
+                text = { Text(stringResource(R.string.mediagen_tab_connection), maxLines = 1) },
             )
             Tab(
                 selected = comfyTab == 2,
                 onClick = { onComfyTabChange(2) },
-                text = { Text(stringResource(R.string.mediagen_title), maxLines = 1) },
+                text = { Text(stringResource(R.string.mediagen_tab_style), maxLines = 1) },
             )
             Tab(
                 selected = comfyTab == 3,
@@ -202,10 +202,10 @@ internal fun LazyListScope.imageGenDetailsItems(
         }
     }
     when (comfyTab) {
-        0 -> mediaGenConnectionItems(mediaGen, comfyAdapter, onNotify)
-        1 -> mediaGenStyleItems(mediaGen)
-        3 -> mediaGenTestItems(mediaGen, viewModel)
-        else -> mediaGenAutoItems(mediaGen)
+        0 -> mediaGenAutoItems(mediaGen)
+        1 -> mediaGenConnectionItems(mediaGen, comfyAdapter, onNotify)
+        2 -> mediaGenStyleItems(mediaGen)
+        else -> mediaGenTestItems(mediaGen, viewModel)
     }
 
     item(key = "comfy_divider") {

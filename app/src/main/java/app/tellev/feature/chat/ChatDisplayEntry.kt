@@ -31,6 +31,11 @@ sealed interface ChatDisplayEntry {
  * Occurrence numbering runs sequentially across segments so it matches the coordinator's
  * raw-content scan for unmodified display text. [regexSources] merges the image and video
  * patterns into one scan so media slots survive a mode switch (plugin display parity).
+ *
+ * [declareTagNames] drives正文去重: when a slot's card actually shows the declare description
+ * (record present with a non-blank declare), the description block adjacent to the tag is
+ * stripped from the text so it renders once — on the card. Legacy formats (`<pic_Declare>`,
+ * built-in `[img/video_Declare]`) always participate in stripping so old records stay clean.
  */
 fun splitMediaEntries(
     segments: List<TavernRenderSegment>,
@@ -39,6 +44,7 @@ fun splitMediaEntries(
     records: List<MediaRecord>,
     regexSources: List<String> = listOf(DEFAULT_MEDIA_TAG_REGEX),
     characterTags: Map<String, String> = emptyMap(),
+    declareTagNames: List<String> = emptyList(),
 ): List<ChatDisplayEntry> {
     if (messageRole == MessageRole.User || records.isEmpty()) {
         return segments.map { segment ->
@@ -61,13 +67,30 @@ fun splitMediaEntries(
             entries += ChatDisplayEntry.TextEntry(textSegment)
             continue
         }
+        val declarePatterns = MediaTagScanner.displayDeclarePatterns(declareTagNames)
         var cursor = 0
         for (tag in tags) {
             val occ = occurrence++
             val record = records.firstOrNull { it.messageId == messageId && it.occurrence == occ }
-            val start = tag.matchIndex
+            val tagStart = tag.matchIndex
+            var start = tagStart
+            // The card is the only display place for the description: strip the declare block
+            // the card shows (adjacent to the tag) out of the正文 — only when it is actually
+            // rendered there, so legacy records without a declare keep their text.
+            var strippedDeclare = false
+            if (record != null && !record.declare.isNullOrBlank()) {
+                val span = MediaTagScanner.declareSpanBefore(text, tagStart, declarePatterns)
+                if (span != null) {
+                    start = span.range.first
+                    strippedDeclare = true
+                }
+            }
             if (start > cursor) {
-                entries += ChatDisplayEntry.TextEntry(textSegment.copy(text = text.substring(cursor, start)))
+                var piece = text.substring(cursor, start)
+                if (strippedDeclare) piece = piece.trimEnd() // collapse the blank left by the strip
+                if (piece.isNotEmpty()) {
+                    entries += ChatDisplayEntry.TextEntry(textSegment.copy(text = piece))
+                }
             }
             if (record != null) {
                 entries += ChatDisplayEntry.MediaEntry(
@@ -82,7 +105,7 @@ fun splitMediaEntries(
                 // keep the original tag visible instead of swallowing it.
                 entries += ChatDisplayEntry.TextEntry(textSegment.copy(text = tag.originalTag))
             }
-            cursor = start + tag.originalTag.length
+            cursor = tagStart + tag.originalTag.length
         }
         if (cursor < text.length) {
             entries += ChatDisplayEntry.TextEntry(textSegment.copy(text = text.substring(cursor)))

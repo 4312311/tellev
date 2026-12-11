@@ -145,6 +145,17 @@ fun ChatScreen(
         }
     }
 
+    // 重新生成的成败走 Snackbar：成功「已重新生成」，失败报原因（旧图保留在卡片上）。
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.mediaRegenEvents.collect { event ->
+            snackbarHostState.showSnackbar(
+                if (event.success) ctx.getString(R.string.mediagen_regen_done)
+                else ctx.getString(R.string.mediagen_regen_failed, event.errorMessage ?: "")
+            )
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -197,6 +208,8 @@ private fun ChatContentScreen(
     val streamingMediaRecords by viewModel.streamingMediaRecords.collectAsState()
     val mediaTagRegexes by viewModel.mediaTagRegexes.collectAsState()
     val mediaVideoDefaultSound by viewModel.mediaVideoDefaultSound.collectAsState()
+    val mediaDeclareTagNames by viewModel.mediaDeclareTagNames.collectAsState()
+    val mediaRegeneratingIds by viewModel.mediaRegeneratingIds.collectAsState()
     val globalVariables = viewModel.messageGlobalVariables()
     val renderMacroContext = remember(state.currentSession, state.selectedCharacter, state.selectedPersona,
         state.selectedPreset, state.providerConfig, globalVariables, state.globalRegexScripts) { viewModel.messageMacroContext(state) }
@@ -765,6 +778,8 @@ private fun ChatContentScreen(
                             onRegenerateMedia = { viewModel.regenerateMedia(it) },
                             mediaTagRegexes = mediaTagRegexes,
                             videoDefaultSound = mediaVideoDefaultSound,
+                            declareTagNames = mediaDeclareTagNames,
+                            regeneratingMediaIds = mediaRegeneratingIds,
                             character = state.selectedCharacter,
                             characterAvatar = state.characterAvatarFile,
                             dataRoot = dataRoot,
@@ -822,6 +837,7 @@ private fun ChatContentScreen(
                             onRegenerateMedia = { viewModel.regenerateMedia(it) },
                             mediaTagRegexes = mediaTagRegexes,
                             videoDefaultSound = mediaVideoDefaultSound,
+                            declareTagNames = mediaDeclareTagNames,
                             dataRoot = dataRoot,
                             characterName = state.selectedCharacter?.name ?: stringResource(R.string.chat_default_character_name),
                             character = state.selectedCharacter,

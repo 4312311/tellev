@@ -8,6 +8,7 @@ import app.tellev.core.media.MediaGenerationRunner
 import app.tellev.core.media.MediaGenerationStore
 import app.tellev.core.media.MediaPromptPipeline
 import app.tellev.core.media.MediaRecord
+import app.tellev.core.media.MediaRecordRescan
 import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.ChatSession
 import app.tellev.core.model.MessageRole
@@ -16,8 +17,11 @@ import app.tellev.core.security.SecretStore
 import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -74,6 +78,23 @@ internal class MediaGenerationCoordinator(
     private val _videoDefaultSound = MutableStateFlow(false)
     val videoDefaultSound: StateFlow<Boolean> = _videoDefaultSound
 
+    /**
+     * Configured declare tag names (settings declareTags): the display split strips the
+     * description block from the正文 when the card shows it, so it needs the same set.
+     */
+    private val _declareTagNames = MutableStateFlow(emptyList<String>())
+    val declareTagNames: StateFlow<List<String>> = _declareTagNames
+
+    /** Records currently re-generating in place (old image kept under a spinner overlay). */
+    private val _regeneratingIds = MutableStateFlow(emptySet<String>())
+    val regeneratingIds: StateFlow<Set<String>> = _regeneratingIds
+
+    /** One-shot outcome of an in-place regeneration; the chat screen turns it into a snackbar. */
+    data class RegenEvent(val recordId: String, val success: Boolean, val errorMessage: String?)
+
+    private val _regenEvents = Channel<RegenEvent>(Channel.BUFFERED)
+    val regenEvents: Flow<RegenEvent> = _regenEvents.receiveAsFlow()
+
     /** Prompt hash → timestamp of last trigger (plugin `promptHistory` cooldown map). */
     private val promptHistory = ConcurrentHashMap<String, Long>()
 
@@ -124,6 +145,7 @@ internal class MediaGenerationCoordinator(
                 _mediaRecords.value = records.sortedBy { it.createdAtMillis }
                 _tagRegexes.value = displayRegexes(settings)
                 _videoDefaultSound.value = settings.videoDefaultSound
+                _declareTagNames.value = settings.effectiveDeclareTags()
             }
         }
     }
@@ -177,14 +199,11 @@ internal class MediaGenerationCoordinator(
                 displayRegexes(settings),
                 settings.characterTags,
                 allowUnclosedBranch = false,
+                declarePattern = MediaTagScanner.declareRegexOf(settings.effectiveDeclareTags()),
             ).filter { tag -> phoneRanges.none { tag.matchIndex in it } }
             val now = System.currentTimeMillis()
             for (tag in tags) {
-                val tagType = if (tag.originalTag.startsWith("[video]", ignoreCase = true)) {
-                    app.tellev.core.media.MEDIA_TYPE_VIDEO
-                } else {
-                    app.tellev.core.media.MEDIA_TYPE_IMAGE
-                }
+                val tagType = settings.tagMediaType(tag.sourceIndex)
                 if (tagType != settings.mediaType) continue
                 if (streamingJobs.containsKey(tag.promptHash) || processingHashes.contains(tag.promptHash)) continue
                 val lastTrigger = promptHistory[tag.promptHash]
@@ -240,18 +259,29 @@ internal class MediaGenerationCoordinator(
                 message.content,
                 displayRegexes(settings),
                 settings.characterTags,
+                declarePattern = MediaTagScanner.declareRegexOf(settings.effectiveDeclareTags()),
             ).filter { tag -> phoneRanges.none { tag.matchIndex in it } }
             if (tags.isEmpty()) return@launch
 
-            val existing = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.read(session.id) }
+            var existing = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.read(session.id) }
+            // Self-heal re-key: an edited floor (or one finalized under an older misnumbering
+            // scan) can hold records whose occurrence no longer matches the text. Re-keying by
+            // promptHash moves each existing generation to the slot its prompt now occupies —
+            // nothing regenerates; only hashes without a record reach the loop below.
+            val rekeyed = MediaRecordRescan.rekey(existing, tags, session.id, messageId)
+            if (rekeyed !== existing) {
+                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    mediaStore.mutateSession(session.id) { current ->
+                        MediaRecordRescan.rekey(current, tags, session.id, messageId)
+                    }
+                }
+                existing = rekeyed
+            }
             val now = System.currentTimeMillis()
             for (tag in tags) {
-                // Mode gating: "[video]" prefixes only generate in video mode and vice versa.
-                val tagType = if (tag.originalTag.startsWith("[video]", ignoreCase = true)) {
-                    app.tellev.core.media.MEDIA_TYPE_VIDEO
-                } else {
-                    app.tellev.core.media.MEDIA_TYPE_IMAGE
-                }
+                // Mode gating by the matched pattern: a video-regex hit only generates in
+                // video mode and vice versa, regardless of the tag's literal text.
+                val tagType = settings.tagMediaType(tag.sourceIndex)
                 if (tagType != settings.mediaType) continue
                 val slotId = MediaRecord.slotKey(session.id, messageId, tag.occurrence)
                 if (existing.any { it.id == slotId }) continue
@@ -305,6 +335,7 @@ internal class MediaGenerationCoordinator(
                 val tagModified = streaming.rawPrompt.let {
                     MediaPromptPipeline.injectCharacterTags(it, settings.characterTags).modifiedPrompt
                 }
+                if (processingHashes.contains(streaming.promptHash)) return@launch
                 processingHashes.add(streaming.promptHash)
                 failedPrompts.remove(streaming.promptHash)
                 updateStreamingRecord(streaming.promptHash) { it.copy(status = MediaGenStatus.QUEUED, error = null) }
@@ -321,6 +352,7 @@ internal class MediaGenerationCoordinator(
             return
         }
         val record = _mediaRecords.value.firstOrNull { it.id == recordId } ?: return
+        if (processingHashes.contains(record.promptHash)) return // double-click guard
         processingHashes.add(record.promptHash)
         failedPrompts.remove(record.promptHash)
         scope.launch {
@@ -328,8 +360,16 @@ internal class MediaGenerationCoordinator(
             val tagModified = record.rawPrompt.let {
                 MediaPromptPipeline.injectCharacterTags(it, settings.characterTags).modifiedPrompt
             }
-            upsert(record.copy(status = MediaGenStatus.QUEUED, error = null))
-            enqueue(record, tagModified)
+            if (record.status == MediaGenStatus.DONE && !record.relativePath.isNullOrBlank()) {
+                // In-place regeneration: the old image stays on the card under a spinner
+                // overlay ([regeneratingIds]); the record only moves when the new one exists,
+                // so a failure loses nothing. Stays out of the queued/error-card flow.
+                _regeneratingIds.value = _regeneratingIds.value + record.id
+                queue.submit { executeRegenJob(record, tagModified) }
+            } else {
+                upsert(record.copy(status = MediaGenStatus.QUEUED, error = null))
+                enqueue(record, tagModified)
+            }
         }
     }
 
@@ -412,6 +452,7 @@ internal class MediaGenerationCoordinator(
     private suspend fun executeJob(record: MediaRecord, modifiedPrompt: String) {
         var working = record.copy(status = MediaGenStatus.GENERATING)
         try {
+            upsert(working) // publish GENERATING immediately so the slot shows a spinner
             // Re-read settings at job time: config edits made while queued apply immediately
             // (plugin `generateViaComfy` reads the active preset inside the task) — the runner
             // owns that whole pipeline: style pick → prompt assembly → upscale → adapter call.
@@ -427,6 +468,35 @@ internal class MediaGenerationCoordinator(
             fail(working, e.message ?: e.javaClass.simpleName)
         } finally {
             processingHashes.remove(record.promptHash)
+        }
+    }
+
+    /**
+     * In-place regeneration of a DONE record (see [regenerate]): same pipeline as [executeJob],
+     * but the record keeps its old image on failure and the old file is deleted once the new
+     * one is in place. The outcome goes out through [regenEvents] for the chat snackbar.
+     */
+    private suspend fun executeRegenJob(record: MediaRecord, modifiedPrompt: String) {
+        try {
+            val output = runner.generate(modifiedPrompt, record.mediaType)
+            val finished = done(record.copy(finalPrompt = output.finalPrompt, prefixName = output.prefixName), output)
+            upsert(finished)
+            record.relativePath?.takeIf { it.isNotBlank() && it != finished.relativePath }?.let { oldRel ->
+                runCatching {
+                    java.io.File(dataStore.layout.root.toFile(), oldRel).takeIf { it.isFile }?.delete()
+                }
+            }
+            failedPrompts.remove(record.promptHash)
+            _regenEvents.send(RegenEvent(record.id, success = true, errorMessage = null))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failedPrompts[record.promptHash] = e.message ?: e.javaClass.simpleName
+            // The record stays DONE with its old image; the error only surfaces in the snackbar.
+            _regenEvents.send(RegenEvent(record.id, success = false, errorMessage = e.message ?: e.javaClass.simpleName))
+        } finally {
+            processingHashes.remove(record.promptHash)
+            _regeneratingIds.value = _regeneratingIds.value - record.id
         }
     }
 

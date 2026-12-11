@@ -56,6 +56,27 @@ class MediaTagScannerTest {
     }
 
     @Test
+    fun `literal tag inside html comment cannot swallow the first real tag`() {
+        // Prompt notes write 「[image]内写中文长句」 inside a comment; a raw whole-text scan
+        // used to pair that mention with the first real closer, the swallowed real tag was
+        // dropped with the comment match, and every later slot shifted by one occurrence.
+        val text = "<!-- 格式说明：[image]内写中文长句 -->正文一 [image]first prompt[/image] 正文二 [image]second[/image]"
+        val tags = scan(text)
+        assertEquals(2, tags.size)
+        assertEquals("first prompt", tags[0].rawPrompt)
+        assertEquals("second", tags[1].rawPrompt)
+        assertEquals(text.indexOf("[image]first"), tags[0].matchIndex)
+    }
+
+    @Test
+    fun `declare before a comment still associates with the tag after it`() {
+        val text = "[img_Declare]近景简述[/img_Declare]<!-- 提示词注释：[image] 格式 -->[image]real prompt[/image]"
+        val tags = scan(text)
+        assertEquals(1, tags.size)
+        assertEquals("近景简述", tags[0].declare)
+    }
+
+    @Test
     fun `tag inside think block is skipped`() {
         val text = "<think>output format: [image]prompt here[/image] required</think>\nbody [image]real[/image]"
         val tags = scan(text)
@@ -135,6 +156,48 @@ class MediaTagScannerTest {
         val tags = scan(text)
         assertEquals(1, tags.size)
         assertEquals("旧卡描述", tags[0].declare)
+    }
+
+    private fun scanDeclare(
+        text: String,
+        names: List<String>,
+    ) = MediaTagScanner.scanMediaTags(
+        text,
+        DEFAULT_MEDIA_TAG_REGEX,
+        declarePattern = MediaTagScanner.declareRegexOf(names),
+    )
+
+    @Test
+    fun `configured declare names capture bracket and angle forms`() {
+        val text = "[img_desc]甲[/img_desc] [image]p1[/image] <img_desc>乙</img_desc> [image]p2[/image]"
+        val tags = scanDeclare(text, listOf("img_desc"))
+        assertEquals(2, tags.size)
+        assertEquals("甲", tags[0].declare)
+        assertEquals("乙", tags[1].declare)
+    }
+
+    @Test
+    fun `declare capture is disabled with an empty name list`() {
+        val tags = scanDeclare("[img_Declare]描述[/img_Declare] [image]p[/image]", emptyList())
+        assertEquals(1, tags.size)
+        assertNull(tags[0].declare)
+    }
+
+    @Test
+    fun `configured names replace the legacy default, not add to it`() {
+        // Only "desc" configured: legacy [img_Declare] is no longer captured.
+        val tags = scanDeclare("[img_Declare]A[/img_Declare] [desc]B[/desc] [image]p[/image]", listOf("desc"))
+        assertEquals(1, tags.size)
+        assertEquals("B", tags[0].declare)
+    }
+
+    @Test
+    fun `declare regex names are escaped and case-insensitive`() {
+        // The dot must match itself (not _), and case is ignored.
+        val text = "[IMG.DESC]hill[/IMG.DESC] [image]p[/image]"
+        val tags = scanDeclare(text, listOf("img.desc"))
+        assertEquals(1, tags.size)
+        assertEquals("hill", tags[0].declare)
     }
 
     @Test
@@ -219,5 +282,27 @@ class MediaTagScannerTest {
             allowUnclosedBranch = true,
         )
         assertTrue(tags.isEmpty())
+    }
+
+    @Test
+    fun `source index reports which pattern matched`() {
+        val text = "[image]a[/image] [video]b[/video] [image]c[/image]"
+        val tags = scanMulti(text)
+        assertEquals(listOf(0, 1, 0), tags.map { it.sourceIndex })
+    }
+
+    @Test
+    fun `source index follows the source list order with the image pattern blank`() {
+        // Display-scan order drops blank patterns: the video pattern alone sits at index 0.
+        val tags = scanMulti("[video]clip[/video]", regexes = listOf("", DEFAULT_MEDIA_VIDEO_TAG_REGEX))
+        assertEquals(1, tags.size)
+        assertEquals(0, tags[0].sourceIndex)
+    }
+
+    @Test
+    fun `source index stays 0 when only the image pattern is set`() {
+        val tags = scanMulti("[image]a[/image]", regexes = listOf(DEFAULT_MEDIA_TAG_REGEX, ""))
+        assertEquals(1, tags.size)
+        assertEquals(0, tags[0].sourceIndex)
     }
 }
