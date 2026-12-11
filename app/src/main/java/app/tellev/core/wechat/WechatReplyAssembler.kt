@@ -413,7 +413,8 @@ object WechatReplyAssembler {
      * The window a block belongs to, by its `chatName`: a contact's display name or nickname
      * (私聊 — a contact without a window yet gets one), or a group's name (群聊). When the block
      * does not say which kind, a contact is tried first. A name that matches nothing is not a
-     * window: the block is skipped rather than misfiled. Second value: the window is new.
+     * window: the block is skipped rather than misfiled — with one exception, a block the story
+     * named after the user themself ([userNamedWindow]). Second value: the window is new.
      */
     fun routeBlock(
         data: WechatData,
@@ -423,16 +424,26 @@ object WechatReplyAssembler {
         val name = block.chatName?.trim().orEmpty()
         if (name.isEmpty()) return null
         fun group() = chats.firstOrNull { it.type == WX_CHAT_GROUP && it.groupName == name }?.let { it to false }
-        fun single(): Pair<WxChat, Boolean>? {
-            val contact = data.contacts.firstOrNull { it.displayName() == name || it.nickname == name } ?: return null
+        fun single(contact: WxContact): Pair<WxChat, Boolean> {
             val existing = chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
             return (existing ?: WxChat(id = contact.id, type = WX_CHAT_SINGLE, contactId = contact.id)) to (existing == null)
         }
-        return when (block.chatType) {
+        fun byName(): Pair<WxChat, Boolean>? =
+            data.contacts.firstOrNull { it.displayName() == name || it.nickname == name }?.let(::single)
+        val routed = when (block.chatType) {
             WX_CHAT_GROUP -> group()
-            WX_CHAT_SINGLE -> single()
-            else -> single() ?: group()
+            WX_CHAT_SINGLE -> byName()
+            else -> byName() ?: group()
         }
+        if (routed != null) return routed
+        // The story named a private window after the user instead of the contact (it plays the
+        // contact, to whom the user is the other party). The words are still the contact's:
+        // they go to the one contact who speaks in the block, instead of being dropped whole.
+        if (block.chatType == WX_CHAT_GROUP || name != data.userInfo.nickname.trim() || name.isEmpty()) return null
+        val speakers = WechatReplyParser.parseBlock(block)
+            .mapNotNull { line -> line.sender?.let { s -> data.contacts.firstOrNull { !it.blocked && (it.displayName() == s || it.nickname == s) } } }
+            .distinctBy { it.id }
+        return speakers.singleOrNull()?.let(::single)
     }
 
     /** How the story's floors date themselves; see [scanStoryTime]. */

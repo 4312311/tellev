@@ -288,6 +288,29 @@ class WechatReplyAssemblerTest {
         assertEquals("g1", WechatReplyAssembler.routeBlock(d, chats, untyped)!!.first.id)
     }
 
+    @Test fun `a private block named after the user goes to the one contact who speaks in it`() {
+        val d = data(contacts = listOf(contact("p1", "林雨", remark = "小雨"), contact("p2", "陈阳")))
+        val chats = listOf(WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "周末爬山群"))
+        // 正文把私聊块命名成了机主自己的昵称（这个联系人还没有聊天记录时会发生）。
+        val misnamed = WechatReplyParser.extractReplyBlock(block("阿测", "私聊", "[21:05] [文本]小雨: 在吗", "[21:06] [文本]林雨: 睡了吗"))
+        val (chat, isNew) = WechatReplyAssembler.routeBlock(d, chats, misnamed)!!
+        assertEquals("p1", chat.id)
+        assertTrue(isNew)
+        // 块里只有机主自己的话、或几个人说话：不知道归谁，仍然不路由。
+        assertNull(WechatReplyAssembler.routeBlock(d, chats, WechatReplyParser.extractReplyBlock(block("阿测", "私聊", "[21:05] [文本]阿测: 在吗"))))
+        assertNull(
+            WechatReplyAssembler.routeBlock(
+                d, chats, WechatReplyParser.extractReplyBlock(block("阿测", "私聊", "[21:05] [文本]小雨: 在吗", "[21:06] [文本]陈阳: 谁叫我")),
+            ),
+        )
+        // 群聊块不适用；名字不是机主昵称的陌生块照旧不路由。
+        assertNull(WechatReplyAssembler.routeBlock(d, chats, WechatReplyParser.extractReplyBlock(block("阿测", "群聊", "[21:05] [文本]小雨: 在吗"))))
+        assertNull(WechatReplyAssembler.routeBlock(d, chats, WechatReplyParser.extractReplyBlock(block("陌生人", "私聊", "[21:05] [文本]小雨: 在吗"))))
+        // 已有窗口时归到那个窗口，不算新窗口。
+        val existing = chats + singleChat("c1", "p1")
+        assertEquals(false, WechatReplyAssembler.routeBlock(d, existing, misnamed)!!.second)
+    }
+
     // ----------------------------------------------------------------------
     // mergeStory
     // ----------------------------------------------------------------------
