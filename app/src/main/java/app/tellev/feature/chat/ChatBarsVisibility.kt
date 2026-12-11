@@ -49,6 +49,9 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
     fun onDragSettled(atBottom: Boolean) {
         if (!dragging) return
         dragging = false
+        // 停点已不在底部：手势必然离开过底部。事件流被 WebView 卡片截断时
+        // onDragMove 可能漏记「离开」，按停点兜底；停在底部不翻，保留原地曳动保护。
+        if (!atBottom) dragLeftBottom = true
         if (!dragLeftBottom) {
             // 在底部原地曳动：不算到达事件，保持现状（避免把双击收起顶回去）。
             settledAtBottom = false
@@ -71,6 +74,15 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
     /** 键盘弹出时强制显示；收起不改状态。 */
     fun onImeChanged(open: Boolean) {
         if (open) set(true)
+    }
+
+    /**
+     * 兜底收起：用户已滑离底部停稳，但三栏仍是显示状态（手势事件可能被
+     * WebView 卡片截断、或协程时序吞掉）。只收「自动显示」的三栏；双击
+     * 手动唤出的仍然只听双击，不被滚动收走。
+     */
+    fun onUserScrolledAway() {
+        if (!manualShow) set(false)
     }
 
     /** 外部要求回到显示（开关关闭、微信覆盖层打开等）。 */

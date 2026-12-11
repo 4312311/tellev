@@ -118,6 +118,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
@@ -730,6 +731,18 @@ private fun ChatContentScreen(
             // 严格判底会漏触发；停点距底端该距离内即视为到达底部。
             val nearEndPx = with(density) { 48.dp.toPx() }
 
+            // 状态驱动兜底：滑离底部停稳后三栏仍显示（手势事件可能被 WebView
+            // 卡片截断、协程时序吞掉），按状态直接收起，保证「滑回前面必然回到
+            // 沉浸」。双击手动唤出的三栏只听双击；流式跟随停在底部不会触发。
+            LaunchedEffect(barsVisibility) {
+                snapshotFlow {
+                    barsVisibility.visible && barsGestureEnabled.value &&
+                        !listState.isScrollInProgress && !listState.settledNearEnd(nearEndPx)
+                }.distinctUntilChanged().collect { away ->
+                    if (away) barsVisibility.onUserScrolledAway()
+                }
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -737,6 +750,10 @@ private fun ChatContentScreen(
                     .pointerInput(state.currentSession?.id) {
                         // 双击切换三栏显隐：间隔超过系统双击窗口的单击不算数。
                         var lastTapAt = 0L
+                        // 上一手势遗留的停点判定协程：钉底补偿的逐帧滚动会让它在
+                        // 新手势中途醒来抢跑判定（消耗掉 dragging，真正停点反被丢），
+                        // 新手势开始拖动时必须取消它。
+                        var settleJob: kotlinx.coroutines.Job? = null
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             followLatest = false
@@ -754,6 +771,8 @@ private fun ChatContentScreen(
                                         event.changes.forEach { travelled += it.positionChange().getDistance() }
                                         if (!dragged && travelled > slop) {
                                             dragged = true
+                                            settleJob?.cancel()
+                                            settleJob = null
                                             barsVisibility.onDragStart(!listState.canScrollForward)
                                         }
                                         if (dragged) barsVisibility.onDragMove(!listState.canScrollForward)
@@ -777,7 +796,7 @@ private fun ChatContentScreen(
                                         // 等惯性滚动结束再判定停点是否在最底部。
                                         // awaitEachGesture 是受限挂起作用域，等待要放到
                                         // 子协程里做。
-                                        scope.launch {
+                                        settleJob = scope.launch {
                                             // 松手时「拖动」先结束、惯性下一拍才起跑，中间有一拍
                                             // 是停止状态：那一拍不算停点，隔一帧确认仍是停止
                                             // 才判定，否则惯性已经起跑就继续等它结束。

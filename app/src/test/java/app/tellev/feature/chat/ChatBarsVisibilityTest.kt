@@ -43,10 +43,12 @@ class ChatBarsVisibilityTest {
         assertFalse(bars.visible)
         bars.onTap()
         assertTrue(bars.visible)
-        // 手动显示：拖离底部停下保持显示。
+        // 手动显示：拖离底部停下保持显示，状态兜底也不收。
         bars.onDragStart(atBottom = true)
         bars.onDragMove(atBottom = false)
         bars.onDragSettled(atBottom = false)
+        assertTrue(bars.visible)
+        bars.onUserScrolledAway()
         assertTrue(bars.visible)
         // 直到到底部转回自动显示，之后拖离底部重新收起。
         bars.onDragStart(atBottom = false)
@@ -55,6 +57,20 @@ class ChatBarsVisibilityTest {
         bars.onDragStart(atBottom = true)
         bars.onDragMove(atBottom = false)
         bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
+    }
+
+    @Test
+    fun `状态兜底收起只作用于自动显示的三栏`() {
+        val bars = newMachine()
+        // 自动显示后滑离底部：兜底收起。
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        bars.onUserScrolledAway()
+        assertFalse(bars.visible)
+        // 已收起时再触发不产生转换。
+        bars.onUserScrolledAway()
         assertFalse(bars.visible)
     }
 
@@ -79,6 +95,20 @@ class ChatBarsVisibilityTest {
         assertTrue(bars.visible)
         assertTrue(transitions.isEmpty())
         assertFalse(bars.settledAtBottom)
+    }
+
+    @Test
+    fun `底部起拖但事件流中断且停点远离时按停点兜底收起`() {
+        val bars = newMachine()
+        // 自动显示（停在底部）
+        bars.onDragStart(atBottom = false)
+        bars.onDragSettled(atBottom = true)
+        assertTrue(bars.visible)
+        // 在底部起拖，move 事件流被 WebView 卡片截断、未记录离开，
+        // 停点远离底部：必然离开过，应收起而不是被原地曳动保护吞掉。
+        bars.onDragStart(atBottom = true)
+        bars.onDragSettled(atBottom = false)
+        assertFalse(bars.visible)
     }
 
     @Test
