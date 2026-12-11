@@ -201,7 +201,7 @@ data class ComfyListCache(
 
 @Serializable
 data class MediaGenSettings(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     /** JS-style regex literal allowed (`/.../gi`); plain pattern bodies also accepted. */
     val tagRegex: String = DEFAULT_MEDIA_TAG_REGEX,
     /**
