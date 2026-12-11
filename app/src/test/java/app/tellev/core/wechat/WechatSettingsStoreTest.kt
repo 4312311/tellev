@@ -14,6 +14,18 @@ class WechatSettingsStoreTest {
     private val root = Files.createTempDirectory("tellev-wechat-settings-")
     @After fun clean() { root.toFile().deleteRecursively() }
 
+    @Test fun `a story filter that carries nothing goes back to whole floors`() {
+        fun pair(filter: String, tags: String) = WechatSessionSettings(storyContextFilter = filter, storyContextFilterTags = tags)
+        // 旧版本种下的示例对（整层 + content），以及早先迁移写成的「只保留标签内 + 空标签」。
+        assertEquals(pair(WX_STORY_FILTER_ALL, ""), pair(WX_STORY_FILTER_ALL, "content").withoutEmptyStoryFilter())
+        assertEquals(pair(WX_STORY_FILTER_ALL, ""), pair(WX_STORY_FILTER_INSIDE, "").withoutEmptyStoryFilter())
+        assertEquals(pair(WX_STORY_FILTER_ALL, ""), pair(WX_STORY_FILTER_INSIDE, "  ").withoutEmptyStoryFilter())
+        // 用户自己选的组合原样保留。
+        assertEquals(pair(WX_STORY_FILTER_INSIDE, "<content>"), pair(WX_STORY_FILTER_INSIDE, "<content>").withoutEmptyStoryFilter())
+        assertEquals(pair(WX_STORY_FILTER_OUTSIDE, ""), pair(WX_STORY_FILTER_OUTSIDE, "").withoutEmptyStoryFilter())
+        assertEquals(pair(WX_STORY_FILTER_ALL, "<content>"), pair(WX_STORY_FILTER_ALL, "<content>").withoutEmptyStoryFilter())
+    }
+
     @Test fun `missing settings load as the defaults`() = runBlocking {
         assertEquals(WechatSettings(), WechatSettingsStore(ExtensionSettingsStore(root)).load())
     }

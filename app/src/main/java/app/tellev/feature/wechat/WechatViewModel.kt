@@ -20,8 +20,6 @@ import app.tellev.core.wechat.WX_MSG_QUOTE
 import app.tellev.core.wechat.WX_MSG_REDPACKET
 import app.tellev.core.wechat.WX_MSG_TRANSFER
 import app.tellev.core.wechat.WX_MSG_VIDEO
-import app.tellev.core.wechat.WX_STORY_FILTER_ALL
-import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
 import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WX_ACTION_ACCEPTED
@@ -36,6 +34,7 @@ import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
+import app.tellev.core.wechat.withoutEmptyStoryFilter
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.ChatSession
@@ -391,25 +390,16 @@ class WechatViewModel(
         val own = _data.value.sessionSettings
         if (own == null) {
             val initial = (previousConversationSettings(session) ?: takeLegacySessionSettings() ?: WechatSessionSettings())
-                .withoutLegacyFilterSeed()
+                .withoutEmptyStoryFilter()
             updatePhone { current -> if (current.sessionSettings != null) current else current.copy(sessionSettings = initial) }
             return
         }
-        // Phones saved while the filter seeded `<content>` keep that example text forever —
-        // rewrite the old default pair (whole floor + `content`) to the new defaults, once. A
-        // pair the user deliberately changed no longer matches and is left alone.
-        if (own.storyContextFilter == WX_STORY_FILTER_ALL && own.storyContextFilterTags == "content") {
-            updateSessionSettings { it.copy(storyContextFilter = WX_STORY_FILTER_INSIDE, storyContextFilterTags = "") }
+        // A filter pair that carries nothing — the old seeded default, or what an earlier
+        // migration turned it into — goes back to the defaults once (see [withoutEmptyStoryFilter]).
+        if (own != own.withoutEmptyStoryFilter()) {
+            updateSessionSettings { it.withoutEmptyStoryFilter() }
         }
     }
-
-    /** The seeded filter default of the earlier build is the app's example, not a user choice. */
-    private fun WechatSessionSettings.withoutLegacyFilterSeed(): WechatSessionSettings =
-        if (storyContextFilter == WX_STORY_FILTER_ALL && storyContextFilterTags == "content") {
-            copy(storyContextFilter = WX_STORY_FILTER_INSIDE, storyContextFilterTags = "")
-        } else {
-            this
-        }
 
     /** What the previous conversation of the same character has set, newest conversation first. */
     private suspend fun previousConversationSettings(session: ChatSession): WechatSessionSettings? {

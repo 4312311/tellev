@@ -252,6 +252,24 @@ data class WechatSessionSettings(
 )
 
 /**
+ * The filter pair that carries no story at all, put back to whole floors (the defaults):
+ *  - the seeded default of the 12-07 build (whole floors + the example tag `content`), which is
+ *    the app's example and not a user choice;
+ *  - 「只保留标签内的内容」 with no tag, which an earlier migration wrote for the pair above.
+ *    It used to fall back to whole floors; since 「空标签不留层」 it keeps nothing but the
+ *    greeting, so a phone migrated then sends its requests without any recent story.
+ * A pair the user deliberately chose is left alone.
+ */
+fun WechatSessionSettings.withoutEmptyStoryFilter(): WechatSessionSettings =
+    if ((storyContextFilter == WX_STORY_FILTER_ALL && storyContextFilterTags == "content") ||
+        (storyContextFilter == WX_STORY_FILTER_INSIDE && storyContextFilterTags.isBlank())
+    ) {
+        copy(storyContextFilter = WX_STORY_FILTER_ALL, storyContextFilterTags = "")
+    } else {
+        this
+    }
+
+/**
  * One story floor's contribution to the phone: the floor is identified by its message id and
  * the time it carried at import, so a floor whose time the user changed (or that is deleted)
  * has the messages it produced removed before it is read again. Edits that leave the time
