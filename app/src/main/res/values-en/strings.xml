@@ -1428,8 +1428,8 @@
     <string name="mediagen_status_error">Failed</string>
     <string name="mediagen_status_done">Generated</string>
     <string name="mediagen_click_retry">Tap to retry</string>
-    <string name="mediagen_gallery">Gallery</string>
-    <string name="mediagen_gallery_empty">No images generated yet</string>
+    <string name="mediagen_gallery">Library</string>
+    <string name="mediagen_gallery_empty">No images or videos in this chat yet</string>
     <string name="mediagen_select_all">Select all</string>
     <string name="mediagen_delete_selected">Delete selected</string>
     <string name="mediagen_error_no_preset">No ComfyUI preset configured</string>

@@ -425,15 +425,7 @@ internal class MediaGenerationCoordinator(
         }
     }
 
-    /** Cross-session records for the gallery view. */
-    fun readAllMedia(onLoaded: (List<MediaRecord>) -> Unit) {
-        scope.launch {
-            val all = withContext(kotlinx.coroutines.Dispatchers.IO) { mediaStore.readAll() }
-            onLoaded(all)
-        }
-    }
-
-    /** Batch gallery delete; drops the generated image files alongside the records. */
+    /** Batch library delete; drops the generated media files alongside the records. */
     fun deleteMedia(records: List<MediaRecord>) {
         scope.launch {
             withContext(kotlinx.coroutines.Dispatchers.IO) {

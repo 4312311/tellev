@@ -41,7 +41,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,8 +79,8 @@ import kotlinx.coroutines.launch
  * Fullscreen media preview (plugin media preview modal, rewritten as a Material 3 fullscreen
  * dialog): floors newest→oldest, per-floor copy/regenerate actions, meta row with style badge /
  * timestamp / dual prompt copy, declare above the media, plus the「只看未生成/失败」filter whose
- * entries include record-less dormant tags (retry creates the slot). The gallery tab is
- * unchanged from the previous bottom sheet.
+ * entries include record-less dormant tags (retry creates the slot). The library tab shows only
+ * the current session's records, driven live so freshly generated media appears without reload.
  */
 @Composable
 fun MediaPreviewScreen(
@@ -98,7 +97,7 @@ fun MediaPreviewScreen(
     onRetryPending: (MediaPreviewItem.Pending) -> Unit,
     onRegenerateFloor: (MediaPreviewFloor) -> Unit,
     onCopyFloor: (MediaPreviewFloor) -> Unit,
-    onLoadGallery: ((List<MediaRecord>) -> Unit) -> Unit,
+    sessionMedia: List<MediaRecord>,
     onDeleteMedia: (List<MediaRecord>) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -153,9 +152,9 @@ fun MediaPreviewScreen(
                         )
                     } else {
                         GalleryTab(
+                            sessionMedia = sessionMedia,
                             dataRoot = dataRoot,
                             videoDefaultSound = videoDefaultSound,
-                            onLoadGallery = onLoadGallery,
                             onDeleteMedia = onDeleteMedia,
                         )
                     }
@@ -639,21 +638,22 @@ private fun kindLabel(kind: MediaPreviewItemKind): String = when (kind) {
 }
 
 // ---------------------------------------------------------------------------
-// Gallery tab (unchanged from the previous sheet)
+// Library tab (current session's records, live)
 // ---------------------------------------------------------------------------
 
 @Composable
 private fun GalleryTab(
+    sessionMedia: List<MediaRecord>,
     dataRoot: File,
     videoDefaultSound: Boolean,
-    onLoadGallery: ((List<MediaRecord>) -> Unit) -> Unit,
     onDeleteMedia: (List<MediaRecord>) -> Unit,
 ) {
-    var gallery by remember { mutableStateOf<List<MediaRecord>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var lightbox by remember { mutableStateOf<MediaRecord?>(null) }
-    LaunchedEffect(Unit) { onLoadGallery { gallery = it } }
-    val done = gallery.filter { it.status == MediaGenStatus.DONE }
+    // 最新生成的排前面，方便刚出的图直接可见。
+    val done = sessionMedia
+        .filter { it.status == MediaGenStatus.DONE }
+        .sortedByDescending { it.createdAtMillis }
     if (done.isEmpty()) {
         Column(
             modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -708,16 +708,42 @@ private fun GalleryTab(
                                 )
                             }
                         }
+                        // 底部信息：勾选框 + 风格名（如有）+ 文件大小 + 创建时间。
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = isSelected, onCheckedChange = {
                                 selected = if (it) selected + record.id else selected - record.id
                             })
-                            Text(
-                                text = record.prefixName?.takeIf { it.isNotBlank() }
-                                    ?: "${record.sessionId.take(8)}…",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                record.prefixName?.takeIf { it.isNotBlank() }?.let { badge ->
+                                    Text(
+                                        text = badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val meta = remember(record.relativePath, record.createdAtMillis) {
+                                    val file = record.relativePath?.let { rel ->
+                                        dataRoot.resolve(rel).takeIf { f -> f.isFile }
+                                    }
+                                    buildString {
+                                        file?.let { append(formatMediaSize(it.length())) }
+                                        if (isNotEmpty()) append(" · ")
+                                        append(
+                                            mediaTimeFormatter.format(
+                                                Instant.ofEpochMilli(record.createdAtMillis)
+                                                    .atZone(ZoneId.systemDefault())
+                                            )
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -760,3 +786,10 @@ private fun GalleryThumb(record: MediaRecord, dataRoot: File, modifier: Modifier
 }
 
 private val mediaTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+/** Grid cell meta text: compact file size, e.g. `312 B` / `148.3 KB` / `2.05 MB`. */
+private fun formatMediaSize(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+    else -> String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
+}

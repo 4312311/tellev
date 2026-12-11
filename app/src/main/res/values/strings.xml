@@ -1428,8 +1428,8 @@
     <string name="mediagen_status_error">失败</string>
     <string name="mediagen_status_done">已生成</string>
     <string name="mediagen_click_retry">点击重试</string>
-    <string name="mediagen_gallery">图库</string>
-    <string name="mediagen_gallery_empty">还没有生成过图片</string>
+    <string name="mediagen_gallery">媒体库</string>
+    <string name="mediagen_gallery_empty">本会话还没有图片或视频</string>
     <string name="mediagen_select_all">全选</string>
     <string name="mediagen_delete_selected">删除所选</string>
     <string name="mediagen_error_no_preset">未配置 ComfyUI 配置档</string>

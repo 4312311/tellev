@@ -81,8 +81,8 @@ mediagen_status_generating	生成中… %1$s
 mediagen_status_error	失败
 mediagen_status_done	已生成
 mediagen_click_retry	点击重试
-mediagen_gallery	图库
-mediagen_gallery_empty	还没有生成过图片
+mediagen_gallery	媒体库
+mediagen_gallery_empty	本会话还没有图片或视频
 mediagen_select_all	全选
 mediagen_delete_selected	删除所选
 mediagen_error_no_preset	未配置 ComfyUI 配置档

@@ -1215,7 +1215,7 @@ private fun ChatContentScreen(
                         }
                     }
                 },
-                onLoadGallery = viewModel::loadMediaGallery,
+                sessionMedia = mediaRecords,
                 onDeleteMedia = { viewModel.deleteMediaRecords(it) },
                 onClose = { showMediaPreview = false },
             )

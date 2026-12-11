@@ -1334,8 +1334,8 @@ mediagen_status_generating	Generating… %1$s	生成中… %1$s	생성 중… %1
 mediagen_status_error	Failed	失敗	실패
 mediagen_status_done	Generated	生成済み	생성됨
 mediagen_click_retry	Tap to retry	タップして再試行	탭하여 재시도
-mediagen_gallery	Gallery	ギャラリー	갤러리
-mediagen_gallery_empty	No images generated yet	まだ画像が生成されていません	아직 생성된 이미지가 없습니다
+mediagen_gallery	Library	メディアライブラリ	미디어 라이브러리
+mediagen_gallery_empty	No images or videos in this chat yet	このチャットに画像・動画はまだありません	이 채팅에 아직 이미지나 동영상이 없습니다
 mediagen_select_all	Select all	すべて選択	모두 선택
 mediagen_delete_selected	Delete selected	選択を削除	선택 항목 삭제
 mediagen_error_no_preset	No ComfyUI preset configured	ComfyUIプロファイルが未設定	ComfyUI 프리셋이 구성되지 않음

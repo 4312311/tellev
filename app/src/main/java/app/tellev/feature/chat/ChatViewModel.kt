@@ -235,9 +235,6 @@ class ChatViewModel(
     fun mediaFloorTagsText(session: ChatSession, messageId: String, onReady: (String) -> Unit) =
         mediaCoordinator.floorTagsText(session, messageId, onReady)
 
-    fun loadMediaGallery(onLoaded: (List<app.tellev.core.media.MediaRecord>) -> Unit) =
-        mediaCoordinator.readAllMedia(onLoaded)
-
     fun deleteMediaRecords(records: List<app.tellev.core.media.MediaRecord>) =
         mediaCoordinator.deleteMedia(records)
 

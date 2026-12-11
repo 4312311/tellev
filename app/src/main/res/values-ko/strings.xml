@@ -1428,8 +1428,8 @@
     <string name="mediagen_status_error">실패</string>
     <string name="mediagen_status_done">생성됨</string>
     <string name="mediagen_click_retry">탭하여 재시도</string>
-    <string name="mediagen_gallery">갤러리</string>
-    <string name="mediagen_gallery_empty">아직 생성된 이미지가 없습니다</string>
+    <string name="mediagen_gallery">미디어 라이브러리</string>
+    <string name="mediagen_gallery_empty">이 채팅에 아직 이미지나 동영상이 없습니다</string>
     <string name="mediagen_select_all">모두 선택</string>
     <string name="mediagen_delete_selected">선택 항목 삭제</string>
     <string name="mediagen_error_no_preset">ComfyUI 프리셋이 구성되지 않음</string>

@@ -1428,8 +1428,8 @@
     <string name="mediagen_status_error">失敗</string>
     <string name="mediagen_status_done">生成済み</string>
     <string name="mediagen_click_retry">タップして再試行</string>
-    <string name="mediagen_gallery">ギャラリー</string>
-    <string name="mediagen_gallery_empty">まだ画像が生成されていません</string>
+    <string name="mediagen_gallery">メディアライブラリ</string>
+    <string name="mediagen_gallery_empty">このチャットに画像・動画はまだありません</string>
     <string name="mediagen_select_all">すべて選択</string>
     <string name="mediagen_delete_selected">選択を削除</string>
     <string name="mediagen_error_no_preset">ComfyUIプロファイルが未設定</string>
