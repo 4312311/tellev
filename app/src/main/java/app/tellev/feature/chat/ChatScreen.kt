@@ -778,7 +778,13 @@ private fun ChatContentScreen(
                                         // awaitEachGesture 是受限挂起作用域，等待要放到
                                         // 子协程里做。
                                         scope.launch {
-                                            snapshotFlow { listState.isScrollInProgress }.first { !it }
+                                            // 松手时「拖动」先结束、惯性下一拍才起跑，中间有一拍
+                                            // 是停止状态：那一拍不算停点，隔一帧确认仍是停止
+                                            // 才判定，否则惯性已经起跑就继续等它结束。
+                                            do {
+                                                snapshotFlow { listState.isScrollInProgress }.first { !it }
+                                                withFrameNanos { }
+                                            } while (listState.isScrollInProgress)
                                             // 停点判定放宽到距底端 nearEndPx 以内：惯性停在
                                             // 底端前几十像素也算「到底」，不再漏触发退出。
                                             barsVisibility.onDragSettled(listState.settledNearEnd(nearEndPx))
