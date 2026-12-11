@@ -731,15 +731,23 @@ private fun ChatContentScreen(
             // 严格判底会漏触发；停点距底端该距离内即视为到达底部。
             val nearEndPx = with(density) { 48.dp.toPx() }
 
-            // 状态驱动兜底：滑离底部停稳后三栏仍显示（手势事件可能被 WebView
-            // 卡片截断、协程时序吞掉），按状态直接收起，保证「滑回前面必然回到
-            // 沉浸」。双击手动唤出的三栏只听双击；流式跟随停在底部不会触发。
+            // 逐帧采样滑回收起：列表滑离底部阈值后固定 300ms 且仍在阈值外，
+            // 即收起三栏——不等惯性停稳（WebView 卡片接管触摸后经 View 层嵌套
+            // 滚动驱动列表时，DragInteraction 不会发出、isScrollInProgress 被它
+            // 握到惯性结束，停点判定要陪等整个惯性段）。0.3s 内滑回底部则不收。
+            // 双击手动唤出的三栏只听双击；键盘弹出时不抢；流式跟随钉在底部不会触发。
             LaunchedEffect(barsVisibility) {
-                snapshotFlow {
-                    barsVisibility.visible && barsGestureEnabled.value &&
-                        !listState.isScrollInProgress && !listState.settledNearEnd(nearEndPx)
-                }.distinctUntilChanged().collect { away ->
-                    if (away) barsVisibility.onUserScrolledAway()
+                var awaySince = Long.MAX_VALUE
+                while (true) {
+                    val frame = withFrameNanos { it }
+                    val away = barsGestureEnabled.value && barsVisibility.visible &&
+                        !barsVisibility.isManualShow && !listState.settledNearEnd(nearEndPx)
+                    if (away) {
+                        if (awaySince == Long.MAX_VALUE) awaySince = frame
+                        if (frame - awaySince >= 300_000_000L) barsVisibility.onUserScrolledAway()
+                    } else {
+                        awaySince = Long.MAX_VALUE
+                    }
                 }
             }
 

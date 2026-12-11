@@ -30,6 +30,9 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
     /** 当前显示是否为双击手动唤出：手动的不被「拖离底部」自动收起。 */
     private var manualShow = false
 
+    /** [manualShow] 的只读出口，供宿主的逐帧兜底采样免打扰手动唤出的三栏。 */
+    val isManualShow: Boolean get() = manualShow
+
     private var dragging = false
     private var dragLeftBottom = false
 
