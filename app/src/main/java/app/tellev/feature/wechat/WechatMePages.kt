@@ -66,6 +66,9 @@ import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WX_API_CUSTOM
 import app.tellev.core.wechat.WX_API_MAIN
+import app.tellev.core.wechat.WX_AVATAR_FORMAT_EN
+import app.tellev.core.wechat.WX_AVATAR_FORMAT_TAGS
+import app.tellev.core.wechat.WX_AVATAR_FORMAT_ZH
 import app.tellev.core.wechat.WX_WX_THEME_CLASSIC
 import app.tellev.core.wechat.WX_WX_THEME_FOLLOW_APP
 import app.tellev.core.wechat.WX_WX_THEME_NIGHT
@@ -153,6 +156,7 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     // 个人信息（头像/昵称/描述）合并在一个编辑层里改；头像点进去仍是原来的选图弹层。
     var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var aiDialog by rememberSaveable { mutableStateOf(false) }
+    var avatarDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     // 正文身份与微信存档不一致的询问：进页时检查一次，选择「保持」会弹二次警告。
     val personaMismatch by viewModel.personaMismatch.collectAsState()
@@ -212,6 +216,7 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
                 item(key = "ai") {
                     val generating by viewModel.generatingContacts.collectAsState()
+                    val batch = viewModel.generatingAvatars.collectAsState().value
                     WxCellsGroup {
                         WxCell(
                             title = stringResource(R.string.wx_menu_ai_contacts),
@@ -220,9 +225,34 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             } else {
                                 stringResource(R.string.wx_me_ai_contacts_desc)
                             },
-                            onClick = if (generating) null else ({ aiDialog = true }),
+                            onClick = if (generating || batch != null) null else ({ aiDialog = true }),
                             leading = { WxIconChip(WxIcAddFriends, Wx.orange) },
                             trailing = if (generating) {
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Wx.brand,
+                                    )
+                                }
+                            } else null,
+                            showDivider = true,
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_menu_ai_avatars),
+                            desc = when {
+                                batch != null -> stringResource(R.string.wx_avatar_generating_progress, batch.done + 1, batch.total)
+                                generating -> stringResource(R.string.wx_ai_generating)
+                                !data.contacts.any { it.source == "ai" } -> stringResource(R.string.wx_avatar_need_contacts)
+                                else -> stringResource(R.string.wx_me_ai_avatars_desc)
+                            },
+                            onClick = if (generating || batch != null || data.contacts.none { it.source == "ai" }) {
+                                null
+                            } else {
+                                ({ avatarDialog = true })
+                            },
+                            leading = { WxIconChip(WxIcCamera, Wx.blue) },
+                            trailing = if (batch != null) {
                                 {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
@@ -344,6 +374,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     if (aiDialog) {
         AiContactsDialog(viewModel = viewModel, data = data, onGoWorlds = { page = "worlds" }, onDismiss = { aiDialog = false })
+    }
+    if (avatarDialog) {
+        AiAvatarsDialog(viewModel = viewModel, data = data, onDismiss = { avatarDialog = false })
     }
     // 正文身份与微信存档不一致：先问是否跟随；选「保持」再警告一次后果。
     personaMismatch?.let {
@@ -515,6 +548,100 @@ private fun AiContactsDialog(
             dismissText = stringResource(R.string.wx_close),
         )
     }
+}
+
+/**
+ * 头像批量弹窗：联系人勾选列表（已有提示词的默认不选，行尾带状态小标签），底部实时
+ * 人数。生图没启用或没配预设时给出引导并禁用确认；确认后交给 ViewModel，弹层关闭，
+ * 进度在「我」页入口行上转圈。
+ */
+@Composable
+private fun AiAvatarsDialog(
+    viewModel: WechatViewModel,
+    data: WechatData,
+    onDismiss: () -> Unit,
+) {
+    val mediaReady by viewModel.avatarMediaReady.collectAsState()
+    LaunchedEffectCompat { viewModel.refreshAvatarMediaReady() }
+    var checked by rememberSaveable {
+        mutableStateOf(data.contacts.filter { it.avatarPrompt.isBlank() }.map { it.id }.toSet())
+    }
+    val contacts = data.contacts
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_menu_ai_avatars),
+        content = {
+            Column {
+                Text(stringResource(R.string.wx_avatar_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
+                if (!mediaReady) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.wx_avatar_media_off),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.orange,
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    contacts.forEach { contact ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    checked = if (contact.id in checked) checked - contact.id else checked + contact.id
+                                }
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Checkbox(
+                                checked = contact.id in checked,
+                                onCheckedChange = {
+                                    checked = if (it) checked + contact.id else checked - contact.id
+                                },
+                            )
+                            WxContactAvatar(data = data, contactId = contact.id, size = 36.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(contact.displayName().ifBlank { "?" }, fontSize = 15.sp, color = Wx.fg0, maxLines = 1)
+                                val tags = buildList {
+                                    if (contact.avatarPrompt.isNotBlank()) add(stringResource(R.string.wx_avatar_tag_has_prompt))
+                                    if (contact.avatarPath.isNotBlank()) {
+                                        add(stringResource(R.string.wx_avatar_tag_has_avatar))
+                                    } else if (contact.avatarPrompt.isNotBlank()) {
+                                        add(stringResource(R.string.wx_avatar_tag_no_image))
+                                    }
+                                }
+                                if (tags.isNotEmpty()) {
+                                    Text(tags.joinToString(" · "), fontSize = 12.sp, color = Wx.fg2, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    if (contacts.isEmpty()) {
+                        Text(stringResource(R.string.wx_empty_contacts), fontSize = 14.sp, color = Wx.fg2)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.wx_avatar_batch_count, checked.size),
+                    fontSize = 13.sp,
+                    color = Wx.fg1,
+                )
+            }
+        },
+        confirmText = stringResource(R.string.wx_ai_generate),
+        confirmEnabled = mediaReady && checked.isNotEmpty(),
+        onConfirm = {
+            onDismiss()
+            viewModel.generateAvatarsBatch(checked.toList())
+        },
+        dismissText = stringResource(R.string.wx_cancel),
+    )
 }
 
 /** 子页骨架：44dp 顶栏 + bg0 内容列。 */
@@ -1065,6 +1192,38 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             PromptSlot(
                 WechatPromptSlot.AI_CONTACTS, R.string.wx_prompt_ai_contacts_label, draft, maxLines = 6,
                 onDeleteRequest = askDelete, onChange = { draft = it },
+            )
+            PromptSlot(
+                WechatPromptSlot.CONTACT_AVATAR, R.string.wx_prompt_contact_avatar_label, draft, maxLines = 8,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
+            // 生成结果写法：AI 写出的提示词是中文描述、英文描述还是 danbooru 标签。
+            // 即点即存；槽位规则文案始终中文，写法要求由请求组装时追加。
+            WxSectionTitle(stringResource(R.string.wx_avatar_format_section))
+            val formats = listOf(
+                WX_AVATAR_FORMAT_ZH to stringResource(R.string.wx_avatar_format_zh),
+                WX_AVATAR_FORMAT_EN to stringResource(R.string.wx_avatar_format_en),
+                WX_AVATAR_FORMAT_TAGS to stringResource(R.string.wx_avatar_format_tags),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                formats.forEach { (value, label) ->
+                    RadioButton(
+                        selected = settings.avatarPromptFormat == value,
+                        onClick = { viewModel.saveSettings(settings.copy(avatarPromptFormat = value)) },
+                    )
+                    Text(label, fontSize = 13.sp, color = Wx.fg0)
+                    Spacer(Modifier.width(8.dp))
+                }
+            }
+            Text(
+                stringResource(R.string.wx_avatar_format_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
             WxTextField(

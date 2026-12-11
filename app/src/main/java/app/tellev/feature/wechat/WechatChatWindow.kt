@@ -512,6 +512,12 @@ internal fun WechatChatWindow(
                 }
             },
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(contact.id, bytes, onSaved) },
+            onGenerateAvatar = { prompt, onDone ->
+                viewModel.generateContactAvatar(contact.id, prompt.trim().ifBlank { null }) { ok, avatarRel, originalRel ->
+                    onDone(ok, avatarRel, originalRel)
+                }
+            },
+            generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
         )
     }
     if (groupInfo) {

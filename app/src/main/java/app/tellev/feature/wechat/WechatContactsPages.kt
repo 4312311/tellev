@@ -185,6 +185,12 @@ internal fun WechatContactsPage(
                 }
             },
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(contact.id, bytes, onSaved) },
+            onGenerateAvatar = { prompt, onDone ->
+                viewModel.generateContactAvatar(contact.id, prompt.trim().ifBlank { null }) { ok, avatarRel, originalRel ->
+                    onDone(ok, avatarRel, originalRel)
+                }
+            },
+            generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
         )
     }
     editGroup?.let { chat ->
@@ -269,7 +275,9 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
 
 /**
  * 联系人资料。头像区在 [onSaveAvatar] 非空时可上传本地图片（选择后先进裁剪框）；
- * 删除需要二次确认；发消息是右侧的绿色实心按钮。
+ * AI 头像点头像可直接裁原图。提示词框（角色特征提示词）为空时「AI 生成头像」先写
+ * 提示词再出图，有内容时「重新生成」按框里的内容出图——提示词与头像立即落档，
+ * 其它字段仍要点保存。删除需要二次确认；发消息是右侧的绿色实心按钮。
  */
 @Composable
 internal fun ContactEditDialog(
@@ -279,6 +287,8 @@ internal fun ContactEditDialog(
     onDelete: (() -> Unit)?,
     onOpenChat: (() -> Unit)? = null,
     onSaveAvatar: ((ByteArray, onSaved: (String) -> Unit) -> Unit)? = null,
+    onGenerateAvatar: ((prompt: String, onDone: (ok: Boolean, avatarPath: String, originalPath: String) -> Unit) -> Unit)? = null,
+    generatingAvatar: Boolean = false,
 ) {
     val context = LocalContext.current
     val graph = LocalTellevGraph.current
@@ -288,6 +298,8 @@ internal fun ContactEditDialog(
     var persona by remember { mutableStateOf(initial.persona) }
     var gender by remember { mutableStateOf(initial.gender) }
     var avatarPath by remember(initial.id) { mutableStateOf(initial.avatarPath) }
+    var avatarPrompt by remember(initial.id) { mutableStateOf(initial.avatarPrompt) }
+    var originalPath by remember(initial.id) { mutableStateOf(initial.avatarOriginalPath) }
     var confirmDelete by remember { mutableStateOf(false) }
     var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
     val genders = listOf(
@@ -298,6 +310,10 @@ internal fun ContactEditDialog(
     val avatarFile = avatarPath.takeIf { it.isNotBlank() }?.let {
         java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
     } ?: rememberWxAvatarFile(initial)
+    // AI 头像的原图还在：点头像直接进裁剪框重新裁，不用重新选图。
+    val originalFile = originalPath.takeIf { it.isNotBlank() }?.let {
+        java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
+    }
     val pickAvatar = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri -> if (uri != null) cropSource = uri }
@@ -307,13 +323,19 @@ internal fun ContactEditDialog(
         title = if (initial.nickname.isBlank()) stringResource(R.string.wx_contact_new) else stringResource(R.string.wx_contact_edit),
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 头像区：点头像或文字上传；裁完落盘后即时预览。
+                // 头像区：点头像上传（AI 头像则裁原图）；裁完落盘后即时预览。
                 if (onSaveAvatar != null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable { pickAvatar.launch("image/*") },
+                                .clickable {
+                                    if (originalFile != null) {
+                                        cropSource = android.net.Uri.fromFile(originalFile)
+                                    } else {
+                                        pickAvatar.launch("image/*")
+                                    }
+                                },
                         ) {
                             WxAvatar(file = avatarFile, name = initial.displayName().ifBlank { "?" }, size = 64.dp)
                         }
@@ -325,6 +347,29 @@ internal fun ContactEditDialog(
                                 .clickable { pickAvatar.launch("image/*") }
                                 .padding(top = 4.dp),
                         )
+                        if (onGenerateAvatar != null) {
+                            Text(
+                                stringResource(
+                                    when {
+                                        generatingAvatar -> R.string.wx_avatar_generating_one
+                                        avatarPrompt.isBlank() -> R.string.wx_avatar_generate
+                                        else -> R.string.wx_avatar_regen
+                                    },
+                                ),
+                                fontSize = 12.sp,
+                                color = if (generatingAvatar) Wx.fg2 else Wx.link,
+                                modifier = Modifier
+                                    .clickable(enabled = !generatingAvatar) {
+                                        onGenerateAvatar.invoke(avatarPrompt) { ok, avatarRel, originalRel ->
+                                            if (ok) {
+                                                avatarPath = avatarRel
+                                                originalPath = originalRel
+                                            }
+                                        }
+                                    }
+                                    .padding(top = 4.dp),
+                            )
+                        }
                     }
                 }
                 WxTextField(nickname, { nickname = it }, placeholder = stringResource(R.string.wx_field_nickname), singleLine = true)
@@ -339,6 +384,7 @@ internal fun ContactEditDialog(
                 }
                 WxTextField(relation, { relation = it }, placeholder = stringResource(R.string.wx_field_relation), singleLine = true)
                 WxTextField(persona, { persona = it }, placeholder = stringResource(R.string.wx_field_persona), minLines = 2, maxLines = 4)
+                WxTextField(avatarPrompt, { avatarPrompt = it }, placeholder = stringResource(R.string.wx_avatar_prompt_hint), minLines = 2, maxLines = 4)
             }
         },
         confirmText = stringResource(R.string.wx_save),
@@ -350,6 +396,7 @@ internal fun ContactEditDialog(
                 persona = persona.trim(),
                 gender = gender,
                 avatarPath = avatarPath,
+                avatarPrompt = avatarPrompt.trim(),
             ))
         },
         dismissText = if (onDelete != null) stringResource(R.string.wx_delete) else stringResource(R.string.wx_cancel),
