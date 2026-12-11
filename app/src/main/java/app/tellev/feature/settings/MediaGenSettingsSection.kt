@@ -1431,17 +1431,18 @@ private fun MediaGenStyleImageRow(mg: MediaGenEditState, idx: Int, image: String
         if (uri != null) cropSource = uri
     }
 
+    // 宽度撑满、高度按图片原始比例（固定 16:9 会把竖图压扁）；空态占位保留 16:9。
     Box(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
             .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         if (image.isBlank()) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
                     .clickable { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -1462,9 +1463,9 @@ private fun MediaGenStyleImageRow(mg: MediaGenEditState, idx: Int, image: String
             AsyncImage(
                 model = image,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .clickable { zoomed = true },
             )
             Row(
