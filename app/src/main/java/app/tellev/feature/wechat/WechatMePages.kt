@@ -1207,15 +1207,20 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             ) {
+                // 三项等分宽度：窄屏/大字体下「danbooru 标签」最长，不均分会被挤成一列竖排。
                 formats.forEach { (value, label) ->
-                    RadioButton(
-                        selected = settings.avatarPromptFormat == value,
-                        onClick = { viewModel.saveSettings(settings.copy(avatarPromptFormat = value)) },
-                    )
-                    Text(label, fontSize = 13.sp, color = Wx.fg0)
-                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        RadioButton(
+                            selected = settings.avatarPromptFormat == value,
+                            onClick = { viewModel.saveSettings(settings.copy(avatarPromptFormat = value)) },
+                        )
+                        Text(label, fontSize = 13.sp, lineHeight = 17.sp, color = Wx.fg0, maxLines = 2)
+                    }
                 }
             }
             Text(
