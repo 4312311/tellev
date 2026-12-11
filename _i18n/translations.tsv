@@ -1769,3 +1769,30 @@ mediagen_preview_pending_empty	Nothing pending or failed	未生成・失敗は�
 mediagen_floor_regen_done	Floor %1$d regenerated: %2$d succeeded	第 %1$d 楼の再生成完了：成功 %2$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공
 mediagen_floor_regen_partial	Floor %1$d regenerated: %2$d succeeded, %3$d failed	第 %1$d 楼の再生成完了：成功 %2$d 枚、失敗 %3$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공, %3$d장 실패
 mediagen_retry_streaming	This floor is still generating; retry after the reply finishes	このフロートは生成中です。返信完了後に再試行してください	이 층은 아직 응답 생성 중입니다. 완료 후 다시 시도하세요
+wx_menu_ai_avatars	AI avatars	AIアバター生成	AI 아바타 생성
+wx_me_ai_avatars_desc	Writes appearance prompts from personas and world books, then generates avatars	人設と世界書から外見プロンプトを書き、アバターを順に生成	인물 설정과 월드북으로 외모 프롬프트를 쓰고 아바타를 생성합니다
+wx_avatar_need_contacts	Generate AI contacts first	先にAI連絡先を生成してください	먼저 AI 연락처를 생성하세요
+wx_avatar_generating_progress	Generating avatars %1$d/%2$d	アバターを生成中 %1$d/%2$d	아바타 생성 중 %1$d/%2$d
+wx_avatar_intro	Writes appearance prompts from each contact's persona, the story and the world books, then generates avatars one by one. Checked contacts get their prompt rewritten and the existing avatar replaced.	連絡先の人設・ストーリー・世界書から外見プロンプトを書き、アバターを順に生成します。チェックした連絡先はプロンプトを再生成し、既存のアバターを上書きします。	연락처의 인물 설정, 스토리, 월드북으로 외모 프롬프트를 쓰고 아바타를 하나씩 생성합니다. 선택한 연락처는 프롬프트를 다시 쓰고 기존 아바타를 덮어씁니다.
+wx_avatar_tag_has_prompt	Has prompt	プロンプトあり	프롬프트 있음
+wx_avatar_tag_has_avatar	Has avatar	アバターあり	아바타 있음
+wx_avatar_tag_no_image	Not generated	未生成	미생성
+wx_avatar_batch_count	%1$d avatars will be generated	%1$d 件のアバターを生成します	아바타 %1$d개가 생성됩니다
+wx_avatar_media_off	Image generation is off or no preset is selected: configure it under Settings → Media generation first	画像生成が無効かプリセット未選択です：先に設定の「メディア生成」で設定してください	이미지 생성이 꺼져 있거나 프리셋이 없습니다: 먼저 설정의 「미디어 생성」에서 구성하세요
+wx_avatar_done_title	Avatars generated	アバター生成完了	아바타 생성 완료
+wx_avatar_done	%1$d succeeded, %2$d failed	成功 %1$d 件、失敗 %2$d 件	성공 %1$d개, 실패 %2$d개
+wx_avatar_failed_title	Avatar generation failed	アバター生成失敗	아바타 생성 실패
+wx_avatar_prompt_label	Appearance prompt	外見プロンプ트	외모 프롬프트
+wx_avatar_prompt_hint	The AI-written avatar prompt, editable; "Regenerate" uses what is written here	AIが書いたアバタープロンプト。編集可。「再生成」はここの内容で出図します	AI가 작성한 아바타 프롬프트, 수정 가능. 「다시 생성」은 여기 내용으로 생성합니다
+wx_avatar_generate	Generate avatar	アバターを生成	아바타 생성
+wx_avatar_regen	Regenerate	再生成	다시 생성
+wx_avatar_generating_one	Generating…	生成中…	생성 중…
+wx_avatar_write_user_turn	Write an avatar prompt for each contact above.	上の連絡先のアバタープロンプトを書いてください。	위 연락처의 아바타 프롬프트를 작성하세요.
+wx_avatar_prompt_missing	The prompt is blank: generate one with AI or write it yourself	プロンプトが空です：AIで生成するか自分で入力してください	프롬프트가 비어 있습니다: AI로 생성하거나 직접 입력하세요
+wx_avatar_crop_failed	Failed to crop the avatar	アバターの切り抜きに失敗しました	아바타 크롭 실패
+wx_prompt_contact_avatar_label	Contact avatar prompt	連絡先アバタープロンプ트	연락처 아바타 프롬프트
+wx_avatar_format_section	Output wording	出力の書き方	출력 방식
+wx_avatar_format_zh	Chinese description	中国語の説明	중국어 설명
+wx_avatar_format_en	English description	英語の説明	영어 설명
+wx_avatar_format_tags	danbooru tags	danbooru タグ	danbooru 태그
+wx_avatar_format_hint	Switching the wording only affects prompts written afterwards; existing ones stay as they are	書き方の切り替えは今後書かれるプロンプトにのみ影響し、既存のものは変わりません	방식 변경은 이후 작성되는 프롬프트에만 적용되며 기존 것은 그대로입니다

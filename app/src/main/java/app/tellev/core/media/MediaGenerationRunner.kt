@@ -73,18 +73,22 @@ class MediaGenerationRunner(
      *
      * [forceRandomSeed] overrides a preset's fixed seed for this one generation (floor
      * regeneration: a fixed seed would reproduce nearly the same image, plugin semantics).
+     *
+     * [consumeStyle] = false applies the style the cursor currently stands on without advancing
+     * it (the contact-avatar batch: a wall of avatars must not eat the chat images' style cycle).
      */
     suspend fun generate(
         modifiedPrompt: String,
         mediaType: String,
         forceRandomSeed: Boolean = false,
+        consumeStyle: Boolean = true,
     ): Output {
         val settings = settingsStore.load()
         val preset = settings.activePreset()
             ?: error(UiStrings.get(S.mediagen_error_no_preset))
 
         val stylePick = MediaPromptPipeline.pickPromptStyle(preset)
-        if (stylePick.updatedPreset != preset) {
+        if (consumeStyle && stylePick.updatedPreset != preset) {
             settingsStore.save(replacePreset(settings, stylePick.updatedPreset))
         }
         val finalPrompt = MediaPromptPipeline.buildFinalPrompt(

@@ -81,6 +81,16 @@ data class WxContact(
     val avatarPath: String = "",
     /** Linked app character card id; when set, the card file doubles as the avatar. */
     val characterId: String = "",
+    /**
+     * AI 头像的提示词（「角色特征提示词」栏）：头像批量/单发生成时写在这里，用户可改，
+     * 重新生成按它出图。空 = 还没生成过。
+     */
+    val avatarPrompt: String = "",
+    /**
+     * AI 头像的原图（裁剪前）路径，相对数据根；点头像可拿它重新裁剪。空 = 头像不是
+     * AI 生成的（上传或角色卡），没有原图可裁。
+     */
+    val avatarOriginalPath: String = "",
     val blocked: Boolean = false,
     /** "manual" | "ai" */
     val source: String = "manual",

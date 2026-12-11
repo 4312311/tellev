@@ -1769,6 +1769,33 @@ object S {
     const val wx_inner_edit_hint = "wx_inner_edit_hint"
     const val wx_prompt_timetag_label = "wx_prompt_timetag_label"
     const val wx_prompt_timetag_note = "wx_prompt_timetag_note"
+    const val wx_menu_ai_avatars = "wx_menu_ai_avatars"
+    const val wx_me_ai_avatars_desc = "wx_me_ai_avatars_desc"
+    const val wx_avatar_need_contacts = "wx_avatar_need_contacts"
+    const val wx_avatar_generating_progress = "wx_avatar_generating_progress"
+    const val wx_avatar_intro = "wx_avatar_intro"
+    const val wx_avatar_tag_has_prompt = "wx_avatar_tag_has_prompt"
+    const val wx_avatar_tag_has_avatar = "wx_avatar_tag_has_avatar"
+    const val wx_avatar_tag_no_image = "wx_avatar_tag_no_image"
+    const val wx_avatar_batch_count = "wx_avatar_batch_count"
+    const val wx_avatar_media_off = "wx_avatar_media_off"
+    const val wx_avatar_done_title = "wx_avatar_done_title"
+    const val wx_avatar_done = "wx_avatar_done"
+    const val wx_avatar_failed_title = "wx_avatar_failed_title"
+    const val wx_avatar_prompt_label = "wx_avatar_prompt_label"
+    const val wx_avatar_prompt_hint = "wx_avatar_prompt_hint"
+    const val wx_avatar_generate = "wx_avatar_generate"
+    const val wx_avatar_regen = "wx_avatar_regen"
+    const val wx_avatar_generating_one = "wx_avatar_generating_one"
+    const val wx_avatar_write_user_turn = "wx_avatar_write_user_turn"
+    const val wx_avatar_prompt_missing = "wx_avatar_prompt_missing"
+    const val wx_avatar_crop_failed = "wx_avatar_crop_failed"
+    const val wx_prompt_contact_avatar_label = "wx_prompt_contact_avatar_label"
+    const val wx_avatar_format_section = "wx_avatar_format_section"
+    const val wx_avatar_format_zh = "wx_avatar_format_zh"
+    const val wx_avatar_format_en = "wx_avatar_format_en"
+    const val wx_avatar_format_tags = "wx_avatar_format_tags"
+    const val wx_avatar_format_hint = "wx_avatar_format_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3536,6 +3563,33 @@ object S {
         "wx_inner_edit_hint" to R.string.wx_inner_edit_hint,
         "wx_prompt_timetag_label" to R.string.wx_prompt_timetag_label,
         "wx_prompt_timetag_note" to R.string.wx_prompt_timetag_note,
+        "wx_menu_ai_avatars" to R.string.wx_menu_ai_avatars,
+        "wx_me_ai_avatars_desc" to R.string.wx_me_ai_avatars_desc,
+        "wx_avatar_need_contacts" to R.string.wx_avatar_need_contacts,
+        "wx_avatar_generating_progress" to R.string.wx_avatar_generating_progress,
+        "wx_avatar_intro" to R.string.wx_avatar_intro,
+        "wx_avatar_tag_has_prompt" to R.string.wx_avatar_tag_has_prompt,
+        "wx_avatar_tag_has_avatar" to R.string.wx_avatar_tag_has_avatar,
+        "wx_avatar_tag_no_image" to R.string.wx_avatar_tag_no_image,
+        "wx_avatar_batch_count" to R.string.wx_avatar_batch_count,
+        "wx_avatar_media_off" to R.string.wx_avatar_media_off,
+        "wx_avatar_done_title" to R.string.wx_avatar_done_title,
+        "wx_avatar_done" to R.string.wx_avatar_done,
+        "wx_avatar_failed_title" to R.string.wx_avatar_failed_title,
+        "wx_avatar_prompt_label" to R.string.wx_avatar_prompt_label,
+        "wx_avatar_prompt_hint" to R.string.wx_avatar_prompt_hint,
+        "wx_avatar_generate" to R.string.wx_avatar_generate,
+        "wx_avatar_regen" to R.string.wx_avatar_regen,
+        "wx_avatar_generating_one" to R.string.wx_avatar_generating_one,
+        "wx_avatar_write_user_turn" to R.string.wx_avatar_write_user_turn,
+        "wx_avatar_prompt_missing" to R.string.wx_avatar_prompt_missing,
+        "wx_avatar_crop_failed" to R.string.wx_avatar_crop_failed,
+        "wx_prompt_contact_avatar_label" to R.string.wx_prompt_contact_avatar_label,
+        "wx_avatar_format_section" to R.string.wx_avatar_format_section,
+        "wx_avatar_format_zh" to R.string.wx_avatar_format_zh,
+        "wx_avatar_format_en" to R.string.wx_avatar_format_en,
+        "wx_avatar_format_tags" to R.string.wx_avatar_format_tags,
+        "wx_avatar_format_hint" to R.string.wx_avatar_format_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5304,5 +5358,32 @@ object S {
         "wx_inner_edit_hint" to "内心描写（选填，没说出口的话）",
         "wx_prompt_timetag_label" to "时间标签提醒",
         "wx_prompt_timetag_note" to "每次正文请求的最后一行都会注入这段提醒，要求模型的回复带 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime> 时间标签。内置文案只读，点「复制」改成自己的预设后可修改；不选预设时用内置文案。",
+        "wx_menu_ai_avatars" to "AI 生成头像",
+        "wx_me_ai_avatars_desc" to "根据人设和世界书写外貌提示词，逐个生成头像",
+        "wx_avatar_need_contacts" to "请先 AI 生成联系人",
+        "wx_avatar_generating_progress" to "正在生成头像 %1\$d/%2\$d",
+        "wx_avatar_intro" to "根据联系人的人设、剧情与世界书写外貌提示词，再逐个生成头像。勾选的联系人会重写提示词并覆盖现有头像。",
+        "wx_avatar_tag_has_prompt" to "已有提示词",
+        "wx_avatar_tag_has_avatar" to "已有头像",
+        "wx_avatar_tag_no_image" to "未出图",
+        "wx_avatar_batch_count" to "本次将生成 %1\$d 个头像",
+        "wx_avatar_media_off" to "生图未启用或未选预设：先到设置页的「媒体生成」里配好再回来",
+        "wx_avatar_done_title" to "头像已生成",
+        "wx_avatar_done" to "成功 %1\$d 个，失败 %2\$d 个",
+        "wx_avatar_failed_title" to "头像生成失败",
+        "wx_avatar_prompt_label" to "角色特征提示词",
+        "wx_avatar_prompt_hint" to "AI 生成的头像提示词，可手动修改；「重新生成」按这里的内容出图",
+        "wx_avatar_generate" to "AI 生成头像",
+        "wx_avatar_regen" to "重新生成",
+        "wx_avatar_generating_one" to "生成中…",
+        "wx_avatar_write_user_turn" to "请为以上联系人写头像提示词。",
+        "wx_avatar_prompt_missing" to "提示词为空：先让 AI 生成或自己填写",
+        "wx_avatar_crop_failed" to "头像裁剪失败",
+        "wx_prompt_contact_avatar_label" to "联系人头像提示词",
+        "wx_avatar_format_section" to "生成结果写法",
+        "wx_avatar_format_zh" to "中文描述",
+        "wx_avatar_format_en" to "英文描述",
+        "wx_avatar_format_tags" to "danbooru 标签",
+        "wx_avatar_format_hint" to "切换写法只影响之后新写的提示词，已有的不变",
     )
 }

@@ -29,7 +29,12 @@ class WechatContactMergeTest {
     }
 
     @Test fun `regenerating refreshes the same ai contact in place and keeps its chat`() {
-        val old = ai("wxa-江棠", "江棠").copy(avatarPath = "user/avatars/jt.png", blocked = true)
+        val old = ai("wxa-江棠", "江棠").copy(
+            avatarPath = "user/avatars/jt.png",
+            avatarPrompt = "1girl, painter",
+            avatarOriginalPath = "user/avatars/avai-jt.png",
+            blocked = true,
+        )
         val current = WechatData(
             contacts = listOf(ai("wxa-林芝夏", "林芝夏"), old),
             chats = listOf(
@@ -44,6 +49,9 @@ class WechatContactMergeTest {
         assertEquals(listOf("wxa-江棠"), merged.contacts.map { it.id })
         assertEquals("邻居阿姨", merged.contacts[0].persona)
         assertEquals("user/avatars/jt.png", merged.contacts[0].avatarPath)
+        // 用户改过的头像提示词和 AI 原图不属于重生成要刷新的字段，原样保留。
+        assertEquals("1girl, painter", merged.contacts[0].avatarPrompt)
+        assertEquals("user/avatars/avai-jt.png", merged.contacts[0].avatarOriginalPath)
         assertTrue(merged.contacts[0].blocked)
         assertEquals("ai", merged.contacts[0].source)
         // 林芝夏 left with its single chat; the group chat stays as it was.

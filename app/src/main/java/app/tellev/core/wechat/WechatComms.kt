@@ -28,6 +28,8 @@ import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.io.File
 
 /**
  * Phone-side communication engine: silent LLM requests (no chat floors) + media generation for
@@ -56,6 +59,10 @@ class WechatComms(
     private val store: WechatStore,
     private val mediaRunner: MediaGenerationRunner,
     private val mediaSettingsStore: MediaGenSettingsStore,
+    /**
+     * AI 头像出图后的裁剪落盘。可注入：JVM 单测跑不出图链路时换假的。
+     */
+    private val avatarCropper: AvatarImageCropper = AndroidAvatarImageCropper,
     /**
      * App 级「使用微信」开关的实时读数。false 时一切生成/写入停摆：入口直接返回
      * 「未启用」不发请求；已发出的请求在返回落盘前再查一次，关闭后结果丢弃
@@ -873,6 +880,109 @@ class WechatComms(
                 source = "ai",
             )
         })
+    }
+
+    // ----------------------------------------------------------------------
+    // AI contact avatars
+    // ----------------------------------------------------------------------
+
+    /** Result of one avatar-prompt round: contact id → prompt; unmatched names stay out. */
+    data class AvatarPromptsResult(val prompts: Map<String, String>, val error: String? = null)
+
+    /** One contact's generated avatar: the kept original plus the 256×256 crop, data-root relative. */
+    data class AvatarImageResult(val originalPath: String, val avatarPath: String)
+
+    /** 生图链路是否可用：微信头像共用媒体生成预设，没启用或没配工作流就不该发。 */
+    suspend fun imageGenerationReady(): Boolean =
+        mediaSettingsStore.load().let { it.enabled && it.comfyGenerationReady() }
+
+    /**
+     * Ask the model for avatar prompts of [contacts] in one request (the world text rides along
+     * once): the avatar slot's rules + the wording rule, one block per contact (a linked card's
+     * description included), the same background blocks the contact requests carry. Returns
+     * contact id → prompt; names the model produced but the phone cannot match stay out (the
+     * caller counts them as failed).
+     */
+    suspend fun generateAvatarPrompts(sessionId: String, contacts: List<WxContact>): AvatarPromptsResult {
+        if (!enabled()) return AvatarPromptsResult(emptyMap(), disabledError)
+        if (contacts.isEmpty()) return AvatarPromptsResult(emptyMap())
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return AvatarPromptsResult(emptyMap(), UiStrings.get(S.wx_error_no_provider))
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(
+            settings.worldBookIds,
+            story + "\n" + background.characterContext,
+            settings.worldBookCharLimit,
+            background,
+            settings.worldBookExcludedEntries,
+        )
+        val cards = contacts.filter { it.characterId.isNotBlank() }.associate { contact ->
+            contact.id to runCatching { dataStore.readCharacter(contact.characterId).description }
+                .getOrNull().orEmpty()
+        }.filterValues { it.isNotBlank() }
+        val systemPrompt = WechatPromptKit.buildAvatarPromptSystemPrompt(
+            settings = settings,
+            userName = data.userInfo.nickname,
+            contacts = contacts,
+            cardDescriptions = cards,
+            worldText = worldText,
+            storyContext = story,
+            characterContext = background.characterContext,
+        )
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_avatar_write_user_turn), settings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return AvatarPromptsResult(emptyMap(), UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return AvatarPromptsResult(emptyMap(), UiStrings.get(S.wx_error_generation_failed))
+        }
+        val prompts = mutableMapOf<String, String>()
+        for (parsed in WechatReplyParser.parseAvatarPrompts(reply)) {
+            val contact = contacts.firstOrNull {
+                it.nickname.trim() == parsed.nickname || it.displayName().trim() == parsed.nickname
+            } ?: continue
+            prompts.putIfAbsent(contact.id, parsed.prompt)
+        }
+        return AvatarPromptsResult(prompts)
+    }
+
+    /**
+     * Generate one contact's avatar image from [prompt] through the shared runner: the active
+     * preset, the beauty pack and the style the cursor stands on — without advancing the style
+     * cycle. The file lands in `user/avatars/`: the untouched original (kept for re-cropping)
+     * plus the automatic 5%-from-top square crop at 256×256. Throws with a localized message
+     * on failure; nothing is persisted here (the caller owns the contact document).
+     */
+    suspend fun generateContactAvatar(sessionId: String, contactId: String, prompt: String): AvatarImageResult {
+        if (!enabled()) error(disabledError)
+        if (prompt.isBlank()) error(UiStrings.get(S.wx_avatar_prompt_missing))
+        val mediaSettings = mediaSettingsStore.load()
+        val modified = MediaPromptPipeline.injectCharacterTags(prompt, mediaSettings.characterTags).modifiedPrompt
+        val output = mediaRunner.generate(modified, MEDIA_TYPE_IMAGE, consumeStyle = false)
+        // 生成的图先落在 user/images/（runner 的固定去处）；头像不是聊天媒体，挪进 user/avatars/。
+        val root = dataStore.layout.root.toFile()
+        val source = File(root, output.relativePath)
+        val stamp = System.currentTimeMillis()
+        val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+        val originalRel = "user/avatars/avai-$tag-$stamp.png"
+        val original = File(root, originalRel)
+        val moved = withContext(Dispatchers.IO) {
+            runCatching {
+                original.parentFile?.mkdirs()
+                if (!source.renameTo(original)) {
+                    source.copyTo(original, overwrite = true)
+                    source.delete()
+                }
+                original.isFile
+            }.getOrDefault(false)
+        }
+        if (!moved) error(UiStrings.get(S.wx_error_generation_failed))
+        currentCoroutineContext().ensureActive()
+        val avatarRel = "user/avatars/av-$tag-$stamp.png"
+        val cropped = withContext(Dispatchers.IO) { avatarCropper.crop(original, File(root, avatarRel)) }
+        if (!cropped) error(UiStrings.get(S.wx_avatar_crop_failed))
+        return AvatarImageResult(originalPath = originalRel, avatarPath = avatarRel)
     }
 
 }

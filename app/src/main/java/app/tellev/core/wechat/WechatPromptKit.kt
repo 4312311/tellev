@@ -714,6 +714,42 @@ object WechatPromptKit {
         数量不限，有几个主要角色就输出几行。除这些行外不要输出任何其他内容。
     """.trimIndent()
 
+    /**
+     * The prompt text of the contact-avatar slot ([WechatPromptSlot.CONTACT_AVATAR]): how the
+     * model reads a contact and writes their avatar prompt. One single Chinese text; the output
+     * wording (Chinese / English / danbooru tags) is appended per [WechatSettings.avatarPromptFormat]
+     * by [avatarFormatRule], so switching the wording never touches this text or a user's copy.
+     */
+    fun initialContactAvatarPrompt(): String = """
+        你要为 {{user}} 的微信联系人生成头像的生图提示词。根据给出的联系人资料和【剧情背景】【最近剧情】【世界设定】，为每位联系人归纳外貌特征，写成一条生图提示词。
+        外貌特征要写全：发型发色、瞳色、脸型与气质、配饰（眼镜、耳环、首饰等）、体型（含胸部大小）、穿着；资料和设定里没写的，按TA的身份、性格、年龄合理虚构，不要留空。
+        年龄上限 30 岁：设定里超过 30 岁的角色一律按 25~30 岁来写，外貌也相应年轻。
+        画面规则：
+        - 只画这一个人：单人画面，不出现其他人，不出现文字、水印、边框。
+        - 取景多样：有的头肩特写、有的到上半身；角度姿态各不相同（正面、侧脸、回眸、低头浅笑、抬眼……），不要都写成端正的正面照，更不要像证件照。
+        - 背景贴合身份与生活场景（教师可以在教室、店员可以在店里），不要清一色纯色背景。
+        - 表情神态自然，符合性格，整体是生活里抓拍的感觉。
+        - 不指定画风、画师、画质词，画风由生图端决定。
+        各联系人的外貌要有区分度，不要都长一张脸。
+        每位联系人一段，格式严格为：
+        [avatar=昵称]提示词[/avatar]
+        昵称必须与给出的联系人名字完全一致。除这些段落外不要输出任何其他内容。
+    """.trimIndent()
+
+    /** A linked character card's description rides along up to this many characters. */
+    private const val AVATAR_CARD_DESCRIPTION_CHARS = 800
+
+    /**
+     * The output-wording rule of an avatar-prompt request ([WechatSettings.avatarPromptFormat]):
+     * how each prompt is written — natural Chinese, natural English or danbooru tags. Appended
+     * by the request assembly, never part of the slot text.
+     */
+    fun avatarFormatRule(format: String): String = when (normalizeAvatarFormat(format)) {
+        WX_AVATAR_FORMAT_ZH -> "【输出写法】每条提示词用中文自然语言描述，60~120 字；只输出提示词本身。"
+        WX_AVATAR_FORMAT_EN -> "【输出写法】每条提示词用英文自然语言描述，一到三句，只写英文；只输出提示词本身。"
+        else -> "【输出写法】每条提示词用英文 danbooru 风格标签，逗号分隔，15~30 个，从最重要的外貌特征开始，不写完整句子；只输出提示词本身。"
+    }
+
     /** Macro names understood by [expandMacros]. */
     fun macroValue(name: String, vars: Map<String, String>): String = vars[name] ?: ""
 
@@ -1244,6 +1280,45 @@ object WechatPromptKit {
             "time" to SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis)),
         )
         val sb = StringBuilder(expandMacros(template, vars))
+        if (characterContext.isNotBlank()) sb.append("\n\n【剧情背景】\n").append(characterContext)
+        if (storyContext.isNotBlank()) sb.append("\n\n【最近剧情】\n").append(storyContext)
+        if (worldText.isNotBlank()) sb.append("\n\n【世界设定】\n").append(worldText)
+        return sb.toString()
+    }
+
+    /**
+     * System prompt of one avatar-prompt request: the avatar slot's rules, the output wording
+     * ([WechatSettings.avatarPromptFormat]), one line per contact ([contacts]; a linked card's
+     * description rides along via [cardDescriptions]), then the same background blocks the
+     * contact requests carry.
+     */
+    fun buildAvatarPromptSystemPrompt(
+        settings: WechatSettings,
+        userName: String,
+        contacts: List<WxContact>,
+        cardDescriptions: Map<String, String> = emptyMap(),
+        worldText: String = "",
+        storyContext: String = "",
+        characterContext: String = "",
+    ): String {
+        val user = userName.ifBlank { "User" }
+        val sb = StringBuilder(
+            expandMacros(settings.promptText(WechatPromptSlot.CONTACT_AVATAR), mapOf("user" to user)),
+        )
+        sb.append("\n\n").append(avatarFormatRule(settings.avatarPromptFormat))
+        if (contacts.isNotEmpty()) {
+            sb.append("\n\n【联系人】")
+            for (c in contacts) {
+                sb.append("\n- ").append(c.displayName())
+                if (c.gender != WX_GENDER_UNKNOWN) sb.append("；性别 ").append(if (c.gender == WX_GENDER_MALE) "男" else "女")
+                if (c.remark.isNotBlank() && c.remark.trim() != c.nickname.trim()) sb.append("；备注 ").append(c.remark)
+                if (c.relation.isNotBlank()) sb.append("；与 ").append(user).append(" 的关系：").append(c.relation)
+                if (c.persona.isNotBlank()) sb.append("；人设：").append(c.persona)
+                cardDescriptions[c.id]?.let {
+                    sb.append("；角色卡描述：").append(it.take(AVATAR_CARD_DESCRIPTION_CHARS))
+                }
+            }
+        }
         if (characterContext.isNotBlank()) sb.append("\n\n【剧情背景】\n").append(characterContext)
         if (storyContext.isNotBlank()) sb.append("\n\n【最近剧情】\n").append(storyContext)
         if (worldText.isNotBlank()) sb.append("\n\n【世界设定】\n").append(worldText)

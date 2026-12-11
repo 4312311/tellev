@@ -42,6 +42,8 @@ enum class WechatPromptSlot(val id: String) {
     STORY("story"),
     /** Rules of the request that writes the contacts. */
     AI_CONTACTS("aiContacts"),
+    /** Rules of the request that writes the contacts' avatar prompts (single text, no tiers). */
+    CONTACT_AVATAR("contactAvatar"),
     /** Rules of the moments requests (refresh / 生成互动). */
     MOMENTS("moments"),
     /**
@@ -71,6 +73,7 @@ enum class WechatPromptSlot(val id: String) {
         GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier))
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier))
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
+        CONTACT_AVATAR -> WechatPromptKit.initialContactAvatarPrompt()
         MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier))
         TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
     }

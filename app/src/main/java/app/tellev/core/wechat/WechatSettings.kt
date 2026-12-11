@@ -19,6 +19,20 @@ const val WX_WX_THEME_CLASSIC = "classic"
 /** WeChat page theme: the stock dark WeChat look (official green on near-black). */
 const val WX_WX_THEME_NIGHT = "night"
 
+/** 联系人头像提示词的写法：自然语言中文描述。 */
+const val WX_AVATAR_FORMAT_ZH = "zh"
+/** 联系人头像提示词的写法：自然语言英文描述。 */
+const val WX_AVATAR_FORMAT_EN = "en"
+/** 联系人头像提示词的写法：danbooru 风格英文标签（生图端最稳的写法，默认）。 */
+const val WX_AVATAR_FORMAT_TAGS = "tags"
+
+/** 全部头像提示词写法，按选择菜单里的顺序。 */
+val WX_AVATAR_FORMATS: List<String> = listOf(WX_AVATAR_FORMAT_ZH, WX_AVATAR_FORMAT_EN, WX_AVATAR_FORMAT_TAGS)
+
+/** [format] when it is one of [WX_AVATAR_FORMATS]; anything else（旧/损坏的设置）is the tags format. */
+fun normalizeAvatarFormat(format: String?): String =
+    if (format in WX_AVATAR_FORMATS) format!! else WX_AVATAR_FORMAT_TAGS
+
 /**
  * Global WeChat module settings (app-wide, not per session), persisted in the extension settings
  * JSON under the `wechat` extension id. The prompt slots keep only the user's own prompts
@@ -54,6 +68,12 @@ data class WechatSettings(
      * 槽位一起换成那一版；之后各槽位实际用的是哪个版本以 [promptTiers] 为准。
      */
     val contentTier: String = WX_TIER_TEXT,
+    /**
+     * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
+     * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
+     * 追加，切写法不动用户写过的提示词。
+     */
+    val avatarPromptFormat: String = WX_AVATAR_FORMAT_TAGS,
     /**
      * World books attached to the phone — legacy, app-wide. These now live per conversation
      * ([WechatSessionSettings]); the value here only seeds a conversation's phone the first

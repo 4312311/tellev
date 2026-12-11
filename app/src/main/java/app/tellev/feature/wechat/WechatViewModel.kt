@@ -156,6 +156,16 @@ class WechatViewModel(
     private val _generatingContacts = MutableStateFlow(false)
     val generatingContacts: StateFlow<Boolean> = _generatingContacts
 
+    /** 头像批量进度（done 不含正在出的那张）；null = 没在跑。 */
+    data class AvatarBatchProgress(val total: Int, val done: Int)
+
+    private val _generatingAvatars = MutableStateFlow<AvatarBatchProgress?>(null)
+    val generatingAvatars: StateFlow<AvatarBatchProgress?> = _generatingAvatars
+
+    /** 正在出图的联系人 id（批量与资料页单发共用），按钮/入口据此转圈。 */
+    private val _generatingAvatarIds = MutableStateFlow<Set<String>>(emptySet())
+    val generatingAvatarIds: StateFlow<Set<String>> = _generatingAvatarIds
+
     /**
      * Result popup that outlives leaving the phone: set when AI contact generation settles,
      * shown by WechatScreen's root wherever the user happens to be. If the story session was
@@ -991,6 +1001,7 @@ class WechatViewModel(
     fun deleteContact(contactId: String) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
+            val previous = readPhone(id).contact(contactId)
             updatePhone { current ->
                 // The contact's feed presence leaves with them: their posts, likes and comments.
                 WechatMomentsOps.cleanupRemovedContacts(
@@ -1003,6 +1014,8 @@ class WechatViewModel(
                     setOf(contactId),
                 )
             }
+            // 头像文件随联系人一起删，别堆在 user/avatars/ 里。
+            previous?.let { deleteAvatarFiles(listOf(it.avatarPath, it.avatarOriginalPath)) }
         }
     }
 
@@ -1055,10 +1068,13 @@ class WechatViewModel(
             val result = comms.generateContacts(id)
             var failure = result.error
             var count = 0
+            var removedOld: List<WxContact> = emptyList()
+            var stored = false
             // A generation that cannot be stored counts as failed: the popup must not
             // report success while the contact list is untouched.
             if (failure == null) {
-                val stored = runCatching {
+                removedOld = readPhone(id).contacts.filter { it.source == "ai" }
+                stored = runCatching {
                     store.update(id) { WechatContactMerge.replaceAiContacts(it, result.contacts) }
                 }.isSuccess
                 if (stored) {
@@ -1069,11 +1085,216 @@ class WechatViewModel(
                 }
             }
             _generatingContacts.value = false
+            if (stored) {
+                // 这次不再出现的 AI 联系人连同它的头像文件一起清掉；新生成的随后自动补头像。
+                val keptIds = result.contacts.map { it.id }.toSet()
+                deleteAvatarFiles(removedOld.filter { it.id !in keptIds }.flatMap { listOf(it.avatarPath, it.avatarOriginalPath) })
+                startAutoAvatars(id, result.contacts)
+            }
             if (_sessionId.value == id) {
                 _pendingDialog.value = if (failure == null) {
                     PendingDialog(UiStrings.get(S.wx_ai_done_title), UiStrings.get(S.wx_ai_done, count))
                 } else {
                     PendingDialog(UiStrings.get(S.wx_ai_failed_title), failure)
+                }
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // AI contact avatars
+    // ----------------------------------------------------------------------
+
+    /** 删掉数据根下换下来的头像文件（只动 user/avatars/ 里的），失败忽略。 */
+    private fun deleteAvatarFiles(paths: Collection<String>) {
+        val stale = paths.filter { it.startsWith("user/avatars/") }
+        if (stale.isEmpty()) return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val root = dataStore.layout.root.toFile()
+            for (rel in stale) runCatching { java.io.File(root, rel).delete() }
+        }
+    }
+
+    /** 批量写回提示词（联系人 id → 提示词）。 */
+    private suspend fun applyAvatarPrompts(sessionId: String, prompts: Map<String, String>): Boolean {
+        if (prompts.isEmpty()) return true
+        return runCatching {
+            store.update(sessionId) { current ->
+                current.copy(contacts = current.contacts.map { c ->
+                    prompts[c.id]?.let { c.copy(avatarPrompt = it) } ?: c
+                })
+            }
+        }.isSuccess
+    }
+
+    /**
+     * 落一张生成好的头像：写 avatarPath / avatarOriginalPath（可选顺带写提示词），换下的
+     * 旧头像与旧原图的文件一起删。返回是否写入成功。
+     */
+    private suspend fun applyGeneratedAvatar(
+        sessionId: String,
+        contactId: String,
+        originalPath: String,
+        avatarPath: String,
+        prompt: String? = null,
+    ): Boolean {
+        val previous = runCatching { readPhone(sessionId).contact(contactId) }.getOrNull()
+        val ok = runCatching {
+            store.update(sessionId) { current ->
+                current.copy(contacts = current.contacts.map { c ->
+                    if (c.id != contactId) c else c.copy(
+                        avatarPath = avatarPath,
+                        avatarOriginalPath = originalPath,
+                        avatarPrompt = prompt ?: c.avatarPrompt,
+                    )
+                })
+            }
+        }.isSuccess
+        if (ok) {
+            deleteAvatarFiles(
+                previous?.let { listOf(it.avatarPath, it.avatarOriginalPath) }.orEmpty().filter {
+                    it.isNotBlank() && it != avatarPath && it != originalPath
+                },
+            )
+            if (_sessionId.value == sessionId) _data.value = readPhone(sessionId)
+        }
+        return ok
+    }
+
+    /**
+     * AI 联系人落盘后自动补头像：只针对没提示词、没头像、没关联角色卡的联系人；生图
+     * 没配置就静默跳过。
+     */
+    private fun startAutoAvatars(sessionId: String, generated: List<WxContact>) {
+        val autoIds = generated
+            .filter { it.avatarPrompt.isBlank() && it.avatarPath.isBlank() && it.characterId.isBlank() }
+            .map { it.id }
+        if (autoIds.isEmpty()) return
+        viewModelScope.launch {
+            if (!comms.imageGenerationReady()) return@launch
+            generateAvatarsBatch(autoIds)
+        }
+    }
+
+    /**
+     * 资料页「AI 生成头像 / 重新生成」：提示词为空时先让 AI 写一条（微信服务商，一次
+     * 请求只写这一个联系人），然后按提示词出图。[promptOverride] 是资料页提示词框的
+     * 当前内容——用户改了还没保存也按改后的来，出图成功时一并写进存档。提示词与头像
+     * 立即落档，其它字段仍要点保存；失败走 snackbar，不打断资料页。[onDone] 带新的
+     * 头像/原图相对路径（失败时为空串），资料页用它即时刷新预览。
+     */
+    fun generateContactAvatar(
+        contactId: String,
+        promptOverride: String? = null,
+        onDone: (ok: Boolean, avatarPath: String, originalPath: String) -> Unit = { _, _, _ -> },
+    ) {
+        val id = _sessionId.value ?: return
+        if (_generatingContacts.value || _generatingAvatars.value != null) return
+        if (contactId in _generatingAvatarIds.value) return
+        _generatingAvatarIds.value = _generatingAvatarIds.value + contactId
+        val override = promptOverride?.trim().orEmpty()
+        viewModelScope.launch {
+            var resultOk = false
+            var resultAvatar = ""
+            var resultOriginal = ""
+            try {
+                var prompt = override.ifEmpty { readPhone(id).contact(contactId)?.avatarPrompt.orEmpty().trim() }
+                if (prompt.isEmpty()) {
+                    val contact = readPhone(id).contact(contactId) ?: return@launch
+                    val written = comms.generateAvatarPrompts(id, listOf(contact))
+                    written.error?.let { reportError(it); return@launch }
+                    prompt = written.prompts[contactId]?.trim().orEmpty()
+                    if (prompt.isEmpty()) {
+                        reportError(UiStrings.get(S.wx_error_contact_parse))
+                        return@launch
+                    }
+                    if (!applyAvatarPrompts(id, mapOf(contactId to prompt))) {
+                        reportError(UiStrings.get(S.wx_error_data_unreadable))
+                        return@launch
+                    }
+                }
+                val image = comms.generateContactAvatar(id, contactId, prompt)
+                if (applyGeneratedAvatar(id, contactId, image.originalPath, image.avatarPath, prompt = override.ifEmpty { null })) {
+                    resultOk = true
+                    resultAvatar = image.avatarPath
+                    resultOriginal = image.originalPath
+                } else {
+                    reportError(UiStrings.get(S.wx_error_data_unreadable))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportError(e.message ?: UiStrings.get(S.wx_error_generation_failed))
+            } finally {
+                _generatingAvatarIds.value = _generatingAvatarIds.value - contactId
+                onDone(resultOk, resultAvatar, resultOriginal)
+            }
+        }
+    }
+
+    /** 头像批量弹窗打开时刷新一次生图可用性（设置页随时可改）。 */
+    fun refreshAvatarMediaReady() {
+        viewModelScope.launch { _avatarMediaReady.value = comms.imageGenerationReady() }
+    }
+
+    private val _avatarMediaReady = MutableStateFlow(false)
+    val avatarMediaReady: StateFlow<Boolean> = _avatarMediaReady
+
+    /**
+     * 头像批量：先让 AI 一次写完整批的提示词（世界书只发一遍），再逐个出图。失败互不
+     * 拖累：提示词整体失败时整批停下；单张出图失败只计失败数，提示词已存，下次补图。
+     * 结束经 [pendingDialog] 弹窗（切出微信先暂存，回来即弹；换了正文会话则不弹）。
+     */
+    fun generateAvatarsBatch(contactIds: List<String>) {
+        val id = _sessionId.value ?: return
+        val ids = contactIds.toSet()
+        if (ids.isEmpty()) return
+        if (_generatingContacts.value || _generatingAvatars.value != null) return
+        _generatingAvatars.value = AvatarBatchProgress(ids.size, 0)
+        viewModelScope.launch {
+            var ok = 0
+            var fatalMessage: String? = null
+            try {
+                // 1) 没提示词的一次写完（世界书只发一遍）。
+                val missing = readPhone(id).contacts.filter { it.id in ids && it.avatarPrompt.isBlank() }
+                if (missing.isNotEmpty()) {
+                    val written = comms.generateAvatarPrompts(id, missing)
+                    fatalMessage = when {
+                        written.error != null && written.prompts.isEmpty() -> written.error
+                        !applyAvatarPrompts(id, written.prompts) -> UiStrings.get(S.wx_error_data_unreadable)
+                        else -> null
+                    }
+                }
+                // 2) 逐个出图；写到一半模型漏掉的联系人算失败。
+                if (fatalMessage == null) {
+                    val withPrompts = readPhone(id).contacts.filter { it.id in ids && it.avatarPrompt.isNotBlank() }
+                    for (contact in withPrompts) {
+                        _generatingAvatars.value = AvatarBatchProgress(ids.size, ok)
+                        _generatingAvatarIds.value = _generatingAvatarIds.value + contact.id
+                        try {
+                            val image = comms.generateContactAvatar(id, contact.id, contact.avatarPrompt.trim())
+                            if (applyGeneratedAvatar(id, contact.id, image.originalPath, image.avatarPath)) ok += 1
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // 单张失败只计数：提示词还在，重开批量勾上它补图即可。
+                        } finally {
+                            _generatingAvatarIds.value = _generatingAvatarIds.value - contact.id
+                        }
+                    }
+                }
+            } finally {
+                _generatingAvatars.value = null
+            }
+            val failed = ids.size - ok
+            if (_sessionId.value == id) {
+                _pendingDialog.value = if (ok > 0 && fatalMessage == null) {
+                    PendingDialog(UiStrings.get(S.wx_avatar_done_title), UiStrings.get(S.wx_avatar_done, ok, failed))
+                } else {
+                    PendingDialog(
+                        UiStrings.get(S.wx_avatar_failed_title),
+                        fatalMessage ?: UiStrings.get(S.wx_error_generation_failed),
+                    )
                 }
             }
         }

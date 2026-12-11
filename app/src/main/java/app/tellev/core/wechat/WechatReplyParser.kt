@@ -861,6 +861,29 @@ object WechatReplyParser {
         val persona: String,
     )
 
+    data class ParsedAvatarPrompt(val nickname: String, val prompt: String)
+
+    /**
+     * Parse an avatar-prompt reply: one `[avatar=昵称]提示词[/avatar]` block per contact.
+     * A missing close tag keeps the rest of the text up to the next block; blocks with an
+     * empty name or prompt are dropped, duplicate names keep the first.
+     */
+    fun parseAvatarPrompts(reply: String): List<ParsedAvatarPrompt> {
+        val out = mutableListOf<ParsedAvatarPrompt>()
+        val starts = Regex("""\[avatar\s*[=＝]\s*([^\]]+)]""").findAll(reply).toList()
+        for ((index, start) in starts.withIndex()) {
+            val nickname = start.groupValues[1].trim()
+            if (nickname.isEmpty()) continue
+            val body = reply
+                .substring(start.range.last + 1, starts.getOrNull(index + 1)?.range?.first ?: reply.length)
+                .substringBefore("[/avatar]")
+                .trim()
+            if (body.isEmpty()) continue
+            out += ParsedAvatarPrompt(nickname, body)
+        }
+        return out.distinctBy { it.nickname }
+    }
+
     /**
      * Parse the AI contact generation reply: one `昵称|备注|性别|关系|人设` row per line
      * (full-width ｜ also accepted; missing trailing fields default to empty). Rows without a
