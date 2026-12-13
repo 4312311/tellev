@@ -32,6 +32,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,7 +55,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tellev.LocalTellevGraph
 import app.tellev.R
+import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_MSG_IMAGE
@@ -181,7 +186,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     // Manual clock entry, reachable from the chat list's time row and the window's subtitle.
     WechatTimeDialog(
         visible = showTimeDialog,
-        initialText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+        initialMillis = timeSync.clockMillis,
         onDismiss = { showTimeDialog = false },
         onConfirm = { millis ->
             viewModel.setTimeManually(millis)
@@ -477,6 +482,18 @@ internal fun WechatChatListPage(
 ) {
     val timeSync by viewModel.timeSync.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
+    // 点聊天列表头像看大图：复用聊天图片的全屏查看器。
+    val graph = LocalTellevGraph.current
+    val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
+    var lightboxRecord by remember { mutableStateOf<MediaRecord?>(null) }
+    lightboxRecord?.let { record ->
+        app.tellev.feature.chat.MediaLightbox(
+            record = record,
+            dataRoot = dataRoot,
+            defaultSound = false,
+            onDismiss = { lightboxRecord = null },
+        )
+    }
     val yesterday = stringResource(R.string.wx_time_yesterday)
     val locale = Locale.getDefault()
     // 「现在」一律用手机的共享时钟；未同步时回退系统时间。
@@ -503,7 +520,20 @@ internal fun WechatChatListPage(
             WechatClockHeader(timeSync, viewModel, onSetTime, data.contacts.isNotEmpty(), Modifier.padding(vertical = 6.dp))
         }
         items(chats, key = { it.id }) { chat ->
-            WechatChatRow(data, chat, locale, yesterday, nowMillis) {
+            WechatChatRow(
+                data, chat, locale, yesterday, nowMillis,
+                onAvatarClick = {
+                    // 单聊头像点开看大图；群头像是九宫格没有单张图，点了照旧进聊天。
+                    if (chat.type == WX_CHAT_SINGLE) {
+                        data.contact(chat.contactId)?.let { contact ->
+                            wxAvatarMediaRecord(contact)?.let { lightboxRecord = it }
+                        }
+                    } else {
+                        viewModel.openChat(chat.id)
+                        onOpen(chat.id)
+                    }
+                },
+            ) {
                 viewModel.openChat(chat.id)
                 onOpen(chat.id)
             }
@@ -520,7 +550,15 @@ internal fun WechatChatListPage(
 }
 
 @Composable
-private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yesterdayLabel: String, nowMillis: Long, onClick: () -> Unit) {
+private fun WechatChatRow(
+    data: WechatData,
+    chat: WxChat,
+    locale: Locale,
+    yesterdayLabel: String,
+    nowMillis: Long,
+    onAvatarClick: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     val name = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }
     val last = chat.messages.lastOrNull()
     val preview = when (last?.type) {
@@ -565,7 +603,8 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 未读徽标压在头像右上角，带白描边、微微探出角外（真微信的位置）。
-        Box {
+        // 头像自己吃掉点击（看大图），整行的点击进聊天互不打架。
+        Box(Modifier.clickable(onClick = onAvatarClick)) {
             WxAvatarBox(data = data, chat = chat, size = WxDim.AVATAR_LIST.dp)
             if (chat.unread > 0) {
                 Box(modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp)) {
@@ -622,10 +661,11 @@ internal fun EmptyHint(text: String) {
 
 /**
  * The clock header of the phone, per [WechatViewModel.TimeSync]: the synced time (a tap
- * sets it by hand), or the loud banner that asks for a story round — or offers the same
- * manual setting — when the story has not dated the phone (S0) or its newest floor carries no
- * time tag (S1). An empty phone has no contact generation behind it yet, and the banner says
- * that first ([hasContacts]).
+ * sets it by hand), or the loud banner that asks for a story round — and offers the ways
+ * out (manual setting, AI inference, resync) — when the story has not dated the phone (S0)
+ * or its newest floor carries no time tag (S1). An empty phone has no contact generation
+ * behind it yet, and the banner says that first ([hasContacts]) — the buttons stay anyway:
+ * the clock is the one thing a story-less phone can still be given.
  */
 @Composable
 internal fun WechatClockHeader(
@@ -647,30 +687,39 @@ internal fun WechatClockHeader(
                 .clickable(onClick = onSetTime)
                 .padding(vertical = 6.dp),
         )
-        else -> WechatTimeBanner(
-            stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
-            clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
-            hasContacts = hasContacts,
-            onSetTime = onSetTime,
-            onResync = { viewModel.resyncStory() },
-            modifier = modifier,
-        )
+        else -> {
+            val aiBusy by viewModel.aiTimeBusy.collectAsState()
+            WechatTimeBanner(
+                stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
+                clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+                hasContacts = hasContacts,
+                busy = aiBusy,
+                onSetTime = onSetTime,
+                onInferTime = { viewModel.inferTime() },
+                onResync = { viewModel.resyncStory() },
+                modifier = modifier,
+            )
+        }
     }
 }
 
 /**
- * The orange banner: what is off about the phone's time, then the two ways out. Shown only
- * when the newest floor carries no dating at all — a floor dated by wechat/moments blocks
- * alone is synced quietly (the clock rule already takes the newest of the three tags).
- * Without contacts there is nothing to chat about yet, so the banner points at contact
- * generation first (no manual-setting way out — the clock is not the missing piece).
+ * The orange banner: what is off about the phone's time, then the ways out — 手动设置时间
+ * (primary), AI生成时间 (asks the model to date the story from its world books and floors)
+ * and 重新同步. Shown only when the newest floor carries no dating at all — a floor dated by
+ * wechat/moments blocks alone is synced quietly (the clock rule already takes the newest of
+ * the three tags). Without contacts the text points at contact generation first; the buttons
+ * stay: dating the phone by hand also writes the tag back into the story, so contacts can
+ * come after. [busy] (AI inference running) swaps the buttons for a spinner.
  */
 @Composable
 internal fun WechatTimeBanner(
     stale: Boolean,
     clockText: String,
     hasContacts: Boolean,
+    busy: Boolean = false,
     onSetTime: () -> Unit,
+    onInferTime: () -> Unit,
     onResync: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -681,49 +730,56 @@ internal fun WechatTimeBanner(
             else -> stringResource(R.string.wx_time_unsynced_banner)
         },
         modifier = modifier,
-        actionText = if (hasContacts) stringResource(R.string.wx_time_set_manually) else null,
-        onAction = if (hasContacts) onSetTime else null,
-        secondaryText = stringResource(R.string.wx_time_resync),
-        onSecondary = onResync,
+        actionText = stringResource(R.string.wx_time_set_manually),
+        onAction = onSetTime,
+        secondaryText = stringResource(R.string.wx_time_ai_action),
+        onSecondary = onInferTime,
+        tertiaryText = stringResource(R.string.wx_time_resync),
+        onTertiary = onResync,
+        busy = busy,
     )
 }
 
 /**
- * Manual clock entry (the banner's / time row's dialog). The story's next dated floor wins
- * over a hand-set time and may move the clock backwards — the note in the dialog says so.
+ * Manual clock entry (the banner's / time row's dialog), picker-driven: a date row and a
+ * time row, each opening the Material picker — no typing, no format errors. The story's
+ * next dated floor wins over a hand-set time and may move the clock backwards; the set time
+ * is also written back as the story's last AI floor's tag (the note says so).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WechatTimeDialog(
     visible: Boolean,
-    initialText: String,
+    initialMillis: Long,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
 ) {
     if (!visible) return
-    var text by remember { mutableStateOf(initialText) }
-    var invalid by remember { mutableStateOf(false) }
+    // 从当前手机时钟（没有就是现实此刻）出发：控件只改它，不再手打格式。
+    val seed = remember { java.util.Calendar.getInstance().apply {
+        if (initialMillis > 0L) timeInMillis = initialMillis
+    } }
+    var dateMillis by remember {
+        mutableStateOf(utcDateMillis(seed.get(java.util.Calendar.YEAR), seed.get(java.util.Calendar.MONTH), seed.get(java.util.Calendar.DAY_OF_MONTH)))
+    }
+    var hour by remember { mutableStateOf(seed.get(java.util.Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableStateOf(seed.get(java.util.Calendar.MINUTE)) }
+    var showDate by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(false) }
+    val dateText = remember(dateMillis) {
+        val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = dateMillis }
+        String.format(java.util.Locale.US, "%04d-%02d-%02d",
+            utc.get(java.util.Calendar.YEAR), utc.get(java.util.Calendar.MONTH) + 1, utc.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+    val timeText = String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
+
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_time_dialog_title),
         content = {
             Column {
-                WxTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        invalid = false
-                    },
-                    singleLine = true,
-                    placeholder = "2026-12-05 23:20",
-                )
-                if (invalid) {
-                    Text(
-                        stringResource(R.string.wx_time_dialog_invalid),
-                        fontSize = 12.sp,
-                        color = Wx.red,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+                TimePickRow(stringResource(R.string.wx_time_pick_date), dateText) { showDate = true }
+                TimePickRow(stringResource(R.string.wx_time_pick_time), timeText) { showTime = true }
                 Text(
                     stringResource(R.string.wx_time_dialog_note),
                     fontSize = 12.sp,
@@ -734,25 +790,76 @@ internal fun WechatTimeDialog(
             }
         },
         confirmText = stringResource(R.string.wx_save),
-        onConfirm = {
-            val millis = parseManualTime(text)
-            if (millis != null) onConfirm(millis) else invalid = true
-        },
+        onConfirm = { onConfirm(localMillis(dateMillis, hour, minute)) },
         dismissText = stringResource(R.string.wx_cancel),
     )
+
+    if (showDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { showDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { dateMillis = it }
+                    showDate = false
+                }) { Text(stringResource(R.string.wx_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDate = false }) { Text(stringResource(R.string.wx_cancel)) }
+            },
+        ) { androidx.compose.material3.DatePicker(state = state) }
+    }
+    if (showTime) {
+        val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+        WxDialog(
+            onDismiss = { showTime = false },
+            title = stringResource(R.string.wx_time_pick_time),
+            content = { androidx.compose.material3.TimePicker(state = state) },
+            confirmText = stringResource(R.string.wx_save),
+            onConfirm = {
+                hour = state.hour
+                minute = state.minute
+                showTime = false
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
 }
 
-/** `yyyy-MM-dd HH:mm` (also with `/`) → epoch millis; null when it is not a real time. */
-internal fun parseManualTime(raw: String): Long? {
-    val text = raw.trim()
-    for (pattern in listOf("yyyy-MM-dd HH:mm", "yyyy/MM/dd HH:mm")) {
-        val format = java.text.SimpleDateFormat(pattern, Locale.getDefault()).apply { isLenient = false }
-        val parsed = runCatching { format.parse(text) }.getOrNull() ?: continue
-        // `parse` stops at the pattern's end: the formatted round trip must match exactly,
-        // so trailing junk and sloppy one-digit fields are refused.
-        if (format.format(parsed) == text) return parsed.time
+/** 时间弹窗里的一行：标签 + 当前值，整行可点开对应的选择器。 */
+@Composable
+private fun TimePickRow(label: String, value: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+    ) {
+        Text(label, fontSize = 15.sp, color = Wx.fg1, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 15.sp, color = Wx.fg0, fontWeight = FontWeight.Medium)
+        Text(" ›", fontSize = 15.sp, color = Wx.fg2)
     }
-    return null
+}
+
+/** 本地年月日 → Material DatePicker 的 UTC 午夜毫秒（它的选中值按 UTC 记）。 */
+private fun utcDateMillis(year: Int, month: Int, day: Int): Long =
+    java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(year, month, day, 12, 0, 0)
+    }.timeInMillis
+
+/** DatePicker 的 UTC 毫秒 + 时分 → 本地毫秒。 */
+private fun localMillis(dateMillis: Long, hour: Int, minute: Int): Long {
+    val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = dateMillis }
+    return java.util.Calendar.getInstance().apply {
+        clear()
+        set(
+            utc.get(java.util.Calendar.YEAR), utc.get(java.util.Calendar.MONTH), utc.get(java.util.Calendar.DAY_OF_MONTH),
+            hour, minute, 0,
+        )
+    }.timeInMillis
 }
 
 // ----------------------------------------------------------------------

@@ -91,6 +91,11 @@ data class WxContact(
      * AI 生成的（上传或角色卡），没有原图可裁。
      */
     val avatarOriginalPath: String = "",
+    /**
+     * 头像构图轮换指针：每为这个联系人生成一次头像就 +1，出图提示词按它取下一个
+     * 机位（正面/侧面 × 近景/半身循环），连续重新生成能轮着挑构图。
+     */
+    val avatarPoseIndex: Int = 0,
     val blocked: Boolean = false,
     /** "manual" | "ai" */
     val source: String = "manual",
@@ -256,6 +261,11 @@ data class WechatSessionSettings(
     val worldBookIds: List<String> = emptyList(),
     /** Entries unchecked for the phone, per world book id (absent book = every enabled entry). */
     val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
+    /**
+     * Entries the world book itself disables yet the phone checks, per book id: the phone's
+     * check is the only switch, so a disabled entry rides along once picked here.
+     */
+    val worldBookExtraEntries: Map<String, List<String>> = emptyMap(),
     val storyContextFloors: Int = 10,
     val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",

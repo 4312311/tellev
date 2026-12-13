@@ -356,6 +356,50 @@ class WechatPromptKitTest {
         assertEquals(170 to 37, WechatPromptKit.storySizes(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")))
     }
 
+    @Test fun `story lines for time inference keep each floor's own tag past the filter`() {
+        fun msg(id: String, role: MessageRole, name: String, content: String) =
+            ChatMessage(id = id, role = role, name = name, content = content, createdAtMillis = 0L)
+        val tag = "<CurrentDateTime>2026-12-04 21:00</CurrentDateTime>"
+        val messages = listOf(
+            msg("m1", MessageRole.Character, "江棠", "早<content>今晚来喝酒</content>$tag"),
+            msg("m2", MessageRole.User, "", "好呀$tag"),
+            // 只留标签包住的内容：时间标签被过滤吃掉，组装端必须把它按原时间补回。
+            msg("m3", MessageRole.Character, "陈阳", "<content>只有标签</content>$tag"),
+            // 没有标签的楼层不带任何时间，原样通过。
+            msg("m4", MessageRole.Character, "无标签", "这一层没有时间标签"),
+        )
+        // INSIDE 只留 content 包住的部分：开场白豁免于过滤器（与 storyLines 同口径），
+        // 整层照旧；非开场白带标签的层被吃掉标签后，组装端按原时间补回。
+        assertEquals(
+            listOf(
+                "江棠: 早<content>今晚来喝酒</content>$tag",
+                "陈阳: 只有标签\n$tag",
+            ),
+            WechatPromptKit.storyLinesForTime(messages, 10, WX_STORY_FILTER_INSIDE, listOf("content")),
+        )
+        // 全量模式：不做过滤，标签本来就在，不重复补。
+        assertEquals(
+            listOf(
+                "江棠: 早<content>今晚来喝酒</content>$tag",
+                "User: 好呀$tag",
+                "陈阳: <content>只有标签</content>$tag",
+                "无标签: 这一层没有时间标签",
+            ),
+            WechatPromptKit.storyLinesForTime(messages, 10, WX_STORY_FILTER_ALL, emptyList()),
+        )
+        // OUTSIDE 排除选中的标签：时间标签不是用户标签，本身不会被排掉，也不补；
+        // 一层被排得只剩时间标签时，剩的就是这枚时间（仍是有效证据）。
+        assertEquals(
+            listOf(
+                "江棠: 早<content>今晚来喝酒</content>$tag",
+                "User: 好呀$tag",
+                "陈阳: $tag",
+                "无标签: 这一层没有时间标签",
+            ),
+            WechatPromptKit.storyLinesForTime(messages, 10, WX_STORY_FILTER_OUTSIDE, listOf("content")),
+        )
+    }
+
     @Test fun `an AI floor dated by its blocks alone still tells its story`() {
         // Dating no longer gates the story context: a floor whose wechat blocks carry no date,
         // or that has no blocks at all, is carried like any other — the blocks themselves
@@ -376,7 +420,7 @@ class WechatPromptKitTest {
         )
     }
 
-    @Test fun `world entries activate like SillyTavern and respect the character budget`() {
+    @Test fun `checked world entries ride on every request and respect the character budget`() {
         fun entry(id: String, order: Int, content: String, constant: Boolean = false, keys: List<String> = emptyList()) =
             app.tellev.core.model.WorldBookEntry(
                 id = id, keys = keys, content = content, constant = constant, insertionOrder = order,
@@ -389,17 +433,25 @@ class WechatPromptKitTest {
             entry("keyedMiss", 500, "未命中条目", keys = listOf("雪")),
             entry("noKeys", 600, "无关键词"),
         )
-        val active = WechatPromptKit.activeWorldEntries(entries, "今天下雨了")
-        // Constant entries always; keyed ones only on a hit; disabled and keyless ones never.
-        assertEquals(listOf("命中条目", "常驻A", "常驻B"), active.map { it.content })
-        assertEquals(listOf("常驻A", "常驻B"), WechatPromptKit.activeWorldEntries(entries, "你好").map { it.content })
-        assertEquals(6, WechatPromptKit.alwaysOnChars(entries))
-        // Entries the user unchecked for the phone never ride along, constant or keyword hit.
+        // The phone's check is the only switch: enabled entries ride on every request whether
+        // constant, keyed or keyless; keys play no part in the decision.
         assertEquals(
-            listOf("常驻A", "常驻B"),
-            WechatPromptKit.activeWorldEntries(entries, "今天下雨了", setOf("keyedHit")).map { it.content },
+            listOf("无关键词", "未命中条目", "命中条目", "常驻A", "常驻B"),
+            WechatPromptKit.activeWorldEntries(entries).map { it.content },
         )
-        assertEquals(3, WechatPromptKit.alwaysOnChars(entries, setOf("constB")))
+        assertEquals(19, WechatPromptKit.pickedWorldChars(entries))
+        // Entries the user unchecked for the phone never ride along; book-disabled ones do once
+        // picked (extra), and drop out again when unpicked.
+        assertEquals(
+            listOf("无关键词", "未命中条目", "常驻A", "常驻B"),
+            WechatPromptKit.activeWorldEntries(entries, excluded = setOf("keyedHit")).map { it.content },
+        )
+        assertEquals(16, WechatPromptKit.pickedWorldChars(entries, excluded = setOf("constB")))
+        assertEquals(
+            listOf("无关键词", "未命中条目", "命中条目", "停用", "常驻A", "常驻B"),
+            WechatPromptKit.activeWorldEntries(entries, extra = setOf("off")).map { it.content },
+        )
+        assertEquals(21, WechatPromptKit.pickedWorldChars(entries, extra = setOf("off")))
 
         // Budget keeps entries whole in priority order; the first one is cut when it alone is too big.
         assertEquals(listOf("命中条目", "常驻A"), WechatPromptKit.fitCharBudget(listOf("命中条目", "常驻A", "常驻B"), 8))
@@ -931,5 +983,105 @@ class WechatPromptKitTest {
         // 末尾提醒是模型动笔前最后读到的：禁令的短版在这，且不在提示词槽里（自定义提示词也生效）。
         assertTrue(turn.contains("不要催 阿测 睡觉，也不要用晚安收尾——除非 TA 自己说了要睡。"))
         assertFalse(turn.contains("{{"))
+    }
+
+    // ----------------------------------------------------------------------
+    // Picture wording: the built-in one, or the world book's image rules
+    // ----------------------------------------------------------------------
+
+    /** A world book's text as a request carries it: its own format, its own name for the prompt. */
+    private val imageRuleBook = "【文生图世界书】统一采用 [img_Declare][/img_Declare][image][%style%]…[/image] 格式输出，" +
+        "${'$'}{GLOBAL_PROMPT} 即代表 [image] 标签内部的完整中文提示词。"
+    private val placeholderImage = "[img_Declare]${'$'}{IMG_DECLARE}[/img_Declare][image]${'$'}{GLOBAL_PROMPT}[/image]"
+
+    @Test fun `a world book is read as having image rules by the tags it names`() {
+        assertTrue(WechatPromptKit.worldBookHasImageRules(imageRuleBook))
+        assertTrue(WechatPromptKit.worldBookHasImageRules("先写 <img_Declare>画面描述</img_Declare>"))
+        assertTrue(WechatPromptKit.worldBookHasImageRules("PUT IT IN [IMAGE] TAGS"))
+        assertTrue(WechatPromptKit.worldBookHasImageRules("[img]a cat[/img]"))
+        // A book about the story, a video book, and no book at all have not.
+        assertFalse(WechatPromptKit.worldBookHasImageRules("林雨是江城大学的图书馆管理员。"))
+        assertFalse(WechatPromptKit.worldBookHasImageRules("[video_Declare]夜景[/video_Declare][video]night city[/video]"))
+        assertFalse(WechatPromptKit.worldBookHasImageRules(""))
+    }
+
+    @Test fun `with the world book's image rules the picture lines leave the wording to the book`() {
+        val builtin = WechatPromptSlot.SINGLE.defaultText(WX_TIER_IMAGE)
+        val byBook = WechatPromptSlot.SINGLE.defaultText(WX_TIER_IMAGE, worldBookImageRules = true)
+        // The tag pair is still taught …
+        assertTrue(byBook.contains("[img_Declare]…[/img_Declare]，紧接着写 [image]…[/image]。两个标签紧挨着写，中间不换行。"))
+        assertTrue(byBook.contains("【世界设定】里有生图规则：这两个标签里写什么——提示词用中文、英文还是标签"))
+        assertTrue(byBook.contains("一律按它，不要按别的习惯写"))
+        // … but no language, length or content of its own …
+        assertTrue(builtin.contains("英文生图提示词"))
+        assertFalse(byBook.contains("英文生图提示词") || byBook.contains("英文提示词"))
+        assertFalse(byBook.contains("40~80 字"))
+        assertFalse(byBook.contains("中文描述里写清"))
+        assertTrue(byBook.contains("状态自拍（描述里写清你此刻的样子、穿着和表情）"))
+        // … and the example's picture is two placeholders, said to be ones.
+        assertTrue(byBook.contains("[23:17] [图片]{{chatName}}: $placeholderImage"))
+        assertTrue(byBook.contains("示例里的 ${'$'}{…} 是占位符，代表按【世界设定】里的生图规则写出的描述和提示词，实际输出里不要出现"))
+        // The placeholders are no macros: a request carries them as written.
+        assertTrue(
+            WechatPromptKit.expandMacros(byBook, mapOf("user" to "阿测", "chatName" to "林雨"))
+                .contains("[23:17] [图片]林雨: $placeholderImage"),
+        )
+    }
+
+    @Test fun `every tiered slot hands a picture's wording to the book in the image tier`() {
+        val tiered = WechatPromptSlot.entries.filter { it.tiered }
+        val imageSettings = WechatSettings(promptTiers = tiered.associate { it.id to WX_TIER_IMAGE })
+        tiered.forEach { slot ->
+            val byBook = slot.defaultText(WX_TIER_IMAGE, worldBookImageRules = true)
+            val builtin = slot.defaultText(WX_TIER_IMAGE)
+            assertTrue("$slot's built-in text teaches the English prompt", builtin.contains("英文"))
+            assertFalse("$slot still teaches a language", byBook.contains("英文生图") || byBook.contains("英文提示词"))
+            assertFalse("$slot still teaches a length", byBook.contains("40~80 字"))
+            assertTrue("$slot lacks the placeholder picture", byBook.contains(placeholderImage))
+            assertTrue("$slot lacks the handover", byBook.contains("一律按"))
+            assertEquals(builtin, imageSettings.promptText(slot))
+            assertEquals(byBook, imageSettings.promptText(slot, worldBookImageRules = true))
+        }
+        // The story's rules name the world book, not the 【世界设定】 block of a phone request;
+        // every slot says its example's picture is a placeholder.
+        assertTrue(WechatPromptSlot.STORY.defaultText(WX_TIER_IMAGE, worldBookImageRules = true).contains("一律按世界书里的生图规则"))
+        tiered.forEach { slot ->
+            assertTrue("$slot does not say the placeholders are ones", slot.defaultText(WX_TIER_IMAGE, worldBookImageRules = true).contains("是占位符"))
+        }
+    }
+
+    @Test fun `the book's image rules change nothing outside the image tier`() {
+        WechatPromptSlot.entries.forEach { slot ->
+            listOf(WX_TIER_TEXT, WX_TIER_VIDEO).forEach { tier ->
+                assertEquals("$slot/$tier", slot.defaultText(tier), slot.defaultText(tier, worldBookImageRules = true))
+            }
+        }
+        // A picked preset is sent as written, whichever wording the book would ask for.
+        val picked = using(WechatPromptSlot.SINGLE, "图片按我写的来。")
+            .copy(promptTiers = mapOf(WechatPromptSlot.SINGLE.id to WX_TIER_IMAGE))
+        assertEquals("图片按我写的来。", picked.promptText(WechatPromptSlot.SINGLE, worldBookImageRules = true))
+    }
+
+    @Test fun `chat and moments requests read the picture wording off the world text they carry`() {
+        val contact = contact("p1", "林雨")
+        val settings = WechatSettings(promptTiers = mapOf(WechatPromptSlot.SINGLE.id to WX_TIER_IMAGE))
+        val plain = WechatPromptKit.buildChatSystemPrompt(
+            settings, data(contacts = listOf(contact)), singleChat("p1"), "江城是一座江边的城市。", "", "", 1L,
+        )
+        val withBook = WechatPromptKit.buildChatSystemPrompt(
+            settings, data(contacts = listOf(contact)), singleChat("p1"), imageRuleBook, "", "", 1L,
+        )
+        assertTrue(plain.contains("紧接着写英文生图提示词"))
+        assertFalse(plain.contains("${'$'}{GLOBAL_PROMPT}[/image]"))
+        assertFalse(withBook.contains("英文生图提示词"))
+        assertTrue(withBook.contains("【世界设定】里有生图规则"))
+        assertTrue(withBook.contains("【世界设定】\n$imageRuleBook"))
+
+        val moments = WechatSettings(promptTiers = mapOf(WechatPromptSlot.MOMENTS.id to WX_TIER_IMAGE))
+        val momentsPlain = WechatPromptKit.buildMomentsSystemPrompt(moments, data(contacts = listOf(contact)), "江城的设定", "", "", 1L, 0L)
+        val momentsByBook = WechatPromptKit.buildMomentsSystemPrompt(moments, data(contacts = listOf(contact)), imageRuleBook, "", "", 1L, 0L)
+        assertTrue(momentsPlain.contains("[image]英文生图提示词[/image]"))
+        assertFalse(momentsByBook.contains("英文生图提示词") || momentsByBook.contains("英文提示词"))
+        assertTrue(momentsByBook.contains("每张图是一组：[img_Declare]…[/img_Declare] 紧跟 [image]…[/image]。【世界设定】里有生图规则"))
     }
 }

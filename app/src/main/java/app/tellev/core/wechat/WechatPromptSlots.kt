@@ -66,15 +66,19 @@ enum class WechatPromptSlot(val id: String) {
      * The built-in text of content tier [tier] ([WX_TIERS]; anything else reads as the text
      * tier). It lives in the app and not on the phone, so a new build's wording reaches every
      * user of the slot, and a user's own presets are never rewritten.
+     *
+     * [worldBookImageRules] picks the image tier's picture lines: true when the request's world
+     * book has image rules of its own ([WechatPromptKit.worldBookHasImageRules]) and the text
+     * leaves the wording of the two tags to it. It changes nothing in the other tiers.
      */
-    fun defaultText(tier: String): String = when (this) {
+    fun defaultText(tier: String, worldBookImageRules: Boolean = false): String = when (this) {
         JAILBREAK -> WechatPromptKit.INITIAL_JAILBREAK_PROMPT
-        SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier))
-        GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier))
-        STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier))
+        SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier), worldBookImageRules)
+        GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier), worldBookImageRules)
+        STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier), worldBookImageRules)
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
         CONTACT_AVATAR -> WechatPromptKit.initialContactAvatarPrompt()
-        MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier))
+        MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier), worldBookImageRules)
         TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
     }
 
@@ -119,6 +123,10 @@ fun WechatSettings.pickedPrompt(slot: WechatPromptSlot): WechatPromptPreset? {
  */
 fun WechatSettings.slotTier(slot: WechatPromptSlot): String = normalizeTier(promptTiers[slot.id])
 
-/** The text a request is built from for [slot]: the picked preset's, else the built-in one of its tier. */
-fun WechatSettings.promptText(slot: WechatPromptSlot): String =
-    pickedPrompt(slot)?.let { it.text.trim() } ?: slot.defaultText(slotTier(slot))
+/**
+ * The text a request is built from for [slot]: the picked preset's, else the built-in one of
+ * its tier — read with the world book's image rules ([WechatPromptSlot.defaultText]) when
+ * [worldBookImageRules] is set. A picked preset is sent as written either way.
+ */
+fun WechatSettings.promptText(slot: WechatPromptSlot, worldBookImageRules: Boolean = false): String =
+    pickedPrompt(slot)?.let { it.text.trim() } ?: slot.defaultText(slotTier(slot), worldBookImageRules)

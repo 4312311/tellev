@@ -77,6 +77,7 @@ import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.prompt.TokenBudget
+import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatPromptPreset
 import app.tellev.core.wechat.WechatPromptSlot
@@ -242,7 +243,7 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             title = stringResource(R.string.wx_menu_ai_avatars),
                             desc = when {
                                 batch != null -> stringResource(R.string.wx_avatar_generating_progress, batch.done + 1, batch.total)
-                                generating -> stringResource(R.string.wx_ai_generating)
+                                generating -> stringResource(R.string.wx_avatar_contacts_busy)
                                 !data.contacts.any { it.source == "ai" } -> stringResource(R.string.wx_avatar_need_contacts)
                                 else -> stringResource(R.string.wx_me_ai_avatars_desc)
                             },
@@ -485,14 +486,18 @@ private fun AiContactsDialog(
     val generating by viewModel.generatingContacts.collectAsState()
     var confirmReplace by rememberSaveable { mutableStateOf(false) }
     val aiCount = data.contacts.count { it.source == "ai" }
-    // 这个会话勾选的世界书里还有没有可用条目（启用且未被逐条取消）：一本都没有
-    // 就生成不出联系人，先把用户引到世界书设置页。
+    // 这个会话勾选的世界书里还有没有可用条目（启用的未被逐条取消，书里停用的被单独勾上）：
+    // 一本都没有就生成不出联系人，先把用户引到世界书设置页。
     var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
     LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
     val own = data.sessionSettings ?: WechatSessionSettings()
     val excluded = own.worldBookExcludedEntries
+    val extra = own.worldBookExtraEntries
     val hasUsableWorld = options.any {
-        it.id in own.worldBookIds && it.entries.any { e -> e.enabled && e.id !in excluded[it.id].orEmpty() }
+        it.id in own.worldBookIds && it.entries.any { e ->
+            val checked = if (e.enabled) e.id !in excluded[it.id].orEmpty() else e.id in extra[it.id].orEmpty()
+            checked && e.content.isNotBlank()
+        }
     }
 
     when {
@@ -583,6 +588,15 @@ private fun AiAvatarsDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+                // 本轮镜头的小字标签：key → 本地化文案（发给 AI 的机位指示在 WechatPromptKit）。
+                val poseLabels = WechatPromptKit.AVATAR_POSES.associate { pose ->
+                    pose.key to when (pose.key) {
+                        "closeup_front" -> stringResource(R.string.wx_avatar_pose_closeup_front)
+                        "closeup_side" -> stringResource(R.string.wx_avatar_pose_closeup_side)
+                        "half_front" -> stringResource(R.string.wx_avatar_pose_half_front)
+                        else -> stringResource(R.string.wx_avatar_pose_half_side)
+                    }
+                }
                 Column(
                     Modifier
                         .heightIn(max = 320.dp)
@@ -608,6 +622,19 @@ private fun AiAvatarsDialog(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(contact.displayName().ifBlank { "?" }, fontSize = 15.sp, color = Wx.fg0, maxLines = 1)
+                                if (contact.id in checked) {
+                                    // 本次镜头：批量按各自下一机位让 AI 写进提示词（小字标出）。
+                                    Text(
+                                        stringResource(
+                                            R.string.wx_avatar_pose_this,
+                                            poseLabels[WechatPromptKit.avatarPose(contact.avatarPoseIndex).key].orEmpty(),
+                                        ),
+                                        fontSize = 12.sp,
+                                        color = Wx.brand,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 val tags = buildList {
                                     if (contact.avatarPrompt.isNotBlank()) add(stringResource(R.string.wx_avatar_tag_has_prompt))
                                     if (contact.avatarPath.isNotBlank()) {
@@ -1519,12 +1546,15 @@ private fun WechatWorldSettingsPage(
         if (q.isEmpty()) ordered else ordered.filter { it.name.contains(q, ignoreCase = true) }
     }
 
-    // Always-on characters a book still contributes: its constant entries minus the unchecked ones.
-    fun alwaysOn(book: WechatViewModel.WorldBookOption): Int =
-        WechatPromptKit.alwaysOnChars(book.entries, own.worldBookExcludedEntries[book.id].orEmpty().toSet())
+    // Characters a book contributes: every entry the phone checks — they all ride on every request.
+    fun picked(book: WechatViewModel.WorldBookOption): Int = WechatPromptKit.pickedWorldChars(
+        book.entries,
+        excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet(),
+        extra = own.worldBookExtraEntries[book.id].orEmpty().toSet(),
+    )
 
-    // 常驻合计超过上限：弹一次窗说明后果，确认后不再重复弹，直到回到限内再次超限。
-    val total = options.filter { it.id in selected }.sumOf { alwaysOn(it) }
+    // 勾选合计超过上限：弹一次窗说明后果，确认后不再重复弹，直到回到限内再次超限。
+    val total = options.filter { it.id in selected }.sumOf { picked(it) }
     val budgetValue = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
     val overLimit = total > budgetValue
     var overLimitAcked by rememberSaveable { mutableStateOf(false) }
@@ -1579,7 +1609,7 @@ private fun WechatWorldSettingsPage(
                                     }
                                 }
                                 Text(
-                                    stringResource(R.string.wx_worlds_always_on, alwaysOn(option)),
+                                    stringResource(R.string.wx_worlds_picked_chars, picked(option)),
                                     fontSize = 11.sp,
                                     color = Wx.fg1,
                                 )
@@ -1598,7 +1628,7 @@ private fun WechatWorldSettingsPage(
                 Spacer(Modifier.height(8.dp))
                 // What every request will carry before keyed entries fire, against the budget.
                 Text(
-                    stringResource(R.string.wx_worlds_always_on_total, total),
+                    stringResource(R.string.wx_worlds_picked_total, total),
                     fontSize = 14.sp,
                     color = if (overLimit) Wx.red else Wx.fg1,
                 )
@@ -1631,7 +1661,10 @@ private fun WechatWorldEntriesPage(
     onBack: () -> Unit,
 ) {
     val excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet()
-    val effective = book.entries.count { it.enabled && it.id !in excluded }
+    val extra = own.worldBookExtraEntries[book.id].orEmpty().toSet()
+    // 微信的勾选是唯一开关：启用的默认勾、书里停用的默认不勾，勾了就每次进上下文。
+    fun checked(entry: WorldBookEntry) = if (entry.enabled) entry.id !in excluded else entry.id in extra
+    val effective = book.entries.count { checked(it) && it.content.isNotBlank() }
     val untitled = stringResource(R.string.wx_world_entry_untitled)
     val constantLabel = stringResource(R.string.wx_world_entry_constant)
     val keyedLabel = stringResource(R.string.wx_world_entry_keyed)
@@ -1644,7 +1677,7 @@ private fun WechatWorldEntriesPage(
                     R.string.wx_worlds_entries_summary,
                     effective,
                     book.entries.size,
-                    WechatPromptKit.alwaysOnChars(book.entries, excluded),
+                    WechatPromptKit.pickedWorldChars(book.entries, excluded, extra),
                 ),
                 fontSize = 14.sp,
                 color = Wx.fg1,
@@ -1653,7 +1686,7 @@ private fun WechatWorldEntriesPage(
             WxCellsGroup {
                 book.entries.forEachIndexed { index, entry ->
                     val inBook = entry.enabled
-                    val checked = inBook && entry.id !in excluded
+                    val isChecked = checked(entry)
                     val title = entry.comment.ifBlank { entry.content.lineSequence().firstOrNull().orEmpty() }
                         .trim().take(40).ifBlank { untitled }
                     val kind = when {
@@ -1665,12 +1698,10 @@ private fun WechatWorldEntriesPage(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = inBook) {
-                                viewModel.setWorldEntryExcluded(book.id, entry.id, checked)
-                            }
+                            .clickable { viewModel.setWorldEntryChecked(book.id, entry, !isChecked) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Checkbox(checked = checked, onCheckedChange = null, enabled = inBook)
+                        Checkbox(checked = isChecked, onCheckedChange = null)
                         Column(Modifier.weight(1f)) {
                             Text(
                                 title,

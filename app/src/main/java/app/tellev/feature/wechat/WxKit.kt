@@ -97,7 +97,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import app.tellev.LocalTellevGraph
 import app.tellev.R
+import app.tellev.core.media.MEDIA_TYPE_IMAGE
+import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WxChat
+import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WechatData
 import app.tellev.feature.chat.ChatSessionAssets
 import coil.compose.SubcomposeAsyncImage
@@ -460,6 +463,27 @@ internal fun WxBadge(count: Int, modifier: Modifier = Modifier, dot: Boolean = f
 // ----------------------------------------------------------------------
 // 头像
 // ----------------------------------------------------------------------
+
+/**
+ * 头像的大图查看记录：优先原图（裁剪前的完整图），没有才用 256 裁切；提示词带上
+ * 角色特征提示词，查看器里可以复制。头像不是 AI 生成的（无任何图）返回 null。
+ */
+internal fun wxAvatarMediaRecord(contact: WxContact): MediaRecord? {
+    val rel = contact.avatarOriginalPath.ifBlank { contact.avatarPath }.takeIf { it.isNotBlank() } ?: return null
+    return MediaRecord(
+        id = contact.id,
+        sessionId = "",
+        messageId = contact.id,
+        occurrence = 0,
+        promptHash = "",
+        rawPrompt = contact.avatarPrompt,
+        status = app.tellev.core.media.MediaGenStatus.DONE,
+        relativePath = rel,
+        mediaType = MEDIA_TYPE_IMAGE,
+        format = rel.substringAfterLast('.', "png"),
+        prefixName = contact.displayName(),
+    )
+}
 
 /** 圆角方形头像：图片或首字占位。占位底色取 bg1（不复用 CharacterAvatar 的 primaryContainer）。 */
 @Composable
@@ -962,6 +986,8 @@ internal fun WxNoticeBar(
     onAction: (() -> Unit)? = null,
     secondaryText: String? = null,
     onSecondary: (() -> Unit)? = null,
+    tertiaryText: String? = null,
+    onTertiary: (() -> Unit)? = null,
     busy: Boolean = false,
 ) {
     Column(
@@ -976,7 +1002,9 @@ internal fun WxNoticeBar(
             lineHeight = 18.sp,
             color = Wx.warnInk,
         )
-        if (busy || (actionText != null && onAction != null) || (secondaryText != null && onSecondary != null)) {
+        if (busy || (actionText != null && onAction != null) || (secondaryText != null && onSecondary != null) ||
+            (tertiaryText != null && onTertiary != null)
+        ) {
             Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (busy) {
                     // 生成中的待回复条：动作还在跑，转圈顶掉按钮——再点也没有了。
@@ -987,18 +1015,21 @@ internal fun WxNoticeBar(
                     )
                 }
                 if (!busy && actionText != null && onAction != null) {
+                    // 主动作做成实心胶囊按钮：纯色文字看起来像一句提示语，看不出能点
+                    // （生成回复）；实心底 + 反色字一眼就是按钮。
                     Text(
                         actionText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Wx.brand,
+                        color = Color.White,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Wx.brand)
                             .clickable(onClick = onAction)
-                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
                     )
                 }
-                if (secondaryText != null && onSecondary != null) {
+                if (!busy && secondaryText != null && onSecondary != null) {
                     Text(
                         secondaryText,
                         fontSize = 13.sp,
@@ -1007,6 +1038,18 @@ internal fun WxNoticeBar(
                             .padding(start = 16.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .clickable(onClick = onSecondary)
+                            .padding(horizontal = 2.dp, vertical = 4.dp),
+                    )
+                }
+                if (!busy && tertiaryText != null && onTertiary != null) {
+                    Text(
+                        tertiaryText,
+                        fontSize = 13.sp,
+                        color = Wx.warnInk,
+                        modifier = Modifier
+                            .padding(start = 16.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable(onClick = onTertiary)
                             .padding(horizontal = 2.dp, vertical = 4.dp),
                     )
                 }

@@ -509,6 +509,20 @@ object WechatReplyAssembler {
     }
 
     // ----------------------------------------------------------------------
+    // 写回时间的目标楼层（手动设置时间 / AI 生成时间的共用落点）
+    // ----------------------------------------------------------------------
+
+    /**
+     * The floor a written-back `<CurrentDateTime>` tag lands on: the last AI floor, trailing
+     * user floors skipped. The greeting is a Character floor too, so a story that never got
+     * past it is dated by writing the tag onto the greeting ([scanStoryTime] reads the same
+     * set of floors — the two can't drift apart). Null when the session has no AI floor at
+     * all: the clock-only path stays as it is.
+     */
+    fun timeTargetFloor(messages: List<ChatMessage>): ChatMessage? =
+        messages.lastOrNull { it.role == MessageRole.Character }
+
+    // ----------------------------------------------------------------------
     // The user's own edits to a window
     // ----------------------------------------------------------------------
 

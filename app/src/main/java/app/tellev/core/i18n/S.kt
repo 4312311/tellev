@@ -1543,10 +1543,18 @@ object S {
     const val wx_time_unsynced_no_contacts = "wx_time_unsynced_no_contacts"
     const val wx_time_stale_banner = "wx_time_stale_banner"
     const val wx_time_set_manually = "wx_time_set_manually"
+    const val wx_time_ai_action = "wx_time_ai_action"
     const val wx_time_resync = "wx_time_resync"
     const val wx_time_dialog_title = "wx_time_dialog_title"
-    const val wx_time_dialog_invalid = "wx_time_dialog_invalid"
+    const val wx_time_pick_date = "wx_time_pick_date"
+    const val wx_time_pick_time = "wx_time_pick_time"
     const val wx_time_dialog_note = "wx_time_dialog_note"
+    const val wx_time_write_failed = "wx_time_write_failed"
+    const val wx_time_ai_failed = "wx_time_ai_failed"
+    const val wx_time_ai_no_floor = "wx_time_ai_no_floor"
+    const val wx_time_ai_request_failed = "wx_time_ai_request_failed"
+    const val wx_time_ai_unparseable = "wx_time_ai_unparseable"
+    const val wx_time_ai_implausible = "wx_time_ai_implausible"
     const val wx_time_unsynced_hint = "wx_time_unsynced_hint"
     const val wx_time_input_disabled = "wx_time_input_disabled"
     const val wx_pending_bar = "wx_pending_bar"
@@ -1571,6 +1579,7 @@ object S {
     const val wx_ai_no_worlds = "wx_ai_no_worlds"
     const val wx_ai_go_worlds = "wx_ai_go_worlds"
     const val wx_ai_generating = "wx_ai_generating"
+    const val wx_avatar_contacts_busy = "wx_avatar_contacts_busy"
     const val wx_ai_regenerate = "wx_ai_regenerate"
     const val wx_ai_replace_confirm = "wx_ai_replace_confirm"
     const val wx_ai_done = "wx_ai_done"
@@ -1675,8 +1684,8 @@ object S {
     const val wx_world_entry_constant = "wx_world_entry_constant"
     const val wx_world_entry_keyed = "wx_world_entry_keyed"
     const val wx_world_entry_disabled = "wx_world_entry_disabled"
-    const val wx_worlds_always_on = "wx_worlds_always_on"
-    const val wx_worlds_always_on_total = "wx_worlds_always_on_total"
+    const val wx_worlds_picked_chars = "wx_worlds_picked_chars"
+    const val wx_worlds_picked_total = "wx_worlds_picked_total"
     const val wx_worlds_budget_label = "wx_worlds_budget_label"
     const val wx_worlds_budget_hint = "wx_worlds_budget_hint"
     const val wx_story_include = "wx_story_include"
@@ -1775,6 +1784,11 @@ object S {
     const val wx_avatar_generating_progress = "wx_avatar_generating_progress"
     const val wx_avatar_intro = "wx_avatar_intro"
     const val wx_avatar_tag_has_prompt = "wx_avatar_tag_has_prompt"
+    const val wx_avatar_pose_this = "wx_avatar_pose_this"
+    const val wx_avatar_pose_closeup_front = "wx_avatar_pose_closeup_front"
+    const val wx_avatar_pose_closeup_side = "wx_avatar_pose_closeup_side"
+    const val wx_avatar_pose_half_front = "wx_avatar_pose_half_front"
+    const val wx_avatar_pose_half_side = "wx_avatar_pose_half_side"
     const val wx_avatar_tag_has_avatar = "wx_avatar_tag_has_avatar"
     const val wx_avatar_tag_no_image = "wx_avatar_tag_no_image"
     const val wx_avatar_batch_count = "wx_avatar_batch_count"
@@ -3337,10 +3351,18 @@ object S {
         "wx_time_unsynced_no_contacts" to R.string.wx_time_unsynced_no_contacts,
         "wx_time_stale_banner" to R.string.wx_time_stale_banner,
         "wx_time_set_manually" to R.string.wx_time_set_manually,
+        "wx_time_ai_action" to R.string.wx_time_ai_action,
         "wx_time_resync" to R.string.wx_time_resync,
         "wx_time_dialog_title" to R.string.wx_time_dialog_title,
-        "wx_time_dialog_invalid" to R.string.wx_time_dialog_invalid,
+        "wx_time_pick_date" to R.string.wx_time_pick_date,
+        "wx_time_pick_time" to R.string.wx_time_pick_time,
         "wx_time_dialog_note" to R.string.wx_time_dialog_note,
+        "wx_time_write_failed" to R.string.wx_time_write_failed,
+        "wx_time_ai_failed" to R.string.wx_time_ai_failed,
+        "wx_time_ai_no_floor" to R.string.wx_time_ai_no_floor,
+        "wx_time_ai_request_failed" to R.string.wx_time_ai_request_failed,
+        "wx_time_ai_unparseable" to R.string.wx_time_ai_unparseable,
+        "wx_time_ai_implausible" to R.string.wx_time_ai_implausible,
         "wx_time_unsynced_hint" to R.string.wx_time_unsynced_hint,
         "wx_time_input_disabled" to R.string.wx_time_input_disabled,
         "wx_pending_bar" to R.string.wx_pending_bar,
@@ -3365,6 +3387,7 @@ object S {
         "wx_ai_no_worlds" to R.string.wx_ai_no_worlds,
         "wx_ai_go_worlds" to R.string.wx_ai_go_worlds,
         "wx_ai_generating" to R.string.wx_ai_generating,
+        "wx_avatar_contacts_busy" to R.string.wx_avatar_contacts_busy,
         "wx_ai_regenerate" to R.string.wx_ai_regenerate,
         "wx_ai_replace_confirm" to R.string.wx_ai_replace_confirm,
         "wx_ai_done" to R.string.wx_ai_done,
@@ -3469,8 +3492,8 @@ object S {
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
         "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
         "wx_world_entry_disabled" to R.string.wx_world_entry_disabled,
-        "wx_worlds_always_on" to R.string.wx_worlds_always_on,
-        "wx_worlds_always_on_total" to R.string.wx_worlds_always_on_total,
+        "wx_worlds_picked_chars" to R.string.wx_worlds_picked_chars,
+        "wx_worlds_picked_total" to R.string.wx_worlds_picked_total,
         "wx_worlds_budget_label" to R.string.wx_worlds_budget_label,
         "wx_worlds_budget_hint" to R.string.wx_worlds_budget_hint,
         "wx_story_include" to R.string.wx_story_include,
@@ -3569,6 +3592,11 @@ object S {
         "wx_avatar_generating_progress" to R.string.wx_avatar_generating_progress,
         "wx_avatar_intro" to R.string.wx_avatar_intro,
         "wx_avatar_tag_has_prompt" to R.string.wx_avatar_tag_has_prompt,
+        "wx_avatar_pose_this" to R.string.wx_avatar_pose_this,
+        "wx_avatar_pose_closeup_front" to R.string.wx_avatar_pose_closeup_front,
+        "wx_avatar_pose_closeup_side" to R.string.wx_avatar_pose_closeup_side,
+        "wx_avatar_pose_half_front" to R.string.wx_avatar_pose_half_front,
+        "wx_avatar_pose_half_side" to R.string.wx_avatar_pose_half_side,
         "wx_avatar_tag_has_avatar" to R.string.wx_avatar_tag_has_avatar,
         "wx_avatar_tag_no_image" to R.string.wx_avatar_tag_no_image,
         "wx_avatar_batch_count" to R.string.wx_avatar_batch_count,
@@ -5132,10 +5160,18 @@ object S {
         "wx_time_unsynced_no_contacts" to "微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）",
         "wx_time_stale_banner" to "最新一条正文回复没有时间标签，微信时间停留在 %1\$s，这一条的微信内容没有导入",
         "wx_time_set_manually" to "手动设置时间",
+        "wx_time_ai_action" to "AI生成时间",
         "wx_time_resync" to "重新同步",
         "wx_time_dialog_title" to "设置微信时间",
-        "wx_time_dialog_invalid" to "时间格式不对，按「年-月-日 时:分」填写，例如 2026-12-05 23:20",
-        "wx_time_dialog_note" to "正文下次给出时间时会以正文为准，微信时间可能回拨。",
+        "wx_time_pick_date" to "日期",
+        "wx_time_pick_time" to "时间",
+        "wx_time_dialog_note" to "保存后：微信时间更新，并把这一时间写进正文最近一条 AI 回复末尾的时间标签（没有 AI 回复时只改时钟）。正文下次给出时间时会以正文为准，可能回拨。",
+        "wx_time_write_failed" to "时间标签写回正文失败：会话不在前台或正在生成",
+        "wx_time_ai_failed" to "AI生成时间失败：%1\$s",
+        "wx_time_ai_no_floor" to "正文还没有 AI 回复（连开场白都没有）",
+        "wx_time_ai_request_failed" to "请求失败（%1\$s）",
+        "wx_time_ai_unparseable" to "模型没有返回有效的时间标签",
+        "wx_time_ai_implausible" to "推断的时间（%1\$s）早于剧情已知时间",
         "wx_time_unsynced_hint" to "微信时间未同步，点此手动设置",
         "wx_time_input_disabled" to "时间未同步，暂时不能发消息",
         "wx_pending_bar" to "已发送 %1\$d 条消息，尚未回复",
@@ -5159,7 +5195,8 @@ object S {
         "wx_ai_existing" to "已有 %1\$d 个 AI 生成的联系人",
         "wx_ai_no_worlds" to "还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。",
         "wx_ai_go_worlds" to "去选择世界书",
-        "wx_ai_generating" to "正在分析世界书并生成联系人…",
+        "wx_ai_generating" to "正在生成联系人…",
+        "wx_avatar_contacts_busy" to "联系人生成中…",
         "wx_ai_regenerate" to "重新生成",
         "wx_ai_replace_confirm" to "重新生成会替换现有的 %1\$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。",
         "wx_ai_done" to "已生成，通讯录共 %1\$d 个联系人",
@@ -5255,19 +5292,19 @@ object S {
         "wx_worlds_empty" to "没有世界书",
         "wx_worlds_search_empty" to "没有匹配的世界书",
         "wx_worlds_linked_badge" to "角色卡关联",
-        "wx_worlds_over_limit_title" to "常驻内容超出上限",
-        "wx_worlds_over_limit_body" to "勾选条目的常驻内容合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
+        "wx_worlds_over_limit_title" to "勾选内容超出上限",
+        "wx_worlds_over_limit_body" to "勾选条目合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
         "wx_worlds_over_limit_ok" to "知道了",
         "wx_worlds_pick_entries" to "选择条目",
-        "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，其中常驻 %3\$d 字",
+        "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
         "wx_world_entry_untitled" to "（无标题）",
         "wx_world_entry_constant" to "常驻",
         "wx_world_entry_keyed" to "关键词触发",
         "wx_world_entry_disabled" to "世界书里已停用",
-        "wx_worlds_always_on" to "常驻 %1\$d 字",
-        "wx_worlds_always_on_total" to "已选世界书的常驻内容合计 %1\$d 字",
+        "wx_worlds_picked_chars" to "勾选 %1\$d 字",
+        "wx_worlds_picked_total" to "已选世界书的勾选内容合计 %1\$d 字",
         "wx_worlds_budget_label" to "世界书字数上限",
-        "wx_worlds_budget_hint" to "常驻条目每次请求都会带上；关键词条目只在聊天记录提到关键词时带上；超出上限时按条目优先级从高到低保留。填 0 表示不限制",
+        "wx_worlds_budget_hint" to "勾选的条目每次请求都会带上，世界书里停用的条目也可勾选；超出上限时按条目优先级从高到低保留。填 0 表示不限制",
         "wx_story_include" to "携带剧情上下文",
         "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
         "wx_story_floors" to "最近楼层数量",
@@ -5362,8 +5399,13 @@ object S {
         "wx_me_ai_avatars_desc" to "根据人设和世界书写外貌提示词，逐个生成头像",
         "wx_avatar_need_contacts" to "请先 AI 生成联系人",
         "wx_avatar_generating_progress" to "正在生成头像 %1\$d/%2\$d",
-        "wx_avatar_intro" to "根据联系人的人设、剧情与世界书写外貌提示词，再逐个生成头像。勾选的联系人会重写提示词并覆盖现有头像。",
+        "wx_avatar_intro" to "根据联系人的人设、剧情与世界书重写外貌提示词，再逐个生成头像。勾选的联系人按各自的下一个镜头构图（下方小字），轮换指针每跑一轮推进一格，多跑几轮就能换着镜头挑头像。",
         "wx_avatar_tag_has_prompt" to "已有提示词",
+        "wx_avatar_pose_this" to "本次镜头：%1\$s",
+        "wx_avatar_pose_closeup_front" to "正面近景特写",
+        "wx_avatar_pose_closeup_side" to "侧面近景特写",
+        "wx_avatar_pose_half_front" to "正面半身",
+        "wx_avatar_pose_half_side" to "侧面半身",
         "wx_avatar_tag_has_avatar" to "已有头像",
         "wx_avatar_tag_no_image" to "未出图",
         "wx_avatar_batch_count" to "本次将生成 %1\$d 个头像",

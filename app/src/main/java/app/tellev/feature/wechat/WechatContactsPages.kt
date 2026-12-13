@@ -171,7 +171,9 @@ internal fun WechatContactsPage(
     }
     editContact?.let { contact ->
         ContactEditDialog(
-            initial = contact,
+            // 存档最新值打底：重新生成/批量出图落档后，未编辑字段（原图路径、构图指针）
+            // 不被打开页面时的快照回滚。
+            initial = data.contact(contact.id) ?: contact,
             onDismiss = { editContact = null },
             onSave = { viewModel.saveContact(it); editContact = null },
             onDelete = {
@@ -396,6 +398,7 @@ internal fun ContactEditDialog(
                 persona = persona.trim(),
                 gender = gender,
                 avatarPath = avatarPath,
+                avatarOriginalPath = originalPath,
                 avatarPrompt = avatarPrompt.trim(),
             ))
         },

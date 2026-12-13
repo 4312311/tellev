@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -163,7 +164,7 @@ internal fun WechatChatWindow(
         selectedIds.clear()
     }
     BackHandler(enabled = selecting) { exitSelecting() }
-    // 正在看资料的联系人（⋯ 菜单「联系人资料」或点头像进来）；null = 关着。
+    // 正在看资料的联系人（⋯ 菜单「联系人资料」进来）；null = 关着。
     var profileContact by remember(chat.id) { mutableStateOf<WxContact?>(null) }
     var groupInfo by remember(chat.id) { mutableStateOf(false) }
     var deleteChatConfirm by remember(chat.id) { mutableStateOf(false) }
@@ -235,7 +236,12 @@ internal fun WechatChatWindow(
     }
 
     // 输入框聚焦期间，键盘弹出/收起、待回复条出现等改变视口时把最后一条带回可见区。
+    // 效果只在聚焦切换时重启，闭包里捕获的 chat/generating 停在那一帧重组：
+    // 生成翻转、消息落地时视口再变化，若仍用旧值算目标，会滚到「窗口刚打开时」
+    // 的位置（用户看到的历史"跳回最开头"）。这里一律经 rememberUpdatedState 读最新值。
     var inputFocused by remember(chat.id) { mutableStateOf(false) }
+    val liveChat by rememberUpdatedState(chat)
+    val liveGenerating by rememberUpdatedState(generating)
     LaunchedEffect(inputFocused) {
         if (!inputFocused) return@LaunchedEffect
         var lastHeight = listState.layoutInfo.viewportSize.height
@@ -244,8 +250,8 @@ internal fun WechatChatWindow(
                 if (height == lastHeight) return@collectLatest
                 lastHeight = height
                 if (listState.canScrollForward) {
-                    val count = minOf(revealed, chat.messages.size)
-                    listState.animateScrollToItem(if (generating) count else count - 1)
+                    val count = minOf(revealed, liveChat.messages.size)
+                    listState.animateScrollToItem(if (liveGenerating) count else count - 1)
                 }
             }
     }
@@ -372,7 +378,12 @@ internal fun WechatChatWindow(
                             onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
-                            onAvatarTap = { target -> data.contact(target.senderId)?.let { profileContact = it } },
+                            onAvatarTap = { target ->
+                                // 点头像看大图（不再直接开资料页，资料入口在 ⋯ 菜单）。
+                                data.contact(target.senderId)?.let { contact ->
+                                    wxAvatarMediaRecord(contact)?.let { lightboxRecord = it }
+                                }
+                            },
                             menuOpen = menuForId == msg.id,
                             onOpenMenu = { menuForId = msg.id },
                             onDismissMenu = { menuForId = null },
@@ -497,7 +508,9 @@ internal fun WechatChatWindow(
 
     profileContact?.let { contact ->
         ContactEditDialog(
-            initial = contact,
+            // 存档最新值打底：重新生成/批量出图落档后，未编辑字段（原图路径、构图指针）
+            // 不被打开页面时的快照回滚。
+            initial = data.contact(contact.id) ?: contact,
             onDismiss = { profileContact = null },
             onSave = { viewModel.saveContact(it); profileContact = null },
             onDelete = {
@@ -717,7 +730,7 @@ private fun WechatMessageRow(
                     Spacer(Modifier.width(10.dp))
                 }
                 if (!mine) {
-                    // 点联系人头像直接打开资料（群成员同名册里的也行）。
+                    // 点联系人头像看大图（原图优先）；资料走 ⋯ 菜单「联系人资料」。
                     Box(
                         Modifier.clickable(
                             enabled = !selecting && message.senderId != WX_ME && message.senderId.isNotBlank(),

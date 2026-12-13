@@ -39,6 +39,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
+import java.text.SimpleDateFormat
 
 /**
  * Phone-side communication engine: silent LLM requests (no chat floors) + media generation for
@@ -289,6 +290,7 @@ class WechatComms(
         return copy(
             worldBookIds = own.worldBookIds,
             worldBookExcludedEntries = own.worldBookExcludedEntries,
+            worldBookExtraEntries = own.worldBookExtraEntries,
             storyContextFloors = own.storyContextFloors,
             storyContextFilter = own.storyContextFilter,
             storyContextFilterTags = own.storyContextFilterTags,
@@ -313,11 +315,7 @@ class WechatComms(
             settings.historyMessageLimit,
             settings.slotTier(chatPromptSlot(chat)),
         )
-        // Keyed world entries fire on anything said in this window (pending turn included).
-        val scanText = chat.messages.joinToString("\n") { it.text }
-        val worldText = buildWorldText(
-            settings.worldBookIds, scanText, settings.worldBookCharLimit, background, settings.worldBookExcludedEntries,
-        )
+        val worldText = buildWorldText(settings, background)
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
@@ -331,26 +329,23 @@ class WechatComms(
     }
 
     /**
-     * Text of the attached world books for one request: constant entries plus the keyed entries
-     * hit by [scanText] (see [WechatPromptKit.activeWorldEntries]), cut to [charLimit]. The
-     * entries are story text, so their `{{user}}`/`{{char}}` resolve like the card's
-     * ([StoryBackground.expand]).
+     * Text of the attached world books for one request: every entry the phone checks (see
+     * [WechatPromptKit.activeWorldEntries]), cut to the char limit. The entries are story
+     * text, so their `{{user}}`/`{{char}}` resolve like the card's ([StoryBackground.expand]).
      */
-    private suspend fun buildWorldText(
-        bookIds: List<String>,
-        scanText: String,
-        charLimit: Int,
-        background: StoryBackground,
-        excluded: Map<String, List<String>> = emptyMap(),
-    ): String {
-        if (bookIds.isEmpty()) return ""
+    private suspend fun buildWorldText(settings: WechatSettings, background: StoryBackground): String {
+        if (settings.worldBookIds.isEmpty()) return ""
         val chunks = mutableListOf<String>()
-        for (id in bookIds) {
+        for (id in settings.worldBookIds) {
             val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: continue
-            val active = WechatPromptKit.activeWorldEntries(book.entries, scanText, excluded[id]?.toSet().orEmpty())
+            val active = WechatPromptKit.activeWorldEntries(
+                book.entries,
+                excluded = settings.worldBookExcludedEntries[id]?.toSet().orEmpty(),
+                extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty(),
+            )
             chunks += active.map { background.expand(it.content.trim()) }
         }
-        return WechatPromptKit.fitCharBudget(chunks, charLimit).joinToString("\n\n")
+        return WechatPromptKit.fitCharBudget(chunks, settings.worldBookCharLimit).joinToString("\n\n")
     }
 
     /**
@@ -590,6 +585,76 @@ class WechatComms(
     }
 
     // ----------------------------------------------------------------------
+    // Story time inference (AI 生成时间)
+    // ----------------------------------------------------------------------
+
+    /** Outcome of [inferStoryTime]: a time, or why there is none ([reason] codes, VM-localized). */
+    data class TimeInference(val millis: Long? = null, val reason: String? = null, val detail: String? = null) {
+        val ok: Boolean get() = millis != null
+    }
+
+    /**
+     * AI 推断正文当前时间（「AI生成时间」按钮）：从世界书、角色卡和正文楼层推一个
+     * `<CurrentDateTime>`，给写回正文用。楼层材料由 [WechatPromptKit.storyLinesForTime]
+     * 组装——剧情过滤器照用户设置执行，但各层自己的时间标签豁免（它们是推断的证据）。
+     *
+     * 校验（不过就不写回）：回复能解析成一个时间；不早于目标楼层之前的最近一个已知
+     * 楼层时间（锚点），也不早于目标楼层块内最晚一条消息。返回的 [TimeInference.reason]
+     * 是给调用方本地化的代码：no_provider / no_floor / request_failed / empty / unparseable /
+     * implausible。
+     */
+    suspend fun inferStoryTime(sessionId: String, data: WechatData): TimeInference {
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings) ?: return TimeInference(reason = "no_provider")
+        val messages = readStoryMessages(sessionId)
+        val target = WechatReplyAssembler.timeTargetFloor(messages) ?: return TimeInference(reason = "no_floor")
+
+        // 锚点 = 目标层之前（不含）最近一个带时间标签的 AI 楼层：目标层自己那枚不算——
+        // 它可能是用户手动设错的旧值，正是这次要修的对象。
+        val index = messages.indexOfFirst { it.id == target.id }
+        val anchor = messages.take(maxOf(index, 0)).reversed()
+            .firstOrNull { it.role == MessageRole.Character }
+            ?.let { WechatReplyParser.extractCurrentTime(it.content) }
+            ?: 0L
+        // 目标楼层自己的块内最晚时间也是证据边界：一段正文结束时不会早于它写的消息。
+        val blockLatest = WechatReplyParser.latestBlockTime(target.content) ?: 0L
+        val floor = maxOf(anchor, blockLatest)
+
+        val clock = data.nowMillis
+        val background = storyBackground(sessionId, data.userInfo.nickname.ifBlank { "User" })
+        val worldText = buildWorldText(settings, background)
+        val realNow = SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
+        val system = buildString {
+            if (worldText.isNotBlank()) append("【世界设定】\n").append(worldText).append("\n\n")
+            if (background.characterContext.isNotBlank()) append(background.characterContext).append("\n\n")
+            append(WechatPromptKit.storyTimeInferenceInstruction(realNow))
+        }
+        val material = WechatPromptKit.storyLinesForTime(
+            messages, settings.storyContextFloors, settings.storyContextFilter,
+            WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
+        ).joinToString("\n\n")
+        val userTurn = buildString {
+            append(WechatPromptKit.storyTimeInferenceClues(
+                anchor = if (floor > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(floor)) else null,
+                clock = if (clock > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                    .format(java.util.Date(clock)) else null,
+            )).append("\n\n")
+            if (material.isNotBlank()) append(material) else append("（正文还没有可读的楼层）")
+        }
+        return when (val generated = runGeneration(config, system, userTurn, settings)) {
+            is Generated.Failed -> TimeInference(reason = "request_failed", detail = generated.message)
+            is Generated.Empty -> TimeInference(reason = "empty")
+            is Generated.Text -> {
+                val parsed = WechatReplyParser.extractCurrentTime(generated.value)
+                    ?: return TimeInference(reason = "unparseable")
+                if (floor > 0L && parsed < floor) return TimeInference(reason = "implausible", detail = WechatReplyParser.timeTagText(parsed))
+                TimeInference(millis = parsed)
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------
     // Moments requests
     // ----------------------------------------------------------------------
 
@@ -652,13 +717,7 @@ class WechatComms(
         val earliest = data.momentsRefreshedAt.takeIf { it > 0L } ?: clock - 24L * 60 * 60 * 1000
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(
-            settings.worldBookIds,
-            story + "\n" + background.characterContext,
-            settings.worldBookCharLimit,
-            background,
-            settings.worldBookExcludedEntries,
-        )
+        val worldText = buildWorldText(settings, background)
         val systemPrompt = WechatPromptKit.buildMomentsSystemPrompt(
             settings = settings,
             data = data,
@@ -844,14 +903,7 @@ class WechatComms(
             ?: return ContactsResult(emptyList(), UiStrings.get(S.wx_error_no_provider))
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        // No window to scan here: keyed entries fire on the story and card background.
-        val worldText = buildWorldText(
-            settings.worldBookIds,
-            story + "\n" + background.characterContext,
-            settings.worldBookCharLimit,
-            background,
-            settings.worldBookExcludedEntries,
-        )
+        val worldText = buildWorldText(settings, background)
         val systemPrompt = WechatPromptKit.buildContactSystemPrompt(
             settings = settings,
             userName = data.userInfo.nickname,
@@ -903,7 +955,11 @@ class WechatComms(
      * contact id → prompt; names the model produced but the phone cannot match stay out (the
      * caller counts them as failed).
      */
-    suspend fun generateAvatarPrompts(sessionId: String, contacts: List<WxContact>): AvatarPromptsResult {
+    suspend fun generateAvatarPrompts(
+        sessionId: String,
+        contacts: List<WxContact>,
+        poses: Map<String, String> = emptyMap(),
+    ): AvatarPromptsResult {
         if (!enabled()) return AvatarPromptsResult(emptyMap(), disabledError)
         if (contacts.isEmpty()) return AvatarPromptsResult(emptyMap())
         val data = readPhone(sessionId)
@@ -912,13 +968,7 @@ class WechatComms(
             ?: return AvatarPromptsResult(emptyMap(), UiStrings.get(S.wx_error_no_provider))
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(
-            settings.worldBookIds,
-            story + "\n" + background.characterContext,
-            settings.worldBookCharLimit,
-            background,
-            settings.worldBookExcludedEntries,
-        )
+        val worldText = buildWorldText(settings, background)
         val cards = contacts.filter { it.characterId.isNotBlank() }.associate { contact ->
             contact.id to runCatching { dataStore.readCharacter(contact.characterId).description }
                 .getOrNull().orEmpty()
@@ -931,6 +981,7 @@ class WechatComms(
             worldText = worldText,
             storyContext = story,
             characterContext = background.characterContext,
+            poses = poses,
         )
         val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_avatar_write_user_turn), settings)) {
             is Generated.Text -> generated.value

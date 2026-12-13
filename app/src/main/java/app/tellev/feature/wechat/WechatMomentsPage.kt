@@ -93,6 +93,7 @@ import java.util.Locale
 internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onBack: () -> Unit) {
     val timeSync by viewModel.timeSync.collectAsState()
     val busy by viewModel.busyMoments.collectAsState()
+    val aiTimeBusy by viewModel.aiTimeBusy.collectAsState()
     // Entering the page (and any feed change while it is open) clears the unseen count.
     LaunchedEffect(data.moments.size) { viewModel.markMomentsSeen() }
 
@@ -132,7 +133,9 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
                     stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
                     clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
                     hasContacts = data.contacts.isNotEmpty(),
+                    busy = aiTimeBusy,
                     onSetTime = { showTimeDialog = true },
+                    onInferTime = { viewModel.inferTime() },
                     onResync = { viewModel.resyncStory() },
                     modifier = Modifier.statusBarsPadding().padding(top = 44.dp),
                 )
@@ -236,7 +239,7 @@ internal fun WechatMomentsPage(viewModel: WechatViewModel, data: WechatData, onB
     // Manual clock entry, the same dialog the chat list uses.
     WechatTimeDialog(
         visible = showTimeDialog,
-        initialText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+        initialMillis = timeSync.clockMillis,
         onDismiss = { showTimeDialog = false },
         onConfirm = { millis ->
             viewModel.setTimeManually(millis)

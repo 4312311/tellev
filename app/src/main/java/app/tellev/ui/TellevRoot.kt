@@ -84,6 +84,7 @@ import app.tellev.core.prompt.worldInfoBudgetFor
 import app.tellev.core.guide.StartupGuide
 import app.tellev.core.guide.decideStartupGuide
 import app.tellev.core.guide.hasAnyUserData
+import app.tellev.core.wechat.WechatStoryBridge
 import app.tellev.feature.about.AboutScreen
 import app.tellev.feature.characters.CharacterDetailScreen
 import app.tellev.feature.characters.CharactersListScreen
@@ -152,8 +153,13 @@ fun TellevRoot() {
             extensionHost = graph.extensionHost,
             permissionManager = graph.permissionManager,
             externalChatWritePort = graph.apiRouter.externalChatWrites,
-            // The WeChat phone's rules and state go into every story request as a world book.
-            extraActiveWorldBooks = { listOfNotNull(graph.wechatStoryBridge.storyWorldBook()) },
+            // The WeChat phone's rules and state go into every story request as a world book;
+            // a picture's wording follows the story's own books when they have image rules.
+            extraActiveWorldBooks = { enabledBooks ->
+                listOfNotNull(
+                    graph.wechatStoryBridge.storyWorldBook(WechatStoryBridge.booksHaveImageRules(enabledBooks)),
+                )
+            },
             // 设置页媒体设置保存 → 聊天侧补扫最新楼层（错误模式自愈）。
             mediaSettingsChanges = graph.mediaSettingsChanges,
         ),
@@ -329,6 +335,10 @@ fun TellevRoot() {
     }
     LaunchedEffect(Unit) {
         chatViewModel.onSessionDeleted = { wechatViewModel.deletePhone(it) }
+        // 手动设置 / AI 生成的时间要写回正文楼层（横幅的判定读楼层）：通道在这接线。
+        wechatViewModel.storyFloorRewriter = { sessionId, messageId, content ->
+            chatViewModel.rewriteFloorText(sessionId, messageId, content)
+        }
     }
     var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
     val pageBackEnabled = !currentDestination?.route.isNullOrBlank() &&

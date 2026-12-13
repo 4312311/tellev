@@ -1475,8 +1475,16 @@ wx_time_stale_banner	The newest story reply has no time tag; the WeChat clock st
 wx_time_set_manually	Set time manually	時刻を手動設定	시간 직접 설정
 wx_time_resync	Resync	再同期	다시 동기화
 wx_time_dialog_title	Set WeChat time	WeChatの時刻を設定	위챗 시간 설정
-wx_time_dialog_invalid	Invalid time; write it as yyyy-MM-dd HH:mm, e.g. 2026-12-05 23:20	時刻の形式が違います。「年-月-日 時:分」で入力してください（例 2026-12-05 23:20）	시간 형식이 틀립니다. 「년-월-일 시:분」으로 입력하세요(예 2026-12-05 23:20)
-wx_time_dialog_note	The story's next time tag wins over this: the clock may jump backwards.	本文が次に時刻を示したらそちらが優先され、時刻は巻き戻ることがあります。	본문이 다음에 시간을 제시하면 그것이 우선하며, 시간이 거슬러 올라갈 수 있습니다.
+wx_time_dialog_note	On save: the WeChat clock updates and the time is written as the time tag at the end of the story's latest AI reply (clock only when there is none). The story's next time tag wins over this: the clock may jump backwards.	保存するとWeChatの時刻が更新され、この時刻が本文の最新AI返信末尾の時刻タグとして書き込まれます（AI返信がない場合は時刻のみ変更）。本文が次に時刻を示したらそちらが優先され、時刻は巻き戻ることがあります。	저장하면 위챗 시간이 갱신되고, 이 시간이 본문의 최신 AI 답장 끝 시간 태그로 기록됩니다(AI 답장이 없으면 시계만 변경). 본문이 다음에 시간을 제시하면 그것이 우선하며, 시간이 거슬러 올라갈 수 있습니다.
+wx_time_ai_action	AI set time	AIで時刻設定	AI 시간 설정
+wx_time_pick_date	Date	日付	날짜
+wx_time_pick_time	Time	時刻	시간
+wx_time_write_failed	Couldn't write the time tag back into the story: the session is not in the foreground or is generating	時刻タグの本文への書き戻しに失敗しました：セッションが前面にないか生成中です	시간 태그를 본문에 되돌려 쓰지 못했습니다: 세션이 전면에 없거나 생성 중입니다
+wx_time_ai_failed	AI time failed: %1$s	AI時刻設定に失敗：%1$s	AI 시간 설정 실패: %1$s
+wx_time_ai_no_floor	The story has no AI reply yet (not even a greeting)	本文にまだAI返信がありません（冒頭の挨拶もありません）	본문에 아직 AI 답장이 없습니다(인사말조차 없습니다)
+wx_time_ai_request_failed	Request failed (%1$s)	リクエスト失敗（%1$s）	요청 실패(%1$s)
+wx_time_ai_unparseable	The model returned no valid time tag	モデルから有効な時刻タグが返されませんでした	모델이 유효한 시간 태그를 반환하지 않았습니다
+wx_time_ai_implausible	The inferred time (%1$s) is earlier than the story's last known time	推定された時刻（%1$s）が筋書きの既知の時刻より前です	추론된 시간(%1$s)이 스토리의 마지막으로 알려진 시간보다 이전입니다
 wx_time_unsynced_hint	WeChat time not synced — tap to set it manually	WeChatの時刻が未同期です。タップして手動設定	위챗 시간 미동기화 — 탭하여 직접 설정
 wx_time_input_disabled	Time not synced: sending is disabled for now	時刻が未同期のため、現在メッセージを送れません	시간이 동기화되지 않아 지금은 메시지를 보낼 수 없습니다
 wx_pending_bar	%1$d message(s) sent, not answered yet	%1$d 件送信済み、まだ返信なし	%1$d개를 보냈고 아직 답장이 없음
@@ -1500,7 +1508,8 @@ wx_ai_intro	Generates contacts from the main characters in the entries checked u
 wx_ai_existing	%1$d AI-generated contacts already exist	既に %1$d 件のAI生成連絡先があります	AI 생성 연락처가 이미 %1$d개 있습니다
 wx_ai_no_worlds	No world book entries are selected yet. AI contacts are generated from the entries checked in World book settings — go check some first.	ワールドブックのエントリが未選択です。AI連絡先は「ワールドブック設定」でチェックしたエントリから生成されます。まずチェックしてください。	아직 월드북 항목을 선택하지 않았습니다. AI 연락처는「월드북 설정」에서 체크한 항목으로 생성됩니다. 먼저 선택해 주세요.
 wx_ai_go_worlds	Go to world books	ワールドブックへ	월드북 선택하기
-wx_ai_generating	Reading the world books and generating contacts…	世界書を解析して連絡先を生成しています…	월드북을 분석하여 연락처를 생성하는 중…
+wx_ai_generating	Generating contacts…	連絡先を生成しています…	연락처를 생성하는 중…
+wx_avatar_contacts_busy	Contacts are being generated	連絡先を生成中…	연락처 생성 중…
 wx_ai_regenerate	Regenerate	再生成	다시 생성
 wx_ai_replace_confirm	Regenerating replaces the %1$d AI-generated contacts: anyone no longer generated is deleted together with their chat. Manually added contacts are not affected, and a regenerated contact keeps its chat.	再生成すると既存の %1$d 件のAI生成連絡先を置き換えます。再び出てこない連絡先はチャットと一緒に削除されます。手動で追加した連絡先には影響せず、再生成された連絡先はチャットを保持します。	다시 생성하면 기존 AI 생성 연락처 %1$d개를 교체합니다. 다시 나오지 않는 연락처는 채팅과 함께 삭제됩니다. 직접 추가한 연락처는 영향을 받지 않으며, 다시 생성된 연락처는 채팅을 유지합니다.
 wx_ai_done	Done, the contact list now has %1$d contacts	完了しました。連絡先は現在 %1$d 件です	완료되었습니다. 연락처가 현재 %1$d개입니다
@@ -1596,19 +1605,19 @@ wx_session_settings_note	World books and the story filter belong to each convers
 wx_worlds_empty	No world books	ワールドブックなし	월드북 없음
 wx_worlds_search_empty	No matching world books	一致するワールドブックがありません	일치하는 월드북이 없습니다
 wx_worlds_linked_badge	From character card	キャラカード埋め込み	캐릭터 카드 연동
-wx_worlds_over_limit_title	Always-on content exceeds the limit	常駐内容が上限を超えています	상시 내용이 한도를 초과했습니다
-wx_worlds_over_limit_body	The checked entries carry %1$d always-on characters, over the %2$d limit. Generation keeps entries up to the limit and drops the rest — uncheck some entries or raise the limit below.	チェック済みエントリの常駐内容は %1$d 文字で、上限 %2$d 文字を超えています。生成時には上限までが保持され、超過分は切り捨てられます。エントリのチェックを外すか、下の上限を大きくしてください。	선택한 항목의 상시 내용은 %1$d자로 한도 %2$d자를 초과합니다. 생성 시 한도까지만 유지되고 초과분은 잘립니다. 일부 항목을 해제하거나 아래 한도를 늘려 주세요.
+wx_worlds_over_limit_title	Checked content over the limit	チェック内容が上限を超えています	체크 콘텐츠가 상한을 초과했습니다
+wx_worlds_over_limit_body	The checked entries total %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.	チェックした項目の合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。	체크한 항목의 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.
 wx_worlds_over_limit_ok	Got it	了解	확인
 wx_worlds_pick_entries	Pick entries	エントリを選択	항목 선택
-wx_worlds_entries_summary	%1$d of %2$d entries take effect in WeChat, %3$d of their characters always on	%2$d 件中 %1$d 件がWeChatで有効（常時挿入 %3$d 文字）	전체 %2$d개 중 %1$d개가 위챗에서 적용되며 상시 삽입은 %3$d자입니다
+wx_worlds_entries_summary	%1$d of %2$d entries take effect in WeChat, %3$d characters in all	%2$d 件中 %1$d 件がWeChatで有効（合計 %3$d 文字）	전체 %2$d개 중 %1$d개가 위챗에서 적용되며 총 %3$d자입니다
 wx_world_entry_untitled	(untitled)	（無題）	(제목 없음)
 wx_world_entry_constant	Always on	常時挿入	상시 삽입
 wx_world_entry_keyed	Keyword triggered	キーワードで発動	키워드 발동
 wx_world_entry_disabled	Disabled in the world book	世界書で無効	월드북에서 비활성화됨
-wx_worlds_always_on	Always on: %1$d chars	常時挿入: %1$d文字	상시 삽입: %1$d자
-wx_worlds_always_on_total	Always-on content of the selected books: %1$d chars	選択中の常時挿入内容の合計: %1$d文字	선택한 상시 삽입 내용 합계: %1$d자
+wx_worlds_picked_chars	Checked: %1$d chars	チェック中: %1$d文字	체크: %1$d자
+wx_worlds_picked_total	Checked content of the selected books: %1$d chars	選択中のチェック内容の合計: %1$d文字	선택한 체크 내용 합계: %1$d자
 wx_worlds_budget_label	World book character limit	世界書の文字数上限	월드북 글자수 제한
-wx_worlds_budget_hint	Always-on entries ride along on every request; keyed entries only when the chat mentions a key. Past the limit, entries are kept by priority, highest first. 0 = unlimited	常時挿入エントリは毎回送信されます。キーワード付きエントリはチャットにキーワードが出たときだけ送信されます。上限を超えた分は優先度の高い順に残します。0で無制限	상시 삽입 항목은 매 요청마다 포함되고, 키워드 항목은 채팅에 키워드가 나올 때만 포함됩니다. 한도를 넘으면 우선순위가 높은 항목부터 남깁니다. 0은 무제한
+wx_worlds_budget_hint	Every checked entry rides along on every request — entries the book itself disables can be checked too. Past the limit, entries are kept by priority, highest first. 0 = unlimited	チェックした項目は毎回送信されます（世界書で無効化されている項目もチェックできます）。上限を超えた分は優先度の高い順に残します。0で無制限	체크한 항목은 매 요청마다 포함됩니다(월드북에서 비활성화된 항목도 체크할 수 있습니다). 한도를 넘으면 우선순위가 높은 항목부터 남깁니다. 0은 무제한
 wx_story_include	Include story context	ストーリー文脈を含める	스토리 맥락 포함
 wx_story_include_desc	Phone requests carry recent floors as background	電話リクエストに最近の階層を背景として添付	휴대폰 요청에 최근 층을 배경으로 첨부
 wx_story_floors	Recent floor count	直近の階層数	최근 층 수
@@ -1727,8 +1736,8 @@ wx_ai_no_worlds	No world book entries are checked yet. AI contacts are generated
 wx_ai_go_worlds	Pick world books	ワールドブックを選ぶ	월드북 선택하기
 wx_worlds_search_empty	No matching world books	一致するワールドブックがありません	일치하는 월드북이 없습니다
 wx_worlds_linked_badge	Character-linked	キャラクター関連付け	캐릭터 연동
-wx_worlds_over_limit_title	Persistent content over the limit	常駐コンテンツが上限を超えています	상시 콘텐츠가 상한을 초과했습니다
-wx_worlds_over_limit_body	The checked entries' persistent content totals %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.	チェックした項目の常駐コンテンツ合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。	체크한 항목의 상시 콘텐츠 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.
+wx_worlds_over_limit_title	Checked content over the limit	チェック内容が上限を超えています	체크 콘텐츠가 상한을 초과했습니다
+wx_worlds_over_limit_body	The checked entries total %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.	チェックした項目の合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。	체크한 항목의 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.
 wx_worlds_over_limit_ok	Got it	わかった	확인
 mediagen_preset_new	New preset	新規プリセット	새 프리셋
 mediagen_preset_delete	Delete preset	プリセットを削除	프리셋 삭제
@@ -1773,8 +1782,13 @@ wx_menu_ai_avatars	AI avatars	AIアバター生成	AI 아바타 생성
 wx_me_ai_avatars_desc	Writes appearance prompts from personas and world books, then generates avatars	人設と世界書から外見プロンプトを書き、アバターを順に生成	인물 설정과 월드북으로 외모 프롬프트를 쓰고 아바타를 생성합니다
 wx_avatar_need_contacts	Generate AI contacts first	先にAI連絡先を生成してください	먼저 AI 연락처를 생성하세요
 wx_avatar_generating_progress	Generating avatars %1$d/%2$d	アバターを生成中 %1$d/%2$d	아바타 생성 중 %1$d/%2$d
-wx_avatar_intro	Writes appearance prompts from each contact's persona, the story and the world books, then generates avatars one by one. Checked contacts get their prompt rewritten and the existing avatar replaced.	連絡先の人設・ストーリー・世界書から外見プロンプトを書き、アバターを順に生成します。チェックした連絡先はプロンプトを再生成し、既存のアバターを上書きします。	연락처의 인물 설정, 스토리, 월드북으로 외모 프롬프트를 쓰고 아바타를 하나씩 생성합니다. 선택한 연락처는 프롬프트를 다시 쓰고 기존 아바타를 덮어씁니다.
+wx_avatar_intro	Rewrites each checked contact's appearance prompt from their persona, the story and the world books, framed at that contact's next pose in the rotation (shown in small text below); the rotation advances each run, so run it a few times to pick between framings.	チェックした連絡先の外見プロンプトを人設・ストーリー・世界書から書き直し、それぞれの次の構図（下の小字）で生成します。構図は実行ごとに進むので、何度か回して構図を選べます。	선택한 연락처의 외모 프롬프트를 인물 설정·스토리·월드북으로 다시 쓰고, 각자 다음 구도(아래 작은 글씨)로 생성합니다. 구도는 실행마다 진행되므로 몇 번 돌려가며 고를 수 있습니다.
 wx_avatar_tag_has_prompt	Has prompt	プロンプトあり	프롬프트 있음
+wx_avatar_pose_this	This run's pose: %1$s	今回の構図: %1$s	이번 구도: %1$s
+wx_avatar_pose_closeup_front	Close-up, front	正面アップ	정면 클로즈업
+wx_avatar_pose_closeup_side	Close-up, side profile	側面アップ	측면 클로즈업
+wx_avatar_pose_half_front	Upper body, front	正面上半身	정면 상반신
+wx_avatar_pose_half_side	Upper body, side	側面上半身	측면 상반신
 wx_avatar_tag_has_avatar	Has avatar	アバターあり	아바타 있음
 wx_avatar_tag_no_image	Not generated	未生成	미생성
 wx_avatar_batch_count	%1$d avatars will be generated	%1$d 件のアバターを生成します	아바타 %1$d개가 생성됩니다

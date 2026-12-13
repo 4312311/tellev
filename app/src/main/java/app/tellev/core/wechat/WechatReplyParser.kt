@@ -156,11 +156,19 @@ object WechatReplyParser {
      */
     private val MEDIA_HEAD = Regex("""^\[(image|img|video)\]""", RegexOption.IGNORE_CASE)
 
+    /** An opening media tag inside a running text (a moments post's body). */
+    private val INLINE_MEDIA_OPEN = Regex("""\[(image|img|video)\]""", RegexOption.IGNORE_CASE)
+
+    /** A closing bracket tag that does not span lines: how a media tag inside a running text is closed. */
+    private val INLINE_CLOSE_TAG = Regex("""\[/[^\]\n]*\]""")
+
     /**
-     * A media tag inside a running text (a moments post's body) and what it wraps: closed by
-     * any closing tag, or unclosed to the end of its line.
+     * A prompt that is nothing but a placeholder (`${GLOBAL_PROMPT}`, `{{提示词}}`): the model
+     * copied the blank of a format example instead of filling it. Nothing to generate from.
      */
-    private val INLINE_MEDIA = Regex("""\[(image|img|video)\][ \t]*([\s\S]*?)(?:\[/[^\]\n]*\]|(?=\n)|\z)""", RegexOption.IGNORE_CASE)
+    private val PROMPT_PLACEHOLDER = Regex("""^\s*(?:\$\{[^{}]*\}|\{\{[^{}]*\}\})\s*$""")
+
+    private fun isPromptPlaceholder(prompt: String): Boolean = PROMPT_PLACEHOLDER.matches(prompt)
 
     /**
      * One picture / video as written: [type] a `WX_MSG_*` constant, [prompt] what goes to the
@@ -179,7 +187,8 @@ object WechatReplyParser {
 
     /**
      * The media item of a `[图片]` / `[视频]` line's content, or null when it carries no
-     * prompt. The content is `[img_Declare]中文简述[/img_Declare][image]prompt[/image]`: an
+     * prompt — or only a placeholder copied from a format example. The content is
+     * `[img_Declare]中文简述[/img_Declare][image]prompt[/image]`: an
      * optional declare block opens it, then the app's own tag (`[img]…[/img]` folds onto it)
      * or, with no tag, the bare prompt. Nothing else is interpreted — whatever else was
      * written is the prompt, other image notations included.
@@ -190,7 +199,7 @@ object WechatReplyParser {
         val head = MEDIA_HEAD.find(text)
         val prompt = (if (head != null) text.substring(head.range.last + 1).replace(ANY_CLOSE_TAG, "") else text)
             .trim()
-        if (prompt.isEmpty()) return null
+        if (prompt.isEmpty() || isPromptPlaceholder(prompt)) return null
         val video = if (head != null) head.groupValues[1].equals("video", ignoreCase = true) else type == WX_MSG_VIDEO
         return ParsedMedia(if (video) WX_MSG_VIDEO else WX_MSG_IMAGE, prompt, declare.orEmpty())
     }
@@ -199,17 +208,44 @@ object WechatReplyParser {
      * The media items of a moments post's body and the words left between them. Each
      * `[img_Declare]简述[/img_Declare][image]prompt[/image]` (the declare optional; videos the
      * same with `video`) is taken out in order of appearance; the remainder is the post's text.
+     *
+     * A prompt is closed by a closing tag on its own line, or else runs to the end of that
+     * line. One exception: a line break right after the opening tag. A model that lays its tags
+     * out the way an image-prompt world book's examples do writes the prompt on the lines after
+     * `[image]` — with nothing on the tag's own line, it is read on up to its closing tag.
      */
     fun parseInlineMedia(body: String): Pair<List<ParsedMedia>, String> {
         val media = mutableListOf<ParsedMedia>()
         val spans = mutableListOf<IntRange>()
-        for (match in INLINE_MEDIA.findAll(body)) {
-            val declare = MediaTagScanner.declareSpanBefore(body, match.range.first)
-            spans += (declare?.range?.first ?: match.range.first)..match.range.last
-            val prompt = match.groupValues[2].trim()
-            if (prompt.isEmpty()) continue
+        var scanned = 0
+        while (true) {
+            val open = INLINE_MEDIA_OPEN.find(body, scanned) ?: break
+            scanned = open.range.last + 1
+            // The prompt starts after the tag's own spaces; its line ends at the first line break.
+            var start = scanned
+            while (start < body.length && (body[start] == ' ' || body[start] == '\t')) start++
+            val lineEnd = body.indexOf('\n', start).let { if (it < 0) body.length else it }
+            val closedOnLine = INLINE_CLOSE_TAG.find(body, start)?.takeIf { it.range.first < lineEnd }
+            val (content, end) = when {
+                closedOnLine != null -> body.substring(start, closedOnLine.range.first) to closedOnLine.range.last + 1
+                // Nothing on the opening tag's line: the prompt lies on the lines after it, up to
+                // its closing tag — which must come before the next opening tag.
+                start >= lineEnd -> {
+                    val nextOpen = INLINE_MEDIA_OPEN.find(body, scanned)
+                    val close = INLINE_CLOSE_TAG.find(body, lineEnd)
+                        ?.takeIf { nextOpen == null || it.range.first < nextOpen.range.first }
+                    if (close == null) "" to lineEnd else body.substring(lineEnd, close.range.first) to close.range.last + 1
+                }
+                // Unclosed on its line: the prompt is what is left of the line.
+                else -> body.substring(start, lineEnd) to lineEnd
+            }
+            val declare = MediaTagScanner.declareSpanBefore(body, open.range.first)
+            spans += (declare?.range?.first ?: open.range.first) until end
+            scanned = end
+            val prompt = content.trim()
+            if (prompt.isEmpty() || isPromptPlaceholder(prompt)) continue
             media += ParsedMedia(
-                if (match.groupValues[1].equals("video", ignoreCase = true)) WX_MSG_VIDEO else WX_MSG_IMAGE,
+                if (open.groupValues[1].equals("video", ignoreCase = true)) WX_MSG_VIDEO else WX_MSG_IMAGE,
                 prompt,
                 declare?.text.orEmpty(),
             )
@@ -449,7 +485,7 @@ object WechatReplyParser {
         val body = CURRENT_TIME_TAG.replace(block.body, " ")
         if (body.isBlank()) return emptyList()
         val out = mutableListOf<ParsedLine>()
-        for (raw in body.lines()) {
+        for (raw in foldMediaLineBreaks(body)) {
             var line = raw.trim()
             if (line.isEmpty()) continue
             if (line.length >= 2 && (line.startsWith("```") || line.startsWith("---"))) continue
@@ -468,6 +504,81 @@ object WechatReplyParser {
                 time = ParsedTime(blockDate.year, blockDate.month, blockDate.day, time.hour, time.minute)
             }
             parseMessageLine(line, time)?.let { parsed -> addParsed(out, parsed) }
+        }
+        return out
+    }
+
+    /** Continuation lines one picture / video message may take at most (a tag left open never runs off with the reply). */
+    private const val MEDIA_LINE_FOLD_LIMIT = 12
+
+    /** A line that opens with one of the media / declare tags, opening or closing. */
+    private val MEDIA_TAG_LINE = Regex(
+        """^\[/?\s*(?:image|img|video|img_Declare|video_Declare|pic_Declare)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val MEDIA_PROMPT_OPEN = Regex("""\[(?:image|img|video)\]""", RegexOption.IGNORE_CASE)
+    private val MEDIA_PROMPT_CLOSE = Regex("""\[/\s*(?:image|img|video)\s*\]""", RegexOption.IGNORE_CASE)
+    private val DECLARE_OPEN = Regex("""(?:\[(?:img_Declare|video_Declare|pic_Declare)\]|<(?:img_Declare|video_Declare|pic_Declare)>)""", RegexOption.IGNORE_CASE)
+    private val DECLARE_CLOSE = Regex("""(?:\[/\s*(?:img_Declare|video_Declare|pic_Declare)\s*\]|</\s*(?:img_Declare|video_Declare|pic_Declare)\s*>)""", RegexOption.IGNORE_CASE)
+
+    /** The line, its time stamp removed (see [splitTimePrefix]). */
+    private fun unstamped(line: String): String = splitTimePrefix(line).second.trimStart()
+
+    /** A `[图片]` / `[视频]` message line, with or without a time stamp. */
+    private fun isTypedMediaLine(line: String): Boolean {
+        val tag = TYPE_TAG.find(unstamped(line)) ?: return false
+        return TYPE_ALIASES[tag.groupValues[1].lowercase()].let { it == WX_MSG_IMAGE || it == WX_MSG_VIDEO }
+    }
+
+    /** Whether a declare or media tag opens in [text] and never closes. */
+    private fun hasOpenMediaTag(text: String): Boolean =
+        MEDIA_PROMPT_OPEN.findAll(text).count() > MEDIA_PROMPT_CLOSE.findAll(text).count() ||
+            DECLARE_OPEN.findAll(text).count() > DECLARE_CLOSE.findAll(text).count()
+
+    /** Whether the picture / video message [mediaLine] is whole: its prompt tag is closed. */
+    private fun hasClosedPromptTag(mediaLine: String): Boolean =
+        MEDIA_PROMPT_OPEN.findAll(mediaLine).count() <= MEDIA_PROMPT_CLOSE.findAll(mediaLine).count() &&
+            MEDIA_PROMPT_CLOSE.containsMatchIn(mediaLine)
+
+    /**
+     * Whether [next] is one more piece of the picture / video message [mediaLine]: a tag it
+     * opened is still unclosed, or the line opens with one of those tags — a closing tag, or
+     * an opening one while the message's prompt tag is not closed yet. Once that tag is
+     * closed the picture is whole: an opening tag after it is another line's.
+     */
+    private fun continuesMediaLine(mediaLine: String, next: String): Boolean {
+        if (hasOpenMediaTag(mediaLine)) return true
+        if (!MEDIA_TAG_LINE.containsMatchIn(next)) return false
+        return next.startsWith("[/") || !hasClosedPromptTag(mediaLine)
+    }
+
+    /**
+     * The block body's lines with a picture / video message's line breaks folded back into
+     * one line. A message is one line, but a model writing its tags the way an image-prompt
+     * world book's examples lay them out breaks them across lines — `[img_Declare]`, the
+     * description, `[/img_Declare]` and `[image]…[/image]` each on their own — which reads as
+     * a picture whose prompt is `[img_Declare]`, then a senderless text, then a senderless
+     * picture. So the lines after a `[图片]` / `[视频]` line are joined onto it while they
+     * continue it ([continuesMediaLine]). A line with a time stamp (the next message), a
+     * block or tag line, and a run past [MEDIA_LINE_FOLD_LIMIT] lines end the message.
+     */
+    internal fun foldMediaLineBreaks(body: String): List<String> {
+        val out = mutableListOf<String>()
+        // How many more lines the last output line, a picture / video message, still takes; 0 = none.
+        var room = 0
+        for (raw in body.lines()) {
+            val line = raw.trim()
+            val joins = room > 0 && line.isNotEmpty() && splitTimePrefix(line).first == null &&
+                !line.startsWith("<") && !BARE_BLOCK_TAG.containsMatchIn(line) &&
+                continuesMediaLine(out.last(), line)
+            if (joins) {
+                out[out.lastIndex] = out.last() + (if (line.startsWith("[")) "" else " ") + line
+                room--
+            } else {
+                out += line
+                room = if (isTypedMediaLine(line)) MEDIA_LINE_FOLD_LIMIT else 0
+            }
         }
         return out
     }
@@ -539,12 +650,53 @@ object WechatReplyParser {
      * what those blocks said. An unclosed trailing moments block goes too — the closed-pass
      * above removes whole blocks, so any opening tag left in the text is one whose closer
      * never came, and everything from it on belongs to the feed.
+     *
+     * [keepTimeTags] keeps the `<CurrentDateTime>` tags: the time-inference request reads
+     * floors with them (they are its evidence), while the phone's regular requests take the
+     * time from `{{now}}` and must not see two.
      */
-    fun stripWechat(text: String): String {
-        var out = CURRENT_TIME_TAG.replace(MOMENTS_BLOCK.replace(WECHAT_BLOCK.replace(text, ""), ""), "")
+    fun stripWechat(text: String, keepTimeTags: Boolean = false): String {
+        var out = MOMENTS_BLOCK.replace(WECHAT_BLOCK.replace(text, ""), "")
+        if (!keepTimeTags) out = CURRENT_TIME_TAG.replace(out, "")
         val unclosed = MOMENTS_OPEN.find(out)
         if (unclosed != null) out = out.substring(0, unclosed.range.first)
         return out.replace(Regex("""\n{3,}"""), "\n\n").trim()
+    }
+
+    /**
+     * A floor rewritten to carry exactly one time: every tag it had is gone first — the
+     * reader keeps the newest of several, so an appended one would be shadowed by an older
+     * tag left in place — then the new tag goes on its own line at the end. A blank floor
+     * becomes the tag alone.
+     */
+    fun floorWithTimeTag(content: String, millis: Long): String {
+        val body = removeAllTimeTags(content)
+        val tag = timeTagText(millis)
+        return if (body.isEmpty()) tag else "$body\n\n$tag"
+    }
+
+    /**
+     * [floorWithTimeTag]'s first half: the floor with every time tag taken out. A tag that
+     * stood on its own line leaves an empty line behind; the blank-line collapse and the
+     * trim clear those without touching the story text.
+     */
+    fun removeAllTimeTags(text: String): String =
+        CURRENT_TIME_TAG.replace(text, "").replace(Regex("""\n{3,}"""), "\n\n").trim()
+
+    /**
+     * The tag the phone reads ([CURRENT_TIME_TAG] / [extractCurrentTime]), in epoch millis on
+     * the phone's calendar, as one line of text — the canonical form the app writes back.
+     */
+    fun timeTagText(millis: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        // Locale.US: the pattern is parsed back by a regex over ASCII digits, so a locale
+        // with its own digit glyphs (ar, fa…) must not format it.
+        return String.format(
+            java.util.Locale.US,
+            "<CurrentDateTime>%1$04d-%2$02d-%3$02d %4$02d:%5$02d</CurrentDateTime>",
+            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
+            cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE),
+        )
     }
 
     /** The first instant of 2001: a date before it is a slip of the pen, not a time to keep. */

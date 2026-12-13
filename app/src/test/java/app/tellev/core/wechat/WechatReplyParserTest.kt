@@ -528,6 +528,48 @@ class WechatReplyParserTest {
     }
 
     // ----------------------------------------------------------------------
+    // 时间写回与标签豁免（手动设置时间 / AI 生成时间）
+    // ----------------------------------------------------------------------
+
+    @Test fun `removeAllTimeTags clears every spelling and collapses the gaps`() {
+        // 独立成行的标签留下一个空行；行内标签直接消失；三连换行压成两连。
+        val floor = "正文。<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
+            "中段。<current_time>2026-12-05 23:25</current_time>\n\n\n结尾。"
+        assertEquals("正文。\n中段。\n\n结尾。", WechatReplyParser.removeAllTimeTags(floor))
+        // 本来就没有的，原样返回。
+        assertEquals("干净的正文。", WechatReplyParser.removeAllTimeTags("干净的正文。"))
+    }
+
+    @Test fun `floorWithTimeTag replaces old tags with the new one at the end`() {
+        val floor = "正文。<CurrentDateTime>2026-12-01 08:00</CurrentDateTime>"
+        val rewritten = WechatReplyParser.floorWithTimeTag(floor, 1765000000000L)
+        assertTrue(rewritten.startsWith("正文。"))
+        // 旧标签没了：再解析只剩新时间（标签只到分钟，按分钟比对）。
+        assertEquals(1765000000000L / 60000L, WechatReplyParser.extractCurrentTime(rewritten)!! / 60000L)
+        assertEquals(rewritten, WechatReplyParser.floorWithTimeTag(rewritten, 1765000000000L))
+        // 空楼层就是一行标签。
+        val tag = WechatReplyParser.floorWithTimeTag("", 1765000000000L)
+        assertEquals(WechatReplyParser.timeTagText(1765000000000L), tag)
+        assertTrue(tag.startsWith("<CurrentDateTime>") && tag.endsWith("</CurrentDateTime>"))
+    }
+
+    @Test fun `timeTagText round trips through extractCurrentTime`() {
+        // 写回的标签必须被读取端原样认出（ASCII 数字，不受设备 locale 影响）。
+        val millis = 1765000000000L // 2026-12-06 13:46 UTC；本地时区下的年月日时分
+        val tag = WechatReplyParser.timeTagText(millis)
+        assertTrue(tag.contains("<CurrentDateTime>"))
+        assertEquals(millis / 60000L, WechatReplyParser.extractCurrentTime(tag)!! / 60000L)
+    }
+
+    @Test fun `stripWechat keeps time tags only on request`() {
+        val text = "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n正文一段。\n<wechat><post>无关</post></wechat>"
+        assertNull(WechatReplyParser.extractCurrentTime(WechatReplyParser.stripWechat(text)))
+        val kept = WechatReplyParser.stripWechat(text, keepTimeTags = true)
+        assertEquals(WechatReplyParser.extractCurrentTime(text), WechatReplyParser.extractCurrentTime(kept))
+        assertTrue(!kept.contains("<wechat"))
+    }
+
+    // ----------------------------------------------------------------------
     // 内心描写：说出口的话 [内心] 没说出口的话
     // ----------------------------------------------------------------------
 
@@ -607,5 +649,102 @@ class WechatReplyParserTest {
     @Test fun `splitInnerThought leaves a text without any marker untouched`() {
         assertEquals("就是心里想的", WechatReplyParser.splitInnerThought("就是心里想的").first)
         assertEquals("", WechatReplyParser.splitInnerThought("就是心里想的").second)
+    }
+
+    // ----------------------------------------------------------------------
+    // A picture / video message written across several lines
+    // ----------------------------------------------------------------------
+
+    @Test fun `a picture message broken across lines folds back into one message`() {
+        // An image-prompt world book's example layout: every tag on its own line.
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat>\n" +
+                "[21:05] [文本]林雨: 刚到家\n" +
+                "[21:06] [图片]林雨: [img_Declare]\n" +
+                "[无] 深夜卧室内，林微坐在床沿对镜自拍\n" +
+                "[/img_Declare]\n" +
+                "[image][%style%] 全页1格满版竖屏手机穿衣镜自拍，暖黄床头灯[/image]\n" +
+                "[21:08] [文本]林雨: 好看吗\n" +
+                "</wechat>",
+        )
+        assertEquals(listOf(WX_MSG_TEXT, WX_MSG_IMAGE, WX_MSG_TEXT), parsed.map { it.type })
+        assertEquals("刚到家", parsed[0].text)
+        assertEquals("林雨", parsed[1].sender)
+        assertEquals("[image][%style%] 全页1格满版竖屏手机穿衣镜自拍，暖黄床头灯[/image]", parsed[1].text)
+        assertEquals("[无] 深夜卧室内，林微坐在床沿对镜自拍", parsed[1].declare)
+        assertEquals("好看吗", parsed[2].text)
+    }
+
+    @Test fun `a whole picture message is left alone and later lines stay their own`() {
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat>\n" +
+                "[21:04] [文本]林雨: 看这个\n" +
+                "[image]a bird[/image]\n" +
+                "[21:05] [图片]林雨: [img_Declare]一只猫[/img_Declare][image]a cat\n" +
+                "[/image]\n" +
+                "[21:06] [红包]林雨: 8.88元|沾沾喜气\n" +
+                "[image]a dog[/image]\n" +
+                "</wechat>",
+        )
+        // The text line before, the red packet after and the senderless lines around are not
+        // pieces of the picture: each is a message of its own, as before.
+        assertEquals(listOf(WX_MSG_TEXT, WX_MSG_IMAGE, WX_MSG_IMAGE, WX_MSG_REDPACKET, WX_MSG_IMAGE), parsed.map { it.type })
+        assertEquals("看这个", parsed[0].text)
+        assertEquals("[image]a cat[/image]", parsed[2].text)
+        assertEquals("林雨", parsed[2].sender)
+        assertNull(parsed[4].sender)
+        assertEquals("[image]a dog[/image]", parsed[4].text)
+    }
+
+    @Test fun `an unclosed tag never takes the next message with it`() {
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat>\n[21:05] [图片]林雨: [img_Declare]一只猫\n[21:06] [文本]林雨: 在吗\n</wechat>",
+        )
+        assertEquals(2, parsed.size)
+        // Left as it always read: a picture whose prompt is what was written on that line.
+        assertEquals(WX_MSG_IMAGE, parsed[0].type)
+        assertEquals("[image][img_Declare]一只猫[/image]", parsed[0].text)
+        assertEquals("在吗", parsed[1].text)
+    }
+
+    @Test fun `a picture line takes a bounded number of continuation lines`() {
+        val body = "[21:05] [图片]林雨: [img_Declare]一只猫\n" + (1..30).joinToString("\n") { "第${it}行" }
+        val lines = WechatReplyParser.foldMediaLineBreaks(body)
+        // The picture line with its 12 continuation lines, then the 18 that did not fit.
+        assertEquals(19, lines.size)
+        assertTrue(lines[0].endsWith("第12行"))
+        assertEquals("第13行", lines[1])
+    }
+
+    @Test fun `a post picture whose prompt starts on the next line still reads`() {
+        val (media, text) = WechatReplyParser.parseInlineMedia(
+            "下班了\n[img_Declare]\n吧台上的一杯威士忌\n[/img_Declare]\n[image]\n[%style%] 全页1格，暖黄灯光\n[/image]",
+        )
+        assertEquals(1, media.size)
+        assertEquals("[%style%] 全页1格，暖黄灯光", media[0].prompt)
+        assertEquals("吧台上的一杯威士忌", media[0].declare)
+        assertEquals("下班了", text)
+    }
+
+    @Test fun `a post prompt unclosed on its line still ends with that line`() {
+        assertEquals("a cat", WechatReplyParser.parseInlineMedia("下班了\n[image]a cat\n<like post=\"1\"/>").first.single().prompt)
+        // A line break right after the tag and no closing tag anywhere: nothing to read.
+        assertTrue(WechatReplyParser.parseInlineMedia("下班了\n[image]\na cat").first.isEmpty())
+        // …or the closing tag belongs to a later picture: that one is read on its own.
+        val later = WechatReplyParser.parseInlineMedia("[image]\na cat [image]a dog[/image]")
+        assertEquals(listOf("a dog"), later.first.map { it.prompt })
+    }
+
+    @Test fun `a placeholder copied from a format example is no prompt`() {
+        // The blank of an example, written out instead of filled.
+        assertNull(WechatReplyParser.parseMedia("[img_Declare]一只猫[/img_Declare][image]${'$'}{GLOBAL_PROMPT}[/image]", WX_MSG_IMAGE))
+        assertNull(WechatReplyParser.parseMedia("[image]{{提示词}}[/image]", WX_MSG_IMAGE))
+        assertTrue(
+            WechatReplyParser.parseLines("<wechat>\n[21:05] [图片]林雨: [img_Declare]一只猫[/img_Declare][image]${'$'}{GLOBAL_PROMPT}[/image]\n</wechat>").isEmpty(),
+        )
+        assertTrue(WechatReplyParser.parseInlineMedia("下班了[image]${'$'}{GLOBAL_PROMPT}[/image]").first.isEmpty())
+        // Braces inside a prompt are the prompt's own.
+        assertEquals("a cat", WechatReplyParser.parseMedia("[image]a cat[/image]", WX_MSG_IMAGE)?.prompt)
+        assertEquals("{a cat}, {best quality}", WechatReplyParser.parseMedia("[image]{a cat}, {best quality}[/image]", WX_MSG_IMAGE)?.prompt)
     }
 }

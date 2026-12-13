@@ -944,4 +944,23 @@ class WechatReplyAssemblerTest {
         assertEquals("其实很在意", kept.chat("c1")!!.messages[0].inner)
         assertEquals("好的", kept.chat("c1")!!.messages[0].text)
     }
+
+    // ----------------------------------------------------------------------
+    // 时间写回的目标楼层（手动设置时间 / AI 生成时间）
+    // ----------------------------------------------------------------------
+
+    @Test fun `time target floor skips trailing user floors and lands on the greeting alone`() {
+        val messages = listOf(
+            floor("greet", "开场白"),
+            floor("u1", "你好", MessageRole.User),
+            floor("a1", "第一段回复"),
+            floor("u2", "继续", MessageRole.User),
+        )
+        assertEquals("a1", WechatReplyAssembler.timeTargetFloor(messages)!!.id)
+        // 只有开场白（也是 Character 楼层）时，写回落在它上面。
+        assertEquals("greet", WechatReplyAssembler.timeTargetFloor(messages.take(1))!!.id)
+        // 连开场白都没有（空会话 / 只有系统层）：没有可写目标。
+        assertNull(WechatReplyAssembler.timeTargetFloor(emptyList()))
+        assertNull(WechatReplyAssembler.timeTargetFloor(listOf(floor("s0", "系统", MessageRole.System))))
+    }
 }

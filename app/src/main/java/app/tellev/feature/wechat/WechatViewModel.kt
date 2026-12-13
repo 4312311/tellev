@@ -30,6 +30,7 @@ import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
+import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.personaDiffersFromPhone
@@ -552,10 +553,12 @@ class WechatViewModel(
     }
 
     /**
-     * The user sets the clock by hand (the banner / the time row's dialog). The story's next
-     * dated floor wins over it: [WechatData.storyTimeMillis] did not move, so the following
-     * sync keeps the manual time — and the one after a story change replaces it, possibly
-     * backwards, which the dialog warns about.
+     * The user sets the clock by hand (the banner / the time row's dialog). The clock moves
+     * first (响应优先), then the time is written back onto the story's last AI floor as a
+     * `<CurrentDateTime>` tag: the banner reads floors, not the clock — only a written-back
+     * tag turns it off — and a floor whose text carries the tag is what makes the model
+     * produce one on its own next turn. A story without any AI floor (or no write channel)
+     * keeps the old clock-only behavior.
      */
     fun setTimeManually(millis: Long) {
         if (millis <= 0L) return
@@ -563,6 +566,78 @@ class WechatViewModel(
             if (updatePhone { it.copy(nowMillis = millis) }) {
                 lastSession?.let { updateTimeSync(it.messages) }
             }
+            writeTimeTag(millis)
+        }
+    }
+
+    /**
+     * 由宿主注入：把正文某层的文本原样替换（[ChatViewModel.rewriteFloorText]，不重跑
+     * 正则/宏），返回更新后的会话；null = 写回被拒（会话不匹配 / 正在生成）。
+     * 时间写回正文的唯一通道。
+     */
+    var storyFloorRewriter: (suspend (sessionId: String, messageId: String, newContent: String) -> ChatSession?)? = null
+
+    /** 「AI生成时间」跑着：横幅的按钮位换转圈，重复点击被挡。 */
+    private val _aiTimeBusy = MutableStateFlow(false)
+    val aiTimeBusy: StateFlow<Boolean> = _aiTimeBusy
+
+    /**
+     * 「AI生成时间」：按世界书、角色卡和正文楼层推一个时间（楼层的时间标签豁免于剧情
+     * 过滤器，见 [WechatComms.inferStoryTime]），推出来就走手动设置同一条写回路径。
+     * 不再确认一步——推得不准，用户可以再手动改。
+     */
+    fun inferTime() {
+        if (_aiTimeBusy.value) return
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            _aiTimeBusy.value = true
+            try {
+                val result = comms.inferStoryTime(id, _data.value)
+                val millis = result.millis ?: run {
+                    reportError(UiStrings.get(S.wx_time_ai_failed, failureDetail(result)))
+                    return@launch
+                }
+                updatePhone { it.copy(nowMillis = millis) }
+                writeTimeTag(millis)
+                _data.value = readPhone(id)
+                lastSession?.let { updateTimeSync(it.messages) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                reportError(UiStrings.get(S.wx_time_ai_failed, error.message ?: ""))
+            } finally {
+                _aiTimeBusy.value = false
+            }
+        }
+    }
+
+    /** [WechatComms.TimeInference.reason] codes → localized text of 「AI生成时间失败：…」. */
+    private fun failureDetail(result: WechatComms.TimeInference): String = when (result.reason) {
+        "no_provider" -> UiStrings.get(S.wx_error_no_provider)
+        "no_floor" -> UiStrings.get(S.wx_time_ai_no_floor)
+        "request_failed" -> UiStrings.get(S.wx_time_ai_request_failed, result.detail.orEmpty())
+        "unparseable" -> UiStrings.get(S.wx_time_ai_unparseable)
+        "implausible" -> UiStrings.get(S.wx_time_ai_implausible, result.detail.orEmpty())
+        else -> result.reason.orEmpty()
+    }
+
+    /**
+     * 两条时间路径的共用落点：把时间标签写回正文最近一个 AI 楼层（跳过末尾的用户楼层；
+     * 只有开场白时落在开场白上），写回成功即重读故事——导入记录按楼层时间失效，微信里
+     * 这层带来的消息撤回并按新时间重导。没有 AI 楼层（无可写目标）或写回通道不在时
+     * 什么都不做：时钟已在调用方先行设置。
+     */
+    private suspend fun writeTimeTag(millis: Long) {
+        val session = lastSession ?: return
+        val target = WechatReplyAssembler.timeTargetFloor(session.messages) ?: return
+        val rewriter = storyFloorRewriter ?: return
+        val content = WechatReplyParser.floorWithTimeTag(target.content, millis)
+        val updated = rewriter(session.id, target.id, content) ?: run {
+            reportError(UiStrings.get(S.wx_time_write_failed))
+            return
+        }
+        if (updated.id == session.id) {
+            onStoryChanged(updated)
         }
     }
 
@@ -1086,10 +1161,10 @@ class WechatViewModel(
             }
             _generatingContacts.value = false
             if (stored) {
-                // 这次不再出现的 AI 联系人连同它的头像文件一起清掉；新生成的随后自动补头像。
+                // 这次不再出现的 AI 联系人连同它的头像文件一起清掉；头像不自动生成，
+                // 要出图走「AI 生成头像」批量或资料页单发。
                 val keptIds = result.contacts.map { it.id }.toSet()
                 deleteAvatarFiles(removedOld.filter { it.id !in keptIds }.flatMap { listOf(it.avatarPath, it.avatarOriginalPath) })
-                startAutoAvatars(id, result.contacts)
             }
             if (_sessionId.value == id) {
                 _pendingDialog.value = if (failure == null) {
@@ -1161,24 +1236,22 @@ class WechatViewModel(
         return ok
     }
 
-    /**
-     * AI 联系人落盘后自动补头像：只针对没提示词、没头像、没关联角色卡的联系人；生图
-     * 没配置就静默跳过。
-     */
-    private fun startAutoAvatars(sessionId: String, generated: List<WxContact>) {
-        val autoIds = generated
-            .filter { it.avatarPrompt.isBlank() && it.avatarPath.isBlank() && it.characterId.isBlank() }
-            .map { it.id }
-        if (autoIds.isEmpty()) return
-        viewModelScope.launch {
-            if (!comms.imageGenerationReady()) return@launch
-            generateAvatarsBatch(autoIds)
+    /** 批量出图后推进镜头轮换指针：本轮消耗掉机位的联系人各 +1，下一轮换下一机位。 */
+    private suspend fun advanceAvatarPoses(sessionId: String, contactIds: Collection<String>) {
+        if (contactIds.isEmpty()) return
+        runCatching {
+            store.update(sessionId) { current ->
+                current.copy(contacts = current.contacts.map { c ->
+                    if (c.id in contactIds) c.copy(avatarPoseIndex = c.avatarPoseIndex + 1) else c
+                })
+            }
         }
     }
 
     /**
      * 资料页「AI 生成头像 / 重新生成」：提示词为空时先让 AI 写一条（微信服务商，一次
-     * 请求只写这一个联系人），然后按提示词出图。[promptOverride] 是资料页提示词框的
+     * 请求只写这一个联系人），然后按提示词出图。镜头轮换只在「AI 生成头像」批量里，
+     * 这里按资料页提示词框的内容原样出图。[promptOverride] 是资料页提示词框的
      * 当前内容——用户改了还没保存也按改后的来，出图成功时一并写进存档。提示词与头像
      * 立即落档，其它字段仍要点保存；失败走 snackbar，不打断资料页。[onDone] 带新的
      * 头像/原图相对路径（失败时为空串），资料页用它即时刷新预览。
@@ -1241,8 +1314,10 @@ class WechatViewModel(
     val avatarMediaReady: StateFlow<Boolean> = _avatarMediaReady
 
     /**
-     * 头像批量：先让 AI 一次写完整批的提示词（世界书只发一遍），再逐个出图。失败互不
-     * 拖累：提示词整体失败时整批停下；单张出图失败只计失败数，提示词已存，下次补图。
+     * 头像批量：先让 AI 一次重写整批的提示词——每个联系人按自己的下一个镜头构图
+     * （「本次的镜头用：…」写进请求，由 AI 按提示词写法落笔；世界书只发一遍），再逐个
+     * 出图，出图提示词不再由代码拼镜头。镜头轮换指针在提示词写完后推进，资料页单发
+     * 不参与轮换。失败互不拖累：提示词整体失败时整批停下；单张出图失败只计失败数。
      * 结束经 [pendingDialog] 弹窗（切出微信先暂存，回来即弹；换了正文会话则不弹）。
      */
     fun generateAvatarsBatch(contactIds: List<String>) {
@@ -1255,15 +1330,18 @@ class WechatViewModel(
             var ok = 0
             var fatalMessage: String? = null
             try {
-                // 1) 没提示词的一次写完（世界书只发一遍）。
-                val missing = readPhone(id).contacts.filter { it.id in ids && it.avatarPrompt.isBlank() }
-                if (missing.isNotEmpty()) {
-                    val written = comms.generateAvatarPrompts(id, missing)
+                // 1) 整批提示词一次重写：每个联系人带上自己本轮的镜头（世界书只发一遍）。
+                val contacts = readPhone(id).contacts.filter { it.id in ids }
+                val poses = contacts.associate { it.id to WechatPromptKit.avatarPose(it.avatarPoseIndex).instruction }
+                if (contacts.isNotEmpty()) {
+                    val written = comms.generateAvatarPrompts(id, contacts, poses)
                     fatalMessage = when {
                         written.error != null && written.prompts.isEmpty() -> written.error
                         !applyAvatarPrompts(id, written.prompts) -> UiStrings.get(S.wx_error_data_unreadable)
                         else -> null
                     }
+                    // 本轮消耗掉的机位推进一格；模型漏写的联系人也推进（下轮换下一镜头）。
+                    if (fatalMessage == null) advanceAvatarPoses(id, contacts.map { it.id })
                 }
                 // 2) 逐个出图；写到一半模型漏掉的联系人算失败。
                 if (fatalMessage == null) {
@@ -1404,14 +1482,29 @@ class WechatViewModel(
 
     /**
      * Check or uncheck one world book entry for this conversation. The book's own enabled flag
-     * is not touched; the choice lives in [WechatSessionSettings.worldBookExcludedEntries].
+     * is not touched; the choice lives in [WechatSessionSettings.worldBookExcludedEntries]
+     * (enabled entries, checked by default) or [WechatSessionSettings.worldBookExtraEntries]
+     * (book-disabled entries, unchecked by default) — the phone's check is the only switch.
      */
-    fun setWorldEntryExcluded(bookId: String, entryId: String, excluded: Boolean) {
+    fun setWorldEntryChecked(bookId: String, entry: WorldBookEntry, checked: Boolean) {
         updateSessionSettings { own ->
-            val before = own.worldBookExcludedEntries[bookId].orEmpty()
-            val after = if (excluded) (before + entryId).distinct() else before - entryId
-            val map = if (after.isEmpty()) own.worldBookExcludedEntries - bookId else own.worldBookExcludedEntries + (bookId to after)
-            own.copy(worldBookExcludedEntries = map)
+            val excludedMap = if (entry.enabled) {
+                val before = own.worldBookExcludedEntries[bookId].orEmpty()
+                val after = if (checked) before - entry.id else (before + entry.id).distinct()
+                if (after.isEmpty()) own.worldBookExcludedEntries - bookId
+                else own.worldBookExcludedEntries + (bookId to after)
+            } else {
+                own.worldBookExcludedEntries
+            }
+            val extraMap = if (entry.enabled) {
+                own.worldBookExtraEntries
+            } else {
+                val before = own.worldBookExtraEntries[bookId].orEmpty()
+                val after = if (checked) (before + entry.id).distinct() else before - entry.id
+                if (after.isEmpty()) own.worldBookExtraEntries - bookId
+                else own.worldBookExtraEntries + (bookId to after)
+            }
+            own.copy(worldBookExcludedEntries = excludedMap, worldBookExtraEntries = extraMap)
         }
     }
 

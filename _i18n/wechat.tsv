@@ -46,10 +46,18 @@ wx_time_unsynced_banner	微信时间未同步：先回正文聊一轮（回复�
 wx_time_unsynced_no_contacts	微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）
 wx_time_stale_banner	最新一条正文回复没有时间标签，微信时间停留在 %1$s，这一条的微信内容没有导入
 wx_time_set_manually	手动设置时间
+wx_time_ai_action	AI生成时间
 wx_time_resync	重新同步
 wx_time_dialog_title	设置微信时间
-wx_time_dialog_invalid	时间格式不对，按「年-月-日 时:分」填写，例如 2026-12-05 23:20
-wx_time_dialog_note	正文下次给出时间时会以正文为准，微信时间可能回拨。
+wx_time_pick_date	日期
+wx_time_pick_time	时间
+wx_time_dialog_note	保存后：微信时间更新，并把这一时间写进正文最近一条 AI 回复末尾的时间标签（没有 AI 回复时只改时钟）。正文下次给出时间时会以正文为准，可能回拨。
+wx_time_write_failed	时间标签写回正文失败：会话不在前台或正在生成
+wx_time_ai_failed	AI生成时间失败：%1$s
+wx_time_ai_no_floor	正文还没有 AI 回复（连开场白都没有）
+wx_time_ai_request_failed	请求失败（%1$s）
+wx_time_ai_unparseable	模型没有返回有效的时间标签
+wx_time_ai_implausible	推断的时间（%1$s）早于剧情已知时间
 wx_time_unsynced_hint	微信时间未同步，点此手动设置
 wx_time_input_disabled	时间未同步，暂时不能发消息
 wx_pending_bar	已发送 %1$d 条消息，尚未回复
@@ -73,7 +81,8 @@ wx_ai_intro	根据「世界书设置」里勾选的条目和剧情背景，提�
 wx_ai_existing	已有 %1$d 个 AI 生成的联系人
 wx_ai_no_worlds	还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。
 wx_ai_go_worlds	去选择世界书
-wx_ai_generating	正在分析世界书并生成联系人…
+wx_ai_generating	正在生成联系人…
+wx_avatar_contacts_busy	联系人生成中…
 wx_ai_regenerate	重新生成
 wx_ai_replace_confirm	重新生成会替换现有的 %1$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。
 wx_ai_done	已生成，通讯录共 %1$d 个联系人
@@ -169,19 +178,19 @@ wx_session_settings_note	世界书和剧情过滤对每个会话独立生效；�
 wx_worlds_empty	没有世界书
 wx_worlds_search_empty	没有匹配的世界书
 wx_worlds_linked_badge	角色卡关联
-wx_worlds_over_limit_title	常驻内容超出上限
-wx_worlds_over_limit_body	勾选条目的常驻内容合计 %1$d 字，超过上限 %2$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。
+wx_worlds_over_limit_title	勾选内容超出上限
+wx_worlds_over_limit_body	勾选条目合计 %1$d 字，超过上限 %2$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。
 wx_worlds_over_limit_ok	知道了
 wx_worlds_pick_entries	选择条目
-wx_worlds_entries_summary	微信里生效 %1$d / %2$d 条，其中常驻 %3$d 字
+wx_worlds_entries_summary	微信里生效 %1$d / %2$d 条，共 %3$d 字
 wx_world_entry_untitled	（无标题）
 wx_world_entry_constant	常驻
 wx_world_entry_keyed	关键词触发
 wx_world_entry_disabled	世界书里已停用
-wx_worlds_always_on	常驻 %1$d 字
-wx_worlds_always_on_total	已选世界书的常驻内容合计 %1$d 字
+wx_worlds_picked_chars	勾选 %1$d 字
+wx_worlds_picked_total	已选世界书的勾选内容合计 %1$d 字
 wx_worlds_budget_label	世界书字数上限
-wx_worlds_budget_hint	常驻条目每次请求都会带上；关键词条目只在聊天记录提到关键词时带上；超出上限时按条目优先级从高到低保留。填 0 表示不限制
+wx_worlds_budget_hint	勾选的条目每次请求都会带上，世界书里停用的条目也可勾选；超出上限时按条目优先级从高到低保留。填 0 表示不限制
 wx_story_include	携带剧情上下文
 wx_story_include_desc	手机聊天请求会附带最近楼层作为背景
 wx_story_floors	最近楼层数量
@@ -276,8 +285,13 @@ wx_menu_ai_avatars	AI 生成头像
 wx_me_ai_avatars_desc	根据人设和世界书写外貌提示词，逐个生成头像
 wx_avatar_need_contacts	请先 AI 生成联系人
 wx_avatar_generating_progress	正在生成头像 %1$d/%2$d
-wx_avatar_intro	根据联系人的人设、剧情与世界书写外貌提示词，再逐个生成头像。勾选的联系人会重写提示词并覆盖现有头像。
+wx_avatar_intro	根据联系人的人设、剧情与世界书重写外貌提示词，再逐个生成头像。勾选的联系人按各自的下一个镜头构图（下方小字），轮换指针每跑一轮推进一格，多跑几轮就能换着镜头挑头像。
 wx_avatar_tag_has_prompt	已有提示词
+wx_avatar_pose_this	本次镜头：%1$s
+wx_avatar_pose_closeup_front	正面近景特写
+wx_avatar_pose_closeup_side	侧面近景特写
+wx_avatar_pose_half_front	正面半身
+wx_avatar_pose_half_side	侧面半身
 wx_avatar_tag_has_avatar	已有头像
 wx_avatar_tag_no_image	未出图
 wx_avatar_batch_count	本次将生成 %1$d 个头像
