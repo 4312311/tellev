@@ -279,6 +279,77 @@ fun WechatSessionSettings.withoutEmptyStoryFilter(): WechatSessionSettings =
         this
     }
 
+/** Milestone kinds of [WxRelationshipMilestone]: icon picks only, never a fixed checklist. */
+const val WX_MS_MEET = "meet"
+const val WX_MS_CHAT = "chat"
+const val WX_MS_DATE = "date"
+const val WX_MS_GIFT = "gift"
+const val WX_MS_KISS = "kiss"
+const val WX_MS_NIGHT = "night"
+const val WX_MS_CONFESS = "confess"
+const val WX_MS_FIGHT = "fight"
+const val WX_MS_PROMISE = "promise"
+const val WX_MS_OTHER = "other"
+
+/** Milestone source values ([WxRelationshipMilestone.source]). */
+const val WX_REL_SOURCE_WECHAT = "wechat"
+const val WX_REL_SOURCE_STORY = "story"
+
+/**
+ * One memorable event between the user and a contact, picked by the model itself — every
+ * relationship has different ones, there is no fixed checklist. [kind] only picks the
+ * timeline icon. [timeMillis] is story time; 0 = the material carried no usable time.
+ */
+@Serializable
+data class WxRelationshipMilestone(
+    val kind: String = WX_MS_OTHER,
+    val title: String = "",
+    val timeMillis: Long = 0L,
+    val detail: String = "",
+    val quote: String = "",
+    val source: String = "",
+)
+
+/**
+ * One contact's 攻略 analysis, written by a manual phone-side request. Shown to the user only —
+ * nothing in the prompt pipeline (chat requests, moments requests, story injection) ever reads
+ * it. The four scores grade the contact's one-sided state toward 「我」; 身/心 and the overall
+ * percentage are derived (see WechatRelationshipOps). Completion means 身心都属于：both derived
+ * gauges ≥ 90 — having slept together is merely one step of 身, never completion by itself.
+ */
+@Serializable
+data class WxRelationship(
+    val contactId: String = "",
+    /** Current stage label, ≤ 8 characters, e.g. 「暧昧期」. */
+    val stage: String = "",
+    /** One-sentence state of the relationship right now. */
+    val summary: String = "",
+    /** Willingness to tell the truth and show weakness. */
+    val trust: Int = 0,
+    /** Caring, missing, jealousy, can't-leave. */
+    val affection: Int = 0,
+    /** Physical progress and ease (holding hands → kiss → sharing a bed → taking initiative). */
+    val intimacy: Int = 0,
+    /** Exclusivity: body and heart belonging to 「我」 alone. */
+    val devotion: Int = 0,
+    /** One line of evidence per score, as written. */
+    val trustNote: String = "",
+    val affectionNote: String = "",
+    val intimacyNote: String = "",
+    val devotionNote: String = "",
+    /** Actionable next steps for the player, ≤ 5. */
+    val hints: List<String> = emptyList(),
+    /** Memorable events, oldest first (no-time ones last), ≤ 30. */
+    val milestones: List<WxRelationshipMilestone> = emptyList(),
+    /** The phone clock when the analysis ran (display only). */
+    val analyzedAtMillis: Long = 0L,
+    /** Material bookkeeping for the staleness check: window sizes at analysis time. */
+    val messageCount: Int = 0,
+    val storyFloorCount: Int = 0,
+    /** How many of the carried story floors mentioned this contact (display only). */
+    val storyMentionCount: Int = 0,
+)
+
 /**
  * One story floor's contribution to the phone: the floor is identified by its message id and
  * the time it carried at import, so a floor whose time the user changed (or that is deleted)
@@ -349,6 +420,11 @@ data class WechatData(
      * 正文选择的身份是否已经换人——换了就进「我」页时询问是否跟随。
      */
     val personaSourceId: String? = null,
+    /**
+     * 联系人 id → 该联系人的攻略分析（[WxRelationship]）。只给用户看：聊天请求、朋友圈
+     * 请求、正文注入一律不读它。联系人删除 / AI 联系人重生成消失时随之移除。
+     */
+    val relationships: Map<String, WxRelationship> = emptyMap(),
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

@@ -299,3 +299,49 @@ wx_avatar_format_zh	中文描述
 wx_avatar_format_en	英文描述
 wx_avatar_format_tags	danbooru 标签
 wx_avatar_format_hint	切换写法只影响之后新写的提示词，已有的不变
+wx_rel_title	攻略进度
+wx_rel_overview_title	攻略总览
+wx_rel_overview_entry	攻略总览
+wx_rel_entry	攻略进度
+wx_rel_unanalyzed	未分析
+wx_rel_progress	攻略进度
+wx_rel_body	身
+wx_rel_heart	心
+wx_rel_complete_badge	已攻略
+wx_rel_dims	分项
+wx_rel_dim_trust	信任
+wx_rel_dim_affection	动情
+wx_rel_dim_intimacy	亲密
+wx_rel_dim_devotion	独占
+wx_rel_milestones	纪念日
+wx_rel_milestones_empty	还没有识别到有纪念价值的事件
+wx_rel_hints	攻略建议
+wx_rel_hints_empty	暂时没有建议
+wx_rel_empty_hint	AI 会读你和 TA 的聊天记录与正文剧情，生成攻略进度与纪念日。只给你看，不会进入对话上下文。
+wx_rel_no_material	还没有能分析的内容：先和 TA 聊几句，或等正文里出现 TA
+wx_rel_start	开始分析
+wx_rel_reanalyze	重新分析
+wx_rel_analyzing	正在翻聊天记录…
+wx_rel_reanalyzing	正在重新分析…
+wx_rel_stale	有新进展，结果可能过时
+wx_rel_menu_clear	清除分析
+wx_rel_clear_confirm	清除「%1$s」的攻略分析？之后可以重新分析。
+wx_rel_basis	基于 %1$s 的 %2$d 条聊天 · 正文提到 %3$d 层
+wx_rel_basis_no_story	基于 %1$s 的 %2$d 条聊天
+wx_rel_overview_summary	已攻略 %1$d / %2$d 人 · %3$d 人未分析
+wx_rel_ms_meet	初遇
+wx_rel_ms_chat	第一次联系
+wx_rel_ms_date	约会
+wx_rel_ms_gift	送礼
+wx_rel_ms_kiss	亲吻
+wx_rel_ms_night	同房
+wx_rel_ms_confess	表白
+wx_rel_ms_fight	争执
+wx_rel_ms_promise	承诺
+wx_rel_ms_other	纪念
+wx_rel_ms_no_time	时间不详
+wx_rel_source_wechat	来自微信
+wx_rel_source_story	来自正文
+wx_rel_user_turn	请按规则输出分析结果。
+wx_rel_error_parse	分析结果解析失败，请重试
+wx_rel_error_no_chat	没有找到这个联系人的聊天

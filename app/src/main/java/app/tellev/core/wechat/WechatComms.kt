@@ -883,6 +883,79 @@ class WechatComms(
     }
 
     // ----------------------------------------------------------------------
+    // 关系分析（攻略进度）
+    // ----------------------------------------------------------------------
+
+    /** Outcome of one relationship-analysis round; [error] is a user-presentable message. */
+    data class RelationshipResult(val ok: Boolean, val error: String? = null) {
+        companion object {
+            val Ok = RelationshipResult(true)
+            fun fail(message: String) = RelationshipResult(false, message)
+        }
+    }
+
+    /**
+     * Analyze the contact's one-sided state toward 「我」 and store the result in the phone
+     * document (`relationships`). Material: the single chat, the contact's moments footprints
+     * and the story floors that mention them. The result is display-only — no prompt pipeline
+     * reads it back.
+     */
+    suspend fun analyzeRelationship(sessionId: String, contactId: String): RelationshipResult {
+        if (!enabled()) return RelationshipResult.fail(disabledError)
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return RelationshipResult.fail(UiStrings.get(S.wx_error_no_provider))
+        val contact = data.contact(contactId)
+            ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_no_chat))
+        val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
+        val storyMessages = readStoryMessages(sessionId)
+        val excerpt = WechatRelationshipOps.storyExcerpts(
+            storyMessages,
+            WechatRelationshipOps.contactAliases(contact),
+        )
+        if (!WechatRelationshipOps.hasMaterial(chat?.messages?.size ?: 0, excerpt.matchedFloors)) {
+            return RelationshipResult.fail(UiStrings.get(S.wx_rel_no_material))
+        }
+        val chatText = chat?.let {
+            WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.CHAT_MESSAGE_LIMIT, settings.slotTier(chatPromptSlot(it)))
+        }.orEmpty()
+        val systemPrompt = WechatRelationshipOps.buildSystemPrompt(
+            contact = contact,
+            userInfo = data.userInfo,
+            chatText = chatText,
+            momentsText = WechatRelationshipOps.momentsText(data, contactId),
+            storyText = excerpt.text,
+        )
+        // 分析要的是稳定的 JSON，不跟着聊天温度跑（上限 0.6）。
+        val genSettings = settings.copy(temperature = minOf(settings.temperature, 0.6))
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_rel_user_turn), genSettings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return RelationshipResult.fail(UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return RelationshipResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        }
+        val rel = WechatRelationshipOps.parse(reply, contactId)
+            ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_parse))
+        // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
+        if (!enabled()) return RelationshipResult.fail(disabledError)
+        val messageCount = chat?.messages?.size ?: 0
+        val stored = runCatching {
+            store.update(sessionId) { current ->
+                current.copy(
+                    relationships = current.relationships + (contactId to rel.copy(
+                        analyzedAtMillis = current.nowMillis,
+                        messageCount = messageCount,
+                        storyFloorCount = WechatRelationshipOps.floorCount(storyMessages),
+                        storyMentionCount = excerpt.matchedFloors,
+                    )),
+                )
+            }
+        }.isSuccess
+        if (!stored) return RelationshipResult.fail(UiStrings.get(S.wx_error_data_unreadable))
+        return RelationshipResult.Ok
+    }
+
+    // ----------------------------------------------------------------------
     // AI contact avatars
     // ----------------------------------------------------------------------
 

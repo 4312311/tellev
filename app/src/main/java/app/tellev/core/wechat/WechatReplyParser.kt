@@ -71,7 +71,7 @@ object WechatReplyParser {
     private val TIME_BARE = Regex("""^(\d{1,2}):(\d{2})\s+""")
 
     /** Inlined reasoning blocks some models mix into the content field. */
-    private val THINK_BLOCK = Regex("""<think(?:ing)?>[\s\S]*?</think(?:ing)?>""", RegexOption.IGNORE_CASE)
+    internal val THINK_BLOCK = Regex("""<think(?:ing)?>[\s\S]*?</think(?:ing)?>""", RegexOption.IGNORE_CASE)
 
     /**
      * The wrapper block the prompt asks for; its content is the whole reply. The opening tag

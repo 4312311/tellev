@@ -1796,6 +1796,52 @@ object S {
     const val wx_avatar_format_en = "wx_avatar_format_en"
     const val wx_avatar_format_tags = "wx_avatar_format_tags"
     const val wx_avatar_format_hint = "wx_avatar_format_hint"
+    const val wx_rel_title = "wx_rel_title"
+    const val wx_rel_overview_title = "wx_rel_overview_title"
+    const val wx_rel_overview_entry = "wx_rel_overview_entry"
+    const val wx_rel_entry = "wx_rel_entry"
+    const val wx_rel_unanalyzed = "wx_rel_unanalyzed"
+    const val wx_rel_progress = "wx_rel_progress"
+    const val wx_rel_body = "wx_rel_body"
+    const val wx_rel_heart = "wx_rel_heart"
+    const val wx_rel_complete_badge = "wx_rel_complete_badge"
+    const val wx_rel_dims = "wx_rel_dims"
+    const val wx_rel_dim_trust = "wx_rel_dim_trust"
+    const val wx_rel_dim_affection = "wx_rel_dim_affection"
+    const val wx_rel_dim_intimacy = "wx_rel_dim_intimacy"
+    const val wx_rel_dim_devotion = "wx_rel_dim_devotion"
+    const val wx_rel_milestones = "wx_rel_milestones"
+    const val wx_rel_milestones_empty = "wx_rel_milestones_empty"
+    const val wx_rel_hints = "wx_rel_hints"
+    const val wx_rel_hints_empty = "wx_rel_hints_empty"
+    const val wx_rel_empty_hint = "wx_rel_empty_hint"
+    const val wx_rel_no_material = "wx_rel_no_material"
+    const val wx_rel_start = "wx_rel_start"
+    const val wx_rel_reanalyze = "wx_rel_reanalyze"
+    const val wx_rel_analyzing = "wx_rel_analyzing"
+    const val wx_rel_reanalyzing = "wx_rel_reanalyzing"
+    const val wx_rel_stale = "wx_rel_stale"
+    const val wx_rel_menu_clear = "wx_rel_menu_clear"
+    const val wx_rel_clear_confirm = "wx_rel_clear_confirm"
+    const val wx_rel_basis = "wx_rel_basis"
+    const val wx_rel_basis_no_story = "wx_rel_basis_no_story"
+    const val wx_rel_overview_summary = "wx_rel_overview_summary"
+    const val wx_rel_ms_meet = "wx_rel_ms_meet"
+    const val wx_rel_ms_chat = "wx_rel_ms_chat"
+    const val wx_rel_ms_date = "wx_rel_ms_date"
+    const val wx_rel_ms_gift = "wx_rel_ms_gift"
+    const val wx_rel_ms_kiss = "wx_rel_ms_kiss"
+    const val wx_rel_ms_night = "wx_rel_ms_night"
+    const val wx_rel_ms_confess = "wx_rel_ms_confess"
+    const val wx_rel_ms_fight = "wx_rel_ms_fight"
+    const val wx_rel_ms_promise = "wx_rel_ms_promise"
+    const val wx_rel_ms_other = "wx_rel_ms_other"
+    const val wx_rel_ms_no_time = "wx_rel_ms_no_time"
+    const val wx_rel_source_wechat = "wx_rel_source_wechat"
+    const val wx_rel_source_story = "wx_rel_source_story"
+    const val wx_rel_user_turn = "wx_rel_user_turn"
+    const val wx_rel_error_parse = "wx_rel_error_parse"
+    const val wx_rel_error_no_chat = "wx_rel_error_no_chat"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3590,6 +3636,52 @@ object S {
         "wx_avatar_format_en" to R.string.wx_avatar_format_en,
         "wx_avatar_format_tags" to R.string.wx_avatar_format_tags,
         "wx_avatar_format_hint" to R.string.wx_avatar_format_hint,
+        "wx_rel_title" to R.string.wx_rel_title,
+        "wx_rel_overview_title" to R.string.wx_rel_overview_title,
+        "wx_rel_overview_entry" to R.string.wx_rel_overview_entry,
+        "wx_rel_entry" to R.string.wx_rel_entry,
+        "wx_rel_unanalyzed" to R.string.wx_rel_unanalyzed,
+        "wx_rel_progress" to R.string.wx_rel_progress,
+        "wx_rel_body" to R.string.wx_rel_body,
+        "wx_rel_heart" to R.string.wx_rel_heart,
+        "wx_rel_complete_badge" to R.string.wx_rel_complete_badge,
+        "wx_rel_dims" to R.string.wx_rel_dims,
+        "wx_rel_dim_trust" to R.string.wx_rel_dim_trust,
+        "wx_rel_dim_affection" to R.string.wx_rel_dim_affection,
+        "wx_rel_dim_intimacy" to R.string.wx_rel_dim_intimacy,
+        "wx_rel_dim_devotion" to R.string.wx_rel_dim_devotion,
+        "wx_rel_milestones" to R.string.wx_rel_milestones,
+        "wx_rel_milestones_empty" to R.string.wx_rel_milestones_empty,
+        "wx_rel_hints" to R.string.wx_rel_hints,
+        "wx_rel_hints_empty" to R.string.wx_rel_hints_empty,
+        "wx_rel_empty_hint" to R.string.wx_rel_empty_hint,
+        "wx_rel_no_material" to R.string.wx_rel_no_material,
+        "wx_rel_start" to R.string.wx_rel_start,
+        "wx_rel_reanalyze" to R.string.wx_rel_reanalyze,
+        "wx_rel_analyzing" to R.string.wx_rel_analyzing,
+        "wx_rel_reanalyzing" to R.string.wx_rel_reanalyzing,
+        "wx_rel_stale" to R.string.wx_rel_stale,
+        "wx_rel_menu_clear" to R.string.wx_rel_menu_clear,
+        "wx_rel_clear_confirm" to R.string.wx_rel_clear_confirm,
+        "wx_rel_basis" to R.string.wx_rel_basis,
+        "wx_rel_basis_no_story" to R.string.wx_rel_basis_no_story,
+        "wx_rel_overview_summary" to R.string.wx_rel_overview_summary,
+        "wx_rel_ms_meet" to R.string.wx_rel_ms_meet,
+        "wx_rel_ms_chat" to R.string.wx_rel_ms_chat,
+        "wx_rel_ms_date" to R.string.wx_rel_ms_date,
+        "wx_rel_ms_gift" to R.string.wx_rel_ms_gift,
+        "wx_rel_ms_kiss" to R.string.wx_rel_ms_kiss,
+        "wx_rel_ms_night" to R.string.wx_rel_ms_night,
+        "wx_rel_ms_confess" to R.string.wx_rel_ms_confess,
+        "wx_rel_ms_fight" to R.string.wx_rel_ms_fight,
+        "wx_rel_ms_promise" to R.string.wx_rel_ms_promise,
+        "wx_rel_ms_other" to R.string.wx_rel_ms_other,
+        "wx_rel_ms_no_time" to R.string.wx_rel_ms_no_time,
+        "wx_rel_source_wechat" to R.string.wx_rel_source_wechat,
+        "wx_rel_source_story" to R.string.wx_rel_source_story,
+        "wx_rel_user_turn" to R.string.wx_rel_user_turn,
+        "wx_rel_error_parse" to R.string.wx_rel_error_parse,
+        "wx_rel_error_no_chat" to R.string.wx_rel_error_no_chat,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5385,5 +5477,51 @@ object S {
         "wx_avatar_format_en" to "英文描述",
         "wx_avatar_format_tags" to "danbooru 标签",
         "wx_avatar_format_hint" to "切换写法只影响之后新写的提示词，已有的不变",
+        "wx_rel_title" to "攻略进度",
+        "wx_rel_overview_title" to "攻略总览",
+        "wx_rel_overview_entry" to "攻略总览",
+        "wx_rel_entry" to "攻略进度",
+        "wx_rel_unanalyzed" to "未分析",
+        "wx_rel_progress" to "攻略进度",
+        "wx_rel_body" to "身",
+        "wx_rel_heart" to "心",
+        "wx_rel_complete_badge" to "已攻略",
+        "wx_rel_dims" to "分项",
+        "wx_rel_dim_trust" to "信任",
+        "wx_rel_dim_affection" to "动情",
+        "wx_rel_dim_intimacy" to "亲密",
+        "wx_rel_dim_devotion" to "独占",
+        "wx_rel_milestones" to "纪念日",
+        "wx_rel_milestones_empty" to "还没有识别到有纪念价值的事件",
+        "wx_rel_hints" to "攻略建议",
+        "wx_rel_hints_empty" to "暂时没有建议",
+        "wx_rel_empty_hint" to "AI 会读你和 TA 的聊天记录与正文剧情，生成攻略进度与纪念日。只给你看，不会进入对话上下文。",
+        "wx_rel_no_material" to "还没有能分析的内容：先和 TA 聊几句，或等正文里出现 TA",
+        "wx_rel_start" to "开始分析",
+        "wx_rel_reanalyze" to "重新分析",
+        "wx_rel_analyzing" to "正在翻聊天记录…",
+        "wx_rel_reanalyzing" to "正在重新分析…",
+        "wx_rel_stale" to "有新进展，结果可能过时",
+        "wx_rel_menu_clear" to "清除分析",
+        "wx_rel_clear_confirm" to "清除「%1\$s」的攻略分析？之后可以重新分析。",
+        "wx_rel_basis" to "基于 %1\$s 的 %2\$d 条聊天 · 正文提到 %3\$d 层",
+        "wx_rel_basis_no_story" to "基于 %1\$s 的 %2\$d 条聊天",
+        "wx_rel_overview_summary" to "已攻略 %1\$d / %2\$d 人 · %3\$d 人未分析",
+        "wx_rel_ms_meet" to "初遇",
+        "wx_rel_ms_chat" to "第一次联系",
+        "wx_rel_ms_date" to "约会",
+        "wx_rel_ms_gift" to "送礼",
+        "wx_rel_ms_kiss" to "亲吻",
+        "wx_rel_ms_night" to "同房",
+        "wx_rel_ms_confess" to "表白",
+        "wx_rel_ms_fight" to "争执",
+        "wx_rel_ms_promise" to "承诺",
+        "wx_rel_ms_other" to "纪念",
+        "wx_rel_ms_no_time" to "时间不详",
+        "wx_rel_source_wechat" to "来自微信",
+        "wx_rel_source_story" to "来自正文",
+        "wx_rel_user_turn" to "请按规则输出分析结果。",
+        "wx_rel_error_parse" to "分析结果解析失败，请重试",
+        "wx_rel_error_no_chat" to "没有找到这个联系人的聊天",
     )
 }

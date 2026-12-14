@@ -11,6 +11,8 @@ import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMomentsOps
+import app.tellev.core.wechat.WechatRelationshipOps
+import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
 import app.tellev.core.wechat.WX_CUSTOM_API_KEY_SECRET_ID
@@ -155,6 +157,22 @@ class WechatViewModel(
     /** True while AI contact generation is running. */
     private val _generatingContacts = MutableStateFlow(false)
     val generatingContacts: StateFlow<Boolean> = _generatingContacts
+
+    /** 正在分析攻略的联系人 id；null = 空闲。同一时间只跑一个。 */
+    private val _analyzingContactId = MutableStateFlow<String?>(null)
+    val analyzingContactId: StateFlow<String?> = _analyzingContactId
+
+    /** 正文楼层数（最近一次同步的快照），攻略结果的「有新进展」判断用。 */
+    private val _storyFloorCount = MutableStateFlow(0)
+    val storyFloorCount: StateFlow<Int> = _storyFloorCount
+
+    /** 某联系人的攻略结果是否过时：分析后消息数或正文楼层数变了。 */
+    fun relationshipStale(rel: WxRelationship): Boolean =
+        WechatRelationshipOps.isStale(
+            rel,
+            _data.value.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == rel.contactId }?.messages?.size ?: 0,
+            _storyFloorCount.value,
+        )
 
     /** 头像批量进度（done 不含正在出的那张）；null = 没在跑。 */
     data class AvatarBatchProgress(val total: Int, val done: Int)
@@ -540,6 +558,7 @@ class WechatViewModel(
 
     /** Re-derive [TimeSync] from the phone's clock and the story's newest AI floor. */
     private fun updateTimeSync(messages: List<ChatMessage>) {
+        _storyFloorCount.value = WechatRelationshipOps.floorCount(messages)
         val data = _data.value
         val scan = WechatReplyAssembler.scanStoryTime(messages)
         _timeSync.value = when {
@@ -1004,18 +1023,41 @@ class WechatViewModel(
             val previous = readPhone(id).contact(contactId)
             updatePhone { current ->
                 // The contact's feed presence leaves with them: their posts, likes and comments.
-                WechatMomentsOps.cleanupRemovedContacts(
-                    current.copy(
-                        contacts = current.contacts.filterNot { it.id == contactId },
-                        chats = current.chats.filterNot { chat ->
-                            chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
-                        },
-                    ),
-                    setOf(contactId),
-                )
+                with(WechatRelationshipOps) {
+                    WechatMomentsOps.cleanupRemovedContacts(
+                        current.copy(
+                            contacts = current.contacts.filterNot { it.id == contactId },
+                            chats = current.chats.filterNot { chat ->
+                                chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
+                            },
+                        ),
+                        setOf(contactId),
+                    ).withoutRelationshipsOf(setOf(contactId))
+                }
             }
             // 头像文件随联系人一起删，别堆在 user/avatars/ 里。
             previous?.let { deleteAvatarFiles(listOf(it.avatarPath, it.avatarOriginalPath)) }
+        }
+    }
+
+    /** 跑一次联系人的攻略分析（同一时间只跑一个；失败走 snackbar）。 */
+    fun analyzeRelationship(contactId: String) {
+        val id = _sessionId.value ?: return
+        if (_analyzingContactId.value != null) return
+        viewModelScope.launch {
+            _analyzingContactId.value = contactId
+            val result = comms.analyzeRelationship(id, contactId)
+            _analyzingContactId.value = null
+            if (!result.ok) reportError(result.error)
+            // The phone may have been rebound meanwhile; only refresh the visible one.
+            if (_sessionId.value == id) _data.value = readPhone(id)
+        }
+    }
+
+    /** 清掉一份攻略分析（⋯ 菜单的「清除分析」），可以随时重新分析。 */
+    fun clearRelationship(contactId: String) {
+        viewModelScope.launch {
+            updatePhone { it.copy(relationships = it.relationships - contactId) }
         }
     }
 
