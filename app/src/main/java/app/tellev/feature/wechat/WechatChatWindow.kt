@@ -182,7 +182,7 @@ internal fun WechatChatWindow(
     }
 
     // 新消息一条条揭示：进窗口带着未读时，从「总数 - 未读」开始逐条放出；
-    // 看着窗口时新到达的也并入同一循环。间隔 0.9~1.5s 随机，纯显示层——数据始终是完整一批。
+    // 看着窗口时新到达的也并入同一循环。间隔 0.2~0.6s 随机，纯显示层——数据始终是完整一批。
     var revealed by remember(chat.id) { mutableStateOf(chat.messages.size) }
     // chat 参数在长驻协程里会过期（每次落地都是新对象，旧对象 size 永远不变）：
     // 把当前条数和「最后一条是谁发的」镜像进快照状态，下面的循环只观察它们。
@@ -203,7 +203,7 @@ internal fun WechatChatWindow(
                 revealed = visible
             }
             while (visible < liveCount) {
-                delay(Random.nextLong(900, 1501))
+                delay(Random.nextLong(200, 601))
                 visible++
                 revealed = visible
             }
@@ -216,7 +216,7 @@ internal fun WechatChatWindow(
             } else {
                 if (revealed < count) revealed++
                 while (revealed < count) {
-                    delay(Random.nextLong(900, 1501))
+                    delay(Random.nextLong(200, 601))
                     revealed++
                 }
             }
