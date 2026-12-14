@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,13 +62,9 @@ internal fun WechatWalletPage(viewModel: WechatViewModel, data: WechatData, onBa
     var editAmount by rememberSaveable { mutableStateOf("") }
     var reinitConfirm by rememberSaveable { mutableStateOf(false) }
 
+    // WxSubPage 自带滚动列，这里直接铺内容，不能再套 verticalScroll（嵌套会崩）。
     WechatSubPage(stringResource(R.string.wx_wallet_title), onBack) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(Wx.bg0)
-                .verticalScroll(rememberScrollState()),
-        ) {
+        Column(Modifier.fillMaxWidth()) {
             // 资产卡：微信「钱包」的绿卡。点三个数字进入手改（未初始化时只有零钱一行提示）。
             Box(
                 modifier = Modifier
@@ -102,7 +97,8 @@ internal fun WechatWalletPage(viewModel: WechatViewModel, data: WechatData, onBa
                             if (wallet != null) {
                                 WechatWalletOps.format(balance ?: 0L)
                             } else {
-                                stringResource(R.string.wx_wallet_not_initialized)
+                                // 短文案：大字号下长句会折行撑破卡片。
+                                stringResource(R.string.wx_wallet_entry_uninit)
                             },
                             color = Color.White,
                             fontSize = 30.sp,
