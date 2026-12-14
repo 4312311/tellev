@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -558,45 +559,40 @@ internal fun WechatChatListPage(
     onSetTime: () -> Unit = {},
 ) {
     val timeSync by viewModel.timeSync.collectAsState()
-    var query by rememberSaveable { mutableStateOf("") }
     val yesterday = stringResource(R.string.wx_time_yesterday)
     val locale = Locale.getDefault()
     // 「现在」一律用手机的共享时钟；未同步时回退系统时间。
     val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
-    val chats = data.chats
-        .filter { query.isBlank() || data.chatDisplayName(it).contains(query.trim(), ignoreCase = true) }
-        .sortedWith(
-            compareByDescending<WxChat> { it.pinned }
-                .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L },
-        )
-    if (chats.isEmpty() && query.isBlank()) {
+    val chats = data.chats.sortedWith(
+        compareByDescending<WxChat> { it.pinned }
+            .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L },
+    )
+    if (chats.isEmpty()) {
         Column(Modifier.fillMaxSize().background(Wx.bg0)) {
-            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
             WechatClockHeader(timeSync, viewModel, onSetTime, data.contacts.isNotEmpty(), Modifier.padding(vertical = 6.dp))
             EmptyHint(stringResource(R.string.wx_empty_chats))
         }
         return
     }
     LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
-        item(key = "search") {
-            WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
-        }
         item(key = "phone-clock") {
             WechatClockHeader(timeSync, viewModel, onSetTime, data.contacts.isNotEmpty(), Modifier.padding(vertical = 6.dp))
         }
-        items(chats, key = { it.id }) { chat ->
+        itemsIndexed(chats, key = { _, chat -> chat.id }) { index, chat ->
             WechatChatRow(data, chat, locale, yesterday, nowMillis) {
                 viewModel.openChat(chat.id)
                 onOpen(chat.id)
             }
-            // 分割线从头像右缘（64dp）开始
-            Box(
-                Modifier
-                    .padding(start = 64.dp)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(Wx.line),
-            )
+            // 分割线从头像右缘（64dp）开始，只在行与行之间（最后一行不画）
+            if (index != chats.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(start = 64.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Wx.line),
+                )
+            }
         }
     }
 }
@@ -615,7 +611,7 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
         // A quote replies with ordinary text: show that, with a marker in front.
         WX_MSG_QUOTE -> stringResource(R.string.wx_preview_quote) + last.text
         WX_MSG_SYSTEM -> last.text
-        WX_MSG_TEXT, null -> last?.text ?: ""
+        WX_MSG_TEXT, null -> last?.text?.takeIf { it.isNotBlank() } ?: stringResource(R.string.wx_preview_none)
         else -> last.text
     }
     val senderPrefix = if (chat.type == WX_CHAT_GROUP && last != null && last.type in listOf(WX_MSG_TEXT, WX_MSG_QUOTE, WX_MSG_VOICE)) {
@@ -643,8 +639,10 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
                 },
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(start = 12.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 12.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
+        // 内容顶对齐：时间（行距与名字首行同高）自然和名字齐平，行高由头像撑出，
+        // 整行看起来比居中布局更紧凑（正版的排法）。
+        verticalAlignment = Alignment.Top,
     ) {
         // 未读徽标压在头像右上角，带白描边、微微探出角外（真微信的位置）。
         Box {
@@ -679,6 +677,7 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
             Text(
                 WechatTimeFormat.listTime(last?.createdAtMillis ?: 0L, nowMillis, locale, yesterdayLabel),
                 fontSize = 12.sp,
+                lineHeight = 22.sp,
                 color = Wx.fg2,
             )
             // Sent but not answered yet: the user has to ask for the reply (or wait for the story).

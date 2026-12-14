@@ -1439,6 +1439,7 @@ wx_preview_redpacket	[Red packet]	[紅パケット]	[홍바오]
 wx_preview_transfer	[Transfer]	[送金]	[송금]
 wx_preview_location	[Location]	[位置]	[위치]
 wx_preview_quote	[Quote]	[引用]	[인용]
+wx_preview_none	No messages yet	まだメッセージがありません	메시지가 없습니다
 wx_search	Search	検索	검색
 wx_time_yesterday	Yesterday	昨日	어제
 wx_more	More	その他	더보기

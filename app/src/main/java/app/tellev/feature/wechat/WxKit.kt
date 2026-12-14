@@ -509,25 +509,40 @@ internal fun WxGroupAvatar(data: WechatData, chat: WxChat, size: Dp) {
             .size(size)
             .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
             .background(Wx.bg2),
+        contentAlignment = Alignment.Center,
     ) {
         val members = chat.memberIds.take(9)
-        val cell = (size - 4.dp) / 3
+        if (members.isEmpty()) return@Box
+        // 格子按成员数铺满整块头像（正版排法）：1/2/3 人各占一行铺满，4 人 2×2，
+        // 5 人起 3×3；不满一行时居中补位，小头像带圆角。
+        val gap = 2.dp
+        val pad = 2.dp
+        val cols = when (members.size) {
+            1 -> 1
+            2 -> 2
+            3 -> 3
+            4 -> 2
+            else -> 3
+        }
+        val cell = (size - pad * 2 - gap * (cols - 1)) / cols
         Column(
-            modifier = Modifier.padding(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(pad),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            members.chunked(3).forEach { rowMembers ->
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            members.chunked(cols).forEach { rowMembers ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
                     rowMembers.forEach { memberId ->
                         val contact = data.contact(memberId)
                         WxAvatar(
                             file = rememberWxAvatarFile(contact),
                             name = contact?.displayName().orEmpty(),
                             size = cell,
-                            corner = 0.dp,
+                            corner = 2.dp,
                         )
                     }
-                    // 不满 3 个时左上对齐（留空即可）
                 }
             }
         }

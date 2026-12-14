@@ -1517,6 +1517,7 @@ object S {
     const val wx_preview_transfer = "wx_preview_transfer"
     const val wx_preview_location = "wx_preview_location"
     const val wx_preview_quote = "wx_preview_quote"
+    const val wx_preview_none = "wx_preview_none"
     const val wx_msg_quote = "wx_msg_quote"
     const val wx_msg_edit = "wx_msg_edit"
     const val wx_msg_delete = "wx_msg_delete"
@@ -3378,6 +3379,7 @@ object S {
         "wx_preview_transfer" to R.string.wx_preview_transfer,
         "wx_preview_location" to R.string.wx_preview_location,
         "wx_preview_quote" to R.string.wx_preview_quote,
+        "wx_preview_none" to R.string.wx_preview_none,
         "wx_msg_quote" to R.string.wx_msg_quote,
         "wx_msg_edit" to R.string.wx_msg_edit,
         "wx_msg_delete" to R.string.wx_msg_delete,
@@ -5240,6 +5242,7 @@ object S {
         "wx_preview_transfer" to "[转账]",
         "wx_preview_location" to "[位置]",
         "wx_preview_quote" to "[引用]",
+        "wx_preview_none" to "暂无消息",
         "wx_msg_quote" to "引用",
         "wx_msg_edit" to "编辑",
         "wx_msg_delete" to "删除",

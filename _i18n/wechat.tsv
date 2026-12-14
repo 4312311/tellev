@@ -20,6 +20,7 @@ wx_preview_redpacket	[红包]
 wx_preview_transfer	[转账]
 wx_preview_location	[位置]
 wx_preview_quote	[引用]
+wx_preview_none	暂无消息
 wx_msg_quote	引用
 wx_msg_edit	编辑
 wx_msg_delete	删除
