@@ -109,6 +109,14 @@ class WechatComms(
         }
     }
 
+    /** Outcome of one wallet-initialization round; [error] is a user-presentable message. */
+    data class WalletResult(val ok: Boolean, val error: String? = null) {
+        companion object {
+            val Ok = WalletResult(true)
+            fun fail(message: String) = WalletResult(false, message)
+        }
+    }
+
     /** Result of an AI contact generation round. */
     data class ContactsResult(val contacts: List<WxContact>, val error: String? = null)
 
@@ -614,6 +622,71 @@ class WechatComms(
             else startMedia(sessionId, chatId, media, onMediaSettled)
         }
         return ComposeResult(true, null, fresh.size, outcome.dropped)
+    }
+
+    // ----------------------------------------------------------------------
+    // 钱包初始化
+    // ----------------------------------------------------------------------
+
+    /**
+     * 钱包初始化（或重新初始化）：基于「我」的身份、联系人、聊天里的收付款、剧情背景 /
+     * 上下文（跟随「剧情上下文」设置）与世界书（跟随「世界书设置」），让模型给出零钱 /
+     * 总资产 / 负债和故事之前的历史明细。整体替换旧钱包，记账起点推到此刻（起点之后的
+     * 收发由推导叠加；起点之前的由模型在新零钱里兜住——材料里看得到它们）。
+     * 规则与解析见 [WechatWalletOps]。
+     */
+    suspend fun initializeWallet(sessionId: String): WalletResult {
+        if (!enabled()) return WalletResult.fail(disabledError)
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return WalletResult.fail(UiStrings.get(S.wx_error_no_provider))
+        if (!data.timeSynced) return WalletResult.fail(UiStrings.get(S.wx_error_time_not_synced))
+        val clock = data.nowMillis
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(
+            settings.worldBookIds,
+            story + "\n" + background.characterContext,
+            settings.worldBookCharLimit,
+            background,
+            settings.worldBookExcludedEntries,
+        )
+        val systemPrompt = WechatWalletOps.buildSystemPrompt(
+            me = data.userInfo,
+            contactsText = WechatWalletOps.contactsText(data),
+            moneyText = WechatWalletOps.moneyLines(data),
+            characterContext = background.characterContext,
+            storyText = story,
+            worldText = worldText,
+            nowMillis = clock,
+        )
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_wallet_user_turn), settings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return WalletResult.fail(UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return WalletResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        }
+        val parsed = WechatWalletOps.parse(reply)
+            ?: return WalletResult.fail(UiStrings.get(S.wx_wallet_error_parse))
+        // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
+        if (!enabled()) return WalletResult.fail(disabledError)
+        val stored = runCatching {
+            store.update(sessionId) { current ->
+                current.copy(
+                    wallet = WxWallet(
+                        openingCents = parsed.balanceCents,
+                        totalAssetsCents = parsed.totalAssetsCents,
+                        debtCents = parsed.debtCents,
+                        summary = parsed.summary,
+                        sinceMillis = clock,
+                        initializedAtMillis = clock,
+                        history = parsed.history,
+                    ),
+                )
+            }
+        }.isSuccess
+        if (!stored) return WalletResult.fail(UiStrings.get(S.wx_error_data_unreadable))
+        return WalletResult.Ok
     }
 
     /**

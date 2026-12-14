@@ -1892,3 +1892,28 @@ wx_wallet_balance_short	Balance %1$s	残高 %1$s	잔액 %1$s
 wx_wallet_not_initialized	Wallet not initialized; balance isn't checked yet	ウォレット未初期化のため残高はチェックしません	지갑이 초기화되지 않아 잔액을 확인하지 않습니다
 wx_error_compose_empty	The instruction is empty	指示が空です	지시가 비어 있습니다
 wx_compose_user_turn	[Instruction]	【代筆の指示】	【대리 지시】
+wx_wallet_entry	Wallet	钱包	지갑
+wx_wallet_entry_uninit	Assets not initialized	资产未初始化	자산 미초기화
+wx_wallet_title	Wallet	钱包	지갑
+wx_wallet_balance	Change	零钱	잔액
+wx_wallet_total_assets	Total assets	总资产	총 자산
+wx_wallet_debt	Debt	负债	부채
+wx_wallet_init	AI initialize	AI 初始化	AI 초기화
+wx_wallet_reinit	Re-initialize	重新初始化	다시 초기화
+wx_wallet_reinit_confirm	Re-initializing replaces balance, total assets, debt and the history entries; red packets and transfers after initialization are kept.	重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。	다시 초기화하면 잔액·총 자산·부채와 내역이 대체됩니다. 초기화 이후의 홍바오·송금 기록은 유지됩니다.
+wx_wallet_init_running	Initializing…	正在初始化…	초기화 중…
+wx_wallet_manual_note	Balance follows red packets and transfers automatically; manual edits only rebase it.	零钱随红包、转账自动增减；手动修改只调整基数。	잔액은 홍바오·송금에 따라 자동으로 변합니다. 수동 수정은 기준값만 조정합니다.
+wx_wallet_ledger	Transactions	收支明细	거래 내역
+wx_wallet_empty	No assets yet. Tap AI initialize above.	还没有资产信息，点上面的 AI 初始化。	아직 자산 정보가 없습니다. 위의 AI 초기화를 눌러 주세요.
+wx_wallet_edit_title	Edit %1$s	修改%1$s	%1$s 수정
+wx_wallet_user_turn	Build the asset profile as instructed.	请按规则建立资产档案。	규칙에 따라 자산 정보를 만들어 주세요.
+wx_wallet_error_parse	Couldn't parse the wallet result	资产信息解析失败	자산 정보를 해석하지 못했습니다
+wx_wallet_no_time	Earlier	更早	이전
+wx_wallet_in_redpacket	Red packet received	收到红包	받은 홍바오
+wx_wallet_out_redpacket	Red packet sent	发出红包	보낸 홍바오
+wx_wallet_pending_redpacket	Unclaimed red packet	待领取的红包	미수령 홍바오
+wx_wallet_in_transfer	Transfer received	收到转账	받은 송금
+wx_wallet_returned_transfer	Transfer returned	已退回的转账	반환된 송금
+wx_wallet_pending_transfer	Transfer awaiting acceptance	待收款的转账	수령 대기 송금
+wx_wallet_out_transfer	Transfer	转账	송금
+wx_wallet_out_transfer_to	Transfer to %1$s	转账给 %1$s	%1$s에게 송금

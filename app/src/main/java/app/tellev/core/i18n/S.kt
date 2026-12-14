@@ -1892,6 +1892,31 @@ object S {
     const val wx_wallet_not_initialized = "wx_wallet_not_initialized"
     const val wx_error_compose_empty = "wx_error_compose_empty"
     const val wx_compose_user_turn = "wx_compose_user_turn"
+    const val wx_wallet_entry = "wx_wallet_entry"
+    const val wx_wallet_entry_uninit = "wx_wallet_entry_uninit"
+    const val wx_wallet_title = "wx_wallet_title"
+    const val wx_wallet_balance = "wx_wallet_balance"
+    const val wx_wallet_total_assets = "wx_wallet_total_assets"
+    const val wx_wallet_debt = "wx_wallet_debt"
+    const val wx_wallet_init = "wx_wallet_init"
+    const val wx_wallet_reinit = "wx_wallet_reinit"
+    const val wx_wallet_reinit_confirm = "wx_wallet_reinit_confirm"
+    const val wx_wallet_init_running = "wx_wallet_init_running"
+    const val wx_wallet_manual_note = "wx_wallet_manual_note"
+    const val wx_wallet_ledger = "wx_wallet_ledger"
+    const val wx_wallet_empty = "wx_wallet_empty"
+    const val wx_wallet_edit_title = "wx_wallet_edit_title"
+    const val wx_wallet_user_turn = "wx_wallet_user_turn"
+    const val wx_wallet_error_parse = "wx_wallet_error_parse"
+    const val wx_wallet_no_time = "wx_wallet_no_time"
+    const val wx_wallet_in_redpacket = "wx_wallet_in_redpacket"
+    const val wx_wallet_out_redpacket = "wx_wallet_out_redpacket"
+    const val wx_wallet_pending_redpacket = "wx_wallet_pending_redpacket"
+    const val wx_wallet_in_transfer = "wx_wallet_in_transfer"
+    const val wx_wallet_returned_transfer = "wx_wallet_returned_transfer"
+    const val wx_wallet_pending_transfer = "wx_wallet_pending_transfer"
+    const val wx_wallet_out_transfer = "wx_wallet_out_transfer"
+    const val wx_wallet_out_transfer_to = "wx_wallet_out_transfer_to"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3782,6 +3807,31 @@ object S {
         "wx_wallet_not_initialized" to R.string.wx_wallet_not_initialized,
         "wx_error_compose_empty" to R.string.wx_error_compose_empty,
         "wx_compose_user_turn" to R.string.wx_compose_user_turn,
+        "wx_wallet_entry" to R.string.wx_wallet_entry,
+        "wx_wallet_entry_uninit" to R.string.wx_wallet_entry_uninit,
+        "wx_wallet_title" to R.string.wx_wallet_title,
+        "wx_wallet_balance" to R.string.wx_wallet_balance,
+        "wx_wallet_total_assets" to R.string.wx_wallet_total_assets,
+        "wx_wallet_debt" to R.string.wx_wallet_debt,
+        "wx_wallet_init" to R.string.wx_wallet_init,
+        "wx_wallet_reinit" to R.string.wx_wallet_reinit,
+        "wx_wallet_reinit_confirm" to R.string.wx_wallet_reinit_confirm,
+        "wx_wallet_init_running" to R.string.wx_wallet_init_running,
+        "wx_wallet_manual_note" to R.string.wx_wallet_manual_note,
+        "wx_wallet_ledger" to R.string.wx_wallet_ledger,
+        "wx_wallet_empty" to R.string.wx_wallet_empty,
+        "wx_wallet_edit_title" to R.string.wx_wallet_edit_title,
+        "wx_wallet_user_turn" to R.string.wx_wallet_user_turn,
+        "wx_wallet_error_parse" to R.string.wx_wallet_error_parse,
+        "wx_wallet_no_time" to R.string.wx_wallet_no_time,
+        "wx_wallet_in_redpacket" to R.string.wx_wallet_in_redpacket,
+        "wx_wallet_out_redpacket" to R.string.wx_wallet_out_redpacket,
+        "wx_wallet_pending_redpacket" to R.string.wx_wallet_pending_redpacket,
+        "wx_wallet_in_transfer" to R.string.wx_wallet_in_transfer,
+        "wx_wallet_returned_transfer" to R.string.wx_wallet_returned_transfer,
+        "wx_wallet_pending_transfer" to R.string.wx_wallet_pending_transfer,
+        "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
+        "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5673,5 +5723,30 @@ object S {
         "wx_wallet_not_initialized" to "钱包未初始化，暂不校验零钱",
         "wx_error_compose_empty" to "指令是空的",
         "wx_compose_user_turn" to "【代发指令】",
+        "wx_wallet_entry" to "钱包",
+        "wx_wallet_entry_uninit" to "资产未初始化",
+        "wx_wallet_title" to "钱包",
+        "wx_wallet_balance" to "零钱",
+        "wx_wallet_total_assets" to "总资产",
+        "wx_wallet_debt" to "负债",
+        "wx_wallet_init" to "AI 初始化",
+        "wx_wallet_reinit" to "重新初始化",
+        "wx_wallet_reinit_confirm" to "重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。",
+        "wx_wallet_init_running" to "正在初始化…",
+        "wx_wallet_manual_note" to "零钱随红包、转账自动增减；手动修改只调整基数。",
+        "wx_wallet_ledger" to "收支明细",
+        "wx_wallet_empty" to "还没有资产信息，点上面的 AI 初始化。",
+        "wx_wallet_edit_title" to "修改%1\$s",
+        "wx_wallet_user_turn" to "请按规则建立资产档案。",
+        "wx_wallet_error_parse" to "资产信息解析失败",
+        "wx_wallet_no_time" to "更早",
+        "wx_wallet_in_redpacket" to "收到红包",
+        "wx_wallet_out_redpacket" to "发出红包",
+        "wx_wallet_pending_redpacket" to "待领取的红包",
+        "wx_wallet_in_transfer" to "收到转账",
+        "wx_wallet_returned_transfer" to "已退回的转账",
+        "wx_wallet_pending_transfer" to "待收款的转账",
+        "wx_wallet_out_transfer" to "转账",
+        "wx_wallet_out_transfer_to" to "转账给 %1\$s",
     )
 }

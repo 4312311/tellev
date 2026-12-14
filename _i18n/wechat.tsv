@@ -395,3 +395,28 @@ wx_wallet_balance_short	零钱 %1$s
 wx_wallet_not_initialized	钱包未初始化，暂不校验零钱
 wx_error_compose_empty	指令是空的
 wx_compose_user_turn	【代发指令】
+wx_wallet_entry	钱包
+wx_wallet_entry_uninit	资产未初始化
+wx_wallet_title	钱包
+wx_wallet_balance	零钱
+wx_wallet_total_assets	总资产
+wx_wallet_debt	负债
+wx_wallet_init	AI 初始化
+wx_wallet_reinit	重新初始化
+wx_wallet_reinit_confirm	重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。
+wx_wallet_init_running	正在初始化…
+wx_wallet_manual_note	零钱随红包、转账自动增减；手动修改只调整基数。
+wx_wallet_ledger	收支明细
+wx_wallet_empty	还没有资产信息，点上面的 AI 初始化。
+wx_wallet_edit_title	修改%1$s
+wx_wallet_user_turn	请按规则建立资产档案。
+wx_wallet_error_parse	资产信息解析失败
+wx_wallet_no_time	更早
+wx_wallet_in_redpacket	收到红包
+wx_wallet_out_redpacket	发出红包
+wx_wallet_pending_redpacket	待领取的红包
+wx_wallet_in_transfer	收到转账
+wx_wallet_returned_transfer	已退回的转账
+wx_wallet_pending_transfer	待收款的转账
+wx_wallet_out_transfer	转账
+wx_wallet_out_transfer_to	转账给 %1$s

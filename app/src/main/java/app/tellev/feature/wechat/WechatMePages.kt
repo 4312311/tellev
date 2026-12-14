@@ -83,6 +83,7 @@ import app.tellev.core.wechat.WechatPromptSlot
 import app.tellev.core.wechat.newPromptPresetId
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
 import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
 import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
@@ -213,6 +214,25 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                         }
                     }
                 }
+                item(key = "gap-wallet") { Spacer(Modifier.height(8.dp)) }
+                item(key = "wallet") {
+                    WxCellsGroup {
+                        WxCell(
+                            title = stringResource(R.string.wx_wallet_entry),
+                            desc = if (data.wallet == null) {
+                                stringResource(R.string.wx_wallet_entry_uninit)
+                            } else {
+                                stringResource(
+                                    R.string.wx_wallet_balance_short,
+                                    WechatWalletOps.format(WechatWalletOps.balanceCents(data) ?: 0L),
+                                )
+                            },
+                            onClick = { page = "wallet" },
+                            leading = { WxIconChip(WxIcWallet, Wx.orange) },
+                            showDivider = false,
+                        )
+                    }
+                }
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
                 item(key = "ai") {
                     val generating by viewModel.generatingContacts.collectAsState()
@@ -314,6 +334,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     WxSlideOver(visible = page == "appearance") {
         WechatAppearanceSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "wallet") {
+        WechatWalletPage(viewModel, data, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "prompts") {
         WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
@@ -646,7 +669,7 @@ private fun AiAvatarsDialog(
 
 /** 子页骨架：44dp 顶栏 + bg0 内容列。 */
 @Composable
-private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Wx.bg0)) {
         WxTopBar(title = title, onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {

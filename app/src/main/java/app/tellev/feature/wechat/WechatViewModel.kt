@@ -163,6 +163,10 @@ class WechatViewModel(
     private val _composingChatId = MutableStateFlow<String?>(null)
     val composingChatId: StateFlow<String?> = _composingChatId
 
+    /** 正在跑钱包初始化：钱包页按钮位换转圈。 */
+    private val _initializingWallet = MutableStateFlow(false)
+    val initializingWallet: StateFlow<Boolean> = _initializingWallet
+
     /** True while AI contact generation is running. */
     private val _generatingContacts = MutableStateFlow(false)
     val generatingContacts: StateFlow<Boolean> = _generatingContacts
@@ -778,6 +782,9 @@ class WechatViewModel(
     // 「+」面板：红包 / 转账 / AI 代发
     // ----------------------------------------------------------------------
 
+    /** The wallet fields the user may edit by hand (钱包页点数字改）。 */
+    enum class WalletField { BALANCE, ASSETS, DEBT }
+
     /** 「我」发红包：金额（「66.66」）与留言，立即落库为红包消息。 */
     fun sendRedpacket(chatId: String, amountText: String, note: String) {
         sendMoney(chatId, amountText, note, WX_MSG_REDPACKET, targetName = "")
@@ -868,6 +875,54 @@ class WechatViewModel(
                 _skippedNotice.value = UiStrings.get(S.wx_compose_dropped, result.dropped.size, reasons.joinToString("、"))
             }
             _data.value = readPhone(id)
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // 钱包
+    // ----------------------------------------------------------------------
+
+    /**
+     * 钱包初始化 / 重新初始化（[WechatComms.initializeWallet]）：整体替换资产档案，
+     * 记账起点推到此刻。生成中按钮转圈；失败报 snackbar，旧档案不动。
+     */
+    fun initializeWallet() {
+        val id = _sessionId.value ?: return
+        if (_initializingWallet.value) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _initializingWallet.value = true
+            val result = comms.initializeWallet(id)
+            _initializingWallet.value = false
+            if (!result.ok) reportError(result.error)
+            _data.value = readPhone(id)
+        }
+    }
+
+    /** 手改钱包的三个数字：零钱改的是基数（起点后的增减由推导叠加），另两项直接写。 */
+    fun editWallet(field: WalletField, amountText: String) {
+        if (_data.value.wallet == null) return
+        // 零钱 / 负债允许改成 0（centsOf 只收正数），其余无效值照常报错。
+        val cents = WechatWalletOps.centsOf(amountText)
+            ?: amountText.trim().takeIf { it.matches(Regex("""[¥￥]?0+(\.0+)?元?""")) }?.let { 0L }
+            ?: run {
+                reportError(UiStrings.get(S.wx_error_amount_invalid))
+                return
+            }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val wallet = current.wallet ?: return@updatePhone current
+                current.copy(
+                    wallet = when (field) {
+                        WalletField.BALANCE -> WechatWalletOps.withEditedBalance(wallet, current, cents)
+                        WalletField.ASSETS -> wallet.copy(totalAssetsCents = cents)
+                        WalletField.DEBT -> wallet.copy(debtCents = cents)
+                    },
+                )
+            }
         }
     }
 
