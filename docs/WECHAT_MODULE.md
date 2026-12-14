@@ -34,10 +34,11 @@
 | `feature/wechat/WechatMomentsPage.kt` | 朋友圈页：浮层顶栏（滚过封面变实底）+发布、渐变封面头、PullToRefreshBox 下拉刷新、待互动条、动态卡片（图片网格/···♡操作条/点赞评论链）、长按编辑删除、S0 只读 |
 | `feature/wechat/WechatContactsPages.kt` | 通讯录、联系人编辑、建群 |
 | `feature/wechat/WechatMePages.kt` | 发现页（朋友圈入口+红点）、我页及全部设置子页 |
+| `feature/wechat/WechatRelationshipPage.kt` | 攻略进度页 + 攻略总览页（见 `WECHAT_RELATIONSHIP_DESIGN.md`） |
 
-**分层规则**：需要单测的逻辑放 `WechatReplyAssembler` / `WechatMomentsOps` / `WechatPromptKit` / `WechatReplyParser`（纯函数，object）；`WechatComms` 和 `WechatViewModel` 只做编排和持久化。新增逻辑请沿用这个划分。
+**分层规则**：需要单测的逻辑放 `WechatReplyAssembler` / `WechatMomentsOps` / `WechatPromptKit` / `WechatReplyParser` / `WechatRelationshipOps`（纯函数，object）；`WechatComms` 和 `WechatViewModel` 只做编排和持久化。新增逻辑请沿用这个划分。
 
-单测在 `app/src/test/java/app/tellev/core/wechat/`：`WechatReplyAssemblerTest`、`WechatReplyParserTest`、`WechatPromptKitTest`、`WechatMomentsTest`、`WechatStoryBridgeTest`、`WechatStoreTest`、`WechatSettingsStoreTest`、`WechatContactMergeTest`，共 111 个。`WechatViewModel` 没有单测（需要 Android 环境）。
+单测在 `app/src/test/java/app/tellev/core/wechat/`：`WechatReplyAssemblerTest`、`WechatReplyParserTest`、`WechatPromptKitTest`、`WechatMomentsTest`、`WechatStoryBridgeTest`、`WechatStoreTest`、`WechatSettingsStoreTest`、`WechatContactMergeTest`、`WechatRelationshipTest`。`WechatViewModel` 没有单测（需要 Android 环境）。
 
 ## 2. 数据模型
 
@@ -247,6 +248,7 @@ WxMomentPost（一条动态）
 - **我页**：头像（上传裁剪或 8 个内置默认头像，`builtin:<n>` 存 `avatarPath`，`WxMeAvatar` 统一解析：builtin → 上传文件 → 角色卡图 → 首字）、角色描述（留空继承当前聊天选中的 persona，填了永久覆盖；继承源已从「第一个 persona」改为正文聊天选中的）、AI 生成联系人（入口行转圈，完成/失败弹窗，切出微信暂存回来即弹）、API 设置、提示词设置（顶部「内容版本」三选一 + 每槽选择单（`WxActionSheet`，底部弹出）；正文栏下方列了变量并显示朋友圈注入条数输入框，注入条数下方显示 token 与预算，随档位变化）、世界书设置、剧情上下文（带过滤预览）
 - **发现页**：「朋友圈」入口行，有未看动态时红点（`momentsUnread`）
 - **朋友圈页**（`WechatMomentsPage.kt`）：深色顶栏（返回 + 相机=发布，S0 时置灰）、封面头（用户角色卡头像+昵称）、`PullToRefreshBox` 下拉刷新、橙色待互动条（「N 处待互动」+「生成互动」）、动态卡片（头像/蓝名字/文字/92dp 图片网格——pending spinner、error 点击重试、done 点开 `MediaLightbox`/完整时间 `yyyy-MM-dd HH:mm`/心形点赞切换/评论气泡按钮 → 底部行内输入框带「回复 X」提示）、灰色赞+评论块（评论行「名字 回复 名字：内容」，待回复的标橙色「待回复」）、长按动态/评论 → 深色菜单（编辑/删除，AI 和用户的都可，删除带确认并级联）、S0/S1 沿用时间横幅（S0 整页只读：相机置灰、下拉不请求、互动按钮禁用）；进页面清 `momentsUnread`
+- **攻略进度**（`WechatRelationshipPage.kt`，设计文档 `WECHAT_RELATIONSHIP_DESIGN.md`）：只给用户看的 AI 关系分析，手动触发（`analyzeRelationship`），**任何提示词管道不读 `relationships`**。入口四处：通讯录顶部「攻略总览」cell、聊天窗口 ⋯ 菜单「攻略进度」（单聊）、联系人资料对话框的「攻略进度」行、通讯录联系人行尾 `♥ 百分比`（有新进展变橙）。两层屏幕级 `WxSlideOver`（总览 → 详情，back 逐层退）。详情页：进度环（总进度 = 心 60% + 身 40%；已攻略 = 身心各自 ≥ 90）、四维分项（信任/动情/亲密/独占，各带一句依据）、纪念日时间线（模型自定，kind 只选图标）、攻略建议、页脚依据 + 重新分析；⋯ 菜单可重新分析 / 清除分析。过时判断 = 分析后消息数或正文楼层数变了（楼层数快照在 `storyFloorCount`，同步时更新）。新增调色板 token `Wx.heart`（爱心粉）。
 
 ## 9. 约定与坑
 
