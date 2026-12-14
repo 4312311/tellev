@@ -84,6 +84,7 @@ import app.tellev.core.wechat.WechatPromptSlot
 import app.tellev.core.wechat.newPromptPresetId
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
 import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
 import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
@@ -214,6 +215,25 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                         }
                     }
                 }
+                item(key = "gap-wallet") { Spacer(Modifier.height(8.dp)) }
+                item(key = "wallet") {
+                    WxCellsGroup {
+                        WxCell(
+                            title = stringResource(R.string.wx_wallet_entry),
+                            desc = if (data.wallet == null) {
+                                stringResource(R.string.wx_wallet_entry_uninit)
+                            } else {
+                                stringResource(
+                                    R.string.wx_wallet_balance_short,
+                                    WechatWalletOps.format(WechatWalletOps.balanceCents(data) ?: 0L),
+                                )
+                            },
+                            onClick = { page = "wallet" },
+                            leading = { WxIconChip(WxIcWallet, Wx.orange) },
+                            showDivider = false,
+                        )
+                    }
+                }
                 item(key = "gap-ai") { Spacer(Modifier.height(8.dp)) }
                 item(key = "ai") {
                     val generating by viewModel.generatingContacts.collectAsState()
@@ -315,6 +335,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     WxSlideOver(visible = page == "appearance") {
         WechatAppearanceSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "wallet") {
+        WechatWalletPage(viewModel, data, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "prompts") {
         WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
@@ -673,7 +696,7 @@ private fun AiAvatarsDialog(
 
 /** 子页骨架：44dp 顶栏 + bg0 内容列。 */
 @Composable
-private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().background(Wx.bg0)) {
         WxTopBar(title = title, onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -684,7 +707,7 @@ private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composabl
 
 /** 即时保存后的提示：复用全局「已保存」文案。 */
 @Composable
-private fun rememberSavedToast(): () -> Unit {
+internal fun rememberSavedToast(): () -> Unit {
     val ctx = LocalContext.current
     return remember(ctx) {
         {
@@ -699,7 +722,7 @@ private fun rememberSavedToast(): () -> Unit {
  * 最后一笔立即补存——退场期间协程会被取消，靠这里兜底；补存不弹提示。
  */
 @Composable
-private fun DebouncedAutoSaveEffect(
+internal fun DebouncedAutoSaveEffect(
     values: () -> List<Any?>,
     save: () -> Unit,
     delayMs: Long = 400,
@@ -1222,6 +1245,10 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             )
             PromptSlot(
                 WechatPromptSlot.CONTACT_AVATAR, R.string.wx_prompt_contact_avatar_label, draft, maxLines = 8,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
+            PromptSlot(
+                WechatPromptSlot.PROXY_SEND, R.string.wx_prompt_proxy_send_label, draft, maxLines = 6,
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
             // 生成结果写法：AI 写出的提示词是中文描述、英文描述还是 danbooru 标签。

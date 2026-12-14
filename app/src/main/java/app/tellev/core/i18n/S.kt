@@ -1506,7 +1506,6 @@ object S {
     const val wx_menu_delete_chat = "wx_menu_delete_chat"
     const val wx_delete_chat_confirm = "wx_delete_chat_confirm"
     const val wx_voice_unsupported = "wx_voice_unsupported"
-    const val wx_plus_unsupported = "wx_plus_unsupported"
     const val wx_emoji_panel = "wx_emoji_panel"
     const val wx_empty_chats = "wx_empty_chats"
     const val wx_chat_unnamed = "wx_chat_unnamed"
@@ -1517,6 +1516,7 @@ object S {
     const val wx_preview_transfer = "wx_preview_transfer"
     const val wx_preview_location = "wx_preview_location"
     const val wx_preview_quote = "wx_preview_quote"
+    const val wx_preview_none = "wx_preview_none"
     const val wx_msg_quote = "wx_msg_quote"
     const val wx_msg_edit = "wx_msg_edit"
     const val wx_msg_delete = "wx_msg_delete"
@@ -1810,6 +1810,127 @@ object S {
     const val wx_avatar_format_en = "wx_avatar_format_en"
     const val wx_avatar_format_tags = "wx_avatar_format_tags"
     const val wx_avatar_format_hint = "wx_avatar_format_hint"
+    const val wx_rel_title = "wx_rel_title"
+    const val wx_rel_overview_title = "wx_rel_overview_title"
+    const val wx_rel_overview_entry = "wx_rel_overview_entry"
+    const val wx_rel_entry = "wx_rel_entry"
+    const val wx_rel_unanalyzed = "wx_rel_unanalyzed"
+    const val wx_rel_progress = "wx_rel_progress"
+    const val wx_rel_body = "wx_rel_body"
+    const val wx_rel_heart = "wx_rel_heart"
+    const val wx_rel_complete_badge = "wx_rel_complete_badge"
+    const val wx_rel_dims = "wx_rel_dims"
+    const val wx_rel_dim_trust = "wx_rel_dim_trust"
+    const val wx_rel_dim_affection = "wx_rel_dim_affection"
+    const val wx_rel_dim_intimacy = "wx_rel_dim_intimacy"
+    const val wx_rel_dim_devotion = "wx_rel_dim_devotion"
+    const val wx_rel_milestones = "wx_rel_milestones"
+    const val wx_rel_milestones_empty = "wx_rel_milestones_empty"
+    const val wx_rel_empty_hint = "wx_rel_empty_hint"
+    const val wx_rel_start = "wx_rel_start"
+    const val wx_rel_reanalyze = "wx_rel_reanalyze"
+    const val wx_rel_analyzing = "wx_rel_analyzing"
+    const val wx_rel_reanalyzing = "wx_rel_reanalyzing"
+    const val wx_rel_stale = "wx_rel_stale"
+    const val wx_rel_menu_clear = "wx_rel_menu_clear"
+    const val wx_rel_clear_confirm = "wx_rel_clear_confirm"
+    const val wx_rel_basis = "wx_rel_basis"
+    const val wx_rel_basis_no_story = "wx_rel_basis_no_story"
+    const val wx_rel_overview_summary = "wx_rel_overview_summary"
+    const val wx_rel_ms_meet = "wx_rel_ms_meet"
+    const val wx_rel_ms_chat = "wx_rel_ms_chat"
+    const val wx_rel_ms_date = "wx_rel_ms_date"
+    const val wx_rel_ms_gift = "wx_rel_ms_gift"
+    const val wx_rel_ms_kiss = "wx_rel_ms_kiss"
+    const val wx_rel_ms_night = "wx_rel_ms_night"
+    const val wx_rel_ms_confess = "wx_rel_ms_confess"
+    const val wx_rel_ms_fight = "wx_rel_ms_fight"
+    const val wx_rel_ms_promise = "wx_rel_ms_promise"
+    const val wx_rel_ms_other = "wx_rel_ms_other"
+    const val wx_rel_ms_no_time = "wx_rel_ms_no_time"
+    const val wx_rel_source_wechat = "wx_rel_source_wechat"
+    const val wx_rel_source_story = "wx_rel_source_story"
+    const val wx_rel_user_turn = "wx_rel_user_turn"
+    const val wx_rel_error_parse = "wx_rel_error_parse"
+    const val wx_rel_error_no_chat = "wx_rel_error_no_chat"
+    const val wx_rel_settings_title = "wx_rel_settings_title"
+    const val wx_rel_auto_mode = "wx_rel_auto_mode"
+    const val wx_rel_auto_manual = "wx_rel_auto_manual"
+    const val wx_rel_auto_floors = "wx_rel_auto_floors"
+    const val wx_rel_auto_floors_hint = "wx_rel_auto_floors_hint"
+    const val wx_rel_auto_floors_value = "wx_rel_auto_floors_value"
+    const val wx_rel_chat_limit = "wx_rel_chat_limit"
+    const val wx_rel_group_limit = "wx_rel_group_limit"
+    const val wx_rel_moments_limit = "wx_rel_moments_limit"
+    const val wx_rel_temperature = "wx_rel_temperature"
+    const val wx_rel_milestone_replace = "wx_rel_milestone_replace"
+    const val wx_rel_milestone_replace_hint = "wx_rel_milestone_replace_hint"
+    const val wx_rel_follow_story_hint = "wx_rel_follow_story_hint"
+    const val wx_rel_preview = "wx_rel_preview"
+    const val wx_rel_preview_story = "wx_rel_preview_story"
+    const val wx_rel_preview_world = "wx_rel_preview_world"
+    const val wx_rel_preview_wechat = "wx_rel_preview_wechat"
+    const val wx_rel_preview_chars = "wx_rel_preview_chars"
+    const val wx_rel_logs = "wx_rel_logs"
+    const val wx_rel_logs_empty = "wx_rel_logs_empty"
+    const val wx_rel_log_manual = "wx_rel_log_manual"
+    const val wx_rel_log_auto = "wx_rel_log_auto"
+    const val wx_rel_log_ok = "wx_rel_log_ok"
+    const val wx_rel_log_fail = "wx_rel_log_fail"
+    const val wx_plus_redpacket = "wx_plus_redpacket"
+    const val wx_plus_transfer = "wx_plus_transfer"
+    const val wx_plus_ai_compose = "wx_plus_ai_compose"
+    const val wx_redpacket_send_title = "wx_redpacket_send_title"
+    const val wx_redpacket_amount_hint = "wx_redpacket_amount_hint"
+    const val wx_redpacket_note_default = "wx_redpacket_note_default"
+    const val wx_redpacket_send = "wx_redpacket_send"
+    const val wx_transfer_send_title = "wx_transfer_send_title"
+    const val wx_transfer_amount_hint = "wx_transfer_amount_hint"
+    const val wx_transfer_note_hint = "wx_transfer_note_hint"
+    const val wx_transfer_pick_recipient = "wx_transfer_pick_recipient"
+    const val wx_transfer_send = "wx_transfer_send"
+    const val wx_compose_title = "wx_compose_title"
+    const val wx_compose_hint = "wx_compose_hint"
+    const val wx_compose_note = "wx_compose_note"
+    const val wx_compose_run = "wx_compose_run"
+    const val wx_compose_running = "wx_compose_running"
+    const val wx_compose_none = "wx_compose_none"
+    const val wx_compose_dropped = "wx_compose_dropped"
+    const val wx_compose_drop_not_me = "wx_compose_drop_not_me"
+    const val wx_compose_drop_amount = "wx_compose_drop_amount"
+    const val wx_compose_drop_balance = "wx_compose_drop_balance"
+    const val wx_prompt_proxy_send_label = "wx_prompt_proxy_send_label"
+    const val wx_error_amount_invalid = "wx_error_amount_invalid"
+    const val wx_error_insufficient = "wx_error_insufficient"
+    const val wx_wallet_balance_short = "wx_wallet_balance_short"
+    const val wx_wallet_not_initialized = "wx_wallet_not_initialized"
+    const val wx_error_compose_empty = "wx_error_compose_empty"
+    const val wx_compose_user_turn = "wx_compose_user_turn"
+    const val wx_wallet_entry = "wx_wallet_entry"
+    const val wx_wallet_entry_uninit = "wx_wallet_entry_uninit"
+    const val wx_wallet_title = "wx_wallet_title"
+    const val wx_wallet_balance = "wx_wallet_balance"
+    const val wx_wallet_total_assets = "wx_wallet_total_assets"
+    const val wx_wallet_debt = "wx_wallet_debt"
+    const val wx_wallet_init = "wx_wallet_init"
+    const val wx_wallet_reinit = "wx_wallet_reinit"
+    const val wx_wallet_reinit_confirm = "wx_wallet_reinit_confirm"
+    const val wx_wallet_init_running = "wx_wallet_init_running"
+    const val wx_wallet_manual_note = "wx_wallet_manual_note"
+    const val wx_wallet_ledger = "wx_wallet_ledger"
+    const val wx_wallet_empty = "wx_wallet_empty"
+    const val wx_wallet_edit_title = "wx_wallet_edit_title"
+    const val wx_wallet_user_turn = "wx_wallet_user_turn"
+    const val wx_wallet_error_parse = "wx_wallet_error_parse"
+    const val wx_wallet_no_time = "wx_wallet_no_time"
+    const val wx_wallet_in_redpacket = "wx_wallet_in_redpacket"
+    const val wx_wallet_out_redpacket = "wx_wallet_out_redpacket"
+    const val wx_wallet_pending_redpacket = "wx_wallet_pending_redpacket"
+    const val wx_wallet_in_transfer = "wx_wallet_in_transfer"
+    const val wx_wallet_returned_transfer = "wx_wallet_returned_transfer"
+    const val wx_wallet_pending_transfer = "wx_wallet_pending_transfer"
+    const val wx_wallet_out_transfer = "wx_wallet_out_transfer"
+    const val wx_wallet_out_transfer_to = "wx_wallet_out_transfer_to"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3314,7 +3435,6 @@ object S {
         "wx_menu_delete_chat" to R.string.wx_menu_delete_chat,
         "wx_delete_chat_confirm" to R.string.wx_delete_chat_confirm,
         "wx_voice_unsupported" to R.string.wx_voice_unsupported,
-        "wx_plus_unsupported" to R.string.wx_plus_unsupported,
         "wx_emoji_panel" to R.string.wx_emoji_panel,
         "wx_empty_chats" to R.string.wx_empty_chats,
         "wx_chat_unnamed" to R.string.wx_chat_unnamed,
@@ -3325,6 +3445,7 @@ object S {
         "wx_preview_transfer" to R.string.wx_preview_transfer,
         "wx_preview_location" to R.string.wx_preview_location,
         "wx_preview_quote" to R.string.wx_preview_quote,
+        "wx_preview_none" to R.string.wx_preview_none,
         "wx_msg_quote" to R.string.wx_msg_quote,
         "wx_msg_edit" to R.string.wx_msg_edit,
         "wx_msg_delete" to R.string.wx_msg_delete,
@@ -3618,6 +3739,127 @@ object S {
         "wx_avatar_format_en" to R.string.wx_avatar_format_en,
         "wx_avatar_format_tags" to R.string.wx_avatar_format_tags,
         "wx_avatar_format_hint" to R.string.wx_avatar_format_hint,
+        "wx_rel_title" to R.string.wx_rel_title,
+        "wx_rel_overview_title" to R.string.wx_rel_overview_title,
+        "wx_rel_overview_entry" to R.string.wx_rel_overview_entry,
+        "wx_rel_entry" to R.string.wx_rel_entry,
+        "wx_rel_unanalyzed" to R.string.wx_rel_unanalyzed,
+        "wx_rel_progress" to R.string.wx_rel_progress,
+        "wx_rel_body" to R.string.wx_rel_body,
+        "wx_rel_heart" to R.string.wx_rel_heart,
+        "wx_rel_complete_badge" to R.string.wx_rel_complete_badge,
+        "wx_rel_dims" to R.string.wx_rel_dims,
+        "wx_rel_dim_trust" to R.string.wx_rel_dim_trust,
+        "wx_rel_dim_affection" to R.string.wx_rel_dim_affection,
+        "wx_rel_dim_intimacy" to R.string.wx_rel_dim_intimacy,
+        "wx_rel_dim_devotion" to R.string.wx_rel_dim_devotion,
+        "wx_rel_milestones" to R.string.wx_rel_milestones,
+        "wx_rel_milestones_empty" to R.string.wx_rel_milestones_empty,
+        "wx_rel_empty_hint" to R.string.wx_rel_empty_hint,
+        "wx_rel_start" to R.string.wx_rel_start,
+        "wx_rel_reanalyze" to R.string.wx_rel_reanalyze,
+        "wx_rel_analyzing" to R.string.wx_rel_analyzing,
+        "wx_rel_reanalyzing" to R.string.wx_rel_reanalyzing,
+        "wx_rel_stale" to R.string.wx_rel_stale,
+        "wx_rel_menu_clear" to R.string.wx_rel_menu_clear,
+        "wx_rel_clear_confirm" to R.string.wx_rel_clear_confirm,
+        "wx_rel_basis" to R.string.wx_rel_basis,
+        "wx_rel_basis_no_story" to R.string.wx_rel_basis_no_story,
+        "wx_rel_overview_summary" to R.string.wx_rel_overview_summary,
+        "wx_rel_ms_meet" to R.string.wx_rel_ms_meet,
+        "wx_rel_ms_chat" to R.string.wx_rel_ms_chat,
+        "wx_rel_ms_date" to R.string.wx_rel_ms_date,
+        "wx_rel_ms_gift" to R.string.wx_rel_ms_gift,
+        "wx_rel_ms_kiss" to R.string.wx_rel_ms_kiss,
+        "wx_rel_ms_night" to R.string.wx_rel_ms_night,
+        "wx_rel_ms_confess" to R.string.wx_rel_ms_confess,
+        "wx_rel_ms_fight" to R.string.wx_rel_ms_fight,
+        "wx_rel_ms_promise" to R.string.wx_rel_ms_promise,
+        "wx_rel_ms_other" to R.string.wx_rel_ms_other,
+        "wx_rel_ms_no_time" to R.string.wx_rel_ms_no_time,
+        "wx_rel_source_wechat" to R.string.wx_rel_source_wechat,
+        "wx_rel_source_story" to R.string.wx_rel_source_story,
+        "wx_rel_user_turn" to R.string.wx_rel_user_turn,
+        "wx_rel_error_parse" to R.string.wx_rel_error_parse,
+        "wx_rel_error_no_chat" to R.string.wx_rel_error_no_chat,
+        "wx_rel_settings_title" to R.string.wx_rel_settings_title,
+        "wx_rel_auto_mode" to R.string.wx_rel_auto_mode,
+        "wx_rel_auto_manual" to R.string.wx_rel_auto_manual,
+        "wx_rel_auto_floors" to R.string.wx_rel_auto_floors,
+        "wx_rel_auto_floors_hint" to R.string.wx_rel_auto_floors_hint,
+        "wx_rel_auto_floors_value" to R.string.wx_rel_auto_floors_value,
+        "wx_rel_chat_limit" to R.string.wx_rel_chat_limit,
+        "wx_rel_group_limit" to R.string.wx_rel_group_limit,
+        "wx_rel_moments_limit" to R.string.wx_rel_moments_limit,
+        "wx_rel_temperature" to R.string.wx_rel_temperature,
+        "wx_rel_milestone_replace" to R.string.wx_rel_milestone_replace,
+        "wx_rel_milestone_replace_hint" to R.string.wx_rel_milestone_replace_hint,
+        "wx_rel_follow_story_hint" to R.string.wx_rel_follow_story_hint,
+        "wx_rel_preview" to R.string.wx_rel_preview,
+        "wx_rel_preview_story" to R.string.wx_rel_preview_story,
+        "wx_rel_preview_world" to R.string.wx_rel_preview_world,
+        "wx_rel_preview_wechat" to R.string.wx_rel_preview_wechat,
+        "wx_rel_preview_chars" to R.string.wx_rel_preview_chars,
+        "wx_rel_logs" to R.string.wx_rel_logs,
+        "wx_rel_logs_empty" to R.string.wx_rel_logs_empty,
+        "wx_rel_log_manual" to R.string.wx_rel_log_manual,
+        "wx_rel_log_auto" to R.string.wx_rel_log_auto,
+        "wx_rel_log_ok" to R.string.wx_rel_log_ok,
+        "wx_rel_log_fail" to R.string.wx_rel_log_fail,
+        "wx_plus_redpacket" to R.string.wx_plus_redpacket,
+        "wx_plus_transfer" to R.string.wx_plus_transfer,
+        "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
+        "wx_redpacket_send_title" to R.string.wx_redpacket_send_title,
+        "wx_redpacket_amount_hint" to R.string.wx_redpacket_amount_hint,
+        "wx_redpacket_note_default" to R.string.wx_redpacket_note_default,
+        "wx_redpacket_send" to R.string.wx_redpacket_send,
+        "wx_transfer_send_title" to R.string.wx_transfer_send_title,
+        "wx_transfer_amount_hint" to R.string.wx_transfer_amount_hint,
+        "wx_transfer_note_hint" to R.string.wx_transfer_note_hint,
+        "wx_transfer_pick_recipient" to R.string.wx_transfer_pick_recipient,
+        "wx_transfer_send" to R.string.wx_transfer_send,
+        "wx_compose_title" to R.string.wx_compose_title,
+        "wx_compose_hint" to R.string.wx_compose_hint,
+        "wx_compose_note" to R.string.wx_compose_note,
+        "wx_compose_run" to R.string.wx_compose_run,
+        "wx_compose_running" to R.string.wx_compose_running,
+        "wx_compose_none" to R.string.wx_compose_none,
+        "wx_compose_dropped" to R.string.wx_compose_dropped,
+        "wx_compose_drop_not_me" to R.string.wx_compose_drop_not_me,
+        "wx_compose_drop_amount" to R.string.wx_compose_drop_amount,
+        "wx_compose_drop_balance" to R.string.wx_compose_drop_balance,
+        "wx_prompt_proxy_send_label" to R.string.wx_prompt_proxy_send_label,
+        "wx_error_amount_invalid" to R.string.wx_error_amount_invalid,
+        "wx_error_insufficient" to R.string.wx_error_insufficient,
+        "wx_wallet_balance_short" to R.string.wx_wallet_balance_short,
+        "wx_wallet_not_initialized" to R.string.wx_wallet_not_initialized,
+        "wx_error_compose_empty" to R.string.wx_error_compose_empty,
+        "wx_compose_user_turn" to R.string.wx_compose_user_turn,
+        "wx_wallet_entry" to R.string.wx_wallet_entry,
+        "wx_wallet_entry_uninit" to R.string.wx_wallet_entry_uninit,
+        "wx_wallet_title" to R.string.wx_wallet_title,
+        "wx_wallet_balance" to R.string.wx_wallet_balance,
+        "wx_wallet_total_assets" to R.string.wx_wallet_total_assets,
+        "wx_wallet_debt" to R.string.wx_wallet_debt,
+        "wx_wallet_init" to R.string.wx_wallet_init,
+        "wx_wallet_reinit" to R.string.wx_wallet_reinit,
+        "wx_wallet_reinit_confirm" to R.string.wx_wallet_reinit_confirm,
+        "wx_wallet_init_running" to R.string.wx_wallet_init_running,
+        "wx_wallet_manual_note" to R.string.wx_wallet_manual_note,
+        "wx_wallet_ledger" to R.string.wx_wallet_ledger,
+        "wx_wallet_empty" to R.string.wx_wallet_empty,
+        "wx_wallet_edit_title" to R.string.wx_wallet_edit_title,
+        "wx_wallet_user_turn" to R.string.wx_wallet_user_turn,
+        "wx_wallet_error_parse" to R.string.wx_wallet_error_parse,
+        "wx_wallet_no_time" to R.string.wx_wallet_no_time,
+        "wx_wallet_in_redpacket" to R.string.wx_wallet_in_redpacket,
+        "wx_wallet_out_redpacket" to R.string.wx_wallet_out_redpacket,
+        "wx_wallet_pending_redpacket" to R.string.wx_wallet_pending_redpacket,
+        "wx_wallet_in_transfer" to R.string.wx_wallet_in_transfer,
+        "wx_wallet_returned_transfer" to R.string.wx_wallet_returned_transfer,
+        "wx_wallet_pending_transfer" to R.string.wx_wallet_pending_transfer,
+        "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
+        "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5123,7 +5365,6 @@ object S {
         "wx_menu_delete_chat" to "删除该聊天",
         "wx_delete_chat_confirm" to "将删除「%1\$s」的全部聊天记录，联系人会保留。",
         "wx_voice_unsupported" to "这部手机不支持语音输入，请用键盘打字",
-        "wx_plus_unsupported" to "暂时只能发送文字和表情",
         "wx_emoji_panel" to "表情",
         "wx_empty_chats" to "还没有聊天，去通讯录添加联系人吧",
         "wx_chat_unnamed" to "未命名",
@@ -5134,6 +5375,7 @@ object S {
         "wx_preview_transfer" to "[转账]",
         "wx_preview_location" to "[位置]",
         "wx_preview_quote" to "[引用]",
+        "wx_preview_none" to "暂无消息",
         "wx_msg_quote" to "引用",
         "wx_msg_edit" to "编辑",
         "wx_msg_delete" to "删除",
@@ -5427,5 +5669,126 @@ object S {
         "wx_avatar_format_en" to "英文描述",
         "wx_avatar_format_tags" to "danbooru 标签",
         "wx_avatar_format_hint" to "切换写法只影响之后新写的提示词，已有的不变",
+        "wx_rel_title" to "攻略进度",
+        "wx_rel_overview_title" to "攻略总览",
+        "wx_rel_overview_entry" to "攻略总览",
+        "wx_rel_entry" to "攻略进度",
+        "wx_rel_unanalyzed" to "未分析",
+        "wx_rel_progress" to "攻略进度",
+        "wx_rel_body" to "身",
+        "wx_rel_heart" to "心",
+        "wx_rel_complete_badge" to "已攻略",
+        "wx_rel_dims" to "分项",
+        "wx_rel_dim_trust" to "信任",
+        "wx_rel_dim_affection" to "动情",
+        "wx_rel_dim_intimacy" to "亲密",
+        "wx_rel_dim_devotion" to "独占",
+        "wx_rel_milestones" to "纪念日",
+        "wx_rel_milestones_empty" to "还没有够格的纪念日：第一次见面、表白这类改变关系的事件才会记在这里",
+        "wx_rel_empty_hint" to "AI 会读你和 TA 的聊天记录与正文剧情，生成攻略进度与纪念日。只给你看，不会进入对话上下文。",
+        "wx_rel_start" to "开始分析",
+        "wx_rel_reanalyze" to "重新分析",
+        "wx_rel_analyzing" to "正在翻聊天记录…",
+        "wx_rel_reanalyzing" to "正在重新分析…",
+        "wx_rel_stale" to "有新进展，结果可能过时",
+        "wx_rel_menu_clear" to "清除分析",
+        "wx_rel_clear_confirm" to "清除「%1\$s」的攻略分析？之后可以重新分析。",
+        "wx_rel_basis" to "基于 %1\$s 的 %2\$d 条聊天 · 正文提到 %3\$d 层",
+        "wx_rel_basis_no_story" to "基于 %1\$s 的 %2\$d 条聊天",
+        "wx_rel_overview_summary" to "已攻略 %1\$d / %2\$d 人 · %3\$d 人未分析",
+        "wx_rel_ms_meet" to "初遇",
+        "wx_rel_ms_chat" to "第一次联系",
+        "wx_rel_ms_date" to "约会",
+        "wx_rel_ms_gift" to "送礼",
+        "wx_rel_ms_kiss" to "亲吻",
+        "wx_rel_ms_night" to "同房",
+        "wx_rel_ms_confess" to "表白",
+        "wx_rel_ms_fight" to "争执",
+        "wx_rel_ms_promise" to "承诺",
+        "wx_rel_ms_other" to "纪念",
+        "wx_rel_ms_no_time" to "时间不详",
+        "wx_rel_source_wechat" to "来自微信",
+        "wx_rel_source_story" to "来自正文",
+        "wx_rel_user_turn" to "请按规则输出分析结果。",
+        "wx_rel_error_parse" to "分析结果解析失败，请重试",
+        "wx_rel_error_no_chat" to "没有找到这个联系人的聊天",
+        "wx_rel_settings_title" to "攻略分析设置",
+        "wx_rel_auto_mode" to "自动分析",
+        "wx_rel_auto_manual" to "手动",
+        "wx_rel_auto_floors" to "每 N 层自动分析",
+        "wx_rel_auto_floors_hint" to "正文每新增 N 层，自动重新分析已分析过的联系人",
+        "wx_rel_auto_floors_value" to "每 %1\$d 层",
+        "wx_rel_chat_limit" to "单聊注入条数",
+        "wx_rel_group_limit" to "群聊注入条数",
+        "wx_rel_moments_limit" to "朋友圈足迹条数",
+        "wx_rel_temperature" to "分析温度",
+        "wx_rel_milestone_replace" to "纪念日全量替换",
+        "wx_rel_milestone_replace_hint" to "关 = 注入已有纪念日，AI 只输出增量，不删除现有条目；开 = 不注入，AI 输出全部并替换",
+        "wx_rel_follow_story_hint" to "正文范围跟随「我」页的剧情上下文设置（层数 / 标签过滤）",
+        "wx_rel_preview" to "上下文预览",
+        "wx_rel_preview_story" to "正文",
+        "wx_rel_preview_world" to "世界书",
+        "wx_rel_preview_wechat" to "微信内容",
+        "wx_rel_preview_chars" to "%1\$d 字",
+        "wx_rel_logs" to "分析记录",
+        "wx_rel_logs_empty" to "还没有分析记录",
+        "wx_rel_log_manual" to "手动",
+        "wx_rel_log_auto" to "自动",
+        "wx_rel_log_ok" to "成功",
+        "wx_rel_log_fail" to "失败",
+        "wx_plus_redpacket" to "红包",
+        "wx_plus_transfer" to "转账",
+        "wx_plus_ai_compose" to "AI 代发",
+        "wx_redpacket_send_title" to "发红包",
+        "wx_redpacket_amount_hint" to "输入金额",
+        "wx_redpacket_note_default" to "恭喜发财，大吉大利",
+        "wx_redpacket_send" to "塞钱进红包",
+        "wx_transfer_send_title" to "转账",
+        "wx_transfer_amount_hint" to "输入转账金额",
+        "wx_transfer_note_hint" to "转账说明（选填）",
+        "wx_transfer_pick_recipient" to "选择收款人",
+        "wx_transfer_send" to "确认转账",
+        "wx_compose_title" to "AI 代发",
+        "wx_compose_hint" to "例：生成一张我的证明自拍照发给对方，顺便回复两句",
+        "wx_compose_note" to "生成的消息会直接发出，发出后可长按编辑或删除；之后再点「生成回复」让对方回应。",
+        "wx_compose_run" to "生成",
+        "wx_compose_running" to "正在代写…",
+        "wx_compose_none" to "没有生成可发送的消息",
+        "wx_compose_dropped" to "%1\$d 条没发出：%2\$s",
+        "wx_compose_drop_not_me" to "替对方写了消息",
+        "wx_compose_drop_amount" to "金额无效",
+        "wx_compose_drop_balance" to "零钱不足",
+        "wx_prompt_proxy_send_label" to "AI 代发",
+        "wx_error_amount_invalid" to "金额格式不对",
+        "wx_error_insufficient" to "零钱不足（当前 %1\$s）",
+        "wx_wallet_balance_short" to "零钱 %1\$s",
+        "wx_wallet_not_initialized" to "钱包未初始化，暂不校验零钱",
+        "wx_error_compose_empty" to "指令是空的",
+        "wx_compose_user_turn" to "【代发指令】",
+        "wx_wallet_entry" to "钱包",
+        "wx_wallet_entry_uninit" to "资产未初始化",
+        "wx_wallet_title" to "钱包",
+        "wx_wallet_balance" to "零钱",
+        "wx_wallet_total_assets" to "总资产",
+        "wx_wallet_debt" to "负债",
+        "wx_wallet_init" to "AI 初始化",
+        "wx_wallet_reinit" to "重新初始化",
+        "wx_wallet_reinit_confirm" to "重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。",
+        "wx_wallet_init_running" to "正在初始化…",
+        "wx_wallet_manual_note" to "零钱随红包、转账自动增减；手动修改只调整基数。",
+        "wx_wallet_ledger" to "收支明细",
+        "wx_wallet_empty" to "还没有资产信息，点上面的 AI 初始化。",
+        "wx_wallet_edit_title" to "修改%1\$s",
+        "wx_wallet_user_turn" to "请按规则建立资产档案。",
+        "wx_wallet_error_parse" to "资产信息解析失败",
+        "wx_wallet_no_time" to "更早",
+        "wx_wallet_in_redpacket" to "收到红包",
+        "wx_wallet_out_redpacket" to "发出红包",
+        "wx_wallet_pending_redpacket" to "待领取的红包",
+        "wx_wallet_in_transfer" to "收到转账",
+        "wx_wallet_returned_transfer" to "已退回的转账",
+        "wx_wallet_pending_transfer" to "待收款的转账",
+        "wx_wallet_out_transfer" to "转账",
+        "wx_wallet_out_transfer_to" to "转账给 %1\$s",
     )
 }

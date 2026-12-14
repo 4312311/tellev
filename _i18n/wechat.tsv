@@ -9,7 +9,6 @@ wx_more	更多
 wx_menu_delete_chat	删除该聊天
 wx_delete_chat_confirm	将删除「%1$s」的全部聊天记录，联系人会保留。
 wx_voice_unsupported	这部手机不支持语音输入，请用键盘打字
-wx_plus_unsupported	暂时只能发送文字和表情
 wx_emoji_panel	表情
 wx_empty_chats	还没有聊天，去通讯录添加联系人吧
 wx_chat_unnamed	未命名
@@ -20,6 +19,7 @@ wx_preview_redpacket	[红包]
 wx_preview_transfer	[转账]
 wx_preview_location	[位置]
 wx_preview_quote	[引用]
+wx_preview_none	暂无消息
 wx_msg_quote	引用
 wx_msg_edit	编辑
 wx_msg_delete	删除
@@ -313,3 +313,124 @@ wx_avatar_format_zh	中文描述
 wx_avatar_format_en	英文描述
 wx_avatar_format_tags	danbooru 标签
 wx_avatar_format_hint	切换写法只影响之后新写的提示词，已有的不变
+wx_rel_title	攻略进度
+wx_rel_overview_title	攻略总览
+wx_rel_overview_entry	攻略总览
+wx_rel_entry	攻略进度
+wx_rel_unanalyzed	未分析
+wx_rel_progress	攻略进度
+wx_rel_body	身
+wx_rel_heart	心
+wx_rel_complete_badge	已攻略
+wx_rel_dims	分项
+wx_rel_dim_trust	信任
+wx_rel_dim_affection	动情
+wx_rel_dim_intimacy	亲密
+wx_rel_dim_devotion	独占
+wx_rel_milestones	纪念日
+wx_rel_milestones_empty	还没有够格的纪念日：第一次见面、表白这类改变关系的事件才会记在这里
+wx_rel_empty_hint	AI 会读你和 TA 的聊天记录与正文剧情，生成攻略进度与纪念日。只给你看，不会进入对话上下文。
+wx_rel_start	开始分析
+wx_rel_reanalyze	重新分析
+wx_rel_analyzing	正在翻聊天记录…
+wx_rel_reanalyzing	正在重新分析…
+wx_rel_stale	有新进展，结果可能过时
+wx_rel_menu_clear	清除分析
+wx_rel_clear_confirm	清除「%1$s」的攻略分析？之后可以重新分析。
+wx_rel_basis	基于 %1$s 的 %2$d 条聊天 · 正文提到 %3$d 层
+wx_rel_basis_no_story	基于 %1$s 的 %2$d 条聊天
+wx_rel_overview_summary	已攻略 %1$d / %2$d 人 · %3$d 人未分析
+wx_rel_ms_meet	初遇
+wx_rel_ms_chat	第一次联系
+wx_rel_ms_date	约会
+wx_rel_ms_gift	送礼
+wx_rel_ms_kiss	亲吻
+wx_rel_ms_night	同房
+wx_rel_ms_confess	表白
+wx_rel_ms_fight	争执
+wx_rel_ms_promise	承诺
+wx_rel_ms_other	纪念
+wx_rel_ms_no_time	时间不详
+wx_rel_source_wechat	来自微信
+wx_rel_source_story	来自正文
+wx_rel_user_turn	请按规则输出分析结果。
+wx_rel_error_parse	分析结果解析失败，请重试
+wx_rel_error_no_chat	没有找到这个联系人的聊天
+wx_rel_settings_title	攻略分析设置
+wx_rel_auto_mode	自动分析
+wx_rel_auto_manual	手动
+wx_rel_auto_floors	每 N 层自动分析
+wx_rel_auto_floors_hint	正文每新增 N 层，自动重新分析已分析过的联系人
+wx_rel_auto_floors_value	每 %1$d 层
+wx_rel_chat_limit	单聊注入条数
+wx_rel_group_limit	群聊注入条数
+wx_rel_moments_limit	朋友圈足迹条数
+wx_rel_temperature	分析温度
+wx_rel_milestone_replace	纪念日全量替换
+wx_rel_milestone_replace_hint	关 = 注入已有纪念日，AI 只输出增量，不删除现有条目；开 = 不注入，AI 输出全部并替换
+wx_rel_follow_story_hint	正文范围跟随「我」页的剧情上下文设置（层数 / 标签过滤）
+wx_rel_preview	上下文预览
+wx_rel_preview_story	正文
+wx_rel_preview_world	世界书
+wx_rel_preview_wechat	微信内容
+wx_rel_preview_chars	%1$d 字
+wx_rel_logs	分析记录
+wx_rel_logs_empty	还没有分析记录
+wx_rel_log_manual	手动
+wx_rel_log_auto	自动
+wx_rel_log_ok	成功
+wx_rel_log_fail	失败
+wx_plus_redpacket	红包
+wx_plus_transfer	转账
+wx_plus_ai_compose	AI 代发
+wx_redpacket_send_title	发红包
+wx_redpacket_amount_hint	输入金额
+wx_redpacket_note_default	恭喜发财，大吉大利
+wx_redpacket_send	塞钱进红包
+wx_transfer_send_title	转账
+wx_transfer_amount_hint	输入转账金额
+wx_transfer_note_hint	转账说明（选填）
+wx_transfer_pick_recipient	选择收款人
+wx_transfer_send	确认转账
+wx_compose_title	AI 代发
+wx_compose_hint	例：生成一张我的证明自拍照发给对方，顺便回复两句
+wx_compose_note	生成的消息会直接发出，发出后可长按编辑或删除；之后再点「生成回复」让对方回应。
+wx_compose_run	生成
+wx_compose_running	正在代写…
+wx_compose_none	没有生成可发送的消息
+wx_compose_dropped	%1$d 条没发出：%2$s
+wx_compose_drop_not_me	替对方写了消息
+wx_compose_drop_amount	金额无效
+wx_compose_drop_balance	零钱不足
+wx_prompt_proxy_send_label	AI 代发
+wx_error_amount_invalid	金额格式不对
+wx_error_insufficient	零钱不足（当前 %1$s）
+wx_wallet_balance_short	零钱 %1$s
+wx_wallet_not_initialized	钱包未初始化，暂不校验零钱
+wx_error_compose_empty	指令是空的
+wx_compose_user_turn	【代发指令】
+wx_wallet_entry	钱包
+wx_wallet_entry_uninit	资产未初始化
+wx_wallet_title	钱包
+wx_wallet_balance	零钱
+wx_wallet_total_assets	总资产
+wx_wallet_debt	负债
+wx_wallet_init	AI 初始化
+wx_wallet_reinit	重新初始化
+wx_wallet_reinit_confirm	重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。
+wx_wallet_init_running	正在初始化…
+wx_wallet_manual_note	零钱随红包、转账自动增减；手动修改只调整基数。
+wx_wallet_ledger	收支明细
+wx_wallet_empty	还没有资产信息，点上面的 AI 初始化。
+wx_wallet_edit_title	修改%1$s
+wx_wallet_user_turn	请按规则建立资产档案。
+wx_wallet_error_parse	资产信息解析失败
+wx_wallet_no_time	更早
+wx_wallet_in_redpacket	收到红包
+wx_wallet_out_redpacket	发出红包
+wx_wallet_pending_redpacket	待领取的红包
+wx_wallet_in_transfer	收到转账
+wx_wallet_returned_transfer	已退回的转账
+wx_wallet_pending_transfer	待收款的转账
+wx_wallet_out_transfer	转账
+wx_wallet_out_transfer_to	转账给 %1$s

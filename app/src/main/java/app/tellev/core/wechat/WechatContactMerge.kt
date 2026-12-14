@@ -55,7 +55,8 @@ object WechatContactMerge {
             chats = current.chats.filterNot { it.type == WX_CHAT_SINGLE && it.contactId in removedIds },
         )
         // A contact that left takes its feed presence along: posts, likes, comments (and the
-        // replies to those comments).
-        return WechatMomentsOps.cleanupRemovedContacts(pruned, removedIds)
+        // replies to those comments), plus its relationship analysis.
+        val cleaned = WechatMomentsOps.cleanupRemovedContacts(pruned, removedIds)
+        return with(WechatRelationshipOps) { cleaned.withoutRelationshipsOf(removedIds) }
     }
 }

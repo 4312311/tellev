@@ -42,6 +42,10 @@ const val WX_ACTION_CLAIMED = "claimed"
 const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
 
+/** Ledger direction of [WxWalletHistory]. */
+const val WX_WALLET_IN = "in"
+const val WX_WALLET_OUT = "out"
+
 /**
  * The declare block in front of a picture / video: the model's one-sentence Chinese summary
  * of what the media shows, written `[img_Declare]…[/img_Declare]` right before the
@@ -252,6 +256,44 @@ data class WxMomentPost(
 )
 
 /**
+ * 「我」的钱包（资产档案）。金额一律存「分」；[openingCents] 是 AI 初始化（或用户手改）写入
+ * 的基数，之后的红包 / 转账由 [WechatWalletOps] 在此之上推导，零钱本身不落盘。
+ */
+@Serializable
+data class WxWallet(
+    /** 初始零钱基数（分）：记账起点之前的余额，AI 初始化写入或手改后重算。 */
+    val openingCents: Long = 0L,
+    /** 总资产（分）：存款、理财、房车折算后的全部家当，AI 给出、可手改。 */
+    val totalAssetsCents: Long = 0L,
+    /** 负债（分）：房贷、花呗、借款，AI 给出、可手改。 */
+    val debtCents: Long = 0L,
+    /** AI 对经济状况的一句话说明（≤ 80 字，可空）。 */
+    val summary: String = "",
+    /**
+     * 记账起点（手机时钟）：此时刻之后的红包 / 转账消息计入零钱增减；之前的已含在
+     * [openingCents] 里（AI 初始化时看得到它们）。重新初始化会把它推到新的当下。
+     */
+    val sinceMillis: Long = 0L,
+    /** 初始化的时刻（手机时钟），0 = 从未初始化过。 */
+    val initializedAtMillis: Long = 0L,
+    /** AI 补的、故事之前的历史明细（只展示，已含在初始零钱里，≤ [WechatWalletOps.HISTORY_LIMIT] 条）。 */
+    val history: List<WxWalletHistory> = emptyList(),
+)
+
+/** 一条 AI 初始化补出的历史收支；金额单位分，[direction] 是 [WX_WALLET_IN] / [WX_WALLET_OUT]。 */
+@Serializable
+data class WxWalletHistory(
+    /** 事由（「12 月工资」）。 */
+    val title: String = "",
+    /** 收付的对方（「公司」「房东」，或联系人名）。 */
+    val counterparty: String = "",
+    val direction: String = WX_WALLET_IN,
+    val cents: Long = 0L,
+    /** 故事时间；0 = AI 没给出，页面排在最后。 */
+    val timeMillis: Long = 0L,
+)
+
+/**
  * Settings that belong to one conversation's phone rather than to the phone as a device: which
  * world books (and entries) ride along and how story floors are filtered. A new conversation of
  * the same character starts from a copy of the previous one's values, then goes its own way.
@@ -288,6 +330,98 @@ fun WechatSessionSettings.withoutEmptyStoryFilter(): WechatSessionSettings =
     } else {
         this
     }
+
+/** Milestone kinds of [WxRelationshipMilestone]: icon picks only, never a fixed checklist. */
+const val WX_MS_MEET = "meet"
+const val WX_MS_CHAT = "chat"
+const val WX_MS_DATE = "date"
+const val WX_MS_GIFT = "gift"
+const val WX_MS_KISS = "kiss"
+const val WX_MS_NIGHT = "night"
+const val WX_MS_CONFESS = "confess"
+const val WX_MS_FIGHT = "fight"
+const val WX_MS_PROMISE = "promise"
+const val WX_MS_OTHER = "other"
+
+/** Milestone source values ([WxRelationshipMilestone.source]). */
+const val WX_REL_SOURCE_WECHAT = "wechat"
+const val WX_REL_SOURCE_STORY = "story"
+
+/** 关系分析的自动模式（[WechatSettings.relAutoMode]）：只手动 / 正文每新增 N 层自动重跑。 */
+const val WX_REL_AUTO_MANUAL = "manual"
+const val WX_REL_AUTO_FLOORS = "floors"
+
+/** 一次关系分析的触发来源（[WxRelLog.trigger]）。 */
+const val WX_REL_TRIGGER_MANUAL = "manual"
+const val WX_REL_TRIGGER_AUTO = "auto"
+
+/**
+ * One entry of the analysis log shown at the bottom of the relationship page: when it ran,
+ * what triggered it (manual / auto), and how it ended. Display-only — no prompt pipeline
+ * reads it. [atMillis] is the phone clock (real clock when the phone has none yet).
+ */
+@Serializable
+data class WxRelLog(
+    val contactId: String = "",
+    val atMillis: Long = 0L,
+    val trigger: String = WX_REL_TRIGGER_MANUAL,
+    val ok: Boolean = true,
+    /** Success: the stage label; failure: the error text (trimmed to 60 chars at write). */
+    val message: String = "",
+)
+
+/**
+ * One memorable event between the user and a contact, picked by the model itself — every
+ * relationship has different ones, there is no fixed checklist. [kind] only picks the
+ * timeline icon. [timeMillis] is story time; 0 = the material carried no usable time.
+ */
+@Serializable
+data class WxRelationshipMilestone(
+    val kind: String = WX_MS_OTHER,
+    val title: String = "",
+    val timeMillis: Long = 0L,
+    val detail: String = "",
+    val quote: String = "",
+    val source: String = "",
+)
+
+/**
+ * One contact's 攻略 analysis, written by a manual phone-side request. Shown to the user only —
+ * nothing in the prompt pipeline (chat requests, moments requests, story injection) ever reads
+ * it. The four scores grade the contact's one-sided state toward 「我」; 身/心 and the overall
+ * percentage are derived (see WechatRelationshipOps). Completion means 身心都属于：both derived
+ * gauges ≥ 90 — having slept together is merely one step of 身, never completion by itself.
+ */
+@Serializable
+data class WxRelationship(
+    val contactId: String = "",
+    /** Current stage label, ≤ 8 characters, e.g. 「暧昧期」. */
+    val stage: String = "",
+    /** One-sentence state of the relationship right now. */
+    val summary: String = "",
+    /** Willingness to tell the truth and show weakness. */
+    val trust: Int = 0,
+    /** Caring, missing, jealousy, can't-leave. */
+    val affection: Int = 0,
+    /** Physical progress and ease (holding hands → kiss → sharing a bed → taking initiative). */
+    val intimacy: Int = 0,
+    /** Exclusivity: body and heart belonging to 「我」 alone. */
+    val devotion: Int = 0,
+    /** One line of evidence per score, as written. */
+    val trustNote: String = "",
+    val affectionNote: String = "",
+    val intimacyNote: String = "",
+    val devotionNote: String = "",
+    /** Memorable events, oldest first (no-time ones last), ≤ 50. */
+    val milestones: List<WxRelationshipMilestone> = emptyList(),
+    /** The phone clock when the analysis ran (display only). */
+    val analyzedAtMillis: Long = 0L,
+    /** Material bookkeeping for the staleness check: window sizes at analysis time. */
+    val messageCount: Int = 0,
+    val storyFloorCount: Int = 0,
+    /** How many of the carried story floors mentioned this contact (display only). */
+    val storyMentionCount: Int = 0,
+)
 
 /**
  * One story floor's contribution to the phone: the floor is identified by its message id and
@@ -359,6 +493,18 @@ data class WechatData(
      * 正文选择的身份是否已经换人——换了就进「我」页时询问是否跟随。
      */
     val personaSourceId: String? = null,
+    /**
+     * 联系人 id → 该联系人的攻略分析（[WxRelationship]）。只给用户看：聊天请求、朋友圈
+     * 请求、正文注入一律不读它。联系人删除 / AI 联系人重生成消失时随之移除。
+     */
+    val relationships: Map<String, WxRelationship> = emptyMap(),
+    /** 分析日志（最新的在前，上限 100 条）。只给用户看；联系人删除时不清理，展示侧过滤。 */
+    val relLogs: List<WxRelLog> = emptyList(),
+    /**
+     * 「我」的钱包（[WxWallet]）。null = 从未初始化：不校验、不记账（初始化请求会把
+     * 已有的红包 / 转账算进初始零钱）。按对话存，不跨对话继承。
+     */
+    val wallet: WxWallet? = null,
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

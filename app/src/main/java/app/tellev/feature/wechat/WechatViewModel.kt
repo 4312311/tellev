@@ -11,6 +11,10 @@ import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMomentsOps
+import app.tellev.core.wechat.WechatProxySendOps
+import app.tellev.core.wechat.WechatRelationshipOps
+import app.tellev.core.wechat.WechatWalletOps
+import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
 import app.tellev.core.wechat.WX_CUSTOM_API_KEY_SECRET_ID
@@ -32,6 +36,9 @@ import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WX_MSG_TEXT
+import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
+import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
+import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
@@ -153,9 +160,25 @@ class WechatViewModel(
     private val _busyChatId = MutableStateFlow<String?>(null)
     val busyChatId: StateFlow<String?> = _busyChatId
 
+    /** 正在跑「AI 代发」的窗口 id：busy 的一个子状态，输入栏上方显示「正在代写…」。 */
+    private val _composingChatId = MutableStateFlow<String?>(null)
+    val composingChatId: StateFlow<String?> = _composingChatId
+
+    /** 正在跑钱包初始化：钱包页按钮位换转圈。 */
+    private val _initializingWallet = MutableStateFlow(false)
+    val initializingWallet: StateFlow<Boolean> = _initializingWallet
+
     /** True while AI contact generation is running. */
     private val _generatingContacts = MutableStateFlow(false)
     val generatingContacts: StateFlow<Boolean> = _generatingContacts
+
+    /** 正在分析攻略的联系人 id；null = 空闲。同一时间只跑一个。 */
+    private val _analyzingContactId = MutableStateFlow<String?>(null)
+    val analyzingContactId: StateFlow<String?> = _analyzingContactId
+
+    /** 正文楼层数（最近一次同步的快照），攻略结果的「有新进展」判断用。 */
+    private val _storyFloorCount = MutableStateFlow(0)
+    val storyFloorCount: StateFlow<Int> = _storyFloorCount
 
     /** 头像批量进度（done 不含正在出的那张）；null = 没在跑。 */
     data class AvatarBatchProgress(val total: Int, val done: Int)
@@ -523,6 +546,7 @@ class WechatViewModel(
         // The clock's state follows the story even when nothing else moved: an edit that only
         // added or removed a time tag still changes what the banners must say.
         updateTimeSync(messages)
+        maybeAutoAnalyze(_storyFloorCount.value)
     }
 
     /** The notice for skipped moments lines, naming what each one was (up to a few). */
@@ -541,6 +565,7 @@ class WechatViewModel(
 
     /** Re-derive [TimeSync] from the phone's clock and the story's newest AI floor. */
     private fun updateTimeSync(messages: List<ChatMessage>) {
+        _storyFloorCount.value = WechatRelationshipOps.floorCount(messages)
         val data = _data.value
         val scan = WechatReplyAssembler.scanStoryTime(messages)
         _timeSync.value = when {
@@ -828,6 +853,154 @@ class WechatViewModel(
         }
     }
 
+    // ----------------------------------------------------------------------
+    // 「+」面板：红包 / 转账 / AI 代发
+    // ----------------------------------------------------------------------
+
+    /** The wallet fields the user may edit by hand (钱包页点数字改）。 */
+    enum class WalletField { BALANCE, ASSETS, DEBT }
+
+    /** 「我」发红包：金额（「66.66」）与留言，立即落库为红包消息。 */
+    fun sendRedpacket(chatId: String, amountText: String, note: String) {
+        sendMoney(chatId, amountText, note, WX_MSG_REDPACKET, targetName = "")
+    }
+
+    /** 「我」发转账：群聊时 [targetName] 是收款人的显示名，单聊留空（转给对方）。 */
+    fun sendTransfer(chatId: String, amountText: String, note: String, targetName: String) {
+        sendMoney(chatId, amountText, note, WX_MSG_TRANSFER, targetName.trim())
+    }
+
+    /**
+     * 红包 / 转账的共同落库路径：金额解析到分（无效报错），钱包已初始化时校验零钱
+     * （不足拦截，[WechatWalletOps] 的推导口径），消息盖手机时钟的时间戳。
+     */
+    private fun sendMoney(chatId: String, amountText: String, note: String, type: String, targetName: String) {
+        val cents = WechatWalletOps.centsOf(amountText)
+        if (cents == null) {
+            reportError(UiStrings.get(S.wx_error_amount_invalid))
+            return
+        }
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        _data.value.wallet?.let {
+            val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
+            if (balance - cents < 0L) {
+                reportError(UiStrings.get(S.wx_error_insufficient, WechatWalletOps.format(balance)))
+                return
+            }
+        }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val chat = current.chats.firstOrNull { it.id == chatId } ?: return@updatePhone current
+                val message = WxMessage(
+                    id = newMessageId(),
+                    senderId = WX_ME,
+                    type = type,
+                    amount = WechatWalletOps.amountText(cents),
+                    note = note.trim(),
+                    targetName = targetName,
+                    createdAtMillis = current.nowMillis,
+                )
+                current.copy(chats = current.chats.map {
+                    if (it.id != chatId) it else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /**
+     * 「AI 代发」：按指令生成我的消息并直接发出。不预览（发完可长按编辑 / 删除）；之后
+     * 仍由用户点「生成回复」。与「生成回复」互斥（同一个 busy），代发期间输入栏上方显示
+     * 「正在代写…」。图片在 viewModelScope 里后台生成，每张落地刷新一次。
+     */
+    fun composeForMe(chatId: String, instruction: String) {
+        val id = _sessionId.value ?: return
+        if (_busyChatId.value != null || _composingChatId.value != null) return
+        val trimmed = instruction.trim()
+        if (trimmed.isEmpty()) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _composingChatId.value = chatId
+            _busyChatId.value = chatId
+            val result = comms.composeForMe(
+                id, chatId, trimmed,
+                mediaScope = viewModelScope,
+                onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
+            )
+            _busyChatId.value = null
+            _composingChatId.value = null
+            if (!result.ok) {
+                reportError(result.error)
+            } else if (result.dropped.isNotEmpty()) {
+                // 部分行没发出：说清为什么（替对方写 / 金额无效 / 零钱不足），消息照常已发。
+                val reasons = result.dropped.map { dropped ->
+                    UiStrings.get(
+                        when (dropped.reason) {
+                            WechatProxySendOps.DropReason.NOT_ME -> S.wx_compose_drop_not_me
+                            WechatProxySendOps.DropReason.BAD_AMOUNT -> S.wx_compose_drop_amount
+                            WechatProxySendOps.DropReason.OVER_BALANCE -> S.wx_compose_drop_balance
+                        },
+                    )
+                }.distinct()
+                _skippedNotice.value = UiStrings.get(S.wx_compose_dropped, result.dropped.size, reasons.joinToString("、"))
+            }
+            _data.value = readPhone(id)
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // 钱包
+    // ----------------------------------------------------------------------
+
+    /**
+     * 钱包初始化 / 重新初始化（[WechatComms.initializeWallet]）：整体替换资产档案，
+     * 记账起点推到此刻。生成中按钮转圈；失败报 snackbar，旧档案不动。
+     */
+    fun initializeWallet() {
+        val id = _sessionId.value ?: return
+        if (_initializingWallet.value) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _initializingWallet.value = true
+            val result = comms.initializeWallet(id)
+            _initializingWallet.value = false
+            if (!result.ok) reportError(result.error)
+            _data.value = readPhone(id)
+        }
+    }
+
+    /** 手改钱包的三个数字：零钱改的是基数（起点后的增减由推导叠加），另两项直接写。 */
+    fun editWallet(field: WalletField, amountText: String) {
+        if (_data.value.wallet == null) return
+        // 零钱 / 负债允许改成 0（centsOf 只收正数），其余无效值照常报错。
+        val cents = WechatWalletOps.centsOf(amountText)
+            ?: amountText.trim().takeIf { it.matches(Regex("""[¥￥]?0+(\.0+)?元?""")) }?.let { 0L }
+            ?: run {
+                reportError(UiStrings.get(S.wx_error_amount_invalid))
+                return
+            }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val wallet = current.wallet ?: return@updatePhone current
+                current.copy(
+                    wallet = when (field) {
+                        WalletField.BALANCE -> WechatWalletOps.withEditedBalance(wallet, current, cents)
+                        WalletField.ASSETS -> wallet.copy(totalAssetsCents = cents)
+                        WalletField.DEBT -> wallet.copy(debtCents = cents)
+                    },
+                )
+            }
+        }
+    }
+
     /** The user opened a red packet. */
     fun claimRedpacket(chatId: String, messageId: String) = actOnMessage(chatId, messageId, WX_ACTION_CLAIMED)
 
@@ -1079,18 +1252,76 @@ class WechatViewModel(
             val previous = readPhone(id).contact(contactId)
             updatePhone { current ->
                 // The contact's feed presence leaves with them: their posts, likes and comments.
-                WechatMomentsOps.cleanupRemovedContacts(
-                    current.copy(
-                        contacts = current.contacts.filterNot { it.id == contactId },
-                        chats = current.chats.filterNot { chat ->
-                            chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
-                        },
-                    ),
-                    setOf(contactId),
-                )
+                with(WechatRelationshipOps) {
+                    WechatMomentsOps.cleanupRemovedContacts(
+                        current.copy(
+                            contacts = current.contacts.filterNot { it.id == contactId },
+                            chats = current.chats.filterNot { chat ->
+                                chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
+                            },
+                        ),
+                        setOf(contactId),
+                    ).withoutRelationshipsOf(setOf(contactId))
+                }
             }
             // 头像文件随联系人一起删，别堆在 user/avatars/ 里。
             previous?.let { deleteAvatarFiles(listOf(it.avatarPath, it.avatarOriginalPath)) }
+        }
+    }
+
+    /** 跑一次联系人的攻略分析（同一时间只跑一个；失败走 snackbar）。 */
+    fun analyzeRelationship(contactId: String, trigger: String = WX_REL_TRIGGER_MANUAL) {
+        val id = _sessionId.value ?: return
+        if (_analyzingContactId.value != null) return
+        viewModelScope.launch {
+            _analyzingContactId.value = contactId
+            val result = comms.analyzeRelationship(id, contactId, trigger)
+            _analyzingContactId.value = null
+            if (!result.ok) reportError(result.error)
+            // The phone may have been rebound meanwhile; only refresh the visible one.
+            if (_sessionId.value == id) _data.value = readPhone(id)
+            // 自动模式下排干队列：一次 sync 只挑一个，跑完后的下一次触发点接着挑剩下的。
+            maybeAutoAnalyze(_storyFloorCount.value)
+        }
+    }
+
+    /**
+     * 自动分析：设置了「每 N 层」且当前没有分析在跑时，挑一个正文新增层数已达阈值的
+     * **已分析过的**联系人重跑（没分析过的不自动跑，避免惊喜开销）。一次至多触发一个，
+     * 其余等分析完成后的下一次触发点（[analyzeRelationship] 完成回调会再排一次队）。
+     */
+    private fun maybeAutoAnalyze(floorCount: Int) {
+        if (_analyzingContactId.value != null) return
+        viewModelScope.launch {
+            val s = settingsStore.load()
+            if (s.relAutoMode != WX_REL_AUTO_FLOORS) return@launch
+            val data = _data.value
+            val due = data.relationships.values.firstOrNull { rel ->
+                floorCount - rel.storyFloorCount >= s.relAutoFloors
+            } ?: return@launch
+            analyzeRelationship(due.contactId, trigger = WX_REL_TRIGGER_AUTO)
+        }
+    }
+
+    /** 清掉一份攻略分析（⋯ 菜单的「清除分析」），可以随时重新分析。 */
+    fun clearRelationship(contactId: String) {
+        viewModelScope.launch {
+            updatePhone { it.copy(relationships = it.relationships - contactId) }
+        }
+    }
+
+    /**
+     * 加载联系人的上下文预览（与正式请求同一条拼装路径，不发请求）。联系人不存在或
+     * 文档读不出时回调 null，页面显示提示即可。
+     */
+    fun loadRelationshipPreview(contactId: String, onLoaded: (WechatComms.RelationshipPreview?) -> Unit) {
+        val id = _sessionId.value
+        if (id == null) {
+            onLoaded(null)
+            return
+        }
+        viewModelScope.launch {
+            onLoaded(runCatching { comms.relationshipPreview(id, contactId) }.getOrNull())
         }
     }
 

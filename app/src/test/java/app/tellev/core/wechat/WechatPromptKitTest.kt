@@ -907,6 +907,29 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("打字习惯跟人设走"))
     }
 
+    @Test fun `built-in story prompt asks the model to judge the occasion before writing`() {
+        WX_TIERS.forEach { tier ->
+            val prompt = WechatPromptKit.initialStoryWechatPrompt(tier)
+            // 场合核对排在「尚未回复必须回」之后、「由剧情决定」之前，后者明确引用它。
+            assertTrue("tier $tier", prompt.contains("3. 写之前先看场合"))
+            assertTrue("tier $tier", prompt.contains("和 {{user}} 当面在一起的，有话当面说"))
+            assertTrue("tier $tier", prompt.contains("在群里也不发言"))
+            assertTrue("tier $tier", prompt.contains("手机不在手边的，发不了"))
+            assertTrue("tier $tier", prompt.contains("没人合适，就一个块都不写"))
+            assertTrue("tier $tier", prompt.contains("会晚回、回得短，或者散了才回"))
+            val occasion = prompt.indexOf("写之前先看场合")
+            val pending = prompt.indexOf("这次回复必须替对应的联系人或群聊把回应写出来")
+            val plotDecides = prompt.indexOf("过了上一条的场合之后")
+            assertTrue("tier $tier order", pending < occasion && occasion < plotDecides)
+            // 自查项也查在场 / 发不了的人。
+            assertTrue("tier $tier", prompt.contains("有就把 TA 那几行删掉"))
+            // 后面的条目顺延编号，仍然连续。
+            listOf("5. 一次回复可以输出多个", "6. 联系人在微信里聊天时", "7. 联系人在微信里的称呼").forEach {
+                assertTrue("tier $tier missing $it", prompt.contains(it))
+            }
+        }
+    }
+
     @Test fun `built-in chat prompts ask for livelier typing habits and capped media`() {
         val textSingle = WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT)
         assertTrue(textSingle.contains("emoji 夹在字里"))
