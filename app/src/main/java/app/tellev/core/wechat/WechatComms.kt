@@ -908,15 +908,14 @@ class WechatComms(
             ?: return RelationshipResult.fail(UiStrings.get(S.wx_error_no_provider))
         val contact = data.contact(contactId)
             ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_no_chat))
+        // 有联系人就能分析：资料里的关系 / 人设本身就是材料（还没见过面 = 初识、低分），
+        // 不设「没聊天就拒绝」的守卫。
         val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
         val storyMessages = readStoryMessages(sessionId)
         val excerpt = WechatRelationshipOps.storyExcerpts(
             storyMessages,
             WechatRelationshipOps.contactAliases(contact),
         )
-        if (!WechatRelationshipOps.hasMaterial(chat?.messages?.size ?: 0, excerpt.matchedFloors)) {
-            return RelationshipResult.fail(UiStrings.get(S.wx_rel_no_material))
-        }
         val chatText = chat?.let {
             WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.CHAT_MESSAGE_LIMIT, settings.slotTier(chatPromptSlot(it)))
         }.orEmpty()

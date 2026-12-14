@@ -527,7 +527,11 @@ internal fun WechatChatWindow(
                 }
             },
             generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
-            onOpenRelationship = { onOpenRelationship(contact.id) },
+            // 对话框是独立窗口，永远浮在推入层上面：不先关它，攻略页会被压在底下「没反应」。
+            onOpenRelationship = {
+                profileContact = null
+                onOpenRelationship(contact.id)
+            },
         )
     }
     if (groupInfo) {

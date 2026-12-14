@@ -1812,10 +1812,7 @@ object S {
     const val wx_rel_dim_devotion = "wx_rel_dim_devotion"
     const val wx_rel_milestones = "wx_rel_milestones"
     const val wx_rel_milestones_empty = "wx_rel_milestones_empty"
-    const val wx_rel_hints = "wx_rel_hints"
-    const val wx_rel_hints_empty = "wx_rel_hints_empty"
     const val wx_rel_empty_hint = "wx_rel_empty_hint"
-    const val wx_rel_no_material = "wx_rel_no_material"
     const val wx_rel_start = "wx_rel_start"
     const val wx_rel_reanalyze = "wx_rel_reanalyze"
     const val wx_rel_analyzing = "wx_rel_analyzing"
@@ -3652,10 +3649,7 @@ object S {
         "wx_rel_dim_devotion" to R.string.wx_rel_dim_devotion,
         "wx_rel_milestones" to R.string.wx_rel_milestones,
         "wx_rel_milestones_empty" to R.string.wx_rel_milestones_empty,
-        "wx_rel_hints" to R.string.wx_rel_hints,
-        "wx_rel_hints_empty" to R.string.wx_rel_hints_empty,
         "wx_rel_empty_hint" to R.string.wx_rel_empty_hint,
-        "wx_rel_no_material" to R.string.wx_rel_no_material,
         "wx_rel_start" to R.string.wx_rel_start,
         "wx_rel_reanalyze" to R.string.wx_rel_reanalyze,
         "wx_rel_analyzing" to R.string.wx_rel_analyzing,
@@ -5492,11 +5486,8 @@ object S {
         "wx_rel_dim_intimacy" to "亲密",
         "wx_rel_dim_devotion" to "独占",
         "wx_rel_milestones" to "纪念日",
-        "wx_rel_milestones_empty" to "还没有识别到有纪念价值的事件",
-        "wx_rel_hints" to "攻略建议",
-        "wx_rel_hints_empty" to "暂时没有建议",
+        "wx_rel_milestones_empty" to "还没有够格的纪念日：第一次见面、表白这类改变关系的事件才会记在这里",
         "wx_rel_empty_hint" to "AI 会读你和 TA 的聊天记录与正文剧情，生成攻略进度与纪念日。只给你看，不会进入对话上下文。",
-        "wx_rel_no_material" to "还没有能分析的内容：先和 TA 聊几句，或等正文里出现 TA",
         "wx_rel_start" to "开始分析",
         "wx_rel_reanalyze" to "重新分析",
         "wx_rel_analyzing" to "正在翻聊天记录…",

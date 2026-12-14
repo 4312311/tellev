@@ -337,8 +337,6 @@ data class WxRelationship(
     val affectionNote: String = "",
     val intimacyNote: String = "",
     val devotionNote: String = "",
-    /** Actionable next steps for the player, ≤ 5. */
-    val hints: List<String> = emptyList(),
     /** Memorable events, oldest first (no-time ones last), ≤ 30. */
     val milestones: List<WxRelationshipMilestone> = emptyList(),
     /** The phone clock when the analysis ran (display only). */

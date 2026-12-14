@@ -77,7 +77,7 @@ class WechatRelationshipTest {
           "summary": "嘴上不承认，但每天等我的消息",
           "scores": { "trust": 180, "affection": 62, "intimacy": -5, "devotion": 55 },
           "notes": { "trust": "把和前任的事只告诉了我", "affection": "会吃醋", "intimacy": "牵过手", "devotion": "拒绝过别人的约" },
-          "hints": ["她提过下周五生日", "", "第三条"],
+          "hints": ["模型多余的输出会被忽略"],
           "milestones": [
             { "kind": "kiss", "title": "初吻", "time": "2025-11-02 21:00", "detail": "天台", "quote": "闭眼", "source": "story" },
             { "kind": "meet", "title": "第一次见面", "time": "2025-10-12 20:15", "detail": "自习室借笔", "quote": "同学，借支笔", "source": "story" },
@@ -97,7 +97,6 @@ class WechatRelationshipTest {
         assertEquals(0, rel.intimacy)
         assertEquals(55, rel.devotion)
         assertEquals("把和前任的事只告诉了我", rel.trustNote)
-        assertEquals(listOf("她提过下周五生日", "第三条"), rel.hints)
         // 里程碑按时间升序；时间不详的排最后；未知 kind / source 归位。
         assertEquals(listOf("第一次见面", "初吻", "留下的发绳"), rel.milestones.map { it.title })
         assertEquals(WX_MS_OTHER, rel.milestones[2].kind)
@@ -234,7 +233,7 @@ class WechatRelationshipTest {
             userInfo = WxUserInfo(nickname = "zyy"),
             contacts = listOf(contact()),
             chats = listOf(chat),
-            relationships = mapOf("p1" to WxRelationship(contactId = "p1", summary = marker, hints = listOf(marker))),
+            relationships = mapOf("p1" to WxRelationship(contactId = "p1", summary = marker)),
         )
         val settings = WechatSettings()
         val outputs = listOf(

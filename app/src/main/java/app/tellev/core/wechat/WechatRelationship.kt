@@ -220,10 +220,6 @@ object WechatRelationshipOps {
         return sb.toString()
     }
 
-    /** 材料够不够：一点聊天都没有、正文也没提到 TA，就没有可分析的东西。 */
-    fun hasMaterial(chatMessages: Int, storyMatchedFloors: Int): Boolean =
-        chatMessages > 0 || storyMatchedFloors > 0
-
     // ----------------------------------------------------------------------
     // 输出解析
     // ----------------------------------------------------------------------
@@ -235,7 +231,6 @@ object WechatRelationshipOps {
         val summary: String = "",
         val scores: Scores = Scores(),
         val notes: Notes = Notes(),
-        val hints: List<String> = emptyList(),
         val milestones: List<Milestone> = emptyList(),
     )
 
@@ -317,7 +312,6 @@ object WechatRelationshipOps {
             affectionNote = dto.notes.affection.trim().take(80),
             intimacyNote = dto.notes.intimacy.trim().take(80),
             devotionNote = dto.notes.devotion.trim().take(80),
-            hints = dto.hints.map { it.trim().take(120) }.filter { it.isNotEmpty() }.take(5),
             milestones = dto.milestones
                 .map { m ->
                     WxRelationshipMilestone(
@@ -357,11 +351,14 @@ object WechatRelationshipOps {
 3. 材料里 TA 的「内心」是 TA 没说出口的真实想法，权重高于嘴上说的。
 4. 倒退也算：争吵、疏远、被发现脚踏两条船之后分数要降。
 
-【阶段】stage：≤ 8 字概括当前关系阶段（如「初识」「暧昧期」「恋人」「貌合神离」）。summary：≤ 60 字，一句话说清现在卡在哪、TA 的真实态度。
+【阶段】stage：≤ 8 字概括当前关系阶段（如「初识」「暧昧期」「恋人」「貌合神离」）。summary：≤ 60 字，一句话说清现在卡在哪、TA 的真实态度。材料只有 TA 的资料、还没有任何相处情节时，就按「初识」给低分，不要编造没发生的事。
 
-【攻略建议】hints：1~5 条，基于材料里最近的线索给玩家可执行的下一步（TA 在意什么、有什么没接住的话、什么时机推进），不要泛泛而谈。
-
-【纪念日】milestones：由你判断哪些事件对两人有纪念价值，不限于固定类型——第一次类（第一次见面 / 第一次聊天 / 第一次约会 / 第一次接吻 / 第一次发生关系）、转折类（关系升温或破裂的那一刻）、承诺类（表白、约定、定情信物）、冲突与和解、有象征意义的小事（一句让 TA 动摇的话、一件留下的东西）。每人每段关系都不一样，按材料里真实发生的写，最多 30 条，按时间先后。
+【纪念日】milestones：只记**关系节点**——改变了两人关系性质、或事后会被任何一方长久记得（会再提起、会庆祝、会回想起来的）事件。够格的只有四类：
+1. 第一次类：第一次见面 / 第一次约会 / 第一次接吻 / 第一次发生关系 / 第一次表白 / 第一次吵架 / 第一次和好 / 称呼第一次变化（开始叫名字、改叫昵称）。其中「第一次见面」只要材料里能看出初遇场景就必记，title 写「第一次见面」或「初遇」。
+2. 质变时刻：关系在某个具体瞬间升温或破裂——一句戳中内心的告白、一个被撞破的场面、一次下定的决心。
+3. 承诺与信物：明确的约定、定情信物、改备注、见家长、同居决定。
+4. 共同重大经历：一起渡过危险、生病照顾、旅行、共同保守的秘密。
+不够格的不要凑数：日常闲聊、单方面的小动作（递东西、招呼坐近、带礼上门、一句玩笑）、没有改变任何关系的普通场面，一概不算。每条自问「一周后双方还会主动想起或提起这件事吗」，不会就不记。宁缺毋滥：材料里没有够格的就输出空数组；一段关系通常 3~10 条，按时间先后。
 每条：kind 从 meet / chat / date / gift / kiss / night / confess / fight / promise / other 里选最接近的；title ≤ 12 字；time 取材料里该事件的时间（格式 yyyy-MM-dd HH:mm，定不出就省略）；detail 一两句经过；quote 原话摘录 ≤ 40 字（没有就省略）；source 为 "wechat"（聊天记录 / 朋友圈）或 "story"（正文）。
 
 【输出】只输出一个 JSON 对象，放在 ```json 代码块里，不要任何解释：
@@ -370,7 +367,6 @@ object WechatRelationshipOps {
   "summary": "嘴上不承认，但每天等我的消息",
   "scores": { "trust": 80, "affection": 62, "intimacy": 71, "devotion": 55 },
   "notes": { "trust": "把和前任的事只告诉了我", "affection": "…", "intimacy": "…", "devotion": "…" },
-  "hints": ["她提过下周五生日"],
   "milestones": [
     { "kind": "meet", "title": "第一次见面", "time": "2025-10-12 20:15", "detail": "自习室借笔，她先开的口", "quote": "同学，借支笔", "source": "story" }
   ]

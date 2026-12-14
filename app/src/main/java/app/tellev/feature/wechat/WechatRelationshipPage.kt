@@ -87,7 +87,6 @@ internal fun WechatCrushPage(
     val isAnalyzing = analyzing == contact.id
     val rel = data.relationships[contact.id]
     val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
-    val chatEmpty = chat?.messages.isNullOrEmpty()
     val stale = rel != null && WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
 
     var menuOpen by remember { mutableStateOf(false) }
@@ -116,9 +115,9 @@ internal fun WechatCrushPage(
             rel == null -> EmptyState(
                 data = data,
                 contact = contact,
-                hint = stringResource(if (chatEmpty) R.string.wx_rel_no_material else R.string.wx_rel_empty_hint),
+                hint = stringResource(R.string.wx_rel_empty_hint),
                 busy = false,
-                startEnabled = !chatEmpty,
+                startEnabled = true,
                 onStart = { viewModel.analyzeRelationship(contact.id) },
             )
             else -> AnalysisBody(
@@ -163,14 +162,14 @@ internal fun WechatCrushPage(
     }
 }
 
-/** 未分析的空态：说明文案 + 开始分析（没有可分析的材料时不给按钮）。 */
+/** 未分析的空态：说明文案 + 开始分析。有联系人就能分析（没聊天 = 初识低分），按钮始终可用。 */
 @Composable
 private fun EmptyState(
     data: WechatData,
     contact: WxContact,
     hint: String,
     busy: Boolean,
-    startEnabled: Boolean = false,
+    startEnabled: Boolean = true,
     onStart: () -> Unit = {},
 ) {
     Column(
@@ -251,35 +250,6 @@ private fun AnalysisBody(
             } else {
                 rel.milestones.forEachIndexed { index, milestone ->
                     MilestoneRow(milestone, showLine = index != rel.milestones.lastIndex)
-                }
-            }
-        }
-        WxSectionTitle(stringResource(R.string.wx_rel_hints))
-        WxCellsGroup {
-            if (rel.hints.isEmpty()) {
-                Text(
-                    stringResource(R.string.wx_rel_hints_empty),
-                    fontSize = 14.sp,
-                    color = Wx.fg1,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                )
-            } else {
-                rel.hints.forEachIndexed { index, hint ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(20.dp)
-                                .background(Wx.heart.copy(alpha = 0.12f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("${index + 1}", fontSize = 11.sp, color = Wx.heart, fontWeight = FontWeight.SemiBold)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(hint, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg1, modifier = Modifier.weight(1f))
-                    }
                 }
             }
         }

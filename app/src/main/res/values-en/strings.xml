@@ -1808,11 +1808,8 @@
     <string name="wx_rel_dim_intimacy">Intimacy</string>
     <string name="wx_rel_dim_devotion">Devotion</string>
     <string name="wx_rel_milestones">Milestones</string>
-    <string name="wx_rel_milestones_empty">No memorable moments recognized yet</string>
-    <string name="wx_rel_hints">Suggestions</string>
-    <string name="wx_rel_hints_empty">No suggestions for now</string>
+    <string name="wx_rel_milestones_empty">No qualifying milestones yet — only relationship-changing moments (first meeting, confession, …) are kept</string>
     <string name="wx_rel_empty_hint">AI reads your chats with this contact and the story to build capture progress and milestones. For your eyes only — never enters the conversation context.</string>
-    <string name="wx_rel_no_material">Nothing to analyze yet: chat with them first, or wait for the story to mention them</string>
     <string name="wx_rel_start">Analyze</string>
     <string name="wx_rel_reanalyze">Re-analyze</string>
     <string name="wx_rel_analyzing">Reading the chat history…</string>
