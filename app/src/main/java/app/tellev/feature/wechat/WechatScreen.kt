@@ -655,14 +655,26 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                fontSize = 17.sp,
-                lineHeight = 22.sp,
-                color = Wx.fg0,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // 时间与名字首行基线对齐（正版的对法）：同处一个 Row 里 alignByBaseline，
+            // 不受中英文字体度量差异影响，名字过长时先省略、时间保持右缘。
+            Row {
+                Text(
+                    name,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp,
+                    color = Wx.fg0,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).alignByBaseline(),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    WechatTimeFormat.listTime(last?.createdAtMillis ?: 0L, nowMillis, locale, yesterdayLabel),
+                    fontSize = 12.sp,
+                    color = Wx.fg2,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 senderPrefix + preview,
@@ -673,17 +685,11 @@ private fun WechatChatRow(data: WechatData, chat: WxChat, locale: Locale, yester
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                WechatTimeFormat.listTime(last?.createdAtMillis ?: 0L, nowMillis, locale, yesterdayLabel),
-                fontSize = 12.sp,
-                lineHeight = 22.sp,
-                color = Wx.fg2,
-            )
-            // Sent but not answered yet: the user has to ask for the reply (or wait for the story).
-            val pending = app.tellev.core.wechat.WechatPromptKit.latestUserMessages(chat).size
-            if (pending > 0) {
-                Spacer(Modifier.height(4.dp))
+        // Sent but not answered yet: the user has to ask for the reply (or wait for the story).
+        val pending = app.tellev.core.wechat.WechatPromptKit.latestUserMessages(chat).size
+        if (pending > 0) {
+            Column(horizontalAlignment = Alignment.End) {
+                Spacer(Modifier.height(18.dp))
                 Text(stringResource(R.string.wx_pending_marker, pending), fontSize = 11.sp, color = Wx.orange)
             }
         }

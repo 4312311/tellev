@@ -271,6 +271,8 @@ internal fun WechatChatWindow(
             } else {
                 stringResource(R.string.wx_time_unsynced_hint)
             },
+            // 提示语写着「点此手动设置」：未同步时副标题真的可点，直接进设置。
+            onSubtitleClick = if (!selecting && !synced) ({ onSetTime() }) else null,
             onBack = if (selecting) ({ exitSelecting() }) else onBack,
             actions = {
                 if (selecting) return@WxTopBar

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -144,6 +145,8 @@ internal fun WxTopBar(
     subtitle: String? = null,
     /** 有值时替代 [title]（富文本：微信页标题带灰色未读数）。 */
     titleAnnotated: androidx.compose.ui.text.AnnotatedString? = null,
+    /** 副标题可点时提供（聊天窗的「时间未同步，点此手动设置」）。 */
+    onSubtitleClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: Boolean = false,
 ) {
@@ -152,26 +155,18 @@ internal fun WxTopBar(
     // 带副标题的顶栏加高 16dp：标题/副标题居中，底下留出呼吸空间（之前副标题贴着消息区）。
     val barHeight = WxDim.TOP_BAR + if (subtitle != null) 16 else 0
     Column(modifier = modifier.background(bg)) {
-        Row(
+        Box(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
                 .height(barHeight.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onBack != null) {
-                Box(
-                    modifier = Modifier
-                        .size(WxDim.TOP_BAR.dp)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WxIcon(WxIcBack, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
-                }
-            } else {
-                Spacer(Modifier.width(8.dp))
-            }
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            // 标题按整条顶栏居中（正版的排法）：左右图标浮在两端，不挤占标题的居中区域。
+            // fillMaxSize + wrapContentSize 让长标题有完整宽度可省略，同时保持居中。
+            Column(
+                modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 if (titleAnnotated != null) {
                     Text(
                         titleAnnotated,
@@ -193,10 +188,35 @@ internal fun WxTopBar(
                 }
                 if (subtitle != null) {
                     Spacer(Modifier.height(2.dp))
-                    Text(subtitle, fontSize = 11.sp, color = if (overlay) Color.White.copy(alpha = 0.8f) else Wx.fg1)
+                    Text(
+                        subtitle,
+                        fontSize = 11.sp,
+                        color = if (overlay) Color.White.copy(alpha = 0.8f) else Wx.fg1,
+                        modifier = if (onSubtitleClick != null) {
+                            Modifier.clickable(onClick = onSubtitleClick)
+                        } else {
+                            Modifier
+                        },
+                    )
                 }
             }
-            Row(modifier = Modifier.height(barHeight.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(WxDim.TOP_BAR.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WxIcon(WxIcBack, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .height(barHeight.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 actions()
             }
         }
