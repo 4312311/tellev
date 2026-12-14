@@ -96,6 +96,19 @@ class WechatComms(
         }
     }
 
+    /** Result of one 「AI 代发」 round: how many messages went out and which lines were dropped. */
+    data class ComposeResult(
+        val ok: Boolean,
+        val error: String? = null,
+        val sent: Int = 0,
+        val dropped: List<WechatProxySendOps.Dropped> = emptyList(),
+    ) {
+        companion object {
+            fun fail(message: String, dropped: List<WechatProxySendOps.Dropped> = emptyList()) =
+                ComposeResult(false, message, 0, dropped)
+        }
+    }
+
     /** Result of an AI contact generation round. */
     data class ContactsResult(val contacts: List<WxContact>, val error: String? = null)
 
@@ -521,6 +534,86 @@ class WechatComms(
             generateMedia(sessionId, chatId, msg.id)
             onMediaSettled()
         }
+    }
+
+    // ----------------------------------------------------------------------
+    // AI 代发（「+」→ AI 代发）
+    // ----------------------------------------------------------------------
+
+    /**
+     * 「AI 代发」：按 [instruction] 以「我」的身份写要发出的消息并直接入库（不标记未读、
+     * 不推进手机时钟——代发不回答、只是发送）。材料同回复请求（聊天记录 / 对方人设 /
+     * 剧情上下文 / 世界书，全部跟随会话设置），外加用户指令与钱包零钱。图片不看内容
+     * 档位：指令要了图就生图。解析与校验在 [WechatProxySendOps.fromLines]：替对方写的
+     * 行、金额无效与超出零钱的红包 / 转账会以 [ComposeResult.dropped] 带回。
+     */
+    suspend fun composeForMe(
+        sessionId: String,
+        chatId: String,
+        instruction: String,
+        mediaScope: CoroutineScope? = null,
+        onMediaSettled: suspend () -> Unit = {},
+    ): ComposeResult {
+        if (!enabled()) return ComposeResult.fail(disabledError)
+        val text = instruction.trim()
+        if (text.isEmpty()) return ComposeResult.fail(UiStrings.get(S.wx_error_compose_empty))
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return ComposeResult.fail(UiStrings.get(S.wx_error_no_provider))
+        val chat = data.chat(chatId) ?: return ComposeResult.fail(UiStrings.get(S.wx_error_chat_missing))
+        // 代发的消息也要盖手机时钟的时间戳，没同步一样拒绝。
+        if (!data.timeSynced) return ComposeResult.fail(UiStrings.get(S.wx_error_time_not_synced))
+
+        val clock = data.nowMillis
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val scanText = chat.messages.joinToString("\n") { it.text } + "\n" + text
+        val worldText = buildWorldText(
+            settings.worldBookIds, scanText, settings.worldBookCharLimit, background, settings.worldBookExcludedEntries,
+        )
+        val historyText = WechatPromptKit.formatHistory(data, chat, settings.historyMessageLimit)
+        val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
+            settings = settings,
+            data = data,
+            chat = chat,
+            worldText = worldText,
+            storyContext = story,
+            characterContext = background.characterContext,
+            nowMillis = clock,
+            historyText = historyText,
+        )
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return ComposeResult.fail(UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return ComposeResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        }
+        val outcome = WechatProxySendOps.fromLines(chat, data, WechatReplyParser.parseLines(reply), clock)
+        if (outcome.messages.isEmpty()) {
+            return ComposeResult(false, UiStrings.get(S.wx_compose_none), 0, outcome.dropped)
+        }
+        // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
+        if (!enabled()) return ComposeResult.fail(disabledError, outcome.dropped)
+        val fresh = outcome.messages
+        val stored = runCatching {
+            store.update(sessionId) { current ->
+                if (current.chat(chatId) == null) current else current.copy(
+                    chats = current.chats.map {
+                        if (it.id != chatId) it else it.copy(messages = it.messages + fresh)
+                    },
+                )
+            }
+        }.getOrNull()
+        if (stored == null || stored.chat(chatId) == null) {
+            return ComposeResult(false, UiStrings.get(S.wx_error_data_unreadable), 0, outcome.dropped)
+        }
+        // 文字先落地，图在后台一张张填进来（与回复同款）。
+        val media = fresh.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
+        if (media.isNotEmpty()) {
+            if (mediaScope != null) mediaScope.launch { startMedia(sessionId, chatId, media, onMediaSettled) }
+            else startMedia(sessionId, chatId, media, onMediaSettled)
+        }
+        return ComposeResult(true, null, fresh.size, outcome.dropped)
     }
 
     /**

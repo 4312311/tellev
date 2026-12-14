@@ -1506,7 +1506,6 @@ object S {
     const val wx_menu_delete_chat = "wx_menu_delete_chat"
     const val wx_delete_chat_confirm = "wx_delete_chat_confirm"
     const val wx_voice_unsupported = "wx_voice_unsupported"
-    const val wx_plus_unsupported = "wx_plus_unsupported"
     const val wx_emoji_panel = "wx_emoji_panel"
     const val wx_empty_chats = "wx_empty_chats"
     const val wx_chat_unnamed = "wx_chat_unnamed"
@@ -1864,6 +1863,35 @@ object S {
     const val wx_rel_log_auto = "wx_rel_log_auto"
     const val wx_rel_log_ok = "wx_rel_log_ok"
     const val wx_rel_log_fail = "wx_rel_log_fail"
+    const val wx_plus_redpacket = "wx_plus_redpacket"
+    const val wx_plus_transfer = "wx_plus_transfer"
+    const val wx_plus_ai_compose = "wx_plus_ai_compose"
+    const val wx_redpacket_send_title = "wx_redpacket_send_title"
+    const val wx_redpacket_amount_hint = "wx_redpacket_amount_hint"
+    const val wx_redpacket_note_default = "wx_redpacket_note_default"
+    const val wx_redpacket_send = "wx_redpacket_send"
+    const val wx_transfer_send_title = "wx_transfer_send_title"
+    const val wx_transfer_amount_hint = "wx_transfer_amount_hint"
+    const val wx_transfer_note_hint = "wx_transfer_note_hint"
+    const val wx_transfer_pick_recipient = "wx_transfer_pick_recipient"
+    const val wx_transfer_send = "wx_transfer_send"
+    const val wx_compose_title = "wx_compose_title"
+    const val wx_compose_hint = "wx_compose_hint"
+    const val wx_compose_note = "wx_compose_note"
+    const val wx_compose_run = "wx_compose_run"
+    const val wx_compose_running = "wx_compose_running"
+    const val wx_compose_none = "wx_compose_none"
+    const val wx_compose_dropped = "wx_compose_dropped"
+    const val wx_compose_drop_not_me = "wx_compose_drop_not_me"
+    const val wx_compose_drop_amount = "wx_compose_drop_amount"
+    const val wx_compose_drop_balance = "wx_compose_drop_balance"
+    const val wx_prompt_proxy_send_label = "wx_prompt_proxy_send_label"
+    const val wx_error_amount_invalid = "wx_error_amount_invalid"
+    const val wx_error_insufficient = "wx_error_insufficient"
+    const val wx_wallet_balance_short = "wx_wallet_balance_short"
+    const val wx_wallet_not_initialized = "wx_wallet_not_initialized"
+    const val wx_error_compose_empty = "wx_error_compose_empty"
+    const val wx_compose_user_turn = "wx_compose_user_turn"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3368,7 +3396,6 @@ object S {
         "wx_menu_delete_chat" to R.string.wx_menu_delete_chat,
         "wx_delete_chat_confirm" to R.string.wx_delete_chat_confirm,
         "wx_voice_unsupported" to R.string.wx_voice_unsupported,
-        "wx_plus_unsupported" to R.string.wx_plus_unsupported,
         "wx_emoji_panel" to R.string.wx_emoji_panel,
         "wx_empty_chats" to R.string.wx_empty_chats,
         "wx_chat_unnamed" to R.string.wx_chat_unnamed,
@@ -3726,6 +3753,35 @@ object S {
         "wx_rel_log_auto" to R.string.wx_rel_log_auto,
         "wx_rel_log_ok" to R.string.wx_rel_log_ok,
         "wx_rel_log_fail" to R.string.wx_rel_log_fail,
+        "wx_plus_redpacket" to R.string.wx_plus_redpacket,
+        "wx_plus_transfer" to R.string.wx_plus_transfer,
+        "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
+        "wx_redpacket_send_title" to R.string.wx_redpacket_send_title,
+        "wx_redpacket_amount_hint" to R.string.wx_redpacket_amount_hint,
+        "wx_redpacket_note_default" to R.string.wx_redpacket_note_default,
+        "wx_redpacket_send" to R.string.wx_redpacket_send,
+        "wx_transfer_send_title" to R.string.wx_transfer_send_title,
+        "wx_transfer_amount_hint" to R.string.wx_transfer_amount_hint,
+        "wx_transfer_note_hint" to R.string.wx_transfer_note_hint,
+        "wx_transfer_pick_recipient" to R.string.wx_transfer_pick_recipient,
+        "wx_transfer_send" to R.string.wx_transfer_send,
+        "wx_compose_title" to R.string.wx_compose_title,
+        "wx_compose_hint" to R.string.wx_compose_hint,
+        "wx_compose_note" to R.string.wx_compose_note,
+        "wx_compose_run" to R.string.wx_compose_run,
+        "wx_compose_running" to R.string.wx_compose_running,
+        "wx_compose_none" to R.string.wx_compose_none,
+        "wx_compose_dropped" to R.string.wx_compose_dropped,
+        "wx_compose_drop_not_me" to R.string.wx_compose_drop_not_me,
+        "wx_compose_drop_amount" to R.string.wx_compose_drop_amount,
+        "wx_compose_drop_balance" to R.string.wx_compose_drop_balance,
+        "wx_prompt_proxy_send_label" to R.string.wx_prompt_proxy_send_label,
+        "wx_error_amount_invalid" to R.string.wx_error_amount_invalid,
+        "wx_error_insufficient" to R.string.wx_error_insufficient,
+        "wx_wallet_balance_short" to R.string.wx_wallet_balance_short,
+        "wx_wallet_not_initialized" to R.string.wx_wallet_not_initialized,
+        "wx_error_compose_empty" to R.string.wx_error_compose_empty,
+        "wx_compose_user_turn" to R.string.wx_compose_user_turn,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5231,7 +5287,6 @@ object S {
         "wx_menu_delete_chat" to "删除该聊天",
         "wx_delete_chat_confirm" to "将删除「%1\$s」的全部聊天记录，联系人会保留。",
         "wx_voice_unsupported" to "这部手机不支持语音输入，请用键盘打字",
-        "wx_plus_unsupported" to "暂时只能发送文字和表情",
         "wx_emoji_panel" to "表情",
         "wx_empty_chats" to "还没有聊天，去通讯录添加联系人吧",
         "wx_chat_unnamed" to "未命名",
@@ -5589,5 +5644,34 @@ object S {
         "wx_rel_log_auto" to "自动",
         "wx_rel_log_ok" to "成功",
         "wx_rel_log_fail" to "失败",
+        "wx_plus_redpacket" to "红包",
+        "wx_plus_transfer" to "转账",
+        "wx_plus_ai_compose" to "AI 代发",
+        "wx_redpacket_send_title" to "发红包",
+        "wx_redpacket_amount_hint" to "输入金额",
+        "wx_redpacket_note_default" to "恭喜发财，大吉大利",
+        "wx_redpacket_send" to "塞钱进红包",
+        "wx_transfer_send_title" to "转账",
+        "wx_transfer_amount_hint" to "输入转账金额",
+        "wx_transfer_note_hint" to "转账说明（选填）",
+        "wx_transfer_pick_recipient" to "选择收款人",
+        "wx_transfer_send" to "确认转账",
+        "wx_compose_title" to "AI 代发",
+        "wx_compose_hint" to "例：生成一张我的证明自拍照发给对方，顺便回复两句",
+        "wx_compose_note" to "生成的消息会直接发出，发出后可长按编辑或删除；之后再点「生成回复」让对方回应。",
+        "wx_compose_run" to "生成",
+        "wx_compose_running" to "正在代写…",
+        "wx_compose_none" to "没有生成可发送的消息",
+        "wx_compose_dropped" to "%1\$d 条没发出：%2\$s",
+        "wx_compose_drop_not_me" to "替对方写了消息",
+        "wx_compose_drop_amount" to "金额无效",
+        "wx_compose_drop_balance" to "零钱不足",
+        "wx_prompt_proxy_send_label" to "AI 代发",
+        "wx_error_amount_invalid" to "金额格式不对",
+        "wx_error_insufficient" to "零钱不足（当前 %1\$s）",
+        "wx_wallet_balance_short" to "零钱 %1\$s",
+        "wx_wallet_not_initialized" to "钱包未初始化，暂不校验零钱",
+        "wx_error_compose_empty" to "指令是空的",
+        "wx_compose_user_turn" to "【代发指令】",
     )
 }

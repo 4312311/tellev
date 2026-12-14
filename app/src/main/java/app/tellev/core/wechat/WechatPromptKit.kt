@@ -744,10 +744,35 @@ object WechatPromptKit {
         昵称必须与给出的联系人名字完全一致。除这些段落外不要输出任何其他内容。
     """.trimIndent()
 
-    /** A linked character card's description rides along up to this many characters. */
-    private const val AVATAR_CARD_DESCRIPTION_CHARS = 800
-
     /**
+     * The prompt text of the proxy-send slot ([WechatPromptSlot.PROXY_SEND]): the model writes
+     * the user's own outgoing messages from a 【代发指令】. One Chinese text, no tiers — the
+     * instruction decides whether a picture goes out, never the window's content version.
+     */
+    fun initialProxySendPrompt(): String = """
+        你在替「{{user}}」代写 TA 要发到微信「{{chatName}}」（{{chatType}}）窗口里的消息。请遵守：
+        1. 只输出要发出的消息，每行一条，格式固定为「[消息类型]我: 消息内容」。不写时间戳，不输出 <wechat> 块和时间标签，没有前言后语、旁白或任何解释；绝不替对方写消息。
+        2. 消息类型七种，写法如下：
+        - [文本]：直接写内容，emoji 可以夹在字里（😊😂😭 这些）；说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话。
+        - [语音]：写这段语音要说出来的话。
+        - [图片]：先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。
+        - [红包]：写「金额元|留言」，例如 66.66元|拿去买点好吃的。
+        - [转账]：写「金额元|说明」，例如 500元|这个月的房租。
+        - [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。
+        - [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住对方说过的某一句话；群聊里写那位成员的名字。
+        3. 发什么由【代发指令】说了算：指令没有要求发图片 / 照片 / 自拍 / 截图时，不要输出 [图片]。发图片时，画面写的是「{{user}}」本人：以【用户描述】和最近剧情里 TA 的样子为准，中文描述和英文提示词都要写全（发型发色、穿着、在做什么、表情），不要写成别人，也不要留空。
+        4. 红包 / 转账只在指令提到钱的时候发，金额不得超过【基本信息】里的零钱；指令没提钱就不要发。
+        5. 消息内容要贴合聊天记录：回什么、接着聊什么，像「{{user}}」自己会说的话；语气、称呼、口头禅、emoji 用得多少，都以【用户描述】和聊天记录里 TA 自己说过的话为准。
+        6. 条数跟着指令走：指令说「回复两句」就两句左右；没说就 1~4 条。像真人打字：一句话可以拆成两三条连发，不要每条都是工整的一段，也不要每条套同一种句式。
+
+        输出示例（仅演示格式，实际按指令来）：
+        [文本]我: 刚下课，累死了
+        [文本]我: 你等我，马上过去
+        [图片]我: [img_Declare]……[/img_Declare][image]……[/image]
+    """.trimIndent()
+
+    /** A linked character card's description rides along up to this many characters. */
+    private const val AVATAR_CARD_DESCRIPTION_CHARS = 800    /**
      * The output-wording rule of an avatar-prompt request ([WechatSettings.avatarPromptFormat]):
      * how each prompt is written — natural Chinese, natural English or danbooru tags. Appended
      * by the request assembly, never part of the slot text.
@@ -866,6 +891,58 @@ object WechatPromptKit {
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
 
+        return parts.joinToString("\n\n") + "\n\n" + sb.toString()
+    }
+
+    /**
+     * Assemble the system-side prompt of one 「AI 代发」 request ([WechatComms.composeForMe]):
+     * the same jailbreak slot, then the proxy-send slot's rules, the basic info (with the
+     * wallet balance the money rules refer to), the whole window history, the peers' personas
+     * and the story blocks. [historyText] is the formatted window history
+     * ([formatHistory], [WechatSettings.historyMessageLimit]).
+     */
+    fun buildProxySendSystemPrompt(
+        settings: WechatSettings,
+        data: WechatData,
+        chat: WxChat,
+        worldText: String,
+        storyContext: String,
+        characterContext: String,
+        nowMillis: Long,
+        historyText: String = "",
+    ): String {
+        val vars = buildChatMacros(data, chat, nowMillis)
+        val parts = mutableListOf<String>()
+        parts += expandMacros(settings.promptText(WechatPromptSlot.JAILBREAK), vars)
+        parts += expandMacros(settings.promptText(WechatPromptSlot.PROXY_SEND), vars)
+
+        val sb = StringBuilder()
+        sb.append("【基本信息】\n")
+        sb.append("用户昵称：${vars.getValue("user")}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
+        sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "私聊"}）\n")
+        sb.append("当前时间：${vars.getValue("time")}\n")
+        if (chat.type == WX_CHAT_GROUP) {
+            sb.append("群成员名单：${vars.getValue("members")}\n")
+        }
+        sb.append("零钱：${WechatWalletOps.balanceLabel(data)}\n")
+        if (historyText.isNotBlank()) {
+            sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
+        }
+        // The window's peers, under a name that fits "the user writes to them".
+        val personas = chatMembers(chat).mapNotNull { data.contact(it) }
+            .filter { !it.blocked }
+            .joinToString("\n") { c ->
+                buildString {
+                    append("- ").append(contactPromptName(c))
+                    if (c.relation.isNotBlank()) append("，关系：${c.relation}")
+                    if (c.persona.isNotBlank()) append("，人设：${c.persona}")
+                }
+            }
+        if (personas.isNotBlank()) sb.append("\n【聊天对象】\n$personas\n")
+        if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
+        if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
+        if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
         return parts.joinToString("\n\n") + "\n\n" + sb.toString()
     }
 

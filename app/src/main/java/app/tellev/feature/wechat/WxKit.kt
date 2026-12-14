@@ -44,6 +44,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -95,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.core.view.WindowCompat
 import app.tellev.LocalTellevGraph
 import app.tellev.R
@@ -702,6 +704,8 @@ internal fun WxTextField(
     enabled: Boolean = true,
     /** 只读展示：文字可选中复制但不能改（内置提示词），字色淡一档以示区别。 */
     readOnly: Boolean = false,
+    /** 键盘类型等（金额栏用数字键盘）；默认行为不变。 */
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
     Box(
         modifier = modifier
@@ -721,6 +725,7 @@ internal fun WxTextField(
             maxLines = maxLines,
             enabled = enabled,
             readOnly = readOnly,
+            keyboardOptions = keyboardOptions,
             textStyle = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, color = if (readOnly) Wx.fg1 else Wx.fg0),
             cursorBrush = SolidColor(Wx.brand),
             modifier = Modifier.fillMaxWidth(),
@@ -1134,7 +1139,8 @@ private val WxEmojiSet = listOf(
 
 /**
  * 微信式输入栏：语音键 - 白色圆角输入框 - 表情键 -「＋」；有字时「＋」淡出、绿色「发送」
- * 淡入（150ms 缩放+透明过渡）。表情键展开/收起输入栏上方的 48 宫格 emoji 面板。
+ * 淡入（150ms 缩放+透明过渡）。表情键展开/收起输入栏上方的 48 宫格 emoji 面板；
+ * 「＋」展开/收起 [plusContent] 面板（红包 / 转账 / AI 代发），两者互斥，返回键先关面板。
  * [onInputFocus] 在输入框获得焦点时回调（聊天窗口用它把列表带回最底）。
  */
 @Composable
@@ -1146,11 +1152,30 @@ internal fun WxInputBar(
     sendLabel: String,
     onSend: () -> Unit,
     onVoiceTap: () -> Unit,
-    onPlusTap: () -> Unit,
     onInputFocus: () -> Unit = {},
+    /** 「＋」面板的内容（红包 / 转账 / AI 代发宫格）；null = 没有「＋」功能。 */
+    plusContent: (@Composable () -> Unit)? = null,
 ) {
     var emojiOpen by remember { mutableStateOf(false) }
+    var plusOpen by remember { mutableStateOf(false) }
+    BackHandler(enabled = plusOpen) { plusOpen = false }
+    fun setInput(text: String) {
+        onValueChange(text)
+        // 开始打字就收起「＋」面板：发送键已经占住那个位置，面板没必要还开着。
+        if (text.isNotBlank()) plusOpen = false
+    }
     Column(modifier = Modifier.background(Wx.bg0)) {
+        if (plusOpen && plusContent != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg0)
+                    .heightIn(min = 168.dp)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+            ) {
+                plusContent()
+            }
+        }
         if (emojiOpen) {
             Box(
                 modifier = Modifier
@@ -1208,7 +1233,7 @@ internal fun WxInputBar(
                 )
                 BasicTextField(
                     value = value,
-                    onValueChange = onValueChange,
+                    onValueChange = ::setInput,
                     enabled = enabled,
                     maxLines = 4,
                     textStyle = textStyle,
@@ -1228,7 +1253,10 @@ internal fun WxInputBar(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clickable { emojiOpen = !emojiOpen },
+                    .clickable {
+                        emojiOpen = !emojiOpen
+                        plusOpen = false
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 WxIcon(WxIcSticker, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
@@ -1265,7 +1293,10 @@ internal fun WxInputBar(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clickable(onClick = onPlusTap),
+                            .clickable(enabled = plusContent != null) {
+                                plusOpen = !plusOpen
+                                emojiOpen = false
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         WxIcon(WxIcAdd, contentDescription = null, tint = Wx.fg0, modifier = Modifier.size(WxDim.TAB_ICON.dp))
@@ -1311,6 +1342,50 @@ internal fun wxBubbleShape(mine: Boolean): Shape = object : Shape {
             path.close()
         }
         return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+/** [WxPlusPanel] 的一个入口。 */
+internal data class WxPlusItem(
+    val label: String,
+    val icon: WxIconData,
+    val tint: Color,
+    val onClick: () -> Unit,
+)
+
+/**
+ * 「＋」面板（红包 / 转账 / AI 代发）：微信式宫格，每格 56dp 圆角底色块 + 图标 + 名称，
+ * 一行最多四个；[WxInputBar] 负责展开与关闭，这里只画。
+ */
+@Composable
+internal fun WxPlusPanel(items: List<WxPlusItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        items.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { item ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = item.onClick)
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .background(Wx.bg2, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WxIcon(item.icon, contentDescription = item.label, tint = item.tint, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(item.label, fontSize = 12.sp, color = Wx.fg1, maxLines = 1)
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 

@@ -9,7 +9,6 @@ wx_more	更多
 wx_menu_delete_chat	删除该聊天
 wx_delete_chat_confirm	将删除「%1$s」的全部聊天记录，联系人会保留。
 wx_voice_unsupported	这部手机不支持语音输入，请用键盘打字
-wx_plus_unsupported	暂时只能发送文字和表情
 wx_emoji_panel	表情
 wx_empty_chats	还没有聊天，去通讯录添加联系人吧
 wx_chat_unnamed	未命名
@@ -367,3 +366,32 @@ wx_rel_log_manual	手动
 wx_rel_log_auto	自动
 wx_rel_log_ok	成功
 wx_rel_log_fail	失败
+wx_plus_redpacket	红包
+wx_plus_transfer	转账
+wx_plus_ai_compose	AI 代发
+wx_redpacket_send_title	发红包
+wx_redpacket_amount_hint	输入金额
+wx_redpacket_note_default	恭喜发财，大吉大利
+wx_redpacket_send	塞钱进红包
+wx_transfer_send_title	转账
+wx_transfer_amount_hint	输入转账金额
+wx_transfer_note_hint	转账说明（选填）
+wx_transfer_pick_recipient	选择收款人
+wx_transfer_send	确认转账
+wx_compose_title	AI 代发
+wx_compose_hint	例：生成一张我的证明自拍照发给对方，顺便回复两句
+wx_compose_note	生成的消息会直接发出，发出后可长按编辑或删除；之后再点「生成回复」让对方回应。
+wx_compose_run	生成
+wx_compose_running	正在代写…
+wx_compose_none	没有生成可发送的消息
+wx_compose_dropped	%1$d 条没发出：%2$s
+wx_compose_drop_not_me	替对方写了消息
+wx_compose_drop_amount	金额无效
+wx_compose_drop_balance	零钱不足
+wx_prompt_proxy_send_label	AI 代发
+wx_error_amount_invalid	金额格式不对
+wx_error_insufficient	零钱不足（当前 %1$s）
+wx_wallet_balance_short	零钱 %1$s
+wx_wallet_not_initialized	钱包未初始化，暂不校验零钱
+wx_error_compose_empty	指令是空的
+wx_compose_user_turn	【代发指令】

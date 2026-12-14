@@ -1197,6 +1197,10 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 WechatPromptSlot.CONTACT_AVATAR, R.string.wx_prompt_contact_avatar_label, draft, maxLines = 8,
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
+            PromptSlot(
+                WechatPromptSlot.PROXY_SEND, R.string.wx_prompt_proxy_send_label, draft, maxLines = 6,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
             // 生成结果写法：AI 写出的提示词是中文描述、英文描述还是 danbooru 标签。
             // 即点即存；槽位规则文案始终中文，写法要求由请求组装时追加。
             WxSectionTitle(stringResource(R.string.wx_avatar_format_section))

@@ -42,6 +42,10 @@ const val WX_ACTION_CLAIMED = "claimed"
 const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
 
+/** Ledger direction of [WxWalletHistory]. */
+const val WX_WALLET_IN = "in"
+const val WX_WALLET_OUT = "out"
+
 /**
  * The declare block in front of a picture / video: the model's one-sentence Chinese summary
  * of what the media shows, written `[img_Declare]…[/img_Declare]` right before the
@@ -247,6 +251,44 @@ data class WxMomentPost(
 )
 
 /**
+ * 「我」的钱包（资产档案）。金额一律存「分」；[openingCents] 是 AI 初始化（或用户手改）写入
+ * 的基数，之后的红包 / 转账由 [WechatWalletOps] 在此之上推导，零钱本身不落盘。
+ */
+@Serializable
+data class WxWallet(
+    /** 初始零钱基数（分）：记账起点之前的余额，AI 初始化写入或手改后重算。 */
+    val openingCents: Long = 0L,
+    /** 总资产（分）：存款、理财、房车折算后的全部家当，AI 给出、可手改。 */
+    val totalAssetsCents: Long = 0L,
+    /** 负债（分）：房贷、花呗、借款，AI 给出、可手改。 */
+    val debtCents: Long = 0L,
+    /** AI 对经济状况的一句话说明（≤ 80 字，可空）。 */
+    val summary: String = "",
+    /**
+     * 记账起点（手机时钟）：此时刻之后的红包 / 转账消息计入零钱增减；之前的已含在
+     * [openingCents] 里（AI 初始化时看得到它们）。重新初始化会把它推到新的当下。
+     */
+    val sinceMillis: Long = 0L,
+    /** 初始化的时刻（手机时钟），0 = 从未初始化过。 */
+    val initializedAtMillis: Long = 0L,
+    /** AI 补的、故事之前的历史明细（只展示，已含在初始零钱里，≤ [WechatWalletOps.HISTORY_LIMIT] 条）。 */
+    val history: List<WxWalletHistory> = emptyList(),
+)
+
+/** 一条 AI 初始化补出的历史收支；金额单位分，[direction] 是 [WX_WALLET_IN] / [WX_WALLET_OUT]。 */
+@Serializable
+data class WxWalletHistory(
+    /** 事由（「12 月工资」）。 */
+    val title: String = "",
+    /** 收付的对方（「公司」「房东」，或联系人名）。 */
+    val counterparty: String = "",
+    val direction: String = WX_WALLET_IN,
+    val cents: Long = 0L,
+    /** 故事时间；0 = AI 没给出，页面排在最后。 */
+    val timeMillis: Long = 0L,
+)
+
+/**
  * Settings that belong to one conversation's phone rather than to the phone as a device: which
  * world books (and entries) ride along and how story floors are filtered. A new conversation of
  * the same character starts from a copy of the previous one's values, then goes its own way.
@@ -448,6 +490,11 @@ data class WechatData(
     val relationships: Map<String, WxRelationship> = emptyMap(),
     /** 分析日志（最新的在前，上限 100 条）。只给用户看；联系人删除时不清理，展示侧过滤。 */
     val relLogs: List<WxRelLog> = emptyList(),
+    /**
+     * 「我」的钱包（[WxWallet]）。null = 从未初始化：不校验、不记账（初始化请求会把
+     * 已有的红包 / 转账算进初始零钱）。按对话存，不跨对话继承。
+     */
+    val wallet: WxWallet? = null,
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

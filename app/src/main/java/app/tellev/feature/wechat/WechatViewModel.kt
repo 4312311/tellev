@@ -11,7 +11,9 @@ import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMomentsOps
+import app.tellev.core.wechat.WechatProxySendOps
 import app.tellev.core.wechat.WechatRelationshipOps
+import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
@@ -156,6 +158,10 @@ class WechatViewModel(
     /** Chat id currently generating a reply, or null when idle (typing indicator). */
     private val _busyChatId = MutableStateFlow<String?>(null)
     val busyChatId: StateFlow<String?> = _busyChatId
+
+    /** 正在跑「AI 代发」的窗口 id：busy 的一个子状态，输入栏上方显示「正在代写…」。 */
+    private val _composingChatId = MutableStateFlow<String?>(null)
+    val composingChatId: StateFlow<String?> = _composingChatId
 
     /** True while AI contact generation is running. */
     private val _generatingContacts = MutableStateFlow(false)
@@ -764,6 +770,103 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             comms.generateMedia(id, chatId, messageId)
+            _data.value = readPhone(id)
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // 「+」面板：红包 / 转账 / AI 代发
+    // ----------------------------------------------------------------------
+
+    /** 「我」发红包：金额（「66.66」）与留言，立即落库为红包消息。 */
+    fun sendRedpacket(chatId: String, amountText: String, note: String) {
+        sendMoney(chatId, amountText, note, WX_MSG_REDPACKET, targetName = "")
+    }
+
+    /** 「我」发转账：群聊时 [targetName] 是收款人的显示名，单聊留空（转给对方）。 */
+    fun sendTransfer(chatId: String, amountText: String, note: String, targetName: String) {
+        sendMoney(chatId, amountText, note, WX_MSG_TRANSFER, targetName.trim())
+    }
+
+    /**
+     * 红包 / 转账的共同落库路径：金额解析到分（无效报错），钱包已初始化时校验零钱
+     * （不足拦截，[WechatWalletOps] 的推导口径），消息盖手机时钟的时间戳。
+     */
+    private fun sendMoney(chatId: String, amountText: String, note: String, type: String, targetName: String) {
+        val cents = WechatWalletOps.centsOf(amountText)
+        if (cents == null) {
+            reportError(UiStrings.get(S.wx_error_amount_invalid))
+            return
+        }
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        _data.value.wallet?.let {
+            val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
+            if (balance - cents < 0L) {
+                reportError(UiStrings.get(S.wx_error_insufficient, WechatWalletOps.format(balance)))
+                return
+            }
+        }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val chat = current.chats.firstOrNull { it.id == chatId } ?: return@updatePhone current
+                val message = WxMessage(
+                    id = newMessageId(),
+                    senderId = WX_ME,
+                    type = type,
+                    amount = WechatWalletOps.amountText(cents),
+                    note = note.trim(),
+                    targetName = targetName,
+                    createdAtMillis = current.nowMillis,
+                )
+                current.copy(chats = current.chats.map {
+                    if (it.id != chatId) it else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /**
+     * 「AI 代发」：按指令生成我的消息并直接发出。不预览（发完可长按编辑 / 删除）；之后
+     * 仍由用户点「生成回复」。与「生成回复」互斥（同一个 busy），代发期间输入栏上方显示
+     * 「正在代写…」。图片在 viewModelScope 里后台生成，每张落地刷新一次。
+     */
+    fun composeForMe(chatId: String, instruction: String) {
+        val id = _sessionId.value ?: return
+        if (_busyChatId.value != null || _composingChatId.value != null) return
+        val trimmed = instruction.trim()
+        if (trimmed.isEmpty()) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            _composingChatId.value = chatId
+            _busyChatId.value = chatId
+            val result = comms.composeForMe(
+                id, chatId, trimmed,
+                mediaScope = viewModelScope,
+                onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
+            )
+            _busyChatId.value = null
+            _composingChatId.value = null
+            if (!result.ok) {
+                reportError(result.error)
+            } else if (result.dropped.isNotEmpty()) {
+                // 部分行没发出：说清为什么（替对方写 / 金额无效 / 零钱不足），消息照常已发。
+                val reasons = result.dropped.map { dropped ->
+                    UiStrings.get(
+                        when (dropped.reason) {
+                            WechatProxySendOps.DropReason.NOT_ME -> S.wx_compose_drop_not_me
+                            WechatProxySendOps.DropReason.BAD_AMOUNT -> S.wx_compose_drop_amount
+                            WechatProxySendOps.DropReason.OVER_BALANCE -> S.wx_compose_drop_balance
+                        },
+                    )
+                }.distinct()
+                _skippedNotice.value = UiStrings.get(S.wx_compose_dropped, result.dropped.size, reasons.joinToString("、"))
+            }
             _data.value = readPhone(id)
         }
     }

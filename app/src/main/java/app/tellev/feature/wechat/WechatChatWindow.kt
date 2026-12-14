@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +104,7 @@ import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMessage
@@ -169,6 +172,11 @@ internal fun WechatChatWindow(
     var profileContact by remember(chat.id) { mutableStateOf<WxContact?>(null) }
     var groupInfo by remember(chat.id) { mutableStateOf(false) }
     var deleteChatConfirm by remember(chat.id) { mutableStateOf(false) }
+    // 「＋」面板的三个入口：发红包 / 转账 / AI 代发的对话框。
+    var redpacketOpen by remember(chat.id) { mutableStateOf(false) }
+    var transferOpen by remember(chat.id) { mutableStateOf(false) }
+    var composeOpen by remember(chat.id) { mutableStateOf(false) }
+    val composingChatId by viewModel.composingChatId.collectAsState()
     val scope = rememberCoroutineScope()
 
     // A quote names who said what earlier; scroll back to the newest matching message.
@@ -431,6 +439,10 @@ internal fun WechatChatWindow(
             }
         }
 
+        // 「AI 代写」中：与「待回复」条同位的忙碌条（按钮位是转圈，无可点动作）。
+        if (composingChatId == chat.id) {
+            WxNoticeBar(text = stringResource(R.string.wx_compose_running), busy = true)
+        }
         // What the user sent since the last reply waits here until they ask for one (or the
         // story answers it): sending does not request anything by itself. Unsynced there is
         // nothing to answer with — the bar and its button stay hidden. ([pendingCount] itself
@@ -494,7 +506,21 @@ internal fun WechatChatWindow(
                 quotingId = null
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
-            onPlusTap = { viewModel.reportError(context.getString(R.string.wx_plus_unsupported)) },
+            plusContent = {
+                WxPlusPanel(
+                    listOf(
+                        WxPlusItem(
+                            stringResource(R.string.wx_plus_redpacket), WxIcRedpacket, Wx.red,
+                        ) { redpacketOpen = true },
+                        WxPlusItem(
+                            stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.orange,
+                        ) { transferOpen = true },
+                        WxPlusItem(
+                            stringResource(R.string.wx_plus_ai_compose), WxIcSparkle, Wx.brand,
+                        ) { composeOpen = true },
+                    )
+                )
+            },
             onInputFocus = {
                 inputFocused = true
                 // 滑在前面的消息时点输入框：带动画滚回最后一条，不要瞬跳。
@@ -561,6 +587,136 @@ internal fun WechatChatWindow(
             },
             dismissText = stringResource(R.string.wx_cancel),
             destructive = true,
+        )
+    }
+
+    // 「＋」面板的三个对话框。钱包已初始化时显示当前零钱（手发金额不足会在 VM 里拦截）。
+    if (redpacketOpen) {
+        val defaultNote = stringResource(R.string.wx_redpacket_note_default)
+        var amount by rememberSaveable { mutableStateOf("") }
+        var note by rememberSaveable { mutableStateOf(defaultNote) }
+        WxDialog(
+            onDismiss = { redpacketOpen = false },
+            title = stringResource(R.string.wx_redpacket_send_title),
+            content = {
+                Column {
+                    WxTextField(
+                        amount, { amount = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.wx_redpacket_amount_hint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    WxTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    BalanceHint(data)
+                }
+            },
+            confirmText = stringResource(R.string.wx_redpacket_send),
+            onConfirm = { viewModel.sendRedpacket(chat.id, amount, note) },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    if (transferOpen) {
+        var amount by rememberSaveable { mutableStateOf("") }
+        var note by rememberSaveable { mutableStateOf("") }
+        var recipientId by rememberSaveable { mutableStateOf("") }
+        var pickingRecipient by rememberSaveable { mutableStateOf(false) }
+        // 群聊要选收款人（单聊默认转给对方，targetName 留空）。
+        val members = remember(chat.id, data) {
+            if (chat.type == WX_CHAT_GROUP) {
+                chat.memberIds.mapNotNull { data.contact(it) }.filter { it.id != WX_ME }
+            } else {
+                emptyList()
+            }
+        }
+        val recipient = members.firstOrNull { it.id == recipientId }
+        if (pickingRecipient) {
+            WxActionSheet(
+                onDismiss = { pickingRecipient = false },
+                items = members.map { WxActionSheetItem(label = it.displayName()) },
+                cancelText = stringResource(R.string.wx_cancel),
+                onSelectItem = { index ->
+                    recipientId = members.getOrNull(index)?.id.orEmpty()
+                    pickingRecipient = false
+                },
+            )
+        }
+        WxDialog(
+            onDismiss = { transferOpen = false },
+            title = stringResource(R.string.wx_transfer_send_title),
+            content = {
+                Column {
+                    if (chat.type == WX_CHAT_GROUP) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Wx.bg1, RoundedCornerShape(4.dp))
+                                .clickable { pickingRecipient = true }
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                recipient?.displayName()
+                                    ?: stringResource(R.string.wx_transfer_pick_recipient),
+                                fontSize = 17.sp,
+                                color = if (recipient == null) Wx.fg2 else Wx.fg0,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("›", fontSize = 17.sp, color = Wx.fg2)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    WxTextField(
+                        amount, { amount = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.wx_transfer_amount_hint),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    WxTextField(
+                        note, { note = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.wx_transfer_note_hint),
+                        singleLine = true,
+                    )
+                    BalanceHint(data)
+                }
+            },
+            confirmText = stringResource(R.string.wx_transfer_send),
+            confirmEnabled = amount.isNotBlank() && (chat.type != WX_CHAT_GROUP || recipientId.isNotBlank()),
+            onConfirm = { viewModel.sendTransfer(chat.id, amount, note, recipient?.displayName().orEmpty()) },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    if (composeOpen) {
+        var instruction by rememberSaveable { mutableStateOf("") }
+        WxDialog(
+            onDismiss = { composeOpen = false },
+            title = stringResource(R.string.wx_compose_title),
+            content = {
+                Column {
+                    WxTextField(
+                        instruction, { instruction = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = stringResource(R.string.wx_compose_hint),
+                        minLines = 4,
+                        maxLines = 8,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        stringResource(R.string.wx_compose_note),
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = Wx.fg2,
+                    )
+                }
+            },
+            confirmText = stringResource(R.string.wx_compose_run),
+            confirmEnabled = instruction.isNotBlank(),
+            onConfirm = { viewModel.composeForMe(chat.id, instruction) },
+            dismissText = stringResource(R.string.wx_cancel),
         )
     }
 
@@ -689,6 +845,24 @@ private fun quotedExcerpt(context: android.content.Context, message: WxMessage):
     WX_MSG_TRANSFER -> message.note.ifBlank { context.getString(R.string.wx_preview_transfer) }
     WX_MSG_LOCATION -> listOf(message.targetName, message.note).filter { it.isNotBlank() }.joinToString(" ")
     else -> message.text
+}
+
+/** 红包 / 转账对话框底部的一行零钱提示：未初始化说明暂不校验，已初始化显示当前余额。 */
+@Composable
+private fun BalanceHint(data: WechatData) {
+    Spacer(Modifier.height(10.dp))
+    Text(
+        if (data.wallet == null) {
+            stringResource(R.string.wx_wallet_not_initialized)
+        } else {
+            stringResource(
+                R.string.wx_wallet_balance_short,
+                WechatWalletOps.format(WechatWalletOps.balanceCents(data) ?: 0L),
+            )
+        },
+        fontSize = 12.sp,
+        color = Wx.fg2,
+    )
 }
 
 @Composable

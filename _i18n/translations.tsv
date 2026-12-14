@@ -1446,7 +1446,6 @@ wx_more	More	その他	더보기
 wx_menu_delete_chat	Delete this chat	このチャットを削除	이 채팅 삭제
 wx_delete_chat_confirm	All messages in "%1$s" will be deleted; the contact is kept.	「%1$s」のメッセージをすべて削除します。連絡先は残ります。	"%1$s"의 메시지가 모두 삭제됩니다. 연락처는 유지됩니다.
 wx_voice_unsupported	Voice input isn't available on this phone; type with the keyboard	この携帯は音声入力に対応していません。キーボードで入力してください	이 휴대폰은 음성 입력을 지원하지 않습니다. 키보드로 입력하세요
-wx_plus_unsupported	Only text and emoji can be sent for now	現在送れるのはテキストと絵文字だけです	지금은 텍스트와 이모지만 보낼 수 있습니다
 wx_emoji_panel	Emoji	絵文字	이모지
 wx_msg_quote	Quote	引用	인용
 wx_msg_edit	Edit	編集	편집
@@ -1864,3 +1863,32 @@ wx_rel_log_manual	Manual	手动	手動
 wx_rel_log_auto	Auto	自动	自動
 wx_rel_log_ok	OK	成功	成功
 wx_rel_log_fail	Failed	失败	失敗
+wx_plus_redpacket	Red packet	紅包	홍바오
+wx_plus_transfer	Transfer	送金	송금
+wx_plus_ai_compose	AI compose	AI代筆	AI 대리 작성
+wx_redpacket_send_title	Send a red packet	紅包を送る	홍바오 보내기
+wx_redpacket_amount_hint	Amount	金額を入力	금액 입력
+wx_redpacket_note_default	Good luck and fortune	福がありますように	복을 빌어요
+wx_redpacket_send	Put money in	お金を入れる	돈 넣기
+wx_transfer_send_title	Transfer	送金	송금
+wx_transfer_amount_hint	Amount	送金額を入力	송금액 입력
+wx_transfer_note_hint	Note (optional)	摘要（任意）	메모 (선택)
+wx_transfer_pick_recipient	Pick a recipient	受取人を選択	수취인 선택
+wx_transfer_send	Transfer	送金する	송금하기
+wx_compose_title	AI compose	AI代筆	AI 대리 작성
+wx_compose_hint	e.g. send a proof selfie to them and reply with something fitting	例：証明用の自撮りを送って、返事も任せる	예: 인증 셀카를 보내고 적당히 답장해 줘
+wx_compose_note	Messages are sent as soon as they are generated; long-press to edit or delete. Tap 生成回复 afterwards to get a response.	生成されたメッセージはすぐに送信されます。長押しで編集・削除できます。その後に「返信を生成」で相手に反応してもらえます。	생성된 메시지는 바로 전송됩니다. 길게 눌러 편집·삭제할 수 있습니다. 이후 「답장 생성」을 눌러 상대가 반응하게 하세요.
+wx_compose_run	Generate	生成	생성
+wx_compose_running	Composing…	代筆中…	작성 중…
+wx_compose_none	Nothing sendable was generated	送れるメッセージが生成されませんでした	보낼 메시지가 생성되지 않았습니다
+wx_compose_dropped	%1$d line(s) not sent: %2$s	%1$d件は送信できませんでした：%2$s	%1$d개를 보내지 못했습니다: %2$s
+wx_compose_drop_not_me	wrote for the peer	相手のメッセージを書いた	상대의 메시지를 작성함
+wx_compose_drop_amount	invalid amount	金額が無効	금액이 잘못됨
+wx_compose_drop_balance	insufficient balance	残高不足	잔액 부족
+wx_prompt_proxy_send_label	AI compose	AI代筆	AI 대리 작성
+wx_error_amount_invalid	Invalid amount	金額の形式が正しくありません	금액 형식이 올바르지 않습니다
+wx_error_insufficient	Insufficient balance (currently %1$s)	残高が足りません（現在 %1$s）	잔액이 부족합니다 (현재 %1$s)
+wx_wallet_balance_short	Balance %1$s	残高 %1$s	잔액 %1$s
+wx_wallet_not_initialized	Wallet not initialized; balance isn't checked yet	ウォレット未初期化のため残高はチェックしません	지갑이 초기화되지 않아 잔액을 확인하지 않습니다
+wx_error_compose_empty	The instruction is empty	指示が空です	지시가 비어 있습니다
+wx_compose_user_turn	[Instruction]	【代筆の指示】	【대리 지시】

@@ -44,6 +44,8 @@ enum class WechatPromptSlot(val id: String) {
     AI_CONTACTS("aiContacts"),
     /** Rules of the request that writes the contacts' avatar prompts (single text, no tiers). */
     CONTACT_AVATAR("contactAvatar"),
+    /** Rules of the 「AI 代发」 request: writes the user's own outgoing messages. */
+    PROXY_SEND("proxySend"),
     /** Rules of the moments requests (refresh / 生成互动). */
     MOMENTS("moments"),
     /**
@@ -74,6 +76,7 @@ enum class WechatPromptSlot(val id: String) {
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier))
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
         CONTACT_AVATAR -> WechatPromptKit.initialContactAvatarPrompt()
+        PROXY_SEND -> WechatPromptKit.initialProxySendPrompt()
         MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier))
         TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
     }
