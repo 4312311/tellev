@@ -152,6 +152,10 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMoments by rememberSaveable { mutableStateOf(false) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
+    // 攻略总览 / 单联系人攻略页：屏幕级推入层（盖住 tab，back 逐层退）。
+    var crushOverview by rememberSaveable { mutableStateOf(false) }
+    var crushContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastCrushContactId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
 
@@ -198,6 +202,10 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
+    // 攻略两层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
+    // back 先关攻略页，再关聊天窗口。
+    BackHandler(enabled = crushContactId != null) { crushContactId = null }
+    BackHandler(enabled = crushOverview && crushContactId == null) { crushOverview = false }
     // 全局横幅点了朋友圈动态：跳进微信并直接打开朋友圈子页。
     val openMomentsRequest by viewModel.openMomentsRequest.collectAsState()
     LaunchedEffect(openMomentsRequest) {
@@ -306,7 +314,13 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
             ) { page ->
                 when (page) {
                     0 -> WechatChatListPage(viewModel, data, onOpen = { openChatId = it }, onSetTime = { showTimeDialog = true })
-                    1 -> WechatContactsPage(viewModel, data, onOpen = { openChatId = it })
+                    1 -> WechatContactsPage(
+                        viewModel = viewModel,
+                        data = data,
+                        onOpen = { openChatId = it },
+                        onOpenOverview = { crushOverview = true },
+                        onOpenRelationship = { crushContactId = it },
+                    )
                     2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
                     else -> WechatMePage(viewModel, meSubPage)
                 }
@@ -379,11 +393,34 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         viewModel.openChat(id)
                         openChatId = id
                     },
+                    onOpenRelationship = { crushContactId = it },
                 )
             }
         }
         WxSlideOver(visible = showMoments) {
             WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
+        }
+        // 攻略总览 → 单联系人详情：两层各自滑入滑出；详情后组合盖在上面。
+        WxSlideOver(visible = crushOverview && crushContactId == null) {
+            WechatCrushOverviewPage(
+                viewModel = viewModel,
+                data = data,
+                onBack = { crushOverview = false },
+                onOpen = { crushContactId = it },
+            )
+        }
+        // 退场动画期间目标已清空，用最后一次的非空 id 把页面撑住滑完（照聊天窗口的写法）。
+        if (crushContactId != null) lastCrushContactId = crushContactId
+        WxSlideOver(visible = crushContactId != null) {
+            val shownContact = (crushContactId ?: lastCrushContactId)?.let { data.contact(it) }
+            if (shownContact != null) {
+                WechatCrushPage(
+                    viewModel = viewModel,
+                    data = data,
+                    contact = shownContact,
+                    onBack = { crushContactId = null },
+                )
+            }
         }
     }
 }

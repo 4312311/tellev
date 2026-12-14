@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,8 +65,12 @@ import app.tellev.core.wechat.WX_GENDER_FEMALE
 import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WechatRelationshipOps
+import app.tellev.core.wechat.overall
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxContact
+import app.tellev.core.wechat.WxRelationship
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -77,12 +83,15 @@ internal fun WechatContactsPage(
     viewModel: WechatViewModel,
     data: WechatData,
     onOpen: (String) -> Unit,
+    onOpenOverview: () -> Unit = {},
+    onOpenRelationship: (String) -> Unit = {},
 ) {
     var editContact by remember { mutableStateOf<WxContact?>(null) }
     var editGroup by remember { mutableStateOf<WxChat?>(null) }
     var groupDialog by rememberSaveable { mutableStateOf(false) }
     var newContact by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val floorCount by viewModel.storyFloorCount.collectAsState()
 
     val groups = data.chats.filter { it.type == WX_CHAT_GROUP }
     val contacts = data.contacts
@@ -104,6 +113,12 @@ internal fun WechatContactsPage(
                     title = stringResource(R.string.wx_menu_new_group),
                     onClick = { groupDialog = true },
                     leading = { WxIconChip(WxIcGroup, Wx.green) },
+                    showDivider = true,
+                )
+                WxCell(
+                    title = stringResource(R.string.wx_rel_overview_entry),
+                    onClick = onOpenOverview,
+                    leading = { WxIconChip(WxIcLikeFilled, Wx.heart) },
                     showDivider = false,
                 )
             }
@@ -131,20 +146,42 @@ internal fun WechatContactsPage(
             item(key = "contacts") {
                 WxCellsGroup {
                     contacts.forEachIndexed { index, contact ->
+                        val rel = data.relationships[contact.id]
+                        val chat = contact.id.let { id ->
+                            data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == id }
+                        }
+                        val stale = rel != null &&
+                            WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
                         WxCell(
                             title = contact.displayName(),
                             desc = contact.relation.ifBlank { null },
                             onClick = { editContact = contact },
                             leading = { WxContactAvatar(data = data, contactId = contact.id, size = 40.dp) },
-                            trailing = if (contact.blocked) {
-                                {
-                                    Text(
-                                        stringResource(R.string.wx_contact_blocked),
-                                        fontSize = 11.sp,
-                                        color = Wx.red,
-                                    )
+                            trailing = when {
+                                contact.blocked -> {
+                                    {
+                                        Text(
+                                            stringResource(R.string.wx_contact_blocked),
+                                            fontSize = 11.sp,
+                                            color = Wx.red,
+                                        )
+                                    }
                                 }
-                            } else null,
+                                rel != null -> {
+                                    {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            WxIcon(WxIcLikeFilled, tint = Wx.heart, modifier = Modifier.size(12.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text(
+                                                "${rel.overall}%",
+                                                fontSize = 13.sp,
+                                                color = if (stale) Wx.orange else Wx.fg1,
+                                            )
+                                        }
+                                    }
+                                }
+                                else -> null
+                            },
                             showDivider = index != contacts.lastIndex,
                             dividerInset = 16.dp + 40.dp + 12.dp,
                         )
@@ -191,6 +228,11 @@ internal fun WechatContactsPage(
                 }
             },
             generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
+            relationship = data.relationships[contact.id],
+            onOpenRelationship = {
+                editContact = null
+                onOpenRelationship(contact.id)
+            },
         )
     }
     editGroup?.let { chat ->
@@ -289,6 +331,10 @@ internal fun ContactEditDialog(
     onSaveAvatar: ((ByteArray, onSaved: (String) -> Unit) -> Unit)? = null,
     onGenerateAvatar: ((prompt: String, onDone: (ok: Boolean, avatarPath: String, originalPath: String) -> Unit) -> Unit)? = null,
     generatingAvatar: Boolean = false,
+    /** 已有的攻略分析（展示行尾百分比）；null = 还没分析过。 */
+    relationship: WxRelationship? = null,
+    /** 点「攻略进度」行：关对话框 + 打开页面；null = 不渲染入口（新建联系人）。 */
+    onOpenRelationship: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val graph = LocalTellevGraph.current
@@ -370,6 +416,32 @@ internal fun ContactEditDialog(
                                     .padding(top = 4.dp),
                             )
                         }
+                    }
+                }
+                // 攻略进度入口：编辑已有联系人时出现，行尾显示当前百分比（未分析显示未分析）。
+                if (onOpenRelationship != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Wx.bg1)
+                            .clickable(onClick = onOpenRelationship)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        WxIconChip(WxIcLikeFilled, Wx.heart, size = 24.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.wx_rel_entry),
+                            fontSize = 15.sp,
+                            color = Wx.fg0,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (relationship != null) "${relationship.overall}%" else stringResource(R.string.wx_rel_unanalyzed),
+                            fontSize = 13.sp,
+                            color = if (relationship != null) Wx.heart else Wx.fg2,
+                        )
                     }
                 }
                 WxTextField(nickname, { nickname = it }, placeholder = stringResource(R.string.wx_field_nickname), singleLine = true)

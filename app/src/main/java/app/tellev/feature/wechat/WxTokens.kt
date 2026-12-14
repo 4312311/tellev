@@ -58,6 +58,8 @@ data class WxPalette(
     val purple: Color,
     val green: Color,
     val coral: Color,
+    /** 攻略进度的主色（爱心粉）：亮色/暗色两套各一份，组件一律走 [Wx.heart]。 */
+    val heart: Color,
 )
 
 val WxLightPalette = WxPalette(
@@ -98,6 +100,7 @@ val WxLightPalette = WxPalette(
     purple = Color(0xFF6467F0),
     green = Color(0xFF3CC51F),
     coral = Color(0xFFEB6F6F),
+    heart = Color(0xFFFA5A7A),
 )
 
 val WxDarkPalette = WxPalette(
@@ -138,6 +141,7 @@ val WxDarkPalette = WxPalette(
     purple = Color(0xFF6467F0),
     green = Color(0xFF3CC51F),
     coral = Color(0xFFEB6F6F),
+    heart = Color(0xFFE8708C),
 )
 
 val LocalWxPalette = staticCompositionLocalOf { WxLightPalette }
@@ -239,6 +243,7 @@ object Wx {
     val purple: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.purple
     val green: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.green
     val coral: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.coral
+    val heart: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.heart
 }
 
 /** 尺寸与字号常量（dp / sp，来自 WeUI 与微信小程序设计指南）。 */

@@ -166,14 +166,6 @@ class WechatViewModel(
     private val _storyFloorCount = MutableStateFlow(0)
     val storyFloorCount: StateFlow<Int> = _storyFloorCount
 
-    /** 某联系人的攻略结果是否过时：分析后消息数或正文楼层数变了。 */
-    fun relationshipStale(rel: WxRelationship): Boolean =
-        WechatRelationshipOps.isStale(
-            rel,
-            _data.value.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == rel.contactId }?.messages?.size ?: 0,
-            _storyFloorCount.value,
-        )
-
     /** 头像批量进度（done 不含正在出的那张）；null = 没在跑。 */
     data class AvatarBatchProgress(val total: Int, val done: Int)
 

@@ -127,6 +127,8 @@ internal fun WechatChatWindow(
     onSetTime: () -> Unit = {},
     /** 从资料页「发消息」跳到另一个窗口（群成员 → 单聊）时切窗口用。 */
     onOpenChat: (String) -> Unit = {},
+    /** 打开联系人的攻略进度页（屏幕级推入层）；单聊才有入口。 */
+    onOpenRelationship: (String) -> Unit = {},
 ) {
     val graph = LocalTellevGraph.current
     val dataRoot = remember { graph.dataStore.layout.root.toFile() }
@@ -284,6 +286,13 @@ internal fun WechatChatWindow(
                                 onClick = {
                                     topMenuOpen = false
                                     data.contact(chat.contactId)?.let { profileContact = it }
+                                },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_rel_title)) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    onOpenRelationship(chat.contactId)
                                 },
                             )
                         }
@@ -518,6 +527,7 @@ internal fun WechatChatWindow(
                 }
             },
             generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
+            onOpenRelationship = { onOpenRelationship(contact.id) },
         )
     }
     if (groupInfo) {
