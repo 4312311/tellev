@@ -22,12 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +57,13 @@ import app.tellev.core.wechat.WX_MS_NIGHT
 import app.tellev.core.wechat.WX_MS_OTHER
 import app.tellev.core.wechat.WX_MS_PROMISE
 import app.tellev.core.wechat.WX_REL_SOURCE_STORY
+import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
+import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
+import app.tellev.core.wechat.WX_REL_AUTO_MANUAL
+import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WxRelLog
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WxRelationshipMilestone
@@ -81,6 +89,7 @@ internal fun WechatCrushPage(
     data: WechatData,
     contact: WxContact,
     onBack: () -> Unit,
+    onOpenPreview: () -> Unit,
 ) {
     val analyzing by viewModel.analyzingContactId.collectAsState()
     val floorCount by viewModel.storyFloorCount.collectAsState()
@@ -88,6 +97,14 @@ internal fun WechatCrushPage(
     val rel = data.relationships[contact.id]
     val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
     val stale = rel != null && WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
+    val logs = remember(data.relLogs, contact.id) {
+        data.relLogs.filter { it.contactId == contact.id }.take(REL_LOGS_SHOWN)
+    }
+
+    // 穿透防护：从资料对话框关窗 + 本页滑入的同帧，落点可能正好压在「开始分析」上；
+    // 进入后 400ms 内的点击直接忽略（不灰显，点了没反应）。
+    val enteredAt = remember { android.os.SystemClock.uptimeMillis() }
+    fun acceptClicks() = android.os.SystemClock.uptimeMillis() - enteredAt > 400L
 
     var menuOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -118,14 +135,15 @@ internal fun WechatCrushPage(
                 hint = stringResource(R.string.wx_rel_empty_hint),
                 busy = false,
                 startEnabled = true,
-                onStart = { viewModel.analyzeRelationship(contact.id) },
+                onStart = { if (acceptClicks()) viewModel.analyzeRelationship(contact.id) },
             )
             else -> AnalysisBody(
                 contact = contact,
                 rel = rel,
                 stale = stale,
                 analyzing = isAnalyzing,
-                onReanalyze = { viewModel.analyzeRelationship(contact.id) },
+                logs = logs,
+                onReanalyze = { if (acceptClicks()) viewModel.analyzeRelationship(contact.id) },
             )
         }
     }
@@ -135,6 +153,7 @@ internal fun WechatCrushPage(
             onDismiss = { menuOpen = false },
             items = listOf(
                 WxActionSheetItem(stringResource(R.string.wx_rel_reanalyze)),
+                WxActionSheetItem(stringResource(R.string.wx_rel_preview)),
                 WxActionSheetItem(stringResource(R.string.wx_rel_menu_clear)),
             ),
             cancelText = stringResource(R.string.wx_cancel),
@@ -142,7 +161,8 @@ internal fun WechatCrushPage(
                 menuOpen = false
                 when (index) {
                     0 -> viewModel.analyzeRelationship(contact.id)
-                    1 -> confirmClear = true
+                    1 -> onOpenPreview()
+                    2 -> confirmClear = true
                 }
             },
         )
@@ -206,13 +226,14 @@ private fun EmptyState(
     }
 }
 
-/** 有结果的整体：概览卡（环 + 身心 + 现状）、分项、纪念日、建议、页脚。 */
+/** 有结果的整体：概览卡（环 + 身心 + 现状）、分项、纪念日、页脚、分析记录。 */
 @Composable
 private fun AnalysisBody(
     contact: WxContact,
     rel: WxRelationship,
     stale: Boolean,
     analyzing: Boolean,
+    logs: List<WxRelLog>,
     onReanalyze: () -> Unit,
 ) {
     Column(
@@ -254,6 +275,53 @@ private fun AnalysisBody(
             }
         }
         FooterBasis(rel, analyzing, onReanalyze)
+        WxSectionTitle(stringResource(R.string.wx_rel_logs))
+        WxCellsGroup {
+            if (logs.isEmpty()) {
+                Text(
+                    stringResource(R.string.wx_rel_logs_empty),
+                    fontSize = 14.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                )
+            } else {
+                logs.forEachIndexed { index, log ->
+                    RelLogRow(log, showDivider = index != logs.lastIndex)
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** 分析记录的一行：时间 · 手动/自动 · 成功/失败 · 结果（无点击行为）。 */
+@Composable
+private fun RelLogRow(log: WxRelLog, showDivider: Boolean) {
+    val triggerLabel = stringResource(
+        if (log.trigger == WX_REL_TRIGGER_AUTO) R.string.wx_rel_log_auto else R.string.wx_rel_log_manual,
+    )
+    val okLabel = stringResource(if (log.ok) R.string.wx_rel_log_ok else R.string.wx_rel_log_fail)
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            buildString {
+                append(SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(log.atMillis)))
+                append(" · ")
+                append(triggerLabel)
+                append(" · ")
+                append(okLabel)
+                if (log.message.isNotBlank()) {
+                    append(" · ")
+                    append(log.message)
+                }
+            },
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            color = if (log.ok) Wx.fg1 else Wx.red,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+        if (showDivider) {
+            Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
+        }
     }
 }
 
@@ -497,6 +565,7 @@ internal fun WechatCrushOverviewPage(
     data: WechatData,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val floorCount by viewModel.storyFloorCount.collectAsState()
     val contacts = data.contacts
@@ -513,6 +582,11 @@ internal fun WechatCrushOverviewPage(
                 stringResource(R.string.wx_rel_overview_summary, done, contacts.size, unanalyzed)
             },
             onBack = onBack,
+            actions = {
+                IconButton(onClick = onOpenSettings) {
+                    WxIcon(WxIcMore, tint = Wx.fg0)
+                }
+            },
         )
         if (contacts.isEmpty()) {
             EmptyHint(stringResource(R.string.wx_empty_contacts))
@@ -567,6 +641,213 @@ internal fun WechatCrushOverviewPage(
                 item(key = "tail") { Spacer(Modifier.height(24.dp)) }
             }
         }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 上下文预览（⋯ 菜单 → 推入子页）
+// ----------------------------------------------------------------------
+
+/** 详情页 ⋯ → 上下文预览：三段材料（正文 / 世界书 / 微信内容），预览 = 实际发出的内容。 */
+@Composable
+internal fun WechatRelPreviewPage(
+    contactName: String,
+    loading: Boolean,
+    preview: WechatComms.RelationshipPreview?,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+        WxTopBar(
+            title = stringResource(R.string.wx_rel_preview),
+            subtitle = contactName,
+            onBack = onBack,
+        )
+        when {
+            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Wx.heart, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+            }
+            preview == null -> EmptyHint(stringResource(R.string.wx_rel_error_no_chat))
+            else -> LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "story") { PreviewSection(stringResource(R.string.wx_rel_preview_story), preview.story) }
+                item(key = "world") { PreviewSection(stringResource(R.string.wx_rel_preview_world), preview.world) }
+                item(key = "wechat") { PreviewSection(stringResource(R.string.wx_rel_preview_wechat), preview.wechat) }
+                item(key = "tail") { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSection(title: String, text: String) {
+    WxSectionTitle(
+        title + " · " + stringResource(R.string.wx_rel_preview_chars, text.length),
+    )
+    WxCellsGroup {
+        Text(
+            text.ifBlank { "—" },
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = Wx.fg1,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+    }
+}
+
+// ----------------------------------------------------------------------
+// 攻略分析设置（总览 ⋯ → 推入子页）
+// ----------------------------------------------------------------------
+
+/** 设置页展示的分析记录条数（存档里最多 [WechatRelationshipOps.LOG_LIMIT] 条）。 */
+private const val REL_LOGS_SHOWN = 20
+
+/** 总览页 ⋯ → 攻略分析设置：自动分析、各段注入量、分析温度、纪念日全量替换。即改即存。 */
+@Composable
+internal fun WechatRelSettingsPage(
+    viewModel: WechatViewModel,
+    settings: WechatSettings,
+    onBack: () -> Unit,
+) {
+    val toast = rememberSavedToast()
+    var autoMode by rememberSaveable { mutableStateOf(settings.relAutoMode) }
+    var autoFloors by rememberSaveable { mutableStateOf(settings.relAutoFloors.toString()) }
+    var chatLimit by rememberSaveable { mutableStateOf(settings.relChatLimit.toString()) }
+    var groupLimit by rememberSaveable { mutableStateOf(settings.relGroupLimit.toString()) }
+    var momentsLimit by rememberSaveable { mutableStateOf(settings.relMomentsLimit.toString()) }
+    var temperature by rememberSaveable { mutableStateOf(settings.relTemperature.toString()) }
+    var fullReplace by rememberSaveable { mutableStateOf(settings.relMilestoneFullReplace) }
+    var modeSheet by rememberSaveable { mutableStateOf(false) }
+
+    DebouncedAutoSaveEffect(
+        values = { listOf(autoMode, autoFloors, chatLimit, groupLimit, momentsLimit, temperature) },
+        save = {
+            val latest = viewModel.settings.value
+            viewModel.saveSettings(
+                latest.copy(
+                    relAutoMode = if (autoMode == WX_REL_AUTO_FLOORS) WX_REL_AUTO_FLOORS else WX_REL_AUTO_MANUAL,
+                    relAutoFloors = autoFloors.toIntOrNull()?.coerceIn(1, 500) ?: latest.relAutoFloors,
+                    relChatLimit = chatLimit.toIntOrNull()?.coerceIn(1, 1000) ?: latest.relChatLimit,
+                    relGroupLimit = groupLimit.toIntOrNull()?.coerceIn(1, 1000) ?: latest.relGroupLimit,
+                    relMomentsLimit = momentsLimit.toIntOrNull()?.coerceIn(0, 200) ?: latest.relMomentsLimit,
+                    relTemperature = temperature.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: latest.relTemperature,
+                ),
+            )
+        },
+    )
+
+    Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+        WxTopBar(title = stringResource(R.string.wx_rel_settings_title), onBack = onBack)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                stringResource(R.string.wx_rel_follow_story_hint),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_auto_mode))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { modeSheet = true }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(stringResource(R.string.wx_rel_auto_mode), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                    Text(
+                        if (autoMode == WX_REL_AUTO_FLOORS) {
+                            stringResource(R.string.wx_rel_auto_floors_value, autoFloors.toIntOrNull() ?: settings.relAutoFloors)
+                        } else {
+                            stringResource(R.string.wx_rel_auto_manual)
+                        },
+                        fontSize = 15.sp,
+                        color = Wx.fg1,
+                    )
+                }
+            }
+            if (autoMode == WX_REL_AUTO_FLOORS) {
+                WxTextField(
+                    autoFloors, { autoFloors = it.filter(Char::isDigit).take(3) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_rel_auto_floors_hint),
+                    fontSize = 13.sp,
+                    color = Wx.fg2,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            WxSectionTitle(stringResource(R.string.wx_rel_chat_limit))
+            WxTextField(
+                chatLimit, { chatLimit = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_group_limit))
+            WxTextField(
+                groupLimit, { groupLimit = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_moments_limit))
+            WxTextField(
+                momentsLimit, { momentsLimit = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_temperature))
+            WxTextField(
+                temperature, { temperature = it.filter { c -> c.isDigit() || c == '.' }.take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_milestone_replace))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.wx_rel_milestone_replace), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                    Switch(checked = fullReplace, onCheckedChange = {
+                        fullReplace = it
+                        viewModel.saveSettings(viewModel.settings.value.copy(relMilestoneFullReplace = it))
+                        toast()
+                    })
+                }
+            }
+            Text(
+                stringResource(R.string.wx_rel_milestone_replace_hint),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+    }
+
+    if (modeSheet) {
+        WxActionSheet(
+            onDismiss = { modeSheet = false },
+            items = listOf(
+                WxActionSheetItem(stringResource(R.string.wx_rel_auto_manual), selected = autoMode != WX_REL_AUTO_FLOORS),
+                WxActionSheetItem(
+                    stringResource(R.string.wx_rel_auto_floors),
+                    note = stringResource(R.string.wx_rel_auto_floors_hint),
+                    selected = autoMode == WX_REL_AUTO_FLOORS,
+                ),
+            ),
+            cancelText = stringResource(R.string.wx_cancel),
+            onSelectItem = { index ->
+                modeSheet = false
+                autoMode = if (index == 1) WX_REL_AUTO_FLOORS else WX_REL_AUTO_MANUAL
+            },
+        )
     }
 }
 

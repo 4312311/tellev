@@ -1839,3 +1839,27 @@ wx_rel_source_story	From the story	来自正文	本文から
 wx_rel_user_turn	Produce the analysis as instructed.	请按规则输出分析结果。	ルールに従って分析結果を出力してください。
 wx_rel_error_parse	Failed to parse the analysis. Try again.	分析结果解析失败，请重试	分析結果の解析に失敗しました。再試行してください。
 wx_rel_error_no_chat	No chat found for this contact	没有找到这个联系人的聊天	この連絡先のチャットが見つかりません
+wx_rel_settings_title	Crush Analysis Settings	攻略分析設定	攻略分析設定
+wx_rel_auto_mode	Auto analysis	自動分析	自動分析
+wx_rel_auto_manual	Manual	手動	手動
+wx_rel_auto_floors	Every N floors	N層ごとに自動分析	N階ごとに自動分析
+wx_rel_auto_floors_hint	Re-analyze analyzed contacts automatically for every N new story floors	正文每新增 N 层，自动重新分析已分析过的联系人	本文が N 層増えるごとに、分析済みの連絡先を自動で再分析します
+wx_rel_auto_floors_value	Every %1$d floors	每 %1$d 层	%1$d階ごと
+wx_rel_chat_limit	Single chat window size	单聊注入条数	1対1チャットの注入件数
+wx_rel_group_limit	Group chat window size	群聊注入条数	グループチャットの注入件数
+wx_rel_moments_limit	Moments footprint count	朋友圈足迹条数	モーメントの足跡件数
+wx_rel_temperature	Analysis temperature	分析温度	分析温度
+wx_rel_milestone_replace	Full milestone replace	纪念日全量替换	記念日の全件置き換え
+wx_rel_milestone_replace_hint	Off = existing milestones are injected, the AI only adds new ones; On = nothing injected, the AI outputs all and replaces	关 = 注入已有纪念日，AI 只输出增量，不删除现有条目；开 = 不注入，AI 输出全部并替换	オフ = 既存の記念日を注入し、AIは新規分のみ出力。オン = 注入せず、AIが全件を出力して置き換えます
+wx_rel_follow_story_hint	Story range follows the story-context settings on the 「Me」 page	正文范围跟随「我」页的剧情上下文设置（层数 / 标签过滤）	本文の範囲は「自分」ページのストーリーコンテキスト設定に従います
+wx_rel_preview	Context preview	上下文预览	コンテキストプレビュー
+wx_rel_preview_story	Story	正文	本文
+wx_rel_preview_world	World books	世界书	世界書
+wx_rel_preview_wechat	WeChat content	微信内容	WeChat内容
+wx_rel_preview_chars	%1$d chars	%1$d 字	%1$d字
+wx_rel_logs	Analysis log	分析记录	分析履歴
+wx_rel_logs_empty	No analysis yet	还没有分析记录	まだ分析履歴がありません
+wx_rel_log_manual	Manual	手动	手動
+wx_rel_log_auto	Auto	自动	自動
+wx_rel_log_ok	OK	成功	成功
+wx_rel_log_fail	Failed	失败	失敗

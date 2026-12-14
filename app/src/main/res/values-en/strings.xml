@@ -1836,4 +1836,28 @@
     <string name="wx_rel_user_turn">Produce the analysis as instructed.</string>
     <string name="wx_rel_error_parse">Failed to parse the analysis. Try again.</string>
     <string name="wx_rel_error_no_chat">No chat found for this contact</string>
+    <string name="wx_rel_settings_title">Crush Analysis Settings</string>
+    <string name="wx_rel_auto_mode">Auto analysis</string>
+    <string name="wx_rel_auto_manual">Manual</string>
+    <string name="wx_rel_auto_floors">Every N floors</string>
+    <string name="wx_rel_auto_floors_hint">Re-analyze analyzed contacts automatically for every N new story floors</string>
+    <string name="wx_rel_auto_floors_value">Every %1$d floors</string>
+    <string name="wx_rel_chat_limit">Single chat window size</string>
+    <string name="wx_rel_group_limit">Group chat window size</string>
+    <string name="wx_rel_moments_limit">Moments footprint count</string>
+    <string name="wx_rel_temperature">Analysis temperature</string>
+    <string name="wx_rel_milestone_replace">Full milestone replace</string>
+    <string name="wx_rel_milestone_replace_hint">Off = existing milestones are injected, the AI only adds new ones; On = nothing injected, the AI outputs all and replaces</string>
+    <string name="wx_rel_follow_story_hint">Story range follows the story-context settings on the 「Me」 page</string>
+    <string name="wx_rel_preview">Context preview</string>
+    <string name="wx_rel_preview_story">Story</string>
+    <string name="wx_rel_preview_world">World books</string>
+    <string name="wx_rel_preview_wechat">WeChat content</string>
+    <string name="wx_rel_preview_chars">%1$d chars</string>
+    <string name="wx_rel_logs">Analysis log</string>
+    <string name="wx_rel_logs_empty">No analysis yet</string>
+    <string name="wx_rel_log_manual">Manual</string>
+    <string name="wx_rel_log_auto">Auto</string>
+    <string name="wx_rel_log_ok">OK</string>
+    <string name="wx_rel_log_fail">Failed</string>
 </resources>

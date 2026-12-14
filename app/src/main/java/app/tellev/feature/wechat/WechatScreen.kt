@@ -64,6 +64,7 @@ import app.tellev.core.wechat.WX_MSG_TRANSFER
 import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_VIDEO
+import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatData
 import app.tellev.ui.theme.ThemeAccent
 import app.tellev.core.wechat.WechatTimeFormat
@@ -109,6 +110,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     // App 级「使用微信」总开关：关闭时整页遮罩（不透明——功能关了底下没有内容可透），
     // 正文上下文也不注入任何微信内容。
     val enabled by viewModel.enabled.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     if (!enabled) {
         WxBlockMask(
             message = stringResource(R.string.wx_mask_disabled),
@@ -156,6 +158,11 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     var crushOverview by rememberSaveable { mutableStateOf(false) }
     var crushContactId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastCrushContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 详情页 ⋯ 的上下文预览（推在详情层之上）与总览 ⋯ 的攻略分析设置。
+    var crushPreview by rememberSaveable { mutableStateOf(false) }
+    var crushPreviewLoading by rememberSaveable { mutableStateOf(false) }
+    var crushPreviewData by remember { mutableStateOf<WechatComms.RelationshipPreview?>(null) }
+    var crushSettings by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
 
@@ -202,10 +209,28 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
-    // 攻略两层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
-    // back 先关攻略页，再关聊天窗口。
+    // 攻略各层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
+    // back 先关攻略页，再关聊天窗口。链：预览 → 详情 → 总览；设置页最优先关闭。
     BackHandler(enabled = crushContactId != null) { crushContactId = null }
+    BackHandler(enabled = crushPreview) { crushPreview = false }
     BackHandler(enabled = crushOverview && crushContactId == null) { crushOverview = false }
+    BackHandler(enabled = crushSettings) { crushSettings = false }
+
+    // 预览子页打开时加载一次（与正式请求同一条拼装路径，不发请求）。
+    LaunchedEffect(crushPreview) {
+        if (!crushPreview) return@LaunchedEffect
+        val id = crushContactId ?: lastCrushContactId
+        if (id == null) {
+            crushPreview = false
+            return@LaunchedEffect
+        }
+        crushPreviewLoading = true
+        crushPreviewData = null
+        viewModel.loadRelationshipPreview(id) { result ->
+            crushPreviewData = result
+            crushPreviewLoading = false
+        }
+    }
     // 全局横幅点了朋友圈动态：跳进微信并直接打开朋友圈子页。
     val openMomentsRequest by viewModel.openMomentsRequest.collectAsState()
     LaunchedEffect(openMomentsRequest) {
@@ -407,6 +432,15 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                 data = data,
                 onBack = { crushOverview = false },
                 onOpen = { crushContactId = it },
+                onOpenSettings = { crushSettings = true },
+            )
+        }
+        // 攻略分析设置：从总览 ⋯ 进入，组合在总览层之后（盖住它）。
+        WxSlideOver(visible = crushSettings) {
+            WechatRelSettingsPage(
+                viewModel = viewModel,
+                settings = settings,
+                onBack = { crushSettings = false },
             )
         }
         // 退场动画期间目标已清空，用最后一次的非空 id 把页面撑住滑完（照聊天窗口的写法）。
@@ -419,8 +453,19 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     data = data,
                     contact = shownContact,
                     onBack = { crushContactId = null },
+                    onOpenPreview = { crushPreview = true },
                 )
             }
+        }
+        // 上下文预览：推在详情层之后（盖住详情），back 先关预览再关详情。
+        WxSlideOver(visible = crushPreview) {
+            val shownContact = (crushContactId ?: lastCrushContactId)
+            WechatRelPreviewPage(
+                contactName = shownContact?.let { data.contact(it) }?.displayName().orEmpty(),
+                loading = crushPreviewLoading,
+                preview = crushPreviewData,
+                onBack = { crushPreview = false },
+            )
         }
     }
 }

@@ -1836,4 +1836,28 @@
     <string name="wx_rel_user_turn">请按规则输出分析结果。</string>
     <string name="wx_rel_error_parse">分析结果解析失败，请重试</string>
     <string name="wx_rel_error_no_chat">没有找到这个联系人的聊天</string>
+    <string name="wx_rel_settings_title">攻略分析設定</string>
+    <string name="wx_rel_auto_mode">自動分析</string>
+    <string name="wx_rel_auto_manual">手動</string>
+    <string name="wx_rel_auto_floors">N層ごとに自動分析</string>
+    <string name="wx_rel_auto_floors_hint">正文每新增 N 层，自动重新分析已分析过的联系人</string>
+    <string name="wx_rel_auto_floors_value">每 %1$d 层</string>
+    <string name="wx_rel_chat_limit">单聊注入条数</string>
+    <string name="wx_rel_group_limit">群聊注入条数</string>
+    <string name="wx_rel_moments_limit">朋友圈足迹条数</string>
+    <string name="wx_rel_temperature">分析温度</string>
+    <string name="wx_rel_milestone_replace">纪念日全量替换</string>
+    <string name="wx_rel_milestone_replace_hint">关 = 注入已有纪念日，AI 只输出增量，不删除现有条目；开 = 不注入，AI 输出全部并替换</string>
+    <string name="wx_rel_follow_story_hint">正文范围跟随「我」页的剧情上下文设置（层数 / 标签过滤）</string>
+    <string name="wx_rel_preview">上下文预览</string>
+    <string name="wx_rel_preview_story">正文</string>
+    <string name="wx_rel_preview_world">世界书</string>
+    <string name="wx_rel_preview_wechat">微信内容</string>
+    <string name="wx_rel_preview_chars">%1$d 字</string>
+    <string name="wx_rel_logs">分析记录</string>
+    <string name="wx_rel_logs_empty">还没有分析记录</string>
+    <string name="wx_rel_log_manual">手动</string>
+    <string name="wx_rel_log_auto">自动</string>
+    <string name="wx_rel_log_ok">成功</string>
+    <string name="wx_rel_log_fail">失败</string>
 </resources>

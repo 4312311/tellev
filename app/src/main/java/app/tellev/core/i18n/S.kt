@@ -1839,6 +1839,30 @@ object S {
     const val wx_rel_user_turn = "wx_rel_user_turn"
     const val wx_rel_error_parse = "wx_rel_error_parse"
     const val wx_rel_error_no_chat = "wx_rel_error_no_chat"
+    const val wx_rel_settings_title = "wx_rel_settings_title"
+    const val wx_rel_auto_mode = "wx_rel_auto_mode"
+    const val wx_rel_auto_manual = "wx_rel_auto_manual"
+    const val wx_rel_auto_floors = "wx_rel_auto_floors"
+    const val wx_rel_auto_floors_hint = "wx_rel_auto_floors_hint"
+    const val wx_rel_auto_floors_value = "wx_rel_auto_floors_value"
+    const val wx_rel_chat_limit = "wx_rel_chat_limit"
+    const val wx_rel_group_limit = "wx_rel_group_limit"
+    const val wx_rel_moments_limit = "wx_rel_moments_limit"
+    const val wx_rel_temperature = "wx_rel_temperature"
+    const val wx_rel_milestone_replace = "wx_rel_milestone_replace"
+    const val wx_rel_milestone_replace_hint = "wx_rel_milestone_replace_hint"
+    const val wx_rel_follow_story_hint = "wx_rel_follow_story_hint"
+    const val wx_rel_preview = "wx_rel_preview"
+    const val wx_rel_preview_story = "wx_rel_preview_story"
+    const val wx_rel_preview_world = "wx_rel_preview_world"
+    const val wx_rel_preview_wechat = "wx_rel_preview_wechat"
+    const val wx_rel_preview_chars = "wx_rel_preview_chars"
+    const val wx_rel_logs = "wx_rel_logs"
+    const val wx_rel_logs_empty = "wx_rel_logs_empty"
+    const val wx_rel_log_manual = "wx_rel_log_manual"
+    const val wx_rel_log_auto = "wx_rel_log_auto"
+    const val wx_rel_log_ok = "wx_rel_log_ok"
+    const val wx_rel_log_fail = "wx_rel_log_fail"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3676,6 +3700,30 @@ object S {
         "wx_rel_user_turn" to R.string.wx_rel_user_turn,
         "wx_rel_error_parse" to R.string.wx_rel_error_parse,
         "wx_rel_error_no_chat" to R.string.wx_rel_error_no_chat,
+        "wx_rel_settings_title" to R.string.wx_rel_settings_title,
+        "wx_rel_auto_mode" to R.string.wx_rel_auto_mode,
+        "wx_rel_auto_manual" to R.string.wx_rel_auto_manual,
+        "wx_rel_auto_floors" to R.string.wx_rel_auto_floors,
+        "wx_rel_auto_floors_hint" to R.string.wx_rel_auto_floors_hint,
+        "wx_rel_auto_floors_value" to R.string.wx_rel_auto_floors_value,
+        "wx_rel_chat_limit" to R.string.wx_rel_chat_limit,
+        "wx_rel_group_limit" to R.string.wx_rel_group_limit,
+        "wx_rel_moments_limit" to R.string.wx_rel_moments_limit,
+        "wx_rel_temperature" to R.string.wx_rel_temperature,
+        "wx_rel_milestone_replace" to R.string.wx_rel_milestone_replace,
+        "wx_rel_milestone_replace_hint" to R.string.wx_rel_milestone_replace_hint,
+        "wx_rel_follow_story_hint" to R.string.wx_rel_follow_story_hint,
+        "wx_rel_preview" to R.string.wx_rel_preview,
+        "wx_rel_preview_story" to R.string.wx_rel_preview_story,
+        "wx_rel_preview_world" to R.string.wx_rel_preview_world,
+        "wx_rel_preview_wechat" to R.string.wx_rel_preview_wechat,
+        "wx_rel_preview_chars" to R.string.wx_rel_preview_chars,
+        "wx_rel_logs" to R.string.wx_rel_logs,
+        "wx_rel_logs_empty" to R.string.wx_rel_logs_empty,
+        "wx_rel_log_manual" to R.string.wx_rel_log_manual,
+        "wx_rel_log_auto" to R.string.wx_rel_log_auto,
+        "wx_rel_log_ok" to R.string.wx_rel_log_ok,
+        "wx_rel_log_fail" to R.string.wx_rel_log_fail,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5514,5 +5562,29 @@ object S {
         "wx_rel_user_turn" to "请按规则输出分析结果。",
         "wx_rel_error_parse" to "分析结果解析失败，请重试",
         "wx_rel_error_no_chat" to "没有找到这个联系人的聊天",
+        "wx_rel_settings_title" to "攻略分析设置",
+        "wx_rel_auto_mode" to "自动分析",
+        "wx_rel_auto_manual" to "手动",
+        "wx_rel_auto_floors" to "每 N 层自动分析",
+        "wx_rel_auto_floors_hint" to "正文每新增 N 层，自动重新分析已分析过的联系人",
+        "wx_rel_auto_floors_value" to "每 %1\$d 层",
+        "wx_rel_chat_limit" to "单聊注入条数",
+        "wx_rel_group_limit" to "群聊注入条数",
+        "wx_rel_moments_limit" to "朋友圈足迹条数",
+        "wx_rel_temperature" to "分析温度",
+        "wx_rel_milestone_replace" to "纪念日全量替换",
+        "wx_rel_milestone_replace_hint" to "关 = 注入已有纪念日，AI 只输出增量，不删除现有条目；开 = 不注入，AI 输出全部并替换",
+        "wx_rel_follow_story_hint" to "正文范围跟随「我」页的剧情上下文设置（层数 / 标签过滤）",
+        "wx_rel_preview" to "上下文预览",
+        "wx_rel_preview_story" to "正文",
+        "wx_rel_preview_world" to "世界书",
+        "wx_rel_preview_wechat" to "微信内容",
+        "wx_rel_preview_chars" to "%1\$d 字",
+        "wx_rel_logs" to "分析记录",
+        "wx_rel_logs_empty" to "还没有分析记录",
+        "wx_rel_log_manual" to "手动",
+        "wx_rel_log_auto" to "自动",
+        "wx_rel_log_ok" to "成功",
+        "wx_rel_log_fail" to "失败",
     )
 }

@@ -657,7 +657,7 @@ private fun WechatSubPage(title: String, onBack: () -> Unit, content: @Composabl
 
 /** 即时保存后的提示：复用全局「已保存」文案。 */
 @Composable
-private fun rememberSavedToast(): () -> Unit {
+internal fun rememberSavedToast(): () -> Unit {
     val ctx = LocalContext.current
     return remember(ctx) {
         {
@@ -672,7 +672,7 @@ private fun rememberSavedToast(): () -> Unit {
  * 最后一笔立即补存——退场期间协程会被取消，靠这里兜底；补存不弹提示。
  */
 @Composable
-private fun DebouncedAutoSaveEffect(
+internal fun DebouncedAutoSaveEffect(
     values: () -> List<Any?>,
     save: () -> Unit,
     delayMs: Long = 400,

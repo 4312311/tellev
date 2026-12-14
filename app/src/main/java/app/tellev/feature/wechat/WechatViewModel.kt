@@ -33,6 +33,9 @@ import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WX_MSG_TEXT
+import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
+import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
+import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
@@ -532,6 +535,7 @@ class WechatViewModel(
         // The clock's state follows the story even when nothing else moved: an edit that only
         // added or removed a time tag still changes what the banners must say.
         updateTimeSync(messages)
+        maybeAutoAnalyze(_storyFloorCount.value)
     }
 
     /** The notice for skipped moments lines, naming what each one was (up to a few). */
@@ -1033,16 +1037,36 @@ class WechatViewModel(
     }
 
     /** 跑一次联系人的攻略分析（同一时间只跑一个；失败走 snackbar）。 */
-    fun analyzeRelationship(contactId: String) {
+    fun analyzeRelationship(contactId: String, trigger: String = WX_REL_TRIGGER_MANUAL) {
         val id = _sessionId.value ?: return
         if (_analyzingContactId.value != null) return
         viewModelScope.launch {
             _analyzingContactId.value = contactId
-            val result = comms.analyzeRelationship(id, contactId)
+            val result = comms.analyzeRelationship(id, contactId, trigger)
             _analyzingContactId.value = null
             if (!result.ok) reportError(result.error)
             // The phone may have been rebound meanwhile; only refresh the visible one.
             if (_sessionId.value == id) _data.value = readPhone(id)
+            // 自动模式下排干队列：一次 sync 只挑一个，跑完后的下一次触发点接着挑剩下的。
+            maybeAutoAnalyze(_storyFloorCount.value)
+        }
+    }
+
+    /**
+     * 自动分析：设置了「每 N 层」且当前没有分析在跑时，挑一个正文新增层数已达阈值的
+     * **已分析过的**联系人重跑（没分析过的不自动跑，避免惊喜开销）。一次至多触发一个，
+     * 其余等分析完成后的下一次触发点（[analyzeRelationship] 完成回调会再排一次队）。
+     */
+    private fun maybeAutoAnalyze(floorCount: Int) {
+        if (_analyzingContactId.value != null) return
+        viewModelScope.launch {
+            val s = settingsStore.load()
+            if (s.relAutoMode != WX_REL_AUTO_FLOORS) return@launch
+            val data = _data.value
+            val due = data.relationships.values.firstOrNull { rel ->
+                floorCount - rel.storyFloorCount >= s.relAutoFloors
+            } ?: return@launch
+            analyzeRelationship(due.contactId, trigger = WX_REL_TRIGGER_AUTO)
         }
     }
 
@@ -1050,6 +1074,21 @@ class WechatViewModel(
     fun clearRelationship(contactId: String) {
         viewModelScope.launch {
             updatePhone { it.copy(relationships = it.relationships - contactId) }
+        }
+    }
+
+    /**
+     * 加载联系人的上下文预览（与正式请求同一条拼装路径，不发请求）。联系人不存在或
+     * 文档读不出时回调 null，页面显示提示即可。
+     */
+    fun loadRelationshipPreview(contactId: String, onLoaded: (WechatComms.RelationshipPreview?) -> Unit) {
+        val id = _sessionId.value
+        if (id == null) {
+            onLoaded(null)
+            return
+        }
+        viewModelScope.launch {
+            onLoaded(runCatching { comms.relationshipPreview(id, contactId) }.getOrNull())
         }
     }
 

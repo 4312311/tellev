@@ -1836,4 +1836,28 @@
     <string name="wx_rel_user_turn">ルールに従って分析結果を出力してください。</string>
     <string name="wx_rel_error_parse">分析結果の解析に失敗しました。再試行してください。</string>
     <string name="wx_rel_error_no_chat">この連絡先のチャットが見つかりません</string>
+    <string name="wx_rel_settings_title">攻略分析設定</string>
+    <string name="wx_rel_auto_mode">自動分析</string>
+    <string name="wx_rel_auto_manual">手動</string>
+    <string name="wx_rel_auto_floors">N階ごとに自動分析</string>
+    <string name="wx_rel_auto_floors_hint">本文が N 層増えるごとに、分析済みの連絡先を自動で再分析します</string>
+    <string name="wx_rel_auto_floors_value">%1$d階ごと</string>
+    <string name="wx_rel_chat_limit">1対1チャットの注入件数</string>
+    <string name="wx_rel_group_limit">グループチャットの注入件数</string>
+    <string name="wx_rel_moments_limit">モーメントの足跡件数</string>
+    <string name="wx_rel_temperature">分析温度</string>
+    <string name="wx_rel_milestone_replace">記念日の全件置き換え</string>
+    <string name="wx_rel_milestone_replace_hint">オフ = 既存の記念日を注入し、AIは新規分のみ出力。オン = 注入せず、AIが全件を出力して置き換えます</string>
+    <string name="wx_rel_follow_story_hint">本文の範囲は「自分」ページのストーリーコンテキスト設定に従います</string>
+    <string name="wx_rel_preview">コンテキストプレビュー</string>
+    <string name="wx_rel_preview_story">本文</string>
+    <string name="wx_rel_preview_world">世界書</string>
+    <string name="wx_rel_preview_wechat">WeChat内容</string>
+    <string name="wx_rel_preview_chars">%1$d字</string>
+    <string name="wx_rel_logs">分析履歴</string>
+    <string name="wx_rel_logs_empty">まだ分析履歴がありません</string>
+    <string name="wx_rel_log_manual">手動</string>
+    <string name="wx_rel_log_auto">自動</string>
+    <string name="wx_rel_log_ok">成功</string>
+    <string name="wx_rel_log_fail">失敗</string>
 </resources>
