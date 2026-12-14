@@ -896,62 +896,184 @@ class WechatComms(
 
     /**
      * Analyze the contact's one-sided state toward 「我」 and store the result in the phone
-     * document (`relationships`). Material: the single chat, the contact's moments footprints
-     * and the story floors that mention them. The result is display-only — no prompt pipeline
-     * reads it back.
+     * document (`relationships`). Material: the single chat, the groups the contact is in, the
+     * contact's moments footprints, the story floors the story-context settings keep and the
+     * attached world books. The result is display-only — no prompt pipeline reads it back.
+     * Success and failure both write a [WxRelLog] ([trigger] says manual / auto).
      */
-    suspend fun analyzeRelationship(sessionId: String, contactId: String): RelationshipResult {
-        if (!enabled()) return RelationshipResult.fail(disabledError)
-        val data = readPhone(sessionId)
-        val settings = settingsStore.load().forSession(data)
-        val config = resolveProviderConfig(settings)
-            ?: return RelationshipResult.fail(UiStrings.get(S.wx_error_no_provider))
-        val contact = data.contact(contactId)
-            ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_no_chat))
-        // 有联系人就能分析：资料里的关系 / 人设本身就是材料（还没见过面 = 初识、低分），
-        // 不设「没聊天就拒绝」的守卫。
+    suspend fun analyzeRelationship(
+        sessionId: String,
+        contactId: String,
+        trigger: String = WX_REL_TRIGGER_MANUAL,
+    ): RelationshipResult {
+        val result = runRelationshipAnalysis(sessionId, contactId, trigger)
+        if (!result.ok) {
+            writeRelLog(sessionId, contactId, trigger, ok = false, message = result.error.orEmpty())
+        }
+        return result
+    }
+
+    /** 失败路径的日志：写不进（文档不可读）就放弃，分析结果本身已经失败。 */
+    private suspend fun logAndFail(sessionId: String, contactId: String, trigger: String, message: String): RelationshipResult {
+        writeRelLog(sessionId, contactId, trigger, ok = false, message = message)
+        return RelationshipResult.fail(message)
+    }
+
+    private suspend fun writeRelLog(sessionId: String, contactId: String, trigger: String, ok: Boolean, message: String) {
+        runCatching {
+            store.update(sessionId) { current ->
+                WechatRelationshipOps.run { current.withRelLog(
+                    WxRelLog(
+                        contactId = contactId,
+                        atMillis = current.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        trigger = trigger,
+                        ok = ok,
+                        message = message.take(WechatRelationshipOps.LOG_MESSAGE_CHARS),
+                    ),
+                ) }
+            }
+        }
+    }
+
+    /**
+     * 关系分析的全部材料（预览与正式请求共用同一条拼装路径，保证「预览 = 实际」）：
+     * 正文段按「我」页剧情上下文设置选取；世界书与联系人生成同口径；群聊整窗注入；
+     * 增量模式附上【已知纪念日】。联系人不存在返回 null。
+     */
+    internal data class RelMaterial(
+        val systemPrompt: String,
+        /** 正文剧情段（storyExcerpts.text），预览用。 */
+        val storyText: String,
+        /** 世界书段（buildWorldText 结果），预览用。 */
+        val worldText: String,
+        /** 单聊 + 群聊 + 朋友圈足迹三段拼合，预览用。 */
+        val wechatText: String,
+        val storyFloorCount: Int,
+        val matchedFloors: Int,
+        val messageCount: Int,
+    )
+
+    private suspend fun relationshipMaterial(
+        sessionId: String,
+        data: WechatData,
+        settings: WechatSettings,
+        contactId: String,
+    ): RelMaterial? {
+        val contact = data.contact(contactId) ?: return null
+        // 有联系人就能分析：资料里的关系 / 人设本身就是材料（还没见过面 = 初识、低分）。
         val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
         val storyMessages = readStoryMessages(sessionId)
         val excerpt = WechatRelationshipOps.storyExcerpts(
             storyMessages,
             WechatRelationshipOps.contactAliases(contact),
+            settings.storyContextFloors,
+            settings.storyContextFilter,
+            WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
         )
         val chatText = chat?.let {
-            WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.CHAT_MESSAGE_LIMIT, settings.slotTier(chatPromptSlot(it)))
+            WechatPromptKit.formatHistory(data, it, settings.relChatLimit, settings.slotTier(chatPromptSlot(it)))
         }.orEmpty()
+        val groupText = WechatRelationshipOps.groupChatsText(
+            data, contactId, settings.relGroupLimit, settings.slotTier(WechatPromptSlot.GROUP),
+        )
+        val momentsText = WechatRelationshipOps.momentsText(data, contactId, settings.relMomentsLimit)
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(
+            settings.worldBookIds,
+            excerpt.text + "\n" + background.characterContext,
+            settings.worldBookCharLimit,
+            background,
+            settings.worldBookExcludedEntries,
+        )
+        val incremental = !settings.relMilestoneFullReplace
+        val knownText = if (incremental) {
+            WechatRelationshipOps.knownMilestonesText(data.relationships[contactId]?.milestones.orEmpty())
+        } else {
+            ""
+        }
         val systemPrompt = WechatRelationshipOps.buildSystemPrompt(
             contact = contact,
             userInfo = data.userInfo,
             chatText = chatText,
-            momentsText = WechatRelationshipOps.momentsText(data, contactId),
+            momentsText = momentsText,
             storyText = excerpt.text,
+            groupText = groupText,
+            worldText = worldText,
+            knownMilestonesText = knownText,
+            milestoneIncremental = incremental,
         )
-        // 分析要的是稳定的 JSON，不跟着聊天温度跑（上限 0.6）。
-        val genSettings = settings.copy(temperature = minOf(settings.temperature, 0.6))
-        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_rel_user_turn), genSettings)) {
+        return RelMaterial(
+            systemPrompt = systemPrompt,
+            storyText = excerpt.text,
+            worldText = worldText,
+            wechatText = listOf(chatText, groupText, momentsText).filter { it.isNotBlank() }.joinToString("\n\n"),
+            storyFloorCount = WechatRelationshipOps.floorCount(storyMessages),
+            matchedFloors = excerpt.matchedFloors,
+            messageCount = chat?.messages?.size ?: 0,
+        )
+    }
+
+    private suspend fun runRelationshipAnalysis(
+        sessionId: String,
+        contactId: String,
+        trigger: String,
+    ): RelationshipResult {
+        if (!enabled()) return RelationshipResult.fail(disabledError)
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return RelationshipResult.fail(UiStrings.get(S.wx_error_no_provider))
+        val material = relationshipMaterial(sessionId, data, settings, contactId)
+            ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_no_chat))
+        // 分析温度用设置里的专用值，不钳聊天温度。
+        val genSettings = settings.copy(temperature = settings.relTemperature)
+        val reply = when (val generated = runGeneration(config, material.systemPrompt, UiStrings.get(S.wx_rel_user_turn), genSettings)) {
             is Generated.Text -> generated.value
-            Generated.Empty -> return RelationshipResult.fail(UiStrings.get(S.wx_error_empty_reply))
-            is Generated.Failed -> return RelationshipResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            Generated.Empty -> return logAndFail(sessionId, contactId, trigger, UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return logAndFail(sessionId, contactId, trigger, UiStrings.get(S.wx_error_generation_failed))
         }
         val rel = WechatRelationshipOps.parse(reply, contactId)
-            ?: return RelationshipResult.fail(UiStrings.get(S.wx_rel_error_parse))
+            ?: return logAndFail(sessionId, contactId, trigger, UiStrings.get(S.wx_rel_error_parse))
         // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
-        if (!enabled()) return RelationshipResult.fail(disabledError)
-        val messageCount = chat?.messages?.size ?: 0
+        if (!enabled()) return logAndFail(sessionId, contactId, trigger, disabledError)
+        val fullReplace = settings.relMilestoneFullReplace
         val stored = runCatching {
             store.update(sessionId) { current ->
-                current.copy(
-                    relationships = current.relationships + (contactId to rel.copy(
-                        analyzedAtMillis = current.nowMillis,
-                        messageCount = messageCount,
-                        storyFloorCount = WechatRelationshipOps.floorCount(storyMessages),
-                        storyMentionCount = excerpt.matchedFloors,
-                    )),
-                )
+                val old = current.relationships[contactId]
+                WechatRelationshipOps.run {
+                    current.copy(
+                        relationships = current.relationships + (contactId to rel.copy(
+                            milestones = mergeMilestones(old?.milestones.orEmpty(), rel.milestones, fullReplace),
+                            analyzedAtMillis = current.nowMillis,
+                            messageCount = material.messageCount,
+                            storyFloorCount = material.storyFloorCount,
+                            storyMentionCount = material.matchedFloors,
+                        )),
+                    ).withRelLog(
+                        WxRelLog(
+                            contactId = contactId,
+                            atMillis = current.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                            trigger = trigger,
+                            ok = true,
+                            message = rel.stage.take(LOG_MESSAGE_CHARS),
+                        ),
+                    )
+                }
             }
         }.isSuccess
         if (!stored) return RelationshipResult.fail(UiStrings.get(S.wx_error_data_unreadable))
         return RelationshipResult.Ok
+    }
+
+    /** 上下文预览（联系人页 ⋯ 菜单）：与正式请求同一条拼装路径的结果，不发请求。 */
+    data class RelationshipPreview(val story: String, val world: String, val wechat: String)
+
+    /** 联系人不存在时返回 null（文档读不出会抛，调用方自行接住），页面显示提示即可。 */
+    suspend fun relationshipPreview(sessionId: String, contactId: String): RelationshipPreview? {
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val material = relationshipMaterial(sessionId, data, settings, contactId) ?: return null
+        return RelationshipPreview(material.storyText, material.worldText, material.wechatText)
     }
 
     // ----------------------------------------------------------------------

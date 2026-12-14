@@ -295,6 +295,29 @@ const val WX_MS_OTHER = "other"
 const val WX_REL_SOURCE_WECHAT = "wechat"
 const val WX_REL_SOURCE_STORY = "story"
 
+/** 关系分析的自动模式（[WechatSettings.relAutoMode]）：只手动 / 正文每新增 N 层自动重跑。 */
+const val WX_REL_AUTO_MANUAL = "manual"
+const val WX_REL_AUTO_FLOORS = "floors"
+
+/** 一次关系分析的触发来源（[WxRelLog.trigger]）。 */
+const val WX_REL_TRIGGER_MANUAL = "manual"
+const val WX_REL_TRIGGER_AUTO = "auto"
+
+/**
+ * One entry of the analysis log shown at the bottom of the relationship page: when it ran,
+ * what triggered it (manual / auto), and how it ended. Display-only — no prompt pipeline
+ * reads it. [atMillis] is the phone clock (real clock when the phone has none yet).
+ */
+@Serializable
+data class WxRelLog(
+    val contactId: String = "",
+    val atMillis: Long = 0L,
+    val trigger: String = WX_REL_TRIGGER_MANUAL,
+    val ok: Boolean = true,
+    /** Success: the stage label; failure: the error text (trimmed to 60 chars at write). */
+    val message: String = "",
+)
+
 /**
  * One memorable event between the user and a contact, picked by the model itself — every
  * relationship has different ones, there is no fixed checklist. [kind] only picks the
@@ -337,7 +360,7 @@ data class WxRelationship(
     val affectionNote: String = "",
     val intimacyNote: String = "",
     val devotionNote: String = "",
-    /** Memorable events, oldest first (no-time ones last), ≤ 30. */
+    /** Memorable events, oldest first (no-time ones last), ≤ 50. */
     val milestones: List<WxRelationshipMilestone> = emptyList(),
     /** The phone clock when the analysis ran (display only). */
     val analyzedAtMillis: Long = 0L,
@@ -423,6 +446,8 @@ data class WechatData(
      * 请求、正文注入一律不读它。联系人删除 / AI 联系人重生成消失时随之移除。
      */
     val relationships: Map<String, WxRelationship> = emptyMap(),
+    /** 分析日志（最新的在前，上限 100 条）。只给用户看；联系人删除时不清理，展示侧过滤。 */
+    val relLogs: List<WxRelLog> = emptyList(),
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

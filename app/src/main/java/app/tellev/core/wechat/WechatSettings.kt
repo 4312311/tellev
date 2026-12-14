@@ -114,6 +114,21 @@ data class WechatSettings(
      * (stock dark WeChat). Unknown values resolve to follow-app at read time.
      */
     val wxTheme: String = WX_WX_THEME_FOLLOW_APP,
+    // ---- 关系分析（攻略进度）----
+    /** 自动分析模式：[WX_REL_AUTO_MANUAL] 只手动；[WX_REL_AUTO_FLOORS] 正文每新增 N 层重跑已分析过的联系人。 */
+    val relAutoMode: String = WX_REL_AUTO_MANUAL,
+    /** [WX_REL_AUTO_FLOORS] 模式下的层数阈值。 */
+    val relAutoFloors: Int = 20,
+    /** 分析请求注入的单聊记录条数（[WechatRelationshipOps.CHAT_MESSAGE_LIMIT] 的可调版）。 */
+    val relChatLimit: Int = 300,
+    /** 分析请求里 TA 所在的每个群注入的记录条数。 */
+    val relGroupLimit: Int = 200,
+    /** 分析请求注入的朋友圈足迹条数。 */
+    val relMomentsLimit: Int = 20,
+    /** 分析请求的温度：直接用它，不再钳聊天温度。 */
+    val relTemperature: Double = 0.6,
+    /** 纪念日全量替换：关 = 注入已知列表、AI 只补增量（默认）；开 = 不注入、AI 输出全部并替换。 */
+    val relMilestoneFullReplace: Boolean = false,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */

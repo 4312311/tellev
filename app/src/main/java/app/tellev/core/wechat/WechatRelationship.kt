@@ -30,7 +30,7 @@ val WxRelationship.overall: Int get() = (heart * 60 + body * 40) / 100
 val WxRelationship.complete: Boolean get() = heart >= 90 && body >= 90
 
 object WechatRelationshipOps {
-    /** 单聊记录最多带多少条（[WechatPromptKit.formatHistory] 的 limit）。 */
+    /** 单聊记录默认带多少条（[WechatPromptKit.formatHistory] 的 limit；可调值在设置 relChatLimit）。 */
     const val CHAT_MESSAGE_LIMIT = 300
 
     /** 每层正文最多截多少字。 */
@@ -39,14 +39,17 @@ object WechatRelationshipOps {
     /** 正文材料的总字数预算。 */
     const val STORY_BUDGET_CHARS = 36000
 
-    /** 预算超限时最早必带的命中层数（「第一次见面」在最早期）。 */
-    const val STORY_KEEP_FIRST = 6
-
-    /** 无论是否提到 TA 都带上的最近楼层数（现状）。 */
-    const val STORY_KEEP_LAST = 6
-
-    /** 朋友圈足迹的动态条数上限。 */
+    /** 朋友圈足迹默认的动态条数上限（可调值在设置 relMomentsLimit）。 */
     const val MOMENTS_LIMIT = 20
+
+    /** 纪念日条数上限（解析截断与合并后都按它）。 */
+    const val MILESTONE_LIMIT = 50
+
+    /** 分析日志的存档上限（最新的在前）。 */
+    const val LOG_LIMIT = 100
+
+    /** 日志 message 的截断长度。 */
+    const val LOG_MESSAGE_CHARS = 60
 
     private val MILESTONE_KINDS = setOf(
         WX_MS_MEET, WX_MS_CHAT, WX_MS_DATE, WX_MS_GIFT, WX_MS_KISS,
@@ -93,71 +96,77 @@ object WechatRelationshipOps {
     )
 
     /**
-     * 正文里提到 TA 的楼层，按 [WechatRelationshipOps.STORY_FLOOR_CHARS] 每层截断、总量
-     * [WechatRelationshipOps.STORY_BUDGET_CHARS] 封顶。不走 [WechatPromptKit.storyLines]——
-     * 那只取最近 N 层，而「第一次见面」通常在最早的楼层。预算超限时最早的
-     * [WechatRelationshipOps.STORY_KEEP_FIRST] 层命中必带，其余从最新往回装到预算用完；
-     * 无论命中与否，最近的 [WechatRelationshipOps.STORY_KEEP_LAST] 层都带（现状）。
-     * 行格式 `[第 N 层 · yyyy-MM-dd HH:mm] 名字: 内容`，楼层时间取时间标签，没有就不写。
+     * 正文材料，跟随「我」页的剧情上下文设置选取（对齐 [WechatPromptKit.storyLines] 的口径）：
+     * 最近 [floors] 层非 system 非空楼层（开场白豁免——窗口盖住它就整层带上，不走过滤），
+     * 每层先剥微信块再过 [WechatPromptKit.filterStoryFloor]，过滤后整层为空的丢弃。不再按
+     * 别名挑楼层；[aliases] 只用来数 [StoryExcerpt.matchedFloors]（页脚展示）。每层截到
+     * [WechatRelationshipOps.STORY_FLOOR_CHARS]，总量超 [WechatRelationshipOps.STORY_BUDGET_CHARS]
+     * 时从最新往回装（保留下文、丢更旧的），输出保持楼层顺序。行格式
+     * `[第 N 层 · yyyy-MM-dd HH:mm] 名字: 内容`，楼层时间取时间标签，没有就不写。
      */
-    fun storyExcerpts(messages: List<ChatMessage>, aliases: List<String>): StoryExcerpt {
+    fun storyExcerpts(
+        messages: List<ChatMessage>,
+        aliases: List<String>,
+        floors: Int,
+        mode: String,
+        tags: List<String>,
+    ): StoryExcerpt {
         data class FloorLine(val no: Int, val name: String, val time: Long, val text: String) {
             val matched: Boolean get() = aliases.any { text.contains(it) }
         }
 
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        val floors = buildList {
+        val greetingIndex = messages.indexOfFirst { it.role != MessageRole.System && it.content.isNotBlank() }
+        // 先在原始楼层上开窗（开场白是否豁免由它是否在窗内决定），再逐层过滤、丢空层。
+        data class RawFloor(val no: Int, val index: Int, val msg: ChatMessage)
+        val window = buildList {
             var no = 0
-            for (msg in messages) {
+            for ((index, msg) in messages.withIndex()) {
                 if (msg.role == MessageRole.System || msg.content.isBlank()) continue
                 no++
-                val text = WechatReplyParser.stripWechat(msg.content).trim()
-                if (text.isEmpty()) continue
-                val name = msg.name.ifBlank { if (msg.role == MessageRole.User) "User" else "Character" }
-                add(FloorLine(no, name, WechatReplyParser.extractCurrentTime(msg.content) ?: 0L, text.take(STORY_FLOOR_CHARS)))
+                add(RawFloor(no, index, msg))
             }
+        }.takeLast(floors.coerceAtLeast(0))
+        val selected = window.mapNotNull { raw ->
+            val stripped = WechatReplyParser.stripWechat(raw.msg.content)
+            val text = if (raw.index == greetingIndex) stripped.trim() else WechatPromptKit.filterStoryFloor(stripped, mode, tags).trim()
+            if (text.isEmpty()) return@mapNotNull null
+            val name = raw.msg.name.ifBlank { if (raw.msg.role == MessageRole.User) "User" else "Character" }
+            FloorLine(raw.no, name, WechatReplyParser.extractCurrentTime(raw.msg.content) ?: 0L, text.take(STORY_FLOOR_CHARS))
         }
-        val matched = floors.filter { it.matched }
-        val recent = floors.takeLast(STORY_KEEP_LAST).toSet()
 
         fun lineOf(floor: FloorLine): String {
             val time = if (floor.time > 0L) " · " + stamp.format(java.util.Date(floor.time)) else ""
             return "[第 ${floor.no} 层$time] ${floor.name}: ${floor.text}"
         }
 
-        val total = (matched + recent).distinctBy { it.no }
-        val totalChars = total.sumOf { lineOf(it).length + 1 }
-        val selected = if (totalChars <= STORY_BUDGET_CHARS) {
-            total
+        val totalChars = selected.sumOf { lineOf(it).length + 1 }
+        val carried = if (totalChars <= STORY_BUDGET_CHARS) {
+            selected
         } else {
-            val picked = LinkedHashMap<Int, FloorLine>()
+            // 预算超限：从最新往回装，装不下的丢掉继续试更旧的（行都很短时不留空洞）。
+            val picked = mutableListOf<FloorLine>()
             var used = 0
-            for (floor in matched.take(STORY_KEEP_FIRST).plus(recent).distinctBy { it.no }) {
-                val cost = lineOf(floor).length + 1
-                picked[floor.no] = floor
-                used += cost
-            }
-            for (floor in matched.asReversed()) {
-                if (floor.no in picked) continue
+            for (floor in selected.asReversed()) {
                 val cost = lineOf(floor).length + 1
                 if (used + cost > STORY_BUDGET_CHARS) continue
-                picked[floor.no] = floor
+                picked.add(floor)
                 used += cost
             }
-            picked.values.sortedBy { it.no }
+            picked.asReversed()
         }
         return StoryExcerpt(
-            text = selected.joinToString("\n") { lineOf(it) },
-            carriedFloors = selected.size,
-            matchedFloors = matched.size,
+            text = carried.joinToString("\n") { lineOf(it) },
+            carriedFloors = carried.size,
+            matchedFloors = selected.count { it.matched },
         )
     }
 
     /** TA 的朋友圈足迹：TA 发的动态、TA 的评论、TA 赞过的动态；没有就空串。 */
-    fun momentsText(data: WechatData, contactId: String): String {
+    fun momentsText(data: WechatData, contactId: String, limit: Int = MOMENTS_LIMIT): String {
         val name = data.contact(contactId)?.displayName() ?: return ""
         val lines = mutableListOf<String>()
-        val posts = data.moments.filter { it.contactId == contactId }.take(MOMENTS_LIMIT)
+        val posts = data.moments.filter { it.contactId == contactId }.take(limit)
         for (post in posts) {
             val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date(post.createdAtMillis))
             val media = post.images.mapNotNull { img -> img.declare.takeIf { it.isNotBlank() } }
@@ -182,20 +191,66 @@ object WechatRelationshipOps {
         if (comments.isNotEmpty()) {
             lines.add("")
             lines.add("TA 的评论：")
-            lines.addAll(comments.take(MOMENTS_LIMIT))
+            lines.addAll(comments.take(limit))
         }
         if (likes.isNotEmpty()) {
             lines.add("")
             lines.add("TA 赞过的动态：")
-            lines.addAll(likes.take(MOMENTS_LIMIT))
+            lines.addAll(likes.take(limit))
         }
         if (lines.isEmpty()) return ""
-        return "「$name」的朋友圈足迹（最近 ${MOMENTS_LIMIT} 条）：\n" + lines.joinToString("\n")
+        return "「$name」的朋友圈足迹（最近 $limit 条）：\n" + lines.joinToString("\n")
     }
 
     /**
-     * 分析请求的 system 提示词：规则 + TA 的资料 + 我 + 三段材料（聊天记录 / 朋友圈 /
-     * 正文）。材料段为空的整段不出。
+     * TA 在的每个群的整窗记录（群名标头 + [WechatPromptKit.formatHistory]，各 [limit] 条），
+     * 多个群空行分隔；TA 不在任何群里返回空串。群里的表现是评分与纪念日的重要材料。
+     */
+    fun groupChatsText(data: WechatData, contactId: String, limit: Int, mediaTier: String?): String {
+        val groups = data.chats.filter { it.type == WX_CHAT_GROUP && contactId in it.memberIds }
+        if (groups.isEmpty()) return ""
+        return groups.joinToString("\n\n") { chat ->
+            "【群聊：${chat.groupName}】\n" + WechatPromptKit.formatHistory(data, chat, limit, mediaTier)
+        }
+    }
+
+    /** 纪念日的合并落盘：全量 = 直接换成新结果；增量 = 旧 + 新按（标题，时间）去重、按时间升序（时间不详排最后），超 [WechatRelationshipOps.MILESTONE_LIMIT] 时先丢时间不详的、再丢最旧的。 */
+    fun mergeMilestones(
+        old: List<WxRelationshipMilestone>,
+        fresh: List<WxRelationshipMilestone>,
+        fullReplace: Boolean,
+    ): List<WxRelationshipMilestone> {
+        if (fullReplace) return fresh
+        val merged = (old + fresh).distinctBy { it.title to it.timeMillis }
+            .sortedWith(compareBy { if (it.timeMillis == 0L) Long.MAX_VALUE else it.timeMillis })
+        if (merged.size <= MILESTONE_LIMIT) return merged
+        // 超上限：优先丢时间不详的（价值最低），全丢了还超就丢最旧的——按时间升序保留。
+        val dated = merged.filterNot { it.timeMillis == 0L }
+        return if (dated.size > MILESTONE_LIMIT) dated.subList(dated.size - MILESTONE_LIMIT, dated.size) else dated
+    }
+
+    /**
+     * 增量模式的【已知纪念日】段：每条一行 `N. 「标题」 时间｜detail`，提示词据此让模型
+     * 只补新节点不重复输出。空列表返回空串（调用方整段不出）。
+     */
+    fun knownMilestonesText(milestones: List<WxRelationshipMilestone>): String {
+        if (milestones.isEmpty()) return ""
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        return milestones.mapIndexed { index, m ->
+            val time = if (m.timeMillis > 0L) stamp.format(java.util.Date(m.timeMillis)) else "时间不详"
+            val detail = m.detail.take(60)
+            "${index + 1}. 「${m.title}」 $time${if (detail.isBlank()) "" else "｜$detail"}"
+        }.joinToString("\n")
+    }
+
+    /** 追加一条分析日志（最新的在前，截到 [WechatRelationshipOps.LOG_LIMIT] 条）。 */
+    fun WechatData.withRelLog(log: WxRelLog): WechatData =
+        copy(relLogs = (listOf(log) + relLogs).take(LOG_LIMIT))
+
+    /**
+     * 分析请求的 system 提示词：规则 + TA 的资料 + 我 + 各段材料（聊天记录 / 群聊 /
+     * 朋友圈 / 正文 / 世界书）。材料段为空的整段不出。[knownMilestonesText] 非空时（增量
+     * 模式）追加【已知纪念日】段，并把规则里里程碑输出的语义切成「只写新增」。
      */
     fun buildSystemPrompt(
         contact: WxContact,
@@ -203,10 +258,24 @@ object WechatRelationshipOps {
         chatText: String,
         momentsText: String,
         storyText: String,
+        groupText: String = "",
+        worldText: String = "",
+        knownMilestonesText: String = "",
+        milestoneIncremental: Boolean = false,
     ): String {
         val nick = contact.displayName().ifBlank { "TA" }
         val me = userInfo.nickname.ifBlank { "User" }
-        val sb = StringBuilder(RULES_TEMPLATE.replace("{{nick}}", nick).replace("{{me}}", me))
+        val msMode = if (milestoneIncremental) {
+            "本次请求附有【已知纪念日】段（如果有）：里面列出的都是已经记录过的事件，**不要再输出它们**；milestones 只写新材料里**新发现**的关系节点，没有新发现就输出空数组。"
+        } else {
+            "milestones 输出材料里全部够格的节点（不只新增的）：输出结果将**整体替换**已有记录。"
+        }
+        val sb = StringBuilder(
+            RULES_TEMPLATE
+                .replace("{{nick}}", nick)
+                .replace("{{me}}", me)
+                .replace("{{msMode}}", msMode),
+        )
         sb.append("\n\n【TA 的资料】\n")
         sb.append("名字：").append(contact.displayName())
         if (contact.remark.isNotBlank()) sb.append("\n备注：").append(contact.remark)
@@ -215,8 +284,11 @@ object WechatRelationshipOps {
         sb.append("\n\n【我】\n").append(me)
         if (userInfo.description.isNotBlank()) sb.append("\n").append(userInfo.description.take(400))
         if (chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(chatText)
+        if (groupText.isNotBlank()) sb.append("\n\n【群聊】\n").append(groupText)
         if (momentsText.isNotBlank()) sb.append("\n\n【").append(nick).append("的朋友圈】\n").append(momentsText)
         if (storyText.isNotBlank()) sb.append("\n\n【正文剧情】\n").append(storyText)
+        if (worldText.isNotBlank()) sb.append("\n\n【世界设定】\n").append(worldText)
+        if (knownMilestonesText.isNotBlank()) sb.append("\n\n【已知纪念日】\n").append(knownMilestonesText)
         return sb.toString()
     }
 
@@ -289,7 +361,8 @@ object WechatRelationshipOps {
     /**
      * 解析模型的 JSON 输出为可落盘的分析。剥 think 块后取第一个 `{` 到最后一个 `}`，
      * 宽松解析；没有 JSON 或解不出返回 null。分值钳到 0-100，字段截断，里程碑按时间
-     * 升序（时间不详的排最后）取前 30。联系人 id 由调用方填，不信模型。
+     * 升序（时间不详的排最后）取前 [WechatRelationshipOps.MILESTONE_LIMIT] 条。
+     * 联系人 id 由调用方填，不信模型。
      */
     fun parse(reply: String, contactId: String): WxRelationship? {
         val cleaned = WechatReplyParser.THINK_BLOCK.replace(reply, " ")
@@ -328,7 +401,7 @@ object WechatRelationshipOps {
                     )
                 }
                 .sortedWith(compareBy { if (it.timeMillis == 0L) Long.MAX_VALUE else it.timeMillis })
-                .take(30),
+                .take(MILESTONE_LIMIT),
         )
     }
 
@@ -336,7 +409,7 @@ object WechatRelationshipOps {
     // 内置提示词（与其它内置提示词一样是中文原始字符串，不走 i18n、不进提示词槽）
     // ----------------------------------------------------------------------
 
-    private const val RULES_TEMPLATE = """你是「{{nick}}」的攻略观察员。材料是「{{me}}」与 TA 之间的【TA 的资料】（关系、人设）、聊天记录、朋友圈足迹和正文剧情。
+    private const val RULES_TEMPLATE = """你是「{{nick}}」的攻略观察员。材料是「{{me}}」与 TA 之间的【TA 的资料】（关系、人设）、聊天记录（含 TA 在的群聊）、朋友圈足迹、正文剧情和世界设定。
 你的任务：客观评估 TA 对「{{me}}」的攻略进度，并整理两人之间有纪念价值的事件。结果是给玩家看的攻略面板，不进入任何角色扮演。
 
 【评分】四个维度各 0-100，衡量的是 TA 对「我」的单向状态（不是关系亲密度，也不是「我」对 TA 的态度）：
@@ -360,6 +433,7 @@ object WechatRelationshipOps {
 4. 共同重大经历：一起渡过危险、生病照顾、旅行、共同保守的秘密。
 资料里明确提到的关键往事（如「三年前在一起」「早已是他的人」）也算节点，可记入，time 定不出就省略、source 留空。
 不够格的不要凑数：日常闲聊、单方面的小动作（递东西、招呼坐近、带礼上门、一句玩笑）、没有改变任何关系的普通场面，一概不算。每条自问「一周后双方还会主动想起或提起这件事吗」，不会就不记。宁缺毋滥：材料里没有够格的就输出空数组；一段关系通常 3~10 条，按时间先后。
+{{msMode}}
 每条：kind 从 meet / chat / date / gift / kiss / night / confess / fight / promise / other 里选最接近的；title ≤ 12 字；time 取材料里该事件的时间（格式 yyyy-MM-dd HH:mm，定不出就省略）；detail 一两句经过；quote 原话摘录 ≤ 40 字（没有就省略）；source 为 "wechat"（聊天记录 / 朋友圈）或 "story"（正文），来自资料写明的往事就留空。
 
 【输出】只输出一个 JSON 对象，放在 ```json 代码块里，不要任何解释：
