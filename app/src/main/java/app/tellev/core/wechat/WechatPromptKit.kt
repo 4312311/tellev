@@ -959,12 +959,25 @@ object WechatPromptKit {
 
     /**
      * The user turn of a chat reply: the pending user messages in the history line format
-     * ([formatHistory]), then the format reminder with the window's macros expanded.
+     * ([formatHistory]), then the format reminder with the window's macros expanded. When a
+     * private window carries the 「TA 参加的群聊记录」 block, one extra reminder clause rides
+     * along: the block sits in the middle of a long system prompt, and this is the last thing
+     * the model reads before writing (same reason [CHAT_REPLY_FORMAT_REMINDER] exists).
      */
-    fun chatUserTurn(data: WechatData, chat: WxChat, nowMillis: Long = data.nowMillis, mediaTier: String? = null): String {
+    fun chatUserTurn(
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long = data.nowMillis,
+        mediaTier: String? = null,
+        peerGroupText: String = "",
+    ): String {
         val latest = latestUserMessages(chat)
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier)
-        return history + "\n\n" + expandMacros(CHAT_REPLY_FORMAT_REMINDER, buildChatMacros(data, chat, nowMillis))
+        val reminder = if (chat.type != WX_CHAT_GROUP && peerGroupText.isNotBlank()) {
+            CHAT_REPLY_FORMAT_REMINDER +
+                "（再提醒：群聊记录只是背景，只以 {{chatName}} 一人的身份回话，不替群里其他人说话，也不要主动接群里别人说的话。）"
+        } else CHAT_REPLY_FORMAT_REMINDER
+        return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
     }
 
     /**
@@ -972,6 +985,8 @@ object WechatPromptKit {
      * joined content of the phone-only world books; [storyContext] is the joined recent floors;
      * [historyText] is the formatted window history ([formatHistory]) — the pending user turn
      * is sent separately, so it should already be trimmed off the passed history.
+     * [peerGroupText] is the private window's 「TA 参加的群聊记录」 block
+     * ([peerGroupHistoryText]), rendered between the window history and the story background.
      */
     fun buildChatSystemPrompt(
         settings: WechatSettings,
@@ -982,6 +997,7 @@ object WechatPromptKit {
         characterContext: String,
         nowMillis: Long,
         historyText: String = "",
+        peerGroupText: String = "",
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         val parts = mutableListOf<String>()
@@ -1010,6 +1026,7 @@ object WechatPromptKit {
             // Legend so the history lines read the same way to the model as its own output.
             sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
         }
+        if (peerGroupText.isNotBlank()) sb.append("\n$peerGroupText\n")
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
@@ -1046,6 +1063,7 @@ object WechatPromptKit {
         characterContext: String,
         nowMillis: Long,
         historyText: String = "",
+        peerGroupText: String = "",
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         val parts = mutableListOf<String>()
@@ -1065,6 +1083,7 @@ object WechatPromptKit {
         if (historyText.isNotBlank()) {
             sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
         }
+        if (peerGroupText.isNotBlank()) sb.append("\n$peerGroupText\n")
         // The window's peers, under a name that fits "the user writes to them".
         val personas = chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
@@ -1118,6 +1137,69 @@ object WechatPromptKit {
         WX_MSG_LOCATION -> "[定位]"
         WX_MSG_QUOTE -> "[引用]"
         else -> "[文本]"
+    }
+
+    /**
+     * 「TA 参加的群聊记录」块的块头（各群分节跟在后面，见 [peerGroupHistoryText]）。规则写在
+     * 块头而不是可编辑的私聊槽：老用户已存了槽位文本，改默认文案到不了他们那儿（同
+     * [CHAT_REPLY_FORMAT_REMINDER] 不进槽的道理）。
+     */
+    private const val PEER_GROUP_HISTORY_HEADER =
+        "【TA 参加的群聊记录】（下面这些群用户和 TA 都在，里面的内容双方都知道。" +
+            "这只是你所知的背景：回复时不要替群里其他人说话，也不要主动接群里别人说的话——除非用户提起。）"
+
+    /**
+     * Assemble the 「TA 参加的群聊记录」 block of one private window request: groups the peer
+     * belongs to that carry messages, the most recently active [maxChats] of them, each with
+     * its newest [perGroupLimit] messages in [formatHistory]'s line format. What was said in a
+     * group both private parties heard — without it the peer cannot follow a reference to what
+     * the group just said, nor play the two-faced side they showed there. [charBudget] caps
+     * the whole block: groups pack most-recent-first, so an overflow drops the least-recent
+     * whole groups, and one group alone exceeding what is left keeps only its newest lines
+     * that fit (walked from the end — a plain `take` would keep the oldest). Blank when
+     * [perGroupLimit] <= 0, the peer is in no group with messages, or this is a group window
+     * (a group never carries private records its other members were not part of).
+     */
+    fun peerGroupHistoryText(
+        data: WechatData,
+        chat: WxChat,
+        perGroupLimit: Int,
+        maxChats: Int,
+        charBudget: Int,
+        mediaTier: String? = null,
+    ): String {
+        if (chat.type != WX_CHAT_SINGLE || perGroupLimit <= 0) return ""
+        val groups = data.chats
+            .filter { it.type == WX_CHAT_GROUP && chat.contactId in it.memberIds && it.messages.isNotEmpty() }
+            .sortedByDescending { it.messages.last().createdAtMillis }
+            .take(maxChats.coerceAtLeast(1))
+        if (groups.isEmpty()) return ""
+        val kept = mutableListOf<String>()
+        var used = PEER_GROUP_HISTORY_HEADER.length
+        for (group in groups) { // 活跃倒序：装不下时从尾部整群丢
+            val block = "◆ 群聊「${group.groupName.ifBlank { "（未命名群）" }}」\n" +
+                formatHistory(data, group, perGroupLimit, mediaTier)
+            if (charBudget > 0 && used + block.length > charBudget) {
+                if (kept.isNotEmpty()) break
+                // 一个群就超了剩余预算：只留从尾部数装得下的最近几行。
+                val lines = block.split('\n')
+                var first = lines.size
+                var size = used + lines.first().length
+                for (i in lines.size - 1 downTo 1) {
+                    if (size + 1 + lines[i].length > charBudget) break
+                    size += 1 + lines[i].length
+                    first = i
+                }
+                if (first >= lines.size) break
+                // 群标头行（第 0 行）始终保留，正文行从尾部数装得下的最近几条。
+                kept += (listOf(lines.first()) + lines.subList(first, lines.size)).joinToString("\n")
+                break
+            }
+            kept += block
+            used += block.length
+        }
+        if (kept.isEmpty()) return ""
+        return PEER_GROUP_HISTORY_HEADER + "\n\n" + kept.joinToString("\n\n")
     }
 
     /**

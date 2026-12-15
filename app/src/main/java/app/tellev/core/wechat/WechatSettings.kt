@@ -96,6 +96,15 @@ data class WechatSettings(
     val storyContextFilterTags: String = "",
     /** How many recent window messages to include as chat history. */
     val historyMessageLimit: Int = 40,
+    /**
+     * 私聊请求里 TA 所在群聊注入的每群记录条数（[WechatPromptKit.peerGroupHistoryText]）；
+     * 0 = 私聊不带群聊记录。
+     */
+    val peerGroupHistoryLimit: Int = 100,
+    /** 私聊请求最多注入 TA 所在的群数（按最近一条消息时间取最近的）。 */
+    val peerGroupHistoryMaxChats: Int = 10,
+    /** 私聊请求里群聊记录的总字符预算，超出先丢最久没动静的整群；0 = 不限。 */
+    val peerGroupHistoryCharBudget: Int = 60000,
     /** Generation sampling temperature for phone requests. */
     val temperature: Double = 0.7,
     /**

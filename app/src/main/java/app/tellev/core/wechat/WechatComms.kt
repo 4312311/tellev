@@ -270,9 +270,10 @@ class WechatComms(
 
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
-        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock)
+        val peerGroupText = settings.peerGroupText(data, chat)
+        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
         // Same line format as the history block, then the format reminder (last thing read).
-        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)))
+        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
 
         val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
             is Generated.Text -> generated.value
@@ -321,6 +322,17 @@ class WechatComms(
         )
     }
 
+    /**
+     * The 「TA 参加的群聊记录」 block a private window's request carries
+     * ([WechatPromptKit.peerGroupHistoryText]); blank for group windows and when the peer is
+     * in no group. Media lines use the group slot's tier, like the analysis request does.
+     */
+    private fun WechatSettings.peerGroupText(data: WechatData, chat: WxChat): String =
+        WechatPromptKit.peerGroupHistoryText(
+            data, chat, peerGroupHistoryLimit, peerGroupHistoryMaxChats, peerGroupHistoryCharBudget,
+            mediaTier = slotTier(WechatPromptSlot.GROUP),
+        )
+
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
     suspend fun buildChatPrompt(
         sessionId: String,
@@ -328,6 +340,7 @@ class WechatComms(
         data: WechatData,
         chat: WxChat,
         nowMillis: Long = data.nowMillis,
+        peerGroupText: String = "",
     ): String {
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
@@ -349,6 +362,7 @@ class WechatComms(
             characterContext = background.characterContext,
             nowMillis = nowMillis,
             historyText = historyText,
+            peerGroupText = peerGroupText,
         )
     }
 
@@ -601,6 +615,7 @@ class WechatComms(
             characterContext = background.characterContext,
             nowMillis = clock,
             historyText = historyText,
+            peerGroupText = settings.peerGroupText(data, chat),
         )
         val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {
             is Generated.Text -> generated.value
