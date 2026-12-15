@@ -204,7 +204,7 @@ tellev 的扩展运行环境是 SillyTavern / 酒馆助手兼容层的一个**�
 
 可以在 GitHub Releases 下载最新 APK：
 
-[tellev Releases](https://github.com/braze-taffo/tellev/releases)
+[tellev Releases](https://github.com/4312311/tellev/releases)
 
 目前发布的是正式版 APK，适合日常使用。安装前请确认设备允许安装来自浏览器或文件管理器的应用。
 
