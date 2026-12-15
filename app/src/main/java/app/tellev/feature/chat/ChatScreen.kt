@@ -883,6 +883,9 @@ private fun ChatContentScreen(
                                         token = runtimeToken,
                                     )
                                 },
+                                // Markdown 长文气泡整体是 WebView，宿主列表的双击判定
+                                // 被它的触摸消费挡掉；文档侧转发的双击在这里并回状态机。
+                                onDoubleTap = { if (barsGestureEnabled.value) barsVisibility.onTap() },
                             ),
                             onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                             onSwipeLeft = { viewModel.swipeMessage(index, 1) },
@@ -934,6 +937,7 @@ private fun ChatContentScreen(
                                 request = { operation, payload, callback ->
                                     viewModel.handleTavernMessageRequest(operation, payload, { inputText = it }, callback, runtimeToken)
                                 },
+                                onDoubleTap = { if (barsGestureEnabled.value) barsVisibility.onTap() },
                             ),
                             onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                         )
