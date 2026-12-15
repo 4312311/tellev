@@ -174,8 +174,12 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
 
     // One notice at a time: a new one replaces what is showing instead of queuing behind it
     // (a sticky one below would otherwise hold every later message back).
-    LaunchedEffect(error) {
+    // 聊天窗口开着时这里的 snackbar 会被窗口推入层盖住：错误交给窗口层的 SnackbarHost
+    // 显示并消费（WechatChatWindow），此处直接让路——两边抢同一个错误流，先消费方会把
+    // 另一方还没显示的协程取消掉，表现就是「报错时有时无」。
+    LaunchedEffect(error, openChatId) {
         error?.let {
+            if (openChatId != null) return@LaunchedEffect
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(it)
             viewModel.consumeError()
