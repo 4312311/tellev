@@ -1688,6 +1688,7 @@
     <string name="wx_world_entry_constant">常驻</string>
     <string name="wx_world_entry_keyed">关键词触发</string>
     <string name="wx_world_entry_disabled">世界书里已停用</string>
+    <string name="wx_world_entry_view_cd">查看内容</string>
     <string name="wx_worlds_picked_chars">勾选 %1$d 字</string>
     <string name="wx_worlds_picked_total">已选世界书的勾选内容合计 %1$d 字</string>
     <string name="wx_worlds_budget_label">世界书字数上限</string>

@@ -1688,6 +1688,7 @@
     <string name="wx_world_entry_constant">상시 삽입</string>
     <string name="wx_world_entry_keyed">키워드 발동</string>
     <string name="wx_world_entry_disabled">월드북에서 비활성화됨</string>
+    <string name="wx_world_entry_view_cd">내용 보기</string>
     <string name="wx_worlds_picked_chars">체크: %1$d자</string>
     <string name="wx_worlds_picked_total">선택한 체크 내용 합계: %1$d자</string>
     <string name="wx_worlds_budget_label">월드북 글자수 제한</string>

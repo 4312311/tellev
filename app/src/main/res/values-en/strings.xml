@@ -1688,6 +1688,7 @@
     <string name="wx_world_entry_constant">Always on</string>
     <string name="wx_world_entry_keyed">Keyword triggered</string>
     <string name="wx_world_entry_disabled">Disabled in the world book</string>
+    <string name="wx_world_entry_view_cd">View content</string>
     <string name="wx_worlds_picked_chars">Checked: %1$d chars</string>
     <string name="wx_worlds_picked_total">Checked content of the selected books: %1$d chars</string>
     <string name="wx_worlds_budget_label">World book character limit</string>

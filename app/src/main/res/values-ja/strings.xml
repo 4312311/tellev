@@ -1688,6 +1688,7 @@
     <string name="wx_world_entry_constant">常時挿入</string>
     <string name="wx_world_entry_keyed">キーワードで発動</string>
     <string name="wx_world_entry_disabled">世界書で無効</string>
+    <string name="wx_world_entry_view_cd">内容を見る</string>
     <string name="wx_worlds_picked_chars">チェック中: %1$d文字</string>
     <string name="wx_worlds_picked_total">選択中のチェック内容の合計: %1$d文字</string>
     <string name="wx_worlds_budget_label">世界書の文字数上限</string>

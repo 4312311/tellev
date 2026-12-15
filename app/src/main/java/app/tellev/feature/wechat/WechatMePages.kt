@@ -27,8 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1696,6 +1698,16 @@ private fun WechatWorldEntriesPage(
     val constantLabel = stringResource(R.string.wx_world_entry_constant)
     val keyedLabel = stringResource(R.string.wx_world_entry_keyed)
     val disabledLabel = stringResource(R.string.wx_world_entry_disabled)
+    val viewContentCd = stringResource(R.string.wx_world_entry_view_cd)
+    val closeLabel = stringResource(R.string.wx_close)
+    var preview by remember { mutableStateOf<WorldBookEntry?>(null) }
+    fun kindOf(entry: WorldBookEntry) = when {
+        !entry.enabled -> disabledLabel
+        entry.constant -> constantLabel
+        else -> keyedLabel
+    }
+    fun titleOf(entry: WorldBookEntry) = entry.comment.ifBlank { entry.content.lineSequence().firstOrNull().orEmpty() }
+        .trim().take(40).ifBlank { untitled }
 
     WechatSubPage(book.name, onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -1714,13 +1726,8 @@ private fun WechatWorldEntriesPage(
                 book.entries.forEachIndexed { index, entry ->
                     val inBook = entry.enabled
                     val isChecked = checked(entry)
-                    val title = entry.comment.ifBlank { entry.content.lineSequence().firstOrNull().orEmpty() }
-                        .trim().take(40).ifBlank { untitled }
-                    val kind = when {
-                        !inBook -> disabledLabel
-                        entry.constant -> constantLabel
-                        else -> keyedLabel
-                    }
+                    val title = titleOf(entry)
+                    val kind = kindOf(entry)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1753,6 +1760,13 @@ private fun WechatWorldEntriesPage(
                                 )
                             }
                         }
+                        IconButton(onClick = { preview = entry }) {
+                            Icon(
+                                Icons.Filled.Visibility,
+                                contentDescription = viewContentCd,
+                                tint = Wx.fg1,
+                            )
+                        }
                     }
                     if (index != book.entries.lastIndex) {
                         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
@@ -1760,6 +1774,37 @@ private fun WechatWorldEntriesPage(
                 }
             }
         }
+    }
+    preview?.let { entry ->
+        WxDialog(
+            onDismiss = { preview = null },
+            title = titleOf(entry),
+            content = {
+                Column {
+                    Text(kindOf(entry), fontSize = 12.sp, color = Wx.fg1)
+                    if (entry.keys.isNotEmpty()) {
+                        Text(
+                            entry.keys.joinToString("、"),
+                            fontSize = 12.sp,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    Text(
+                        entry.content,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        color = Wx.fg0,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
+            },
+            confirmText = closeLabel,
+            onConfirm = { preview = null },
+        )
     }
 }
 

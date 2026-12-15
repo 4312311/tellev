@@ -1620,6 +1620,7 @@ wx_world_entry_untitled	(untitled)	（無題）	(제목 없음)
 wx_world_entry_constant	Always on	常時挿入	상시 삽입
 wx_world_entry_keyed	Keyword triggered	キーワードで発動	키워드 발동
 wx_world_entry_disabled	Disabled in the world book	世界書で無効	월드북에서 비활성화됨
+wx_world_entry_view_cd	View content	内容を見る	내용 보기
 wx_worlds_picked_chars	Checked: %1$d chars	チェック中: %1$d文字	체크: %1$d자
 wx_worlds_picked_total	Checked content of the selected books: %1$d chars	選択中のチェック内容の合計: %1$d文字	선택한 체크 내용 합계: %1$d자
 wx_worlds_budget_label	World book character limit	世界書の文字数上限	월드북 글자수 제한

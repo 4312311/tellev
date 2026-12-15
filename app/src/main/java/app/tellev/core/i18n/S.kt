@@ -1691,6 +1691,7 @@ object S {
     const val wx_world_entry_constant = "wx_world_entry_constant"
     const val wx_world_entry_keyed = "wx_world_entry_keyed"
     const val wx_world_entry_disabled = "wx_world_entry_disabled"
+    const val wx_world_entry_view_cd = "wx_world_entry_view_cd"
     const val wx_worlds_picked_chars = "wx_worlds_picked_chars"
     const val wx_worlds_picked_total = "wx_worlds_picked_total"
     const val wx_worlds_budget_label = "wx_worlds_budget_label"
@@ -3629,6 +3630,7 @@ object S {
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
         "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
         "wx_world_entry_disabled" to R.string.wx_world_entry_disabled,
+        "wx_world_entry_view_cd" to R.string.wx_world_entry_view_cd,
         "wx_worlds_picked_chars" to R.string.wx_worlds_picked_chars,
         "wx_worlds_picked_total" to R.string.wx_worlds_picked_total,
         "wx_worlds_budget_label" to R.string.wx_worlds_budget_label,
@@ -5568,6 +5570,7 @@ object S {
         "wx_world_entry_constant" to "常驻",
         "wx_world_entry_keyed" to "关键词触发",
         "wx_world_entry_disabled" to "世界书里已停用",
+        "wx_world_entry_view_cd" to "查看内容",
         "wx_worlds_picked_chars" to "勾选 %1\$d 字",
         "wx_worlds_picked_total" to "已选世界书的勾选内容合计 %1\$d 字",
         "wx_worlds_budget_label" to "世界书字数上限",
