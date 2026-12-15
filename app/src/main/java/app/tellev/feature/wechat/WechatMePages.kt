@@ -1625,23 +1625,24 @@ private fun WechatWorldSettingsPage(
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
                             Checkbox(checked = attached, onCheckedChange = null)
+                            // 名字独占一行自由换行；标记挪到小字行行首，长书名不再把它挤成竖排。
                             Column(Modifier.weight(1f)) {
+                                Text(option.name, fontSize = 17.sp, color = Wx.fg0)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(option.name, fontSize = 17.sp, color = Wx.fg0)
                                     if (option.id == linkedId) {
-                                        Spacer(Modifier.width(6.dp))
                                         Text(
                                             stringResource(R.string.wx_worlds_linked_badge),
                                             fontSize = 11.sp,
                                             color = Wx.orange,
                                         )
+                                        Spacer(Modifier.width(6.dp))
                                     }
+                                    Text(
+                                        stringResource(R.string.wx_worlds_picked_chars, picked(option)),
+                                        fontSize = 11.sp,
+                                        color = Wx.fg1,
+                                    )
                                 }
-                                Text(
-                                    stringResource(R.string.wx_worlds_picked_chars, picked(option)),
-                                    fontSize = 11.sp,
-                                    color = Wx.fg1,
-                                )
                             }
                             if (attached) {
                                 Text(
