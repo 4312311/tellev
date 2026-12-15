@@ -975,7 +975,8 @@ object WechatPromptKit {
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier)
         val reminder = if (chat.type != WX_CHAT_GROUP && peerGroupText.isNotBlank()) {
             CHAT_REPLY_FORMAT_REMINDER +
-                "（再提醒：群聊记录只是背景，只以 {{chatName}} 一人的身份回话，不替群里其他人说话，也不要主动接群里别人说的话。）"
+                "（再提醒：上面的群聊记录只是 TA 也看得到的背景，这次回复只以 {{chatName}} 一人的身份" +
+                "回这个私聊窗口——不写任何群聊内容，不替群里其他人说话，也不主动接群里别人说的话。）"
         } else CHAT_REPLY_FORMAT_REMINDER
         return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
     }
@@ -1145,8 +1146,10 @@ object WechatPromptKit {
      * [CHAT_REPLY_FORMAT_REMINDER] 不进槽的道理）。
      */
     private const val PEER_GROUP_HISTORY_HEADER =
-        "【TA 参加的群聊记录】（下面这些群用户和 TA 都在，里面的内容双方都知道。" +
-            "这只是你所知的背景：回复时不要替群里其他人说话，也不要主动接群里别人说的话——除非用户提起。）"
+        "【TA 参加的群聊记录】（下面这些群都是当前和用户私聊的这位联系人本人在的群，" +
+            "每一条 TA 本来就看得到，你们双方都知道这些事。这些记录只是私聊的背景材料：" +
+            "这次回复仍然只写这个私聊窗口，绝不要在私聊里生成任何群聊内容，" +
+            "也不要替群里其他人说话，不要主动接群里别人说的话——除非用户提起。）"
 
     /**
      * Assemble the 「TA 参加的群聊记录」 block of one private window request: groups the peer

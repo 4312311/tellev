@@ -126,7 +126,7 @@ class WechatPeerGroupHistoryTest {
                 ),
             ),
         )
-        val out = text(d, budget = 250)
+        val out = text(d, budget = 320)
         assertTrue(out.contains("活跃群"))
         assertTrue(out.contains("最新"))
         assertFalse(out.contains("最旧"))
@@ -181,11 +181,15 @@ class WechatPeerGroupHistoryTest {
         val d = data(listOf(group("g1", "活跃群", listOf("p1"), listOf(msg("m1", "p2", "群里的话")))))
         val block = text(d)
         val guarded = WechatPromptKit.chatUserTurn(d, single, nowMillis = 1L, peerGroupText = block)
-        assertTrue(guarded.contains("只以 林雨 一人的身份回话"))
+        assertTrue(guarded.contains("只以 林雨 一人的身份"))
+        // 块头与提醒都把「不写群聊内容」说死。
+        assertTrue(guarded.contains("不写任何群聊内容"))
+        assertTrue(block.contains("绝不要在私聊里生成任何群聊内容"))
+        assertTrue(block.contains("TA 本来就看得到"))
         assertFalse(guarded.contains("{{"))
         // 群窗口不带块、也不带提醒；私聊没块时同样不提醒。
         val groupWindow = group("g1", "活跃群", listOf("p1"), emptyList())
-        assertFalse(WechatPromptKit.chatUserTurn(d, groupWindow, nowMillis = 1L, peerGroupText = block).contains("一人的身份回话"))
-        assertFalse(WechatPromptKit.chatUserTurn(d, single, nowMillis = 1L).contains("一人的身份回话"))
+        assertFalse(WechatPromptKit.chatUserTurn(d, groupWindow, nowMillis = 1L, peerGroupText = block).contains("一人的身份"))
+        assertFalse(WechatPromptKit.chatUserTurn(d, single, nowMillis = 1L).contains("一人的身份"))
     }
 }
