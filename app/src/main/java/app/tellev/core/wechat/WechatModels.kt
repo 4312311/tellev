@@ -337,6 +337,11 @@ data class WechatSessionSettings(
      * check is the only switch, so a disabled entry rides along once picked here.
      */
     val worldBookExtraEntries: Map<String, List<String>> = emptyMap(),
+    /**
+     * 勾选的条目不看关键词、每次请求全部注入（默认）；关掉后常驻条目必带，关键词条目要
+     * 正文最近的消息命中关键词才注入（[WorldInfoScanner] 的 ST 规则，递归关闭）。
+     */
+    val worldBookAlwaysInject: Boolean = true,
     val storyContextFloors: Int = 10,
     val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",

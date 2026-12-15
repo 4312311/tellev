@@ -314,6 +314,7 @@ class WechatComms(
             worldBookIds = own.worldBookIds,
             worldBookExcludedEntries = own.worldBookExcludedEntries,
             worldBookExtraEntries = own.worldBookExtraEntries,
+            worldBookAlwaysInject = own.worldBookAlwaysInject,
             storyContextFloors = own.storyContextFloors,
             storyContextFilter = own.storyContextFilter,
             storyContextFilterTags = own.storyContextFilterTags,
@@ -338,7 +339,7 @@ class WechatComms(
             settings.historyMessageLimit,
             settings.slotTier(chatPromptSlot(chat)),
         )
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
@@ -353,19 +354,31 @@ class WechatComms(
 
     /**
      * Text of the attached world books for one request: every entry the phone checks (see
-     * [WechatPromptKit.activeWorldEntries]), cut to the char limit. The entries are story
-     * text, so their `{{user}}`/`{{char}}` resolve like the card's ([StoryBackground.expand]).
+     * [WechatPromptKit.activeWorldEntries]), cut to the char limit. With the session's
+     * 「条目全部注入」 switched off, the checked entries go through a keyed scan of the story
+     * floors instead ([WechatPromptKit.keyedWorldEntries], scan depth from the story's world
+     * info settings, per-entry overrides honored). The entries are story text, so their
+     * `{{user}}`/`{{char}}` resolve like the card's ([StoryBackground.expand]).
      */
-    private suspend fun buildWorldText(settings: WechatSettings, background: StoryBackground): String {
+    private suspend fun buildWorldText(sessionId: String, settings: WechatSettings, background: StoryBackground): String {
         if (settings.worldBookIds.isEmpty()) return ""
+        val keyed = !settings.worldBookAlwaysInject
+        // 关键词模式的扫描材料：正文楼层全文（逐条留好，各条目的扫描深度从末尾往前取）。
+        val storyMessages = if (keyed) readStoryMessages(sessionId) else emptyList()
+        val scanDepth = if (keyed) {
+            runCatching { dataStore.readWorldInfoSettings().scanDepth }.getOrDefault(12)
+        } else 0
+        val scanTextOf = WechatPromptKit.depthScanText(storyMessages, scanDepth)
         val chunks = mutableListOf<String>()
         for (id in settings.worldBookIds) {
             val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: continue
-            val active = WechatPromptKit.activeWorldEntries(
-                book.entries,
-                excluded = settings.worldBookExcludedEntries[id]?.toSet().orEmpty(),
-                extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty(),
-            )
+            val excluded = settings.worldBookExcludedEntries[id]?.toSet().orEmpty()
+            val extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty()
+            val active = if (keyed) {
+                WechatPromptKit.keyedWorldEntries(book.entries, excluded, extra, entrySearchText = scanTextOf)
+            } else {
+                WechatPromptKit.activeWorldEntries(book.entries, excluded, extra)
+            }
             chunks += active.map { background.expand(it.content.trim()) }
         }
         return WechatPromptKit.fitCharBudget(chunks, settings.worldBookCharLimit).joinToString("\n\n")
@@ -577,7 +590,7 @@ class WechatComms(
         val clock = data.nowMillis
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val historyText = WechatPromptKit.formatHistory(data, chat, settings.historyMessageLimit)
         val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
             settings = settings,
@@ -643,7 +656,7 @@ class WechatComms(
         val clock = data.nowMillis
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val systemPrompt = WechatWalletOps.buildSystemPrompt(
             me = data.userInfo,
             contactsText = WechatWalletOps.contactsText(data),
@@ -788,7 +801,7 @@ class WechatComms(
 
         val clock = data.nowMillis
         val background = storyBackground(sessionId, data.userInfo.nickname.ifBlank { "User" })
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val realNow = SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())
         val system = buildString {
             if (worldText.isNotBlank()) append("【世界设定】\n").append(worldText).append("\n\n")
@@ -883,7 +896,7 @@ class WechatComms(
         val earliest = data.momentsRefreshedAt.takeIf { it > 0L } ?: clock - 24L * 60 * 60 * 1000
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val systemPrompt = WechatPromptKit.buildMomentsSystemPrompt(
             settings = settings,
             data = data,
@@ -1069,7 +1082,7 @@ class WechatComms(
             ?: return ContactsResult(emptyList(), UiStrings.get(S.wx_error_no_provider))
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val systemPrompt = WechatPromptKit.buildContactSystemPrompt(
             settings = settings,
             userName = data.userInfo.nickname,
@@ -1196,7 +1209,7 @@ class WechatComms(
         )
         val momentsText = WechatRelationshipOps.momentsText(data, contactId, settings.relMomentsLimit)
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val incremental = !settings.relMilestoneFullReplace
         val knownText = if (incremental) {
             WechatRelationshipOps.knownMilestonesText(data.relationships[contactId]?.milestones.orEmpty())
@@ -1322,7 +1335,7 @@ class WechatComms(
             ?: return AvatarPromptsResult(emptyMap(), UiStrings.get(S.wx_error_no_provider))
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(settings, background)
+        val worldText = buildWorldText(sessionId, settings, background)
         val cards = contacts.filter { it.characterId.isNotBlank() }.associate { contact ->
             contact.id to runCatching { dataStore.readCharacter(contact.characterId).description }
                 .getOrNull().orEmpty()

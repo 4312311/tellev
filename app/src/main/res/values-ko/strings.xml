@@ -1678,6 +1678,8 @@
     <string name="wx_session_settings_note">월드북과 스토리 필터는 대화별로 독립적이며, 같은 캐릭터의 새 대화는 이전 대화의 선택에서 시작합니다</string>
     <string name="wx_worlds_empty">월드북 없음</string>
     <string name="wx_worlds_search_empty">일치하는 월드북이 없습니다</string>
+    <string name="wx_worlds_inject_all">条目全部注入</string>
+    <string name="wx_worlds_inject_all_hint">开：勾选的条目不看关键词，每次请求全部带上。关：常驻条目必带，关键词条目要正文最近的消息命中关键词才带上；没有正文会话时只剩常驻条目。</string>
     <string name="wx_worlds_linked_badge">캐릭터 연동</string>
     <string name="wx_worlds_over_limit_title">체크 콘텐츠가 상한을 초과했습니다</string>
     <string name="wx_worlds_over_limit_body">체크한 항목의 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.</string>

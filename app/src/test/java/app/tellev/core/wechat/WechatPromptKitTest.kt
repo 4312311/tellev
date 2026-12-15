@@ -462,6 +462,85 @@ class WechatPromptKitTest {
         assertEquals(listOf("命中条目", "常驻A"), WechatPromptKit.fitCharBudget(listOf("命中条目", "常驻A"), 0))
     }
 
+    @Test fun `keyed scan injects constants and key hits from the story floors`() {
+        fun entry(
+            id: String, order: Int, content: String, constant: Boolean = false,
+            keys: List<String> = emptyList(), scanDepth: Int? = null,
+        ) = app.tellev.core.model.WorldBookEntry(
+            id = id, keys = keys, content = content, constant = constant,
+            insertionOrder = order, scanDepth = scanDepth,
+        )
+        val entries = listOf(
+            entry("offKeyed", 300, "停用命中", keys = listOf("雨")).copy(enabled = false),
+            entry("const", 100, "常驻", constant = true),
+            entry("keyedHit", 200, "命中", keys = listOf("雨")),
+            entry("keyedMiss", 400, "未命中", keys = listOf("雪")),
+            entry("noKeys", 500, "无关键词"),
+            entry("deepMiss", 600, "深处未命中", keys = listOf("打雷"), scanDepth = 1),
+            entry("deepHit", 700, "深处命中", keys = listOf("下雨"), scanDepth = 1),
+        )
+        fun floor(id: String, content: String) =
+            ChatMessage(id = id, role = MessageRole.Character, name = "林雨", content = content, createdAtMillis = 0L)
+        // depthScanText takes the last N floors; entry scanDepth=1 only sees the newest one.
+        val floors = listOf(floor("f1", "早上打雷了"), floor("f2", "下午下雨了"))
+        val scanOf = WechatPromptKit.depthScanText(floors, 12)
+        // Constants ride; keyed entries need a key hit; keyless never; the depth-1 entries are
+        // judged on the newest floor alone. Order: higher insertionOrder first.
+        assertEquals(
+            listOf("深处命中", "命中", "常驻"),
+            WechatPromptKit.keyedWorldEntries(entries, entrySearchText = scanOf).map { it.content },
+        )
+        // The phone's check still gates: unchecked never rides, a picked book-disabled entry is
+        // judged on its keys like any other.
+        assertEquals(
+            listOf("深处命中", "停用命中", "常驻"),
+            WechatPromptKit.keyedWorldEntries(
+                entries, excluded = setOf("keyedHit"), extra = setOf("offKeyed"),
+                entrySearchText = scanOf,
+            ).map { it.content },
+        )
+        // No floors at all (the phone works without a story): only constants remain.
+        assertEquals(
+            listOf("常驻"),
+            WechatPromptKit.keyedWorldEntries(entries, entrySearchText = WechatPromptKit.depthScanText(emptyList(), 12))
+                .map { it.content },
+        )
+    }
+
+    @Test fun `keyed scan follows the entry's selective logic`() {
+        fun entry(keys: List<String>, secondary: List<String>, logic: Int) = app.tellev.core.model.WorldBookEntry(
+            id = "e", keys = keys, secondaryKeys = secondary, content = "条目",
+            selectiveLogic = logic, insertionOrder = 100,
+        )
+        fun floors(text: String) = listOf(
+            ChatMessage(id = "f", role = MessageRole.Character, name = "林雨", content = text, createdAtMillis = 0L),
+        )
+        val scanOf = WechatPromptKit.depthScanText(floors("雨过天晴"), 12)
+        // AND_ANY: a primary hit alone is not enough without a secondary hit.
+        assertEquals(
+            emptyList<String>(),
+            WechatPromptKit.keyedWorldEntries(
+                listOf(entry(keys = listOf("雨"), secondary = listOf("冰雹"), logic = 0)),
+                entrySearchText = scanOf,
+            ).map { it.content },
+        )
+        // NOT_ANY: the primary hit is suppressed while the forbidden key is present.
+        assertEquals(
+            emptyList<String>(),
+            WechatPromptKit.keyedWorldEntries(
+                listOf(entry(keys = listOf("雨"), secondary = listOf("晴"), logic = 2)),
+                entrySearchText = scanOf,
+            ).map { it.content },
+        )
+        assertEquals(
+            listOf("条目"),
+            WechatPromptKit.keyedWorldEntries(
+                listOf(entry(keys = listOf("雨"), secondary = listOf("晴"), logic = 2)),
+                entrySearchText = WechatPromptKit.depthScanText(floors("一直在下雨"), 12),
+            ).map { it.content },
+        )
+    }
+
     @Test fun `built-in chat prompts describe the typed line format with the tier's message types`() {
         val lineShape = Regex("""^\[\d{2}:\d{2}] \[[^\]]+][^:：]+[:：] .*""")
         // 每档的规则里只教自己能产出的类型；示例里也只出现这些（排除句里点到被排除的类型名不算）。

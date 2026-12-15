@@ -1538,10 +1538,14 @@ private fun WechatWorldSettingsPage(
 ) {
     var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
     LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
+    // 关键词模式算「已生效」要扫正文楼层；没有正文会话时楼层为空，关键词条目按不命中算（与请求一致）。
+    var scan by remember { mutableStateOf<WechatViewModel.StoryScan?>(null) }
+    LaunchedEffectCompat { viewModel.listStoryScan { scan = it } }
     val toast = rememberSavedToast()
     // Books and entry picks belong to this conversation; the character budget is phone-wide.
     val own = data.sessionSettings ?: WechatSessionSettings()
     val selected = own.worldBookIds.toSet()
+    val keyedMode = !own.worldBookAlwaysInject
     var budget by rememberSaveable { mutableStateOf(settings.worldBookCharLimit.toString()) }
     DebouncedAutoSaveEffect(
         values = { listOf(budget) },
@@ -1575,15 +1579,27 @@ private fun WechatWorldSettingsPage(
         if (q.isEmpty()) ordered else ordered.filter { it.name.contains(q, ignoreCase = true) }
     }
 
-    // Characters a book contributes: every entry the phone checks — they all ride on every request.
-    fun picked(book: WechatViewModel.WorldBookOption): Int = WechatPromptKit.pickedWorldChars(
-        book.entries,
-        excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet(),
-        extra = own.worldBookExtraEntries[book.id].orEmpty().toSet(),
-    )
+    // Characters a book contributes. 全部注入模式 = 勾选的条目全算；关键词模式 = 常驻 + 扫描
+    // 正文楼层命中的（[WechatPromptKit.keyedWorldEntries]，深度跟请求侧一致）。
+    fun effectiveEntries(book: WechatViewModel.WorldBookOption): List<WorldBookEntry> {
+        val excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet()
+        val extra = own.worldBookExtraEntries[book.id].orEmpty().toSet()
+        val material = scan
+        if (!keyedMode || material == null) {
+            return WechatPromptKit.activeWorldEntries(book.entries, excluded, extra)
+        }
+        return WechatPromptKit.keyedWorldEntries(
+            book.entries, excluded, extra,
+            entrySearchText = WechatPromptKit.depthScanText(material.messages, material.scanDepth),
+        )
+    }
+    fun picked(book: WechatViewModel.WorldBookOption): Int = effectiveEntries(book).sumOf { it.content.length }
+    val charsByBook = remember(options, scan, own, keyedMode) {
+        options.associate { it.id to picked(it) }
+    }
 
     // 勾选合计超过上限：弹一次窗说明后果，确认后不再重复弹，直到回到限内再次超限。
-    val total = options.filter { it.id in selected }.sumOf { picked(it) }
+    val total = options.filter { it.id in selected }.sumOf { charsByBook.getValue(it.id) }
     val budgetValue = budget.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0
     val overLimit = total > budgetValue
     var overLimitAcked by rememberSaveable { mutableStateOf(false) }
@@ -1602,6 +1618,25 @@ private fun WechatWorldSettingsPage(
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_worlds_desc), fontSize = 14.sp, color = Wx.fg1)
             Text(stringResource(R.string.wx_session_settings_note), fontSize = 14.sp, color = Wx.fg1)
+            Spacer(Modifier.height(4.dp))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_worlds_inject_all), fontSize = 17.sp, color = Wx.fg0)
+                        Text(stringResource(R.string.wx_worlds_inject_all_hint), fontSize = 12.sp, color = Wx.fg1)
+                    }
+                    Switch(
+                        checked = own.worldBookAlwaysInject,
+                        onCheckedChange = {
+                            viewModel.updateSessionSettings { s -> s.copy(worldBookAlwaysInject = it) }
+                            toast()
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             WxSearchBar(query, { query = it }, placeholder = stringResource(R.string.wx_search))
             Spacer(Modifier.height(4.dp))
@@ -1638,7 +1673,7 @@ private fun WechatWorldSettingsPage(
                                         Spacer(Modifier.width(6.dp))
                                     }
                                     Text(
-                                        stringResource(R.string.wx_worlds_picked_chars, picked(option)),
+                                        stringResource(R.string.wx_worlds_picked_chars, charsByBook[option.id] ?: 0),
                                         fontSize = 11.sp,
                                         color = Wx.fg1,
                                     )
@@ -1678,7 +1713,11 @@ private fun WechatWorldSettingsPage(
     }
     WxSlideOver(visible = pickingBookId.isNotEmpty()) {
         (options.firstOrNull { it.id == pickingBookId } ?: lastPickedBook)?.let { book ->
-            WechatWorldEntriesPage(viewModel = viewModel, own = own, book = book, onBack = { pickingBookId = "" })
+            WechatWorldEntriesPage(
+                viewModel = viewModel, own = own, book = book,
+                keyedMode = keyedMode, scan = scan,
+                onBack = { pickingBookId = "" },
+            )
         }
     }
 }
@@ -1688,13 +1727,24 @@ private fun WechatWorldEntriesPage(
     viewModel: WechatViewModel,
     own: WechatSessionSettings,
     book: WechatViewModel.WorldBookOption,
+    keyedMode: Boolean,
+    scan: WechatViewModel.StoryScan?,
     onBack: () -> Unit,
 ) {
     val excluded = own.worldBookExcludedEntries[book.id].orEmpty().toSet()
     val extra = own.worldBookExtraEntries[book.id].orEmpty().toSet()
     // 微信的勾选是唯一开关：启用的默认勾、书里停用的默认不勾，勾了就每次进上下文。
     fun checked(entry: WorldBookEntry) = if (entry.enabled) entry.id !in excluded else entry.id in extra
-    val effective = book.entries.count { checked(it) && it.content.isNotBlank() }
+    // 关键词模式下「微信里生效」按扫描正文命中的算（勾选只是资格），字数同理。
+    val effectiveEntries = if (keyedMode && scan != null) {
+        WechatPromptKit.keyedWorldEntries(
+            book.entries, excluded, extra,
+            entrySearchText = WechatPromptKit.depthScanText(scan.messages, scan.scanDepth),
+        )
+    } else {
+        book.entries.filter { checked(it) && it.content.isNotBlank() }
+    }
+    val effective = effectiveEntries.size
     val untitled = stringResource(R.string.wx_world_entry_untitled)
     val constantLabel = stringResource(R.string.wx_world_entry_constant)
     val keyedLabel = stringResource(R.string.wx_world_entry_keyed)
@@ -1717,7 +1767,7 @@ private fun WechatWorldEntriesPage(
                     R.string.wx_worlds_entries_summary,
                     effective,
                     book.entries.size,
-                    WechatPromptKit.pickedWorldChars(book.entries, excluded, extra),
+                    effectiveEntries.sumOf { it.content.length },
                 ),
                 fontSize = 14.sp,
                 color = Wx.fg1,

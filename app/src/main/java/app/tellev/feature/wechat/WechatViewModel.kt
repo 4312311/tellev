@@ -1734,6 +1734,20 @@ class WechatViewModel(
         }
     }
 
+    /** 关键词模式算「已生效字数」用的正文材料：楼层全文 + 扫描深度；没有正文会话时 [StoryScan.hasStory] 为 false。 */
+    data class StoryScan(val messages: List<ChatMessage>, val scanDepth: Int, val hasStory: Boolean)
+
+    fun listStoryScan(onLoaded: (StoryScan) -> Unit) {
+        viewModelScope.launch {
+            val id = _sessionId.value
+            val messages = if (id != null) {
+                runCatching { dataStore.readChatSession(id).messages }.getOrDefault(emptyList())
+            } else emptyList()
+            val depth = runCatching { dataStore.readWorldInfoSettings().scanDepth }.getOrDefault(12)
+            onLoaded(StoryScan(messages, depth, id != null))
+        }
+    }
+
     /** Change this conversation's own phone settings (world books, story filter). */
     fun updateSessionSettings(transform: (WechatSessionSettings) -> WechatSessionSettings) {
         viewModelScope.launch {

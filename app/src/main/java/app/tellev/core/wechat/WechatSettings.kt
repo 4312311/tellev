@@ -86,6 +86,8 @@ data class WechatSettings(
     val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
     /** Legacy app-wide extra picks (see [worldBookIds]); seeds [WechatSessionSettings] once. */
     val worldBookExtraEntries: Map<String, List<String>> = emptyMap(),
+    /** 勾了就全注入；false = 关键词条目扫正文楼层命中才注入（会话级字段镜像，见 [WechatSessionSettings]）。 */
+    val worldBookAlwaysInject: Boolean = true,
     /** Carry recent story floors into phone requests as background context. */
     val includeStoryContext: Boolean = true,
     /** Legacy app-wide story floor count / filter (see [worldBookIds]); seeds the conversation once. */

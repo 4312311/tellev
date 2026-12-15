@@ -3,6 +3,7 @@ package app.tellev.core.wechat
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
 import app.tellev.core.model.WorldBookEntry
+import app.tellev.core.prompt.WorldInfoScanner
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1503,6 +1504,50 @@ object WechatPromptKit {
         excluded: Set<String> = emptySet(),
         extra: Set<String> = emptySet(),
     ): Int = activeWorldEntries(entries, excluded, extra).sumOf { it.content.length }
+
+    /**
+     * Entries a keyed scan injects from one world book: the checked ones a [WorldInfoScanner]
+     * run over the story floors activates — constants always ride, keyed entries need a key
+     * hit (ST rules: selective logic, whole words, `/regex/` keys, inclusion groups, trigger
+     * probability; recursion off). The phone's check still is the only gate ([excluded] /
+     * [extra], see [activeWorldEntries]); a checked entry the book disables is judged like an
+     * enabled one. [entrySearchText] hands each entry its scan text (its per-entry scan depth
+     * applies there). Higher insertionOrder (= ST `order`) first, the order the character
+     * budget is spent in.
+     */
+    fun keyedWorldEntries(
+        entries: List<WorldBookEntry>,
+        excluded: Set<String> = emptySet(),
+        extra: Set<String> = emptySet(),
+        entrySearchText: (WorldBookEntry) -> String = { "" },
+    ): List<WorldBookEntry> {
+        val checked = entries.filter { entry ->
+            val picked = if (entry.enabled) entry.id !in excluded else entry.id in extra
+            picked && entry.content.isNotBlank()
+        }
+        // The scanner drops book-disabled entries outright; the phone's picks among them are
+        // judged on their keys, so they go in as enabled.
+        val activated = WorldInfoScanner(maxRecursionSteps = 0).scan(
+            entries = checked.map { if (it.enabled) it else it.copy(enabled = true) },
+            searchText = "",
+            expand = { _, content -> content },
+            entrySearchText = entrySearchText,
+        ).allActivated.map { it.entry }
+        return activated.sortedWith(compareByDescending<WorldBookEntry> { it.insertionOrder }.thenBy { it.id })
+    }
+
+    /**
+     * Keyed scan 的取文函数：楼层列表按深度取末尾若干楼拼成扫描文本，条目自带的扫描深度
+     * 覆盖 [defaultDepth]；同一深度只拼一次（[cache]）。
+     */
+    fun depthScanText(
+        messages: List<ChatMessage>,
+        defaultDepth: Int,
+        cache: MutableMap<Int, String> = HashMap(),
+    ): (WorldBookEntry) -> String = { entry ->
+        val depth = (entry.scanDepth ?: defaultDepth).coerceAtLeast(0)
+        cache.getOrPut(depth) { messages.takeLast(depth).joinToString("\n") { it.content } }
+    }
 
     /**
      * Keep [texts] (already in priority order) until [charLimit] characters are used up. An

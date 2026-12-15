@@ -1681,6 +1681,8 @@ object S {
     const val wx_session_settings_note = "wx_session_settings_note"
     const val wx_worlds_empty = "wx_worlds_empty"
     const val wx_worlds_search_empty = "wx_worlds_search_empty"
+    const val wx_worlds_inject_all = "wx_worlds_inject_all"
+    const val wx_worlds_inject_all_hint = "wx_worlds_inject_all_hint"
     const val wx_worlds_linked_badge = "wx_worlds_linked_badge"
     const val wx_worlds_over_limit_title = "wx_worlds_over_limit_title"
     const val wx_worlds_over_limit_body = "wx_worlds_over_limit_body"
@@ -3622,6 +3624,8 @@ object S {
         "wx_session_settings_note" to R.string.wx_session_settings_note,
         "wx_worlds_empty" to R.string.wx_worlds_empty,
         "wx_worlds_search_empty" to R.string.wx_worlds_search_empty,
+        "wx_worlds_inject_all" to R.string.wx_worlds_inject_all,
+        "wx_worlds_inject_all_hint" to R.string.wx_worlds_inject_all_hint,
         "wx_worlds_linked_badge" to R.string.wx_worlds_linked_badge,
         "wx_worlds_over_limit_title" to R.string.wx_worlds_over_limit_title,
         "wx_worlds_over_limit_body" to R.string.wx_worlds_over_limit_body,
@@ -5564,6 +5568,8 @@ object S {
         "wx_session_settings_note" to "世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择",
         "wx_worlds_empty" to "没有世界书",
         "wx_worlds_search_empty" to "没有匹配的世界书",
+        "wx_worlds_inject_all" to "条目全部注入",
+        "wx_worlds_inject_all_hint" to "开：勾选的条目不看关键词，每次请求全部带上。关：常驻条目必带，关键词条目要正文最近的消息命中关键词才带上；没有正文会话时只剩常驻条目。",
         "wx_worlds_linked_badge" to "角色卡关联",
         "wx_worlds_over_limit_title" to "勾选内容超出上限",
         "wx_worlds_over_limit_body" to "勾选条目合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
@@ -5575,10 +5581,10 @@ object S {
         "wx_world_entry_keyed" to "关键词触发",
         "wx_world_entry_disabled" to "世界书里已停用",
         "wx_world_entry_view_cd" to "查看内容",
-        "wx_worlds_picked_chars" to "勾选 %1\$d 字",
-        "wx_worlds_picked_total" to "已选世界书的勾选内容合计 %1\$d 字",
+        "wx_worlds_picked_chars" to "已生效 %1\$d 字",
+        "wx_worlds_picked_total" to "已选世界书已生效内容合计 %1\$d 字",
         "wx_worlds_budget_label" to "世界书字数上限",
-        "wx_worlds_budget_hint" to "勾选的条目每次请求都会带上，世界书里停用的条目也可勾选；超出上限时按条目优先级从高到低保留。填 0 表示不限制",
+        "wx_worlds_budget_hint" to "「条目全部注入」开着时勾选的条目每次请求都带上，世界书里停用的条目也可勾选；关掉后常驻条目仍每次带上，关键词条目要正文命中才带上。超出上限时按条目优先级从高到低保留。填 0 表示不限制",
         "wx_story_include" to "携带剧情上下文",
         "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
         "wx_story_floors" to "最近楼层数量",
