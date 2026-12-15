@@ -338,6 +338,30 @@ class WechatReplyAssemblerTest {
         assertEquals(true, merge.data.clockMigrated)
     }
 
+    @Test fun `a story block that copies the window's recent lines is deduplicated`() {
+        val old = listOf(
+            WxMessage(id = "old1", senderId = "p1", type = WX_MSG_TEXT, text = "今天被客户 气死了真的", createdAtMillis = at(2026, 12, 3, 20, 0)),
+            WxMessage(id = "old2", senderId = WX_ME, type = WX_MSG_TEXT, text = "嗯", createdAtMillis = at(2026, 12, 3, 20, 1)),
+        )
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1", old)))
+        val copied = taggedFloor(
+            "f1",
+            block(
+                "江棠", "私聊",
+                // Same sender and words as old1: dropped. Only the whitespace run apart: dropped too.
+                "[21:05] [文本]江棠: 今天被客户 气死了真的",
+                "[21:06] [文本]江棠: 今天被客户  气死了真的",
+                // Short texts repeat naturally between people: kept.
+                "[21:07] [文本]江棠: 嗯",
+                "[21:08] [文本]江棠: 新的消息来了",
+            ),
+        )
+        val merge = WechatReplyAssembler.mergeStory(d, listOf(copied))
+        val chat = merge.data.chat("c1")!!
+        assertEquals(4, chat.messages.size)
+        assertEquals(listOf("今天被客户 气死了真的", "嗯", "嗯", "新的消息来了"), chat.messages.map { it.text })
+    }
+
     @Test fun `a regenerated floor whose time moved is withdrawn and read again`() {
         val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
         val original = taggedFloor("f1", block("江棠", "私聊", "[21:05] 旧内容"))

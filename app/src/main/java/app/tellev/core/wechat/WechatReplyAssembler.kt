@@ -14,6 +14,9 @@ import java.util.UUID
  */
 object WechatReplyAssembler {
 
+    /** 折叠比较用的连续空白。 */
+    private val WHITESPACE_RUN = Regex("\\s+")
+
     /** 一条动作行解析出的落地动作：把 [kind]（`WX_ACTION_*`）写到 [targetMessageId] 上，操作人是 [contactName]。 */
     data class ResolvedAction(
         val kind: String,
@@ -418,6 +421,21 @@ object WechatReplyAssembler {
                     continue
                 }
                 earlierPictures[floor.id]?.let { spare -> fresh = fresh.map { reusePicture(it, spare) } }
+                // 模型有时把窗口最近几行原样搬回块里：发送人和内容（折叠空白后）都与窗口
+                // 最近 20 条中某条完全相同的新文本消息直接丢弃。4 个字以内的短消息（「嗯」
+                // 「哈哈」）真人也会连发，媒体消息（两条相同的图片行是合法行为）不参与。
+                fun copyKey(m: WxMessage): String? {
+                    if (m.type != WX_MSG_TEXT) return null
+                    val text = m.text.trim().replace(WHITESPACE_RUN, " ")
+                    if (text.length < 5) return null
+                    return "${m.senderId}|$text"
+                }
+                val seen = window.messages.takeLast(20).mapNotNull { copyKey(it) }.toMutableSet()
+                fresh = fresh.filter { m -> copyKey(m)?.let { seen.add(it) } ?: true }
+                if (fresh.isEmpty()) {
+                    unrouted++
+                    continue
+                }
                 if (isNew) chats = chats + window
                 chats = chats.map {
                     if (it.id != window.id) it else it.copy(messages = it.messages + fresh, unread = it.unread + fresh.size)
