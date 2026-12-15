@@ -142,6 +142,8 @@ data class WechatSettings(
     val relTemperature: Double = 0.6,
     /** 纪念日全量替换：关 = 注入已知列表、AI 只补增量（默认）；开 = 不注入、AI 输出全部并替换。 */
     val relMilestoneFullReplace: Boolean = false,
+    /** 总览过滤男性：开（默认）= 男性联系人不进总览列表，顶部统计也不计入；关 = 全部展示。 */
+    val relFilterMale: Boolean = true,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */
