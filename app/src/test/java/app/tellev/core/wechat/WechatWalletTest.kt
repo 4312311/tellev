@@ -269,4 +269,60 @@ class WechatWalletTest {
         assertTrue(!prompt.contains("【最近剧情】"))
         assertTrue(!prompt.contains("【剧情背景】"))
     }
+
+    // ----------------------------------------------------------------------
+    // 拼手气拆分与总资产联动
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun luckySharesSplitsIntoCountPositiveParts() {
+        val shares = WechatWalletOps.luckyShares(888L, 5, kotlin.random.Random(42))
+        assertEquals(5, shares.size)
+        assertTrue(shares.all { it >= 1L })
+        assertEquals(888L, shares.sum())
+        // 一份 = 整额；总额拆不满份数返回空
+        assertEquals(listOf(888L), WechatWalletOps.luckyShares(888L, 1, kotlin.random.Random(42)))
+        assertTrue(WechatWalletOps.luckyShares(3L, 5, kotlin.random.Random(42)).isEmpty())
+    }
+
+    @Test
+    fun luckySharesIsDeterministicPerSeedAndVaryingAcrossSeeds() {
+        val a = WechatWalletOps.luckyShares(10_000L, 10, kotlin.random.Random(1))
+        assertEquals(a, WechatWalletOps.luckyShares(10_000L, 10, kotlin.random.Random(1)))
+        assertTrue(a != WechatWalletOps.luckyShares(10_000L, 10, kotlin.random.Random(2)))
+    }
+
+    @Test
+    fun totalAssetsTracksBalance() {
+        val wallet = WxWallet(openingCents = 10_000L, cashAtInitCents = 10_000L, totalAssetsCents = 52_000L, sinceMillis = 0L)
+        // 初始：52_000 − 10_000 + 10_000 = 52_000
+        assertEquals(52_000L, WechatWalletOps.totalAssetsCents(data(singleChat(), wallet = wallet)))
+        // 发 20 元红包后：零钱 8_000，总资产 50_000（现金部分联动）
+        val spent = data(singleChat(moneyMessage(WX_ME, WX_MSG_REDPACKET, "20", time = 100L)), wallet = wallet)
+        assertEquals(50_000L, WechatWalletOps.totalAssetsCents(spent))
+        // 再收一个 66.66 的红包：50_000 + 66.66
+        val got = data(
+            singleChat(
+                moneyMessage(WX_ME, WX_MSG_REDPACKET, "20", time = 100L),
+                moneyMessage("c1", WX_MSG_REDPACKET, "66.66", time = 200L, actionState = WX_ACTION_CLAIMED),
+            ),
+            wallet = wallet,
+        )
+        assertEquals(56_666L, WechatWalletOps.totalAssetsCents(got))
+        assertNull(WechatWalletOps.totalAssetsCents(data(singleChat(), wallet = null)))
+    }
+
+    @Test
+    fun myReturnedTransferIsRefunded() {
+        val wallet = WxWallet(openingCents = 10_000L, sinceMillis = 0L)
+        val d = data(
+            singleChat(
+                moneyMessage(WX_ME, WX_MSG_TRANSFER, "5", time = 100L),
+                moneyMessage(WX_ME, WX_MSG_TRANSFER, "2", time = 200L, actionState = WX_ACTION_RETURNED),
+            ),
+            wallet = wallet,
+        )
+        // 退回的不再扣钱：10_000 − 500 = 9_500
+        assertEquals(9_500L, WechatWalletOps.balanceCents(d))
+    }
 }

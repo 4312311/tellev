@@ -177,6 +177,8 @@ internal fun WechatChatWindow(
     var redpacketOpen by remember(chat.id) { mutableStateOf(false) }
     var transferOpen by remember(chat.id) { mutableStateOf(false) }
     var composeOpen by remember(chat.id) { mutableStateOf(false) }
+    // 群拼手气红包的领取详情（点我发的红包气泡进来）。
+    var packetDetail by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
     val composingChatId by viewModel.composingChatId.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -395,6 +397,7 @@ internal fun WechatChatWindow(
                             onMediaClick = { record -> lightboxRecord = record },
                             onRetryMedia = { viewModel.retryMedia(chat.id, msg.id) },
                             onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
+                            onPacketDetail = { packetDetail = it },
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
                             onAvatarTap = { target ->
@@ -518,16 +521,17 @@ internal fun WechatChatWindow(
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
             plusContent = {
+                // 正版的「＋」宫格图标全是单色黑（彩色只出现在红包页等二级页面里）。
                 WxPlusPanel(
                     listOf(
                         WxPlusItem(
-                            stringResource(R.string.wx_plus_redpacket), WxIcRedpacket, Wx.red,
+                            stringResource(R.string.wx_plus_redpacket), WxIcRedpacket, Wx.fg0,
                         ) { redpacketOpen = true },
                         WxPlusItem(
-                            stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.orange,
+                            stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.fg0,
                         ) { transferOpen = true },
                         WxPlusItem(
-                            stringResource(R.string.wx_plus_ai_compose), WxIcSparkle, Wx.brand,
+                            stringResource(R.string.wx_plus_ai_compose), WxIcSparkle, Wx.fg0,
                         ) { composeOpen = true },
                     )
                 )
@@ -600,6 +604,38 @@ internal fun WechatChatWindow(
             },
             dismissText = stringResource(R.string.wx_cancel),
             destructive = true,
+        )
+    }
+
+    // 群拼手气红包的领取详情：谁抢到了、各抢到多少，手气最佳标星。
+    packetDetail?.let { packet ->
+        val best = packet.claims.maxOfOrNull { it.cents } ?: 0L
+        WxDialog(
+            onDismiss = { packetDetail = null },
+            title = stringResource(R.string.wx_redpacket_detail_title),
+            confirmText = stringResource(R.string.wx_ok),
+            content = {
+                if (packet.claims.isEmpty()) {
+                    Text(stringResource(R.string.wx_redpacket_nobody), fontSize = 14.sp, color = Wx.fg1)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        packet.claims.forEach { claim ->
+                            val name = claim.contactId.takeIf { it.isNotBlank() }
+                                ?.let { data.contact(it)?.displayName() } ?: claim.name
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    name + if (claim.cents == best) stringResource(R.string.wx_redpacket_best) else "",
+                                    fontSize = 14.sp, color = Wx.fg0,
+                                )
+                                Text(
+                                    stringResource(R.string.wx_redpacket_claim_amount, WechatWalletOps.amountText(claim.cents)),
+                                    fontSize = 14.sp, color = Wx.fg1,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
         )
     }
 
@@ -891,6 +927,8 @@ private fun WechatMessageRow(
     onMediaClick: (MediaRecord) -> Unit,
     onRetryMedia: () -> Unit,
     onClaimRedpacket: () -> Unit,
+    /** 点我发的群拼手气红包：打开领取详情。 */
+    onPacketDetail: (WxMessage) -> Unit = {},
     onAnswerTransfer: (accept: Boolean) -> Unit,
     onJumpToQuote: (quoteText: String, quoteSenderName: String) -> Unit,
     onAvatarTap: (WxMessage) -> Unit = {},
@@ -953,7 +991,7 @@ private fun WechatMessageRow(
                         when (message.type) {
                             WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia)
                             WX_MSG_VOICE -> WxVoiceBubble(message, mine)
-                            WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket)
+                            WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket) { onPacketDetail(message) }
                             WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer)
                             WX_MSG_LOCATION -> WxLocationBubble(message, mine)
                             WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
@@ -1328,8 +1366,17 @@ private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
 
 /** Red packet: orange envelope. The amount only shows after it has been opened. */
 @Composable
-private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit) {
-    val opened = message.actionState == WX_ACTION_CLAIMED
+private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit, onDetail: () -> Unit) {
+    val fullyClaimed = message.actionState == WX_ACTION_CLAIMED
+    // 状态读真值：单聊红包看 actionState（对方 [领取红包] 动作行或我的领取写入），
+    // 群拼手气红包看已领份数；对方发的红包只有我领了才算领。
+    val claimed = if (mine && message.shares.isNotEmpty()) {
+        message.claims.size >= message.shares.size
+    } else {
+        fullyClaimed
+    }
+    // 对方发的没领的可以领；我的群红包点开看谁抢了；其余（我的单聊红包）不可点。
+    val clickable = (!mine && !fullyClaimed) || (mine && message.shares.isNotEmpty())
     Column(
         modifier = Modifier
             .width(200.dp)
@@ -1338,7 +1385,9 @@ private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> 
                 Brush.horizontalGradient(listOf(Wx.redpacketTop, Wx.redpacketBottom)),
                 RoundedCornerShape(WxDim.BUTTON_CORNER.dp),
             )
-            .clickable(enabled = !mine && !opened, onClick = onClaim)
+            .clickable(enabled = clickable) {
+                if (!mine && !fullyClaimed) onClaim() else if (mine && message.shares.isNotEmpty()) onDetail()
+            }
             .padding(14.dp),
     ) {
         Text(
@@ -1351,8 +1400,16 @@ private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> 
         )
         Spacer(Modifier.height(22.dp))
         Text(
-            if (mine || opened) stringResource(R.string.wx_redpacket_opened_amount, message.amount.ifBlank { "?" })
-            else stringResource(R.string.wx_redpacket_open),
+            when {
+                // 群拼手气：几人抢到几份，领完标注。
+                mine && message.shares.isNotEmpty() ->
+                    if (claimed) stringResource(R.string.wx_redpacket_group_done)
+                    else stringResource(R.string.wx_redpacket_group_count, message.claims.size, message.shares.size)
+                mine -> if (claimed) stringResource(R.string.wx_redpacket_opened_amount, message.amount.ifBlank { "?" })
+                    else stringResource(R.string.wx_redpacket_pending)
+                claimed -> stringResource(R.string.wx_redpacket_opened_amount, message.amount.ifBlank { "?" })
+                else -> stringResource(R.string.wx_redpacket_open)
+            },
             color = Color.White,
             fontSize = 12.sp,
         )

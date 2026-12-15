@@ -1456,6 +1456,12 @@ wx_quote_bar	Replying to %1$s: %2$s	%1$s に返信：%2$s	%1$s님에게 답장: 
 wx_redpacket_default_note	Wishing you fortune and success	恭喜発財、大吉大利	부자 되세요
 wx_redpacket_open	Open red packet	紅パケットを開ける	홍바오 열기
 wx_redpacket_opened_amount	Opened: %1$s yuan	受領済み: %1$s元	수령함: %1$s위안
+wx_redpacket_pending	Waiting to be claimed	未受け取り	수령 대기
+wx_redpacket_group_count	%1$d/%2$d claimed	受け取り %1$d/%2$d	%1$d/%2$d 받음
+wx_redpacket_group_done	All claimed	全員が受け取り済み	모두 받음
+wx_redpacket_detail_title	Claim details	受け取り明細	수령 내역
+wx_redpacket_nobody	Nobody has grabbed it yet	まだ誰も受け取っていません	아직 아무도 안 가져갔어요
+wx_redpacket_best	 (luckiest)	（運自慢）	(최고운)
 wx_transfer_to_you	Transfer to you	あなたへの送金	당신에게 송금
 wx_transfer_to	Transfer to %1$s	%1$sへの送金	%1$s에게 송금
 wx_transfer_accept	Accept	受け取る	수락
@@ -1899,9 +1905,11 @@ wx_compose_dropped	%1$d line(s) not sent: %2$s	%1$d件は送信できません�
 wx_compose_drop_not_me	wrote for the peer	相手のメッセージを書いた	상대의 메시지를 작성함
 wx_compose_drop_amount	invalid amount	金額が無効	금액이 잘못됨
 wx_compose_drop_balance	insufficient balance	残高不足	잔액 부족
+wx_compose_drop_no_wallet	Wallet not initialized	ウォレット未初期化	지갑 미초기화
 wx_prompt_proxy_send_label	AI compose	AI代筆	AI 대리 작성
 wx_error_amount_invalid	Invalid amount	金額の形式が正しくありません	금액 형식이 올바르지 않습니다
 wx_error_insufficient	Insufficient balance (currently %1$s)	残高が足りません（現在 %1$s）	잔액이 부족합니다 (현재 %1$s)
+wx_error_wallet_not_initialized	Wallet not set up yet — initialize it on the Me page before sending red packets or transfers	ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください	지갑이 아직 초기화되지 않았습니다. 먼저「나」페이지의 지갑에서 초기화한 뒤 보내세요
 wx_wallet_balance_short	Balance %1$s	残高 %1$s	잔액 %1$s
 wx_wallet_not_initialized	Wallet not initialized; balance isn't checked yet	ウォレット未初期化のため残高はチェックしません	지갑이 초기화되지 않아 잔액을 확인하지 않습니다
 wx_error_compose_empty	The instruction is empty	指示が空です	지시가 비어 있습니다

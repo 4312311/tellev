@@ -1523,6 +1523,13 @@
     <string name="wx_redpacket_default_note">恭喜発財、大吉大利</string>
     <string name="wx_redpacket_open">紅パケットを開ける</string>
     <string name="wx_redpacket_opened_amount">受領済み: %1$s元</string>
+    <string name="wx_redpacket_pending">未受け取り</string>
+    <string name="wx_redpacket_group_count">受け取り %1$d/%2$d</string>
+    <string name="wx_redpacket_group_done">全員が受け取り済み</string>
+    <string name="wx_redpacket_detail_title">受け取り明細</string>
+    <string name="wx_redpacket_nobody">まだ誰も受け取っていません</string>
+    <string name="wx_redpacket_best">（運自慢）</string>
+    <string name="wx_redpacket_claim_amount">%1$s元</string>
     <string name="wx_transfer_to_you">あなたへの送金</string>
     <string name="wx_transfer_to">%1$sへの送金</string>
     <string name="wx_transfer_accept">受け取る</string>
@@ -1896,9 +1903,11 @@
     <string name="wx_compose_drop_not_me">相手のメッセージを書いた</string>
     <string name="wx_compose_drop_amount">金額が無効</string>
     <string name="wx_compose_drop_balance">残高不足</string>
+    <string name="wx_compose_drop_no_wallet">ウォレット未初期化</string>
     <string name="wx_prompt_proxy_send_label">AI代筆</string>
     <string name="wx_error_amount_invalid">金額の形式が正しくありません</string>
     <string name="wx_error_insufficient">残高が足りません（現在 %1$s）</string>
+    <string name="wx_error_wallet_not_initialized">ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください</string>
     <string name="wx_wallet_balance_short">残高 %1$s</string>
     <string name="wx_wallet_not_initialized">ウォレット未初期化のため残高はチェックしません</string>
     <string name="wx_error_compose_empty">指示が空です</string>

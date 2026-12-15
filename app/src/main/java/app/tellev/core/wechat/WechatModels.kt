@@ -37,10 +37,29 @@ const val WX_MSG_TRANSFER = "transfer"
 const val WX_MSG_LOCATION = "location"
 const val WX_MSG_QUOTE = "quote"
 
-/** User actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet. */
+/**
+ * Actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet.
+ * 写回这个字段的两个来源：用户点气泡（对方发来的），或模型回复里的动作行（我发出去的，
+ * 模型按场景判断要不要领——见 [WechatReplyParser] 的动作行协议）。
+ */
 const val WX_ACTION_CLAIMED = "claimed"
 const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
+
+/**
+ * 拼手气红包的一次领取记录（[WxMessage.claims]）。群聊里「我」发的红包在发送瞬间由
+ * 系统按微信拼手气算法随机拆好 [WxMessage.shares]，模型回复动作行决定谁抢（按先后
+ * 依次对应剩余份额），抢到的份额在这里落名。
+ */
+@Serializable
+data class WxPacketClaim(
+    /** 抢到的联系人 id（解析不出名字时为空，[name] 兜底展示）。 */
+    val contactId: String = "",
+    /** 领取时的展示名（模型写的名字原样留档）。 */
+    val name: String,
+    /** 抢到的金额（分），来自预分配份额，不是模型给的。 */
+    val cents: Long,
+)
 
 /** Ledger direction of [WxWalletHistory]. */
 const val WX_WALLET_IN = "in"
@@ -144,6 +163,10 @@ data class WxMessage(
     val quoteSenderId: String = "",
     val quoteSenderName: String = "",
     val quoteText: String = "",
+    /** 拼手气红包的预分配份额（分，群聊「我」发的红包发送时随机拆好）；单聊/对方发的为空。 */
+    val shares: List<Long> = emptyList(),
+    /** 拼手气红包已被抢走的份额（按时间先后；金额取自 [shares]，不是模型给的）。 */
+    val claims: List<WxPacketClaim> = emptyList(),
     /** Red packet / transfer state after the user tapped it (see [WX_ACTION_CLAIMED]). */
     val actionState: String = "",
 )
@@ -263,8 +286,14 @@ data class WxMomentPost(
 data class WxWallet(
     /** 初始零钱基数（分）：记账起点之前的余额，AI 初始化写入或手改后重算。 */
     val openingCents: Long = 0L,
-    /** 总资产（分）：存款、理财、房车折算后的全部家当，AI 给出、可手改。 */
+    /** 总资产（分）：存款、理财、房车折算后的全部家当（含零钱），AI 给出、可手改。 */
     val totalAssetsCents: Long = 0L,
+    /**
+     * 初始化/重锚定时刻的零钱（分）：总资产的现金部分以它为基准，展示值 =
+     * [totalAssetsCents] − [cashAtInitCents] + 推导零钱（[WechatWalletOps.totalAssetsCents]），
+     * 于是零钱的每笔增减都带动总资产。手改总资产时重锚定为改时的零钱。
+     */
+    val cashAtInitCents: Long = 0L,
     /** 负债（分）：房贷、花呗、借款，AI 给出、可手改。 */
     val debtCents: Long = 0L,
     /** AI 对经济状况的一句话说明（≤ 80 字，可空）。 */

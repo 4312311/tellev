@@ -285,13 +285,15 @@ class WechatComms(
         // The read/unread call happens now, not when the request was made: between tap and
         // landing the user may have left the window.
         val added = appendReply(sessionId, chatId, data, reply, clock, markUnread = !windowOpen(), mediaScope, onMediaSettled)
-        if (added.isEmpty()) {
+        // 纯动作的回复（只写 [领取红包] 等，没有消息行）也是成功的一轮：红包状态已回写。
+        val actedOnly = WechatReplyParser.parseLines(reply).any { it.action.isNotEmpty() }
+        if (added.isEmpty() && !actedOnly) {
             return SendResult.fail(UiStrings.get(S.wx_error_parse_failed))
         }
         // The shared clock moves to where the reply says this round ended — never behind its
-        // last message, and never backwards.
+        // last message, and never backwards. 纯动作轮没有新消息，时间只跟模型声明走。
         val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
-        val end = maxOf(stated, added.maxOf { it.createdAtMillis })
+        val end = if (added.isEmpty()) stated else maxOf(stated, added.maxOf { it.createdAtMillis })
         if (end > data.nowMillis) {
             store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
         }
@@ -497,16 +499,19 @@ class WechatComms(
         val chat = data.chat(chatId) ?: return emptyList()
         // The window's content tier decides what the reply's picture / video lines become.
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
+        val lines = WechatReplyParser.parseLines(reply)
+        // 动作行（领取 / 收退转账 / 抢红包）不产生消息，只回写「我」发的对应红包 / 转账的状态。
         val fresh = WechatReplyAssembler.messagesFromLines(
-            chat, data, WechatReplyParser.parseLines(reply), clock,
+            chat, data, lines.filter { it.action.isEmpty() }, clock,
             mediaTier = tier,
         )
-        if (fresh.isEmpty()) return emptyList()
+        val actions = WechatReplyAssembler.actionsFromLines(chat, data, lines)
+        if (fresh.isEmpty() && actions.isEmpty()) return emptyList()
         // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
         if (!enabled()) return emptyList()
         val written = runCatching {
             store.update(sessionId) { current ->
-                if (current.chat(chatId) == null) current else current.copy(
+                val updated = if (current.chat(chatId) == null) current else current.copy(
                     chats = current.chats.map {
                         if (it.id != chatId) it else it.copy(
                             messages = it.messages + fresh,
@@ -514,6 +519,7 @@ class WechatComms(
                         )
                     },
                 )
+                WechatReplyAssembler.applyActions(updated, chatId, actions)
             }
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
@@ -662,6 +668,9 @@ class WechatComms(
                     wallet = WxWallet(
                         openingCents = parsed.balanceCents,
                         totalAssetsCents = parsed.totalAssetsCents,
+                        // 现金锚点 = 初始零钱：之后零钱的每笔增减都带动总资产（推导口径见
+                        // WechatWalletOps.totalAssetsCents）。
+                        cashAtInitCents = parsed.balanceCents,
                         debtCents = parsed.debtCents,
                         summary = parsed.summary,
                         sinceMillis = clock,

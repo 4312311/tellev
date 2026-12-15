@@ -40,6 +40,8 @@ object WechatReplyParser {
         val declare: String = "",
         /** Text messages: the thought withheld after `[内心]` — words nobody in the story hears. */
         val inner: String = "",
+        /** 动作行（[ACTION_TAG]）：`WX_ACTION_*` 常量，"" = 普通消息行；[text] 是动作负载。 */
+        val action: String = "",
     )
 
     /**
@@ -112,6 +114,23 @@ object WechatReplyParser {
         "转账" to WX_MSG_TRANSFER, "transfer" to WX_MSG_TRANSFER,
         "定位" to WX_MSG_LOCATION, "位置" to WX_MSG_LOCATION, "location" to WX_MSG_LOCATION,
         "引用" to WX_MSG_QUOTE, "quote" to WX_MSG_QUOTE,
+    )
+
+    /**
+     * 动作行：`[领取红包]` / `[收转账]` / `[退转账]` / `[抢红包]名字1、名字2`。不产生消息，
+     * 只把状态回写到「我」发的对应红包 / 转账上（见 [WechatReplyAssembler.actionsFromLines]）。
+     * 领取与否由模型按剧情判断——提示词规则教它什么场景写哪一行。
+     */
+    private val ACTION_TAG = Regex(
+        """^\[(领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账)\]\s*(.*)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** 动作行拼写折叠到 `WX_ACTION_*` 常量（[WechatModels]）。 */
+    private val ACTION_ALIASES = mapOf(
+        "领取红包" to WX_ACTION_CLAIMED, "抢红包" to WX_ACTION_CLAIMED, "收红包" to WX_ACTION_CLAIMED,
+        "收转账" to WX_ACTION_ACCEPTED, "接受转账" to WX_ACTION_ACCEPTED,
+        "退转账" to WX_ACTION_RETURNED, "退还转账" to WX_ACTION_RETURNED,
     )
 
     /** The first number of an amount (`66.66元`, `¥500`). */
@@ -598,6 +617,11 @@ object WechatReplyParser {
      * nothing on either side of it.
      */
     private fun addParsed(out: MutableList<ParsedLine>, parsed: ParsedLine) {
+        // 动作行负载为空也不丢：它们不走文本的噪音过滤。
+        if (parsed.action.isNotEmpty()) {
+            out += parsed
+            return
+        }
         if (parsed.type != WX_MSG_TEXT) {
             out += parsed
             return
@@ -802,6 +826,12 @@ object WechatReplyParser {
      * English `[image]` / `[video]` prompt line that has no sender of its own.
      */
     private fun parseMessageLine(line: String, time: ParsedTime?): ParsedLine? {
+        // 动作行先于消息类型行判断：它们不产生消息，负载原样带走（名字列表等）。
+        val actionMatch = ACTION_TAG.find(line)
+        if (actionMatch != null) {
+            val kind = ACTION_ALIASES[actionMatch.groupValues[1].lowercase()] ?: return null
+            return ParsedLine(null, actionMatch.groupValues[2].trim(), WX_MSG_TEXT, time, action = kind)
+        }
         val tagMatch = TYPE_TAG.find(line)
         if (tagMatch != null) {
             val type = TYPE_ALIASES[tagMatch.groupValues[1].lowercase()] ?: WX_MSG_TEXT

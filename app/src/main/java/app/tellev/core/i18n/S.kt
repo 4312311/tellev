@@ -1526,6 +1526,13 @@ object S {
     const val wx_redpacket_default_note = "wx_redpacket_default_note"
     const val wx_redpacket_open = "wx_redpacket_open"
     const val wx_redpacket_opened_amount = "wx_redpacket_opened_amount"
+    const val wx_redpacket_pending = "wx_redpacket_pending"
+    const val wx_redpacket_group_count = "wx_redpacket_group_count"
+    const val wx_redpacket_group_done = "wx_redpacket_group_done"
+    const val wx_redpacket_detail_title = "wx_redpacket_detail_title"
+    const val wx_redpacket_nobody = "wx_redpacket_nobody"
+    const val wx_redpacket_best = "wx_redpacket_best"
+    const val wx_redpacket_claim_amount = "wx_redpacket_claim_amount"
     const val wx_transfer_to_you = "wx_transfer_to_you"
     const val wx_transfer_to = "wx_transfer_to"
     const val wx_transfer_accept = "wx_transfer_accept"
@@ -1899,9 +1906,11 @@ object S {
     const val wx_compose_drop_not_me = "wx_compose_drop_not_me"
     const val wx_compose_drop_amount = "wx_compose_drop_amount"
     const val wx_compose_drop_balance = "wx_compose_drop_balance"
+    const val wx_compose_drop_no_wallet = "wx_compose_drop_no_wallet"
     const val wx_prompt_proxy_send_label = "wx_prompt_proxy_send_label"
     const val wx_error_amount_invalid = "wx_error_amount_invalid"
     const val wx_error_insufficient = "wx_error_insufficient"
+    const val wx_error_wallet_not_initialized = "wx_error_wallet_not_initialized"
     const val wx_wallet_balance_short = "wx_wallet_balance_short"
     const val wx_wallet_not_initialized = "wx_wallet_not_initialized"
     const val wx_error_compose_empty = "wx_error_compose_empty"
@@ -3455,6 +3464,13 @@ object S {
         "wx_redpacket_default_note" to R.string.wx_redpacket_default_note,
         "wx_redpacket_open" to R.string.wx_redpacket_open,
         "wx_redpacket_opened_amount" to R.string.wx_redpacket_opened_amount,
+        "wx_redpacket_pending" to R.string.wx_redpacket_pending,
+        "wx_redpacket_group_count" to R.string.wx_redpacket_group_count,
+        "wx_redpacket_group_done" to R.string.wx_redpacket_group_done,
+        "wx_redpacket_detail_title" to R.string.wx_redpacket_detail_title,
+        "wx_redpacket_nobody" to R.string.wx_redpacket_nobody,
+        "wx_redpacket_best" to R.string.wx_redpacket_best,
+        "wx_redpacket_claim_amount" to R.string.wx_redpacket_claim_amount,
         "wx_transfer_to_you" to R.string.wx_transfer_to_you,
         "wx_transfer_to" to R.string.wx_transfer_to,
         "wx_transfer_accept" to R.string.wx_transfer_accept,
@@ -3828,9 +3844,11 @@ object S {
         "wx_compose_drop_not_me" to R.string.wx_compose_drop_not_me,
         "wx_compose_drop_amount" to R.string.wx_compose_drop_amount,
         "wx_compose_drop_balance" to R.string.wx_compose_drop_balance,
+        "wx_compose_drop_no_wallet" to R.string.wx_compose_drop_no_wallet,
         "wx_prompt_proxy_send_label" to R.string.wx_prompt_proxy_send_label,
         "wx_error_amount_invalid" to R.string.wx_error_amount_invalid,
         "wx_error_insufficient" to R.string.wx_error_insufficient,
+        "wx_error_wallet_not_initialized" to R.string.wx_error_wallet_not_initialized,
         "wx_wallet_balance_short" to R.string.wx_wallet_balance_short,
         "wx_wallet_not_initialized" to R.string.wx_wallet_not_initialized,
         "wx_error_compose_empty" to R.string.wx_error_compose_empty,
@@ -5385,6 +5403,13 @@ object S {
         "wx_redpacket_default_note" to "恭喜发财，大吉大利",
         "wx_redpacket_open" to "领取红包",
         "wx_redpacket_opened_amount" to "已领取 %1\$s 元",
+        "wx_redpacket_pending" to "待领取",
+        "wx_redpacket_group_count" to "已领 %1\$d/%2\$d",
+        "wx_redpacket_group_done" to "已领完",
+        "wx_redpacket_detail_title" to "领取详情",
+        "wx_redpacket_nobody" to "还没人抢",
+        "wx_redpacket_best" to "（手气最佳）",
+        "wx_redpacket_claim_amount" to "%1\$s元",
         "wx_transfer_to_you" to "转账给你",
         "wx_transfer_to" to "转账给%1\$s",
         "wx_transfer_accept" to "收款",
@@ -5758,9 +5783,11 @@ object S {
         "wx_compose_drop_not_me" to "替对方写了消息",
         "wx_compose_drop_amount" to "金额无效",
         "wx_compose_drop_balance" to "零钱不足",
+        "wx_compose_drop_no_wallet" to "钱包未初始化",
         "wx_prompt_proxy_send_label" to "AI 代发",
         "wx_error_amount_invalid" to "金额格式不对",
         "wx_error_insufficient" to "零钱不足（当前 %1\$s）",
+        "wx_error_wallet_not_initialized" to "钱包还没初始化，先到「我」页钱包里建账再发红包/转账",
         "wx_wallet_balance_short" to "零钱 %1\$s",
         "wx_wallet_not_initialized" to "钱包未初始化，暂不校验零钱",
         "wx_error_compose_empty" to "指令是空的",

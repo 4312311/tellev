@@ -114,7 +114,11 @@ internal fun WechatWalletPage(viewModel: WechatViewModel, data: WechatData, onBa
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             walletFieldColumn(
                                 label = stringResource(R.string.wx_wallet_total_assets),
-                                value = WechatWalletOps.format(wallet.totalAssetsCents),
+                                // 推导值：非现金部分 + 当前零钱，随每笔收付联动（手改总额在
+                                // editWallet 里重锚定）。推导不出时退回静态存储值。
+                                value = WechatWalletOps.format(
+                                    WechatWalletOps.totalAssetsCents(data) ?: wallet.totalAssetsCents,
+                                ),
                                 onClick = {
                                     editField = WalletField.ASSETS.name
                                     editAmount = ""

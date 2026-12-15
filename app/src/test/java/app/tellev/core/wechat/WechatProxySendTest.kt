@@ -85,7 +85,8 @@ class WechatProxySendTest {
 
     @Test
     fun redpacketAndTransferCarryPayload() {
-        val outcome = run("[红包]我: 66.66元|拿去喝奶茶\n[转账]我: 500元|这个月的房租")
+        val withWallet = data.copy(wallet = WxWallet(openingCents = 1_000_00L, sinceMillis = 0L))
+        val outcome = run("[红包]我: 66.66元|拿去喝奶茶\n[转账]我: 500元|这个月的房租", data = withWallet)
         assertEquals(WX_MSG_REDPACKET, outcome.messages[0].type)
         assertEquals("66.66", outcome.messages[0].amount)
         assertEquals("拿去喝奶茶", outcome.messages[0].note)
@@ -123,10 +124,10 @@ class WechatProxySendTest {
     }
 
     @Test
-    fun withoutWalletNoBalanceCheck() {
+    fun withoutWalletMoneyLinesAreDropped() {
         val outcome = run("[转账]我: 999999元|全给你", data = data)
-        assertEquals(1, outcome.messages.size)
-        assertTrue(outcome.dropped.isEmpty())
+        assertTrue(outcome.messages.isEmpty())
+        assertEquals(listOf(WechatProxySendOps.DropReason.NO_WALLET), outcome.dropped.map { it.reason })
     }
 
     @Test
@@ -210,5 +211,20 @@ class WechatProxySendTest {
         val parsed = lines("<CurrentDateTime>2026-12-14 10:30</CurrentDateTime>\n[文本]我: 到了")
         assertEquals(1, parsed.size)
         assertNull(parsed[0].time)
+    }
+
+    // ----------------------------------------------------------------------
+    // 钱包未初始化与余额校验
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun moneyLinesAreDroppedWithoutWallet() {
+        val poor = data.copy(wallet = null)
+        val outcome = run("[红包]我: 8.88元|沾沾喜气\n[转账]我: 50元|给你", data = poor)
+        assertTrue(outcome.messages.none { it.type == WX_MSG_REDPACKET || it.type == WX_MSG_TRANSFER })
+        assertEquals(
+            listOf(WechatProxySendOps.DropReason.NO_WALLET, WechatProxySendOps.DropReason.NO_WALLET),
+            outcome.dropped.map { it.reason },
+        )
     }
 }

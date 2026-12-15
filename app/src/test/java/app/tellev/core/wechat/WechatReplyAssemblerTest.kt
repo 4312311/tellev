@@ -963,4 +963,130 @@ class WechatReplyAssemblerTest {
         assertNull(WechatReplyAssembler.timeTargetFloor(emptyList()))
         assertNull(WechatReplyAssembler.timeTargetFloor(listOf(floor("s0", "系统", MessageRole.System))))
     }
+
+    // ----------------------------------------------------------------------
+    // 动作行 → 状态回写
+    // ----------------------------------------------------------------------
+
+    private fun moneyMsg(id: String, senderId: String, type: String, amount: String, time: Long = 1000L) = WxMessage(
+        id = id, senderId = senderId, type = type, amount = amount, createdAtMillis = time,
+    )
+
+    @Test fun `claim action writes back to my pending red packet in a single chat`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val chat = singleChat("chat1", "p1", listOf(
+            moneyMsg("m1", WX_ME, WX_MSG_REDPACKET, "66.66"),
+            moneyMsg("m0", "p1", WX_MSG_REDPACKET, "8.88", time = 500L),
+        ))
+        val actions = WechatReplyAssembler.actionsFromLines(
+            chat, d, WechatReplyParser.parseLines("[领取红包]"),
+        )
+        assertEquals(1, actions.size)
+        assertEquals("m1", actions[0].targetMessageId)
+        assertEquals("p1", actions[0].contactId)
+        assertEquals("林雨", actions[0].contactName)
+        val updated = WechatReplyAssembler.applyActions(d.copy(chats = listOf(chat)), "chat1", actions)
+        val claimed = updated.chats[0].messages.first { it.id == "m1" }
+        assertEquals(WX_ACTION_CLAIMED, claimed.actionState)
+        assertEquals(1, claimed.claims.size)
+        // 金额取自消息本身（份额为空时全额）
+        assertEquals(6666L, claimed.claims[0].cents)
+    }
+
+    @Test fun `grab line fills shares in order and marks the packet claimed when full`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳"), contact("p3", "老王")))
+        val group = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2", "p3"),
+            messages = listOf(
+                moneyMsg("m1", WX_ME, WX_MSG_REDPACKET, "10", time = 1000L)
+                    .copy(shares = listOf(500L, 300L, 200L)),
+            ),
+        )
+        // 只写两个人：按先后领前两份，红包不标已领完
+        var actions = WechatReplyAssembler.actionsFromLines(
+            group, d, WechatReplyParser.parseLines("[抢红包]林雨、陈阳"),
+        )
+        assertEquals(listOf("p1", "p2"), actions.map { it.contactId })
+        var updated = WechatReplyAssembler.applyActions(d.copy(chats = listOf(group)), "g1", actions)
+        var packet = updated.chats[0].messages.first()
+        assertEquals("", packet.actionState)
+        assertEquals(listOf(500L, 300L), packet.claims.map { it.cents })
+        assertEquals(listOf("林雨", "陈阳"), packet.claims.map { it.name })
+
+        // 再抢最后一份：份额拿满，整条标已领取
+        actions = WechatReplyAssembler.actionsFromLines(
+            updated.chats[0], d, WechatReplyParser.parseLines("[抢红包]老王"),
+        )
+        assertEquals("m1", actions[0].targetMessageId)
+        updated = WechatReplyAssembler.applyActions(updated, "g1", actions)
+        packet = updated.chats[0].messages.first()
+        assertEquals(WX_ACTION_CLAIMED, packet.actionState)
+        assertEquals(3, packet.claims.size)
+
+        // 抢满了再写动作行：没有可回写的目标，动作被忽略
+        assertTrue(WechatReplyAssembler.actionsFromLines(updated.chats[0], d, WechatReplyParser.parseLines("[抢红包]老王")).isEmpty())
+    }
+
+    @Test fun `transfer actions write accepted and returned states`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val chat = singleChat("chat1", "p1", listOf(
+            moneyMsg("t1", WX_ME, WX_MSG_TRANSFER, "500"),
+            moneyMsg("t2", WX_ME, WX_MSG_TRANSFER, "200", time = 2000L),
+        ))
+        var actions = WechatReplyAssembler.actionsFromLines(
+            chat, d, WechatReplyParser.parseLines("[退转账]"),
+        )
+        // 目标是最新的那条（t2）
+        assertEquals("t2", actions[0].targetMessageId)
+        val updated = WechatReplyAssembler.applyActions(d.copy(chats = listOf(chat)), "chat1", actions)
+        assertEquals(WX_ACTION_RETURNED, updated.chats[0].messages.first { it.id == "t2" }.actionState)
+        assertEquals("", updated.chats[0].messages.first { it.id == "t1" }.actionState)
+
+        // 剩下 t1 未处理：收转账落在它上面
+        actions = WechatReplyAssembler.actionsFromLines(
+            updated.chats[0], d, WechatReplyParser.parseLines("[收转账]"),
+        )
+        assertEquals("t1", actions[0].targetMessageId)
+        val updated2 = WechatReplyAssembler.applyActions(updated, "chat1", actions)
+        assertEquals(WX_ACTION_ACCEPTED, updated2.chats[0].messages.first { it.id == "t1" }.actionState)
+    }
+
+    @Test fun `multiple pending packets are consumed newest first, or picked by amount`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val chat = singleChat("chat1", "p1", listOf(
+            moneyMsg("old", WX_ME, WX_MSG_REDPACKET, "8.88", time = 500L),
+            moneyMsg("new", WX_ME, WX_MSG_REDPACKET, "66.66", time = 900L),
+        ))
+        // 两行动作：按从新到旧依次消费，一条对应一个
+        var actions = WechatReplyAssembler.actionsFromLines(
+            chat, d, WechatReplyParser.parseLines("[领取红包]\n[领取红包]"),
+        )
+        assertEquals(listOf("new", "old"), actions.map { it.targetMessageId })
+        // 写了金额就指定那条，不按新旧
+        actions = WechatReplyAssembler.actionsFromLines(
+            chat, d, WechatReplyParser.parseLines("[领取红包]8.88"),
+        )
+        assertEquals(listOf("old"), actions.map { it.targetMessageId })
+        // 指定的金额不存在：不猜，忽略这一行
+        assertTrue(WechatReplyAssembler.actionsFromLines(
+            chat, d, WechatReplyParser.parseLines("[领取红包]999"),
+        ).isEmpty())
+    }
+
+    @Test fun `group grab lines refill the same packet with shares before touching others`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
+        val group = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2"),
+            messages = listOf(
+                moneyMsg("m1", WX_ME, WX_MSG_REDPACKET, "10", time = 1000L)
+                    .copy(shares = listOf(600L, 400L)),
+            ),
+        )
+        // 两行动作行都补抢同一条：第二行按剩余份额收人，写多了的忽略
+        val actions = WechatReplyAssembler.actionsFromLines(
+            group, d, WechatReplyParser.parseLines("[抢红包]林雨、陈阳\n[抢红包]林雨、陈阳"),
+        )
+        assertEquals(listOf("m1", "m1"), actions.map { it.targetMessageId })
+        assertEquals(2, actions.size)
+    }
 }

@@ -1523,6 +1523,13 @@
     <string name="wx_redpacket_default_note">Wishing you fortune and success</string>
     <string name="wx_redpacket_open">Open red packet</string>
     <string name="wx_redpacket_opened_amount">Opened: %1$s yuan</string>
+    <string name="wx_redpacket_pending">Waiting to be claimed</string>
+    <string name="wx_redpacket_group_count">%1$d/%2$d claimed</string>
+    <string name="wx_redpacket_group_done">All claimed</string>
+    <string name="wx_redpacket_detail_title">Claim details</string>
+    <string name="wx_redpacket_nobody">Nobody has grabbed it yet</string>
+    <string name="wx_redpacket_best">(luckiest)</string>
+    <string name="wx_redpacket_claim_amount">%1$s元</string>
     <string name="wx_transfer_to_you">Transfer to you</string>
     <string name="wx_transfer_to">Transfer to %1$s</string>
     <string name="wx_transfer_accept">Accept</string>
@@ -1896,9 +1903,11 @@
     <string name="wx_compose_drop_not_me">wrote for the peer</string>
     <string name="wx_compose_drop_amount">invalid amount</string>
     <string name="wx_compose_drop_balance">insufficient balance</string>
+    <string name="wx_compose_drop_no_wallet">Wallet not initialized</string>
     <string name="wx_prompt_proxy_send_label">AI compose</string>
     <string name="wx_error_amount_invalid">Invalid amount</string>
     <string name="wx_error_insufficient">Insufficient balance (currently %1$s)</string>
+    <string name="wx_error_wallet_not_initialized">Wallet not set up yet — initialize it on the Me page before sending red packets or transfers</string>
     <string name="wx_wallet_balance_short">Balance %1$s</string>
     <string name="wx_wallet_not_initialized">Wallet not initialized; balance isn\'t checked yet</string>
     <string name="wx_error_compose_empty">The instruction is empty</string>

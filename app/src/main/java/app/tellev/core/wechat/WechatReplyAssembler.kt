@@ -14,6 +14,15 @@ import java.util.UUID
  */
 object WechatReplyAssembler {
 
+    /** 一条动作行解析出的落地动作：把 [kind]（`WX_ACTION_*`）写到 [targetMessageId] 上，操作人是 [contactName]。 */
+    data class ResolvedAction(
+        val kind: String,
+        val targetMessageId: String,
+        /** 操作人的联系人 id（按展示名/昵称解析，解析不出为空，[contactName] 兜底展示）。 */
+        val contactId: String = "",
+        val contactName: String = "",
+    )
+
     /**
      * Parsed lines as stored messages of [chat]. Stamped times resolve against [clock] and never
      * precede the window's last message; an unstamped line takes the clock. In a window that has
@@ -170,6 +179,139 @@ object WechatReplyAssembler {
      * moves — forward or back — the clock moves with it. The first sync ever also realigns once
      * unconditionally, retiring the real-clock seed older builds wrote into `nowMillis`.
      */
+    /**
+     * 动作行（`[领取红包]` / `[收转账]` / `[退转账]` / `[抢红包]名字…`）→ 落地动作列表。
+     * 目标 = 本窗口里「我」发的、还没被处理的红包 / 转账：**一个动作行对应一条，同一个
+     * 回复里写多行就按从新到旧依次消费**（先把两条都处理掉）；负载可以写金额（「66.66」）
+     * 或备注片段来指定处理哪条，指定了却匹配不上就忽略这一行。群聊拼手气红包（有份额）
+     * 的多行动作行都落在同一条上补抢，例外。
+     * 金额不在这里定：拼手气份额发送时已随机拆好，领取只按先后对号入座。
+     */
+    fun actionsFromLines(
+        chat: WxChat,
+        data: WechatData,
+        lines: List<WechatReplyParser.ParsedLine>,
+    ): List<ResolvedAction> {
+        if (lines.none { it.action.isNotEmpty() }) return emptyList()
+        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+        fun contactOf(name: String): WxContact? =
+            members.firstOrNull { it.displayName() == name || it.nickname == name }
+        fun resolve(name: String?): Pair<String, String> {
+            val clean = name?.trim().orEmpty()
+            if (clean.isEmpty()) return "" to ""
+            val contact = contactOf(clean)
+            return (contact?.id ?: "") to (contact?.displayName() ?: clean)
+        }
+        // 本回复内已认领目标的 id：领取与转账各一个池，按新到旧依次消费；群红包记已排队的
+        // 领取数，多行动作行加起来不能超过份额。
+        val consumedPackets = mutableSetOf<String>()
+        val consumedTransfers = mutableSetOf<String>()
+        val queuedClaims = mutableMapOf<String, Int>()
+        fun pick(candidates: List<WxMessage>, payload: String, consumed: MutableSet<String>): WxMessage? {
+            val free = candidates.filter { it.id !in consumed }.reversed()
+            if (free.isEmpty()) return null
+            if (payload.isBlank()) return free.first()
+            val cents = WechatWalletOps.centsOf(payload)
+            // 写了金额按金额挑，写了别的按备注 / 收款人包含挑；都匹配不上就不猜。
+            return free.firstOrNull { cents != null && WechatWalletOps.centsOf(it.amount) == cents } ?:
+                free.firstOrNull { it.note.contains(payload) || it.targetName.contains(payload) }
+        }
+        val out = mutableListOf<ResolvedAction>()
+        for (line in lines) {
+            if (line.action.isEmpty()) continue
+            when (line.action) {
+                WX_ACTION_CLAIMED -> {
+                    // 群聊拼手气（有份额）：同一回复的多行动作行都补抢剩余份额最多的那条；
+                    // 负载是抢红包的成员名单（按先后依次领剩余份额）。
+                    val groupPacket = chat.messages.lastOrNull {
+                        it.senderId == WX_ME && it.type == WX_MSG_REDPACKET &&
+                            it.shares.isNotEmpty() && it.actionState.isEmpty() && it.claims.size < it.shares.size
+                    }
+                    if (groupPacket != null) {
+                        val remaining = groupPacket.shares.size - groupPacket.claims.size - (queuedClaims[groupPacket.id] ?: 0)
+                        val taken = namesOf(line.text).take(remaining.coerceAtLeast(0))
+                        taken.forEach { name ->
+                            val (id, shown) = resolve(name)
+                            out += ResolvedAction(WX_ACTION_CLAIMED, groupPacket.id, id, shown)
+                        }
+                        queuedClaims[groupPacket.id] = (queuedClaims[groupPacket.id] ?: 0) + taken.size
+                        continue
+                    }
+                    // 无份额红包（单聊，或旧群里发的整额红包）：一个动作行对应一条。
+                    val candidates = chat.messages.filter {
+                        it.senderId == WX_ME && it.type == WX_MSG_REDPACKET && it.actionState.isEmpty() && it.shares.isEmpty()
+                    }
+                    val target = pick(candidates, line.text, consumedPackets) ?: continue
+                    consumedPackets += target.id
+                    if (chat.type == WX_CHAT_GROUP) {
+                        // 整额的群红包（历史数据）：负载写名字就按名字抢，没写就一条匿名领取。
+                        val names = namesOf(line.text).ifEmpty { listOf("") }
+                        names.forEach { name ->
+                            val (id, shown) = resolve(name.ifBlank { null })
+                            out += ResolvedAction(WX_ACTION_CLAIMED, target.id, id, shown)
+                        }
+                    } else {
+                        val shown = data.contact(chat.contactId)?.displayName().orEmpty()
+                            .ifBlank { resolve(line.text.ifBlank { null }).second }
+                        out += ResolvedAction(WX_ACTION_CLAIMED, target.id, chat.contactId, shown)
+                    }
+                }
+                WX_ACTION_ACCEPTED, WX_ACTION_RETURNED -> {
+                    val candidates = chat.messages.filter {
+                        it.senderId == WX_ME && it.type == WX_MSG_TRANSFER && it.actionState.isEmpty()
+                    }
+                    val target = pick(candidates, line.text, consumedTransfers) ?: continue
+                    consumedTransfers += target.id
+                    // 收/退转账：负载写了名字就按名字（群聊定向转账），没写就按转账收款人，
+                    // 再兜底单聊对方。
+                    val name = line.text.takeIf { it.isNotBlank() && contactOf(it) != null }
+                        ?: target.targetName
+                    val (id, shown) = resolve(name.ifBlank { null })
+                    out += ResolvedAction(line.action, target.id, id.ifBlank { chat.contactId }, shown)
+                }
+            }
+        }
+        return out
+    }
+
+    /** 名单负载：`张三、李四` / `张三|李四` / `张三, 李四` / 空格分隔都收。 */
+    private fun namesOf(payload: String): List<String> =
+        payload.split('|', '｜', '、', ',', '，', ' ', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * 把 [actions] 写回 [chatId] 窗口里对应的消息：红包追加 [WxPacketClaim]（金额按剩余
+     * 份额对号入座，份额拆满即整条标记已领取；没有份额的单聊红包领取一次即满），
+     * 转账直接写状态。同一条消息的多个动作按顺序叠。
+     */
+    fun applyActions(data: WechatData, chatId: String, actions: List<ResolvedAction>): WechatData {
+        if (actions.isEmpty()) return data
+        return data.copy(
+            chats = data.chats.map { chat ->
+                if (chat.id != chatId) chat else chat.copy(
+                    messages = chat.messages.map { msg ->
+                        val mine = actions.filter { it.targetMessageId == msg.id }
+                        if (mine.isEmpty()) msg else mine.fold(msg) { acc, action ->
+                            when (action.kind) {
+                                WX_ACTION_CLAIMED -> {
+                                    val index = acc.claims.size
+                                    val cents = acc.shares.getOrNull(index)
+                                        ?: WechatWalletOps.centsOf(acc.amount) ?: 0L
+                                    acc.copy(
+                                        claims = acc.claims + WxPacketClaim(action.contactId, action.contactName.ifBlank { "?" }, cents),
+                                        actionState = if (acc.shares.isEmpty() || index + 1 >= acc.shares.size) WX_ACTION_CLAIMED else acc.actionState,
+                                    )
+                                }
+                                WX_ACTION_ACCEPTED -> acc.copy(actionState = WX_ACTION_ACCEPTED)
+                                WX_ACTION_RETURNED -> acc.copy(actionState = WX_ACTION_RETURNED)
+                                else -> acc
+                            }
+                        }
+                    },
+                )
+            },
+        )
+    }
+
     fun mergeStory(data: WechatData, messages: List<ChatMessage>, mediaTier: String? = null): StoryMerge {
         val scan = scanStoryTime(messages)
         val storyTime = scan.latestTag ?: 0L

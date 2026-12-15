@@ -1122,7 +1122,18 @@ internal fun WxSlideOver(
         enter = slideInHorizontally(WxPushSpec) { it },
         exit = slideOutHorizontally(WxPushSpec) { it },
     ) {
-        Box(Modifier.fillMaxSize().background(Wx.bg0)) { content() }
+        // 根容器要吃掉空白处的点击：背景不参与事件消费，推入层自身没接到点击时会
+        // 漏给底下 Scaffold 同位置的控件（实测：攻略页右上角空白点出了联系人页的「+」菜单）。
+        // 子控件自己的点击不受影响（命中测试先走更深的子节点）。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Wx.bg0)
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                ) {},
+        ) { content() }
     }
 }
 
@@ -1397,12 +1408,13 @@ internal data class WxPlusItem(
 )
 
 /**
- * 「＋」面板（红包 / 转账 / AI 代发）：微信式宫格，每格 56dp 圆角底色块 + 图标 + 名称，
- * 一行最多四个；[WxInputBar] 负责展开与关闭，这里只画。
+ * 「＋」面板（红包 / 转账 / AI 代发）：微信式宫格，对齐正版——每格 60dp 微灰圆角块
+ * （bg1，比面板底色浅一档，不是纯白）+ 单色图标（正版「＋」宫格全黑，彩色只在别处用）
+ * + 名称，一行最多四个；[WxInputBar] 负责展开与关闭，这里只画。
  */
 @Composable
 internal fun WxPlusPanel(items: List<WxPlusItem>) {
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         items.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { item ->
@@ -1410,19 +1422,19 @@ internal fun WxPlusPanel(items: List<WxPlusItem>) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = item.onClick)
                             .padding(vertical = 2.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .background(Wx.bg2, RoundedCornerShape(14.dp)),
+                                .size(60.dp)
+                                .background(Wx.bg1, RoundedCornerShape(15.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            WxIcon(item.icon, contentDescription = item.label, tint = item.tint, modifier = Modifier.size(26.dp))
+                            WxIcon(item.icon, contentDescription = item.label, tint = item.tint, modifier = Modifier.size(28.dp))
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(item.label, fontSize = 12.sp, color = Wx.fg1, maxLines = 1)
                     }
                 }

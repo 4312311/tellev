@@ -13,6 +13,8 @@ object WechatProxySendOps {
         NOT_ME,
         /** 红包 / 转账没有金额或金额无效。 */
         BAD_AMOUNT,
+        /** 钱包还没初始化，无从记账也无处扣钱。 */
+        NO_WALLET,
         /** 超过当前零钱。 */
         OVER_BALANCE,
     }
@@ -44,12 +46,15 @@ object WechatProxySendOps {
     ): Outcome {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         val dropped = mutableListOf<Dropped>()
+        // 动作行（[领取红包] 等）是对方的动作，不是「我」的发言，代发直接忽略。
         val mine = lines.filter { line ->
-            if (isMine(line.sender, myName)) {
-                true
-            } else {
-                dropped += Dropped(DropReason.NOT_ME, line.text.ifBlank { line.sender.orEmpty() }.take(24))
-                false
+            when {
+                line.action.isNotEmpty() -> false
+                isMine(line.sender, myName) -> true
+                else -> {
+                    dropped += Dropped(DropReason.NOT_ME, line.text.ifBlank { line.sender.orEmpty() }.take(24))
+                    false
+                }
             }
         }
         // 复用回复装配的整条链路：媒体段拆分、红包 / 转账 / 引用的字段、时间推进。
@@ -64,13 +69,15 @@ object WechatProxySendOps {
                     dropped += Dropped(DropReason.BAD_AMOUNT, msg.note.ifBlank { msg.amount }.take(24))
                     continue
                 }
-                if (running != null) {
-                    if (running - cents < 0L) {
-                        dropped += Dropped(DropReason.OVER_BALANCE, msg.note.ifBlank { msg.amount }.take(24))
-                        continue
-                    }
-                    running -= cents
+                if (running == null) {
+                    dropped += Dropped(DropReason.NO_WALLET, msg.note.ifBlank { msg.amount }.take(24))
+                    continue
                 }
+                if (running - cents < 0L) {
+                    dropped += Dropped(DropReason.OVER_BALANCE, msg.note.ifBlank { msg.amount }.take(24))
+                    continue
+                }
+                running -= cents
             }
             kept += msg
         }

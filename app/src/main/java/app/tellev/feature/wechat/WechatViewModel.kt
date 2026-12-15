@@ -871,8 +871,9 @@ class WechatViewModel(
     }
 
     /**
-     * 红包 / 转账的共同落库路径：金额解析到分（无效报错），钱包已初始化时校验零钱
-     * （不足拦截，[WechatWalletOps] 的推导口径），消息盖手机时钟的时间戳。
+     * 红包 / 转账的共同落库路径：金额解析到分（无效报错）；钱包必须已初始化（没建账
+     * 无从校验余额，直接拦下），且零钱足够（[WechatWalletOps] 的推导口径）；消息盖
+     * 手机时钟的时间戳。群聊红包在这里预拆拼手气份额（页面上看不到，发给 AI 判断谁抢）。
      */
     private fun sendMoney(chatId: String, amountText: String, note: String, type: String, targetName: String) {
         val cents = WechatWalletOps.centsOf(amountText)
@@ -884,16 +885,25 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
-        _data.value.wallet?.let {
-            val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
-            if (balance - cents < 0L) {
-                reportError(UiStrings.get(S.wx_error_insufficient, WechatWalletOps.format(balance)))
-                return
-            }
+        if (_data.value.wallet == null) {
+            reportError(UiStrings.get(S.wx_error_wallet_not_initialized))
+            return
+        }
+        val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
+        if (balance - cents < 0L) {
+            reportError(UiStrings.get(S.wx_error_insufficient, WechatWalletOps.format(balance)))
+            return
         }
         viewModelScope.launch {
             updatePhone { current ->
                 val chat = current.chats.firstOrNull { it.id == chatId } ?: return@updatePhone current
+                // 群聊红包 = 拼手气：份数 = 群成员数，发送瞬间系统随机拆好（AI 抢红包时按
+                // 先后依次对应份额，页面在领取前不显示明细）。
+                val shares = if (type == WX_MSG_REDPACKET && chat.type == WX_CHAT_GROUP) {
+                    WechatWalletOps.luckyShares(cents, chat.memberIds.size)
+                } else {
+                    emptyList()
+                }
                 val message = WxMessage(
                     id = newMessageId(),
                     senderId = WX_ME,
@@ -901,6 +911,7 @@ class WechatViewModel(
                     amount = WechatWalletOps.amountText(cents),
                     note = note.trim(),
                     targetName = targetName,
+                    shares = shares,
                     createdAtMillis = current.nowMillis,
                 )
                 current.copy(chats = current.chats.map {
@@ -943,6 +954,7 @@ class WechatViewModel(
                         when (dropped.reason) {
                             WechatProxySendOps.DropReason.NOT_ME -> S.wx_compose_drop_not_me
                             WechatProxySendOps.DropReason.BAD_AMOUNT -> S.wx_compose_drop_amount
+                            WechatProxySendOps.DropReason.NO_WALLET -> S.wx_compose_drop_no_wallet
                             WechatProxySendOps.DropReason.OVER_BALANCE -> S.wx_compose_drop_balance
                         },
                     )
@@ -977,7 +989,7 @@ class WechatViewModel(
         }
     }
 
-    /** 手改钱包的三个数字：零钱改的是基数（起点后的增减由推导叠加），另两项直接写。 */
+    /** 手改钱包的三个数字：零钱改的是基数（起点后的增减由推导叠加），总资产改完重锚定现金锚点，负债直接写。 */
     fun editWallet(field: WalletField, amountText: String) {
         if (_data.value.wallet == null) return
         // 零钱 / 负债允许改成 0（centsOf 只收正数），其余无效值照常报错。
@@ -993,7 +1005,11 @@ class WechatViewModel(
                 current.copy(
                     wallet = when (field) {
                         WalletField.BALANCE -> WechatWalletOps.withEditedBalance(wallet, current, cents)
-                        WalletField.ASSETS -> wallet.copy(totalAssetsCents = cents)
+                        // 总资产含零钱：改完以「改时的零钱」重锚定，之后零钱增减继续带动总资产。
+                        WalletField.ASSETS -> wallet.copy(
+                            totalAssetsCents = cents,
+                            cashAtInitCents = WechatWalletOps.balanceCents(current) ?: wallet.cashAtInitCents,
+                        )
                         WalletField.DEBT -> wallet.copy(debtCents = cents)
                     },
                 )

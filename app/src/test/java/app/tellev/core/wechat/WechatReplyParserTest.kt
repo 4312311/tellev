@@ -747,4 +747,35 @@ class WechatReplyParserTest {
         assertEquals("a cat", WechatReplyParser.parseMedia("[image]a cat[/image]", WX_MSG_IMAGE)?.prompt)
         assertEquals("{a cat}, {best quality}", WechatReplyParser.parseMedia("[image]{a cat}, {best quality}[/image]", WX_MSG_IMAGE)?.prompt)
     }
+
+    // ----------------------------------------------------------------------
+    // 动作行
+    // ----------------------------------------------------------------------
+
+    @Test fun `claim action lines parse without a sender or message`() {
+        val parsed = WechatReplyParser.parseLines("[领取红包]\n[收转账]\n[退转账]")
+        assertEquals(3, parsed.size)
+        assertEquals(WX_ACTION_CLAIMED, parsed[0].action)
+        assertEquals(WX_ACTION_ACCEPTED, parsed[1].action)
+        assertEquals(WX_ACTION_RETURNED, parsed[2].action)
+        assertNull(parsed[0].sender)
+        assertEquals("", parsed[0].text)
+    }
+
+    @Test fun `grab line carries the names payload and accepts alternate spellings`() {
+        val parsed = WechatReplyParser.parseLines("[抢红包]林雨、陈阳")
+        assertEquals(WX_ACTION_CLAIMED, parsed[0].action)
+        assertEquals("林雨、陈阳", parsed[0].text)
+        // 别的写法同样收（中英别名）
+        assertEquals(WX_ACTION_CLAIMED, WechatReplyParser.parseLines("[收红包]")[0].action)
+        assertEquals(WX_ACTION_ACCEPTED, WechatReplyParser.parseLines("[接受转账]")[0].action)
+        assertEquals(WX_ACTION_RETURNED, WechatReplyParser.parseLines("[退还转账]")[0].action)
+    }
+
+    @Test fun `action lines are not mistaken for message type tags`() {
+        // [领取红包] 不在消息类型表里，不能被当成未知类型吞掉内容
+        val parsed = WechatReplyParser.parseLines("[领取红包]")
+        assertEquals(WX_ACTION_CLAIMED, parsed[0].action)
+        assertEquals(WX_MSG_TEXT, parsed[0].type)
+    }
 }

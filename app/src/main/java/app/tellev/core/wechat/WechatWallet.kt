@@ -57,6 +57,40 @@ object WechatWalletOps {
     /** 分 → 展示金额（「¥1,234.56」）。 */
     fun format(cents: Long): String = String.format(Locale.US, "¥%,.2f", cents / 100.0)
 
+    /**
+     * 微信拼手气红包的随机拆分：[totalCents] 拆成 [count] 份（每份 ≥ 1 分），经典算法——
+     * 剩余金额越大波动越大（每次在 [0.01, 剩余均值×2] 里抽），最后一份兜底收尾。count ≤ 1
+     * 或总额拆不出 count 份时整份返回。发送瞬间调用一次并把结果存在消息上，之后一切
+     * （AI 抢红包、领取详情）都只读这份序列，不再重摇。
+     */
+    fun luckyShares(totalCents: Long, count: Int, random: kotlin.random.Random = kotlin.random.Random): List<Long> {
+        if (count <= 1) return if (totalCents > 0) listOf(totalCents) else emptyList()
+        if (totalCents < count) return emptyList()
+        val shares = mutableListOf<Long>()
+        var remaining = totalCents
+        var left = count
+        while (left > 1) {
+            val mean = remaining / left
+            val share = random.nextLong(1L, 2L * mean + 1L).coerceAtMost(remaining - (left - 1L))
+            shares += share
+            remaining -= share
+            left -= 1
+        }
+        shares += remaining
+        return shares
+    }
+
+    /**
+     * 总资产（含零钱的动态推导）＝ 初始总资产 − 初始时零钱锚点 + 当前零钱：非现金部分
+     * 固定，现金部分实时跟每笔已入账收付联动（[balanceCents]），钱包页与材料口径一致。
+     * 未初始化返回 null。手改总资产会重锚定（[WxWallet.cashAtInitCents] = 改时的零钱）。
+     */
+    fun totalAssetsCents(data: WechatData): Long? {
+        val wallet = data.wallet ?: return null
+        val balance = balanceCents(data) ?: return null
+        return wallet.totalAssetsCents - wallet.cashAtInitCents + balance
+    }
+
     /** 提示词与页面用的「零钱」一行；钱包未初始化返回「未初始化」。 */
     fun balanceLabel(data: WechatData): String {
         data.wallet ?: return "未初始化"
@@ -110,7 +144,8 @@ object WechatWalletOps {
                 else -> entry(incoming = true, booked = false, state = "pending")
             }
             WX_MSG_TRANSFER -> when {
-                mine -> entry(incoming = false, booked = true, state = "")
+                // 我的转账发出即支出；对方退回了就退钱（不再记账），显示照旧标注。
+                mine -> entry(incoming = false, booked = msg.actionState != WX_ACTION_RETURNED, state = "")
                     .copy(counterparty = msg.targetName.ifBlank { party })
                 msg.targetName.isNotBlank() -> null
                 msg.actionState == WX_ACTION_ACCEPTED -> entry(incoming = true, booked = true, state = "")
