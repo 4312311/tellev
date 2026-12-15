@@ -458,28 +458,42 @@ internal fun ContactEditDialog(
                 }
                 WxTextField(relation, { relation = it }, placeholder = stringResource(R.string.wx_field_relation), singleLine = true)
                 WxTextField(persona, { persona = it }, placeholder = stringResource(R.string.wx_field_persona), minLines = 2, maxLines = 4)
+                // 操作钮固定在人设简介下面、AI 提示词框上面：提示词不常改，沉到滚动区底部，
+                // 小屏上内容再长删除/发消息/保存也不会被挤出屏幕外。
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (onDelete == null) {
+                        WxPrimaryButton(stringResource(R.string.wx_cancel), Modifier.weight(1f), tonal = true) { onDismiss() }
+                    } else {
+                        WxPrimaryButton(
+                            stringResource(R.string.wx_delete),
+                            Modifier.weight(1f),
+                            destructive = true,
+                            tonal = true,
+                        ) { confirmDelete = true }
+                    }
+                    if (onOpenChat != null && initial.nickname.isNotBlank()) {
+                        WxPrimaryButton(
+                            stringResource(R.string.wx_send_message),
+                            Modifier.weight(1f),
+                            tonal = true,
+                        ) { onOpenChat() }
+                    }
+                    WxPrimaryButton(stringResource(R.string.wx_save), Modifier.weight(1f)) {
+                        onSave(initial.copy(
+                            nickname = nickname.trim(),
+                            remark = remark.trim(),
+                            relation = relation.trim(),
+                            persona = persona.trim(),
+                            gender = gender,
+                            avatarPath = avatarPath,
+                            avatarOriginalPath = originalPath,
+                            avatarPrompt = avatarPrompt.trim(),
+                        ))
+                    }
+                }
                 WxTextField(avatarPrompt, { avatarPrompt = it }, placeholder = stringResource(R.string.wx_avatar_prompt_hint), minLines = 2, maxLines = 4)
             }
         },
-        confirmText = stringResource(R.string.wx_save),
-        onConfirm = {
-            onSave(initial.copy(
-                nickname = nickname.trim(),
-                remark = remark.trim(),
-                relation = relation.trim(),
-                persona = persona.trim(),
-                gender = gender,
-                avatarPath = avatarPath,
-                avatarOriginalPath = originalPath,
-                avatarPrompt = avatarPrompt.trim(),
-            ))
-        },
-        dismissText = if (onDelete != null) stringResource(R.string.wx_delete) else stringResource(R.string.wx_cancel),
-        onDismissConfirm = onDelete?.let { { confirmDelete = true } },
-        dismissDestructive = onDelete != null,
-        // 发消息进底栏中间：和删除/保存同一套按钮语言，绿色够醒目又不突兀。
-        middleText = if (onOpenChat != null && initial.nickname.isNotBlank()) stringResource(R.string.wx_send_message) else null,
-        onMiddle = onOpenChat,
     )
     // 删除二次确认：联系人的窗口和朋友圈互动会一并清掉，不能一点就没。
     if (confirmDelete && onDelete != null) {

@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -781,19 +782,26 @@ internal fun WxDialog(
     onMiddle: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
+        val configuration = LocalConfiguration.current
         Surface(
             shape = RoundedCornerShape(WxDim.DIALOG_CORNER.dp),
             color = Wx.bg2,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .widthIn(max = WxDim.DIALOG_WIDTH.dp),
+                .widthIn(max = WxDim.DIALOG_WIDTH.dp)
+                // 内容再长也不超过屏幕 85%，底栏按钮始终可见（超出部分内容区滚动）。
+                .heightIn(max = (configuration.screenHeightDp * 0.85f).dp),
         ) {
             Column {
                 Column(
-                    modifier = Modifier.padding(
-                        start = 24.dp, top = 32.dp, end = 24.dp, bottom = 16.dp,
-                    ).fillMaxWidth(),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = 24.dp, top = 32.dp, end = 24.dp, bottom = 16.dp,
+                        )
+                        .fillMaxWidth(),
                 ) {
                     if (!title.isNullOrBlank()) {
                         Text(
