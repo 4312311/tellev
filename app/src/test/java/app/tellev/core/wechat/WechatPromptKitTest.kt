@@ -483,12 +483,17 @@ class WechatPromptKitTest {
                 val types = typesByTier.getValue(tier)
                 types.forEach { tag -> assertTrue("$tier/$kind lacks $tag", prompt.contains(tag)) }
                 // …and every example line follows the line shape, and carries a type the tier has.
+                // Action lines ([领取红包] / [抢红包]…) are the one other legal line kind: no
+                // time, no sender — exactly what the action-line rule teaches.
+                val actionShape = Regex("""^\[(?:领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账)\].*""")
                 val example = prompt.substringAfterLast("<wechat ").substringBefore("</wechat>")
                 val lines = example.lines().filter { it.isNotBlank() }.drop(1)
                 assertTrue("expected all types in the example, got ${lines.size} lines", lines.size >= types.size)
                 lines.forEach { line ->
-                    assertTrue("not a well-formed example line: $line", lineShape.matches(line.trim()))
-                    val tag = Regex("""^\[\d{2}:\d{2}] \[([^\]]+)]""").find(line.trim())?.groupValues?.get(1)
+                    val trimmed = line.trim()
+                    if (actionShape.matches(trimmed)) return@forEach
+                    assertTrue("not a well-formed example line: $line", lineShape.matches(trimmed))
+                    val tag = Regex("""^\[\d{2}:\d{2}] \[([^\]]+)]""").find(trimmed)?.groupValues?.get(1)
                     assertTrue("example line of a type the tier lacks: $line", "[$tag]" in types)
                 }
             }

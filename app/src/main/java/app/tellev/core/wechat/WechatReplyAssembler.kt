@@ -221,8 +221,8 @@ object WechatReplyAssembler {
             if (line.action.isEmpty()) continue
             when (line.action) {
                 WX_ACTION_CLAIMED -> {
-                    // 群聊拼手气（有份额）：同一回复的多行动作行都补抢剩余份额最多的那条；
-                    // 负载是抢红包的成员名单（按先后依次领剩余份额）。
+                    // 群聊拼手气（有份额）：同一回复的多行动作行都补抢最新那条没抢完的
+                    // （消息列表里最后一条符合条件的）；负载是抢红包的成员名单（按先后依次领剩余份额）。
                     val groupPacket = chat.messages.lastOrNull {
                         it.senderId == WX_ME && it.type == WX_MSG_REDPACKET &&
                             it.shares.isNotEmpty() && it.actionState.isEmpty() && it.claims.size < it.shares.size
