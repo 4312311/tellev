@@ -1884,6 +1884,16 @@ wx_rel_log_manual	Manual	手动	手動
 wx_rel_log_auto	Auto	自动	自動
 wx_rel_log_ok	OK	成功	成功
 wx_rel_log_fail	Failed	失败	失敗
+wx_rel_select	Select	选择	選択
+wx_rel_batch_analyze	Analyze %1$d	分析 %1$d 人	%1$d명 분석
+wx_rel_batch_analyze_confirm	Continue	继续分析	続行
+wx_rel_batch_max	Up to %1$d contacts per batch	一次最多分析 %1$d 人	一度に最大 %1$d 人まで分析できます
+wx_rel_batch_running	Batch analysis in progress…	正在批量分析…	一括分析中…
+wx_rel_batch_partial	Batch done: %1$d succeeded, %2$d failed	批量完成：成功 %1$d 人，失败 %2$d 人	一括完了：成功 %1$d 人、失敗 %2$d 人
+wx_rel_batch_male_confirm	Some selected contacts are male: %1$s. Analyze them too?	勾选的联系人里有男性：%1$s。确定要一并分析吗？	選択した連絡先に男性が含まれています：%1$s。一緒に分析しますか？
+wx_rel_batch_missing	No result parsed for this contact	没有解析出 TA 的结果	この連絡先の結果を解析できませんでした
+wx_rel_filter_male	Filter out male contacts	过滤男性	男性を除外
+wx_rel_filter_male_hint	On = male contacts are hidden from the overview and its counts; off = show all	开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示	オン = 一覧に男性の連絡先を表示せず、集計にも含めない。オフ = すべて表示
 wx_plus_redpacket	Red packet	紅包	홍바오
 wx_plus_transfer	Transfer	送金	송금
 wx_plus_ai_compose	AI compose	AI代筆	AI 대리 작성

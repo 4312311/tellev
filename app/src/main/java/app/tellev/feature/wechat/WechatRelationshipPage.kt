@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import androidx.compose.ui.platform.LocalContext
 import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_MS_CHAT
 import app.tellev.core.wechat.WX_MS_CONFESS
 import app.tellev.core.wechat.WX_MS_DATE
@@ -75,6 +77,7 @@ import app.tellev.core.wechat.overall
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.widget.Toast
 
 /**
  * 攻略进度页（单联系人）与攻略总览页。数据来自 `WechatData.relationships`，只给用户看；
@@ -558,7 +561,9 @@ private fun FooterBasis(rel: WxRelationship, analyzing: Boolean, onReanalyze: ()
 // 攻略总览
 // ----------------------------------------------------------------------
 
-/** 总览：所有联系人按攻略进度排一列（已分析的按进度降序，未分析的排最后）。 */
+/** 总览：所有联系人按攻略进度排一列（已分析的按进度降序，未分析的排最后）。顶栏可进
+ * 选择模式：勾选（一次至多 [WechatRelationshipOps.BATCH_MAX_CONTACTS] 人）后一次请求
+ * 批量分析；「过滤男性」开着时男性联系人不进列表、统计也不计入。 */
 @Composable
 internal fun WechatCrushOverviewPage(
     viewModel: WechatViewModel,
@@ -568,10 +573,40 @@ internal fun WechatCrushOverviewPage(
     onOpenSettings: () -> Unit,
 ) {
     val floorCount by viewModel.storyFloorCount.collectAsState()
-    val contacts = data.contacts
+    val settings by viewModel.settings.collectAsState()
+    val analyzingBatch by viewModel.analyzingBatch.collectAsState()
+    val ctx = LocalContext.current
+    // 过滤男性：开 = 男性联系人不进列表，已攻略 / 未分析的统计同样不计入。
+    val contacts = data.contacts.filter { !(settings.relFilterMale && it.gender == WX_GENDER_MALE) }
     val analyzed = contacts.mapNotNull { c -> data.relationships[c.id]?.let { c to it } }
     val done = analyzed.count { it.second.complete }
     val unanalyzed = contacts.size - analyzed.size
+
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var confirmMale by rememberSaveable { mutableStateOf(false) }
+    val selectedContacts = contacts.filter { it.id in selectedIds }
+
+    fun toggle(id: String) {
+        selectedIds = if (id in selectedIds) {
+            selectedIds - id
+        } else if (selectedIds.size >= WechatRelationshipOps.BATCH_MAX_CONTACTS) {
+            Toast.makeText(
+                ctx,
+                ctx.getString(R.string.wx_rel_batch_max, WechatRelationshipOps.BATCH_MAX_CONTACTS),
+                Toast.LENGTH_SHORT,
+            ).show()
+            selectedIds
+        } else {
+            selectedIds + id
+        }
+    }
+
+    fun startBatch() {
+        viewModel.analyzeRelationshipsBatch(selectedIds)
+        selecting = false
+        selectedIds = emptyList()
+    }
 
     Column(Modifier.fillMaxSize().background(Wx.bg0)) {
         WxTopBar(
@@ -581,10 +616,28 @@ internal fun WechatCrushOverviewPage(
             } else {
                 stringResource(R.string.wx_rel_overview_summary, done, contacts.size, unanalyzed)
             },
-            onBack = onBack,
+            onBack = {
+                if (selecting) {
+                    selecting = false
+                    selectedIds = emptyList()
+                } else {
+                    onBack()
+                }
+            },
             actions = {
-                IconButton(onClick = onOpenSettings) {
-                    WxIcon(WxIcMore, tint = Wx.fg0)
+                if (contacts.isNotEmpty()) {
+                    WxTextButton(
+                        text = stringResource(if (selecting) R.string.wx_cancel else R.string.wx_rel_select),
+                        onClick = {
+                            selecting = !selecting
+                            selectedIds = emptyList()
+                        },
+                    )
+                }
+                if (!selecting) {
+                    IconButton(onClick = onOpenSettings) {
+                        WxIcon(WxIcMore, tint = Wx.fg0)
+                    }
                 }
             },
         )
@@ -593,52 +646,132 @@ internal fun WechatCrushOverviewPage(
         } else {
             val sorted = analyzed.sortedByDescending { it.second.overall }.map { it.first } +
                 contacts.filter { c -> data.relationships[c.id] == null }
-            LazyColumn(Modifier.fillMaxSize()) {
-                item(key = "list") {
-                    WxCellsGroup {
-                        sorted.forEachIndexed { index, contact ->
-                            val rel = data.relationships[contact.id]
-                            val chat = data.chats.firstOrNull {
-                                it.type == WX_CHAT_SINGLE && it.contactId == contact.id
-                            }
-                            val stale = rel != null &&
-                                WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
-                            WxCell(
-                                title = contact.displayName(),
-                                desc = when {
-                                    rel != null && rel.stage.isNotBlank() -> rel.stage
-                                    rel != null -> stringResource(R.string.wx_rel_progress)
-                                    else -> stringResource(R.string.wx_rel_unanalyzed)
-                                },
-                                onClick = { onOpen(contact.id) },
-                                leading = { WxContactAvatar(data, contact.id, 40.dp) },
-                                trailing = {
-                                    if (rel != null) {
-                                        Column(horizontalAlignment = Alignment.End) {
+            Column(Modifier.fillMaxSize()) {
+                if (analyzingBatch) {
+                    WxNoticeBar(text = stringResource(R.string.wx_rel_batch_running), busy = true)
+                }
+                LazyColumn(Modifier.weight(1f)) {
+                    item(key = "list") {
+                        WxCellsGroup {
+                            sorted.forEachIndexed { index, contact ->
+                                val rel = data.relationships[contact.id]
+                                val chat = data.chats.firstOrNull {
+                                    it.type == WX_CHAT_SINGLE && it.contactId == contact.id
+                                }
+                                val stale = rel != null &&
+                                    WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
+                                WxCell(
+                                    title = contact.displayName(),
+                                    desc = when {
+                                        rel != null && rel.stage.isNotBlank() -> rel.stage
+                                        rel != null -> stringResource(R.string.wx_rel_progress)
+                                        else -> stringResource(R.string.wx_rel_unanalyzed)
+                                    },
+                                    onClick = {
+                                        if (selecting && !analyzingBatch) toggle(contact.id) else onOpen(contact.id)
+                                    },
+                                    leading = {
+                                        if (selecting) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                WxIcon(WxIcLikeFilled, tint = Wx.heart, modifier = Modifier.size(12.dp))
-                                                Spacer(Modifier.width(3.dp))
-                                                Text(
-                                                    "${rel.overall}%",
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (stale) Wx.orange else Wx.fg0,
-                                                )
+                                                SelectionCircle(contact.id in selectedIds)
+                                                Spacer(Modifier.width(8.dp))
+                                                WxContactAvatar(data, contact.id, 40.dp)
                                             }
-                                            Spacer(Modifier.height(4.dp))
-                                            WxRelBar(rel.overall, barWidth = 56.dp)
+                                        } else {
+                                            WxContactAvatar(data, contact.id, 40.dp)
                                         }
-                                    } else {
-                                        Text("—", fontSize = 15.sp, color = Wx.fg2)
-                                    }
-                                },
-                                showDivider = index != sorted.lastIndex,
-                                dividerInset = 16.dp + 40.dp + 12.dp,
-                            )
+                                    },
+                                    trailing = {
+                                        if (!selecting) {
+                                            if (rel != null) {
+                                                Column(horizontalAlignment = Alignment.End) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        WxIcon(WxIcLikeFilled, tint = Wx.heart, modifier = Modifier.size(12.dp))
+                                                        Spacer(Modifier.width(3.dp))
+                                                        Text(
+                                                            "${rel.overall}%",
+                                                            fontSize = 15.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = if (stale) Wx.orange else Wx.fg0,
+                                                        )
+                                                    }
+                                                    Spacer(Modifier.height(4.dp))
+                                                    WxRelBar(rel.overall, barWidth = 56.dp)
+                                                }
+                                            } else {
+                                                Text("—", fontSize = 15.sp, color = Wx.fg2)
+                                            }
+                                        }
+                                    },
+                                    showDivider = index != sorted.lastIndex,
+                                    dividerInset = 16.dp + 40.dp + 12.dp,
+                                )
+                            }
                         }
                     }
+                    item(key = "tail") { Spacer(Modifier.height(24.dp)) }
                 }
-                item(key = "tail") { Spacer(Modifier.height(24.dp)) }
+                if (selecting) {
+                    Column(Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        WxPrimaryButton(
+                            text = stringResource(R.string.wx_rel_batch_analyze, selectedIds.size),
+                            enabled = selectedIds.isNotEmpty() && !analyzingBatch,
+                            onClick = {
+                                // 勾选中含男性时先提醒：攻略维度按「攻略对象」设计，确认了才发。
+                                if (selectedContacts.any { it.gender == WX_GENDER_MALE }) {
+                                    confirmMale = true
+                                } else {
+                                    startBatch()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmMale) {
+        WxDialog(
+            onDismiss = { confirmMale = false },
+            text = stringResource(
+                R.string.wx_rel_batch_male_confirm,
+                selectedContacts.filter { it.gender == WX_GENDER_MALE }.joinToString("、") { it.displayName() },
+            ),
+            confirmText = stringResource(R.string.wx_rel_batch_analyze_confirm),
+            onConfirm = {
+                confirmMale = false
+                startBatch()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+}
+
+/** 选择模式的勾选圈：空心灰圈；选中 = brand 实底白勾。 */
+@Composable
+private fun SelectionCircle(selected: Boolean) {
+    val border = Wx.fg3
+    val fill = Wx.brand
+    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(20.dp)) {
+            if (selected) {
+                drawCircle(fill)
+                val stroke = 2.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.24f, h * 0.52f)
+                    lineTo(w * 0.42f, h * 0.70f)
+                    lineTo(w * 0.78f, h * 0.32f)
+                }
+                drawPath(
+                    path,
+                    Color.White,
+                    style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round),
+                )
+            } else {
+                drawCircle(border, style = Stroke(1.5.dp.toPx()))
             }
         }
     }
@@ -715,6 +848,7 @@ internal fun WechatRelSettingsPage(
     var momentsLimit by rememberSaveable { mutableStateOf(settings.relMomentsLimit.toString()) }
     var temperature by rememberSaveable { mutableStateOf(settings.relTemperature.toString()) }
     var fullReplace by rememberSaveable { mutableStateOf(settings.relMilestoneFullReplace) }
+    var filterMale by rememberSaveable { mutableStateOf(settings.relFilterMale) }
     var modeSheet by rememberSaveable { mutableStateOf(false) }
 
     DebouncedAutoSaveEffect(
@@ -823,6 +957,27 @@ internal fun WechatRelSettingsPage(
             }
             Text(
                 stringResource(R.string.wx_rel_milestone_replace_hint),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            WxSectionTitle(stringResource(R.string.wx_rel_filter_male))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.wx_rel_filter_male), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                    Switch(checked = filterMale, onCheckedChange = {
+                        filterMale = it
+                        viewModel.saveSettings(viewModel.settings.value.copy(relFilterMale = it))
+                        toast()
+                    })
+                }
+            }
+            Text(
+                stringResource(R.string.wx_rel_filter_male_hint),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = Wx.fg2,

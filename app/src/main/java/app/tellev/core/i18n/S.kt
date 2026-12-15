@@ -1887,6 +1887,16 @@ object S {
     const val wx_rel_log_auto = "wx_rel_log_auto"
     const val wx_rel_log_ok = "wx_rel_log_ok"
     const val wx_rel_log_fail = "wx_rel_log_fail"
+    const val wx_rel_select = "wx_rel_select"
+    const val wx_rel_batch_analyze = "wx_rel_batch_analyze"
+    const val wx_rel_batch_analyze_confirm = "wx_rel_batch_analyze_confirm"
+    const val wx_rel_batch_max = "wx_rel_batch_max"
+    const val wx_rel_batch_running = "wx_rel_batch_running"
+    const val wx_rel_batch_partial = "wx_rel_batch_partial"
+    const val wx_rel_batch_male_confirm = "wx_rel_batch_male_confirm"
+    const val wx_rel_batch_missing = "wx_rel_batch_missing"
+    const val wx_rel_filter_male = "wx_rel_filter_male"
+    const val wx_rel_filter_male_hint = "wx_rel_filter_male_hint"
     const val wx_plus_redpacket = "wx_plus_redpacket"
     const val wx_plus_transfer = "wx_plus_transfer"
     const val wx_plus_ai_compose = "wx_plus_ai_compose"
@@ -3830,6 +3840,16 @@ object S {
         "wx_rel_log_auto" to R.string.wx_rel_log_auto,
         "wx_rel_log_ok" to R.string.wx_rel_log_ok,
         "wx_rel_log_fail" to R.string.wx_rel_log_fail,
+        "wx_rel_select" to R.string.wx_rel_select,
+        "wx_rel_batch_analyze" to R.string.wx_rel_batch_analyze,
+        "wx_rel_batch_analyze_confirm" to R.string.wx_rel_batch_analyze_confirm,
+        "wx_rel_batch_max" to R.string.wx_rel_batch_max,
+        "wx_rel_batch_running" to R.string.wx_rel_batch_running,
+        "wx_rel_batch_partial" to R.string.wx_rel_batch_partial,
+        "wx_rel_batch_male_confirm" to R.string.wx_rel_batch_male_confirm,
+        "wx_rel_batch_missing" to R.string.wx_rel_batch_missing,
+        "wx_rel_filter_male" to R.string.wx_rel_filter_male,
+        "wx_rel_filter_male_hint" to R.string.wx_rel_filter_male_hint,
         "wx_plus_redpacket" to R.string.wx_plus_redpacket,
         "wx_plus_transfer" to R.string.wx_plus_transfer,
         "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
@@ -5774,6 +5794,16 @@ object S {
         "wx_rel_log_auto" to "自动",
         "wx_rel_log_ok" to "成功",
         "wx_rel_log_fail" to "失败",
+        "wx_rel_select" to "选择",
+        "wx_rel_batch_analyze" to "分析 %1\$d 人",
+        "wx_rel_batch_analyze_confirm" to "继续分析",
+        "wx_rel_batch_max" to "一次最多分析 %1\$d 人",
+        "wx_rel_batch_running" to "正在批量分析…",
+        "wx_rel_batch_partial" to "批量完成：成功 %1\$d 人，失败 %2\$d 人",
+        "wx_rel_batch_male_confirm" to "勾选的联系人里有男性：%1\$s。确定要一并分析吗？",
+        "wx_rel_batch_missing" to "没有解析出 TA 的结果",
+        "wx_rel_filter_male" to "过滤男性",
+        "wx_rel_filter_male_hint" to "开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示",
         "wx_plus_redpacket" to "红包",
         "wx_plus_transfer" to "转账",
         "wx_plus_ai_compose" to "AI 代发",

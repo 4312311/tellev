@@ -1317,6 +1317,31 @@ class WechatViewModel(
         }
     }
 
+    private val _analyzingBatch = MutableStateFlow(false)
+
+    /** 批量攻略分析进行中（总览页的按钮状态与禁用都看它）。 */
+    val analyzingBatch: StateFlow<Boolean> = _analyzingBatch
+
+    /**
+     * 批量攻略分析（总览页勾选，一次请求）。结果照常落盘后刷新数据；部分失败（某人没解析
+     * 出来）与整体失败都走 snackbar 提示，成功有失败也提示余数。
+     */
+    fun analyzeRelationshipsBatch(contactIds: List<String>) {
+        val id = _sessionId.value ?: return
+        if (_analyzingContactId.value != null || _analyzingBatch.value) return
+        viewModelScope.launch {
+            _analyzingBatch.value = true
+            val result = comms.analyzeRelationshipsBatch(id, contactIds)
+            _analyzingBatch.value = false
+            if (!result.ok) {
+                reportError(result.error)
+            } else if (result.failed > 0) {
+                reportError(UiStrings.get(S.wx_rel_batch_partial, result.succeeded, result.failed))
+            }
+            if (_sessionId.value == id) _data.value = readPhone(id)
+        }
+    }
+
     /**
      * 自动分析：设置了「每 N 层」且当前没有分析在跑时，挑一个正文新增层数已达阈值的
      * **已分析过的**联系人重跑（没分析过的不自动跑，避免惊喜开销）。一次至多触发一个，

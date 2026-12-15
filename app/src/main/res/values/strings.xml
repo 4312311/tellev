@@ -1884,6 +1884,16 @@
     <string name="wx_rel_log_auto">自动</string>
     <string name="wx_rel_log_ok">成功</string>
     <string name="wx_rel_log_fail">失败</string>
+    <string name="wx_rel_select">选择</string>
+    <string name="wx_rel_batch_analyze">分析 %1$d 人</string>
+    <string name="wx_rel_batch_analyze_confirm">继续分析</string>
+    <string name="wx_rel_batch_max">一次最多分析 %1$d 人</string>
+    <string name="wx_rel_batch_running">正在批量分析…</string>
+    <string name="wx_rel_batch_partial">批量完成：成功 %1$d 人，失败 %2$d 人</string>
+    <string name="wx_rel_batch_male_confirm">勾选的联系人里有男性：%1$s。确定要一并分析吗？</string>
+    <string name="wx_rel_batch_missing">没有解析出 TA 的结果</string>
+    <string name="wx_rel_filter_male">过滤男性</string>
+    <string name="wx_rel_filter_male_hint">开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示</string>
     <string name="wx_plus_redpacket">红包</string>
     <string name="wx_plus_transfer">转账</string>
     <string name="wx_plus_ai_compose">AI 代发</string>

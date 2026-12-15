@@ -359,6 +359,127 @@ class WechatRelationshipTest {
     }
 
     // ----------------------------------------------------------------------
+    // 批量分析：共享材料一次、逐人解析按 name 匹配
+    // ----------------------------------------------------------------------
+
+    @Test fun `batch prompt shares story and world once with per contact sections`() {
+        val prompt = WechatRelationshipOps.buildBatchSystemPrompt(
+            contacts = listOf(
+                WechatRelationshipOps.BatchContactMaterial(
+                    contact = contact(id = "p1", nickname = "林芝夏", remark = "小夏").copy(relation = "同学"),
+                    chatText = "聊天一",
+                    groupText = "",
+                    momentsText = "动态一",
+                ),
+                WechatRelationshipOps.BatchContactMaterial(
+                    contact = contact(id = "p2", nickname = "江棠"),
+                    chatText = "",
+                    groupText = "群聊二",
+                    momentsText = "",
+                    knownMilestonesText = "1. 「第一次见面」 2025-10-12",
+                ),
+            ),
+            userInfo = WxUserInfo(nickname = "zyy", description = "大学生"),
+            storyText = "正文共享",
+            worldText = "世界书共享",
+            milestoneIncremental = false,
+        )
+        // 共享材料只出现一次；私有材料各归各人。
+        assertEquals(1, Regex("""【共享材料 · 正文剧情】""").findAll(prompt).count())
+        assertEquals(1, Regex("""【共享材料 · 世界设定】""").findAll(prompt).count())
+        assertTrue(prompt.contains("【联系人：小夏】"))
+        assertTrue(prompt.contains("备注：小夏"))
+        assertTrue(prompt.contains("【联系人：江棠】"))
+        assertTrue(prompt.contains("【已知纪念日】\n1. 「第一次见面」"))
+        assertFalse(prompt.contains("【群聊】\n\n"))
+        // 批量输出是带 name 的数组；全量模式语义不变。
+        assertTrue(prompt.contains("JSON 数组"))
+        assertTrue(prompt.contains("name 抄材料里标注的名字"))
+        assertTrue(prompt.contains("整体替换"))
+        // 全量模式不附已知列表——上面那份属于 p2 的增量材料传入即出，这里换成全量再验证。
+        val full = WechatRelationshipOps.buildBatchSystemPrompt(
+            contacts = listOf(WechatRelationshipOps.BatchContactMaterial(contact(), "聊天", "", "", knownMilestonesText = "旧记录")),
+            WxUserInfo(), "", "", milestoneIncremental = false,
+        )
+        assertFalse(full.contains("不要再输出它们"))
+        val incremental = WechatRelationshipOps.buildBatchSystemPrompt(
+            contacts = listOf(WechatRelationshipOps.BatchContactMaterial(contact(), "聊天", "", "", knownMilestonesText = "旧记录")),
+            WxUserInfo(), "", "", milestoneIncremental = true,
+        )
+        assertTrue(incremental.contains("不要再输出它们"))
+    }
+
+    @Test fun `batch parse matches entries by name and drops unknown or empty ones`() {
+        val contacts = listOf(contact(), contact(id = "p2", nickname = "江棠"))
+        val reply = """
+            <think>hidden</think>
+            ```json
+            [
+              { "name": "林芝夏", "stage": "暧昧期", "summary": "每天等我", "scores": { "trust": 70, "affection": 60, "intimacy": 50, "devotion": 40 } },
+              { "name": "不认识的人", "stage": "初识", "summary": "x", "scores": { "trust": 1, "affection": 1, "intimacy": 1, "devotion": 1 } },
+              { "name": "江棠", "summary": "阿姨", "scores": { "trust": 90, "affection": 90, "intimacy": 95, "devotion": 95 } },
+              { "name": "空的人" }
+            ]
+            ```
+        """
+        val parsed = WechatRelationshipOps.parseBatch(reply, contacts)
+        // 匹配不上的（改了名 / 没这个人）不进结果；空条目（材料不足）也不算。
+        assertEquals(setOf("p1", "p2"), parsed.keys)
+        assertEquals("每天等我", parsed["p1"]?.summary)
+        assertEquals(70, parsed["p1"]?.trust)
+        assertEquals("阿姨", parsed["p2"]?.summary)
+        assertTrue(parsed["p2"]!!.complete)
+    }
+
+    @Test fun `batch parse tolerates remark match duplicate names and single object fallback`() {
+        val byRemark = listOf(contact(id = "p1", nickname = "夏夏", remark = "林芝夏"))
+        val parsed = WechatRelationshipOps.parseBatch(
+            """[{"name":"林芝夏","summary":"备注也认"}]""",
+            byRemark,
+        )
+        assertEquals("备注也认", parsed["p1"]?.summary)
+        // 同名两个人：先给还没匹配到的人。
+        val twins = listOf(contact(id = "a", nickname = "双双"), contact(id = "b", nickname = "双双"))
+        val both = WechatRelationshipOps.parseBatch(
+            """[{"name":"双双","summary":"第一个"},{"name":"双双","summary":"第二个"}]""",
+            twins,
+        )
+        assertEquals(setOf("a", "b"), both.keys)
+        assertEquals("第一个", both["a"]?.summary)
+        assertEquals("第二个", both["b"]?.summary)
+        // 只回了一个对象（不是数组）也能解析。
+        val single = WechatRelationshipOps.parseBatch(
+            """{"name":"林芝夏","summary":"单对象"}""",
+            listOf(contact()),
+        )
+        assertEquals("单对象", single["p1"]?.summary)
+        // 没有 JSON：空 map，全员失败。
+        assertTrue(WechatRelationshipOps.parseBatch("没有任何 JSON", listOf(contact())).isEmpty())
+    }
+
+    @Test fun `batch limits and story helpers stay aligned with single contact excerpts`() {
+        assertEquals(6, WechatRelationshipOps.BATCH_MAX_CONTACTS)
+        assertEquals(150, WechatRelationshipOps.BATCH_CHAT_LIMIT)
+        assertEquals(150, WechatRelationshipOps.BATCH_GROUP_LIMIT)
+        // 共享正文行与单人 storyExcerpts 同口径：文本一致、命中层数一致。
+        val messages = listOf(
+            floor(1, "Char", "林芝夏在图书馆坐下"),
+            floor(2, "Char", "没有提到人的楼层"),
+            floor(3, "User", "我跟林芝夏打了招呼", role = MessageRole.User),
+        )
+        val lines = WechatRelationshipOps.run { storyFloorLines(messages, 10, WX_STORY_FILTER_ALL, emptyList()) }
+        val excerpt = WechatRelationshipOps.storyExcerpts(messages, listOf("林芝夏"), 10, WX_STORY_FILTER_ALL, emptyList())
+        assertEquals(excerpt.text, lines.joinToString("\n"))
+        assertEquals(2, WechatRelationshipOps.matchedFloorCount(lines, listOf("林芝夏")))
+        // 预算收紧：fitStoryLines 从最新往回装，装不下的旧行丢弃。
+        val filler = "字".repeat(800)
+        val many = (1..60).map { no -> "[第 $no 层] Char: $filler" }
+        val fitted = WechatRelationshipOps.run { fitStoryLines(many) }
+        assertTrue(fitted.size < 60)
+        assertTrue(fitted.first().contains("[第 ${fitted.size} 层") || fitted.last().contains("[第 60 层"))
+    }
+
+    // ----------------------------------------------------------------------
     // 不注入：分析结果永远不进提示词管道
     // ----------------------------------------------------------------------
 

@@ -1884,6 +1884,16 @@
     <string name="wx_rel_log_auto">自動</string>
     <string name="wx_rel_log_ok">成功</string>
     <string name="wx_rel_log_fail">失敗</string>
+    <string name="wx_rel_select">選択</string>
+    <string name="wx_rel_batch_analyze">%1$d명 분석</string>
+    <string name="wx_rel_batch_analyze_confirm">続行</string>
+    <string name="wx_rel_batch_max">一度に最大 %1$d 人まで分析できます</string>
+    <string name="wx_rel_batch_running">一括分析中…</string>
+    <string name="wx_rel_batch_partial">一括完了：成功 %1$d 人、失敗 %2$d 人</string>
+    <string name="wx_rel_batch_male_confirm">選択した連絡先に男性が含まれています：%1$s。一緒に分析しますか？</string>
+    <string name="wx_rel_batch_missing">この連絡先の結果を解析できませんでした</string>
+    <string name="wx_rel_filter_male">男性を除外</string>
+    <string name="wx_rel_filter_male_hint">オン = 一覧に男性の連絡先を表示せず、集計にも含めない。オフ = すべて表示</string>
     <string name="wx_plus_redpacket">홍바오</string>
     <string name="wx_plus_transfer">송금</string>
     <string name="wx_plus_ai_compose">AI 대리 작성</string>

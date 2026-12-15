@@ -1316,6 +1316,161 @@ class WechatComms(
         return RelationshipPreview(material.storyText, material.worldText, material.wechatText)
     }
 
+    /** Outcome of one batch relationship-analysis round; [error] is set when nothing landed. */
+    data class BatchRelationshipResult(
+        val ok: Boolean,
+        val succeeded: Int = 0,
+        val failed: Int = 0,
+        val error: String? = null,
+    ) {
+        companion object {
+            fun fail(message: String) = BatchRelationshipResult(false, 0, 0, message)
+        }
+    }
+
+    /** 批量分析里一个人的记账（落盘时回填进各自的关系记录）：消息数与正文命中层数。 */
+    private data class BatchBookkeeping(
+        val material: WechatRelationshipOps.BatchContactMaterial,
+        val messageCount: Int,
+        val matchedFloors: Int,
+    )
+
+    /**
+     * 批量关系分析（总览页勾选联系人，一次请求至多 [WechatRelationshipOps.BATCH_MAX_CONTACTS]
+     * 人）：共享材料（正文剧情 / 世界书 / 我 / 规则）只发一次，单聊 / 群聊 / 朋友圈按人注入
+     * （条数比单人模式收紧，见 [WechatRelationshipOps.BATCH_CHAT_LIMIT] 等常量）。输出按人
+     * 解析、按 name 匹配回联系人：解析出来的逐人落盘（纪念日的全量替换 / 增量合并语义与
+     * 单人完全一致），没解析出来的逐人记失败日志——一次请求坏一个人不拖累其他人。
+     */
+    suspend fun analyzeRelationshipsBatch(
+        sessionId: String,
+        contactIds: List<String>,
+    ): BatchRelationshipResult {
+        if (!enabled()) return BatchRelationshipResult.fail(disabledError)
+        val data = readPhone(sessionId)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return BatchRelationshipResult.fail(UiStrings.get(S.wx_error_no_provider))
+        val contacts = contactIds.mapNotNull { data.contact(it) }
+        if (contacts.isEmpty()) return BatchRelationshipResult.fail(UiStrings.get(S.wx_rel_error_no_chat))
+
+        // 共享材料：正文一次、世界书一次、角色背景一次。
+        val storyMessages = readStoryMessages(sessionId)
+        val storyLines = WechatRelationshipOps.storyFloorLines(
+            storyMessages,
+            settings.storyContextFloors,
+            settings.storyContextFilter,
+            WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
+        )
+        val storyText = WechatRelationshipOps.run { fitStoryLines(storyLines) }.joinToString("\n")
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(sessionId, settings, background)
+        val incremental = !settings.relMilestoneFullReplace
+
+        val books = contacts.map { contact ->
+            val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
+            BatchBookkeeping(
+                material = WechatRelationshipOps.BatchContactMaterial(
+                    contact = contact,
+                    chatText = chat?.let {
+                        WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)))
+                    }.orEmpty(),
+                    groupText = WechatRelationshipOps.groupChatsText(
+                        data, contact.id, WechatRelationshipOps.BATCH_GROUP_LIMIT, settings.slotTier(WechatPromptSlot.GROUP),
+                    ),
+                    momentsText = WechatRelationshipOps.momentsText(data, contact.id, settings.relMomentsLimit),
+                    knownMilestonesText = if (incremental) {
+                        WechatRelationshipOps.knownMilestonesText(data.relationships[contact.id]?.milestones.orEmpty())
+                    } else {
+                        ""
+                    },
+                ),
+                messageCount = chat?.messages?.size ?: 0,
+                matchedFloors = WechatRelationshipOps.matchedFloorCount(storyLines, WechatRelationshipOps.contactAliases(contact)),
+            )
+        }
+        val systemPrompt = WechatRelationshipOps.buildBatchSystemPrompt(
+            contacts = books.map { it.material },
+            userInfo = data.userInfo,
+            storyText = storyText,
+            worldText = worldText,
+            milestoneIncremental = incremental,
+        )
+        // 分析温度用专用值；输出是 N 份 JSON，maxTokens 按人数抬高，防止截断坏掉后面的人。
+        val genSettings = settings.copy(
+            temperature = settings.relTemperature,
+            maxTokens = maxOf(settings.maxTokens, contacts.size * 4000),
+        )
+        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_rel_user_turn), genSettings)) {
+            is Generated.Text -> generated.value
+            Generated.Empty -> return failBatchAll(sessionId, contacts, UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> return failBatchAll(sessionId, contacts, UiStrings.get(S.wx_error_generation_failed))
+        }
+        val parsed = WechatRelationshipOps.parseBatch(reply, contacts)
+        if (parsed.isEmpty()) {
+            return failBatchAll(sessionId, contacts, UiStrings.get(S.wx_rel_error_parse))
+        }
+        // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
+        if (!enabled()) return failBatchAll(sessionId, contacts, disabledError)
+        val fullReplace = settings.relMilestoneFullReplace
+        val floorCount = WechatRelationshipOps.floorCount(storyMessages)
+        val now = data.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val stored = runCatching {
+            store.update(sessionId) { current ->
+                val stamp = current.nowMillis.takeIf { it > 0L } ?: now
+                WechatRelationshipOps.run {
+                    var updated = current
+                    for (book in books) {
+                        val rel = parsed[book.material.contact.id]
+                        if (rel == null) {
+                            // 这个人没解析出来：只记失败日志，别人的结果照常落盘。
+                            updated = updated.withRelLog(WxRelLog(
+                                contactId = book.material.contact.id,
+                                atMillis = stamp,
+                                trigger = WX_REL_TRIGGER_MANUAL,
+                                ok = false,
+                                message = UiStrings.get(S.wx_rel_batch_missing).take(LOG_MESSAGE_CHARS),
+                            ))
+                            continue
+                        }
+                        val old = updated.relationships[book.material.contact.id]
+                        updated = updated.copy(
+                            relationships = updated.relationships + (book.material.contact.id to rel.copy(
+                                milestones = mergeMilestones(old?.milestones.orEmpty(), rel.milestones, fullReplace),
+                                analyzedAtMillis = stamp,
+                                messageCount = book.messageCount,
+                                storyFloorCount = floorCount,
+                                storyMentionCount = book.matchedFloors,
+                            )),
+                        ).withRelLog(WxRelLog(
+                            contactId = book.material.contact.id,
+                            atMillis = stamp,
+                            trigger = WX_REL_TRIGGER_MANUAL,
+                            ok = true,
+                            message = rel.stage.take(LOG_MESSAGE_CHARS),
+                        ))
+                    }
+                    updated
+                }
+            }
+        }.isSuccess
+        if (!stored) return BatchRelationshipResult.fail(UiStrings.get(S.wx_error_data_unreadable))
+        val failed = contacts.count { it.id !in parsed }
+        return BatchRelationshipResult(ok = true, succeeded = parsed.size, failed = failed)
+    }
+
+    /** 整轮失败（请求失败 / 全体解析失败 / 被开关拦下）：逐人记失败日志，一次都不落盘。 */
+    private suspend fun failBatchAll(
+        sessionId: String,
+        contacts: List<WxContact>,
+        message: String,
+    ): BatchRelationshipResult {
+        for (contact in contacts) {
+            writeRelLog(sessionId, contact.id, WX_REL_TRIGGER_MANUAL, ok = false, message = message)
+        }
+        return BatchRelationshipResult.fail(message)
+    }
+
     // ----------------------------------------------------------------------
     // AI contact avatars
     // ----------------------------------------------------------------------

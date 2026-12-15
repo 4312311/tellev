@@ -1884,6 +1884,16 @@
     <string name="wx_rel_log_auto">Auto</string>
     <string name="wx_rel_log_ok">OK</string>
     <string name="wx_rel_log_fail">Failed</string>
+    <string name="wx_rel_select">Select</string>
+    <string name="wx_rel_batch_analyze">Analyze %1$d</string>
+    <string name="wx_rel_batch_analyze_confirm">Continue</string>
+    <string name="wx_rel_batch_max">Up to %1$d contacts per batch</string>
+    <string name="wx_rel_batch_running">Batch analysis in progress…</string>
+    <string name="wx_rel_batch_partial">Batch done: %1$d succeeded, %2$d failed</string>
+    <string name="wx_rel_batch_male_confirm">Some selected contacts are male: %1$s. Analyze them too?</string>
+    <string name="wx_rel_batch_missing">No result parsed for this contact</string>
+    <string name="wx_rel_filter_male">Filter out male contacts</string>
+    <string name="wx_rel_filter_male_hint">On = male contacts are hidden from the overview and its counts; off = show all</string>
     <string name="wx_plus_redpacket">Red packet</string>
     <string name="wx_plus_transfer">Transfer</string>
     <string name="wx_plus_ai_compose">AI compose</string>

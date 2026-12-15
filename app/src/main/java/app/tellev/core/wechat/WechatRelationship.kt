@@ -3,6 +3,7 @@ package app.tellev.core.wechat
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
@@ -50,6 +51,15 @@ object WechatRelationshipOps {
 
     /** 日志 message 的截断长度。 */
     const val LOG_MESSAGE_CHARS = 60
+
+    /** 批量分析一次最多的人数：输入是共享段 + N 人的聊天/群聊，太多顶爆上下文。 */
+    const val BATCH_MAX_CONTACTS = 6
+
+    /** 批量分析每人的单聊注入条数（比单人默认减半，控制一次请求的总输入）。 */
+    const val BATCH_CHAT_LIMIT = 150
+
+    /** 批量分析里 TA 所在的每个群注入的记录条数。 */
+    const val BATCH_GROUP_LIMIT = 150
 
     private val MILESTONE_KINDS = setOf(
         WX_MS_MEET, WX_MS_CHAT, WX_MS_DATE, WX_MS_GIFT, WX_MS_KISS,
@@ -111,9 +121,26 @@ object WechatRelationshipOps {
         mode: String,
         tags: List<String>,
     ): StoryExcerpt {
-        data class FloorLine(val no: Int, val name: String, val time: Long, val text: String) {
-            val matched: Boolean get() = aliases.any { text.contains(it) }
-        }
+        val lines = storyFloorLines(messages, floors, mode, tags)
+        val carried = fitStoryLines(lines)
+        return StoryExcerpt(
+            text = carried.joinToString("\n"),
+            carriedFloors = carried.size,
+            matchedFloors = lines.count { line -> aliases.any { line.contains(it) } },
+        )
+    }
+
+    /**
+     * 选层、剥微信块、过滤、逐层截断后的正文行（`[第 N 层 …] 名字: 内容`）。批量分析的
+     * 共享正文段与逐人命中层数都从这里取，保证与 [storyExcerpts] 同口径。
+     */
+    internal fun storyFloorLines(
+        messages: List<ChatMessage>,
+        floors: Int,
+        mode: String,
+        tags: List<String>,
+    ): List<String> {
+        data class FloorLine(val no: Int, val name: String, val time: Long, val text: String)
 
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         val greetingIndex = messages.indexOfFirst { it.role != MessageRole.System && it.content.isNotBlank() }
@@ -127,40 +154,34 @@ object WechatRelationshipOps {
                 add(RawFloor(no, index, msg))
             }
         }.takeLast(floors.coerceAtLeast(0))
-        val selected = window.mapNotNull { raw ->
+        return window.mapNotNull { raw ->
             val stripped = WechatReplyParser.stripWechat(raw.msg.content)
             val text = if (raw.index == greetingIndex) stripped.trim() else WechatPromptKit.filterStoryFloor(stripped, mode, tags).trim()
             if (text.isEmpty()) return@mapNotNull null
             val name = raw.msg.name.ifBlank { if (raw.msg.role == MessageRole.User) "User" else "Character" }
-            FloorLine(raw.no, name, WechatReplyParser.extractCurrentTime(raw.msg.content) ?: 0L, text.take(STORY_FLOOR_CHARS))
-        }
-
-        fun lineOf(floor: FloorLine): String {
+            val floor = FloorLine(raw.no, name, WechatReplyParser.extractCurrentTime(raw.msg.content) ?: 0L, text.take(STORY_FLOOR_CHARS))
             val time = if (floor.time > 0L) " · " + stamp.format(java.util.Date(floor.time)) else ""
-            return "[第 ${floor.no} 层$time] ${floor.name}: ${floor.text}"
+            "[第 ${floor.no} 层$time] ${floor.name}: ${floor.text}"
         }
-
-        val totalChars = selected.sumOf { lineOf(it).length + 1 }
-        val carried = if (totalChars <= STORY_BUDGET_CHARS) {
-            selected
-        } else {
-            // 预算超限：从最新往回装，装不下的丢掉继续试更旧的（行都很短时不留空洞）。
-            val picked = mutableListOf<FloorLine>()
-            var used = 0
-            for (floor in selected.asReversed()) {
-                val cost = lineOf(floor).length + 1
-                if (used + cost > STORY_BUDGET_CHARS) continue
-                picked.add(floor)
-                used += cost
-            }
-            picked.asReversed()
-        }
-        return StoryExcerpt(
-            text = carried.joinToString("\n") { lineOf(it) },
-            carriedFloors = carried.size,
-            matchedFloors = selected.count { it.matched },
-        )
     }
+
+    /** 行序列按总字数预算从最新往回装（保留下文、丢更旧的），输出保持原顺序。 */
+    internal fun fitStoryLines(lines: List<String>, budget: Int = STORY_BUDGET_CHARS): List<String> {
+        if (lines.sumOf { it.length + 1 } <= budget) return lines
+        val picked = mutableListOf<String>()
+        var used = 0
+        for (line in lines.asReversed()) {
+            val cost = line.length + 1
+            if (used + cost > budget) continue
+            picked.add(line)
+            used += cost
+        }
+        return picked.asReversed()
+    }
+
+    /** 批量分析的逐人命中层数：行里含任一别名算一层（口径同 [storyExcerpts] 的 matchedFloors）。 */
+    fun matchedFloorCount(lines: List<String>, aliases: List<String>): Int =
+        lines.count { line -> aliases.any { line.contains(it) } }
 
     /** TA 的朋友圈足迹：TA 发的动态、TA 的评论、TA 赞过的动态；没有就空串。 */
     fun momentsText(data: WechatData, contactId: String, limit: Int = MOMENTS_LIMIT): String {
@@ -265,16 +286,11 @@ object WechatRelationshipOps {
     ): String {
         val nick = contact.displayName().ifBlank { "TA" }
         val me = userInfo.nickname.ifBlank { "User" }
-        val msMode = if (milestoneIncremental) {
-            "本次请求附有【已知纪念日】段（如果有）：里面列出的都是已经记录过的事件，**不要再输出它们**；milestones 只写新材料里**新发现**的关系节点，没有新发现就输出空数组。"
-        } else {
-            "milestones 输出材料里全部够格的节点（不只新增的）：输出结果将**整体替换**已有记录。"
-        }
         val sb = StringBuilder(
             RULES_TEMPLATE
                 .replace("{{nick}}", nick)
                 .replace("{{me}}", me)
-                .replace("{{msMode}}", msMode),
+                .replace("{{msMode}}", msModeText(milestoneIncremental)),
         )
         sb.append("\n\n【TA 的资料】\n")
         sb.append("名字：").append(contact.displayName())
@@ -292,13 +308,73 @@ object WechatRelationshipOps {
         return sb.toString()
     }
 
+    /** 纪念日语义段：增量 = 只写新增；全量 = 输出全部并整体替换（单人 / 批量共用一条文案）。 */
+    private fun msModeText(milestoneIncremental: Boolean): String =
+        if (milestoneIncremental) {
+            "本次请求附有【已知纪念日】段（如果有）：里面列出的都是已经记录过的事件，**不要再输出它们**；milestones 只写新材料里**新发现**的关系节点，没有新发现就输出空数组。"
+        } else {
+            "milestones 输出材料里全部够格的节点（不只新增的）：输出结果将**整体替换**已有记录。"
+        }
+
+    /**
+     * 批量分析里一个人的私有材料段（共享的「我」/ 正文 / 世界书不在这里，见
+     * [buildBatchSystemPrompt]）。
+     */
+    data class BatchContactMaterial(
+        val contact: WxContact,
+        val chatText: String,
+        val groupText: String,
+        val momentsText: String,
+        /** 增量模式的【已知纪念日】段；全量模式传空串。 */
+        val knownMilestonesText: String = "",
+    )
+
+    /**
+     * 批量分析的 system 提示词：共享材料（我 / 正文 / 世界书）只发一次，每人一段私有材料
+     * （资料 / 聊天记录 / 群聊 / 朋友圈 / 已知纪念日）。纪念日语义与单人相同：增量 = 只补
+     * 新增，全量 = 每人整体替换。
+     */
+    fun buildBatchSystemPrompt(
+        contacts: List<BatchContactMaterial>,
+        userInfo: WxUserInfo,
+        storyText: String,
+        worldText: String,
+        milestoneIncremental: Boolean,
+    ): String {
+        val me = userInfo.nickname.ifBlank { "User" }
+        val sb = StringBuilder(
+            BATCH_RULES_TEMPLATE
+                .replace("{{me}}", me)
+                .replace("{{msMode}}", msModeText(milestoneIncremental)),
+        )
+        sb.append("\n\n【我】\n").append(me)
+        if (userInfo.description.isNotBlank()) sb.append("\n").append(userInfo.description.take(400))
+        if (storyText.isNotBlank()) sb.append("\n\n【共享材料 · 正文剧情】\n").append(storyText)
+        if (worldText.isNotBlank()) sb.append("\n\n【共享材料 · 世界设定】\n").append(worldText)
+        for (m in contacts) {
+            val nick = m.contact.displayName().ifBlank { "TA" }
+            sb.append("\n\n【联系人：").append(nick).append("】\n")
+            sb.append("【TA 的资料】\n")
+            sb.append("名字：").append(m.contact.displayName())
+            if (m.contact.remark.isNotBlank()) sb.append("\n备注：").append(m.contact.remark)
+            if (m.contact.relation.isNotBlank()) sb.append("\n关系：").append(m.contact.relation)
+            if (m.contact.persona.isNotBlank()) sb.append("\n人设：").append(m.contact.persona.take(600))
+            if (m.chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(m.chatText)
+            if (m.groupText.isNotBlank()) sb.append("\n\n【群聊】\n").append(m.groupText)
+            if (m.momentsText.isNotBlank()) sb.append("\n\n【").append(nick).append("的朋友圈】\n").append(m.momentsText)
+            if (m.knownMilestonesText.isNotBlank()) sb.append("\n\n【已知纪念日】\n").append(m.knownMilestonesText)
+        }
+        return sb.toString()
+    }
+
     // ----------------------------------------------------------------------
     // 输出解析
     // ----------------------------------------------------------------------
 
-    /** 模型的输出形状：`scores` / `notes` 是嵌套对象，落盘模型是扁平的。 */
+    /** 模型的输出形状：`scores` / `notes` 是嵌套对象，落盘模型是扁平的。批量模式多一个 name。 */
     @Serializable
     private data class Dto(
+        val name: String = "",
         val stage: String = "",
         val summary: String = "",
         val scores: Scores = Scores(),
@@ -372,20 +448,29 @@ object WechatRelationshipOps {
         if (end <= start) return null
         val dto = runCatching { json.decodeFromString(Dto.serializer(), cleaned.substring(start, end + 1)) }
             .getOrNull() ?: return null
-        if (dto.scores == Scores() && dto.summary.isBlank() && dto.milestones.isEmpty()) return null
+        return dto.toRelationship(contactId, valid = true)
+    }
+
+    /** 什么都没写的输出不算一次分析（批量模式里它对应「这个人没解析出结果」）。 */
+    private fun Dto.isEmptyResult(): Boolean =
+        scores == Scores() && summary.isBlank() && milestones.isEmpty()
+
+    /** Dto → 落盘模型：分值钳位、字段截断、里程碑归一化。[valid] = false 直接不算。 */
+    private fun Dto.toRelationship(contactId: String, valid: Boolean = true): WxRelationship? {
+        if (!valid || isEmptyResult()) return null
         return WxRelationship(
             contactId = contactId,
-            stage = dto.stage.trim().take(16),
-            summary = dto.summary.trim().take(120),
-            trust = dto.scores.trust.coerceIn(0, 100),
-            affection = dto.scores.affection.coerceIn(0, 100),
-            intimacy = dto.scores.intimacy.coerceIn(0, 100),
-            devotion = dto.scores.devotion.coerceIn(0, 100),
-            trustNote = dto.notes.trust.trim().take(80),
-            affectionNote = dto.notes.affection.trim().take(80),
-            intimacyNote = dto.notes.intimacy.trim().take(80),
-            devotionNote = dto.notes.devotion.trim().take(80),
-            milestones = dto.milestones
+            stage = stage.trim().take(16),
+            summary = summary.trim().take(120),
+            trust = scores.trust.coerceIn(0, 100),
+            affection = scores.affection.coerceIn(0, 100),
+            intimacy = scores.intimacy.coerceIn(0, 100),
+            devotion = scores.devotion.coerceIn(0, 100),
+            trustNote = notes.trust.trim().take(80),
+            affectionNote = notes.affection.trim().take(80),
+            intimacyNote = notes.intimacy.trim().take(80),
+            devotionNote = notes.devotion.trim().take(80),
+            milestones = milestones
                 .map { m ->
                     WxRelationshipMilestone(
                         kind = if (m.kind.trim().lowercase(Locale.US) in MILESTONE_KINDS) m.kind.trim().lowercase(Locale.US) else WX_MS_OTHER,
@@ -405,36 +490,80 @@ object WechatRelationshipOps {
         )
     }
 
+    /**
+     * 批量输出的解析：优先按 JSON 数组逐人解析（每人一个带 name 的对象），退化时容忍
+     * 模型只回了一个对象。结果按 name 匹配联系人（昵称 / 显示名 / 备注，已匹配过的跳过），
+     * 匹配不上的条目与没解析出的人一并留在返回值之外，由调用方按失败记账——返回
+     * contactId → 分析，绝不把一个人的结果写到另一个头上。
+     */
+    fun parseBatch(reply: String, contacts: List<WxContact>): Map<String, WxRelationship> {
+        val cleaned = WechatReplyParser.THINK_BLOCK.replace(reply, " ")
+        val array = runCatching {
+            val start = cleaned.indexOf('[')
+            val end = cleaned.lastIndexOf(']')
+            if (start < 0 || end <= start) null
+            else json.decodeFromString(ListSerializer(Dto.serializer()), cleaned.substring(start, end + 1))
+        }.getOrNull()
+        val dtos = array ?: runCatching {
+            val start = cleaned.indexOf('{')
+            val end = cleaned.lastIndexOf('}')
+            if (start < 0 || end <= start) null
+            else listOf(json.decodeFromString(Dto.serializer(), cleaned.substring(start, end + 1)))
+        }.getOrNull() ?: return emptyMap()
+        val matched = mutableMapOf<String, WxRelationship>()
+        for (dto in dtos) {
+            val name = dto.name.trim()
+            if (name.isEmpty()) continue
+            val contact = contacts.firstOrNull { c ->
+                c.id !in matched &&
+                    (c.nickname.trim() == name || c.displayName().trim() == name || c.remark.trim() == name)
+            } ?: continue
+            dto.toRelationship(contact.id)?.let { matched[contact.id] = it }
+        }
+        return matched
+    }
+
     // ----------------------------------------------------------------------
     // 内置提示词（与其它内置提示词一样是中文原始字符串，不走 i18n、不进提示词槽）
     // ----------------------------------------------------------------------
 
-    private const val RULES_TEMPLATE = """你是「{{nick}}」的攻略观察员。材料是「{{me}}」与 TA 之间的【TA 的资料】（关系、人设）、聊天记录（含 TA 在的群聊）、朋友圈足迹、正文剧情和世界设定。
-你的任务：客观评估 TA 对「{{me}}」的攻略进度，并整理两人之间有纪念价值的事件。结果是给玩家看的攻略面板，不进入任何角色扮演。
-
-【评分】四个维度各 0-100，衡量的是 TA 对「我」的单向状态（不是关系亲密度，也不是「我」对 TA 的态度）：
+    // 评分 / 铁律 / 阶段 / 纪念日 / 条目字段五段在单人与批量两个模板间共用：一处改，两边生效。
+    private const val RULES_SCORING = """【评分】四个维度各 0-100，衡量的是 TA 对「我」的单向状态（不是关系亲密度，也不是「我」对 TA 的态度）：
 - trust 信任：愿意对「我」说真话、暴露弱点、把秘密交给「我」。0 戒备；40 普通朋友；70 交心；90+ 毫无保留。
 - affection 动情：在意、想念、吃醋、离不开。0 无感；40 有好感；70 明显喜欢；90+ 非你不可。
 - intimacy 亲密：身体上的进度与默契（牵手、拥抱、接吻、同房、主动索取）。0 无接触；40 牵手拥抱；70 接吻以上；90+ 身体完全接纳并主动。
-- devotion 独占：身心是否只属于「我」——排他、占有欲、愿意为「我」拒绝别人、以「我」为重心。0 随时可以走；40 认定了「我」；70 明确排他；90+ 完全属于「我」。
+- devotion 独占：身心是否只属于「我」——排他、占有欲、愿意为「我」拒绝别人、以「我」为重心。0 随时可以走；40 认定了「我」；70 明确排他；90+ 完全属于「我」。"""
 
-【铁律】
+    private const val RULES_IRON = """【铁律】
 1. 攻略的完成标准是「身心都完全属于我」。发生性关系只是亲密维度的一个节点，不代表动情和独占；肉体关系先行、心不在这儿的，affection / devotion 必须给低分。
 2. 【TA 的资料】（关系、人设）写明的就是这段关系的**现状**，是权威材料：资料里已经写明关系很近（如恋人、夫妻、纠缠多年的旧情人、暗恋成痴）的，必须如实给到相应的高分——不能因为聊天记录和正文里还没有相处情节，就一律按陌生处理。资料之外（聊天、正文）没写到的进展才不猜，分数宁低不高；每个维度的 note 用一句话点出依据（引用事实，不空泛）。
 3. 材料里 TA 的「内心」是 TA 没说出口的真实想法，权重高于嘴上说的。
-4. 倒退也算：争吵、疏远、被发现脚踏两条船之后分数要降。
+4. 倒退也算：争吵、疏远、被发现脚踏两条船之后分数要降。"""
 
-【阶段】stage：≤ 8 字概括当前关系阶段（如「初识」「暧昧期」「恋人」「貌合神离」）。summary：≤ 60 字，一句话说清现在卡在哪、TA 的真实态度。资料已写明关系时按资料定阶段；资料也没写、材料里又没有任何相处情节的，才是「初识」低分。没发生的事不要编造。
+    private const val RULES_STAGE = """【阶段】stage：≤ 8 字概括当前关系阶段（如「初识」「暧昧期」「恋人」「貌合神离」）。summary：≤ 60 字，一句话说清现在卡在哪、TA 的真实态度。资料已写明关系时按资料定阶段；资料也没写、材料里又没有任何相处情节的，才是「初识」低分。没发生的事不要编造。"""
 
-【纪念日】milestones：只记**关系节点**——改变了两人关系性质、或事后会被任何一方长久记得（会再提起、会庆祝、会回想起来的）事件。够格的只有四类：
+    private const val RULES_MILESTONE = """【纪念日】milestones：只记**关系节点**——改变了两人关系性质、或事后会被任何一方长久记得（会再提起、会庆祝、会回想起来的）事件。够格的只有四类：
 1. 第一次类：第一次见面 / 第一次约会 / 第一次接吻 / 第一次发生关系 / 第一次表白 / 第一次吵架 / 第一次和好 / 称呼第一次变化（开始叫名字、改叫昵称）。其中「第一次见面」只要材料里能看出初遇场景就必记，title 写「第一次见面」或「初遇」。
 2. 质变时刻：关系在某个具体瞬间升温或破裂——一句戳中内心的告白、一个被撞破的场面、一次下定的决心。
 3. 承诺与信物：明确的约定、定情信物、改备注、见家长、同居决定。
 4. 共同重大经历：一起渡过危险、生病照顾、旅行、共同保守的秘密。
 资料里明确提到的关键往事（如「三年前在一起」「早已是他的人」）也算节点，可记入，time 定不出就省略、source 留空。
-不够格的不要凑数：日常闲聊、单方面的小动作（递东西、招呼坐近、带礼上门、一句玩笑）、没有改变任何关系的普通场面，一概不算。每条自问「一周后双方还会主动想起或提起这件事吗」，不会就不记。宁缺毋滥：材料里没有够格的就输出空数组；一段关系通常 3~10 条，按时间先后。
+不够格的不要凑数：日常闲聊、单方面的小动作（递东西、招呼坐近、带礼上门、一句玩笑）、没有改变任何关系的普通场面，一概不算。每条自问「一周后双方还会主动想起或提起这件事吗」，不会就不记。宁缺毋滥：材料里没有够格的就输出空数组；一段关系通常 3~10 条，按时间先后。"""
+
+    private const val RULES_ENTRY = """每条：kind 从 meet / chat / date / gift / kiss / night / confess / fight / promise / other 里选最接近的；title ≤ 12 字；time 取材料里该事件的时间（格式 yyyy-MM-dd HH:mm，定不出就省略）；detail 一两句经过；quote 原话摘录 ≤ 40 字（没有就省略）；source 为 "wechat"（聊天记录 / 朋友圈）或 "story"（正文），来自资料写明的往事就留空。"""
+
+    private val RULES_TEMPLATE = """你是「{{nick}}」的攻略观察员。材料是「{{me}}」与 TA 之间的【TA 的资料】（关系、人设）、聊天记录（含 TA 在的群聊）、朋友圈足迹、正文剧情和世界设定。
+你的任务：客观评估 TA 对「{{me}}」的攻略进度，并整理两人之间有纪念价值的事件。结果是给玩家看的攻略面板，不进入任何角色扮演。
+
+$RULES_SCORING
+
+$RULES_IRON
+
+$RULES_STAGE
+
+$RULES_MILESTONE
 {{msMode}}
-每条：kind 从 meet / chat / date / gift / kiss / night / confess / fight / promise / other 里选最接近的；title ≤ 12 字；time 取材料里该事件的时间（格式 yyyy-MM-dd HH:mm，定不出就省略）；detail 一两句经过；quote 原话摘录 ≤ 40 字（没有就省略）；source 为 "wechat"（聊天记录 / 朋友圈）或 "story"（正文），来自资料写明的往事就留空。
+$RULES_ENTRY
 
 【输出】只输出一个 JSON 对象，放在 ```json 代码块里，不要任何解释：
 {
@@ -446,4 +575,23 @@ object WechatRelationshipOps {
     { "kind": "meet", "title": "第一次见面", "time": "2025-10-12 20:15", "detail": "自习室借笔，她先开的口", "quote": "同学，借支笔", "source": "story" }
   ]
 }"""
+
+    private val BATCH_RULES_TEMPLATE = """你是多位联系人的攻略观察员。材料里【我】和【共享材料】（正文剧情、世界设定）人人相同；每个【联系人：名字】段是这个人各自的资料、聊天记录（含在的群聊）和朋友圈足迹。
+你的任务：逐个客观评估每位联系人对「{{me}}」的攻略进度，并整理各人有纪念价值的事件。结果是给玩家看的攻略面板，不进入任何角色扮演。每个人的评估彼此独立，不要拿甲的情况影响乙的分数。
+
+$RULES_SCORING
+
+$RULES_IRON
+
+$RULES_STAGE
+
+$RULES_MILESTONE
+{{msMode}}
+$RULES_ENTRY
+
+【输出】只输出一个 JSON 数组，放在 ```json 代码块里，不要任何解释。按材料里【联系人：名字】的出现顺序，每人一个对象，name 抄材料里标注的名字：
+[
+  { "name": "林芝夏", "stage": "暧昧期", "summary": "嘴上不承认，但每天等我的消息", "scores": { "trust": 80, "affection": 62, "intimacy": 71, "devotion": 55 }, "notes": { "trust": "把和前任的事只告诉了我", "affection": "…", "intimacy": "…", "devotion": "…" }, "milestones": [ { "kind": "meet", "title": "第一次见面", "time": "2025-10-12 20:15", "detail": "自习室借笔，她先开的口", "quote": "同学，借支笔", "source": "story" } ] }
+]
+材料不足以分析的人输出 {"name":"名字"}（其余字段省略）；材料里没有的人不要编造，也不要遗漏材料里有的人。"""
 }
