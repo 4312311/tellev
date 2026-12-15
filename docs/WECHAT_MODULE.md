@@ -272,6 +272,8 @@ WxMomentPost（一条动态）
 
 **i18n**：四语言同步。词条在 `_i18n/wechat.tsv`（`键\t中文`）和 `_i18n/translations.tsv`（`键\ten\tja\tko`），键前缀 `wx_`；跑 `python tools/i18n_consolidate.py` 生成 `strings.xml` ×4 和 `S.kt`（生成文件不要手改）。`&` 等保持原字符。Composable 里 `stringResource`，纯类里 `UiStrings.get(S.x)`，composable 文件的 lambda 里先 hoist `LocalContext.current`。
 
+**「+」面板与钱包实现时实炸的两个坑**（2026-12-14，改代码别退回去）：①`WxSubPage` 的内容列**自带 `verticalScroll`**——子页内容再套 `verticalScroll` / 可滚动容器会直接崩溃（"infinity maximum height constraints"，钱包页首版实炸）；子页只管往里铺 `Column(Modifier.fillMaxWidth())`。②微信色板 `Wx.brand / Wx.red / Wx.fg0` 等都是 `@Composable get()`，**纯函数里取不了色**——数据行里存类别枚举，画的时候在 Composable 里再取色（钱包明细行的 `WalletRowTone` 就是这么做的）。
+
 **改代码的手法**：长片段用 Python 脚本做精确匹配替换（`assert s.count(old) == 1`），脚本放在 `F:/ai/tellev/dev-env/wx-dbg/`。两个实炸过的坑：bash heredoc 传 Python 时 `\\` 会被折叠成 `\`（含反斜杠的脚本改用 Write 工具写成文件再跑）；Kotlin 的 `//` 注释不要放进 heredoc 脚本。控制台是 GBK，打印中文会乱码，中文输出落到文件再读。
 
 **构建与测试**：
