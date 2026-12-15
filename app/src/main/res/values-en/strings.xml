@@ -1909,8 +1909,9 @@
     <string name="wx_error_amount_invalid">Invalid amount</string>
     <string name="wx_error_insufficient">Insufficient balance (currently %1$s)</string>
     <string name="wx_error_wallet_not_initialized">Wallet not set up yet — initialize it on the Me page before sending red packets or transfers</string>
+    <string name="wx_error_redpacket_split">Amount too small to give everyone a share (a lucky packet needs at least 0.01 per member)</string>
     <string name="wx_wallet_balance_short">Balance %1$s</string>
-    <string name="wx_wallet_not_initialized">Wallet not initialized; balance isn\'t checked yet</string>
+    <string name="wx_wallet_not_initialized">Wallet not set up yet — initialize it on the Me page before sending</string>
     <string name="wx_error_compose_empty">The instruction is empty</string>
     <string name="wx_compose_user_turn">[Instruction]</string>
     <string name="wx_wallet_entry">Wallet</string>

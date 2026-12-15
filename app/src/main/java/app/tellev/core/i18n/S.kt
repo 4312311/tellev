@@ -1912,6 +1912,7 @@ object S {
     const val wx_error_amount_invalid = "wx_error_amount_invalid"
     const val wx_error_insufficient = "wx_error_insufficient"
     const val wx_error_wallet_not_initialized = "wx_error_wallet_not_initialized"
+    const val wx_error_redpacket_split = "wx_error_redpacket_split"
     const val wx_wallet_balance_short = "wx_wallet_balance_short"
     const val wx_wallet_not_initialized = "wx_wallet_not_initialized"
     const val wx_error_compose_empty = "wx_error_compose_empty"
@@ -3851,6 +3852,7 @@ object S {
         "wx_error_amount_invalid" to R.string.wx_error_amount_invalid,
         "wx_error_insufficient" to R.string.wx_error_insufficient,
         "wx_error_wallet_not_initialized" to R.string.wx_error_wallet_not_initialized,
+        "wx_error_redpacket_split" to R.string.wx_error_redpacket_split,
         "wx_wallet_balance_short" to R.string.wx_wallet_balance_short,
         "wx_wallet_not_initialized" to R.string.wx_wallet_not_initialized,
         "wx_error_compose_empty" to R.string.wx_error_compose_empty,
@@ -5791,8 +5793,9 @@ object S {
         "wx_error_amount_invalid" to "金额格式不对",
         "wx_error_insufficient" to "零钱不足（当前 %1\$s）",
         "wx_error_wallet_not_initialized" to "钱包还没初始化，先到「我」页钱包里建账再发红包/转账",
+        "wx_error_redpacket_split" to "金额太小，不够群里每人拆一份（拼手气红包至少每人 0.01 元）",
         "wx_wallet_balance_short" to "零钱 %1\$s",
-        "wx_wallet_not_initialized" to "钱包未初始化，暂不校验零钱",
+        "wx_wallet_not_initialized" to "钱包未初始化，先到「我」页钱包建账再发",
         "wx_error_compose_empty" to "指令是空的",
         "wx_compose_user_turn" to "【代发指令】",
         "wx_wallet_entry" to "钱包",

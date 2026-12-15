@@ -415,8 +415,9 @@ wx_prompt_proxy_send_label	AI 代发
 wx_error_amount_invalid	金额格式不对
 wx_error_insufficient	零钱不足（当前 %1$s）
 wx_error_wallet_not_initialized	钱包还没初始化，先到「我」页钱包里建账再发红包/转账
+wx_error_redpacket_split	金额太小，不够群里每人拆一份（拼手气红包至少每人 0.01 元）
 wx_wallet_balance_short	零钱 %1$s
-wx_wallet_not_initialized	钱包未初始化，暂不校验零钱
+wx_wallet_not_initialized	钱包未初始化，先到「我」页钱包建账再发
 wx_error_compose_empty	指令是空的
 wx_compose_user_turn	【代发指令】
 wx_wallet_entry	钱包

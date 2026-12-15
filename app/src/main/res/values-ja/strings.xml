@@ -1909,8 +1909,9 @@
     <string name="wx_error_amount_invalid">金額の形式が正しくありません</string>
     <string name="wx_error_insufficient">残高が足りません（現在 %1$s）</string>
     <string name="wx_error_wallet_not_initialized">ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください</string>
+    <string name="wx_error_redpacket_split">金額が小さすぎて全員に1ずつ分けられません（紅包は1人あたり最低0.01が必要です）</string>
     <string name="wx_wallet_balance_short">残高 %1$s</string>
-    <string name="wx_wallet_not_initialized">ウォレット未初期化のため残高はチェックしません</string>
+    <string name="wx_wallet_not_initialized">ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください</string>
     <string name="wx_error_compose_empty">指示が空です</string>
     <string name="wx_compose_user_turn">【代筆の指示】</string>
     <string name="wx_wallet_entry">钱包</string>

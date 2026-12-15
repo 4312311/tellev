@@ -37,6 +37,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -181,6 +184,19 @@ internal fun WechatChatWindow(
     var packetDetail by remember(chat.id) { mutableStateOf<WxMessage?>(null) }
     val composingChatId by viewModel.composingChatId.collectAsState()
     val scope = rememberCoroutineScope()
+
+    // 窗口层自己的报错条：聊天窗口是盖在微信页根 Scaffold 之上的推入层，根层的 snackbar
+    // 在窗口里看不见（发红包被拦时报错画了却没反应）。窗口开着时报错在这里显示；
+    // 与根层的消费逻辑各自独立，consumeError 幂等，重复消费无害。
+    val error by viewModel.error.collectAsState()
+    val windowSnackbar = remember { SnackbarHostState() }
+    LaunchedEffect(error) {
+        error?.let {
+            windowSnackbar.currentSnackbarData?.dismiss()
+            windowSnackbar.showSnackbar(it)
+            viewModel.consumeError()
+        }
+    }
 
     // A quote names who said what earlier; scroll back to the newest matching message.
     fun jumpToQuote(from: WxMessage, quoteText: String, quoteSenderName: String) {
@@ -450,6 +466,15 @@ internal fun WechatChatWindow(
                     // 微信式「输入中」：对方侧头像 + 气泡里的三个跳动小点，替代居中小字。
                     item(key = "typing") { WechatTypingRow(data = data, chat = chat) }
                 }
+            }
+            // 窗口内的报错条：聊天窗口是盖在微信页根 Scaffold 之上的推入层，根层的
+            // snackbar 在窗口里看不见（发红包被拦、金额拆不开等报错画了却「没反应」）。
+            // 显示在消息区底部、输入栏上方；点任意处关闭。
+            SnackbarHost(
+                windowSnackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+            ) { data ->
+                Snackbar(data, modifier = Modifier.clickable { data.dismiss() })
             }
         }
 
@@ -896,7 +921,7 @@ private fun quotedExcerpt(context: android.content.Context, message: WxMessage):
     else -> message.text
 }
 
-/** 红包 / 转账对话框底部的一行零钱提示：未初始化说明暂不校验，已初始化显示当前余额。 */
+/** 红包 / 转账对话框底部的一行零钱提示：未初始化提示先去建账（发送会被拦），已初始化显示当前余额。 */
 @Composable
 private fun BalanceHint(data: WechatData) {
     Spacer(Modifier.height(10.dp))

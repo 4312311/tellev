@@ -889,6 +889,14 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_wallet_not_initialized))
             return
         }
+        // 群聊红包按人头拆拼手气份额（每人至少 1 分）：金额拆不开直接拦，不让空份额红包发出。
+        val targetChat = _data.value.chats.firstOrNull { it.id == chatId }
+        if (type == WX_MSG_REDPACKET && targetChat != null && targetChat.type == WX_CHAT_GROUP &&
+            targetChat.memberIds.size > 1 && cents < targetChat.memberIds.size
+        ) {
+            reportError(UiStrings.get(S.wx_error_redpacket_split))
+            return
+        }
         val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
         if (balance - cents < 0L) {
             reportError(UiStrings.get(S.wx_error_insufficient, WechatWalletOps.format(balance)))
