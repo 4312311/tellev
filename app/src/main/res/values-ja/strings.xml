@@ -1887,6 +1887,7 @@
     <string name="wx_plus_ai_compose">AI代筆</string>
     <string name="wx_redpacket_send_title">紅包を送る</string>
     <string name="wx_redpacket_amount_hint">金額を入力</string>
+    <string name="wx_redpacket_count_hint">枚数（最大 %1$s）</string>
     <string name="wx_redpacket_note_default">福がありますように</string>
     <string name="wx_redpacket_send">お金を入れる</string>
     <string name="wx_transfer_send_title">送金</string>
@@ -1909,7 +1910,7 @@
     <string name="wx_error_amount_invalid">金額の形式が正しくありません</string>
     <string name="wx_error_insufficient">残高が足りません（現在 %1$s）</string>
     <string name="wx_error_wallet_not_initialized">ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください</string>
-    <string name="wx_error_redpacket_split">金額が小さすぎて全員に1ずつ分けられません（紅包は1人あたり最低0.01が必要です）</string>
+    <string name="wx_error_redpacket_split">金額が小さすぎて %1$s 分に分けられません（1枚あたり最低0.01が必要です）</string>
     <string name="wx_wallet_balance_short">残高 %1$s</string>
     <string name="wx_wallet_not_initialized">ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください</string>
     <string name="wx_error_compose_empty">指示が空です</string>

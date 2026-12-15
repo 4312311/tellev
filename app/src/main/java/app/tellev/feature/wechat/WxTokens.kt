@@ -45,6 +45,9 @@ data class WxPalette(
     val warnInk: Color,
     val redpacketTop: Color,
     val redpacketBottom: Color,
+    /** 已拆开的红包（已领取/抢完）：浅米橙纸色，与未拆的亮橙红区分。 */
+    val redpacketOpenedTop: Color,
+    val redpacketOpenedBottom: Color,
     val transferBg: Color,
     val transferCoin: Color,
     val coverTop: Color,
@@ -87,6 +90,8 @@ val WxLightPalette = WxPalette(
     warnInk = Color(0xFF8A6A12),
     redpacketTop = Color(0xFFFFB27A),
     redpacketBottom = Color(0xFFF25B45),
+    redpacketOpenedTop = Color(0xFFF5D7A3),
+    redpacketOpenedBottom = Color(0xFFE9B36A),
     transferBg = Color(0xFFF8D648),
     transferCoin = Color(0xFFF2A93B),
     coverTop = Color(0xFF3B4A5A),
@@ -128,6 +133,8 @@ val WxDarkPalette = WxPalette(
     warnInk = Color(0xFFE6B84C),
     redpacketTop = Color(0xFFFFB27A),
     redpacketBottom = Color(0xFFF25B45),
+    redpacketOpenedTop = Color(0xFFF5D7A3),
+    redpacketOpenedBottom = Color(0xFFE9B36A),
     transferBg = Color(0xFFF8D648),
     transferCoin = Color(0xFFF2A93B),
     coverTop = Color(0xFF3B4A5A),
@@ -230,6 +237,8 @@ object Wx {
     val warnInk: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.warnInk
     val redpacketTop: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.redpacketTop
     val redpacketBottom: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.redpacketBottom
+    val redpacketOpenedTop: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.redpacketOpenedTop
+    val redpacketOpenedBottom: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.redpacketOpenedBottom
     val transferBg: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.transferBg
     val transferCoin: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.transferCoin
     val coverTop: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.coverTop

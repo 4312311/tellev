@@ -1887,6 +1887,7 @@
     <string name="wx_plus_ai_compose">AI compose</string>
     <string name="wx_redpacket_send_title">Send a red packet</string>
     <string name="wx_redpacket_amount_hint">Amount</string>
+    <string name="wx_redpacket_count_hint">Shares (up to %1$s)</string>
     <string name="wx_redpacket_note_default">Good luck and fortune</string>
     <string name="wx_redpacket_send">Put money in</string>
     <string name="wx_transfer_send_title">Transfer</string>
@@ -1909,7 +1910,7 @@
     <string name="wx_error_amount_invalid">Invalid amount</string>
     <string name="wx_error_insufficient">Insufficient balance (currently %1$s)</string>
     <string name="wx_error_wallet_not_initialized">Wallet not set up yet — initialize it on the Me page before sending red packets or transfers</string>
-    <string name="wx_error_redpacket_split">Amount too small to give everyone a share (a lucky packet needs at least 0.01 per member)</string>
+    <string name="wx_error_redpacket_split">Amount too small to split into %1$s shares (at least 0.01 each)</string>
     <string name="wx_wallet_balance_short">Balance %1$s</string>
     <string name="wx_wallet_not_initialized">Wallet not set up yet — initialize it on the Me page before sending</string>
     <string name="wx_error_compose_empty">The instruction is empty</string>

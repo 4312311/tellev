@@ -382,6 +382,7 @@ object WechatReplyAssembler {
         var unroutedMoments = 0
         val skippedMoments = mutableListOf<WechatMomentsOps.SkippedLine>()
         var addedMomentPosts = 0
+        var actionsApplied = false
         // The feed as the floors so far have built it: each floor's interactions reach the
         // posts the floors before it created, never the ones it writes itself.
         var feedMoments = moments
@@ -402,7 +403,9 @@ object WechatReplyAssembler {
                 // Times resolve against this floor's own tag, not the window's last message.
                 val lines = WechatReplyParser.parseBlock(block)
                 var fresh = messagesFromLines(
-                    window, data, lines, floorTime, clampToWindow = false,
+                    // Action lines (claim red packets / accept & return transfers / grab red packets) do not produce messages,
+                    // they only write back status — same semantics as phone replies (WechatComms.appendReply).
+                    window, data, lines.filter { it.action.isEmpty() }, floorTime, clampToWindow = false,
                     // A block dated with the evening it started in but written after midnight
                     // must not land before the message it answers.
                     shiftMs = WechatReplyParser.midnightShiftMs(
@@ -426,6 +429,16 @@ object WechatReplyAssembler {
                 media += fresh.filter {
                     (it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO) && it.mediaStatus == WX_MEDIA_PENDING
                 }.map { window.id to it.id }
+                // Action lines land the same way phone replies do: claims take shares in order
+                // against the window as it stands (this block's own messages included).
+                if (lines.any { it.action.isNotEmpty() }) {
+                    val chatNow = chats.firstOrNull { it.id == window.id } ?: window
+                    val actions = actionsFromLines(chatNow, data, lines)
+                    if (actions.isNotEmpty()) {
+                        chats = applyActions(base.copy(chats = chats), window.id, actions).chats
+                        actionsApplied = true
+                    }
+                }
             }
             // The same floor's moments: posts by contacts, likes and comments on the feed as
             // it stands. A floor never interacts with what it itself wrote.
@@ -469,7 +482,7 @@ object WechatReplyAssembler {
         // Whatever the floors built up to stands; the intermediate states fed the next floor only.
         val finalMoments = feedMoments
         val momentsUnread = data.momentsUnread + addedMomentPosts
-        val changed = stale.isNotEmpty() || addedPerChat.isNotEmpty() || imports.size != data.storyImports.size ||
+        val changed = stale.isNotEmpty() || addedPerChat.isNotEmpty() || actionsApplied || imports.size != data.storyImports.size ||
             nowMillis != data.nowMillis || clockMigrated != data.clockMigrated || storyTime != data.storyTimeMillis ||
             finalMoments != data.moments || momentsUnread != data.momentsUnread
         val merged = data.copy(

@@ -669,6 +669,10 @@ internal fun WechatChatWindow(
         val defaultNote = stringResource(R.string.wx_redpacket_note_default)
         var amount by rememberSaveable { mutableStateOf("") }
         var note by rememberSaveable { mutableStateOf(defaultNote) }
+        // 群聊红包 = 拼手气：份数自己定，可以少于群人数，抢不到是常态（同正版）。
+        val memberCount = remember(chat.id) { chat.memberIds.size }
+        var countText by rememberSaveable { mutableStateOf("1") }
+        val count = (countText.toIntOrNull() ?: 1).coerceIn(1, memberCount.coerceAtLeast(1))
         WxDialog(
             onDismiss = { redpacketOpen = false },
             title = stringResource(R.string.wx_redpacket_send_title),
@@ -681,13 +685,25 @@ internal fun WechatChatWindow(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
+                    if (chat.type == WX_CHAT_GROUP) {
+                        Spacer(Modifier.height(10.dp))
+                        WxTextField(
+                            countText, { countText = it.filter { ch -> ch.isDigit() } },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(R.string.wx_redpacket_count_hint, memberCount),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     WxTextField(note, { note = it }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     BalanceHint(data)
                 }
             },
             confirmText = stringResource(R.string.wx_redpacket_send),
-            onConfirm = { viewModel.sendRedpacket(chat.id, amount, note) },
+            onConfirm = {
+                viewModel.sendRedpacket(chat.id, amount, note, count)
+            },
             dismissText = stringResource(R.string.wx_cancel),
         )
     }
@@ -1389,7 +1405,7 @@ private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
     }
 }
 
-/** Red packet: orange envelope. The amount only shows after it has been opened. */
+/** Red packet: orange envelope, washed-out paper tones once it has been claimed. The amount only shows after it has been opened. */
 @Composable
 private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit, onDetail: () -> Unit) {
     val fullyClaimed = message.actionState == WX_ACTION_CLAIMED
@@ -1402,14 +1418,17 @@ private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> 
     }
     // 对方发的没领的可以领；我的群红包点开看谁抢了；其余（我的单聊红包）不可点。
     val clickable = (!mine && !fullyClaimed) || (mine && message.shares.isNotEmpty())
+    // 领取前后整只信封换色：未拆是亮橙红，拆开（对方领了 / 我领了 / 群里抢完）变浅米橙纸色。
+    val gradient = if (claimed) {
+        Brush.horizontalGradient(listOf(Wx.redpacketOpenedTop, Wx.redpacketOpenedBottom))
+    } else {
+        Brush.horizontalGradient(listOf(Wx.redpacketTop, Wx.redpacketBottom))
+    }
     Column(
         modifier = Modifier
             .width(200.dp)
             .shadow(1.dp, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
-            .background(
-                Brush.horizontalGradient(listOf(Wx.redpacketTop, Wx.redpacketBottom)),
-                RoundedCornerShape(WxDim.BUTTON_CORNER.dp),
-            )
+            .background(gradient, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
             .clickable(enabled = clickable) {
                 if (!mine && !fullyClaimed) onClaim() else if (mine && message.shares.isNotEmpty()) onDetail()
             }

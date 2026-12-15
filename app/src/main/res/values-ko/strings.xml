@@ -1887,6 +1887,7 @@
     <string name="wx_plus_ai_compose">AI 대리 작성</string>
     <string name="wx_redpacket_send_title">홍바오 보내기</string>
     <string name="wx_redpacket_amount_hint">금액 입력</string>
+    <string name="wx_redpacket_count_hint">개수 (최대 %1$s)</string>
     <string name="wx_redpacket_note_default">복을 빌어요</string>
     <string name="wx_redpacket_send">돈 넣기</string>
     <string name="wx_transfer_send_title">송금</string>
@@ -1909,7 +1910,7 @@
     <string name="wx_error_amount_invalid">금액 형식이 올바르지 않습니다</string>
     <string name="wx_error_insufficient">잔액이 부족합니다 (현재 %1$s)</string>
     <string name="wx_error_wallet_not_initialized">지갑이 아직 초기화되지 않았습니다. 먼저「나」페이지의 지갑에서 초기화한 뒤 보내세요</string>
-    <string name="wx_error_redpacket_split">금액이 너무 적어 모두에게 한 몫씩 나눌 수 없습니다 (랜덤 패킷은 최소 인당 0.01 필요)</string>
+    <string name="wx_error_redpacket_split">금액이 너무 적어 %1$s개로 나눌 수 없습니다 (개당 최소 0.01 필요)</string>
     <string name="wx_wallet_balance_short">잔액 %1$s</string>
     <string name="wx_wallet_not_initialized">지갑이 아직 초기화되지 않았습니다. 먼저「나」페이지의 지갑에서 초기화한 뒤 보내세요</string>
     <string name="wx_error_compose_empty">지시가 비어 있습니다</string>

@@ -748,7 +748,15 @@ class WechatPromptKitTest {
             .map { it.trim() }.filter { it.startsWith("[") }
         assertTrue("example has no message lines", lines.isNotEmpty())
         val lineShape = Regex("""^\[\d{2}:\d{2}] \[[^\]]+][^:：]+[:：] .*""")
-        lines.forEach { assertTrue("not a well-formed example line: $it", lineShape.matches(it)) }
+        // Action lines ([领取红包] / [抢红包]…) are the one other legal line kind: no time,
+        // no sender — the story slot teaches them too, with its own demo lines.
+        val actionShape = Regex("""^\[(?:领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账)\].*""")
+        lines.forEach {
+            assertTrue(
+                "not a well-formed example line: $it",
+                lineShape.matches(it) || actionShape.matches(it),
+            )
+        }
         listOf("[文本]", "[语音]", "[视频]", "[红包]", "[转账]", "[定位]", "[引用]").forEach { tag ->
             assertTrue("example lacks $tag", lines.any { it.contains(tag) })
         }

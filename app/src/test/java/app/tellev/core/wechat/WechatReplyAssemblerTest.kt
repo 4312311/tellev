@@ -423,6 +423,59 @@ class WechatReplyAssemblerTest {
         assertEquals(first.data, second.data)
     }
 
+    @Test fun `a story floor's claim action opens my single red packet`() {
+        val packet = WxMessage(
+            id = "m0", senderId = WX_ME, type = WX_MSG_REDPACKET,
+            amount = "66.66", note = "恭喜发财", createdAtMillis = at(2026, 12, 4, 20, 0),
+        )
+        val d = data(
+            contacts = listOf(contact("p1", "江棠")),
+            chats = listOf(singleChat("c1", "p1", listOf(packet))),
+        )
+        // The action line itself must not become a message — only the claim it lands.
+        val floor = taggedFloor(
+            "f1",
+            block("江棠", "私聊", "[21:05] [领取红包]", "[21:06] [文本]江棠: 谢谢老板！"),
+        )
+        val merge = WechatReplyAssembler.mergeStory(d, listOf(floor))
+        assertTrue(merge.changed)
+        val chat = merge.data.chat("c1")!!
+        // One text message (the thank-you); the action line produced nothing extra.
+        assertEquals(1, chat.messages.count { it.type == WX_MSG_TEXT })
+        val claimed = chat.messages.first { it.id == "m0" }
+        assertEquals(WX_ACTION_CLAIMED, claimed.actionState)
+        assertEquals(1, claimed.claims.size)
+        assertEquals("p1", claimed.claims.single().contactId)
+        assertEquals(6666L, claimed.claims.single().cents)
+    }
+
+    @Test fun `a story floor's grab action takes group shares in order`() {
+        val packet = WxMessage(
+            id = "m0", senderId = WX_ME, type = WX_MSG_REDPACKET,
+            amount = "6", note = "开会啦", shares = listOf(500L, 100L),
+            createdAtMillis = at(2026, 12, 4, 20, 0),
+        )
+        val d = data(
+            contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")),
+            chats = listOf(
+                WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "周末爬山群", memberIds = listOf("p1", "p2"), messages = listOf(packet)),
+            ),
+        )
+        val floor = taggedFloor(
+            "f1",
+            block("周末爬山群", "群聊", "[21:05] [抢红包]林雨、陈阳", "[21:06] [文本]陈阳: 手气不行啊"),
+        )
+        val merge = WechatReplyAssembler.mergeStory(d, listOf(floor))
+        assertTrue(merge.changed)
+        val chat = merge.data.chat("g1")!!
+        // Both shares taken, in claim order and against the pre-split sequence.
+        val claimed = chat.messages.first { it.id == "m0" }
+        assertEquals(WX_ACTION_CLAIMED, claimed.actionState)
+        assertEquals(listOf("林雨" to 500L, "陈阳" to 100L), claimed.claims.map { it.name to it.cents })
+        // The grab line is not a message either.
+        assertEquals(1, chat.messages.count { it.type == WX_MSG_TEXT })
+    }
+
     // ----------------------------------------------------------------------
     // mergeStory: pictures of a re-read floor
     // ----------------------------------------------------------------------

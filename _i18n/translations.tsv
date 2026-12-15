@@ -1889,6 +1889,7 @@ wx_plus_transfer	Transfer	送金	송금
 wx_plus_ai_compose	AI compose	AI代筆	AI 대리 작성
 wx_redpacket_send_title	Send a red packet	紅包を送る	홍바오 보내기
 wx_redpacket_amount_hint	Amount	金額を入力	금액 입력
+wx_redpacket_count_hint	Shares (up to %1$s)	枚数（最大 %1$s）	개수 (최대 %1$s)
 wx_redpacket_note_default	Good luck and fortune	福がありますように	복을 빌어요
 wx_redpacket_send	Put money in	お金を入れる	돈 넣기
 wx_transfer_send_title	Transfer	送金	송금
@@ -1911,7 +1912,7 @@ wx_prompt_proxy_send_label	AI compose	AI代筆	AI 대리 작성
 wx_error_amount_invalid	Invalid amount	金額の形式が正しくありません	금액 형식이 올바르지 않습니다
 wx_error_insufficient	Insufficient balance (currently %1$s)	残高が足りません（現在 %1$s）	잔액이 부족합니다 (현재 %1$s)
 wx_error_wallet_not_initialized	Wallet not set up yet — initialize it on the Me page before sending red packets or transfers	ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください	지갑이 아직 초기화되지 않았습니다. 먼저「나」페이지의 지갑에서 초기화한 뒤 보내세요
-wx_error_redpacket_split	Amount too small to give everyone a share (a lucky packet needs at least 0.01 per member)	金額が小さすぎて全員に1ずつ分けられません（紅包は1人あたり最低0.01が必要です）	금액이 너무 적어 모두에게 한 몫씩 나눌 수 없습니다 (랜덤 패킷은 최소 인당 0.01 필요)
+wx_error_redpacket_split	Amount too small to split into %1$s shares (at least 0.01 each)	金額が小さすぎて %1$s 分に分けられません（1枚あたり最低0.01が必要です）	금액이 너무 적어 %1$s개로 나눌 수 없습니다 (개당 최소 0.01 필요)
 wx_wallet_balance_short	Balance %1$s	残高 %1$s	잔액 %1$s
 wx_wallet_not_initialized	Wallet not set up yet — initialize it on the Me page before sending	ウォレットが未初期化です。先に「マイ」ページのウォレットで初期化してから送ってください	지갑이 아직 초기화되지 않았습니다. 먼저「나」페이지의 지갑에서 초기화한 뒤 보내세요
 wx_error_compose_empty	The instruction is empty	指示が空です	지시가 비어 있습니다

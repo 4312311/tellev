@@ -1887,6 +1887,7 @@
     <string name="wx_plus_ai_compose">AI 代发</string>
     <string name="wx_redpacket_send_title">发红包</string>
     <string name="wx_redpacket_amount_hint">输入金额</string>
+    <string name="wx_redpacket_count_hint">份数（最多 %1$s）</string>
     <string name="wx_redpacket_note_default">恭喜发财，大吉大利</string>
     <string name="wx_redpacket_send">塞钱进红包</string>
     <string name="wx_transfer_send_title">转账</string>
@@ -1909,7 +1910,7 @@
     <string name="wx_error_amount_invalid">金额格式不对</string>
     <string name="wx_error_insufficient">零钱不足（当前 %1$s）</string>
     <string name="wx_error_wallet_not_initialized">钱包还没初始化，先到「我」页钱包里建账再发红包/转账</string>
-    <string name="wx_error_redpacket_split">金额太小，不够群里每人拆一份（拼手气红包至少每人 0.01 元）</string>
+    <string name="wx_error_redpacket_split">金额太小，不够拆 %1$s 份（每份至少 0.01 元）</string>
     <string name="wx_wallet_balance_short">零钱 %1$s</string>
     <string name="wx_wallet_not_initialized">钱包未初始化，先到「我」页钱包建账再发</string>
     <string name="wx_error_compose_empty">指令是空的</string>

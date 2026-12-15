@@ -1890,6 +1890,7 @@ object S {
     const val wx_plus_ai_compose = "wx_plus_ai_compose"
     const val wx_redpacket_send_title = "wx_redpacket_send_title"
     const val wx_redpacket_amount_hint = "wx_redpacket_amount_hint"
+    const val wx_redpacket_count_hint = "wx_redpacket_count_hint"
     const val wx_redpacket_note_default = "wx_redpacket_note_default"
     const val wx_redpacket_send = "wx_redpacket_send"
     const val wx_transfer_send_title = "wx_transfer_send_title"
@@ -3830,6 +3831,7 @@ object S {
         "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
         "wx_redpacket_send_title" to R.string.wx_redpacket_send_title,
         "wx_redpacket_amount_hint" to R.string.wx_redpacket_amount_hint,
+        "wx_redpacket_count_hint" to R.string.wx_redpacket_count_hint,
         "wx_redpacket_note_default" to R.string.wx_redpacket_note_default,
         "wx_redpacket_send" to R.string.wx_redpacket_send,
         "wx_transfer_send_title" to R.string.wx_transfer_send_title,
@@ -5771,6 +5773,7 @@ object S {
         "wx_plus_ai_compose" to "AI 代发",
         "wx_redpacket_send_title" to "发红包",
         "wx_redpacket_amount_hint" to "输入金额",
+        "wx_redpacket_count_hint" to "份数（最多 %1\$s）",
         "wx_redpacket_note_default" to "恭喜发财，大吉大利",
         "wx_redpacket_send" to "塞钱进红包",
         "wx_transfer_send_title" to "转账",
@@ -5793,7 +5796,7 @@ object S {
         "wx_error_amount_invalid" to "金额格式不对",
         "wx_error_insufficient" to "零钱不足（当前 %1\$s）",
         "wx_error_wallet_not_initialized" to "钱包还没初始化，先到「我」页钱包里建账再发红包/转账",
-        "wx_error_redpacket_split" to "金额太小，不够群里每人拆一份（拼手气红包至少每人 0.01 元）",
+        "wx_error_redpacket_split" to "金额太小，不够拆 %1\$s 份（每份至少 0.01 元）",
         "wx_wallet_balance_short" to "零钱 %1\$s",
         "wx_wallet_not_initialized" to "钱包未初始化，先到「我」页钱包建账再发",
         "wx_error_compose_empty" to "指令是空的",

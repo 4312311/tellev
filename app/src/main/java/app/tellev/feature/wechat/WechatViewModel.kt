@@ -860,9 +860,9 @@ class WechatViewModel(
     /** The wallet fields the user may edit by hand (钱包页点数字改）。 */
     enum class WalletField { BALANCE, ASSETS, DEBT }
 
-    /** 「我」发红包：金额（「66.66」）与留言，立即落库为红包消息。 */
-    fun sendRedpacket(chatId: String, amountText: String, note: String) {
-        sendMoney(chatId, amountText, note, WX_MSG_REDPACKET, targetName = "")
+    /** 「我」发红包：金额（「66.66」）、个数（群聊拼手气份数，单聊传 1）与留言，立即落库为红包消息。 */
+    fun sendRedpacket(chatId: String, amountText: String, note: String, count: Int = 1) {
+        sendMoney(chatId, amountText, note, WX_MSG_REDPACKET, targetName = "", packetCount = count)
     }
 
     /** 「我」发转账：群聊时 [targetName] 是收款人的显示名，单聊留空（转给对方）。 */
@@ -873,9 +873,17 @@ class WechatViewModel(
     /**
      * 红包 / 转账的共同落库路径：金额解析到分（无效报错）；钱包必须已初始化（没建账
      * 无从校验余额，直接拦下），且零钱足够（[WechatWalletOps] 的推导口径）；消息盖
-     * 手机时钟的时间戳。群聊红包在这里预拆拼手气份额（页面上看不到，发给 AI 判断谁抢）。
+     * 手机时钟的时间戳。群聊红包按 [packetCount]（用户填的份数）预拆拼手气份额——
+     * 份数由发红包的人定，可以少于群人数，抢不到是常态；金额不够每份 1 分直接拦。
      */
-    private fun sendMoney(chatId: String, amountText: String, note: String, type: String, targetName: String) {
+    private fun sendMoney(
+        chatId: String,
+        amountText: String,
+        note: String,
+        type: String,
+        targetName: String,
+        packetCount: Int = 1,
+    ) {
         val cents = WechatWalletOps.centsOf(amountText)
         if (cents == null) {
             reportError(UiStrings.get(S.wx_error_amount_invalid))
@@ -889,12 +897,12 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_wallet_not_initialized))
             return
         }
-        // 群聊红包按人头拆拼手气份额（每人至少 1 分）：金额拆不开直接拦，不让空份额红包发出。
-        val targetChat = _data.value.chats.firstOrNull { it.id == chatId }
-        if (type == WX_MSG_REDPACKET && targetChat != null && targetChat.type == WX_CHAT_GROUP &&
-            targetChat.memberIds.size > 1 && cents < targetChat.memberIds.size
-        ) {
-            reportError(UiStrings.get(S.wx_error_redpacket_split))
+        // 拼手气份数：群聊取用户填的个数（夹在 1 和群人数之间），单聊整份。
+        val group = type == WX_MSG_REDPACKET && _data.value.chats.firstOrNull { it.id == chatId }?.type == WX_CHAT_GROUP
+        val memberCount = _data.value.chats.firstOrNull { it.id == chatId }?.memberIds?.size ?: 1
+        val shareCount = if (group) packetCount.coerceIn(1, memberCount.coerceAtLeast(1)) else 1
+        if (group && cents < shareCount) {
+            reportError(UiStrings.get(S.wx_error_redpacket_split, shareCount))
             return
         }
         val balance = WechatWalletOps.balanceCents(_data.value) ?: 0L
@@ -905,10 +913,10 @@ class WechatViewModel(
         viewModelScope.launch {
             updatePhone { current ->
                 val chat = current.chats.firstOrNull { it.id == chatId } ?: return@updatePhone current
-                // 群聊红包 = 拼手气：份数 = 群成员数，发送瞬间系统随机拆好（AI 抢红包时按
+                // 群聊红包 = 拼手气：份数 = 用户填的个数，发送瞬间系统随机拆好（AI 抢红包时按
                 // 先后依次对应份额，页面在领取前不显示明细）。
                 val shares = if (type == WX_MSG_REDPACKET && chat.type == WX_CHAT_GROUP) {
-                    WechatWalletOps.luckyShares(cents, chat.memberIds.size)
+                    WechatWalletOps.luckyShares(cents, shareCount)
                 } else {
                     emptyList()
                 }
