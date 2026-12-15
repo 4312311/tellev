@@ -1723,7 +1723,9 @@ object WechatPromptKit {
     /**
      * System prompt of one AI contact generation: the user's contact rules (the AI-contact
      * slot, seeded with [initialContactPrompt]) followed by the story background and the same
-     * world book text the chat requests carry ([worldText]).
+     * world book text the chat requests carry ([worldText]). [existingContacts] lists the
+     * names already on the phone: the model is told to carry them forward so a generation
+     * with only part of the story visible does not drop the rest of the cast.
      */
     fun buildContactSystemPrompt(
         settings: WechatSettings,
@@ -1732,6 +1734,7 @@ object WechatPromptKit {
         storyContext: String,
         characterContext: String,
         nowMillis: Long,
+        existingContacts: List<String> = emptyList(),
     ): String {
         val template = settings.promptText(WechatPromptSlot.AI_CONTACTS)
         val vars = mapOf<String, String>(
@@ -1742,6 +1745,13 @@ object WechatPromptKit {
         if (characterContext.isNotBlank()) sb.append("\n\n【剧情背景】\n").append(characterContext)
         if (storyContext.isNotBlank()) sb.append("\n\n【最近剧情】\n").append(storyContext)
         if (worldText.isNotBlank()) sb.append("\n\n【世界设定】\n").append(worldText)
+        val known = existingContacts.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (known.isNotEmpty()) {
+            sb.append("\n\n【现有联系人】\n")
+                .append("以下联系人生成过，已在这个手机的通讯录里：")
+                .append(known.joinToString("、"))
+                .append("\n除非剧情明确这些人已经离开或退场，否则本次结果要继续包含他们（资料有变化就一并更新）。")
+        }
         return sb.toString()
     }
 

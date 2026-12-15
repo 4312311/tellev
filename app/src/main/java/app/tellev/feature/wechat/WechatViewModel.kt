@@ -1412,17 +1412,17 @@ class WechatViewModel(
     }
 
     /**
-     * Generate the phone's contacts from the attached world books and replace the previous
-     * AI-generated set in one go. Manual contacts stay (and win over a generated one with the
-     * same name); an AI contact that is not generated any more leaves together with its single
-     * chat, while a regenerated one keeps its id, chats and user edits like avatar or blocking.
-     * [onDone] receives the number of contacts now on the phone, or null when the request
-     * failed (nothing is touched in that case).
+     * Generate the phone's contacts from the attached world books and merge the result into
+     * the existing list: manual contacts stay (and win over a generated one with the same
+     * name), a regenerated AI contact keeps its id, chats and user edits like avatar or
+     * blocking, and an AI contact the model no longer mentions stays untouched — generation
+     * only ever adds and refreshes, it never removes.
      */
     /**
      * AI 联系人生成：入口行上转圈（[generatingContacts]），完成/失败经 [pendingDialog]
      * 弹窗——用户已切出微信时先暂存，重新进入立刻弹出；期间切换了正文会话则丢弃弹窗
-     * （结果仍写入发起时的那个会话手机）。
+     * （结果仍写入发起时的那个会话手机）。生成只增改不删：这轮没被提起的旧 AI 联系人
+     * 原样保留，要删只能手动。
      */
     fun regenerateContacts() {
         val id = _sessionId.value ?: return
@@ -1431,14 +1431,12 @@ class WechatViewModel(
             val result = comms.generateContacts(id)
             var failure = result.error
             var count = 0
-            var removedOld: List<WxContact> = emptyList()
             var stored = false
             // A generation that cannot be stored counts as failed: the popup must not
             // report success while the contact list is untouched.
             if (failure == null) {
-                removedOld = readPhone(id).contacts.filter { it.source == "ai" }
                 stored = runCatching {
-                    store.update(id) { WechatContactMerge.replaceAiContacts(it, result.contacts) }
+                    store.update(id) { WechatContactMerge.mergeAiContacts(it, result.contacts) }
                 }.isSuccess
                 if (stored) {
                     count = result.contacts.size
@@ -1448,12 +1446,6 @@ class WechatViewModel(
                 }
             }
             _generatingContacts.value = false
-            if (stored) {
-                // 这次不再出现的 AI 联系人连同它的头像文件一起清掉；头像不自动生成，
-                // 要出图走「AI 生成头像」批量或资料页单发。
-                val keptIds = result.contacts.map { it.id }.toSet()
-                deleteAvatarFiles(removedOld.filter { it.id !in keptIds }.flatMap { listOf(it.avatarPath, it.avatarOriginalPath) })
-            }
             if (_sessionId.value == id) {
                 _pendingDialog.value = if (failure == null) {
                     PendingDialog(UiStrings.get(S.wx_ai_done_title), UiStrings.get(S.wx_ai_done, count))

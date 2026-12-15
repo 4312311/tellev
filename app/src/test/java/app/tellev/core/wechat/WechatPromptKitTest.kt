@@ -693,6 +693,33 @@ class WechatPromptKitTest {
         assertFalse(prompt.contains("【已有联系人"))
     }
 
+    @Test fun `contact prompt carries the existing contacts and asks to keep them`() {
+        val prompt = WechatPromptKit.buildContactSystemPrompt(
+            settings = WechatSettings(),
+            userName = "阿测",
+            worldText = "世界书条目",
+            storyContext = "剧情",
+            characterContext = "",
+            nowMillis = 1L,
+            existingContacts = listOf(" 江棠 ", "", "林芝夏", "江棠"),
+        )
+        assertTrue(prompt.contains("【现有联系人】"))
+        assertTrue(prompt.contains("江棠、林芝夏"))
+        assertTrue(prompt.contains("继续包含他们"))
+    }
+
+    @Test fun `contact prompt without existing contacts has no keep-block`() {
+        val prompt = WechatPromptKit.buildContactSystemPrompt(
+            settings = WechatSettings(),
+            userName = "阿测",
+            worldText = "世界书条目",
+            storyContext = "",
+            characterContext = "",
+            nowMillis = 1L,
+        )
+        assertFalse(prompt.contains("【现有联系人】"))
+    }
+
     @Test fun `contact prompt uses the slot text when the user wrote one`() {
         val prompt = WechatPromptKit.buildContactSystemPrompt(
             settings = using(WechatPromptSlot.AI_CONTACTS, "只输出 {{user}} 的家人们"),

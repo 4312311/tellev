@@ -1105,6 +1105,7 @@ class WechatComms(
             storyContext = story,
             characterContext = background.characterContext,
             nowMillis = System.currentTimeMillis(),
+            existingContacts = data.contacts.filter { it.source == "ai" }.map { it.nickname },
         )
         val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_contact_generate_user_turn), settings)) {
             is Generated.Text -> generated.value

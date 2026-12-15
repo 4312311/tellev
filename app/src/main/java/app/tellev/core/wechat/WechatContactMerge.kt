@@ -8,8 +8,10 @@ package app.tellev.core.wechat
  * the user's own edits to it (avatar, character link, blocking). The rules:
  *  - manual contacts always stay, and win over a generated contact with the same name;
  *  - an AI contact that is generated again gets its generated fields refreshed;
- *  - an AI contact that is not generated any more is removed together with its single chat
- *    (group chats stay; they simply no longer list that member as a contact).
+ *  - an AI contact that is not generated any more stays as it is: a generation only ever
+ *    adds and refreshes, it never removes. Keyword-triggered world books reveal the cast
+ *    gradually, so a later generation sees only part of the story and must not wipe the
+ *    contacts an earlier one produced. Taking a contact off the phone is a manual act.
  */
 object WechatContactMerge {
 
@@ -23,7 +25,7 @@ object WechatContactMerge {
         return if (name == WX_ME) "wxa-$name" else name
     }
 
-    fun replaceAiContacts(current: WechatData, generated: List<WxContact>): WechatData {
+    fun mergeAiContacts(current: WechatData, generated: List<WxContact>): WechatData {
         val manualNames = current.contacts
             .filter { it.source != "ai" }
             .flatMap { listOf(it.nickname.trim(), it.displayName().trim()) }
@@ -31,7 +33,7 @@ object WechatContactMerge {
         val incoming = generated
             .filter { it.nickname.isNotBlank() && it.nickname.trim() !in manualNames }
             .associateBy { it.id }
-        val kept = current.contacts.mapNotNull { old ->
+        val kept = current.contacts.map { old ->
             when {
                 old.source != "ai" -> old
                 else -> incoming[old.id]?.let { fresh ->
@@ -42,21 +44,10 @@ object WechatContactMerge {
                         relation = fresh.relation,
                         persona = fresh.persona,
                     )
-                }
+                } ?: old
             }
         }
         val added = incoming.values.filter { fresh -> kept.none { it.id == fresh.id } }
-        val removedIds = current.contacts
-            .filter { it.source == "ai" && it.id !in incoming }
-            .map { it.id }
-            .toSet()
-        val pruned = current.copy(
-            contacts = kept + added,
-            chats = current.chats.filterNot { it.type == WX_CHAT_SINGLE && it.contactId in removedIds },
-        )
-        // A contact that left takes its feed presence along: posts, likes, comments (and the
-        // replies to those comments), plus its relationship analysis.
-        val cleaned = WechatMomentsOps.cleanupRemovedContacts(pruned, removedIds)
-        return with(WechatRelationshipOps) { cleaned.withoutRelationshipsOf(removedIds) }
+        return current.copy(contacts = kept + added)
     }
 }
