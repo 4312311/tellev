@@ -1344,6 +1344,16 @@
     <string name="nav_update_apk_size">Download is about %1$s MB</string>
     <string name="nav_update_now">Update now</string>
     <string name="nav_update_download_started">Downloading new version...</string>
+    <string name="chat_picker_layout_title">Chat page layout</string>
+    <string name="chat_picker_columns_label">%1$d columns</string>
+    <string name="chat_picker_sort_title">Sort order</string>
+    <string name="chat_picker_sort_import_newest">Import time · new → old</string>
+    <string name="chat_picker_sort_import_oldest">Import time · old → new</string>
+    <string name="chat_picker_sort_name_asc">Name A→Z</string>
+    <string name="chat_picker_sort_name_desc">Name Z→A</string>
+    <string name="chat_picker_pin">Pin to top</string>
+    <string name="chat_picker_unpin">Unpin</string>
+    <string name="chat_picker_pinned_badge">Pinned</string>
     <string name="ui_placeholder_message">Architecture entry point ready; features live in their own modules.</string>
     <string name="mediagen_title">Media Auto Generation</string>
     <string name="mediagen_desc">Auto-generate images via ComfyUI when replies contain [image] tags</string>

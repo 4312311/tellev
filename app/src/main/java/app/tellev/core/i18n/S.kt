@@ -1347,6 +1347,16 @@ object S {
     const val nav_update_apk_size = "nav_update_apk_size"
     const val nav_update_now = "nav_update_now"
     const val nav_update_download_started = "nav_update_download_started"
+    const val chat_picker_layout_title = "chat_picker_layout_title"
+    const val chat_picker_columns_label = "chat_picker_columns_label"
+    const val chat_picker_sort_title = "chat_picker_sort_title"
+    const val chat_picker_sort_import_newest = "chat_picker_sort_import_newest"
+    const val chat_picker_sort_import_oldest = "chat_picker_sort_import_oldest"
+    const val chat_picker_sort_name_asc = "chat_picker_sort_name_asc"
+    const val chat_picker_sort_name_desc = "chat_picker_sort_name_desc"
+    const val chat_picker_pin = "chat_picker_pin"
+    const val chat_picker_unpin = "chat_picker_unpin"
+    const val chat_picker_pinned_badge = "chat_picker_pinned_badge"
     const val ui_placeholder_message = "ui_placeholder_message"
     const val mediagen_title = "mediagen_title"
     const val mediagen_desc = "mediagen_desc"
@@ -3318,6 +3328,16 @@ object S {
         "nav_update_apk_size" to R.string.nav_update_apk_size,
         "nav_update_now" to R.string.nav_update_now,
         "nav_update_download_started" to R.string.nav_update_download_started,
+        "chat_picker_layout_title" to R.string.chat_picker_layout_title,
+        "chat_picker_columns_label" to R.string.chat_picker_columns_label,
+        "chat_picker_sort_title" to R.string.chat_picker_sort_title,
+        "chat_picker_sort_import_newest" to R.string.chat_picker_sort_import_newest,
+        "chat_picker_sort_import_oldest" to R.string.chat_picker_sort_import_oldest,
+        "chat_picker_sort_name_asc" to R.string.chat_picker_sort_name_asc,
+        "chat_picker_sort_name_desc" to R.string.chat_picker_sort_name_desc,
+        "chat_picker_pin" to R.string.chat_picker_pin,
+        "chat_picker_unpin" to R.string.chat_picker_unpin,
+        "chat_picker_pinned_badge" to R.string.chat_picker_pinned_badge,
         "ui_placeholder_message" to R.string.ui_placeholder_message,
         "mediagen_title" to R.string.mediagen_title,
         "mediagen_desc" to R.string.mediagen_desc,
@@ -5290,6 +5310,16 @@ object S {
         "nav_update_apk_size" to "安装包约 %1\$s MB",
         "nav_update_now" to "立即更新",
         "nav_update_download_started" to "开始下载新版本…",
+        "chat_picker_layout_title" to "聊天页布局",
+        "chat_picker_columns_label" to "%1\$d列",
+        "chat_picker_sort_title" to "排序方式",
+        "chat_picker_sort_import_newest" to "导入时间·新→旧",
+        "chat_picker_sort_import_oldest" to "导入时间·旧→新",
+        "chat_picker_sort_name_asc" to "名称 A→Z",
+        "chat_picker_sort_name_desc" to "名称 Z→A",
+        "chat_picker_pin" to "置顶",
+        "chat_picker_unpin" to "取消置顶",
+        "chat_picker_pinned_badge" to "已置顶",
         "ui_placeholder_message" to "架构入口已就绪，具体功能实现放在当前模块。",
         "mediagen_title" to "媒体自动生成",
         "mediagen_desc" to "AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片",

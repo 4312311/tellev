@@ -1344,6 +1344,16 @@
     <string name="nav_update_apk_size">설치 파일은 약 %1$s MB입니다</string>
     <string name="nav_update_now">지금 업데이트</string>
     <string name="nav_update_download_started">새 버전 다운로드 중…</string>
+    <string name="chat_picker_layout_title">채팅 화면 레이아웃</string>
+    <string name="chat_picker_columns_label">%1$d단</string>
+    <string name="chat_picker_sort_title">정렬 방식</string>
+    <string name="chat_picker_sort_import_newest">가져오기 시간 · 새로움→오래됨</string>
+    <string name="chat_picker_sort_import_oldest">가져오기 시간 · 오래됨→새로움</string>
+    <string name="chat_picker_sort_name_asc">이름 A→Z</string>
+    <string name="chat_picker_sort_name_desc">이름 Z→A</string>
+    <string name="chat_picker_pin">상단 고정</string>
+    <string name="chat_picker_unpin">상단 고정 해제</string>
+    <string name="chat_picker_pinned_badge">고정됨</string>
     <string name="ui_placeholder_message">아키텍처 진입점이 준비되었습니다. 기능은 각 모듈에 구현합니다.</string>
     <string name="mediagen_title">미디어 자동 생성</string>
     <string name="mediagen_desc">응답에 [image] 태그가 있으면 ComfyUI로 자동 생성</string>

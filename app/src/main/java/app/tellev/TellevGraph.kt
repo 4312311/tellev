@@ -151,6 +151,32 @@ class TellevGraph private constructor(
     val chatImmersiveFlow = MutableStateFlow(appPreferences.chatImmersive)
 
     /**
+     * 聊天页选角网格的布局/排序/置顶（长按底栏「聊天」弹出的快捷设置）：
+     * 同样是 AppPreferences 的运行时镜像，选角页与设置 sheet 各收集一份，
+     * 改动即时生效。
+     */
+    val chatPickerColumnsFlow = MutableStateFlow(appPreferences.chatPickerColumns)
+    val chatPickerSortFlow = MutableStateFlow(app.tellev.feature.chat.parseChatPickerSort(appPreferences.chatPickerSortName))
+    val chatPickerPinnedFlow = MutableStateFlow(appPreferences.chatPickerPinnedIds)
+
+    /** Persist the picker layout (any omitted dimension keeps its current value). */
+    fun setChatPickerLayout(
+        columns: Int = chatPickerColumnsFlow.value,
+        sort: app.tellev.feature.chat.ChatPickerSort = chatPickerSortFlow.value,
+    ) {
+        appPreferences.chatPickerColumns = columns
+        appPreferences.chatPickerSortName = sort.name
+        chatPickerColumnsFlow.value = columns
+        chatPickerSortFlow.value = sort
+    }
+
+    /** Persist the pinned character ids shown first on the picker grid. */
+    fun setChatPickerPinned(ids: Set<String>) {
+        appPreferences.chatPickerPinnedIds = ids
+        chatPickerPinnedFlow.value = ids
+    }
+
+    /**
      * Persist updated compat-module settings and push them to every
      * loaded extension WebView and to the [PromptEngine] so the change
      * takes effect immediately without an extension reload.

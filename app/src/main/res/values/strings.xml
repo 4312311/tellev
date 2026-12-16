@@ -1344,6 +1344,16 @@
     <string name="nav_update_apk_size">安装包约 %1$s MB</string>
     <string name="nav_update_now">立即更新</string>
     <string name="nav_update_download_started">开始下载新版本…</string>
+    <string name="chat_picker_layout_title">聊天页布局</string>
+    <string name="chat_picker_columns_label">%1$d列</string>
+    <string name="chat_picker_sort_title">排序方式</string>
+    <string name="chat_picker_sort_import_newest">导入时间·新→旧</string>
+    <string name="chat_picker_sort_import_oldest">导入时间·旧→新</string>
+    <string name="chat_picker_sort_name_asc">名称 A→Z</string>
+    <string name="chat_picker_sort_name_desc">名称 Z→A</string>
+    <string name="chat_picker_pin">置顶</string>
+    <string name="chat_picker_unpin">取消置顶</string>
+    <string name="chat_picker_pinned_badge">已置顶</string>
     <string name="ui_placeholder_message">架构入口已就绪，具体功能实现放在当前模块。</string>
     <string name="mediagen_title">媒体自动生成</string>
     <string name="mediagen_desc">AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片</string>

@@ -1970,3 +1970,13 @@ wx_inject_moments_limit	Messages per window	ウィンドウごとの上限	창�
 wx_inject_moments_limit_hint	Max messages injected per window (1–2000).	ウィンドウごとに注入する最大件数（1〜2000）。	창별로 주입하는 최대 메시지 수(1–2000).
 wx_inject_story_section	WeChat → story	WeChat → 本文	WeChat → 본문
 wx_inject_done	Done	完了	완료
+chat_picker_layout_title	Chat page layout	チャット画面レイアウト	채팅 화면 레이아웃
+chat_picker_columns_label	%1$d columns	%1$d列	%1$d단
+chat_picker_sort_title	Sort order	並べ替え	정렬 방식
+chat_picker_sort_import_newest	Import time · new → old	取り込み日時・新→旧	가져오기 시간 · 새로움→오래됨
+chat_picker_sort_import_oldest	Import time · old → new	取り込み日時・旧→新	가져오기 시간 · 오래됨→새로움
+chat_picker_sort_name_asc	Name A→Z	名前 A→Z	이름 A→Z
+chat_picker_sort_name_desc	Name Z→A	名前 Z→A	이름 Z→A
+chat_picker_pin	Pin to top	最上部に固定	상단 고정
+chat_picker_unpin	Unpin	固定を解除	상단 고정 해제
+chat_picker_pinned_badge	Pinned	固定済み	고정됨

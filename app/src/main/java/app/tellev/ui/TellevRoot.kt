@@ -12,7 +12,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -94,6 +97,7 @@ import app.tellev.feature.creation.CreationEditorScreen
 import app.tellev.feature.creation.CreationHomeScreen
 import app.tellev.feature.creation.CreationViewModel
 import app.tellev.feature.creation.CreationViewModelFactory
+import app.tellev.feature.chat.ChatPickerLayoutSheet
 import app.tellev.feature.chat.ChatScreen
 import app.tellev.feature.chat.ChatViewModel
 import app.tellev.feature.chat.ChatViewModelFactory
@@ -138,6 +142,7 @@ private enum class TellevTab(
     Settings("settings", "设置", Icons.Default.Settings),
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TellevRoot() {
     val graph = LocalTellevGraph.current
@@ -341,6 +346,8 @@ fun TellevRoot() {
         }
     }
     var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
+    // 长按底栏「聊天」弹出的选角网格布局设置层。
+    var showChatPickerLayoutSheet by rememberSaveable { mutableStateOf(false) }
     val pageBackEnabled = !currentDestination?.route.isNullOrBlank() &&
         startupGuide == null && manualGuide == null &&
         !showPresetLimitUpgradeNotice && !showQqGroupNotice
@@ -406,33 +413,53 @@ fun TellevRoot() {
                             TellevTab.Extensions -> R.string.nav_tab_extensions
                             TellevTab.Settings -> R.string.nav_tab_settings
                         }
-                        NavigationBarItem(
-                            // 微信 tab：覆盖层打开时点亮（底栏此时隐藏，回来时保持选中一致）。
-                            selected = (tab == TellevTab.Wechat && wechatOpen) || currentTab == tab,
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                            onClick = {
-                                if (tab == TellevTab.Wechat) wechatOpen = true else navigateToTab(tab.route)
-                            },
-                            icon = {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = stringResource(tabLabelRes),
-                                    modifier = Modifier.size(if (chatImmersive) 22.dp else 24.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = stringResource(tabLabelRes),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = 11.sp,
-                                )
-                            },
-                        )
+                        // 点击/长按走透明覆盖层：NavigationBarItem 内部的 clickable
+                        // 会吃掉手势，长按必须由外层接管。「聊天」的长按弹出选角
+                        // 网格布局设置（参考手机桌面长按出菜单的交互）。
+                        val rowScope = this
+                        Box {
+                            with(rowScope) {
+                            NavigationBarItem(
+                                // 微信 tab：覆盖层打开时点亮（底栏此时隐藏，回来时保持选中一致）。
+                                selected = (tab == TellevTab.Wechat && wechatOpen) || currentTab == tab,
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                ),
+                                onClick = {},
+                                icon = {
+                                    Icon(
+                                        tab.icon,
+                                        contentDescription = stringResource(tabLabelRes),
+                                        modifier = Modifier.size(if (chatImmersive) 22.dp else 24.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(tabLabelRes),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontSize = 11.sp,
+                                    )
+                                },
+                            )
+                            }
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .combinedClickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {
+                                            if (tab == TellevTab.Wechat) wechatOpen = true else navigateToTab(tab.route)
+                                        },
+                                        onLongClick = if (tab == TellevTab.Chat) {
+                                            { showChatPickerLayoutSheet = true }
+                                        } else null,
+                                    ),
+                            )
+                        }
                     }
                 }
                 }
@@ -716,6 +743,9 @@ fun TellevRoot() {
     // 微信覆盖层：盖在 app 内容（含底栏位置）之上。back 先被子页（聊天窗口/朋友圈）
     // 的 BackHandler 吃掉，这里兜底关层。无会话时微信页的遮罩是半透明的，
     // 底下这个真实 app 页面就是透出来的内容。
+    if (showChatPickerLayoutSheet) {
+        ChatPickerLayoutSheet(onDismiss = { showChatPickerLayoutSheet = false })
+    }
     if (wechatOpen) {
         BackHandler { wechatOpen = false }
     }

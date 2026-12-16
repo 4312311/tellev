@@ -1344,6 +1344,16 @@
     <string name="nav_update_apk_size">ダウンロードは約%1$s MBです</string>
     <string name="nav_update_now">今すぐアップデート</string>
     <string name="nav_update_download_started">新バージョンをダウンロード中…</string>
+    <string name="chat_picker_layout_title">チャット画面レイアウト</string>
+    <string name="chat_picker_columns_label">%1$d列</string>
+    <string name="chat_picker_sort_title">並べ替え</string>
+    <string name="chat_picker_sort_import_newest">取り込み日時・新→旧</string>
+    <string name="chat_picker_sort_import_oldest">取り込み日時・旧→新</string>
+    <string name="chat_picker_sort_name_asc">名前 A→Z</string>
+    <string name="chat_picker_sort_name_desc">名前 Z→A</string>
+    <string name="chat_picker_pin">最上部に固定</string>
+    <string name="chat_picker_unpin">固定を解除</string>
+    <string name="chat_picker_pinned_badge">固定済み</string>
     <string name="ui_placeholder_message">アーキテクチャのエントリポイントです。機能は各モジュールに実装します。</string>
     <string name="mediagen_title">メディア自動生成</string>
     <string name="mediagen_desc">返信に[image]タグが含まれる場合、ComfyUIで自動生成</string>

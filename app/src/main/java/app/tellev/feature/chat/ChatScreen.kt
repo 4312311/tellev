@@ -166,11 +166,24 @@ fun ChatScreen(
         modifier = modifier,
     ) { padding ->
         if (state.selectedCharacter == null) {
+            // 选角网格的列数/排序/置顶是全局快捷偏好（长按底栏「聊天」弹层里改），
+            // 从依赖图镜像流读取，改动即时生效。
+            val graph = LocalTellevGraph.current
+            val pickerColumns by graph.chatPickerColumnsFlow.collectAsState()
+            val pickerSort by graph.chatPickerSortFlow.collectAsState()
+            val pickerPinned by graph.chatPickerPinnedFlow.collectAsState()
             CharacterPickerScreen(
                 characters = state.characters,
                 avatarFiles = state.characterAvatarFiles,
                 isLoading = state.isLoading,
                 onCharacterSelected = { viewModel.selectCharacter(it) },
+                columns = pickerColumns,
+                sort = pickerSort,
+                pinnedIds = pickerPinned,
+                onTogglePinned = { id ->
+                    val current = graph.chatPickerPinnedFlow.value
+                    graph.setChatPickerPinned(if (id in current) current - id else current + id)
+                },
                 modifier = Modifier.padding(padding),
             )
         } else {
