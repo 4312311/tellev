@@ -920,6 +920,12 @@ class WechatComms(
             characterContext = background.characterContext,
             nowMillis = clock,
             lastRefreshMillis = data.momentsRefreshedAt,
+            chatHistoryText = WechatPromptKit.momentsChatHistoryText(
+                data, clock,
+                settings.momentsHistoryDays, settings.momentsHistoryHours,
+                settings.momentsHistoryMaxPerChat,
+                settings.slotTier(WechatPromptSlot.MOMENTS),
+            ),
         )
         // The mode's ask names the user the way the rules do.
         val reply = when (val generated = runGeneration(config, systemPrompt, background.expand(userTurn), settings)) {

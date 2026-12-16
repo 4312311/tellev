@@ -1954,6 +1954,21 @@ object S {
     const val wx_wallet_pending_transfer = "wx_wallet_pending_transfer"
     const val wx_wallet_out_transfer = "wx_wallet_out_transfer"
     const val wx_wallet_out_transfer_to = "wx_wallet_out_transfer_to"
+    const val wx_settings_inject = "wx_settings_inject"
+    const val wx_inject_chat_section = "wx_inject_chat_section"
+    const val wx_inject_chat_limit = "wx_inject_chat_limit"
+    const val wx_inject_chat_hint = "wx_inject_chat_hint"
+    const val wx_inject_moments_section = "wx_inject_moments_section"
+    const val wx_inject_moments_window = "wx_inject_moments_window"
+    const val wx_inject_moments_window_hint = "wx_inject_moments_window_hint"
+    const val wx_inject_time_unlimited = "wx_inject_time_unlimited"
+    const val wx_inject_time_days = "wx_inject_time_days"
+    const val wx_inject_time_hours = "wx_inject_time_hours"
+    const val wx_inject_time_days_hours = "wx_inject_time_days_hours"
+    const val wx_inject_moments_limit = "wx_inject_moments_limit"
+    const val wx_inject_moments_limit_hint = "wx_inject_moments_limit_hint"
+    const val wx_inject_story_section = "wx_inject_story_section"
+    const val wx_inject_done = "wx_inject_done"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3906,6 +3921,21 @@ object S {
         "wx_wallet_pending_transfer" to R.string.wx_wallet_pending_transfer,
         "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
         "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
+        "wx_settings_inject" to R.string.wx_settings_inject,
+        "wx_inject_chat_section" to R.string.wx_inject_chat_section,
+        "wx_inject_chat_limit" to R.string.wx_inject_chat_limit,
+        "wx_inject_chat_hint" to R.string.wx_inject_chat_hint,
+        "wx_inject_moments_section" to R.string.wx_inject_moments_section,
+        "wx_inject_moments_window" to R.string.wx_inject_moments_window,
+        "wx_inject_moments_window_hint" to R.string.wx_inject_moments_window_hint,
+        "wx_inject_time_unlimited" to R.string.wx_inject_time_unlimited,
+        "wx_inject_time_days" to R.string.wx_inject_time_days,
+        "wx_inject_time_hours" to R.string.wx_inject_time_hours,
+        "wx_inject_time_days_hours" to R.string.wx_inject_time_days_hours,
+        "wx_inject_moments_limit" to R.string.wx_inject_moments_limit,
+        "wx_inject_moments_limit_hint" to R.string.wx_inject_moments_limit_hint,
+        "wx_inject_story_section" to R.string.wx_inject_story_section,
+        "wx_inject_done" to R.string.wx_inject_done,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5859,5 +5889,20 @@ object S {
         "wx_wallet_pending_transfer" to "待收款的转账",
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
+        "wx_settings_inject" to "注入量",
+        "wx_inject_chat_section" to "聊天窗口",
+        "wx_inject_chat_limit" to "聊天窗口注入条数",
+        "wx_inject_chat_hint" to "私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
+        "wx_inject_moments_section" to "朋友圈",
+        "wx_inject_moments_window" to "朋友圈记录时间范围",
+        "wx_inject_moments_window_hint" to "朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。",
+        "wx_inject_time_unlimited" to "不限",
+        "wx_inject_time_days" to "%1\$d 天",
+        "wx_inject_time_hours" to "%1\$d 小时",
+        "wx_inject_time_days_hours" to "%1\$d 天 %2\$d 小时",
+        "wx_inject_moments_limit" to "朋友圈每窗口条数",
+        "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
+        "wx_inject_story_section" to "微信 → 正文",
+        "wx_inject_done" to "完成",
     )
 }

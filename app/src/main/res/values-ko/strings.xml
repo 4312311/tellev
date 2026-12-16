@@ -1951,4 +1951,19 @@
     <string name="wx_wallet_pending_transfer">수령 대기 송금</string>
     <string name="wx_wallet_out_transfer">송금</string>
     <string name="wx_wallet_out_transfer_to">%1$s에게 송금</string>
+    <string name="wx_settings_inject">주입량</string>
+    <string name="wx_inject_chat_section">채팅 창</string>
+    <string name="wx_inject_chat_limit">채팅 창 주입 메시지 수</string>
+    <string name="wx_inject_chat_hint">개인·그룹 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).</string>
+    <string name="wx_inject_moments_section">모먼츠</string>
+    <string name="wx_inject_moments_window">채팅 기록 시간 범위</string>
+    <string name="wx_inject_moments_window_hint">모먼츠 새로고침과 상호작용에는 휴대폰 현재 시간 기준 이 범위 안의 각 창 메시지가 포함됩니다. 먼저 시간으로 걸러낸 뒤 창별 최대 수로 자릅니다.</string>
+    <string name="wx_inject_time_unlimited">제한 없음</string>
+    <string name="wx_inject_time_days">%1$d일</string>
+    <string name="wx_inject_time_hours">%1$d시간</string>
+    <string name="wx_inject_time_days_hours">%1$d일 %2$d시간</string>
+    <string name="wx_inject_moments_limit">창당 최대 수</string>
+    <string name="wx_inject_moments_limit_hint">창별로 주입하는 최대 메시지 수(1–2000).</string>
+    <string name="wx_inject_story_section">WeChat → 본문</string>
+    <string name="wx_inject_done">완료</string>
 </resources>

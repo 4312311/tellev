@@ -457,3 +457,18 @@ wx_wallet_returned_transfer	已退回的转账
 wx_wallet_pending_transfer	待收款的转账
 wx_wallet_out_transfer	转账
 wx_wallet_out_transfer_to	转账给 %1$s
+wx_settings_inject	注入量
+wx_inject_chat_section	聊天窗口
+wx_inject_chat_limit	聊天窗口注入条数
+wx_inject_chat_hint	私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。
+wx_inject_moments_section	朋友圈
+wx_inject_moments_window	朋友圈记录时间范围
+wx_inject_moments_window_hint	朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。
+wx_inject_time_unlimited	不限
+wx_inject_time_days	%1$d 天
+wx_inject_time_hours	%1$d 小时
+wx_inject_time_days_hours	%1$d 天 %2$d 小时
+wx_inject_moments_limit	朋友圈每窗口条数
+wx_inject_moments_limit_hint	每个窗口注入的最大记录条数（1-2000）。
+wx_inject_story_section	微信 → 正文
+wx_inject_done	完成

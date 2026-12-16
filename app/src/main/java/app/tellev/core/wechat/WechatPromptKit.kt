@@ -1206,6 +1206,43 @@ object WechatPromptKit {
     }
 
     /**
+     * 朋友圈请求注入的聊天记录块（【聊天记录】）：所有有消息的窗口（私聊 + 群聊）各一节。
+     * 先按时间过滤——只留距 [nowMillis] 往回 [days] 天 [hours] 小时以内的消息（[days] < 0 =
+     * 不限时间）——再按 [maxPerChat] 每窗口截断，留最新的。行格式与聊天回复的历史一致，
+     * 标头写法与正文注入的各窗口分节相同。范围内一条消息都没有就返回空串：请求里不带
+     * 这一块。
+     */
+    fun momentsChatHistoryText(
+        data: WechatData,
+        nowMillis: Long,
+        days: Int,
+        hours: Int,
+        maxPerChat: Int,
+        mediaTier: String? = null,
+    ): String {
+        if (maxPerChat <= 0) return ""
+        val earliest = if (days < 0) {
+            0L
+        } else {
+            nowMillis - (days * 24L + hours) * 60L * 60L * 1000L
+        }
+        val blocks = data.chats.mapNotNull { chat ->
+            val inWindow = chat.messages.filter { it.createdAtMillis in earliest..nowMillis }
+            if (inWindow.isEmpty()) return@mapNotNull null
+            val shown = inWindow.takeLast(maxPerChat.coerceAtLeast(1))
+            val name = data.chatPromptName(chat)
+            val head = when (chat.type) {
+                WX_CHAT_GROUP -> "◆ 群聊「${name.ifBlank { "（未命名群）" }}」"
+                else -> "◆ 与「${name.ifBlank { "?" }}」的私聊"
+            }
+            head + "\n" + formatHistory(data, chat.copy(messages = shown), shown.size, mediaTier)
+        }
+        if (blocks.isEmpty()) return ""
+        return "【聊天记录】（按窗口分节，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容；" +
+            "这是朋友圈动态之外、各窗口里最近说过的话，供了解近况）\n\n" + blocks.joinToString("\n\n")
+    }
+
+    /**
      * Format the window history in the reply format the prompts ask for, so the model reads the
      * conversation exactly like its own output:
      * `[yyyy-MM-dd HH:mm] [类型]昵称: 内容`. Red packet / transfer / location / quote lines carry the
@@ -1847,6 +1884,7 @@ object WechatPromptKit {
         characterContext: String,
         nowMillis: Long,
         lastRefreshMillis: Long,
+        chatHistoryText: String = "",
     ): String {
         val vars = buildMomentsMacros(data, nowMillis, lastRefreshMillis, settings.slotTier(WechatPromptSlot.MOMENTS))
         val jailbreak = expandMacros(settings.promptText(WechatPromptSlot.JAILBREAK), vars)
@@ -1873,6 +1911,7 @@ object WechatPromptKit {
             }
         }
         if (personas.isNotBlank()) sb.append("\n【联系人】\n$personas\n")
+        if (chatHistoryText.isNotBlank()) sb.append("\n$chatHistoryText\n")
         sb.append("\n【朋友圈现状】\n").append(WechatMomentsOps.injectText(data, MOMENTS_FEED_LIMIT, settings.slotTier(WechatPromptSlot.MOMENTS))).append('\n')
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")

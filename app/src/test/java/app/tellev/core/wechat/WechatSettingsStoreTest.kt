@@ -80,4 +80,18 @@ class WechatSettingsStoreTest {
         )
         assertTrue(base.getSettings("wechat")["settings"].toString().contains("example.com"))
     }
+
+    @Test fun `legacy stored default of 40 chat history messages migrates to 200 once`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        // 旧版存档：聊天窗口注入条数只有旧默认 40 可存（没有 UI），且没有朋友圈时间范围字段。
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("historyMessageLimit", JsonPrimitive(40))
+            })
+        })
+        assertEquals(200, WechatSettingsStore(base).load().historyMessageLimit)
+        // 用户在本版里自己存的 40（朋友圈时间范围字段已在盘上）不再被动。
+        WechatSettingsStore(base).save(WechatSettings(historyMessageLimit = 40, momentsHistoryDays = 1))
+        assertEquals(40, WechatSettingsStore(base).load().historyMessageLimit)
+    }
 }

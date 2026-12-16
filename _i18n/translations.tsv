@@ -1951,3 +1951,18 @@ wx_wallet_returned_transfer	Transfer returned	已退回的转账	반환된 송�
 wx_wallet_pending_transfer	Transfer awaiting acceptance	待收款的转账	수령 대기 송금
 wx_wallet_out_transfer	Transfer	转账	송금
 wx_wallet_out_transfer_to	Transfer to %1$s	转账给 %1$s	%1$s에게 송금
+wx_settings_inject	Injection amounts	注入量	주입량
+wx_inject_chat_section	Chat windows	チャットウィンドウ	채팅 창
+wx_inject_chat_limit	Messages per chat window	チャット注入メッセージ数	채팅 창 주입 메시지 수
+wx_inject_chat_hint	Recent messages injected for private and group chat replies and AI ghostwriting (newest kept, 1–2000).	私聊・群聊の返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。	개인·그룹 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).
+wx_inject_moments_section	Moments	モーメンツ	모먼츠
+wx_inject_moments_window	Chat record time range	チャット記録の期間	채팅 기록 시간 범위
+wx_inject_moments_window_hint	Moments refresh and interactions include each window's messages within this range of the phone's current time: filtered by time first, then capped per window.	モーメンツの更新と交流には、現在の電話時間からこの範囲内の各ウィンドウのメッセージが載ります。まず時間で絞り、次にウィンドウごとの件数で切り詰めます。	모먼츠 새로고침과 상호작용에는 휴대폰 현재 시간 기준 이 범위 안의 각 창 메시지가 포함됩니다. 먼저 시간으로 걸러낸 뒤 창별 최대 수로 자릅니다.
+wx_inject_time_unlimited	Unlimited	無制限	제한 없음
+wx_inject_time_days	%1$d days	%1$d日	%1$d일
+wx_inject_time_hours	%1$d hours	%1$d時間	%1$d시간
+wx_inject_time_days_hours	%1$d days %2$d hours	%1$d日 %2$d時間	%1$d일 %2$d시간
+wx_inject_moments_limit	Messages per window	ウィンドウごとの上限	창당 최대 수
+wx_inject_moments_limit_hint	Max messages injected per window (1–2000).	ウィンドウごとに注入する最大件数（1〜2000）。	창별로 주입하는 최대 메시지 수(1–2000).
+wx_inject_story_section	WeChat → story	WeChat → 本文	WeChat → 본문
+wx_inject_done	Done	完了	완료

@@ -934,4 +934,105 @@ class WechatMomentsTest {
         val after = WechatMomentsOps.deletedComment(d, "p1", "c2")
         assertEquals(listOf(1, 3), after.moments.single().comments.map { it.no })
     }
+
+    // ----------------------------------------------------------------------
+    // 【聊天记录】块（朋友圈请求注入：先时间过滤，再每窗口截断）
+    // ----------------------------------------------------------------------
+
+    private fun msg(text: String, at: Long, senderId: String = "c1") =
+        WxMessage(id = "m$at$text", senderId = senderId, type = WX_MSG_TEXT, text = text, createdAtMillis = at)
+
+    private fun chatsData(chats: List<WxChat>, nowMillis: Long, contacts: List<WxContact>) = WechatData(
+        userInfo = WxUserInfo(nickname = "阿测"),
+        contacts = contacts,
+        chats = chats,
+        nowMillis = nowMillis,
+    )
+
+    @Test fun `chat history filters by time window then caps per chat keeping the newest`() {
+        val hour = 3600_000L
+        val now = at(2026, 12, 25, 15, 0)
+        // 窗口 = now − 1天5小时 .. now；两天前、未来时间都在窗口外。
+        val d = chatsData(
+            chats = listOf(
+                WxChat(
+                    id = "c1", type = WX_CHAT_SINGLE, contactId = "c1",
+                    messages = listOf(
+                        msg("很久以前", now - 2 * 24 * hour),
+                        msg("还没有发生", now + hour),
+                        msg("第一条", now - 2 * hour),
+                        msg("第二条", now - hour),
+                    ),
+                ),
+                WxChat(
+                    id = "g1", type = WX_CHAT_GROUP, groupName = "摸鱼群", memberIds = listOf("c1", "c2"),
+                    messages = listOf(msg("群里的", now - 3 * hour, senderId = "c2")),
+                ),
+            ),
+            nowMillis = now,
+            contacts = listOf(contact("c1", "林雨"), contact("c2", "陈阳")),
+        )
+        val text = WechatPromptKit.momentsChatHistoryText(d, now, days = 1, hours = 5, maxPerChat = 1)
+        assertTrue(text.contains("与「林雨」的私聊"))
+        assertTrue(text.contains("群聊「摸鱼群」"))
+        assertTrue(text.contains("第二条"))
+        assertFalse(text.contains("第一条"))
+        assertFalse(text.contains("很久以前"))
+        assertFalse(text.contains("还没有发生"))
+        assertTrue(text.contains("群里的"))
+    }
+
+    @Test fun `chat history unlimited ignores the window entirely`() {
+        val hour = 3600_000L
+        val now = at(2026, 12, 25, 15, 0)
+        val d = chatsData(
+            chats = listOf(WxChat(
+                id = "c1", type = WX_CHAT_SINGLE, contactId = "c1",
+                messages = listOf(msg("四十天前", now - 40 * 24 * hour)),
+            )),
+            nowMillis = now,
+            contacts = listOf(contact("c1", "林雨")),
+        )
+        val text = WechatPromptKit.momentsChatHistoryText(d, now, days = -1, hours = 0, maxPerChat = 10)
+        assertTrue(text.contains("四十天前"))
+    }
+
+    @Test fun `chat history is blank when no window has messages in range`() {
+        val hour = 3600_000L
+        val now = at(2026, 12, 25, 15, 0)
+        val d = chatsData(
+            chats = listOf(WxChat(
+                id = "c1", type = WX_CHAT_SINGLE, contactId = "c1",
+                messages = listOf(msg("太旧了", now - 10 * 24 * hour)),
+            )),
+            nowMillis = now,
+            contacts = listOf(contact("c1", "林雨")),
+        )
+        assertEquals("", WechatPromptKit.momentsChatHistoryText(d, now, days = 1, hours = 0, maxPerChat = 10))
+        // 没有任何窗口的空手机同样为空。
+        assertEquals("", WechatPromptKit.momentsChatHistoryText(chatsData(emptyList(), now, emptyList()), now, days = 1, hours = 0, maxPerChat = 10))
+    }
+
+    @Test fun `moments system prompt carries the chat history block only when it is not blank`() {
+        val now = at(2026, 12, 25, 15, 0)
+        val d = chatsData(
+            chats = listOf(WxChat(
+                id = "c1", type = WX_CHAT_SINGLE, contactId = "c1",
+                messages = listOf(msg("你好", now - 3600_000L)),
+            )),
+            nowMillis = now,
+            contacts = listOf(contact("c1", "林雨")),
+        )
+        val block = WechatPromptKit.momentsChatHistoryText(d, now, days = 1, hours = 0, maxPerChat = 10)
+        val with = WechatPromptKit.buildMomentsSystemPrompt(
+            WechatSettings(), d, worldText = "", storyContext = "", characterContext = "",
+            nowMillis = now, lastRefreshMillis = 0L, chatHistoryText = block,
+        )
+        assertTrue(with.contains("【聊天记录】"))
+        val without = WechatPromptKit.buildMomentsSystemPrompt(
+            WechatSettings(), d, worldText = "", storyContext = "", characterContext = "",
+            nowMillis = now, lastRefreshMillis = 0L, chatHistoryText = "",
+        )
+        assertFalse(without.contains("【聊天记录】"))
+    }
 }

@@ -1951,4 +1951,19 @@
     <string name="wx_wallet_pending_transfer">待收款的转账</string>
     <string name="wx_wallet_out_transfer">转账</string>
     <string name="wx_wallet_out_transfer_to">转账给 %1$s</string>
+    <string name="wx_settings_inject">注入量</string>
+    <string name="wx_inject_chat_section">チャットウィンドウ</string>
+    <string name="wx_inject_chat_limit">チャット注入メッセージ数</string>
+    <string name="wx_inject_chat_hint">私聊・群聊の返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。</string>
+    <string name="wx_inject_moments_section">モーメンツ</string>
+    <string name="wx_inject_moments_window">チャット記録の期間</string>
+    <string name="wx_inject_moments_window_hint">モーメンツの更新と交流には、現在の電話時間からこの範囲内の各ウィンドウのメッセージが載ります。まず時間で絞り、次にウィンドウごとの件数で切り詰めます。</string>
+    <string name="wx_inject_time_unlimited">無制限</string>
+    <string name="wx_inject_time_days">%1$d日</string>
+    <string name="wx_inject_time_hours">%1$d時間</string>
+    <string name="wx_inject_time_days_hours">%1$d日 %2$d時間</string>
+    <string name="wx_inject_moments_limit">ウィンドウごとの上限</string>
+    <string name="wx_inject_moments_limit_hint">ウィンドウごとに注入する最大件数（1〜2000）。</string>
+    <string name="wx_inject_story_section">WeChat → 本文</string>
+    <string name="wx_inject_done">完了</string>
 </resources>

@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 /** API source for phone-side generation. */
@@ -94,8 +95,17 @@ data class WechatSettings(
     val storyContextFloors: Int = 10,
     val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",
-    /** How many recent window messages to include as chat history. */
-    val historyMessageLimit: Int = 40,
+    /** How many recent window messages to include as chat history (reply, group and proxy send alike). */
+    val historyMessageLimit: Int = 200,
+    /**
+     * 朋友圈请求注入聊天记录的时间窗口（距微信当前时间往回看）：天数，-1 = 不限时间。
+     * 与 [momentsHistoryHours] 合成一个窗口；只影响朋友圈刷新 / 互动，聊天回复不受它管。
+     */
+    val momentsHistoryDays: Int = 1,
+    /** 朋友圈请求注入聊天记录的时间窗口的小时部分（0–23），配合 [momentsHistoryDays]。 */
+    val momentsHistoryHours: Int = 0,
+    /** 朋友圈请求每个窗口注入的最大记录条数（时间过滤先做，超出留最新的）。 */
+    val momentsHistoryMaxPerChat: Int = 100,
     /**
      * 私聊请求里 TA 所在群聊注入的每群记录条数（[WechatPromptKit.peerGroupHistoryText]）；
      * 0 = 私聊不带群聊记录。
@@ -153,8 +163,23 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
     suspend fun load(): WechatSettings = runCatching {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
-        json.decodeFromJsonElement(WechatSettings.serializer(), element.jsonObject)
+        json.decodeFromJsonElement(WechatSettings.serializer(), migrateLegacyInjectLimits(element.jsonObject))
     }.getOrDefault(WechatSettings())
+
+    /**
+     * 聊天窗口注入条数在可配置之前一直存着旧默认 40（encodeDefaults 把默认值也落盘）：
+     * 存档里还没有朋友圈时间范围字段（本版才写入的）说明这份存档出自旧版，把 40 一次性
+     * 抬到新默认 200。此后用户在新 UI 里自己存 40 不受影响——那时时间范围字段已在盘上。
+     */
+    private fun migrateLegacyInjectLimits(obj: JsonObject): JsonObject =
+        if ("momentsHistoryDays" !in obj &&
+            obj["historyMessageLimit"] is JsonPrimitive &&
+            (obj["historyMessageLimit"] as JsonPrimitive).content == "40"
+        ) {
+            JsonObject(obj.toMutableMap().apply { put("historyMessageLimit", JsonPrimitive(200)) })
+        } else {
+            obj
+        }
 
     suspend fun save(settings: WechatSettings) {
         val root = settingsStore.getSettings(EXTENSION_ID)

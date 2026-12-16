@@ -1951,4 +1951,19 @@
     <string name="wx_wallet_pending_transfer">待收款的转账</string>
     <string name="wx_wallet_out_transfer">转账</string>
     <string name="wx_wallet_out_transfer_to">转账给 %1$s</string>
+    <string name="wx_settings_inject">注入量</string>
+    <string name="wx_inject_chat_section">聊天窗口</string>
+    <string name="wx_inject_chat_limit">聊天窗口注入条数</string>
+    <string name="wx_inject_chat_hint">私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。</string>
+    <string name="wx_inject_moments_section">朋友圈</string>
+    <string name="wx_inject_moments_window">朋友圈记录时间范围</string>
+    <string name="wx_inject_moments_window_hint">朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。</string>
+    <string name="wx_inject_time_unlimited">不限</string>
+    <string name="wx_inject_time_days">%1$d 天</string>
+    <string name="wx_inject_time_hours">%1$d 小时</string>
+    <string name="wx_inject_time_days_hours">%1$d 天 %2$d 小时</string>
+    <string name="wx_inject_moments_limit">朋友圈每窗口条数</string>
+    <string name="wx_inject_moments_limit_hint">每个窗口注入的最大记录条数（1-2000）。</string>
+    <string name="wx_inject_story_section">微信 → 正文</string>
+    <string name="wx_inject_done">完成</string>
 </resources>

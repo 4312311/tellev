@@ -1951,4 +1951,19 @@
     <string name="wx_wallet_pending_transfer">Transfer awaiting acceptance</string>
     <string name="wx_wallet_out_transfer">Transfer</string>
     <string name="wx_wallet_out_transfer_to">Transfer to %1$s</string>
+    <string name="wx_settings_inject">Injection amounts</string>
+    <string name="wx_inject_chat_section">Chat windows</string>
+    <string name="wx_inject_chat_limit">Messages per chat window</string>
+    <string name="wx_inject_chat_hint">Recent messages injected for private and group chat replies and AI ghostwriting (newest kept, 1–2000).</string>
+    <string name="wx_inject_moments_section">Moments</string>
+    <string name="wx_inject_moments_window">Chat record time range</string>
+    <string name="wx_inject_moments_window_hint">Moments refresh and interactions include each window\'s messages within this range of the phone\'s current time: filtered by time first, then capped per window.</string>
+    <string name="wx_inject_time_unlimited">Unlimited</string>
+    <string name="wx_inject_time_days">%1$d days</string>
+    <string name="wx_inject_time_hours">%1$d hours</string>
+    <string name="wx_inject_time_days_hours">%1$d days %2$d hours</string>
+    <string name="wx_inject_moments_limit">Messages per window</string>
+    <string name="wx_inject_moments_limit_hint">Max messages injected per window (1–2000).</string>
+    <string name="wx_inject_story_section">WeChat → story</string>
+    <string name="wx_inject_done">Done</string>
 </resources>

@@ -83,6 +83,7 @@ import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatPromptPreset
 import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.promptText
 import app.tellev.core.wechat.newPromptPresetId
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatSettings
@@ -307,6 +308,11 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             leading = { WxIconChip(WxIcNote, Wx.purple) },
                         )
                         WxCell(
+                            title = stringResource(R.string.wx_settings_inject),
+                            onClick = { page = "inject" },
+                            leading = { WxIconChip(WxIcInner, Wx.blue) },
+                        )
+                        WxCell(
                             title = stringResource(R.string.wx_settings_worlds),
                             onClick = { page = "worlds" },
                             leading = { WxIconChip(WxIcFolder, Wx.green) },
@@ -343,6 +349,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     WxSlideOver(visible = page == "prompts") {
         WechatPromptSettingsPage(viewModel, settings, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "inject") {
+        WechatInjectSettingsPage(viewModel, settings, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "worlds") {
         WechatWorldSettingsPage(viewModel, settings, data, sessionInfo, onBack = { page = "" })
@@ -1171,18 +1180,12 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
     var deleting by rememberSaveable { mutableStateOf("") }
     val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
-    var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
-    var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
+    // 注入量配置（正文 / 朋友圈注入条数等）已拆到独立的注入量设置页（WechatInjectSettingsPage）。
     DebouncedAutoSaveEffect(
-        values = { listOf(draft, injectMax, injectMaxMoments) },
+        values = { listOf(draft) },
         save = {
             val latest = viewModel.settings.value
-            viewModel.saveSettings(
-                draft.toSettings(latest).copy(
-                    storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
-                    storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
-                )
-            )
+            viewModel.saveSettings(draft.toSettings(latest))
         },
     )
 
@@ -1282,51 +1285,6 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 color = Wx.fg1,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
-            WxTextField(
-                injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_prompt_inject_hint), fontSize = 14.sp, color = Wx.fg1,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            // What the story is given for the phone, in tokens, against the world-book budget it is
-            // counted in. Red once it outgrows the budget: it goes in regardless, and being first
-            // in the budget's order it leaves none of it to the other entries.
-            val phone by viewModel.data.collectAsState()
-            val maxNow = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages
-            val injectTokens = remember(phone, draft, maxNow) {
-                WechatPromptKit.storyEntryContent(
-                    draft.text(WechatPromptSlot.STORY), phone, maxNow,
-                    injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
-                )?.let { TokenBudget.estimateTokens(it) } ?: 0
-            }
-            val budget = viewModel.storyWorldInfoBudget()
-            val over = budget != null && injectTokens > budget
-            Text(
-                when {
-                    budget == null -> stringResource(R.string.wx_prompt_inject_size, injectTokens)
-                    over -> stringResource(R.string.wx_prompt_inject_over, injectTokens, budget)
-                    else -> stringResource(R.string.wx_prompt_inject_budget, injectTokens, budget)
-                },
-                fontSize = 14.sp,
-                fontWeight = if (over) FontWeight.Bold else FontWeight.Normal,
-                color = if (over) Wx.red else Wx.fg1,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max_moments))
-            WxTextField(
-                injectMaxMoments, { injectMaxMoments = it.filter(Char::isDigit).take(3) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_prompt_inject_moments_hint), fontSize = 14.sp, color = Wx.fg1,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
             Spacer(Modifier.height(12.dp))
             PromptSlot(
                 WechatPromptSlot.MOMENTS, R.string.wx_prompt_moments_label, draft, maxLines = 10,
@@ -1360,6 +1318,149 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             confirmText = stringResource(R.string.wx_delete),
             destructive = true,
             onConfirm = { draft = draft.remove(slot, id) },
+        )
+    }
+}
+
+/**
+ * 注入量设置页：所有「往上下文里带多少条 / 带哪个时间范围」的配置集中在这里——
+ * 聊天窗口（私聊 / 群聊回复与 AI 代发共用）、朋友圈（时间范围滚轮 + 每窗口条数）、
+ * 微信 → 正文（正文注入条数与朋友圈注入条数，含 token 估算）。条数输入即改即存，
+ * 时间范围点开滚轮弹层选完落盘。
+ */
+@Composable
+private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var injectWindow by rememberSaveable { mutableStateOf(settings.historyMessageLimit.toString()) }
+    var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
+    var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
+    var momentsLimit by rememberSaveable { mutableStateOf(settings.momentsHistoryMaxPerChat.toString()) }
+    var showWheel by rememberSaveable { mutableStateOf(false) }
+    DebouncedAutoSaveEffect(
+        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit) },
+        save = {
+            val latest = viewModel.settings.value
+            viewModel.saveSettings(
+                latest.copy(
+                    historyMessageLimit = injectWindow.toIntOrNull()?.coerceIn(1, 2000) ?: latest.historyMessageLimit,
+                    storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
+                    storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
+                    momentsHistoryMaxPerChat = momentsLimit.toIntOrNull()?.coerceIn(1, 2000) ?: latest.momentsHistoryMaxPerChat,
+                ),
+            )
+        },
+    )
+
+    // 时间范围的展示文案：不限 / 纯小时 / 纯天 / 天 + 小时。
+    val timeSummary = when {
+        settings.momentsHistoryDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
+        settings.momentsHistoryDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.momentsHistoryHours)
+        settings.momentsHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.momentsHistoryDays)
+        else -> stringResource(R.string.wx_inject_time_days_hours, settings.momentsHistoryDays, settings.momentsHistoryHours)
+    }
+
+    WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            WxSectionTitle(stringResource(R.string.wx_inject_chat_section))
+            WxTextField(
+                injectWindow, { injectWindow = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_chat_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+
+            WxSectionTitle(stringResource(R.string.wx_inject_moments_section))
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_inject_moments_window),
+                    desc = timeSummary,
+                    onClick = { showWheel = true },
+                    showDivider = false,
+                )
+            }
+            Text(
+                stringResource(R.string.wx_inject_moments_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_moments_limit))
+            WxTextField(
+                momentsLimit, { momentsLimit = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_moments_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+
+            WxSectionTitle(stringResource(R.string.wx_inject_story_section))
+            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
+            WxTextField(
+                injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_inject_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            // What the story is given for the phone, in tokens, against the world-book budget it is
+            // counted in. Red once it outgrows the budget: it goes in regardless, and being first
+            // in the budget's order it leaves none of it to the other entries.
+            val phone by viewModel.data.collectAsState()
+            val maxNow = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages
+            val injectTokens = remember(phone, settings, maxNow) {
+                WechatPromptKit.storyEntryContent(
+                    settings.promptText(WechatPromptSlot.STORY), phone, maxNow,
+                    injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
+                )?.let { TokenBudget.estimateTokens(it) } ?: 0
+            }
+            val budget = viewModel.storyWorldInfoBudget()
+            val over = budget != null && injectTokens > budget
+            Text(
+                when {
+                    budget == null -> stringResource(R.string.wx_prompt_inject_size, injectTokens)
+                    over -> stringResource(R.string.wx_prompt_inject_over, injectTokens, budget)
+                    else -> stringResource(R.string.wx_prompt_inject_budget, injectTokens, budget)
+                },
+                fontSize = 14.sp,
+                fontWeight = if (over) FontWeight.Bold else FontWeight.Normal,
+                color = if (over) Wx.red else Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max_moments))
+            WxTextField(
+                injectMaxMoments, { injectMaxMoments = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_inject_moments_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+    }
+    if (showWheel) {
+        WxTimeWheelDialog(
+            title = stringResource(R.string.wx_inject_moments_window),
+            days = settings.momentsHistoryDays,
+            hours = settings.momentsHistoryHours,
+            unlimited = stringResource(R.string.wx_inject_time_unlimited),
+            dayLabel = { ctx -> context.getString(R.string.wx_inject_time_days, ctx) },
+            hourLabel = { ctx -> context.getString(R.string.wx_inject_time_hours, ctx) },
+            done = stringResource(R.string.wx_inject_done),
+            onConfirm = { days, hours ->
+                viewModel.saveSettings(settings.copy(momentsHistoryDays = days, momentsHistoryHours = hours))
+                showWheel = false
+            },
+            onDismiss = { showWheel = false },
         )
     }
 }
