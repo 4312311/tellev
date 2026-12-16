@@ -1,38 +1,30 @@
-<!-- release-version: 1.7.1.13 -->
+<!-- release-version: 1.7.1.14 -->
 
-## 1.7.1.13: Group red packets now take your own share count — missing out is the point
+## 1.7.1.14: Injection amounts move to a new settings page; per-window history is now adjustable
 
-Group red packets match the real "total + shares" flow: the dialog gains a share-count field (group windows only, default 1, up to the member count). You decide how many shares to split the amount into — fewer than the member count is perfectly normal, and missing out is part of the fun. If the amount is too small to give every share at least 0.01, sending is blocked with a message (the previous per-member rule was wrong and is fixed: 0.88 for 3 shares in a 5-member group is fine). AI members grab one share each in reply order; whoever isn't named simply doesn't get one.
-
-<!-- where -->
-- WeChat → Chat window → "＋" → Red packet (group windows)
-
-<!-- steps -->
-1. Tap "＋" → "Red packet", enter the total and the share count (e.g. 1.00 split into 3) and send to the group.
-2. "Grab red packet" actions in AI replies take one share each in order; unfinished packets stay up for later grabs.
-3. The bubble shows "n/shares claimed"; tap it to see who got how much (best luck starred).
-
-## The story can now handle red packets and transfers too
-
-The story-side AI can now process pending WeChat red packets / transfers as well: whenever a red packet or transfer you sent is still unclaimed (its history line ends with "pending"), the story AI may handle it in the matching window's <wechat> block with an action line — [claim red packet] / [accept transfer] / [return transfer] in single chats, [grab red packet name1, name2…] in groups. Whether to claim is the AI's call based on the story and the relationship; leaving them hanging is fine. Who grabbed is decided by the claim list at the end of the packet line: members not on it never claim they did — they jeer, gripe about their luck, or push you to send another, in their own voices.
+WeChat → Me → Settings gains an "Injection amounts" page that gathers every "how much goes into the context" knob in one place. The chat-history message count shared by WeChat replies and AI ghostwriting is adjustable for the first time: the default rises from 40 to 200 (old archives upgrade to the new default automatically; archives you changed yourself stay untouched), for private and group chats alike. Lower it to save tokens or raise it to remember more.
 
 <!-- where -->
-- Story chat → talk normally (AI handles WeChat red packets inside the reply)
-- WeChat → Chat window (see the claims and the group's reactions)
+- WeChat → Me → Settings → Injection amounts
 
 <!-- steps -->
-1. Send a group red packet (shares may be fewer than members) and go back to the story chat.
-2. As the story moves, the AI may have members grab it: winners report amounts and thank you, losers jeer.
-3. Back in the WeChat window, the "n/shares claimed" count and the claim list match the story.
+1. Open Me → Settings → Injection amounts and set the count under "Chat windows" (1-2000).
+2. The "Prompt settings" page now holds only the prompts, the content tier and the avatar prompt format; every injection count moved to the "Injection amounts" page.
+3. The story-side counts (200 messages per window, 10 moments posts) live on the same page, with a token estimate and budget warning.
 
-## Claimed red packets now look different
+## Moments now carry recent chat history
 
-Until a red packet is settled the envelope is bright orange-red; once it is done — the peer claimed your single-chat packet, you claimed theirs, or the group finished grabbing it — the whole bubble switches to washed-out paper tones, so opened and unopened are easy to tell apart. Single-chat packets still reveal the amount only after being claimed; group packets keep showing "n/shares claimed".
+Moments refresh and interactions now include each window's recent messages: when the AI posts, likes or comments it knows what you just said on WeChat, so the feed tracks the story. The injection is filtered by time first — messages within 1 day of the phone's current time by default — then capped per window (100 newest by default). Adjust the range on the "Injection amounts" page with a wheel: 0-30 days plus 0-23 hours, with "Unlimited" as the first option (the hours column grays out when you pick it).
 
 <!-- where -->
-- WeChat → Chat window → red packet bubble
+- WeChat → Me → Settings → Injection amounts → Moments
+- WeChat → Discover → Moments → pull to refresh / interactions
 
 <!-- steps -->
-1. Send (or receive) a red packet: the bubble is bright orange-red and says pending / n-m claimed.
-2. After it settles, the same bubble turns pale paper-orange with its final wording (claimed / done / amount).
-3. The in-window error notices from the last release (wallet not initialized, amount too small, insufficient balance) still apply.
+1. Tap "Chat record time range" and pick days and hours on the wheel; "Unlimited" keeps only the per-window cap.
+2. "Messages per window" caps what a single window contributes (1-2000).
+3. Pull to refresh afterwards: the AI's posts and interactions draw on what you just talked about.
+
+## A leaner prompt settings page
+
+The "Prompt settings" page no longer mixes in injection counts: the nine prompt slots, the content tier and the avatar prompt format stay where they were, while the story and moments injection counts — with their token estimate — moved to the new "Injection amounts" page. Prompts and amounts each have a home of their own.
