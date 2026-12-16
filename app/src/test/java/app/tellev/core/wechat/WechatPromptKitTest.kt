@@ -194,10 +194,11 @@ class WechatPromptKitTest {
                 "[2026-12-03 12:30] [文本]阿测: 我说的",
                 "[2026-12-03 12:30] （系统提示）你已添加对方",
                 "[语音]林雨: 今天累坏了",
-                // 红包 / 转账带上领取状态段（发给 AI，页面不显示）
-                "[红包]林雨: 66.66元|辛苦啦|待领取",
+                // 红包 / 转账带上领取状态段（发给 AI，页面不显示）；
+                // 联系人自己发的整额红包标「{{user}} 还没点开」，联系人转给联系人的转账不标状态
+                "[红包]林雨: 66.66元|辛苦啦|阿测还没点开",
                 "[转账]林雨: 500元|房租|待收款",
-                "[转账]林雨: 陈阳|50元|欠你的|待收款",
+                "[转账]林雨: 陈阳|50元|欠你的",
                 "[定位]林雨: 江边小酒馆|滨江路88号",
                 "[引用]林雨: 阿测: 晚上聚吗|就来这家",
                 // The newest media: what the model wrote is what it reads back.
@@ -206,6 +207,92 @@ class WechatPromptKitTest {
             ),
             lines,
         )
+    }
+
+    @Test fun `lucky packet history tails show shares claims and my miss`() {
+        val contacts = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
+        fun packet(
+            senderId: String,
+            claims: List<WxPacketClaim> = emptyList(),
+            actionState: String = "",
+        ) = WxMessage(
+            id = "p-$senderId-${claims.size}-$actionState", senderId = senderId, type = WX_MSG_REDPACKET,
+            amount = "10", note = "沾沾喜气", createdAtMillis = 0L,
+            shares = listOf(400L, 300L), claims = claims, actionState = actionState,
+        )
+        val chat = singleChat(
+            "p1",
+            listOf(
+                packet("p1"),
+                packet("p1", listOf(WxPacketClaim("p2", "陈阳", 400L))),
+                packet("p1", listOf(WxPacketClaim("p2", "陈阳", 400L), WxPacketClaim(WX_ME, "阿测", 300L)), WX_ACTION_CLAIMED),
+                packet("p2", listOf(WxPacketClaim("p2", "陈阳", 400L), WxPacketClaim("p1", "林雨", 300L)), WX_ACTION_CLAIMED),
+            ),
+        )
+        assertEquals(
+            listOf(
+                // 没人抢
+                "[红包]林雨: 10元|沾沾喜气|拼手气红包，份额已随机拆好（按抢的先后依次对应）：4、3；还没人抢",
+                // 抢了一部分
+                "[红包]林雨: 10元|沾沾喜气|拼手气红包，份额已随机拆好（按抢的先后依次对应）：4、3；已抢：陈阳 4元；还剩 1 份",
+                // 领完，名单里有我
+                "[红包]林雨: 10元|沾沾喜气|拼手气红包，份额已随机拆好（按抢的先后依次对应）：4、3；已抢：陈阳 4元、阿测 3元，已抢完",
+                // 领完，名单里没有我
+                "[红包]陈阳: 10元|沾沾喜气|拼手气红包，份额已随机拆好（按抢的先后依次对应）：4、3；已抢：陈阳 4元、林雨 3元，已抢完，阿测没抢到",
+            ),
+            WechatPromptKit.formatHistory(contacts, chat, 40).lines(),
+        )
+    }
+
+    @Test fun `group packet reminder rides along only while a share packet is unfinished`() {
+        val contact = contact("p1", "林雨")
+        fun sharePacket(claims: Int, claimed: Boolean = false) = WxMessage(
+            id = "p$claims", senderId = "p1", type = WX_MSG_REDPACKET, amount = "10", createdAtMillis = 1L,
+            shares = listOf(400L, 400L),
+            claims = List(claims) { WxPacketClaim("p1", "林雨", 400L) },
+            actionState = if (claimed) WX_ACTION_CLAIMED else "",
+        )
+        fun group(messages: List<WxMessage>) = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "觅食群", memberIds = listOf("p1"), messages = messages,
+        )
+        val d = data(contacts = listOf(contact))
+        // 没抢完：提醒出现，{{user}} 宏被展开
+        val withOpen = WechatPromptKit.chatUserTurn(d, group(listOf(sharePacket(1))))
+        assertTrue(withOpen.contains("[抢红包]名字…"))
+        assertFalse(withOpen.contains("{{"))
+        // 抢完 / 私聊窗口 / 普通消息：没有提醒
+        assertFalse(WechatPromptKit.chatUserTurn(d, group(listOf(sharePacket(2, claimed = true)))).contains("抢红包]"))
+        assertFalse(WechatPromptKit.chatUserTurn(d, singleChat("p1", listOf(sharePacket(1)))).contains("抢红包]"))
+        assertFalse(WechatPromptKit.chatUserTurn(d, group(emptyList())).contains("抢红包]"))
+    }
+
+    @Test fun `built-in prompts unify lucky packet rules and demo no contradictory claims`() {
+        val group = WechatPromptKit.initialGroupChatPrompt(WX_TIER_TEXT)
+        val single = WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT)
+        val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_TEXT)
+        val proxy = WechatPromptKit.initialProxySendPrompt()
+        // 群聊 / 正文 / 代发的份数写法
+        assertTrue(group.contains("金额元|份数|留言"))
+        assertTrue(story.contains("金额元|份数|留言"))
+        assertTrue(proxy.contains("金额元|份数|留言"))
+        // 规则里讲清「（系统提示）」的「你」就是 {{user}}、自己发的不写动作行
+        assertTrue(group.contains("里面的「你」就是 {{user}}"))
+        assertTrue(single.contains("你自己发的红包 / 转账不要写动作行"))
+        assertTrue(story.contains("自己发的红包 / 转账不要写动作行"))
+        // 三处示例不再「联系人红包 + 动作行」相邻：示例里动作行的前一行不是红包行
+        listOf(single, group, story).forEach { prompt ->
+            val example = prompt.substringAfterLast("<wechat ").substringBefore("</wechat>")
+            val lines = example.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            lines.forEachIndexed { index, line ->
+                if (Regex("""^\[(?:领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账)]""").containsMatchIn(line)) {
+                    val prev = lines.getOrNull(index - 1).orEmpty()
+                    assertFalse("action line right after a packet line: $prev", prev.contains("[红包]"))
+                }
+            }
+        }
+        // 群聊示例演示带份数的红包、单聊示例没有 [领取红包] 残留
+        assertTrue(group.contains("8.88元|3份|沾沾喜气"))
+        assertFalse(single.substringAfterLast("<wechat ").contains("[领取红包]"))
     }
 
     @Test fun `story floors keep only the chosen side of the filter tags`() {
