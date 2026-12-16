@@ -363,8 +363,8 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                     avatarSheet = false
                     pickMeAvatar.launch("image/*")
                 },
-                onPickBuiltin = { index ->
-                    viewModel.setMeAvatar("$WX_AVATAR_BUILTIN_PREFIX$index")
+                onPickBuiltin = { id ->
+                    viewModel.setMeAvatar("$WX_AVATAR_BUILTIN_PREFIX$id")
                     avatarSheet = false
                 },
                 onBack = { avatarSheet = false },
@@ -744,38 +744,38 @@ internal fun DebouncedAutoSaveEffect(
     }
 }
 
-/** 「我」的头像弹层：上传（相册 → 裁剪）或选一个内置默认头像（仅「我」可用）。 */
+/** 「我」的头像弹层：上传（相册 → 裁剪）或选一个内置默认头像（仅「我」可用），按插画/萌系/单色分组。 */
 @Composable
 private fun WechatMeAvatarSheet(
     current: String,
     onPickImage: () -> Unit,
-    onPickBuiltin: (Int) -> Unit,
+    onPickBuiltin: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    // 旧版按序号存的选中态映射到规范 id 再比对，避免换版后选中框错位。
+    val selectedId = wxBuiltinAvatarId(current)
     WechatSubPage(stringResource(R.string.wx_me_avatar_title), onBack) {
         Column(Modifier.padding(16.dp)) {
             WxPrimaryButton(stringResource(R.string.wx_me_avatar_upload), tonal = true, onClick = onPickImage)
             Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(R.string.wx_me_avatar_defaults),
-                fontSize = WxDim.SECTION_TITLE.sp,
-                color = Wx.fg2,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Spacer(Modifier.height(8.dp))
             val columns = 4
-            val rows = (WX_DEFAULT_AVATARS.size + columns - 1) / columns
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(rows) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        repeat(columns) { col ->
-                            val index = row * columns + col + 1
-                            if (index <= WX_DEFAULT_AVATARS.size) {
-                                val selected = current == "$WX_AVATAR_BUILTIN_PREFIX$index"
-                                val painter = androidx.compose.ui.res.painterResource(WX_DEFAULT_AVATARS[index - 1])
+            WX_AVATAR_GROUPS.forEachIndexed { groupIndex, group ->
+                if (groupIndex > 0) Spacer(Modifier.height(20.dp))
+                Text(
+                    stringResource(group.titleRes),
+                    fontSize = WxDim.SECTION_TITLE.sp,
+                    color = Wx.fg2,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    group.avatars.chunked(columns).forEach { rowAvatars ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            rowAvatars.forEach { avatar ->
+                                val selected = selectedId == avatar.id
                                 androidx.compose.foundation.Image(
-                                    painter,
-                                    contentDescription = stringResource(R.string.wx_me_avatar_default_cd, index),
+                                    androidx.compose.ui.res.painterResource(avatar.res),
+                                    contentDescription = null,
                                     modifier = Modifier
                                         .size(64.dp)
                                         .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
@@ -783,11 +783,11 @@ private fun WechatMeAvatarSheet(
                                             if (selected) Modifier.border(2.dp, Wx.brand, RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
                                             else Modifier,
                                         )
-                                        .clickable { onPickBuiltin(index) },
+                                        .clickable { onPickBuiltin(avatar.id) },
                                 )
-                            } else {
-                                Spacer(Modifier.size(64.dp))
                             }
+                            // 不满一行时左侧对齐即可（正版风格），不用居中补位。
+                            repeat(columns - rowAvatars.size) { Spacer(Modifier.size(64.dp)) }
                         }
                     }
                 }

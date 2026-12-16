@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 内置默认头像·单色 3/8「山与月」：固定配色的美术资源，不走 WxTokens 主题色（仅「我」可选）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:fillColor="#1E293B" android:pathData="M0,0h108v108h-108z"/>
+    <path android:strokeColor="#F5F2EA" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M24,74L44,46L58,64L68,52L84,74"/>
+    <path android:fillColor="#F5F2EA" android:pathData="M67,32a7,7 0,1 1,14 0a7,7 0,1 1,-14 0z"/>
+</vector>
