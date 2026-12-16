@@ -124,8 +124,9 @@ object WechatWalletOps {
             .sortedWith(compareByDescending<Entry> { it.timeMillis })
 
     /**
-     * 一条消息的记账视图；null = 与「我」的钱无关（金额解不出，或群里别人转给别人）。
-     * 规则：对方红包领取了才算收入；我的红包 / 转账发出即支出；对方转账我收了才算收入、
+     * 一条消息的记账视图；null = 与「我」的钱无关（金额解不出，群里别人转给别人，
+     * 或拼手气红包被抢完而我没抢到）。规则：对方红包领取了才算收入——拼手气（不限
+     * 发送人）只记我抢到的那一份；我的红包 / 转账发出即支出；对方转账我收了才算收入、
      * 退回与未处理只展示；群里转给第三人的与我的钱包无关。
      */
     fun entryOf(data: WechatData, chat: WxChat, msg: WxMessage): Entry? {
@@ -140,6 +141,13 @@ object WechatWalletOps {
         return when (msg.type) {
             WX_MSG_REDPACKET -> when {
                 mine -> entry(incoming = false, booked = true, state = "")
+                msg.shares.isNotEmpty() -> when {
+                    // 拼手气（不管谁发）：只记我抢到的那一份；没份就不记账不列明细。
+                    myClaimCents(msg) != null -> entry(incoming = true, booked = true, state = "")
+                        .copy(cents = myClaimCents(msg) ?: 0L)
+                    msg.actionState == WX_ACTION_CLAIMED -> null
+                    else -> entry(incoming = true, booked = false, state = "pending")
+                }
                 msg.actionState == WX_ACTION_CLAIMED -> entry(incoming = true, booked = true, state = "")
                 else -> entry(incoming = true, booked = false, state = "pending")
             }
@@ -155,6 +163,10 @@ object WechatWalletOps {
             else -> null
         }
     }
+
+    /** 我在一条拼手气红包里抢到的金额（分）；没抢到为 null。 */
+    private fun myClaimCents(msg: WxMessage): Long? =
+        msg.claims.firstOrNull { it.contactId == WX_ME }?.cents
 
     /** 明细行的对方称呼：单聊 = 窗口对方；群聊 = 群名·发送人。 */
     private fun counterparty(data: WechatData, chat: WxChat, msg: WxMessage): String = when {
@@ -216,10 +228,17 @@ object WechatWalletOps {
                     msg.targetName.takeIf { it.isNotBlank() }?.let { "转给$it" },
                     msg.note.takeIf { it.isNotBlank() },
                 ).filterNotNull().joinToString("|")
-                val state = when (msg.actionState) {
-                    WX_ACTION_CLAIMED -> "（已领取）"
-                    WX_ACTION_ACCEPTED -> "（已收款）"
-                    WX_ACTION_RETURNED -> "（已退还）"
+                val state = when {
+                    // 拼手气红包（不限发送人）：以「我」的视角标抢没抢到。
+                    msg.type == WX_MSG_REDPACKET && msg.shares.isNotEmpty() -> when {
+                        msg.actionState == WX_ACTION_CLAIMED -> myClaimCents(msg)?.let {
+                            "（拼手气${msg.shares.size}份，我抢到${amountText(it)}元）"
+                        } ?: "（拼手气${msg.shares.size}份，已抢完，我没抢到）"
+                        else -> "（拼手气${msg.shares.size}份，已领${msg.claims.size}份）"
+                    }
+                    msg.actionState == WX_ACTION_CLAIMED -> "（已领取）"
+                    msg.actionState == WX_ACTION_ACCEPTED -> "（已收款）"
+                    msg.actionState == WX_ACTION_RETURNED -> "（已退还）"
                     else -> ""
                 }
                 val time = if (msg.createdAtMillis > 0L) "[${stamp.format(Date(msg.createdAtMillis))}] " else ""

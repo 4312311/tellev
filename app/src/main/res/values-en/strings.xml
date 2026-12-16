@@ -1530,6 +1530,8 @@
     <string name="wx_redpacket_nobody">Nobody has grabbed it yet</string>
     <string name="wx_redpacket_best">(luckiest)</string>
     <string name="wx_redpacket_claim_amount">%1$s元</string>
+    <string name="wx_redpacket_your_amount">You grabbed %1$s</string>
+    <string name="wx_redpacket_missed">Too slow, the red packet is all claimed</string>
     <string name="wx_transfer_to_you">Transfer to you</string>
     <string name="wx_transfer_to">Transfer to %1$s</string>
     <string name="wx_transfer_accept">Accept</string>
@@ -1539,6 +1541,8 @@
     <string name="wx_location_view">Tap to open in maps</string>
     <string name="wx_location_no_app">No maps app available</string>
     <string name="wx_sys_redpacket_claimed">You opened %1$s\'s red packet</string>
+    <string name="wx_sys_redpacket_group_claimed">You opened %1$s\'s red packet and grabbed %2$s</string>
+    <string name="wx_sys_redpacket_missed">%1$s\'s red packet is all claimed — you were too slow</string>
     <string name="wx_sys_transfer_accepted">You accepted %1$s\'s transfer</string>
     <string name="wx_sys_transfer_returned">You returned %1$s\'s transfer</string>
     <string name="wx_typing_indicator">Typing…</string>

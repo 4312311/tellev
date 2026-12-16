@@ -1533,6 +1533,8 @@ object S {
     const val wx_redpacket_nobody = "wx_redpacket_nobody"
     const val wx_redpacket_best = "wx_redpacket_best"
     const val wx_redpacket_claim_amount = "wx_redpacket_claim_amount"
+    const val wx_redpacket_your_amount = "wx_redpacket_your_amount"
+    const val wx_redpacket_missed = "wx_redpacket_missed"
     const val wx_transfer_to_you = "wx_transfer_to_you"
     const val wx_transfer_to = "wx_transfer_to"
     const val wx_transfer_accept = "wx_transfer_accept"
@@ -1542,6 +1544,8 @@ object S {
     const val wx_location_view = "wx_location_view"
     const val wx_location_no_app = "wx_location_no_app"
     const val wx_sys_redpacket_claimed = "wx_sys_redpacket_claimed"
+    const val wx_sys_redpacket_group_claimed = "wx_sys_redpacket_group_claimed"
+    const val wx_sys_redpacket_missed = "wx_sys_redpacket_missed"
     const val wx_sys_transfer_accepted = "wx_sys_transfer_accepted"
     const val wx_sys_transfer_returned = "wx_sys_transfer_returned"
     const val wx_typing_indicator = "wx_typing_indicator"
@@ -3500,6 +3504,8 @@ object S {
         "wx_redpacket_nobody" to R.string.wx_redpacket_nobody,
         "wx_redpacket_best" to R.string.wx_redpacket_best,
         "wx_redpacket_claim_amount" to R.string.wx_redpacket_claim_amount,
+        "wx_redpacket_your_amount" to R.string.wx_redpacket_your_amount,
+        "wx_redpacket_missed" to R.string.wx_redpacket_missed,
         "wx_transfer_to_you" to R.string.wx_transfer_to_you,
         "wx_transfer_to" to R.string.wx_transfer_to,
         "wx_transfer_accept" to R.string.wx_transfer_accept,
@@ -3509,6 +3515,8 @@ object S {
         "wx_location_view" to R.string.wx_location_view,
         "wx_location_no_app" to R.string.wx_location_no_app,
         "wx_sys_redpacket_claimed" to R.string.wx_sys_redpacket_claimed,
+        "wx_sys_redpacket_group_claimed" to R.string.wx_sys_redpacket_group_claimed,
+        "wx_sys_redpacket_missed" to R.string.wx_sys_redpacket_missed,
         "wx_sys_transfer_accepted" to R.string.wx_sys_transfer_accepted,
         "wx_sys_transfer_returned" to R.string.wx_sys_transfer_returned,
         "wx_typing_indicator" to R.string.wx_typing_indicator,
@@ -5468,6 +5476,8 @@ object S {
         "wx_redpacket_nobody" to "还没人抢",
         "wx_redpacket_best" to "（手气最佳）",
         "wx_redpacket_claim_amount" to "%1\$s元",
+        "wx_redpacket_your_amount" to "你抢到 %1\$s",
+        "wx_redpacket_missed" to "手慢了，红包已被抢完",
         "wx_transfer_to_you" to "转账给你",
         "wx_transfer_to" to "转账给%1\$s",
         "wx_transfer_accept" to "收款",
@@ -5477,6 +5487,8 @@ object S {
         "wx_location_view" to "点击查看地图",
         "wx_location_no_app" to "没有可用的地图应用",
         "wx_sys_redpacket_claimed" to "你领取了%1\$s的红包",
+        "wx_sys_redpacket_group_claimed" to "你领取了%1\$s的红包，抢到 %2\$s",
+        "wx_sys_redpacket_missed" to "%1\$s的红包已被抢完，你手慢了",
         "wx_sys_transfer_accepted" to "你已收下%1\$s的转账",
         "wx_sys_transfer_returned" to "你已退还%1\$s的转账",
         "wx_typing_indicator" to "对方正在输入…",

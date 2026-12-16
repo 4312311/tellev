@@ -1530,6 +1530,8 @@
     <string name="wx_redpacket_nobody">还没人抢</string>
     <string name="wx_redpacket_best">（手气最佳）</string>
     <string name="wx_redpacket_claim_amount">%1$s元</string>
+    <string name="wx_redpacket_your_amount">你抢到 %1$s</string>
+    <string name="wx_redpacket_missed">手慢了，红包已被抢完</string>
     <string name="wx_transfer_to_you">转账给你</string>
     <string name="wx_transfer_to">转账给%1$s</string>
     <string name="wx_transfer_accept">收款</string>
@@ -1539,6 +1541,8 @@
     <string name="wx_location_view">点击查看地图</string>
     <string name="wx_location_no_app">没有可用的地图应用</string>
     <string name="wx_sys_redpacket_claimed">你领取了%1$s的红包</string>
+    <string name="wx_sys_redpacket_group_claimed">你领取了%1$s的红包，抢到 %2$s</string>
+    <string name="wx_sys_redpacket_missed">%1$s的红包已被抢完，你手慢了</string>
     <string name="wx_sys_transfer_accepted">你已收下%1$s的转账</string>
     <string name="wx_sys_transfer_returned">你已退还%1$s的转账</string>
     <string name="wx_typing_indicator">对方正在输入…</string>

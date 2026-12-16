@@ -127,6 +127,48 @@ class WechatWalletTest {
     }
 
     @Test
+    fun luckyRedpacketsBookOnlyMyOwnShare() {
+        val wallet = WxWallet(openingCents = 0L, sinceMillis = 0L)
+        fun sharePacket(senderId: String, claims: List<WxPacketClaim>, actionState: String = "") =
+            moneyMessage(senderId, WX_MSG_REDPACKET, "10", time = 1000L)
+                .copy(shares = listOf(600L, 400L), claims = claims, actionState = actionState)
+        // 我抢了一份：只记那一份（6 元）；别人抢的与我无关
+        val iGrabbed = sharePacket("c1", listOf(WxPacketClaim(WX_ME, "我", 600L)))
+        assertEquals(600L, WechatWalletOps.balanceCents(data(singleChat(iGrabbed), wallet = wallet)))
+        // 别人抢了一份、红包还开着：不记账，明细里挂着「待领取」
+        val open = sharePacket("c1", listOf(WxPacketClaim("c1", "她", 600L)))
+        assertEquals(0L, WechatWalletOps.balanceCents(data(singleChat(open), wallet = wallet)))
+        val openEntry = WechatWalletOps.entries(data(singleChat(open), wallet = wallet)).single()
+        assertTrue(openEntry.booked.not())
+        // 被抢完而我没份：不列明细、不记账
+        val soldOut = sharePacket("c1", listOf(WxPacketClaim("c1", "她", 600L)), actionState = WX_ACTION_CLAIMED)
+        assertEquals(0, WechatWalletOps.entries(data(singleChat(soldOut), wallet = wallet)).size)
+        assertEquals(0L, WechatWalletOps.balanceCents(data(singleChat(soldOut), wallet = wallet)))
+        // 我发的照旧全额支出
+        val mine = sharePacket(WX_ME, emptyList())
+        assertEquals(-1000L, WechatWalletOps.balanceCents(data(singleChat(mine), wallet = wallet)))
+    }
+
+    @Test
+    fun moneyLinesDescribesLuckyPacketStates() {
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "c1"))
+        fun packet(senderId: String, claims: List<WxPacketClaim>, actionState: String = "") =
+            moneyMessage(senderId, WX_MSG_REDPACKET, "10", time = 1000L)
+                .copy(shares = listOf(600L, 400L), claims = claims, actionState = actionState)
+        val d = data(group.copy(messages = listOf(
+            packet("c1", emptyList()),
+            packet("c1", listOf(WxPacketClaim("c1", "她", 600L))),
+            packet("c1", listOf(WxPacketClaim("c1", "她", 600L)), actionState = WX_ACTION_CLAIMED),
+            packet(WX_ME, listOf(WxPacketClaim(WX_ME, "我", 400L)), actionState = WX_ACTION_CLAIMED),
+        )), wallet = WxWallet(openingCents = 0L, sinceMillis = 0L))
+        val lines = WechatWalletOps.moneyLines(d).lines()
+        assertTrue(lines[0].contains("（拼手气2份，已领0份）"))
+        assertTrue(lines[1].contains("（拼手气2份，已领1份）"))
+        assertTrue(lines[2].contains("（拼手气2份，已抢完，我没抢到）"))
+        assertTrue(lines[3].contains("（拼手气2份，我抢到4元）"))
+    }
+
+    @Test
     fun deletingMessageUpdatesBalance() {
         val wallet = WxWallet(openingCents = 0L, sinceMillis = 0L)
         val claimed = moneyMessage("c1", WX_MSG_REDPACKET, "66.66", time = 600L, actionState = WX_ACTION_CLAIMED)

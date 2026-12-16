@@ -1530,6 +1530,8 @@
     <string name="wx_redpacket_nobody">まだ誰も受け取っていません</string>
     <string name="wx_redpacket_best">（運自慢）</string>
     <string name="wx_redpacket_claim_amount">%1$s元</string>
+    <string name="wx_redpacket_your_amount">%1$s円もらいました</string>
+    <string name="wx_redpacket_missed">手遅れ、もう受け取り終わっています</string>
     <string name="wx_transfer_to_you">あなたへの送金</string>
     <string name="wx_transfer_to">%1$sへの送金</string>
     <string name="wx_transfer_accept">受け取る</string>
@@ -1539,6 +1541,8 @@
     <string name="wx_location_view">タップして地図で開く</string>
     <string name="wx_location_no_app">地図アプリがありません</string>
     <string name="wx_sys_redpacket_claimed">%1$sの紅パケットを受け取りました</string>
+    <string name="wx_sys_redpacket_group_claimed">%1$sの紅パケットを開けて%2$s円もらいました</string>
+    <string name="wx_sys_redpacket_missed">%1$sの紅パケットは受け取り終わりました。手遅れでした</string>
     <string name="wx_sys_transfer_accepted">%1$sの送金を受け取りました</string>
     <string name="wx_sys_transfer_returned">%1$sの送金を返却しました</string>
     <string name="wx_typing_indicator">入力中…</string>

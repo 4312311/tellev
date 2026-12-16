@@ -1462,6 +1462,8 @@ wx_redpacket_group_done	All claimed	全員が受け取り済み	모두 받음
 wx_redpacket_detail_title	Claim details	受け取り明細	수령 내역
 wx_redpacket_nobody	Nobody has grabbed it yet	まだ誰も受け取っていません	아직 아무도 안 가져갔어요
 wx_redpacket_best	 (luckiest)	（運自慢）	(최고운)
+wx_redpacket_your_amount	You grabbed %1$s	%1$s円もらいました	%1$s위안 받았어요
+wx_redpacket_missed	Too slow, the red packet is all claimed	手遅れ、もう受け取り終わっています	한 발 늦었어요, 이미 다 받아갔어요
 wx_transfer_to_you	Transfer to you	あなたへの送金	당신에게 송금
 wx_transfer_to	Transfer to %1$s	%1$sへの送金	%1$s에게 송금
 wx_transfer_accept	Accept	受け取る	수락
@@ -1471,6 +1473,8 @@ wx_transfer_returned	Returned	返却済み	반환함
 wx_location_view	Tap to open in maps	タップして地図で開く	탭하여 지도에서 열기
 wx_location_no_app	No maps app available	地図アプリがありません	지도 앱이 없습니다
 wx_sys_redpacket_claimed	You opened %1$s's red packet	%1$sの紅パケットを受け取りました	%1$s의 홍바오를 열었습니다
+wx_sys_redpacket_group_claimed	You opened %1$s's red packet and grabbed %2$s	%1$sの紅パケットを開けて%2$s円もらいました	%1$s의 홍바오를 열어 %2$s위안 받았어요
+wx_sys_redpacket_missed	%1$s's red packet is all claimed — you were too slow	%1$sの紅パケットは受け取り終わりました。手遅れでした	%1$s의 홍바오가 이미 다 나갔어요. 한 발 늦었어요
 wx_sys_transfer_accepted	You accepted %1$s's transfer	%1$sの送金を受け取りました	%1$s의 송금을 수락했습니다
 wx_sys_transfer_returned	You returned %1$s's transfer	%1$sの送金を返却しました	%1$s의 송금을 반환했습니다
 wx_typing_indicator	Typing…	入力中…	상대가 입력 중…

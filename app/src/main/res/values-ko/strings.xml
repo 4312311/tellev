@@ -1530,6 +1530,8 @@
     <string name="wx_redpacket_nobody">아직 아무도 안 가져갔어요</string>
     <string name="wx_redpacket_best">(최고운)</string>
     <string name="wx_redpacket_claim_amount">%1$s元</string>
+    <string name="wx_redpacket_your_amount">%1$s위안 받았어요</string>
+    <string name="wx_redpacket_missed">한 발 늦었어요, 이미 다 받아갔어요</string>
     <string name="wx_transfer_to_you">당신에게 송금</string>
     <string name="wx_transfer_to">%1$s에게 송금</string>
     <string name="wx_transfer_accept">수락</string>
@@ -1539,6 +1541,8 @@
     <string name="wx_location_view">탭하여 지도에서 열기</string>
     <string name="wx_location_no_app">지도 앱이 없습니다</string>
     <string name="wx_sys_redpacket_claimed">%1$s의 홍바오를 열었습니다</string>
+    <string name="wx_sys_redpacket_group_claimed">%1$s의 홍바오를 열어 %2$s위안 받았어요</string>
+    <string name="wx_sys_redpacket_missed">%1$s의 홍바오가 이미 다 나갔어요. 한 발 늦었어요</string>
     <string name="wx_sys_transfer_accepted">%1$s의 송금을 수락했습니다</string>
     <string name="wx_sys_transfer_returned">%1$s의 송금을 반환했습니다</string>
     <string name="wx_typing_indicator">상대가 입력 중…</string>

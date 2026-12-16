@@ -1034,7 +1034,29 @@ class WechatViewModel(
     }
 
     /** The user opened a red packet. */
-    fun claimRedpacket(chatId: String, messageId: String) = actOnMessage(chatId, messageId, WX_ACTION_CLAIMED)
+    fun claimRedpacket(chatId: String, messageId: String) {
+        // 群拼手气（不管谁发）：点一下领下一份，被抢完了只补一条「手慢了」的系统行；
+        // 整额红包（单聊、旧数据）和我发的走原来的整条领取。
+        val message = _data.value.chats.firstOrNull { it.id == chatId }?.messages?.firstOrNull { it.id == messageId }
+        if (message != null && message.senderId != WX_ME &&
+            message.type == WX_MSG_REDPACKET && message.shares.isNotEmpty()
+        ) {
+            viewModelScope.launch {
+                updatePhone { current ->
+                    WechatReplyAssembler.claimByMe(
+                        current, chatId, messageId,
+                        claimedNotice = { sender, cents ->
+                            UiStrings.get(S.wx_sys_redpacket_group_claimed, sender, WechatWalletOps.amountText(cents))
+                        },
+                        missedNotice = { sender -> UiStrings.get(S.wx_sys_redpacket_missed, sender) },
+                        nowMillis = current.nowMillis,
+                    )
+                }
+            }
+        } else {
+            actOnMessage(chatId, messageId, WX_ACTION_CLAIMED)
+        }
+    }
 
     /** The user accepted (or returned) a transfer. */
     fun answerTransfer(chatId: String, messageId: String, accept: Boolean) =
