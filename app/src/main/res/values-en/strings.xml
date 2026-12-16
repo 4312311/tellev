@@ -1951,7 +1951,7 @@
     <string name="wx_wallet_pending_transfer">Transfer awaiting acceptance</string>
     <string name="wx_wallet_out_transfer">Transfer</string>
     <string name="wx_wallet_out_transfer_to">Transfer to %1$s</string>
-    <string name="wx_settings_inject">Injection amounts</string>
+    <string name="wx_settings_inject">WeChat context injection</string>
     <string name="wx_inject_chat_section">Chat windows</string>
     <string name="wx_inject_chat_limit">Messages per chat window</string>
     <string name="wx_inject_chat_hint">Recent messages injected for private and group chat replies and AI ghostwriting (newest kept, 1–2000).</string>

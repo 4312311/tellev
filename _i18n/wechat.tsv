@@ -457,7 +457,7 @@ wx_wallet_returned_transfer	已退回的转账
 wx_wallet_pending_transfer	待收款的转账
 wx_wallet_out_transfer	转账
 wx_wallet_out_transfer_to	转账给 %1$s
-wx_settings_inject	注入量
+wx_settings_inject	微信上下文注入量
 wx_inject_chat_section	聊天窗口
 wx_inject_chat_limit	聊天窗口注入条数
 wx_inject_chat_hint	私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。

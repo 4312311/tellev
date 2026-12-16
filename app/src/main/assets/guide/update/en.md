@@ -1,23 +1,23 @@
 <!-- release-version: 1.7.1.14 -->
 
-## 1.7.1.14: Injection amounts move to a new settings page; per-window history is now adjustable
+## 1.7.1.14: WeChat context injection gets its own settings page; per-window history is now adjustable
 
-WeChat → Me → Settings gains an "Injection amounts" page that gathers every "how much goes into the context" knob in one place. The chat-history message count shared by WeChat replies and AI ghostwriting is adjustable for the first time: the default rises from 40 to 200 (old archives upgrade to the new default automatically; archives you changed yourself stay untouched), for private and group chats alike. Lower it to save tokens or raise it to remember more.
+WeChat → Me → Settings gains a "WeChat context injection" page that gathers every "how much goes into the context" knob in one place. The chat-history message count shared by WeChat replies and AI ghostwriting is adjustable for the first time: the default rises from 40 to 200 (old archives upgrade to the new default automatically; archives you changed yourself stay untouched), for private and group chats alike. Lower it to save tokens or raise it to remember more.
 
 <!-- where -->
-- WeChat → Me → Settings → Injection amounts
+- WeChat → Me → Settings → WeChat context injection
 
 <!-- steps -->
-1. Open Me → Settings → Injection amounts and set the count under "Chat windows" (1-2000).
-2. The "Prompt settings" page now holds only the prompts, the content tier and the avatar prompt format; every injection count moved to the "Injection amounts" page.
+1. Open Me → Settings → WeChat context injection and set the count under "Chat windows" (1-2000).
+2. The "Prompt settings" page now holds only the prompts, the content tier and the avatar prompt format; every injection count moved to the "WeChat context injection" page.
 3. The story-side counts (200 messages per window, 10 moments posts) live on the same page, with a token estimate and budget warning.
 
 ## Moments now carry recent chat history
 
-Moments refresh and interactions now include each window's recent messages: when the AI posts, likes or comments it knows what you just said on WeChat, so the feed tracks the story. The injection is filtered by time first — messages within 1 day of the phone's current time by default — then capped per window (100 newest by default). Adjust the range on the "Injection amounts" page with a wheel: 0-30 days plus 0-23 hours, with "Unlimited" as the first option (the hours column grays out when you pick it).
+Moments refresh and interactions now include each window's recent messages: when the AI posts, likes or comments it knows what you just said on WeChat, so the feed tracks the story. The injection is filtered by time first — messages within 1 day of the phone's current time by default — then capped per window (100 newest by default). Adjust the range on the "WeChat context injection" page with a wheel: 0-30 days plus 0-23 hours, with "Unlimited" as the first option (the hours column grays out when you pick it).
 
 <!-- where -->
-- WeChat → Me → Settings → Injection amounts → Moments
+- WeChat → Me → Settings → WeChat context injection → Moments
 - WeChat → Discover → Moments → pull to refresh / interactions
 
 <!-- steps -->
@@ -27,4 +27,11 @@ Moments refresh and interactions now include each window's recent messages: when
 
 ## A leaner prompt settings page
 
-The "Prompt settings" page no longer mixes in injection counts: the nine prompt slots, the content tier and the avatar prompt format stay where they were, while the story and moments injection counts — with their token estimate — moved to the new "Injection amounts" page. Prompts and amounts each have a home of their own.
+The "Prompt settings" page no longer mixes in injection counts: the nine prompt slots, the content tier and the avatar prompt format stay where they were, while the story and moments injection counts — with their token estimate — moved to the new "WeChat context injection" page. Prompts and amounts each have a home of their own.
+
+<!-- where -->
+- WeChat → Me → Settings → WeChat context injection / Prompt settings
+
+<!-- steps -->
+1. Compare the two pages in Settings: "Prompt settings" decides what is said, "WeChat context injection" decides how much is carried.
+2. The two inputs that used to sit at the bottom of the prompt page now live under the "WeChat → story" group on the "WeChat context injection" page.

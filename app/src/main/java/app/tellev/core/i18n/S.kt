@@ -5889,7 +5889,7 @@ object S {
         "wx_wallet_pending_transfer" to "待收款的转账",
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
-        "wx_settings_inject" to "注入量",
+        "wx_settings_inject" to "微信上下文注入量",
         "wx_inject_chat_section" to "聊天窗口",
         "wx_inject_chat_limit" to "聊天窗口注入条数",
         "wx_inject_chat_hint" to "私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",

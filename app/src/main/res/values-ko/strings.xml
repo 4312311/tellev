@@ -1951,7 +1951,7 @@
     <string name="wx_wallet_pending_transfer">수령 대기 송금</string>
     <string name="wx_wallet_out_transfer">송금</string>
     <string name="wx_wallet_out_transfer_to">%1$s에게 송금</string>
-    <string name="wx_settings_inject">주입량</string>
+    <string name="wx_settings_inject">WeChat 컨텍스트 주입량</string>
     <string name="wx_inject_chat_section">채팅 창</string>
     <string name="wx_inject_chat_limit">채팅 창 주입 메시지 수</string>
     <string name="wx_inject_chat_hint">개인·그룹 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).</string>
