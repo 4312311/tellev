@@ -1726,9 +1726,6 @@ wx_me_mismatch_keep_text	WeChat will keep using its current user info. A mismatc
 wx_me_avatar_title	My avatar	マイアバター	내 아바타
 wx_me_avatar_upload	Choose from album	アルバムから選択	앨범에서 선택
 wx_me_avatar_defaults	Default avatars	デフォルトアバター	기본 아바타
-wx_avatar_group_illustration	Illustration	イラスト	일러스트
-wx_avatar_group_cute	Cute	かわいい系	귀여운
-wx_avatar_group_mono	Mono tone	モノトーン	모노크롬
 wx_msg_multiselect	Multi-select	複数選択	여러 개 선택
 wx_multi_selected	%1$d selected	%1$d件選択中	%1$d개 선택됨
 wx_multi_delete_confirm	Delete the %1$d selected messages?	選択した%1$d件のメッセージを削除しますか？	선택한 %1$d개의 메시지를 삭제할까요?

@@ -1775,9 +1775,6 @@ object S {
     const val wx_me_avatar_title = "wx_me_avatar_title"
     const val wx_me_avatar_upload = "wx_me_avatar_upload"
     const val wx_me_avatar_defaults = "wx_me_avatar_defaults"
-    const val wx_avatar_group_illustration = "wx_avatar_group_illustration"
-    const val wx_avatar_group_cute = "wx_avatar_group_cute"
-    const val wx_avatar_group_mono = "wx_avatar_group_mono"
     const val wx_msg_multiselect = "wx_msg_multiselect"
     const val wx_multi_selected = "wx_multi_selected"
     const val wx_multi_delete_confirm = "wx_multi_delete_confirm"
@@ -3730,9 +3727,6 @@ object S {
         "wx_me_avatar_title" to R.string.wx_me_avatar_title,
         "wx_me_avatar_upload" to R.string.wx_me_avatar_upload,
         "wx_me_avatar_defaults" to R.string.wx_me_avatar_defaults,
-        "wx_avatar_group_illustration" to R.string.wx_avatar_group_illustration,
-        "wx_avatar_group_cute" to R.string.wx_avatar_group_cute,
-        "wx_avatar_group_mono" to R.string.wx_avatar_group_mono,
         "wx_msg_multiselect" to R.string.wx_msg_multiselect,
         "wx_multi_selected" to R.string.wx_multi_selected,
         "wx_multi_delete_confirm" to R.string.wx_multi_delete_confirm,
@@ -5686,9 +5680,6 @@ object S {
         "wx_me_avatar_title" to "我的头像",
         "wx_me_avatar_upload" to "从相册选择",
         "wx_me_avatar_defaults" to "默认头像",
-        "wx_avatar_group_illustration" to "插画",
-        "wx_avatar_group_cute" to "萌系",
-        "wx_avatar_group_mono" to "单色",
         "wx_msg_multiselect" to "多选",
         "wx_multi_selected" to "已选 %1\$d 项",
         "wx_multi_delete_confirm" to "删除选中的 %1\$d 条消息？",

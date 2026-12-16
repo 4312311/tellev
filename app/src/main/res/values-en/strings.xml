@@ -1772,9 +1772,6 @@
     <string name="wx_me_avatar_title">My avatar</string>
     <string name="wx_me_avatar_upload">Choose from album</string>
     <string name="wx_me_avatar_defaults">Default avatars</string>
-    <string name="wx_avatar_group_illustration">Illustration</string>
-    <string name="wx_avatar_group_cute">Cute</string>
-    <string name="wx_avatar_group_mono">Mono tone</string>
     <string name="wx_msg_multiselect">Multi-select</string>
     <string name="wx_multi_selected">%1$d selected</string>
     <string name="wx_multi_delete_confirm">Delete the %1$d selected messages?</string>

@@ -1664,7 +1664,7 @@ class WechatViewModel(
 
     /**
      * 「我」的头像：[path] 可以是数据根的相对路径（上传裁剪后的 PNG），或
-     * `builtin:<id>`（内置默认头像，见 [WX_AVATAR_GROUPS]，旧版 `builtin:<序号>` 在
+     * `builtin:<id>`（内置默认头像，见 [WX_DEFAULT_AVATARS]，旧版 `builtin:<序号>` 在
      * 读取端兼容）。换掉上一张自上传的文件时顺带删除，避免 user/avatars/ 里堆积旧图。
      */
     fun setMeAvatar(path: String, onDone: (Boolean) -> Unit = {}) {

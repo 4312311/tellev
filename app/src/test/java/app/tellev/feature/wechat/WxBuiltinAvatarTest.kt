@@ -13,20 +13,18 @@ import org.junit.Test
 class WxBuiltinAvatarTest {
 
     @Test
-    fun `groups cover 32 avatars with unique ids`() {
-        val all = WX_AVATAR_GROUPS.flatMap { it.avatars }
-        assertEquals(32, all.size)
-        assertEquals(all.size, all.map { it.id }.toSet().size)
-        assertEquals(3, WX_AVATAR_GROUPS.size)
+    fun `eight avatars with unique ids`() {
+        assertEquals(8, WX_DEFAULT_AVATARS.size)
+        assertEquals(WX_DEFAULT_AVATARS.size, WX_DEFAULT_AVATARS.map { it.id }.toSet().size)
     }
 
     @Test
     fun `resolves new id format`() {
         assertEquals(
-            app.tellev.R.drawable.wx_avatar_cute_fox,
-            wxBuiltinAvatarRes("builtin:fox"),
+            app.tellev.R.drawable.wx_avatar_mono_01,
+            wxBuiltinAvatarRes("builtin:mono_01"),
         )
-        assertEquals("fox", wxBuiltinAvatarId("builtin:fox"))
+        assertEquals("mono_01", wxBuiltinAvatarId("builtin:mono_01"))
     }
 
     @Test
@@ -49,6 +47,6 @@ class WxBuiltinAvatarTest {
 
     @Test
     fun `every drawable reference is a valid resource int`() {
-        WX_AVATAR_GROUPS.flatMap { it.avatars }.forEach { assertTrue(it.res != 0) }
+        WX_DEFAULT_AVATARS.forEach { assertTrue(it.res != 0) }
     }
 }

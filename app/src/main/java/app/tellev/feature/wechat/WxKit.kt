@@ -597,63 +597,21 @@ internal fun WxGroupAvatar(data: WechatData, chat: WxChat, size: Dp) {
 }
 
 /**
- * 「我」的内置默认头像分组（仅「我」可选，不开放给联系人）：插画 / 萌系（Fluent Emoji，
- * MIT 许可）/ 单色（手绘矢量）。userInfo.avatarPath 以 `builtin:<id>` 存储，id 稳定不变，
+ * 「我」的内置默认头像（仅「我」可选，不开放给联系人）：纯色块由明到暗排布，
+ * 不带任何图形。userInfo.avatarPath 以 `builtin:<id>` 存储，id 稳定不变，
  * 列表扩容或重排都不会让已选头像错位；这是唯一的解析入口（[wxBuiltinAvatarRes]）。
  */
 internal data class WxBuiltinAvatar(val id: String, val res: Int)
 
-/** 选择页的一个分组：标题文案 + 该组头像。 */
-internal data class WxBuiltinAvatarGroup(val titleRes: Int, val avatars: List<WxBuiltinAvatar>)
-
-internal val WX_AVATAR_GROUPS: List<WxBuiltinAvatarGroup> = listOf(
-    WxBuiltinAvatarGroup(
-        app.tellev.R.string.wx_avatar_group_illustration,
-        listOf(
-            WxBuiltinAvatar("milkyway", app.tellev.R.drawable.wx_avatar_ill_milkyway),
-            WxBuiltinAvatar("night_stars", app.tellev.R.drawable.wx_avatar_ill_night_stars),
-            WxBuiltinAvatar("sunset", app.tellev.R.drawable.wx_avatar_ill_sunset),
-            WxBuiltinAvatar("rainbow", app.tellev.R.drawable.wx_avatar_ill_rainbow),
-            WxBuiltinAvatar("blossom", app.tellev.R.drawable.wx_avatar_ill_blossom),
-            WxBuiltinAvatar("maple", app.tellev.R.drawable.wx_avatar_ill_maple),
-            WxBuiltinAvatar("beach", app.tellev.R.drawable.wx_avatar_ill_beach),
-            WxBuiltinAvatar("campsite", app.tellev.R.drawable.wx_avatar_ill_campsite),
-            WxBuiltinAvatar("ferris", app.tellev.R.drawable.wx_avatar_ill_ferris),
-            WxBuiltinAvatar("fireworks", app.tellev.R.drawable.wx_avatar_ill_fireworks),
-            WxBuiltinAvatar("crystal", app.tellev.R.drawable.wx_avatar_ill_crystal),
-            WxBuiltinAvatar("moon", app.tellev.R.drawable.wx_avatar_ill_moon),
-        ),
-    ),
-    WxBuiltinAvatarGroup(
-        app.tellev.R.string.wx_avatar_group_cute,
-        listOf(
-            WxBuiltinAvatar("fox", app.tellev.R.drawable.wx_avatar_cute_fox),
-            WxBuiltinAvatar("dog", app.tellev.R.drawable.wx_avatar_cute_dog),
-            WxBuiltinAvatar("cat", app.tellev.R.drawable.wx_avatar_cute_cat),
-            WxBuiltinAvatar("rabbit", app.tellev.R.drawable.wx_avatar_cute_rabbit),
-            WxBuiltinAvatar("panda", app.tellev.R.drawable.wx_avatar_cute_panda),
-            WxBuiltinAvatar("frog", app.tellev.R.drawable.wx_avatar_cute_frog),
-            WxBuiltinAvatar("pig", app.tellev.R.drawable.wx_avatar_cute_pig),
-            WxBuiltinAvatar("hamster", app.tellev.R.drawable.wx_avatar_cute_hamster),
-            WxBuiltinAvatar("penguin", app.tellev.R.drawable.wx_avatar_cute_penguin),
-            WxBuiltinAvatar("chick", app.tellev.R.drawable.wx_avatar_cute_chick),
-            WxBuiltinAvatar("unicorn", app.tellev.R.drawable.wx_avatar_cute_unicorn),
-            WxBuiltinAvatar("tiger", app.tellev.R.drawable.wx_avatar_cute_tiger),
-        ),
-    ),
-    WxBuiltinAvatarGroup(
-        app.tellev.R.string.wx_avatar_group_mono,
-        listOf(
-            WxBuiltinAvatar("mono_01", app.tellev.R.drawable.wx_avatar_mono_01),
-            WxBuiltinAvatar("mono_02", app.tellev.R.drawable.wx_avatar_mono_02),
-            WxBuiltinAvatar("mono_03", app.tellev.R.drawable.wx_avatar_mono_03),
-            WxBuiltinAvatar("mono_04", app.tellev.R.drawable.wx_avatar_mono_04),
-            WxBuiltinAvatar("mono_05", app.tellev.R.drawable.wx_avatar_mono_05),
-            WxBuiltinAvatar("mono_06", app.tellev.R.drawable.wx_avatar_mono_06),
-            WxBuiltinAvatar("mono_07", app.tellev.R.drawable.wx_avatar_mono_07),
-            WxBuiltinAvatar("mono_08", app.tellev.R.drawable.wx_avatar_mono_08),
-        ),
-    ),
+internal val WX_DEFAULT_AVATARS: List<WxBuiltinAvatar> = listOf(
+    WxBuiltinAvatar("mono_01", app.tellev.R.drawable.wx_avatar_mono_01),
+    WxBuiltinAvatar("mono_02", app.tellev.R.drawable.wx_avatar_mono_02),
+    WxBuiltinAvatar("mono_03", app.tellev.R.drawable.wx_avatar_mono_03),
+    WxBuiltinAvatar("mono_04", app.tellev.R.drawable.wx_avatar_mono_04),
+    WxBuiltinAvatar("mono_05", app.tellev.R.drawable.wx_avatar_mono_05),
+    WxBuiltinAvatar("mono_06", app.tellev.R.drawable.wx_avatar_mono_06),
+    WxBuiltinAvatar("mono_07", app.tellev.R.drawable.wx_avatar_mono_07),
+    WxBuiltinAvatar("mono_08", app.tellev.R.drawable.wx_avatar_mono_08),
 )
 
 internal const val WX_AVATAR_BUILTIN_PREFIX = "builtin:"
@@ -664,7 +622,7 @@ private val WX_AVATAR_LEGACY_INDEX_TO_ID: Map<String, String> =
 
 /** 全部内置头像 id → 资源，解析 [wxBuiltinAvatarRes] 用。 */
 internal val WX_AVATARS_BY_ID: Map<String, Int> =
-    WX_AVATAR_GROUPS.flatMap { it.avatars }.associate { it.id to it.res }
+    WX_DEFAULT_AVATARS.associate { it.id to it.res }
 
 /** `builtin:<id>`（含旧版 `builtin:<序号>`）→ 规范 id；非内置或未知 id 返回 null。 */
 internal fun wxBuiltinAvatarId(stored: String): String? {
