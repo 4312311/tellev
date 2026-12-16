@@ -1023,7 +1023,7 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("[文本]林雨: 在吗[内心]正想找你"))
         // 正文里写的微信块同样带活人感指引。
         assertTrue(prompt.contains("可以夹 emoji"))
-        assertTrue(prompt.contains("拆成两三条连发"))
+        assertTrue(prompt.contains("拆成几条连发"))
         assertTrue(prompt.contains("打字习惯跟人设走"))
     }
 
@@ -1053,7 +1053,7 @@ class WechatPromptKitTest {
     @Test fun `built-in chat prompts ask for livelier typing habits and capped media`() {
         val textSingle = WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT)
         assertTrue(textSingle.contains("emoji 夹在字里"))
-        assertTrue(textSingle.contains("拆成两三条连发"))
+        assertTrue(textSingle.contains("拆成几条连发"))
         assertTrue(textSingle.contains("打字习惯也跟人设走"))
         assertTrue(textSingle.contains("时间戳不必均匀"))
         // 文字版不催发图。
