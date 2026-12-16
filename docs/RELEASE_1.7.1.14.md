@@ -8,7 +8,7 @@
 
 Android 正式版，包名 `app.tellev`，版本 `1.7.1.14`（56），沿用官方签名，可覆盖安装。
 
-APK SHA-256：`（打包后填写）`
+APK SHA-256：`5c312fc0255e97e08fecd2129dac894cff5e8e9c5ed6b809048df6858c298b62`
 
 ## 验证记录
 
