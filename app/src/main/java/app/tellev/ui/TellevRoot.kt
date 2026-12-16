@@ -417,7 +417,7 @@ fun TellevRoot() {
                         // 会吃掉手势，长按必须由外层接管。「聊天」的长按弹出选角
                         // 网格布局设置（参考手机桌面长按出菜单的交互）。
                         val rowScope = this
-                        Box {
+                        Box(Modifier.weight(1f)) {
                             with(rowScope) {
                             NavigationBarItem(
                                 // 微信 tab：覆盖层打开时点亮（底栏此时隐藏，回来时保持选中一致）。
