@@ -272,6 +272,35 @@ class WechatReplyParserTest {
         assertEquals(WX_MSG_QUOTE, one("[quote]Amy: Dan: really?|yes").type)
     }
 
+    @Test fun `red packet count reads the second field only when it carries a unit`() {
+        fun one(line: String) = WechatReplyParser.parseLines("<wechat>$line</wechat>").single()
+        // `金额元|份数|留言`：带「份 / 个」才是份数，留言从第三段起。
+        val withCount = one("[红包]陈阳: 8.88元|3份|沾沾喜气")
+        assertEquals(WX_MSG_REDPACKET, withCount.type)
+        assertEquals("8.88", withCount.amount)
+        assertEquals(3, withCount.count)
+        assertEquals("沾沾喜气", withCount.note)
+
+        val withGe = one("[红包]陈阳: 20元|4个|周五聚餐快乐")
+        assertEquals(4, withGe.count)
+        assertEquals("周五聚餐快乐", withGe.note)
+
+        // 裸数字与普通留言都不算份数（留言「520」是常见彩蛋）。
+        assertEquals(0, one("[红包]Amy: 8.88元|520").count)
+        assertEquals("520", one("[红包]Amy: 8.88元|520").note)
+        assertEquals(0, one("[红包]Amy: 66.66元|恭喜发财").count)
+        assertEquals("恭喜发财", one("[红包]Amy: 66.66元|恭喜发财").note)
+
+        // 没写份数 / 没写金额的老写法照旧。
+        val plain = one("[红包]Amy: 66.66元|拿去买点好吃的")
+        assertEquals(0, plain.count)
+        assertEquals("拿去买点好吃的", plain.note)
+        val greetingOnly = one("[红包]Amy: 恭喜发财")
+        assertEquals("", greetingOnly.amount)
+        assertEquals(0, greetingOnly.count)
+        assertEquals("恭喜发财", greetingOnly.note)
+    }
+
     // ----------------------------------------------------------------------
     // parseContacts
     // ----------------------------------------------------------------------

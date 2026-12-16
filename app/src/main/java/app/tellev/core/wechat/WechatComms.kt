@@ -527,12 +527,13 @@ class WechatComms(
         // The window's content tier decides what the reply's picture / video lines become.
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
         val lines = WechatReplyParser.parseLines(reply)
-        // 动作行（领取 / 收退转账 / 抢红包）不产生消息，只回写「我」发的对应红包 / 转账的状态。
+        // 动作行（领取 / 收退转账 / 抢红包）不产生消息，只回写对应红包 / 转账的状态。
         val fresh = WechatReplyAssembler.messagesFromLines(
             chat, data, lines.filter { it.action.isEmpty() }, clock,
             mediaTier = tier,
         )
-        val actions = WechatReplyAssembler.actionsFromLines(chat, data, lines)
+        // 解析动作行用带上这轮新消息的窗口：同一回复里「联系人发红包 → 成员抢」能命中。
+        val actions = WechatReplyAssembler.actionsFromLines(chat.copy(messages = chat.messages + fresh), data, lines)
         if (fresh.isEmpty() && actions.isEmpty()) return emptyList()
         // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
         if (!enabled()) return emptyList()

@@ -1150,20 +1150,163 @@ class WechatReplyAssemblerTest {
         ).isEmpty())
     }
 
-    @Test fun `group grab lines refill the same packet with shares before touching others`() {
+    @Test fun `group grab lines refill the same packet, skipping names already queued`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳"), contact("p3", "老王")))
+        val group = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2", "p3"),
+            messages = listOf(
+                moneyMsg("m1", WX_ME, WX_MSG_REDPACKET, "10", time = 1000L)
+                    .copy(shares = listOf(600L, 400L, 100L)),
+            ),
+        )
+        // 两行动作行都补抢同一条：第二行里已写过的人跳过（不占份额），新名字补上，写多了的忽略
+        val actions = WechatReplyAssembler.actionsFromLines(
+            group, d, WechatReplyParser.parseLines("[抢红包]林雨、陈阳\n[抢红包]林雨、老王、陈阳"),
+        )
+        assertEquals(listOf("m1", "m1", "m1"), actions.map { it.targetMessageId })
+        assertEquals(listOf("p1", "p2", "p3"), actions.map { it.contactId })
+    }
+
+    @Test fun `contact group red packets split lucky shares by the written count`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2"))
+        // 份数写在行里：拆出的份数 = 写的份数，金额守恒
+        val shares = WechatReplyAssembler.messagesFromLines(
+            group, d, WechatReplyParser.parseLines("[23:17] [红包]林雨: 8.88元|3份|沾沾喜气"), 1000L,
+            random = kotlin.random.Random(42),
+        ).single().shares
+        assertEquals(3, shares.size)
+        assertEquals(888L, shares.sum())
+        // 份数夹在群人数内：群里 3 人（含我），写 5 份只拆 3 份
+        val clamped = WechatReplyAssembler.messagesFromLines(
+            group, d, WechatReplyParser.parseLines("[红包]林雨: 8.88元|5份|喜"), 1000L,
+            random = kotlin.random.Random(42),
+        ).single().shares
+        assertEquals(3, clamped.size)
+        // 没写份数 = 1 份整额
+        val plain = WechatReplyAssembler.messagesFromLines(
+            group, d, WechatReplyParser.parseLines("[红包]林雨: 8.88元|沾沾喜气"), 1000L,
+            random = kotlin.random.Random(42),
+        ).single().shares
+        assertEquals(listOf(888L), plain)
+        // 单聊不拆
+        val single = WechatReplyAssembler.messagesFromLines(
+            singleChat("c1", "p1"), d, WechatReplyParser.parseLines("[红包]林雨: 8.88元|3份|沾沾喜气"), 1000L,
+            random = kotlin.random.Random(42),
+        ).single().shares
+        assertEquals(emptyList<Long>(), single)
+    }
+
+    @Test fun `grab line targets the newest unfinished packet whoever sent it, skipping me and repeats`() {
         val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
         val group = WxChat(
             id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2"),
             messages = listOf(
-                moneyMsg("m1", WX_ME, WX_MSG_REDPACKET, "10", time = 1000L)
-                    .copy(shares = listOf(600L, 400L)),
+                moneyMsg("mine", WX_ME, WX_MSG_REDPACKET, "10", time = 800L).copy(shares = listOf(600L, 400L)),
+                moneyMsg("hers", "p1", WX_MSG_REDPACKET, "6.66", time = 1000L).copy(shares = listOf(666L)),
             ),
         )
-        // 两行动作行都补抢同一条：第二行按剩余份额收人，写多了的忽略
+        // 落在最新没抢完的那条（林雨发的）上；名单里的「我」跳过、不占名额
         val actions = WechatReplyAssembler.actionsFromLines(
-            group, d, WechatReplyParser.parseLines("[抢红包]林雨、陈阳\n[抢红包]林雨、陈阳"),
+            group, d, WechatReplyParser.parseLines("[抢红包]阿测、林雨"),
         )
-        assertEquals(listOf("m1", "m1"), actions.map { it.targetMessageId })
-        assertEquals(2, actions.size)
+        assertEquals(1, actions.size)
+        assertEquals("hers", actions[0].targetMessageId)
+        assertEquals("p1", actions[0].contactId)
+    }
+
+    @Test fun `a grab in the same reply reaches the packet that reply just sent`() {
+        val d = data(contacts = listOf(contact("p1", "林雨"), contact("p2", "陈阳")))
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1", "p2"))
+        // appendReply 的拼法：新消息先落，动作行对着带上它们的窗口解析
+        val fresh = WechatReplyAssembler.messagesFromLines(
+            group, d, WechatReplyParser.parseLines("[23:17] [红包]陈阳: 8.88元|2份|喜"), 1000L,
+            random = kotlin.random.Random(1),
+        )
+        val actions = WechatReplyAssembler.actionsFromLines(
+            group.copy(messages = group.messages + fresh), d, WechatReplyParser.parseLines("[抢红包]林雨"),
+        )
+        assertEquals(1, actions.size)
+        assertEquals(fresh.single().id, actions[0].targetMessageId)
+    }
+
+    @Test fun `claimByMe takes the next share and notices the grab, or warns once when late`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val notice = { cents: Long -> "领了${cents}分" }
+        val missed = { "手慢了" }
+        val group = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1"),
+            messages = listOf(
+                moneyMsg("p", "p1", WX_MSG_REDPACKET, "6.66", time = 1000L).copy(shares = listOf(666L, 334L)),
+            ),
+        )
+        // 领一份：追加我的领取 + 系统行；没领满不标已领取
+        var updated = WechatReplyAssembler.claimByMe(
+            d.copy(chats = listOf(group)), "g1", "p",
+            claimedNotice = { _, cents -> notice(cents) }, missedNotice = { missed() }, nowMillis = 2000L,
+        )
+        var packet = updated.chats[0].messages.first { it.id == "p" }
+        assertEquals(listOf(WX_ME to 666L), packet.claims.map { it.contactId to it.cents })
+        assertEquals("", packet.actionState)
+        assertEquals("领了666分", updated.chats[0].messages.last().text)
+
+        // 领第二份：份额拿满，整条标已领取
+        updated = WechatReplyAssembler.claimByMe(
+            updated, "g1", "p",
+            claimedNotice = { _, cents -> notice(cents) }, missedNotice = { missed() }, nowMillis = 3000L,
+        )
+        packet = updated.chats[0].messages.first { it.id == "p" }
+        assertEquals(WX_ACTION_CLAIMED, packet.actionState)
+        assertEquals(2, packet.claims.size)
+
+        // 有我的份再点：不动
+        assertEquals(updated, WechatReplyAssembler.claimByMe(
+            updated, "g1", "p",
+            claimedNotice = { _, cents -> notice(cents) }, missedNotice = { missed() }, nowMillis = 4000L,
+        ))
+    }
+
+    @Test fun `claimByMe on a sold out packet adds the late notice once`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val group = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "p1"),
+            messages = listOf(
+                moneyMsg("p", "p1", WX_MSG_REDPACKET, "6.66", time = 1000L)
+                    .copy(shares = listOf(666L), claims = listOf(WxPacketClaim("p1", "林雨", 666L)), actionState = WX_ACTION_CLAIMED),
+            ),
+        )
+        // 没我的份：补一条「手慢了」系统行
+        val updated = WechatReplyAssembler.claimByMe(
+            d.copy(chats = listOf(group)), "g1", "p",
+            claimedNotice = { _, _ -> "领了" }, missedNotice = { sender -> "$sender 的被抢完了" }, nowMillis = 2000L,
+        )
+        val messages = updated.chats[0].messages
+        assertEquals(2, messages.size)
+        assertEquals(WX_MSG_SYSTEM, messages.last().type)
+        assertEquals("林雨 的被抢完了", messages.last().text)
+
+        // 再点：同文案已存在，不再插
+        assertEquals(updated, WechatReplyAssembler.claimByMe(
+            updated, "g1", "p",
+            claimedNotice = { _, _ -> "领了" }, missedNotice = { sender -> "$sender 的被抢完了" }, nowMillis = 3000L,
+        ))
+    }
+
+    @Test fun `claimByMe leaves my packets and whole amount packets alone`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val chat = singleChat("c1", "p1", listOf(
+            moneyMsg("mine", WX_ME, WX_MSG_REDPACKET, "66.66"),
+            moneyMsg("whole", "p1", WX_MSG_REDPACKET, "8.88", time = 500L),
+        ))
+        val d0 = d.copy(chats = listOf(chat))
+        assertEquals(d0, WechatReplyAssembler.claimByMe(
+            d0, "c1", "mine",
+            claimedNotice = { _, _ -> "领了" }, missedNotice = { "完了" }, nowMillis = 2000L,
+        ))
+        // 整额红包（shares 空）走 actOnMessage 原路，claimByMe 不碰
+        assertEquals(d0, WechatReplyAssembler.claimByMe(
+            d0, "c1", "whole",
+            claimedNotice = { _, _ -> "领了" }, missedNotice = { "完了" }, nowMillis = 2000L,
+        ))
     }
 }

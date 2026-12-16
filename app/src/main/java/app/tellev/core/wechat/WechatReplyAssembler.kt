@@ -43,6 +43,8 @@ object WechatReplyAssembler {
         shiftMs: Long = 0L,
         /** The content tier of the window's slot; a kind it does not ask for degrades to text. */
         mediaTier: String? = null,
+        /** 拆拼手气份额的随机源；测试传定种。 */
+        random: kotlin.random.Random = kotlin.random.Random,
     ): List<WxMessage> {
         val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -123,7 +125,11 @@ object WechatReplyAssembler {
                 WX_MSG_VOICE -> newMessages += message(WX_MSG_VOICE, line.text)
                     .copy(durationSec = (line.text.length / 4).coerceIn(1, 60))
                 WX_MSG_REDPACKET -> newMessages += message(WX_MSG_REDPACKET, "")
-                    .copy(amount = line.amount, note = line.note)
+                    .copy(
+                        amount = line.amount,
+                        note = line.note,
+                        shares = packetShares(chat, line, random),
+                    )
                 WX_MSG_TRANSFER -> newMessages += message(WX_MSG_TRANSFER, "")
                     .copy(amount = line.amount, note = line.note, targetName = line.targetName)
                 WX_MSG_LOCATION -> newMessages += message(WX_MSG_LOCATION, "")
@@ -139,6 +145,23 @@ object WechatReplyAssembler {
             }
         }
         return newMessages
+    }
+
+    /**
+     * 群聊红包的拼手气份额：份数写在行里（`金额元|份数|留言`），没写就是 1 份，夹在群人数内；
+     * 单聊不拆。红包落库瞬间调用一次，之后一切（AI 抢红包、用户点、领取详情）只读这份序列。
+     * 金额不够每份 1 分时退化为一份整额（[WechatWalletOps.luckyShares] 拆不出时兜底）。
+     */
+    private fun packetShares(
+        chat: WxChat,
+        line: WechatReplyParser.ParsedLine,
+        random: kotlin.random.Random,
+    ): List<Long> {
+        if (chat.type != WX_CHAT_GROUP) return emptyList()
+        val cents = WechatWalletOps.centsOf(line.amount) ?: return emptyList()
+        val members = chat.memberIds.size.coerceAtLeast(1)
+        val count = (if (line.count > 0) line.count else 1).coerceIn(1, members)
+        return WechatWalletOps.luckyShares(cents, count, random).ifEmpty { listOf(cents) }
     }
 
     // ----------------------------------------------------------------------
@@ -184,10 +207,10 @@ object WechatReplyAssembler {
      */
     /**
      * 动作行（`[领取红包]` / `[收转账]` / `[退转账]` / `[抢红包]名字…`）→ 落地动作列表。
-     * 目标 = 本窗口里「我」发的、还没被处理的红包 / 转账：**一个动作行对应一条，同一个
-     * 回复里写多行就按从新到旧依次消费**（先把两条都处理掉）；负载可以写金额（「66.66」）
-     * 或备注片段来指定处理哪条，指定了却匹配不上就忽略这一行。群聊拼手气红包（有份额）
-     * 的多行动作行都落在同一条上补抢，例外。
+     * 整额红包 / 转账的目标 = 本窗口里「我」发的、还没被处理的：**一个动作行对应一条，
+     * 同一个回复里写多行就按从新到旧依次消费**（先把两条都处理掉）；负载可以写金额
+     * （「66.66」）或备注片段来指定处理哪条，指定了却匹配不上就忽略这一行。群聊拼手气
+     * 红包（有份额）的多行动作行都落在同一条上补抢，且不限发送人，例外。
      * 金额不在这里定：拼手气份额发送时已随机拆好，领取只按先后对号入座。
      */
     fun actionsFromLines(
@@ -206,10 +229,11 @@ object WechatReplyAssembler {
             return (contact?.id ?: "") to (contact?.displayName() ?: clean)
         }
         // 本回复内已认领目标的 id：领取与转账各一个池，按新到旧依次消费；群红包记已排队的
-        // 领取数，多行动作行加起来不能超过份额。
+        // 名单（多行动作行加起来不能超过份额，同一成员也不重复领）。
         val consumedPackets = mutableSetOf<String>()
         val consumedTransfers = mutableSetOf<String>()
-        val queuedClaims = mutableMapOf<String, Int>()
+        val queuedClaims = mutableMapOf<String, MutableSet<String>>()
+        val myName = data.userInfo.nickname.trim()
         fun pick(candidates: List<WxMessage>, payload: String, consumed: MutableSet<String>): WxMessage? {
             val free = candidates.filter { it.id !in consumed }.reversed()
             if (free.isEmpty()) return null
@@ -225,19 +249,24 @@ object WechatReplyAssembler {
             when (line.action) {
                 WX_ACTION_CLAIMED -> {
                     // 群聊拼手气（有份额）：同一回复的多行动作行都补抢最新那条没抢完的
-                    // （消息列表里最后一条符合条件的）；负载是抢红包的成员名单（按先后依次领剩余份额）。
+                    // （消息列表里最后一条符合条件的），不管谁发的；负载是抢红包的成员名单
+                    // （按先后依次领剩余份额）。{{user}} 抢不抢由用户自己点：名单里解析出
+                    // 「我」的名字就跳过、不占名额；已抢过的（含本回复前面几行写过的）不再领。
                     val groupPacket = chat.messages.lastOrNull {
-                        it.senderId == WX_ME && it.type == WX_MSG_REDPACKET &&
+                        it.type == WX_MSG_REDPACKET &&
                             it.shares.isNotEmpty() && it.actionState.isEmpty() && it.claims.size < it.shares.size
                     }
                     if (groupPacket != null) {
-                        val remaining = groupPacket.shares.size - groupPacket.claims.size - (queuedClaims[groupPacket.id] ?: 0)
-                        val taken = namesOf(line.text).take(remaining.coerceAtLeast(0))
-                        taken.forEach { name ->
+                        val claimed = groupPacket.claims.map { it.contactId.ifBlank { it.name } }.toMutableSet()
+                        val queued = queuedClaims.getOrPut(groupPacket.id) { mutableSetOf() }
+                        for (name in namesOf(line.text)) {
+                            if (queued.size + groupPacket.claims.size >= groupPacket.shares.size) break
                             val (id, shown) = resolve(name)
+                            if (id == WX_ME || name.trim() == myName) continue
+                            val key = id.ifBlank { name.trim() }
+                            if (key.isBlank() || !claimed.add(key) || !queued.add(key)) continue
                             out += ResolvedAction(WX_ACTION_CLAIMED, groupPacket.id, id, shown)
                         }
-                        queuedClaims[groupPacket.id] = (queuedClaims[groupPacket.id] ?: 0) + taken.size
                         continue
                     }
                     // 无份额红包（单聊，或旧群里发的整额红包）：一个动作行对应一条。
@@ -313,6 +342,58 @@ object WechatReplyAssembler {
                 )
             },
         )
+    }
+
+    /**
+     * 我点一条群里的拼手气红包（[WechatViewModel.claimRedpacket] 的落地变换，纯函数可测）：
+     * 没抢完就按先后领下一份（金额取自 [WxMessage.shares]，追加 [WxPacketClaim]，领满整条
+     * 标已领取），并插一条系统行告诉模型我抢到了多少；已抢完且没我的份 → 只插一条
+     * 「手慢了」的系统行（这条红包后面已有同文案的不重复插）。我发的、整额红包、系统行
+     * 已插过的不动。系统行盖 [nowMillis]（手机时钟），与用户动作的其他落地一致，是手机侧
+     * 的记录、不随正文楼层重读消失。
+     *
+     * [claimedNotice] / [missedNotice] 由调用方按 i18n 拼（发件人显示名与金额在这里才解得
+     * 出），返回拼好的文案；文案不入库的场合（重复点击、我发的）不会调用它们。
+     */
+    fun claimByMe(
+        data: WechatData,
+        chatId: String,
+        messageId: String,
+        claimedNotice: (sender: String, cents: Long) -> String,
+        missedNotice: (sender: String) -> String,
+        nowMillis: Long,
+    ): WechatData {
+        val chat = data.chats.firstOrNull { it.id == chatId } ?: return data
+        val message = chat.messages.firstOrNull { it.id == messageId } ?: return data
+        if (message.senderId == WX_ME || message.type != WX_MSG_REDPACKET || message.shares.isEmpty()) return data
+        val sender = data.contact(message.senderId)?.displayName() ?: message.senderName.ifBlank { "?" }
+        val full = message.actionState == WX_ACTION_CLAIMED || message.claims.size >= message.shares.size
+        if (full) {
+            // 抢完了：没我的份才提示手慢，且同一条红包后面已有同文案的系统行就不再插。
+            if (message.claims.any { it.contactId == WX_ME }) return data
+            val notice = missedNotice(sender)
+            val after = chat.messages.dropWhile { it.id != messageId }.drop(1)
+            if (after.any { it.type == WX_MSG_SYSTEM && it.text == notice }) return data
+            return data.copy(chats = data.chats.map {
+                if (it.id != chatId) it else chat.copy(messages = it.messages + WxMessage(
+                    id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = notice, createdAtMillis = nowMillis,
+                ))
+            })
+        }
+        // 没抢完：领下一份（对号入座），领满整条标已领取，再插「我抢到了」的系统行。
+        val cents = message.shares[message.claims.size]
+        val updated = message.copy(
+            claims = message.claims + WxPacketClaim(WX_ME, data.userInfo.nickname.ifBlank { "User" }, cents),
+            actionState = if (message.claims.size + 1 >= message.shares.size) WX_ACTION_CLAIMED else message.actionState,
+        )
+        val notice = claimedNotice(sender, cents)
+        return data.copy(chats = data.chats.map {
+            if (it.id != chatId) it else chat.copy(
+                messages = chat.messages.map { if (it.id == messageId) updated else it } + WxMessage(
+                    id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = notice, createdAtMillis = nowMillis,
+                ),
+            )
+        })
     }
 
     fun mergeStory(data: WechatData, messages: List<ChatMessage>, mediaTier: String? = null): StoryMerge {

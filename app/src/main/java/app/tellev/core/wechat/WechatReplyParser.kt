@@ -32,6 +32,8 @@ object WechatReplyParser {
         val type: String = WX_MSG_TEXT,
         val time: ParsedTime? = null,
         val amount: String = "",
+        /** 红包的拼手气份数（`金额元|份数|留言`，带「份 / 个」才认）；0 = 没写。 */
+        val count: Int = 0,
         val note: String = "",
         val targetName: String = "",
         val quoteSender: String? = null,
@@ -865,12 +867,19 @@ object WechatReplyParser {
         return when (type) {
             WX_MSG_VOICE -> ParsedLine(sender, content, type, time)
             WX_MSG_REDPACKET -> {
-                // `金额元|留言`; a line with no number in front is a greeting only.
+                // `金额元|份数|留言`；份数是群聊拼手气用的，必须带「份」或「个」（`8.88元|3份|沾沾喜气`），
+                // 裸数字不算份数（留言「520」是常见彩蛋）。没有份数时留言从第二段起。
                 val amount = amountOf(parts.getOrNull(0))
+                val count = packetCountOf(parts.getOrNull(1))
                 ParsedLine(
                     sender, "", type, time,
                     amount = amount,
-                    note = (if (amount.isEmpty() && parts.size == 1) parts else parts.drop(1)).joinToString("|").trim(),
+                    count = count,
+                    note = when {
+                        amount.isEmpty() && parts.size == 1 -> parts.joinToString("|")
+                        count > 0 -> parts.drop(2).joinToString("|")
+                        else -> parts.drop(1).joinToString("|")
+                    }.trim(),
                 )
             }
             WX_MSG_TRANSFER -> {
@@ -913,6 +922,13 @@ object WechatReplyParser {
 
     /** `66.66元` / `¥500` → "66.66" / "500"; blank when there is no number. */
     private fun amountOf(raw: String?): String = raw?.let { AMOUNT.find(it)?.value }.orEmpty()
+
+    /** `3份` / `3个` → 3；其他（含裸数字、留言）→ 0。 */
+    private fun packetCountOf(raw: String?): Int =
+        raw?.let { PACKET_COUNT.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: 0
+
+    /** 红包负载里第二段的份数写法：1~3 位数字 + 「份」或「个」。 */
+    private val PACKET_COUNT = Regex("""^(\d{1,3})\s*(?:份|个)$""")
 
     /** Split an optional leading `名字: ` off [line]; the name is null when there is none. */
     private fun splitSenderPrefix(line: String): Pair<String?, String> {

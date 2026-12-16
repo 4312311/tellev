@@ -95,6 +95,22 @@ class WechatProxySendTest {
     }
 
     @Test
+    fun groupRedpacketSplitsSharesLikeHandSentOnes() {
+        // 代发的群红包也走落库拆份额：写了份数按份数拆，没写就是 1 份。
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf(WX_ME, "c1"))
+        val groupData = data.copy(chats = listOf(group), wallet = WxWallet(openingCents = 1_000_00L, sinceMillis = 0L))
+        val counted = WechatProxySendOps.fromLines(
+            group, groupData, lines("[红包]我: 8.88元|2份|沾沾喜气"), 1000L,
+        ).messages.single()
+        assertEquals(2, counted.shares.size)
+        assertEquals(888L, counted.shares.sum())
+        val plain = WechatProxySendOps.fromLines(
+            group, groupData, lines("[红包]我: 8.88元|沾沾喜气"), 1000L,
+        ).messages.single()
+        assertEquals(listOf(888L), plain.shares)
+    }
+
+    @Test
     fun quoteLineResolvesQuotedSender() {
         val outcome = run("[引用]我: 她: 在吗|在的在的")
         assertEquals(1, outcome.messages.size)

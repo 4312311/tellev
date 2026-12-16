@@ -47,9 +47,9 @@ const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
 
 /**
- * 拼手气红包的一次领取记录（[WxMessage.claims]）。群聊里「我」发的红包在发送瞬间由
- * 系统按微信拼手气算法随机拆好 [WxMessage.shares]，模型回复动作行决定谁抢（按先后
- * 依次对应剩余份额），抢到的份额在这里落名。
+ * 拼手气红包的一次领取记录（[WxMessage.claims]）。群聊红包（不管谁发）在落库瞬间由
+ * 系统按微信拼手气算法随机拆好 [WxMessage.shares]，模型回复动作行决定群成员谁抢
+ * （按先后依次对应剩余份额），「我」点红包也领一份（[WX_ME]），抢到的份额在这里落名。
  */
 @Serializable
 data class WxPacketClaim(
@@ -163,7 +163,7 @@ data class WxMessage(
     val quoteSenderId: String = "",
     val quoteSenderName: String = "",
     val quoteText: String = "",
-    /** 拼手气红包的预分配份额（分，群聊「我」发的红包发送时随机拆好）；单聊/对方发的为空。 */
+    /** 拼手气红包的预分配份额（分，群聊红包落库时随机拆好，不管谁发）；单聊/旧数据为空（整额）。 */
     val shares: List<Long> = emptyList(),
     /** 拼手气红包已被抢走的份额（按时间先后；金额取自 [shares]，不是模型给的）。 */
     val claims: List<WxPacketClaim> = emptyList(),
