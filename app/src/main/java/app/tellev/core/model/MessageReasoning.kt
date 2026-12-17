@@ -9,7 +9,13 @@ object MessageReasoning {
 
     // think / thinking / thought / reasoning plus preset-specific suffixes such as think_nya.
     const val TAG_NAME = """(?:think(?:ing)?|thought|reasoning)(?:_[a-z0-9]+)?"""
-    val openTag = Regex("""^\s*<($TAG_NAME)>""", RegexOption.IGNORE_CASE)
+
+    // Presets can wrap the whole reply in their own tags (Meowssiah's <soliumbra_reply>),
+    // so the reasoning opener may sit behind leading wrapper tags. Each wrapper must
+    // occupy its own line: document-shaped markup (<html><body><think>…) and fenced
+    // code examples never carry that shape and must stay body.
+    private const val LEADING_WRAPPERS = """(?:<[a-zA-Z][a-zA-Z0-9_]*>[ \t]*\r?\n)*"""
+    val openTag = Regex("""^\s*$LEADING_WRAPPERS[ \t]*<($TAG_NAME)>""", RegexOption.IGNORE_CASE)
     private val tag = Regex("""</?($TAG_NAME)>""", RegexOption.IGNORE_CASE)
 
     /** A complete same-name block anywhere in the text, for stripping inline reasoning. */

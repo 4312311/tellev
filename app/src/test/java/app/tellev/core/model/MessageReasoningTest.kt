@@ -97,6 +97,41 @@ class MessageReasoningTest {
         assertEquals("", next.reasoningParts().reasoning)
     }
 
+    @Test fun `reasoning opener behind own-line wrapper tags is parsed`() {
+        // Meowssiah's real shape: the whole reply wrapped in <soliumbra_reply>.
+        assertEquals(
+            MessageReasoning.Parts("body", "thought", "parsed"),
+            MessageReasoning.split("<soliumbra_reply>\r\n<think_nya>thought</think_nya>\r\nbody"),
+        )
+        assertEquals(
+            MessageReasoning.Parts("body", "thought", "parsed"),
+            MessageReasoning.split("<wrap_a>\n<wrap_b>\n<thinking_v2>thought</thinking_v2>\nbody"),
+        )
+        // Unclosed behind a wrapper stays ambiguous (all body), matching ST.
+        val unclosed = "<soliumbra_reply>\r\n<think_nya>thought and body"
+        assertEquals(
+            MessageReasoning.Parts(unclosed, "", "ambiguous"),
+            MessageReasoning.split(unclosed),
+        )
+        assertEquals("ambiguous", MessageReasoning.split("<wrap>\n<think_nya>t</think>body").status)
+        // Wrapper tags glued on one line are document markup, not a reply wrapper.
+        val doc = MessageReasoning.split("<html><body><think>n</think>rest")
+        assertEquals("<html><body><think>n</think>rest", doc.body)
+        assertEquals("none", doc.status)
+    }
+
+    @Test fun `editing the body to close a wrapper-hidden block re-splits`() {
+        val edited = message("<soliumbra_reply>\n<think_nya>thought and body")
+        assertEquals("<soliumbra_reply>\n<think_nya>thought and body", edited.reasoningParts().body)
+        assertEquals("", edited.reasoningParts().reasoning)
+        assertEquals("ambiguous", edited.reasoningParts().status)
+        val closed = edited.copy(content = "<soliumbra_reply>\n<think_nya>thought</think_nya>\nbody")
+        val parts = closed.reasoningParts()
+        assertEquals("body", parts.body)
+        assertEquals("thought", parts.reasoning)
+        assertEquals("parsed", parts.status)
+    }
+
     @Test fun `preset-specific reasoning tag suffixes are parsed`() {
         assertEquals(MessageReasoning.Parts("body", "thought", "parsed"), MessageReasoning.split("<think_nya>thought</think_nya>\nbody"))
         assertEquals(MessageReasoning.Parts("body", "thought", "parsed"), MessageReasoning.split(" \n<Thinking_v2>thought</THINKING_V2>\nbody"))
