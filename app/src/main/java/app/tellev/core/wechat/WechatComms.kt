@@ -141,7 +141,23 @@ class WechatComms(
     /** The provider config phone requests use: the main selection, or the phone's own custom fields. */
     suspend fun resolveProviderConfig(settings: WechatSettings): ProviderConfig? {
         if (settings.apiMode == WX_API_CUSTOM) {
-            // 独立 API：URL/模型来自微信设置，密钥单独存 SecretStore（同主设置的密钥纪律）。
+            // 独立 API：取当前激活的配置（id 失效回退第一份），密钥按配置存 SecretStore；
+            // 配置列表为空时回退旧版单字段（升级前的存档兜底）。
+            val profile = settings.customApiProfiles.firstOrNull { it.id == settings.customActiveProfileId }
+                ?: settings.customApiProfiles.firstOrNull()
+            if (profile != null) {
+                val baseUrl = profile.baseUrl.trim()
+                if (baseUrl.isNotBlank()) {
+                    val key = runCatching { secretStore.readSecret(customApiSecretId(profile.id)) }.getOrNull()
+                    return customApiConfig(
+                        baseUrl = baseUrl,
+                        key = key.orEmpty(),
+                        model = profile.model,
+                        modelsPath = profile.modelsPath,
+                        chatPath = profile.chatPath,
+                    )
+                }
+            }
             val baseUrl = settings.customBaseUrl.trim()
             if (baseUrl.isBlank()) return null
             val key = runCatching { secretStore.readSecret(WX_CUSTOM_API_KEY_SECRET_ID) }.getOrNull()

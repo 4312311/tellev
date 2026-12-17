@@ -94,4 +94,45 @@ class WechatSettingsStoreTest {
         WechatSettingsStore(base).save(WechatSettings(historyMessageLimit = 40, momentsHistoryDays = 1))
         assertEquals(40, WechatSettingsStore(base).load().historyMessageLimit)
     }
+
+    @Test fun `legacy single custom api fields migrate into the first profile`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("apiMode", JsonPrimitive(WX_API_CUSTOM))
+                put("customBaseUrl", JsonPrimitive("https://relay.example.com/v1"))
+                put("customModel", JsonPrimitive("gpt-x"))
+                put("customModelsPath", JsonPrimitive("/v1/models"))
+                put("customChatPath", JsonPrimitive("/v1/chat/completions"))
+            })
+        })
+        val settings = WechatSettingsStore(base).load()
+        assertEquals(1, settings.customApiProfiles.size)
+        val profile = settings.customApiProfiles.single()
+        assertEquals(WX_API_LEGACY_PROFILE_ID, profile.id)
+        assertEquals("https://relay.example.com/v1", profile.baseUrl)
+        assertEquals("gpt-x", profile.model)
+        assertEquals(WX_API_LEGACY_PROFILE_ID, settings.customActiveProfileId)
+        // 旧字段原样保留：降级回旧版仍能读到同一份配置。
+        assertEquals("gpt-x", settings.customModel)
+    }
+
+    @Test fun `existing custom api profiles are never re-migrated`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        val store = WechatSettingsStore(base)
+        val profile = WxCustomApiProfile(id = "abc", name = "配置 2", baseUrl = "https://a/v1", model = "m")
+        store.save(WechatSettings(
+            apiMode = WX_API_CUSTOM,
+            customApiProfiles = listOf(profile),
+            customActiveProfileId = "abc",
+        ))
+        val loaded = store.load()
+        assertEquals(listOf(profile), loaded.customApiProfiles)
+        assertEquals("abc", loaded.customActiveProfileId)
+    }
+
+    @Test fun `custom api key secret ids isolate profiles but reuse the legacy id`() {
+        assertEquals("wechat-custom-api-key", customApiSecretId(WX_API_LEGACY_PROFILE_ID))
+        assertEquals("wechat-custom-api-key-abc", customApiSecretId("abc"))
+    }
 }

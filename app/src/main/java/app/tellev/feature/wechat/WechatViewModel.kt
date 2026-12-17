@@ -17,7 +17,7 @@ import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
-import app.tellev.core.wechat.WX_CUSTOM_API_KEY_SECRET_ID
+import app.tellev.core.wechat.customApiSecretId
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_LOCATION
 import app.tellev.core.wechat.WX_MSG_QUOTE
@@ -1877,21 +1877,22 @@ class WechatViewModel(
         }
     }
 
-    /** 独立 API 的密钥（SecretStore，不进设置 json）。 */
-    fun loadCustomApiKey(onLoaded: (String) -> Unit) {
+    /** 独立 API 的密钥（SecretStore，不进设置 json；按配置 id 分开存）。 */
+    fun loadCustomApiKey(profileId: String, onLoaded: (String) -> Unit) {
         viewModelScope.launch {
-            onLoaded(runCatching { secretStore.readSecret(WX_CUSTOM_API_KEY_SECRET_ID) }.getOrNull().orEmpty())
+            onLoaded(runCatching { secretStore.readSecret(customApiSecretId(profileId)) }.getOrNull().orEmpty())
         }
     }
 
-    fun saveCustomApiKey(key: String) {
+    fun saveCustomApiKey(profileId: String, key: String) {
         viewModelScope.launch {
             runCatching {
+                val secretId = customApiSecretId(profileId)
                 val trimmed = key.trim()
                 if (trimmed.isEmpty()) {
-                    secretStore.deleteSecret(WX_CUSTOM_API_KEY_SECRET_ID)
+                    secretStore.deleteSecret(secretId)
                 } else {
-                    secretStore.putSecret(WX_CUSTOM_API_KEY_SECRET_ID, trimmed)
+                    secretStore.putSecret(secretId, trimmed)
                 }
             }
         }

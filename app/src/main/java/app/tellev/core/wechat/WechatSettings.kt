@@ -13,6 +13,34 @@ import kotlinx.serialization.json.jsonObject
 const val WX_API_MAIN = "main"
 const val WX_API_CUSTOM = "custom"
 
+/**
+ * 独立 API 支持多份配置：旧版的单一 url/模型/路径字段迁移为首个配置（固定 id），
+ * 密钥也沿用旧 SecretStore id（见 [customApiSecretId]），升级不清密钥。
+ */
+const val WX_API_LEGACY_PROFILE_ID = "legacy"
+
+/**
+ * 独立 API 的一份配置（名称 + 接口地址/模型/两条路径）。密钥不进设置 json，
+ * 按 [customApiSecretId] 存 SecretStore。
+ */
+@Serializable
+data class WxCustomApiProfile(
+    val id: String,
+    /** 显示名，配置切换下拉里用；用户可改。 */
+    val name: String,
+    /** 接口地址（Base URL，同主设置的自定义服务；/v1 拼接去重由适配器处理）。 */
+    val baseUrl: String = "",
+    /** 模型名。 */
+    val model: String = "",
+    /** 模型列表路径与对话接口路径：不同中转的拼接习惯不同，可改。 */
+    val modelsPath: String = "/v1/models",
+    val chatPath: String = "/v1/chat/completions",
+)
+
+/** 独立 API 密钥的 SecretStore id：按配置分 id，旧版唯一密钥归入迁移出的首个配置。 */
+fun customApiSecretId(profileId: String): String =
+    if (profileId == WX_API_LEGACY_PROFILE_ID) "wechat-custom-api-key" else "wechat-custom-api-key-$profileId"
+
 /** WeChat page theme: [WX_WX_THEME_FOLLOW_APP] skins the page with the app's accent color. */
 const val WX_WX_THEME_FOLLOW_APP = "follow_app"
 /** WeChat page theme: the stock light WeChat look (official green), regardless of app theme. */
@@ -44,10 +72,15 @@ fun normalizeAvatarFormat(format: String?): String =
  */
 @Serializable
 data class WechatSettings(
-    /** [WX_API_MAIN] = reuse the main chat provider; [WX_API_CUSTOM] = the fields below. */
+    /** [WX_API_MAIN] = reuse the main chat provider; [WX_API_CUSTOM] = 独立 API 配置列表。 */
     val apiMode: String = WX_API_MAIN,
+    /** 独立 API 的多份配置（[WxCustomApiProfile]）；空列表时回退读旧字段。 */
+    val customApiProfiles: List<WxCustomApiProfile> = emptyList(),
+    /** 当前生效的配置 id；指向不存在的配置时回退列表第一份。 */
+    val customActiveProfileId: String = "",
     /** Legacy: a provider id from the main settings. Unused since the custom mode grew its own URL/key/model fields. */
     val customProviderId: String = "",
+    // ---- 旧版单配置字段：只在迁移前读取；API 设置页保存时镜像当前激活配置，保证降级可用。 ----
     /** 独立 API 的接口地址（Base URL，同主设置的自定义服务；/v1 拼接去重由适配器处理）。 */
     val customBaseUrl: String = "",
     /** 独立 API 的模型名。 */
@@ -163,8 +196,31 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
     suspend fun load(): WechatSettings = runCatching {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
-        json.decodeFromJsonElement(WechatSettings.serializer(), migrateLegacyInjectLimits(element.jsonObject))
+        migrateLegacyCustomApi(json.decodeFromJsonElement(
+            WechatSettings.serializer(), migrateLegacyInjectLimits(element.jsonObject),
+        ))
     }.getOrDefault(WechatSettings())
+
+    /**
+     * 旧版单配置（url/模型/路径 + 唯一密钥）→ 首份 [WxCustomApiProfile]（id 固定
+     * [WX_API_LEGACY_PROFILE_ID]，密钥 id 沿用旧值，见 [customApiSecretId]）。
+     * 已有配置列表则不再动；旧字段本身原样保留，不删。
+     */
+    private fun migrateLegacyCustomApi(settings: WechatSettings): WechatSettings {
+        if (settings.customApiProfiles.isNotEmpty()) return settings
+        if (settings.customBaseUrl.isBlank() && settings.customModel.isBlank()) return settings
+        return settings.copy(
+            customApiProfiles = listOf(WxCustomApiProfile(
+                id = WX_API_LEGACY_PROFILE_ID,
+                name = settings.customModel.trim().ifBlank { settings.customBaseUrl.trim() },
+                baseUrl = settings.customBaseUrl,
+                model = settings.customModel,
+                modelsPath = settings.customModelsPath,
+                chatPath = settings.customChatPath,
+            )),
+            customActiveProfileId = WX_API_LEGACY_PROFILE_ID,
+        )
+    }
 
     /**
      * 聊天窗口注入条数在可配置之前一直存着旧默认 40（encodeDefaults 把默认值也落盘）：

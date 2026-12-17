@@ -26,9 +26,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.RadioButton
@@ -68,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WX_API_CUSTOM
 import app.tellev.core.wechat.WX_API_MAIN
+import app.tellev.core.wechat.WxCustomApiProfile
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_EN
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_TAGS
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_ZH
@@ -308,14 +313,14 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             leading = { WxIconChip(WxIcNote, Wx.purple) },
                         )
                         WxCell(
-                            title = stringResource(R.string.wx_settings_inject),
-                            onClick = { page = "inject" },
-                            leading = { WxIconChip(WxIcInner, Wx.blue) },
-                        )
-                        WxCell(
                             title = stringResource(R.string.wx_settings_worlds),
                             onClick = { page = "worlds" },
                             leading = { WxIconChip(WxIcFolder, Wx.green) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_inject),
+                            onClick = { page = "inject" },
+                            leading = { WxIconChip(WxIcInner, Wx.blue) },
                         )
                         WxCell(
                             title = stringResource(R.string.wx_settings_story),
@@ -858,39 +863,105 @@ private fun WechatAppearanceSettingsPage(
 @Composable
 private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
     val toast = rememberSavedToast()
-    // 独立 API 的字段 + 密钥（密钥单独存 SecretStore，不进设置 json）。
-    // 即时保存：字段只在进页时初始化一次，不再跟 settings 重挂（否则每次落盘
-    // 都会重建输入框、丢焦点）。落盘用 viewModel.settings.value 取最新值合并。
+    // 独立 API 支持多份配置：下拉切换激活配置，字段直接绑定激活配置。
+    // 密钥单独存 SecretStore（按配置 id 分开），不进设置 json。
+    // 编辑态说明：DebouncedAutoSaveEffect 的 LaunchedEffect(Unit) 只捕获首帧闭包，
+    // 所以这里的所有编辑状态必须用「进页时初始化一次」的稳定 delegate——不能按
+    // activeProfileId 换 key 重挂（否则切换后闭包读到的是已冻结的旧 delegate，
+    // 落盘会把旧值写回去，表现为改名/改字段全部失效）。配置表整份放在本地
+    // [profilesEdit]，落盘时整表写回，不再反读 viewModel.settings.value，
+    // 新建/删除与异步落盘之间也就没有竞态。
     var apiMode by rememberSaveable { mutableStateOf(settings.apiMode) }
-    var customBaseUrl by rememberSaveable { mutableStateOf(settings.customBaseUrl) }
-    var customModel by rememberSaveable { mutableStateOf(settings.customModel) }
-    var customModelsPath by rememberSaveable { mutableStateOf(settings.customModelsPath) }
-    var customChatPath by rememberSaveable { mutableStateOf(settings.customChatPath) }
+    var profilesEdit by remember { mutableStateOf(settings.customApiProfiles) }
+    var activeProfileId by remember {
+        mutableStateOf(
+            settings.customApiProfiles.firstOrNull { it.id == settings.customActiveProfileId }?.id
+                ?: settings.customApiProfiles.firstOrNull()?.id.orEmpty(),
+        )
+    }
+    val activeProfile = profilesEdit.firstOrNull { it.id == activeProfileId }
     var maxTokens by rememberSaveable { mutableStateOf(settings.maxTokens.toString()) }
     var temperature by rememberSaveable { mutableStateOf(settings.temperature.toString()) }
-    var customKey by rememberSaveable { mutableStateOf("") }
+    var customKey by remember { mutableStateOf("") }
+    // 密钥按配置异步读取：读到之前不允许回写（否则切换瞬间会把上一个配置的
+    // 密钥写进新配置的槽位）。keyLoadedFor 记录当前 customKey 属于哪个配置。
+    var keyLoadedFor by remember { mutableStateOf<String?>(null) }
+    var profileMenuOpen by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
-    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffectCompat { viewModel.loadCustomApiKey { customKey = it } }
+    var fetchedModels by remember(activeProfileId) { mutableStateOf<List<String>>(emptyList()) }
+    val context = LocalContext.current
+    // 切配置时重读该配置的密钥（密钥按配置 id 存 SecretStore）。
+    LaunchedEffect(activeProfileId) {
+        if (activeProfileId.isEmpty()) {
+            customKey = ""
+            keyLoadedFor = ""
+            return@LaunchedEffect
+        }
+        val target = activeProfileId
+        customKey = ""
+        keyLoadedFor = null
+        viewModel.loadCustomApiKey(target) {
+            if (activeProfileId == target) {
+                customKey = it
+                keyLoadedFor = target
+            }
+        }
+    }
     DebouncedAutoSaveEffect(
-        values = { listOf(apiMode, customBaseUrl, customModel, customModelsPath, customChatPath, maxTokens, temperature, customKey) },
+        values = { listOf(apiMode, activeProfileId, profilesEdit, maxTokens, temperature, customKey, keyLoadedFor) },
         save = {
+            val active = profilesEdit.firstOrNull { it.id == activeProfileId }
             viewModel.saveSettings(
                 viewModel.settings.value.copy(
                     apiMode = apiMode,
                     maxTokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: viewModel.settings.value.maxTokens,
                     temperature = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: viewModel.settings.value.temperature,
-                    customBaseUrl = customBaseUrl.trim(),
-                    customModel = customModel.trim(),
-                    customModelsPath = customModelsPath.trim(),
-                    customChatPath = customChatPath.trim(),
+                    customActiveProfileId = activeProfileId,
+                    customApiProfiles = profilesEdit.map { profile ->
+                        if (profile.id == activeProfileId) profile.copy(
+                            name = profile.name.trim().ifBlank {
+                                UiStrings.get(S.wx_api_profile_default, profilesEdit.indexOf(profile) + 1)
+                            },
+                        ) else profile
+                    },
+                    // 旧版单字段镜像激活配置：降级回旧版仍能读到同一份配置。
+                    customBaseUrl = active?.baseUrl ?: viewModel.settings.value.customBaseUrl,
+                    customModel = active?.model ?: viewModel.settings.value.customModel,
+                    customModelsPath = active?.modelsPath ?: viewModel.settings.value.customModelsPath,
+                    customChatPath = active?.chatPath ?: viewModel.settings.value.customChatPath,
                 )
             )
-            viewModel.saveCustomApiKey(customKey)
+            if (keyLoadedFor == activeProfileId && activeProfileId.isNotEmpty()) {
+                viewModel.saveCustomApiKey(activeProfileId, customKey)
+            }
         },
     )
+    fun updateActive(transform: (WxCustomApiProfile) -> WxCustomApiProfile) {
+        if (activeProfileId.isEmpty()) return
+        profilesEdit = profilesEdit.map { if (it.id == activeProfileId) transform(it) else it }
+    }
+    fun addProfile() {
+        val id = java.util.UUID.randomUUID().toString().substring(0, 8)
+        profilesEdit = profilesEdit + WxCustomApiProfile(
+            id = id,
+            name = UiStrings.get(S.wx_api_profile_default, profilesEdit.size + 1),
+        )
+        activeProfileId = id
+        testResult = null
+        fetchedModels = emptyList()
+    }
+    fun deleteActiveProfile() {
+        val target = activeProfileId.takeIf { it.isNotEmpty() } ?: return
+        viewModel.saveCustomApiKey(target, "") // 密钥随配置一起删
+        val remaining = profilesEdit.filterNot { it.id == target }
+        profilesEdit = remaining
+        activeProfileId = remaining.firstOrNull()?.id.orEmpty()
+        testResult = null
+        fetchedModels = emptyList()
+        Toast.makeText(context, context.getString(R.string.wx_api_profile_deleted), Toast.LENGTH_SHORT).show()
+    }
 
     WechatSubPage(stringResource(R.string.wx_settings_api), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -923,9 +994,84 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                     )
                     if (apiMode == WX_API_CUSTOM) {
                         Spacer(Modifier.height(10.dp))
-                        WxSectionTitle(stringResource(R.string.wx_api_custom_url), modifier = Modifier.padding(top = 0.dp))
+                        // 配置下拉：列出全部配置（激活项打勾），点切换；底部「新建配置」。
+                        WxSectionTitle(stringResource(R.string.wx_api_profile_label), modifier = Modifier.padding(top = 0.dp))
+                        Box(Modifier.padding(top = 4.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Wx.bg1)
+                                    .clickable { profileMenuOpen = true }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    activeProfile?.name?.ifBlank { null }
+                                        ?: stringResource(R.string.wx_api_profile_none),
+                                    fontSize = 15.sp,
+                                    color = Wx.fg0,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Wx.fg1)
+                            }
+                            DropdownMenu(expanded = profileMenuOpen, onDismissRequest = { profileMenuOpen = false }) {
+                                profilesEdit.forEach { profile ->
+                                    DropdownMenuItem(
+                                        text = { Text(profile.name.ifBlank { stringResource(R.string.wx_api_profile_none) }) },
+                                        leadingIcon = {
+                                            if (profile.id == activeProfileId) {
+                                                Icon(Icons.Default.Check, contentDescription = null)
+                                            }
+                                        },
+                                        onClick = {
+                                            profileMenuOpen = false
+                                            if (activeProfileId != profile.id) {
+                                                testResult = null
+                                                fetchedModels = emptyList()
+                                                activeProfileId = profile.id
+                                            }
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.wx_api_profile_add)) },
+                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                    onClick = {
+                                        profileMenuOpen = false
+                                        addProfile()
+                                    },
+                                )
+                            }
+                        }
+                        // 删除当前配置：紧挨下拉，动作就近；密钥随配置一起清，点完有提示。
+                        if (activeProfileId.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.wx_api_profile_delete),
+                                fontSize = 14.sp,
+                                color = Wx.red,
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { deleteActiveProfile() }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                        // 配置名称：留空时按默认名落盘。
+                        if (activeProfileId.isNotEmpty()) {
+                            WxSectionTitle(stringResource(R.string.wx_api_profile_name))
+                            WxTextField(
+                                activeProfile?.name.orEmpty(), { newName -> updateActive { profile -> profile.copy(name = newName) } },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                singleLine = true,
+                            )
+                        }
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_url))
                         WxTextField(
-                            customBaseUrl, { customBaseUrl = it },
+                            activeProfile?.baseUrl.orEmpty(), { url -> updateActive { it.copy(baseUrl = url) } },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             singleLine = true,
                         )
@@ -937,7 +1083,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                         )
                         WxSectionTitle(stringResource(R.string.wx_api_custom_model))
                         WxTextField(
-                            customModel, { customModel = it },
+                            activeProfile?.model.orEmpty(), { model -> updateActive { it.copy(model = model) } },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             singleLine = true,
                         )
@@ -966,7 +1112,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                customModel = id
+                                                updateActive { profile -> profile.copy(model = id) }
                                                 // 选完收起列表，模型名已在上方字段里可见。
                                                 fetchedModels = emptyList()
                                             }
@@ -978,13 +1124,13 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                         // 两条接口路径：不同中转的拼接习惯不同（/v1/chat/completions vs /chat/completions）。
                         WxSectionTitle(stringResource(R.string.wx_api_custom_models_path))
                         WxTextField(
-                            customModelsPath, { customModelsPath = it },
+                            activeProfile?.modelsPath.orEmpty(), { path -> updateActive { profile -> profile.copy(modelsPath = path) } },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             singleLine = true,
                         )
                         WxSectionTitle(stringResource(R.string.wx_api_custom_chat_path))
                         WxTextField(
-                            customChatPath, { customChatPath = it },
+                            activeProfile?.chatPath.orEmpty(), { path -> updateActive { profile -> profile.copy(chatPath = path) } },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             singleLine = true,
                         )
@@ -1001,8 +1147,8 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                                     testing = true
                                     testResult = null
                                     viewModel.testCustomApi(
-                                        customBaseUrl.trim(), customKey.trim(), customModel.trim(),
-                                        customModelsPath.trim(), customChatPath.trim(),
+                                        activeProfile?.baseUrl.orEmpty().trim(), customKey.trim(), activeProfile?.model.orEmpty().trim(),
+                                        activeProfile?.modelsPath.orEmpty().trim(), activeProfile?.chatPath.orEmpty().trim(),
                                     ) { status ->
                                         testing = false
                                         testOk = status.available
@@ -1019,7 +1165,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                                 modifier = Modifier.weight(1f),
                                 onClick = {
                                     viewModel.fetchCustomModels(
-                                        customBaseUrl.trim(), customKey.trim(), customModelsPath.trim(),
+                                        activeProfile?.baseUrl.orEmpty().trim(), customKey.trim(), activeProfile?.modelsPath.orEmpty().trim(),
                                     ) { result ->
                                         result.onSuccess { fetchedModels = it }
                                         result.onFailure { testResult = UiStrings.get(S.wx_api_test_failed, it.message ?: "") }
