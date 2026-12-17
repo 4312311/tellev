@@ -1667,6 +1667,14 @@
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>
     <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます</string>
+    <string name="wx_preset_mode_section">プリセットモード</string>
+    <string name="wx_preset_mode_switch">プリセットモード</string>
+    <string name="wx_preset_mode_switch_hint">オンにすると、個人/グループチャットの返信が导入したプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールはリクエストに合成されます。オフでは以前と完全に同じです。チャット返信のみに影響します。出力形式と競合するプリセット項目は自分でオフにしてください</string>
+    <string name="wx_preset_mode_import">プリセットファイルを読み込む…</string>
+    <string name="wx_preset_mode_imported">読み込み済み：%1$s</string>
+    <string name="wx_preset_mode_none">プリセット未導入。オンのままだとチャット返信はエラーになります</string>
+    <string name="wx_preset_mode_import_ok">「%1$s」を読み込みました。チャット返信はこのプリセットで動きます</string>
+    <string name="wx_preset_mode_import_fail">プリセットファイルの解析に失敗：%1$s</string>
     <string name="wx_prompt_tier_section">コンテンツバージョン</string>
     <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
     <string name="wx_prompt_tier_text">テキストのみ</string>
@@ -1738,6 +1746,7 @@
     <string name="wx_error_empty_reply">モデルが本文を返しませんでした（思考がトークン上限を使い切った可能性）。返信トークン上限を上げて再試行してください</string>
     <string name="wx_error_contact_parse">連絡先の解析に失敗しました。再試行してください。</string>
     <string name="wx_error_parse_failed">返信をメッセージとして解析できませんでした。再試行してください。</string>
+    <string name="wx_error_preset_mode_unreadable">プリセットモードのプリセットを読み込めません（未導入またはファイル破損）。再導入するか、WeChatの「プロンプト」設定でプリセットモードをオフにしてください</string>
     <string name="wx_error_data_unreadable">スマホのデータファイルを読み込めませんでした。何も書き込まれていません。先にデータをバックアップしてください</string>
     <string name="wx_error_time_not_synced">WeChatの時刻がまだ未同期です。本文で一輪会話するか、手動で時刻を設定してください</string>
     <string name="wx_story_unrouted">本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました</string>

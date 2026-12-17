@@ -111,6 +111,7 @@ class TellevGraph private constructor(
                 AndroidMediaPosterExtractor,
             ),
             mediaSettingsStore = MediaGenSettingsStore(extensionSettingsStore),
+            promptEngine = promptEngine,
             enabled = { appPreferences.wechatEnabled },
         )
     }

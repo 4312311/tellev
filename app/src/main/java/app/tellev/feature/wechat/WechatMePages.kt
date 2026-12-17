@@ -1371,6 +1371,85 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_prompt_slots_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(16.dp))
+            // 预设模式：聊天回复改走导入的预设（正文同款管线）。开关关着时与现状完全一致；
+            // 预设原文存设置里，导入不进正文预设库、不动正文当前选择。
+            WxSectionTitle(stringResource(R.string.wx_preset_mode_section))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_preset_mode_switch), fontSize = 17.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_preset_mode_switch_hint),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Wx.fg1,
+                        )
+                    }
+                    Switch(
+                        checked = settings.presetMode,
+                        onCheckedChange = { viewModel.saveSettings(settings.copy(presetMode = it)) },
+                    )
+                }
+            }
+            val presetCtx = LocalContext.current
+            val importPresetLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+            ) { uri ->
+                if (uri == null) return@rememberLauncherForActivityResult
+                runCatching {
+                    val bytes = presetCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@rememberLauncherForActivityResult
+                    val name = presetCtx.contentResolver.query(
+                        uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
+                    )?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "preset"
+                    viewModel.importPresetModePreset(bytes, name) { ok ->
+                        Toast.makeText(
+                            presetCtx,
+                            if (ok) {
+                                presetCtx.getString(R.string.wx_preset_mode_import_ok, name.substringBeforeLast('.'))
+                            } else {
+                                presetCtx.getString(R.string.wx_preset_mode_import_fail, name)
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(
+                        presetCtx,
+                        presetCtx.getString(R.string.wx_preset_mode_import_fail, it.message ?: ""),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                        .clickable {
+                            importPresetLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                ) {
+                    Text(stringResource(R.string.wx_preset_mode_import), fontSize = 15.sp, color = Wx.brand)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    if (settings.presetModePresetName.isNotBlank()) {
+                        stringResource(R.string.wx_preset_mode_imported, settings.presetModePresetName)
+                    } else {
+                        stringResource(R.string.wx_preset_mode_none)
+                    },
+                    fontSize = 13.sp,
+                    color = Wx.fg1,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
             WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

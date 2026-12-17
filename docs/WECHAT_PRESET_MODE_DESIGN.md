@@ -74,20 +74,20 @@ replyToChat
 
 ## 7. 预设导入与选择（页面变化）
 
-微信 → 设置 → 提示词页顶部新增「预设模式」一节（开关开着才显示下面两项）：
+微信 → 设置 → 提示词页顶部新增「预设模式」一节：
 
 - 开关「预设模式」：默认关。关 = 一切与现在相同，包括已导入的预设（不参与任何请求）。
-- 「导入预设」：SAF 选 ST 预设 JSON，走现有 `PresetRepository.importPreset` 入预设库。
-- 预设下拉：列出预设库里的预设，选中名存 `WechatSettings`（新字段，如 `presetModePreset`）；请求时用 `PresetRepository` 读取解析。预设被删或读不出时回退旧路径并在请求结果上提示。
+- 「导入预设文件…」：SAF 选 ST 预设 JSON。**实现与设计稿原案不同**：不走 `PresetRepository.importPreset`——它会把导入预设设为正文当前预设并写选择状态，微信导入会劫持正文的预设选择。改为**预设 JSON 原文直接存进 `WechatSettings`**（`presetModePresetName` + `presetModePresetJson`），请求时用 `PresetCodec` 现解析；重复导入覆盖上一份。
+- 预设读不出（未导入 / 坏 JSON）时请求直接报「预设读不出」，不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果。
 
 ## 8. 代码落点
 
 | 改动 | 位置 |
 | --- | --- |
-| 设置项 `presetMode: Boolean = false`、`presetModePreset: String = ""` | `WechatSettings` |
-| 合成请求 + 历史楼层化 + 尾注拼装 | `WechatPromptKit`（纯函数，便于测试） |
-| `replyToChat` 分支；从 `dataStore`/`PresetRepository` 取预设并调引擎 | `WechatComms`（引擎经 `TellevGraph` 注入） |
-| 提示词页「预设模式」一节：开关 + 导入按钮 + 下拉 | `WechatMePages.kt`（导入按钮逻辑照抄 `PresetSettingsController` 的 SAF 用法） |
+| 设置项 `presetMode: Boolean = false`、`presetModePresetName` / `presetModePresetJson` | `WechatSettings` |
+| 合成请求 + 历史楼层化 + 尾注拼装 + 预设解析 | `WechatPromptKit`（纯函数，便于测试） |
+| `replyToChat` 分支；合成 `PromptBuildRequest` 并调引擎 | `WechatComms`（引擎经 `TellevGraph` 注入） |
+| 提示词页「预设模式」一节：开关 + 导入按钮（SAF）+ 导入状态 | `WechatMePages.kt`、`WechatViewModel.importPresetModePreset` |
 | 新文案四语言 | `_i18n/*.tsv` + `tools/i18n_consolidate.py` |
 
 ## 9. 风险与行为差异

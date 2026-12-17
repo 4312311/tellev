@@ -13,6 +13,7 @@ import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
+import app.tellev.core.prompt.PromptBuildRequest
 import app.tellev.core.prompt.PromptBuildResult
 import app.tellev.core.prompt.PromptDiagnostics
 import app.tellev.core.prompt.PromptMessage
@@ -24,6 +25,7 @@ import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.provider.ProviderDefaults
 import app.tellev.core.provider.ProviderRegistry
 import app.tellev.core.provider.ProviderStatus
+import app.tellev.core.prompt.PromptEngine
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +63,11 @@ class WechatComms(
     private val store: WechatStore,
     private val mediaRunner: MediaGenerationRunner,
     private val mediaSettingsStore: MediaGenSettingsStore,
+    /**
+     * 正文同款提示词引擎：预设模式（presetMode）的聊天回复走它渲染预设条目。可注入：
+     * JVM 单测不接引擎链路时留空（预设模式请求会报「预设读不出」错误）。
+     */
+    private val promptEngine: PromptEngine? = null,
     /**
      * AI 头像出图后的裁剪落盘。可注入：JVM 单测跑不出图链路时换假的。
      */
@@ -306,16 +313,31 @@ class WechatComms(
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
         val peerGroupText = settings.peerGroupText(data, chat)
-        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
-        // Same line format as the history block, then the format reminder (last thing read).
-        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
 
-        val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
-            is Generated.Text -> generated.value
-            // The call went through but carried no text: tell the user why instead of
-            // blaming the API configuration.
-            Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
-            is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        val reply = if (settings.presetMode) {
+            // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
+            // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
+            val engine = promptEngine
+                ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+            val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+                ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+            val messages = buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine)
+            when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+                is Generated.Text -> generated.value
+                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
+        } else {
+            val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
+            // Same line format as the history block, then the format reminder (last thing read).
+            val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
+            when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+                is Generated.Text -> generated.value
+                // The call went through but carried no text: tell the user why instead of
+                // blaming the API configuration.
+                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
         }
 
         // The read/unread call happens now, not when the request was made: between tap and
@@ -402,6 +424,87 @@ class WechatComms(
         )
     }
 
+    // ----------------------------------------------------------------------
+    // 预设模式（presetMode）的聊天回复管线
+    // ----------------------------------------------------------------------
+
+    /**
+     * 预设模式的采样参数：温度 / top_p / 惩罚取自导入的预设（与正文同源）；
+     * max_tokens 用微信设置——多行回复被预设的小 max_tokens 截断就整轮废了。
+     */
+    private fun presetModeGenPreset(config: ProviderConfig, preset: GenerationPreset, settings: WechatSettings): GenerationPreset =
+        preset.copy(
+            id = "wechat-preset-mode",
+            name = "WeChat preset mode",
+            providerType = config.providerType,
+            maxTokens = settings.maxTokens,
+        )
+
+    /** 联系人挂的角色卡名（预设模式合成卡的 {{char}} 优先取它，与正文同源）；没挂卡返回 null。 */
+    private suspend fun contactCardName(data: WechatData, chat: WxChat): String? =
+        WechatPromptKit.chatMembers(chat).firstNotNullOfOrNull { id ->
+            data.contact(id)?.characterId?.takeIf { it.isNotBlank() }?.let { cid ->
+                runCatching { dataStore.readCharacter(cid) }.getOrNull()?.name?.takeIf { it.isNotBlank() }
+            }
+        }
+
+    /**
+     * 预设模式聊天回复的消息列表（Exposed for tests）：微信材料合成进 PromptBuildRequest
+     * （合成卡 / persona / 历史楼层 / 手机世界书），引擎渲染预设条目后，末尾追加微信格式
+     * 尾注——预设带 assistant 预填时插在预填之前，保持预填压轴。
+     */
+    suspend fun buildPresetModeMessages(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long,
+        providerType: String,
+        preset: GenerationPreset,
+        engine: PromptEngine,
+    ): List<PromptMessage> {
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val latest = WechatPromptKit.latestUserMessages(chat)
+        val tier = settings.slotTier(chatPromptSlot(chat))
+        val worldText = buildWorldText(sessionId, settings, background)
+        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
+        val cardName = contactCardName(data, chat)
+            ?: background.characterName.takeIf { it.isNotBlank() }
+            ?: data.chatPromptName(chat).ifBlank { "Assistant" }
+        val personaText = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+            .filter { !it.blocked }
+            .joinToString("\n") { c ->
+                buildString {
+                    append("- ").append(contactPromptName(c))
+                    if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
+                    if (c.relation.isNotBlank()) append("，关系：${background.expand(c.relation)}")
+                    if (c.persona.isNotBlank()) append("，人设：${background.expand(c.persona)}")
+                }
+            }
+        val floors = WechatPromptKit.presetModeFloors(
+            data,
+            chat.copy(messages = chat.messages.dropLast(latest.size).takeLast(settings.historyMessageLimit)),
+            settings.historyMessageLimit,
+            tier,
+        )
+        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
+        val tail = WechatPromptKit.presetModeTail(
+            settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+            WechatPromptKit.worldBookHasImageRules(worldText),
+        )
+        val request = PromptBuildRequest(
+            character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
+            persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),
+            messages = floors,
+            worldBooks = worldBooks,
+            preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
+            userInput = latestText,
+            providerType = providerType,
+        )
+        val out = engine.build(request).messages
+        return WechatPromptKit.withPresetModeTail(out, tail)
+    }
+
     /**
      * Text of the attached world books for one request: every entry the phone checks (see
      * [WechatPromptKit.activeWorldEntries]), cut to the char limit. With the session's
@@ -458,7 +561,8 @@ class WechatComms(
     private data class StoryBackground(
         val characterContext: String,
         private val userName: String,
-        private val characterName: String,
+        /** 正文角色卡的名字（没有卡为空串）：预设模式合成卡名的兜底来源。 */
+        val characterName: String,
     ) {
         fun expand(text: String): String = WechatPromptKit.expandStoryNames(text, userName, characterName)
         fun withContext(text: String) = StoryBackground(text, userName, characterName)
@@ -495,20 +599,29 @@ class WechatComms(
         systemPrompt: String,
         userTurn: String,
         settings: WechatSettings,
+    ): Generated =
+        runGeneration(config, listOf(
+            PromptMessage(role = MessageRole.System, content = systemPrompt),
+            PromptMessage(role = MessageRole.User, content = userTurn),
+        ), settings)
+
+    /** 消息列表版：预设模式的多段消息从这里走；[overridePreset] 给定时采样参数取自它。 */
+    private suspend fun runGeneration(
+        config: ProviderConfig,
+        messages: List<PromptMessage>,
+        settings: WechatSettings,
+        overridePreset: GenerationPreset? = null,
     ): Generated {
         val adapter = providerRegistry.require(config.providerType)
         val request = GenerateRequest(
             prompt = PromptBuildResult(
-                messages = listOf(
-                    PromptMessage(role = MessageRole.System, content = systemPrompt),
-                    PromptMessage(role = MessageRole.User, content = userTurn),
-                ),
+                messages = messages,
                 stop = emptyList(),
                 maxTokens = settings.maxTokens,
                 providerType = config.providerType,
                 diagnostics = PromptDiagnostics(activatedWorldEntryIds = emptyList()),
             ),
-            preset = GenerationPreset(
+            preset = overridePreset ?: GenerationPreset(
                 id = "wechat",
                 name = "WeChat phone",
                 providerType = config.providerType,

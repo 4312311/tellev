@@ -1758,6 +1758,25 @@ class WechatViewModel(
         }
     }
 
+    /**
+     * 预设模式：导入 ST 预设 JSON。原文存进设置（不进正文预设库、不动正文当前选择），
+     * 请求时现解析。解析不出 JSON 对象（或没有 prompts 字段）返回 false，不落盘。
+     */
+    fun importPresetModePreset(bytes: ByteArray, fileName: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val text = bytes.decodeToString()
+            val ok = runCatching {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+            }.getOrNull() != null && text.contains("\"prompts\"")
+            if (ok) {
+                val stem = fileName.substringBeforeLast('.').ifBlank { "preset" }
+                saveSettings(settings.value.copy(presetModePresetName = stem, presetModePresetJson = text))
+            }
+            onResult(ok)
+        }
+    }
+
     /** A world book as the settings picker shows it: id, name and its entries (for per-entry picks). */
     data class WorldBookOption(val id: String, val name: String, val entries: List<WorldBookEntry>)
 

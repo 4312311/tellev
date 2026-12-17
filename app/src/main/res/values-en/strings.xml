@@ -1667,6 +1667,14 @@
     <string name="wx_prompt_moments_label">Moments prompt</string>
     <string name="wx_prompt_ai_contacts_label">AI contact prompt</string>
     <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect immediately</string>
+    <string name="wx_preset_mode_section">Preset mode</string>
+    <string name="wx_preset_mode_switch">Preset mode</string>
+    <string name="wx_preset_mode_switch_hint">When on, private and group chat replies go through the preset you imported (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request. Off keeps the request exactly as before. Only affects chat replies. Turn off preset entries that conflict with the WeChat output format yourself</string>
+    <string name="wx_preset_mode_import">Import preset file…</string>
+    <string name="wx_preset_mode_imported">Imported: %1$s</string>
+    <string name="wx_preset_mode_none">No preset imported; chat replies will error while on</string>
+    <string name="wx_preset_mode_import_ok">Imported 「%1$s」; chat replies will use this preset</string>
+    <string name="wx_preset_mode_import_fail">Failed to parse the preset file: %1$s</string>
     <string name="wx_prompt_tier_section">Content version</string>
     <string name="wx_prompt_tier_hint">Switch the single-chat, group, story and moments prompts to this version in one tap (your own presets are deselected, not deleted); each slot can also be switched on its own below.</string>
     <string name="wx_prompt_tier_text">Text only</string>
@@ -1738,6 +1746,7 @@
     <string name="wx_error_empty_reply">The model returned no text (its thinking may have used up the token limit). Raise the reply token limit and retry</string>
     <string name="wx_error_contact_parse">Failed to parse contacts. Try again.</string>
     <string name="wx_error_parse_failed">Reply could not be parsed into messages. Try again.</string>
+    <string name="wx_error_preset_mode_unreadable">The preset-mode preset cannot be read (not imported or the file is broken). Re-import it, or turn off Preset mode in WeChat 「Prompts」 settings</string>
     <string name="wx_error_data_unreadable">The phone data file could not be read. Nothing was written; back up your data first</string>
     <string name="wx_error_time_not_synced">The WeChat clock is not synced yet; chat one round in the story first or set the time manually</string>
     <string name="wx_story_unrouted">%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped</string>

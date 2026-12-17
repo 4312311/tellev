@@ -105,6 +105,15 @@ data class WechatSettings(
      */
     val contentTier: String = WX_TIER_TEXT,
     /**
+     * 预设模式（聊天回复）：开 = 私聊 / 群聊回复改走正文同款预设管线（DefaultPromptEngine，
+     * 见 docs/WECHAT_PRESET_MODE_DESIGN.md）；关 = 与旧版请求完全一致。默认关。
+     */
+    val presetMode: Boolean = false,
+    /** 预设模式导入的预设名（显示与去重用）；空 = 未导入。 */
+    val presetModePresetName: String = "",
+    /** 预设模式导入的 ST 预设 JSON 原文：导入即存这里，请求时现解析（不进正文预设库、不动正文选择）。 */
+    val presetModePresetJson: String = "",
+    /**
      * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
      * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
      * 追加，切写法不动用户写过的提示词。
