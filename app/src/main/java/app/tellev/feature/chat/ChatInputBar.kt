@@ -13,6 +13,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,6 +69,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatInputBar(
     text: String,
@@ -94,7 +98,10 @@ internal fun ChatInputBar(
     val context = LocalContext.current
     val canSend = text.isNotBlank() || attachments.isNotEmpty()
     // 快速回复不常驻：点输入框（聚焦）时才在上方弹出 chips 行，焦点离开即收起。
+    // 键盘收起时 Compose 文本框仍持有焦点（isFocused 不会变 false），所以收起条件
+    // 必须同时看 IME 可见性，否则键盘关了 chips 行还挂着。
     var inputFocused by remember { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
 
     // 沉浸模式的紧凑尺寸：只减内外留白，输入框/按钮本体尺寸不动，保证好按。
     val outerVertical = if (compact) 6.dp else 10.dp
@@ -113,7 +120,7 @@ internal fun ChatInputBar(
         // 快速回复按钮行：输入框聚焦时展开，folder 尾部带 › 表示下级菜单；
         // 平时（未聚焦）不占可视面积。
         AnimatedVisibility(
-            visible = inputFocused && quickReplies.isNotEmpty(),
+            visible = inputFocused && imeVisible && quickReplies.isNotEmpty(),
             enter = expandVertically(animationSpec = tween(150)) + fadeIn(tween(150)),
             exit = shrinkVertically(animationSpec = tween(150)) + fadeOut(tween(150)),
         ) {
