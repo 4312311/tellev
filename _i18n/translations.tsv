@@ -1804,11 +1804,11 @@ mediagen_preview_pending_empty	Nothing pending or failed	未生成・失敗は�
 mediagen_floor_regen_done	Floor %1$d regenerated: %2$d succeeded	第 %1$d 楼の再生成完了：成功 %2$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공
 mediagen_floor_regen_partial	Floor %1$d regenerated: %2$d succeeded, %3$d failed	第 %1$d 楼の再生成完了：成功 %2$d 枚、失敗 %3$d 枚	%1$d번째 층 재생성 완료: %2$d장 성공, %3$d장 실패
 mediagen_retry_streaming	This floor is still generating; retry after the reply finishes	このフロートは生成中です。返信完了後に再試行してください	이 층은 아직 응답 생성 중입니다. 완료 후 다시 시도하세요
-wx_menu_ai_avatars	AI avatars	AIアバター生成	AI 아바타 생성
+wx_menu_ai_avatars	AI contact avatars	AI連絡先アイコン生成	AI 연락처 아바타 생성
 wx_me_ai_avatars_desc	Writes appearance prompts from personas and world books, then generates avatars	人設と世界書から外見プロンプトを書き、アバターを順に生成	인물 설정과 월드북으로 외모 프롬프트를 쓰고 아바타를 생성합니다
 wx_avatar_need_contacts	Generate AI contacts first	先にAI連絡先を生成してください	먼저 AI 연락처를 생성하세요
 wx_avatar_generating_progress	Generating avatars %1$d/%2$d	アバターを生成中 %1$d/%2$d	아바타 생성 중 %1$d/%2$d
-wx_avatar_intro	Rewrites each checked contact's appearance prompt from their persona, the story and the world books, framed at that contact's next pose in the rotation (shown in small text below); the rotation advances each run, so run it a few times to pick between framings.	チェックした連絡先の外見プロンプトを人設・ストーリー・世界書から書き直し、それぞれの次の構図（下の小字）で生成します。構図は実行ごとに進むので、何度か回して構図を選べます。	선택한 연락처의 외모 프롬프트를 인물 설정·스토리·월드북으로 다시 쓰고, 각자 다음 구도(아래 작은 글씨)로 생성합니다. 구도는 실행마다 진행되므로 몇 번 돌려가며 고를 수 있습니다.
+wx_avatar_intro	Rewrites each contact's appearance prompt from their persona, the story and the world books, then generates avatars one by one. Every contact gets a random framing when the dialog opens (small text below); unchecking and re-checking switches to a different framing.	連絡先の外見プロンプトを人設・ストーリー・世界書から書き直し、順にアイコンを生成します。ダイアログを開くと各連絡先にランダムな構図が割り当てられ（下の小字）、チェックを外して付け直すと別の構図に変わります。	연락처의 외모 프롬프트를 인물 설정·스토리·월드북으로 다시 쓰고, 하나씩 아바타를 생성합니다. 대화상자를 열면 각 연락처에 무작위 구도가 배정되고(아래 작은 글씨), 선택을 해제했다가 다시 하면 다른 구도로 바뀝니다.
 wx_avatar_tag_has_prompt	Has prompt	プロンプトあり	프롬프트 있음
 wx_avatar_pose_this	This run's pose: %1$s	今回の構図: %1$s	이번 구도: %1$s
 wx_avatar_pose_closeup_front	Close-up, front	正面アップ	정면 클로즈업

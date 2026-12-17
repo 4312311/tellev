@@ -611,6 +611,16 @@ private fun AiAvatarsDialog(
         mutableStateOf(data.contacts.filter { it.avatarPrompt.isBlank() }.map { it.id }.toSet())
     }
     val contacts = data.contacts
+    // 本次弹窗内每人随机分配的镜头（AVATAR_POSES 下标）：进弹窗第一次取用时随机，
+    // 之后取消勾选再勾选会换一个（换时避开当前值，保证肉眼可见地变）。
+    val poseOf = remember { androidx.compose.runtime.mutableStateMapOf<String, Int>() }
+    fun poseIndexFor(contactId: String): Int =
+        poseOf.getOrPut(contactId) { kotlin.random.Random.nextInt(WechatPromptKit.AVATAR_POSES.size) }
+    fun reshufflePose(contactId: String) {
+        val n = WechatPromptKit.AVATAR_POSES.size
+        val current = poseIndexFor(contactId)
+        poseOf[contactId] = (current + 1 + kotlin.random.Random.nextInt(n - 1)) % n
+    }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_menu_ai_avatars),
@@ -648,6 +658,7 @@ private fun AiAvatarsDialog(
                                 .fillMaxWidth()
                                 .clickable {
                                     checked = if (contact.id in checked) checked - contact.id else checked + contact.id
+                                    if (contact.id in checked) reshufflePose(contact.id)
                                 }
                                 .padding(vertical = 2.dp),
                         ) {
@@ -655,6 +666,7 @@ private fun AiAvatarsDialog(
                                 checked = contact.id in checked,
                                 onCheckedChange = {
                                     checked = if (it) checked + contact.id else checked - contact.id
+                                    if (it) reshufflePose(contact.id)
                                 },
                             )
                             WxContactAvatar(data = data, contactId = contact.id, size = 36.dp)
@@ -662,11 +674,11 @@ private fun AiAvatarsDialog(
                             Column(Modifier.weight(1f)) {
                                 Text(contact.displayName().ifBlank { "?" }, fontSize = 15.sp, color = Wx.fg0, maxLines = 1)
                                 if (contact.id in checked) {
-                                    // 本次镜头：批量按各自下一机位让 AI 写进提示词（小字标出）。
+                                    // 本次镜头：批量按弹窗随机分配的机位让 AI 写进提示词（小字标出）。
                                     Text(
                                         stringResource(
                                             R.string.wx_avatar_pose_this,
-                                            poseLabels[WechatPromptKit.avatarPose(contact.avatarPoseIndex).key].orEmpty(),
+                                            poseLabels[WechatPromptKit.avatarPose(poseIndexFor(contact.id)).key].orEmpty(),
                                         ),
                                         fontSize = 12.sp,
                                         color = Wx.brand,
@@ -704,7 +716,10 @@ private fun AiAvatarsDialog(
         confirmEnabled = mediaReady && checked.isNotEmpty(),
         onConfirm = {
             onDismiss()
-            viewModel.generateAvatarsBatch(checked.toList())
+            viewModel.generateAvatarsBatch(
+                checked.toList(),
+                checked.associate { it to WechatPromptKit.AVATAR_POSES[poseIndexFor(it)].instruction },
+            )
         },
         dismissText = stringResource(R.string.wx_cancel),
     )

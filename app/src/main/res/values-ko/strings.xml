@@ -1816,11 +1816,11 @@
     <string name="wx_inner_edit_hint">속마음 (선택, 입 밖에 내지 않은 말)</string>
     <string name="wx_prompt_timetag_label">시간 태그 알림</string>
     <string name="wx_prompt_timetag_note">본문 요청의 마지막 줄에 매번 이 알림이 주입되어, 모델이 &lt;CurrentDateTime&gt;yyyy-MM-dd HH:mm&lt;/CurrentDateTime&gt; 시간 태그를 붙이도록 요구합니다. 내장 문구는 읽기 전용이며, \'복사\'를 눌러 자기 프리셋으로 만들면 수정할 수 있습니다. 프리셋을 선택하지 않으면 내장 문구가 사용됩니다.</string>
-    <string name="wx_menu_ai_avatars">AI 아바타 생성</string>
+    <string name="wx_menu_ai_avatars">AI 연락처 아바타 생성</string>
     <string name="wx_me_ai_avatars_desc">인물 설정과 월드북으로 외모 프롬프트를 쓰고 아바타를 생성합니다</string>
     <string name="wx_avatar_need_contacts">먼저 AI 연락처를 생성하세요</string>
     <string name="wx_avatar_generating_progress">아바타 생성 중 %1$d/%2$d</string>
-    <string name="wx_avatar_intro">선택한 연락처의 외모 프롬프트를 인물 설정·스토리·월드북으로 다시 쓰고, 각자 다음 구도(아래 작은 글씨)로 생성합니다. 구도는 실행마다 진행되므로 몇 번 돌려가며 고를 수 있습니다.</string>
+    <string name="wx_avatar_intro">연락처의 외모 프롬프트를 인물 설정·스토리·월드북으로 다시 쓰고, 하나씩 아바타를 생성합니다. 대화상자를 열면 각 연락처에 무작위 구도가 배정되고(아래 작은 글씨), 선택을 해제했다가 다시 하면 다른 구도로 바뀝니다.</string>
     <string name="wx_avatar_tag_has_prompt">프롬프트 있음</string>
     <string name="wx_avatar_pose_this">이번 구도: %1$s</string>
     <string name="wx_avatar_pose_closeup_front">정면 클로즈업</string>

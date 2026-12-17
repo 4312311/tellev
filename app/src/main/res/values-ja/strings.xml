@@ -1816,11 +1816,11 @@
     <string name="wx_inner_edit_hint">心の声（任意、口に出さなかった言葉）</string>
     <string name="wx_prompt_timetag_label">時間タグのリマインダー</string>
     <string name="wx_prompt_timetag_note">本文リクエストの最終行に毎回この注意書きが注入され、モデルは必ず &lt;CurrentDateTime&gt;yyyy-MM-dd HH:mm&lt;/CurrentDateTime&gt; の時間タグを付けるよう求められます。内蔵文は読み取り専用で、「コピー」をタップして自分のプリセットにすれば編集できます。プリセット未選択のときは内蔵文が使われます。</string>
-    <string name="wx_menu_ai_avatars">AIアバター生成</string>
+    <string name="wx_menu_ai_avatars">AI連絡先アイコン生成</string>
     <string name="wx_me_ai_avatars_desc">人設と世界書から外見プロンプトを書き、アバターを順に生成</string>
     <string name="wx_avatar_need_contacts">先にAI連絡先を生成してください</string>
     <string name="wx_avatar_generating_progress">アバターを生成中 %1$d/%2$d</string>
-    <string name="wx_avatar_intro">チェックした連絡先の外見プロンプトを人設・ストーリー・世界書から書き直し、それぞれの次の構図（下の小字）で生成します。構図は実行ごとに進むので、何度か回して構図を選べます。</string>
+    <string name="wx_avatar_intro">連絡先の外見プロンプトを人設・ストーリー・世界書から書き直し、順にアイコンを生成します。ダイアログを開くと各連絡先にランダムな構図が割り当てられ（下の小字）、チェックを外して付け直すと別の構図に変わります。</string>
     <string name="wx_avatar_tag_has_prompt">プロンプトあり</string>
     <string name="wx_avatar_pose_this">今回の構図: %1$s</string>
     <string name="wx_avatar_pose_closeup_front">正面アップ</string>

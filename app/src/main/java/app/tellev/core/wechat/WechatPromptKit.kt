@@ -1909,15 +1909,16 @@ object WechatPromptKit {
     }
 
     // ----------------------------------------------------------------------
-    // Avatar pose cycle (AI 生成头像的镜头轮换)
+    // Avatar poses (AI 生成联系人头像的机位)
     // ----------------------------------------------------------------------
 
-    /** One framing of the cycle; [instruction] is what the prompt-writing AI is told (Chinese — it re-words per the output format). */
+    /** One framing; [instruction] is what the prompt-writing AI is told (Chinese — it re-words per the output format). */
     data class AvatarPose(val key: String, val instruction: String)
 
     /**
-     * 头像镜头轮换表：AI 生成头像每跑一轮，每个联系人按自己的 avatarPoseIndex 取下一
-     * 机位，由 AI 把机位写进提示词（景别与朝向）；连续跑就能在几种镜头间轮着挑。
+     * 头像机位表：AI 生成联系人头像的弹窗进入时给每个联系人随机取一个机位（取消勾选
+     * 再勾选会换一个），由 AI 把机位写进提示词（景别与朝向）。联系人身上的
+     * avatarPoseIndex 只是旧轮换机制留下的存档字段，不再是取机位的依据。
      */
     val AVATAR_POSES = listOf(
         AvatarPose("closeup_front", "正面近景特写，人物正对镜头"),

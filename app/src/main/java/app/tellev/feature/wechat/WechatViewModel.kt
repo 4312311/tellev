@@ -1592,18 +1592,6 @@ class WechatViewModel(
         return ok
     }
 
-    /** 批量出图后推进镜头轮换指针：本轮消耗掉机位的联系人各 +1，下一轮换下一机位。 */
-    private suspend fun advanceAvatarPoses(sessionId: String, contactIds: Collection<String>) {
-        if (contactIds.isEmpty()) return
-        runCatching {
-            store.update(sessionId) { current ->
-                current.copy(contacts = current.contacts.map { c ->
-                    if (c.id in contactIds) c.copy(avatarPoseIndex = c.avatarPoseIndex + 1) else c
-                })
-            }
-        }
-    }
-
     /**
      * 资料页「AI 生成头像 / 重新生成」：提示词为空时先让 AI 写一条（微信服务商，一次
      * 请求只写这一个联系人），然后按提示词出图。镜头轮换只在「AI 生成头像」批量里，
@@ -1670,13 +1658,13 @@ class WechatViewModel(
     val avatarMediaReady: StateFlow<Boolean> = _avatarMediaReady
 
     /**
-     * 头像批量：先让 AI 一次重写整批的提示词——每个联系人按自己的下一个镜头构图
-     * （「本次的镜头用：…」写进请求，由 AI 按提示词写法落笔；世界书只发一遍），再逐个
-     * 出图，出图提示词不再由代码拼镜头。镜头轮换指针在提示词写完后推进，资料页单发
-     * 不参与轮换。失败互不拖累：提示词整体失败时整批停下；单张出图失败只计失败数。
-     * 结束经 [pendingDialog] 弹窗（切出微信先暂存，回来即弹；换了正文会话则不弹）。
+     * 头像批量：先让 AI 一次重写整批的提示词——每个联系人按 [poses] 里本次分配的镜头
+     * 构图（「本次的镜头用：…」写进请求，由 AI 按提示词写法落笔；镜头由弹窗进入时随机
+     * 分配、重新勾选时换一个，世界书只发一遍），再逐个出图，出图提示词不再由代码拼镜头。
+     * 资料页单发不参与镜头分配。失败互不拖累：提示词整体失败时整批停下；单张出图失败
+     * 只计失败数。结束经 [pendingDialog] 弹窗（切出微信先暂存，回来即弹；换了正文会话则不弹）。
      */
-    fun generateAvatarsBatch(contactIds: List<String>) {
+    fun generateAvatarsBatch(contactIds: List<String>, poses: Map<String, String> = emptyMap()) {
         val id = _sessionId.value ?: return
         val ids = contactIds.toSet()
         if (ids.isEmpty()) return
@@ -1686,18 +1674,18 @@ class WechatViewModel(
             var ok = 0
             var fatalMessage: String? = null
             try {
-                // 1) 整批提示词一次重写：每个联系人带上自己本轮的镜头（世界书只发一遍）。
+                // 1) 整批提示词一次重写：每个联系人带上自己本次的镜头（世界书只发一遍）。
                 val contacts = readPhone(id).contacts.filter { it.id in ids }
-                val poses = contacts.associate { it.id to WechatPromptKit.avatarPose(it.avatarPoseIndex).instruction }
+                val poseByContact = contacts.associate { c ->
+                    c.id to (poses[c.id] ?: WechatPromptKit.avatarPose(c.avatarPoseIndex).instruction)
+                }
                 if (contacts.isNotEmpty()) {
-                    val written = comms.generateAvatarPrompts(id, contacts, poses)
+                    val written = comms.generateAvatarPrompts(id, contacts, poseByContact)
                     fatalMessage = when {
                         written.error != null && written.prompts.isEmpty() -> written.error
                         !applyAvatarPrompts(id, written.prompts) -> UiStrings.get(S.wx_error_data_unreadable)
                         else -> null
                     }
-                    // 本轮消耗掉的机位推进一格；模型漏写的联系人也推进（下轮换下一镜头）。
-                    if (fatalMessage == null) advanceAvatarPoses(id, contacts.map { it.id })
                 }
                 // 2) 逐个出图；写到一半模型漏掉的联系人算失败。
                 if (fatalMessage == null) {
