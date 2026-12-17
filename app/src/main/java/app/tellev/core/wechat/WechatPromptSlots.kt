@@ -53,13 +53,7 @@ enum class WechatPromptSlot(val id: String) {
      * must carry a `<CurrentDateTime>` time tag. See [WechatStoryBridge.TIME_TAG_REMINDER]
      * for why it rides the tail instead of a depth entry.
      */
-    TIME_TAG("timeTag"),
-    /** 强破限模式的头部接管剧场：strict 模式聊天回复的第 1 条 system。 */
-    STRICT_HEAD("strictHead"),
-    /** 强破限模式的过门：历史块之前的那条 system（「设定我都记牢啦……以下是聊天记录」）。 */
-    STRICT_BRIDGE("strictBridge"),
-    /** 强破限模式的尾部压制：strict 模式聊天回复的最后一条 system。 */
-    STRICT_TAIL("strictTail");
+    TIME_TAG("timeTag");
 
     /**
      * Whether the built-in text asks for pictures / videos at all. These slots come in one text
@@ -89,9 +83,6 @@ enum class WechatPromptSlot(val id: String) {
         PROXY_SEND -> WechatPromptKit.initialProxySendPrompt()
         MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier), worldBookImageRules)
         TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
-        STRICT_HEAD -> WechatPromptKit.initialStrictHeadPrompt()
-        STRICT_BRIDGE -> WechatPromptKit.initialStrictBridgePrompt()
-        STRICT_TAIL -> WechatPromptKit.initialStrictTailPrompt()
     }
 
     /** The built-in text of the text tier. */

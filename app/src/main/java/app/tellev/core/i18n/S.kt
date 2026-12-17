@@ -1670,13 +1670,6 @@ object S {
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
     const val wx_prompt_slots_note = "wx_prompt_slots_note"
-    const val wx_prompt_strict_section = "wx_prompt_strict_section"
-    const val wx_prompt_strict_switch = "wx_prompt_strict_switch"
-    const val wx_prompt_strict_switch_hint = "wx_prompt_strict_switch_hint"
-    const val wx_prompt_strict_head_label = "wx_prompt_strict_head_label"
-    const val wx_prompt_strict_bridge_label = "wx_prompt_strict_bridge_label"
-    const val wx_prompt_strict_tail_label = "wx_prompt_strict_tail_label"
-    const val wx_prompt_strict_note = "wx_prompt_strict_note"
     const val wx_prompt_tier_section = "wx_prompt_tier_section"
     const val wx_prompt_tier_hint = "wx_prompt_tier_hint"
     const val wx_prompt_tier_text = "wx_prompt_tier_text"
@@ -1748,7 +1741,6 @@ object S {
     const val wx_error_empty_reply = "wx_error_empty_reply"
     const val wx_error_contact_parse = "wx_error_contact_parse"
     const val wx_error_parse_failed = "wx_error_parse_failed"
-    const val wx_error_strict_refused = "wx_error_strict_refused"
     const val wx_error_data_unreadable = "wx_error_data_unreadable"
     const val wx_error_time_not_synced = "wx_error_time_not_synced"
     const val wx_story_unrouted = "wx_story_unrouted"
@@ -3673,13 +3665,6 @@ object S {
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
         "wx_prompt_slots_note" to R.string.wx_prompt_slots_note,
-        "wx_prompt_strict_section" to R.string.wx_prompt_strict_section,
-        "wx_prompt_strict_switch" to R.string.wx_prompt_strict_switch,
-        "wx_prompt_strict_switch_hint" to R.string.wx_prompt_strict_switch_hint,
-        "wx_prompt_strict_head_label" to R.string.wx_prompt_strict_head_label,
-        "wx_prompt_strict_bridge_label" to R.string.wx_prompt_strict_bridge_label,
-        "wx_prompt_strict_tail_label" to R.string.wx_prompt_strict_tail_label,
-        "wx_prompt_strict_note" to R.string.wx_prompt_strict_note,
         "wx_prompt_tier_section" to R.string.wx_prompt_tier_section,
         "wx_prompt_tier_hint" to R.string.wx_prompt_tier_hint,
         "wx_prompt_tier_text" to R.string.wx_prompt_tier_text,
@@ -3751,7 +3736,6 @@ object S {
         "wx_error_empty_reply" to R.string.wx_error_empty_reply,
         "wx_error_contact_parse" to R.string.wx_error_contact_parse,
         "wx_error_parse_failed" to R.string.wx_error_parse_failed,
-        "wx_error_strict_refused" to R.string.wx_error_strict_refused,
         "wx_error_data_unreadable" to R.string.wx_error_data_unreadable,
         "wx_error_time_not_synced" to R.string.wx_error_time_not_synced,
         "wx_story_unrouted" to R.string.wx_story_unrouted,
@@ -5677,13 +5661,6 @@ object S {
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
         "wx_prompt_slots_note" to "每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效",
-        "wx_prompt_strict_section" to "强破限模式",
-        "wx_prompt_strict_switch" to "强破限模式",
-        "wx_prompt_strict_switch_hint" to "开启后，私聊/群聊回复改走「强破限」请求管线（剧场接管、分条消息、回复前先思考），对审核严的模型更稳；关闭时与原来的请求完全一致。只影响聊天回复，不影响 AI 代发、朋友圈等",
-        "wx_prompt_strict_head_label" to "强破限 · 头部接管",
-        "wx_prompt_strict_bridge_label" to "强破限 · 过门",
-        "wx_prompt_strict_tail_label" to "强破限 · 尾部压制",
-        "wx_prompt_strict_note" to "这三个槽位只在强破限模式开启时随聊天回复发送，关闭时不参与任何请求；单聊、群聊提示词两种模式共用；「破限提示词」只在强破限模式关闭时随聊天回复发送。",
         "wx_prompt_tier_section" to "内容版本",
         "wx_prompt_tier_hint" to "一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。",
         "wx_prompt_tier_text" to "文字版",
@@ -5755,7 +5732,6 @@ object S {
         "wx_error_empty_reply" to "模型没有返回正文（思考可能占满了 token 上限），请调高「回复 token 上限」后重试",
         "wx_error_contact_parse" to "联系人解析失败，请重试",
         "wx_error_parse_failed" to "回复无法解析为消息，请重试",
-        "wx_error_strict_refused" to "模型拒绝了这次回复（疑似被安全策略拦截），可换个说法重发，或在微信「提示词」设置里关闭强破限模式",
         "wx_error_data_unreadable" to "手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据",
         "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",

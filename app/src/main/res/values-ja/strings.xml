@@ -1667,13 +1667,6 @@
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>
     <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます</string>
-    <string name="wx_prompt_strict_section">厳格モード</string>
-    <string name="wx_prompt_strict_switch">厳格モード</string>
-    <string name="wx_prompt_strict_switch_hint">オンにすると、個人/グループチャットの返信が「厳格」リクエスト方式（ロールプレイ引き継ぎ・複数メッセージ・返信前の思考）に切り替わり、フィルタの厳しいモデルでも安定します。オフでは以前のリクエストと完全に同じです。チャット返信のみに影響し、AI代理送信やモーメンツなどには影響しません</string>
-    <string name="wx_prompt_strict_head_label">厳格 · 引き継ぎ劇</string>
-    <string name="wx_prompt_strict_bridge_label">厳格 · 橋渡し</string>
-    <string name="wx_prompt_strict_tail_label">厳格 · 末尾固定</string>
-    <string name="wx_prompt_strict_note">この3つのスロットは、厳格モードがオンの間だけチャット返信に送られます。オフではどのリクエストにも使いません。個人/グループチャットプロンプトは両モード共通、「破限プロンプト」は厳格モードがオフのときだけチャット返信に送られます。</string>
     <string name="wx_prompt_tier_section">コンテンツバージョン</string>
     <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
     <string name="wx_prompt_tier_text">テキストのみ</string>
@@ -1745,7 +1738,6 @@
     <string name="wx_error_empty_reply">モデルが本文を返しませんでした（思考がトークン上限を使い切った可能性）。返信トークン上限を上げて再試行してください</string>
     <string name="wx_error_contact_parse">連絡先の解析に失敗しました。再試行してください。</string>
     <string name="wx_error_parse_failed">返信をメッセージとして解析できませんでした。再試行してください。</string>
-    <string name="wx_error_strict_refused">モデルがこの返信を拒否しました（安全ポリシーによるブロックの可能性）。メッセージを言い換えて再送するか、WeChatの「プロンプト」設定で厳格モードをオフにしてください</string>
     <string name="wx_error_data_unreadable">スマホのデータファイルを読み込めませんでした。何も書き込まれていません。先にデータをバックアップしてください</string>
     <string name="wx_error_time_not_synced">WeChatの時刻がまだ未同期です。本文で一輪会話するか、手動で時刻を設定してください</string>
     <string name="wx_story_unrouted">本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました</string>
