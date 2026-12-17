@@ -133,8 +133,8 @@ class WechatPresetModeTest {
     }
 
     @Test
-    fun `history header labels the block and carries the peer group records`() {
-        // 私聊：说明行 + 群聊记录块（有内容时）垫在历史前面。
+    fun `history header floors split background blocks from the history label`() {
+        // 私聊：背景块楼层（「TA 参加的群聊记录」，有内容才有）+ 说明行楼层，说明行紧贴历史。
         val d = data().copy(
             chats = listOf(
                 WxChat(
@@ -148,26 +148,27 @@ class WechatPresetModeTest {
             ),
         )
         val peerGroup = WechatPromptKit.peerGroupHistoryText(d, d.chats.first(), 100, 10, 0)
-        val header = WechatPromptKit.presetModeHistoryHeader(d, d.chats.first(), peerGroup)
-        assertTrue(header.contains("【TA 参加的群聊记录】"))
-        assertTrue(header.contains("【聊天记录】以下是「林雨」与阿测的微信私聊记录"))
-        assertTrue(header.contains("按时间从旧到新"))
-        assertTrue(header.contains("<wechat> 块是你当时回复的原样"))
-        // 说明行在群聊记录块之后（紧贴历史第一条）。
-        assertTrue(header.indexOf("【TA 参加的群聊记录】") < header.indexOf("【聊天记录】"))
-        // 没有群聊记录时只出说明行。
-        val bare = WechatPromptKit.presetModeHistoryHeader(data(), chat(), "")
-        assertFalse(bare.contains("【TA 参加的群聊记录】"))
-        assertTrue(bare.contains("【聊天记录】"))
-        // 群聊窗口：说明写的是群聊，成员私聊记录块（有内容时）也在说明行之前。
+        val floors = WechatPromptKit.presetModeHeaderFloors(d, d.chats.first(), peerGroup)
+        assertEquals(2, floors.size)
+        assertTrue(floors[0].content.contains("【TA 参加的群聊记录】"))
+        assertFalse(floors[0].content.contains("【聊天记录】以下是"))
+        assertTrue(floors[1].content.contains("【聊天记录】以下是「林雨」与阿测的微信私聊记录"))
+        assertTrue(floors[1].content.contains("按时间从旧到新"))
+        assertTrue(floors[1].content.contains("<wechat> 块是你当时回复的原样"))
+        // 没有背景块时只剩说明行楼层。
+        val bare = WechatPromptKit.presetModeHeaderFloors(data(), chat(), "")
+        assertEquals(1, bare.size)
+        assertTrue(bare[0].content.contains("【聊天记录】"))
+        // 群聊窗口：说明写的是群聊；成员私聊记录块是背景楼层，说明行楼层在它后面。
         val groupChat = chat().copy(type = WX_CHAT_GROUP, groupName = "一家亲", memberIds = listOf("p1"))
         val memberBlock = WechatPromptKit.groupMemberPrivateHistoryText(d, groupChat, 100)
         assertTrue(memberBlock.contains("林雨"))
-        val groupHeader = WechatPromptKit.presetModeHistoryHeader(d, groupChat, "", memberBlock)
-        assertTrue(groupHeader.contains("微信群聊「一家亲」的聊天记录"))
-        assertTrue(groupHeader.contains("【群成员与用户的私聊记录】"))
-        assertTrue(groupHeader.indexOf("【群成员与用户的私聊记录】") < groupHeader.indexOf("【聊天记录】"))
-        assertFalse(groupHeader.contains("微信私聊记录"))
+        val groupFloors = WechatPromptKit.presetModeHeaderFloors(d, groupChat, "", memberBlock)
+        assertEquals(2, groupFloors.size)
+        assertTrue(groupFloors[0].content.contains("【群成员与用户的私聊记录】"))
+        assertFalse(groupFloors[0].content.contains("【聊天记录】以下是"))
+        assertTrue(groupFloors[1].content.contains("【聊天记录】以下是微信群聊「一家亲」的聊天记录"))
+        assertFalse(groupFloors[1].content.contains("微信私聊记录"))
     }
 
     @Test

@@ -582,20 +582,13 @@ class WechatComms(
             settings.historyMessageLimit,
             tier,
         )
-        // 历史头部：聊天记录说明 + 私聊的「TA 参加的群聊记录」。一条 system 楼层垫在历史
-        // 前面——引擎里 system 楼层不计 depth，不影响注入落位；「历史保持连续」开着时
-        // 它紧跟在注入块之后、贴着历史第一条。
-        val floorsWithHeader = if (floors.isEmpty()) floors else listOf(
-            ChatMessage(
-                id = "wxp-head",
-                role = MessageRole.System,
-                name = "",
-                content = WechatPromptKit.presetModeHistoryHeader(
-                    data, chat, settings.peerGroupText(data, chat), settings.memberPrivateText(data, chat),
-                ),
-                createdAtMillis = 0L,
-            ),
-        ) + floors
+        // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
+        // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
+        // 不影响注入落位；「历史保持连续」开着时它们紧跟在注入块之后、贴着历史第一条。
+        val floorsWithHeader = if (floors.isEmpty()) floors else
+            WechatPromptKit.presetModeHeaderFloors(
+                data, chat, settings.peerGroupText(data, chat), settings.memberPrivateText(data, chat),
+            ) + floors
         return PromptBuildRequest(
             character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
             persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),

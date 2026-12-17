@@ -1536,36 +1536,38 @@ object WechatPromptKit {
     }
 
     /**
-     * 预设模式的历史头部：紧贴第一条历史楼层之前的一条 system 说明——标注下面这块是
-     * 微信聊天记录、方向从旧到新、每行怎么读、<wechat> 块是当时回复的原样。此前模型只能
-     * 靠尾注里的格式规则反推这些行的含义，说明离历史开头隔了整块。两个背景块有内容时也
-     * 放在这里、在说明行之前：私聊窗口的「TA 参加的群聊记录」（[peerGroupHistoryText]）、
-     * 群聊窗口的「群成员与用户的私聊记录」（[groupMemberPrivateHistoryText]）；
-     * 调用方在 floors 为空时不插这个头。
+     * 预设模式的历史头部楼层（调用方垫在第一条历史楼层之前，floors 为空时不插）：
+     *  - 背景块楼层（有内容才有）：私聊窗口的「TA 参加的群聊记录」
+     *    （[peerGroupHistoryText]）、群聊窗口的「群成员与用户的私聊记录」
+     *    （[groupMemberPrivateHistoryText]）——它们是背景材料，不是聊天记录本体；
+     *  - 说明行楼层（始终有）：标注下面这个节点开始是微信聊天记录、方向从旧到新、
+     *    每行怎么读、<wechat> 块是当时回复的原样。背景材料和「历史从这开始」的标注
+     *    分开各占一个节点，历史开头有明确的边界。
      */
-    fun presetModeHistoryHeader(
+    fun presetModeHeaderFloors(
         data: WechatData,
         chat: WxChat,
         peerGroupText: String,
         memberPrivateText: String = "",
-    ): String = buildString {
-        if (peerGroupText.isNotBlank()) {
-            append(peerGroupText)
-            append("\n\n")
-        }
-        if (memberPrivateText.isNotBlank()) {
-            append(memberPrivateText)
-            append("\n\n")
+    ): List<ChatMessage> {
+        val out = mutableListOf<ChatMessage>()
+        val background = listOf(peerGroupText, memberPrivateText).filter { it.isNotBlank() }.joinToString("\n\n")
+        if (background.isNotBlank()) {
+            out += ChatMessage(id = "wxp-bg", role = MessageRole.System, name = "", content = background, createdAtMillis = 0L)
         }
         val chatName = data.chatPromptName(chat)
-        append(
-            if (chat.type == WX_CHAT_GROUP) {
-                "【聊天记录】以下是微信群聊「$chatName」的聊天记录，按时间从旧到新；"
-            } else {
-                "【聊天记录】以下是「$chatName」与${data.userInfo.nickname.ifBlank { "用户" }}的微信私聊记录，按时间从旧到新；"
-            },
-        )
-        append("每行格式为 [HH:mm] [消息类型]发送人: 内容，其中 <wechat> 块是你当时回复的原样。")
+        val label = buildString {
+            append(
+                if (chat.type == WX_CHAT_GROUP) {
+                    "【聊天记录】以下是微信群聊「$chatName」的聊天记录，按时间从旧到新；"
+                } else {
+                    "【聊天记录】以下是「$chatName」与${data.userInfo.nickname.ifBlank { "用户" }}的微信私聊记录，按时间从旧到新；"
+                },
+            )
+            append("每行格式为 [HH:mm] [消息类型]发送人: 内容，其中 <wechat> 块是你当时回复的原样。")
+        }
+        out += ChatMessage(id = "wxp-head", role = MessageRole.System, name = "", content = label, createdAtMillis = 0L)
+        return out
     }
 
     /** 预设模式的合成卡：卡名由调用方解析（联系人挂卡名 → 正文卡名 → 窗口名），人设进 description，剧情背景进 scenario。 */
