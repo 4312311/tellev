@@ -1,6 +1,7 @@
 package app.tellev.core.wechat
 
 import app.tellev.core.media.MediaTagScanner
+import app.tellev.core.model.MessageReasoning
 import java.util.Calendar
 
 /**
@@ -75,7 +76,7 @@ object WechatReplyParser {
     private val TIME_BARE = Regex("""^(\d{1,2}):(\d{2})\s+""")
 
     /** Inlined reasoning blocks some models mix into the content field. */
-    internal val THINK_BLOCK = Regex("""<think(?:ing)?>[\s\S]*?</think(?:ing)?>""", RegexOption.IGNORE_CASE)
+    internal val THINK_BLOCK = MessageReasoning.block
 
     /**
      * The wrapper block the prompt asks for; its content is the whole reply. The opening tag

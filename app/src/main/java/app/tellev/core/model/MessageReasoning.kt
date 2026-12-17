@@ -7,11 +7,16 @@ object MessageReasoning {
     @kotlinx.serialization.Serializable
     data class Parts(val body: String, val reasoning: String = "", val status: String = "none")
 
-    private val prefix = Regex("""^\s*<(think|reasoning)>""", RegexOption.IGNORE_CASE)
-    private val tag = Regex("""</?(?:think|reasoning)>""", RegexOption.IGNORE_CASE)
+    // think / thinking / thought / reasoning plus preset-specific suffixes such as think_nya.
+    const val TAG_NAME = """(?:think(?:ing)?|thought|reasoning)(?:_[a-z0-9]+)?"""
+    val openTag = Regex("""^\s*<($TAG_NAME)>""", RegexOption.IGNORE_CASE)
+    private val tag = Regex("""</?($TAG_NAME)>""", RegexOption.IGNORE_CASE)
+
+    /** A complete same-name block anywhere in the text, for stripping inline reasoning. */
+    val block = Regex("""<($TAG_NAME)>[\s\S]*?</\1>""", RegexOption.IGNORE_CASE)
 
     fun split(text: String): Parts {
-        val start = prefix.find(text) ?: return Parts(text)
+        val start = openTag.find(text) ?: return Parts(text)
         // Nested/mismatched tags are ambiguous. Preserve the original instead of guessing.
         val end = tag.find(text, start.range.last + 1)
         if (end == null || !end.value.equals("</${start.groupValues[1]}>", ignoreCase = true)) {
@@ -25,7 +30,7 @@ object MessageReasoning {
     }
 
     fun fromResponse(text: String, apiReasoning: String): Parts {
-        val start = prefix.find(text)
+        val start = openTag.find(text)
         if (start != null && tag.find(text, start.range.last + 1) == null) {
             val unclosed = text.substring(start.range.last + 1).trim()
             val mergedReasoning = listOf(apiReasoning, unclosed).filter { it.isNotBlank() }.joinToString("\n\n")
@@ -60,9 +65,17 @@ fun ChatMessage.reasoningParts(): MessageReasoning.Parts {
     if (role != MessageRole.Character && role != MessageRole.Assistant) return MessageReasoning.Parts(text)
     val extra = selectedReasoningExtra()
     val reasoning = (extra["reasoning"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-    return if ((extra["tellev_reasoning_separated"] as? JsonPrimitive)?.booleanOrNull == true || reasoning.isNotEmpty()) {
-        MessageReasoning.Parts(text, reasoning, "stored")
-    } else MessageReasoning.split(text)
+    val stored =
+        if ((extra["tellev_reasoning_separated"] as? JsonPrimitive)?.booleanOrNull == true || reasoning.isNotEmpty()) reasoning
+        else ""
+    // A leading tag block in the text itself still wins: edited or imported messages can carry
+    // the real reasoning inline (e.g. <think_nya>) next to an older stored record.
+    val inline = MessageReasoning.split(text)
+    if (inline.status == "parsed" || (inline.status == "unclosed" && stored.isBlank())) {
+        return inline.copy(reasoning = listOf(inline.reasoning, stored).filter(String::isNotBlank).joinToString("\n\n"))
+    }
+    if (stored.isNotEmpty()) return MessageReasoning.Parts(text, stored, "stored")
+    return inline
 }
 
 /** Store provider text for explicit chat export, and only structural diagnostics for inspection. */

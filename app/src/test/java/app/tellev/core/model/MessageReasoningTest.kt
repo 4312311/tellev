@@ -97,6 +97,36 @@ class MessageReasoningTest {
         assertEquals("", next.reasoningParts().reasoning)
     }
 
+    @Test fun `preset-specific reasoning tag suffixes are parsed`() {
+        assertEquals(MessageReasoning.Parts("body", "thought", "parsed"), MessageReasoning.split("<think_nya>thought</think_nya>\nbody"))
+        assertEquals(MessageReasoning.Parts("body", "thought", "parsed"), MessageReasoning.split(" \n<Thinking_v2>thought</THINKING_V2>\nbody"))
+        assertEquals(
+            MessageReasoning.Parts("", "api\n\nthought", "unclosed"),
+            MessageReasoning.fromResponse(" \n<think_nya> thought ", "api"),
+        )
+        assertEquals(
+            MessageReasoning.Parts("answer", "api\n\nthought", "parsed"),
+            MessageReasoning.fromResponse(" \n<think_nya> thought </think_nya>\nanswer", "api"),
+        )
+        // A differing suffix on the closing tag stays ambiguous, like mismatched base names.
+        assertEquals("ambiguous", MessageReasoning.split("<think_nya>thought</think>body").status)
+    }
+
+    @Test fun `inline tag block wins over a stale stored record`() {
+        val edited = message("<think_nya>real</think_nya>\nbody").copy(
+            metadata = buildJsonObject {
+                put("reasoning", "old record")
+                put("tellev_reasoning_separated", true)
+            },
+        )
+        val parts = edited.reasoningParts()
+        assertEquals("body", parts.body)
+        assertEquals("real\n\nold record", parts.reasoning)
+        assertEquals("parsed", parts.status)
+        // Without an inline block the stored record is still used as-is.
+        assertEquals("old record", edited.copy(content = "plain body").reasoningParts().reasoning)
+    }
+
     @Test fun `user tags are never removed`() {
         val user = message("<think>literal</think>question").copy(role = MessageRole.User)
         assertEquals(user.content, user.reasoningParts().body)
