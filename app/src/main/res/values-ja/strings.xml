@@ -2003,4 +2003,6 @@
     <string name="wx_api_profile_delete">この設定を削除</string>
     <string name="wx_api_profile_none">設定が未作成</string>
     <string name="wx_api_profile_deleted">設定を削除しました</string>
+    <string name="wx_preset_mode_continuous">履歴を連続に保つ</string>
+    <string name="wx_preset_mode_continuous_hint">オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください</string>
 </resources>

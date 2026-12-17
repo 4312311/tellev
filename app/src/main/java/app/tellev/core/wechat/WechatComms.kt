@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
@@ -503,6 +504,11 @@ class WechatComms(
             preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
             userInput = latestText,
             providerType = providerType,
+            // 「历史保持连续」：开 = 世界书 @深度 / 预设层内注入统一挪到历史之前，聊天
+            // 历史一整块（PromptInjectionProcessor 的 continuousHistoryInChat 分支）。
+            metadata = buildJsonObject {
+                put("continuousChatHistory", JsonPrimitive(settings.presetModeContinuousHistory))
+            },
             // {{lastUserMessage}} 等宏的取材要含本轮待回复消息（正文同口径）：不然预设里
             // 的 {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
             macroMessages = floors + ChatMessage(

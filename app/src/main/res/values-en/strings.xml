@@ -2003,4 +2003,6 @@
     <string name="wx_api_profile_delete">Delete this config</string>
     <string name="wx_api_profile_none">No config created</string>
     <string name="wx_api_profile_deleted">Config deleted</string>
+    <string name="wx_preset_mode_continuous">Keep history contiguous</string>
+    <string name="wx_preset_mode_continuous_hint">When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI\'s attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. \"must generate options at the very end\") start conflicting, turn this off</string>
 </resources>

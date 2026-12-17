@@ -1450,6 +1450,31 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 )
             }
             Spacer(Modifier.height(12.dp))
+            // 历史保持连续：仅在预设模式开着时显示。开 = 世界书 @深度 / 预设层内注入统一
+            // 挪到聊天历史之前，历史一整块；关 = 正文同款（条目照插历史中间）。默认关。
+            if (settings.presetMode) {
+                WxCellsGroup {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.wx_preset_mode_continuous), fontSize = 17.sp, color = Wx.fg0)
+                            Text(
+                                stringResource(R.string.wx_preset_mode_continuous_hint),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                color = Wx.fg1,
+                            )
+                        }
+                        Switch(
+                            checked = settings.presetModeContinuousHistory,
+                            onCheckedChange = { viewModel.saveSettings(settings.copy(presetModeContinuousHistory = it)) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
             WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

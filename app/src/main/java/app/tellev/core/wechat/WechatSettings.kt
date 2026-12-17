@@ -114,6 +114,12 @@ data class WechatSettings(
     /** 预设模式导入的 ST 预设 JSON 原文：导入即存这里，请求时现解析（不进正文预设库、不动正文选择）。 */
     val presetModePresetJson: String = "",
     /**
+     * 预设模式的「历史保持连续」：开 = 世界书 @深度 条目与预设层内注入不再插进聊天历史，
+     * 按原顺序统一渲染在历史之前，聊天内容从到尾连续一整块；关 = 正文同款（@深度照插，
+     * 历史被条目切开）。默认关。仅预设模式开着时有意义（见 docs/WECHAT_PRESET_MODE_DESIGN.md §11）。
+     */
+    val presetModeContinuousHistory: Boolean = false,
+    /**
      * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
      * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
      * 追加，切写法不动用户写过的提示词。

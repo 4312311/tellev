@@ -131,4 +131,19 @@ class WechatPresetModeTest {
         root.toFile().deleteRecursively()
         Unit
     }
+
+    @Test
+    fun `continuous history defaults off and roundtrips`() = runBlocking {
+        // 「历史保持连续」默认关 = 现状（@深度 条目照插历史中间）；开了要能存取。
+        assertFalse(WechatSettings().presetModeContinuousHistory)
+        val root = Files.createTempDirectory("wx-cont-rt-")
+        val store = WechatSettingsStore(ExtensionSettingsStore(root))
+        store.save(WechatSettings(presetMode = true, presetModeContinuousHistory = true))
+        assertTrue(store.load().presetModeContinuousHistory)
+        // 旧存档没有这个字段：读出来就是默认的关。
+        store.save(WechatSettings(presetMode = true))
+        assertFalse(store.load().presetModeContinuousHistory)
+        root.toFile().deleteRecursively()
+        Unit
+    }
 }

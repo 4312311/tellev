@@ -2006,6 +2006,8 @@ object S {
     const val wx_api_profile_delete = "wx_api_profile_delete"
     const val wx_api_profile_none = "wx_api_profile_none"
     const val wx_api_profile_deleted = "wx_api_profile_deleted"
+    const val wx_preset_mode_continuous = "wx_preset_mode_continuous"
+    const val wx_preset_mode_continuous_hint = "wx_preset_mode_continuous_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -4010,6 +4012,8 @@ object S {
         "wx_api_profile_delete" to R.string.wx_api_profile_delete,
         "wx_api_profile_none" to R.string.wx_api_profile_none,
         "wx_api_profile_deleted" to R.string.wx_api_profile_deleted,
+        "wx_preset_mode_continuous" to R.string.wx_preset_mode_continuous,
+        "wx_preset_mode_continuous_hint" to R.string.wx_preset_mode_continuous_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -6015,5 +6019,7 @@ object S {
         "wx_api_profile_delete" to "删除此配置",
         "wx_api_profile_none" to "未创建配置",
         "wx_api_profile_deleted" to "已删除配置",
+        "wx_preset_mode_continuous" to "历史保持连续",
+        "wx_preset_mode_continuous_hint" to "开启后，世界书 @深度 条目和预设的层内注入不再插进聊天历史中间，按原顺序统一放在历史前面，聊天内容从头到尾连续一整块，AI 读历史不被条目打断；关闭时与正文（SillyTavern）行为一致。依赖贴近生成点的条目（如“必须在回复末尾生成 options”）实测若打架请关闭本开关",
     )
 }

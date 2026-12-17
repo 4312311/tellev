@@ -2003,4 +2003,6 @@
     <string name="wx_api_profile_delete">이 구성 삭제</string>
     <string name="wx_api_profile_none">구성이 없습니다</string>
     <string name="wx_api_profile_deleted">구성이 삭제되었습니다</string>
+    <string name="wx_preset_mode_continuous">기록 연속 유지</string>
+    <string name="wx_preset_mode_continuous_hint">켜면 월드북 @깊이 항목과 프리셋의 기록 내 주입을 채팅 기록 중간에 끼워 넣지 않고, 원래 순서대로 기록 앞에 한데 모아 배치합니다. 채팅 내용이 끊김 없이 하나로 이어져 AI가 기록을 읽을 때 항목에 방해받지 않습니다. 끄면 본문(SillyTavern)과 같은 동작입니다. 답장 바로 앞에 있어야 하는 항목(예: \"반드시 답장 끝에 options 생성\")과 충돌하면 이 스위치를 꺼 주세요</string>
 </resources>

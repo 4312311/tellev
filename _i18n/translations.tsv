@@ -2003,3 +2003,6 @@ wx_api_profile_default	Config %1$d	設定 %1$d	구성 %1$d
 wx_api_profile_delete	Delete this config	この設定を削除	이 구성 삭제
 wx_api_profile_none	No config created	設定が未作成	구성이 없습니다
 wx_api_profile_deleted	Config deleted	設定を削除しました	구성이 삭제되었습니다
+
+wx_preset_mode_continuous	Keep history contiguous	履歴を連続に保つ	기록 연속 유지
+wx_preset_mode_continuous_hint	When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI's attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. "must generate options at the very end") start conflicting, turn this off	オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください	켜면 월드북 @깊이 항목과 프리셋의 기록 내 주입을 채팅 기록 중간에 끼워 넣지 않고, 원래 순서대로 기록 앞에 한데 모아 배치합니다. 채팅 내용이 끊김 없이 하나로 이어져 AI가 기록을 읽을 때 항목에 방해받지 않습니다. 끄면 본문(SillyTavern)과 같은 동작입니다. 답장 바로 앞에 있어야 하는 항목(예: "반드시 답장 끝에 options 생성")과 충돌하면 이 스위치를 꺼 주세요
