@@ -78,6 +78,15 @@ class ChatBarsVisibility(initialVisible: Boolean = true) {
         set(!visible)
     }
 
+    /**
+     * 恢复「双击退出沉浸模式」的钉住态：宿主把 [isManualShow] 镜像到 app 级流，
+     * 重新进聊天页 / 切会话时用它在新建的状态机上还原手动唤出，否则一滚动
+     * 就又被自动收起（等于悄悄回到沉浸模式）。
+     */
+    fun restoreManualShow() {
+        if (visible) manualShow = true
+    }
+
     /** 键盘弹出时强制显示；收起不改状态。 */
     fun onImeChanged(open: Boolean) {
         if (open) set(true)

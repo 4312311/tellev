@@ -151,6 +151,13 @@ class TellevGraph private constructor(
     val chatImmersiveFlow = MutableStateFlow(appPreferences.chatImmersive)
 
     /**
+     * 沉浸模式里双击退出（手动唤出三栏）的钉住态，仅内存不落盘：双击退出后切页 /
+     * 退出会话再进，三栏不会被滚动重新收起；双击再收起时清掉。与 [chatImmersiveFlow]
+     * 分开——那个是设置页的开关，这个只是用户的本次双击覆盖。
+     */
+    val chatBarsPinnedFlow = MutableStateFlow(false)
+
+    /**
      * 聊天页选角网格的布局/排序/置顶（长按底栏「聊天」弹出的快捷设置）：
      * 同样是 AppPreferences 的运行时镜像，选角页与设置 sheet 各收集一份，
      * 改动即时生效。

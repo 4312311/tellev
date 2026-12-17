@@ -293,6 +293,8 @@ private fun ChatContentScreen(
     var quickReplyMenuFolder by remember { mutableStateOf<QuickReplyNode?>(null) }
     var showQuickReplyEdit by remember { mutableStateOf(false) }
     var quickReplyPromptNode by remember { mutableStateOf<QuickReplyNode?>(null) }
+    // 长按发送键：先确认再重新生成最近一次回复。
+    var showRegenerateConfirm by remember { mutableStateOf(false) }
     var showImageDialog by remember { mutableStateOf(false) }
     var showImageGallery by remember(state.currentSession?.id) { mutableStateOf(false) }
     // 画廊删空后必须复位标志：否则下次生成新图时对话框会凭空自动弹出。
@@ -450,7 +452,11 @@ private fun ChatContentScreen(
     // 状态机是唯一事实来源：顶部/输入栏直接读 barsVisible，底部导航栏由
     // onBarsVisibleChange 同步到 TellevRoot（转换发生在手势处理里，同步回调
     // 落在下一帧重组之前，三栏同帧联动，不会错帧）。
-    val barsVisibility = remember(state.currentSession?.id) { ChatBarsVisibility() }
+    // 双击退出的钉住态镜像在 app 级 chatBarsPinnedFlow：切页/退出会话再进时
+    // 在新建的状态机上还原，否则一滚动就又被自动收起（等于悄悄回到沉浸模式）。
+    val barsVisibility = remember(state.currentSession?.id) {
+        ChatBarsVisibility().apply { if (graph.chatBarsPinnedFlow.value) restoreManualShow() }
+    }
     var barsVisible by remember(state.currentSession?.id) { mutableStateOf(true) }
     val onBarsVisibleChangeState = rememberUpdatedState(onBarsVisibleChange)
     LaunchedEffect(barsVisibility) {
@@ -809,6 +815,7 @@ private fun ChatContentScreen(
                                             if (now - lastTapAt <= viewConfiguration.doubleTapTimeoutMillis) {
                                                 lastTapAt = 0L
                                                 barsVisibility.onTap()
+                                                graph.chatBarsPinnedFlow.value = barsVisibility.isManualShow
                                             } else {
                                                 lastTapAt = now
                                             }
@@ -1025,6 +1032,22 @@ private fun ChatContentScreen(
                 )
             }
         }
+        if (showRegenerateConfirm) {
+            AlertDialog(
+                onDismissRequest = { showRegenerateConfirm = false },
+                title = { Text(stringResource(R.string.chat_regen_last_title)) },
+                text = { Text(stringResource(R.string.chat_regen_last_message)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showRegenerateConfirm = false
+                        viewModel.regenerateLatestReply()
+                    }) { Text(stringResource(R.string.chat_regenerate)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRegenerateConfirm = false }) { Text(stringResource(R.string.chat_cancel)) }
+                },
+            )
+        }
         if (sessionsPendingDelete.isNotEmpty()) {
             AlertDialog(
                 onDismissRequest = { sessionsPendingDelete = emptyList() },
@@ -1126,6 +1149,7 @@ private fun ChatContentScreen(
                 }
             },
             onStop = { viewModel.stopGeneration() },
+            onRegenerateLast = { showRegenerateConfirm = true },
             onStopImage = { viewModel.stopImageGeneration() },
             useDsh = useDsh,
             onOpenModelSettings = onOpenProviderSettings,

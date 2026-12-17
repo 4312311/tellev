@@ -984,6 +984,10 @@ class ChatViewModel(
         return regenerateResponse(lastResponse.id)
     }
 
+    /** 长按发送键：重新生成最近一次回复（AI 楼层走 swipe 重生成；user 楼层直接补一条回复）。 */
+    fun regenerateLatestReply(): Boolean =
+        generationCoordinator.regenerateLatestReply(_uiState, viewModelScope, characterScriptJob)
+
     fun stopGeneration() {
         generationCoordinator.stopGeneration(_uiState, viewModelScope)
     }
