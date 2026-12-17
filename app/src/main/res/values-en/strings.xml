@@ -511,6 +511,7 @@
     <string name="setimg_sampler_label">Sampler (optional)</string>
     <string name="setimg_sampler_placeholder">euler, dpmpp_2m, etc.</string>
     <string name="setimg_save">Save</string>
+    <string name="setimg_media_saved">Image-gen settings saved and active</string>
     <string name="setimg_scheduler_label">Scheduler (optional)</string>
     <string name="setimg_scheduler_placeholder">normal, karras, etc.</string>
     <string name="setimg_seed_help">-1 for random each time</string>
@@ -1355,6 +1356,8 @@
     <string name="chat_picker_unpin">Unpin</string>
     <string name="chat_picker_pinned_badge">Pinned</string>
     <string name="ui_placeholder_message">Architecture entry point ready; features live in their own modules.</string>
+    <string name="chat_regen_last_title">Regenerate last reply</string>
+    <string name="chat_regen_last_message">Regenerate from the latest message: an existing reply gains a new swipe variant (switch by swiping left/right); if the reply was deleted, a new reply is added.</string>
     <string name="mediagen_title">Media Auto Generation</string>
     <string name="mediagen_desc">Auto-generate images via ComfyUI when replies contain [image] tags</string>
     <string name="mediagen_desc_video">Auto-generate videos via ComfyUI when replies contain [video] tags</string>
@@ -1452,7 +1455,7 @@
     <string name="mediagen_tab_connection">Connect</string>
     <string name="mediagen_tab_auto">Basic</string>
     <string name="mediagen_tab_style">Style</string>
-    <string name="mediagen_no_preset_hint">Create a preset on the Connection tab first.</string>
+    <string name="mediagen_no_preset_hint">Create a preset on the Basics tab first.</string>
     <string name="mediagen_no_match">No matches</string>
     <string name="mediagen_lora_no_list">No LoRA list yet. Tap Connect on the Connection tab to fetch one, or type the exact file name to confirm.</string>
     <string name="mediagen_lora_pick_hint">Pick a LoRA from the dropdown (type to filter).</string>
@@ -1965,7 +1968,7 @@
     <string name="wx_wallet_pending_transfer">Transfer awaiting acceptance</string>
     <string name="wx_wallet_out_transfer">Transfer</string>
     <string name="wx_wallet_out_transfer_to">Transfer to %1$s</string>
-    <string name="wx_settings_inject">WeChat context injection</string>
+    <string name="wx_settings_inject">WeChat context</string>
     <string name="wx_inject_chat_section">Chat windows</string>
     <string name="wx_inject_chat_limit">Messages per chat window</string>
     <string name="wx_inject_chat_hint">Recent messages injected for private and group chat replies and AI ghostwriting (newest kept, 1–2000).</string>
@@ -1980,4 +1983,11 @@
     <string name="wx_inject_moments_limit_hint">Max messages injected per window (1–2000).</string>
     <string name="wx_inject_story_section">WeChat → story</string>
     <string name="wx_inject_done">Done</string>
+    <string name="wx_api_profile_label">Config</string>
+    <string name="wx_api_profile_add">New config</string>
+    <string name="wx_api_profile_name">Config name</string>
+    <string name="wx_api_profile_default">Config %1$d</string>
+    <string name="wx_api_profile_delete">Delete this config</string>
+    <string name="wx_api_profile_none">No config created</string>
+    <string name="wx_api_profile_deleted">Config deleted</string>
 </resources>

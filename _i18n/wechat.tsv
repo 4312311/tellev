@@ -461,7 +461,7 @@ wx_wallet_returned_transfer	已退回的转账
 wx_wallet_pending_transfer	待收款的转账
 wx_wallet_out_transfer	转账
 wx_wallet_out_transfer_to	转账给 %1$s
-wx_settings_inject	微信上下文注入量
+wx_settings_inject	微信上下文
 wx_inject_chat_section	聊天窗口
 wx_inject_chat_limit	聊天窗口注入条数
 wx_inject_chat_hint	私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。
@@ -476,3 +476,10 @@ wx_inject_moments_limit	朋友圈每窗口条数
 wx_inject_moments_limit_hint	每个窗口注入的最大记录条数（1-2000）。
 wx_inject_story_section	微信 → 正文
 wx_inject_done	完成
+wx_api_profile_label	配置
+wx_api_profile_add	新建配置
+wx_api_profile_name	配置名称
+wx_api_profile_default	配置 %1$d
+wx_api_profile_delete	删除此配置
+wx_api_profile_none	未创建配置
+wx_api_profile_deleted	已删除配置

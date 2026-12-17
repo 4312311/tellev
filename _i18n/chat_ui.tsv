@@ -150,3 +150,5 @@ chat_picker_pin	置顶
 chat_picker_unpin	取消置顶
 chat_picker_pinned_badge	已置顶
 ui_placeholder_message	架构入口已就绪，具体功能实现放在当前模块。
+chat_regen_last_title	重新生成最近回复
+chat_regen_last_message	按最新一条消息重新生成：已有回复会追加一条新变体（左右滑动切换），回复被删过则直接补一条新回复。

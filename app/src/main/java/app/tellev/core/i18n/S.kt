@@ -514,6 +514,7 @@ object S {
     const val setimg_sampler_label = "setimg_sampler_label"
     const val setimg_sampler_placeholder = "setimg_sampler_placeholder"
     const val setimg_save = "setimg_save"
+    const val setimg_media_saved = "setimg_media_saved"
     const val setimg_scheduler_label = "setimg_scheduler_label"
     const val setimg_scheduler_placeholder = "setimg_scheduler_placeholder"
     const val setimg_seed_help = "setimg_seed_help"
@@ -1358,6 +1359,8 @@ object S {
     const val chat_picker_unpin = "chat_picker_unpin"
     const val chat_picker_pinned_badge = "chat_picker_pinned_badge"
     const val ui_placeholder_message = "ui_placeholder_message"
+    const val chat_regen_last_title = "chat_regen_last_title"
+    const val chat_regen_last_message = "chat_regen_last_message"
     const val mediagen_title = "mediagen_title"
     const val mediagen_desc = "mediagen_desc"
     const val mediagen_desc_video = "mediagen_desc_video"
@@ -1983,6 +1986,13 @@ object S {
     const val wx_inject_moments_limit_hint = "wx_inject_moments_limit_hint"
     const val wx_inject_story_section = "wx_inject_story_section"
     const val wx_inject_done = "wx_inject_done"
+    const val wx_api_profile_label = "wx_api_profile_label"
+    const val wx_api_profile_add = "wx_api_profile_add"
+    const val wx_api_profile_name = "wx_api_profile_name"
+    const val wx_api_profile_default = "wx_api_profile_default"
+    const val wx_api_profile_delete = "wx_api_profile_delete"
+    const val wx_api_profile_none = "wx_api_profile_none"
+    const val wx_api_profile_deleted = "wx_api_profile_deleted"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -2495,6 +2505,7 @@ object S {
         "setimg_sampler_label" to R.string.setimg_sampler_label,
         "setimg_sampler_placeholder" to R.string.setimg_sampler_placeholder,
         "setimg_save" to R.string.setimg_save,
+        "setimg_media_saved" to R.string.setimg_media_saved,
         "setimg_scheduler_label" to R.string.setimg_scheduler_label,
         "setimg_scheduler_placeholder" to R.string.setimg_scheduler_placeholder,
         "setimg_seed_help" to R.string.setimg_seed_help,
@@ -3339,6 +3350,8 @@ object S {
         "chat_picker_unpin" to R.string.chat_picker_unpin,
         "chat_picker_pinned_badge" to R.string.chat_picker_pinned_badge,
         "ui_placeholder_message" to R.string.ui_placeholder_message,
+        "chat_regen_last_title" to R.string.chat_regen_last_title,
+        "chat_regen_last_message" to R.string.chat_regen_last_message,
         "mediagen_title" to R.string.mediagen_title,
         "mediagen_desc" to R.string.mediagen_desc,
         "mediagen_desc_video" to R.string.mediagen_desc_video,
@@ -3964,6 +3977,13 @@ object S {
         "wx_inject_moments_limit_hint" to R.string.wx_inject_moments_limit_hint,
         "wx_inject_story_section" to R.string.wx_inject_story_section,
         "wx_inject_done" to R.string.wx_inject_done,
+        "wx_api_profile_label" to R.string.wx_api_profile_label,
+        "wx_api_profile_add" to R.string.wx_api_profile_add,
+        "wx_api_profile_name" to R.string.wx_api_profile_name,
+        "wx_api_profile_default" to R.string.wx_api_profile_default,
+        "wx_api_profile_delete" to R.string.wx_api_profile_delete,
+        "wx_api_profile_none" to R.string.wx_api_profile_none,
+        "wx_api_profile_deleted" to R.string.wx_api_profile_deleted,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -4477,6 +4497,7 @@ object S {
         "setimg_sampler_label" to "采样器（可留空）",
         "setimg_sampler_placeholder" to "euler, dpmpp_2m 等",
         "setimg_save" to "保存",
+        "setimg_media_saved" to "生图配置已保存并生效",
         "setimg_scheduler_label" to "调度器（可留空）",
         "setimg_scheduler_placeholder" to "normal, karras 等",
         "setimg_seed_help" to "-1 为每次随机",
@@ -5321,6 +5342,8 @@ object S {
         "chat_picker_unpin" to "取消置顶",
         "chat_picker_pinned_badge" to "已置顶",
         "ui_placeholder_message" to "架构入口已就绪，具体功能实现放在当前模块。",
+        "chat_regen_last_title" to "重新生成最近回复",
+        "chat_regen_last_message" to "按最新一条消息重新生成：已有回复会追加一条新变体（左右滑动切换），回复被删过则直接补一条新回复。",
         "mediagen_title" to "媒体自动生成",
         "mediagen_desc" to "AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片",
         "mediagen_desc_video" to "AI 回复含 [video] 标签时自动调用 ComfyUI 生成视频",
@@ -5418,7 +5441,7 @@ object S {
         "mediagen_tab_connection" to "连接",
         "mediagen_tab_auto" to "基础",
         "mediagen_tab_style" to "风格",
-        "mediagen_no_preset_hint" to "先在「连接」页新建配置档后再配置风格与增强。",
+        "mediagen_no_preset_hint" to "先在「基础」页新建配置档后再配置风格与增强。",
         "mediagen_no_match" to "无匹配项",
         "mediagen_lora_no_list" to "暂无 LoRA 列表，先在「连接」页点「连接」拉取；也可直接输入完整文件名后确认",
         "mediagen_lora_pick_hint" to "请从下拉列表中选择一个 LoRA（输入关键字过滤）",
@@ -5931,7 +5954,7 @@ object S {
         "wx_wallet_pending_transfer" to "待收款的转账",
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
-        "wx_settings_inject" to "微信上下文注入量",
+        "wx_settings_inject" to "微信上下文",
         "wx_inject_chat_section" to "聊天窗口",
         "wx_inject_chat_limit" to "聊天窗口注入条数",
         "wx_inject_chat_hint" to "私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
@@ -5946,5 +5969,12 @@ object S {
         "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
         "wx_inject_story_section" to "微信 → 正文",
         "wx_inject_done" to "完成",
+        "wx_api_profile_label" to "配置",
+        "wx_api_profile_add" to "新建配置",
+        "wx_api_profile_name" to "配置名称",
+        "wx_api_profile_default" to "配置 %1\$d",
+        "wx_api_profile_delete" to "删除此配置",
+        "wx_api_profile_none" to "未创建配置",
+        "wx_api_profile_deleted" to "已删除配置",
     )
 }

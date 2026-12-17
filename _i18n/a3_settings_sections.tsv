@@ -36,6 +36,7 @@ setimg_prefix_label	提示词前缀
 setimg_sampler_label	采样器（可留空）
 setimg_sampler_placeholder	euler, dpmpp_2m 等
 setimg_save	保存
+setimg_media_saved	生图配置已保存并生效
 setimg_scheduler_label	调度器（可留空）
 setimg_scheduler_placeholder	normal, karras 等
 setimg_seed_help	-1 为每次随机

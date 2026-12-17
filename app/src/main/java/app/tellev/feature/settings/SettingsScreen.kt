@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import app.tellev.R
 import app.tellev.LocalTellevGraph
 import app.tellev.core.guide.GuideKind
+import app.tellev.core.i18n.S
+import app.tellev.core.i18n.UiStrings
 import app.tellev.core.media.MediaGenSettingsStore
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.Persona
@@ -122,6 +125,11 @@ internal fun SettingsScreen(
             if (mediaGen.settings != null) {
                 kotlinx.coroutines.delay(600)
                 mediaGen.save()
+                // 所有改动即时落库生效；snackbar 给出可见反馈（防抖结束时弹一次）。
+                snackbarHostState.showSnackbar(
+                    UiStrings.get(S.setimg_media_saved),
+                    duration = SnackbarDuration.Short,
+                )
             }
         }
     }

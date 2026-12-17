@@ -511,6 +511,7 @@
     <string name="setimg_sampler_label">采样器（可留空）</string>
     <string name="setimg_sampler_placeholder">euler, dpmpp_2m 等</string>
     <string name="setimg_save">保存</string>
+    <string name="setimg_media_saved">生图配置已保存并生效</string>
     <string name="setimg_scheduler_label">调度器（可留空）</string>
     <string name="setimg_scheduler_placeholder">normal, karras 等</string>
     <string name="setimg_seed_help">-1 为每次随机</string>
@@ -1355,6 +1356,8 @@
     <string name="chat_picker_unpin">取消置顶</string>
     <string name="chat_picker_pinned_badge">已置顶</string>
     <string name="ui_placeholder_message">架构入口已就绪，具体功能实现放在当前模块。</string>
+    <string name="chat_regen_last_title">重新生成最近回复</string>
+    <string name="chat_regen_last_message">按最新一条消息重新生成：已有回复会追加一条新变体（左右滑动切换），回复被删过则直接补一条新回复。</string>
     <string name="mediagen_title">媒体自动生成</string>
     <string name="mediagen_desc">AI 回复含 [image] 标签时自动调用 ComfyUI 生成图片</string>
     <string name="mediagen_desc_video">AI 回复含 [video] 标签时自动调用 ComfyUI 生成视频</string>
@@ -1452,7 +1455,7 @@
     <string name="mediagen_tab_connection">连接</string>
     <string name="mediagen_tab_auto">基础</string>
     <string name="mediagen_tab_style">风格</string>
-    <string name="mediagen_no_preset_hint">先在「连接」页新建配置档后再配置风格与增强。</string>
+    <string name="mediagen_no_preset_hint">先在「基础」页新建配置档后再配置风格与增强。</string>
     <string name="mediagen_no_match">无匹配项</string>
     <string name="mediagen_lora_no_list">暂无 LoRA 列表，先在「连接」页点「连接」拉取；也可直接输入完整文件名后确认</string>
     <string name="mediagen_lora_pick_hint">请从下拉列表中选择一个 LoRA（输入关键字过滤）</string>
@@ -1965,7 +1968,7 @@
     <string name="wx_wallet_pending_transfer">待收款的转账</string>
     <string name="wx_wallet_out_transfer">转账</string>
     <string name="wx_wallet_out_transfer_to">转账给 %1$s</string>
-    <string name="wx_settings_inject">微信上下文注入量</string>
+    <string name="wx_settings_inject">微信上下文</string>
     <string name="wx_inject_chat_section">聊天窗口</string>
     <string name="wx_inject_chat_limit">聊天窗口注入条数</string>
     <string name="wx_inject_chat_hint">私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。</string>
@@ -1980,4 +1983,11 @@
     <string name="wx_inject_moments_limit_hint">每个窗口注入的最大记录条数（1-2000）。</string>
     <string name="wx_inject_story_section">微信 → 正文</string>
     <string name="wx_inject_done">完成</string>
+    <string name="wx_api_profile_label">配置</string>
+    <string name="wx_api_profile_add">新建配置</string>
+    <string name="wx_api_profile_name">配置名称</string>
+    <string name="wx_api_profile_default">配置 %1$d</string>
+    <string name="wx_api_profile_delete">删除此配置</string>
+    <string name="wx_api_profile_none">未创建配置</string>
+    <string name="wx_api_profile_deleted">已删除配置</string>
 </resources>

@@ -511,6 +511,7 @@
     <string name="setimg_sampler_label">サンプラー（空欄可）</string>
     <string name="setimg_sampler_placeholder">euler, dpmpp_2m など</string>
     <string name="setimg_save">保存</string>
+    <string name="setimg_media_saved">画像生成設定を保存しました</string>
     <string name="setimg_scheduler_label">スケジューラ（空欄可）</string>
     <string name="setimg_scheduler_placeholder">normal, karras など</string>
     <string name="setimg_seed_help">-1で毎回ランダム</string>
@@ -1355,6 +1356,8 @@
     <string name="chat_picker_unpin">固定を解除</string>
     <string name="chat_picker_pinned_badge">固定済み</string>
     <string name="ui_placeholder_message">アーキテクチャのエントリポイントです。機能は各モジュールに実装します。</string>
+    <string name="chat_regen_last_title">直近の返信を再生成</string>
+    <string name="chat_regen_last_message">最新のメッセージから再生成します。既存の返信には新しいスワイプが追加され（左右スワイプで切替）、返信が削除されていた場合は新しい返信を追加します。</string>
     <string name="mediagen_title">メディア自動生成</string>
     <string name="mediagen_desc">返信に[image]タグが含まれる場合、ComfyUIで自動生成</string>
     <string name="mediagen_desc_video">返信に[video]タグが含まれる場合、ComfyUIで動画を自動生成</string>
@@ -1452,7 +1455,7 @@
     <string name="mediagen_tab_connection">接続</string>
     <string name="mediagen_tab_auto">基本</string>
     <string name="mediagen_tab_style">スタイル</string>
-    <string name="mediagen_no_preset_hint">先に「接続」タブでプロファイルを作成してください。</string>
+    <string name="mediagen_no_preset_hint">先に「基本」タブでプロファイルを作成してください。</string>
     <string name="mediagen_no_match">該当なし</string>
     <string name="mediagen_lora_no_list">LoRA リストがありません。先に「接続」タブの「接続」で取得するか、完全なファイル名を直接入力して確定してください。</string>
     <string name="mediagen_lora_pick_hint">ドロップダウンから LoRA を選択してください（入力で絞り込み）。</string>
@@ -1965,7 +1968,7 @@
     <string name="wx_wallet_pending_transfer">待收款的转账</string>
     <string name="wx_wallet_out_transfer">转账</string>
     <string name="wx_wallet_out_transfer_to">转账给 %1$s</string>
-    <string name="wx_settings_inject">WeChatコンテキスト注入量</string>
+    <string name="wx_settings_inject">WeChatコンテキスト</string>
     <string name="wx_inject_chat_section">チャットウィンドウ</string>
     <string name="wx_inject_chat_limit">チャット注入メッセージ数</string>
     <string name="wx_inject_chat_hint">私聊・群聊の返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。</string>
@@ -1980,4 +1983,11 @@
     <string name="wx_inject_moments_limit_hint">ウィンドウごとに注入する最大件数（1〜2000）。</string>
     <string name="wx_inject_story_section">WeChat → 本文</string>
     <string name="wx_inject_done">完了</string>
+    <string name="wx_api_profile_label">設定</string>
+    <string name="wx_api_profile_add">設定を新規作成</string>
+    <string name="wx_api_profile_name">設定名</string>
+    <string name="wx_api_profile_default">設定 %1$d</string>
+    <string name="wx_api_profile_delete">この設定を削除</string>
+    <string name="wx_api_profile_none">設定が未作成</string>
+    <string name="wx_api_profile_deleted">設定を削除しました</string>
 </resources>
