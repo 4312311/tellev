@@ -211,12 +211,16 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     )
 
     val chat = openChatId?.let { id -> data.chat(id) }
+    // 窗口开没开以这里为准，同步给 VM：VM 据此决定新到的消息算已读还是未读。进窗口的
+    // 路径有好几条（列表、顶栏「+」发消息、通讯录资料页、全局横幅），以前各调各的
+    // openChat，漏调的那几条让 VM 以为窗口关着——窗口里生成的回复全记成未读。
+    LaunchedEffect(openChatId) {
+        val id = openChatId
+        if (id == null) viewModel.closeChat() else viewModel.openChat(id)
+    }
     // The chat window is in-page state, not a nav destination: system back closes it first.
     // Leaving it means what arrives next is unread again.
-    BackHandler(enabled = chat != null) {
-        viewModel.closeChat()
-        openChatId = null
-    }
+    BackHandler(enabled = chat != null) { openChatId = null }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
     // 攻略各层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
@@ -248,6 +252,13 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
             showMoments = true
             viewModel.consumeOpenMomentsRequest()
         }
+    }
+    // 全局横幅点了某聊天的消息：跳进微信并直接打开那个窗口（清未读走下面的 openChatId 同步）。
+    val openChatRequest by viewModel.openChatRequest.collectAsState()
+    LaunchedEffect(openChatRequest) {
+        val id = openChatRequest ?: return@LaunchedEffect
+        openChatId = id
+        viewModel.consumeOpenChatRequest()
     }
 
     // 推入层在 Scaffold 之上：进窗口 / 朋友圈从右滑入，退出滑回（WxSlideOver）。
@@ -373,7 +384,6 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     onClick = {
                         viewModel.dismissNotice()
-                        viewModel.openChat(current.chatId)
                         openChatId = current.chatId
                     },
                 )
@@ -419,15 +429,9 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     data = data,
                     chat = shown,
                     generating = busyChatId == shown.id,
-                    onBack = {
-                        viewModel.closeChat()
-                        openChatId = null
-                    },
+                    onBack = { openChatId = null },
                     onSetTime = { showTimeDialog = true },
-                    onOpenChat = { id ->
-                        viewModel.openChat(id)
-                        openChatId = id
-                    },
+                    onOpenChat = { id -> openChatId = id },
                     onOpenRelationship = { crushContactId = it },
                 )
             }
@@ -609,14 +613,10 @@ internal fun WechatChatListPage(
                             wxAvatarMediaRecord(contact)?.let { lightboxRecord = it }
                         }
                     } else {
-                        viewModel.openChat(chat.id)
                         onOpen(chat.id)
                     }
                 },
-            ) {
-                viewModel.openChat(chat.id)
-                onOpen(chat.id)
-            }
+            ) { onOpen(chat.id) }
             // 分割线从头像右缘（64dp）开始，只在行与行之间（最后一行不画）
             if (index != chats.lastIndex) {
                 Box(

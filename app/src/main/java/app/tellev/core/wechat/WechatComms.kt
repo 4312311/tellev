@@ -392,6 +392,8 @@ class WechatComms(
         WechatPromptKit.peerGroupHistoryText(
             data, chat, peerGroupHistoryLimit, peerGroupHistoryMaxChats, peerGroupHistoryCharBudget,
             mediaTier = slotTier(WechatPromptSlot.GROUP),
+            days = peerGroupHistoryDays,
+            hours = peerGroupHistoryHours,
         )
 
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
@@ -491,6 +493,18 @@ class WechatComms(
             settings.historyMessageLimit,
             tier,
         )
+        // 历史头部：聊天记录说明 + 私聊的「TA 参加的群聊记录」（旧路径同款，预设模式此前
+        // 漏带了这块）。一条 system 楼层垫在历史前面——引擎里 system 楼层不计 depth，
+        // 不影响注入落位；「历史保持连续」开着时它紧跟在注入块之后、贴着历史第一条。
+        val floorsWithHeader = if (floors.isEmpty()) floors else listOf(
+            ChatMessage(
+                id = "wxp-head",
+                role = MessageRole.System,
+                name = "",
+                content = WechatPromptKit.presetModeHistoryHeader(data, chat, settings.peerGroupText(data, chat)),
+                createdAtMillis = 0L,
+            ),
+        ) + floors
         val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
         val tail = WechatPromptKit.presetModeTail(
             settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
@@ -499,7 +513,7 @@ class WechatComms(
         val request = PromptBuildRequest(
             character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
             persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),
-            messages = floors,
+            messages = floorsWithHeader,
             worldBooks = worldBooks,
             preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
             userInput = latestText,
@@ -511,7 +525,7 @@ class WechatComms(
             },
             // {{lastUserMessage}} 等宏的取材要含本轮待回复消息（正文同口径）：不然预设里
             // 的 {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
-            macroMessages = floors + ChatMessage(
+            macroMessages = floorsWithHeader + ChatMessage(
                 id = "wxp-latest",
                 role = MessageRole.User,
                 name = data.userInfo.nickname.ifBlank { "User" },
@@ -736,7 +750,8 @@ class WechatComms(
         onMediaSettled: suspend () -> Unit = {},
     ) {
         for (msg in messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }) {
-            generateMedia(sessionId, chatId, msg.id)
+            // 开跑时也刷一次状态：气泡从「排队中」换成品牌色转圈。
+            generateMedia(sessionId, chatId, msg.id, onStarted = onMediaSettled)
             onMediaSettled()
         }
     }
@@ -939,11 +954,11 @@ class WechatComms(
         onMediaSettled: suspend () -> Unit,
     ) {
         for ((chatId, messageId) in media) {
-            generateMedia(sessionId, chatId, messageId)
+            generateMedia(sessionId, chatId, messageId, onStarted = onMediaSettled)
             onMediaSettled()
         }
         for ((postId, imageId) in momentMedia) {
-            generateMomentMedia(sessionId, postId, imageId)
+            generateMomentMedia(sessionId, postId, imageId, onStarted = onMediaSettled)
             onMediaSettled()
         }
     }
@@ -1164,7 +1179,13 @@ class WechatComms(
      * (active preset, styles), status persisted so the card shows pending → generating → done.
      * A video slot ([WxMomentImage.type]) gets a poster next to its file.
      */
-    suspend fun generateMomentMedia(sessionId: String, postId: String, imageId: String) {
+    suspend fun generateMomentMedia(
+        sessionId: String,
+        postId: String,
+        imageId: String,
+        /** Runs once the status is written as generating (see [generateMedia]). */
+        onStarted: suspend () -> Unit = {},
+    ) {
         if (!enabled()) return
         val data = readPhone(sessionId)
         val post = data.momentPost(postId) ?: return
@@ -1175,6 +1196,7 @@ class WechatComms(
         val isVideo = image.type == WX_MSG_VIDEO
 
         patchMomentImage(sessionId, postId, imageId) { it.copy(status = WX_MEDIA_GENERATING, error = "") }
+        onStarted()
         try {
             val output = mediaRunner.generate(modified, if (isVideo) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE)
             patchMomentImage(sessionId, postId, imageId) {
@@ -1206,22 +1228,32 @@ class WechatComms(
     /**
      * Generate the media for one message: `[image]prompt[/image]`/`[video]…` text → shared
      * runner (active preset, styles, upscale). Status transitions are persisted so the bubble
-     * can show pending → generating → done/error.
+     * can show pending → generating → done/error. [onStarted] runs right after the status is
+     * written as generating — the caller refreshes its state there so a manual retry shows the
+     * spinner at once instead of a tappable failed slot for the whole request.
+     * @return the phone as stored once the picture settled (done or error); null when nothing
+     *   was started (message gone, no tag, the feature switched off).
      */
-    suspend fun generateMedia(sessionId: String, chatId: String, messageId: String) {
-        if (!enabled()) return
+    suspend fun generateMedia(
+        sessionId: String,
+        chatId: String,
+        messageId: String,
+        onStarted: suspend () -> Unit = {},
+    ): WechatData? {
+        if (!enabled()) return null
         val data = readPhone(sessionId)
-        val chat = data.chat(chatId) ?: return
-        val msg = chat.messages.firstOrNull { it.id == messageId } ?: return
+        val chat = data.chat(chatId) ?: return null
+        val msg = chat.messages.firstOrNull { it.id == messageId } ?: return null
         val tag = MediaTagScanner.scanMediaTagsMulti(
             msg.text,
             listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
-        ).firstOrNull() ?: return
+        ).firstOrNull() ?: return null
         val isVideo = msg.type == WX_MSG_VIDEO || tag.originalTag.startsWith("[video]", ignoreCase = true)
         val mediaSettings = mediaSettingsStore.load()
         val modified = MediaPromptPipeline.injectCharacterTags(tag.rawPrompt, mediaSettings.characterTags).modifiedPrompt
 
         setMediaStatus(sessionId, chatId, messageId, WX_MEDIA_GENERATING)
+        onStarted()
         try {
             val output = mediaRunner.generate(modified, if (isVideo) MEDIA_TYPE_VIDEO else MEDIA_TYPE_IMAGE)
             patchMessage(sessionId, chatId, messageId) {
@@ -1240,6 +1272,7 @@ class WechatComms(
                 it.copy(mediaStatus = WX_MEDIA_ERROR, mediaError = e.message ?: "generation failed")
             }
         }
+        return readPhone(sessionId)
     }
 
     private suspend fun setMediaStatus(sessionId: String, chatId: String, messageId: String, status: String) {

@@ -1617,9 +1617,13 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
     var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
     var momentsLimit by rememberSaveable { mutableStateOf(settings.momentsHistoryMaxPerChat.toString()) }
+    var peerLimit by rememberSaveable { mutableStateOf(settings.peerGroupHistoryLimit.toString()) }
+    var peerChats by rememberSaveable { mutableStateOf(settings.peerGroupHistoryMaxChats.toString()) }
+    var peerBudget by rememberSaveable { mutableStateOf(settings.peerGroupHistoryCharBudget.toString()) }
     var showWheel by rememberSaveable { mutableStateOf(false) }
+    var showPeerWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
-        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit) },
+        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget) },
         save = {
             val latest = viewModel.settings.value
             viewModel.saveSettings(
@@ -1628,6 +1632,9 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
                     storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
                     momentsHistoryMaxPerChat = momentsLimit.toIntOrNull()?.coerceIn(1, 2000) ?: latest.momentsHistoryMaxPerChat,
+                    peerGroupHistoryLimit = peerLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.peerGroupHistoryLimit,
+                    peerGroupHistoryMaxChats = peerChats.toIntOrNull()?.coerceIn(1, 100) ?: latest.peerGroupHistoryMaxChats,
+                    peerGroupHistoryCharBudget = peerBudget.toIntOrNull()?.coerceIn(0, 1_000_000) ?: latest.peerGroupHistoryCharBudget,
                 ),
             )
         },
@@ -1640,6 +1647,12 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
         settings.momentsHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.momentsHistoryDays)
         else -> stringResource(R.string.wx_inject_time_days_hours, settings.momentsHistoryDays, settings.momentsHistoryHours)
     }
+    val peerTimeSummary = when {
+        settings.peerGroupHistoryDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
+        settings.peerGroupHistoryDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.peerGroupHistoryHours)
+        settings.peerGroupHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.peerGroupHistoryDays)
+        else -> stringResource(R.string.wx_inject_time_days_hours, settings.peerGroupHistoryDays, settings.peerGroupHistoryHours)
+    }
 
     WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -1651,6 +1664,56 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             )
             Text(
                 stringResource(R.string.wx_inject_chat_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+
+            // TA 所在群聊：私聊请求里对方参加的群聊记录（背景材料）。此前这些量只有默认值
+            // 没有入口；时间窗口与朋友圈同款滚轮。
+            WxSectionTitle(stringResource(R.string.wx_inject_peer_section))
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_inject_peer_window),
+                    desc = peerTimeSummary,
+                    onClick = { showPeerWheel = true },
+                    showDivider = false,
+                )
+            }
+            Text(
+                stringResource(R.string.wx_inject_peer_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_peer_limit))
+            WxTextField(
+                peerLimit, { peerLimit = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_peer_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_peer_chats))
+            WxTextField(
+                peerChats, { peerChats = it.filter(Char::isDigit).take(3) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_peer_chats_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_peer_budget))
+            WxTextField(
+                peerBudget, { peerBudget = it.filter(Char::isDigit).take(7) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_peer_budget_hint), fontSize = 14.sp, lineHeight = 20.sp,
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -1743,6 +1806,22 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 showWheel = false
             },
             onDismiss = { showWheel = false },
+        )
+    }
+    if (showPeerWheel) {
+        WxTimeWheelDialog(
+            title = stringResource(R.string.wx_inject_peer_window),
+            days = settings.peerGroupHistoryDays,
+            hours = settings.peerGroupHistoryHours,
+            unlimited = stringResource(R.string.wx_inject_time_unlimited),
+            dayLabel = { ctx -> context.getString(R.string.wx_inject_time_days, ctx) },
+            hourLabel = { ctx -> context.getString(R.string.wx_inject_time_hours, ctx) },
+            done = stringResource(R.string.wx_inject_done),
+            onConfirm = { days, hours ->
+                viewModel.saveSettings(settings.copy(peerGroupHistoryDays = days, peerGroupHistoryHours = hours))
+                showPeerWheel = false
+            },
+            onDismiss = { showPeerWheel = false },
         )
     }
 }

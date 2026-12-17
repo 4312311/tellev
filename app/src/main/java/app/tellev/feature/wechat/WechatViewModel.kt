@@ -29,6 +29,8 @@ import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WX_ACTION_ACCEPTED
 import app.tellev.core.wechat.WX_ACTION_CLAIMED
 import app.tellev.core.wechat.WX_ACTION_RETURNED
+import app.tellev.core.wechat.WX_MEDIA_GENERATING
+import app.tellev.core.wechat.WX_MEDIA_PENDING
 import app.tellev.core.wechat.WX_MSG_SYSTEM
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
@@ -312,6 +314,21 @@ class WechatViewModel(
 
     fun consumeOpenMomentsRequest() {
         if (_openMomentsRequest.value > 0) _openMomentsRequest.value = 0
+    }
+
+    /**
+     * 点聊天横幅（不在微信时的全局横幅）：请 [app.tellev.feature.wechat.WechatScreen] 打开那个
+     * 窗口。窗口开没开由屏幕层同步回 [openChat]——这里只投递请求，不自己清未读。
+     */
+    private val _openChatRequest = MutableStateFlow<String?>(null)
+    val openChatRequest: StateFlow<String?> = _openChatRequest
+
+    fun requestOpenChat(chatId: String) {
+        _openChatRequest.value = chatId
+    }
+
+    fun consumeOpenChatRequest() {
+        _openChatRequest.value = null
     }
 
     /** Where the phone's clock stands, from the story's newest AI floor ([TimeSyncState]). */
@@ -844,12 +861,46 @@ class WechatViewModel(
         viewModelScope.launch { runReply(id, chatId) }
     }
 
-    /** Manual media retry from a failed bubble. */
+    /**
+     * 「＋」→ 重新生成：撤掉最近一轮 AI 回复（[staleIds] 是点下去那一刻的
+     * [WechatPromptKit.lastReplyIds]，见 [app.tellev.feature.wechat.WechatChatWindow]），再对
+     * 那批待回复的用户消息重新要一次。逐条走 [WechatReplyAssembler.deletedMessage]：导入
+     * 记录同步清理，正文楼层不会再把撤掉的导回来。点下去到落地之间列表变了也没关系——
+     * 删的是 id，新到的消息不在其中。生成中不动。
+     */
+    fun regenerateReply(chatId: String, staleIds: List<String>) {
+        if (staleIds.isEmpty()) return
+        if (_busyChatId.value != null) return
+        viewModelScope.launch {
+            var removed = 0
+            updatePhone { current ->
+                var next = current
+                for (id in staleIds) {
+                    if (next.chat(chatId)?.messages?.any { it.id == id } == true) {
+                        next = WechatReplyAssembler.deletedMessage(next, chatId, id)
+                        removed++
+                    }
+                }
+                next
+            }
+            if (removed > 0) generateReply(chatId)
+        }
+    }
+
+    /**
+     * Manual media retry from a failed bubble. The bubble must show "generating" at once
+     * (status written and the state refreshed before the picture is requested) — otherwise it
+     * stays a failed slot the user can tap again, queuing one generation per tap. A message
+     * that is already pending / generating is left alone.
+     */
     fun retryMedia(chatId: String, messageId: String) {
         val id = _sessionId.value ?: return
+        val status = _data.value.chat(chatId)?.messages?.firstOrNull { it.id == messageId }?.mediaStatus
+        if (status == WX_MEDIA_GENERATING || status == WX_MEDIA_PENDING) return
         viewModelScope.launch {
-            comms.generateMedia(id, chatId, messageId)
-            _data.value = readPhone(id)
+            // comms 落完 GENERATING 就回调重读：转圈先画出来，图出来后再刷一次。
+            val settled = comms.generateMedia(id, chatId, messageId, onStarted = { _data.value = readPhone(id) })
+            if (settled != null) _data.value = settled
         }
     }
 
@@ -1275,8 +1326,11 @@ class WechatViewModel(
     /** Manual retry of a failed moments picture (from the image slot itself). */
     fun retryMomentMedia(postId: String, imageId: String) {
         val id = _sessionId.value ?: return
+        val status = _data.value.momentPost(postId)?.images?.firstOrNull { it.id == imageId }?.status
+        if (status == WX_MEDIA_GENERATING || status == WX_MEDIA_PENDING) return
         viewModelScope.launch {
-            comms.generateMomentMedia(id, postId, imageId)
+            // 同 retryMedia：开跑先刷出转圈，图出来后再刷一次。
+            comms.generateMomentMedia(id, postId, imageId, onStarted = { _data.value = readPhone(id) })
             _data.value = readPhone(id)
         }
     }

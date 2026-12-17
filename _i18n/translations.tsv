@@ -1479,6 +1479,7 @@ wx_sys_redpacket_missed	%1$s's red packet is all claimed — you were too slow	%
 wx_sys_transfer_accepted	You accepted %1$s's transfer	%1$sの送金を受け取りました	%1$s의 송금을 수락했습니다
 wx_sys_transfer_returned	You returned %1$s's transfer	%1$sの送金を返却しました	%1$s의 송금을 반환했습니다
 wx_typing_indicator	Typing…	入力中…	상대가 입력 중…
+wx_typing_elapsed	Waited %1$d s	%1$d秒経過	%1$d초 경과
 wx_chat_time_label	WeChat time %1$s	WeChatの現在時刻 %1$s	위챗 시간 %1$s
 wx_time_unsynced_banner	The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand	WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요
 wx_time_unsynced_no_contacts	The WeChat clock is not synced: generate contacts on the「Me」page first, then chat one round in the story (its reply carries the time tag)	WeChatの時刻が未同期です。まず「マイ」ページで連絡先を生成してから、本文で一輪会話してください（返信に時刻タグが付きます）	위챗 시간이 아직 동기화되지 않았습니다. 먼저「나」페이지에서 연락처를 생성한 뒤 본문에서 한 차례 대화하세요(답장에 시간 태그가 붙음)
@@ -1914,6 +1915,7 @@ wx_rel_filter_male_hint	On = male contacts are hidden from the overview and its 
 wx_plus_redpacket	Red packet	紅包	홍바오
 wx_plus_transfer	Transfer	送金	송금
 wx_plus_ai_compose	AI compose	AI代筆	AI 대리 작성
+wx_plus_regenerate	Regenerate	再生成	다시 생성
 wx_redpacket_send_title	Send a red packet	紅包を送る	홍바오 보내기
 wx_redpacket_amount_hint	Amount	金額を入力	금액 입력
 wx_redpacket_count_hint	Shares (up to %1$s)	枚数（最大 %1$s）	개수 (최대 %1$s)
@@ -2005,4 +2007,12 @@ wx_api_profile_none	No config created	設定が未作成	구성이 없습니다
 wx_api_profile_deleted	Config deleted	設定を削除しました	구성이 삭제되었습니다
 
 wx_preset_mode_continuous	Keep history contiguous	履歴を連続に保つ	기록 연속 유지
-wx_preset_mode_continuous_hint	When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI's attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. "must generate options at the very end") start conflicting, turn this off	オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください	켜면 월드북 @깊이 항목과 프리셋의 기록 내 주입을 채팅 기록 중간에 끼워 넣지 않고, 원래 순서대로 기록 앞에 한데 모아 배치합니다. 채팅 내용이 끊김 없이 하나로 이어져 AI가 기록을 읽을 때 항목에 방해받지 않습니다. 끄면 본문(SillyTavern)과 같은 동작입니다. 답장 바로 앞에 있어야 하는 항목(예: "반드시 답장 끝에 options 생성")과 충돌하면 이 스위치를 꺼 주세요
+wx_preset_mode_continuous_hint	When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI's attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. "must generate options at the very end") start conflicting, turn this off	オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください	켜면 월드북 @깊이 항목과 프리셋의 기록 내 주입을 채팅 기록 중간에 끼워 넣지 않고, 원래 순서대로 기록 앞에 한데 모아 배치합니다. 채팅 내용이 끊김 없이 하나로 이어져 AI가 기록을 읽을 때 항목에 방해받지 않습니다. 끄면 본문(SillyTavern)과 같은 동작입니다. 답장 바로 앞에 있어야 하는 항목(예: "반드시 답장 끝에 options 생성")과 충돌하면 이 스위치를 꺼 주세요wx_inject_peer_section	Peer's group chats	相手のいるグループチャット	상대의 그룹 채팅
+wx_inject_peer_window	Time window	期間	기간
+wx_inject_peer_window_hint	The private-chat "groups the peer is in" block only imports messages sent within this window of the phone's current time; choose "unlimited" for no time filter. Defaults to the last 2 days (48 hours)	個人チャットの「相手が参加しているグループの記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）	개인 채팅의 "상대가 속한 그룹 기록"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. "무제한"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)
+wx_inject_peer_limit	Messages per group	グループごとの注入件数	그룹별 가져올 개수
+wx_inject_peer_limit_hint	At most this many newest messages per group; 0 = no group records in private chats	各グループは最新この件数まで。0 = 個人チャットにグループ記録を入れない	그룹마다 최신 메시지부터 최대 이 개수만큼. 0 = 개인 채팅에 그룹 기록을 넣지 않음
+wx_inject_peer_chats	Max groups	最大グループ数	최대 그룹 수
+wx_inject_peer_chats_hint	The most recently active groups up to this count	最新のメッセージ時刻が新しいグループからこの数だけ取ります	가장 최근 메시지 시간 기준으로 최근 그룹부터 이 개수만큼
+wx_inject_peer_budget	Total character budget	合計文字数上限	총 문자 수 상한
+wx_inject_peer_budget_hint	Character cap for the whole block; overflow drops the least recently active groups first; 0 = unlimited	ブロック全体の文字数上限。超えたら最新の動きがないグループから丸ごと外します。0 = 無制限	블록 전체의 문자 상한. 초과하면 가장 오래 조용한 그룹부터 통째로 뺍니다. 0 = 무제한

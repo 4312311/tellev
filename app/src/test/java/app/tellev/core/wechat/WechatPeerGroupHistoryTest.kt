@@ -192,4 +192,40 @@ class WechatPeerGroupHistoryTest {
         assertFalse(WechatPromptKit.chatUserTurn(d, groupWindow, nowMillis = 1L, peerGroupText = block).contains("一人的身份"))
         assertFalse(WechatPromptKit.chatUserTurn(d, single, nowMillis = 1L).contains("一人的身份"))
     }
+
+    @Test fun `the time window keeps only in-span messages and drops emptied groups`() {
+        val now = 100_000_000L
+        val d = data(
+            listOf(
+                group(
+                    "gNew", "新群", listOf("p1"),
+                    listOf(
+                        msg("m1", "p2", "窗口外的旧话", at = now - 3 * 86_400_000L),
+                        msg("m2", "p2", "窗口内的新话", at = now - 1 * 3_600_000L),
+                    ),
+                ),
+                group("gOld", "沉寂群", listOf("p1"), listOf(msg("m3", "p2", "整群过期", at = now - 10 * 86_400_000L))),
+            ),
+        ).copy(nowMillis = now)
+        // 最近 2 天：窗口内的新话留下，3 天前的旧话和整群过期的沉寂群都不出。
+        val windowed = WechatPromptKit.peerGroupHistoryText(d, single, 100, 10, 0, days = 2)
+        assertTrue(windowed.contains("新群"))
+        assertTrue(windowed.contains("窗口内的新话"))
+        assertFalse(windowed.contains("窗口外的旧话"))
+        assertFalse(windowed.contains("沉寂群"))
+        // 不限时间：全都回来。
+        val all = WechatPromptKit.peerGroupHistoryText(d, single, 100, 10, 0, days = -1)
+        assertTrue(all.contains("窗口外的旧话"))
+        assertTrue(all.contains("沉寂群"))
+        // 天 + 小时合成窗口：2 天 0 小时把刚好 48 小时前的消息挡在外面（边界取 >= 截点）。
+        val edge = WechatPromptKit.peerGroupHistoryText(
+            d.copy(chats = listOf(group("gEdge", "边界群", listOf("p1"), listOf(
+                msg("m4", "p2", "刚好卡线", at = now - 2 * 86_400_000L),
+                msg("m5", "p2", "再老一点", at = now - 2 * 86_400_000L - 1),
+            )))),
+            single, 100, 10, 0, days = 2, hours = 0,
+        )
+        assertTrue(edge.contains("刚好卡线"))
+        assertFalse(edge.contains("再老一点"))
+    }
 }

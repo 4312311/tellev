@@ -133,6 +133,37 @@ class WechatPresetModeTest {
     }
 
     @Test
+    fun `history header labels the block and carries the peer group records`() {
+        // 私聊：说明行 + 群聊记录块（有内容时）垫在历史前面。
+        val d = data().copy(
+            chats = listOf(
+                WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1"),
+                WxChat(
+                    id = "g1", type = WX_CHAT_GROUP, groupName = "老友群", memberIds = listOf("p1"),
+                    messages = listOf(WxMessage(id = "gm1", senderId = "p1", type = WX_MSG_TEXT, text = "群里问好", createdAtMillis = 1L)),
+                ),
+            ),
+        )
+        val peerGroup = WechatPromptKit.peerGroupHistoryText(d, d.chats.first(), 100, 10, 0)
+        val header = WechatPromptKit.presetModeHistoryHeader(d, d.chats.first(), peerGroup)
+        assertTrue(header.contains("【TA 参加的群聊记录】"))
+        assertTrue(header.contains("【聊天记录】以下是「林雨」与阿测的微信私聊记录"))
+        assertTrue(header.contains("按时间从旧到新"))
+        assertTrue(header.contains("<wechat> 块是你当时回复的原样"))
+        // 说明行在群聊记录块之后（紧贴历史第一条）。
+        assertTrue(header.indexOf("【TA 参加的群聊记录】") < header.indexOf("【聊天记录】"))
+        // 没有群聊记录时只出说明行。
+        val bare = WechatPromptKit.presetModeHistoryHeader(data(), chat(), "")
+        assertFalse(bare.contains("【TA 参加的群聊记录】"))
+        assertTrue(bare.contains("【聊天记录】"))
+        // 群聊窗口：说明写的是群聊。
+        val groupChat = chat().copy(type = WX_CHAT_GROUP, groupName = "一家亲")
+        val groupHeader = WechatPromptKit.presetModeHistoryHeader(data(), groupChat, "")
+        assertTrue(groupHeader.contains("微信群聊「一家亲」的聊天记录"))
+        assertFalse(groupHeader.contains("私聊记录"))
+    }
+
+    @Test
     fun `continuous history defaults off and roundtrips`() = runBlocking {
         // 「历史保持连续」默认关 = 现状（@深度 条目照插历史中间）；开了要能存取。
         assertFalse(WechatSettings().presetModeContinuousHistory)
@@ -144,6 +175,37 @@ class WechatPresetModeTest {
         store.save(WechatSettings(presetMode = true))
         assertFalse(store.load().presetModeContinuousHistory)
         root.toFile().deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun `legacy peer-group archive migrates 100 to 200 and gains the time window`() = runBlocking {
+        // 旧存档：每群条数是旧默认 100、没有时间窗字段（encodeDefaults 会把默认值落盘，
+        // 所以「没有时间窗字段」= 出自本版之前的存档）——一次性抬到新默认 200。
+        val root = Files.createTempDirectory("wx-peer-mig-")
+        val ext = ExtensionSettingsStore(root)
+        ext.saveSettings(
+            WechatSettingsStore.EXTENSION_ID,
+            kotlinx.serialization.json.buildJsonObject {
+                put(
+                    "settings",
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("peerGroupHistoryLimit", kotlinx.serialization.json.JsonPrimitive(100))
+                    },
+                )
+            },
+        )
+        val loaded = WechatSettingsStore(ext).load()
+        assertEquals(200, loaded.peerGroupHistoryLimit)
+        assertEquals(2, loaded.peerGroupHistoryDays)
+        // 新存档：用户自己存的 100 不动。
+        val root2 = Files.createTempDirectory("wx-peer-keep-")
+        val ext2 = ExtensionSettingsStore(root2)
+        val store2 = WechatSettingsStore(ext2)
+        store2.save(WechatSettings(peerGroupHistoryLimit = 100))
+        assertEquals(100, store2.load().peerGroupHistoryLimit)
+        root.toFile().deleteRecursively()
+        root2.toFile().deleteRecursively()
         Unit
     }
 }

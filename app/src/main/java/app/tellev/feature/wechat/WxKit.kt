@@ -98,6 +98,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.view.WindowCompat
 import app.tellev.LocalTellevGraph
 import app.tellev.R
@@ -1058,6 +1064,8 @@ internal fun WxNoticeBar(
     tertiaryText: String? = null,
     onTertiary: (() -> Unit)? = null,
     busy: Boolean = false,
+    /** [busy] 时显示在转圈右侧的一句短注（如「已等待 12 秒」）；null = 只转圈。 */
+    busyNote: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -1082,6 +1090,14 @@ internal fun WxNoticeBar(
                         strokeWidth = 2.dp,
                         color = Wx.brand,
                     )
+                    if (busyNote != null) {
+                        Text(
+                            busyNote,
+                            fontSize = 13.sp,
+                            color = Wx.warnInk,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
                 if (!busy && actionText != null && onAction != null) {
                     // 主动作做成实心胶囊按钮：纯色文字看起来像一句提示语，看不出能点
@@ -1210,7 +1226,7 @@ internal fun WxSystemBars(
 // 聊天输入栏
 // ----------------------------------------------------------------------
 
-/** 常用 emoji（8 列 × 6 行），Unicode 字符常量，不用图片资源。 */
+/** 常用 emoji（48 个），Unicode 字符常量，不用图片资源。 */
 private val WxEmojiSet = listOf(
     "😀", "😄", "😅", "🤣", "😊", "😍", "🤔", "😎",
     "🥳", "😢", "😭", "😤", "😠", "🤯", "😱", "🥺",
@@ -1220,11 +1236,18 @@ private val WxEmojiSet = listOf(
     "🎉", "🎁", "🔥", "💡", "☕", "🍜", "🍰", "🍺",
 )
 
+/** 表情面板一页 8 列 × 3 行，48 个正好两页，左右滑动翻页（正版同款）。 */
+private const val WX_EMOJI_COLUMNS = 8
+private const val WX_EMOJI_ROWS = 3
+
 /**
  * 微信式输入栏：语音键 - 白色圆角输入框 - 表情键 -「＋」；有字时「＋」淡出、绿色「发送」
- * 淡入（150ms 缩放+透明过渡）。表情键展开/收起输入栏上方的 48 宫格 emoji 面板；
- * 「＋」展开/收起 [plusContent] 面板（红包 / 转账 / AI 代发），两者互斥，返回键先关面板。
+ * 淡入（150ms 缩放+透明过渡）。表情键展开/收起输入栏上方的 emoji 面板（8 列 × 3 行一页，
+ * 左右滑动翻页、下方页点），展开时收起键盘（正版同款）；「＋」展开/收起 [plusContent]
+ * 面板（红包 / 转账 / AI 代发 / 重新生成），两者互斥，返回键先关面板。点输入框本身
+ * （面板开着时键盘已经收起，焦点不变、onFocusChanged 不会再来一次）把两个面板都收起。
  * [onInputFocus] 在输入框获得焦点时回调（聊天窗口用它把列表带回最底）。
+ * [plusContent] 收到一个 close 回调：项点完要关面板的（重新生成）调它，开对话框的不调。
  */
 @Composable
 internal fun WxInputBar(
@@ -1236,12 +1259,27 @@ internal fun WxInputBar(
     onSend: () -> Unit,
     onVoiceTap: () -> Unit,
     onInputFocus: () -> Unit = {},
-    /** 「＋」面板的内容（红包 / 转账 / AI 代发宫格）；null = 没有「＋」功能。 */
-    plusContent: (@Composable () -> Unit)? = null,
+    /** 「＋」面板的内容（红包 / 转账 / AI 代发 / 重新生成宫格）；null = 没有「＋」功能。 */
+    plusContent: (@Composable (close: () -> Unit) -> Unit)? = null,
 ) {
     var emojiOpen by remember { mutableStateOf(false) }
     var plusOpen by remember { mutableStateOf(false) }
-    BackHandler(enabled = plusOpen) { plusOpen = false }
+    BackHandler(enabled = plusOpen || emojiOpen) {
+        plusOpen = false
+        emojiOpen = false
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // 输入框按下的瞬间收面板：表情面板开着时键盘已收起、焦点还在输入框上，再点它不会有
+    // 焦点变化事件，只能看按压态。
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val fieldPressed by fieldInteraction.collectIsPressedAsState()
+    LaunchedEffect(fieldPressed) {
+        if (!fieldPressed) return@LaunchedEffect
+        val hadPanel = emojiOpen || plusOpen
+        emojiOpen = false
+        plusOpen = false
+        if (hadPanel) keyboard?.show()
+    }
     fun setInput(text: String) {
         onValueChange(text)
         // 开始打字就收起「＋」面板：发送键已经占住那个位置，面板没必要还开着。
@@ -1256,30 +1294,51 @@ internal fun WxInputBar(
                     .heightIn(min = 168.dp)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
             ) {
-                plusContent()
+                plusContent { plusOpen = false }
             }
         }
         if (emojiOpen) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Wx.bg1)
-                    .heightIn(max = 240.dp)
-                    .padding(8.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WxEmojiSet.chunked(8).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { emoji ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clickable { onValueChange(value + emoji) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(emoji, fontSize = 24.sp)
+            val pages = remember { WxEmojiSet.chunked(WX_EMOJI_COLUMNS * WX_EMOJI_ROWS) }
+            val pagerState = rememberPagerState(pageCount = { pages.size })
+            Column(Modifier.fillMaxWidth().background(Wx.bg1)) {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        pages[page].chunked(WX_EMOJI_COLUMNS).forEach { row ->
+                            // 列宽平分屏宽：比 36dp 定宽格子大，窄屏也不挤。
+                            Row(Modifier.fillMaxWidth()) {
+                                row.forEach { emoji ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 40.dp)
+                                            .clickable { onValueChange(value + emoji) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(emoji, fontSize = 26.sp)
+                                    }
                                 }
+                                repeat(WX_EMOJI_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
+                        }
+                    }
+                }
+                // 页点：当前页用正文色，其余用分割线色（fg1/lineStrong 在暗色下几乎同色，分不清）；只有一页时不画。
+                if (pages.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        repeat(pages.size) { index ->
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 3.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (index == pagerState.currentPage) Wx.fg0 else Wx.lineStrong),
+                            )
                         }
                     }
                 }
@@ -1321,9 +1380,17 @@ internal fun WxInputBar(
                     maxLines = 4,
                     textStyle = textStyle,
                     cursorBrush = SolidColor(Wx.brand),
+                    interactionSource = fieldInteraction,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onFocusChanged { if (it.isFocused) onInputFocus() },
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                // 键盘弹出（焦点从别处回来）也收面板：两个面板都占着输入栏上方。
+                                emojiOpen = false
+                                plusOpen = false
+                                onInputFocus()
+                            }
+                        },
                 )
                 if (value.isEmpty()) {
                     Text(
@@ -1339,6 +1406,9 @@ internal fun WxInputBar(
                     .clickable {
                         emojiOpen = !emojiOpen
                         plusOpen = false
+                        // 正版同款：表情面板顶替键盘的位置，开面板先收键盘；焦点留在输入框，
+                        // 再点输入框时由上面的按压态把面板收起并把键盘叫回来。
+                        if (emojiOpen) keyboard?.hide() else keyboard?.show()
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1690,11 +1760,17 @@ internal fun Modifier.wxMediaFrame(): Modifier = composed {
         }
 }
 
+/** 简述板的高度上限：太长的提示词在板内上下滚动看，不把列表撑到没边。 */
+private val WxDeclareBoardMaxHeight = 420.dp
+
 /**
  * 一张图片位：宽固定、高按图片真实高宽比自适应（[adaptTo] 传图片文件；读不出比例时用
  * [fallbackHeight]），带 [wxMediaFrame] 外框和右下角「简述」角标。
  * 点图是 [onOpen]（大图查看器，里面不再重复简述）；点角标，图片位原地换成随主题的简述板
- * （亮色白板、暗色黑板，上面是 declare 全文），再点一下回到图。
+ * （亮色白板、暗色黑板）：上面是 declare 全文，分割线之下是图的原始提示词 [prompt]
+ * （`[image]…[/image]` 里的内容），板高有限、内容太长时板内滚动，再点一下回到图。
+ * [interactive] 为 false（多选模式）时位内的点击都不挂：气泡内 enabled=false 的 clickable
+ * 照样吃掉 down 事件，外层负责勾选的 clickable 收不到，多选就只能选到进多选的那一条。
  */
 @Composable
 internal fun WxMediaSlot(
@@ -1703,32 +1779,48 @@ internal fun WxMediaSlot(
     declare: String,
     onOpen: () -> Unit,
     adaptTo: File? = null,
+    prompt: String = "",
+    interactive: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val ratio = adaptTo?.let { remember(it) { wxImageHeightRatio(it) } }
     val imageHeight = ratio?.let { width * it.coerceIn(WX_IMAGE_MIN_RATIO, WX_IMAGE_MAX_RATIO) } ?: fallbackHeight
     var showDeclare by remember(declare) { mutableStateOf(false) }
+    val promptText = prompt.trim()
     Box(
         Modifier
             .width(width)
-            // 简述板至少占图的高度，文字更长时向下撑开，不截断。
-            .then(if (showDeclare) Modifier.heightIn(min = imageHeight) else Modifier.height(imageHeight))
+            // 简述板至少占图的高度，文字更长时向下撑开（到上限为止，板内滚动），不截断。
+            .then(
+                if (showDeclare) Modifier.heightIn(min = imageHeight, max = WxDeclareBoardMaxHeight)
+                else Modifier.height(imageHeight),
+            )
             .wxMediaFrame()
             .background(if (showDeclare) Wx.bg2 else Color.Transparent)
-            .clickable { if (showDeclare) showDeclare = false else onOpen() },
+            .then(
+                if (interactive) Modifier.clickable { if (showDeclare) showDeclare = false else onOpen() }
+                else Modifier,
+            ),
     ) {
         if (showDeclare) {
-            Text(
-                declare,
-                color = Wx.fg0,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                modifier = Modifier.padding(10.dp),
-            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(10.dp),
+            ) {
+                Text(declare, color = Wx.fg0, fontSize = 13.sp, lineHeight = 19.sp)
+                if (promptText.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.lineStrong))
+                    Spacer(Modifier.height(8.dp))
+                    Text(promptText, color = Wx.fg1, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            }
         } else {
             content()
         }
-        if (declare.isNotBlank()) {
+        if (declare.isNotBlank() && interactive) {
             WxDeclareChip(active = showDeclare, modifier = Modifier.align(Alignment.BottomEnd)) {
                 showDeclare = !showDeclare
             }

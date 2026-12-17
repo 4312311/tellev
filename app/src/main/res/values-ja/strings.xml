@@ -1559,6 +1559,7 @@
     <string name="wx_sys_transfer_accepted">%1$sの送金を受け取りました</string>
     <string name="wx_sys_transfer_returned">%1$sの送金を返却しました</string>
     <string name="wx_typing_indicator">入力中…</string>
+    <string name="wx_typing_elapsed">%1$d秒経過</string>
     <string name="wx_chat_time_label">WeChatの現在時刻 %1$s</string>
     <string name="wx_time_unsynced_banner">WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください</string>
     <string name="wx_time_unsynced_no_contacts">WeChatの時刻が未同期です。まず「マイ」ページで連絡先を生成してから、本文で一輪会話してください（返信に時刻タグが付きます）</string>
@@ -1926,6 +1927,7 @@
     <string name="wx_plus_redpacket">紅包</string>
     <string name="wx_plus_transfer">送金</string>
     <string name="wx_plus_ai_compose">AI代筆</string>
+    <string name="wx_plus_regenerate">再生成</string>
     <string name="wx_redpacket_send_title">紅包を送る</string>
     <string name="wx_redpacket_amount_hint">金額を入力</string>
     <string name="wx_redpacket_count_hint">枚数（最大 %1$s）</string>
@@ -2005,4 +2007,13 @@
     <string name="wx_api_profile_deleted">設定を削除しました</string>
     <string name="wx_preset_mode_continuous">履歴を連続に保つ</string>
     <string name="wx_preset_mode_continuous_hint">オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください</string>
+    <string name="wx_inject_peer_section">TA 所在群聊</string>
+    <string name="wx_inject_peer_window">期間</string>
+    <string name="wx_inject_peer_window_hint">個人チャットの「相手が参加しているグループの記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
+    <string name="wx_inject_peer_limit">グループごとの注入件数</string>
+    <string name="wx_inject_peer_limit_hint">各グループは最新この件数まで。0 = 個人チャットにグループ記録を入れない</string>
+    <string name="wx_inject_peer_chats">最大グループ数</string>
+    <string name="wx_inject_peer_chats_hint">最新のメッセージ時刻が新しいグループからこの数だけ取ります</string>
+    <string name="wx_inject_peer_budget">合計文字数上限</string>
+    <string name="wx_inject_peer_budget_hint">ブロック全体の文字数上限。超えたら最新の動きがないグループから丸ごと外します。0 = 無制限</string>
 </resources>

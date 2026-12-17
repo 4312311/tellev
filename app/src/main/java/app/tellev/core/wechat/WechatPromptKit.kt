@@ -1202,6 +1202,10 @@ object WechatPromptKit {
      * that fit (walked from the end — a plain `take` would keep the oldest). Blank when
      * [perGroupLimit] <= 0, the peer is in no group with messages, or this is a group window
      * (a group never carries private records its other members were not part of).
+     *
+     * [days]/[hours] cut the window first (the moments block's semantics): only messages
+     * within that span of [WechatData.nowMillis] going back are imported — [days] < 0 keeps
+     * every message. A group whose in-window messages are all gone drops out entirely.
      */
     fun peerGroupHistoryText(
         data: WechatData,
@@ -1210,10 +1214,17 @@ object WechatPromptKit {
         maxChats: Int,
         charBudget: Int,
         mediaTier: String? = null,
+        days: Int = -1,
+        hours: Int = 0,
     ): String {
         if (chat.type != WX_CHAT_SINGLE || perGroupLimit <= 0) return ""
+        // 时间过滤先做（朋友圈同款语义）：窗口外的消息直接丢，整群窗口内没消息就整群不出。
+        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+            (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         val groups = data.chats
-            .filter { it.type == WX_CHAT_GROUP && chat.contactId in it.memberIds && it.messages.isNotEmpty() }
+            .filter { it.type == WX_CHAT_GROUP && chat.contactId in it.memberIds }
+            .map { group -> group.copy(messages = group.messages.filter { it.createdAtMillis >= cutoff }) }
+            .filter { it.messages.isNotEmpty() }
             .sortedByDescending { it.messages.last().createdAtMillis }
             .take(maxChats.coerceAtLeast(1))
         if (groups.isEmpty()) return ""
@@ -1467,6 +1478,29 @@ object WechatPromptKit {
             i = j
         }
         return out
+    }
+
+    /**
+     * 预设模式的历史头部：紧贴第一条历史楼层之前的一条 system 说明——标注下面这块是
+     * 微信聊天记录、方向从旧到新、每行怎么读、<wechat> 块是当时回复的原样。此前模型只能
+     * 靠尾注里的格式规则反推这些行的含义，说明离历史开头隔了整块。私聊请求的
+     * 「TA 参加的群聊记录」（[peerGroupHistoryText]，旧路径同款）有内容时也放在这里，
+     * 在说明行之前；调用方在 floors 为空时不插这个头。
+     */
+    fun presetModeHistoryHeader(data: WechatData, chat: WxChat, peerGroupText: String): String = buildString {
+        if (peerGroupText.isNotBlank()) {
+            append(peerGroupText)
+            append("\n\n")
+        }
+        val chatName = data.chatPromptName(chat)
+        append(
+            if (chat.type == WX_CHAT_GROUP) {
+                "【聊天记录】以下是微信群聊「$chatName」的聊天记录，按时间从旧到新；"
+            } else {
+                "【聊天记录】以下是「$chatName」与${data.userInfo.nickname.ifBlank { "用户" }}的微信私聊记录，按时间从旧到新；"
+            },
+        )
+        append("每行格式为 [HH:mm] [消息类型]发送人: 内容，其中 <wechat> 块是你当时回复的原样。")
     }
 
     /** 预设模式的合成卡：卡名由调用方解析（联系人挂卡名 → 正文卡名 → 窗口名），人设进 description，剧情背景进 scenario。 */
@@ -1952,6 +1986,20 @@ object WechatPromptKit {
             }
         }
         return chat.messages.drop(lastAi + 1).filter { it.senderId == myId }
+    }
+
+    /**
+     * 最近一轮 AI 回复的消息 id：最后一条用户消息之后的全部消息（含同一轮带出来的系统
+     * 提示）。「重新生成」撤掉的就是这一段。为空 = 没有可撤的：最后一条是用户自己发的
+     * （待回复，那是 [latestUserMessages] 的事），或者这一段里没有 AI 消息、窗口里没有
+     * 用户消息（重新要回复也没有可回答的内容）。
+     */
+    fun lastReplyIds(chat: WxChat, myId: String = WX_ME): List<String> {
+        val cut = chat.messages.indexOfLast { it.senderId == myId }
+        if (cut < 0) return emptyList()
+        val tail = chat.messages.drop(cut + 1)
+        if (tail.none { it.fromAi && it.senderId != myId }) return emptyList()
+        return tail.map { it.id }
     }
 
     // ----------------------------------------------------------------------

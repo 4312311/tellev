@@ -1562,6 +1562,7 @@ object S {
     const val wx_sys_transfer_accepted = "wx_sys_transfer_accepted"
     const val wx_sys_transfer_returned = "wx_sys_transfer_returned"
     const val wx_typing_indicator = "wx_typing_indicator"
+    const val wx_typing_elapsed = "wx_typing_elapsed"
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
     const val wx_time_unsynced_no_contacts = "wx_time_unsynced_no_contacts"
@@ -1929,6 +1930,7 @@ object S {
     const val wx_plus_redpacket = "wx_plus_redpacket"
     const val wx_plus_transfer = "wx_plus_transfer"
     const val wx_plus_ai_compose = "wx_plus_ai_compose"
+    const val wx_plus_regenerate = "wx_plus_regenerate"
     const val wx_redpacket_send_title = "wx_redpacket_send_title"
     const val wx_redpacket_amount_hint = "wx_redpacket_amount_hint"
     const val wx_redpacket_count_hint = "wx_redpacket_count_hint"
@@ -2008,6 +2010,15 @@ object S {
     const val wx_api_profile_deleted = "wx_api_profile_deleted"
     const val wx_preset_mode_continuous = "wx_preset_mode_continuous"
     const val wx_preset_mode_continuous_hint = "wx_preset_mode_continuous_hint"
+    const val wx_inject_peer_section = "wx_inject_peer_section"
+    const val wx_inject_peer_window = "wx_inject_peer_window"
+    const val wx_inject_peer_window_hint = "wx_inject_peer_window_hint"
+    const val wx_inject_peer_limit = "wx_inject_peer_limit"
+    const val wx_inject_peer_limit_hint = "wx_inject_peer_limit_hint"
+    const val wx_inject_peer_chats = "wx_inject_peer_chats"
+    const val wx_inject_peer_chats_hint = "wx_inject_peer_chats_hint"
+    const val wx_inject_peer_budget = "wx_inject_peer_budget"
+    const val wx_inject_peer_budget_hint = "wx_inject_peer_budget_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3568,6 +3579,7 @@ object S {
         "wx_sys_transfer_accepted" to R.string.wx_sys_transfer_accepted,
         "wx_sys_transfer_returned" to R.string.wx_sys_transfer_returned,
         "wx_typing_indicator" to R.string.wx_typing_indicator,
+        "wx_typing_elapsed" to R.string.wx_typing_elapsed,
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
         "wx_time_unsynced_no_contacts" to R.string.wx_time_unsynced_no_contacts,
@@ -3935,6 +3947,7 @@ object S {
         "wx_plus_redpacket" to R.string.wx_plus_redpacket,
         "wx_plus_transfer" to R.string.wx_plus_transfer,
         "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
+        "wx_plus_regenerate" to R.string.wx_plus_regenerate,
         "wx_redpacket_send_title" to R.string.wx_redpacket_send_title,
         "wx_redpacket_amount_hint" to R.string.wx_redpacket_amount_hint,
         "wx_redpacket_count_hint" to R.string.wx_redpacket_count_hint,
@@ -4014,6 +4027,15 @@ object S {
         "wx_api_profile_deleted" to R.string.wx_api_profile_deleted,
         "wx_preset_mode_continuous" to R.string.wx_preset_mode_continuous,
         "wx_preset_mode_continuous_hint" to R.string.wx_preset_mode_continuous_hint,
+        "wx_inject_peer_section" to R.string.wx_inject_peer_section,
+        "wx_inject_peer_window" to R.string.wx_inject_peer_window,
+        "wx_inject_peer_window_hint" to R.string.wx_inject_peer_window_hint,
+        "wx_inject_peer_limit" to R.string.wx_inject_peer_limit,
+        "wx_inject_peer_limit_hint" to R.string.wx_inject_peer_limit_hint,
+        "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
+        "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
+        "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
+        "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5575,6 +5597,7 @@ object S {
         "wx_sys_transfer_accepted" to "你已收下%1\$s的转账",
         "wx_sys_transfer_returned" to "你已退还%1\$s的转账",
         "wx_typing_indicator" to "对方正在输入…",
+        "wx_typing_elapsed" to "已等待 %1\$d 秒",
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
         "wx_time_unsynced_no_contacts" to "微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）",
@@ -5942,6 +5965,7 @@ object S {
         "wx_plus_redpacket" to "红包",
         "wx_plus_transfer" to "转账",
         "wx_plus_ai_compose" to "AI 代发",
+        "wx_plus_regenerate" to "重新生成",
         "wx_redpacket_send_title" to "发红包",
         "wx_redpacket_amount_hint" to "输入金额",
         "wx_redpacket_count_hint" to "份数（最多 %1\$s）",
@@ -6021,5 +6045,14 @@ object S {
         "wx_api_profile_deleted" to "已删除配置",
         "wx_preset_mode_continuous" to "历史保持连续",
         "wx_preset_mode_continuous_hint" to "开启后，世界书 @深度 条目和预设的层内注入不再插进聊天历史中间，按原顺序统一放在历史前面，聊天内容从头到尾连续一整块，AI 读历史不被条目打断；关闭时与正文（SillyTavern）行为一致。依赖贴近生成点的条目（如“必须在回复末尾生成 options”）实测若打架请关闭本开关",
+        "wx_inject_peer_section" to "TA 所在群聊",
+        "wx_inject_peer_window" to "时间范围",
+        "wx_inject_peer_window_hint" to "私聊请求里「TA 参加的群聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
+        "wx_inject_peer_limit" to "每群注入条数",
+        "wx_inject_peer_limit_hint" to "每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录",
+        "wx_inject_peer_chats" to "最多注入群数",
+        "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
+        "wx_inject_peer_budget" to "总字符预算",
+        "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
     )
 }

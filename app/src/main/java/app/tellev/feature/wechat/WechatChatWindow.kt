@@ -479,9 +479,21 @@ internal fun WechatChatWindow(
             }
         }
 
-        // 「AI 代写」中：与「待回复」条同位的忙碌条（按钮位是转圈，无可点动作）。
+        // 「AI 代写」中：与「待回复」条同位的忙碌条（按钮位是转圈，无可点动作）；转圈旁同样计时。
         if (composingChatId == chat.id) {
-            WxNoticeBar(text = stringResource(R.string.wx_compose_running), busy = true)
+            var composeSec by remember(chat.id) { mutableStateOf(0) }
+            LaunchedEffect(composingChatId) {
+                composeSec = 0
+                while (true) {
+                    delay(1000)
+                    composeSec++
+                }
+            }
+            WxNoticeBar(
+                text = stringResource(R.string.wx_compose_running),
+                busy = true,
+                busyNote = stringResource(R.string.wx_typing_elapsed, composeSec),
+            )
         }
         // What the user sent since the last reply waits here until they ask for one (or the
         // story answers it): sending does not request anything by itself. Unsynced there is
@@ -489,6 +501,15 @@ internal fun WechatChatWindow(
         // is computed above, where the auto-scroll effect keys on it.)
         if (pendingCount > 0 && synced) {
             // 生成中：文字换「对方正在输入…」、按钮位换转圈——点没点上，一眼可见，也无法再点。
+            // 转圈旁每秒 +1 的计时：一眼看出这轮请求跑了多久。
+            var elapsedSec by remember(chat.id) { mutableStateOf(0) }
+            LaunchedEffect(generating) {
+                elapsedSec = 0
+                while (generating) {
+                    delay(1000)
+                    elapsedSec++
+                }
+            }
             WxNoticeBar(
                 text = if (generating) {
                     stringResource(R.string.wx_typing_indicator)
@@ -498,6 +519,7 @@ internal fun WechatChatWindow(
                 actionText = if (!generating) stringResource(R.string.wx_generate_reply) else null,
                 onAction = if (!generating) ({ viewModel.generateReply(chat.id) }) else null,
                 busy = generating,
+                busyNote = if (generating) stringResource(R.string.wx_typing_elapsed, elapsedSec) else null,
             )
         }
         // Answering with a quote: the message being answered sits above the input until it is
@@ -546,10 +568,13 @@ internal fun WechatChatWindow(
                 quotingId = null
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
-            plusContent = {
+            plusContent = { close ->
                 // 正版的「＋」宫格图标全是单色黑（彩色只出现在红包页等二级页面里）。
+                // 重新生成只在末尾是一轮 AI 回复时才有：最后一条是用户自己发的（待回复），
+                // 待回复条上的「生成回复」就是那个动作，不重复放。
+                val lastReplyIds = remember(chat.messages) { WechatPromptKit.lastReplyIds(chat) }
                 WxPlusPanel(
-                    listOf(
+                    listOfNotNull(
                         WxPlusItem(
                             stringResource(R.string.wx_plus_redpacket), WxIcRedpacket, Wx.fg0,
                         ) { redpacketOpen = true },
@@ -559,6 +584,12 @@ internal fun WechatChatWindow(
                         WxPlusItem(
                             stringResource(R.string.wx_plus_ai_compose), WxIcSparkle, Wx.fg0,
                         ) { composeOpen = true },
+                        lastReplyIds.takeIf { it.isNotEmpty() }?.let {
+                            WxPlusItem(stringResource(R.string.wx_plus_regenerate), WxIcRefresh, Wx.fg0) {
+                                close()
+                                viewModel.regenerateReply(chat.id, it)
+                            }
+                        },
                     )
                 )
             },
@@ -1047,15 +1078,15 @@ private fun WechatMessageRow(
                     }
                     Box {
                         when (message.type) {
-                            WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia)
-                            WX_MSG_VOICE -> WxVoiceBubble(message, mine)
-                            WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket) { onPacketDetail(message) }
-                            WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer)
-                            WX_MSG_LOCATION -> WxLocationBubble(message, mine)
-                            WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine) {
+                            WX_MSG_IMAGE, WX_MSG_VIDEO -> WechatMediaBubble(message, dataRoot, onMediaClick, onRetryMedia, interactive = !selecting)
+                            WX_MSG_VOICE -> WxVoiceBubble(message, mine, interactive = !selecting)
+                            WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket, interactive = !selecting, onDetail = { onPacketDetail(message) })
+                            WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer, interactive = !selecting)
+                            WX_MSG_LOCATION -> WxLocationBubble(message, mine, interactive = !selecting)
+                            WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine, interactive = !selecting) {
                                 onJumpToQuote(message.quoteText, message.quoteSenderName)
                             }
-                            else -> WechatTextBubble(message.text, message.inner, mine, innerOpen, onToggleInner)
+                            else -> WechatTextBubble(message.text, message.inner, mine, innerOpen, onToggleInner, interactive = !selecting)
                         }
                         // 菜单打开期间气泡加深（微信的选中态）。
                         if (menuOpen && !selecting) {
@@ -1147,15 +1178,17 @@ private fun isEmojiOnly(text: String): Boolean {
 /**
  * 文本气泡。带内心描写（[inner] 非空）时默认只显示说出口的话，下面一行灰色「内心」折叠标记；
  * 点气泡展开——虚线之下是没说出口的那句话（淡色斜体），再点收起。长按菜单、多选不受影响。
+ * [interactive] 为 false（多选模式）时不挂折叠点击：enabled=false 的 clickable 照样吃 down
+ * 事件，外层负责勾选的 clickable 就收不到。
  */
 @Composable
-private fun WechatTextBubble(text: String, inner: String, mine: Boolean, expanded: Boolean, onToggleInner: () -> Unit) {
+private fun WechatTextBubble(text: String, inner: String, mine: Boolean, expanded: Boolean, onToggleInner: () -> Unit, interactive: Boolean = true) {
     val emojiOnly = inner.isBlank() && isEmojiOnly(text)
     val hasInner = inner.isNotBlank()
     Box(
         modifier = Modifier
             .widthIn(max = bubbleMaxWidth())
-            .clickable(enabled = hasInner, onClick = onToggleInner)
+            .then(if (hasInner && interactive) Modifier.clickable(onClick = onToggleInner) else Modifier)
             .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
             .padding(bubbleInset(mine, 12.dp, if (emojiOnly) 5.dp else 9.dp)),
         contentAlignment = Alignment.CenterStart,
@@ -1262,6 +1295,8 @@ private fun WechatMediaBubble(
     dataRoot: File,
     onMediaClick: (MediaRecord) -> Unit,
     onRetryMedia: () -> Unit,
+    /** 多选模式下为 false：位内不挂点击，整行只负责勾选。 */
+    interactive: Boolean = true,
 ) {
     // 宽度固定 180dp，高度按图片真实比例自适应（读不出比例时退回原来的 180×140）。
     val width = 180.dp
@@ -1273,13 +1308,15 @@ private fun WechatMediaBubble(
         start = if (!mine) WxDim.BUBBLE_TAIL.dp else 0.dp,
         end = if (mine) WxDim.BUBBLE_TAIL.dp else 0.dp,
     )
+    // 简述板分割线下方显示的原始提示词：[image]…[/image] 标签里的内容。
+    val prompt = remember(message.text) { WechatPromptKit.mediaPrompt(message.text) }
     Box(alignWithBubbles) {
         when (message.mediaStatus) {
             WX_MEDIA_DONE -> {
                 val file = remember(message.mediaPath) { File(dataRoot, message.mediaPath) }
                 if (message.type == WX_MSG_VIDEO) {
                     // 视频是封面 + ▶，封面不随比例变高。
-                    WxMediaSlot(width, height, message.declare, onOpen = { onMediaClick(message.toMediaRecord()) }) {
+                    WxMediaSlot(width, height, message.declare, onOpen = { onMediaClick(message.toMediaRecord()) }, interactive = interactive) {
                     val poster = message.posterPath.takeIf { it.isNotBlank() }?.let { File(dataRoot, it) }
                     if (poster != null && poster.isFile) {
                         SubcomposeAsyncImage(
@@ -1303,6 +1340,8 @@ private fun WechatMediaBubble(
                     width, height, message.declare,
                     onOpen = { onMediaClick(message.toMediaRecord()) },
                     adaptTo = file,
+                    prompt = prompt,
+                    interactive = interactive,
                 ) {
                     SubcomposeAsyncImage(
                         model = file,
@@ -1314,7 +1353,7 @@ private fun WechatMediaBubble(
             }
         }
         // 图没生成出来，简述还能告诉用户这本该是一张什么图（角标原地看）。
-        WX_MEDIA_ERROR -> WxMediaSlot(width, height, message.declare, onOpen = onRetryMedia) {
+        WX_MEDIA_ERROR -> WxMediaSlot(width, height, message.declare, onOpen = onRetryMedia, prompt = prompt, interactive = interactive) {
             Column(
                 modifier = Modifier.fillMaxSize().background(Wx.bg1).padding(8.dp),
                 verticalArrangement = Arrangement.Center,
@@ -1376,7 +1415,7 @@ private fun WxBubble(mine: Boolean, modifier: Modifier = Modifier, onClick: (() 
  * WeChat's "voice to text".
  */
 @Composable
-private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
+private fun WxVoiceBubble(message: WxMessage, mine: Boolean, interactive: Boolean = true) {
     var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
     // The bar's width encodes the duration. The revealed transcript sits below it and widens
     // the bubble up to the text limit — wrapping inside the bar's width turned it into a
@@ -1387,7 +1426,7 @@ private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
         modifier = Modifier
             .widthIn(min = barWidth, max = bubbleMaxWidth())
             .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
-            .clickable { expanded = !expanded }
+            .then(if (interactive) Modifier.clickable { expanded = !expanded } else Modifier)
             .padding(horizontal = 12.dp, vertical = 9.dp),
     ) {
         Row(
@@ -1424,7 +1463,7 @@ private fun WxVoiceBubble(message: WxMessage, mine: Boolean) {
 
 /** Red packet: orange envelope, washed-out paper tones once it has been claimed. The amount only shows after it has been opened. */
 @Composable
-private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit, onDetail: () -> Unit) {
+private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> Unit, onDetail: () -> Unit, interactive: Boolean = true) {
     val isShare = message.shares.isNotEmpty()
     val full = isShare && message.claims.size >= message.shares.size
     val fullyClaimed = message.actionState == WX_ACTION_CLAIMED
@@ -1450,16 +1489,19 @@ private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> 
             .width(200.dp)
             .shadow(1.dp, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
             .background(gradient, RoundedCornerShape(WxDim.BUTTON_CORNER.dp))
-            .clickable(enabled = clickable) {
-                when {
-                    mine -> onDetail()
-                    isShare -> {
-                        onClaim()
-                        onDetail()
+            // 多选模式下不挂点击（enabled=false 也吃 down 事件），整行只负责勾选。
+            .then(
+                if (clickable && interactive) Modifier.clickable {
+                    when {
+                        mine -> onDetail()
+                        isShare -> {
+                            onClaim()
+                            onDetail()
+                        }
+                        else -> onClaim()
                     }
-                    else -> onClaim()
-                }
-            }
+                } else Modifier,
+            )
             .padding(14.dp),
     ) {
         Text(
@@ -1490,7 +1532,7 @@ private fun WxRedpacketBubble(message: WxMessage, mine: Boolean, onClaim: () -> 
 
 /** Transfer: yellow card with the amount. The recipient accepts or returns it once. */
 @Composable
-private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boolean) -> Unit) {
+private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boolean) -> Unit, interactive: Boolean = true) {
     Column(
         modifier = Modifier
             .width(230.dp)
@@ -1524,7 +1566,7 @@ private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boole
         }
         // Only a transfer made out to the user waits for an answer: one the user sent, or one
         // addressed to somebody else in a group, is simply shown.
-        if (!mine && message.targetName.isBlank() && message.actionState.isEmpty()) {
+        if (!mine && message.targetName.isBlank() && message.actionState.isEmpty() && interactive) {
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.transferDivider))
             Row(
@@ -1558,13 +1600,13 @@ private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boole
 
 /** Shared location: place and address. Tapping hands the address to a maps app. */
 @Composable
-private fun WxLocationBubble(message: WxMessage, mine: Boolean) {
+private fun WxLocationBubble(message: WxMessage, mine: Boolean, interactive: Boolean = true) {
     val context = LocalContext.current
     val noMap = stringResource(R.string.wx_location_no_app)
     WxBubble(
         mine,
         modifier = Modifier.width(230.dp),
-        onClick = {
+        onClick = if (!interactive) null else ({
             val query = listOf(message.targetName, message.note).filter { it.isNotBlank() }.joinToString(" ")
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query)))
             if (intent.resolveActivity(context.packageManager) == null) {
@@ -1572,7 +1614,7 @@ private fun WxLocationBubble(message: WxMessage, mine: Boolean) {
             } else {
                 context.startActivity(intent)
             }
-        },
+        }),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WxIcon(WxIcLocation, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(18.dp))
@@ -1598,7 +1640,7 @@ private fun WxLocationBubble(message: WxMessage, mine: Boolean) {
 
 /** Reply to an earlier message: the quoted line on top, the answer right below it. */
 @Composable
-private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, onJump: () -> Unit) {
+private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, interactive: Boolean = true, onJump: () -> Unit) {
     val quotedName = message.quoteSenderName.ifBlank {
         when {
             message.quoteSenderId == WX_ME -> data.userInfo.nickname
@@ -1622,7 +1664,7 @@ private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, o
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Wx.bg1, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                    .clickable(onClick = onJump)
+                    .then(if (interactive) Modifier.clickable(onClick = onJump) else Modifier)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }

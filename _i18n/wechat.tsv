@@ -52,6 +52,7 @@ wx_sys_redpacket_missed	%1$s的红包已被抢完，你手慢了
 wx_sys_transfer_accepted	你已收下%1$s的转账
 wx_sys_transfer_returned	你已退还%1$s的转账
 wx_typing_indicator	对方正在输入…
+wx_typing_elapsed	已等待 %1$d 秒
 wx_chat_time_label	微信时间 %1$s
 wx_time_unsynced_banner	微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间
 wx_time_unsynced_no_contacts	微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）
@@ -419,6 +420,7 @@ wx_rel_filter_male_hint	开 = 总览不展示男性联系人，顶部统计也�
 wx_plus_redpacket	红包
 wx_plus_transfer	转账
 wx_plus_ai_compose	AI 代发
+wx_plus_regenerate	重新生成
 wx_redpacket_send_title	发红包
 wx_redpacket_amount_hint	输入金额
 wx_redpacket_count_hint	份数（最多 %1$s）
@@ -498,3 +500,12 @@ wx_api_profile_none	未创建配置
 wx_api_profile_deleted	已删除配置
 wx_preset_mode_continuous	历史保持连续
 wx_preset_mode_continuous_hint	开启后，世界书 @深度 条目和预设的层内注入不再插进聊天历史中间，按原顺序统一放在历史前面，聊天内容从头到尾连续一整块，AI 读历史不被条目打断；关闭时与正文（SillyTavern）行为一致。依赖贴近生成点的条目（如“必须在回复末尾生成 options”）实测若打架请关闭本开关
+wx_inject_peer_section	TA 所在群聊
+wx_inject_peer_window	时间范围
+wx_inject_peer_window_hint	私聊请求里「TA 参加的群聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）
+wx_inject_peer_limit	每群注入条数
+wx_inject_peer_limit_hint	每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录
+wx_inject_peer_chats	最多注入群数
+wx_inject_peer_chats_hint	按最近一条消息时间取最近的这么多群
+wx_inject_peer_budget	总字符预算
+wx_inject_peer_budget_hint	整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限

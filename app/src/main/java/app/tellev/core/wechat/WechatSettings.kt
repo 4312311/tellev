@@ -160,11 +160,18 @@ data class WechatSettings(
      * 私聊请求里 TA 所在群聊注入的每群记录条数（[WechatPromptKit.peerGroupHistoryText]）；
      * 0 = 私聊不带群聊记录。
      */
-    val peerGroupHistoryLimit: Int = 100,
+    val peerGroupHistoryLimit: Int = 200,
     /** 私聊请求最多注入 TA 所在的群数（按最近一条消息时间取最近的）。 */
     val peerGroupHistoryMaxChats: Int = 10,
     /** 私聊请求里群聊记录的总字符预算，超出先丢最久没动静的整群；0 = 不限。 */
     val peerGroupHistoryCharBudget: Int = 60000,
+    /**
+     * 私聊请求里 TA 所在群聊记录的时间窗口（距微信当前时间往回看）：天数，-1 = 不限时间，
+     * 与 [momentsHistoryDays] 同款语义；只影响聊天回复 / 分析请求，正文注入不受它管。
+     */
+    val peerGroupHistoryDays: Int = 2,
+    /** 私聊里群聊记录时间窗口的小时部分（0–23），配合 [peerGroupHistoryDays]。 */
+    val peerGroupHistoryHours: Int = 0,
     /** Generation sampling temperature for phone requests. */
     val temperature: Double = 0.7,
     /** Sampling top_p for phone requests; null = 不发送（留空走服务端默认）。 */
@@ -245,16 +252,24 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
      * 聊天窗口注入条数在可配置之前一直存着旧默认 40（encodeDefaults 把默认值也落盘）：
      * 存档里还没有朋友圈时间范围字段（本版才写入的）说明这份存档出自旧版，把 40 一次性
      * 抬到新默认 200。此后用户在新 UI 里自己存 40 不受影响——那时时间范围字段已在盘上。
+     * 群聊记录的同款迁移：每群条数旧默认 100 存盘的，在时间窗字段出现前一次性抬到 200。
      */
-    private fun migrateLegacyInjectLimits(obj: JsonObject): JsonObject =
-        if ("momentsHistoryDays" !in obj &&
-            obj["historyMessageLimit"] is JsonPrimitive &&
-            (obj["historyMessageLimit"] as JsonPrimitive).content == "40"
+    private fun migrateLegacyInjectLimits(obj: JsonObject): JsonObject {
+        var out = obj
+        if ("momentsHistoryDays" !in out &&
+            out["historyMessageLimit"] is JsonPrimitive &&
+            (out["historyMessageLimit"] as JsonPrimitive).content == "40"
         ) {
-            JsonObject(obj.toMutableMap().apply { put("historyMessageLimit", JsonPrimitive(200)) })
-        } else {
-            obj
+            out = JsonObject(out.toMutableMap().apply { put("historyMessageLimit", JsonPrimitive(200)) })
         }
+        if ("peerGroupHistoryDays" !in out &&
+            out["peerGroupHistoryLimit"] is JsonPrimitive &&
+            (out["peerGroupHistoryLimit"] as JsonPrimitive).content == "100"
+        ) {
+            out = JsonObject(out.toMutableMap().apply { put("peerGroupHistoryLimit", JsonPrimitive(200)) })
+        }
+        return out
+    }
 
     suspend fun save(settings: WechatSettings) {
         val root = settingsStore.getSettings(EXTENSION_ID)

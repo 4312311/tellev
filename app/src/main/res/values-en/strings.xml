@@ -1559,6 +1559,7 @@
     <string name="wx_sys_transfer_accepted">You accepted %1$s\'s transfer</string>
     <string name="wx_sys_transfer_returned">You returned %1$s\'s transfer</string>
     <string name="wx_typing_indicator">Typing…</string>
+    <string name="wx_typing_elapsed">Waited %1$d s</string>
     <string name="wx_chat_time_label">WeChat time %1$s</string>
     <string name="wx_time_unsynced_banner">The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand</string>
     <string name="wx_time_unsynced_no_contacts">The WeChat clock is not synced: generate contacts on the「Me」page first, then chat one round in the story (its reply carries the time tag)</string>
@@ -1926,6 +1927,7 @@
     <string name="wx_plus_redpacket">Red packet</string>
     <string name="wx_plus_transfer">Transfer</string>
     <string name="wx_plus_ai_compose">AI compose</string>
+    <string name="wx_plus_regenerate">Regenerate</string>
     <string name="wx_redpacket_send_title">Send a red packet</string>
     <string name="wx_redpacket_amount_hint">Amount</string>
     <string name="wx_redpacket_count_hint">Shares (up to %1$s)</string>
@@ -2005,4 +2007,13 @@
     <string name="wx_api_profile_deleted">Config deleted</string>
     <string name="wx_preset_mode_continuous">Keep history contiguous</string>
     <string name="wx_preset_mode_continuous_hint">When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI\'s attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. \"must generate options at the very end\") start conflicting, turn this off</string>
+    <string name="wx_inject_peer_section">TA 所在群聊</string>
+    <string name="wx_inject_peer_window">Time window</string>
+    <string name="wx_inject_peer_window_hint">The private-chat \"groups the peer is in\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
+    <string name="wx_inject_peer_limit">Messages per group</string>
+    <string name="wx_inject_peer_limit_hint">At most this many newest messages per group; 0 = no group records in private chats</string>
+    <string name="wx_inject_peer_chats">Max groups</string>
+    <string name="wx_inject_peer_chats_hint">The most recently active groups up to this count</string>
+    <string name="wx_inject_peer_budget">Total character budget</string>
+    <string name="wx_inject_peer_budget_hint">Character cap for the whole block; overflow drops the least recently active groups first; 0 = unlimited</string>
 </resources>
