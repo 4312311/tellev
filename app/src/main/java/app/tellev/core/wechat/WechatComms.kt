@@ -503,6 +503,15 @@ class WechatComms(
             preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
             userInput = latestText,
             providerType = providerType,
+            // {{lastUserMessage}} 等宏的取材要含本轮待回复消息（正文同口径）：不然预设里
+            // 的 {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
+            macroMessages = floors + ChatMessage(
+                id = "wxp-latest",
+                role = MessageRole.User,
+                name = data.userInfo.nickname.ifBlank { "User" },
+                content = latestText,
+                createdAtMillis = nowMillis,
+            ),
         )
         val out = engine.build(request).messages
         return WechatPromptKit.withPresetModeTail(out, tail)
