@@ -283,6 +283,7 @@ object WechatRelationshipOps {
         worldText: String = "",
         knownMilestonesText: String = "",
         milestoneIncremental: Boolean = false,
+        expandNames: (String) -> String = { it },
     ): String {
         val nick = contact.displayName().ifBlank { "TA" }
         val me = userInfo.nickname.ifBlank { "User" }
@@ -295,10 +296,10 @@ object WechatRelationshipOps {
         sb.append("\n\n【TA 的资料】\n")
         sb.append("名字：").append(contact.displayName())
         if (contact.remark.isNotBlank()) sb.append("\n备注：").append(contact.remark)
-        if (contact.relation.isNotBlank()) sb.append("\n关系：").append(contact.relation)
-        if (contact.persona.isNotBlank()) sb.append("\n人设：").append(contact.persona.take(600))
+        if (contact.relation.isNotBlank()) sb.append("\n关系：").append(expandNames(contact.relation))
+        if (contact.persona.isNotBlank()) sb.append("\n人设：").append(expandNames(contact.persona).take(600))
         sb.append("\n\n【我】\n").append(me)
-        if (userInfo.description.isNotBlank()) sb.append("\n").append(userInfo.description.take(400))
+        if (userInfo.description.isNotBlank()) sb.append("\n").append(expandNames(userInfo.description).take(400))
         if (chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(chatText)
         if (groupText.isNotBlank()) sb.append("\n\n【群聊】\n").append(groupText)
         if (momentsText.isNotBlank()) sb.append("\n\n【").append(nick).append("的朋友圈】\n").append(momentsText)
@@ -340,6 +341,7 @@ object WechatRelationshipOps {
         storyText: String,
         worldText: String,
         milestoneIncremental: Boolean,
+        expandNames: (String) -> String = { it },
     ): String {
         val me = userInfo.nickname.ifBlank { "User" }
         val sb = StringBuilder(
@@ -348,7 +350,7 @@ object WechatRelationshipOps {
                 .replace("{{msMode}}", msModeText(milestoneIncremental)),
         )
         sb.append("\n\n【我】\n").append(me)
-        if (userInfo.description.isNotBlank()) sb.append("\n").append(userInfo.description.take(400))
+        if (userInfo.description.isNotBlank()) sb.append("\n").append(expandNames(userInfo.description).take(400))
         if (storyText.isNotBlank()) sb.append("\n\n【共享材料 · 正文剧情】\n").append(storyText)
         if (worldText.isNotBlank()) sb.append("\n\n【共享材料 · 世界设定】\n").append(worldText)
         for (m in contacts) {
@@ -357,8 +359,8 @@ object WechatRelationshipOps {
             sb.append("【TA 的资料】\n")
             sb.append("名字：").append(m.contact.displayName())
             if (m.contact.remark.isNotBlank()) sb.append("\n备注：").append(m.contact.remark)
-            if (m.contact.relation.isNotBlank()) sb.append("\n关系：").append(m.contact.relation)
-            if (m.contact.persona.isNotBlank()) sb.append("\n人设：").append(m.contact.persona.take(600))
+            if (m.contact.relation.isNotBlank()) sb.append("\n关系：").append(expandNames(m.contact.relation))
+            if (m.contact.persona.isNotBlank()) sb.append("\n人设：").append(expandNames(m.contact.persona).take(600))
             if (m.chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(m.chatText)
             if (m.groupText.isNotBlank()) sb.append("\n\n【群聊】\n").append(m.groupText)
             if (m.momentsText.isNotBlank()) sb.append("\n\n【").append(nick).append("的朋友圈】\n").append(m.momentsText)

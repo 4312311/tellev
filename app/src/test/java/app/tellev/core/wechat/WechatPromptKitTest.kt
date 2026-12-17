@@ -1068,6 +1068,48 @@ class WechatPromptKitTest {
         }
     }
 
+    @Test fun `user description and contact persona go through the name expansion`() {
+        // 用户描述 / 联系人关系、人设是用户可写的字段，里面同样会出现 {{user}}；
+        // 拼进请求前必须按故事名展开，否则花括号原样发给模型。
+        val expand: (String) -> String = { WechatPromptKit.expandStoryNames(it, "阿测", "林芝夏") }
+        val described = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测", description = "{{user}}有20cm巨根"),
+            contacts = listOf(contact("p1", "林雨").copy(relation = "{{user}}的发小", persona = "对{{user}}带着本能的保护欲")),
+        )
+        listOf(
+            WechatPromptKit.buildChatSystemPrompt(
+                settings = WechatSettings(), data = described, chat = singleChat("p1"),
+                worldText = "", storyContext = "", characterContext = "", nowMillis = 1L, expandNames = expand,
+            ),
+            WechatPromptKit.buildProxySendSystemPrompt(
+                settings = WechatSettings(), data = described, chat = singleChat("p1"),
+                worldText = "", storyContext = "", characterContext = "", nowMillis = 1L, expandNames = expand,
+            ),
+            WechatPromptKit.buildMomentsSystemPrompt(
+                settings = WechatSettings(), data = described,
+                worldText = "", storyContext = "", characterContext = "", nowMillis = 1L,
+                lastRefreshMillis = 0L, expandNames = expand,
+            ),
+            WechatRelationshipOps.buildSystemPrompt(
+                contact = described.contacts.first(),
+                userInfo = described.userInfo,
+                chatText = "", momentsText = "", storyText = "",
+                expandNames = expand,
+            ),
+            WechatRelationshipOps.buildBatchSystemPrompt(
+                contacts = listOf(WechatRelationshipOps.BatchContactMaterial(described.contacts.first(), "", "", "")),
+                userInfo = described.userInfo,
+                storyText = "", worldText = "", milestoneIncremental = false,
+                expandNames = expand,
+            ),
+        ).forEach { prompt ->
+            assertTrue("macros left in prompt: $prompt", prompt.contains("阿测有20cm巨根"))
+            assertTrue(prompt.contains("关系：阿测的发小"))
+            assertTrue(prompt.contains("人设：对阿测带着本能的保护欲"))
+            assertFalse("macros left in prompt", prompt.contains("{{user}}"))
+        }
+    }
+
     // ----------------------------------------------------------------------
     // 内心描写
     // ----------------------------------------------------------------------

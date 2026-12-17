@@ -398,6 +398,7 @@ class WechatComms(
             nowMillis = nowMillis,
             historyText = historyText,
             peerGroupText = peerGroupText,
+            expandNames = background::expand,
         )
     }
 
@@ -652,6 +653,7 @@ class WechatComms(
             nowMillis = clock,
             historyText = historyText,
             peerGroupText = settings.peerGroupText(data, chat),
+            expandNames = background::expand,
         )
         val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {
             is Generated.Text -> generated.value
@@ -962,6 +964,7 @@ class WechatComms(
                 settings.momentsHistoryMaxPerChat,
                 settings.slotTier(WechatPromptSlot.MOMENTS),
             ),
+            expandNames = background::expand,
         )
         // The mode's ask names the user the way the rules do.
         val reply = when (val generated = runGeneration(config, systemPrompt, background.expand(userTurn), settings)) {
@@ -1284,6 +1287,7 @@ class WechatComms(
             worldText = worldText,
             knownMilestonesText = knownText,
             milestoneIncremental = incremental,
+            expandNames = background::expand,
         )
         return RelMaterial(
             systemPrompt = systemPrompt,
@@ -1438,6 +1442,7 @@ class WechatComms(
             storyText = storyText,
             worldText = worldText,
             milestoneIncremental = incremental,
+            expandNames = background::expand,
         )
         // 分析温度用专用值；输出是 N 份 JSON，maxTokens 按人数抬高，防止截断坏掉后面的人。
         val genSettings = settings.copy(

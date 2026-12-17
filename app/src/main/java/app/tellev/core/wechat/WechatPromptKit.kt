@@ -1027,6 +1027,7 @@ object WechatPromptKit {
         nowMillis: Long,
         historyText: String = "",
         peerGroupText: String = "",
+        expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         val parts = mutableListOf<String>()
@@ -1045,7 +1046,7 @@ object WechatPromptKit {
         val sb = StringBuilder()
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
-        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "单聊"}）\n")
         sb.append("当前时间：${vars.getValue("time")}\n")
         if (chat.type == WX_CHAT_GROUP) {
@@ -1067,8 +1068,8 @@ object WechatPromptKit {
                 buildString {
                     append("- ").append(contactPromptName(c))
                     if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                    if (c.relation.isNotBlank()) append("，关系：${c.relation}")
-                    if (c.persona.isNotBlank()) append("，人设：${c.persona}")
+                    if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
+                    if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
@@ -1093,6 +1094,7 @@ object WechatPromptKit {
         nowMillis: Long,
         historyText: String = "",
         peerGroupText: String = "",
+        expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         val parts = mutableListOf<String>()
@@ -1102,7 +1104,7 @@ object WechatPromptKit {
         val sb = StringBuilder()
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
-        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "私聊"}）\n")
         sb.append("当前时间：${vars.getValue("time")}\n")
         if (chat.type == WX_CHAT_GROUP) {
@@ -1119,8 +1121,8 @@ object WechatPromptKit {
             .joinToString("\n") { c ->
                 buildString {
                     append("- ").append(contactPromptName(c))
-                    if (c.relation.isNotBlank()) append("，关系：${c.relation}")
-                    if (c.persona.isNotBlank()) append("，人设：${c.persona}")
+                    if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
+                    if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【聊天对象】\n$personas\n")
@@ -1929,6 +1931,7 @@ object WechatPromptKit {
         nowMillis: Long,
         lastRefreshMillis: Long,
         chatHistoryText: String = "",
+        expandNames: (String) -> String = { it },
     ): String {
         val vars = buildMomentsMacros(data, nowMillis, lastRefreshMillis, settings.slotTier(WechatPromptSlot.MOMENTS))
         val jailbreak = expandMacros(settings.promptText(WechatPromptSlot.JAILBREAK), vars)
@@ -1941,7 +1944,7 @@ object WechatPromptKit {
         sb.append(rules).append("\n\n")
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
-        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${data.userInfo.description}\n")
+        if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前时间：${vars.getValue("now")}\n")
         sb.append("上次刷新朋友圈：${vars.getValue("lastRefresh")}\n")
         // Full personas here (the story's {{wxContacts}} cuts them to a headline): the moments
@@ -1950,8 +1953,8 @@ object WechatPromptKit {
             buildString {
                 append("- ").append(contactPromptName(c))
                 if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                if (c.relation.isNotBlank()) append("，关系：${c.relation}")
-                if (c.persona.isNotBlank()) append("，人设：${c.persona}")
+                if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
+                if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
             }
         }
         if (personas.isNotBlank()) sb.append("\n【联系人】\n$personas\n")
