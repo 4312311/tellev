@@ -41,7 +41,7 @@ replyToChat
 
 | 引擎参数 | 微信材料 |
 | --- | --- |
-| `character` | 合成卡：`name` = 窗口名（私聊=对方昵称，群聊=群名）；`description` = 【你扮演的对象】的人设文本；`scenario` = 剧情背景（现有 `characterContext`）。预设里的 `{{char}}`/`{{description}}`/`{{scenario}}` 由此解析 |
+| `character` | 合成卡：`name` = 正文角色卡的名字（联系人挂了卡用挂卡的名字，否则用正文会话卡的名字；没有正文卡回退窗口名，见 §4 宏对照）；`description` = 【你扮演的对象】的人设文本；`scenario` = 剧情背景（现有 `characterContext`）。预设里的 `{{char}}`/`{{description}}`/`{{scenario}}` 由此解析 |
 | `persona` | `Persona(name = 微信昵称, description = 用户描述)`；`{{user}}`/`{{persona}}` 由此解析 |
 | `messages` | 微信历史合成楼层，见 §5 |
 | `worldBooks` | 手机挂的世界书，原样 |
@@ -50,7 +50,7 @@ replyToChat
 | `providerType` / `maxTokens` | 同现有请求 |
 | `globalRegexScripts` | 空 |
 
-宏对照：合成卡与 persona 的唯一作用是给引擎解析宏。**`{{user}}` = 微信昵称**；**`{{char}}` = 合成卡名**（私聊填对方昵称，群聊填群名）——群名本身早已在微信格式提示词里，模型不靠卡名知道群；只有当预设条目真的引用了 `{{char}}`（如「你是 {{char}}」）时卡名才会出现在输出指令里，预设不用 `{{char}}` 时卡名填什么都不影响。群聊成员人设全部并进 `description`。
+宏对照：合成卡与 persona 的唯一作用是给引擎解析宏。**`{{user}}` = 微信昵称**；**`{{char}}` = 正文角色卡的名字**——卡名不自取，直接读正文会话的卡（联系人挂了卡就用挂的那张，否则用正文会话卡），保证预设里的 `{{char}}` 和正文解析成同一个名字、预设语义与调好的行为完全一致；正文没有卡时回退窗口名。群名本身早已在微信格式提示词里，模型不靠卡名知道群；只有当预设条目真的引用了 `{{char}}` 时卡名才会出现在输出指令里。人设进 `description`，剧情背景进 `scenario`。
 
 ## 5. 历史合成楼层
 
