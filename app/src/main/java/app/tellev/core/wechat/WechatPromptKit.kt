@@ -1404,6 +1404,7 @@ object WechatPromptKit {
     private const val PRESET_MODE_PRIORITY =
         "输出格式以上面的微信格式规范为准：回复先输出 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime> 时间标签" +
             "（预设要求先思考的，思考块放在时间标签之前），然后是 <wechat …> 块，以单独一行 </wechat> 结束；" +
+            "预设要求的外层包裹标签（如 <game>…</game>）可以保留，里面必须是时间标签和完整的 <wechat> 块；" +
             "预设里与它冲突的输出要求（小说体、正文排版、结尾方式、替用户收尾总结）一律忽略。"
 
     /**
