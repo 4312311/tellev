@@ -701,6 +701,9 @@ object WechatPromptKit {
      * replaced by the phone's facts. A rules text that uses none of them is left alone and gets
      * the whole 【微信当前状态】 after it, as before the variables existed. Null when there is
      * no phone to tell the story about (no contact, no group, nothing on the feed).
+     *
+     * [maxMessages] caps private windows, [maxGroupMessages] group windows (负值 = 沿用
+     * [maxMessages]，即两版拆开前的行为)；窗口各自的截断在 [storyChats]。
      */
     fun storyEntryContent(
         rules: String,
@@ -708,15 +711,16 @@ object WechatPromptKit {
         maxMessages: Int,
         maxMoments: Int = 10,
         mediaTier: String? = null,
+        maxGroupMessages: Int = -1,
     ): String? {
         // A phone with nobody on it is not something to tell the story about.
         if (data.contacts.none { !it.blocked } && data.chats.none { it.type == WX_CHAT_GROUP } &&
             data.moments.isEmpty()
         ) return null
-        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier)
+        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages)
         val text = rules.trim()
         if (!hasStoryVariable(text)) return listOf(text, status).filter { it.isNotBlank() }.joinToString("\n\n")
-        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier)
+        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier, maxGroupMessages)
     }
 
     /**
@@ -738,13 +742,14 @@ object WechatPromptKit {
         maxMessages: Int,
         maxMoments: Int = 10,
         mediaTier: String? = null,
+        maxGroupMessages: Int = -1,
     ): String {
         val values = mapOf(
-            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier),
+            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages),
             "wxMe" to (data.userInfo.nickname.ifBlank { "User" }),
             "wxContacts" to storyContacts(data),
             "wxGroups" to storyGroups(data),
-            "wxChats" to storyChats(data, maxMessages, mediaTier),
+            "wxChats" to storyChats(data, maxMessages, mediaTier, maxGroupMessages),
             "wxMoments" to momentsStoryBlock(data, maxMoments, mediaTier),
         )
         var out = text
@@ -758,13 +763,19 @@ object WechatPromptKit {
         STORY_MACROS.any { Regex("""\{\{\s*$it\s*\}\}""").containsMatchIn(text) }
 
     /** 【微信当前状态】 whole: what [wxStatus] expands to. Blank when the phone has nobody. */
-    fun storyStatusBlock(data: WechatData, maxMessages: Int, maxMoments: Int = 10, mediaTier: String? = null): String =
+    fun storyStatusBlock(
+        data: WechatData,
+        maxMessages: Int,
+        maxMoments: Int = 10,
+        mediaTier: String? = null,
+        maxGroupMessages: Int = -1,
+    ): String =
         listOf(
             "【微信当前状态】",
             storyMeLine(data),
             storyContacts(data),
             storyGroups(data),
-            storyChats(data, maxMessages, mediaTier),
+            storyChats(data, maxMessages, mediaTier, maxGroupMessages),
             momentsStoryBlock(data, maxMoments, mediaTier),
         ).filter { it.isNotBlank() }.joinToString("\n")
 
@@ -814,16 +825,19 @@ object WechatPromptKit {
      * with no record under it, the story saw no example of what a private window with them is
      * called and named the block after the user instead of the contact.
      */
-    fun storyChats(data: WechatData, maxMessages: Int, mediaTier: String? = null): String {
+    fun storyChats(data: WechatData, maxMessages: Int, mediaTier: String? = null, maxGroupMessages: Int = -1): String {
         val windows = data.chats + data.contacts
             .filter { !it.blocked }
             .filter { c -> data.chats.none { it.type == WX_CHAT_SINGLE && it.contactId == c.id } }
             .map { c -> WxChat(id = c.id, type = WX_CHAT_SINGLE, contactId = c.id) }
         if (windows.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
+        // 私聊 / 群聊各用各的窗口上限（负值 = 没拆、都走 maxMessages）。
+        val groupMax = if (maxGroupMessages < 0) maxMessages else maxGroupMessages
         return buildString {
             append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）：\n")
             windows.forEach { chat ->
+                val limit = if (chat.type == WX_CHAT_GROUP) groupMax else maxMessages
                 val pending = latestUserMessages(chat).size
                 val name = data.chatPromptName(chat).ifBlank { "?" }
                 append("◆ ").append(if (chat.type == WX_CHAT_GROUP) "群聊「$name」" else "与「$name」的私聊")
@@ -835,7 +849,7 @@ object WechatPromptKit {
                     },
                 ).append('\n')
                 if (chat.messages.isNotEmpty()) {
-                    append(formatHistory(data, chat, maxMessages.coerceAtLeast(1), mediaTier)).append('\n')
+                    append(formatHistory(data, chat, limit.coerceAtLeast(1), mediaTier)).append('\n')
                 }
             }
         }.trimEnd('\n')

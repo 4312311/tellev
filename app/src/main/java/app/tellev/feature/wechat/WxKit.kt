@@ -315,15 +315,30 @@ internal fun WxCellsGroup(
     }
 }
 
-/** 大类之间的整宽分割线（1dp hairline）：上下文设置页这类多分类页里隔开各节。 */
+/** 大类之间的整宽分割线（1dp，用加深的 lineStrong）：上下文设置页这类多分类页里隔开各节。 */
 @Composable
 internal fun WxSectionDivider() {
     Box(
         Modifier
-            .padding(vertical = 4.dp)
+            .padding(vertical = 8.dp)
             .fillMaxWidth()
             .height(1.dp)
-            .background(Wx.line),
+            .background(Wx.lineStrong),
+    )
+}
+
+/** 描边圆角卡片：圈住设置页里的子块（如私聊页里的「TA 所在的群聊」），让主/子层级一眼可分。 */
+@Composable
+internal fun WxBorderedCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, Wx.lineStrong, RoundedCornerShape(12.dp))
+            .padding(vertical = 4.dp),
+        content = content,
     )
 }
 

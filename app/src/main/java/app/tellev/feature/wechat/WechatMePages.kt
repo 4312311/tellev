@@ -1450,31 +1450,6 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 )
             }
             Spacer(Modifier.height(12.dp))
-            // 历史保持连续：仅在预设模式开着时显示。开 = 世界书 @深度 / 预设层内注入统一
-            // 挪到聊天历史之前，历史一整块；关 = 正文同款（条目照插历史中间）。默认关。
-            if (settings.presetMode) {
-                WxCellsGroup {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.wx_preset_mode_continuous), fontSize = 17.sp, color = Wx.fg0)
-                            Text(
-                                stringResource(R.string.wx_preset_mode_continuous_hint),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                color = Wx.fg1,
-                            )
-                        }
-                        Switch(
-                            checked = settings.presetModeContinuousHistory,
-                            onCheckedChange = { viewModel.saveSettings(settings.copy(presetModeContinuousHistory = it)) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
             // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
             WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1606,15 +1581,17 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
 
 /**
  * 注入量设置页：所有「往上下文里带多少条 / 带哪个时间范围」的配置集中在这里——
- * 聊天窗口（私聊 / 群聊回复与 AI 代发共用）、朋友圈（时间范围滚轮 + 每窗口条数）、
- * 微信 → 正文（正文注入条数与朋友圈注入条数，含 token 估算）。条数输入即改即存，
- * 时间范围点开滚轮弹层选完落盘。
+ * 私聊（聊天窗口 + 描边卡片里的「TA 所在的群聊」）、群聊（聊天窗口 + 「群内成员的私聊」）、
+ * 朋友圈（时间范围滚轮 + 每窗口条数）、微信 → 正文（私聊 / 群聊 / 朋友圈注入条数，
+ * 含 token 估算）。条数输入即改即存，时间范围点开滚轮弹层选完落盘。
  */
 @Composable
 private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: WechatSettings, onBack: () -> Unit) {
     val context = LocalContext.current
-    var injectWindow by rememberSaveable { mutableStateOf(settings.historyMessageLimit.toString()) }
+    var singleWindow by rememberSaveable { mutableStateOf(settings.historyMessageLimit.toString()) }
+    var groupWindow by rememberSaveable { mutableStateOf(settings.groupHistoryMessageLimit.toString()) }
     var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
+    var injectMaxGroup by rememberSaveable { mutableStateOf(settings.storyInjectMaxGroupMessages.toString()) }
     var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
     var momentsLimit by rememberSaveable { mutableStateOf(settings.momentsHistoryMaxPerChat.toString()) }
     var peerLimit by rememberSaveable { mutableStateOf(settings.peerGroupHistoryLimit.toString()) }
@@ -1625,13 +1602,15 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var showPeerWheel by rememberSaveable { mutableStateOf(false) }
     var showMemberWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
-        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit) },
+        values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit) },
         save = {
             val latest = viewModel.settings.value
             viewModel.saveSettings(
                 latest.copy(
-                    historyMessageLimit = injectWindow.toIntOrNull()?.coerceIn(1, 2000) ?: latest.historyMessageLimit,
+                    historyMessageLimit = singleWindow.toIntOrNull()?.coerceIn(1, 2000) ?: latest.historyMessageLimit,
+                    groupHistoryMessageLimit = groupWindow.toIntOrNull()?.coerceIn(1, 2000) ?: latest.groupHistoryMessageLimit,
                     storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
+                    storyInjectMaxGroupMessages = injectMaxGroup.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxGroupMessages,
                     storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
                     momentsHistoryMaxPerChat = momentsLimit.toIntOrNull()?.coerceIn(1, 2000) ?: latest.momentsHistoryMaxPerChat,
                     peerGroupHistoryLimit = peerLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.peerGroupHistoryLimit,
@@ -1665,96 +1644,119 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
 
     WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
         Column(Modifier.padding(16.dp)) {
-            WxSectionTitle(stringResource(R.string.wx_inject_chat_section))
+            // 私聊：聊天窗口历史条数 + 描边卡片里的「TA 所在的群聊」（群聊 → 私聊的背景注入）。
+            WxSectionTitle(stringResource(R.string.wx_inject_single_section))
+            WxSectionTitle(stringResource(R.string.wx_inject_single_window))
             WxTextField(
-                injectWindow, { injectWindow = it.filter(Char::isDigit).take(4) },
+                singleWindow, { singleWindow = it.filter(Char::isDigit).take(4) },
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 singleLine = true,
             )
             Text(
-                stringResource(R.string.wx_inject_chat_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                stringResource(R.string.wx_inject_single_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
 
             // TA 所在群聊：私聊请求里对方参加的群聊记录（背景材料）。此前这些量只有默认值
             // 没有入口；时间窗口与朋友圈同款滚轮。
-            WxSectionTitle(stringResource(R.string.wx_inject_peer_section))
-            WxCellsGroup {
-                WxCell(
-                    title = stringResource(R.string.wx_inject_peer_window),
-                    desc = peerTimeSummary,
-                    onClick = { showPeerWheel = true },
-                    showDivider = false,
+            WxBorderedCard(modifier = Modifier.padding(horizontal = 8.dp)) {
+                WxSectionTitle(stringResource(R.string.wx_inject_peer_section))
+                WxCellsGroup {
+                    WxCell(
+                        title = stringResource(R.string.wx_inject_peer_window),
+                        desc = peerTimeSummary,
+                        onClick = { showPeerWheel = true },
+                        showDivider = false,
+                    )
+                }
+                Text(
+                    stringResource(R.string.wx_inject_peer_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+                Spacer(Modifier.height(12.dp))
+                WxSectionTitle(stringResource(R.string.wx_inject_peer_limit))
+                WxTextField(
+                    peerLimit, { peerLimit = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_inject_peer_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                WxSectionTitle(stringResource(R.string.wx_inject_peer_chats))
+                WxTextField(
+                    peerChats, { peerChats = it.filter(Char::isDigit).take(3) },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_inject_peer_chats_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                WxSectionTitle(stringResource(R.string.wx_inject_peer_budget))
+                WxTextField(
+                    peerBudget, { peerBudget = it.filter(Char::isDigit).take(7) },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_inject_peer_budget_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
             }
-            Text(
-                stringResource(R.string.wx_inject_peer_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
-                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            WxSectionTitle(stringResource(R.string.wx_inject_peer_limit))
+            Spacer(Modifier.height(4.dp))
+            // 大类分割线：私聊｜群聊｜朋友圈｜微信 → 正文。
+            WxSectionDivider()
+
+            // 群聊：聊天窗口历史条数 + 描边卡片里的「群内成员的私聊」（私聊 → 群聊的背景注入）。
+            WxSectionTitle(stringResource(R.string.wx_inject_group_section))
+            WxSectionTitle(stringResource(R.string.wx_inject_group_window))
             WxTextField(
-                peerLimit, { peerLimit = it.filter(Char::isDigit).take(4) },
+                groupWindow, { groupWindow = it.filter(Char::isDigit).take(4) },
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 singleLine = true,
             )
             Text(
-                stringResource(R.string.wx_inject_peer_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
-                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            WxSectionTitle(stringResource(R.string.wx_inject_peer_chats))
-            WxTextField(
-                peerChats, { peerChats = it.filter(Char::isDigit).take(3) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_inject_peer_chats_hint), fontSize = 14.sp, lineHeight = 20.sp,
-                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            WxSectionTitle(stringResource(R.string.wx_inject_peer_budget))
-            WxTextField(
-                peerBudget, { peerBudget = it.filter(Char::isDigit).take(7) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_inject_peer_budget_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                stringResource(R.string.wx_inject_group_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
 
             // 群内成员的私聊：群聊请求里各群成员与用户的私聊记录（背景材料），与上面的
             // 「TA 所在群聊」互为镜像——私聊窗口带群记录，群聊窗口带成员私聊记录。
-            WxSectionTitle(stringResource(R.string.wx_inject_member_section))
-            WxCellsGroup {
-                WxCell(
-                    title = stringResource(R.string.wx_inject_member_window),
-                    desc = memberTimeSummary,
-                    onClick = { showMemberWheel = true },
-                    showDivider = false,
+            WxBorderedCard(modifier = Modifier.padding(horizontal = 8.dp)) {
+                WxSectionTitle(stringResource(R.string.wx_inject_member_section))
+                WxCellsGroup {
+                    WxCell(
+                        title = stringResource(R.string.wx_inject_member_window),
+                        desc = memberTimeSummary,
+                        onClick = { showMemberWheel = true },
+                        showDivider = false,
+                    )
+                }
+                Text(
+                    stringResource(R.string.wx_inject_member_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
+                Spacer(Modifier.height(12.dp))
+                WxSectionTitle(stringResource(R.string.wx_inject_member_limit))
+                WxTextField(
+                    memberLimit, { memberLimit = it.filter(Char::isDigit).take(4) },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_inject_member_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                    color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(8.dp))
             }
-            Text(
-                stringResource(R.string.wx_inject_member_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
-                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            WxSectionTitle(stringResource(R.string.wx_inject_member_limit))
-            WxTextField(
-                memberLimit, { memberLimit = it.filter(Char::isDigit).take(4) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_inject_member_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
-                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            // 大类分割线：聊天窗口（含 TA 所在群聊 / 群内成员的私聊）｜朋友圈｜微信 → 正文。
+            Spacer(Modifier.height(4.dp))
             WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_moments_section))
@@ -1795,15 +1797,28 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 stringResource(R.string.wx_prompt_inject_hint), fontSize = 14.sp, lineHeight = 20.sp,
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_prompt_inject_max_group))
+            WxTextField(
+                injectMaxGroup, { injectMaxGroup = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_inject_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             // What the story is given for the phone, in tokens, against the world-book budget it is
             // counted in. Red once it outgrows the budget: it goes in regardless, and being first
             // in the budget's order it leaves none of it to the other entries.
             val phone by viewModel.data.collectAsState()
             val maxNow = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxMessages
-            val injectTokens = remember(phone, settings, maxNow) {
+            val maxGroupNow = injectMaxGroup.toIntOrNull()?.coerceIn(1, 5000) ?: settings.storyInjectMaxGroupMessages
+            val injectTokens = remember(phone, settings, maxNow, maxGroupNow) {
                 WechatPromptKit.storyEntryContent(
                     settings.promptText(WechatPromptSlot.STORY), phone, maxNow,
                     injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
+                    maxGroupMessages = maxGroupNow,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
             val budget = viewModel.storyWorldInfoBudget()

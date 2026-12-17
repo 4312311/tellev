@@ -153,8 +153,9 @@ class TellevGraph private constructor(
 
     /**
      * 沉浸模式里双击退出（手动唤出三栏）的钉住态，仅内存不落盘：双击退出后切页 /
-     * 退出会话再进，三栏不会被滚动重新收起；双击再收起时清掉。与 [chatImmersiveFlow]
-     * 分开——那个是设置页的开关，这个只是用户的本次双击覆盖。
+     * 退出会话再进，三栏不会被滚动重新收起；双击再收起时清掉。双击本身还会经
+     * [setChatImmersive] 把结果写穿到 [chatImmersiveFlow]（落盘）；滚到底部的
+     * 「临时恢复显示」两者都不写，仍是纯临时的。
      */
     val chatBarsPinnedFlow = MutableStateFlow(false)
 
@@ -166,6 +167,16 @@ class TellevGraph private constructor(
     val chatPickerColumnsFlow = MutableStateFlow(appPreferences.chatPickerColumns)
     val chatPickerSortFlow = MutableStateFlow(app.tellev.feature.chat.parseChatPickerSort(appPreferences.chatPickerSortName))
     val chatPickerPinnedFlow = MutableStateFlow(appPreferences.chatPickerPinnedIds)
+
+    /**
+     * 双击三栏 = 沉浸模式开关本身（聊天页把这次双击写穿到外观设置，见 ChatScreen）：
+     * 落盘 + 更新 app 级流，设置页开关与下次启动的初始布局都跟着这次双击走。
+     * 滚到底部的「临时恢复显示」不走这里，不落盘。
+     */
+    fun setChatImmersive(enabled: Boolean) {
+        appPreferences.chatImmersive = enabled
+        chatImmersiveFlow.value = enabled
+    }
 
     /** Persist the picker layout (any omitted dimension keeps its current value). */
     fun setChatPickerLayout(

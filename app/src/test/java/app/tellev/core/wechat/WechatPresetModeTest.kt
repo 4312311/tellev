@@ -192,21 +192,6 @@ class WechatPresetModeTest {
     }
 
     @Test
-    fun `continuous history defaults off and roundtrips`() = runBlocking {
-        // 「历史保持连续」默认关 = 现状（@深度 条目照插历史中间）；开了要能存取。
-        assertFalse(WechatSettings().presetModeContinuousHistory)
-        val root = Files.createTempDirectory("wx-cont-rt-")
-        val store = WechatSettingsStore(ExtensionSettingsStore(root))
-        store.save(WechatSettings(presetMode = true, presetModeContinuousHistory = true))
-        assertTrue(store.load().presetModeContinuousHistory)
-        // 旧存档没有这个字段：读出来就是默认的关。
-        store.save(WechatSettings(presetMode = true))
-        assertFalse(store.load().presetModeContinuousHistory)
-        root.toFile().deleteRecursively()
-        Unit
-    }
-
-    @Test
     fun `legacy peer-group archive migrates 100 to 200 and gains the time window`() = runBlocking {
         // 旧存档：每群条数是旧默认 100、没有时间窗字段（encodeDefaults 会把默认值落盘，
         // 所以「没有时间窗字段」= 出自本版之前的存档）——一次性抬到新默认 200。

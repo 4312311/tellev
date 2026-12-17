@@ -366,6 +366,10 @@ class WechatComms(
     private fun chatPromptSlot(chat: WxChat): WechatPromptSlot =
         if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE
 
+    /** 本窗口的聊天历史条数：私聊 / 群聊各用各的设置（此前共用一个值，本版拆开）。 */
+    private fun WechatSettings.windowHistoryLimit(chat: WxChat): Int =
+        if (chat.type == WX_CHAT_GROUP) groupHistoryMessageLimit else historyMessageLimit
+
     /**
      * The settings a request is built from: the phone-wide ones, with this conversation's own
      * world books and story filter in place of the legacy app-wide fields (see [WechatSettings]).
@@ -425,7 +429,7 @@ class WechatComms(
         val historyText = WechatPromptKit.formatHistory(
             data,
             chat.copy(messages = chat.messages.dropLast(latestCount)),
-            settings.historyMessageLimit,
+            settings.windowHistoryLimit(chat),
             settings.slotTier(chatPromptSlot(chat)),
         )
         val worldText = buildWorldText(sessionId, settings, background)
@@ -578,8 +582,8 @@ class WechatComms(
             }
         val floors = WechatPromptKit.presetModeFloors(
             data,
-            chat.copy(messages = historyMessages.takeLast(settings.historyMessageLimit)),
-            settings.historyMessageLimit,
+            chat.copy(messages = historyMessages.takeLast(settings.windowHistoryLimit(chat))),
+            settings.windowHistoryLimit(chat),
             tier,
         )
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
@@ -597,10 +601,11 @@ class WechatComms(
             preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
             userInput = userInput,
             providerType = providerType,
-            // 「历史保持连续」：开 = 世界书 @深度 / 预设层内注入统一挪到历史之前，聊天
-            // 历史一整块（PromptInjectionProcessor 的 continuousHistoryInChat 分支）。
+            // 历史保持连续是预设模式的默认行为（曾有过开关，实测后转正移除）：世界书
+            // @深度 / 预设层内注入统一挪到历史之前，聊天历史一整块
+            // （PromptInjectionProcessor 的 continuousHistoryInChat 分支）。
             metadata = buildJsonObject {
-                put("continuousChatHistory", JsonPrimitive(settings.presetModeContinuousHistory))
+                put("continuousChatHistory", JsonPrimitive(true))
             },
             // {{lastUserMessage}} 等宏的取材要含本轮输入（正文同口径）：不然预设里的
             // {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
@@ -883,7 +888,7 @@ class WechatComms(
             val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
             val background = storyBackground(sessionId, data.userInfo.nickname)
             val worldText = buildWorldText(sessionId, settings, background)
-            val historyText = WechatPromptKit.formatHistory(data, chat, settings.historyMessageLimit)
+            val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat))
             val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
                 settings = settings,
                 data = data,

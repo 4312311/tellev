@@ -1701,6 +1701,7 @@ object S {
     const val wx_prompt_preset_delete_text = "wx_prompt_preset_delete_text"
     const val wx_prompt_story_label = "wx_prompt_story_label"
     const val wx_prompt_inject_max = "wx_prompt_inject_max"
+    const val wx_prompt_inject_max_group = "wx_prompt_inject_max_group"
     const val wx_prompt_inject_hint = "wx_prompt_inject_hint"
     const val wx_prompt_inject_size = "wx_prompt_inject_size"
     const val wx_prompt_inject_budget = "wx_prompt_inject_budget"
@@ -1987,10 +1988,14 @@ object S {
     const val wx_wallet_out_transfer = "wx_wallet_out_transfer"
     const val wx_wallet_out_transfer_to = "wx_wallet_out_transfer_to"
     const val wx_settings_inject = "wx_settings_inject"
-    const val wx_inject_chat_section = "wx_inject_chat_section"
     const val wx_inject_chat_limit = "wx_inject_chat_limit"
-    const val wx_inject_chat_hint = "wx_inject_chat_hint"
     const val wx_inject_moments_section = "wx_inject_moments_section"
+    const val wx_inject_single_section = "wx_inject_single_section"
+    const val wx_inject_single_window = "wx_inject_single_window"
+    const val wx_inject_single_window_hint = "wx_inject_single_window_hint"
+    const val wx_inject_group_section = "wx_inject_group_section"
+    const val wx_inject_group_window = "wx_inject_group_window"
+    const val wx_inject_group_window_hint = "wx_inject_group_window_hint"
     const val wx_inject_moments_window = "wx_inject_moments_window"
     const val wx_inject_moments_window_hint = "wx_inject_moments_window_hint"
     const val wx_inject_time_unlimited = "wx_inject_time_unlimited"
@@ -2008,8 +2013,6 @@ object S {
     const val wx_api_profile_delete = "wx_api_profile_delete"
     const val wx_api_profile_none = "wx_api_profile_none"
     const val wx_api_profile_deleted = "wx_api_profile_deleted"
-    const val wx_preset_mode_continuous = "wx_preset_mode_continuous"
-    const val wx_preset_mode_continuous_hint = "wx_preset_mode_continuous_hint"
     const val wx_inject_peer_section = "wx_inject_peer_section"
     const val wx_inject_peer_window = "wx_inject_peer_window"
     const val wx_inject_peer_window_hint = "wx_inject_peer_window_hint"
@@ -3723,6 +3726,7 @@ object S {
         "wx_prompt_preset_delete_text" to R.string.wx_prompt_preset_delete_text,
         "wx_prompt_story_label" to R.string.wx_prompt_story_label,
         "wx_prompt_inject_max" to R.string.wx_prompt_inject_max,
+        "wx_prompt_inject_max_group" to R.string.wx_prompt_inject_max_group,
         "wx_prompt_inject_hint" to R.string.wx_prompt_inject_hint,
         "wx_prompt_inject_size" to R.string.wx_prompt_inject_size,
         "wx_prompt_inject_budget" to R.string.wx_prompt_inject_budget,
@@ -4009,10 +4013,14 @@ object S {
         "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
         "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
         "wx_settings_inject" to R.string.wx_settings_inject,
-        "wx_inject_chat_section" to R.string.wx_inject_chat_section,
         "wx_inject_chat_limit" to R.string.wx_inject_chat_limit,
-        "wx_inject_chat_hint" to R.string.wx_inject_chat_hint,
         "wx_inject_moments_section" to R.string.wx_inject_moments_section,
+        "wx_inject_single_section" to R.string.wx_inject_single_section,
+        "wx_inject_single_window" to R.string.wx_inject_single_window,
+        "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
+        "wx_inject_group_section" to R.string.wx_inject_group_section,
+        "wx_inject_group_window" to R.string.wx_inject_group_window,
+        "wx_inject_group_window_hint" to R.string.wx_inject_group_window_hint,
         "wx_inject_moments_window" to R.string.wx_inject_moments_window,
         "wx_inject_moments_window_hint" to R.string.wx_inject_moments_window_hint,
         "wx_inject_time_unlimited" to R.string.wx_inject_time_unlimited,
@@ -4030,8 +4038,6 @@ object S {
         "wx_api_profile_delete" to R.string.wx_api_profile_delete,
         "wx_api_profile_none" to R.string.wx_api_profile_none,
         "wx_api_profile_deleted" to R.string.wx_api_profile_deleted,
-        "wx_preset_mode_continuous" to R.string.wx_preset_mode_continuous,
-        "wx_preset_mode_continuous_hint" to R.string.wx_preset_mode_continuous_hint,
         "wx_inject_peer_section" to R.string.wx_inject_peer_section,
         "wx_inject_peer_window" to R.string.wx_inject_peer_window,
         "wx_inject_peer_window_hint" to R.string.wx_inject_peer_window_hint,
@@ -5716,9 +5722,9 @@ object S {
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
         "wx_prompt_slots_note" to "每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效",
-        "wx_preset_mode_section" to "预设模式",
-        "wx_preset_mode_switch" to "预设模式",
-        "wx_preset_mode_switch_hint" to "开启后，私聊/群聊回复和 AI 代发都改走你导入的预设（和正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会合成进请求；关闭时与原来的请求完全一致。只影响微信聊天。预设里与微信输出格式冲突的条目请自行关闭",
+        "wx_preset_mode_section" to "强力破限模式",
+        "wx_preset_mode_switch" to "强力破限模式",
+        "wx_preset_mode_switch_hint" to "先把要用的预设（JSON 文件）在下面「导入预设文件」导入，再打开本开关：私聊/群聊回复和 AI 代发都改走这份预设（和正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会自动合成进请求；预设里与微信输出格式冲突的条目不用管，格式声明会压住它。聊天历史始终保持连续（世界书 @深度、层内注入统一排在历史之前，历史一整块）。关闭则回到原来的请求。只影响微信聊天",
         "wx_preset_mode_import" to "导入预设文件…",
         "wx_preset_mode_imported" to "已导入：%1\$s",
         "wx_preset_mode_none" to "未导入预设，开启后聊天回复会报错",
@@ -5745,7 +5751,8 @@ object S {
         "wx_prompt_preset_delete_title" to "删除「%1\$s」？",
         "wx_prompt_preset_delete_text" to "这一版会被删除，这个提示词改回「默认」。删除立即生效",
         "wx_prompt_story_label" to "正文微信提示词（写在正文里的微信回复）",
-        "wx_prompt_inject_max" to "注入正文的每个对话最大条数",
+        "wx_prompt_inject_max" to "注入私聊条数",
+        "wx_prompt_inject_max_group" to "注入群聊条数",
         "wx_prompt_inject_hint" to "正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。",
         "wx_prompt_inject_size" to "正文微信注入约 %1\$d tokens",
         "wx_prompt_inject_budget" to "正文微信注入约 %1\$d tokens（世界书预算 %2\$d）",
@@ -5824,7 +5831,7 @@ object S {
         "wx_moments_unrouted_like" to "「%1\$s」给 %2\$s 的点赞",
         "wx_moments_unrouted_comment" to "「%1\$s」在 %2\$s 下的评论",
         "wx_moments_no_interaction" to "这次没有产生新的互动，可以再试一次",
-        "wx_prompt_inject_max_moments" to "朋友圈注入条数上限",
+        "wx_prompt_inject_max_moments" to "注入朋友圈条数",
         "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",
         "wx_prompt_moments_vars" to "朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）",
         "wx_settings_appearance" to "外观设置",
@@ -6032,17 +6039,21 @@ object S {
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
         "wx_settings_inject" to "微信上下文",
-        "wx_inject_chat_section" to "聊天窗口",
         "wx_inject_chat_limit" to "聊天窗口注入条数",
-        "wx_inject_chat_hint" to "私聊、群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_moments_section" to "朋友圈",
+        "wx_inject_single_section" to "私聊",
+        "wx_inject_single_window" to "私聊聊天窗口",
+        "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
+        "wx_inject_group_section" to "群聊",
+        "wx_inject_group_window" to "群聊聊天窗口",
+        "wx_inject_group_window_hint" to "群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_moments_window" to "朋友圈记录时间范围",
         "wx_inject_moments_window_hint" to "朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。",
         "wx_inject_time_unlimited" to "不限",
         "wx_inject_time_days" to "%1\$d 天",
         "wx_inject_time_hours" to "%1\$d 小时",
         "wx_inject_time_days_hours" to "%1\$d 天 %2\$d 小时",
-        "wx_inject_moments_limit" to "朋友圈每窗口条数",
+        "wx_inject_moments_limit" to "每个聊天窗口条数",
         "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
         "wx_inject_story_section" to "微信 → 正文",
         "wx_inject_done" to "完成",
@@ -6053,18 +6064,16 @@ object S {
         "wx_api_profile_delete" to "删除此配置",
         "wx_api_profile_none" to "未创建配置",
         "wx_api_profile_deleted" to "已删除配置",
-        "wx_preset_mode_continuous" to "历史保持连续",
-        "wx_preset_mode_continuous_hint" to "开启后，世界书 @深度 条目和预设的层内注入不再插进聊天历史中间，按原顺序统一放在历史前面，聊天内容从头到尾连续一整块，AI 读历史不被条目打断；关闭时与正文（SillyTavern）行为一致。依赖贴近生成点的条目（如“必须在回复末尾生成 options”）实测若打架请关闭本开关",
-        "wx_inject_peer_section" to "TA 所在群聊",
+        "wx_inject_peer_section" to "TA 所在的群聊（群聊 → 私聊）",
         "wx_inject_peer_window" to "时间范围",
         "wx_inject_peer_window_hint" to "私聊请求里「TA 参加的群聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
-        "wx_inject_peer_limit" to "每群注入条数",
+        "wx_inject_peer_limit" to "每个群注入条数",
         "wx_inject_peer_limit_hint" to "每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录",
         "wx_inject_peer_chats" to "最多注入群数",
         "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
-        "wx_inject_peer_budget" to "总字符预算",
+        "wx_inject_peer_budget" to "群聊总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
-        "wx_inject_member_section" to "群内成员的私聊",
+        "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
         "wx_inject_member_window" to "时间范围",
         "wx_inject_member_window_hint" to "群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
         "wx_inject_member_limit" to "每个私聊注入条数",

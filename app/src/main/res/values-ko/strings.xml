@@ -1668,9 +1668,9 @@
     <string name="wx_prompt_moments_label">모멘츠 프롬프트</string>
     <string name="wx_prompt_ai_contacts_label">AI 연락처 프롬프트</string>
     <string name="wx_prompt_slots_note">각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 즉시 적용됩니다</string>
-    <string name="wx_preset_mode_section">프리셋 모드</string>
-    <string name="wx_preset_mode_switch">프리셋 모드</string>
-    <string name="wx_preset_mode_switch_hint">켜면 개인/단체 채팅 답장과 AI 대필이 모두 가져온 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 요청에 합쳐집니다. 꺼면 기존과 완전히 같습니다. WeChat에만 적용됩니다. 출력 형식과 충돌하는 프리셋 항목은 직접 꺼 주세요</string>
+    <string name="wx_preset_mode_section">강력 프리셋 모드</string>
+    <string name="wx_preset_mode_switch">강력 프리셋 모드</string>
+    <string name="wx_preset_mode_switch_hint">먼저 아래 \"프리셋 파일 가져오기\"에서 사용할 프리셋(JSON 파일)을 가져온 뒤 이 스위치를 켜세요: 개인/단체 채팅 답장과 AI 대필이 모두 그 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 자동으로 요청에 합쳐집니다. 출력 형식과 충돌하는 프리셋 항목은 신경 쓰지 않아도 됩니다. 마지막 형식 선언이 덮어씁니다. 채팅 기록은 항상 연속으로 유지됩니다(월드북 @깊이와 기록 내 주입은 기록 앞에 한 덩어리로 배치). 끄면 원래 요청으로 돌아갑니다. WeChat 채팅에만 적용됩니다</string>
     <string name="wx_preset_mode_import">프리셋 파일 가져오기…</string>
     <string name="wx_preset_mode_imported">가져옴: %1$s</string>
     <string name="wx_preset_mode_none">가져온 프리셋이 없습니다. 켜진 상태로 두면 채팅 답장이 오류 납니다</string>
@@ -1697,7 +1697,8 @@
     <string name="wx_prompt_preset_delete_title">「%1$s」을(를) 삭제할까요?</string>
     <string name="wx_prompt_preset_delete_text">이 버전이 삭제되고 프롬프트는 「기본」으로 돌아갑니다. 즉시 적용됩니다</string>
     <string name="wx_prompt_story_label">본문 위챗 프롬프트(본문 안에 쓰는 위챗 답장)</string>
-    <string name="wx_prompt_inject_max">본문에 주입하는 대화별 최대 메시지 수</string>
+    <string name="wx_prompt_inject_max">본문에 주입하는 개인 채팅 최대 메시지 수</string>
+    <string name="wx_prompt_inject_max_group">본문에 주입하는 그룹 대화별 최대 메시지 수</string>
     <string name="wx_prompt_inject_hint">본문 요청마다 본문 위챗 프롬프트와 휴대폰 각 대화의 최근 기록이 함께 들어갑니다. 많을수록 완전하지만 토큰도 늘어납니다.</string>
     <string name="wx_prompt_inject_size">본문 위챗 주입 약 %1$d 토큰</string>
     <string name="wx_prompt_inject_budget">본문 위챗 주입 약 %1$d 토큰 (월드북 예산 %2$d)</string>
@@ -1984,10 +1985,14 @@
     <string name="wx_wallet_out_transfer">송금</string>
     <string name="wx_wallet_out_transfer_to">%1$s에게 송금</string>
     <string name="wx_settings_inject">WeChat 컨텍스트</string>
-    <string name="wx_inject_chat_section">채팅 창</string>
     <string name="wx_inject_chat_limit">채팅 창 주입 메시지 수</string>
-    <string name="wx_inject_chat_hint">개인·그룹 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).</string>
     <string name="wx_inject_moments_section">모먼츠</string>
+    <string name="wx_inject_single_section">개인 채팅</string>
+    <string name="wx_inject_single_window">개인 채팅창</string>
+    <string name="wx_inject_single_window_hint">개인 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).</string>
+    <string name="wx_inject_group_section">그룹 채팅</string>
+    <string name="wx_inject_group_window">그룹 채팅창</string>
+    <string name="wx_inject_group_window_hint">그룹 채팅 답장과 AI 대발송에 주입되는 채팅 기록 수(최신 항목 유지, 1–2000).</string>
     <string name="wx_inject_moments_window">채팅 기록 시간 범위</string>
     <string name="wx_inject_moments_window_hint">모먼츠 새로고침과 상호작용에는 휴대폰 현재 시간 기준 이 범위 안의 각 창 메시지가 포함됩니다. 먼저 시간으로 걸러낸 뒤 창별 최대 수로 자릅니다.</string>
     <string name="wx_inject_time_unlimited">제한 없음</string>
@@ -2005,18 +2010,16 @@
     <string name="wx_api_profile_delete">이 구성 삭제</string>
     <string name="wx_api_profile_none">구성이 없습니다</string>
     <string name="wx_api_profile_deleted">구성이 삭제되었습니다</string>
-    <string name="wx_preset_mode_continuous">기록 연속 유지</string>
-    <string name="wx_preset_mode_continuous_hint">켜면 월드북 @깊이 항목과 프리셋의 기록 내 주입을 채팅 기록 중간에 끼워 넣지 않고, 원래 순서대로 기록 앞에 한데 모아 배치합니다. 채팅 내용이 끊김 없이 하나로 이어져 AI가 기록을 읽을 때 항목에 방해받지 않습니다. 끄면 본문(SillyTavern)과 같은 동작입니다. 답장 바로 앞에 있어야 하는 항목(예: \"반드시 답장 끝에 options 생성\")과 충돌하면 이 스위치를 꺼 주세요wx_inject_peer_section</string>
-    <string name="wx_inject_peer_section">TA 所在群聊</string>
+    <string name="wx_inject_peer_section">상대의 그룹 채팅(그룹 → 개인)</string>
     <string name="wx_inject_peer_window">기간</string>
     <string name="wx_inject_peer_window_hint">개인 채팅의 \"상대가 속한 그룹 기록\"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. \"무제한\"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)</string>
     <string name="wx_inject_peer_limit">그룹별 가져올 개수</string>
     <string name="wx_inject_peer_limit_hint">그룹마다 최신 메시지부터 최대 이 개수만큼. 0 = 개인 채팅에 그룹 기록을 넣지 않음</string>
     <string name="wx_inject_peer_chats">최대 그룹 수</string>
     <string name="wx_inject_peer_chats_hint">가장 최근 메시지 시간 기준으로 최근 그룹부터 이 개수만큼</string>
-    <string name="wx_inject_peer_budget">총 문자 수 상한</string>
+    <string name="wx_inject_peer_budget">그룹 기록의 총 문자 수 상한</string>
     <string name="wx_inject_peer_budget_hint">블록 전체의 문자 상한. 초과하면 가장 오래 조용한 그룹부터 통째로 뺍니다. 0 = 무제한</string>
-    <string name="wx_inject_member_section">그룹 멤버의 개인 채팅</string>
+    <string name="wx_inject_member_section">그룹 멤버의 개인 채팅(개인 → 그룹)</string>
     <string name="wx_inject_member_window">기간</string>
     <string name="wx_inject_member_window_hint">그룹 요청의 \"멤버와 사용자의 개인 채팅 기록\"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. \"무제한\"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)</string>
     <string name="wx_inject_member_limit">개인 채팅별 가져올 개수</string>

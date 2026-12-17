@@ -1668,9 +1668,9 @@
     <string name="wx_prompt_moments_label">Moments prompt</string>
     <string name="wx_prompt_ai_contacts_label">AI contact prompt</string>
     <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect immediately</string>
-    <string name="wx_preset_mode_section">Preset mode</string>
-    <string name="wx_preset_mode_switch">Preset mode</string>
-    <string name="wx_preset_mode_switch_hint">When on, private and group chat replies and AI compose-for-me all go through the preset you imported (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request. Off keeps the request exactly as before. Only affects WeChat. Turn off preset entries that conflict with the WeChat output format yourself</string>
+    <string name="wx_preset_mode_section">Unlocked preset mode</string>
+    <string name="wx_preset_mode_switch">Unlocked preset mode</string>
+    <string name="wx_preset_mode_switch_hint">Import the preset file (JSON) below first, then turn this on: private and group chat replies and AI compose-for-me all go through that preset (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request automatically. Preset entries that conflict with the WeChat output format need no attention — the closing format note overrides them. The chat history always stays contiguous (world-book @depth and in-chat injections are placed before it as one block). Off keeps the original request. Only affects WeChat chats</string>
     <string name="wx_preset_mode_import">Import preset file…</string>
     <string name="wx_preset_mode_imported">Imported: %1$s</string>
     <string name="wx_preset_mode_none">No preset imported; chat replies will error while on</string>
@@ -1697,7 +1697,8 @@
     <string name="wx_prompt_preset_delete_title">Delete 「%1$s」?</string>
     <string name="wx_prompt_preset_delete_text">This version is deleted and the prompt goes back to 「Default」. The deletion takes effect immediately</string>
     <string name="wx_prompt_story_label">Story WeChat prompt (WeChat replies written inside the story)</string>
-    <string name="wx_prompt_inject_max">Most recent messages per conversation injected into the story</string>
+    <string name="wx_prompt_inject_max">Most recent private-chat messages injected into the story</string>
+    <string name="wx_prompt_inject_max_group">Most recent group messages injected into the story</string>
     <string name="wx_prompt_inject_hint">Every story request carries the story WeChat prompt plus the recent history of each phone conversation, so the story knows what was said on the phone. More messages are more complete and cost more tokens.</string>
     <string name="wx_prompt_inject_size">Story WeChat injection: about %1$d tokens</string>
     <string name="wx_prompt_inject_budget">Story WeChat injection: about %1$d tokens (world book budget %2$d)</string>
@@ -1984,10 +1985,14 @@
     <string name="wx_wallet_out_transfer">Transfer</string>
     <string name="wx_wallet_out_transfer_to">Transfer to %1$s</string>
     <string name="wx_settings_inject">WeChat context</string>
-    <string name="wx_inject_chat_section">Chat windows</string>
     <string name="wx_inject_chat_limit">Messages per chat window</string>
-    <string name="wx_inject_chat_hint">Recent messages injected for private and group chat replies and AI ghostwriting (newest kept, 1–2000).</string>
     <string name="wx_inject_moments_section">Moments</string>
+    <string name="wx_inject_single_section">Private chats</string>
+    <string name="wx_inject_single_window">Private chat window</string>
+    <string name="wx_inject_single_window_hint">Recent messages injected for private chat replies and AI ghostwriting alike (newest kept, 1–2000).</string>
+    <string name="wx_inject_group_section">Group chats</string>
+    <string name="wx_inject_group_window">Group chat window</string>
+    <string name="wx_inject_group_window_hint">Recent messages injected for group chat replies and AI ghostwriting alike (newest kept, 1–2000).</string>
     <string name="wx_inject_moments_window">Chat record time range</string>
     <string name="wx_inject_moments_window_hint">Moments refresh and interactions include each window\'s messages within this range of the phone\'s current time: filtered by time first, then capped per window.</string>
     <string name="wx_inject_time_unlimited">Unlimited</string>
@@ -2005,18 +2010,16 @@
     <string name="wx_api_profile_delete">Delete this config</string>
     <string name="wx_api_profile_none">No config created</string>
     <string name="wx_api_profile_deleted">Config deleted</string>
-    <string name="wx_preset_mode_continuous">Keep history contiguous</string>
-    <string name="wx_preset_mode_continuous_hint">When on, world-book @depth entries and preset in-chat injections are no longer spliced into the middle of the chat history; they move together, in their original order, to just before it, so the chat reads as one contiguous block without entries breaking the AI\'s attention. Off matches the story chat (SillyTavern) behavior. If entries that rely on sitting close to the reply point (e.g. \"must generate options at the very end\") start conflicting, turn this off</string>
-    <string name="wx_inject_peer_section">TA 所在群聊</string>
+    <string name="wx_inject_peer_section">Their group chats (group → private)</string>
     <string name="wx_inject_peer_window">Time window</string>
     <string name="wx_inject_peer_window_hint">The private-chat \"groups the peer is in\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
     <string name="wx_inject_peer_limit">Messages per group</string>
     <string name="wx_inject_peer_limit_hint">At most this many newest messages per group; 0 = no group records in private chats</string>
     <string name="wx_inject_peer_chats">Max groups</string>
     <string name="wx_inject_peer_chats_hint">The most recently active groups up to this count</string>
-    <string name="wx_inject_peer_budget">Total character budget</string>
+    <string name="wx_inject_peer_budget">Group history character budget</string>
     <string name="wx_inject_peer_budget_hint">Character cap for the whole block; overflow drops the least recently active groups first; 0 = unlimited</string>
-    <string name="wx_inject_member_section">Members\' private chats</string>
+    <string name="wx_inject_member_section">Members\' private chats (private → group)</string>
     <string name="wx_inject_member_window">Time window</string>
     <string name="wx_inject_member_window_hint">The group request\'s \"members\' private chats with the user\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
     <string name="wx_inject_member_limit">Messages per private chat</string>

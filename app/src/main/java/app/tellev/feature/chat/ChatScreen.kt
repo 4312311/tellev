@@ -482,6 +482,14 @@ private fun ChatContentScreen(
     }
     // 沉浸模式下的手势监听只对「非键盘弹出」时的用户拖动/点击生效。
     val barsGestureEnabled = rememberUpdatedState(immersive && !imeOpen.value)
+    // 双击切换三栏 = 沉浸模式开关本身：切换后把结果写穿到外观设置（落盘 + app 级流），
+    // 设置页开关与下次启动的初始布局都跟着这次双击走。滚到底部 / 键盘 / 输入框写入
+    // 引发的「临时恢复显示」不走这里，不落盘。
+    val toggleChatBars = {
+        barsVisibility.onTap()
+        graph.chatBarsPinnedFlow.value = barsVisibility.isManualShow
+        graph.setChatImmersive(!barsVisibility.visible)
+    }
 
     // 三栏显隐的滚动补偿：顶栏收起/展开会让列表顶边移动 56dp，内容在屏幕上跟着
     // 跳，用等量反向滚动把内容钉回原位。停在最底部时的显隐由 scrollToItem 钉底
@@ -791,22 +799,24 @@ private fun ChatContentScreen(
                             try {
                                 do {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    if (barsGestureEnabled.value) {
-                                        // 拖动（含长卡片内被 WebView 接管的触摸）→ 通知状态机；
-                                        // 程序化滚动（流式跟随）不会进入这里。位移按手势累计，
-                                        // 慢速拖动（单帧位移小于 slop）也能被识别。
-                                        event.changes.forEach { travelled += it.positionChange().getDistance() }
-                                        if (!dragged && travelled > slop) {
-                                            dragged = true
-                                            settleJob?.cancel()
-                                            settleJob = null
-                                            barsVisibility.onDragStart(!listState.canScrollForward)
-                                        }
-                                        if (dragged) barsVisibility.onDragMove(!listState.canScrollForward)
+                                    // 拖动（含长卡片内被 WebView 接管的触摸）→ 通知状态机；
+                                    // 程序化滚动（流式跟随）不会进入这里。位移按手势累计，
+                                    // 慢速拖动（单帧位移小于 slop）也能被识别。累计本身不限
+                                    // 沉浸开关：非沉浸也要区分「真拖动」和「双击」，否则
+                                    // 快速滚两下会被误判成双击、意外开启沉浸模式。
+                                    event.changes.forEach { travelled += it.positionChange().getDistance() }
+                                    if (!dragged && travelled > slop) {
+                                        dragged = true
+                                        settleJob?.cancel()
+                                        settleJob = null
+                                        if (barsGestureEnabled.value) barsVisibility.onDragStart(!listState.canScrollForward)
                                     }
+                                    if (dragged && barsGestureEnabled.value) barsVisibility.onDragMove(!listState.canScrollForward)
                                 } while (event.changes.any { it.pressed })
-                                if (barsGestureEnabled.value) {
-                                    if (!dragged) {
+                                if (!dragged) {
+                                    // 双击不要求已在沉浸模式：沉浸开关关闭时，双击就是把它
+                                    // 打开的入口（写穿到设置）。键盘弹出时不抢。
+                                    if (!imeOpen.value) {
                                         // 读取收尾事件在 Final pass 的消费情况：图片、按钮
                                         // 等子节点吃掉的点击不触发沉浸切换。
                                         val upEvent = awaitPointerEvent(PointerEventPass.Final)
@@ -814,28 +824,27 @@ private fun ChatContentScreen(
                                             val now = SystemClock.uptimeMillis()
                                             if (now - lastTapAt <= viewConfiguration.doubleTapTimeoutMillis) {
                                                 lastTapAt = 0L
-                                                barsVisibility.onTap()
-                                                graph.chatBarsPinnedFlow.value = barsVisibility.isManualShow
+                                                toggleChatBars()
                                             } else {
                                                 lastTapAt = now
                                             }
                                         }
-                                    } else {
-                                        // 等惯性滚动结束再判定停点是否在最底部。
-                                        // awaitEachGesture 是受限挂起作用域，等待要放到
-                                        // 子协程里做。
-                                        settleJob = scope.launch {
-                                            // 松手时「拖动」先结束、惯性下一拍才起跑，中间有一拍
-                                            // 是停止状态：那一拍不算停点，隔一帧确认仍是停止
-                                            // 才判定，否则惯性已经起跑就继续等它结束。
-                                            do {
-                                                snapshotFlow { listState.isScrollInProgress }.first { !it }
-                                                withFrameNanos { }
-                                            } while (listState.isScrollInProgress)
-                                            // 停点判定放宽到距底端 nearEndPx 以内：惯性停在
-                                            // 底端前几十像素也算「到底」，不再漏触发退出。
-                                            barsVisibility.onDragSettled(listState.settledNearEnd(nearEndPx))
-                                        }
+                                    }
+                                } else if (barsGestureEnabled.value) {
+                                    // 等惯性滚动结束再判定停点是否在最底部。
+                                    // awaitEachGesture 是受限挂起作用域，等待要放到
+                                    // 子协程里做。
+                                    settleJob = scope.launch {
+                                        // 松手时「拖动」先结束、惯性下一拍才起跑，中间有一拍
+                                        // 是停止状态：那一拍不算停点，隔一帧确认仍是停止
+                                        // 才判定，否则惯性已经起跑就继续等它结束。
+                                        do {
+                                            snapshotFlow { listState.isScrollInProgress }.first { !it }
+                                            withFrameNanos { }
+                                        } while (listState.isScrollInProgress)
+                                        // 停点判定放宽到距底端 nearEndPx 以内：惯性停在
+                                        // 底端前几十像素也算「到底」，不再漏触发退出。
+                                        barsVisibility.onDragSettled(listState.settledNearEnd(nearEndPx))
                                     }
                                 }
                             } finally { listTouch = false }
@@ -905,7 +914,7 @@ private fun ChatContentScreen(
                                 },
                                 // Markdown 长文气泡整体是 WebView，宿主列表的双击判定
                                 // 被它的触摸消费挡掉；文档侧转发的双击在这里并回状态机。
-                                onDoubleTap = { if (barsGestureEnabled.value) barsVisibility.onTap() },
+                                onDoubleTap = { if (!imeOpen.value) toggleChatBars() },
                             ),
                             onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                             onSwipeLeft = { viewModel.swipeMessage(index, 1) },
@@ -957,7 +966,7 @@ private fun ChatContentScreen(
                                 request = { operation, payload, callback ->
                                     viewModel.handleTavernMessageRequest(operation, payload, { inputText = it }, callback, runtimeToken)
                                 },
-                                onDoubleTap = { if (barsGestureEnabled.value) barsVisibility.onTap() },
+                                onDoubleTap = { if (!imeOpen.value) toggleChatBars() },
                             ),
                             onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                         )

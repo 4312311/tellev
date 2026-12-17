@@ -114,12 +114,6 @@ data class WechatSettings(
     /** 预设模式导入的 ST 预设 JSON 原文：导入即存这里，请求时现解析（不进正文预设库、不动正文选择）。 */
     val presetModePresetJson: String = "",
     /**
-     * 预设模式的「历史保持连续」：开 = 世界书 @深度 条目与预设层内注入不再插进聊天历史，
-     * 按原顺序统一渲染在历史之前，聊天内容从到尾连续一整块；关 = 正文同款（@深度照插，
-     * 历史被条目切开）。默认关。仅预设模式开着时有意义（见 docs/WECHAT_PRESET_MODE_DESIGN.md §11）。
-     */
-    val presetModeContinuousHistory: Boolean = false,
-    /**
      * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
      * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
      * 追加，切写法不动用户写过的提示词。
@@ -145,8 +139,13 @@ data class WechatSettings(
     val storyContextFloors: Int = 10,
     val storyContextFilter: String = WX_STORY_FILTER_ALL,
     val storyContextFilterTags: String = "",
-    /** How many recent window messages to include as chat history (reply, group and proxy send alike). */
+    /** How many recent window messages to include as private chat history (reply and proxy send alike). */
     val historyMessageLimit: Int = 200,
+    /**
+     * 群聊窗口的聊天历史条数（群聊回复与 AI 代发共用）。此前与私聊共用 [historyMessageLimit]，
+     * 本版拆开各管各的；旧存档里没有这个字段，读出来落默认值。
+     */
+    val groupHistoryMessageLimit: Int = 200,
     /**
      * 朋友圈请求注入聊天记录的时间窗口（距微信当前时间往回看）：天数，-1 = 不限时间。
      * 与 [momentsHistoryHours] 合成一个窗口；只影响朋友圈刷新 / 互动，聊天回复不受它管。
@@ -191,8 +190,10 @@ data class WechatSettings(
      * small value can leave the reply itself empty.
      */
     val maxTokens: Int = 20000,
-    /** Most recent messages per conversation that go into the story's request with those rules. */
+    /** Most recent messages per private conversation that go into the story's request with those rules. */
     val storyInjectMaxMessages: Int = 200,
+    /** 正文注入里群聊窗口的同款上限；此前与私聊共用 [storyInjectMaxMessages]，本版拆开，旧存档落默认值。 */
+    val storyInjectMaxGroupMessages: Int = 200,
     /** Most recent moments posts that go into the story's request (`{{wxMoments}}`). */
     val storyInjectMaxMoments: Int = 10,
     /**

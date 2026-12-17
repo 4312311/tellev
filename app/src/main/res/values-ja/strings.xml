@@ -1668,9 +1668,9 @@
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>
     <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます</string>
-    <string name="wx_preset_mode_section">プリセットモード</string>
-    <string name="wx_preset_mode_switch">プリセットモード</string>
-    <string name="wx_preset_mode_switch_hint">オンにすると、個人/グループチャットの返信とAI代筆が両方とも导入したプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールはリクエストに合成されます。オフでは以前と完全に同じです。WeChatのみに影響します。出力形式と競合するプリセット項目は自分でオフにしてください</string>
+    <string name="wx_preset_mode_section">強力プリセットモード</string>
+    <string name="wx_preset_mode_switch">強力プリセットモード</string>
+    <string name="wx_preset_mode_switch_hint">まず下の「プリセットファイルを読み込む」で使いたいプリセット（JSONファイル）を読み込み、それからこのスイッチをオンにしてください：個人/グループチャットの返信とAI代筆が両方ともそのプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールは自動的にリクエストに合成されます。出力形式と競合するプリセット項目は気にしなくて大丈夫、最後の形式宣言が上書きします。チャット履歴は常に連続です（ワールドブック@深度と履歴内注入は履歴の前に一塊で置かれます）。オフにすると元のリクエストに戻ります。WeChatのチャットのみに影響します</string>
     <string name="wx_preset_mode_import">プリセットファイルを読み込む…</string>
     <string name="wx_preset_mode_imported">読み込み済み：%1$s</string>
     <string name="wx_preset_mode_none">プリセット未導入。オンのままだとチャット返信はエラーになります</string>
@@ -1697,7 +1697,8 @@
     <string name="wx_prompt_preset_delete_title">「%1$s」を削除しますか？</string>
     <string name="wx_prompt_preset_delete_text">この版は削除され、プロンプトは「デフォルト」に戻ります。すぐに反映されます</string>
     <string name="wx_prompt_story_label">本文用微信プロンプト（本文の中に書く微信の返信）</string>
-    <string name="wx_prompt_inject_max">本文に注入する各会話の最大メッセージ数</string>
+    <string name="wx_prompt_inject_max">本文に注入する個人チャットの最大メッセージ数</string>
+    <string name="wx_prompt_inject_max_group">本文に注入するグループ会話の最大メッセージ数</string>
     <string name="wx_prompt_inject_hint">本文のリクエストには毎回、本文用微信プロンプトと電話の各会話の最近の記録が載ります。多いほど完全ですがトークンも増えます。</string>
     <string name="wx_prompt_inject_size">本文への微信注入は約 %1$d トークン</string>
     <string name="wx_prompt_inject_budget">本文への微信注入は約 %1$d トークン（世界帳の予算 %2$d）</string>
@@ -1984,10 +1985,14 @@
     <string name="wx_wallet_out_transfer">转账</string>
     <string name="wx_wallet_out_transfer_to">转账给 %1$s</string>
     <string name="wx_settings_inject">WeChatコンテキスト</string>
-    <string name="wx_inject_chat_section">チャットウィンドウ</string>
     <string name="wx_inject_chat_limit">チャット注入メッセージ数</string>
-    <string name="wx_inject_chat_hint">私聊・群聊の返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。</string>
     <string name="wx_inject_moments_section">モーメンツ</string>
+    <string name="wx_inject_single_section">個人チャット</string>
+    <string name="wx_inject_single_window">個人チャットのトーク</string>
+    <string name="wx_inject_single_window_hint">個人チャットの返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。</string>
+    <string name="wx_inject_group_section">グループチャット</string>
+    <string name="wx_inject_group_window">グループチャットのトーク</string>
+    <string name="wx_inject_group_window_hint">グループチャットの返信とAI代行送信で注入するチャット記録の件数（新しいものから残す、1〜2000）。</string>
     <string name="wx_inject_moments_window">チャット記録の期間</string>
     <string name="wx_inject_moments_window_hint">モーメンツの更新と交流には、現在の電話時間からこの範囲内の各ウィンドウのメッセージが載ります。まず時間で絞り、次にウィンドウごとの件数で切り詰めます。</string>
     <string name="wx_inject_time_unlimited">無制限</string>
@@ -2005,18 +2010,16 @@
     <string name="wx_api_profile_delete">この設定を削除</string>
     <string name="wx_api_profile_none">設定が未作成</string>
     <string name="wx_api_profile_deleted">設定を削除しました</string>
-    <string name="wx_preset_mode_continuous">履歴を連続に保つ</string>
-    <string name="wx_preset_mode_continuous_hint">オンにすると、ワールドブックの@深度項目とプリセットの履歴内注入はチャット履歴の途中に挿入されなくなり、元の順序のまま履歴の前にまとめて置かれます。チャット内容が途切れない一続きになり、AIが履歴を読むときに項目で遮られません。オフでは本文（SillyTavern）と同じ動作です。返信直後に置かれることに依存する項目（例：「必ず返信の最後にoptionsを生成」）と競合する場合はオフにしてください</string>
-    <string name="wx_inject_peer_section">TA 所在群聊</string>
+    <string name="wx_inject_peer_section">相手のいるグループチャット（グループ → 個人）</string>
     <string name="wx_inject_peer_window">期間</string>
     <string name="wx_inject_peer_window_hint">個人チャットの「相手が参加しているグループの記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
     <string name="wx_inject_peer_limit">グループごとの注入件数</string>
     <string name="wx_inject_peer_limit_hint">各グループは最新この件数まで。0 = 個人チャットにグループ記録を入れない</string>
     <string name="wx_inject_peer_chats">最大グループ数</string>
     <string name="wx_inject_peer_chats_hint">最新のメッセージ時刻が新しいグループからこの数だけ取ります</string>
-    <string name="wx_inject_peer_budget">合計文字数上限</string>
+    <string name="wx_inject_peer_budget">グループ記録の合計文字数上限</string>
     <string name="wx_inject_peer_budget_hint">ブロック全体の文字数上限。超えたら最新の動きがないグループから丸ごと外します。0 = 無制限</string>
-    <string name="wx_inject_member_section">グループメンバーとの個人チャット</string>
+    <string name="wx_inject_member_section">グループメンバーとの個人チャット（個人 → グループ）</string>
     <string name="wx_inject_member_window">期間</string>
     <string name="wx_inject_member_window_hint">グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
     <string name="wx_inject_member_limit">個人チャットごとの注入件数</string>
