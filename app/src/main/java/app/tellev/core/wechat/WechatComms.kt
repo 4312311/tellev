@@ -396,6 +396,19 @@ class WechatComms(
             hours = peerGroupHistoryHours,
         )
 
+    /**
+     * 群聊窗口的「群成员与用户的私聊记录」块（[WechatPromptKit.groupMemberPrivateHistoryText]）：
+     * 群里大多是 NPC，成员们私下和用户聊过什么，群窗口没有这些就对不上话。媒体档位跟
+     * 本窗口的槽位（私聊 / 群聊各用各的），时间窗与每私聊条数走微信设置。
+     */
+    private fun WechatSettings.memberPrivateText(data: WechatData, chat: WxChat): String =
+        WechatPromptKit.groupMemberPrivateHistoryText(
+            data, chat, groupMemberPrivateLimit,
+            mediaTier = slotTier(chatPromptSlot(chat)),
+            days = groupMemberPrivateDays,
+            hours = groupMemberPrivateHours,
+        )
+
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
     suspend fun buildChatPrompt(
         sessionId: String,
@@ -426,6 +439,7 @@ class WechatComms(
             nowMillis = nowMillis,
             historyText = historyText,
             peerGroupText = peerGroupText,
+            memberPrivateText = settings.memberPrivateText(data, chat),
             expandNames = background::expand,
         )
     }
@@ -576,7 +590,9 @@ class WechatComms(
                 id = "wxp-head",
                 role = MessageRole.System,
                 name = "",
-                content = WechatPromptKit.presetModeHistoryHeader(data, chat, settings.peerGroupText(data, chat)),
+                content = WechatPromptKit.presetModeHistoryHeader(
+                    data, chat, settings.peerGroupText(data, chat), settings.memberPrivateText(data, chat),
+                ),
                 createdAtMillis = 0L,
             ),
         ) + floors
@@ -885,6 +901,7 @@ class WechatComms(
                 nowMillis = clock,
                 historyText = historyText,
                 peerGroupText = settings.peerGroupText(data, chat),
+                memberPrivateText = settings.memberPrivateText(data, chat),
                 expandNames = background::expand,
             )
             when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {

@@ -1620,10 +1620,12 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var peerLimit by rememberSaveable { mutableStateOf(settings.peerGroupHistoryLimit.toString()) }
     var peerChats by rememberSaveable { mutableStateOf(settings.peerGroupHistoryMaxChats.toString()) }
     var peerBudget by rememberSaveable { mutableStateOf(settings.peerGroupHistoryCharBudget.toString()) }
+    var memberLimit by rememberSaveable { mutableStateOf(settings.groupMemberPrivateLimit.toString()) }
     var showWheel by rememberSaveable { mutableStateOf(false) }
     var showPeerWheel by rememberSaveable { mutableStateOf(false) }
+    var showMemberWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
-        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget) },
+        values = { listOf(injectWindow, injectMax, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit) },
         save = {
             val latest = viewModel.settings.value
             viewModel.saveSettings(
@@ -1635,6 +1637,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     peerGroupHistoryLimit = peerLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.peerGroupHistoryLimit,
                     peerGroupHistoryMaxChats = peerChats.toIntOrNull()?.coerceIn(1, 100) ?: latest.peerGroupHistoryMaxChats,
                     peerGroupHistoryCharBudget = peerBudget.toIntOrNull()?.coerceIn(0, 1_000_000) ?: latest.peerGroupHistoryCharBudget,
+                    groupMemberPrivateLimit = memberLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.groupMemberPrivateLimit,
                 ),
             )
         },
@@ -1652,6 +1655,12 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
         settings.peerGroupHistoryDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.peerGroupHistoryHours)
         settings.peerGroupHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.peerGroupHistoryDays)
         else -> stringResource(R.string.wx_inject_time_days_hours, settings.peerGroupHistoryDays, settings.peerGroupHistoryHours)
+    }
+    val memberTimeSummary = when {
+        settings.groupMemberPrivateDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
+        settings.groupMemberPrivateDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.groupMemberPrivateHours)
+        settings.groupMemberPrivateHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.groupMemberPrivateDays)
+        else -> stringResource(R.string.wx_inject_time_days_hours, settings.groupMemberPrivateDays, settings.groupMemberPrivateHours)
     }
 
     WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
@@ -1717,7 +1726,35 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
-            // 大类分割线：聊天窗口（含 TA 所在群聊）｜朋友圈｜微信 → 正文。
+
+            // 群内成员的私聊：群聊请求里各群成员与用户的私聊记录（背景材料），与上面的
+            // 「TA 所在群聊」互为镜像——私聊窗口带群记录，群聊窗口带成员私聊记录。
+            WxSectionTitle(stringResource(R.string.wx_inject_member_section))
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_inject_member_window),
+                    desc = memberTimeSummary,
+                    onClick = { showMemberWheel = true },
+                    showDivider = false,
+                )
+            }
+            Text(
+                stringResource(R.string.wx_inject_member_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_member_limit))
+            WxTextField(
+                memberLimit, { memberLimit = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_member_limit_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            // 大类分割线：聊天窗口（含 TA 所在群聊 / 群内成员的私聊）｜朋友圈｜微信 → 正文。
             WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_moments_section))
@@ -1825,6 +1862,22 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 showPeerWheel = false
             },
             onDismiss = { showPeerWheel = false },
+        )
+    }
+    if (showMemberWheel) {
+        WxTimeWheelDialog(
+            title = stringResource(R.string.wx_inject_member_window),
+            days = settings.groupMemberPrivateDays,
+            hours = settings.groupMemberPrivateHours,
+            unlimited = stringResource(R.string.wx_inject_time_unlimited),
+            dayLabel = { ctx -> context.getString(R.string.wx_inject_time_days, ctx) },
+            hourLabel = { ctx -> context.getString(R.string.wx_inject_time_hours, ctx) },
+            done = stringResource(R.string.wx_inject_done),
+            onConfirm = { days, hours ->
+                viewModel.saveSettings(settings.copy(groupMemberPrivateDays = days, groupMemberPrivateHours = hours))
+                showMemberWheel = false
+            },
+            onDismiss = { showMemberWheel = false },
         )
     }
 }

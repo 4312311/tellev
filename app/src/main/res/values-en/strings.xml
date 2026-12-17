@@ -2016,4 +2016,9 @@
     <string name="wx_inject_peer_chats_hint">The most recently active groups up to this count</string>
     <string name="wx_inject_peer_budget">Total character budget</string>
     <string name="wx_inject_peer_budget_hint">Character cap for the whole block; overflow drops the least recently active groups first; 0 = unlimited</string>
+    <string name="wx_inject_member_section">Members\' private chats</string>
+    <string name="wx_inject_member_window">Time window</string>
+    <string name="wx_inject_member_window_hint">The group request\'s \"members\' private chats with the user\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
+    <string name="wx_inject_member_limit">Messages per private chat</string>
+    <string name="wx_inject_member_limit_hint">Each member\'s private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group</string>
 </resources>

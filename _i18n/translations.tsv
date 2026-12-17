@@ -2016,3 +2016,8 @@ wx_inject_peer_chats	Max groups	最大グループ数	최대 그룹 수
 wx_inject_peer_chats_hint	The most recently active groups up to this count	最新のメッセージ時刻が新しいグループからこの数だけ取ります	가장 최근 메시지 시간 기준으로 최근 그룹부터 이 개수만큼
 wx_inject_peer_budget	Total character budget	合計文字数上限	총 문자 수 상한
 wx_inject_peer_budget_hint	Character cap for the whole block; overflow drops the least recently active groups first; 0 = unlimited	ブロック全体の文字数上限。超えたら最新の動きがないグループから丸ごと外します。0 = 無制限	블록 전체의 문자 상한. 초과하면 가장 오래 조용한 그룹부터 통째로 뺍니다. 0 = 무제한
+wx_inject_member_section	Members' private chats	グループメンバーとの個人チャット	그룹 멤버의 개인 채팅
+wx_inject_member_window	Time window	期間	기간
+wx_inject_member_window_hint	The group request's "members' private chats with the user" block only imports messages sent within this window of the phone's current time; choose "unlimited" for no time filter. Defaults to the last 2 days (48 hours)	グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）	그룹 요청의 "멤버와 사용자의 개인 채팅 기록"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. "무제한"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)
+wx_inject_member_limit	Messages per private chat	個人チャットごとの注入件数	개인 채팅별 가져올 개수
+wx_inject_member_limit_hint	Each member's private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group	各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています	각 멤버와 사용자의 개인 채팅은 최신 메시지부터 최대 이 개수만큼. 0 = 그룹에 이 블록을 넣지 않음. 개인 채팅은 당사자만 아는 내용이므로 블록 머리에 그룹에서 반복하지 말라고 명시되어 있습니다

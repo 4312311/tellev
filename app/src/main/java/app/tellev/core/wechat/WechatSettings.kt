@@ -172,6 +172,16 @@ data class WechatSettings(
     val peerGroupHistoryDays: Int = 2,
     /** 私聊里群聊记录时间窗口的小时部分（0–23），配合 [peerGroupHistoryDays]。 */
     val peerGroupHistoryHours: Int = 0,
+    /**
+     * 群聊请求里「群成员与用户的私聊记录」（[WechatPromptKit.groupMemberPrivateHistoryText]）
+     * 每个私聊注入的条数；0 = 群聊不带这块。群聊里大多是 NPC，成员们私下和用户聊过什么、
+     * 群里发生的事在私聊里被提起过没有，群窗口没有这些就对不上话。
+     */
+    val groupMemberPrivateLimit: Int = 150,
+    /** 群成员私聊记录的时间窗口（距微信当前时间往回看）：天数，-1 = 不限时间。 */
+    val groupMemberPrivateDays: Int = 2,
+    /** 群成员私聊记录时间窗口的小时部分（0–23），配合 [groupMemberPrivateDays]。 */
+    val groupMemberPrivateHours: Int = 0,
     /** Generation sampling temperature for phone requests. */
     val temperature: Double = 0.7,
     /** Sampling top_p for phone requests; null = 不发送（留空走服务端默认）。 */

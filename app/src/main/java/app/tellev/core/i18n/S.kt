@@ -2019,6 +2019,11 @@ object S {
     const val wx_inject_peer_chats_hint = "wx_inject_peer_chats_hint"
     const val wx_inject_peer_budget = "wx_inject_peer_budget"
     const val wx_inject_peer_budget_hint = "wx_inject_peer_budget_hint"
+    const val wx_inject_member_section = "wx_inject_member_section"
+    const val wx_inject_member_window = "wx_inject_member_window"
+    const val wx_inject_member_window_hint = "wx_inject_member_window_hint"
+    const val wx_inject_member_limit = "wx_inject_member_limit"
+    const val wx_inject_member_limit_hint = "wx_inject_member_limit_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -4036,6 +4041,11 @@ object S {
         "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
         "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
         "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
+        "wx_inject_member_section" to R.string.wx_inject_member_section,
+        "wx_inject_member_window" to R.string.wx_inject_member_window,
+        "wx_inject_member_window_hint" to R.string.wx_inject_member_window_hint,
+        "wx_inject_member_limit" to R.string.wx_inject_member_limit,
+        "wx_inject_member_limit_hint" to R.string.wx_inject_member_limit_hint,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5817,7 +5827,7 @@ object S {
         "wx_prompt_inject_max_moments" to "朋友圈注入条数上限",
         "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",
         "wx_prompt_moments_vars" to "朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）",
-        "wx_settings_appearance" to "外观",
+        "wx_settings_appearance" to "外观设置",
         "wx_theme_follow" to "跟随 App 主题",
         "wx_theme_follow_desc" to "微信页使用 App 当前配色的品牌色，明暗随 App 模式自动切换",
         "wx_theme_classic" to "经典微信",
@@ -6054,5 +6064,10 @@ object S {
         "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
         "wx_inject_peer_budget" to "总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
+        "wx_inject_member_section" to "群内成员的私聊",
+        "wx_inject_member_window" to "时间范围",
+        "wx_inject_member_window_hint" to "群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
+        "wx_inject_member_limit" to "每个私聊注入条数",
+        "wx_inject_member_limit_hint" to "群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述",
     )
 }

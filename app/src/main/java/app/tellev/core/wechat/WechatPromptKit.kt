@@ -1021,6 +1021,8 @@ object WechatPromptKit {
      * is sent separately, so it should already be trimmed off the passed history.
      * [peerGroupText] is the private window's 「TA 参加的群聊记录」 block
      * ([peerGroupHistoryText]), rendered between the window history and the story background.
+     * [memberPrivateText] is the group window's 「群成员与用户的私聊记录」 block
+     * ([groupMemberPrivateHistoryText]), rendered right after it.
      */
     fun buildChatSystemPrompt(
         settings: WechatSettings,
@@ -1032,6 +1034,7 @@ object WechatPromptKit {
         nowMillis: Long,
         historyText: String = "",
         peerGroupText: String = "",
+        memberPrivateText: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1062,6 +1065,7 @@ object WechatPromptKit {
             sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
         }
         if (peerGroupText.isNotBlank()) sb.append("\n$peerGroupText\n")
+        if (memberPrivateText.isNotBlank()) sb.append("\n$memberPrivateText\n")
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
@@ -1099,6 +1103,7 @@ object WechatPromptKit {
         nowMillis: Long,
         historyText: String = "",
         peerGroupText: String = "",
+        memberPrivateText: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1120,6 +1125,7 @@ object WechatPromptKit {
             sb.append("\n【聊天记录】（按时间先后，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）\n$historyText\n")
         }
         if (peerGroupText.isNotBlank()) sb.append("\n$peerGroupText\n")
+        if (memberPrivateText.isNotBlank()) sb.append("\n$memberPrivateText\n")
         // The window's peers, under a name that fits "the user writes to them".
         val personas = chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
@@ -1254,6 +1260,55 @@ object WechatPromptKit {
         }
         if (kept.isEmpty()) return ""
         return PEER_GROUP_HISTORY_HEADER + "\n\n" + kept.joinToString("\n\n")
+    }
+
+    /**
+     * 「群成员与用户的私聊记录」块的块头（各成员分节跟在后面，见
+     * [groupMemberPrivateHistoryText]）。要点写死在块头而不进可编辑的槽位（同
+     * [PEER_GROUP_HISTORY_HEADER] 的道理）：私聊只有当事双方知道，群里其他人并不知情——
+     * 这是让模型不在群里复述私聊内容的关键约束。
+     */
+    private const val GROUP_MEMBER_PRIVATE_HEADER =
+        "【群成员与用户的私聊记录】（下面这些是本群部分成员各自与用户的私聊。" +
+            "每一段私聊只有 TA 本人和用户两个人知道，群里其他成员并不知道内容，" +
+            "也不要把自己当成读过别人私聊的一方。这些记录只是本群窗口的背景材料：" +
+            "这次回复仍然只写这个群聊窗口，不要在群里复述或主动接私聊里的话——除非用户先提起。）"
+
+    /**
+     * Assemble the 「群成员与用户的私聊记录」 block of one group window request: private
+     * chats between the user and members of this group that carry messages, the most recently
+     * active first, each with its newest [perChatLimit] messages in [formatHistory]'s line
+     * format. Group members are mostly NPCs — without their private histories the group
+     * cannot follow a reference to what one of them said to the user in private, nor keep
+     * the two-sided knowledge straight ([GROUP_MEMBER_PRIVATE_HEADER] spells that out).
+     * Blank when [perChatLimit] <= 0, this is not a group window, or no member has private
+     * messages. [days]/[hours] cut the window first — only messages within that span of
+     * [WechatData.nowMillis] going back are imported, [days] < 0 keeps everything, a chat
+     * whose in-window messages are all gone drops out entirely.
+     */
+    fun groupMemberPrivateHistoryText(
+        data: WechatData,
+        chat: WxChat,
+        perChatLimit: Int,
+        mediaTier: String? = null,
+        days: Int = -1,
+        hours: Int = 0,
+    ): String {
+        if (chat.type != WX_CHAT_GROUP || perChatLimit <= 0) return ""
+        // 时间过滤先做（与群聊记录块同款语义）：窗口外消息直接丢，整个私聊窗口内没消息就不出。
+        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+            (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
+        val privates = data.chats
+            .filter { it.type == WX_CHAT_SINGLE && it.contactId in chat.memberIds }
+            .map { c -> c.copy(messages = c.messages.filter { it.createdAtMillis >= cutoff }) }
+            .filter { it.messages.isNotEmpty() }
+            .sortedByDescending { it.messages.last().createdAtMillis }
+        if (privates.isEmpty()) return ""
+        val blocks = privates.map { c ->
+            val name = data.contact(c.contactId)?.let(::contactPromptName).orEmpty().ifBlank { "（未命名）" }
+            "◆ 私聊「$name」\n" + formatHistory(data, c, perChatLimit, mediaTier)
+        }
+        return GROUP_MEMBER_PRIVATE_HEADER + "\n\n" + blocks.joinToString("\n\n")
     }
 
     /**
@@ -1483,13 +1538,23 @@ object WechatPromptKit {
     /**
      * 预设模式的历史头部：紧贴第一条历史楼层之前的一条 system 说明——标注下面这块是
      * 微信聊天记录、方向从旧到新、每行怎么读、<wechat> 块是当时回复的原样。此前模型只能
-     * 靠尾注里的格式规则反推这些行的含义，说明离历史开头隔了整块。私聊请求的
-     * 「TA 参加的群聊记录」（[peerGroupHistoryText]，旧路径同款）有内容时也放在这里，
-     * 在说明行之前；调用方在 floors 为空时不插这个头。
+     * 靠尾注里的格式规则反推这些行的含义，说明离历史开头隔了整块。两个背景块有内容时也
+     * 放在这里、在说明行之前：私聊窗口的「TA 参加的群聊记录」（[peerGroupHistoryText]）、
+     * 群聊窗口的「群成员与用户的私聊记录」（[groupMemberPrivateHistoryText]）；
+     * 调用方在 floors 为空时不插这个头。
      */
-    fun presetModeHistoryHeader(data: WechatData, chat: WxChat, peerGroupText: String): String = buildString {
+    fun presetModeHistoryHeader(
+        data: WechatData,
+        chat: WxChat,
+        peerGroupText: String,
+        memberPrivateText: String = "",
+    ): String = buildString {
         if (peerGroupText.isNotBlank()) {
             append(peerGroupText)
+            append("\n\n")
+        }
+        if (memberPrivateText.isNotBlank()) {
+            append(memberPrivateText)
             append("\n\n")
         }
         val chatName = data.chatPromptName(chat)

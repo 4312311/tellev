@@ -2016,4 +2016,9 @@
     <string name="wx_inject_peer_chats_hint">最新のメッセージ時刻が新しいグループからこの数だけ取ります</string>
     <string name="wx_inject_peer_budget">合計文字数上限</string>
     <string name="wx_inject_peer_budget_hint">ブロック全体の文字数上限。超えたら最新の動きがないグループから丸ごと外します。0 = 無制限</string>
+    <string name="wx_inject_member_section">グループメンバーとの個人チャット</string>
+    <string name="wx_inject_member_window">期間</string>
+    <string name="wx_inject_member_window_hint">グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
+    <string name="wx_inject_member_limit">個人チャットごとの注入件数</string>
+    <string name="wx_inject_member_limit_hint">各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています</string>
 </resources>

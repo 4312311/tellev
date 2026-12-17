@@ -2016,4 +2016,9 @@
     <string name="wx_inject_peer_chats_hint">가장 최근 메시지 시간 기준으로 최근 그룹부터 이 개수만큼</string>
     <string name="wx_inject_peer_budget">총 문자 수 상한</string>
     <string name="wx_inject_peer_budget_hint">블록 전체의 문자 상한. 초과하면 가장 오래 조용한 그룹부터 통째로 뺍니다. 0 = 무제한</string>
+    <string name="wx_inject_member_section">그룹 멤버의 개인 채팅</string>
+    <string name="wx_inject_member_window">기간</string>
+    <string name="wx_inject_member_window_hint">그룹 요청의 \"멤버와 사용자의 개인 채팅 기록\"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. \"무제한\"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)</string>
+    <string name="wx_inject_member_limit">개인 채팅별 가져올 개수</string>
+    <string name="wx_inject_member_limit_hint">각 멤버와 사용자의 개인 채팅은 최신 메시지부터 최대 이 개수만큼. 0 = 그룹에 이 블록을 넣지 않음. 개인 채팅은 당사자만 아는 내용이므로 블록 머리에 그룹에서 반복하지 말라고 명시되어 있습니다</string>
 </resources>

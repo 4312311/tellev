@@ -137,7 +137,10 @@ class WechatPresetModeTest {
         // 私聊：说明行 + 群聊记录块（有内容时）垫在历史前面。
         val d = data().copy(
             chats = listOf(
-                WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1"),
+                WxChat(
+                    id = "c1", type = WX_CHAT_SINGLE, contactId = "p1",
+                    messages = listOf(WxMessage(id = "pm1", senderId = "p1", type = WX_MSG_TEXT, text = "私聊一句", createdAtMillis = 1L)),
+                ),
                 WxChat(
                     id = "g1", type = WX_CHAT_GROUP, groupName = "老友群", memberIds = listOf("p1"),
                     messages = listOf(WxMessage(id = "gm1", senderId = "p1", type = WX_MSG_TEXT, text = "群里问好", createdAtMillis = 1L)),
@@ -156,11 +159,15 @@ class WechatPresetModeTest {
         val bare = WechatPromptKit.presetModeHistoryHeader(data(), chat(), "")
         assertFalse(bare.contains("【TA 参加的群聊记录】"))
         assertTrue(bare.contains("【聊天记录】"))
-        // 群聊窗口：说明写的是群聊。
-        val groupChat = chat().copy(type = WX_CHAT_GROUP, groupName = "一家亲")
-        val groupHeader = WechatPromptKit.presetModeHistoryHeader(data(), groupChat, "")
+        // 群聊窗口：说明写的是群聊，成员私聊记录块（有内容时）也在说明行之前。
+        val groupChat = chat().copy(type = WX_CHAT_GROUP, groupName = "一家亲", memberIds = listOf("p1"))
+        val memberBlock = WechatPromptKit.groupMemberPrivateHistoryText(d, groupChat, 100)
+        assertTrue(memberBlock.contains("林雨"))
+        val groupHeader = WechatPromptKit.presetModeHistoryHeader(d, groupChat, "", memberBlock)
         assertTrue(groupHeader.contains("微信群聊「一家亲」的聊天记录"))
-        assertFalse(groupHeader.contains("私聊记录"))
+        assertTrue(groupHeader.contains("【群成员与用户的私聊记录】"))
+        assertTrue(groupHeader.indexOf("【群成员与用户的私聊记录】") < groupHeader.indexOf("【聊天记录】"))
+        assertFalse(groupHeader.contains("微信私聊记录"))
     }
 
     @Test
