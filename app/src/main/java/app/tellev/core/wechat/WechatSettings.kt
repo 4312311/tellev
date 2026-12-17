@@ -152,6 +152,8 @@ data class WechatSettings(
     val peerGroupHistoryCharBudget: Int = 60000,
     /** Generation sampling temperature for phone requests. */
     val temperature: Double = 0.7,
+    /** Sampling top_p for phone requests; null = 不发送（留空走服务端默认）。 */
+    val topP: Double? = null,
     /**
      * Max tokens for a phone reply. Reasoning models spend it on hidden reasoning first, so a
      * small value can leave the reply itself empty.

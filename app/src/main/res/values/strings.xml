@@ -1659,6 +1659,8 @@
     <string name="wx_gen_max_tokens">回复 token 上限</string>
     <string name="wx_gen_max_tokens_hint">推理模型（GLM、R1 等）的思考过程也计入这个上限，太小会导致没有正文。建议 4096 以上</string>
     <string name="wx_gen_temperature">温度</string>
+    <string name="wx_gen_top_p">Top P</string>
+    <string name="wx_gen_top_p_hint">核采样范围（0–1）。留空不发送 top_p，由服务端按默认值处理</string>
     <string name="wx_prompt_jailbreak_label">破限提示词</string>
     <string name="wx_prompt_single_label">单聊提示词</string>
     <string name="wx_prompt_group_label">群聊提示词</string>

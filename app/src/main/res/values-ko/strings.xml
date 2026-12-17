@@ -1659,6 +1659,8 @@
     <string name="wx_gen_max_tokens">답장 토큰 한도</string>
     <string name="wx_gen_max_tokens_hint">추론 모델(GLM, R1 등)의 사고 과정도 이 한도에 포함됩니다. 너무 작으면 본문이 비니 4096 이상을 권장합니다</string>
     <string name="wx_gen_temperature">온도</string>
+    <string name="wx_gen_top_p">Top P</string>
+    <string name="wx_gen_top_p_hint">핵 샘플링 범위(0–1). 비워 두면 top_p를 보내지 않고 서버 기본값을 따릅니다</string>
     <string name="wx_prompt_jailbreak_label">제한 해제 프롬프트</string>
     <string name="wx_prompt_single_label">개인 채팅 프롬프트</string>
     <string name="wx_prompt_group_label">단체 채팅 프롬프트</string>

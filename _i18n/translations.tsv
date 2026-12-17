@@ -1579,6 +1579,8 @@ wx_api_no_options	No configs available. Add one in the main settings first.	利�
 wx_gen_max_tokens	Reply token limit	返信トークン上限	답장 토큰 한도
 wx_gen_max_tokens_hint	Reasoning models (GLM, R1, …) count their thinking against this limit; too small leaves no room for the reply. 4096 or more is recommended	推論モデル（GLM、R1 など）の思考もこの上限に含まれます。小さすぎると本文が空になります。4096以上を推奨	추론 모델(GLM, R1 등)의 사고 과정도 이 한도에 포함됩니다. 너무 작으면 본문이 비니 4096 이상을 권장합니다
 wx_gen_temperature	Temperature	温度	온도
+wx_gen_top_p	Top P	Top P	Top P
+wx_gen_top_p_hint	Nucleus sampling range (0–1). Leave empty to omit top_p and let the server use its default	核采样范围（0–1）。留空不发送 top_p，由服务端按默认值处理	핵 샘플링 범위(0–1). 비워 두면 top_p를 보내지 않고 서버 기본값을 따릅니다
 wx_prompt_jailbreak_label	Jailbreak prompt	破限プロンプ트	제한 해제 프롬프트
 wx_prompt_single_label	Single chat prompt	個人チャットプロンプト	개인 채팅 프롬프트
 wx_prompt_group_label	Group chat prompt	グループチャットプロンプト	단체 채팅 프롬프트

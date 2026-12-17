@@ -882,6 +882,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
     val activeProfile = profilesEdit.firstOrNull { it.id == activeProfileId }
     var maxTokens by rememberSaveable { mutableStateOf(settings.maxTokens.toString()) }
     var temperature by rememberSaveable { mutableStateOf(settings.temperature.toString()) }
+    var topP by rememberSaveable { mutableStateOf(settings.topP?.toString().orEmpty()) }
     var customKey by remember { mutableStateOf("") }
     // 密钥按配置异步读取：读到之前不允许回写（否则切换瞬间会把上一个配置的
     // 密钥写进新配置的槽位）。keyLoadedFor 记录当前 customKey 属于哪个配置。
@@ -910,7 +911,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
         }
     }
     DebouncedAutoSaveEffect(
-        values = { listOf(apiMode, activeProfileId, profilesEdit, maxTokens, temperature, customKey, keyLoadedFor) },
+        values = { listOf(apiMode, activeProfileId, profilesEdit, maxTokens, temperature, topP, customKey, keyLoadedFor) },
         save = {
             val active = profilesEdit.firstOrNull { it.id == activeProfileId }
             viewModel.saveSettings(
@@ -918,6 +919,14 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                     apiMode = apiMode,
                     maxTokens = maxTokens.trim().toIntOrNull()?.coerceIn(256, 65536) ?: viewModel.settings.value.maxTokens,
                     temperature = temperature.trim().toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: viewModel.settings.value.temperature,
+                    // top_p：留空 = 不发送（走服务端默认）；填了非法值则保留旧值。
+                    topP = run {
+                        val t = topP.trim()
+                        when {
+                            t.isEmpty() -> null
+                            else -> t.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: viewModel.settings.value.topP
+                        }
+                    },
                     customActiveProfileId = activeProfileId,
                     customApiProfiles = profilesEdit.map { profile ->
                         if (profile.id == activeProfileId) profile.copy(
@@ -1217,6 +1226,16 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                 temperature, { temperature = it },
                 modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
                 singleLine = true,
+            )
+            WxSectionTitle(stringResource(R.string.wx_gen_top_p))
+            WxTextField(
+                topP, { topP = it },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_gen_top_p_hint), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
     }

@@ -513,6 +513,7 @@ class WechatComms(
                 name = "WeChat phone",
                 providerType = config.providerType,
                 temperature = settings.temperature,
+                topP = settings.topP,
                 maxTokens = settings.maxTokens,
             ),
             stream = false,

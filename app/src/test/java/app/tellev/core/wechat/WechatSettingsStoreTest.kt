@@ -48,6 +48,7 @@ class WechatSettingsStoreTest {
             storyContextFilterTags = "content, dream_body",
             historyMessageLimit = 20,
             temperature = 0.9,
+            topP = 0.95,
             maxTokens = 512,
         )
         store.save(settings)

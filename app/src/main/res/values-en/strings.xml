@@ -1659,6 +1659,8 @@
     <string name="wx_gen_max_tokens">Reply token limit</string>
     <string name="wx_gen_max_tokens_hint">Reasoning models (GLM, R1, …) count their thinking against this limit; too small leaves no room for the reply. 4096 or more is recommended</string>
     <string name="wx_gen_temperature">Temperature</string>
+    <string name="wx_gen_top_p">Top P</string>
+    <string name="wx_gen_top_p_hint">Nucleus sampling range (0–1). Leave empty to omit top_p and let the server use its default</string>
     <string name="wx_prompt_jailbreak_label">Jailbreak prompt</string>
     <string name="wx_prompt_single_label">Single chat prompt</string>
     <string name="wx_prompt_group_label">Group chat prompt</string>
