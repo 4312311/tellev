@@ -321,7 +321,10 @@ class WechatComms(
                 ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
             val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
                 ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
-            val messages = buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine)
+            // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
+            val messages = withContext(Dispatchers.Default) {
+                buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine)
+            }
             when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
                 is Generated.Text -> generated.value
                 Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
