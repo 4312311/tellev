@@ -1670,7 +1670,7 @@
     <string name="wx_prompt_slots_note">각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 즉시 적용됩니다</string>
     <string name="wx_preset_mode_section">프리셋 모드</string>
     <string name="wx_preset_mode_switch">프리셋 모드</string>
-    <string name="wx_preset_mode_switch_hint">켜면 개인/단체 채팅 답장이 가져온 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 요청에 합쳐집니다. 꺼면 기존과 완전히 같습니다. 채팅 답장에만 적용됩니다. 출력 형식과 충돌하는 프리셋 항목은 직접 꺼 주세요</string>
+    <string name="wx_preset_mode_switch_hint">켜면 개인/단체 채팅 답장과 AI 대필이 모두 가져온 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 요청에 합쳐집니다. 꺼면 기존과 완전히 같습니다. WeChat에만 적용됩니다. 출력 형식과 충돌하는 프리셋 항목은 직접 꺼 주세요</string>
     <string name="wx_preset_mode_import">프리셋 파일 가져오기…</string>
     <string name="wx_preset_mode_imported">가져옴: %1$s</string>
     <string name="wx_preset_mode_none">가져온 프리셋이 없습니다. 켜진 상태로 두면 채팅 답장이 오류 납니다</string>

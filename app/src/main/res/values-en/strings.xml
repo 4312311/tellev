@@ -1670,7 +1670,7 @@
     <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect immediately</string>
     <string name="wx_preset_mode_section">Preset mode</string>
     <string name="wx_preset_mode_switch">Preset mode</string>
-    <string name="wx_preset_mode_switch_hint">When on, private and group chat replies go through the preset you imported (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request. Off keeps the request exactly as before. Only affects chat replies. Turn off preset entries that conflict with the WeChat output format yourself</string>
+    <string name="wx_preset_mode_switch_hint">When on, private and group chat replies and AI compose-for-me all go through the preset you imported (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request. Off keeps the request exactly as before. Only affects WeChat. Turn off preset entries that conflict with the WeChat output format yourself</string>
     <string name="wx_preset_mode_import">Import preset file…</string>
     <string name="wx_preset_mode_imported">Imported: %1$s</string>
     <string name="wx_preset_mode_none">No preset imported; chat replies will error while on</string>

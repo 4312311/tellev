@@ -163,7 +163,7 @@ wx_prompt_ai_contacts_label	AI 联系人生成提示词
 wx_prompt_slots_note	每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效
 wx_preset_mode_section	预设模式
 wx_preset_mode_switch	预设模式
-wx_preset_mode_switch_hint	开启后，私聊/群聊回复改走你导入的预设（和正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会合成进请求；关闭时与原来的请求完全一致。只影响聊天回复。预设里与微信输出格式冲突的条目请自行关闭
+wx_preset_mode_switch_hint	开启后，私聊/群聊回复和 AI 代发都改走你导入的预设（和正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会合成进请求；关闭时与原来的请求完全一致。只影响微信聊天。预设里与微信输出格式冲突的条目请自行关闭
 wx_preset_mode_import	导入预设文件…
 wx_preset_mode_imported	已导入：%1$s
 wx_preset_mode_none	未导入预设，开启后聊天回复会报错

@@ -1717,6 +1717,8 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
+            // 大类分割线：聊天窗口（含 TA 所在群聊）｜朋友圈｜微信 → 正文。
+            WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_moments_section))
             WxCellsGroup {
@@ -1743,6 +1745,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
+            WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_story_section))
             WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))

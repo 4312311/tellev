@@ -1537,6 +1537,23 @@ object WechatPromptKit {
         ) + "\n\n" + PRESET_MODE_PRIORITY
 
     /**
+     * 预设模式 AI 代发的尾注：代发规则槽文本（用户预设照用，宏照展开）+ 代发优先级声明
+     * （压住预设的回复格式条目：代发只写「我」的消息行，不写时间标签与 <wechat> 块）+
+     * 零钱（红包 / 转账规则引用它；旧路径在【基本信息】里带，这里跟在声明里）。
+     */
+    fun presetModeProxyTail(
+        settings: WechatSettings,
+        chat: WxChat,
+        vars: Map<String, String>,
+        balance: String,
+    ): String =
+        expandMacros(settings.promptText(WechatPromptSlot.PROXY_SEND), vars) + "\n\n" +
+            "输出格式以上面的代发规则为准：只输出「[消息类型]我: 内容」的消息行，不写 <CurrentDateTime> " +
+            "时间标签、不写 <wechat> 块、不替对方写消息；预设要求先思考的，思考块放在消息行之前；" +
+            "预设里与代发规则冲突的输出要求（回复格式、正文包裹、选项、变量更新等）一律忽略。" +
+            "当前零钱：$balance。"
+
+    /**
      * 尾注落位：追加到 [messages] 末尾；末尾本来就是 assistant（预设的 assistant_prefill）
      * 时插在它前面，保持预填压轴。
      */

@@ -315,6 +315,18 @@ internal fun WxCellsGroup(
     }
 }
 
+/** 大类之间的整宽分割线（1dp hairline）：上下文设置页这类多分类页里隔开各节。 */
+@Composable
+internal fun WxSectionDivider() {
+    Box(
+        Modifier
+            .padding(vertical = 4.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Wx.line),
+    )
+}
+
 /** WeUI 单元格：56dp 高、16dp 边距、底部 hairline（从文字起点缩进）。 */
 @Composable
 internal fun WxCell(

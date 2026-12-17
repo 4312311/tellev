@@ -1670,7 +1670,7 @@
     <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます</string>
     <string name="wx_preset_mode_section">プリセットモード</string>
     <string name="wx_preset_mode_switch">プリセットモード</string>
-    <string name="wx_preset_mode_switch_hint">オンにすると、個人/グループチャットの返信が导入したプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールはリクエストに合成されます。オフでは以前と完全に同じです。チャット返信のみに影響します。出力形式と競合するプリセット項目は自分でオフにしてください</string>
+    <string name="wx_preset_mode_switch_hint">オンにすると、個人/グループチャットの返信とAI代筆が両方とも导入したプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールはリクエストに合成されます。オフでは以前と完全に同じです。WeChatのみに影響します。出力形式と競合するプリセット項目は自分でオフにしてください</string>
     <string name="wx_preset_mode_import">プリセットファイルを読み込む…</string>
     <string name="wx_preset_mode_imported">読み込み済み：%1$s</string>
     <string name="wx_preset_mode_none">プリセット未導入。オンのままだとチャット返信はエラーになります</string>

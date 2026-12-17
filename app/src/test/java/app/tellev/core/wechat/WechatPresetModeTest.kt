@@ -164,6 +164,26 @@ class WechatPresetModeTest {
     }
 
     @Test
+    fun `proxy tail carries the slot rules, the priority line and the balance`() {
+        // 代发尾注 = 代发规则槽（用户自定义照用、宏照展开）+ 代发优先级声明 + 零钱。
+        val settings = WechatSettings().copy(
+            promptPresets = mapOf(WechatPromptSlot.PROXY_SEND.id to listOf(WechatPromptPreset("p1", "我的代发", "按我写的来 {{chatName}}"))),
+            promptSelection = mapOf(WechatPromptSlot.PROXY_SEND.id to "p1"),
+        )
+        val vars = mapOf("user" to "阿测", "chatName" to "林雨")
+        val tail = WechatPromptKit.presetModeProxyTail(settings, chat(), vars, "66.66 元")
+        assertEquals("按我写的来 林雨", tail.substringBefore("\n\n"))
+        assertTrue(tail.contains("只输出「[消息类型]我: 内容」"))
+        assertTrue(tail.contains("不写 <CurrentDateTime>"))
+        assertTrue(tail.contains("一律忽略"))
+        assertTrue(tail.contains("当前零钱：66.66 元"))
+        // 没有自定义预设时用内置代发规则。
+        val defaultTail = WechatPromptKit.presetModeProxyTail(WechatSettings(), chat(), vars, "0 元")
+        assertTrue(defaultTail.contains("代写"))
+        assertTrue(defaultTail.contains("当前零钱：0 元"))
+    }
+
+    @Test
     fun `continuous history defaults off and roundtrips`() = runBlocking {
         // 「历史保持连续」默认关 = 现状（@深度 条目照插历史中间）；开了要能存取。
         assertFalse(WechatSettings().presetModeContinuousHistory)

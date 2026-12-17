@@ -469,10 +469,85 @@ class WechatComms(
         preset: GenerationPreset,
         engine: PromptEngine,
     ): List<PromptMessage> {
-        val background = storyBackground(sessionId, data.userInfo.nickname)
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
-        val worldText = buildWorldText(sessionId, settings, background)
+        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
+        val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
+        val tail = WechatPromptKit.presetModeTail(
+            settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+            WechatPromptKit.worldBookHasImageRules(worldText),
+        )
+        val out = engine.build(
+            presetModeRequest(
+                sessionId, settings, data, chat, nowMillis, providerType, preset,
+                // 回复：待回复消息剔除出历史、作为 user 输入另发（旧路径同口径）。
+                historyMessages = chat.messages.dropLast(latest.size),
+                userInput = latestText,
+                macroInput = latestText,
+                macroInputId = "wxp-latest",
+            ),
+        ).messages
+        return WechatPromptKit.withPresetModeTail(out, tail)
+    }
+
+    /**
+     * 预设模式 AI 代发的消息列表：材料与回复同源（合成卡 / persona / 历史楼层 / 手机世界书 /
+     * 「TA 参加的群聊记录」），差异有三——历史取全量（待回复的对方消息也在场，「我」要接的
+     * 就是它们）；user 输入是【代发指令】；尾注换成代发规则 + 代发优先级声明（压住预设的
+     * 回复格式条目），并去掉预设的 assistant 预填——那是对方回复的开场，垫在「我」要写的
+     * 消息前面只会把人带偏。
+     */
+    suspend fun buildPresetModeComposeMessages(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long,
+        providerType: String,
+        preset: GenerationPreset,
+        engine: PromptEngine,
+        instruction: String,
+    ): List<PromptMessage> {
+        val input = UiStrings.get(S.wx_compose_user_turn) + "\n" + instruction
+        val out = engine.build(
+            presetModeRequest(
+                sessionId, settings, data, chat, nowMillis, providerType,
+                // 代发不吃预填：raw 里摘掉 assistant_prefill（引擎只在它非空时追加）。
+                preset.copy(raw = JsonObject(preset.raw.toMutableMap().apply { remove("assistant_prefill") })),
+                // 代发：全量历史——对方最后几条没回的消息正是「我」要接的话。
+                historyMessages = chat.messages,
+                userInput = input,
+                macroInput = input,
+                macroInputId = "wxp-compose",
+            ),
+        ).messages
+        val tail = WechatPromptKit.presetModeProxyTail(
+            settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+            WechatWalletOps.balanceLabel(data),
+        )
+        return WechatPromptKit.withPresetModeTail(out, tail)
+    }
+
+    /**
+     * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（头部
+     * 说明 + 「TA 参加的群聊记录」垫在最前）、手机世界书、「历史保持连续」metadata、宏
+     * 上下文（含本轮输入楼层）。回复剔除待回复消息后发 [historyMessages]；代发传全量。
+     */
+    private suspend fun presetModeRequest(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long,
+        providerType: String,
+        preset: GenerationPreset,
+        historyMessages: List<WxMessage>,
+        userInput: String,
+        macroInput: String,
+        macroInputId: String,
+    ): PromptBuildRequest {
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val tier = settings.slotTier(chatPromptSlot(chat))
         val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
         val cardName = contactCardName(data, chat)
             ?: background.characterName.takeIf { it.isNotBlank() }
@@ -489,13 +564,13 @@ class WechatComms(
             }
         val floors = WechatPromptKit.presetModeFloors(
             data,
-            chat.copy(messages = chat.messages.dropLast(latest.size).takeLast(settings.historyMessageLimit)),
+            chat.copy(messages = historyMessages.takeLast(settings.historyMessageLimit)),
             settings.historyMessageLimit,
             tier,
         )
-        // 历史头部：聊天记录说明 + 私聊的「TA 参加的群聊记录」（旧路径同款，预设模式此前
-        // 漏带了这块）。一条 system 楼层垫在历史前面——引擎里 system 楼层不计 depth，
-        // 不影响注入落位；「历史保持连续」开着时它紧跟在注入块之后、贴着历史第一条。
+        // 历史头部：聊天记录说明 + 私聊的「TA 参加的群聊记录」。一条 system 楼层垫在历史
+        // 前面——引擎里 system 楼层不计 depth，不影响注入落位；「历史保持连续」开着时
+        // 它紧跟在注入块之后、贴着历史第一条。
         val floorsWithHeader = if (floors.isEmpty()) floors else listOf(
             ChatMessage(
                 id = "wxp-head",
@@ -505,36 +580,29 @@ class WechatComms(
                 createdAtMillis = 0L,
             ),
         ) + floors
-        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
-        val tail = WechatPromptKit.presetModeTail(
-            settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
-            WechatPromptKit.worldBookHasImageRules(worldText),
-        )
-        val request = PromptBuildRequest(
+        return PromptBuildRequest(
             character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
             persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),
             messages = floorsWithHeader,
             worldBooks = worldBooks,
             preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
-            userInput = latestText,
+            userInput = userInput,
             providerType = providerType,
             // 「历史保持连续」：开 = 世界书 @深度 / 预设层内注入统一挪到历史之前，聊天
             // 历史一整块（PromptInjectionProcessor 的 continuousHistoryInChat 分支）。
             metadata = buildJsonObject {
                 put("continuousChatHistory", JsonPrimitive(settings.presetModeContinuousHistory))
             },
-            // {{lastUserMessage}} 等宏的取材要含本轮待回复消息（正文同口径）：不然预设里
-            // 的 {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
+            // {{lastUserMessage}} 等宏的取材要含本轮输入（正文同口径）：不然预设里的
+            // {{lastMessage}} 系条目读到的是上一轮，差着一轮话。
             macroMessages = floorsWithHeader + ChatMessage(
-                id = "wxp-latest",
+                id = macroInputId,
                 role = MessageRole.User,
                 name = data.userInfo.nickname.ifBlank { "User" },
-                content = latestText,
+                content = macroInput,
                 createdAtMillis = nowMillis,
             ),
         )
-        val out = engine.build(request).messages
-        return WechatPromptKit.withPresetModeTail(out, tail)
     }
 
     /**
@@ -766,6 +834,8 @@ class WechatComms(
      * 剧情上下文 / 世界书，全部跟随会话设置），外加用户指令与钱包零钱。图片不看内容
      * 档位：指令要了图就生图。解析与校验在 [WechatProxySendOps.fromLines]：替对方写的
      * 行、金额无效与超出零钱的红包 / 转账会以 [ComposeResult.dropped] 带回。
+     * 预设模式（[WechatSettings.presetMode]）开着时走导入预设的引擎管线
+     * （[buildPresetModeComposeMessages]）：预设读不出直接报错，不静默回退。
      */
     suspend fun composeForMe(
         sessionId: String,
@@ -786,26 +856,42 @@ class WechatComms(
         if (!data.timeSynced) return ComposeResult.fail(UiStrings.get(S.wx_error_time_not_synced))
 
         val clock = data.nowMillis
-        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
-        val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldText = buildWorldText(sessionId, settings, background)
-        val historyText = WechatPromptKit.formatHistory(data, chat, settings.historyMessageLimit)
-        val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
-            settings = settings,
-            data = data,
-            chat = chat,
-            worldText = worldText,
-            storyContext = story,
-            characterContext = background.characterContext,
-            nowMillis = clock,
-            historyText = historyText,
-            peerGroupText = settings.peerGroupText(data, chat),
-            expandNames = background::expand,
-        )
-        val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {
-            is Generated.Text -> generated.value
-            Generated.Empty -> return ComposeResult.fail(UiStrings.get(S.wx_error_empty_reply))
-            is Generated.Failed -> return ComposeResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        val reply = if (settings.presetMode) {
+            val engine = promptEngine
+                ?: return ComposeResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+            val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+                ?: return ComposeResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+            // 引擎的模板求值禁止主线程（同回复分支），组装整段放 Default。
+            val messages = withContext(Dispatchers.Default) {
+                buildPresetModeComposeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine, text)
+            }
+            when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+                is Generated.Text -> generated.value
+                Generated.Empty -> return ComposeResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return ComposeResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
+        } else {
+            val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+            val background = storyBackground(sessionId, data.userInfo.nickname)
+            val worldText = buildWorldText(sessionId, settings, background)
+            val historyText = WechatPromptKit.formatHistory(data, chat, settings.historyMessageLimit)
+            val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
+                settings = settings,
+                data = data,
+                chat = chat,
+                worldText = worldText,
+                storyContext = story,
+                characterContext = background.characterContext,
+                nowMillis = clock,
+                historyText = historyText,
+                peerGroupText = settings.peerGroupText(data, chat),
+                expandNames = background::expand,
+            )
+            when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {
+                is Generated.Text -> generated.value
+                Generated.Empty -> return ComposeResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return ComposeResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
         }
         val outcome = WechatProxySendOps.fromLines(chat, data, WechatReplyParser.parseLines(reply), clock)
         if (outcome.messages.isEmpty()) {
