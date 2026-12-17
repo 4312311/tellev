@@ -320,10 +320,11 @@ object ProviderCallLog {
         _changes.value = _changes.value + 1
     }
 
-    /** 单条记录的一行文本表示（查看页与文件共用此格式）。 */
+    /** 单条记录的一行文本表示（查看页与文件共用此格式）。时长以秒显示（请求发出到收到响应头）。 */
     fun formatLine(entry: Entry): String {
         val status = if (entry.code != null) "HTTP ${entry.code}" else "ERR"
-        val head = "$status ${entry.method} ${entry.url} (${entry.durationMs}ms)"
+        val seconds = String.format(java.util.Locale.US, "%.1f", entry.durationMs / 1000.0)
+        val head = "$status ${entry.method} ${entry.url} (${seconds}s)"
         return if (entry.bodySample.isBlank()) head else "$head body: ${entry.bodySample}"
     }
 

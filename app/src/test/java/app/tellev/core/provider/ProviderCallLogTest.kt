@@ -63,6 +63,27 @@ class ProviderCallLogTest {
     }
 
     @Test
+    fun `formatLine shows duration in seconds`() {
+        val entry = ProviderCallLog.Entry(
+            timeMs = 0L,
+            method = "POST",
+            url = "https://api.test/v1/chat/completions",
+            code = 200,
+            durationMs = 12345L,
+            bodySample = "",
+        )
+        val line = ProviderCallLog.formatLine(entry)
+        assertTrue("duration should be in seconds: $line", line.contains("(12.3s)"))
+        assertTrue("no raw ms suffix allowed: $line", !line.contains("ms)"))
+        // 错误记录（code=null）同样以秒显示
+        val err = entry.copy(code = null, bodySample = "Timeout")
+        assertTrue(
+            "error line should show seconds: ${ProviderCallLog.formatLine(err)}",
+            ProviderCallLog.formatLine(err).startsWith("ERR POST https://api.test/v1/chat/completions (12.3s)"),
+        )
+    }
+
+    @Test
     fun `interceptor records failed calls with redacted query and body sample`() = runBlocking {
         ProviderCallLog.clear()
         val client = clientWith(cannedResponse(404, "<html><h1>Page not found</h1></html>"))
