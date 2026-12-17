@@ -1,4 +1,15 @@
-<!-- release-version: 1.7.1.14 -->
+<!-- release-version: 1.7.1.15 -->
+
+## 1.7.1.15: Reasoning fix: presets that wrap the reply (think_nya) now split correctly
+
+Fixes reasoning not being detected under some presets: Meowssiah-style presets have the model wrap the whole reply in its own tag (such as `<soliumbra_reply>`), so `<think_nya>` never sits at the start of the message and the previous matcher missed it, mixing the reasoning into the body. As long as each wrapper tag occupies its own line, the reasoning splits as usual. An unclosed tag still leaves everything in the body (matching ST); adding the closing tag manually and saving re-splits automatically, nothing else needed.
+
+<!-- where -->
+- Any character floor in the chat page (including hand-edited floors)
+
+<!-- steps -->
+1. Generated replies show the reasoning in the collapsed area and the body separately.
+2. If an older floor has the reasoning mixed into the body, long-press the floor, choose "Edit", add the closing tag (such as `</think_nya>`) in the text and save — it is re-detected automatically.
 
 ## 1.7.1.14: WeChat context injection gets its own settings page; per-window history is now adjustable
 
