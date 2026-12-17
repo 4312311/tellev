@@ -105,6 +105,11 @@ data class WechatSettings(
      */
     val contentTier: String = WX_TIER_TEXT,
     /**
+     * 强破限模式（聊天回复）：开 = 私聊 / 群聊回复走三明治多段消息管线（剧场接管 + 尾部压制
+     * + 思考劫持，见 docs/WECHAT_STRICT_MODE_DESIGN.md）；关 = 与旧版请求完全一致。默认关。
+     */
+    val strictMode: Boolean = false,
+    /**
      * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
      * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
      * 追加，切写法不动用户写过的提示词。

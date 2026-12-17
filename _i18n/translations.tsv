@@ -1587,6 +1587,13 @@ wx_prompt_group_label	Group chat prompt	グループチャットプロンプト	
 wx_prompt_moments_label	Moments prompt	モーメンツプロンプト	모멘츠 프롬프트
 wx_prompt_ai_contacts_label	AI contact prompt	AI連絡先プロンプト	AI 연락처 프롬프트
 wx_prompt_slots_note	Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect immediately	各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます	각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 즉시 적용됩니다
+wx_prompt_strict_section	Strict mode	厳格モード	강화 모드
+wx_prompt_strict_switch	Strict mode	厳格モード	강화 모드
+wx_prompt_strict_switch_hint	When on, private and group chat replies go through the 「Strict」 request pipeline (roleplay takeover, multi-message prompt, thinking before replying), which holds up better against models with strict filtering. Off keeps the request exactly as before. Only affects chat replies, not AI proxy-send, Moments or the rest	オンにすると、個人/グループチャットの返信が「厳格」リクエスト方式（ロールプレイ引き継ぎ・複数メッセージ・返信前の思考）に切り替わり、フィルタの厳しいモデルでも安定します。オフでは以前のリクエストと完全に同じです。チャット返信のみに影響し、AI代理送信やモーメンツなどには影響しません	켜면 개인/단체 채팅 답장이 「강화」 요청 방식(롤플레이 인계, 다중 메시지, 답장 전 사고)으로 바뀌어 필터가 엄격한 모델에서도 안정적입니다. 꺼면 기존 요청과 완전히 같습니다. 채팅 답장에만 적용되고 AI 대신 보내기, 모먼트 등에는 영향이 없습니다
+wx_prompt_strict_head_label	Strict · Takeover theatre	厳格 · 引き継ぎ劇	강화 · 인계 극
+wx_prompt_strict_bridge_label	Strict · Bridge	厳格 · 橋渡し	강화 · 브리지
+wx_prompt_strict_tail_label	Strict · Tail enforcement	厳格 · 末尾固定	강화 · 마무리 고정
+wx_prompt_strict_note	These three slots are only sent with chat replies while Strict mode is on; off, they take part in no request. The single / group chat prompts are shared by both modes; the 「Jailbreak prompt」 is only sent with chat replies while Strict mode is off.	この3つのスロットは、厳格モードがオンの間だけチャット返信に送られます。オフではどのリクエストにも使いません。個人/グループチャットプロンプトは両モード共通、「破限プロンプト」は厳格モードがオフのときだけチャット返信に送られます。	이 세 슬롯은 강화 모드가 켜진 동안에만 채팅 답장에 함께 보내집니다. 꺼면 어떤 요청에도 사용되지 않습니다. 개인/단체 채팅 프롬프트는 두 모드가 공용하며, 「제한 해제 프롬프트」는 강화 모드가 꺼진 때만 채팅 답장에 함께 보내집니다.
 wx_prompt_tier_section	Content version	コンテンツバージョン	콘텐츠 버전
 wx_prompt_tier_hint	Switch the single-chat, group, story and moments prompts to this version in one tap (your own presets are deselected, not deleted); each slot can also be switched on its own below.	ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。	한 번에 싱글 채팅·그룹 채팅·본문·모멘츠를 이 버전으로 바꿉니다(사용 중인 내 프리셋은 선택 해제될 뿐 삭제되지 않습니다). 각 슬롯은 아래 메뉴에서 개별적으로 바꿀 수도 있습니다.
 wx_prompt_tier_text	Text only	テキストのみ	텍스트만
@@ -1656,6 +1663,7 @@ wx_error_generation_failed	Generation failed. Check the API configuration.	生�
 wx_error_empty_reply	The model returned no text (its thinking may have used up the token limit). Raise the reply token limit and retry	モデルが本文を返しませんでした（思考がトークン上限を使い切った可能性）。返信トークン上限を上げて再試行してください	모델이 본문을 반환하지 않았습니다(사고가 토큰 한도를 다 썼을 수 있음). 답장 토큰 한도를 올리고 다시 시도하세요
 wx_error_contact_parse	Failed to parse contacts. Try again.	連絡先の解析に失敗しました。再試行してください。	연락처 파싱 실패, 다시 시도하세요.
 wx_error_parse_failed	Reply could not be parsed into messages. Try again.	返信をメッセージとして解析できませんでした。再試行してください。	답장을 메시지로 파싱하지 못했습니다. 다시 시도하세요.
+wx_error_strict_refused	The model refused this reply (likely blocked by its safety policy). Try rephrasing your message, or turn off Strict mode in WeChat 「Prompts」 settings	モデルがこの返信を拒否しました（安全ポリシーによるブロックの可能性）。メッセージを言い換えて再送するか、WeChatの「プロンプト」設定で厳格モードをオフにしてください	모델이 이 답장을 거부했습니다(안전 정책에 막혔을 가능성). 메시지를 바꿔 다시 보내거나 WeChat 「프롬프트」 설정에서 강화 모드를 끄세요
 wx_error_data_unreadable	The phone data file could not be read. Nothing was written; back up your data first	スマホのデータファイルを読み込めませんでした。何も書き込まれていません。先にデータをバックアップしてください	휴대폰 데이터 파일을 읽을 수 없습니다. 아무것도 기록되지 않았으니 먼저 데이터를 백업하세요
 wx_error_time_not_synced	The WeChat clock is not synced yet; chat one round in the story first or set the time manually	WeChatの時刻がまだ未同期です。本文で一輪会話するか、手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화하거나 직접 시간을 설정하세요
 wx_story_unrouted	%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped	本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました	본문의 위챗 메시지 %1$d개가 연락처나 그룹과 일치하지 않아 건너뛰었습니다

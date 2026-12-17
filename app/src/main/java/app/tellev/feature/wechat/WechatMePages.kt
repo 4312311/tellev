@@ -1371,6 +1371,51 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_prompt_slots_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(16.dp))
+            // 强破限模式：开关开才显示它的三个槽位，关着时与旧提示词完全分开、互不混杂。
+            // 即点即存（与下方头像提示词写法的单选同款），槽位编辑走 draft 的自动落盘。
+            WxSectionTitle(stringResource(R.string.wx_prompt_strict_section))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_prompt_strict_switch), fontSize = 17.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_prompt_strict_switch_hint),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Wx.fg1,
+                        )
+                    }
+                    Switch(
+                        checked = settings.strictMode,
+                        onCheckedChange = { viewModel.saveSettings(settings.copy(strictMode = it)) },
+                    )
+                }
+            }
+            if (settings.strictMode) {
+                Text(
+                    stringResource(R.string.wx_prompt_strict_note),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
+                PromptSlot(
+                    WechatPromptSlot.STRICT_HEAD, R.string.wx_prompt_strict_head_label, draft, maxLines = 10,
+                    onDeleteRequest = askDelete, onChange = { draft = it },
+                )
+                PromptSlot(
+                    WechatPromptSlot.STRICT_BRIDGE, R.string.wx_prompt_strict_bridge_label, draft, maxLines = 6,
+                    onDeleteRequest = askDelete, onChange = { draft = it },
+                )
+                PromptSlot(
+                    WechatPromptSlot.STRICT_TAIL, R.string.wx_prompt_strict_tail_label, draft, maxLines = 14,
+                    onDeleteRequest = askDelete, onChange = { draft = it },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
             // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
             WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -306,16 +306,32 @@ class WechatComms(
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
         val peerGroupText = settings.peerGroupText(data, chat)
-        val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
-        // Same line format as the history block, then the format reminder (last thing read).
-        val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
 
-        val reply = when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
-            is Generated.Text -> generated.value
-            // The call went through but carried no text: tell the user why instead of
-            // blaming the API configuration.
-            Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
-            is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+        val reply = if (settings.strictMode) {
+            // 强破限模式：三明治多段消息管线，单次请求不重试（docs/WECHAT_STRICT_MODE_DESIGN.md）。
+            val messages = buildStrictPrompt(sessionId, settings, data, chat, clock, peerGroupText)
+            when (val generated = runGeneration(config, messages, settings)) {
+                is Generated.Text ->
+                    if (WechatPromptKit.isStrictRefusal(generated.value)) {
+                        return SendResult.fail(UiStrings.get(S.wx_error_strict_refused))
+                    } else {
+                        generated.value
+                    }
+                // 空回复在强破限模式里按拒答报：大概率是模型把额度花在了回避上。
+                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_strict_refused))
+                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
+        } else {
+            val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
+            // Same line format as the history block, then the format reminder (last thing read).
+            val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
+            when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+                is Generated.Text -> generated.value
+                // The call went through but carried no text: tell the user why instead of
+                // blaming the API configuration.
+                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            }
         }
 
         // The read/unread call happens now, not when the request was made: between tap and
@@ -398,6 +414,46 @@ class WechatComms(
             nowMillis = nowMillis,
             historyText = historyText,
             peerGroupText = peerGroupText,
+            expandNames = background::expand,
+        )
+    }
+
+    /**
+     * 强破限模式聊天回复的消息列表（[WechatPromptKit.buildStrictChatMessages] 的取料，与
+     * [buildChatPrompt] 同一条路径）：世界书、剧情上下文、历史、对方所在群聊记录全部跟随
+     * 会话设置。Exposed for tests.
+     */
+    suspend fun buildStrictPrompt(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long = data.nowMillis,
+        peerGroupText: String = "",
+    ): List<PromptMessage> {
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val latest = WechatPromptKit.latestUserMessages(chat)
+        val tier = settings.slotTier(chatPromptSlot(chat))
+        // History excludes the pending user turn (sent separately as the user message).
+        val historyText = WechatPromptKit.formatHistory(
+            data,
+            chat.copy(messages = chat.messages.dropLast(latest.size)),
+            settings.historyMessageLimit,
+            tier,
+        )
+        val worldText = buildWorldText(sessionId, settings, background)
+        return WechatPromptKit.buildStrictChatMessages(
+            settings = settings,
+            data = data,
+            chat = chat,
+            worldText = worldText,
+            storyContext = story,
+            characterContext = background.characterContext,
+            nowMillis = nowMillis,
+            historyText = historyText,
+            peerGroupText = peerGroupText,
+            latestUserText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier),
             expandNames = background::expand,
         )
     }
@@ -495,14 +551,22 @@ class WechatComms(
         systemPrompt: String,
         userTurn: String,
         settings: WechatSettings,
+    ): Generated =
+        runGeneration(config, listOf(
+            PromptMessage(role = MessageRole.System, content = systemPrompt),
+            PromptMessage(role = MessageRole.User, content = userTurn),
+        ), settings)
+
+    /** 消息列表版：强破限模式的多段消息从这里走，其余请求仍是上面的单 system + 单 user。 */
+    private suspend fun runGeneration(
+        config: ProviderConfig,
+        messages: List<PromptMessage>,
+        settings: WechatSettings,
     ): Generated {
         val adapter = providerRegistry.require(config.providerType)
         val request = GenerateRequest(
             prompt = PromptBuildResult(
-                messages = listOf(
-                    PromptMessage(role = MessageRole.System, content = systemPrompt),
-                    PromptMessage(role = MessageRole.User, content = userTurn),
-                ),
+                messages = messages,
                 stop = emptyList(),
                 maxTokens = settings.maxTokens,
                 providerType = config.providerType,
