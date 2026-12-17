@@ -1649,6 +1649,8 @@ object S {
     const val wx_api_custom_model = "wx_api_custom_model"
     const val wx_api_custom_models_path = "wx_api_custom_models_path"
     const val wx_api_custom_chat_path = "wx_api_custom_chat_path"
+    const val wx_api_custom_extra_body = "wx_api_custom_extra_body"
+    const val wx_api_custom_extra_body_hint = "wx_api_custom_extra_body_hint"
     const val wx_api_test = "wx_api_test"
     const val wx_api_testing = "wx_api_testing"
     const val wx_api_fetch_models = "wx_api_fetch_models"
@@ -3640,6 +3642,8 @@ object S {
         "wx_api_custom_model" to R.string.wx_api_custom_model,
         "wx_api_custom_models_path" to R.string.wx_api_custom_models_path,
         "wx_api_custom_chat_path" to R.string.wx_api_custom_chat_path,
+        "wx_api_custom_extra_body" to R.string.wx_api_custom_extra_body,
+        "wx_api_custom_extra_body_hint" to R.string.wx_api_custom_extra_body_hint,
         "wx_api_test" to R.string.wx_api_test,
         "wx_api_testing" to R.string.wx_api_testing,
         "wx_api_fetch_models" to R.string.wx_api_fetch_models,
@@ -5632,6 +5636,8 @@ object S {
         "wx_api_custom_model" to "模型名",
         "wx_api_custom_models_path" to "模型列表路径",
         "wx_api_custom_chat_path" to "对话接口路径",
+        "wx_api_custom_extra_body" to "附加请求体（JSON）",
+        "wx_api_custom_extra_body_hint" to "原样并入请求 body 末尾，可覆盖 temperature 等同名参数；留空或 JSON 非法则不发送。例如 {\"reasoning_effort\":\"low\"}",
         "wx_api_test" to "测试连接",
         "wx_api_testing" to "测试中…",
         "wx_api_fetch_models" to "拉取模型列表",

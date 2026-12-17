@@ -1134,6 +1134,18 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             singleLine = true,
                         )
+                        // 附加请求体（JSON）：随请求并入 body 末尾，可覆盖 temperature 等同名参数；空/非法则不发。
+                        WxSectionTitle(stringResource(R.string.wx_api_custom_extra_body))
+                        WxTextField(
+                            activeProfile?.extraBodyJson.orEmpty(), { text -> updateActive { profile -> profile.copy(extraBodyJson = text) } },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
+                        Text(
+                            stringResource(R.string.wx_api_custom_extra_body_hint),
+                            fontSize = 14.sp,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                         // 测试连接 / 拉取模型：用页面当前值，不必先保存。
                         Row(
                             Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -1149,6 +1161,7 @@ private fun WechatApiSettingsPage(viewModel: WechatViewModel, settings: WechatSe
                                     viewModel.testCustomApi(
                                         activeProfile?.baseUrl.orEmpty().trim(), customKey.trim(), activeProfile?.model.orEmpty().trim(),
                                         activeProfile?.modelsPath.orEmpty().trim(), activeProfile?.chatPath.orEmpty().trim(),
+                                        activeProfile?.extraBodyJson.orEmpty().trim(),
                                     ) { status ->
                                         testing = false
                                         testOk = status.available

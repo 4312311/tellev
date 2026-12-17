@@ -33,6 +33,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
@@ -155,6 +156,7 @@ class WechatComms(
                         model = profile.model,
                         modelsPath = profile.modelsPath,
                         chatPath = profile.chatPath,
+                        extraBodyJson = profile.extraBodyJson,
                     )
                 }
             }
@@ -181,8 +183,17 @@ class WechatComms(
      * （适配器的 endpoint() 会处理 base 与 path 的 /v1 去重）。
      * supportsModelListing=false：关掉 checkStatus 的「模型列表通即算通」捷径，
      * 测试连接必须真打对话接口——中转站常见 /v1/models 通但对话路径另填，捷径会给出假阳性。
+     * extraBodyJson 是附加请求体 JSON 文本，解析成对象放进 options["extraBody"]（适配器在
+     * 构造 body 末尾合并，可覆盖 temperature 等同名参数）；空串或非法 JSON 忽略。
      */
-    fun customApiConfig(baseUrl: String, key: String, model: String, modelsPath: String, chatPath: String): ProviderConfig =
+    fun customApiConfig(
+        baseUrl: String,
+        key: String,
+        model: String,
+        modelsPath: String,
+        chatPath: String,
+        extraBodyJson: String = "",
+    ): ProviderConfig =
         ProviderConfig(
             providerType = ProviderCatalog.OPENAI_COMPATIBLE,
             baseUrl = baseUrl.trim(),
@@ -192,8 +203,16 @@ class WechatComms(
                 put("modelsPath", kotlinx.serialization.json.JsonPrimitive(modelsPath.trim().ifBlank { "/v1/models" }))
                 put("chatCompletionsPath", kotlinx.serialization.json.JsonPrimitive(chatPath.trim().ifBlank { "/v1/chat/completions" }))
                 put("supportsModelListing", kotlinx.serialization.json.JsonPrimitive(false))
+                parseExtraBody(extraBodyJson)?.let { put("extraBody", it) }
             },
         )
+
+    /** 附加请求体文本 → JsonObject；空串/非法 JSON/非对象返回 null（坏配置不能让整次生成失败）。 */
+    private fun parseExtraBody(text: String): JsonObject? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull()
+    }
 
     /** 独立 API 连接测试：和主设置的「测试连接」一样走适配器的 checkStatus（须在 IO 线程）。 */
     suspend fun testCustomApi(config: ProviderConfig): ProviderStatus =

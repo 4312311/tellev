@@ -1646,6 +1646,8 @@
     <string name="wx_api_custom_model">모델명</string>
     <string name="wx_api_custom_models_path">모델 목록 경로</string>
     <string name="wx_api_custom_chat_path">채팅 엔드포인트 경로</string>
+    <string name="wx_api_custom_extra_body">추가 요청 본문(JSON)</string>
+    <string name="wx_api_custom_extra_body_hint">요청 body 끝에 그대로 병합되며 temperature 등 같은 이름의 파라미터를 덮어씁니다. 비워 두거나 JSON이 잘못되면 보내지 않습니다. 예: {\"reasoning_effort\":\"low\"}</string>
     <string name="wx_api_test">연결 테스트</string>
     <string name="wx_api_testing">테스트 중…</string>
     <string name="wx_api_fetch_models">모델 목록 가져오기</string>

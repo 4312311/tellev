@@ -139,6 +139,8 @@ wx_api_custom_key	API 密钥
 wx_api_custom_model	模型名
 wx_api_custom_models_path	模型列表路径
 wx_api_custom_chat_path	对话接口路径
+wx_api_custom_extra_body	附加请求体（JSON）
+wx_api_custom_extra_body_hint	原样并入请求 body 末尾，可覆盖 temperature 等同名参数；留空或 JSON 非法则不发送。例如 {"reasoning_effort":"low"}
 wx_api_test	测试连接
 wx_api_testing	测试中…
 wx_api_fetch_models	拉取模型列表

@@ -1646,6 +1646,8 @@
     <string name="wx_api_custom_model">モデル名</string>
     <string name="wx_api_custom_models_path">モデル一覧パス</string>
     <string name="wx_api_custom_chat_path">チャットAPIパス</string>
+    <string name="wx_api_custom_extra_body">追加リクエストボディ（JSON）</string>
+    <string name="wx_api_custom_extra_body_hint">リクエストbodyの末尾にそのまま追加され、temperatureなど同名パラメータを上書きできます。空欄または不正なJSONの場合は送信されません。例: {\"reasoning_effort\":\"low\"}</string>
     <string name="wx_api_test">接続テスト</string>
     <string name="wx_api_testing">テスト中…</string>
     <string name="wx_api_fetch_models">モデル一覧を取得</string>

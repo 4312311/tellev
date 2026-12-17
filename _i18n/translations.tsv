@@ -1566,6 +1566,8 @@ wx_api_custom_key	API key	APIキー	API 키
 wx_api_custom_model	Model name	モデル名	모델명
 wx_api_custom_models_path	Models list path	モデル一覧パス	모델 목록 경로
 wx_api_custom_chat_path	Chat endpoint path	チャットAPIパス	채팅 엔드포인트 경로
+wx_api_custom_extra_body	Extra request body (JSON)	追加リクエストボディ（JSON）	추가 요청 본문(JSON)
+wx_api_custom_extra_body_hint	Appended verbatim to the end of the request body and can override same-named parameters like temperature; blank or invalid JSON is not sent. Example: {"reasoning_effort":"low"}	リクエストbodyの末尾にそのまま追加され、temperatureなど同名パラメータを上書きできます。空欄または不正なJSONの場合は送信されません。例: {"reasoning_effort":"low"}	요청 body 끝에 그대로 병합되며 temperature 등 같은 이름의 파라미터를 덮어씁니다. 비워 두거나 JSON이 잘못되면 보내지 않습니다. 예: {"reasoning_effort":"low"}
 wx_api_test	Test connection	接続テスト	연결 테스트
 wx_api_testing	Testing…	テスト中…	테스트 중…
 wx_api_fetch_models	Fetch model list	モデル一覧を取得	모델 목록 가져오기

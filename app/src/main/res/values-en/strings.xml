@@ -1646,6 +1646,8 @@
     <string name="wx_api_custom_model">Model name</string>
     <string name="wx_api_custom_models_path">Models list path</string>
     <string name="wx_api_custom_chat_path">Chat endpoint path</string>
+    <string name="wx_api_custom_extra_body">Extra request body (JSON)</string>
+    <string name="wx_api_custom_extra_body_hint">Appended verbatim to the end of the request body and can override same-named parameters like temperature; blank or invalid JSON is not sent. Example: {\"reasoning_effort\":\"low\"}</string>
     <string name="wx_api_test">Test connection</string>
     <string name="wx_api_testing">Testing…</string>
     <string name="wx_api_fetch_models">Fetch model list</string>

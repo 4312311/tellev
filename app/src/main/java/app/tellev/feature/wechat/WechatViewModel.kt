@@ -1905,6 +1905,7 @@ class WechatViewModel(
         model: String,
         modelsPath: String,
         chatPath: String,
+        extraBodyJson: String = "",
         onResult: (app.tellev.core.provider.ProviderStatus) -> Unit,
     ) {
         viewModelScope.launch {
@@ -1912,7 +1913,7 @@ class WechatViewModel(
                 onResult(app.tellev.core.provider.ProviderStatus(false, UiStrings.get(S.wx_api_need_baseurl)))
                 return@launch
             }
-            val config = comms.customApiConfig(baseUrl, key, model, modelsPath, chatPath)
+            val config = comms.customApiConfig(baseUrl, key, model, modelsPath, chatPath, extraBodyJson)
             onResult(comms.testCustomApi(config))
         }
     }

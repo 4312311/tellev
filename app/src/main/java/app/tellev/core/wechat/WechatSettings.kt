@@ -35,6 +35,8 @@ data class WxCustomApiProfile(
     /** 模型列表路径与对话接口路径：不同中转的拼接习惯不同，可改。 */
     val modelsPath: String = "/v1/models",
     val chatPath: String = "/v1/chat/completions",
+    /** 附加请求体（JSON 文本）：原样并入对话请求 body 末尾，可覆盖 temperature 等同名参数；空/非法则忽略。 */
+    val extraBodyJson: String = "",
 )
 
 /** 独立 API 密钥的 SecretStore id：按配置分 id，旧版唯一密钥归入迁移出的首个配置。 */

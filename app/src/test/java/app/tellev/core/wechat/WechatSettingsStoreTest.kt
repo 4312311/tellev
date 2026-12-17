@@ -135,4 +135,21 @@ class WechatSettingsStoreTest {
         assertEquals("wechat-custom-api-key", customApiSecretId(WX_API_LEGACY_PROFILE_ID))
         assertEquals("wechat-custom-api-key-abc", customApiSecretId("abc"))
     }
+
+    @Test fun `extra body json roundtrips per profile and old archives default to blank`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        val store = WechatSettingsStore(base)
+        store.save(WechatSettings(
+            apiMode = WX_API_CUSTOM,
+            customApiProfiles = listOf(
+                WxCustomApiProfile(id = "a", name = "A", extraBodyJson = "{\"reasoning_effort\":\"low\"}"),
+                WxCustomApiProfile(id = "b", name = "B"),
+            ),
+            customActiveProfileId = "a",
+        ))
+        val loaded = store.load()
+        assertEquals("{\"reasoning_effort\":\"low\"}", loaded.customApiProfiles[0].extraBodyJson)
+        // 旧存档（写入该字段之前）不带 extraBodyJson，反序列化落默认空串。
+        assertEquals("", loaded.customApiProfiles[1].extraBodyJson)
+    }
 }
