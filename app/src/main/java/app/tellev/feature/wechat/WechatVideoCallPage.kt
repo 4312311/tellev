@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,22 +20,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,14 +48,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,6 +120,12 @@ internal fun callDialogueMessages(chat: WxChat?, callId: String): List<WxMessage
         it.callId == callId && (it.type == WX_MSG_TEXT || it.type == WX_MSG_QUOTE)
     }.orEmpty()
 
+/** 本场通话里用户已发出、尚未被对方回复的消息条数（同私聊「待回复」口径）。 */
+internal fun callPendingCount(chat: WxChat?, callId: String): Int {
+    if (chat == null) return 0
+    return WechatPromptKit.latestUserMessages(chat).count { it.callId == callId }
+}
+
 @Composable
 internal fun WechatVideoCallPage(
     state: VideoCallPageState,
@@ -121,6 +136,7 @@ internal fun WechatVideoCallPage(
     generating: Boolean = false,
     frameBusy: Boolean = false,
     onSend: (String) -> Unit = {},
+    onGenerateReply: () -> Unit = {},
     onHangUp: () -> Unit = {},
     onAccept: () -> Unit = {},
     onDecline: () -> Unit = {},
@@ -133,7 +149,7 @@ internal fun WechatVideoCallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
             sessionCharacterId = sessionCharacterId,
             generating = generating, frameBusy = frameBusy,
-            onSend = onSend, onHangUp = onHangUp,
+            onSend = onSend, onGenerateReply = onGenerateReply, onHangUp = onHangUp,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
             data = data, contactId = state.contactId, onAccept = onAccept, onDecline = onDecline,
@@ -159,6 +175,7 @@ private fun CallPage(
     generating: Boolean,
     frameBusy: Boolean,
     onSend: (String) -> Unit,
+    onGenerateReply: () -> Unit,
     onHangUp: () -> Unit,
 ) {
     // 通话计时：从接通瞬间起算，每 0.4s 刷新一次（秒数显示稳定）。
@@ -171,6 +188,19 @@ private fun CallPage(
     }
     val elapsed = (nowElapsed - state.startedElapsed).coerceAtLeast(0L)
     var input by rememberSaveable(state.callId) { mutableStateOf("") }
+    var bubblesVisible by rememberSaveable(state.callId) { mutableStateOf(true) }
+    val busy = generating && !state.endedNotice
+    var busySec by remember(state.callId) { mutableStateOf(1) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            busySec = 1
+            while (true) {
+                delay(1000)
+                busySec++
+            }
+        }
+    }
+    val pending = callPendingCount(chat, state.callId)
     BackHandler { if (!state.endedNotice) onHangUp() }
     CallStage(
         data = data,
@@ -181,27 +211,39 @@ private fun CallPage(
         backgroundPath = callBackgroundPath(data, chat, state.callId),
         frameBusy = frameBusy && !state.endedNotice,
         messages = callDialogueMessages(chat, state.callId),
-        generating = generating && !state.endedNotice,
+        generating = busy,
         endedNotice = state.endedNotice,
+        bubblesVisible = bubblesVisible,
+        onBackgroundTap = { bubblesVisible = !bubblesVisible },
     ) {
         if (!state.endedNotice) {
-            CallInputBar(
-                value = input,
-                onValueChange = { input = it },
-                enabled = !generating,
-                sendEnabled = !generating && input.isNotBlank(),
-                placeholder = stringResource(R.string.wx_call_input_hint),
-                sendLabel = stringResource(R.string.wx_send),
-                hangUpLabel = stringResource(R.string.wx_call_hangup),
-                onSend = {
-                    val text = input.trim()
-                    if (text.isNotEmpty() && !generating) {
-                        input = ""
-                        onSend(text)
-                    }
-                },
-                onHangUp = onHangUp,
-            )
+            Column(Modifier.fillMaxWidth()) {
+                if (pending > 0) {
+                    CallNoticeBar(
+                        pendingCount = pending,
+                        generating = busy,
+                        elapsedSec = busySec,
+                        onGenerate = onGenerateReply,
+                    )
+                }
+                CallInputBar(
+                    value = input,
+                    onValueChange = { input = it },
+                    enabled = true,
+                    sendEnabled = input.isNotBlank(),
+                    placeholder = stringResource(R.string.wx_call_input_hint),
+                    sendLabel = stringResource(R.string.wx_send),
+                    hangUpLabel = stringResource(R.string.wx_call_hangup),
+                    onSend = {
+                        val text = input.trim()
+                        if (text.isNotEmpty()) {
+                            input = ""
+                            onSend(text)
+                        }
+                    },
+                    onHangUp = onHangUp,
+                )
+            }
         }
     }
 }
@@ -216,6 +258,7 @@ private fun SnapshotPage(
     onClose: () -> Unit,
 ) {
     val call = state.call
+    var bubblesVisible by rememberSaveable(call.id) { mutableStateOf(true) }
     BackHandler { onClose() }
     CallStage(
         data = data,
@@ -228,6 +271,8 @@ private fun SnapshotPage(
         messages = callDialogueMessages(chat, call.id),
         generating = false,
         endedNotice = false,
+        bubblesVisible = bubblesVisible,
+        onBackgroundTap = { bubblesVisible = !bubblesVisible },
     ) {
         // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -248,17 +293,21 @@ private fun CallStage(
     messages: List<WxMessage>,
     generating: Boolean,
     endedNotice: Boolean,
+    bubblesVisible: Boolean,
+    onBackgroundTap: () -> Unit,
     bottom: @Composable () -> Unit,
 ) {
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            // 吃掉空白处的触摸，不漏给底下的聊天窗口（同 WxSlideOver 的教训）。
+            // 吃掉空白处的触摸，不漏给底下的聊天窗口（同 WxSlideOver 的教训）；
+            // 点画面空白处收起/展开气泡层，方便看清整张画面。
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) {},
+                onClick = onBackgroundTap,
+            ),
     ) {
         CallFrameBackground(
             data = data,
@@ -276,14 +325,16 @@ private fun CallStage(
             )
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.03f + 0.05f * shimmer)))
         }
-        // 底部渐变压暗，气泡与输入栏叠在图上可读。
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(360.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))),
-        )
+        // 底部渐变压暗，气泡叠在图上可读；气泡收起时不压暗，整张画面无遮挡。
+        if (bubblesVisible) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(360.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
+            )
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -311,7 +362,9 @@ private fun CallStage(
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-                CallMessages(data = data, contactId = contactId, messages = messages, generating = generating)
+                if (bubblesVisible) {
+                    CallMessages(messages = messages, generating = generating)
+                }
             }
             bottom()
         }
@@ -388,21 +441,25 @@ private fun CallFrameBackground(
     }
 }
 
-/** 通话消息气泡区：只显示本场通话的台词，半透明气泡复用聊天气泡渲染；底部对齐、随新消息滚动。 */
+/**
+ * 通话消息气泡区：只显示本场通话的台词；气泡区限高在底部约 1/3 屏、内部滚动；
+ * 不再显示联系人头像；气泡用浅色磨砂透明样式（点气泡展开/收起 [内心]）。
+ */
 @Composable
 private fun CallMessages(
-    data: WechatData,
-    contactId: String,
     messages: List<WxMessage>,
     generating: Boolean,
 ) {
     val scroll = rememberScrollState()
+    val expanded = remember { mutableStateMapOf<String, Boolean>() }
     LaunchedEffect(messages.size, generating) {
         scroll.animateScrollTo(scroll.maxValue)
     }
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.36f).dp
     Column(
         Modifier
             .fillMaxWidth()
+            .heightIn(max = maxHeight)
             .verticalScroll(scroll)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -412,35 +469,179 @@ private fun CallMessages(
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-                verticalAlignment = Alignment.Top,
             ) {
-                if (!mine) {
-                    WxContactAvatar(data = data, contactId = contactId, size = 32.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                WechatTextBubble(
-                    text = msg.text,
-                    inner = msg.inner,
+                CallBubble(
+                    msg = msg,
                     mine = mine,
-                    expanded = false,
-                    onToggleInner = {},
-                    interactive = false,
-                    alpha = 0.86f,
+                    expanded = expanded[msg.id] == true,
+                    onToggleInner = { expanded[msg.id] = expanded[msg.id] != true },
                 )
             }
         }
         if (generating) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                WxContactAvatar(data = data, contactId = contactId, size = 32.dp)
-                Spacer(Modifier.width(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 Box(
                     Modifier
-                        .background(Wx.bg2.copy(alpha = 0.86f), remember { wxBubbleShape(mine = false) })
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f)),
+                            ),
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    Text(stringResource(R.string.wx_call_typing), fontSize = 15.sp, color = Wx.fg0)
+                    Text(
+                        stringResource(R.string.wx_call_typing),
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                    )
                 }
             }
+        }
+    }
+}
+
+/** 通话气泡：浅色磨砂玻璃（半透明乳白渐变 + 细白描边）；我方用主题色半透明。 */
+@Composable
+private fun CallBubble(
+    msg: WxMessage,
+    mine: Boolean,
+    expanded: Boolean,
+    onToggleInner: () -> Unit,
+) {
+    val hasInner = msg.inner.isNotBlank()
+    val maxWidth = ((LocalConfiguration.current.screenWidthDp - 24).dp) * 0.78f
+    val shape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (mine) 18.dp else 6.dp,
+        bottomEnd = if (mine) 6.dp else 18.dp,
+    )
+    val gradient = if (mine) {
+        listOf(Wx.brand.copy(alpha = 0.62f), Wx.brand.copy(alpha = 0.40f))
+    } else {
+        listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.15f))
+    }
+    val textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 2f)
+    Box(
+        Modifier
+            .widthIn(max = maxWidth)
+            .clip(shape)
+            .background(Brush.verticalGradient(gradient))
+            .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { if (hasInner) onToggleInner() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Column {
+            Text(
+                msg.text,
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+                color = Color.White,
+                style = TextStyle(shadow = textShadow),
+            )
+            if (hasInner) {
+                if (expanded) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.22f)))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        msg.inner,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = Color.White.copy(alpha = 0.82f),
+                        style = TextStyle(shadow = textShadow),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        stringResource(R.string.wx_inner_collapse),
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.65f),
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WxIcon(
+                            WxIcInner,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.wx_inner_label),
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 通话页待回复条（同私聊窗口的待回复条）：有用户消息未回复时出现，「生成回复」按钮才请求；
+ * 生成中换成转圈 + 已等待秒数。
+ */
+@Composable
+private fun CallNoticeBar(
+    pendingCount: Int,
+    generating: Boolean,
+    elapsedSec: Int,
+    onGenerate: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (generating) {
+                stringResource(R.string.wx_typing_indicator)
+            } else {
+                stringResource(R.string.wx_pending_bar, pendingCount)
+            },
+            fontSize = 13.sp,
+            color = Color.White,
+            modifier = Modifier.weight(1f),
+        )
+        if (generating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = Color.White,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.wx_typing_elapsed, elapsedSec),
+                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.82f),
+            )
+        } else {
+            Text(
+                stringResource(R.string.wx_generate_reply),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Wx.brand)
+                    .clickable(onClick = onGenerate)
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+            )
         }
     }
 }

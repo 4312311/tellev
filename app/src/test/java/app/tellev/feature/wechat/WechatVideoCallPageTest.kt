@@ -30,9 +30,10 @@ class WechatVideoCallPageTest {
         status: String = "",
         path: String = "",
         sender: String = "p1",
+        fromAi: Boolean = false,
     ) = WxMessage(
         id = id, senderId = sender, type = type, callId = callId,
-        mediaStatus = status, mediaPath = path,
+        mediaStatus = status, mediaPath = path, fromAi = fromAi,
     )
 
     private fun data(vararg messages: WxMessage, calls: List<WxVideoCall> = emptyList()) = WechatData(
@@ -96,5 +97,22 @@ class WechatVideoCallPageTest {
             listOf("t1", "q1"),
             callDialogueMessages(d.chat("p1"), "c1").map { it.id },
         )
+    }
+
+    @Test fun `pending count counts my messages after the last AI reply in this call only`() {
+        val me = app.tellev.core.wechat.WX_ME
+        val d = data(
+            msg("a1", callId = "c1", sender = "p1", fromAi = true),
+            msg("u1", callId = "c1", sender = me),
+            msg("u2", callId = "c1", sender = me),
+            // 普通私聊消息、别场通话、对方消息都不算待回复。
+            msg("plain", sender = me),
+            msg("u3", callId = "c2", sender = me),
+            msg("otherPeer", callId = "c1", sender = "p1"),
+        )
+        assertEquals(2, callPendingCount(d.chat("p1"), "c1"))
+        assertEquals(1, callPendingCount(d.chat("p1"), "c2"))
+        assertEquals(0, callPendingCount(d.chat("p1"), "c3"))
+        assertEquals(0, callPendingCount(null, "c1"))
     }
 }

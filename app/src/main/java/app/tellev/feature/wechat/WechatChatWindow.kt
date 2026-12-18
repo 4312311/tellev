@@ -659,6 +659,7 @@ internal fun WechatChatWindow(
             generating = callBusyChatId == chat.id,
             frameBusy = callFrameBusy,
             onSend = { viewModel.sendCallMessage(it) },
+            onGenerateReply = { viewModel.generateCallReply() },
             onHangUp = { viewModel.hangUpVideoCall() },
         )
     }

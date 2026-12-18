@@ -1379,10 +1379,32 @@ class WechatViewModel(
         }
     }
 
-    /** 通话页发一句：落带 callId 的用户消息，再要一轮回复（§1.3）。 */
+    /**
+     * 通话页发一句：落带 callId 的用户消息，不自动请求（同私聊窗口：可连发多条，
+     * 再点「生成回复」要一轮）。生成中也可以继续发送（只入列，不并发请求）。
+     */
     fun sendCallMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val message = WechatReplyAssembler.userMessage(current, newMessageId(), trimmed, current.nowMillis)
+                    .copy(callId = session.callId)
+                current.copy(chats = current.chats.map { chat ->
+                    if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /** 通话页「生成回复」：对用户在本场通话里连发的所有待回复消息要一轮回复。 */
+    fun generateCallReply() {
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
         if (_videoCallBusyChatId.value != null) return
@@ -1390,18 +1412,9 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
-        viewModelScope.launch {
-            val wrote = updatePhone { current ->
-                val message = WechatReplyAssembler.userMessage(current, newMessageId(), trimmed, current.nowMillis)
-                    .copy(callId = session.callId)
-                current.copy(chats = current.chats.map { chat ->
-                    if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
-                })
-            }
-            if (!wrote) return@launch
-            if (_videoCall.value?.callId != session.callId) return@launch
-            callCoroutineScope().launch { runCallRound(session, opening = false) }
-        }
+        val chat = _data.value.chat(session.chatId) ?: return
+        if (WechatPromptKit.latestUserMessages(chat).none { it.callId == session.callId }) return
+        callCoroutineScope().launch { runCallRound(session, opening = false) }
     }
 
     private suspend fun runCallRound(session: VideoCallSession, opening: Boolean) {
