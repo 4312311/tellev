@@ -1,4 +1,47 @@
-<!-- release-version: 1.7.1.15 -->
+<!-- release-version: 1.7.1.16 -->
+
+## 1.7.1.16: Video calls can be minimized; leaving the chat no longer hangs up
+
+The call page gains a "Minimize" button: the page collapses into a floating mini window at the top-right of WeChat, and one tap brings it back. Leaving the chat window — or even WeChat — no longer ends the call; the call and the frame being generated keep running. While a call is up, that contact's private chat is temporarily locked, while other chats can still generate replies in parallel.
+
+<!-- where -->
+- WeChat → any private chat → + → Video call
+- WeChat → call page top-left "Minimize" / system back / edge-swipe back
+- WeChat → floating mini window at the top-right
+
+<!-- steps -->
+1. During a call, tap "Minimize" at the top-left, or press back / swipe back: the page collapses and a mini window (latest frame + timer + red hang-up) appears at the top-right of WeChat.
+2. Leave the chat window or even WeChat: the call and the frame being generated continue; tap the mini window after returning to WeChat to restore full screen.
+3. While the call is up, sending messages, generating replies, AI compose, red packets and transfers for that contact are blocked with a reminder to hang up first. Other contacts are unaffected and can generate replies at the same time.
+4. When a new incoming call arrives during a call, accepting first writes a call-duration record for the current call and then starts the new one; declining leaves the current call running.
+
+## 1.7.1.16: Swipe through the frames of a video call
+
+Every frame generated during the call is kept in order and can be swiped through from side to side, with a capsule indicator showing the position; a newly generated frame automatically snaps to the latest. A spinner shows at the top-right while a frame generates, and the previous frame stays visible. The bubble area is taller (about 3/5 of the screen), frames are shown statically, and the self avatar mini window is gone.
+
+<!-- where -->
+- WeChat → any private chat → + → Video call (call page)
+- WeChat → the "Call duration" record in the private chat (snapshot)
+
+<!-- steps -->
+1. Swipe the frame left or right on the call page or the snapshot page; it snaps to the nearest frame, and the capsule at the top highlights the current position.
+2. Tapping the empty area still collapses/expands the bubbles; the bubble area and the input bar ignore horizontal swipes, so you will not flip frames by accident.
+3. While a frame generates, a subtle shimmer covers the old frame and a white spinner appears at the top-right; when done, it replaces the old frame and jumps to the latest.
+
+## 1.7.1.16: Contacts can start video calls from private chat; universal media prompts
+
+On the image tier, a contact can now start a video call from a private chat: when the AI reply contains a `[视频来电]` line, the app shows "invites you to a video call" and you can accept or decline. Incoming calls from story replies work the same way. Call lines now have a stricter rule: every line must contain spoken words, parenthesized actions only supplement them, and changing the picture goes in a frame line. All image/video prompts now use universal placeholders — Chinese, English or tags are all fine, and world-book image rules take priority. The preset-mode section also gains an explanation card.
+
+<!-- where -->
+- WeChat → Me → Settings → Prompt settings → Private chat / Video call prompt / Story WeChat prompt
+- WeChat → any private chat (image tier) → generate reply
+- WeChat → Me → Settings → Prompt settings → Unlocked preset mode
+
+<!-- steps -->
+1. When a contact starts a call in an image-tier private chat, an "invites you to a video call" prompt appears; accepting opens the call page, declining leaves a "Missed call" record.
+2. In a call, every spoken line must contain words; parenthesized actions only supplement them. To change the picture, output a `[视频通话·画面]` line.
+3. Inside `[image]` / `[video]`, write Chinese, English or tags as you like; when a world book has image rules, follow them. `${GLOBAL_PROMPT}` and similar tokens in examples are placeholders and should never be output literally.
+4. The preset-mode section now explains what it is, how to use it and how it works: before importing, turn off style, mini-summary and choice entries in the preset editor and keep only the jailbreak-related ones.
 
 ## 1.7.1.15: Reasoning fix: presets that wrap the reply (think_nya) now split correctly
 
