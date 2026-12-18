@@ -1751,6 +1751,12 @@ wx_multi_selected	%1$d selected	%1$d件選択中	%1$d개 선택됨
 wx_multi_delete_confirm	Delete the %1$d selected messages?	選択した%1$d件のメッセージを削除しますか？	선택한 %1$d개의 메시지를 삭제할까요?
 wx_ai_done_title	Generation finished	生成完了	생성 완료
 wx_ai_failed_title	Generation failed	生成失敗	생성 실패
+wx_ai_inherit_title	Contacts found in a previous conversation	検出：前の会話の連絡先	이전 대화의 연락처 발견
+wx_ai_inherit_text	A previous conversation already generated %1$d contact(s). You can inherit their profiles and avatars directly instead of generating again.	前の会話で%1$d件の連絡先が生成されています。再生成せず、資料とアバターをそのまま引き継げます。	이전 대화에서 연락처 %1$d명이 생성되어 있습니다. 다시 생성하지 않고 프로필과 아바타를 그대로 물려받을 수 있습니다.
+wx_ai_inherit	Inherit contacts	連絡先を引き継ぐ	연락처 물려받기
+wx_ai_inherit_generate	Generate with AI	AIで生成	AI로 생성
+wx_ai_inherit_done_title	Inheritance finished	引き継ぎ完了	물려받기 완료
+wx_ai_inherit_done	Inherited %1$d contact(s)	%1$d件の連絡先を引き継ぎました	연락처 %1$d명을 물려받았습니다
 wx_ok	OK	OK	확인
 wx_banner_moments_new	%1$d new post(s)	新着投稿が%1$d件あります	새 게시물 %1$d개
 wx_inner_label	Inner voice	心の声	속마음

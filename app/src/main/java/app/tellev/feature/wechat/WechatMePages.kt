@@ -514,6 +514,10 @@ private fun WechatMeProfileSheet(
  * background (rules: the AI-contact prompt slot). When AI contacts already exist, regenerating
  * asks first, because the ones the model no longer names leave together with their chats.
  * Nothing is touched when the request fails.
+ *
+ * 打开时先查同角色卡有没有更早的会话生成过 AI 联系人（一路往前找，直到找到为止）：
+ * 有就先弹继承询问——继承（不调接口，资料和头像直接搬过来）、AI 生成（落到下面的
+ * 原有流程）、关闭；没有才直接进原有弹窗。
  */
 @Composable
 private fun AiContactsDialog(
@@ -523,6 +527,29 @@ private fun AiContactsDialog(
     onDismiss: () -> Unit,
 ) {
     val generating by viewModel.generatingContacts.collectAsState()
+    var inheritable by remember { mutableStateOf<List<app.tellev.core.wechat.WxContact>?>(null) }
+    var inheritLookupDone by remember { mutableStateOf(false) }
+    LaunchedEffectCompat {
+        inheritable = viewModel.findInheritableContacts()
+        inheritLookupDone = true
+    }
+    if (!inheritLookupDone) return
+    inheritable?.let { from ->
+        WxDialog(
+            onDismiss = onDismiss,
+            title = stringResource(R.string.wx_ai_inherit_title),
+            text = stringResource(R.string.wx_ai_inherit_text, from.size),
+            confirmText = stringResource(R.string.wx_ai_inherit),
+            onConfirm = {
+                onDismiss()
+                viewModel.inheritContacts(from)
+            },
+            middleText = stringResource(R.string.wx_ai_inherit_generate),
+            onMiddle = { inheritable = null },
+            dismissText = stringResource(R.string.wx_close),
+        )
+        return
+    }
     var confirmReplace by rememberSaveable { mutableStateOf(false) }
     val aiCount = data.contacts.count { it.source == "ai" }
     // 这个会话勾选的世界书里还有没有可用条目（启用的未被逐条取消，书里停用的被单独勾上）：

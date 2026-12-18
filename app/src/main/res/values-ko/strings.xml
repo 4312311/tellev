@@ -1605,6 +1605,12 @@
     <string name="wx_ai_regenerate">다시 생성</string>
     <string name="wx_ai_replace_confirm">다시 생성하면 기존 AI 생성 연락처 %1$d개를 교체합니다. 다시 나오지 않는 연락처는 채팅과 함께 삭제됩니다. 직접 추가한 연락처는 영향을 받지 않으며, 다시 생성된 연락처는 채팅을 유지합니다.</string>
     <string name="wx_ai_done">완료되었습니다. 연락처가 현재 %1$d개입니다</string>
+    <string name="wx_ai_inherit_title">이전 대화의 연락처 발견</string>
+    <string name="wx_ai_inherit_text">이전 대화에서 연락처 %1$d명이 생성되어 있습니다. 다시 생성하지 않고 프로필과 아바타를 그대로 물려받을 수 있습니다.</string>
+    <string name="wx_ai_inherit">연락처 물려받기</string>
+    <string name="wx_ai_inherit_generate">AI로 생성</string>
+    <string name="wx_ai_inherit_done_title">물려받기 완료</string>
+    <string name="wx_ai_inherit_done">연락처 %1$d명을 물려받았습니다</string>
     <string name="wx_close">닫기</string>
     <string name="wx_menu_new_group">단체 채팅 만들기</string>
     <string name="wx_contact_new">연락처 추가</string>

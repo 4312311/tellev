@@ -9,6 +9,7 @@ import app.tellev.core.storage.StDataStore
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
+import app.tellev.core.wechat.WechatContactInherit
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMomentsOps
 import app.tellev.core.wechat.WechatProxySendOps
@@ -1528,6 +1529,55 @@ class WechatViewModel(
                 } else {
                     PendingDialog(UiStrings.get(S.wx_ai_failed_title), failure)
                 }
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Inherit contacts from a previous conversation
+    // ----------------------------------------------------------------------
+
+    /**
+     * 「AI 生成联系人」继承检测：同一角色卡的其它会话按最后消息时间倒序，找第一份生成过
+     * AI 联系人（source == "ai"）的手机存档，返回它的联系人列表；找不到（首会话，或别的
+     * 会话都没生成过）返回 null，入口照旧直接走生成。
+     */
+    suspend fun findInheritableContacts(): List<WxContact>? {
+        val characterId = _sessionInfo.value?.characterId ?: return null
+        val currentId = _sessionId.value ?: return null
+        val others = runCatching { dataStore.listChatSessionSummaries(characterId) }.getOrDefault(emptyList())
+            .filter { it.id != currentId }
+            .sortedByDescending { it.lastMessageAtMillis }
+        for (other in others) {
+            val contacts = runCatching { store.read(other.id).contacts }.getOrNull() ?: continue
+            if (contacts.any { it.source == "ai" }) return contacts
+        }
+        return null
+    }
+
+    /**
+     * 继承上一会话的联系人：头像/原图文件先各复制一份新文件归本会话所有——重新生成头像
+     * 会删旧文件，两会话共用路径会把另一边的头像删掉（源文件不在或复制失败就置空）；
+     * 然后并入当前通讯录，上一会话同 id 的联系人覆盖过来，其余保留。攻略分析
+     * （relationships / relLogs）不随联系人走。完成/失败经 [pendingDialog] 弹窗。
+     */
+    fun inheritContacts(from: List<WxContact>) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            val inherited = WechatContactInherit.copyAvatarFiles(dataStore.layout.root.toFile(), from)
+            val ok = runCatching {
+                store.update(id) { current ->
+                    current.copy(contacts = WechatContactInherit.mergeInto(current.contacts, inherited))
+                }
+            }.isSuccess
+            if (_sessionId.value == id) _data.value = readPhone(id)
+            _pendingDialog.value = if (ok) {
+                PendingDialog(
+                    UiStrings.get(S.wx_ai_inherit_done_title),
+                    UiStrings.get(S.wx_ai_inherit_done, inherited.size),
+                )
+            } else {
+                PendingDialog(UiStrings.get(S.wx_ai_failed_title), UiStrings.get(S.wx_error_data_unreadable))
             }
         }
     }

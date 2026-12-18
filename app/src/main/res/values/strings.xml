@@ -1605,6 +1605,12 @@
     <string name="wx_ai_regenerate">重新生成</string>
     <string name="wx_ai_replace_confirm">重新生成会替换现有的 %1$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。</string>
     <string name="wx_ai_done">已生成，通讯录共 %1$d 个联系人</string>
+    <string name="wx_ai_inherit_title">检测到上一会话的联系人</string>
+    <string name="wx_ai_inherit_text">上一个会话生成过 %1$d 个联系人，可以直接继承它们的资料和头像，无需重新生成。</string>
+    <string name="wx_ai_inherit">继承联系人</string>
+    <string name="wx_ai_inherit_generate">AI 生成</string>
+    <string name="wx_ai_inherit_done_title">继承完成</string>
+    <string name="wx_ai_inherit_done">已继承 %1$d 个联系人</string>
     <string name="wx_close">关闭</string>
     <string name="wx_menu_new_group">发起群聊</string>
     <string name="wx_contact_new">添加联系人</string>

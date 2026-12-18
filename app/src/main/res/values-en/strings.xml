@@ -1605,6 +1605,12 @@
     <string name="wx_ai_regenerate">Regenerate</string>
     <string name="wx_ai_replace_confirm">Regenerating replaces the %1$d AI-generated contacts: anyone no longer generated is deleted together with their chat. Manually added contacts are not affected, and a regenerated contact keeps its chat.</string>
     <string name="wx_ai_done">Done, the contact list now has %1$d contacts</string>
+    <string name="wx_ai_inherit_title">Contacts found in a previous conversation</string>
+    <string name="wx_ai_inherit_text">A previous conversation already generated %1$d contact(s). You can inherit their profiles and avatars directly instead of generating again.</string>
+    <string name="wx_ai_inherit">Inherit contacts</string>
+    <string name="wx_ai_inherit_generate">Generate with AI</string>
+    <string name="wx_ai_inherit_done_title">Inheritance finished</string>
+    <string name="wx_ai_inherit_done">Inherited %1$d contact(s)</string>
     <string name="wx_close">Close</string>
     <string name="wx_menu_new_group">New group chat</string>
     <string name="wx_contact_new">Add contact</string>

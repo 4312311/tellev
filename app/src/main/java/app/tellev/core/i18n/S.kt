@@ -1608,6 +1608,12 @@ object S {
     const val wx_ai_regenerate = "wx_ai_regenerate"
     const val wx_ai_replace_confirm = "wx_ai_replace_confirm"
     const val wx_ai_done = "wx_ai_done"
+    const val wx_ai_inherit_title = "wx_ai_inherit_title"
+    const val wx_ai_inherit_text = "wx_ai_inherit_text"
+    const val wx_ai_inherit = "wx_ai_inherit"
+    const val wx_ai_inherit_generate = "wx_ai_inherit_generate"
+    const val wx_ai_inherit_done_title = "wx_ai_inherit_done_title"
+    const val wx_ai_inherit_done = "wx_ai_inherit_done"
     const val wx_close = "wx_close"
     const val wx_menu_new_group = "wx_menu_new_group"
     const val wx_contact_new = "wx_contact_new"
@@ -3633,6 +3639,12 @@ object S {
         "wx_ai_regenerate" to R.string.wx_ai_regenerate,
         "wx_ai_replace_confirm" to R.string.wx_ai_replace_confirm,
         "wx_ai_done" to R.string.wx_ai_done,
+        "wx_ai_inherit_title" to R.string.wx_ai_inherit_title,
+        "wx_ai_inherit_text" to R.string.wx_ai_inherit_text,
+        "wx_ai_inherit" to R.string.wx_ai_inherit,
+        "wx_ai_inherit_generate" to R.string.wx_ai_inherit_generate,
+        "wx_ai_inherit_done_title" to R.string.wx_ai_inherit_done_title,
+        "wx_ai_inherit_done" to R.string.wx_ai_inherit_done,
         "wx_close" to R.string.wx_close,
         "wx_menu_new_group" to R.string.wx_menu_new_group,
         "wx_contact_new" to R.string.wx_contact_new,
@@ -5659,6 +5671,12 @@ object S {
         "wx_ai_regenerate" to "重新生成",
         "wx_ai_replace_confirm" to "重新生成会替换现有的 %1\$d 个 AI 联系人：不再出现的联系人连同它的聊天记录会被删除，手动添加的联系人和重新生成的联系人的聊天记录不受影响。",
         "wx_ai_done" to "已生成，通讯录共 %1\$d 个联系人",
+        "wx_ai_inherit_title" to "检测到上一会话的联系人",
+        "wx_ai_inherit_text" to "上一个会话生成过 %1\$d 个联系人，可以直接继承它们的资料和头像，无需重新生成。",
+        "wx_ai_inherit" to "继承联系人",
+        "wx_ai_inherit_generate" to "AI 生成",
+        "wx_ai_inherit_done_title" to "继承完成",
+        "wx_ai_inherit_done" to "已继承 %1\$d 个联系人",
         "wx_close" to "关闭",
         "wx_menu_new_group" to "发起群聊",
         "wx_contact_new" to "添加联系人",

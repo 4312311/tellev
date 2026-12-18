@@ -1605,6 +1605,12 @@
     <string name="wx_ai_regenerate">再生成</string>
     <string name="wx_ai_replace_confirm">再生成すると既存の %1$d 件のAI生成連絡先を置き換えます。再び出てこない連絡先はチャットと一緒に削除されます。手動で追加した連絡先には影響せず、再生成された連絡先はチャットを保持します。</string>
     <string name="wx_ai_done">完了しました。連絡先は現在 %1$d 件です</string>
+    <string name="wx_ai_inherit_title">検出：前の会話の連絡先</string>
+    <string name="wx_ai_inherit_text">前の会話で%1$d件の連絡先が生成されています。再生成せず、資料とアバターをそのまま引き継げます。</string>
+    <string name="wx_ai_inherit">連絡先を引き継ぐ</string>
+    <string name="wx_ai_inherit_generate">AIで生成</string>
+    <string name="wx_ai_inherit_done_title">引き継ぎ完了</string>
+    <string name="wx_ai_inherit_done">%1$d件の連絡先を引き継ぎました</string>
     <string name="wx_close">閉じる</string>
     <string name="wx_menu_new_group">グループチャットを作成</string>
     <string name="wx_contact_new">連絡先を追加</string>
