@@ -338,6 +338,34 @@ class WechatReplyAssemblerTest {
         assertEquals(true, merge.data.clockMigrated)
     }
 
+    @Test fun `a video call line sets the pending call instead of a message`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val floor = taggedFloor(
+            "f1",
+            block("江棠", "私聊", "[视频来电]", "[21:05] [文本]江棠: 喂，想你了"),
+        )
+        val merge = WechatReplyAssembler.mergeStory(d, listOf(floor))
+        assertNotNull(merge.pendingVideoCall)
+        assertEquals("p1", merge.pendingVideoCall?.contactId)
+        assertTrue(merge.changed)
+        // 来电行不是消息：落库的只有台词，没有 callId。
+        val chat = merge.data.chat("c1")!!
+        assertEquals(1, chat.messages.size)
+        assertNull(chat.messages[0].callId)
+        // 纯来电块（没有消息行）已置标记，不算未路由。
+        val pure = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f2", block("江棠", "私聊", "[视频来电]"))))
+        assertNotNull(pure.pendingVideoCall)
+        assertEquals(0, pure.unrouted)
+        // 群聊块里不识别来电行。
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("p1"))
+        val dGroup = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(group))
+        val groupMerge = WechatReplyAssembler.mergeStory(
+            dGroup,
+            listOf(taggedFloor("f3", block("群", "群聊", "[视频来电]", "[21:05] [文本]江棠: 大家好"))),
+        )
+        assertNull(groupMerge.pendingVideoCall)
+    }
+
     @Test fun `a story block that copies the window's recent lines is deduplicated`() {
         val old = listOf(
             WxMessage(id = "old1", senderId = "p1", type = WX_MSG_TEXT, text = "今天被客户 气死了真的", createdAtMillis = at(2026, 12, 3, 20, 0)),

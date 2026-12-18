@@ -55,6 +55,15 @@ const val WX_ACTION_ACCEPTED = "accepted"
 const val WX_ACTION_RETURNED = "returned"
 
 /**
+ * 视频通话的动作行（[WechatReplyParser] 解析，不产生消息）：
+ *  - [WX_ACTION_HANG_UP]（`[挂断]`）：通话场景的回复置通话结束标记；
+ *  - [WX_ACTION_VIDEO_CALL]（`[视频来电]`）：正文回复置「待处理来电」标记，调用方写
+ *    [WechatData.pendingVideoCall]。
+ */
+const val WX_ACTION_HANG_UP = "hangup"
+const val WX_ACTION_VIDEO_CALL = "videoCall"
+
+/**
  * 拼手气红包的一次领取记录（[WxMessage.claims]）。群聊红包（不管谁发）在落库瞬间由
  * 系统按微信拼手气算法随机拆好 [WxMessage.shares]，模型回复动作行决定群成员谁抢
  * （按先后依次对应剩余份额），「我」点红包也领一份（[WX_ME]），抢到的份额在这里落名。

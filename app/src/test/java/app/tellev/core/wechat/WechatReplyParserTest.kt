@@ -807,4 +807,23 @@ class WechatReplyParserTest {
         assertEquals(WX_ACTION_CLAIMED, parsed[0].action)
         assertEquals(WX_MSG_TEXT, parsed[0].type)
     }
+
+    @Test fun `hangup and video call lines parse as call actions without a message`() {
+        val parsed = WechatReplyParser.parseLines(
+            "[23:15] [文本]林雨: （把手机支在桌上）你看这个\n" +
+                "[挂断]\n",
+        )
+        assertEquals(2, parsed.size)
+        assertEquals(WX_MSG_TEXT, parsed[0].type)
+        assertEquals("", parsed[0].action)
+        assertEquals(WX_ACTION_HANG_UP, parsed[1].action)
+        assertEquals("", parsed[1].text)
+        assertNull(parsed[1].sender)
+        assertEquals(WX_ACTION_VIDEO_CALL, WechatReplyParser.parseLines("[视频来电]")[0].action)
+        // 大小写/全半角不敏感同现有动作行协议；标签全文统一 [视频来电]，别名不扩。
+        assertEquals(
+            WX_ACTION_VIDEO_CALL,
+            WechatReplyParser.parseLines("[视频来电]").first { it.action == WX_ACTION_VIDEO_CALL }.action,
+        )
+    }
 }

@@ -123,9 +123,11 @@ object WechatReplyParser {
      * 动作行：`[领取红包]` / `[收转账]` / `[退转账]` / `[抢红包]名字1、名字2`。不产生消息，
      * 只把状态回写到「我」发的对应红包 / 转账上（见 [WechatReplyAssembler.actionsFromLines]）。
      * 领取与否由模型按剧情判断——提示词规则教它什么场景写哪一行。
+     * 视频通话的两个动作行也在这一协议里：`[挂断]`（通话回复里结束通话）、
+     * `[视频来电]`（正文回复里发起来电），见 [WX_ACTION_HANG_UP] / [WX_ACTION_VIDEO_CALL]。
      */
     private val ACTION_TAG = Regex(
-        """^\[(领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账)\]\s*(.*)$""",
+        """^\[(领取红包|收红包|抢红包|收转账|接受转账|退转账|退还转账|挂断|视频来电)\]\s*(.*)$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -134,6 +136,8 @@ object WechatReplyParser {
         "领取红包" to WX_ACTION_CLAIMED, "抢红包" to WX_ACTION_CLAIMED, "收红包" to WX_ACTION_CLAIMED,
         "收转账" to WX_ACTION_ACCEPTED, "接受转账" to WX_ACTION_ACCEPTED,
         "退转账" to WX_ACTION_RETURNED, "退还转账" to WX_ACTION_RETURNED,
+        "挂断" to WX_ACTION_HANG_UP,
+        "视频来电" to WX_ACTION_VIDEO_CALL,
     )
 
     /** The first number of an amount (`66.66元`, `¥500`). */

@@ -186,6 +186,8 @@ object WechatReplyAssembler {
         val unroutedMoments: Int = 0,
         /** What each skipped moments line was, for the notice ([WechatMomentsOps.SkippedLine]). */
         val skippedMoments: List<WechatMomentsOps.SkippedLine> = emptyList(),
+        /** 正文某块写了一行 `[视频来电]`：要落到 [WechatData.pendingVideoCall] 的待处理来电。 */
+        val pendingVideoCall: WxPendingCall? = null,
     )
 
     /**
@@ -467,6 +469,8 @@ object WechatReplyAssembler {
         val skippedMoments = mutableListOf<WechatMomentsOps.SkippedLine>()
         var addedMomentPosts = 0
         var actionsApplied = false
+        // 正文里 [视频来电] 动作行的落点（一个回复至多记一通；同一时间本来就至多一条待处理来电）。
+        var incomingCall: WxPendingCall? = null
         // The feed as the floors so far have built it: each floor's interactions reach the
         // posts the floors before it created, never the ones it writes itself.
         var feedMoments = moments
@@ -486,6 +490,16 @@ object WechatReplyAssembler {
                 val (window, isNew) = routed
                 // Times resolve against this floor's own tag, not the window's last message.
                 val lines = WechatReplyParser.parseBlock(block)
+                // [视频来电] 动作行不产生消息：私聊块里写它 = 对方发起视频通话，置待处理
+                // 来电标记（调用方写 pendingVideoCall，接听才建通话）。群聊块里不识别。
+                val callLine = lines.firstOrNull { it.action == WX_ACTION_VIDEO_CALL }
+                if (callLine != null && window.type == WX_CHAT_SINGLE && incomingCall == null) {
+                    incomingCall = WxPendingCall(
+                        id = "call-${newId()}",
+                        contactId = window.contactId,
+                        createdAtMillis = floorTime,
+                    )
+                }
                 var fresh = messagesFromLines(
                     // Action lines (claim red packets / accept & return transfers / grab red packets) do not produce messages,
                     // they only write back status — same semantics as phone replies (WechatComms.appendReply).
@@ -498,6 +512,8 @@ object WechatReplyAssembler {
                     mediaTier = mediaTier,
                 )
                 if (fresh.isEmpty()) {
+                    // 纯通话动作块（只有 [视频来电] / [挂断]，没有消息行）：标记已置，不算未路由。
+                    if (lines.any { it.action == WX_ACTION_VIDEO_CALL || it.action == WX_ACTION_HANG_UP }) continue
                     unrouted++
                     continue
                 }
@@ -514,6 +530,7 @@ object WechatReplyAssembler {
                 val seen = window.messages.takeLast(20).mapNotNull { copyKey(it) }.toMutableSet()
                 fresh = fresh.filter { m -> copyKey(m)?.let { seen.add(it) } ?: true }
                 if (fresh.isEmpty()) {
+                    if (lines.any { it.action == WX_ACTION_VIDEO_CALL || it.action == WX_ACTION_HANG_UP }) continue
                     unrouted++
                     continue
                 }
@@ -583,7 +600,7 @@ object WechatReplyAssembler {
         val momentsUnread = data.momentsUnread + addedMomentPosts
         val changed = stale.isNotEmpty() || addedPerChat.isNotEmpty() || actionsApplied || imports.size != data.storyImports.size ||
             nowMillis != data.nowMillis || clockMigrated != data.clockMigrated || storyTime != data.storyTimeMillis ||
-            finalMoments != data.moments || momentsUnread != data.momentsUnread
+            finalMoments != data.moments || momentsUnread != data.momentsUnread || incomingCall != null
         val merged = data.copy(
             chats = chats,
             moments = finalMoments,
@@ -595,6 +612,7 @@ object WechatReplyAssembler {
         )
         return StoryMerge(
             merged, changed, addedPerChat, unrouted, media, momentMedia, unroutedMoments, skippedMoments,
+            incomingCall,
         )
     }
 
