@@ -19,7 +19,7 @@
 | 主叫必接通 | 用户发起拨打，假振铃 1-2s 后必接通，没有拒接/无人接听分支 |
 | 被叫（正文来电） | 接通后对方先开口；拒接/未接落「未接来电」记录 |
 | 挂断 | 用户随时可挂；对方可通过动作行 `[挂断]` 主动挂 |
-| 帧频率 | 每个 AI 轮次 1 帧；用户发言不生成 |
+| 帧频率 | 每个 AI 轮次至多 1 帧；用户发言不生成。AI 未声明画面时的兜底续帧只换画面、不进上下文（§3.3） |
 | 音效震动 | 不做，纯视觉 |
 
 ## 1. UI 与交互
@@ -28,9 +28,11 @@
 
 私聊窗口「+」面板（`WxPlusPanel`，WxKit.kt L571-595）新增「视频通话」宫格，仅当私聊（SINGLE）槽位当前生效档位为生图版时显示。群聊的 + 面板不加。
 
+注意两处门控相互独立：通话入口与通话回复看 SINGLE 槽（§4.1），正文来电能力看 STORY 槽（§4.2）。SINGLE=生图版而 STORY=文字版时，用户能主动拨打但正文不会发起来电，属正常组合。
+
 ### 1.2 拨打（用户主叫）
 
-点宫格 → 全屏拨打页：对方头像 + 「等待对方接听…」+ 呼叫动画，**1-2 秒后必接通**（假振铃，无音效）。接通即触发对方第一轮 AI 回复（触发语境见 §5.3），进入通话页。
+点宫格 → 全屏拨打页：对方头像 + 「等待对方接听…」+ 呼叫动画，**1-2 秒后必接通**（假振铃，无音效）。接通即触发对方第一轮 AI 回复（触发语境见 §4.3），进入通话页。
 
 ### 1.3 通话页
 
@@ -61,13 +63,13 @@
 
 ### 1.4 来电（正文发起）
 
-正文 AI 在 `<wechat>` 块里输出 `[视频来电]` 行（§5.2）时，产生一条**待处理来电**（不落消息）：
+正文 AI 在 `<wechat>` 块里输出 `[视频来电]` 行（格式声明见 §4.2）时，产生一条**待处理来电**（不落消息）：
 
-- **app 级全屏来电覆盖层**：无论用户当前在正文页、角色页还是任何界面，立即盖上来电页（头像 + 「邀请你视频通话」+ 接/挂）。无音效震动。
+- **app 级全屏来电覆盖层**：无论用户当前在正文页、角色页还是任何界面，立即盖上来电页（头像 + 「邀请你视频通话」+ 接/挂）。无音效震动。用户正在通话中则不弹，等通话结束后补弹（§5）。
 - app 在后台/冷启动收不到（无推送）：下次打开 app 时若有待处理来电则补弹。
 - 同一时间至多一条待处理来电；新来电顶替旧来电，被顶替的落「未接来电」记录。
 - **不自动过期**：用户不处理就一直挂着（比定时消失更符合直觉，实现也最少）。
-- 接听 → 创建通话 → 进通话页，**对方先开口**（触发语境见 §5.3）。
+- 接听 → 创建通话 → 进通话页，**对方先开口**（触发语境见 §4.3）。
 - 拒绝 → 私聊落「未接来电」系统记录，不可点击（无内容可看）。
 
 ### 1.5 挂断与结束
@@ -107,6 +109,7 @@ data class WxVideoCall(
     val startedAtMillis: Long,
     val endedAtMillis: Long,
     val durationSec: Int,
+    val lastFramePath: String? = null,   // 兜底续帧的最新画面（不落消息、不进上下文）；快照背景优先取它
 )
 
 @Serializable
@@ -117,7 +120,7 @@ data class WxPendingCall(
 )
 ```
 
-- 通话内**所有消息**（双方台词、对方画面帧）都带 `callId`；台词 `type=text`，帧 `type=image`（`mediaPath` 指向 `user/images/` 下的帧图，`mediaStatus` 走现有 PENDING/GENERATING/DONE 状态机）。
+- 通话内**所有消息**（双方台词、对方画面帧）都带 `callId`；台词 `type=text`，帧 `type=image`（`mediaPath` 指向 `user/images/` 下的帧图，`mediaStatus` 走现有 PENDING/GENERATING/DONE 状态机），帧消息的 `text` 存该帧 `img_Declare` 的中文描述（历史标注与上下文用）。只有 AI 显式声明 `[图片]` 的帧才落消息；兜底续帧只写 `videoCall.lastFramePath`。
 - 通话记录行 = `type=system` 的 `WxMessage`，`text` = 「通话时长 mm:ss」/「未接来电」，带 `callId`（可点）/不带（不可点），时长复用现有 `durationSec` 字段。
 - 存储沿用 `WechatStore` 单份 JSON（`wechat/<sessionId>.json`），无新文件。
 - 帧的英文提示词链（§4.3）存在内存态通话 SessionState 里，不落盘（快照只需最后一张图，图已落 `mediaPath`）。
@@ -133,16 +136,17 @@ data class WxPendingCall(
 
 ### 3.2 请求管线（WechatComms.kt）
 
-- 通话轮次复用 `replyToChat`（L294）：新增可选参数「通话场景」（携带 `callId`、已进行时长、上一帧英文提示词），历史照常取该私聊全量（含历史通话消息，§4.5），`runGeneration`（L711，stream=false）不变。
-- 尾注换成通话规则变体（§5.1）；预设模式（强力破限）下通话回复同样走预设管线——同一条 `replyToChat` 路径，仅尾注与触发语境不同，不需要单独分支。
+- 通话轮次复用 `replyToChat`（L294）：新增可选参数「通话场景」（携带 `callId`、已进行时长、上一帧英文提示词），历史照常取该私聊全量（含历史通话消息，标注见 §3.5），`runGeneration`（L711，stream=false）不变。
+- 尾注换成通话规则变体（§4.1）；预设模式（强力破限）下通话回复同样走预设管线——同一条 `replyToChat` 路径，仅尾注与触发语境不同，不需要单独分支。
 - 落库：`appendReply` 落台词消息（带 `callId`）；`[图片]` 行在通话场景不落气泡消息，改为触发帧生成、完成后落带 `callId` 的 image 消息。
 
 ### 3.3 帧生成
 
 - 复用 `generateMedia`（WechatComms.kt L1338）→ `MediaGenerationRunner.generate()`（core/media/MediaGenerationRunner.kt L80）→ 现有 `MediaGenerationQueue` 串行队列，不新增队列。
 - **链式一致性**（无 img2img，纯文生图，靠提示词）：
-  - 触发语境里附上一帧英文提示词，要求 AI 在其基础上改写（§5.3）；
-  - AI 未输出 `[image]` 时兜底：沿用上一帧 prompt + 新 seed（同场景换姿态，自然）；首帧无兜底则不生成，背景停在头像占位。
+  - 触发语境里附上一帧英文提示词，要求 AI 在其基础上改写（§4.3）；
+  - AI 未输出 `[图片]` 行时兜底：沿用上一帧 prompt + 新 seed 静默续帧（同场景换姿态，画面保持「活着」）——**续帧不落消息、不进上下文**，只更新 `videoCall.lastFramePath` 供 UI 与快照用；
+  - 首帧 AI 未声明则不生成，背景停在头像占位。
 - 失败处理：帧生成失败 → 该 image 消息置 FAILED 但**不显示**（通话页过滤失败帧），背景保留上一帧；聊天不中断。
 - 用户挂断时在途帧直接丢弃（协程取消），不影响已落库内容。
 
@@ -150,7 +154,7 @@ data class WxPendingCall(
 
 - 新文件 `feature/wechat/WechatVideoCallPage.kt`：一个组件四态（`Dialing / InCall / Incoming / Snapshot`），状态由调用方传入。
 - 通话/快照覆盖层挂在 `WechatChatWindow`（WechatChatWindow.kt L128）**页内**：状态提升到页顶（L152-185 现有惯例：`remember(chat.id)` 系列），组件写在页面 Column 同层末尾——注意「覆盖层必须写在页内主 Box 里，Box 外的层静默不显示」的既有教训。
-- 私聊消息列表（LazyColumn）：过滤 `callId != null` 的消息；`type=system` 且带 `callId` 的记录行渲染为可点击的系统灰字（红包详情 `onPacketDetail→packetDetailId`（L417/L668）是现成的「点击记录开层」先例）。
+- 私聊消息列表（LazyColumn）：过滤通话内容消息（`callId != null` 且 `type != system`——**记录行本身也带 `callId`，必须放行**，否则记录会被自己过滤掉）；`type=system` 且带 `callId` 的记录行渲染为可点击的系统灰字（红包详情 `onPacketDetail→packetDetailId`（L417/L668）是现成的「点击记录开层」先例）。
 - **来电覆盖层挂 app 级**：根导航层（`ui/` 根 Box，参照 WechatScreen.kt L269 `Box(Modifier.fillMaxSize())` + WxSlideOver 的层级写法），观察 `WechatStore` 的 `pendingVideoCall` flow。挂在根级才能盖住正文页。
 - 帧淡入：无现成 Crossfade 组件，用 `Crossfade`/`AnimatedContent` + 呼吸缩放 `InfiniteTransition` 自写（视频海报黑底占位淡替模式可仿）。
 
@@ -164,15 +168,17 @@ data class WxPendingCall(
 | 私聊↔群互注 | `peerGroupHistoryText` L1230 / `groupMemberPrivateHistoryText` L1303 | 零改动（走 formatHistory，自动带标注）——群里能看到「TA 和我在视频通话里说了什么」 |
 | 注入正文（STORY 桥） | WechatStoryBridge.kt L38-72，`storyChats` PromptKit L708/828 | 零改动（同样走 formatHistory）——正文 AI 知道通话发生过、聊了什么 |
 | 预设模式历史楼层 | `presetModeFloors` L1497-1550 | 序列化 assistant 楼层还原 `<wechat>` 块时，`callId` 台词的行类型写 `[视频通话]`、帧写 `[视频通话·画面]`（原始行是 `[文本]`，**必须在这里补标注**，否则预设模式历史里通话会伪装成普通文字） |
-| 聊天列表 UI | WechatChatWindow | 过滤 `callId != null`（对用户隐藏，只留记录行，§1.5） |
+| 聊天列表 UI | WechatChatWindow | 过滤通话内容消息（`callId != null` 且 `type != system`，对用户隐藏只留记录行，§1.5/§3.4） |
 
 不做任何摘要：通话内容量级与普通聊天无异，全文进上下文。
+
+**互注配额不特判**：通话台词与帧描述按普通私聊消息参与现有「时间窗 → 条数 → 字符预算」管线（`peerGroupHistoryLimit=200/群`、`groupMemberPrivateLimit=150/私聊` 等，WechatSettings.kt L159-183），不做通话专用配额。唯一抑制噪音的手段在源头：只有 AI 显式声明 `[图片]` 的帧才落消息进上下文，兜底续帧不进（§3.3）。若实测通话刷屏挤占互注窗口，再考虑加「互注中通话消息独立条数上限」设置（本期不做，列入 §6）。
 
 ## 4. 提示词
 
 ### 4.1 通话回复尾注（生图版 SINGLE 槽的通话变体）
 
-通话期间每轮 user turn 末尾追加（替换常规尾注，压轴位置不变，照旧压住预设的回复格式条目）：
+通话期间每轮 user turn 末尾**追加**在常规格式尾注（CHAT_REPLY_FORMAT_REMINDER）之后——**不替换**：时间标签与 `<wechat>` 块格式声明通话回复仍需要；压轴位置不变，照旧压住预设的回复格式条目：
 
 ```text
 【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：
@@ -187,10 +193,10 @@ data class WxPendingCall(
 在 `initialStoryWechatPrompt`（WechatPromptKit.kt L558-687）生图版分支末尾追加：
 
 ```text
-剧情合适时（想他了、有急事、情节需要），可以让对方打来视频通话：在 <wechat> 块里单独写一行 [视频通话]，要克制，不要连续发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。
+剧情合适时（想他了、有急事、情节需要），可以让对方打来视频通话：在 <wechat> 块里单独写一行 [视频来电]，要克制，不要连续发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。
 ```
 
-注意：正文输出的行标签定为 `[视频来电]`（§3.1 解析器按此识别）——上段文案里以 `[视频来电]` 为准，勿写歧义名。文字版/视频版 STORY 文本**不含**这段（档位门控的落点就在这：AI 拿不到格式声明就输出不了可解析的来电行）。
+注意：行标签全文统一为 `[视频来电]`（§3.1 解析器按此识别，勿写歧义名）。文字版/视频版 STORY 文本**不含**这段（档位门控的落点就在这：AI 拿不到格式声明就输出不了可解析的来电行）。
 
 ### 4.3 每轮触发语境
 
@@ -209,10 +215,11 @@ data class WxPendingCall(
 ## 5. 边界情况
 
 - 群聊：本期完全不做（入口、提示词、来电均不涉及群）。
+- 拨打页 1-2s 内返回 → 取消拨打，不建通话、不落记录。
 - 通话中用户离开聊天窗口 → 自动挂断落「通话时长」记录（§1.5）。
 - 正文来电到达时用户正在通话中 → `pendingVideoCall` 照常存，当前通话不受影响；结束后补弹来电页。
 - 用户主叫时对方「正在通话」不存在（同一联系人的通话是独占态，入口在聊天窗口内，无并发）。
-- 帧生成中挂断 → 在途帧丢弃；快照页背景取最后一张 DONE 的帧。
+- 帧生成中挂断 → 在途帧丢弃；快照页背景取 `lastFramePath`（无则最后一张 DONE 的帧消息）。
 - 待处理来电被新来电顶替 → 旧来电落「未接来电」。
 - 拒接不触发对方的即时反应请求——「未接来电」作为系统记录进上下文，对方下一轮自然知道被拒了。
 
@@ -223,6 +230,7 @@ data class WxPendingCall(
 - img2img / 图生图链式改图（ComfyUI workflow 手术不做 LoadImage，一致性靠提示词）。
 - 「对方已取消」来电事件协议（只有顶替→未接）。
 - 通话最小化成悬浮窗 / 通话与私聊并行。
+- 互注中通话消息的独立条数上限设置（先用普通配额跑，实测刷屏再做，见 §3.5）。
 - 帧序列导出成视频文件。
 - 语音通话（形态与视频通话高度同构，如要做另开设计，本文档不预留）。
 
