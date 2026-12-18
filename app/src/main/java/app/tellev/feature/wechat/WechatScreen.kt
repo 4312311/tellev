@@ -75,6 +75,7 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.ui.theme.ThemeAccent
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxChat
+import java.io.File
 import java.util.Locale
 
 /**
@@ -149,7 +150,12 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         )
     }
     val data by viewModel.data.collectAsState()
-    val busyChatId by viewModel.busyChatId.collectAsState()
+    val busyChats by viewModel.busyChats.collectAsState()
+    val activeCall by viewModel.videoCall.collectAsState()
+    val callBusyChatId by viewModel.videoCallBusyChatId.collectAsState()
+    val callFrameBusy by viewModel.videoCallFrameBusy.collectAsState()
+    val graph = LocalTellevGraph.current
+    val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
     val error by viewModel.error.collectAsState()
     val timeSync by viewModel.timeSync.collectAsState()
 
@@ -428,7 +434,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     viewModel = viewModel,
                     data = data,
                     chat = shown,
-                    generating = busyChatId == shown.id,
+                    generating = shown.id in busyChats,
                     onBack = { openChatId = null },
                     onSetTime = { showTimeDialog = true },
                     onOpenChat = { id -> openChatId = id },
@@ -480,6 +486,37 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                 preview = crushPreviewData,
                 onBack = { crushPreview = false },
             )
+        }
+        // 视频通话：全屏页或最小化悬浮小窗，挂在微信根层（盖住 tab/聊天/朋友圈）。
+        // 离开聊天窗口不再挂断——最小化的通话在微信内任何页面都能看到、点回全屏。
+        activeCall?.let { call ->
+            if (call.minimized) {
+                WechatMinimizedCall(
+                    call = call,
+                    data = data,
+                    dataRoot = dataRoot,
+                    onExpand = { viewModel.expandVideoCall() },
+                    onHangUp = { viewModel.hangUpVideoCall() },
+                )
+            } else {
+                WechatVideoCallPage(
+                    state = VideoCallPageState.InCall(
+                        callId = call.callId,
+                        contactId = call.contactId,
+                        startedElapsed = call.startedElapsed,
+                        endedNotice = call.endedNotice,
+                    ),
+                    data = data,
+                    chat = data.chat(call.chatId),
+                    dataRoot = dataRoot,
+                    generating = callBusyChatId == call.chatId,
+                    frameBusy = callFrameBusy,
+                    onSend = { viewModel.sendCallMessage(it) },
+                    onGenerateReply = { viewModel.generateCallReply() },
+                    onHangUp = { viewModel.hangUpVideoCall() },
+                    onMinimize = { viewModel.minimizeVideoCall() },
+                )
+            }
         }
     }
 }

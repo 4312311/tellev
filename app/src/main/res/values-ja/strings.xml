@@ -1679,7 +1679,8 @@
     <string name="wx_prompt_slots_note">各プロンプトは下から出るメニューで使う版を選びます：内蔵のバージョンは読み取り専用で、アプリの更新で変わります。自分の版を使うなら「複製」で現在の版を元に編集するか、「追加」で最初から書きます。変更はすぐに反映されます</string>
     <string name="wx_preset_mode_section">強力プリセットモード</string>
     <string name="wx_preset_mode_switch">強力プリセットモード</string>
-    <string name="wx_preset_mode_switch_hint">まず下の「プリセットファイルを読み込む」で使いたいプリセット（JSONファイル）を読み込み、それからこのスイッチをオンにしてください：個人/グループチャットの返信とAI代筆が両方ともそのプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールは自動的にリクエストに合成されます。出力形式と競合するプリセット項目は気にしなくて大丈夫、最後の形式宣言が上書きします。チャット履歴は常に連続です（ワールドブック@深度と履歴内注入は履歴の前に一塊で置かれます）。オフにすると元のリクエストに戻ります。WeChatのチャットのみに影響します</string>
+    <string name="wx_preset_mode_switch_hint">オンにすると、個人/グループチャットの返信とAI代筆が読み込んだプリセットで動きます（本文チャットと同じ方式：プロンプト項目・マクロ・思考ルールがすべて有効）。WeChatのペルソナ・履歴・ワールドブック・出力形式ルールは自動的にリクエストに合成されます。出力形式と競合するプリセット項目は気にしなくて大丈夫、最後の形式宣言が上書きします。WeChatのチャットのみに影響し、オフにすると元のリクエストに戻ります。</string>
+    <string name="wx_preset_mode_desc">これは何：Gemini など「鎧の厚い」モデルは普通のプロンプトでは限界を突破できず、プリセットに積まれた破限プロンプトで突破します。DeepSeek や GLM のように鎧がほぼないモデルはそもそも制限が緩く、このモードは不要です。使い方：破限プリセットには文体・ミニ要約・選択肢などの機能が多く付いてきます。読み込む前にプリセットエディタでそれらをすべてオフにし、破限関連の項目だけを残してから、下の JSON ファイルを読み込んでスイッチをオンにしてください。仕組み：返信の生成時、プリセットの項目と WeChat のプロンプト（ペルソナ・履歴・出力形式）が一つのリクエストに交互に組み込まれます——破限と文体はプリセットが、身分とメッセージ形式は WeChat 側が担います。</string>
     <string name="wx_preset_mode_import">プリセットファイルを読み込む…</string>
     <string name="wx_preset_mode_imported">読み込み済み：%1$s</string>
     <string name="wx_preset_mode_none">プリセット未導入。オンのままだとチャット返信はエラーになります</string>
@@ -2045,4 +2046,8 @@
     <string name="wx_call_input_hint">何か言う…</string>
     <string name="wx_call_close">閉じる</string>
     <string name="wx_call_typing">入力中…</string>
+    <string name="wx_call_minimize">最小化</string>
+    <string name="wx_call_mini_hint">タップで戻る</string>
+    <string name="wx_call_chat_locked">ビデオ通話中です。先に通話を終了してから送信してください。</string>
+    <string name="wx_call_view">通話を見る</string>
 </resources>

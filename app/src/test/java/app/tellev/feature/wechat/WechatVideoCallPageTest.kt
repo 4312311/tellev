@@ -44,7 +44,7 @@ class WechatVideoCallPageTest {
         videoCalls = calls,
     )
 
-    private fun call(id: String, lastFrame: String = "") = WxVideoCall(
+    private fun call(id: String, lastFrame: String = "", frames: List<String> = emptyList()) = WxVideoCall(
         id = id,
         contactId = "p1",
         direction = WX_CALL_DIRECTION_OUT,
@@ -52,6 +52,7 @@ class WechatVideoCallPageTest {
         endedAtMillis = 0L,
         durationSec = 0,
         lastFramePath = lastFrame,
+        framePaths = frames,
     )
 
     @Test fun `background prefers lastFramePath over frame messages`() {
@@ -80,6 +81,36 @@ class WechatVideoCallPageTest {
     @Test fun `background is null before any frame exists`() {
         val d = data(msg("m1", callId = "c1"), calls = listOf(call("c1")))
         assertNull(callBackgroundPath(d, d.chat("p1"), "c1"))
+    }
+
+    @Test fun `frame list keeps generation order including silent fallback frames`() {
+        val d = data(
+            msg("f1", WX_MSG_IMAGE, callId = "c1", status = WX_MEDIA_DONE, path = "user/images/a.png"),
+            calls = listOf(
+                call(
+                    "c1",
+                    lastFrame = "user/images/c.png",
+                    frames = listOf("user/images/a.png", "user/images/b.png", "user/images/c.png"),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("user/images/a.png", "user/images/b.png", "user/images/c.png"),
+            callFramePaths(d, d.chat("p1"), "c1"),
+        )
+    }
+
+    @Test fun `legacy call without recorded frames falls back to frame messages and lastFrame`() {
+        val d = data(
+            msg("f1", WX_MSG_IMAGE, callId = "c1", status = WX_MEDIA_DONE, path = "user/images/a.png"),
+            msg("f2", WX_MSG_IMAGE, callId = "c1", status = WX_MEDIA_DONE, path = "user/images/b.png"),
+            msg("fallback", WX_MSG_IMAGE, callId = "c1", status = WX_MEDIA_ERROR, path = "user/images/broken.png"),
+            calls = listOf(call("c1", lastFrame = "user/images/c.png")),
+        )
+        assertEquals(
+            listOf("user/images/a.png", "user/images/b.png", "user/images/c.png"),
+            callFramePaths(d, d.chat("p1"), "c1"),
+        )
     }
 
     @Test fun `dialogue messages keep only this call's text and quote lines`() {

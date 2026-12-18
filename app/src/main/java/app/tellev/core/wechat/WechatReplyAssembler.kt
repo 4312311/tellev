@@ -862,6 +862,19 @@ object WechatReplyAssembler {
     // ----------------------------------------------------------------------
 
     /**
+     * 普通私聊回复里写了 `[视频来电]` 时是否该置待处理来电：仅生图档的单聊窗口
+     * （[WX_TIER_IMAGE]——视频通话入口只在生图档；群聊不支持通话）。通话轮次的通话规则
+     * 明确禁止写这一行，调用方也不会把通话轮次交到这里。
+     */
+    fun acceptsIncomingCall(
+        chat: WxChat,
+        mediaTier: String,
+        lines: List<WechatReplyParser.ParsedLine>,
+    ): Boolean = chat.type == WX_CHAT_SINGLE &&
+        normalizeTier(mediaTier) == WX_TIER_IMAGE &&
+        lines.any { it.action == WX_ACTION_VIDEO_CALL }
+
+    /**
      * 正文来了 `[视频来电]`：[call] 落 [WechatData.pendingVideoCall]。同一时间至多一条，
      * 新来电顶替旧来电——被顶替的旧来电在它的私聊里落一条「未接来电」系统记录
      * （[missedText]，不带 callId：无内容可看，不可点击）。
@@ -938,9 +951,16 @@ object WechatReplyAssembler {
         })
     }
 
-    /** 兜底续帧只换画面：更新 [WxVideoCall.lastFramePath]，不落消息、不进上下文。 */
+    /**
+     * 一帧落定（声明帧或兜底续帧）：更新 [WxVideoCall.lastFramePath]，并把路径追加进
+     * [WxVideoCall.framePaths]（按完成先后），供通话页左右滑动回看。兜底续帧仍不落消息、
+     * 不进上下文；这里只是让用户能看到它。
+     */
     fun withCallLastFrame(data: WechatData, callId: String, path: String): WechatData = data.copy(
-        videoCalls = data.videoCalls.map { if (it.id == callId) it.copy(lastFramePath = path) else it },
+        videoCalls = data.videoCalls.map {
+            if (it.id != callId) it
+            else it.copy(lastFramePath = path, framePaths = it.framePaths + path)
+        },
     )
 
     /**

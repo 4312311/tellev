@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -186,14 +187,14 @@ internal fun WechatChatWindow(
     // 群拼手气红包的领取详情（点红包气泡进来）：存消息 id，弹窗按实时数据找消息，
     // 抢到 / 被抢完的结果立刻反映在弹窗里。
     var packetDetailId by remember(chat.id) { mutableStateOf<String?>(null) }
-    val composingChatId by viewModel.composingChatId.collectAsState()
+    val composingChats by viewModel.composingChats.collectAsState()
     val wxSettings by viewModel.settings.collectAsState()
     val replyDurations by viewModel.replyDurations.collectAsState()
     // 视频通话状态：拨打中 / 进行中（本窗口）/ 帧生成中；快照页看的是哪一场记录。
     val activeCall by viewModel.videoCall.collectAsState()
     val dialingChatId by viewModel.dialingChatId.collectAsState()
-    val callBusyChatId by viewModel.videoCallBusyChatId.collectAsState()
-    val callFrameBusy by viewModel.videoCallFrameBusy.collectAsState()
+    // 本聊天有一场进行中的视频通话（最小化时也占着）：私聊不能发消息，先在通话页挂断。
+    val callInThisChat = activeCall?.let { it.chatId == chat.id && !it.endedNotice } == true
     var snapshotCallId by remember(chat.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -527,9 +528,9 @@ internal fun WechatChatWindow(
         }
 
         // 「AI 代写」中：与「待回复」条同位的忙碌条（按钮位是转圈，无可点动作）；转圈旁同样计时。
-        if (composingChatId == chat.id) {
+        if (chat.id in composingChats) {
             var composeSec by remember(chat.id) { mutableStateOf(0) }
-            LaunchedEffect(composingChatId) {
+            LaunchedEffect(chat.id in composingChats) {
                 composeSec = 0
                 while (true) {
                     delay(1000)
@@ -551,7 +552,7 @@ internal fun WechatChatWindow(
             // 生成中：文字换「对方正在输入…」、按钮位换转圈——点没点上，一眼可见，也无法再点。
             // 转圈旁每秒 +1 的计时：一眼看出这轮请求跑了多久。秒数锚在 ViewModel 记下的
             // 开始时间上：退出窗口再进来接着走，不从 0 重数。
-            val busySince = viewModel.busySinceElapsed
+            val busySince = viewModel.busySince(chat.id)
             var elapsedSec by remember(chat.id, busySince) { mutableStateOf(1) }
             LaunchedEffect(generating, busySince) {
                 if (generating) {
@@ -618,10 +619,15 @@ internal fun WechatChatWindow(
             placeholder = stringResource(if (synced) R.string.wx_input_hint else R.string.wx_time_input_disabled),
             sendLabel = stringResource(R.string.wx_send),
             onSend = {
-                val quoteTarget = messageById(quotingId)
-                viewModel.sendMessage(chat.id, input, quoteTarget, quoteTarget?.let { quotedExcerpt(context, it) }.orEmpty())
-                viewModel.setDraft(chat.id, "")
-                quotingId = null
+                if (callInThisChat) {
+                    // 草稿不清：挂断后还能接着发。
+                    viewModel.reportError(context.getString(R.string.wx_call_chat_locked))
+                } else {
+                    val quoteTarget = messageById(quotingId)
+                    viewModel.sendMessage(chat.id, input, quoteTarget, quoteTarget?.let { quotedExcerpt(context, it) }.orEmpty())
+                    viewModel.setDraft(chat.id, "")
+                    quotingId = null
+                }
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },
             plusContent = { close ->
@@ -674,29 +680,10 @@ internal fun WechatChatWindow(
             data = data,
             chat = chat,
             dataRoot = dataRoot,
-            sessionCharacterId = sessionInfo?.characterId,
             onCancel = { viewModel.cancelDial() },
         )
     }
-    activeCall?.takeIf { it.chatId == chat.id }?.let { call ->
-        WechatVideoCallPage(
-            state = VideoCallPageState.InCall(
-                callId = call.callId,
-                contactId = call.contactId,
-                startedElapsed = call.startedElapsed,
-                endedNotice = call.endedNotice,
-            ),
-            data = data,
-            chat = chat,
-            dataRoot = dataRoot,
-            sessionCharacterId = sessionInfo?.characterId,
-            generating = callBusyChatId == chat.id,
-            frameBusy = callFrameBusy,
-            onSend = { viewModel.sendCallMessage(it) },
-            onGenerateReply = { viewModel.generateCallReply() },
-            onHangUp = { viewModel.hangUpVideoCall() },
-        )
-    }
+    // 通话中/最小化浮层不在这里：已上移到 WechatScreen 根层（离开聊天窗口不挂断）。
     // 快照回看（§1.6）：点私聊里的「通话时长 mm:ss」记录行进入。
     snapshotCallId?.let { id ->
         data.videoCalls.firstOrNull { it.id == id }?.let { call ->
@@ -705,7 +692,6 @@ internal fun WechatChatWindow(
                 data = data,
                 chat = chat,
                 dataRoot = dataRoot,
-                sessionCharacterId = sessionInfo?.characterId,
                 onClose = { snapshotCallId = null },
             )
         }
@@ -1142,9 +1128,10 @@ private fun WechatMessageRow(
     onEnterSelecting: () -> Unit = {},
 ) {
     when (message.type) {
-        // 带 callId 的系统记录（通话时长）可点开快照；未接来电等不带 callId，不可点。
+        // 带 callId 的系统记录（通话时长）可点开快照：做成带图标和「查看通话 ›」的卡片，
+        // 一眼看出能点；未接来电等不带 callId，仍是不可点的灰字。
         WX_MSG_SYSTEM -> if (message.callId != null) {
-            WxSystemNotice(message.text, modifier = Modifier.clickable { onCallRecordClick(message) })
+            WxCallRecordNotice(text = message.text, onClick = { onCallRecordClick(message) })
         } else {
             WxSystemNotice(message.text)
         }
@@ -1234,6 +1221,40 @@ private fun WechatMessageRow(
                     WxSelectCircle(selected = selected)
                 }
             }
+        }
+    }
+}
+
+/**
+ * 视频通话记录行（「通话时长 mm:ss」）：居中胶囊卡片，视频通话图标 + 时长 +
+ * 「查看通话 ›」，整卡可点进快照回看。和普通系统灰字区分开，明确可点。
+ */
+@Composable
+private fun WxCallRecordNotice(text: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        val shape = RoundedCornerShape(8.dp)
+        Row(
+            Modifier
+                .clip(shape)
+                .background(Wx.bg2)
+                .border(1.dp, Wx.line, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WxIcon(WxIcCall, contentDescription = null, tint = Wx.link, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text, fontSize = 13.sp, color = Wx.fg0)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(R.string.wx_call_view) + " ›",
+                fontSize = 12.sp,
+                color = Wx.link,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }

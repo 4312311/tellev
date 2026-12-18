@@ -99,7 +99,12 @@ class WechatComms(
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Outcome of an attempted generation; [error] is a user-presentable message. */
-    data class SendResult(val ok: Boolean, val error: String? = null) {
+    data class SendResult(
+        val ok: Boolean,
+        val error: String? = null,
+        /** 本轮回复里写了 [视频来电]：待处理来电已置（调用方据此跳过「新消息」播报）。 */
+        val incomingCall: Boolean = false,
+    ) {
         companion object {
             val Ok = SendResult(true)
             fun fail(message: String) = SendResult(false, message)
@@ -300,12 +305,16 @@ class WechatComms(
         onMediaSettled: suspend () -> Unit = {},
     ): SendResult {
         val result = runChatRound(sessionId, chatId, windowOpen, mediaScope, onMediaSettled, callRound = null)
-        return if (result.ok) SendResult.Ok else SendResult.fail(result.error ?: UiStrings.get(S.wx_error_generation_failed))
+        return if (result.ok) {
+            SendResult(true, incomingCall = result.incomingCall)
+        } else {
+            SendResult.fail(result.error ?: UiStrings.get(S.wx_error_generation_failed))
+        }
     }
 
     /**
      * 通话场景一轮回复的参数（§3.2 视频通话设计文档）。内存态通话会话由调用方（通话页 /
-     * ViewModel）持有，不落盘——帧的英文提示词链只活在内存里，快照只需最后一张图。
+     * ViewModel）持有，不落盘——帧的提示词链只活在内存里，快照只需最后一张图。
      */
     data class VideoCallRound(
         val callId: String,
@@ -315,7 +324,7 @@ class WechatComms(
         val opening: Boolean = false,
         /** 用户主叫的通话（决定首轮触发语境）。 */
         val outgoing: Boolean = false,
-        /** 上一帧画面的英文提示词；null = 本场还没有帧（首帧 AI 不声明就不出图）。 */
+        /** 上一帧画面的提示词（语言随生图规则）；null = 本场还没有帧（首帧 AI 不声明就不出图）。 */
         val lastFramePrompt: String? = null,
     )
 
@@ -325,12 +334,14 @@ class WechatComms(
         val error: String? = null,
         /** AI 回复里写了 [挂断]：调用方结束通话、落「通话时长」记录。 */
         val hangup: Boolean = false,
-        /** 本轮帧的英文提示词（AI 声明的，或兜底续帧沿用的）：内存态帧链据此延续。 */
+        /** 本轮帧的提示词（AI 声明的，或兜底续帧沿用的）：内存态帧链据此延续。 */
         val framePrompt: String? = null,
         /** 本轮帧的中文简述（AI 声明的帧才带）。 */
         val frameDeclare: String = "",
         /** 本轮帧是兜底续帧（AI 没声明 [图片]，沿用上一帧静默续帧，不落消息、不进上下文）。 */
         val frameFallback: Boolean = false,
+        /** 本轮回复里写了 [视频来电]：已置待处理来电（调用方的「新消息」提示据此跳过空轮）。 */
+        val incomingCall: Boolean = false,
     ) {
         companion object {
             fun fail(message: String) = CallRoundResult(ok = false, error = message)
@@ -436,6 +447,28 @@ class WechatComms(
         if (added.isEmpty() && !actedOnly) {
             return CallRoundResult.fail(UiStrings.get(S.wx_error_parse_failed))
         }
+        // 私聊回复里的 [视频来电]：置待处理来电（仅生图档单聊；群聊与通话轮次忽略）。
+        // 只写这一行的回复算成功的一轮，交给 app 级来电覆盖层（§1.4/§4.2 视频通话设计文档）。
+        var incomingCall = false
+        if (callRound == null &&
+            WechatReplyAssembler.acceptsIncomingCall(
+                chat, settings.slotTier(WechatPromptSlot.SINGLE), parsed,
+            )
+        ) {
+            incomingCall = true
+            val pending = WxPendingCall(
+                id = "call-in-${java.util.UUID.randomUUID()}",
+                contactId = chat.contactId,
+                createdAtMillis = clock,
+            )
+            runCatching {
+                store.update(sessionId) { current ->
+                    WechatReplyAssembler.withIncomingCall(
+                        current, pending, missedText = UiStrings.get(S.wx_call_missed),
+                    )
+                }
+            }
+        }
         // 通话场景的帧改道（§3.3）：显式声明的 [图片] 行是帧；AI 没声明时兜底续帧
         // （沿用上一帧提示词静默续帧，不落消息）；挂断的回复不再续帧。首帧未声明不出图。
         var framePrompt: String? = null
@@ -480,6 +513,7 @@ class WechatComms(
             framePrompt = framePrompt,
             frameDeclare = frameDeclare,
             frameFallback = frameFallback,
+            incomingCall = incomingCall,
         )
     }
 
@@ -618,6 +652,8 @@ class WechatComms(
             WechatPromptKit.presetModeTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
+                // 生图档的历史通话行兜底（通话轮次不加：通话规则要求写这些行）。
+                callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
             )
         } else {
             WechatPromptKit.presetModeCallTail(

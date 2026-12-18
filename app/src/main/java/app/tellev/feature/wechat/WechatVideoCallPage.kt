@@ -1,19 +1,25 @@
 package app.tellev.feature.wechat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,15 +46,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -55,12 +67,15 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.LocalTellevGraph
@@ -76,8 +91,12 @@ import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WxVideoCall
 import coil.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 视频通话页的四种状态（docs/WECHAT_VIDEO_CALL_DESIGN.md §1/§3.4），状态由调用方传入：
@@ -101,18 +120,26 @@ internal sealed interface VideoCallPageState {
 }
 
 /**
- * 本场通话的画面背景路径（相对数据根）：[WxVideoCall.lastFramePath]（最新一张已完成的
- * 帧——AI 显式声明的帧与兜底续帧都会刷新它）优先；无则取该通话最后一条 DONE 的帧消息
- * （§5）。失败的帧消息（ERROR）不参与。
+ * 本场通话生成过的全部帧（相对数据根，按生成先后）：新文档用 [WxVideoCall.framePaths]
+ * （声明帧与兜底续帧都在内）；旧文档没有该字段时回退——该通话的 DONE 帧消息按序，
+ * 再加 [WxVideoCall.lastFramePath]（若不在末尾）。失败的帧（ERROR）不参与。
  */
-internal fun callBackgroundPath(data: WechatData, chat: WxChat?, callId: String): String? {
-    val last = data.videoCalls.firstOrNull { it.id == callId }?.lastFramePath
-    if (!last.isNullOrBlank()) return last
-    return chat?.messages?.lastOrNull {
-        it.callId == callId && it.type == WX_MSG_IMAGE &&
+internal fun callFramePaths(data: WechatData, chat: WxChat?, callId: String): List<String> {
+    val call = data.videoCalls.firstOrNull { it.id == callId }
+    val recorded = call?.framePaths.orEmpty().filter { it.isNotBlank() }
+    val declared = chat?.messages?.mapNotNull {
+        if (it.callId == callId && it.type == WX_MSG_IMAGE &&
             it.mediaStatus == WX_MEDIA_DONE && it.mediaPath.isNotBlank()
-    }?.mediaPath
+        ) it.mediaPath else null
+    }.orEmpty()
+    val base = recorded.ifEmpty { declared }
+    val last = call?.lastFramePath?.takeIf { it.isNotBlank() }
+    return if (last != null && base.lastOrNull() != last) base + last else base
 }
+
+/** 本场通话当前应展示的背景帧：帧序列的最后一张（最新）；没有任何帧时为 null。 */
+internal fun callBackgroundPath(data: WechatData, chat: WxChat?, callId: String): String? =
+    callFramePaths(data, chat, callId).lastOrNull()
 
 /** 本场通话的对话消息（通话页气泡）：双方台词与引用；帧图走背景、记录行走私聊列表。 */
 internal fun callDialogueMessages(chat: WxChat?, callId: String): List<WxMessage> =
@@ -132,12 +159,12 @@ internal fun WechatVideoCallPage(
     data: WechatData,
     chat: WxChat?,
     dataRoot: File,
-    sessionCharacterId: String?,
     generating: Boolean = false,
     frameBusy: Boolean = false,
     onSend: (String) -> Unit = {},
     onGenerateReply: () -> Unit = {},
     onHangUp: () -> Unit = {},
+    onMinimize: () -> Unit = {},
     onAccept: () -> Unit = {},
     onDecline: () -> Unit = {},
     onCancel: () -> Unit = {},
@@ -147,16 +174,16 @@ internal fun WechatVideoCallPage(
         is VideoCallPageState.Dialing -> DialingPage(data = data, contactId = state.contactId, onCancel = onCancel)
         is VideoCallPageState.InCall -> CallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
-            sessionCharacterId = sessionCharacterId,
             generating = generating, frameBusy = frameBusy,
-            onSend = onSend, onGenerateReply = onGenerateReply, onHangUp = onHangUp,
+            onSend = onSend, onGenerateReply = onGenerateReply,
+            onHangUp = onHangUp, onMinimize = onMinimize,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
             data = data, contactId = state.contactId, onAccept = onAccept, onDecline = onDecline,
         )
         is VideoCallPageState.Snapshot -> SnapshotPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
-            sessionCharacterId = sessionCharacterId, onClose = onClose,
+            onClose = onClose,
         )
     }
 }
@@ -171,12 +198,12 @@ private fun CallPage(
     data: WechatData,
     chat: WxChat?,
     dataRoot: File,
-    sessionCharacterId: String?,
     generating: Boolean,
     frameBusy: Boolean,
     onSend: (String) -> Unit,
     onGenerateReply: () -> Unit,
     onHangUp: () -> Unit,
+    onMinimize: () -> Unit,
 ) {
     // 通话计时：从接通瞬间起算，每 0.4s 刷新一次（秒数显示稳定）。
     var nowElapsed by remember(state.callId) { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
@@ -201,20 +228,22 @@ private fun CallPage(
         }
     }
     val pending = callPendingCount(chat, state.callId)
-    BackHandler { if (!state.endedNotice) onHangUp() }
+    // 返回键 / 侧边滑动返回 = 最小化（与左上角按钮一致）；挂断只走红色挂断钮 / 对方 [挂断]。
+    BackHandler { if (!state.endedNotice) onMinimize() }
     CallStage(
         data = data,
         dataRoot = dataRoot,
-        sessionCharacterId = sessionCharacterId,
         contactId = state.contactId,
         timerText = WechatPromptKit.callClock(elapsed),
-        backgroundPath = callBackgroundPath(data, chat, state.callId),
+        frames = callFramePaths(data, chat, state.callId),
+        carouselKey = state.callId,
         frameBusy = frameBusy && !state.endedNotice,
         messages = callDialogueMessages(chat, state.callId),
         generating = busy,
         endedNotice = state.endedNotice,
         bubblesVisible = bubblesVisible,
         onBackgroundTap = { bubblesVisible = !bubblesVisible },
+        onMinimize = if (state.endedNotice) null else onMinimize,
     ) {
         if (!state.endedNotice) {
             Column(Modifier.fillMaxWidth()) {
@@ -254,7 +283,6 @@ private fun SnapshotPage(
     data: WechatData,
     chat: WxChat?,
     dataRoot: File,
-    sessionCharacterId: String?,
     onClose: () -> Unit,
 ) {
     val call = state.call
@@ -263,10 +291,10 @@ private fun SnapshotPage(
     CallStage(
         data = data,
         dataRoot = dataRoot,
-        sessionCharacterId = sessionCharacterId,
         contactId = call.contactId,
         timerText = WechatPromptKit.callClock(call.durationSec * 1000L),
-        backgroundPath = callBackgroundPath(data, chat, call.id),
+        frames = callFramePaths(data, chat, call.id),
+        carouselKey = call.id,
         frameBusy = false,
         messages = callDialogueMessages(chat, call.id),
         generating = false,
@@ -285,35 +313,46 @@ private fun SnapshotPage(
 private fun CallStage(
     data: WechatData,
     dataRoot: File,
-    sessionCharacterId: String?,
     contactId: String,
     timerText: String,
-    backgroundPath: String?,
+    frames: List<String>,
+    carouselKey: String,
     frameBusy: Boolean,
     messages: List<WxMessage>,
     generating: Boolean,
     endedNotice: Boolean,
     bubblesVisible: Boolean,
     onBackgroundTap: () -> Unit,
+    onMinimize: (() -> Unit)? = null,
     bottom: @Composable () -> Unit,
 ) {
+    val lastIndex = frames.lastIndex
+    var frameIndex by rememberSaveable(carouselKey) { mutableIntStateOf(-1) }
+    // 帧序列变化（新帧落地）：跟到最右（最新）；用户滑回旧帧后来了新图也跳最新。
+    LaunchedEffect(frames.size) {
+        frameIndex = if (frames.isEmpty()) -1 else frames.lastIndex
+    }
+    val shownIndex = frameIndex.coerceIn(0, lastIndex.coerceAtLeast(0))
+    val gradientHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             // 吃掉空白处的触摸，不漏给底下的聊天窗口（同 WxSlideOver 的教训）；
-            // 点画面空白处收起/展开气泡层，方便看清整张画面。
+            // 点画面空白处收起/展开气泡层；横向拖动交给轮播翻帧。
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onBackgroundTap,
             ),
     ) {
-        CallFrameBackground(
+        CallFrameCarousel(
             data = data,
+            frames = frames,
+            index = shownIndex,
             dataRoot = dataRoot,
-            backgroundPath = backgroundPath,
             contactId = contactId,
+            onIndexChange = { frameIndex = it },
         )
         // 帧生成中：旧帧上覆一层细微 shimmer（§1.3）。
         if (frameBusy) {
@@ -331,7 +370,7 @@ private fun CallStage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(360.dp)
+                    .height(gradientHeight)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))),
             )
         }
@@ -348,17 +387,34 @@ private fun CallStage(
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onMinimize != null) {
+                    // 最小化：只收起通话页，通话继续（微信内悬浮小窗，点它回全屏）。
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.30f))
+                            .clickable(onClick = onMinimize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WxIcon(
+                            WxIcMinimize,
+                            contentDescription = stringResource(R.string.wx_call_minimize),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
                 Text(timerText, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                // 右上角自己头像小窗（静态，不生成）。
-                Box(
-                    Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WxMeAvatar(data = data, sessionCharacterId = sessionCharacterId, size = 64.dp)
+                // 本轮画面正在生成：右上角的转圈（靠近页面上方，一眼能看到）。
+                if (frameBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
@@ -367,6 +423,17 @@ private fun CallStage(
                 }
             }
             bottom()
+        }
+        // 顶部中央的胶囊分页指示器：当前帧高亮长条，前后小点暗示还有更多。
+        if (frames.size > 1) {
+            FrameDots(
+                count = frames.size,
+                index = shownIndex,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 12.dp),
+            )
         }
         if (endedNotice) {
             Box(
@@ -384,56 +451,117 @@ private fun CallStage(
     }
 }
 
-/** 背景帧：Coil 加载媒体文件铺满裁切；呼吸缩放 + 极轻微位移抖动；换帧交叉淡入。首帧未到 = 头像暗化占位。 */
+/**
+ * 通话画面轮播：左右拖动手感（跟手、松手吸附、首尾 0.2 橡皮筋）；新帧落地自动跟到最新。
+ * 每页一张静态帧图；首帧未到 = 头像暗化占位。
+ */
 @Composable
-private fun CallFrameBackground(
+private fun CallFrameCarousel(
     data: WechatData,
+    frames: List<String>,
+    index: Int,
     dataRoot: File,
-    backgroundPath: String?,
     contactId: String,
+    onIndexChange: (Int) -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val path = backgroundPath
-        if (path.isNullOrBlank()) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+        val widthPx = constraints.maxWidth.toFloat()
+        if (frames.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(Modifier.alpha(0.45f)) {
                     WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
                 }
             }
-        } else {
-            val motion = rememberInfiniteTransition(label = "call-frame")
-            val scale by motion.animateFloat(
-                initialValue = 1.02f,
-                targetValue = 1.08f,
-                animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Reverse),
-                label = "call-frame-scale",
-            )
-            val driftX by motion.animateFloat(
-                initialValue = -6f,
-                targetValue = 6f,
-                animationSpec = infiniteRepeatable(tween(5300, easing = LinearEasing), RepeatMode.Reverse),
-                label = "call-frame-x",
-            )
-            val driftY by motion.animateFloat(
-                initialValue = -4f,
-                targetValue = 4f,
-                animationSpec = infiniteRepeatable(tween(3700, easing = LinearEasing), RepeatMode.Reverse),
-                label = "call-frame-y",
-            )
-            Crossfade(targetState = path, animationSpec = tween(600), label = "call-frame-swap") { shown ->
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = driftX
-                        translationY = driftY
-                    },
-                ) {
-                    SubcomposeAsyncImage(
-                        model = File(dataRoot, shown),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+            return@BoxWithConstraints
+        }
+        // 轮播位移（像素）：拖动直接写它；吸附/新帧归位用动画协程写它。
+        var offsetPx by remember { mutableFloatStateOf(0f) }
+        var current by remember { mutableIntStateOf(index.coerceIn(0, frames.lastIndex)) }
+        var settleJob by remember { mutableStateOf<Job?>(null) }
+        val scope = rememberCoroutineScope()
+        val slideSpec = tween<Float>(400, easing = CubicBezierEasing(0.25f, 1f, 0.5f, 1f))
+        // 外部改目标（新帧落地）：相邻页滑过去，跨多页直接跳。
+        LaunchedEffect(index, frames.size, widthPx) {
+            val target = index.coerceIn(0, frames.lastIndex)
+            if (target == current) return@LaunchedEffect
+            settleJob?.cancel()
+            if (abs(target - current) > 1) {
+                current = target
+                offsetPx = 0f
+            } else {
+                val dir = if (target > current) 1 else -1
+                animate(offsetPx, -dir * widthPx, animationSpec = slideSpec) { value, _ -> offsetPx = value }
+                current = target
+                offsetPx = 0f
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(frames.size, current, widthPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var total = 0f
+                        var dragging = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val dx = change.positionChange().x
+                            total += dx
+                            if (!dragging && abs(total) > viewConfiguration.touchSlop) {
+                                dragging = true
+                                settleJob?.cancel()
+                            }
+                            if (dragging) {
+                                change.consume()
+                                val next = offsetPx + dx
+                                val overscroll =
+                                    (current == 0 && next > 0f) || (current == frames.lastIndex && next < 0f)
+                                // 首尾越界阻尼 0.2：还能拉动，但明显发涩，松手回弹。
+                                offsetPx += if (overscroll) dx * 0.2f else dx
+                            }
+                        }
+                        if (!dragging) return@awaitEachGesture
+                        val threshold = widthPx * 0.2f
+                        val target = when {
+                            offsetPx <= -threshold && current < frames.lastIndex -> current + 1
+                            offsetPx >= threshold && current > 0 -> current - 1
+                            else -> current
+                        }
+                        if (target == current) {
+                            // 没到翻页阈值 / 边界回弹：轻微弹性回位。
+                            settleJob = scope.launch {
+                                animate(offsetPx, 0f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f)) { value, _ ->
+                                    offsetPx = value
+                                }
+                            }
+                        } else {
+                            val dir = if (target > current) 1 else -1
+                            settleJob = scope.launch {
+                                animate(offsetPx, -dir * widthPx, animationSpec = slideSpec) { value, _ -> offsetPx = value }
+                                current = target
+                                offsetPx = 0f
+                                onIndexChange(target)
+                            }
+                        }
+                    }
+                },
+        ) {
+            for (i in (current - 1)..(current + 1)) {
+                if (i !in frames.indices) continue
+                key(i) {
+                    FrameImage(
+                        path = frames[i],
+                        dataRoot = dataRoot,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset {
+                                IntOffset(
+                                    ((i - current) * widthPx + offsetPx).roundToInt(),
+                                    0,
+                                )
+                            },
                     )
                 }
             }
@@ -441,9 +569,60 @@ private fun CallFrameBackground(
     }
 }
 
+/** 单帧：Coil 加载媒体文件铺满裁切（静态，不做呼吸缩放/位移动画）。 */
+@Composable
+private fun FrameImage(path: String, dataRoot: File, modifier: Modifier) {
+    Box(modifier) {
+        SubcomposeAsyncImage(
+            model = File(dataRoot, path),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** 顶部胶囊分页指示器：激活项拉伸成高亮长条，超过 5 张时两端的点缩小并随窗口跟随。 */
+@Composable
+private fun FrameDots(count: Int, index: Int, modifier: Modifier = Modifier) {
+    val window = 5
+    val start = (index - window / 2).coerceIn(0, (count - window).coerceAtLeast(0))
+    val end = (start + window).coerceAtMost(count)
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.28f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in start until end) {
+            val active = i == index
+            val edge = count > window && ((i == start && start > 0) || (i == end - 1 && end < count))
+            val width by animateDpAsState(
+                targetValue = when {
+                    active -> 18.dp
+                    edge -> 4.dp
+                    else -> 6.dp
+                },
+                animationSpec = tween(260, easing = CubicBezierEasing(0.25f, 1f, 0.5f, 1f)),
+                label = "dot-width",
+            )
+            Box(
+                Modifier
+                    .size(width = width, height = if (active) 6.dp else if (edge) 4.dp else 6.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (active) 0.95f else 0.45f)),
+            )
+        }
+    }
+}
+
+
 /**
- * 通话消息气泡区：只显示本场通话的台词；气泡区限高在底部约 1/3 屏、内部滚动；
- * 不再显示联系人头像；气泡用浅色磨砂透明样式（点气泡展开/收起 [内心]）。
+ * 通话消息气泡区：只显示本场通话的台词；气泡区限高在底部约 3/5 屏（比旧版抬高 60%、
+ * 半透明不挡背景）、内部滚动；不再显示联系人头像；气泡用浅色磨砂透明样式
+ * （点气泡展开/收起 [内心]）。
  */
 @Composable
 private fun CallMessages(
@@ -455,7 +634,7 @@ private fun CallMessages(
     LaunchedEffect(messages.size, generating) {
         scroll.animateScrollTo(scroll.maxValue)
     }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.36f).dp
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.576f).dp
     Column(
         Modifier
             .fillMaxWidth()
@@ -839,6 +1018,100 @@ private fun CallRoundButton(color: Color, icon: WxIconData, label: String, onCli
 }
 
 // ----------------------------------------------------------------------
+// 最小化悬浮小窗（微信根层挂载，只在微信内可见）
+// ----------------------------------------------------------------------
+
+/**
+ * 最小化后的通话小窗：最新帧缩略图 + 计时，点卡片恢复全屏，右下小红钮挂断。
+ * 通话状态本身在 ViewModel 里，离开微信只是不渲染这个窗，切回来还在。
+ */
+@Composable
+internal fun WechatMinimizedCall(
+    call: WechatViewModel.VideoCallSession,
+    data: WechatData,
+    dataRoot: File,
+    onExpand: () -> Unit,
+    onHangUp: () -> Unit,
+) {
+    var nowElapsed by remember(call.callId) { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(call.callId) {
+        while (true) {
+            nowElapsed = android.os.SystemClock.elapsedRealtime()
+            delay(1000)
+        }
+    }
+    val elapsed = (nowElapsed - call.startedElapsed).coerceAtLeast(0L)
+    val thumb = callFramePaths(data, data.chat(call.chatId), call.callId).lastOrNull()
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(12.dp)
+                .width(104.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onExpand),
+        ) {
+            Box(Modifier.fillMaxWidth().height(124.dp), contentAlignment = Alignment.Center) {
+                if (thumb != null) {
+                    SubcomposeAsyncImage(
+                        model = File(dataRoot, thumb),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(Modifier.alpha(0.8f)) {
+                        WxContactAvatar(data = data, contactId = call.contactId, size = 56.dp)
+                    }
+                }
+                Text(
+                    WechatPromptKit.callClock(elapsed),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.wx_call_mini_hint),
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Wx.red)
+                        .clickable(onClick = onHangUp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WxIcon(
+                        WxIcCallEnd,
+                        contentDescription = stringResource(R.string.wx_call_hangup),
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
 // app 级来电覆盖层（根导航层挂载）
 // ----------------------------------------------------------------------
 
@@ -854,11 +1127,11 @@ internal fun WechatIncomingCallHost(
     onOpenWechat: () -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
-    val activeCall by viewModel.videoCall.collectAsState()
     val dialing by viewModel.dialingChatId.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val pending = data.pendingVideoCall ?: return
-    if (activeCall != null || dialing != null) return
+    // 正在拨打时先不盖；通话中照常弹——接听会先结束当前通话（§1.5 修订）。
+    if (dialing != null) return
     val graph = LocalTellevGraph.current
     val accent by graph.themeAccentFlow.collectAsState()
     val appDark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -870,7 +1143,6 @@ internal fun WechatIncomingCallHost(
             data = data,
             chat = null,
             dataRoot = dataRoot,
-            sessionCharacterId = null,
             onAccept = {
                 viewModel.acceptIncomingCall()
                 onOpenWechat()

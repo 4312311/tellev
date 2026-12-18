@@ -39,10 +39,59 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("[挂断]"))
         assertTrue(turn.contains("img_Declare"))
         assertTrue(turn.contains("不要输出 [文本]、[图片]"))
+        // 每条台词必须有说出口的话；括号动作不能单独成行（纯括号回复的事故）。
+        assertTrue(turn.contains("每一条 [视频通话] 都必须有一句说出口的话"))
+        assertTrue(turn.contains("只有括号、没有台词的行是错误输出"))
+        // 画面行用通用占位符提示词，不写死语言。
+        assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
+        assertTrue(turn.contains("用中文、英文或标签写都可以"))
+        assertTrue(turn.contains("喂？看得到我吗（把手机举高了些）"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
         assertTrue(!turn.contains("上一帧画面提示词"))
+    }
+
+    @Test fun `the image tier single prompt teaches how to start a call and shows the action line`() {
+        val image = WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE)
+        assertTrue(image.contains("你可以主动给 {{user}} 打视频通话"))
+        assertTrue(image.contains("[视频来电]"))
+        assertTrue(image.contains("这一轮就只写这一行"))
+        assertTrue(image.contains("来电动作行示例"))
+        // 其他档位没有通话能力，也没有来电规则。
+        listOf(WX_TIER_TEXT, WX_TIER_VIDEO).forEach { tier ->
+            val prompt = WechatPromptKit.initialSingleChatPrompt(tier)
+            assertTrue("$tier must not declare calls", !prompt.contains("[视频来电]"))
+            assertTrue("$tier must not teach calls", !prompt.contains("你可以主动给 {{user}} 打视频通话"))
+        }
+    }
+
+    @Test fun `the image tier story prompt shows the call action line`() {
+        val image = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
+        assertTrue(image.contains("[视频来电]"))
+        assertTrue(image.contains("来电动作行的写法示例"))
+        assertTrue(image.contains("想给 TA 看什么"))
+        assertTrue(!WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO).contains("[视频来电]"))
+    }
+
+    @Test fun `a call round never carries the call history guard`() {
+        val base = data(contact("p1", "林雨"))
+        val d = base.copy(chats = base.chats.map {
+            it.copy(messages = listOf(
+                WxMessage(
+                    id = "m1", senderId = "p1", type = WX_MSG_TEXT, text = "喂",
+                    createdAtMillis = 1L, fromAi = true, callId = "call-1",
+                ),
+            ))
+        })
+        val turn = WechatPromptKit.chatCallUserTurn(
+            d, d.chats.single(), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+        )
+        // 通话规则要求写 [视频通话]，历史通话行说明不能混进来。
+        assertTrue(!turn.contains("这次不是通话"))
+        // 同一个窗口的普通轮次会带上。
+        assertTrue(WechatPromptKit.chatUserTurn(d, d.chats.single(), mediaTier = WX_TIER_IMAGE).contains("这次不是通话"))
     }
 
     @Test fun `call trigger contexts differ for opening outgoing and ongoing rounds`() {

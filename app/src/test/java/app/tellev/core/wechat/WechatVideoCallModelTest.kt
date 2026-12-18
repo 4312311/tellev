@@ -45,6 +45,7 @@ class WechatVideoCallModelTest {
             id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT,
             startedAtMillis = 1000L, endedAtMillis = 106_000L, durationSec = 105,
             lastFramePath = "user/images/call-1-frame3.png",
+            framePaths = listOf("user/images/call-1-frame1.png", "user/images/call-1-frame2.png", "user/images/call-1-frame3.png"),
         )
         val message = WxMessage(
             id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "喂，看得到我吗",
@@ -80,6 +81,7 @@ class WechatVideoCallModelTest {
             """{"id":"c","contactId":"p1","direction":"in","startedAtMillis":1,"endedAtMillis":2,"durationSec":1,"future":true}""",
         )
         assertEquals("", call.lastFramePath)
+        assertEquals(emptyList<String>(), call.framePaths)
         val pending = json.decodeFromString(
             WxPendingCall.serializer(),
             """{"id":"p","contactId":"p2","createdAtMillis":3}""",

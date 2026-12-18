@@ -52,17 +52,18 @@ object WechatPromptKit {
     private fun promptLines(lines: List<String>): String = lines.joinToString("\n")
 
     // ----------------------------------------------------------------------
-    // How a picture's two tags are filled: the built-in wording, or the world book's rules
+    // How a picture's two tags are filled: one universal rule, the world book's own rules win
     // ----------------------------------------------------------------------
 
     /**
-     * Tags whose mention in a world book means the book has image-prompt rules of its own: the
+     * Tags whose mention in a world book means the book has image / video rules of its own: the
      * prompt tag, its `[img]` alias, or a declare tag. Such a book says in which language and
      * what format the prompt is written and what the declare holds, usually with examples of
      * its own — an English prompt with a 40~80-character Chinese summary taught next to it is
      * a second, conflicting set of rules.
      */
-    private val WORLD_BOOK_IMAGE_RULE_TAG = Regex("""\[(?:image|img)\]|(?:img|pic|image)_Declare""", RegexOption.IGNORE_CASE)
+    private val WORLD_BOOK_IMAGE_RULE_TAG =
+        Regex("""\[(?:image|img|video)\]|(?:img|pic|image|video)_Declare""", RegexOption.IGNORE_CASE)
 
     /**
      * Whether the world book text a request carries ([worldText]) has image-prompt rules: see
@@ -71,59 +72,75 @@ object WechatPromptKit {
     fun worldBookHasImageRules(worldText: String): Boolean = WORLD_BOOK_IMAGE_RULE_TAG.containsMatchIn(worldText)
 
     /**
-     * What the phone-side prompts say of the two tags when the world book has the image rules
+     * The universal form of a picture's two tags, written into every built-in prompt's format
+     * example: both tags as placeholders. `\${GLOBAL_PROMPT}` is what image-prompt world books
+     * commonly call the text inside the prompt tag, so the model reads the blank as "the
+     * prompt itself"; the app hands whatever is written there to the generator untouched.
+     */
+    private const val IMAGE_TAG_FORMAT = "[img_Declare]\${IMG_DECLARE}[/img_Declare][image]\${GLOBAL_PROMPT}[/image]"
+
+    /** [IMAGE_TAG_FORMAT] for a video: the video prompt tag and its declare. */
+    private const val VIDEO_TAG_FORMAT = "[video_Declare]\${VIDEO_DECLARE}[/video_Declare][video]\${GLOBAL_PROMPT}[/video]"
+
+    /**
+     * The universal rule of the two tags ([IMAGE_TAG_FORMAT] / [VIDEO_TAG_FORMAT]), shared by
+     * every built-in prompt: the prompt may be Chinese, English or tags — the world book's own
+     * rules decide language and format when there are any, otherwise the model writes it whole.
+     * [where] names the block the rules are found in (【世界设定】 for the phone requests, 世界书
+     * for the story).
+     */
+    private fun mediaTagRule(kind: String, where: String = "【世界设定】"): String {
+        val video = kind == WX_MSG_VIDEO
+        val format = if (video) VIDEO_TAG_FORMAT else IMAGE_TAG_FORMAT
+        val target = if (video) "视频端" else "生图端"
+        val declare = if (video) "\${VIDEO_DECLARE}" else "\${IMG_DECLARE}"
+        val ruleName = if (video) "生图 / 视频规则" else "生图规则"
+        return "两个标签紧挨着写、中间不换行：$format。" +
+            "\${GLOBAL_PROMPT} 是交给${target}的提示词，用中文、英文或标签写都可以；" +
+            "${declare} 是给人看的一句画面描述（默认中文，40~80 字）。" +
+            "${where}里有${ruleName}时，语言、格式、标签、描述的长短一律照它；没有规则就按画面自己写全。" +
+            "示例里的 \${…} 是占位符，实际输出里不要出现。"
+    }
+
+    /**
+     * The stronger sentence for a request whose world book has its own rules
      * ([worldBookHasImageRules]): the book decides, the app passes the prompt on untouched.
      */
-    private const val WORLD_BOOK_IMAGE_RULES =
-        "【世界设定】里有生图规则：这两个标签里写什么——提示词用中文、英文还是标签，[img_Declare] 写什么、写多长——" +
-            "一律按它，不要按别的习惯写；[image] 标签里的内容会原样交给生图端，不要翻译或改写成别的语言。"
+    private fun worldBookRuleNote(kind: String, where: String): String =
+        if (kind == WX_MSG_VIDEO) {
+            "${where}里有生图 / 视频规则：这两个标签里写什么——提示词用中文、英文还是标签，[video_Declare] 写什么、写多长——" +
+                "一律按它，不要按别的习惯写；[video] 里的内容会原样交给视频端，不要翻译或改写成别的语言。"
+        } else {
+            "${where}里有生图规则：这两个标签里写什么——提示词用中文、英文还是标签，[img_Declare] 写什么、写多长——" +
+                "一律按它，不要按别的习惯写；[image] 里的内容会原样交给生图端，不要翻译或改写成别的语言。"
+        }
 
-    /** [WORLD_BOOK_IMAGE_RULES] for the story prompt, where the book is not under a 【世界设定】 heading. */
-    private const val STORY_WORLD_BOOK_IMAGE_RULES =
-        "这两个标签里写什么——提示词用中文、英文还是标签，[img_Declare] 写什么、写多长——一律按世界书里的生图规则，不要按别的习惯写；" +
-            "[image] 标签里的内容会原样交给生图端，不要翻译或改写成别的语言。"
-
-    /**
-     * A picture of the format examples while the world book has the image rules: both tags as
-     * placeholders. `\${GLOBAL_PROMPT}` is what image-prompt world books commonly call the
-     * text inside the prompt tag, so the model reads the blank as "what the book has me write".
-     */
-    private const val WORLD_BOOK_EXAMPLE_IMAGE = "[img_Declare]\${IMG_DECLARE}[/img_Declare][image]\${GLOBAL_PROMPT}[/image]"
-
-    /** Said in front of a format example whose picture line is two placeholders. */
-    private fun placeholderNote(where: String) = "示例里的 \${…} 是占位符，代表按${where}生图规则写出的描述和提示词，实际输出里不要出现；"
+    /** Said in front of a format example whose picture / video is placeholders. */
+    private fun placeholderNote() =
+        "示例里的 \${…} 是占位符，代表要写的画面描述和提示词，实际输出里不要出现；"
 
     /**
-     * Rule 5's picture line / video line of the chat prompts: the one kind the tier asks for,
-     * written out whole (the tier never has the other one to refer to), followed by what the
-     * two tags must hold — the built-in content rule, or the world book's when it has the
-     * image rules ([worldBookHasImageRules]; pictures only, the video wording is the same then).
+     * Rule 5's picture / video line of the chat prompts: the one kind the tier asks for, with
+     * the universal tag rule and the content rule; with [worldBookRules] the world book's own
+     * rules are said once more as the stronger word.
      */
-    private fun chatMediaRules(tier: String, worldBookImageRules: Boolean): List<String> = when (normalizeTier(tier)) {
-        WX_TIER_IMAGE -> if (worldBookImageRules) listOf(
-            "- [图片]：先写 [img_Declare]…[/img_Declare]，紧接着写 [image]…[/image]。两个标签紧挨着写，中间不换行。",
-            "- " + WORLD_BOOK_IMAGE_RULES,
-        ) else listOf(
-            "- [图片]：先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），" +
-                "紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。",
-            MEDIA_CONTENT_RULE,
-        )
-        WX_TIER_VIDEO -> listOf(
-            "- [视频]：先写 [video_Declare]画面里谁在做什么[/video_Declare] 的中文描述（40~80 字），" +
-                "紧接着写英文视频提示词，放在 [video]…[/video] 里。两个标签紧挨着写，中间不换行。",
-            MEDIA_CONTENT_RULE,
-        )
+    private fun chatMediaRules(tier: String, worldBookRules: Boolean): List<String> = when (normalizeTier(tier)) {
+        WX_TIER_IMAGE, WX_TIER_VIDEO -> {
+            val kind = if (normalizeTier(tier) == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE
+            listOf("- [${if (kind == WX_MSG_VIDEO) "视频" else "图片"}]：" + mediaTagRule(kind), MEDIA_CONTENT_RULE) +
+                (if (worldBookRules) listOf("- " + worldBookRuleNote(kind, "【世界设定】")) else emptyList())
+        }
         else -> emptyList()
     }
 
     /**
-     * What a picture / video's Chinese description and English prompt must cover: who is in it,
-     * hair, clothing and how much it leaves bare, what they are doing, their expression — the
-     * prompt is what the generator reads, so a vague one comes out as a faceless body.
+     * What a picture / video's description and prompt must cover: who is in it, hair, clothing
+     * and how much it leaves bare, what they are doing, their expression — the prompt is what
+     * the generator reads, so a vague one comes out as a faceless body.
      */
     private const val MEDIA_CONTENT_RULE =
-        "- 中文描述要写全画面：人物是谁（名字或身份）、发型发色、穿了什么、暴露程度、在做什么、表情神态；" +
-            "纯风景、宠物、物品、食物就写画面本身。英文提示词把这些要素同样写全——app 靠它生成图，写得笼统人就面目模糊。"
+        "- 画面描述要写全画面：人物是谁（名字或身份）、发型发色、穿了什么、暴露程度、在做什么、表情神态；" +
+            "纯风景、宠物、物品、食物就写画面本身。提示词把这些要素同样写全——app 靠它生成图 / 视频，写得笼统人就面目模糊。"
 
     /**
      * The last rule of the single and group chat prompts alike, in every content tier. Left to
@@ -179,7 +196,9 @@ object WechatPromptKit {
                 "大约每两轮至少发一张，一轮最多两张；上一轮刚发过、这一轮确实没什么可看的，就只发文字。" +
                 "其他类型只在人设和剧情自然需要时才用：情绪上来了、话多、懒得打字的时候发 [语音]；" +
                 "节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；" +
-                "想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。"
+                "想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。" +
+                "聊天记录里如果出现 [视频通话] / [视频通话·画面] 行，那是以前视频通话留下的记录，只当背景，不要模仿——" +
+                "普通回复里不要输出这两种行（也不要写 [挂断]），要发画面就按 [图片] 写。"
         WX_TIER_VIDEO ->
             "绝大多数消息用 [文本]，但这个版本可以发视频：{{user}} 打开微信是想多看到你的，发视频要比现实中勤。" +
                 "隔两三轮拍一段 [视频] 发给 TA——随手拍的一段眼前的热闹、想给 TA 看会动的自己" +
@@ -201,7 +220,9 @@ object WechatPromptKit {
         WX_TIER_IMAGE ->
             "绝大多数消息用 [文本]，但这个版本可以发图，群里要比现实中更热闹：一轮里通常就有人发 [图片]" +
                 "——摸鱼日常、午餐、风景、搞笑截图、自拍，一轮里合计最多三张，没人有图可发就都是文字。" +
-                "其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。"
+                "其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。" +
+                "群成员与用户的私聊记录里可能出现 [视频通话] / [视频通话·画面] 行，那是以前视频通话的记录，只当背景，" +
+                "不要在群回复里模仿；这个窗口不会产生这两种行。"
         WX_TIER_VIDEO ->
             "绝大多数消息用 [文本]，但这个版本可以发视频，群里要比现实中更热闹：隔一两轮就有人发 [视频]" +
                 "——随手拍的一段眼前的热闹，一轮里合计最多两段，没人有视频可发就都是文字。" +
@@ -242,14 +263,12 @@ object WechatPromptKit {
             else -> emptyList()
         }
 
-    /** The picture of a chat format example: two placeholders while the world book has the image rules. */
-    private fun chatExampleImage(worldBookImageRules: Boolean, builtin: String): String =
-        if (worldBookImageRules) WORLD_BOOK_EXAMPLE_IMAGE else builtin
-
     /** Output rules for one-on-one windows, written into the single-chat slot on first load. */
     fun initialSingleChatPrompt(tier: String, worldBookImageRules: Boolean = false): String {
-        // Only the image tier has picture lines to hand over to the book.
-        val byBook = worldBookImageRules && normalizeTier(tier) == WX_TIER_IMAGE
+        // Both media tiers hand their tags to the book's rules; the text tier has no media.
+        val byBook = worldBookImageRules && normalizeTier(tier) != WX_TIER_TEXT
+        // Video calls exist on the image tier only ([WechatViewModel.videoCallAvailable]).
+        val callOffset = if (normalizeTier(tier) == WX_TIER_IMAGE) 1 else 0
         return promptLines(
         listOf(
             "你正在微信上和 {{user}} 私聊，扮演「{{chatName}}」。微信里的当前时间是 {{now}}。请遵守：",
@@ -267,24 +286,28 @@ object WechatPromptKit {
             "- [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住 {{user}} 说过的某一句话。",
             "6. " + singleMainRule(tier, byBook) + chatNoMediaRule(tier, single = true),
             "7. {{user}} 发来的红包 / 转账还没被处理时，可以在 <wechat> 块里写一行动作行来处理：[领取红包]、[收转账]、[退转账]。动作行不算消息：单独一行，不写时间、不写发送人、不写消息内容，app 会把结果标到那条红包 / 转账上。你自己发的红包 / 转账不要写动作行——{{user}} 点没点开看那条的行尾和「（系统提示）」行就行；系统提示是 app 写的，里面的「你」就是 {{user}}。聊天记录里 {{user}} 发来的红包 / 转账行尾标的「待领取 / 已领取」「待收款 / 已收款 / 已退还」就是每条的当前状态，标了已领 / 已收 / 已退的不要再写动作行。不止一条没处理时，一个动作行对应一条，按从新到旧依次处理；要指定处理哪条，就在动作行后面写那条的金额或备注里的字（如 [领取红包]66.66、[收转账]房租）。要不要处理由你按剧情判断：关系近、金额应景、场合合适就处理，并在随后的消息里自然反应（谢谢老板、调侃金额、收转账前先掂量…）；赌气、开玩笑或场合不合就不写，红包 / 转账先挂着。大额转账没有正当理由就先别收。",
-            "8. [内心] 只在口是心非或情绪起伏大的时候写：说出口的和心里想的不一样，或者心里压着不肯说的话" +
+        ) + (if (callOffset > 0) listOf(
+            "8. 你可以主动给 {{user}} 打视频通话：真的很想见 TA、想给 TA 看什么、有话不适合打字说、吃醋或撒娇求证、剧情需要当面说的时候。写法：在 <wechat> 块里单独写一行 [视频来电]，这一轮就只写这一行（块里不再写别的消息行）；它不产生消息，{{user}} 接不接由 TA 决定。要克制：刚挂断、刚被拒、TA 明显在忙、场合不合适时不要打，不要连续两轮发起。接通后的通话内容由之后的通话请求生成，这里不要写通话里的对话。",
+        ) else emptyList()) + listOf(
+            "${8 + callOffset}. [内心] 只在口是心非或情绪起伏大的时候写：说出口的和心里想的不一样，或者心里压着不肯说的话" +
                 "（嘴上逞强、暗自高兴、吃醋、心虚、害怕）。说出口的就是心里想的，就不要写。一轮里最多一两条消息带 [内心]，" +
                 "大多数轮一条都没有；它只能跟在 [文本] 后面，不能单独成一条，也不要接在 [语音]、[引用] 后面。" +
                 "用第一人称口语写一两句真正的心里话，可以和说出口的相反。",
-            "9. 禁止替 {{user}} 发言或描写 {{user}} 的行为和内心；{{user}} 没有新消息时不要自问自答。",
-            "10. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。",
-            "11. 一次回复 1~15 条。条数由你和 {{user}} 的关系、正在聊的话题和当下的情绪决定：" +
+            "${9 + callOffset}. 禁止替 {{user}} 发言或描写 {{user}} 的行为和内心；{{user}} 没有新消息时不要自问自答。",
+            "${10 + callOffset}. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。",
+            "${11 + callOffset}. 一次回复 1~15 条。条数由你和 {{user}} 的关系、正在聊的话题和当下的情绪决定：" +
                 "聊得火热、情绪激动时就连发一串短消息（连发多条合起来其实就一两句话的信息量），交代一件事或简单应答时一两条就够。" + LIVENESS_RULE,
-            "12. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用。",
-            "13. " + stageRule("【你扮演的对象】里", "TA ", "【最近剧情】和【聊天记录】"),
-            "14. " + NO_NAG_RULE,
+            "${12 + callOffset}. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用。",
+            "${13 + callOffset}. " + stageRule("【你扮演的对象】里", "TA ", "【最近剧情】和【聊天记录】"),
+            "${14 + callOffset}. " + NO_NAG_RULE,
             "",
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
             "输出格式示例（假设当前时间是 2026-12-05 23:14；把各类型演示一遍，实际回复按需选用，不要每轮都用全；" +
-                (if (byBook) placeholderNote("【世界设定】里的") else "") +
-                "这次示例没有动作行——只在 {{user}} 真有挂着没领 / 没收的红包、转账时才写：" +
+                placeholderNote() +
+                "这次示例没有红包 / 转账的动作行——只在 {{user}} 真有挂着没领 / 没收的红包、转账时才写：" +
                 "单独一行、不写时间不写发送人，如 [领取红包]66.66，写法见第 7 条；" +
+                (if (callOffset > 0) "末尾另有一份来电动作行的示例，只在剧情真的要打来时写；" else "") +
                 "[内心] 也是演示写法，大多数轮一条都不写）：",
             "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
             """<wechat date="2026-12-05" chatType="私聊" chatName="{{chatName}}">""",
@@ -294,14 +317,8 @@ object WechatPromptKit {
             "[23:16] [语音]{{chatName}}: 我跟你说，今天那个客户真是气死我了",
         ) + chatExampleMedia(
             tier, "{{chatName}}", "23:17",
-            image = chatExampleImage(
-                byBook,
-                "[img_Declare]栗色长发的{{chatName}}刚进门还没换下外面那条裙子，站在玄关的镜子前回头自拍，裙摆掀起一角，冲镜头笑[/img_Declare]" +
-                    "[image]a young woman with long chestnut hair taking a mirror selfie in the hallway, still in the dress she wore out, " +
-                    "the hem lifted a little, looking back over her shoulder with a smile, warm indoor light, anime style[/image]",
-            ),
-            video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
-                "[video]heavy rain streaming down a window glass at night, neon lights reflected on the wet street below, cinematic[/video]",
+            image = IMAGE_TAG_FORMAT,
+            video = VIDEO_TAG_FORMAT,
         ) + listOf(
             "[23:19] [红包]{{chatName}}: 66.66元|拿去买点好吃的",
             "[23:19] [转账]{{chatName}}: 500元|这个月的房租",
@@ -310,14 +327,20 @@ object WechatPromptKit {
             // 口是心非的演示，同时示范「留钩子不送客」：不拿客气话把人送走。
             "[23:20] [文本]{{chatName}}: 谁想你了[内心]刚才还在翻你的朋友圈",
             "</wechat>",
-        ),
+        ) + (if (callOffset > 0) listOf(
+            "",
+            "来电动作行示例（只在剧情真的要打来时写；这一轮块里只写这一行、不写别的消息行；接不接由 {{user}} 决定，不接就是未接来电）：",
+            """<wechat date="2026-12-05" chatType="私聊" chatName="{{chatName}}">""",
+            "[视频来电]",
+            "</wechat>",
+        ) else emptyList()),
     )
     }
 
     /** Output rules for group windows, written into the group-chat slot on first load. */
     fun initialGroupChatPrompt(tier: String, worldBookImageRules: Boolean = false): String {
-        // Only the image tier has picture lines to hand over to the book.
-        val byBook = worldBookImageRules && normalizeTier(tier) == WX_TIER_IMAGE
+        // Both media tiers hand their tags to the book's rules; the text tier has no media.
+        val byBook = worldBookImageRules && normalizeTier(tier) != WX_TIER_TEXT
         return promptLines(
         listOf(
             "你正在微信群聊「{{chatName}}」中，扮演群里的多位成员。微信里的当前时间是 {{now}}。请遵守：",
@@ -352,7 +375,7 @@ object WechatPromptKit {
             "输出前自查一遍：最后一条消息后面有没有单独一行 </wechat>？没有就补上。",
             "",
             "输出格式示例（假设当前时间是 2026-12-05 23:14；成员名仅作演示，实际用群成员名单里的名字；把各类型演示一遍，实际回复按需选用；" +
-                (if (byBook) placeholderNote("【世界设定】里的") else "") +
+                placeholderNote() +
                 "示例里的 [抢红包] 演示动作行的写法——单独一行、不写时间不写发送人，后面是按先后顺序抢的成员名单，" +
                 "只在群里真有没抢完的红包时才写；" +
                 "[内心] 也是演示写法，大多数轮一条都不写）：",
@@ -362,13 +385,8 @@ object WechatPromptKit {
             "[23:15] [文本]陈阳: 别不信，我刚看到的",
         ) + chatExampleMedia(
             tier, "林雨", "23:16",
-            image = chatExampleImage(
-                byBook,
-                "[img_Declare]一只圆滚滚的橘猫卡在纸箱里，只露出个脑袋[/img_Declare]" +
-                    "[image]a chubby orange tabby cat stuck in a cardboard box, only its head poking out, photo style[/image]",
-            ),
-            video = "[video_Declare]邻居家没人牵的金毛在楼下小跑，绳子拖在地上[/video_Declare]" +
-                "[video]a golden retriever trotting down a residential street dragging its loose leash, handheld phone footage[/video]",
+            image = IMAGE_TAG_FORMAT,
+            video = VIDEO_TAG_FORMAT,
         ) + listOf(
             "[23:17] [语音]陈阳: 我跟你们说，这事儿离谱得很",
             "[23:17] [红包]陈阳: 8.88元|3份|沾沾喜气",
@@ -382,44 +400,39 @@ object WechatPromptKit {
     )
     }
 
-    /**
-     * `<post>`'s body in a format example's first line: the text, then the tier's kind, twice.
-     * Pictures are two placeholders while the world book has the image rules
-     * ([worldBookHasImageRules]).
-     */
-    private fun postExampleTemplate(tier: String, worldBookImageRules: Boolean): String = when (normalizeTier(tier)) {
-        WX_TIER_IMAGE -> if (worldBookImageRules) WORLD_BOOK_EXAMPLE_IMAGE.repeat(2) else
-            "[img_Declare]图片1的中文简述[/img_Declare][image]英文提示词1[/image][img_Declare]图片2的中文简述[/img_Declare][image]英文提示词2[/image]"
-        WX_TIER_VIDEO ->
-            "[video_Declare]视频1的中文简述[/video_Declare][video]英文提示词1[/video][video_Declare]视频2的中文简述[/video_Declare][video]英文提示词2[/video]"
+    /** `<post>`'s body in a format example's first line: the text, then the tier's kind, twice. */
+    private fun postExampleTemplate(tier: String): String = when (normalizeTier(tier)) {
+        WX_TIER_IMAGE -> IMAGE_TAG_FORMAT.repeat(2)
+        WX_TIER_VIDEO -> VIDEO_TAG_FORMAT.repeat(2)
         else -> ""
     }
 
     /**
      * What a `<post>` holds after its text, per tier. [feedName] is where the model reads the
      * posts that exist already (the phone's 【朋友圈现状】, the story's `{{wxMoments}}`).
-     * [worldBookImageRules] is the sentence that hands the two tags' wording to the world
-     * book's image rules, or null for the built-in content rule.
+     * [worldBookRules] adds the world book's own rules as the stronger word; [where] names the
+     * block the rules are found in.
      */
-    private fun postMediaRule(tier: String, feedName: String, worldBookImageRules: String? = null): String {
+    private fun postMediaRule(
+        tier: String,
+        feedName: String,
+        worldBookRules: Boolean = false,
+        where: String = "【世界设定】",
+    ): String {
         fun tags(vararg names: String) = names.joinToString("、") { "[$it]" }
         fun noMedia(kind: String, vararg names: String) =
             "这个版本不配$kind：不要写 ${tags(*names)}；${feedName}里已有的${kind}是以前配的，不要模仿。"
         return when (normalizeTier(tier)) {
             WX_TIER_IMAGE ->
                 "标签内先写动态文字（必须有，不能只发图）；联系人的动态大多配图：接在动态文字后面，每条动态配 1~3 张不等，按内容定，不要每条都一样多（偶尔也可以不配）。" +
-                    (if (worldBookImageRules != null) {
-                        "每张图是一组：[img_Declare]…[/img_Declare] 紧跟 [image]…[/image]。" + worldBookImageRules
-                    } else {
-                        "每张图是一组：[img_Declare]画面里谁在做什么[/img_Declare] 紧跟 [image]英文生图提示词[/image]。" +
-                            MEDIA_CONTENT_RULE.drop(2)
-                    }) +
+                    "每张图是一组：" + mediaTagRule(WX_MSG_IMAGE, where) + MEDIA_CONTENT_RULE.drop(2) +
+                    (if (worldBookRules) worldBookRuleNote(WX_MSG_IMAGE, where) else "") +
                     "配多张就一组接一组直接挨着写，中间不要加 | 或任何分隔符。" +
                     noMedia("视频", "video_Declare", "video")
             WX_TIER_VIDEO ->
                 "标签内先写动态文字（必须有，不能只发视频）；联系人的动态大多配视频：接在动态文字后面，每条动态配 1~3 段不等，按内容定，不要每条都一样多（偶尔也可以不配）。" +
-                    "每段视频是一组：[video_Declare]画面里谁在做什么[/video_Declare] 紧跟 [video]英文视频提示词[/video]。" +
-                    MEDIA_CONTENT_RULE.drop(2) +
+                    "每段视频是一组：" + mediaTagRule(WX_MSG_VIDEO, where) + MEDIA_CONTENT_RULE.drop(2) +
+                    (if (worldBookRules) worldBookRuleNote(WX_MSG_VIDEO, where) else "") +
                     "配多段就一组接一组直接挨着写，中间不要加 | 或任何分隔符。" +
                     noMedia("图片", "img_Declare", "image")
             else ->
@@ -428,19 +441,10 @@ object WechatPromptKit {
         }
     }
 
-    /**
-     * The pictures / videos of the moments example's two new posts, per tier; pictures are
-     * placeholders while the world book has the image rules ([worldBookHasImageRules]).
-     */
-    private fun momentsExampleMedia(tier: String, worldBookImageRules: Boolean): Pair<String, String> = when (normalizeTier(tier)) {
-        WX_TIER_IMAGE -> if (worldBookImageRules) WORLD_BOOK_EXAMPLE_IMAGE.repeat(3) to WORLD_BOOK_EXAMPLE_IMAGE else "[img_Declare]吧台上的一杯威士忌，冰球慢慢化开[/img_Declare][image]a glass of whisky on a bar counter, an ice sphere slowly melting, dim warm light[/image]" +
-            "[img_Declare]窗外雨夜的街景，霓虹映在湿漉漉的马路上[/img_Declare][image]night city street seen through a rain-streaked bar window, neon signs reflected on the wet road[/image]" +
-            "[img_Declare]吧台角落打盹的橘猫，尾巴垂了下来[/img_Declare][image]an orange tabby cat curled up dozing on a bar stool, tail hanging down, dim warm light[/image]" to
-            "[img_Declare]一桌冒着热气的家常菜，四菜一汤[/img_Declare][image]a table of home-cooked dishes with steam rising, four dishes and a soup, warm kitchen light[/image]"
-        WX_TIER_VIDEO -> "[video_Declare]杯里的威士忌晃出一圈圈波纹，冰球贴着杯壁转[/video_Declare][video]whisky swirling slowly in a glass on a bar counter, an ice sphere rolling along the glass, cinematic[/video]" +
-            "[video_Declare]窗外的雨夜街景，霓虹灯在雨里晕开[/video_Declare][video]night city street seen through a rain-streaked bar window, neon signs blooming in the rain[/video]" +
-            "[video_Declare]吧台角落的橘猫翻了个身继续打盹[/video_Declare][video]an orange tabby cat on a bar stool rolling over and dozing on, dim warm light[/video]" to
-            "[video_Declare]家常菜端上桌，热气往上冒[/video_Declare][video]home-cooked dinner dishes carried to a table, steam rising, warm kitchen light[/video]"
+    /** The pictures / videos of the moments example's two new posts, per tier (placeholders). */
+    private fun momentsExampleMedia(tier: String): Pair<String, String> = when (normalizeTier(tier)) {
+        WX_TIER_IMAGE -> IMAGE_TAG_FORMAT.repeat(3) to IMAGE_TAG_FORMAT
+        WX_TIER_VIDEO -> VIDEO_TAG_FORMAT.repeat(3) to VIDEO_TAG_FORMAT
         else -> "" to ""
     }
 
@@ -457,18 +461,18 @@ object WechatPromptKit {
      * background blocks; the mode's ask arrives as the user turn.
      */
     fun initialMomentsPrompt(tier: String, worldBookImageRules: Boolean = false): String {
-        // Only the image tier has picture lines to hand over to the book.
-        val byBook = worldBookImageRules && normalizeTier(tier) == WX_TIER_IMAGE
-        val (post7Media, post8Media) = momentsExampleMedia(tier, byBook)
+        // Both media tiers hand their tags to the book's rules; the text tier has no media.
+        val byBook = worldBookImageRules && normalizeTier(tier) != WX_TIER_TEXT
+        val (post7Media, post8Media) = momentsExampleMedia(tier)
         return promptLines(
             listOf(
                 "你在为 {{user}} 的微信朋友圈生成内容，扮演「联系人」里列出的角色们。微信里的当前时间是 {{now}}。请遵守：",
                 "1. 整个回复由两部分组成：第一行是时间标签 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>，格式「yyyy-MM-dd HH:mm」，表示这一轮结束时的时间；其余是一个 <moments>…</moments> 块。块以单独一行 </moments> 结束：最后一条动态或互动写完后必须紧接它，不能省略。除此之外不得输出任何文字（禁止前言后语、旁白或解释）。",
                 """2. <moments> 块内可以有三种行：""",
-                """- <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字${postExampleTemplate(tier, byBook)}</post>：发一条新动态。""" +
+                """- <post id="编号" author="联系人名字" time="2026-12-05 22:10">动态文字${postExampleTemplate(tier)}</post>：发一条新动态。""" +
                     "id 写这条新动态的编号：朋友圈现状末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1，依此类推。" +
                     "author 必须一字不差取自联系人名单；time 可省略（默认当前时间），必须晚于或等于「上次刷新朋友圈」的时间、不能晚于当前时间。" +
-                    postMediaRule(tier, "朋友圈现状", if (byBook) WORLD_BOOK_IMAGE_RULES else null),
+                    postMediaRule(tier, "朋友圈现状", worldBookRules = byBook),
                 """- <like post="动态编号" by="联系人名字"/>：给一条动态点赞。post 写这条动态的编号：新动态写你给它的 id，已有动态写朋友圈现状里 # 后面的数字；by 写点赞的联系人。""",
                 """- <comment id="评论编号" post="动态编号" by="联系人名字" time="22:15" replyTo="被回复评论的编号">评论内容</comment>：评论或回复。""" +
                     "id 写这条评论的编号，格式是「动态编号.序号」：新动态下的评论从 .1 开始；已有动态下，接着朋友圈现状里已有的序号往后排" +
@@ -482,8 +486,8 @@ object WechatPromptKit {
                 "",
                 "输出前自查一遍：最后有没有单独一行 </moments>？没有就补上。",
                 "",
-                "格式示例（名字、时间和内容只是示意。这个示例假设：上面朋友圈现状的最后一条是 #6，所以本次新发的动态编号从 #7 起；现状里的 #3 是江棠阿姨的动态，它下面已有评论 3.1、3.2" +
-                    (if (byBook) "）。" + placeholderNote("【世界设定】里的") + " 示例：" else "）："),
+                "格式示例（名字、时间和内容只是示意。这个示例假设：上面朋友圈现状的最后一条是 #6，所以本次新发的动态编号从 #7 起；现状里的 #3 是江棠阿姨的动态，它下面已有评论 3.1、3.2）。" +
+                    placeholderNote() + "示例：",
                 "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
                 "<moments>",
                 """<post id="7" author="江棠阿姨" time="2026-12-05 22:10">下班了，一杯酒🥃$post7Media</post>""",
@@ -532,27 +536,14 @@ object WechatPromptKit {
      * carries no time for the phone to place it by.
      */
     fun initialStoryWechatPrompt(tier: String, worldBookImageRules: Boolean = false): String {
-        // Only the image tier has picture lines to hand over to the book.
-        val byBook = worldBookImageRules && normalizeTier(tier) == WX_TIER_IMAGE
-        // The story example's two chat blocks and two new posts, per tier.
-        // 示例里的人深夜也有精神（同单聊示例）：不给「累了就该睡了」留引子。
-        val singleImage = chatExampleImage(
-            byBook,
-            "[img_Declare]栗色长发的林雨刚进门还没换下外面那条裙子，站在玄关的镜子前回头自拍，裙摆掀起一角，冲镜头笑[/img_Declare]" +
-                "[image]a young woman with long chestnut hair taking a mirror selfie in the hallway, still in the dress she wore out, " +
-                "the hem lifted a little, looking back over her shoulder with a smile, warm indoor light, anime style[/image]",
-        )
-        val groupVideo = "[video_Declare]清晨的山间步道起了薄雾，路灯还没灭[/video_Declare]" +
-            "[video]morning mist drifting over a green mountain trail, street lamps still lit, cinematic[/video]"
+        // Both media tiers hand their tags to the book's rules; the text tier has no media.
+        val byBook = worldBookImageRules && normalizeTier(tier) != WX_TIER_TEXT
+        // The story example's two chat blocks and two new posts, per tier (placeholders).
+        val singleImage = IMAGE_TAG_FORMAT
+        val groupVideo = VIDEO_TAG_FORMAT
         val (post5Media, post6Media) = when (normalizeTier(tier)) {
-            WX_TIER_IMAGE -> if (byBook) WORLD_BOOK_EXAMPLE_IMAGE.repeat(2) to WORLD_BOOK_EXAMPLE_IMAGE else
-                "[img_Declare]江边的晚霞把云烧成橘红色[/img_Declare][image]sunset glow burning the clouds orange over a riverside promenade, warm tones[/image]" +
-                    "[img_Declare]入夜的江边步道空无一人，路灯刚亮[/img_Declare][image]an empty riverside walking path at dusk, street lamps just lit, warm tones[/image]" to
-                    "[img_Declare]摊在木桌上的云顶山步道地图，边角起了毛[/img_Declare][image]a well-worn paper hiking trail map of a green mountain spread on a wooden table[/image]"
-            WX_TIER_VIDEO ->
-                "[video_Declare]晚霞里的流云慢慢从江面飘过[/video_Declare][video]clouds drifting slowly over a riverside promenade at sunset, warm tones[/video]" +
-                    "[video_Declare]路灯刚亮的江边步道，晚风把落叶吹起[/video_Declare][video]an empty riverside walking path at dusk with fallen leaves swept by the wind, street lamps just lit[/video]" to
-                    "[video_Declare]手指沿着云顶山步道地图上的路线划过去[/video_Declare][video]a finger tracing the route on a paper hiking trail map of a green mountain spread on a table, handheld close-up[/video]"
+            WX_TIER_IMAGE -> IMAGE_TAG_FORMAT.repeat(2) to IMAGE_TAG_FORMAT
+            WX_TIER_VIDEO -> VIDEO_TAG_FORMAT.repeat(2) to VIDEO_TAG_FORMAT
             else -> "" to ""
         }
         return promptLines(
@@ -592,7 +583,7 @@ object WechatPromptKit {
             ) + (if (normalizeTier(tier) == WX_TIER_IMAGE) listOf(
                 // §4.2 视频通话设计文档：生图版正文声明视频来电能力（行标签全文统一
                 // [视频来电]）；文字版 / 视频版不含这段——AI 拿不到格式声明就输出不了可解析的来电行。
-                "5. 剧情合适时（想他了、有急事、情节需要），可以让对方打来视频通话：在 <wechat> 块里单独写一行 [视频来电]，要克制，不要连续发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。",
+                "5. 剧情合适时可以让对方打来视频通话——真的很想见 TA、想给 TA 看什么、有话不适合打字说、吃醋或撒娇求证、剧情需要当面说。写法：在对应私聊的 <wechat> 块里单独写一行 [视频来电]，这一轮那个块里就只写这一行、不写别的消息行；它不产生消息，{{user}} 接不接由 TA 决定。要克制：刚挂断、刚被拒、TA 明显在忙或场合不合适时不要打，不要连续两轮发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。",
             ) else emptyList()) + listOf(
                 (if (normalizeTier(tier) == WX_TIER_IMAGE) "6." else "5.") +
                     " 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
@@ -603,9 +594,9 @@ object WechatPromptKit {
                 "",
                 "【三、块的写法】",
                 "1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：",
-                """- <post id="编号" author="联系人昵称" time="yyyy-MM-dd HH:mm">动态文字${postExampleTemplate(tier, byBook)}</post> 发新动态：""" +
+                """- <post id="编号" author="联系人昵称" time="yyyy-MM-dd HH:mm">动态文字${postExampleTemplate(tier)}</post> 发新动态：""" +
                     "id 写这条新动态的编号——上面朋友圈末尾写了「本次新发的动态编号从 #几 起」，第一条新动态用它，第二条加 1；time 可省略。" +
-                    postMediaRule(tier, "上面朋友圈", if (byBook) STORY_WORLD_BOOK_IMAGE_RULES else null),
+                    postMediaRule(tier, "上面朋友圈", worldBookRules = byBook, where = "世界书"),
                 """- <like post="动态编号" by="联系人昵称"/> 点赞：post 写动态编号，新动态用它的 id，已有动态用朋友圈现状里 # 后面的数字。""",
                 """- <comment id="评论编号" post="动态编号" by="联系人昵称" time="HH:mm" replyTo="被回复评论的编号">评论内容</comment> 评论或回复：""" +
                     "评论编号是「动态编号.序号」，新动态下的从 .1 开始，已有动态下接着现状里已有的序号往后排；replyTo 写被回复评论的编号，直接评论时省略；" +
@@ -620,22 +611,26 @@ object WechatPromptKit {
                 "3. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种：[文本] 直接写内容（可以夹 emoji），" +
                     "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条、大多数轮一条都没有，只能跟在 [文本] 后面；[语音] 写说出来的话；" +
                     when (normalizeTier(tier)) {
-                        WX_TIER_IMAGE -> if (byBook) {
-                            "[图片] 先写 [img_Declare]…[/img_Declare]，紧接着写 [image]…[/image]，中间不换行——剧情里有想给对方看的东西就发图，比现实中勤一些，一轮最多两张；"
-                        } else {
-                            "[图片] 先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），紧接着写英文生图提示词并放在 [image]…[/image] 里——剧情里有想给对方看的东西就发图，比现实中勤一些，一轮最多两张；"
-                        }
-                        WX_TIER_VIDEO -> "[视频] 先写 [video_Declare]画面里谁在做什么[/video_Declare] 的中文描述（40~80 字），紧接着写英文视频提示词并放在 [video]…[/video] 里——剧情里有想给对方看的画面就拍一段，比现实中勤一些，一轮最多一段；"
+                        WX_TIER_IMAGE -> "[图片] " + mediaTagRule(WX_MSG_IMAGE, "世界书") +
+                            "剧情里有想给对方看的东西就发图，比现实中勤一些，一轮最多两张；"
+                        WX_TIER_VIDEO -> "[视频] " + mediaTagRule(WX_MSG_VIDEO, "世界书") +
+                            "剧情里有想给对方看的画面就拍一段，比现实中勤一些，一轮最多一段；"
                         else -> ""
                     } +
                     "[红包] 写「金额元|留言」，群聊拼手气写「金额元|份数|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」。" +
                     when (normalizeTier(tier)) {
                         WX_TIER_IMAGE -> "这个版本没有 [视频]，不要输出它；聊天记录里已有的 [视频] 行是以前发的，只当背景，不要模仿。" +
-                            (if (byBook) STORY_WORLD_BOOK_IMAGE_RULES else MEDIA_CONTENT_RULE.drop(2))
-                        WX_TIER_VIDEO -> "这个版本没有 [图片]，不要输出它；聊天记录里已有的 [图片] 行是以前发的，只当背景，不要模仿。" + MEDIA_CONTENT_RULE.drop(2)
+                            MEDIA_CONTENT_RULE.drop(2) +
+                            (if (byBook) worldBookRuleNote(WX_MSG_IMAGE, "世界书") else "")
+                        WX_TIER_VIDEO -> "这个版本没有 [图片]，不要输出它；聊天记录里已有的 [图片] 行是以前发的，只当背景，不要模仿。" +
+                            MEDIA_CONTENT_RULE.drop(2) +
+                            (if (byBook) worldBookRuleNote(WX_MSG_VIDEO, "世界书") else "")
                         else -> "这个版本没有 [图片] 和 [视频]，不要输出它们；聊天记录里已有的 [图片]、[视频] 行是以前发的，只当背景，不要模仿。"
                     } +
-                    "聊天记录里 [内心] 后面是那个人没说出口的话，只有 TA 自己知道：{{user}} 和别的角色都不能像是听见了它，更不能替 {{user}} 写内心。",
+                    "聊天记录里 [内心] 后面是那个人没说出口的话，只有 TA 自己知道：{{user}} 和别的角色都不能像是听见了它，更不能替 {{user}} 写内心。" +
+                    (if (normalizeTier(tier) == WX_TIER_IMAGE)
+                        "聊天记录里的 [视频通话]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，不要在 <wechat> 块里写这两种行（也不要写 [挂断]）。"
+                    else ""),
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。",
                 "5. [文本] 以外的类型只在剧情自然需要时才用：情绪上来了、懒得打字的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想接住对方说过的某句话时用 [引用]。不要为了展示功能硬用。",
                 "6. 微信消息要像真人发的：" + LIVENESS_RULE + "条数由这个人和 {{user}} 的关系、正在聊的话题和当下的情绪决定：聊得火热就连发一串短消息，交代一件事或简单应答一两条就够。" +
@@ -650,16 +645,15 @@ object WechatPromptKit {
                     "「（系统提示）」行是 app 写的，里面的「你」就是 {{user}}；{{wxMe}} 自己发的红包 / 转账不要写动作行。要不要领 / 收由剧情和关系决定：关系近、金额应景就处理，赌气、开玩笑或场合不合就先挂着；挂着的不用每轮都处理。",
                 "",
                 "格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。时间标签按第一部分的要求，放在所有块的后面。" +
-                    "示例里的 [领取红包] 和 [抢红包] 只是演示动作行的写法——动作行处理的是还没被领 / 收的红包和转账（看行尾状态），示例的上下文里并没有这样的红包，不要照抄。" +
-                    "这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1" +
-                    (if (byBook) "）。" + placeholderNote("世界书里的") + " 示例：" else "）："),
+                    "示例里的 [领取红包] 和 [抢红包] 只是演示动作行的写法——动作行处理的是还没被领 / 收的红包和转账（看行尾状态），示例的上下文里并没有这样的红包，不要照抄；" +
+                    (if (normalizeTier(tier) == WX_TIER_IMAGE) "末尾另有一段 [视频来电] 的动作行写法示例，只在剧情真的要打来时用。" else "") +
+                    "这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）。" +
+                    placeholderNote() + "示例：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
                 "[23:15] [文本]林雨: 在吗[内心]正想找你",
                 "[23:16] [语音]林雨: 我跟你说，今天遇到个人，你绝对猜不到",
             ) + chatExampleMedia(
-                tier, "林雨", "23:17", image = singleImage,
-                video = "[video_Declare]窗外的雨夜，雨水顺着玻璃往下淌，楼下霓虹映在湿漉漉的街面上[/video_Declare]" +
-                    "[video]heavy rain streaming down a window glass at night, neon lights reflected on the wet street below, cinematic[/video]",
+                tier, "林雨", "23:17", image = singleImage, video = VIDEO_TAG_FORMAT,
             ) + listOf(
                 "[23:18] [红包]林雨: 66.66元|拿去喝杯热的",
                 "[23:19] [引用]林雨: {{wxMe}}: 在吗|怎么突然问这个",
@@ -686,6 +680,13 @@ object WechatPromptKit {
                 "</moments>",
                 "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
                 """<moments> 部分说明：post id="5" 是林雨新发的动态，后面三行是它的赞、评论和对评论的回复（5.2 回复 5.1）；post id="6" 是陈阳新发的动态，没有人互动；最后两行是对已有动态 #2 的赞和评论，因为 #2 下已有 2.1，新评论的编号是 2.2。""",
+            ) + (if (normalizeTier(tier) == WX_TIER_IMAGE) listOf(
+                "",
+                "来电动作行的写法示例（只在剧情真的要打来时用：私聊 <wechat> 块里只写这一行、块里不写别的消息行；它不产生消息，接不接由 {{user}} 决定；接通后的通话内容由之后的通话请求产生，正文里不要写）：",
+                """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
+                "[视频来电]",
+                "</wechat>",
+            ) else emptyList()) + listOf(
                 "",
                 "输出前自查一遍：这次回复里有没有 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>？没有就补上；有，再看它不早于聊天记录里最晚一条消息的时间。" +
                         "写了 <wechat> 块的，再看每个块的 chatName：是对方联系人的昵称或群名，不是「{{wxMe}}」；" +
@@ -843,7 +844,15 @@ object WechatPromptKit {
         // 私聊 / 群聊各用各的窗口上限（负值 = 没拆、都走 maxMessages）。
         val groupMax = if (maxGroupMessages < 0) maxMessages else maxGroupMessages
         return buildString {
-            append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容）：\n")
+            append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容")
+            // 生图档：私聊里的通话行会被模型照抄进 <wechat> 块，补一句"只当背景"（同
+            // [callHistoryGuard] 的道理，但这里是非槽位的块头，自存正文预设的用户也能收到）。
+            if (normalizeTier(mediaTier) == WX_TIER_IMAGE &&
+                data.chats.any { c -> c.type == WX_CHAT_SINGLE && c.messages.any { it.callId != null } }
+            ) {
+                append("；[视频通话] / [视频通话·画面] 行是以前视频通话的记录，只当背景，不要在 <wechat> 块里模仿")
+            }
+            append("）：\n")
             windows.forEach { chat ->
                 val limit = if (chat.type == WX_CHAT_GROUP) groupMax else maxMessages
                 val pending = latestUserMessages(chat).size
@@ -923,12 +932,12 @@ object WechatPromptKit {
         2. 消息类型七种，写法如下：
         - [文本]：直接写内容，emoji 可以夹在字里（😊😂😭 这些）；说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话。
         - [语音]：写这段语音要说出来的话。
-        - [图片]：先写 [img_Declare]画面里谁在做什么[/img_Declare] 的中文描述（40~80 字），紧接着写英文生图提示词，放在 [image]…[/image] 里。两个标签紧挨着写，中间不换行。
+        - [图片]：${mediaTagRule(WX_MSG_IMAGE)}${MEDIA_CONTENT_RULE.drop(2)}
         - [红包]：写「金额元|份数|留言」，例如 66.66元|3份|拿去买点好吃的。单聊不写份数；群聊里份数可写可不写，不写就是 1 份。
         - [转账]：写「金额元|说明」，例如 500元|这个月的房租。
         - [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。
         - [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住对方说过的某一句话；群聊里写那位成员的名字。
-        3. 发什么由【代发指令】说了算：指令没有要求发图片 / 照片 / 自拍 / 截图时，不要输出 [图片]。发图片时，画面写的是「{{user}}」本人：以【用户描述】和最近剧情里 TA 的样子为准，中文描述和英文提示词都要写全（发型发色、穿着、在做什么、表情），不要写成别人，也不要留空。
+        3. 发什么由【代发指令】说了算：指令没有要求发图片 / 照片 / 自拍 / 截图时，不要输出 [图片]。发图片时，画面写的是「{{user}}」本人：以【用户描述】和最近剧情里 TA 的样子为准，画面描述和提示词都要写全（发型发色、穿着、在做什么、表情），不要写成别人，也不要留空。
         4. 红包 / 转账只在指令提到钱的时候发，金额不得超过【基本信息】里的零钱；指令没提钱就不要发。
         5. 消息内容要贴合聊天记录：回什么、接着聊什么，像「{{user}}」自己会说的话；语气、称呼、口头禅、emoji 用得多少，都以【用户描述】和聊天记录里 TA 自己说过的话为准。
         6. 条数跟着指令走：指令说「回复两句」就两句左右；没说就 1~4 条。像真人打字：一句话可以拆成几条连发，拆多细跟着情绪和「{{user}}」的打字习惯走，不要机械地为拆而拆，也不要每条都是工整的一段、每条套同一种句式。
@@ -937,7 +946,7 @@ object WechatPromptKit {
         [文本]我: 刚下课，累死了
         [文本]我: 你等我，马上过去
         [红包]我: 20元|4份|周五晚上聚餐快乐
-        [图片]我: [img_Declare]……[/img_Declare][image]……[/image]
+        [图片]我: ${IMAGE_TAG_FORMAT}
     """.trimIndent()
 
     /** A linked character card's description rides along up to this many characters. */
@@ -1013,11 +1022,44 @@ object WechatPromptKit {
         }
 
     /**
+     * 生图档的历史通话行说明：聊天记录（群窗口是「群成员与用户的私聊记录」）里
+     * `[视频通话]` / `[视频通话·画面]` 是以前视频通话留下的行，模型容易照抄；普通回复里抄它，
+     * 前者会变成一条文字、后者会真的发起一次生图。这句话进非槽位的格式尾注 / 预设压轴声明
+     * （自存预设的用户收不到新的默认槽位文案，同 [CHAT_REPLY_FORMAT_REMINDER] 的道理）。
+     * 通话轮次不加：通话规则要求写这些行（[chatCallUserTurn] 传 call = true）。
+     */
+    private const val CALL_HISTORY_GUARD =
+        "（聊天记录里的 [视频通话]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，" +
+            "这次不是通话，不要模仿；要发画面就按 [图片] 写。）"
+
+    /**
+     * [CALL_HISTORY_GUARD] when the request is on the image tier and the window can actually
+     * show call lines: the window's own messages for a private chat ([WxMessage.callId]), a
+     * member's private chat with the user for a group window (its 「群成员与用户的私聊记录」
+     * block). Anything else reads as no call history. Empty otherwise.
+     */
+    fun callHistoryGuard(data: WechatData, chat: WxChat, mediaTier: String?): String {
+        if (normalizeTier(mediaTier) != WX_TIER_IMAGE) return ""
+        val visible = if (chat.type == WX_CHAT_GROUP) {
+            chat.memberIds.any { member ->
+                data.chats.any { c ->
+                    c.type == WX_CHAT_SINGLE && c.contactId == member && c.messages.any { it.callId != null }
+                }
+            }
+        } else {
+            chat.messages.any { it.callId != null }
+        }
+        return if (visible) CALL_HISTORY_GUARD else ""
+    }
+
+    /**
      * The user turn of a chat reply: the pending user messages in the history line format
      * ([formatHistory]), then the format reminder with the window's macros expanded. When a
      * private window carries the 「TA 参加的群聊记录」 block, one extra reminder clause rides
      * along: the block sits in the middle of a long system prompt, and this is the last thing
      * the model reads before writing (same reason [CHAT_REPLY_FORMAT_REMINDER] exists).
+     * [call] = this turn is a video-call round: the call rules ask for `[视频通话]` lines, so
+     * the [callHistoryGuard] is left out.
      */
     fun chatUserTurn(
         data: WechatData,
@@ -1025,6 +1067,7 @@ object WechatPromptKit {
         nowMillis: Long = data.nowMillis,
         mediaTier: String? = null,
         peerGroupText: String = "",
+        call: Boolean = false,
     ): String {
         val latest = latestUserMessages(chat)
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier)
@@ -1032,7 +1075,9 @@ object WechatPromptKit {
             CHAT_REPLY_FORMAT_REMINDER +
                 "（再提醒：上面的群聊记录只是 TA 也看得到的背景，这次回复只以 {{chatName}} 一人的身份" +
                 "回这个私聊窗口——不写任何群聊内容，不替群里其他人说话，也不主动接群里别人说的话。）"
-        } else CHAT_REPLY_FORMAT_REMINDER) + groupPacketReminder(chat)
+        } else CHAT_REPLY_FORMAT_REMINDER) +
+            (if (call) "" else callHistoryGuard(data, chat, mediaTier)) +
+            groupPacketReminder(chat)
         return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
     }
 
@@ -1041,7 +1086,7 @@ object WechatPromptKit {
      * `<wechat>` 块格式声明通话回复仍需要），后跟本轮触发语境与通话规则——**追加不替换**
      * （§4.1，视频通话设计文档），压轴位置照旧压住预设的回复格式条目。
      * [opening] = 接通后对方先开口的第一轮；[outgoing] = 用户主叫（决定首轮语境）；
-     * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面英文
+     * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面
      * 提示词（null = 还没有帧，AI 不声明画面就不出图）。
      */
     fun chatCallUserTurn(
@@ -1057,7 +1102,7 @@ object WechatPromptKit {
         settings: WechatSettings = WechatSettings(),
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
-        return chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText) + "\n\n" +
+        return chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText, call = true) + "\n\n" +
             expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt), vars) +
             "\n\n" + chatCallReminder(settings, vars)
     }
@@ -1069,11 +1114,25 @@ object WechatPromptKit {
     fun initialCallPrompt(): String = promptLines(
         listOf(
             "【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：",
-            "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字，动作神态用括号写进话里，如（凑近镜头笑）；条数节奏沿用第 11 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
+            "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
+            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的动作、表情、语气只用来补充台词，如（凑近镜头笑），不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。",
+            "- 镜头或画面变化不写进 [视频通话] 台词行：想换画面就输出一行 [视频通话·画面]；不换画面就不要描写画面。",
             "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
-            "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]英文提示词[/image]」；英文提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行。",
+            "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
+                "\${GLOBAL_PROMPT} 是交给生图端的提示词，用中文、英文或标签写都可以；【世界设定】里有生图规则时按它；没有就按画面自己写全。" +
+                "提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行。",
             "- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。",
             "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容。",
+            "",
+            "输出格式示例（只演示写法，实际按这一轮的内容取舍；" + placeholderNote() +
+                "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",
+            "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>",
+            """<wechat date="yyyy-MM-dd" chatType="私聊" chatName="{{chatName}}">""",
+            "[23:15] [视频通话]{{chatName}}: 喂？看得到我吗（把手机举高了些）",
+            "[23:15] [视频通话]{{chatName}}: 这边信号好像不太稳，你别挂啊",
+            "[23:16] [视频通话·画面]{{chatName}}: [img_Declare]{{chatName}}把手机架在桌上托腮看镜头，身后是亮着灯的卧室[/img_Declare][image]\${GLOBAL_PROMPT}[/image]",
+            "[23:17] [视频通话]{{chatName}}: 刚才说到哪儿了[内心]其实一直在看你",
+            "</wechat>",
         ),
     )
 
@@ -1711,6 +1770,7 @@ object WechatPromptKit {
         chat: WxChat,
         vars: Map<String, String>,
         worldBookImageRules: Boolean = false,
+        callHistoryNote: String = "",
     ): String =
         expandMacros(
             settings.promptText(
@@ -1718,7 +1778,9 @@ object WechatPromptKit {
                 worldBookImageRules,
             ),
             vars,
-        ) + "\n\n" + PRESET_MODE_PRIORITY
+        ) + "\n\n" +
+            (if (callHistoryNote.isBlank()) "" else callHistoryNote + "\n\n") +
+            PRESET_MODE_PRIORITY
 
     /**
      * 预设模式 AI 代发的尾注：代发规则槽文本（用户预设照用，宏照展开）+ 代发优先级声明

@@ -1683,6 +1683,7 @@ object S {
     const val wx_preset_mode_section = "wx_preset_mode_section"
     const val wx_preset_mode_switch = "wx_preset_mode_switch"
     const val wx_preset_mode_switch_hint = "wx_preset_mode_switch_hint"
+    const val wx_preset_mode_desc = "wx_preset_mode_desc"
     const val wx_preset_mode_import = "wx_preset_mode_import"
     const val wx_preset_mode_imported = "wx_preset_mode_imported"
     const val wx_preset_mode_none = "wx_preset_mode_none"
@@ -2048,6 +2049,10 @@ object S {
     const val wx_call_input_hint = "wx_call_input_hint"
     const val wx_call_close = "wx_call_close"
     const val wx_call_typing = "wx_call_typing"
+    const val wx_call_minimize = "wx_call_minimize"
+    const val wx_call_mini_hint = "wx_call_mini_hint"
+    const val wx_call_chat_locked = "wx_call_chat_locked"
+    const val wx_call_view = "wx_call_view"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3729,6 +3734,7 @@ object S {
         "wx_preset_mode_section" to R.string.wx_preset_mode_section,
         "wx_preset_mode_switch" to R.string.wx_preset_mode_switch,
         "wx_preset_mode_switch_hint" to R.string.wx_preset_mode_switch_hint,
+        "wx_preset_mode_desc" to R.string.wx_preset_mode_desc,
         "wx_preset_mode_import" to R.string.wx_preset_mode_import,
         "wx_preset_mode_imported" to R.string.wx_preset_mode_imported,
         "wx_preset_mode_none" to R.string.wx_preset_mode_none,
@@ -4094,6 +4100,10 @@ object S {
         "wx_call_input_hint" to R.string.wx_call_input_hint,
         "wx_call_close" to R.string.wx_call_close,
         "wx_call_typing" to R.string.wx_call_typing,
+        "wx_call_minimize" to R.string.wx_call_minimize,
+        "wx_call_mini_hint" to R.string.wx_call_mini_hint,
+        "wx_call_chat_locked" to R.string.wx_call_chat_locked,
+        "wx_call_view" to R.string.wx_call_view,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5775,7 +5785,8 @@ object S {
         "wx_prompt_slots_note" to "每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效",
         "wx_preset_mode_section" to "强力破限模式",
         "wx_preset_mode_switch" to "强力破限模式",
-        "wx_preset_mode_switch_hint" to "先把要用的预设（JSON 文件）在下面「导入预设文件」导入，再打开本开关：私聊/群聊回复和 AI 代发都改走这份预设（和正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会自动合成进请求；预设里与微信输出格式冲突的条目不用管，格式声明会压住它。聊天历史始终保持连续（世界书 @深度、层内注入统一排在历史之前，历史一整块）。关闭则回到原来的请求。只影响微信聊天",
+        "wx_preset_mode_switch_hint" to "打开后，私聊/群聊回复和 AI 代发都改走导入的预设（与正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会自动合成进请求；预设里与微信格式冲突的条目不用管，末尾的格式声明会压住它。只影响微信聊天，关闭即恢复原请求",
+        "wx_preset_mode_desc" to "这是什么：Gemini 这类模型「甲」很厚，普通提示词压不住，只能靠预设里成套的破限提示词撬开限制；DeepSeek、GLM 这类几乎没甲的模型本身就不设防，用不着这个模式。\n怎么用：破限预设往往还附带文风、小总结、选项等功能，先在预设编辑器里把这些通通关掉，只留破限相关条目，再导入下方的 JSON 文件并打开开关。\n原理：生成回复时，预设条目和微信提示词（人设、聊天记录、输出格式）会穿插进同一个请求——预设负责破限和写法，微信提示词负责身份与消息格式。",
         "wx_preset_mode_import" to "导入预设文件…",
         "wx_preset_mode_imported" to "已导入：%1\$s",
         "wx_preset_mode_none" to "未导入预设，开启后聊天回复会报错",
@@ -6141,5 +6152,9 @@ object S {
         "wx_call_input_hint" to "说点什么…",
         "wx_call_close" to "关闭",
         "wx_call_typing" to "对方正在输入…",
+        "wx_call_minimize" to "最小化",
+        "wx_call_mini_hint" to "点按恢复",
+        "wx_call_chat_locked" to "视频通话进行中，请先挂断后再发送消息",
+        "wx_call_view" to "查看通话",
     )
 }

@@ -3,6 +3,7 @@ package app.tellev.core.wechat
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -364,6 +365,38 @@ class WechatReplyAssemblerTest {
             listOf(taggedFloor("f3", block("群", "群聊", "[视频来电]", "[21:05] [文本]江棠: 大家好"))),
         )
         assertNull(groupMerge.pendingVideoCall)
+    }
+
+    @Test fun `a phone reply may start a call only on the image tier single chat`() {
+        val callLines = WechatReplyParser.parseLines(
+            "<wechat date=\"2026-12-05\" chatType=\"私聊\" chatName=\"江棠\">\n[视频来电]\n</wechat>",
+        )
+        val single = singleChat("c1", "p1")
+        assertTrue(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_IMAGE, callLines))
+        assertFalse(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_TEXT, callLines))
+        assertFalse(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_VIDEO, callLines))
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("p1"))
+        assertFalse(WechatReplyAssembler.acceptsIncomingCall(group, WX_TIER_IMAGE, callLines))
+        val plain = WechatReplyParser.parseLines(
+            "<wechat date=\"2026-12-05\" chatType=\"私聊\" chatName=\"江棠\">\n[21:05] [文本]江棠: 在吗\n</wechat>",
+        )
+        assertFalse(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_IMAGE, plain))
+    }
+
+    @Test fun `every settled call frame is appended to the call frame list`() {
+        val call = WxVideoCall(
+            id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT,
+            startedAtMillis = 1L, endedAtMillis = 0L, durationSec = 0,
+        )
+        var d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+            .copy(videoCalls = listOf(call))
+        d = WechatReplyAssembler.withCallLastFrame(d, "call-1", "user/images/f1.png")
+        d = WechatReplyAssembler.withCallLastFrame(d, "call-1", "user/images/f2.png")
+        assertEquals(listOf("user/images/f1.png", "user/images/f2.png"), d.videoCalls[0].framePaths)
+        assertEquals("user/images/f2.png", d.videoCalls[0].lastFramePath)
+        // 别场通话不受影响。
+        d = WechatReplyAssembler.withCallLastFrame(d, "call-2", "user/images/other.png")
+        assertEquals(listOf("user/images/f1.png", "user/images/f2.png"), d.videoCalls[0].framePaths)
     }
 
     @Test fun `a story block that copies the window's recent lines is deduplicated`() {

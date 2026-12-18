@@ -1416,6 +1416,13 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // 预设模式：聊天回复改走导入的预设（正文同款管线）。开关关着时与现状完全一致；
             // 预设原文存设置里，导入不进正文预设库、不动正文当前选择。
             WxSectionTitle(stringResource(R.string.wx_preset_mode_section))
+            Text(
+                stringResource(R.string.wx_preset_mode_desc),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = Wx.fg1,
+            )
+            Spacer(Modifier.height(8.dp))
             WxCellsGroup {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

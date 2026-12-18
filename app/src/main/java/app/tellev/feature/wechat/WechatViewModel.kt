@@ -71,6 +71,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -169,16 +170,15 @@ class WechatViewModel(
     private val _sessionInfo = MutableStateFlow<SessionInfo?>(null)
     val sessionInfo: StateFlow<SessionInfo?> = _sessionInfo
 
-    /** Chat id currently generating a reply, or null when idle (typing indicator). */
-    private val _busyChatId = MutableStateFlow<String?>(null)
-    val busyChatId: StateFlow<String?> = _busyChatId
-
     /**
-     * 本轮生成开始的时间锚点（[android.os.SystemClock.elapsedRealtime]）：窗口里的计时秒数按
-     * 它算，退出窗口再进来接着走，不从 0 重数；[busyChatId] 为 null 时无意义。
+     * 正在生成回复的聊天（chat id → 本轮开始时刻 [android.os.SystemClock.elapsedRealtime]）。
+     * 按聊天独立：不同联系人可以同时各跑一轮，互不阻塞；同一聊天仍单飞。
      */
-    var busySinceElapsed: Long = 0L
-        private set
+    private val _busyChats = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val busyChats: StateFlow<Map<String, Long>> = _busyChats
+
+    /** 该聊天是否正在生成（窗口的「对方正在输入…」与计时秒数）。 */
+    fun busySince(chatId: String): Long = _busyChats.value[chatId] ?: 0L
 
     /** 最近一轮成功回复的总耗时（chat id → 秒）：定格耗时条显示用，仅存内存、随进程消失。 */
     private val _replyDurations = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -187,7 +187,7 @@ class WechatViewModel(
     /** 用户在窗口里的第一次触碰碰掉了定格耗时条（「任何动作都消失」）：这条聊天不再显示。 */
     fun dismissReplyDuration(chatId: String) {
         if (_replyDurations.value.containsKey(chatId)) {
-            _replyDurations.value = _replyDurations.value - chatId
+            _replyDurations.update { it - chatId }
         }
     }
 
@@ -210,6 +210,8 @@ class WechatViewModel(
         val lastFramePrompt: String? = null,
         /** 对方已挂断：页面提示「通话已结束」，随后自动退出。 */
         val endedNotice: Boolean = false,
+        /** 已最小化：微信内显示悬浮小窗，点它恢复全屏；离开微信不挂断。 */
+        val minimized: Boolean = false,
     )
 
     private val _videoCall = MutableStateFlow<VideoCallSession?>(null)
@@ -227,9 +229,9 @@ class WechatViewModel(
     private val _videoCallFrameBusy = MutableStateFlow(false)
     val videoCallFrameBusy: StateFlow<Boolean> = _videoCallFrameBusy
 
-    /** 正在跑「AI 代发」的窗口 id：busy 的一个子状态，输入栏上方显示「正在代写…」。 */
-    private val _composingChatId = MutableStateFlow<String?>(null)
-    val composingChatId: StateFlow<String?> = _composingChatId
+    /** 正在跑「AI 代发」的聊天（可多个同时跑）：busy 的一个子状态，窗口显示「正在代写…」。 */
+    private val _composingChats = MutableStateFlow<Set<String>>(emptySet())
+    val composingChats: StateFlow<Set<String>> = _composingChats
 
     /** 正在跑钱包初始化：钱包页按钮位换转圈。 */
     private val _initializingWallet = MutableStateFlow(false)
@@ -893,6 +895,11 @@ class WechatViewModel(
     fun sendMessage(chatId: String, text: String, quote: WxMessage? = null, quoteText: String = quote?.text.orEmpty()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        // 视频通话进行中：这个联系人的私聊不能发消息，必须先在通话页挂断。
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
         // A message needs a time to be stamped with; before the sync there is none (S0).
         if (!_data.value.timeSynced) {
             reportError(UiStrings.get(S.wx_error_time_not_synced))
@@ -932,13 +939,27 @@ class WechatViewModel(
      */
     fun generateReply(chatId: String) {
         val id = _sessionId.value ?: return
-        if (_busyChatId.value != null) return
+        // 同一聊天仍单飞；别的聊天在生成不影响这里（并行聊天）。
+        if (_busyChats.value.containsKey(chatId)) return
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
         // Same read-only rule as sending: an unsynced phone cannot hold a conversation.
         if (!_data.value.timeSynced) {
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
-        viewModelScope.launch { runReply(id, chatId) }
+        // busy 在点下按钮这一刻同步置上：同一聊天的第二次点击在协程启动前就被挡住。
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        _busyChats.update { it + (chatId to startedAt) }
+        viewModelScope.launch { runReply(id, chatId, startedAt) }
+    }
+
+    /** 该聊天是否被一场进行中的视频通话占着（通话里不能发私聊消息/要回复）。 */
+    private fun chatLockedByCall(chatId: String): Boolean {
+        val call = _videoCall.value ?: return false
+        return call.chatId == chatId && !call.endedNotice
     }
 
     /**
@@ -950,7 +971,11 @@ class WechatViewModel(
      */
     fun regenerateReply(chatId: String, staleIds: List<String>) {
         if (staleIds.isEmpty()) return
-        if (_busyChatId.value != null) return
+        if (_busyChats.value.containsKey(chatId)) return
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
         viewModelScope.launch {
             var removed = 0
             updatePhone { current ->
@@ -1020,6 +1045,11 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_amount_invalid))
             return
         }
+        // 视频通话进行中：这个联系人的私聊不能发红包/转账（同文字消息的封锁）。
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
         if (!_data.value.timeSynced) {
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
@@ -1075,40 +1105,48 @@ class WechatViewModel(
      */
     fun composeForMe(chatId: String, instruction: String) {
         val id = _sessionId.value ?: return
-        if (_busyChatId.value != null || _composingChatId.value != null) return
+        // 同一聊天单飞；其他聊天可以同时代发（并行聊天）。
+        if (_busyChats.value.containsKey(chatId) || _composingChats.value.contains(chatId)) return
         val trimmed = instruction.trim()
         if (trimmed.isEmpty()) return
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
         if (!_data.value.timeSynced) {
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
+        _composingChats.update { it + chatId }
+        _busyChats.update { it + (chatId to android.os.SystemClock.elapsedRealtime()) }
         viewModelScope.launch {
-            _composingChatId.value = chatId
-            _busyChatId.value = chatId
-            val result = comms.composeForMe(
-                id, chatId, trimmed,
-                mediaScope = viewModelScope,
-                onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
-            )
-            _busyChatId.value = null
-            _composingChatId.value = null
-            if (!result.ok) {
-                reportError(result.error)
-            } else if (result.dropped.isNotEmpty()) {
-                // 部分行没发出：说清为什么（替对方写 / 金额无效 / 零钱不足），消息照常已发。
-                val reasons = result.dropped.map { dropped ->
-                    UiStrings.get(
-                        when (dropped.reason) {
-                            WechatProxySendOps.DropReason.NOT_ME -> S.wx_compose_drop_not_me
-                            WechatProxySendOps.DropReason.BAD_AMOUNT -> S.wx_compose_drop_amount
-                            WechatProxySendOps.DropReason.NO_WALLET -> S.wx_compose_drop_no_wallet
-                            WechatProxySendOps.DropReason.OVER_BALANCE -> S.wx_compose_drop_balance
-                        },
-                    )
-                }.distinct()
-                _skippedNotice.value = UiStrings.get(S.wx_compose_dropped, result.dropped.size, reasons.joinToString("、"))
+            try {
+                val result = comms.composeForMe(
+                    id, chatId, trimmed,
+                    mediaScope = viewModelScope,
+                    onMediaSettled = { if (_sessionId.value == id) _data.value = readPhone(id) },
+                )
+                if (!result.ok) {
+                    reportError(result.error)
+                } else if (result.dropped.isNotEmpty()) {
+                    // 部分行没发出：说清为什么（替对方写 / 金额无效 / 零钱不足），消息照常已发。
+                    val reasons = result.dropped.map { dropped ->
+                        UiStrings.get(
+                            when (dropped.reason) {
+                                WechatProxySendOps.DropReason.NOT_ME -> S.wx_compose_drop_not_me
+                                WechatProxySendOps.DropReason.BAD_AMOUNT -> S.wx_compose_drop_amount
+                                WechatProxySendOps.DropReason.NO_WALLET -> S.wx_compose_drop_no_wallet
+                                WechatProxySendOps.DropReason.OVER_BALANCE -> S.wx_compose_drop_balance
+                            },
+                        )
+                    }.distinct()
+                    _skippedNotice.value = UiStrings.get(S.wx_compose_dropped, result.dropped.size, reasons.joinToString("、"))
+                }
+                _data.value = readPhone(id)
+            } finally {
+                _busyChats.update { it - chatId }
+                _composingChats.update { it - chatId }
             }
-            _data.value = readPhone(id)
         }
     }
 
@@ -1228,39 +1266,42 @@ class WechatViewModel(
         }
     }
 
-    private suspend fun runReply(sessionId: String, chatId: String) {
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        busySinceElapsed = startedAt
+    private suspend fun runReply(sessionId: String, chatId: String, startedAt: Long) {
         // 新一轮开始：上一轮的定格耗时不带进来（这轮失败时也不显示旧值）。
-        _replyDurations.value = _replyDurations.value - chatId
-        _busyChatId.value = chatId
-        // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
-        // 配图在 viewModelScope 里后台生成：busy 在文字落地时即解除，不等 ComfyUI；
-        // 每张图出完刷新一次数据，气泡从占位变图。
-        val result = comms.replyToChat(
-            sessionId, chatId,
-            windowOpen = { _openChatId.value == chatId },
-            mediaScope = viewModelScope,
-            onMediaSettled = { if (_sessionId.value == sessionId) _data.value = readPhone(sessionId) },
-        )
-        _busyChatId.value = null
-        if (result.ok) {
-            val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
-            _replyDurations.value = _replyDurations.value + (chatId to sec)
-        }
-        if (!result.ok) reportError(result.error)
-        val data = readPhone(sessionId)
-        _data.value = data
-        if (result.ok && _openChatId.value != chatId) {
-            val chat = data.chat(chatId)
-            val last = chat?.messages?.lastOrNull()
-            if (chat != null && last != null) {
-                announceNewMessage(
-                    chatId,
-                    data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
-                    messagePreview(last),
-                )
+        _replyDurations.update { it - chatId }
+        try {
+            // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
+            // 配图在 viewModelScope 里后台生成：busy 在文字落地时即解除，不等 ComfyUI；
+            // 每张图出完刷新一次数据，气泡从占位变图。
+            val result = comms.replyToChat(
+                sessionId, chatId,
+                windowOpen = { _openChatId.value == chatId },
+                mediaScope = viewModelScope,
+                onMediaSettled = { if (_sessionId.value == sessionId) _data.value = readPhone(sessionId) },
+            )
+            if (result.ok) {
+                val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
+                _replyDurations.update { it + (chatId to sec) }
             }
+            if (!result.ok) reportError(result.error)
+            val data = readPhone(sessionId)
+            _data.value = data
+            if (result.ok && _openChatId.value != chatId) {
+                val chat = data.chat(chatId)
+                val last = chat?.messages?.lastOrNull()
+                // 只写了 [视频来电] 的一轮没有新消息：别把上一条（用户自己的）当新消息播报，
+                // 来电由 app 级覆盖层提示。
+                val callOnly = result.incomingCall && last?.senderId == WX_ME
+                if (chat != null && last != null && !callOnly) {
+                    announceNewMessage(
+                        chatId,
+                        data.chatDisplayName(chat).ifBlank { UiStrings.get(S.wx_chat_unnamed) },
+                        messagePreview(last),
+                    )
+                }
+            }
+        } finally {
+            _busyChats.update { it - chatId }
         }
     }
 
@@ -1333,7 +1374,9 @@ class WechatViewModel(
     fun acceptIncomingCall() {
         val sessionId = _sessionId.value ?: return
         val pending = _data.value.pendingVideoCall ?: return
-        if (_videoCall.value != null || _dialingChatId.value != null) return
+        if (_dialingChatId.value != null) return
+        // 另一场通话正在进行：接听新来电 = 先挂断当前通话（落「通话时长」记录），再建新的。
+        endActiveCallForIncoming()
         if (!_data.value.timeSynced) {
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
@@ -1488,7 +1531,7 @@ class WechatViewModel(
         if (res.hangup) endCallByAi(live)
     }
 
-    /** 用户挂断（红钮 / 返回 / 离开聊天窗口）：立即结束并落「通话时长」记录（§1.5）。 */
+    /** 用户挂断（红钮 / 返回键）：立即结束并落「通话时长」记录（§1.5）。 */
     fun hangUpVideoCall() {
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
@@ -1501,18 +1544,50 @@ class WechatViewModel(
         writeCallEnded(session)
     }
 
-    /** 聊天窗口销毁（返回 / 切窗口 / 离开微信）：拨打中取消，通话中自动挂断（§1.5）。 */
+    /** 最小化：通话继续，微信内显示悬浮小窗（点它回全屏）。 */
+    fun minimizeVideoCall() {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice || session.minimized) return
+        _videoCall.value = session.copy(minimized = true)
+    }
+
+    /** 点悬浮小窗 / 私聊里点「返回通话」：恢复全屏通话页。 */
+    fun expandVideoCall() {
+        val session = _videoCall.value ?: return
+        if (!session.minimized) return
+        _videoCall.value = session.copy(minimized = false)
+    }
+
+    /**
+     * 聊天窗口销毁（返回 / 切窗口 / 离开微信）：拨打中取消；通话中不再挂断——
+     * 通话浮层已上移到微信层，离开窗口只会看到最小化小窗（§1.5 修订）。
+     */
     fun onChatWindowClosed(chatId: String) {
         if (_dialingChatId.value == chatId) cancelDial()
         val call = _videoCall.value
-        if (call != null && call.chatId == chatId && !call.endedNotice) hangUpVideoCall()
+        if (call != null && call.chatId == chatId && !call.endedNotice) minimizeVideoCall()
+    }
+
+    /**
+     * 接听新来电前结束当前通话：清理在途请求与帧；已由对方挂断（endedNotice）的只清状态，
+     * 正常通话补落「通话时长」记录。
+     */
+    private fun endActiveCallForIncoming() {
+        val session = _videoCall.value ?: return
+        cancelCallScope()
+        _videoCallBusyChatId.value = null
+        callFramesLaunched = 0
+        callFramesSettled = 0
+        _videoCallFrameBusy.value = false
+        _videoCall.value = null
+        if (!session.endedNotice) writeCallEnded(session)
     }
 
     /** 对方在回复里写了 [挂断]：落记录、页面提示「通话已结束」，1.5s 后自动退出（§1.5）。 */
     private fun endCallByAi(session: VideoCallSession) {
         if (_videoCall.value?.callId != session.callId) return
         writeCallEnded(session)
-        _videoCall.value = session.copy(endedNotice = true)
+        _videoCall.value = session.copy(endedNotice = true, minimized = false)
         viewModelScope.launch {
             delay(1500)
             if (_videoCall.value?.callId == session.callId) _videoCall.value = null

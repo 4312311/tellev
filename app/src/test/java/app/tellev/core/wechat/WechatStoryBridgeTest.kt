@@ -154,9 +154,10 @@ class WechatStoryBridgeTest {
         settingsStore.save(settingsStore.load().copy(promptTiers = mapOf(WechatPromptSlot.STORY.id to WX_TIER_IMAGE)))
         suspend fun rules(books: List<WorldBook>) = bridge.storyWorldBook(WechatStoryBridge.booksHaveImageRules(books))!!
             .entries.single { it.id == WechatStoryBridge.STORY_ENTRY_ID }.content
-        // No book with image rules: the built-in wording, an English prompt with a Chinese summary.
-        assertTrue(rules(emptyList()).contains("英文生图提示词"))
-        assertFalse(rules(emptyList()).contains("GLOBAL_PROMPT"))
+        // No book with image rules: the universal placeholder wording.
+        assertFalse(rules(emptyList()).contains("英文生图提示词"))
+        assertTrue(rules(emptyList()).contains("GLOBAL_PROMPT"))
+        assertTrue(rules(emptyList()).contains("用中文、英文或标签写都可以"))
         // A story book with image rules: the rules entry leaves the two tags' wording to it.
         val book = WorldBook(
             id = "wb", name = "文生图世界书",
@@ -167,7 +168,8 @@ class WechatStoryBridgeTest {
         )
         val byBook = rules(listOf(book))
         assertFalse(byBook.contains("英文生图提示词") || byBook.contains("英文提示词"))
-        assertTrue(byBook.contains("一律按世界书里的生图规则"))
+        assertTrue(byBook.contains("世界书里有生图规则"))
+        assertTrue(byBook.contains("一律按它"))
         assertTrue(byBook.contains("[image]" + "${'$'}{GLOBAL_PROMPT}" + "[/image]"))
         // Read over every enabled entry, keyed ones too: the wording must not flip turn to turn.
         assertTrue(WechatStoryBridge.booksHaveImageRules(listOf(book)))

@@ -206,6 +206,11 @@ data class WxVideoCall(
     val durationSec: Int,
     /** 兜底续帧的最新画面路径（相对数据根）；空 = 没有兜底续帧过。 */
     val lastFramePath: String = "",
+    /**
+     * 本场通话生成过的全部帧（相对数据根，按生成完成先后排序，声明帧与兜底续帧都在内）。
+     * 通话页的左右滑动回看按它取图；旧文档没有这个字段（默认空）时回退「帧消息 + lastFramePath」。
+     */
+    val framePaths: List<String> = emptyList(),
 )
 
 /**

@@ -772,9 +772,15 @@ class WechatMomentsTest {
                 post(6, "p2", "最新一条", createdAtMillis = at(2026, 12, 5, 22, 0)),
             ),
         )
+        // The prompt teaches the universal placeholder format; fill the blanks in so the real
+        // parser sees what a model would write.
+        val prompt = WechatPromptKit.initialMomentsPrompt(WX_TIER_IMAGE)
+            .replace("${'$'}{IMG_DECLARE}", "示例画面")
+            .replace("${'$'}{GLOBAL_PROMPT}", "a sample prompt")
+            .replace("${'$'}{VIDEO_DECLARE}", "示例画面")
         val out = WechatMomentsOps.applyMomentsBlocks(
             d,
-            WechatReplyParser.extractMomentsBlocks(exampleBlock(WechatPromptKit.initialMomentsPrompt(WX_TIER_IMAGE))),
+            WechatReplyParser.extractMomentsBlocks(exampleBlock(prompt)),
             clock = at(2026, 12, 5, 23, 20),
             fromAi = true,
         )
@@ -795,10 +801,7 @@ class WechatMomentsTest {
         assertEquals(0, post8.comments.size)
         // 示例即测试：配图数量「1~3 个不等」在示例里要有体现——#7 三张、#8 一张，都不带分隔符。
         assertEquals(3, post7.images.size)
-        assertEquals(
-            listOf("吧台上的一杯威士忌，冰球慢慢化开", "窗外雨夜的街景，霓虹映在湿漉漉的马路上", "吧台角落打盹的橘猫，尾巴垂了下来"),
-            post7.images.map { it.declare },
-        )
+        assertEquals(listOf("示例画面", "示例画面", "示例画面"), post7.images.map { it.declare })
         assertEquals("下班了，一杯酒🥃", post7.text)
         assertEquals(1, post8.images.size)
         assertEquals("今天他回来吃饭了😄", post8.text)

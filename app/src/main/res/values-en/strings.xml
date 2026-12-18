@@ -1679,7 +1679,8 @@
     <string name="wx_prompt_slots_note">Each prompt picks the text it uses from the action sheet: the built-in versions are read-only and change with app updates. For your own, tap 「Copy」 to edit the current one or 「Add」 to write from scratch. Changes take effect immediately</string>
     <string name="wx_preset_mode_section">Unlocked preset mode</string>
     <string name="wx_preset_mode_switch">Unlocked preset mode</string>
-    <string name="wx_preset_mode_switch_hint">Import the preset file (JSON) below first, then turn this on: private and group chat replies and AI compose-for-me all go through that preset (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request automatically. Preset entries that conflict with the WeChat output format need no attention — the closing format note overrides them. The chat history always stays contiguous (world-book @depth and in-chat injections are placed before it as one block). Off keeps the original request. Only affects WeChat chats</string>
+    <string name="wx_preset_mode_switch_hint">When on, private and group chat replies and AI compose-for-me all go through the imported preset (the same pipeline as the story chat: prompt entries, macros and thinking rules all apply), with the WeChat persona, chat history, world books and output rules merged into the request automatically. Preset entries that conflict with the WeChat format need no attention — the closing format note overrides them. Only affects WeChat chats; off restores the original request.</string>
+    <string name="wx_preset_mode_desc">What it is: models like Gemini are heavily armored — ordinary prompts can\'t get past their limits, so a stacked jailbreak preset is used instead; models like DeepSeek and GLM barely have any armor and need no such mode. How to use: jailbreak presets usually come with extras — writing style, mini summaries, choice options and so on. Turn them all off in the preset editor first, keep only the jailbreak-related entries, then import the JSON file below and turn the switch on. How it works: when generating a reply, the preset\'s entries and the WeChat prompts (persona, chat history, output format) are interleaved into one request — the preset handles guardrail-breaking and prose, the WeChat prompts handle identity and message format.</string>
     <string name="wx_preset_mode_import">Import preset file…</string>
     <string name="wx_preset_mode_imported">Imported: %1$s</string>
     <string name="wx_preset_mode_none">No preset imported; chat replies will error while on</string>
@@ -2045,4 +2046,8 @@
     <string name="wx_call_input_hint">Say something…</string>
     <string name="wx_call_close">Close</string>
     <string name="wx_call_typing">Typing…</string>
+    <string name="wx_call_minimize">Minimize</string>
+    <string name="wx_call_mini_hint">Tap to resume</string>
+    <string name="wx_call_chat_locked">Video call in progress. Hang up before sending messages.</string>
+    <string name="wx_call_view">View call</string>
 </resources>

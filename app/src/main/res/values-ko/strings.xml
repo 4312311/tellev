@@ -1679,7 +1679,8 @@
     <string name="wx_prompt_slots_note">각 프롬프트는 아래에서 올라오는 메뉴에서 사용할 버전을 고릅니다: 내장 버전은 읽기 전용이며 앱 업데이트로 바뀝니다. 직접 쓰려면 「복사」로 현재 버전을 바탕에 고치거나 「추가」로 처음부터 쓰세요. 변경은 즉시 적용됩니다</string>
     <string name="wx_preset_mode_section">강력 프리셋 모드</string>
     <string name="wx_preset_mode_switch">강력 프리셋 모드</string>
-    <string name="wx_preset_mode_switch_hint">먼저 아래 \"프리셋 파일 가져오기\"에서 사용할 프리셋(JSON 파일)을 가져온 뒤 이 스위치를 켜세요: 개인/단체 채팅 답장과 AI 대필이 모두 그 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 자동으로 요청에 합쳐집니다. 출력 형식과 충돌하는 프리셋 항목은 신경 쓰지 않아도 됩니다. 마지막 형식 선언이 덮어씁니다. 채팅 기록은 항상 연속으로 유지됩니다(월드북 @깊이와 기록 내 주입은 기록 앞에 한 덩어리로 배치). 끄면 원래 요청으로 돌아갑니다. WeChat 채팅에만 적용됩니다</string>
+    <string name="wx_preset_mode_switch_hint">켜면 개인/단체 채팅 답장과 AI 대필이 가져온 프리셋으로 동작합니다(본문 채팅과 같은 방식: 프롬프트 항목, 매크로, 사고 규칙 모두 적용). WeChat 페르소나, 채팅 기록, 월드북, 출력 형식 규칙은 자동으로 요청에 합쳐집니다. 출력 형식과 충돌하는 프리셋 항목은 신경 쓰지 않아도 됩니다. 마지막 형식 선언이 덮어씁니다. WeChat 채팅에만 적용되며, 끄면 원래 요청으로 돌아갑니다.</string>
+    <string name="wx_preset_mode_desc">이것은 무엇: Gemini처럼 가드가 두꺼운 모델은 일반 프롬프트로는 한계를 뚫기 어려워 프리셋에 쌓아 둔 해제 프롬프트로 돌파합니다. DeepSeek, GLM처럼 가드가 거의 없는 모델은 원래 제한이 느슨해 이 모드가 필요 없습니다. 사용법: 해제 프리셋에는 보통 문체, 미니 요약, 선택지 등 부가 기능이 많이 딸려 있습니다. 가져오기 전에 프리셋 편집에서 이런 것들을 모두 끄고 해제 관련 항목만 남긴 뒤, 아래 JSON 파일을 가져오고 스위치를 켜세요. 원리: 답장 생성 시 프리셋 항목과 WeChat 프롬프트(페르소나, 채팅 기록, 출력 형식)가 하나의 요청에 번갈아 들어갑니다. 해제와 문체는 프리셋이, 신분과 메시지 형식은 WeChat 쪽이 맡습니다.</string>
     <string name="wx_preset_mode_import">프리셋 파일 가져오기…</string>
     <string name="wx_preset_mode_imported">가져옴: %1$s</string>
     <string name="wx_preset_mode_none">가져온 프리셋이 없습니다. 켜진 상태로 두면 채팅 답장이 오류 납니다</string>
@@ -2045,4 +2046,8 @@
     <string name="wx_call_input_hint">뭐 좀 말하세요…</string>
     <string name="wx_call_close">닫기</string>
     <string name="wx_call_typing">입력 중…</string>
+    <string name="wx_call_minimize">최소화</string>
+    <string name="wx_call_mini_hint">탭하여 복귀</string>
+    <string name="wx_call_chat_locked">영상통화 중입니다. 먼저 통화를 끊은 뒤 메시지를 보내세요.</string>
+    <string name="wx_call_view">통화 보기</string>
 </resources>
