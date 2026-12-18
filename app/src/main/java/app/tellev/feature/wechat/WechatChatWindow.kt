@@ -141,7 +141,9 @@ internal fun WechatChatWindow(
     val graph = LocalTellevGraph.current
     val dataRoot = remember { graph.dataStore.layout.root.toFile() }
     val context = LocalContext.current
-    var input by rememberSaveable { mutableStateOf("") }
+    // 草稿按聊天存在 ViewModel 里（不随窗口推入层卸载丢失，换聊天也各存各的）。
+    val drafts by viewModel.drafts.collectAsState()
+    val input = drafts[chat.id].orEmpty()
     val timeSync by viewModel.timeSync.collectAsState()
     val sessionInfo by viewModel.sessionInfo.collectAsState()
     // Before the clock is synced (S0) the window is read-only: nothing may be sent or generated.
@@ -577,14 +579,14 @@ internal fun WechatChatWindow(
             }
         } else WxInputBar(
             value = input,
-            onValueChange = { input = it },
+            onValueChange = { viewModel.setDraft(chat.id, it) },
             enabled = synced,
             placeholder = stringResource(if (synced) R.string.wx_input_hint else R.string.wx_time_input_disabled),
             sendLabel = stringResource(R.string.wx_send),
             onSend = {
                 val quoteTarget = messageById(quotingId)
                 viewModel.sendMessage(chat.id, input, quoteTarget, quoteTarget?.let { quotedExcerpt(context, it) }.orEmpty())
-                input = ""
+                viewModel.setDraft(chat.id, "")
                 quotingId = null
             },
             onVoiceTap = { viewModel.reportError(context.getString(R.string.wx_voice_unsupported)) },

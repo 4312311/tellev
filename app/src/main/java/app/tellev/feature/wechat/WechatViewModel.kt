@@ -826,6 +826,19 @@ class WechatViewModel(
 
     private val pendingReveals = mutableMapOf<String, Int>()
 
+    /**
+     * 输入框草稿（chat id → 未发送的文字）：草稿放 ViewModel 而不是窗口的
+     * rememberSaveable，切出窗口（推入层卸载）再进来不丢；换聊天也各存各的。
+     * 仅存内存，发出去即清。
+     */
+    private val _drafts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val drafts: StateFlow<Map<String, String>> = _drafts
+
+    fun setDraft(chatId: String, text: String) {
+        if (_drafts.value[chatId].orEmpty() == text) return
+        _drafts.value = if (text.isEmpty()) _drafts.value - chatId else _drafts.value + (chatId to text)
+    }
+
     /** The user left the chat window: what arrives from now on is unread again. */
     fun closeChat() {
         _openChatId.value = null
@@ -1226,6 +1239,7 @@ class WechatViewModel(
     }
 
     fun deleteChat(chatId: String) {
+        setDraft(chatId, "")
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             updatePhone { current ->
