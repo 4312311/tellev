@@ -1,0 +1,89 @@
+package app.tellev.core.wechat
+
+import app.tellev.core.storage.StDirectoryLayout
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+
+class WechatVideoCallModelTest {
+    private val root = Files.createTempDirectory("tellev-wechat-call-")
+    @After fun clean() { root.toFile().deleteRecursively() }
+
+    private fun newStore() = WechatStore(StDirectoryLayout.fromRoot(root))
+
+    @Test fun `a document written before video calls existed reads without the new fields`() = runBlocking {
+        // 旧版文档：没有 callId / videoCalls / pendingVideoCall 字段。新代码必须照常读入。
+        val legacy = """
+        {
+          "userInfo": { "nickname": "阿测" },
+          "contacts": [ { "id": "p1", "nickname": "林雨" } ],
+          "chats": [ {
+            "id": "c1", "type": "single", "contactId": "p1",
+            "messages": [ { "id": "m1", "senderId": "p1", "type": "text", "text": "在吗", "createdAtMillis": 5 } ]
+          } ]
+        }
+        """.trimIndent()
+        Files.createDirectories(root.resolve("wechat"))
+        Files.write(root.resolve("wechat").resolve("s1.json"), legacy.toByteArray())
+        val data = newStore().read("s1")
+        assertEquals("阿测", data.userInfo.nickname)
+        assertEquals("在吗", data.chat("c1")?.messages?.first()?.text)
+        assertNull(data.chat("c1")?.messages?.first()?.callId)
+        assertTrue(data.videoCalls.isEmpty())
+        assertNull(data.pendingVideoCall)
+    }
+
+    @Test fun `video call fields roundtrip through the store`() = runBlocking {
+        val store = newStore()
+        val call = WxVideoCall(
+            id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT,
+            startedAtMillis = 1000L, endedAtMillis = 106_000L, durationSec = 105,
+            lastFramePath = "user/images/call-1-frame3.png",
+        )
+        val message = WxMessage(
+            id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "喂，看得到我吗",
+            createdAtMillis = 1100L, fromAi = true, callId = "call-1",
+        )
+        val record = WxMessage(
+            id = "m3", senderId = "", type = WX_MSG_SYSTEM, text = "通话时长 01:45",
+            createdAtMillis = 107_000L, callId = "call-1",
+        )
+        store.update("s1") {
+            it.copy(
+                userInfo = WxUserInfo(nickname = "阿测"),
+                contacts = listOf(WxContact(id = "p1", nickname = "林雨")),
+                chats = listOf(WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1", messages = listOf(message, record))),
+                videoCalls = listOf(call),
+                pendingVideoCall = WxPendingCall(id = "pending-1", contactId = "p2", createdAtMillis = 2000L),
+            )
+        }
+        val read = newStore().read("s1")
+        assertEquals(listOf(call), read.videoCalls)
+        assertNotNull(read.pendingVideoCall)
+        assertEquals("p2", read.pendingVideoCall?.contactId)
+        val messages = read.chat("c1")!!.messages
+        assertEquals("call-1", messages[0].callId)
+        assertEquals("call-1", messages[1].callId)
+    }
+
+    @Test fun `call json decodes with json defaults`() {
+        // 新类自身容错：字段缺省走默认值，未知字段忽略。
+        val json = Json { ignoreUnknownKeys = true }
+        val call = json.decodeFromString(
+            WxVideoCall.serializer(),
+            """{"id":"c","contactId":"p1","direction":"in","startedAtMillis":1,"endedAtMillis":2,"durationSec":1,"future":true}""",
+        )
+        assertEquals("", call.lastFramePath)
+        val pending = json.decodeFromString(
+            WxPendingCall.serializer(),
+            """{"id":"p","contactId":"p2","createdAtMillis":3}""",
+        )
+        assertEquals("p2", pending.contactId)
+    }
+}

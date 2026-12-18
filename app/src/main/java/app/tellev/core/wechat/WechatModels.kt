@@ -37,6 +37,14 @@ const val WX_MSG_TRANSFER = "transfer"
 const val WX_MSG_LOCATION = "location"
 const val WX_MSG_QUOTE = "quote"
 
+/** 视频通话的主叫方向（[WxVideoCall.direction]）。 */
+const val WX_CALL_DIRECTION_OUT = "out"
+const val WX_CALL_DIRECTION_IN = "in"
+
+/** 通话场景的行标注（历史注入 / 预设模式楼层还原时给 [WxMessage.callId] 消息用的标签）。 */
+const val WX_CALL_HISTORY_TAG = "[视频通话]"
+const val WX_CALL_FRAME_HISTORY_TAG = "[视频通话·画面]"
+
 /**
  * Actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet.
  * 写回这个字段的两个来源：用户点气泡（对方发来的），或模型回复里的动作行（我发出去的，
@@ -169,6 +177,38 @@ data class WxMessage(
     val claims: List<WxPacketClaim> = emptyList(),
     /** Red packet / transfer state after the user tapped it (see [WX_ACTION_CLAIMED]). */
     val actionState: String = "",
+    /** 属于哪场视频通话（[WxVideoCall.id]）；null = 普通消息。通话内台词、帧图、记录行都带它。 */
+    val callId: String? = null,
+)
+
+/**
+ * 一场已结束的视频通话（[WechatData.videoCalls]）。通话里的消息以 [WxMessage.callId] 挂在
+ * 私聊窗口里，本类只存通话本身的簿记：方向、起止与时长，以及兜底续帧的最新画面
+ * （[lastFramePath] 不落消息、不进上下文，只供 UI 与快照回看取图）。
+ */
+@Serializable
+data class WxVideoCall(
+    val id: String,
+    val contactId: String,
+    /** [WX_CALL_DIRECTION_OUT] 用户主叫 / [WX_CALL_DIRECTION_IN] 对方主叫。 */
+    val direction: String,
+    val startedAtMillis: Long,
+    val endedAtMillis: Long,
+    val durationSec: Int,
+    /** 兜底续帧的最新画面路径（相对数据根）；空 = 没有兜底续帧过。 */
+    val lastFramePath: String = "",
+)
+
+/**
+ * 一条待处理的视频来电（[WechatData.pendingVideoCall]），由正文 `<wechat>` 块里的
+ * `[视频来电]` 行产生。不落消息：接听才建通话，拒接 / 被新来电顶替落「未接来电」记录。
+ * 同一时间至多一条，新来电顶替旧来电。
+ */
+@Serializable
+data class WxPendingCall(
+    val id: String,
+    val contactId: String,
+    val createdAtMillis: Long,
 )
 
 @Serializable
@@ -539,6 +579,10 @@ data class WechatData(
      * 已有的红包 / 转账算进初始零钱）。按对话存，不跨对话继承。
      */
     val wallet: WxWallet? = null,
+    /** 已结束的视频通话（由早到晚追加；只增不删）。通话内的消息挂在私聊窗口的消息里。 */
+    val videoCalls: List<WxVideoCall> = emptyList(),
+    /** 待处理的视频来电（正文 `[视频来电]` 行产生）；null = 没有。至多一条，新顶旧。 */
+    val pendingVideoCall: WxPendingCall? = null,
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 
