@@ -224,6 +224,11 @@ data class WechatSettings(
     val relMilestoneFullReplace: Boolean = false,
     /** 总览过滤男性：开（默认）= 男性联系人不进总览列表，顶部统计也不计入；关 = 全部展示。 */
     val relFilterMale: Boolean = true,
+    /**
+     * 回复落地后自动收起聊天窗口的计时条：开（默认）= 与旧版一致，回复一到计时条照旧消失；
+     * 关 = 计时条定格显示这轮总耗时，用户在窗口里的第一次触碰（点、滑、打字）才碰掉。
+     */
+    val autoHideReplyTimer: Boolean = true,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */

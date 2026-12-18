@@ -187,6 +187,8 @@ internal fun WechatChatWindow(
     // 抢到 / 被抢完的结果立刻反映在弹窗里。
     var packetDetailId by remember(chat.id) { mutableStateOf<String?>(null) }
     val composingChatId by viewModel.composingChatId.collectAsState()
+    val wxSettings by viewModel.settings.collectAsState()
+    val replyDurations by viewModel.replyDurations.collectAsState()
     // 视频通话状态：拨打中 / 进行中（本窗口）/ 帧生成中；快照页看的是哪一场记录。
     val activeCall by viewModel.videoCall.collectAsState()
     val dialingChatId by viewModel.dialingChatId.collectAsState()
@@ -312,7 +314,16 @@ internal fun WechatChatWindow(
             .fillMaxSize()
             .background(Wx.bg0)
             .navigationBarsPadding()
-            .imePadding(),
+            .imePadding()
+            // 定格耗时条「任何动作都消失」：窗口内第一次按下即碰掉——点消息、点输入框、
+            // 滑动、长按一律算（down 在子元素消费前就到达祖先，requireUnconsumed = false）。
+            // 只是进窗口不动手不消失；条不在时重复 dismiss 无害。
+            .pointerInput(chat.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    viewModel.dismissReplyDuration(chat.id)
+                }
+            },
     ) {
         WxTopBar(
             title = if (selecting) {
@@ -367,6 +378,20 @@ internal fun WechatChatWindow(
                             onClick = {
                                 topMenuOpen = false
                                 onSetTime()
+                            },
+                        )
+                        // 计时条收起开关：开着回复一落地就收（旧版行为），关着落地后定格
+                        // 显示总耗时、第一次触碰才消失（监听在根 Column 的 pointerInput）。
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_menu_auto_hide_timer)) },
+                            trailingIcon = {
+                                androidx.compose.material3.Switch(
+                                    checked = wxSettings.autoHideReplyTimer,
+                                    onCheckedChange = null,
+                                )
+                            },
+                            onClick = {
+                                viewModel.saveSettings(wxSettings.copy(autoHideReplyTimer = !wxSettings.autoHideReplyTimer))
                             },
                         )
                         androidx.compose.material3.DropdownMenuItem(
@@ -521,15 +546,20 @@ internal fun WechatChatWindow(
         // story answers it): sending does not request anything by itself. Unsynced there is
         // nothing to answer with — the bar and its button stay hidden. ([pendingCount] itself
         // is computed above, where the auto-scroll effect keys on it.)
+        val frozenSec = replyDurations[chat.id]
         if (pendingCount > 0 && synced) {
             // 生成中：文字换「对方正在输入…」、按钮位换转圈——点没点上，一眼可见，也无法再点。
-            // 转圈旁每秒 +1 的计时：一眼看出这轮请求跑了多久。
-            var elapsedSec by remember(chat.id) { mutableStateOf(0) }
-            LaunchedEffect(generating) {
-                elapsedSec = 0
-                while (generating) {
-                    delay(1000)
-                    elapsedSec++
+            // 转圈旁每秒 +1 的计时：一眼看出这轮请求跑了多久。秒数锚在 ViewModel 记下的
+            // 开始时间上：退出窗口再进来接着走，不从 0 重数。
+            val busySince = viewModel.busySinceElapsed
+            var elapsedSec by remember(chat.id, busySince) { mutableStateOf(1) }
+            LaunchedEffect(generating, busySince) {
+                if (generating) {
+                    while (true) {
+                        elapsedSec = ((android.os.SystemClock.elapsedRealtime() - busySince) / 1000L)
+                            .toInt().coerceAtLeast(1)
+                        delay(1000)
+                    }
                 }
             }
             WxNoticeBar(
@@ -543,6 +573,10 @@ internal fun WechatChatWindow(
                 busy = generating,
                 busyNote = if (generating) stringResource(R.string.wx_typing_elapsed, elapsedSec) else null,
             )
+        } else if (frozenSec != null && synced && !wxSettings.autoHideReplyTimer) {
+            // 定格耗时条（⋯ 菜单开关关着才有）：回复落地后不收起，定格显示这轮总耗时，
+            // 用户在窗口里的第一次触碰碰掉——监听在根 Column 的 pointerInput 上。
+            WxNoticeBar(text = stringResource(R.string.wx_reply_done_elapsed, frozenSec))
         }
         // Answering with a quote: the message being answered sits above the input until it is
         // sent or dropped.

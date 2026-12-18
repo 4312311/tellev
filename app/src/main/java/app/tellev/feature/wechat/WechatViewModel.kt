@@ -173,6 +173,24 @@ class WechatViewModel(
     private val _busyChatId = MutableStateFlow<String?>(null)
     val busyChatId: StateFlow<String?> = _busyChatId
 
+    /**
+     * 本轮生成开始的时间锚点（[android.os.SystemClock.elapsedRealtime]）：窗口里的计时秒数按
+     * 它算，退出窗口再进来接着走，不从 0 重数；[busyChatId] 为 null 时无意义。
+     */
+    var busySinceElapsed: Long = 0L
+        private set
+
+    /** 最近一轮成功回复的总耗时（chat id → 秒）：定格耗时条显示用，仅存内存、随进程消失。 */
+    private val _replyDurations = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val replyDurations: StateFlow<Map<String, Int>> = _replyDurations
+
+    /** 用户在窗口里的第一次触碰碰掉了定格耗时条（「任何动作都消失」）：这条聊天不再显示。 */
+    fun dismissReplyDuration(chatId: String) {
+        if (_replyDurations.value.containsKey(chatId)) {
+            _replyDurations.value = _replyDurations.value - chatId
+        }
+    }
+
     // ----------------------------------------------------------------------
     // 视频通话（docs/WECHAT_VIDEO_CALL_DESIGN.md）：内存态通话会话
     // ----------------------------------------------------------------------
@@ -1211,6 +1229,10 @@ class WechatViewModel(
     }
 
     private suspend fun runReply(sessionId: String, chatId: String) {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        busySinceElapsed = startedAt
+        // 新一轮开始：上一轮的定格耗时不带进来（这轮失败时也不显示旧值）。
+        _replyDurations.value = _replyDurations.value - chatId
         _busyChatId.value = chatId
         // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
         // 配图在 viewModelScope 里后台生成：busy 在文字落地时即解除，不等 ComfyUI；
@@ -1222,6 +1244,10 @@ class WechatViewModel(
             onMediaSettled = { if (_sessionId.value == sessionId) _data.value = readPhone(sessionId) },
         )
         _busyChatId.value = null
+        if (result.ok) {
+            val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
+            _replyDurations.value = _replyDurations.value + (chatId to sec)
+        }
         if (!result.ok) reportError(result.error)
         val data = readPhone(sessionId)
         _data.value = data
