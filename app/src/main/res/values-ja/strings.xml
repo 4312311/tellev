@@ -1672,6 +1672,7 @@
     <string name="wx_gen_top_p_hint">核采样范围（0–1）。留空不发送 top_p，由服务端按默认值处理</string>
     <string name="wx_prompt_jailbreak_label">破限プロンプ트</string>
     <string name="wx_prompt_single_label">個人チャットプロンプト</string>
+    <string name="wx_prompt_call_label">ビデオ通話プロンプト</string>
     <string name="wx_prompt_group_label">グループチャットプロンプト</string>
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>

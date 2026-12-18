@@ -1054,30 +1054,35 @@ object WechatPromptKit {
         outgoing: Boolean,
         elapsedMillis: Long,
         lastFramePrompt: String?,
-    ): String =
-        chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText) + "\n\n" +
-            expandMacros(
-                callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt),
-                buildChatMacros(data, chat, nowMillis),
-            ) + "\n\n" + chatCallReminder(lastFramePrompt != null)
+        settings: WechatSettings = WechatSettings(),
+    ): String {
+        val vars = buildChatMacros(data, chat, nowMillis)
+        return chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText) + "\n\n" +
+            expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt), vars) +
+            "\n\n" + chatCallReminder(settings, vars)
+    }
 
     /**
-     * 通话回复规则（§4.1）：追加在常规格式尾注之后（非预设路径）或格式尾注与优先级声明
-     * 之间（预设路径，[presetModeCallTail]——优先级声明仍在最后压轴）。
+     * 通话回复的默认规则（写入「视频通话提示词」槽位，用户可复制修改）。输出行类型与历史标注
+     * 同一套：台词 `[视频通话]`、画面 `[视频通话·画面]`（§3.1/§3.5 视频通话设计文档）。
      */
-    fun chatCallReminder(hasLastFrame: Boolean): String = buildString {
-        append("【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：\n")
-        append("- 语气像在说话而不是打字，动作神态用括号写进话里，如（凑近镜头笑）；条数节奏沿用第 11 条" +
-            "（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。\n")
-        append("- 想让画面变化时输出一行 [图片]：内容为 [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare]" +
-            "[image]英文提示词[/image]；英文提示词")
-        append(
-            if (hasLastFrame) "在上一帧提示词基础上改写，保持人物与场景连贯" else "写全画面里的人物、场景与动作神态",
-        )
-        append("。每轮最多一个 [图片] 行。\n")
-        append("- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。\n")
-        append("- 不要输出 [视频]、[视频来电]、红包、转账、定位、引用等其他内容。")
-    }
+    fun initialCallPrompt(): String = promptLines(
+        listOf(
+            "【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：",
+            "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字，动作神态用括号写进话里，如（凑近镜头笑）；条数节奏沿用第 11 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
+            "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
+            "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]英文提示词[/image]」；英文提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行。",
+            "- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。",
+            "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容。",
+        ),
+    )
+
+    /**
+     * 通话回复规则（§4.1）：读「视频通话提示词」槽位，追加在常规格式尾注之后（非预设路径）
+     * 或格式尾注与优先级声明之间（预设路径，[presetModeCallTail]——优先级声明仍在最后压轴）。
+     */
+    fun chatCallReminder(settings: WechatSettings, vars: Map<String, String>): String =
+        expandMacros(settings.promptText(WechatPromptSlot.CALL), vars)
 
     /** 每轮触发语境（§4.3）。宏 `{{user}}` 照聊天宏展开。 */
     fun callTriggerContext(opening: Boolean, outgoing: Boolean, elapsedMillis: Long, lastFramePrompt: String?): String = when {
@@ -1688,7 +1693,6 @@ object WechatPromptKit {
         chat: WxChat,
         vars: Map<String, String>,
         worldBookImageRules: Boolean = false,
-        hasLastFrame: Boolean = false,
     ): String =
         expandMacros(
             settings.promptText(
@@ -1696,7 +1700,7 @@ object WechatPromptKit {
                 worldBookImageRules,
             ),
             vars,
-        ) + "\n\n" + chatCallReminder(hasLastFrame) + "\n\n" + PRESET_MODE_PRIORITY
+        ) + "\n\n" + chatCallReminder(settings, vars) + "\n\n" + PRESET_MODE_PRIORITY
 
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。

@@ -681,6 +681,42 @@ class WechatReplyParserTest {
     }
 
     // ----------------------------------------------------------------------
+    // 视频通话行类型：[视频通话] 台词（支持 [内心]）、[视频通话·画面] 画面行
+    // ----------------------------------------------------------------------
+
+    @Test fun `video call text and frame lines parse with inner thoughts and legacy tags`() {
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat date=\"2026-10-15\" chatType=\"私聊\" chatName=\"江棠\">\n" +
+                "[21:06] [视频通话]江棠: （忍不住笑出声）夸你两句就翘尾巴[内心]其实挺受用的\n" +
+                "[21:08] [视频通话·画面]江棠: [img_Declare]江棠趴在沙发上笑[/img_Declare][image]a woman smiling on a sofa[/image]\n" +
+                "[21:09] [视频通话]江棠: [img_Declare]她抬手挥了挥[/img_Declare][image]a woman waving[/image]\n" +
+                "[21:10] [文本]江棠: 旧格式仍认\n" +
+                "[21:11] [图片]江棠: [img_Declare]旧图片行[/img_Declare][image]old prompt[/image]\n" +
+                "</wechat>",
+        )
+        assertEquals(5, parsed.size)
+        // 台词行：文本类型，发送人与内心都正确切分。
+        assertEquals(WX_MSG_TEXT, parsed[0].type)
+        assertEquals("江棠", parsed[0].sender)
+        assertEquals("（忍不住笑出声）夸你两句就翘尾巴", parsed[0].text)
+        assertEquals("其实挺受用的", parsed[0].inner)
+        // [视频通话·画面] 画面行。
+        assertEquals(WX_MSG_IMAGE, parsed[1].type)
+        assertEquals("江棠", parsed[1].sender)
+        assertEquals("江棠趴在沙发上笑", parsed[1].declare)
+        assertEquals("[image]a woman smiling on a sofa[/image]", parsed[1].text)
+        // 模型把画面行也写成 [视频通话]：按内容识别为画面行。
+        assertEquals(WX_MSG_IMAGE, parsed[2].type)
+        assertEquals("她抬手挥了挥", parsed[2].declare)
+        assertEquals("[image]a woman waving[/image]", parsed[2].text)
+        // 旧格式兼容。
+        assertEquals(WX_MSG_TEXT, parsed[3].type)
+        assertEquals("旧格式仍认", parsed[3].text)
+        assertEquals(WX_MSG_IMAGE, parsed[4].type)
+        assertEquals("old prompt", parsed[4].text.replace("[image]", "").replace("[/image]", ""))
+    }
+
+    // ----------------------------------------------------------------------
     // A picture / video message written across several lines
     // ----------------------------------------------------------------------
 

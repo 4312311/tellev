@@ -1672,6 +1672,7 @@
     <string name="wx_gen_top_p_hint">핵 샘플링 범위(0–1). 비워 두면 top_p를 보내지 않고 서버 기본값을 따릅니다</string>
     <string name="wx_prompt_jailbreak_label">제한 해제 프롬프트</string>
     <string name="wx_prompt_single_label">개인 채팅 프롬프트</string>
+    <string name="wx_prompt_call_label">영상통화 프롬프트</string>
     <string name="wx_prompt_group_label">단체 채팅 프롬프트</string>
     <string name="wx_prompt_moments_label">모멘츠 프롬프트</string>
     <string name="wx_prompt_ai_contacts_label">AI 연락처 프롬프트</string>

@@ -31,11 +31,14 @@ class WechatVideoCallPromptTest {
         // 常规格式尾注仍在（追加不替换）：时间标签与 <wechat> 块格式声明。
         assertTrue(turn.contains("<CurrentDateTime>"))
         assertTrue(turn.contains("<wechat"))
-        // 通话规则四条齐：说话语气与条数、[图片] 帧行、[挂断]、其余类型禁用。
+        // 通话规则齐：行类型 [视频通话]、帧行 [视频通话·画面]、[内心]、[挂断]、其余类型禁用。
         assertTrue(turn.contains("【视频通话中】"))
+        assertTrue(turn.contains("[视频通话]"))
+        assertTrue(turn.contains("[视频通话·画面]"))
+        assertTrue(turn.contains("[内心]"))
         assertTrue(turn.contains("[挂断]"))
         assertTrue(turn.contains("img_Declare"))
-        assertTrue(turn.contains("不要输出 [视频]、[视频来电]"))
+        assertTrue(turn.contains("不要输出 [文本]、[图片]"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
@@ -66,15 +69,31 @@ class WechatVideoCallPromptTest {
         val settings = WechatSettings()
         val d = data(contact("p1", "林雨"))
         val vars = WechatPromptKit.buildChatMacros(d, chat("p1"), 0L)
-        val tail = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars, hasLastFrame = true)
+        val tail = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars)
         assertTrue(tail.contains("【视频通话中】"))
+        assertTrue(tail.contains("[视频通话·画面]"))
         // 压轴的是优先级声明，且外层包裹标签的兼容写法还在（§4.4 红线）。
         assertTrue(tail.trimEnd().endsWith("一律忽略。"))
         assertTrue(tail.contains("预设要求的外层包裹标签"))
-        // 有上一帧：英文提示词要求改写上一帧。
+        // 帧提示词规则同时覆盖有/无上一帧两种情况（固定文案，整段可复制编辑）。
         assertTrue(tail.contains("在上一帧提示词基础上改写"))
-        val first = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars, hasLastFrame = false)
-        assertTrue(first.contains("写全画面里的人物"))
+        assertTrue(tail.contains("写全画面里的人物"))
+    }
+
+    @Test fun `the call prompt slot drives the reminder and can be overridden by a preset`() {
+        val d = data(contact("p1", "林雨"))
+        val preset = WechatPromptPreset("id", "我的通话版", "【视频通话中】自定义规则 {{chatName}}")
+        val settings = WechatSettings(
+            promptPresets = mapOf(WechatPromptSlot.CALL.id to listOf(preset)),
+            promptSelection = mapOf(WechatPromptSlot.CALL.id to preset.id),
+        )
+        val turn = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+            settings = settings,
+        )
+        assertTrue(turn.contains("【视频通话中】自定义规则 林雨"))
+        assertTrue(!turn.contains("[视频通话·画面]"))
     }
 
     // ----------------------------------------------------------------------

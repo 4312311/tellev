@@ -1531,6 +1531,10 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
             PromptSlot(
+                WechatPromptSlot.CALL, R.string.wx_prompt_call_label, draft, maxLines = 10,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
+            PromptSlot(
                 WechatPromptSlot.GROUP, R.string.wx_prompt_group_label, draft, maxLines = 10,
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )

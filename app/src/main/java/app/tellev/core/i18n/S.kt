@@ -1675,6 +1675,7 @@ object S {
     const val wx_gen_top_p_hint = "wx_gen_top_p_hint"
     const val wx_prompt_jailbreak_label = "wx_prompt_jailbreak_label"
     const val wx_prompt_single_label = "wx_prompt_single_label"
+    const val wx_prompt_call_label = "wx_prompt_call_label"
     const val wx_prompt_group_label = "wx_prompt_group_label"
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
@@ -3720,6 +3721,7 @@ object S {
         "wx_gen_top_p_hint" to R.string.wx_gen_top_p_hint,
         "wx_prompt_jailbreak_label" to R.string.wx_prompt_jailbreak_label,
         "wx_prompt_single_label" to R.string.wx_prompt_single_label,
+        "wx_prompt_call_label" to R.string.wx_prompt_call_label,
         "wx_prompt_group_label" to R.string.wx_prompt_group_label,
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
@@ -5766,6 +5768,7 @@ object S {
         "wx_gen_top_p_hint" to "核采样范围（0–1）。留空不发送 top_p，由服务端按默认值处理",
         "wx_prompt_jailbreak_label" to "破限提示词",
         "wx_prompt_single_label" to "单聊提示词",
+        "wx_prompt_call_label" to "视频通话提示词",
         "wx_prompt_group_label" to "群聊提示词",
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",

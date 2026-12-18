@@ -411,6 +411,7 @@ class WechatComms(
                     outgoing = callRound.outgoing,
                     elapsedMillis = callRound.elapsedMillis,
                     lastFramePrompt = callRound.lastFramePrompt,
+                    settings = settings,
                 )
             }
             when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
@@ -622,7 +623,6 @@ class WechatComms(
             WechatPromptKit.presetModeCallTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
-                hasLastFrame = callRound.lastFramePrompt != null,
             )
         }
         val out = engine.build(

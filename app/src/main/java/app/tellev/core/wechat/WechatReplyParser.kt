@@ -101,15 +101,19 @@ object WechatReplyParser {
     /**
      * Message type tag in front of the sender: `[文本]江棠: 在吗`. English image/video tags are
      * not type tags — at the start of a line they are the prompt tag itself (no sender).
+     * 视频通话的台词与画面行用 `[视频通话]` / `[视频通话·画面]`（与历史标注同一套标签；
+     * 见 [WX_CALL_HISTORY_TAG] / [WX_CALL_FRAME_HISTORY_TAG]）。
      */
     private val TYPE_TAG = Regex(
-        """^\[(文本|text|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
+        """^\[(文本|text|视频通话·画面|视频通话|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
         RegexOption.IGNORE_CASE,
     )
 
     /** Type-tag spellings folded onto the `WX_MSG_*` constants. */
     private val TYPE_ALIASES = mapOf(
         "文本" to WX_MSG_TEXT, "text" to WX_MSG_TEXT,
+        "视频通话" to WX_MSG_TEXT,
+        "视频通话·画面" to WX_MSG_IMAGE,
         "语音" to WX_MSG_VOICE, "voice" to WX_MSG_VOICE,
         "图片" to WX_MSG_IMAGE, "照片" to WX_MSG_IMAGE,
         "视频" to WX_MSG_VIDEO,
@@ -841,12 +845,19 @@ object WechatReplyParser {
         }
         val tagMatch = TYPE_TAG.find(line)
         if (tagMatch != null) {
-            val type = TYPE_ALIASES[tagMatch.groupValues[1].lowercase()] ?: WX_MSG_TEXT
+            val rawTag = tagMatch.groupValues[1].lowercase()
+            val type = TYPE_ALIASES[rawTag] ?: WX_MSG_TEXT
             val split = splitSenderPrefix(line.substring(tagMatch.range.last + 1).trim())
             val content = split.second.trim()
             if (content.isEmpty()) return null
             if (type == WX_MSG_IMAGE || type == WX_MSG_VIDEO) {
                 val media = parseMedia(content, type) ?: return null
+                return ParsedLine(split.first, media.tag, media.type, time, declare = media.declare)
+            }
+            // 模型在通话里把画面行也写成 [视频通话]（没写成 [视频通话·画面]）：内容带
+            // declare / 媒体标签时按画面行解析（2026-12-18 实测第三种回复的形态）。
+            if (rawTag == "视频通话" && looksLikeMediaContent(content)) {
+                val media = parseMedia(content, WX_MSG_IMAGE) ?: return null
                 return ParsedLine(split.first, media.tag, media.type, time, declare = media.declare)
             }
             // A matching closing tag (`[/语音]`) is accepted and dropped.
@@ -864,6 +875,12 @@ object WechatReplyParser {
         val content = split.second.trim()
         if (content.isEmpty()) return null
         return ParsedLine(split.first, content, WX_MSG_TEXT, time)
+    }
+
+    /** Whether [content] opens with a media declare or prompt tag (a frame line, not speech). */
+    private fun looksLikeMediaContent(content: String): Boolean {
+        val (declare, rest) = MediaTagScanner.takeLeadingDeclare(content)
+        return declare != null || MEDIA_HEAD.containsMatchIn(rest.trimStart())
     }
 
     /** Content of a typed line, read per message type (pictures and videos are read by [parseMedia]). */

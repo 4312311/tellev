@@ -36,6 +36,8 @@ enum class WechatPromptSlot(val id: String) {
     JAILBREAK("jailbreak"),
     /** Output rules of a one-on-one window. */
     SINGLE("single"),
+    /** Output rules of a video call turn (appended after the regular chat reminder). */
+    CALL("call"),
     /** Output rules of a group window. */
     GROUP("group"),
     /** The rules the story chat gets for the WeChat inside it (injected as a world book entry). */
@@ -76,6 +78,7 @@ enum class WechatPromptSlot(val id: String) {
     fun defaultText(tier: String, worldBookImageRules: Boolean = false): String = when (this) {
         JAILBREAK -> WechatPromptKit.INITIAL_JAILBREAK_PROMPT
         SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier), worldBookImageRules)
+        CALL -> WechatPromptKit.initialCallPrompt()
         GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier), worldBookImageRules)
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier), worldBookImageRules)
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
