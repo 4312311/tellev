@@ -1172,8 +1172,16 @@ class WechatPromptKitTest {
             assertTrue("tier $tier order", pending < occasion && occasion < plotDecides)
             // 自查项也查在场 / 发不了的人。
             assertTrue("tier $tier", prompt.contains("有就把 TA 那几行删掉"))
-            // 后面的条目顺延编号，仍然连续。
-            listOf("5. 一次回复可以输出多个", "6. 联系人在微信里聊天时", "7. 联系人在微信里的称呼").forEach {
+            // 后面的条目顺延编号，仍然连续；生图版多出 [视频来电] 一条（§4.2），文字版 / 视频版没有。
+            val numbered = if (tier == WX_TIER_IMAGE) {
+                assertTrue("tier $tier missing call line", prompt.contains("[视频来电]"))
+                assertTrue("tier $tier", prompt.contains("正文里不要写通话中的对话内容"))
+                listOf("5. 剧情合适时（想他了", "6. 一次回复可以输出多个", "7. 联系人在微信里聊天时", "8. 联系人在微信里的称呼")
+            } else {
+                assertTrue("tier $tier must not declare calls", !prompt.contains("[视频来电]"))
+                listOf("5. 一次回复可以输出多个", "6. 联系人在微信里聊天时", "7. 联系人在微信里的称呼")
+            }
+            numbered.forEach {
                 assertTrue("tier $tier missing $it", prompt.contains(it))
             }
         }

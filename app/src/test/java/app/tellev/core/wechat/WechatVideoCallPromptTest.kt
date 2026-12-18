@@ -171,4 +171,43 @@ class WechatVideoCallPromptTest {
         assertEquals("通话时长 01:45", record.text)
         assertEquals("call-1", record.callId) // 可点击 → 快照页
     }
+
+    // ----------------------------------------------------------------------
+    // 注入标注（§3.5）：formatHistory 与 presetModeFloors 的通话行类型
+    // ----------------------------------------------------------------------
+
+    @Test fun `formatHistory annotates call messages as video call lines`() {
+        val d = data(contact("p1", "林雨"))
+        val chat = chat("p1").copy(messages = listOf(
+            WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "喂", createdAtMillis = 1000L, callId = "call-1"),
+            WxMessage(id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "看得到我吗", createdAtMillis = 2000L, fromAi = true, callId = "call-1"),
+            WxMessage(id = "m3", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]a woman[/image]", declare = "她挥手", createdAtMillis = 3000L, fromAi = true, callId = "call-1"),
+            // 普通消息不受影响。
+            WxMessage(id = "m4", senderId = "p1", type = WX_MSG_TEXT, text = "挂了", createdAtMillis = 4000L, fromAi = true),
+            // 记录行走系统提示路径，不标 [视频通话]。
+            WxMessage(id = "m5", senderId = "", type = WX_MSG_SYSTEM, text = "通话时长 00:30", createdAtMillis = 5000L, callId = "call-1"),
+        ))
+        val history = WechatPromptKit.formatHistory(d, chat, 10)
+        assertTrue(history.contains("[视频通话]阿测: 喂"))
+        assertTrue(history.contains("[视频通话]林雨: 看得到我吗"))
+        assertTrue(history.contains("[视频通话·画面]林雨: "))
+        assertTrue(history.contains("[文本]林雨: 挂了"))
+        assertTrue(history.contains("（系统提示）通话时长 00:30"))
+    }
+
+    @Test fun `preset mode floors keep the call annotations`() {
+        val d = data(contact("p1", "林雨"))
+        val chat = chat("p1").copy(messages = listOf(
+            WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "喂", createdAtMillis = 1000L, callId = "call-1"),
+            WxMessage(id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "看得到我吗", createdAtMillis = 2000L, fromAi = true, callId = "call-1"),
+            WxMessage(id = "m3", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]a woman[/image]", declare = "她挥手", createdAtMillis = 3000L, fromAi = true, callId = "call-1"),
+        ))
+        val floors = WechatPromptKit.presetModeFloors(d, chat, 10, WX_TIER_IMAGE)
+        assertEquals(2, floors.size)
+        val assistant = floors.last { it.role == app.tellev.core.model.MessageRole.Assistant }.content
+        // 原始行是 [文本] / [图片]，还原 <wechat> 块时必须补上通话标注。
+        assertTrue(assistant.contains("[视频通话]林雨: 看得到我吗"))
+        assertTrue(assistant.contains("[视频通话·画面]林雨: "))
+        assertTrue(!assistant.contains("[文本]林雨: 看得到我吗"))
+    }
 }

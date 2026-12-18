@@ -589,9 +589,17 @@ object WechatPromptKit {
                     "一时走不开的场合（开会、上课这类）不算发不了：会晚回、回得短，或者散了才回，消息时间照这个写。" +
                     "发动态、点赞、评论也是同一个道理。",
                 "4. 过了上一条的场合之后，没有待处理的事时，写不写微信由剧情决定：剧情合适的时候，联系人或群聊可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要为了写而写，不要每轮都发；没有合适的内容，这一轮就一个块都不写、只写正文——这是完全正常的（但时间标签照常必须写）。",
-                "5. 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
-                "6. 联系人在微信里聊天时守下面这条，和 TA 在微信里单独聊时一样：" + NO_NAG_RULE,
-                "7. 联系人在微信里的称呼、态度、亲疏要跟正文当前的阶段一致：" + stageRule("上面列出的联系人和群成员", "他们", "正文最近的剧情和上面的聊天记录"),
+            ) + (if (normalizeTier(tier) == WX_TIER_IMAGE) listOf(
+                // §4.2 视频通话设计文档：生图版正文声明视频来电能力（行标签全文统一
+                // [视频来电]）；文字版 / 视频版不含这段——AI 拿不到格式声明就输出不了可解析的来电行。
+                "5. 剧情合适时（想他了、有急事、情节需要），可以让对方打来视频通话：在 <wechat> 块里单独写一行 [视频来电]，要克制，不要连续发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。",
+            ) else emptyList()) + listOf(
+                (if (normalizeTier(tier) == WX_TIER_IMAGE) "6." else "5.") +
+                    " 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
+                (if (normalizeTier(tier) == WX_TIER_IMAGE) "7." else "6.") +
+                    " 联系人在微信里聊天时守下面这条，和 TA 在微信里单独聊时一样：" + NO_NAG_RULE,
+                (if (normalizeTier(tier) == WX_TIER_IMAGE) "8." else "7.") +
+                    " 联系人在微信里的称呼、态度、亲疏要跟正文当前的阶段一致：" + stageRule("上面列出的联系人和群成员", "他们", "正文最近的剧情和上面的聊天记录"),
                 "",
                 "【三、块的写法】",
                 "1. <moments> 块的写法（每条动态的点赞和评论紧跟在这条动态的后面写）：",
@@ -1251,16 +1259,25 @@ object WechatPromptKit {
             ""
         }
 
-    /** The `[类型]` tag the reply format puts in front of the sender, for one stored message. */
-    private fun historyTypeTag(msg: WxMessage): String = when (msg.type) {
-        WX_MSG_VOICE -> "[语音]"
-        WX_MSG_IMAGE -> "[图片]"
-        WX_MSG_VIDEO -> "[视频]"
-        WX_MSG_REDPACKET -> "[红包]"
-        WX_MSG_TRANSFER -> "[转账]"
-        WX_MSG_LOCATION -> "[定位]"
-        WX_MSG_QUOTE -> "[引用]"
-        else -> "[文本]"
+    /**
+     * The `[类型]` tag the reply format puts in front of the sender, for one stored message.
+     * 通话消息补标注（§3.5 视频通话设计文档）：台词 `[视频通话]`、帧 `[视频通话·画面]`——
+     * formatHistory（聊天历史 / 私聊群互注 / STORY 桥）与 presetModeFloors（预设模式历史
+     * 楼层还原）都走这里，通话在所有链路里都不会伪装成普通文字。
+     */
+    private fun historyTypeTag(msg: WxMessage): String = when {
+        msg.callId != null ->
+            if (msg.type == WX_MSG_IMAGE || msg.type == WX_MSG_VIDEO) WX_CALL_FRAME_HISTORY_TAG else WX_CALL_HISTORY_TAG
+        else -> when (msg.type) {
+            WX_MSG_VOICE -> "[语音]"
+            WX_MSG_IMAGE -> "[图片]"
+            WX_MSG_VIDEO -> "[视频]"
+            WX_MSG_REDPACKET -> "[红包]"
+            WX_MSG_TRANSFER -> "[转账]"
+            WX_MSG_LOCATION -> "[定位]"
+            WX_MSG_QUOTE -> "[引用]"
+            else -> "[文本]"
+        }
     }
 
     /**
