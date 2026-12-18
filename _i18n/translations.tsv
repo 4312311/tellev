@@ -1480,6 +1480,8 @@ wx_sys_transfer_accepted	You accepted %1$s's transfer	%1$sの送金を受け取�
 wx_sys_transfer_returned	You returned %1$s's transfer	%1$sの送金を返却しました	%1$s의 송금을 반환했습니다
 wx_typing_indicator	Typing…	入力中…	상대가 입력 중…
 wx_typing_elapsed	Waited %1$d s	%1$d秒経過	%1$d초 경과
+wx_reply_done_elapsed	Replied · took %1$d s	返信済み・%1$d秒経過	답장 완료 · %1$d초 경과
+wx_menu_auto_hide_timer	Auto-hide reply timer	返信後にタイマーを自動で隠す	답장 후 타이머 자동 숨김
 wx_chat_time_label	WeChat time %1$s	WeChatの現在時刻 %1$s	위챗 시간 %1$s
 wx_time_unsynced_banner	The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand	WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화한 뒤(답장에 시간 태그가 붙음) 하거나 직접 시간을 설정하세요
 wx_time_unsynced_no_contacts	The WeChat clock is not synced: generate contacts on the「Me」page first, then chat one round in the story (its reply carries the time tag)	WeChatの時刻が未同期です。まず「マイ」ページで連絡先を生成してから、本文で一輪会話してください（返信に時刻タグが付きます）	위챗 시간이 아직 동기화되지 않았습니다. 먼저「나」페이지에서 연락처를 생성한 뒤 본문에서 한 차례 대화하세요(답장에 시간 태그가 붙음)
@@ -2031,3 +2033,5 @@ wx_inject_member_window	Time window	期間	기간
 wx_inject_member_window_hint	The group request's "members' private chats with the user" block only imports messages sent within this window of the phone's current time; choose "unlimited" for no time filter. Defaults to the last 2 days (48 hours)	グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）	그룹 요청의 "멤버와 사용자의 개인 채팅 기록"은 WeChat 현재 시각부터 이 범위 안의 메시지만 가져옵니다. "무제한"을 고르면 시간 필터를 하지 않습니다. 기본값은 최근 2일(48시간)
 wx_inject_member_limit	Messages per private chat	個人チャットごとの注入件数	개인 채팅별 가져올 개수
 wx_inject_member_limit_hint	Each member's private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group	各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています	각 멤버와 사용자의 개인 채팅은 최신 메시지부터 최대 이 개수만큼. 0 = 그룹에 이 블록을 넣지 않음. 개인 채팅은 당사자만 아는 내용이므로 블록 머리에 그룹에서 반복하지 말라고 명시되어 있습니다
+wx_call_missed	Missed video call	不在着信	부재중 영상통화
+wx_call_duration	Call duration %1$s	通話時間 %1$s	통화 시간 %1$s

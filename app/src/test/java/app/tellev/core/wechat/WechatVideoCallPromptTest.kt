@@ -1,0 +1,174 @@
+package app.tellev.core.wechat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WechatVideoCallPromptTest {
+
+    private fun contact(id: String, nickname: String) = WxContact(id = id, nickname = nickname)
+
+    private fun data(vararg contacts: WxContact) = WechatData(
+        userInfo = WxUserInfo(nickname = "阿测"),
+        contacts = contacts.toList(),
+        chats = contacts.map { WxChat(id = it.id, type = WX_CHAT_SINGLE, contactId = it.id) },
+    )
+
+    private fun chat(contactId: String) = WxChat(id = contactId, type = WX_CHAT_SINGLE, contactId = contactId)
+
+    // ----------------------------------------------------------------------
+    // 通话回复尾注与触发语境（§4.1 / §4.3）
+    // ----------------------------------------------------------------------
+
+    @Test fun `call reminder appends the call rules without replacing the format reminder`() {
+        val d = data(contact("p1", "林雨"))
+        val turn = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 47_000L, lastFramePrompt = null,
+        )
+        // 常规格式尾注仍在（追加不替换）：时间标签与 <wechat> 块格式声明。
+        assertTrue(turn.contains("<CurrentDateTime>"))
+        assertTrue(turn.contains("<wechat"))
+        // 通话规则四条齐：说话语气与条数、[图片] 帧行、[挂断]、其余类型禁用。
+        assertTrue(turn.contains("【视频通话中】"))
+        assertTrue(turn.contains("[挂断]"))
+        assertTrue(turn.contains("img_Declare"))
+        assertTrue(turn.contains("不要输出 [视频]、[视频来电]"))
+        // 通话中语境带 mm:ss。
+        assertTrue(turn.contains("已进行 00:47"))
+        // 没有上一帧时不写「上一帧画面提示词」段。
+        assertTrue(!turn.contains("上一帧画面提示词"))
+    }
+
+    @Test fun `call trigger contexts differ for opening outgoing and ongoing rounds`() {
+        val out = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
+        assertTrue(out.contains("向对方发起了视频通话"))
+        val incoming = WechatPromptKit.callTriggerContext(opening = true, outgoing = false, elapsedMillis = 0L, lastFramePrompt = null)
+        assertTrue(incoming.contains("对方打来了视频通话"))
+        val ongoing = WechatPromptKit.callTriggerContext(
+            opening = false, outgoing = false, elapsedMillis = 75_000L,
+            lastFramePrompt = "a woman by the window at dusk",
+        )
+        assertTrue(ongoing.contains("已进行 01:15"))
+        assertTrue(ongoing.contains("a woman by the window at dusk"))
+        assertTrue(ongoing.contains("改写它来变化画面"))
+    }
+
+    @Test fun `call clock formats mm-ss`() {
+        assertEquals("00:00", WechatPromptKit.callClock(0L))
+        assertEquals("00:47", WechatPromptKit.callClock(47_000L))
+        assertEquals("61:05", WechatPromptKit.callClock(3_665_000L))
+    }
+
+    @Test fun `preset mode call tail keeps the call rules and the priority declaration last`() {
+        val settings = WechatSettings()
+        val d = data(contact("p1", "林雨"))
+        val vars = WechatPromptKit.buildChatMacros(d, chat("p1"), 0L)
+        val tail = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars, hasLastFrame = true)
+        assertTrue(tail.contains("【视频通话中】"))
+        // 压轴的是优先级声明，且外层包裹标签的兼容写法还在（§4.4 红线）。
+        assertTrue(tail.trimEnd().endsWith("一律忽略。"))
+        assertTrue(tail.contains("预设要求的外层包裹标签"))
+        // 有上一帧：英文提示词要求改写上一帧。
+        assertTrue(tail.contains("在上一帧提示词基础上改写"))
+        val first = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars, hasLastFrame = false)
+        assertTrue(first.contains("写全画面里的人物"))
+    }
+
+    // ----------------------------------------------------------------------
+    // 通话文档变换（WechatReplyAssembler 的纯函数）
+    // ----------------------------------------------------------------------
+
+    @Test fun `a new incoming call replaces the old one and the old one goes missed`() {
+        val d0 = WechatReplyAssembler.withNewCall(
+            data(contact("p1", "林雨"), contact("p2", "陈阳")).copy(nowMillis = 1000L),
+            WxVideoCall(id = "call-0", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 900L, endedAtMillis = 0L, durationSec = 0),
+        )
+        val first = WxPendingCall(id = "call-in-1", contactId = "p1", createdAtMillis = 1000L)
+        val d1 = WechatReplyAssembler.withIncomingCall(d0, first, missedText = "未接来电")
+        assertEquals(first, d1.pendingVideoCall)
+        // 再来一通（另一人）：顶替，旧来电落「未接来电」到旧联系人的私聊。
+        val second = WxPendingCall(id = "call-in-2", contactId = "p2", createdAtMillis = 2000L)
+        val d2 = WechatReplyAssembler.withIncomingCall(d1, second, missedText = "未接来电")
+        assertEquals(second, d2.pendingVideoCall)
+        val missed = d2.chat("p1")!!.messages.last()
+        assertEquals(WX_MSG_SYSTEM, missed.type)
+        assertEquals("未接来电", missed.text)
+        assertNull(missed.callId) // 未接来电不可点击
+        // 重复写同一通不顶替、不落记录。
+        val d3 = WechatReplyAssembler.withIncomingCall(d2, second, missedText = "未接来电")
+        assertEquals(d2, d3)
+    }
+
+    @Test fun `clearing a pending call can land the missed record`() {
+        val d0 = WechatReplyAssembler.withIncomingCall(
+            data(contact("p1", "林雨")).copy(nowMillis = 1000L),
+            WxPendingCall(id = "call-in-1", contactId = "p1", createdAtMillis = 1000L),
+            missedText = "",
+        )
+        // 接听：清掉来电，不落记录。
+        val accepted = WechatReplyAssembler.withoutPendingCall(d0)
+        assertNull(accepted.pendingVideoCall)
+        assertEquals(0, accepted.chat("p1")!!.messages.size)
+        // 拒接：清掉来电，落「未接来电」。
+        val rejected = WechatReplyAssembler.withoutPendingCall(d0, missedText = "未接来电")
+        assertNull(rejected.pendingVideoCall)
+        assertEquals("未接来电", rejected.chat("p1")!!.messages.last().text)
+    }
+
+    @Test fun `a generated frame lands as a call image message`() {
+        val d0 = WechatReplyAssembler.withNewCall(
+            data(contact("p1", "林雨")).copy(nowMillis = 5000L),
+            WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 4000L, endedAtMillis = 0L, durationSec = 0),
+        ).let { base ->
+            base.copy(chats = base.chats.map {
+                if (it.id != "p1") it else it.copy(messages = listOf(
+                    WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "在吗", createdAtMillis = 4500L),
+                ))
+            })
+        }
+        val withFrame = WechatReplyAssembler.withCallFrame(
+            d0, chatId = "p1", callId = "call-1",
+            prompt = "a woman by the window", declare = "她坐在窗边",
+            path = "user/images/call-1-f1.png", format = "png", error = "", status = WX_MEDIA_DONE,
+        )
+        val frame = withFrame.chat("p1")!!.messages.last()
+        assertEquals(WX_MSG_IMAGE, frame.type)
+        assertEquals("call-1", frame.callId)
+        assertEquals(WX_MEDIA_DONE, frame.mediaStatus)
+        assertEquals("user/images/call-1-f1.png", frame.mediaPath)
+        assertEquals("她坐在窗边", frame.declare)
+        assertTrue(frame.text.contains("[image]"))
+        // 帧的时间不早于窗口已有消息。
+        assertTrue(frame.createdAtMillis >= 4500L)
+        // 失败帧也落库（FAILED 状态），通话页过滤。
+        val failed = WechatReplyAssembler.withCallFrame(
+            withFrame, "p1", "call-1", prompt = "x", declare = "", path = "", format = "png",
+            error = "boom", status = WX_MEDIA_ERROR,
+        )
+        val bad = failed.chat("p1")!!.messages.last()
+        assertEquals(WX_MEDIA_ERROR, bad.mediaStatus)
+        assertEquals("call-1", bad.callId)
+        // 兜底续帧只换画面：不落消息。
+        val silent = WechatReplyAssembler.withCallLastFrame(failed, "call-1", "user/images/call-1-f2.png")
+        assertEquals(failed.chat("p1")!!.messages.size, silent.chat("p1")!!.messages.size)
+        assertEquals("user/images/call-1-f2.png", silent.videoCalls.first { it.id == "call-1" }.lastFramePath)
+    }
+
+    @Test fun `ending a call writes the duration record with the call id`() {
+        val d0 = WechatReplyAssembler.withNewCall(
+            data(contact("p1", "林雨")).copy(nowMillis = 0L),
+            WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
+        )
+        val ended = WechatReplyAssembler.withEndedCall(d0, "call-1", endedAtMillis = 106_000L, durationText = "通话时长 01:45")
+        val call = ended.videoCalls.first { it.id == "call-1" }
+        assertEquals(105, call.durationSec)
+        assertEquals(106_000L, call.endedAtMillis)
+        val record = ended.chat("p1")!!.messages.last()
+        assertEquals(WX_MSG_SYSTEM, record.type)
+        assertEquals("通话时长 01:45", record.text)
+        assertEquals("call-1", record.callId) // 可点击 → 快照页
+    }
+}

@@ -857,6 +857,125 @@ object WechatReplyAssembler {
         storyImports = data.storyImports.map { it.copy(messageIds = it.messageIds - messageId) },
     )
 
+    // ----------------------------------------------------------------------
+    // 视频通话（docs/WECHAT_VIDEO_CALL_DESIGN.md）：通话消息 / 来电 / 帧的文档变换（纯函数）
+    // ----------------------------------------------------------------------
+
+    /**
+     * 正文来了 `[视频来电]`：[call] 落 [WechatData.pendingVideoCall]。同一时间至多一条，
+     * 新来电顶替旧来电——被顶替的旧来电在它的私聊里落一条「未接来电」系统记录
+     * （[missedText]，不带 callId：无内容可看，不可点击）。
+     */
+    fun withIncomingCall(data: WechatData, call: WxPendingCall, missedText: String): WechatData {
+        if (data.pendingVideoCall?.id == call.id) return data
+        val old = data.pendingVideoCall
+        val chats = if (old == null) data.chats else data.chats.map { chat ->
+            if (chat.type == WX_CHAT_SINGLE && chat.contactId == old.contactId) {
+                chat.copy(messages = chat.messages + WxMessage(
+                    id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = missedText,
+                    createdAtMillis = data.nowMillis,
+                ))
+            } else {
+                chat
+            }
+        }
+        return data.copy(chats = chats, pendingVideoCall = call)
+    }
+
+    /** 清掉待处理来电（接听建了通话，或用户拒接）；[missedText] 非空时落「未接来电」记录。 */
+    fun withoutPendingCall(data: WechatData, missedText: String = ""): WechatData {
+        val old = data.pendingVideoCall ?: return data
+        val chats = if (missedText.isEmpty()) data.chats else data.chats.map { chat ->
+            if (chat.type == WX_CHAT_SINGLE && chat.contactId == old.contactId) {
+                chat.copy(messages = chat.messages + WxMessage(
+                    id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = missedText,
+                    createdAtMillis = data.nowMillis,
+                ))
+            } else {
+                chat
+            }
+        }
+        return data.copy(chats = chats, pendingVideoCall = null)
+    }
+
+    /**
+     * AI 显式声明的帧生成完（或失败）后落库：带 [callId] 的 image 消息追加进私聊
+     * （通话页渲染成背景而非气泡，私聊列表过滤通话内容消息）；时间不早于窗口已有消息
+     * （帧生成落在台词之后）。
+     */
+    fun withCallFrame(
+        data: WechatData,
+        chatId: String,
+        callId: String,
+        prompt: String,
+        declare: String,
+        path: String,
+        format: String,
+        error: String,
+        status: String,
+    ): WechatData {
+        val chat = data.chat(chatId) ?: return data
+        val createdAt = maxOf(data.nowMillis, chat.messages.maxOfOrNull { it.createdAtMillis } ?: 0L)
+        val frame = WxMessage(
+            id = newId(),
+            senderId = chat.contactId,
+            senderName = data.contact(chat.contactId)?.displayName().orEmpty(),
+            type = WX_MSG_IMAGE,
+            // 帧消息的 text 与普通图片消息同构（原始 tag），declare 存中文简述：formatHistory
+            // 与预设模式楼层还原照常工作。
+            text = WechatReplyParser.mediaTag(WX_MSG_IMAGE, prompt),
+            declare = declare,
+            mediaStatus = status,
+            mediaPath = path,
+            mediaFormat = format.ifBlank { "png" },
+            mediaError = error,
+            createdAtMillis = createdAt,
+            fromAi = true,
+            callId = callId,
+        )
+        return data.copy(chats = data.chats.map {
+            if (it.id != chatId) it else it.copy(messages = it.messages + frame)
+        })
+    }
+
+    /** 兜底续帧只换画面：更新 [WxVideoCall.lastFramePath]，不落消息、不进上下文。 */
+    fun withCallLastFrame(data: WechatData, callId: String, path: String): WechatData = data.copy(
+        videoCalls = data.videoCalls.map { if (it.id == callId) it.copy(lastFramePath = path) else it },
+    )
+
+    /**
+     * 建一场通话（接听瞬间）：[WxVideoCall] 进 [WechatData.videoCalls]，同一条私聊里随后
+     * 的通话消息都带它的 id。
+     */
+    fun withNewCall(data: WechatData, call: WxVideoCall): WechatData = data.copy(
+        videoCalls = data.videoCalls + call,
+    )
+
+    /**
+     * 结束一场通话：起止与时长写回记录，并在私聊里落「通话时长 mm:ss」系统记录行
+     * （[durationText]，带 callId 可点击进快照页）。通话已不在文档里（异常路径）原样返回。
+     */
+    fun withEndedCall(data: WechatData, callId: String, endedAtMillis: Long, durationText: String): WechatData {
+        val call = data.videoCalls.firstOrNull { it.id == callId } ?: return data
+        val durationSec = ((endedAtMillis - call.startedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
+        val record = WxMessage(
+            id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = durationText,
+            createdAtMillis = maxOf(endedAtMillis, call.startedAtMillis), callId = callId,
+        )
+        return data.copy(
+            videoCalls = data.videoCalls.map {
+                if (it.id != callId) it else it.copy(endedAtMillis = endedAtMillis, durationSec = durationSec)
+            },
+            chats = data.chats.map {
+                if (it.type == WX_CHAT_SINGLE && it.contactId == call.contactId) {
+                    it.copy(messages = it.messages + record)
+                } else {
+                    it
+                }
+            },
+        )
+    }
+
     private fun newId(): String = "wx-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
 
     /** Text/media segmentation of one reply line. */

@@ -1560,6 +1560,8 @@
     <string name="wx_sys_transfer_returned">You returned %1$s\'s transfer</string>
     <string name="wx_typing_indicator">Typing…</string>
     <string name="wx_typing_elapsed">Waited %1$d s</string>
+    <string name="wx_reply_done_elapsed">Replied · took %1$d s</string>
+    <string name="wx_menu_auto_hide_timer">Auto-hide reply timer</string>
     <string name="wx_chat_time_label">WeChat time %1$s</string>
     <string name="wx_time_unsynced_banner">The WeChat clock is not synced: chat one round in the story first (its reply carries the time tag), or set the time by hand</string>
     <string name="wx_time_unsynced_no_contacts">The WeChat clock is not synced: generate contacts on the「Me」page first, then chat one round in the story (its reply carries the time tag)</string>
@@ -2030,4 +2032,6 @@
     <string name="wx_inject_member_window_hint">The group request\'s \"members\' private chats with the user\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
     <string name="wx_inject_member_limit">Messages per private chat</string>
     <string name="wx_inject_member_limit_hint">Each member\'s private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group</string>
+    <string name="wx_call_missed">Missed video call</string>
+    <string name="wx_call_duration">Call duration %1$s</string>
 </resources>

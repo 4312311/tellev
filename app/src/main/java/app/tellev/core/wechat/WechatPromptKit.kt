@@ -1029,6 +1029,69 @@ object WechatPromptKit {
     }
 
     /**
+     * 通话回复的 user turn（[chatUserTurn] 的通话变体）：常规 user turn 照旧（时间标签与
+     * `<wechat>` 块格式声明通话回复仍需要），后跟本轮触发语境与通话规则——**追加不替换**
+     * （§4.1，视频通话设计文档），压轴位置照旧压住预设的回复格式条目。
+     * [opening] = 接通后对方先开口的第一轮；[outgoing] = 用户主叫（决定首轮语境）；
+     * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面英文
+     * 提示词（null = 还没有帧，AI 不声明画面就不出图）。
+     */
+    fun chatCallUserTurn(
+        data: WechatData,
+        chat: WxChat,
+        nowMillis: Long = data.nowMillis,
+        mediaTier: String? = null,
+        peerGroupText: String = "",
+        opening: Boolean,
+        outgoing: Boolean,
+        elapsedMillis: Long,
+        lastFramePrompt: String?,
+    ): String =
+        chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText) + "\n\n" +
+            expandMacros(
+                callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt),
+                buildChatMacros(data, chat, nowMillis),
+            ) + "\n\n" + chatCallReminder(lastFramePrompt != null)
+
+    /**
+     * 通话回复规则（§4.1）：追加在常规格式尾注之后（非预设路径）或格式尾注与优先级声明
+     * 之间（预设路径，[presetModeCallTail]——优先级声明仍在最后压轴）。
+     */
+    fun chatCallReminder(hasLastFrame: Boolean): String = buildString {
+        append("【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：\n")
+        append("- 语气像在说话而不是打字，动作神态用括号写进话里，如（凑近镜头笑）；条数节奏沿用第 11 条" +
+            "（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。\n")
+        append("- 想让画面变化时输出一行 [图片]：内容为 [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare]" +
+            "[image]英文提示词[/image]；英文提示词")
+        append(
+            if (hasLastFrame) "在上一帧提示词基础上改写，保持人物与场景连贯" else "写全画面里的人物、场景与动作神态",
+        )
+        append("。每轮最多一个 [图片] 行。\n")
+        append("- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。\n")
+        append("- 不要输出 [视频]、[视频来电]、红包、转账、定位、引用等其他内容。")
+    }
+
+    /** 每轮触发语境（§4.3）。宏 `{{user}}` 照聊天宏展开。 */
+    fun callTriggerContext(opening: Boolean, outgoing: Boolean, elapsedMillis: Long, lastFramePrompt: String?): String = when {
+        opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。"
+        opening -> "对方打来了视频通话，{{user}} 已接听。"
+        else -> buildString {
+            append("（仍在视频通话中，已进行 ").append(callClock(elapsedMillis)).append("。")
+            if (lastFramePrompt != null) {
+                append("上一帧画面提示词：").append(lastFramePrompt).append("，改写它来变化画面。）")
+            } else {
+                append("）")
+            }
+        }
+    }
+
+    /** 通话计时 mm:ss：通话页顶部、触发语境、记录行共用。 */
+    fun callClock(millis: Long): String {
+        val total = (millis.coerceAtLeast(0L) / 1000L).toInt()
+        return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
+    }
+
+    /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
      * joined content of the phone-only world books; [storyContext] is the joined recent floors;
      * [historyText] is the formatted window history ([formatHistory]) — the pending user turn
@@ -1598,6 +1661,25 @@ object WechatPromptKit {
         name = nickname.ifBlank { "User" },
         description = description,
     )
+
+    /**
+     * 预设模式的通话回复尾注（[presetModeTail] 的通话变体）：规则槽文本照用，通话规则
+     * 追加在格式尾注之后，优先级声明仍在最后压轴（外层包裹标签的兼容写法在这里，别丢）。
+     */
+    fun presetModeCallTail(
+        settings: WechatSettings,
+        chat: WxChat,
+        vars: Map<String, String>,
+        worldBookImageRules: Boolean = false,
+        hasLastFrame: Boolean = false,
+    ): String =
+        expandMacros(
+            settings.promptText(
+                if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE,
+                worldBookImageRules,
+            ),
+            vars,
+        ) + "\n\n" + chatCallReminder(hasLastFrame) + "\n\n" + PRESET_MODE_PRIORITY
 
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。

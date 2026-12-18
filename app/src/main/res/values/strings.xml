@@ -1560,6 +1560,8 @@
     <string name="wx_sys_transfer_returned">你已退还%1$s的转账</string>
     <string name="wx_typing_indicator">对方正在输入…</string>
     <string name="wx_typing_elapsed">已等待 %1$d 秒</string>
+    <string name="wx_reply_done_elapsed">已回复 · 耗时 %1$d 秒</string>
+    <string name="wx_menu_auto_hide_timer">回复完成后自动收起计时</string>
     <string name="wx_chat_time_label">微信时间 %1$s</string>
     <string name="wx_time_unsynced_banner">微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间</string>
     <string name="wx_time_unsynced_no_contacts">微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）</string>
@@ -2030,4 +2032,6 @@
     <string name="wx_inject_member_window_hint">群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）</string>
     <string name="wx_inject_member_limit">每个私聊注入条数</string>
     <string name="wx_inject_member_limit_hint">群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述</string>
+    <string name="wx_call_missed">未接来电</string>
+    <string name="wx_call_duration">通话时长 %1$s</string>
 </resources>

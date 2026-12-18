@@ -1563,6 +1563,8 @@ object S {
     const val wx_sys_transfer_returned = "wx_sys_transfer_returned"
     const val wx_typing_indicator = "wx_typing_indicator"
     const val wx_typing_elapsed = "wx_typing_elapsed"
+    const val wx_reply_done_elapsed = "wx_reply_done_elapsed"
+    const val wx_menu_auto_hide_timer = "wx_menu_auto_hide_timer"
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
     const val wx_time_unsynced_no_contacts = "wx_time_unsynced_no_contacts"
@@ -2033,6 +2035,8 @@ object S {
     const val wx_inject_member_window_hint = "wx_inject_member_window_hint"
     const val wx_inject_member_limit = "wx_inject_member_limit"
     const val wx_inject_member_limit_hint = "wx_inject_member_limit_hint"
+    const val wx_call_missed = "wx_call_missed"
+    const val wx_call_duration = "wx_call_duration"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -3594,6 +3598,8 @@ object S {
         "wx_sys_transfer_returned" to R.string.wx_sys_transfer_returned,
         "wx_typing_indicator" to R.string.wx_typing_indicator,
         "wx_typing_elapsed" to R.string.wx_typing_elapsed,
+        "wx_reply_done_elapsed" to R.string.wx_reply_done_elapsed,
+        "wx_menu_auto_hide_timer" to R.string.wx_menu_auto_hide_timer,
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
         "wx_time_unsynced_no_contacts" to R.string.wx_time_unsynced_no_contacts,
@@ -4064,6 +4070,8 @@ object S {
         "wx_inject_member_window_hint" to R.string.wx_inject_member_window_hint,
         "wx_inject_member_limit" to R.string.wx_inject_member_limit,
         "wx_inject_member_limit_hint" to R.string.wx_inject_member_limit_hint,
+        "wx_call_missed" to R.string.wx_call_missed,
+        "wx_call_duration" to R.string.wx_call_duration,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -5626,6 +5634,8 @@ object S {
         "wx_sys_transfer_returned" to "你已退还%1\$s的转账",
         "wx_typing_indicator" to "对方正在输入…",
         "wx_typing_elapsed" to "已等待 %1\$d 秒",
+        "wx_reply_done_elapsed" to "已回复 · 耗时 %1\$d 秒",
+        "wx_menu_auto_hide_timer" to "回复完成后自动收起计时",
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
         "wx_time_unsynced_no_contacts" to "微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）",
@@ -6096,5 +6106,7 @@ object S {
         "wx_inject_member_window_hint" to "群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
         "wx_inject_member_limit" to "每个私聊注入条数",
         "wx_inject_member_limit_hint" to "群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述",
+        "wx_call_missed" to "未接来电",
+        "wx_call_duration" to "通话时长 %1\$s",
     )
 }

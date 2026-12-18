@@ -299,58 +299,169 @@ class WechatComms(
         mediaScope: CoroutineScope? = null,
         onMediaSettled: suspend () -> Unit = {},
     ): SendResult {
-        if (!enabled()) return SendResult.fail(disabledError)
+        val result = runChatRound(sessionId, chatId, windowOpen, mediaScope, onMediaSettled, callRound = null)
+        return if (result.ok) SendResult.Ok else SendResult.fail(result.error ?: UiStrings.get(S.wx_error_generation_failed))
+    }
+
+    /**
+     * 通话场景一轮回复的参数（§3.2 视频通话设计文档）。内存态通话会话由调用方（通话页 /
+     * ViewModel）持有，不落盘——帧的英文提示词链只活在内存里，快照只需最后一张图。
+     */
+    data class VideoCallRound(
+        val callId: String,
+        /** 本轮请求时通话已进行的毫秒数（触发语境的 mm:ss）。 */
+        val elapsedMillis: Long,
+        /** 接通后对方先开口的第一轮。 */
+        val opening: Boolean = false,
+        /** 用户主叫的通话（决定首轮触发语境）。 */
+        val outgoing: Boolean = false,
+        /** 上一帧画面的英文提示词；null = 本场还没有帧（首帧 AI 不声明就不出图）。 */
+        val lastFramePrompt: String? = null,
+    )
+
+    /** 一轮通话回复的结果：通话页据此推进帧链与挂断。 */
+    data class CallRoundResult(
+        val ok: Boolean,
+        val error: String? = null,
+        /** AI 回复里写了 [挂断]：调用方结束通话、落「通话时长」记录。 */
+        val hangup: Boolean = false,
+        /** 本轮帧的英文提示词（AI 声明的，或兜底续帧沿用的）：内存态帧链据此延续。 */
+        val framePrompt: String? = null,
+        /** 本轮帧的中文简述（AI 声明的帧才带）。 */
+        val frameDeclare: String = "",
+        /** 本轮帧是兜底续帧（AI 没声明 [图片]，沿用上一帧静默续帧，不落消息、不进上下文）。 */
+        val frameFallback: Boolean = false,
+    ) {
+        companion object {
+            fun fail(message: String) = CallRoundResult(ok = false, error = message)
+        }
+    }
+
+    /**
+     * 通话场景的一轮回复（[replyToChat] 的通话变体，§3.2）：同一条请求路径，仅 user turn
+     * 尾部追加触发语境与通话规则（§4.1/§4.3，追加不替换）、预设模式尾注换成通话变体；
+     * 落库时台词带 [VideoCallRound.callId]，显式声明的 `[图片]` 行改道成帧生成（§3.3，
+     * 完成后落带 callId 的 image 消息；AI 未声明时兜底续帧只换画面不落消息）。
+     * 帧生成在 [mediaScope] 里跑（通话被挂断时调用方取消 scope，在途帧随之丢弃）；
+     * [onFrameSettled] 在每帧落定（成功或失败）后跑。
+     */
+    suspend fun replyToCall(
+        sessionId: String,
+        chatId: String,
+        callRound: VideoCallRound,
+        windowOpen: () -> Boolean = { true },
+        mediaScope: CoroutineScope? = null,
+        onFrameSettled: suspend () -> Unit = {},
+    ): CallRoundResult = runChatRound(sessionId, chatId, windowOpen, mediaScope, onFrameSettled, callRound)
+
+    private suspend fun runChatRound(
+        sessionId: String,
+        chatId: String,
+        windowOpen: () -> Boolean,
+        mediaScope: CoroutineScope?,
+        onMediaSettled: suspend () -> Unit,
+        callRound: VideoCallRound?,
+    ): CallRoundResult {
+        if (!enabled()) return CallRoundResult.fail(disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
-            ?: return SendResult.fail(UiStrings.get(S.wx_error_no_provider))
-        val chat = data.chat(chatId) ?: return SendResult.fail(UiStrings.get(S.wx_error_chat_missing))
+            ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_no_provider))
+        val chat = data.chat(chatId) ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_chat_missing))
         // Without a synced clock nothing on the phone may be dated: refuse rather than stamp
         // the real wall-clock time into a story that lives on its own timeline.
-        if (!data.timeSynced) return SendResult.fail(UiStrings.get(S.wx_error_time_not_synced))
+        if (!data.timeSynced) return CallRoundResult.fail(UiStrings.get(S.wx_error_time_not_synced))
         val latest = WechatPromptKit.latestUserMessages(chat)
-        if (latest.isEmpty()) return SendResult.fail(UiStrings.get(S.wx_error_no_new_message))
+        if (latest.isEmpty()) return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
 
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
         val peerGroupText = settings.peerGroupText(data, chat)
+        val tier = settings.slotTier(chatPromptSlot(chat))
 
         val reply = if (settings.presetMode) {
             // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
             // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
             val engine = promptEngine
-                ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
             val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
-                ?: return SendResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
             // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
             val messages = withContext(Dispatchers.Default) {
-                buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine)
+                buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine, callRound)
             }
             when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
                 is Generated.Text -> generated.value
-                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+                Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
             }
         } else {
             val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
-            // Same line format as the history block, then the format reminder (last thing read).
-            val userTurn = WechatPromptKit.chatUserTurn(data, chat, clock, settings.slotTier(chatPromptSlot(chat)), peerGroupText)
+            // Same line format as the history block, then the format reminder (last thing read);
+            // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
+            val userTurn = if (callRound == null) {
+                WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText)
+            } else {
+                WechatPromptKit.chatCallUserTurn(
+                    data, chat, clock, tier, peerGroupText,
+                    opening = callRound.opening,
+                    outgoing = callRound.outgoing,
+                    elapsedMillis = callRound.elapsedMillis,
+                    lastFramePrompt = callRound.lastFramePrompt,
+                )
+            }
             when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
                 is Generated.Text -> generated.value
                 // The call went through but carried no text: tell the user why instead of
                 // blaming the API configuration.
-                Generated.Empty -> return SendResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                is Generated.Failed -> return SendResult.fail(UiStrings.get(S.wx_error_generation_failed))
+                Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
             }
         }
 
         // The read/unread call happens now, not when the request was made: between tap and
         // landing the user may have left the window.
-        val added = appendReply(sessionId, chatId, data, reply, clock, markUnread = !windowOpen(), mediaScope, onMediaSettled)
-        // 纯动作的回复（只写 [领取红包] 等，没有消息行）也是成功的一轮：红包状态已回写。
-        val actedOnly = WechatReplyParser.parseLines(reply).any { it.action.isNotEmpty() }
+        val added = appendReply(
+            sessionId, chatId, data, reply, clock,
+            markUnread = !windowOpen(), mediaScope, onMediaSettled,
+            callId = callRound?.callId,
+        )
+        // 纯动作的回复（只写 [领取红包] / [挂断] 等，没有消息行）也是成功的一轮：状态已回写。
+        val parsed = WechatReplyParser.parseLines(reply)
+        val actedOnly = parsed.any { it.action.isNotEmpty() }
         if (added.isEmpty() && !actedOnly) {
-            return SendResult.fail(UiStrings.get(S.wx_error_parse_failed))
+            return CallRoundResult.fail(UiStrings.get(S.wx_error_parse_failed))
+        }
+        // 通话场景的帧改道（§3.3）：显式声明的 [图片] 行是帧；AI 没声明时兜底续帧
+        // （沿用上一帧提示词静默续帧，不落消息）；挂断的回复不再续帧。首帧未声明不出图。
+        var framePrompt: String? = null
+        var frameDeclare = ""
+        var frameFallback = false
+        if (callRound != null) {
+            val declared = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
+                ?.let { WechatReplyParser.parseMedia(it.text, WX_MSG_IMAGE) }
+                ?.takeIf { it.type == WX_MSG_IMAGE && it.prompt.isNotBlank() }
+            val hangup = parsed.any { it.action == WX_ACTION_HANG_UP }
+            when {
+                declared != null -> {
+                    framePrompt = declared.prompt
+                    frameDeclare = declared.declare
+                }
+                !hangup && callRound.lastFramePrompt != null -> {
+                    framePrompt = callRound.lastFramePrompt
+                    frameFallback = true
+                }
+            }
+            if (framePrompt != null) {
+                val prompt = framePrompt ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
+                val job: suspend () -> Unit = {
+                    generateCallFrame(
+                        sessionId, chatId, callRound.callId, prompt, frameDeclare, frameFallback,
+                        onMediaSettled,
+                    )
+                }
+                if (mediaScope != null) mediaScope.launch { job() } else job()
+            }
         }
         // The shared clock moves to where the reply says this round ended — never behind its
         // last message, and never backwards. 纯动作轮没有新消息，时间只跟模型声明走。
@@ -359,7 +470,13 @@ class WechatComms(
         if (end > data.nowMillis) {
             store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
         }
-        return SendResult.Ok
+        return CallRoundResult(
+            ok = true,
+            hangup = parsed.any { it.action == WX_ACTION_HANG_UP },
+            framePrompt = framePrompt,
+            frameDeclare = frameDeclare,
+            frameFallback = frameFallback,
+        )
     }
 
     /** The slot whose rules one window's request is built from (see [WechatPromptKit.buildChatSystemPrompt]). */
@@ -486,21 +603,36 @@ class WechatComms(
         providerType: String,
         preset: GenerationPreset,
         engine: PromptEngine,
+        /** 通话场景（§3.2）：user 输入追加触发语境，尾注换成通话变体（优先级声明仍压轴）。 */
+        callRound: WechatComms.VideoCallRound? = null,
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
         val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
-        val tail = WechatPromptKit.presetModeTail(
-            settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
-            WechatPromptKit.worldBookHasImageRules(worldText),
-        )
+        val tail = if (callRound == null) {
+            WechatPromptKit.presetModeTail(
+                settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+                WechatPromptKit.worldBookHasImageRules(worldText),
+            )
+        } else {
+            WechatPromptKit.presetModeCallTail(
+                settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+                WechatPromptKit.worldBookHasImageRules(worldText),
+                hasLastFrame = callRound.lastFramePrompt != null,
+            )
+        }
         val out = engine.build(
             presetModeRequest(
                 sessionId, settings, data, chat, nowMillis, providerType, preset,
                 // 回复：待回复消息剔除出历史、作为 user 输入另发（旧路径同口径）。
                 historyMessages = chat.messages.dropLast(latest.size),
-                userInput = latestText,
+                userInput = if (callRound == null) latestText else latestText + "\n\n" + WechatPromptKit.expandMacros(
+                    WechatPromptKit.callTriggerContext(
+                        callRound.opening, callRound.outgoing, callRound.elapsedMillis, callRound.lastFramePrompt,
+                    ),
+                    WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+                ),
                 macroInput = latestText,
                 macroInputId = "wxp-latest",
             ),
@@ -774,6 +906,9 @@ class WechatComms(
      * @param mediaScope given, the pictures / videos generate in this scope and this returns as
      *   soon as the text is stored — the bubbles sit pending until each one settles
      * @param onMediaSettled runs after each picture / video finishes (success or failure)
+     * @param callId 通话场景（§3.2 视频通话设计文档）：落库的台词全部带上它（通话消息在私聊
+     *   列表里被过滤，只留记录行）；显式声明的 `[图片]` 行不在这里落消息——帧生成完成后由
+     *   [generateCallFrame] 落带 callId 的 image 消息
      * @return the messages added; empty when nothing parsed, the window is gone or the document
      * could not be written.
      */
@@ -786,16 +921,24 @@ class WechatComms(
         markUnread: Boolean = false,
         mediaScope: CoroutineScope? = null,
         onMediaSettled: suspend () -> Unit = {},
+        callId: String? = null,
     ): List<WxMessage> {
         val chat = data.chat(chatId) ?: return emptyList()
         // The window's content tier decides what the reply's picture / video lines become.
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
         val lines = WechatReplyParser.parseLines(reply)
-        // 动作行（领取 / 收退转账 / 抢红包）不产生消息，只回写对应红包 / 转账的状态。
-        val fresh = WechatReplyAssembler.messagesFromLines(
-            chat, data, lines.filter { it.action.isEmpty() }, clock,
+        // 动作行（领取 / 收退转账 / 抢红包 / 挂断 / 视频来电）不产生消息，只由调用方处置。
+        // 通话场景里显式声明的 [图片] 行改道成帧（§3.3），不在这里落消息。
+        val bodyLines = if (callId == null) {
+            lines.filter { it.action.isEmpty() }
+        } else {
+            lines.filter { it.action.isEmpty() && it.type != WX_MSG_IMAGE }
+        }
+        val freshRaw = WechatReplyAssembler.messagesFromLines(
+            chat, data, bodyLines, clock,
             mediaTier = tier,
         )
+        val fresh = if (callId == null) freshRaw else freshRaw.map { it.copy(callId = callId) }
         // 解析动作行用带上这轮新消息的窗口：同一回复里「联系人发红包 → 成员抢」能命中。
         val actions = WechatReplyAssembler.actionsFromLines(chat.copy(messages = chat.messages + fresh), data, lines)
         if (fresh.isEmpty() && actions.isEmpty()) return emptyList()
@@ -1030,6 +1173,16 @@ class WechatComms(
                     merged = merged.copy(data = merged.data.copy(chats = merged.data.chats.map {
                         if (it.id == readChatId) it.copy(unread = 0) else it
                     }))
+                }
+                // 正文里 [视频来电] 行 → 待处理来电：新顶旧，被顶替的落「未接来电」记录
+                // （§1.4/§5 视频通话设计文档；app 级来电覆盖层读 pendingVideoCall flow）。
+                if (merged.pendingVideoCall != null) {
+                    merged = merged.copy(
+                        data = WechatReplyAssembler.withIncomingCall(
+                            merged.data, merged.pendingVideoCall!!,
+                            missedText = UiStrings.get(S.wx_call_missed),
+                        ),
+                    )
                 }
                 holder[0] = merged
                 merged.data
@@ -1378,6 +1531,66 @@ class WechatComms(
 
     private suspend fun setMediaStatus(sessionId: String, chatId: String, messageId: String, status: String) {
         patchMessage(sessionId, chatId, messageId) { it.copy(mediaStatus = status) }
+    }
+
+    /**
+     * 通话帧生成（§3.3 视频通话设计文档）：复用共享 runner（[mediaRunner]），纯文生图，
+     * 一致性靠提示词链（触发语境带上一帧提示词）。AI 显式声明的帧完成后落带 callId 的
+     * image 消息（失败置 FAILED——通话页过滤失败帧，背景保留上一帧，聊天不中断）；
+     * 兜底续帧（[fallback]）不落消息，只更新 [WxVideoCall.lastFramePath] 供 UI 与快照用。
+     * 通话页取消 mediaScope 时在途帧随之丢弃，不落库。
+     */
+    private suspend fun generateCallFrame(
+        sessionId: String,
+        chatId: String,
+        callId: String,
+        prompt: String,
+        declare: String,
+        fallback: Boolean,
+        onSettled: suspend () -> Unit = {},
+    ) {
+        if (!enabled()) return
+        val mediaSettings = mediaSettingsStore.load()
+        val modified = MediaPromptPipeline.injectCharacterTags(prompt, mediaSettings.characterTags).modifiedPrompt
+        try {
+            val output = mediaRunner.generate(modified, MEDIA_TYPE_IMAGE)
+            // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
+            if (!enabled()) return
+            store.update(sessionId) { current ->
+                if (fallback) {
+                    WechatReplyAssembler.withCallLastFrame(current, callId, output.relativePath)
+                } else {
+                    WechatReplyAssembler.withCallFrame(
+                        current, chatId, callId,
+                        prompt = prompt,
+                        declare = declare,
+                        path = output.relativePath,
+                        format = output.format,
+                        error = "",
+                        status = WX_MEDIA_DONE,
+                    )
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!fallback) {
+                runCatching {
+                    store.update(sessionId) { current ->
+                        WechatReplyAssembler.withCallFrame(
+                            current, chatId, callId,
+                            prompt = prompt,
+                            declare = declare,
+                            path = "",
+                            format = "png",
+                            error = e.message ?: "generation failed",
+                            status = WX_MEDIA_ERROR,
+                        )
+                    }
+                }
+            }
+        }
+        onSettled()
     }
 
     private suspend fun patchMessage(sessionId: String, chatId: String, messageId: String, transform: (WxMessage) -> WxMessage) {

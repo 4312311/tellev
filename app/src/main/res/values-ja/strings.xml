@@ -1560,6 +1560,8 @@
     <string name="wx_sys_transfer_returned">%1$sの送金を返却しました</string>
     <string name="wx_typing_indicator">入力中…</string>
     <string name="wx_typing_elapsed">%1$d秒経過</string>
+    <string name="wx_reply_done_elapsed">返信済み・%1$d秒経過</string>
+    <string name="wx_menu_auto_hide_timer">返信後にタイマーを自動で隠す</string>
     <string name="wx_chat_time_label">WeChatの現在時刻 %1$s</string>
     <string name="wx_time_unsynced_banner">WeChatの時刻が未同期です。まず本文で一輪会話して（返信に時刻タグが付きます）、または手動で時刻を設定してください</string>
     <string name="wx_time_unsynced_no_contacts">WeChatの時刻が未同期です。まず「マイ」ページで連絡先を生成してから、本文で一輪会話してください（返信に時刻タグが付きます）</string>
@@ -2030,4 +2032,6 @@
     <string name="wx_inject_member_window_hint">グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
     <string name="wx_inject_member_limit">個人チャットごとの注入件数</string>
     <string name="wx_inject_member_limit_hint">各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています</string>
+    <string name="wx_call_missed">不在着信</string>
+    <string name="wx_call_duration">通話時間 %1$s</string>
 </resources>
