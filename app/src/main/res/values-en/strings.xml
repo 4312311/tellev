@@ -2034,4 +2034,14 @@
     <string name="wx_inject_member_limit_hint">Each member\'s private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group</string>
     <string name="wx_call_missed">Missed video call</string>
     <string name="wx_call_duration">Call duration %1$s</string>
+    <string name="wx_plus_video_call">Video call</string>
+    <string name="wx_call_dialing">Waiting for answer…</string>
+    <string name="wx_call_incoming">Invites you to a video call</string>
+    <string name="wx_call_accept">Accept</string>
+    <string name="wx_call_decline">Decline</string>
+    <string name="wx_call_hangup">Hang up</string>
+    <string name="wx_call_ended">Call ended</string>
+    <string name="wx_call_input_hint">Say something…</string>
+    <string name="wx_call_close">Close</string>
+    <string name="wx_call_typing">Typing…</string>
 </resources>

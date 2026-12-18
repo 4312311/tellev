@@ -2034,4 +2034,14 @@
     <string name="wx_inject_member_limit_hint">各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています</string>
     <string name="wx_call_missed">不在着信</string>
     <string name="wx_call_duration">通話時間 %1$s</string>
+    <string name="wx_plus_video_call">ビデオ通話</string>
+    <string name="wx_call_dialing">応答を待っています…</string>
+    <string name="wx_call_incoming">ビデオ通話に招待しています</string>
+    <string name="wx_call_accept">応答</string>
+    <string name="wx_call_decline">拒否</string>
+    <string name="wx_call_hangup">切断</string>
+    <string name="wx_call_ended">通話終了</string>
+    <string name="wx_call_input_hint">何か言う…</string>
+    <string name="wx_call_close">閉じる</string>
+    <string name="wx_call_typing">入力中…</string>
 </resources>

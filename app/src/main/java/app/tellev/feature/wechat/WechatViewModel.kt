@@ -39,6 +39,12 @@ import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WX_MSG_TEXT
+import app.tellev.core.wechat.WX_CALL_DIRECTION_IN
+import app.tellev.core.wechat.WX_CALL_DIRECTION_OUT
+import app.tellev.core.wechat.WX_TIER_IMAGE
+import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.slotTier
+import app.tellev.core.wechat.WxVideoCall
 import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
 import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
 import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
@@ -58,6 +64,10 @@ import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WxMomentComment
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -162,6 +172,42 @@ class WechatViewModel(
     /** Chat id currently generating a reply, or null when idle (typing indicator). */
     private val _busyChatId = MutableStateFlow<String?>(null)
     val busyChatId: StateFlow<String?> = _busyChatId
+
+    // ----------------------------------------------------------------------
+    // 视频通话（docs/WECHAT_VIDEO_CALL_DESIGN.md）：内存态通话会话
+    // ----------------------------------------------------------------------
+
+    /** 一场进行中的视频通话（内存态）：帧的英文提示词链只活在这里，不落盘（§2）。 */
+    data class VideoCallSession(
+        val callId: String,
+        val chatId: String,
+        val contactId: String,
+        /** 用户主叫（out）还是对方主叫（in）——决定接通首轮的触发语境（§4.3）。 */
+        val outgoing: Boolean,
+        /** 故事时钟锚点：落「通话时长」记录的时间不早于它；时长按真实流逝算。 */
+        val startedAtMillis: Long,
+        /** 接通瞬间的 [android.os.SystemClock.elapsedRealtime]：计时与每轮已进行时长按它算。 */
+        val startedElapsed: Long,
+        /** 上一帧画面的英文提示词（帧链）；null = 本场还没有帧。 */
+        val lastFramePrompt: String? = null,
+        /** 对方已挂断：页面提示「通话已结束」，随后自动退出。 */
+        val endedNotice: Boolean = false,
+    )
+
+    private val _videoCall = MutableStateFlow<VideoCallSession?>(null)
+    val videoCall: StateFlow<VideoCallSession?> = _videoCall
+
+    /** 正在假振铃的私聊窗口 id（拨打页）；null = 没在拨打。 */
+    private val _dialingChatId = MutableStateFlow<String?>(null)
+    val dialingChatId: StateFlow<String?> = _dialingChatId
+
+    /** 通话中正在等本轮回复的窗口 id（通话页「对方正在输入…」）。 */
+    private val _videoCallBusyChatId = MutableStateFlow<String?>(null)
+    val videoCallBusyChatId: StateFlow<String?> = _videoCallBusyChatId
+
+    /** 通话帧正在生成（通话页背景 shimmer）。 */
+    private val _videoCallFrameBusy = MutableStateFlow(false)
+    val videoCallFrameBusy: StateFlow<Boolean> = _videoCallFrameBusy
 
     /** 正在跑「AI 代发」的窗口 id：busy 的一个子状态，输入栏上方显示「正在代写…」。 */
     private val _composingChatId = MutableStateFlow<String?>(null)
@@ -391,6 +437,7 @@ class WechatViewModel(
                 bindMutex.withLock {
                     // A real session may have been picked while this unbind was queued.
                     if (wantedSession != null) return@withLock
+                    abandonCallState()
                     _sessionId.value = null
                     _sessionInfo.value = null
                     _data.value = WechatData()
@@ -418,6 +465,7 @@ class WechatViewModel(
                     characterId = target.characterId,
                     createdAtMillis = target.messages.firstOrNull()?.createdAtMillis ?: 0L,
                 )
+                abandonCallState()
                 _sessionId.value = targetId
                 _data.value = readPhone(targetId)
                 refreshPersonaMismatch()
@@ -1184,6 +1232,268 @@ class WechatViewModel(
                 current.copy(chats = current.chats.filterNot { it.id == chatId })
             }
         }
+    }
+
+    // ----------------------------------------------------------------------
+    // 视频通话（docs/WECHAT_VIDEO_CALL_DESIGN.md）
+    // ----------------------------------------------------------------------
+
+    /** 通话专属协程作用域：挂断时整体取消，在途请求与帧随之丢弃（§3.3）。 */
+    private var callScope: CoroutineScope? = null
+
+    private fun callCoroutineScope(): CoroutineScope =
+        callScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { callScope = it }
+
+    private fun cancelCallScope() {
+        callScope?.cancel()
+        callScope = null
+    }
+
+    private var dialJob: Job? = null
+
+    /** 本场通话的帧计数：onFrameSettled 可能在 replyToCall 返回前就回调，按计数差判忙碌。 */
+    private var callFramesLaunched = 0
+    private var callFramesSettled = 0
+
+    private fun refreshCallFrameBusy() {
+        _videoCallFrameBusy.value = callFramesLaunched > callFramesSettled
+    }
+
+    /** 通话入口门控（§1.1）：仅私聊 + SINGLE 槽当前生效档位为生图版。 */
+    fun videoCallAvailable(chat: WxChat): Boolean =
+        chat.type == WX_CHAT_SINGLE && _settings.value.slotTier(WechatPromptSlot.SINGLE) == WX_TIER_IMAGE
+
+    /** 点「＋」面板的「视频通话」：假振铃 1-2s 后必接通（§1.2），接通即触发对方首轮回复。 */
+    fun startVideoCall(chatId: String) {
+        val sessionId = _sessionId.value ?: return
+        if (_videoCall.value != null || _dialingChatId.value != null) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        val chat = _data.value.chat(chatId) ?: return
+        if (!videoCallAvailable(chat)) return
+        _dialingChatId.value = chatId
+        dialJob = viewModelScope.launch {
+            delay(1500)
+            if (_dialingChatId.value != chatId) return@launch
+            _dialingChatId.value = null
+            connectCall(sessionId, chatId, chat.contactId, outgoing = true)
+        }
+    }
+
+    /** 拨打页返回 / 取消：不建通话、不落记录（§5）。 */
+    fun cancelDial() {
+        dialJob?.cancel()
+        dialJob = null
+        _dialingChatId.value = null
+    }
+
+    /** 接听待处理来电：清 pending（不落未接）、建 in 方向通话，对方先开口（§1.4）。 */
+    fun acceptIncomingCall() {
+        val sessionId = _sessionId.value ?: return
+        val pending = _data.value.pendingVideoCall ?: return
+        if (_videoCall.value != null || _dialingChatId.value != null) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            var chatId = ""
+            val stored = updatePhone { current ->
+                val existing = current.chats.firstOrNull {
+                    it.type == WX_CHAT_SINGLE && it.contactId == pending.contactId
+                }
+                chatId = existing?.id ?: newChatId()
+                val cleared = WechatReplyAssembler.withoutPendingCall(current)
+                if (existing != null) {
+                    cleared
+                } else {
+                    // 联系人还没有私聊窗口（异常数据）：建一个，通话消息才有地方落。
+                    cleared.copy(
+                        chats = cleared.chats + WxChat(
+                            id = chatId, type = WX_CHAT_SINGLE, contactId = pending.contactId,
+                        ),
+                    )
+                }
+            }
+            if (!stored || chatId.isBlank()) return@launch
+            requestOpenChat(chatId)
+            connectCall(sessionId, chatId, pending.contactId, outgoing = false)
+        }
+    }
+
+    /** 拒接 / 关掉来电页：清 pending 并落「未接来电」记录（不带 callId，不可点击）。 */
+    fun declineIncomingCall() {
+        if (_data.value.pendingVideoCall == null) return
+        viewModelScope.launch {
+            updatePhone {
+                WechatReplyAssembler.withoutPendingCall(it, missedText = UiStrings.get(S.wx_call_missed))
+            }
+        }
+    }
+
+    private fun connectCall(sessionId: String, chatId: String, contactId: String, outgoing: Boolean) {
+        val callId = "call-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
+        val startedAtMillis = _data.value.nowMillis
+        val startedElapsed = android.os.SystemClock.elapsedRealtime()
+        val call = WxVideoCall(
+            id = callId,
+            contactId = contactId,
+            direction = if (outgoing) WX_CALL_DIRECTION_OUT else WX_CALL_DIRECTION_IN,
+            startedAtMillis = startedAtMillis,
+            endedAtMillis = 0L,
+            durationSec = 0,
+            lastFramePath = "",
+        )
+        viewModelScope.launch {
+            val stored = updatePhone { WechatReplyAssembler.withNewCall(it, call) }
+            if (!stored || _sessionId.value != sessionId) return@launch
+            callFramesLaunched = 0
+            callFramesSettled = 0
+            _videoCallFrameBusy.value = false
+            val session = VideoCallSession(
+                callId = callId,
+                chatId = chatId,
+                contactId = contactId,
+                outgoing = outgoing,
+                startedAtMillis = startedAtMillis,
+                startedElapsed = startedElapsed,
+            )
+            _videoCall.value = session
+            callCoroutineScope().launch { runCallRound(session, opening = true) }
+        }
+    }
+
+    /** 通话页发一句：落带 callId 的用户消息，再要一轮回复（§1.3）。 */
+    fun sendCallMessage(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        if (_videoCallBusyChatId.value != null) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            val wrote = updatePhone { current ->
+                val message = WechatReplyAssembler.userMessage(current, newMessageId(), trimmed, current.nowMillis)
+                    .copy(callId = session.callId)
+                current.copy(chats = current.chats.map { chat ->
+                    if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
+                })
+            }
+            if (!wrote) return@launch
+            if (_videoCall.value?.callId != session.callId) return@launch
+            callCoroutineScope().launch { runCallRound(session, opening = false) }
+        }
+    }
+
+    private suspend fun runCallRound(session: VideoCallSession, opening: Boolean) {
+        val sessionId = _sessionId.value ?: return
+        if (_videoCall.value?.callId != session.callId) return
+        val scope = callCoroutineScope()
+        _videoCallBusyChatId.value = session.chatId
+        var result: WechatComms.CallRoundResult? = null
+        try {
+            result = comms.replyToCall(
+                sessionId = sessionId,
+                chatId = session.chatId,
+                callRound = WechatComms.VideoCallRound(
+                    callId = session.callId,
+                    elapsedMillis = android.os.SystemClock.elapsedRealtime() - session.startedElapsed,
+                    opening = opening,
+                    outgoing = session.outgoing,
+                    lastFramePrompt = session.lastFramePrompt,
+                ),
+                windowOpen = { _openChatId.value == session.chatId },
+                mediaScope = scope,
+                onFrameSettled = {
+                    if (_sessionId.value == sessionId) _data.value = readPhone(sessionId)
+                    callFramesSettled++
+                    refreshCallFrameBusy()
+                    releaseCallScopeIfIdle()
+                },
+            )
+        } finally {
+            _videoCallBusyChatId.value = null
+        }
+        val res = result ?: return
+        if (_sessionId.value == sessionId) _data.value = readPhone(sessionId)
+        val live = _videoCall.value?.takeIf { it.callId == session.callId } ?: return
+        if (res.framePrompt != null) {
+            // 帧链延续：本轮帧（声明的或兜底沿用的）成为下一轮的「上一帧」。
+            _videoCall.value = live.copy(lastFramePrompt = res.framePrompt)
+            callFramesLaunched++
+            refreshCallFrameBusy()
+        }
+        if (!res.ok) {
+            reportError(res.error)
+            return
+        }
+        if (res.hangup) endCallByAi(live)
+    }
+
+    /** 用户挂断（红钮 / 返回 / 离开聊天窗口）：立即结束并落「通话时长」记录（§1.5）。 */
+    fun hangUpVideoCall() {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        cancelCallScope()
+        _videoCallBusyChatId.value = null
+        callFramesLaunched = 0
+        callFramesSettled = 0
+        _videoCallFrameBusy.value = false
+        _videoCall.value = null
+        writeCallEnded(session)
+    }
+
+    /** 聊天窗口销毁（返回 / 切窗口 / 离开微信）：拨打中取消，通话中自动挂断（§1.5）。 */
+    fun onChatWindowClosed(chatId: String) {
+        if (_dialingChatId.value == chatId) cancelDial()
+        val call = _videoCall.value
+        if (call != null && call.chatId == chatId && !call.endedNotice) hangUpVideoCall()
+    }
+
+    /** 对方在回复里写了 [挂断]：落记录、页面提示「通话已结束」，1.5s 后自动退出（§1.5）。 */
+    private fun endCallByAi(session: VideoCallSession) {
+        if (_videoCall.value?.callId != session.callId) return
+        writeCallEnded(session)
+        _videoCall.value = session.copy(endedNotice = true)
+        viewModelScope.launch {
+            delay(1500)
+            if (_videoCall.value?.callId == session.callId) _videoCall.value = null
+            releaseCallScopeIfIdle()
+        }
+    }
+
+    private fun writeCallEnded(session: VideoCallSession) {
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - session.startedElapsed).coerceAtLeast(0L)
+        // 记录时间与时长都按「故事时钟锚点 + 真实流逝」算：记录行落在故事时间线上，
+        // durationSec 仍是真实通话秒数（withEndedCall 按 endedAt - startedAt 算）。
+        val endedAt = session.startedAtMillis + elapsed
+        val text = UiStrings.get(S.wx_call_duration, WechatPromptKit.callClock(elapsed))
+        viewModelScope.launch {
+            updatePhone { WechatReplyAssembler.withEndedCall(it, session.callId, endedAt, text) }
+        }
+    }
+
+    /** 对方挂断后帧可能还在途：等它落定再释放协程作用域；没有帧在途立即释放。 */
+    private fun releaseCallScopeIfIdle() {
+        if (_videoCall.value != null) return
+        if (callFramesLaunched > callFramesSettled) return
+        cancelCallScope()
+    }
+
+    /** 切会话 / 解绑：丢弃内存态通话状态（不落记录——旧会话的文档保持原样）。 */
+    private fun abandonCallState() {
+        cancelDial()
+        cancelCallScope()
+        _videoCallBusyChatId.value = null
+        callFramesLaunched = 0
+        callFramesSettled = 0
+        _videoCallFrameBusy.value = false
+        _videoCall.value = null
     }
 
     // ----------------------------------------------------------------------

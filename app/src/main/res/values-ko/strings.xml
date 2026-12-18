@@ -2034,4 +2034,14 @@
     <string name="wx_inject_member_limit_hint">각 멤버와 사용자의 개인 채팅은 최신 메시지부터 최대 이 개수만큼. 0 = 그룹에 이 블록을 넣지 않음. 개인 채팅은 당사자만 아는 내용이므로 블록 머리에 그룹에서 반복하지 말라고 명시되어 있습니다</string>
     <string name="wx_call_missed">부재중 영상통화</string>
     <string name="wx_call_duration">통화 시간 %1$s</string>
+    <string name="wx_plus_video_call">영상통화</string>
+    <string name="wx_call_dialing">응답을 기다리는 중…</string>
+    <string name="wx_call_incoming">영상통화에 초대합니다</string>
+    <string name="wx_call_accept">받기</string>
+    <string name="wx_call_decline">거절</string>
+    <string name="wx_call_hangup">끊기</string>
+    <string name="wx_call_ended">통화 종료</string>
+    <string name="wx_call_input_hint">뭐 좀 말하세요…</string>
+    <string name="wx_call_close">닫기</string>
+    <string name="wx_call_typing">입력 중…</string>
 </resources>

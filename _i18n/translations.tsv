@@ -2035,3 +2035,13 @@ wx_inject_member_limit	Messages per private chat	個人チャットごとの注�
 wx_inject_member_limit_hint	Each member's private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group	各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています	각 멤버와 사용자의 개인 채팅은 최신 메시지부터 최대 이 개수만큼. 0 = 그룹에 이 블록을 넣지 않음. 개인 채팅은 당사자만 아는 내용이므로 블록 머리에 그룹에서 반복하지 말라고 명시되어 있습니다
 wx_call_missed	Missed video call	不在着信	부재중 영상통화
 wx_call_duration	Call duration %1$s	通話時間 %1$s	통화 시간 %1$s
+wx_plus_video_call	Video call	ビデオ通話	영상통화
+wx_call_dialing	Waiting for answer…	応答を待っています…	응답을 기다리는 중…
+wx_call_incoming	Invites you to a video call	ビデオ通話に招待しています	영상통화에 초대합니다
+wx_call_accept	Accept	応答	받기
+wx_call_decline	Decline	拒否	거절
+wx_call_hangup	Hang up	切断	끊기
+wx_call_ended	Call ended	通話終了	통화 종료
+wx_call_input_hint	Say something…	何か言う…	뭐 좀 말하세요…
+wx_call_close	Close	閉じる	닫기
+wx_call_typing	Typing…	入力中…	입력 중…

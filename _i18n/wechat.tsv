@@ -527,3 +527,13 @@ wx_inject_member_limit	每个私聊注入条数
 wx_inject_member_limit_hint	群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述
 wx_call_missed	未接来电
 wx_call_duration	通话时长 %1$s
+wx_plus_video_call	视频通话
+wx_call_dialing	等待对方接听…
+wx_call_incoming	邀请你视频通话
+wx_call_accept	接听
+wx_call_decline	拒绝
+wx_call_hangup	挂断
+wx_call_ended	通话已结束
+wx_call_input_hint	说点什么…
+wx_call_close	关闭
+wx_call_typing	对方正在输入…

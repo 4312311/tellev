@@ -2037,6 +2037,16 @@ object S {
     const val wx_inject_member_limit_hint = "wx_inject_member_limit_hint"
     const val wx_call_missed = "wx_call_missed"
     const val wx_call_duration = "wx_call_duration"
+    const val wx_plus_video_call = "wx_plus_video_call"
+    const val wx_call_dialing = "wx_call_dialing"
+    const val wx_call_incoming = "wx_call_incoming"
+    const val wx_call_accept = "wx_call_accept"
+    const val wx_call_decline = "wx_call_decline"
+    const val wx_call_hangup = "wx_call_hangup"
+    const val wx_call_ended = "wx_call_ended"
+    const val wx_call_input_hint = "wx_call_input_hint"
+    const val wx_call_close = "wx_call_close"
+    const val wx_call_typing = "wx_call_typing"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -4072,6 +4082,16 @@ object S {
         "wx_inject_member_limit_hint" to R.string.wx_inject_member_limit_hint,
         "wx_call_missed" to R.string.wx_call_missed,
         "wx_call_duration" to R.string.wx_call_duration,
+        "wx_plus_video_call" to R.string.wx_plus_video_call,
+        "wx_call_dialing" to R.string.wx_call_dialing,
+        "wx_call_incoming" to R.string.wx_call_incoming,
+        "wx_call_accept" to R.string.wx_call_accept,
+        "wx_call_decline" to R.string.wx_call_decline,
+        "wx_call_hangup" to R.string.wx_call_hangup,
+        "wx_call_ended" to R.string.wx_call_ended,
+        "wx_call_input_hint" to R.string.wx_call_input_hint,
+        "wx_call_close" to R.string.wx_call_close,
+        "wx_call_typing" to R.string.wx_call_typing,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -6108,5 +6128,15 @@ object S {
         "wx_inject_member_limit_hint" to "群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述",
         "wx_call_missed" to "未接来电",
         "wx_call_duration" to "通话时长 %1\$s",
+        "wx_plus_video_call" to "视频通话",
+        "wx_call_dialing" to "等待对方接听…",
+        "wx_call_incoming" to "邀请你视频通话",
+        "wx_call_accept" to "接听",
+        "wx_call_decline" to "拒绝",
+        "wx_call_hangup" to "挂断",
+        "wx_call_ended" to "通话已结束",
+        "wx_call_input_hint" to "说点什么…",
+        "wx_call_close" to "关闭",
+        "wx_call_typing" to "对方正在输入…",
     )
 }

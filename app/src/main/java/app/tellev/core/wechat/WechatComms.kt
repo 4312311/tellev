@@ -372,7 +372,10 @@ class WechatComms(
         // the real wall-clock time into a story that lives on its own timeline.
         if (!data.timeSynced) return CallRoundResult.fail(UiStrings.get(S.wx_error_time_not_synced))
         val latest = WechatPromptKit.latestUserMessages(chat)
-        if (latest.isEmpty()) return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
+        // 通话首轮（接通后对方先开口）没有新的用户消息：触发语境由 callRound 携带（§4.3）。
+        if (latest.isEmpty() && callRound?.opening != true) {
+            return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
+        }
 
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
@@ -1555,19 +1558,27 @@ class WechatComms(
         try {
             val output = mediaRunner.generate(modified, MEDIA_TYPE_IMAGE)
             // 关闭总开关的上升沿之间结果可能已回来：落盘前再查一次，关了就丢（数据冻结）。
-            if (!enabled()) return
+            if (!enabled()) {
+                onSettled()
+                return
+            }
             store.update(sessionId) { current ->
                 if (fallback) {
                     WechatReplyAssembler.withCallLastFrame(current, callId, output.relativePath)
                 } else {
-                    WechatReplyAssembler.withCallFrame(
-                        current, chatId, callId,
-                        prompt = prompt,
-                        declare = declare,
-                        path = output.relativePath,
-                        format = output.format,
-                        error = "",
-                        status = WX_MEDIA_DONE,
+                    // 显式声明的帧除了落消息，也刷新 lastFramePath：它始终是「最新一张已完成
+                    // 的帧」，快照/通话页背景按它优先取图，不会因兜底与声明帧交替而过时。
+                    WechatReplyAssembler.withCallLastFrame(
+                        WechatReplyAssembler.withCallFrame(
+                            current, chatId, callId,
+                            prompt = prompt,
+                            declare = declare,
+                            path = output.relativePath,
+                            format = output.format,
+                            error = "",
+                            status = WX_MEDIA_DONE,
+                        ),
+                        callId, output.relativePath,
                     )
                 }
             }

@@ -48,6 +48,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -184,7 +185,18 @@ internal fun WechatChatWindow(
     // 抢到 / 被抢完的结果立刻反映在弹窗里。
     var packetDetailId by remember(chat.id) { mutableStateOf<String?>(null) }
     val composingChatId by viewModel.composingChatId.collectAsState()
+    // 视频通话状态：拨打中 / 进行中（本窗口）/ 帧生成中；快照页看的是哪一场记录。
+    val activeCall by viewModel.videoCall.collectAsState()
+    val dialingChatId by viewModel.dialingChatId.collectAsState()
+    val callBusyChatId by viewModel.videoCallBusyChatId.collectAsState()
+    val callFrameBusy by viewModel.videoCallFrameBusy.collectAsState()
+    var snapshotCallId by remember(chat.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // 离开聊天窗口（返回 / 切窗口 / 离开微信）即离开通话：拨打中取消、通话中自动挂断（§1.5）。
+    DisposableEffect(chat.id) {
+        onDispose { viewModel.onChatWindowClosed(chat.id) }
+    }
 
     // 窗口层自己的报错条：聊天窗口是盖在微信页根 Scaffold 之上的推入层，根层的 snackbar
     // 在窗口里看不见（发红包被拦时报错画了却没反应）。窗口开着时报错在这里显示；
@@ -200,9 +212,11 @@ internal fun WechatChatWindow(
     }
 
     // A quote names who said what earlier; scroll back to the newest matching message.
+    // 通话内容消息（带 callId 的台词/帧）不在列表里，按可见列表算下标。
     fun jumpToQuote(from: WxMessage, quoteText: String, quoteSenderName: String) {
         if (quoteText.isBlank()) return
-        val index = chat.messages.indexOfLast { candidate ->
+        val visible = chat.messages.filter { it.callId == null || it.type == WX_MSG_SYSTEM }
+        val index = visible.indexOfLast { candidate ->
             candidate !== from && candidate.text == quoteText &&
                 (quoteSenderName.isBlank() || senderDisplayName(data, chat, candidate) == quoteSenderName)
         }
@@ -252,15 +266,20 @@ internal fun WechatChatWindow(
     }
 
     // 自上次回复以来用户发的条数：待回复条出现/消失会改变列表视口，滚到底时要算上它。
-    val pendingCount = WechatPromptKit.latestUserMessages(chat).size
+    // 通话里的用户消息（带 callId）不算——它们只由通话轮次回答，不出现在私聊输入流里。
+    val pendingCount = WechatPromptKit.latestUserMessages(chat).count { it.callId == null }
 
-    LaunchedEffect(chat.messages.size, generating, revealed, pendingCount) {
-        val count = minOf(revealed, chat.messages.size)
-        // 生成中滚到「输入中」气泡那一项（下标 = 已揭示数），其余时候滚到最后一条已揭示的。
+    // 私聊列表可见消息：过滤视频通话的内容消息（callId != null 且非 system 的台词/帧），
+    // 只留普通消息与通话记录行（记录行 type=system 带 callId，必须放行——§3.4）。
+    val shownMessages = chat.messages.take(minOf(revealed, chat.messages.size))
+        .filter { it.callId == null || it.type == WX_MSG_SYSTEM }
+
+    LaunchedEffect(shownMessages.size, generating, pendingCount) {
+        // 生成中滚到「输入中」气泡那一项（下标 = 已揭示的可见条数），其余时候滚到最后一条已揭示的。
         if (generating) {
-            listState.animateScrollToItem(count)
-        } else if (count > 0) {
-            listState.animateScrollToItem(count - 1)
+            listState.animateScrollToItem(shownMessages.size)
+        } else if (shownMessages.size > 0) {
+            listState.animateScrollToItem(shownMessages.size - 1)
         }
     }
 
@@ -279,8 +298,9 @@ internal fun WechatChatWindow(
                 if (height == lastHeight) return@collectLatest
                 lastHeight = height
                 if (listState.canScrollForward) {
-                    val count = minOf(revealed, liveChat.messages.size)
-                    listState.animateScrollToItem(if (liveGenerating) count else count - 1)
+                    val visible = liveChat.messages.take(minOf(revealed, liveChat.messages.size))
+                        .count { it.callId == null || it.type == WX_MSG_SYSTEM }
+                    listState.animateScrollToItem(if (liveGenerating) visible else (visible - 1).coerceAtLeast(0))
                 }
             }
     }
@@ -364,8 +384,7 @@ internal fun WechatChatWindow(
                 state = listState,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             ) {
-                // 只放到「已揭示」为止：未揭示的消息还在文档里，只是还没显示。
-                val shownMessages = chat.messages.take(minOf(revealed, chat.messages.size))
+                // 只放到「已揭示」为止：未揭示的消息还在文档里，只是还没显示（shownMessages 见上）。
                 itemsIndexed(shownMessages, key = { _, msg -> msg.id }) { index, msg ->
                     // A contact's reply is a run of their messages between two of the user's.
                     val prev = shownMessages.getOrNull(index - 1)
@@ -415,6 +434,7 @@ internal fun WechatChatWindow(
                             onRetryMedia = { viewModel.retryMedia(chat.id, msg.id) },
                             onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
                             onPacketDetail = { packetDetailId = msg.id },
+                            onCallRecordClick = { record -> record.callId?.let { snapshotCallId = it } },
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
                             onAvatarTap = { target ->
@@ -453,9 +473,9 @@ internal fun WechatChatWindow(
                     if (replyEnd) {
                         // Every reply says when it came in — year, month, day, hour and minute.
                         var first = index
-                        while (first > 0 && theirs(chat.messages.getOrNull(first - 1))) first--
+                        while (first > 0 && theirs(shownMessages.getOrNull(first - 1))) first--
                         Text(
-                            formatPhoneClock(chat.messages[first].createdAtMillis),
+                            formatPhoneClock(shownMessages[first].createdAtMillis),
                             fontSize = 12.sp,
                             color = Wx.fg2,
                             maxLines = 1,
@@ -581,6 +601,13 @@ internal fun WechatChatWindow(
                         WxPlusItem(
                             stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.fg0,
                         ) { transferOpen = true },
+                        // 视频通话入口（§1.1）：仅私聊 + SINGLE 槽当前档位为生图版；群聊不加。
+                        (if (viewModel.videoCallAvailable(chat)) {
+                            WxPlusItem(stringResource(R.string.wx_plus_video_call), WxIcCall, Wx.fg0) {
+                                close()
+                                viewModel.startVideoCall(chat.id)
+                            }
+                        } else null),
                         WxPlusItem(
                             stringResource(R.string.wx_plus_ai_compose), WxIcSparkle, Wx.fg0,
                         ) { composeOpen = true },
@@ -602,6 +629,49 @@ internal fun WechatChatWindow(
                 }
             },
         )
+    }
+
+    // 视频通话覆盖层（§3.4）：挂在窗口页内，与主 Column 同层（同一父 Box 里后组合的盖在上面）。
+    if (dialingChatId == chat.id) {
+        WechatVideoCallPage(
+            state = VideoCallPageState.Dialing(chat.contactId),
+            data = data,
+            chat = chat,
+            dataRoot = dataRoot,
+            sessionCharacterId = sessionInfo?.characterId,
+            onCancel = { viewModel.cancelDial() },
+        )
+    }
+    activeCall?.takeIf { it.chatId == chat.id }?.let { call ->
+        WechatVideoCallPage(
+            state = VideoCallPageState.InCall(
+                callId = call.callId,
+                contactId = call.contactId,
+                startedElapsed = call.startedElapsed,
+                endedNotice = call.endedNotice,
+            ),
+            data = data,
+            chat = chat,
+            dataRoot = dataRoot,
+            sessionCharacterId = sessionInfo?.characterId,
+            generating = callBusyChatId == chat.id,
+            frameBusy = callFrameBusy,
+            onSend = { viewModel.sendCallMessage(it) },
+            onHangUp = { viewModel.hangUpVideoCall() },
+        )
+    }
+    // 快照回看（§1.6）：点私聊里的「通话时长 mm:ss」记录行进入。
+    snapshotCallId?.let { id ->
+        data.videoCalls.firstOrNull { it.id == id }?.let { call ->
+            WechatVideoCallPage(
+                state = VideoCallPageState.Snapshot(call),
+                data = data,
+                chat = chat,
+                dataRoot = dataRoot,
+                sessionCharacterId = sessionInfo?.characterId,
+                onClose = { snapshotCallId = null },
+            )
+        }
     }
 
     profileContact?.let { contact ->
@@ -1018,6 +1088,8 @@ private fun WechatMessageRow(
     onClaimRedpacket: () -> Unit,
     /** 点我发的群拼手气红包：打开领取详情。 */
     onPacketDetail: (WxMessage) -> Unit = {},
+    /** 点带 callId 的通话记录行（「通话时长 mm:ss」）：打开快照页。 */
+    onCallRecordClick: (WxMessage) -> Unit = {},
     onAnswerTransfer: (accept: Boolean) -> Unit,
     onJumpToQuote: (quoteText: String, quoteSenderName: String) -> Unit,
     onAvatarTap: (WxMessage) -> Unit = {},
@@ -1033,7 +1105,12 @@ private fun WechatMessageRow(
     onEnterSelecting: () -> Unit = {},
 ) {
     when (message.type) {
-        WX_MSG_SYSTEM -> WxSystemNotice(message.text)
+        // 带 callId 的系统记录（通话时长）可点开快照；未接来电等不带 callId，不可点。
+        WX_MSG_SYSTEM -> if (message.callId != null) {
+            WxSystemNotice(message.text, modifier = Modifier.clickable { onCallRecordClick(message) })
+        } else {
+            WxSystemNotice(message.text)
+        }
         else -> {
             val mine = message.senderId == WX_ME
             Row(
@@ -1126,8 +1203,8 @@ private fun WechatMessageRow(
 
 /** System notice ("你领取了…的红包"): plain grey text, centred, the same on both sides. */
 @Composable
-private fun WxSystemNotice(text: String) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+private fun WxSystemNotice(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Text(
             text,
             fontSize = 12.sp,
@@ -1182,14 +1259,14 @@ private fun isEmojiOnly(text: String): Boolean {
  * 事件，外层负责勾选的 clickable 就收不到。
  */
 @Composable
-private fun WechatTextBubble(text: String, inner: String, mine: Boolean, expanded: Boolean, onToggleInner: () -> Unit, interactive: Boolean = true) {
+internal fun WechatTextBubble(text: String, inner: String, mine: Boolean, expanded: Boolean, onToggleInner: () -> Unit, interactive: Boolean = true, alpha: Float = 1f) {
     val emojiOnly = inner.isBlank() && isEmojiOnly(text)
     val hasInner = inner.isNotBlank()
     Box(
         modifier = Modifier
             .widthIn(max = bubbleMaxWidth())
             .then(if (hasInner && interactive) Modifier.clickable(onClick = onToggleInner) else Modifier)
-            .background(if (mine) Wx.bubbleMine else Wx.bg2, remember(mine) { wxBubbleShape(mine) })
+            .background((if (mine) Wx.bubbleMine else Wx.bg2).copy(alpha = alpha), remember(mine) { wxBubbleShape(mine) })
             .padding(bubbleInset(mine, 12.dp, if (emojiOnly) 5.dp else 9.dp)),
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -105,6 +105,7 @@ import app.tellev.feature.extensions.ExtensionsScreen
 import app.tellev.feature.extensions.ExtensionsViewModel
 import app.tellev.feature.extensions.ExtensionsViewModelFactory
 import app.tellev.feature.wechat.WxGlobalBannerHost
+import app.tellev.feature.wechat.WechatIncomingCallHost
 import app.tellev.feature.wechat.WechatScreen
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WechatViewModelFactory
@@ -804,6 +805,12 @@ fun TellevRoot() {
         viewModel = wechatViewModel,
         data = wechatData,
         onNavigateToWechat = { wechatOpen = true },
+    )
+    // 微信视频来电（正文 `[视频来电]` 产生的待处理来电）：app 级全屏覆盖层，挂在根导航层
+    // 才能盖住正文页等任何界面；接听后打开微信并进入该私聊的通话页（§1.4/§3.4）。
+    WechatIncomingCallHost(
+        viewModel = wechatViewModel,
+        onOpenWechat = { wechatOpen = true },
     )
     }
 
