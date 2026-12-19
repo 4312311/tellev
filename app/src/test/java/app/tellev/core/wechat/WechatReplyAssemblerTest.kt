@@ -1370,4 +1370,121 @@ class WechatReplyAssemblerTest {
             claimedNotice = { _, _ -> "领了" }, missedNotice = { "完了" }, nowMillis = 2000L,
         ))
     }
+
+    // ----------------------------------------------------------------------
+    // 发送人归属 / 引用反转 / 旧数据归一
+    // ----------------------------------------------------------------------
+
+    @Test fun `an inverted quote in a single chat AI reply is re-attributed to the peer`() {
+        val original = "闻着可香了，有些人喝两罐啤酒就饱了，真是没福气消受哈哈😂"
+        val d = data(
+            nickname = "赵阳",
+            contacts = listOf(contact("p1", "江棠")),
+            chats = listOf(singleChat("c1", "p1", listOf(
+                WxMessage(id = "u1", senderId = WX_ME, type = WX_MSG_TEXT, text = original, createdAtMillis = at(2026, 10, 15, 20, 0)),
+            ))),
+        )
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(
+                block("江棠", "私聊", "[20:03] [引用]赵阳: $original|少来这套，故意馋我是吧？🙄"),
+            ),
+        )
+        val out = WechatReplyAssembler.messagesFromLines(
+            d.chats.single(), d, lines, clock = at(2026, 10, 15, 20, 4), aiReply = true,
+        )
+        assertEquals(1, out.size)
+        val msg = out.single()
+        assertEquals("p1", msg.senderId)
+        assertEquals(WX_MSG_QUOTE, msg.type)
+        assertEquals("少来这套，故意馋我是吧？🙄", msg.text)
+        assertEquals(WX_ME, msg.quoteSenderId)
+        assertEquals("赵阳", msg.quoteSenderName)
+        assertEquals(original, msg.quoteText)
+    }
+
+    @Test fun `a quote without the quoted sender resolves it from the window or the user`() {
+        val d = data(
+            nickname = "赵阳",
+            contacts = listOf(contact("p1", "江棠")),
+            chats = listOf(singleChat("c1", "p1", listOf(
+                WxMessage(id = "u1", senderId = WX_ME, type = WX_MSG_TEXT, text = "在吗", createdAtMillis = 1L),
+                WxMessage(id = "m1", senderId = "p1", type = WX_MSG_TEXT, text = "刚到家", createdAtMillis = 2L),
+            ))),
+        )
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(block(
+                "江棠", "私聊",
+                "[20:03] [引用]江棠: 在吗|怎么突然问这个",
+                "[20:04] [引用]江棠: 没找到的原话|嗯？",
+            )),
+        )
+        val out = WechatReplyAssembler.messagesFromLines(
+            d.chats.single(), d, lines, clock = 10L, aiReply = true,
+        )
+        assertEquals("p1", out[0].senderId)
+        assertEquals(WX_ME, out[0].quoteSenderId)
+        assertEquals("赵阳", out[0].quoteSenderName)
+        // 找不到原话时，私聊 AI 回复仍默认引用的是用户。
+        assertEquals(WX_ME, out[1].quoteSenderId)
+    }
+
+    @Test fun `an AI reply addressing the user is re-attributed only with aiReply`() {
+        val d = data(nickname = "赵阳", contacts = listOf(contact("p1", "江棠")))
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "[21:05] [文本]赵阳: 我到了")),
+        )
+        val chat = singleChat("c1", "p1")
+        val reply = WechatReplyAssembler.messagesFromLines(chat, d, lines, clock = 10L, aiReply = true)
+        assertEquals("p1", reply.single().senderId)
+        // 正文导入（aiReply = false）里 {{wxMe}} 是合法的，不动。
+        val story = WechatReplyAssembler.messagesFromLines(chat, d, lines, clock = 10L)
+        assertEquals(WX_ME, story.single().senderId)
+        assertEquals("赵阳", story.single().senderName)
+    }
+
+    @Test fun `normalizeLegacy repairs old inverted quotes and drops action-only call lines`() {
+        val original = "闻着可香了"
+        val d = data(
+            nickname = "赵阳",
+            contacts = listOf(contact("p1", "江棠")),
+            chats = listOf(singleChat("c1", "p1", listOf(
+                WxMessage(id = "u1", senderId = WX_ME, type = WX_MSG_TEXT, text = original, createdAtMillis = 1L),
+                WxMessage(
+                    id = "bad-quote", senderId = WX_ME, senderName = "赵阳", type = WX_MSG_QUOTE,
+                    text = "少来这套", quoteText = original, quoteSenderId = "", quoteSenderName = "",
+                    fromAi = true, createdAtMillis = 2L,
+                ),
+                WxMessage(
+                    id = "bad-call", senderId = "p1", senderName = "江棠", type = WX_MSG_TEXT,
+                    text = "（屏幕一晃，画面切过来）", fromAi = true, callId = "call-1", createdAtMillis = 3L,
+                ),
+                // AI 代发 / 手发的用户消息（senderName 为空）不动。
+                WxMessage(
+                    id = "proxy", senderId = WX_ME, type = WX_MSG_QUOTE, text = "嗯",
+                    quoteText = original, fromAi = true, createdAtMillis = 4L,
+                ),
+            ))),
+            storyImports = listOf(WxStoryImport(storyMessageId = "f1", messageIds = listOf("story-user"))),
+        )
+        val withStory = d.copy(chats = d.chats.map {
+            it.copy(messages = it.messages + WxMessage(
+                id = "story-user", senderId = WX_ME, senderName = "赵阳", type = WX_MSG_TEXT,
+                text = "正文里的我", fromAi = true, createdAtMillis = 5L,
+            ))
+        })
+        val fixed = WechatReplyAssembler.normalizeLegacy(withStory)
+        val msgs = fixed.chats.single().messages
+        assertEquals(listOf("u1", "bad-quote", "proxy", "story-user"), msgs.map { it.id })
+        val quote = msgs.first { it.id == "bad-quote" }
+        assertEquals("p1", quote.senderId)
+        assertEquals("", quote.senderName)
+        assertEquals(WX_ME, quote.quoteSenderId)
+        assertEquals("赵阳", quote.quoteSenderName)
+        assertEquals(original, quote.quoteText)
+        assertEquals(WX_ME, msgs.first { it.id == "proxy" }.senderId)
+        assertEquals(WX_ME, msgs.first { it.id == "story-user" }.senderId)
+        assertEquals("赵阳", msgs.first { it.id == "story-user" }.senderName)
+        // 幂等
+        assertEquals(fixed, WechatReplyAssembler.normalizeLegacy(fixed))
+    }
 }

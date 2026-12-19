@@ -826,6 +826,79 @@ object WechatReplyParser {
     }
 
     /**
+     * Whether [text] is nothing but parenthesized / bracketed action — the kind of line a
+     * video-call reply slips in place of a spoken line (`（屏幕一晃，画面切过来……）`). Such a
+     * line must carry at least one bracket segment; a bare ellipsis or emoji stays speech.
+     * Brackets may be nested; punctuation and whitespace outside them are ignored.
+     */
+    fun isActionOnlySpeech(text: String): Boolean {
+        if (text.isBlank()) return false
+        var depth = 0
+        var sawBracket = false
+        val rest = StringBuilder()
+        for (ch in text) {
+            when (ch) {
+                '（', '(', '【', '[', '{', '｛' -> { depth++; sawBracket = true }
+                '）', ')', '】', ']', '}', '｝' -> if (depth > 0) depth-- else return false
+                else -> if (depth == 0) rest.append(ch)
+            }
+        }
+        if (!sawBracket) return false
+        return rest.all { it.isWhitespace() || it in "，,。.、；;：:…~～!！?？-—\"'“”‘’" }
+    }
+
+    /**
+     * 通话回复里只有括号动作、没有台词的 `[视频通话]` 行修复：并进相邻的台词行，不留在通话里
+     * 当一条静默气泡。括号动作统一放到台词前面（有后续台词就并到那条台词开头，没有后续就并到
+     * 前一条台词开头）；整轮只有动作行时返回空列表（调用方按空回复处理）。非文本行（画面、
+     * 动作行）原样保留；动作行附带的 `[内心]` 跟文本的内心合并。
+     */
+    fun mergeActionOnlyCallLines(lines: List<ParsedLine>): List<ParsedLine> {
+        fun isSpeech(line: ParsedLine) =
+            line.action.isEmpty() && line.type == WX_MSG_TEXT && !isActionOnlySpeech(line.text)
+        val out = mutableListOf<ParsedLine>()
+        val pending = mutableListOf<ParsedLine>()
+        fun actionHead() = pending.joinToString("") { it.text.trim() }
+        fun actionInner() = pending.mapNotNull { it.inner.takeIf(String::isNotBlank) }.joinToString("\n")
+        fun mergeInto(target: ParsedLine) = target.copy(
+            text = actionHead() + target.text.trimStart(),
+            inner = listOf(target.inner, actionInner()).filter { it.isNotBlank() }.joinToString("\n"),
+        )
+        for (line in lines) {
+            when {
+                line.action.isEmpty() && line.type == WX_MSG_TEXT && isActionOnlySpeech(line.text) -> pending += line
+                isSpeech(line) -> {
+                    if (pending.isEmpty()) out += line else {
+                        out += mergeInto(line)
+                        pending.clear()
+                    }
+                }
+                else -> out += line
+            }
+        }
+        if (pending.isNotEmpty()) {
+            val idx = out.indexOfLast { isSpeech(it) }
+            if (idx >= 0) out[idx] = mergeInto(out[idx])
+        }
+        return out
+    }
+
+    /**
+     * 通话回复是不是整轮没有一句说出口的台词：只有括号动作行和 / 或画面行。调用方据此
+     * 重试一次，避免接通首轮只剩一条动作描写或一张画面。只有 `[挂断]` 等动作行的轮次、
+     * 以及带引用回复的轮次不算。
+     */
+    fun isCallReplyWithoutSpeech(lines: List<ParsedLine>): Boolean =
+        lines.isNotEmpty() && lines.none { it.action.isNotEmpty() } &&
+            lines.all {
+                when (it.type) {
+                    WX_MSG_IMAGE, WX_MSG_VIDEO -> true
+                    WX_MSG_TEXT -> isActionOnlySpeech(it.text)
+                    else -> false
+                }
+            }
+
+    /**
      * One body line (time stamp already removed) as a message.
      *
      * With a type tag the rest is `发送人: 内容` and the content is read per type:

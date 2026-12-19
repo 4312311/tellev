@@ -45,6 +45,13 @@ object WechatReplyAssembler {
         mediaTier: String? = null,
         /** 拆拼手气份额的随机源；测试传定种。 */
         random: kotlin.random.Random = kotlin.random.Random,
+        /**
+         * True for a reply the phone generated for this window (not a story block or AI 代发):
+         * the model plays only the window's peer, so a single-chat line addressed as the user
+         * is re-attributed to the peer and an inverted `[引用]` is repaired. Story blocks may
+         * legitimately carry `{{wxMe}}` lines, so they leave this false.
+         */
+        aiReply: Boolean = false,
     ): List<WxMessage> {
         val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -75,8 +82,33 @@ object WechatReplyAssembler {
             return "" to name.orEmpty()
         }
 
+        // The quoted original's sender: a message with the same text already in the window
+        // tells the truth when the model omitted (or wrote) the name wrongly.
+        fun quotedSenderFromHistory(text: String): Pair<String, String>? {
+            val quoted = text.trim()
+            if (quoted.isEmpty()) return null
+            val hit = chat.messages.lastOrNull {
+                it.type != WX_MSG_SYSTEM && it.text.trim() == quoted
+            } ?: return null
+            return when {
+                hit.senderId == WX_ME -> WX_ME to myName
+                hit.senderId.isNotBlank() ->
+                    hit.senderId to (data.contact(hit.senderId)?.displayName() ?: hit.senderName)
+                else -> "" to hit.senderName
+            }
+        }
+
         for (line in lines) {
-            val (senderId, senderName) = senderOf(line.sender ?: lastSenderName)
+            val (rawSenderId, rawSenderName) = senderOf(line.sender ?: lastSenderName)
+            // A phone reply is the AI playing the window's peer: a single-chat line the model
+            // addressed as the user is the inverted form (`[引用]赵阳: 原话|回复`). Re-attribute
+            // it to the peer instead of rendering it as the user's own message.
+            val inverted = aiReply && chat.type != WX_CHAT_GROUP && rawSenderId == WX_ME
+            val (senderId, senderName) = if (inverted) {
+                chat.contactId to data.contact(chat.contactId)?.displayName().orEmpty()
+            } else {
+                rawSenderId to rawSenderName
+            }
             lastSenderName = line.sender ?: lastSenderName
             // Only stamped lines move with the block; an unstamped one takes the clock as before.
             val resolved = WechatReplyParser.resolveMessageTime(line.time, now, prevResolved)
@@ -135,16 +167,81 @@ object WechatReplyAssembler {
                 WX_MSG_LOCATION -> newMessages += message(WX_MSG_LOCATION, "")
                     .copy(targetName = line.targetName, note = line.note)
                 WX_MSG_QUOTE -> {
-                    val (quoteId, quoteName) = if (line.quoteSender == null) "" to "" else senderOf(line.quoteSender)
+                    val declared = line.quoteSender
+                    val (quoteId, quoteName) = when {
+                        // Inverted quote in a single-chat AI reply: the quoted person is the
+                        // user — or whichever earlier message the quoted text matches.
+                        inverted -> quotedSenderFromHistory(line.quoteText) ?: (WX_ME to myName)
+                        declared != null -> senderOf(declared)
+                        else -> quotedSenderFromHistory(line.quoteText)
+                            ?: (if (aiReply && chat.type != WX_CHAT_GROUP) WX_ME to myName else "" to "")
+                    }
                     newMessages += message(WX_MSG_QUOTE, line.text).copy(
                         quoteSenderId = quoteId,
-                        quoteSenderName = quoteName.ifBlank { line.quoteSender.orEmpty() },
+                        quoteSenderName = quoteName.ifBlank { declared.orEmpty() },
                         quoteText = line.quoteText,
                     )
                 }
             }
         }
         return newMessages
+    }
+
+    /**
+     * 旧版 AI 回复遗留的错误数据修复（读取时执行，幂等）：
+     *  - 私聊里 AI 把发送人写成用户的消息（`senderName` 非空；手发与 AI 代发都为空）改回窗口对方；
+     *    其中被引用者缺失的引用行同时补上被引用者（按原话在窗口里找到的发送人，否则用户）。
+     *  - 视频通话里整行只有括号动作的 AI 台词行直接移除——它原本就不该作为一条气泡存在。
+     * 正文导入的消息（[WechatData.storyImports] 记录过的 id）不动：正文里的 `{{wxMe}}` 是合法的。
+     */
+    fun normalizeLegacy(data: WechatData): WechatData {
+        val myName = data.userInfo.nickname.ifBlank { "User" }
+        val storyIds = data.storyImports.flatMap { it.messageIds }.toHashSet()
+        var changed = false
+        val chats = data.chats.map { chat ->
+            if (chat.type != WX_CHAT_SINGLE) return@map chat
+            var chatChanged = false
+            val kept = mutableListOf<WxMessage>()
+            for (msg in chat.messages) {
+                if (msg.fromAi && msg.id !in storyIds) {
+                    // 通话里的纯动作台词行：不落一条静默气泡（与新的解析兜底一致）。
+                    if (msg.callId != null && msg.type == WX_MSG_TEXT &&
+                        WechatReplyParser.isActionOnlySpeech(msg.text)
+                    ) {
+                        chatChanged = true
+                        continue
+                    }
+                    // 手机回复的 AI 只扮演对方：把用户当发送人的行改回对方。
+                    if (msg.senderId == WX_ME && msg.senderName.isNotBlank() && chat.contactId.isNotBlank()) {
+                        chatChanged = true
+                        var fixed = msg.copy(senderId = chat.contactId, senderName = "")
+                        if (fixed.type == WX_MSG_QUOTE && fixed.quoteSenderId.isBlank()) {
+                            val quotedText = fixed.quoteText.trim()
+                            val hit = if (quotedText.isEmpty()) null else kept.lastOrNull {
+                                it.type != WX_MSG_SYSTEM && it.text.trim() == quotedText
+                            }
+                            val (qId, qName) = when {
+                                hit == null || hit.senderId == WX_ME -> WX_ME to myName
+                                hit.senderId.isNotBlank() ->
+                                    hit.senderId to (data.contact(hit.senderId)?.displayName() ?: hit.senderName)
+                                else -> "" to hit.senderName
+                            }
+                            fixed = fixed.copy(quoteSenderId = qId, quoteSenderName = qName)
+                        }
+                        kept += fixed
+                        continue
+                    }
+                }
+                kept += msg
+            }
+            if (chatChanged) {
+                changed = true
+                chat.copy(messages = kept)
+            } else {
+                chat
+            }
+        }
+        return if (changed) data.copy(chats = chats) else data
     }
 
     /**

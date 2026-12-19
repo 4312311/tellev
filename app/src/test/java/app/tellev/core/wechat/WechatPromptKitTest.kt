@@ -1480,4 +1480,31 @@ class WechatPromptKitTest {
         val plain = data(contacts = listOf(contact("p1", "林雨"))).copy(chats = listOf(singleChat("p1")))
         assertFalse(WechatPromptKit.storyChats(plain, 10, WX_TIER_IMAGE).contains("不要在 <wechat> 块里模仿"))
     }
+
+    @Test fun `built-in prompts warn against inverted quote senders on every tier`() {
+        for (tier in WX_TIERS) {
+            val single = WechatPromptKit.initialSingleChatPrompt(tier)
+            assertTrue("$tier single", single.contains("整行最前面的发送人永远是 {{chatName}}"))
+            assertTrue("$tier single", single.contains("会被当成 {{user}} 发的消息"))
+            val group = WechatPromptKit.initialGroupChatPrompt(tier)
+            assertTrue("$tier group", group.contains("整行最前面的发送人写发这条消息的成员"))
+            val story = WechatPromptKit.initialStoryWechatPrompt(tier)
+            assertTrue("$tier story", story.contains("整行最前面的发送人写发这条回复的人"))
+            assertTrue("$tier story rule4", story.contains("不要把被引用的人写到最前面"))
+        }
+        val proxy = WechatPromptKit.initialProxySendPrompt()
+        assertTrue(proxy.contains("整行最前面的发送人一律写「我」"))
+    }
+
+    @Test fun `the chat user turn reminder names the sender rule for single and group windows`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val singleTurn = WechatPromptKit.chatUserTurn(d, singleChat("p1"))
+        assertTrue(singleTurn.contains("发送人一律写「林雨」，不能写成 阿测"))
+        assertTrue(singleTurn.contains("[引用] 行最前面同样写「林雨」"))
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("p1"))
+        val groupTurn = WechatPromptKit.chatUserTurn(d, group)
+        assertTrue(groupTurn.contains("发送人写发言的群成员"))
+        assertTrue(groupTurn.contains("不能写成 阿测"))
+        assertFalse(groupTurn.contains("{{"))
+    }
 }

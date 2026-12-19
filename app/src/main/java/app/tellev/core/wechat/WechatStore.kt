@@ -45,9 +45,15 @@ class WechatStore(private val layout: StDirectoryLayout) {
         val file = fileFor(sessionId)
         if (!file.toFile().isFile) return@withContext WechatData()
         runCatching {
-            WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), file.toFile().readText()))
+            decodeDocument(file.toFile().readText())
         }.getOrDefault(WechatData())
     }
+
+    /** Decode one stored phone and apply the idempotent legacy repairs (bad AI replies). */
+    private fun decodeDocument(text: String): WechatData =
+        WechatReplyAssembler.normalizeLegacy(
+            WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), text)),
+        )
 
     suspend fun write(sessionId: String, data: WechatData) {
         mutex.withLock {
@@ -68,7 +74,7 @@ class WechatStore(private val layout: StDirectoryLayout) {
                 val file = fileFor(sessionId)
                 val current = if (file.toFile().isFile) {
                     runCatching {
-                        WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), file.toFile().readText()))
+                        decodeDocument(file.toFile().readText())
                     }.getOrElse { cause ->
                         throw WechatDocumentUnreadable(file.toString(), cause)
                     }

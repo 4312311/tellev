@@ -1,6 +1,7 @@
 package app.tellev.core.wechat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -861,5 +862,48 @@ class WechatReplyParserTest {
             WX_ACTION_VIDEO_CALL,
             WechatReplyParser.parseLines("[视频来电]").first { it.action == WX_ACTION_VIDEO_CALL }.action,
         )
+    }
+
+    // ----------------------------------------------------------------------
+    // 通话里只有括号动作、没有台词的行
+    // ----------------------------------------------------------------------
+
+    @Test fun `action-only speech detection needs a bracket segment and no words outside`() {
+        assertTrue(WechatReplyParser.isActionOnlySpeech("（屏幕一晃，画面切过来，她嘴里还嚼着半片薯片）"))
+        assertTrue(WechatReplyParser.isActionOnlySpeech("（笑）(挥手)！"))
+        assertFalse(WechatReplyParser.isActionOnlySpeech("（笑）哟？怎么又弹过来了"))
+        assertFalse(WechatReplyParser.isActionOnlySpeech("……"))
+        assertFalse(WechatReplyParser.isActionOnlySpeech("😂😂"))
+    }
+
+    @Test fun `action-only call lines merge into the adjacent speech line`() {
+        val lines = WechatReplyParser.parseLines(
+            "[21:22] [视频通话]江棠: （屏幕一晃，画面切过来）\n" +
+                "[21:23] [视频通话]江棠: 哟，怎么又弹过来了？\n" +
+                "[21:24] [视频通话]江棠: 说话呀\n" +
+                "[21:25] [视频通话]江棠: （凑近镜头笑）\n",
+        )
+        val merged = WechatReplyParser.mergeActionOnlyCallLines(lines)
+        assertEquals(
+            listOf("（屏幕一晃，画面切过来）哟，怎么又弹过来了？", "（凑近镜头笑）说话呀"),
+            merged.map { it.text },
+        )
+    }
+
+    @Test fun `a call reply made only of action lines is flagged for retry and merges to empty`() {
+        val lines = WechatReplyParser.parseLines(
+            "[21:22] [视频通话]江棠: （屏幕一晃，画面切过来）\n[21:22] [视频通话]江棠: （把手机举高了些）",
+        )
+        assertTrue(WechatReplyParser.isCallReplyWithoutSpeech(lines))
+        assertTrue(WechatReplyParser.mergeActionOnlyCallLines(lines).isEmpty())
+        // 整轮只有一张画面、没有台词也要重试。
+        val frameOnly = WechatReplyParser.parseLines(
+            "[21:22] [视频通话·画面]江棠: [img_Declare]她看镜头[/img_Declare][image]a girl[/image]",
+        )
+        assertTrue(WechatReplyParser.isCallReplyWithoutSpeech(frameOnly))
+        // 有台词的轮次不触发重试；只有 [挂断] 的纯动作轮次也不算。
+        val withSpeech = WechatReplyParser.parseLines("[21:22] [视频通话]江棠: （笑）怎么了？")
+        assertFalse(WechatReplyParser.isCallReplyWithoutSpeech(withSpeech))
+        assertFalse(WechatReplyParser.isCallReplyWithoutSpeech(WechatReplyParser.parseLines("[挂断]")))
     }
 }

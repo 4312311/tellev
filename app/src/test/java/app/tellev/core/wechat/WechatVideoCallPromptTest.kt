@@ -45,11 +45,36 @@ class WechatVideoCallPromptTest {
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
-        assertTrue(turn.contains("喂？看得到我吗（把手机举高了些）"))
+        assertTrue(turn.contains("（把手机举高了些）喂？看得到我吗"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
         assertTrue(!turn.contains("上一帧画面提示词"))
+    }
+
+    @Test fun `the call prompt shows the action-only wrong form and opening rounds demand speech first`() {
+        val prompt = WechatPromptKit.initialCallPrompt()
+        assertTrue(prompt.contains("错误示范：[23:15] [视频通话]{{chatName}}: （把手机举高了些）"))
+        assertTrue(prompt.contains("只有动作没有台词，不算一条消息"))
+        assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话] 都必须有一句说出口的台词"))
+        val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
+        assertTrue(outgoing.contains("第一句必须是说出口的台词"))
+        val incoming = WechatPromptKit.callTriggerContext(opening = true, outgoing = false, elapsedMillis = 0L, lastFramePrompt = null)
+        assertTrue(incoming.contains("第一句必须是说出口的台词"))
+        // 持续通话轮次不带首轮要求。
+        val ongoing = WechatPromptKit.callTriggerContext(opening = false, outgoing = false, elapsedMillis = 1_000L, lastFramePrompt = null)
+        assertTrue(!ongoing.contains("第一句必须是说出口的台词"))
+    }
+
+    @Test fun `preset mode call retry note sits before the priority declaration`() {
+        val settings = WechatSettings()
+        val d = data(contact("p1", "林雨"))
+        val vars = WechatPromptKit.buildChatMacros(d, chat("p1"), 0L)
+        val tail = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars, retryNote = "请重新输出带台词的一轮")
+        assertTrue(tail.contains("请重新输出带台词的一轮"))
+        assertTrue(tail.indexOf("请重新输出带台词的一轮") < tail.indexOf("一律忽略"))
+        // 不带重试说明时与旧尾注保持一致。
+        assertTrue(!WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars).contains("请重新输出带台词的一轮"))
     }
 
     @Test fun `the image tier single prompt teaches how to start a call and shows the action line`() {

@@ -393,45 +393,64 @@ class WechatComms(
         val peerGroupText = settings.peerGroupText(data, chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
 
-        val reply = if (settings.presetMode) {
-            // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
-            // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
-            val engine = promptEngine
-                ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
-            val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
-                ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
-            // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
-            val messages = withContext(Dispatchers.Default) {
-                buildPresetModeMessages(sessionId, settings, data, chat, clock, config.providerType, preset, engine, callRound)
-            }
-            when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
-                is Generated.Text -> generated.value
-                Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
-            }
-        } else {
-            val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
-            // Same line format as the history block, then the format reminder (last thing read);
-            // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
-            val userTurn = if (callRound == null) {
-                WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText)
+        // 通话回复整轮只有括号动作、没有说出口的台词时重试一次（接通首轮常见）：
+        // 重试说明追加在通话规则之后（预设模式追加在优先级声明之前）。
+        var retryNote = ""
+        var attempt = 0
+        var reply = ""
+        while (true) {
+            reply = if (settings.presetMode) {
+                // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
+                // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
+                val engine = promptEngine
+                    ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+                    ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
+                val messages = withContext(Dispatchers.Default) {
+                    buildPresetModeMessages(
+                        sessionId, settings, data, chat, clock, config.providerType, preset, engine,
+                        callRound, retryNote,
+                    )
+                }
+                when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+                    is Generated.Text -> generated.value
+                    Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                    is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
+                }
             } else {
-                WechatPromptKit.chatCallUserTurn(
-                    data, chat, clock, tier, peerGroupText,
-                    opening = callRound.opening,
-                    outgoing = callRound.outgoing,
-                    elapsedMillis = callRound.elapsedMillis,
-                    lastFramePrompt = callRound.lastFramePrompt,
-                    settings = settings,
-                )
+                val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
+                // Same line format as the history block, then the format reminder (last thing read);
+                // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
+                val baseTurn = if (callRound == null) {
+                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText)
+                } else {
+                    WechatPromptKit.chatCallUserTurn(
+                        data, chat, clock, tier, peerGroupText,
+                        opening = callRound.opening,
+                        outgoing = callRound.outgoing,
+                        elapsedMillis = callRound.elapsedMillis,
+                        lastFramePrompt = callRound.lastFramePrompt,
+                        settings = settings,
+                    )
+                }
+                val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
+                when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+                    is Generated.Text -> generated.value
+                    // The call went through but carried no text: tell the user why instead of
+                    // blaming the API configuration.
+                    Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
+                    is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
+                }
             }
-            when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
-                is Generated.Text -> generated.value
-                // The call went through but carried no text: tell the user why instead of
-                // blaming the API configuration.
-                Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
+            if (attempt == 0 && callRound != null &&
+                WechatReplyParser.isCallReplyWithoutSpeech(WechatReplyParser.parseLines(reply))
+            ) {
+                attempt++
+                retryNote = WechatPromptKit.CALL_SPEECH_RETRY_NOTE
+                continue
             }
+            break
         }
 
         // The read/unread call happens now, not when the request was made: between tap and
@@ -643,6 +662,8 @@ class WechatComms(
         engine: PromptEngine,
         /** 通话场景（§3.2）：user 输入追加触发语境，尾注换成通话变体（优先级声明仍压轴）。 */
         callRound: WechatComms.VideoCallRound? = null,
+        /** 通话回复重试时的纠正说明：追加在通话规则之后、优先级声明之前。 */
+        retryNote: String = "",
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
@@ -659,6 +680,7 @@ class WechatComms(
             WechatPromptKit.presetModeCallTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
+                retryNote = retryNote,
             )
         }
         val out = engine.build(
@@ -965,7 +987,9 @@ class WechatComms(
         val chat = data.chat(chatId) ?: return emptyList()
         // The window's content tier decides what the reply's picture / video lines become.
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
-        val lines = WechatReplyParser.parseLines(reply)
+        val parsedLines = WechatReplyParser.parseLines(reply)
+        // 通话回复里只有括号动作、没有台词的台词行并进相邻台词（整轮只剩动作时为空，按解析失败处理）。
+        val lines = if (callId == null) parsedLines else WechatReplyParser.mergeActionOnlyCallLines(parsedLines)
         // 动作行（领取 / 收退转账 / 抢红包 / 挂断 / 视频来电）不产生消息，只由调用方处置。
         // 通话场景里显式声明的 [图片] 行改道成帧（§3.3），不在这里落消息。
         val bodyLines = if (callId == null) {
@@ -976,6 +1000,7 @@ class WechatComms(
         val freshRaw = WechatReplyAssembler.messagesFromLines(
             chat, data, bodyLines, clock,
             mediaTier = tier,
+            aiReply = true,
         )
         val fresh = if (callId == null) freshRaw else freshRaw.map { it.copy(callId = callId) }
         // 解析动作行用带上这轮新消息的窗口：同一回复里「联系人发红包 → 成员抢」能命中。

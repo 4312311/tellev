@@ -148,7 +148,7 @@ object WechatPromptKit {
      * with goodnight — a caring habit that reads as a nurse, not as someone who wants the user.
      * So the rule gives it what it assumed wrong, the ban, the one case where goodnight is
      * right, and what to end a turn with instead; the same ban in short form is the last thing
-     * the model reads before writing ([CHAT_REPLY_FORMAT_REMINDER]).
+     * the model reads before writing ([chatReplyFormatReminder]).
      */
     private const val NO_NAG_RULE =
         "不要催 {{user}} 睡觉，也不要用一句晚安结束这一轮。TA 习惯晚睡，夜里正是聊天的时候；" +
@@ -283,7 +283,7 @@ object WechatPromptKit {
             "- [红包]：写「金额元|留言」，例如 66.66元|拿去买点好吃的。",
             "- [转账]：写「金额元|说明」，例如 500元|这个月的房租。",
             "- [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。",
-            "- [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住 {{user}} 说过的某一句话。",
+            "- [引用]：内容写「被引用那条的发送人: 原话|你的回复」，用来接住 {{user}} 说过的某一句话，例如 [引用]{{chatName}}: {{user}}: 在吗|怎么突然问这个。整行最前面的发送人永远是 {{chatName}}（你自己），不能写 {{user}}——写成 [引用]{{user}}: 原话|你的回复 是错的，会被当成 {{user}} 发的消息。",
             "6. " + singleMainRule(tier, byBook) + chatNoMediaRule(tier, single = true),
             "7. {{user}} 发来的红包 / 转账还没被处理时，可以在 <wechat> 块里写一行动作行来处理：[领取红包]、[收转账]、[退转账]。动作行不算消息：单独一行，不写时间、不写发送人、不写消息内容，app 会把结果标到那条红包 / 转账上。你自己发的红包 / 转账不要写动作行——{{user}} 点没点开看那条的行尾和「（系统提示）」行就行；系统提示是 app 写的，里面的「你」就是 {{user}}。聊天记录里 {{user}} 发来的红包 / 转账行尾标的「待领取 / 已领取」「待收款 / 已收款 / 已退还」就是每条的当前状态，标了已领 / 已收 / 已退的不要再写动作行。不止一条没处理时，一个动作行对应一条，按从新到旧依次处理；要指定处理哪条，就在动作行后面写那条的金额或备注里的字（如 [领取红包]66.66、[收转账]房租）。要不要处理由你按剧情判断：关系近、金额应景、场合合适就处理，并在随后的消息里自然反应（谢谢老板、调侃金额、收转账前先掂量…）；赌气、开玩笑或场合不合就不写，红包 / 转账先挂着。大额转账没有正当理由就先别收。",
         ) + (if (callOffset > 0) listOf(
@@ -355,7 +355,7 @@ object WechatPromptKit {
             "- [红包]：发给全群，写「金额元|份数|留言」，例如 8.88元|3份|沾沾喜气。份数自己定，可以比群人数少。",
             "- [转账]：发给 {{user}} 写「金额元|说明」；发给群里某个人写「那个人的名字|金额元|说明」。",
             "- [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。",
-            "- [引用]：写「被引用那句的发送人: 原话|你的回复」。",
+            "- [引用]：内容写「被引用那句的发送人: 原话|你的回复」。整行最前面的发送人写发这条消息的成员（你自己），不能写成被引用的人，也不能写 {{user}}——写反了会被当成那个人发的消息。",
             "6. " + groupMainRule(tier) + chatNoMediaRule(tier, single = false),
             "7. 群里的红包都是拼手气红包，不管谁发的：份数由发红包的人定，可以比群人数少——有人抢不到是正常的，抢不到也是抢红包的乐趣；金额在发出时已经被随机拆好（份额序列在聊天记录里能看到，页面上看不到）。想让人抢就写一行动作行 [抢红包]名字1、名字2、…：让群成员去抢最新一条没抢完的红包，名字一字不差取自群成员名单，按抢红包的先后顺序写，每人只写一次、按顺序各领一份；已经出现在已抢名单里的人不要再写。{{user}} 抢不抢、抢到多少由 app 决定——TA 自己点红包，名单里不要写 {{user}}，通常给 TA 留一份（份数比名单多一个），偶尔全抢光也正常。一切以红包行尾为准：行尾「已抢：名单」写明了谁抢到、各抢到多少，名单里没有的成员就是没抢到，他们随后的消息里可以按各自人设起哄、酸一句手气差、羡慕抢得多的、闹着让再发一个，但绝不能声称自己也抢到了钱；行尾标「还剩 n 份」说明 {{user}} 还没抢，成员可以催 TA；标「已抢完」而名单里没有 {{user}} 的就是 TA 没抢到，可以在刚抢完的那一轮调侃手慢，之后的轮次不用再提。抢到的人在随后的消息行里按各自抢到的金额自然反应（抢得多的感叹手气旺、只抢到几分钱的吐槽、道声谢谢老板…）。动作行不算消息：单独一行，不写时间、不写发送人。不用每轮都抢：没人感兴趣就冷着，挂几天也正常。几条红包都没抢完时，动作行会补抢最新那条没抢完的。群里的转账是定向的：{{user}} 转给谁的，那个人可以写 [收转账] / [退转账] 来处理。你自己发的红包 / 转账不要写动作行——{{user}} 领没领看那条的行尾和「（系统提示）」行；系统提示是 app 写的，里面的「你」就是 {{user}}。",
             "8. [内心] 只在口是心非或情绪起伏大的时候写（嘴上逞强、暗自高兴、吃醋、心虚、害怕），只能跟在该成员自己的 [文本] 后面，" +
@@ -617,7 +617,7 @@ object WechatPromptKit {
                             "剧情里有想给对方看的画面就拍一段，比现实中勤一些，一轮最多一段；"
                         else -> ""
                     } +
-                    "[红包] 写「金额元|留言」，群聊拼手气写「金额元|份数|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」。" +
+                    "[红包] 写「金额元|留言」，群聊拼手气写「金额元|份数|留言」；[转账] 写「金额元|说明」，转给群里某个人时写「那个人的昵称|金额元|说明」；[定位] 写「地点名称|详细地址」；[引用] 写「被引用那句的发送人: 原话|回复」，整行最前面的发送人写发这条回复的人（联系人或 {{wxMe}}），不能把被引用的人写到最前面。" +
                     when (normalizeTier(tier)) {
                         WX_TIER_IMAGE -> "这个版本没有 [视频]，不要输出它；聊天记录里已有的 [视频] 行是以前发的，只当背景，不要模仿。" +
                             MEDIA_CONTENT_RULE.drop(2) +
@@ -631,7 +631,7 @@ object WechatPromptKit {
                     (if (normalizeTier(tier) == WX_TIER_IMAGE)
                         "聊天记录里的 [视频通话]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，不要在 <wechat> 块里写这两种行（也不要写 [挂断]）。"
                     else ""),
-                "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样。",
+                "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样；整行最前面的发送人仍是发这条回复的人，不要把被引用的人写到最前面。",
                 "5. [文本] 以外的类型只在剧情自然需要时才用：情绪上来了、懒得打字的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想接住对方说过的某句话时用 [引用]。不要为了展示功能硬用。",
                 "6. 微信消息要像真人发的：" + LIVENESS_RULE + "条数由这个人和 {{user}} 的关系、正在聊的话题和当下的情绪决定：聊得火热就连发一串短消息，交代一件事或简单应答一两条就够。" +
                     "时间戳跟着正文的时间线走。每个角色的打字习惯跟人设走——口头禅、语气词、emoji 用多少、偏爱哪几个，要像同一个人发出来的；" +
@@ -936,7 +936,7 @@ object WechatPromptKit {
         - [红包]：写「金额元|份数|留言」，例如 66.66元|3份|拿去买点好吃的。单聊不写份数；群聊里份数可写可不写，不写就是 1 份。
         - [转账]：写「金额元|说明」，例如 500元|这个月的房租。
         - [定位]：写「地点名称|详细地址」，例如 江边小酒馆|滨江路88号。
-        - [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住对方说过的某一句话；群聊里写那位成员的名字。
+        - [引用]：写「对方的名字: 对方的原话|你的回复」，用来接住对方说过的某一句话；群聊里写那位成员的名字。整行最前面的发送人一律写「我」，被引用的人写在内容里的第一个冒号前，不要把对方的名字写到最前面。
         3. 发什么由【代发指令】说了算：指令没有要求发图片 / 照片 / 自拍 / 截图时，不要输出 [图片]。发图片时，画面写的是「{{user}}」本人：以【用户描述】和最近剧情里 TA 的样子为准，画面描述和提示词都要写全（发型发色、穿着、在做什么、表情），不要写成别人，也不要留空。
         4. 红包 / 转账只在指令提到钱的时候发，金额不得超过【基本信息】里的零钱；指令没提钱就不要发。
         5. 消息内容要贴合聊天记录：回什么、接着聊什么，像「{{user}}」自己会说的话；语气、称呼、口头禅、emoji 用得多少，都以【用户描述】和聊天记录里 TA 自己说过的话为准。
@@ -993,17 +993,26 @@ object WechatPromptKit {
      * no-nag line rides along here in short form ([NO_NAG_RULE]): it is not part of any prompt
      * slot, so it holds for a user's own presets too.
      */
-    private const val CHAT_REPLY_FORMAT_REMINDER =
-        "（以上是 {{user}} 刚发的新消息，不是让你复述的内容。请按格式回复：第一行写时间标签 " +
+    private fun chatReplyFormatReminder(group: Boolean): String {
+        val senderRule = if (group) {
+            "发送人写发言的群成员（昵称必须取自群成员名单），不能写成 {{user}}；" +
+                "[引用] 行最前面同样写发这条消息的成员，被引用的人只写在内容里的第一个冒号前。"
+        } else {
+            "发送人一律写「{{chatName}}」，不能写成 {{user}}；" +
+                "[引用] 行最前面同样写「{{chatName}}」，被引用的人只写在内容里的第一个冒号前。"
+        }
+        return "（以上是 {{user}} 刚发的新消息，不是让你复述的内容。请按格式回复：第一行写时间标签 " +
             "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>；然后写一个 " +
             "<wechat date=\"yyyy-MM-dd\" chatType=\"{{chatType}}\" chatName=\"{{chatName}}\"> 块，" +
             "块内每行「[HH:mm] [消息类型]发送人: 消息内容」；最后一条消息写完后另起一行写 </wechat>，不能省略。" +
+            senderRule +
             "不要催 {{user}} 睡觉，也不要用晚安收尾——除非 TA 自己说了要睡。" +
             "除此之外不要输出任何文字。）"
+    }
 
     /**
      * 群窗口还有没抢完的拼手气红包时 ride along 的一句（自存预设的用户收不到新默认槽位
-     * 文案，动作行的关键规则在这里兜底——同 [CHAT_REPLY_FORMAT_REMINDER] 不进槽的道理）。
+     * 文案，动作行的关键规则在这里兜底——同 [chatReplyFormatReminder] 不进槽的道理）。
      */
     private const val GROUP_PACKET_REMINDER =
         "（群里还有没抢完的拼手气红包：想让人抢就单独一行写 [抢红包]名字…——名字一字不差取自群成员名单，" +
@@ -1025,7 +1034,7 @@ object WechatPromptKit {
      * 生图档的历史通话行说明：聊天记录（群窗口是「群成员与用户的私聊记录」）里
      * `[视频通话]` / `[视频通话·画面]` 是以前视频通话留下的行，模型容易照抄；普通回复里抄它，
      * 前者会变成一条文字、后者会真的发起一次生图。这句话进非槽位的格式尾注 / 预设压轴声明
-     * （自存预设的用户收不到新的默认槽位文案，同 [CHAT_REPLY_FORMAT_REMINDER] 的道理）。
+     * （自存预设的用户收不到新的默认槽位文案，同 [chatReplyFormatReminder] 的道理）。
      * 通话轮次不加：通话规则要求写这些行（[chatCallUserTurn] 传 call = true）。
      */
     private const val CALL_HISTORY_GUARD =
@@ -1057,7 +1066,7 @@ object WechatPromptKit {
      * ([formatHistory]), then the format reminder with the window's macros expanded. When a
      * private window carries the 「TA 参加的群聊记录」 block, one extra reminder clause rides
      * along: the block sits in the middle of a long system prompt, and this is the last thing
-     * the model reads before writing (same reason [CHAT_REPLY_FORMAT_REMINDER] exists).
+     * the model reads before writing (same reason [chatReplyFormatReminder] exists).
      * [call] = this turn is a video-call round: the call rules ask for `[视频通话]` lines, so
      * the [callHistoryGuard] is left out.
      */
@@ -1071,11 +1080,12 @@ object WechatPromptKit {
     ): String {
         val latest = latestUserMessages(chat)
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier)
+        val baseReminder = chatReplyFormatReminder(chat.type == WX_CHAT_GROUP)
         val reminder = (if (chat.type != WX_CHAT_GROUP && peerGroupText.isNotBlank()) {
-            CHAT_REPLY_FORMAT_REMINDER +
+            baseReminder +
                 "（再提醒：上面的群聊记录只是 TA 也看得到的背景，这次回复只以 {{chatName}} 一人的身份" +
                 "回这个私聊窗口——不写任何群聊内容，不替群里其他人说话，也不主动接群里别人说的话。）"
-        } else CHAT_REPLY_FORMAT_REMINDER) +
+        } else baseReminder) +
             (if (call) "" else callHistoryGuard(data, chat, mediaTier)) +
             groupPacketReminder(chat)
         return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
@@ -1115,7 +1125,7 @@ object WechatPromptKit {
         listOf(
             "【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：",
             "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
-            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的动作、表情、语气只用来补充台词，如（凑近镜头笑），不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。",
+            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的动作、表情、语气写在台词前面，如（凑近镜头笑）你怎么才接，不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话]{{chatName}}: （把手机举高了些）——只有动作没有台词，不算一条消息；正确写法：[23:15] [视频通话]{{chatName}}: （把手机举高了些）喂？看得到我吗。",
             "- 镜头或画面变化不写进 [视频通话] 台词行：想换画面就输出一行 [视频通话·画面]；不换画面就不要描写画面。",
             "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
             "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
@@ -1128,7 +1138,7 @@ object WechatPromptKit {
                 "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",
             "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>",
             """<wechat date="yyyy-MM-dd" chatType="私聊" chatName="{{chatName}}">""",
-            "[23:15] [视频通话]{{chatName}}: 喂？看得到我吗（把手机举高了些）",
+            "[23:15] [视频通话]{{chatName}}: （把手机举高了些）喂？看得到我吗",
             "[23:15] [视频通话]{{chatName}}: 这边信号好像不太稳，你别挂啊",
             "[23:16] [视频通话·画面]{{chatName}}: [img_Declare]{{chatName}}把手机架在桌上托腮看镜头，身后是亮着灯的卧室[/img_Declare][image]\${GLOBAL_PROMPT}[/image]",
             "[23:17] [视频通话]{{chatName}}: 刚才说到哪儿了[内心]其实一直在看你",
@@ -1145,8 +1155,8 @@ object WechatPromptKit {
 
     /** 每轮触发语境（§4.3）。宏 `{{user}}` 照聊天宏展开。 */
     fun callTriggerContext(opening: Boolean, outgoing: Boolean, elapsedMillis: Long, lastFramePrompt: String?): String = when {
-        opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。"
-        opening -> "对方打来了视频通话，{{user}} 已接听。"
+        opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。接通后由对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
+        opening -> "对方打来了视频通话，{{user}} 已接听。对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         else -> buildString {
             append("（仍在视频通话中，已进行 ").append(callClock(elapsedMillis)).append("。")
             if (lastFramePrompt != null) {
@@ -1162,6 +1172,13 @@ object WechatPromptKit {
         val total = (millis.coerceAtLeast(0L) / 1000L).toInt()
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
     }
+
+    /**
+     * 通话回复整轮只有括号动作时的重试说明（[WechatComms.replyToCall]）：追加在通话规则
+     * 之后、优先级声明之前，要求模型重新输出带台词的一轮。
+     */
+    const val CALL_SPEECH_RETRY_NOTE =
+        "上一轮没有说出口的台词（只写了括号里的动作或画面），这是错误输出。请重新输出：每条 [视频通话] 都必须有一句说出口的台词（哪怕一两个字），括号里的动作只能补充在台词里，不能单独成行；其余格式按上面的要求。"
 
     /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
@@ -1347,7 +1364,7 @@ object WechatPromptKit {
     /**
      * 「TA 参加的群聊记录」块的块头（各群分节跟在后面，见 [peerGroupHistoryText]）。规则写在
      * 块头而不是可编辑的私聊槽：老用户已存了槽位文本，改默认文案到不了他们那儿（同
-     * [CHAT_REPLY_FORMAT_REMINDER] 不进槽的道理）。
+     * [chatReplyFormatReminder] 不进槽的道理）。
      */
     private const val PEER_GROUP_HISTORY_HEADER =
         "【TA 参加的群聊记录】（下面这些群都是当前和用户私聊的这位联系人本人在的群，" +
@@ -1752,6 +1769,8 @@ object WechatPromptKit {
         chat: WxChat,
         vars: Map<String, String>,
         worldBookImageRules: Boolean = false,
+        /** 通话回复重试时的纠正说明：插在通话规则之后、优先级声明之前。 */
+        retryNote: String = "",
     ): String =
         expandMacros(
             settings.promptText(
@@ -1759,7 +1778,9 @@ object WechatPromptKit {
                 worldBookImageRules,
             ),
             vars,
-        ) + "\n\n" + chatCallReminder(settings, vars) + "\n\n" + PRESET_MODE_PRIORITY
+        ) + "\n\n" + chatCallReminder(settings, vars) +
+            (if (retryNote.isBlank()) "" else "\n\n" + retryNote) +
+            "\n\n" + PRESET_MODE_PRIORITY
 
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。
