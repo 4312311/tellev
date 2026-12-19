@@ -115,8 +115,14 @@ import java.io.File
  * slots, phone-only world books and story-context options.
  */
 @Composable
-internal fun WechatDiscoverPage(viewModel: WechatViewModel, onOpenMoments: () -> Unit) {
+internal fun WechatDiscoverPage(
+    viewModel: WechatViewModel,
+    onOpenMoments: () -> Unit,
+    onOpenMediaLibrary: () -> Unit = {},
+) {
     val data by viewModel.data.collectAsState()
+    // 入口的计数只算当前会话（媒体库打开后再汇总跨会话头像）。
+    val media = remember(data) { app.tellev.core.wechat.WechatMediaLibrary.collectSession(data) }
     LazyColumn(Modifier.fillMaxSize().background(Wx.bg0)) {
         item(key = "moments") {
             WxCellsGroup {
@@ -128,6 +134,20 @@ internal fun WechatDiscoverPage(viewModel: WechatViewModel, onOpenMoments: () ->
                         // Unread moments the story added: the same red dot the bottom tab would show.
                         WxBadge(data.momentsUnread, dot = true)
                     },
+                )
+                WxCell(
+                    title = stringResource(R.string.wx_media_library_title),
+                    desc = if (media.isNotEmpty()) {
+                        stringResource(
+                            R.string.wx_media_library_entry_desc,
+                            media.count { !it.isVideo },
+                            media.count { it.isVideo },
+                        )
+                    } else {
+                        null
+                    },
+                    onClick = onOpenMediaLibrary,
+                    leading = { WxIconChip(WxIcFolder, Wx.blue) },
                     showDivider = false,
                 )
             }

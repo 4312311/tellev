@@ -165,6 +165,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     val meSubPage = rememberSaveable { mutableStateOf("") }
     var openChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMoments by rememberSaveable { mutableStateOf(false) }
+    // 发现 · 媒体库：与朋友圈同级的全屏推入层，back 先关它。
+    var showMediaLibrary by rememberSaveable { mutableStateOf(false) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     // 攻略总览 / 单联系人攻略页：屏幕级推入层（盖住 tab，back 逐层退）。
     var crushOverview by rememberSaveable { mutableStateOf(false) }
@@ -229,6 +231,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     BackHandler(enabled = chat != null) { openChatId = null }
     // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
+    // 媒体库同级；页面内部的预览/选择层自己再注册更靠后的 BackHandler，先关内层。
+    BackHandler(enabled = showMediaLibrary) { showMediaLibrary = false }
     // 攻略各层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
     // back 先关攻略页，再关聊天窗口。链：预览 → 详情 → 总览；设置页最优先关闭。
     BackHandler(enabled = crushContactId != null) { crushContactId = null }
@@ -373,7 +377,11 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         onOpenOverview = { crushOverview = true },
                         onOpenRelationship = { crushContactId = it },
                     )
-                    2 -> WechatDiscoverPage(viewModel, onOpenMoments = { showMoments = true })
+                    2 -> WechatDiscoverPage(
+                        viewModel,
+                        onOpenMoments = { showMoments = true },
+                        onOpenMediaLibrary = { showMediaLibrary = true },
+                    )
                     else -> WechatMePage(viewModel, meSubPage)
                 }
             }
@@ -444,6 +452,10 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         }
         WxSlideOver(visible = showMoments) {
             WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
+        }
+        // 媒体库：同上，全屏推入层。
+        WxSlideOver(visible = showMediaLibrary) {
+            WechatMediaLibraryPage(viewModel, data, onBack = { showMediaLibrary = false })
         }
         // 攻略总览 → 单联系人详情：两层各自滑入滑出；详情后组合盖在上面。
         WxSlideOver(visible = crushOverview && crushContactId == null) {

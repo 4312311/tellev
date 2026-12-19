@@ -2051,3 +2051,38 @@ wx_call_minimize	Minimize	最小化	최소화
 wx_call_mini_hint	Tap to resume	タップで戻る	탭하여 복귀
 wx_call_chat_locked	Video call in progress. Hang up before sending messages.	ビデオ通話中です。先に通話を終了してから送信してください。	영상통화 중입니다. 먼저 통화를 끊은 뒤 메시지를 보내세요.
 wx_call_view	View call	通話を見る	통화 보기
+wx_media_library_title	Media Library	メディアライブラリ	미디어 라이브러리
+wx_media_library_entry_desc	%1$d photos · %2$d videos	%1$d枚の写真 · %2$d本の動画	사진 %1$d장 · 동영상 %2$d개
+wx_media_library_stats	%1$d photos · %2$d videos · %3$d avatars	%1$d枚の写真 · %2$d本の動画 · %3$d枚のアバター	사진 %1$d장 · 동영상 %2$d개 · 아바타 %3$d개
+wx_media_library_tab_all	All	すべて	전체
+wx_media_library_tab_avatars	Avatars	アバター	아바타
+wx_media_library_tab_private	DMs	個別チャット	개인 채팅
+wx_media_library_tab_groups	Groups	グループ	그룹
+wx_media_library_tab_moments	Moments	モーメンツ	모멘트
+wx_media_library_select	Select	選択	선택
+wx_media_library_selected	%1$d selected	%1$d件を選択中	%1$d개 선택됨
+wx_media_library_select_all	Select all	すべて選択	전체 선택
+wx_media_library_deselect_all	Deselect all	選択解除	선택 해제
+wx_media_library_delete_count	Delete %1$d	%1$d件を削除	%1$d개 삭제
+wx_media_library_delete_confirm	The selected files will be permanently deleted. The original chat or Moments spots will show “Deleted”. This cannot be undone.	選択したファイルを完全に削除します。チャットやモーメンツの元の位置には「削除済み」と表示されます。この操作は元に戻せません。	선택한 파일을 영구 삭제합니다. 채팅이나 모멘트의 원래 위치에는 '삭제됨'으로 표시됩니다. 이 작업은 되돌릴 수 없습니다.
+wx_media_library_delete_avatar_confirm	The selected avatar files will be permanently deleted. Any avatar in use falls back to the character card or an initial. This cannot be undone.	選択したアバターを完全に削除します。使用中のアバターはキャラクターカードまたは頭文字のアバターに戻ります。この操作は元に戻せません。	선택한 아바타 파일을 영구 삭제합니다. 사용 중인 아바타는 캐릭터 카드나 이름 첫 글자 아바타로 대체됩니다. 이 작업은 되돌릴 수 없습니다.
+wx_media_library_empty	No photos or videos here yet	ここにはまだ写真や動画がありません	아직 사진이나 동영상이 없습니다
+wx_media_library_current_session	This conversation	現在の会話	현재 대화
+wx_media_library_other_session	Other conversation · %1$s	他の会話 · %1$s	다른 대화 · %1$s
+wx_media_library_scanning	Gathering avatars from other conversations…	他の会話のアバターをまとめています…	다른 대화의 아바타를 모으는 중…
+wx_media_library_avatar_original	Original	原本	원본
+wx_media_library_me	Me	自分	나
+wx_media_library_in_use	In use	使用中	사용 중
+wx_media_library_set_contact_avatar	Set as contact avatar	連絡先のアバターに設定	연락처 아바타로 설정
+wx_media_library_set_me_avatar	Set as my avatar	自分のアバターに設定	내 아바타로 설정
+wx_media_library_pick_contact	Choose a contact	どの連絡先に設定しますか	어느 연락처로 설정할까요
+wx_media_library_pick_contact_empty	No contacts yet	連絡先がまだありません	연락처가 아직 없습니다
+wx_media_library_avatar_saved	Avatar updated	アバターを更新しました	아바타가 업데이트되었습니다
+wx_media_library_view	View	表示	보기
+wx_media_library_count_summary	%1$d photos · %2$d videos	%1$d枚の写真 · %2$d本の動画	사진 %1$d장 · 동영상 %2$d개
+wx_media_library_chat_media	Chat photos	チャット写真	채팅 사진
+wx_media_library_call_group	Video call · %1$s	ビデオ通話 · %1$s	영상통화 · %1$s
+wx_media_library_today	Today	今日	오늘
+wx_media_library_yesterday	Yesterday	昨日	어제
+wx_media_deleted_image	This photo was deleted	この写真は削除されました	이 사진은 삭제되었습니다
+wx_media_deleted_video	This video was deleted	この動画は削除されました	이 동영상은 삭제되었습니다

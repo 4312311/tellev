@@ -11,6 +11,7 @@ import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactInherit
 import app.tellev.core.wechat.WechatContactMerge
+import app.tellev.core.wechat.WechatMediaLibrary
 import app.tellev.core.wechat.WechatMomentsOps
 import app.tellev.core.wechat.WechatProxySendOps
 import app.tellev.core.wechat.WechatRelationshipOps
@@ -2250,6 +2251,268 @@ class WechatViewModel(
                 onDone(false)
             } else {
                 setMeAvatar(rel, onDone)
+                refreshMediaAvatars()
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Media library (发现 · 媒体库)
+    // ----------------------------------------------------------------------
+
+    /**
+     * 头像类目的汇总结果：[loading] 是跨会话扫描还在跑；[entries] 当前会话的头像先出现，
+     * 其他同角色卡会话的头像陆续补上。
+     */
+    data class MediaAvatarAlbum(
+        val loading: Boolean = false,
+        val entries: List<WechatMediaLibrary.WxMediaEntry> = emptyList(),
+    )
+
+    private val _mediaAvatars = MutableStateFlow(MediaAvatarAlbum())
+    val mediaAvatars: StateFlow<MediaAvatarAlbum> = _mediaAvatars
+
+    private var mediaAvatarJob: Job? = null
+
+    /**
+     * 汇总「该角色卡所有会话」的头像：手机文档按正文会话各存一份，头像文件在继承时
+     * 已复制成各自的副本（见 [WechatContactInherit]），所以要把同角色卡的其他会话
+     * 文档逐个读出来汇总。只收当前存在的文件；已删会话（wechat/.deleted/）不参与。
+     */
+    fun refreshMediaAvatars() {
+        val sessionId = _sessionId.value ?: return
+        val characterId = _sessionInfo.value?.characterId
+        val sessionTitle = _sessionInfo.value?.title.orEmpty()
+        mediaAvatarJob?.cancel()
+        mediaAvatarJob = viewModelScope.launch {
+            _mediaAvatars.value = _mediaAvatars.value.copy(loading = true)
+            val root = dataStore.layout.root.toFile()
+            val out = LinkedHashMap<String, WechatMediaLibrary.WxMediaEntry>()
+            fun addAll(entries: List<WechatMediaLibrary.WxMediaEntry>) {
+                for (entry in entries) {
+                    if (!java.io.File(root, entry.path).isFile) continue
+                    val existing = out[entry.path]
+                    if (existing == null || (!existing.inUse && entry.inUse)) out[entry.path] = entry
+                }
+            }
+            addAll(WechatMediaLibrary.collectAvatars(_data.value, sessionId, sessionTitle))
+            if (!characterId.isNullOrBlank()) {
+                val siblings = runCatching { dataStore.listChatSessionSummaries(characterId) }
+                    .getOrElse { emptyList() }
+                for (summary in siblings) {
+                    if (summary.id.isBlank() || summary.id == sessionId) continue
+                    val document = runCatching { store.read(summary.id) }.getOrNull() ?: continue
+                    // displayTitle 会优先角色名，同角色卡的会话就分不开了；用会话自己的标题。
+                    addAll(
+                        WechatMediaLibrary.collectAvatars(
+                            document,
+                            summary.id,
+                            summary.title.ifBlank { summary.displayTitle },
+                        ),
+                    )
+                    if (_sessionId.value != sessionId) return@launch
+                }
+            }
+            if (_sessionId.value == sessionId) {
+                _mediaAvatars.value = MediaAvatarAlbum(loading = false, entries = out.values.toList())
+            }
+        }
+    }
+
+    /**
+     * 媒体库删除（物理删除）：先把每条引用的来源标成 [WX_MEDIA_DELETED]——
+     * 聊天气泡 / 朋友圈显示「已删除」而不是留下可重试的破图——再确认没有任何手机
+     * 文档还引用这些路径之后，把文件从磁盘删掉。头像条目跨会话时写回它自己的文档。
+     */
+    fun deleteMediaEntries(entries: List<WechatMediaLibrary.WxMediaEntry>) {
+        val boundId = _sessionId.value ?: return
+        if (entries.isEmpty()) return
+        viewModelScope.launch {
+            val bySession = entries.groupBy { it.sessionId.ifBlank { boundId } }
+            val docs = LinkedHashMap<String, WechatData>()
+            var failed = false
+            for ((sessionId, list) in bySession) {
+                if (sessionId == boundId) {
+                    if (updatePhone { WechatMediaLibrary.detached(it, list) }) docs[sessionId] = _data.value
+                    else failed = true
+                } else {
+                    val updated = runCatching {
+                        store.update(sessionId) { WechatMediaLibrary.detached(it, list) }
+                    }.getOrNull()
+                    if (updated != null) docs[sessionId] = updated
+                    else {
+                        // 引用没清掉就不能碰文件：留着文件是「没删掉」，删了才是数据损坏。
+                        failed = true
+                        reportError(UiStrings.get(S.wx_error_data_unreadable))
+                    }
+                }
+            }
+            if (failed) return@launch
+            val paths = entries.asSequence()
+                .flatMap { sequenceOf(it.path, it.posterPath) }
+                .filter { it.isNotBlank() && !it.startsWith("builtin:") }
+                .distinct()
+                .toList()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val root = dataStore.layout.root.toFile()
+                for (path in paths) {
+                    if (docs.values.any { WechatMediaLibrary.references(it, path) }) continue
+                    runCatching { java.io.File(root, path).delete() }
+                }
+            }
+            refreshMediaAvatars()
+        }
+    }
+
+    /**
+     * 媒体库里点「设为联系人头像」的直达路径：已裁好的头像复制一份换新名再挂上去。
+     * [originalPath]（该头像主人的 AI 原图）也一并复制成 avai-*，之后联系人编辑里
+     * 点 头像 仍能反复在原图上重裁，而不是只剩一张裁好的小图。
+     */
+    fun copyAvatarToContact(
+        path: String,
+        contactId: String,
+        originalPath: String = "",
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+            val copied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val root = dataStore.layout.root.toFile()
+                val avatar = copyAvatarIntoLibrary(root, path, "av", tag)
+                if (avatar.isBlank()) return@withContext null
+                avatar to copyAvatarIntoLibrary(root, originalPath, "avai", tag)
+            }
+            if (copied == null) {
+                reportError(UiStrings.get(S.wx_error_data_unreadable))
+                onDone(false)
+                return@launch
+            }
+            applyContactAvatarPath(contactId, copied.first, copied.second)
+            onDone(true)
+        }
+    }
+
+    /**
+     * 任意图片（原图/聊天图/朋友圈图）裁好之后的字节 → 联系人头像。
+     * [originalSource] 是裁剪用的那张原图（相对数据根）：复制一份 avai-* 存档，写进
+     * avatarOriginalPath，保证以后点 头像 永远能回到原图上重裁。
+     */
+    fun saveContactAvatarFromLibrary(
+        contactId: String,
+        bytes: ByteArray,
+        originalSource: String = "",
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+            val copied = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val root = dataStore.layout.root.toFile()
+                    val dir = java.io.File(root, "user/avatars").apply { mkdirs() }
+                    val name = "av-$tag-${System.currentTimeMillis()}.png"
+                    app.tellev.core.storage.DurableFileOps.write(java.io.File(dir, name).toPath(), bytes)
+                    val avatar = "user/avatars/$name"
+                    avatar to copyAvatarIntoLibrary(root, originalSource, "avai", tag)
+                }.getOrNull()
+            }
+            if (copied == null) {
+                reportError(UiStrings.get(S.wx_error_data_unreadable))
+                onDone(false)
+                return@launch
+            }
+            applyContactAvatarPath(contactId, copied.first, copied.second)
+            onDone(true)
+        }
+    }
+
+    /**
+     * 联系人编辑里从相册新选的图：先把整张原图另存成 avai-*，对话框拿到路径写进
+     * avatarOriginalPath 后再裁剪。这样裁剪过的头像每次点 头像 都能从原图重裁。
+     */
+    fun saveContactAvatarOriginal(
+        contactId: String,
+        bytes: ByteArray,
+        extension: String,
+        onSaved: (String) -> Unit = {},
+    ) {
+        if (_sessionId.value == null) return
+        viewModelScope.launch {
+            val rel = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(dataStore.layout.root.toFile(), "user/avatars").apply { mkdirs() }
+                    val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+                    val ext = extension.trim().lowercase().ifBlank { "png" }
+                    val name = "avai-$tag-${System.currentTimeMillis()}.$ext"
+                    app.tellev.core.storage.DurableFileOps.write(java.io.File(dir, name).toPath(), bytes)
+                    "user/avatars/$name"
+                }.getOrNull()
+            }
+            if (rel != null) onSaved(rel)
+        }
+    }
+
+    /** 把数据根下的一张图复制成 user/avatars/<prefix>-<tag>-<millis>.<ext>；失败返回空串。 */
+    private fun copyAvatarIntoLibrary(
+        root: java.io.File,
+        sourceRel: String,
+        prefix: String,
+        tag: String,
+    ): String {
+        if (sourceRel.isBlank() || sourceRel.startsWith("builtin:")) return ""
+        val source = java.io.File(root, sourceRel)
+        if (!source.isFile) return ""
+        return runCatching {
+            val extension = sourceRel.substringAfterLast('.', "png")
+            val dir = java.io.File(root, "user/avatars").apply { mkdirs() }
+            val name = "$prefix-$tag-${System.currentTimeMillis()}.$extension"
+            source.copyTo(java.io.File(dir, name), overwrite = false)
+            "user/avatars/$name"
+        }.getOrDefault("")
+    }
+
+    /**
+     * 换联系人头像的落档：写 avatarPath / avatarOriginalPath。换下的旧文件不删——媒体库
+     * 才是唯一显式删文件的地方，避免「设个头像把旧原图弄没了」。
+     */
+    private suspend fun applyContactAvatarPath(contactId: String, rel: String, originalRel: String) {
+        updatePhone { data ->
+            data.copy(contacts = data.contacts.map { contact ->
+                if (contact.id != contactId) contact
+                else contact.copy(avatarPath = rel, avatarOriginalPath = originalRel)
+            })
+        }
+        refreshMediaAvatars()
+    }
+
+    /** 媒体库里点「设为我的头像」：源文件复制成 av-me-*.png（当前已是同一文件则不折腾）。 */
+    fun copyAvatarToMe(path: String, onDone: (Boolean) -> Unit = {}) {
+        val id = _sessionId.value ?: return
+        if (_data.value.userInfo.avatarPath == path) {
+            onDone(true)
+            return
+        }
+        viewModelScope.launch {
+            val rel = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val root = dataStore.layout.root.toFile()
+                    val source = java.io.File(root, path)
+                    if (!source.isFile) return@runCatching null
+                    val extension = path.substringAfterLast('.', "png")
+                    val name = "av-me-${System.currentTimeMillis()}.$extension"
+                    val dir = java.io.File(root, "user/avatars").apply { mkdirs() }
+                    source.copyTo(java.io.File(dir, name), overwrite = false)
+                    "user/avatars/$name"
+                }.getOrNull()
+            }
+            if (rel == null) {
+                reportError(UiStrings.get(S.wx_error_data_unreadable))
+                onDone(false)
+            } else {
+                setMeAvatar(rel, onDone)
+                refreshMediaAvatars()
             }
         }
     }

@@ -543,3 +543,38 @@ wx_call_minimize	最小化
 wx_call_mini_hint	点按恢复
 wx_call_chat_locked	视频通话进行中，请先挂断后再发送消息
 wx_call_view	查看通话
+wx_media_library_title	媒体库
+wx_media_library_entry_desc	%1$d 张图片 · %2$d 个视频
+wx_media_library_stats	%1$d 张图片 · %2$d 个视频 · %3$d 张头像
+wx_media_library_tab_all	全部
+wx_media_library_tab_avatars	头像
+wx_media_library_tab_private	私聊
+wx_media_library_tab_groups	群聊
+wx_media_library_tab_moments	朋友圈
+wx_media_library_select	选择
+wx_media_library_selected	已选 %1$d 项
+wx_media_library_select_all	全选
+wx_media_library_deselect_all	取消全选
+wx_media_library_delete_count	删除 %1$d 项
+wx_media_library_delete_confirm	选中的文件会被永久删除，聊天或朋友圈里原来的位置显示「已删除」。此操作不可恢复。
+wx_media_library_delete_avatar_confirm	选中的头像文件会被永久删除。正在使用的头像被删后，会回退到角色卡或首字头像。此操作不可恢复。
+wx_media_library_empty	这里还没有图片或视频
+wx_media_library_current_session	当前会话
+wx_media_library_other_session	其他会话 · %1$s
+wx_media_library_scanning	正在汇总其他会话的头像…
+wx_media_library_avatar_original	原图
+wx_media_library_me	我
+wx_media_library_in_use	在用
+wx_media_library_set_contact_avatar	设为联系人头像
+wx_media_library_set_me_avatar	设为我的头像
+wx_media_library_pick_contact	设为谁的头像
+wx_media_library_pick_contact_empty	通讯录里还没有联系人
+wx_media_library_avatar_saved	头像已更新
+wx_media_library_view	查看
+wx_media_library_count_summary	%1$d 张图片 · %2$d 个视频
+wx_media_library_chat_media	聊天图片
+wx_media_library_call_group	视频通话 · %1$s
+wx_media_library_today	今天
+wx_media_library_yesterday	昨天
+wx_media_deleted_image	该图片已删除
+wx_media_deleted_video	该视频已删除

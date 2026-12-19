@@ -91,6 +91,7 @@ import app.tellev.R
 import app.tellev.LocalTellevGraph
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MEDIA_DELETED
 import app.tellev.core.wechat.WX_MEDIA_DONE
 import app.tellev.core.wechat.WX_MEDIA_ERROR
 import app.tellev.core.wechat.WX_MEDIA_GENERATING
@@ -716,6 +717,9 @@ internal fun WechatChatWindow(
                 }
             },
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(contact.id, bytes, onSaved) },
+            onSaveAvatarOriginal = { bytes, extension, onSaved ->
+                viewModel.saveContactAvatarOriginal(contact.id, bytes, extension, onSaved)
+            },
             onGenerateAvatar = { prompt, onDone ->
                 viewModel.generateContactAvatar(contact.id, prompt.trim().ifBlank { null }) { ok, avatarRel, originalRel ->
                     onDone(ok, avatarRel, originalRel)
@@ -1485,6 +1489,24 @@ private fun WechatMediaBubble(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+            }
+        }
+        // 媒体库里物理删掉了：引用还在，但只显示占位，不给重试（重试会重新生成，等于没删）。
+        WX_MEDIA_DELETED -> Box(
+            modifier = Modifier.size(width, height).wxMediaFrame().background(Wx.bg1),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                WxIcon(WxIcDelete, contentDescription = null, tint = Wx.fg2, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(
+                        if (message.type == WX_MSG_VIDEO) R.string.wx_media_deleted_video
+                        else R.string.wx_media_deleted_image,
+                    ),
+                    fontSize = 11.sp,
+                    color = Wx.fg2,
+                )
             }
         }
         // 图没生成出来，简述还能告诉用户这本该是一张什么图（角标原地看）。

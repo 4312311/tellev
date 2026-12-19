@@ -102,6 +102,12 @@ const val WX_MEDIA_GENERATING = "generating"
 const val WX_MEDIA_DONE = "done"
 const val WX_MEDIA_ERROR = "error"
 
+/**
+ * 用户在媒体库里物理删除的媒体：引用位置还在，但显示「已删除」且不可重试——
+ * 重试会重新生成，等于没删。文件已从磁盘移走。
+ */
+const val WX_MEDIA_DELETED = "deleted"
+
 /** Sender id used for the user's own messages. */
 const val WX_ME = "me"
 

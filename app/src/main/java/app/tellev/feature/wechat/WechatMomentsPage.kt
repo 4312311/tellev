@@ -64,6 +64,7 @@ import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.media.MediaGenStatus
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MEDIA_DELETED
 import app.tellev.core.wechat.WX_MEDIA_DONE
 import app.tellev.core.wechat.WX_MEDIA_ERROR
 import app.tellev.core.wechat.WX_MEDIA_GENERATING
@@ -642,6 +643,23 @@ private fun MomentImageGrid(
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
+                            }
+                        }
+                        // 媒体库里物理删掉了：格位还在，只显示「已删除」，不给重试。
+                        WX_MEDIA_DELETED -> Box(
+                            modifier = slot.wxMediaFrame().background(Wx.bg1),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                WxIcon(WxIcDelete, contentDescription = null, tint = Wx.fg2, modifier = Modifier.size(22.dp))
+                                Text(
+                                    stringResource(
+                                        if (image.type == WX_MSG_VIDEO) R.string.wx_media_deleted_video
+                                        else R.string.wx_media_deleted_image,
+                                    ),
+                                    fontSize = 10.sp,
+                                    color = Wx.fg2,
+                                )
                             }
                         }
                         // 图没生成出来，简述还能告诉用户这本该是一张什么图（角标原地看）。

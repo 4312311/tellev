@@ -2053,6 +2053,41 @@ object S {
     const val wx_call_mini_hint = "wx_call_mini_hint"
     const val wx_call_chat_locked = "wx_call_chat_locked"
     const val wx_call_view = "wx_call_view"
+    const val wx_media_library_title = "wx_media_library_title"
+    const val wx_media_library_entry_desc = "wx_media_library_entry_desc"
+    const val wx_media_library_stats = "wx_media_library_stats"
+    const val wx_media_library_tab_all = "wx_media_library_tab_all"
+    const val wx_media_library_tab_avatars = "wx_media_library_tab_avatars"
+    const val wx_media_library_tab_private = "wx_media_library_tab_private"
+    const val wx_media_library_tab_groups = "wx_media_library_tab_groups"
+    const val wx_media_library_tab_moments = "wx_media_library_tab_moments"
+    const val wx_media_library_select = "wx_media_library_select"
+    const val wx_media_library_selected = "wx_media_library_selected"
+    const val wx_media_library_select_all = "wx_media_library_select_all"
+    const val wx_media_library_deselect_all = "wx_media_library_deselect_all"
+    const val wx_media_library_delete_count = "wx_media_library_delete_count"
+    const val wx_media_library_delete_confirm = "wx_media_library_delete_confirm"
+    const val wx_media_library_delete_avatar_confirm = "wx_media_library_delete_avatar_confirm"
+    const val wx_media_library_empty = "wx_media_library_empty"
+    const val wx_media_library_current_session = "wx_media_library_current_session"
+    const val wx_media_library_other_session = "wx_media_library_other_session"
+    const val wx_media_library_scanning = "wx_media_library_scanning"
+    const val wx_media_library_avatar_original = "wx_media_library_avatar_original"
+    const val wx_media_library_me = "wx_media_library_me"
+    const val wx_media_library_in_use = "wx_media_library_in_use"
+    const val wx_media_library_set_contact_avatar = "wx_media_library_set_contact_avatar"
+    const val wx_media_library_set_me_avatar = "wx_media_library_set_me_avatar"
+    const val wx_media_library_pick_contact = "wx_media_library_pick_contact"
+    const val wx_media_library_pick_contact_empty = "wx_media_library_pick_contact_empty"
+    const val wx_media_library_avatar_saved = "wx_media_library_avatar_saved"
+    const val wx_media_library_view = "wx_media_library_view"
+    const val wx_media_library_count_summary = "wx_media_library_count_summary"
+    const val wx_media_library_chat_media = "wx_media_library_chat_media"
+    const val wx_media_library_call_group = "wx_media_library_call_group"
+    const val wx_media_library_today = "wx_media_library_today"
+    const val wx_media_library_yesterday = "wx_media_library_yesterday"
+    const val wx_media_deleted_image = "wx_media_deleted_image"
+    const val wx_media_deleted_video = "wx_media_deleted_video"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = mapOf(
@@ -4104,6 +4139,41 @@ object S {
         "wx_call_mini_hint" to R.string.wx_call_mini_hint,
         "wx_call_chat_locked" to R.string.wx_call_chat_locked,
         "wx_call_view" to R.string.wx_call_view,
+        "wx_media_library_title" to R.string.wx_media_library_title,
+        "wx_media_library_entry_desc" to R.string.wx_media_library_entry_desc,
+        "wx_media_library_stats" to R.string.wx_media_library_stats,
+        "wx_media_library_tab_all" to R.string.wx_media_library_tab_all,
+        "wx_media_library_tab_avatars" to R.string.wx_media_library_tab_avatars,
+        "wx_media_library_tab_private" to R.string.wx_media_library_tab_private,
+        "wx_media_library_tab_groups" to R.string.wx_media_library_tab_groups,
+        "wx_media_library_tab_moments" to R.string.wx_media_library_tab_moments,
+        "wx_media_library_select" to R.string.wx_media_library_select,
+        "wx_media_library_selected" to R.string.wx_media_library_selected,
+        "wx_media_library_select_all" to R.string.wx_media_library_select_all,
+        "wx_media_library_deselect_all" to R.string.wx_media_library_deselect_all,
+        "wx_media_library_delete_count" to R.string.wx_media_library_delete_count,
+        "wx_media_library_delete_confirm" to R.string.wx_media_library_delete_confirm,
+        "wx_media_library_delete_avatar_confirm" to R.string.wx_media_library_delete_avatar_confirm,
+        "wx_media_library_empty" to R.string.wx_media_library_empty,
+        "wx_media_library_current_session" to R.string.wx_media_library_current_session,
+        "wx_media_library_other_session" to R.string.wx_media_library_other_session,
+        "wx_media_library_scanning" to R.string.wx_media_library_scanning,
+        "wx_media_library_avatar_original" to R.string.wx_media_library_avatar_original,
+        "wx_media_library_me" to R.string.wx_media_library_me,
+        "wx_media_library_in_use" to R.string.wx_media_library_in_use,
+        "wx_media_library_set_contact_avatar" to R.string.wx_media_library_set_contact_avatar,
+        "wx_media_library_set_me_avatar" to R.string.wx_media_library_set_me_avatar,
+        "wx_media_library_pick_contact" to R.string.wx_media_library_pick_contact,
+        "wx_media_library_pick_contact_empty" to R.string.wx_media_library_pick_contact_empty,
+        "wx_media_library_avatar_saved" to R.string.wx_media_library_avatar_saved,
+        "wx_media_library_view" to R.string.wx_media_library_view,
+        "wx_media_library_count_summary" to R.string.wx_media_library_count_summary,
+        "wx_media_library_chat_media" to R.string.wx_media_library_chat_media,
+        "wx_media_library_call_group" to R.string.wx_media_library_call_group,
+        "wx_media_library_today" to R.string.wx_media_library_today,
+        "wx_media_library_yesterday" to R.string.wx_media_library_yesterday,
+        "wx_media_deleted_image" to R.string.wx_media_deleted_image,
+        "wx_media_deleted_video" to R.string.wx_media_deleted_video,
     )
 
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
@@ -6156,5 +6226,40 @@ object S {
         "wx_call_mini_hint" to "点按恢复",
         "wx_call_chat_locked" to "视频通话进行中，请先挂断后再发送消息",
         "wx_call_view" to "查看通话",
+        "wx_media_library_title" to "媒体库",
+        "wx_media_library_entry_desc" to "%1\$d 张图片 · %2\$d 个视频",
+        "wx_media_library_stats" to "%1\$d 张图片 · %2\$d 个视频 · %3\$d 张头像",
+        "wx_media_library_tab_all" to "全部",
+        "wx_media_library_tab_avatars" to "头像",
+        "wx_media_library_tab_private" to "私聊",
+        "wx_media_library_tab_groups" to "群聊",
+        "wx_media_library_tab_moments" to "朋友圈",
+        "wx_media_library_select" to "选择",
+        "wx_media_library_selected" to "已选 %1\$d 项",
+        "wx_media_library_select_all" to "全选",
+        "wx_media_library_deselect_all" to "取消全选",
+        "wx_media_library_delete_count" to "删除 %1\$d 项",
+        "wx_media_library_delete_confirm" to "选中的文件会被永久删除，聊天或朋友圈里原来的位置显示「已删除」。此操作不可恢复。",
+        "wx_media_library_delete_avatar_confirm" to "选中的头像文件会被永久删除。正在使用的头像被删后，会回退到角色卡或首字头像。此操作不可恢复。",
+        "wx_media_library_empty" to "这里还没有图片或视频",
+        "wx_media_library_current_session" to "当前会话",
+        "wx_media_library_other_session" to "其他会话 · %1\$s",
+        "wx_media_library_scanning" to "正在汇总其他会话的头像…",
+        "wx_media_library_avatar_original" to "原图",
+        "wx_media_library_me" to "我",
+        "wx_media_library_in_use" to "在用",
+        "wx_media_library_set_contact_avatar" to "设为联系人头像",
+        "wx_media_library_set_me_avatar" to "设为我的头像",
+        "wx_media_library_pick_contact" to "设为谁的头像",
+        "wx_media_library_pick_contact_empty" to "通讯录里还没有联系人",
+        "wx_media_library_avatar_saved" to "头像已更新",
+        "wx_media_library_view" to "查看",
+        "wx_media_library_count_summary" to "%1\$d 张图片 · %2\$d 个视频",
+        "wx_media_library_chat_media" to "聊天图片",
+        "wx_media_library_call_group" to "视频通话 · %1\$s",
+        "wx_media_library_today" to "今天",
+        "wx_media_library_yesterday" to "昨天",
+        "wx_media_deleted_image" to "该图片已删除",
+        "wx_media_deleted_video" to "该视频已删除",
     )
 }

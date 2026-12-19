@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -204,6 +205,9 @@ internal fun WechatContactsPage(
             },
             onDelete = null,
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(newId, bytes, onSaved) },
+            onSaveAvatarOriginal = { bytes, extension, onSaved ->
+                viewModel.saveContactAvatarOriginal(newId, bytes, extension, onSaved)
+            },
         )
     }
     editContact?.let { contact ->
@@ -224,6 +228,9 @@ internal fun WechatContactsPage(
                 }
             },
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(contact.id, bytes, onSaved) },
+            onSaveAvatarOriginal = { bytes, extension, onSaved ->
+                viewModel.saveContactAvatarOriginal(contact.id, bytes, extension, onSaved)
+            },
             onGenerateAvatar = { prompt, onDone ->
                 viewModel.generateContactAvatar(contact.id, prompt.trim().ifBlank { null }) { ok, avatarRel, originalRel ->
                     onDone(ok, avatarRel, originalRel)
@@ -299,6 +306,9 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
             },
             onDelete = null,
             onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(newId, bytes, onSaved) },
+            onSaveAvatarOriginal = { bytes, extension, onSaved ->
+                viewModel.saveContactAvatarOriginal(newId, bytes, extension, onSaved)
+            },
         )
     }
     if (groupDialog) {
@@ -331,6 +341,11 @@ internal fun ContactEditDialog(
     onDelete: (() -> Unit)?,
     onOpenChat: (() -> Unit)? = null,
     onSaveAvatar: ((ByteArray, onSaved: (String) -> Unit) -> Unit)? = null,
+    /**
+     * 新选的图先整张另存为 AI 原图同款（avai-*），对话框把路径记进 avatarOriginalPath：
+     * 之后点 头像 永远进裁剪框，可以在原图上反复重裁，而不是只剩裁好的一张小图。
+     */
+    onSaveAvatarOriginal: ((ByteArray, String, onSaved: (String) -> Unit) -> Unit)? = null,
     onGenerateAvatar: ((prompt: String, onDone: (ok: Boolean, avatarPath: String, originalPath: String) -> Unit) -> Unit)? = null,
     generatingAvatar: Boolean = false,
     /** 已有的攻略分析（展示行尾百分比）；null = 还没分析过。 */
@@ -340,6 +355,7 @@ internal fun ContactEditDialog(
 ) {
     val context = LocalContext.current
     val graph = LocalTellevGraph.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var nickname by remember { mutableStateOf(initial.nickname) }
     var remark by remember { mutableStateOf(initial.remark) }
     var relation by remember { mutableStateOf(initial.relation) }
@@ -364,7 +380,26 @@ internal fun ContactEditDialog(
     }
     val pickAvatar = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-    ) { uri -> if (uri != null) cropSource = uri }
+    ) { uri ->
+        if (uri != null) {
+            // 先把整张图存成原图（异步，通常赶在裁剪保存之前完成）；再进裁剪框。
+            if (onSaveAvatarOriginal != null) {
+                scope.launch {
+                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        }.getOrNull()
+                    }
+                    if (bytes != null) {
+                        onSaveAvatarOriginal.invoke(bytes, avatarOriginalExtension(context, uri)) { rel ->
+                            originalPath = rel
+                        }
+                    }
+                }
+            }
+            cropSource = uri
+        }
+    }
 
     WxDialog(
         onDismiss = onDismiss,
@@ -526,6 +561,16 @@ internal fun ContactEditDialog(
 // Avatar crop
 // ----------------------------------------------------------------------
 
+/** 另存原图时的扩展名：按内容类型挑，认不出就当 png（BitmapFactory 按内容解码，扩展名只影响命名）。 */
+private fun avatarOriginalExtension(context: android.content.Context, uri: android.net.Uri): String =
+    when (context.contentResolver.getType(uri)) {
+        "image/jpeg" -> "jpg"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/heic", "image/heif" -> "heic"
+        else -> "png"
+    }
+
 /** 头像裁剪：双指/拖动调整取景，方形框内即为头像；保存输出 256×256 PNG。 */
 @Composable
 internal fun AvatarCropDialog(
@@ -549,9 +594,21 @@ internal fun AvatarCropDialog(
     }
     var zoom by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var frame by remember { mutableStateOf(0f) }
     var container by remember { mutableStateOf(android.util.Size(0, 0)) }
-    val framePadding = with(LocalDensity.current) { 16.dp.toPx() }
+    // 取景框取「图片按 Fit 显示后的短边」：竖图时框宽正好等于图片宽度、横图时框高等于
+    // 图片高度，框四边与画面贴齐，不用再手动缩放去对齐留白。
+    val frame = remember(container, bitmap) {
+        val bmp = bitmap
+        if (bmp == null || container.width <= 0 || container.height <= 0) {
+            0f
+        } else {
+            val fit = minOf(
+                container.width.toFloat() / bmp.width,
+                container.height.toFloat() / bmp.height,
+            )
+            fit * minOf(bmp.width, bmp.height)
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().background(Color(0xFF2B2B2B))) {
@@ -568,11 +625,11 @@ internal fun AvatarCropDialog(
                     .height(420.dp)
                     .onSizeChanged {
                         container = android.util.Size(it.width, it.height)
-                        frame = minOf(it.width, it.height).toFloat() - framePadding * 2
                     }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, gestureZoom, _ ->
-                            zoom = (zoom * gestureZoom).coerceIn(0.5f, 6f)
+                            // 不能缩到 1x 以下：框已经贴着画面短边，再缩框里就会露底。
+                            zoom = (zoom * gestureZoom).coerceIn(1f, 6f)
                             offset += pan
                         }
                     },
