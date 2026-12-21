@@ -1,10 +1,12 @@
 package app.tellev.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,13 +41,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -61,6 +66,7 @@ import app.tellev.core.tts.TtsRuntime
 import app.tellev.core.tts.TtsSettings
 import app.tellev.core.tts.ttsVoiceLabel
 import app.tellev.feature.tts.TtsEmotionSlider
+import app.tellev.feature.tts.TtsVoiceTreeMenu
 import app.tellev.feature.tts.TtsVoxCpm2Sliders
 import app.tellev.feature.tts.TtsWaveBars
 import app.tellev.feature.tts.ttsErrorMessage
@@ -369,6 +375,8 @@ private fun TtsDetailsContent(
         )
         val voices = conn.voices
         val selectedVoice = conn.previewVoice.takeIf { it in voices } ?: voices.firstOrNull().orEmpty()
+        val density = LocalDensity.current
+        var voiceAnchorPx by remember { mutableIntStateOf(0) }
         ExposedDropdownMenuBox(
             expanded = voiceMenu,
             onExpandedChange = { if (voices.isNotEmpty()) voiceMenu = it },
@@ -395,20 +403,30 @@ private fun TtsDetailsContent(
                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = voiceMenu)
                 },
             )
-            ExposedDropdownMenu(
-                expanded = voiceMenu,
-                onDismissRequest = { voiceMenu = false },
-            ) {
-                voices.forEach { voice ->
-                    DropdownMenuItem(
-                        text = { Text(ttsVoiceLabel(voice)) },
-                        onClick = {
-                            runtime.update { it.withConn { c -> c.copy(previewVoice = voice) } }
-                            voiceMenu = false
-                        },
-                    )
-                }
+            // 目录树弹层：替换 M3 的平铺下拉（多级音色名拼一行被截断，层级也看不出来）。
+            if (voiceMenu && voices.isNotEmpty()) {
+                TtsVoiceTreeMenu(
+                    voices = voices,
+                    selected = selectedVoice,
+                    anchorWidth = with(density) { voiceAnchorPx.toDp() },
+                    onDismiss = { voiceMenu = false },
+                    onSelect = { voice ->
+                        runtime.update { it.withConn { c -> c.copy(previewVoice = voice) } }
+                        voiceMenu = false
+                    },
+                    bg = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    fg0 = MaterialTheme.colorScheme.onSurface,
+                    fg2 = MaterialTheme.colorScheme.onSurfaceVariant,
+                    line = MaterialTheme.colorScheme.outlineVariant,
+                    accent = MaterialTheme.colorScheme.primary,
+                )
             }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .onSizeChanged { voiceAnchorPx = it.width },
+            )
         }
         val defaultPreviewText = stringResource(R.string.tts_preview_default_text)
         val previewText = settings.previewText.ifBlank { defaultPreviewText }

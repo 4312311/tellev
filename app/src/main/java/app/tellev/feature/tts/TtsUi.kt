@@ -9,17 +9,33 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,7 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import app.tellev.R
 import app.tellev.core.tts.TTS_DEFAULT_CFG
 import app.tellev.core.tts.TTS_DEFAULT_TIMESTEPS
@@ -329,5 +350,182 @@ fun ttsErrorMessage(context: Context, error: Throwable): String {
             R.string.tts_error_unknown,
             ttsError.detail.ifBlank { "UNKNOWN" },
         )
+    }
+}
+
+// ── 音色层级树弹层 ──────────────────────────────────────────────────────────
+
+/** 树的一行：目录（可展开/收起）或音色文件（叶子）。 */
+private sealed interface VoiceTreeRow {
+    val depth: Int
+
+    data class Folder(val path: String, val name: String, override val depth: Int) : VoiceTreeRow
+    data class Leaf(val voice: String, val name: String, override val depth: Int) : VoiceTreeRow
+}
+
+/** 树节点：目录名 → 子节点；[voice] 非空 = 叶子（完整音色路径，原样回传给服务端）。 */
+private class VoiceNode(val name: String) {
+    val children = linkedMapOf<String, VoiceNode>()
+    var voice: String? = null
+}
+
+/**
+ * 音色层级树弹层（设置页试听与联系人资料页共用，配色由调用方给：设置页 Material、微信页 Wx）。
+ *
+ *  - 按 `/` 目录分段建树：文件夹行点一下展开/收起（▸/▾），音色文件是叶子行，选中项带 ✓；
+ *    纯文件名的音色（如「软糯萝莉.wav」）直接列在根级。每层内目录在前、文件在后，按名排序。
+ *  - 打开时自动展开选中项所在的各级目录并滚动定位到它，长列表不用每次从头翻。
+ *  - 弹层宽度取 [anchorWidth]（锚点宽度）与 [minWidth] 的较大者；高度按内容自适应，超过
+ *    [maxHeight] 出滚动。
+ */
+@Composable
+fun TtsVoiceTreeMenu(
+    voices: List<String>,
+    selected: String,
+    anchorWidth: Dp,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+    bg: Color,
+    fg0: Color,
+    fg2: Color,
+    line: Color,
+    accent: Color,
+    minWidth: Dp = 300.dp,
+    maxHeight: Dp = 420.dp,
+) {
+    var expandedPaths by remember { mutableStateOf(setOf<String>()) }
+
+    fun buildNode(voice: String, segments: List<String>, node: VoiceNode) {
+        val head = segments.first()
+        val child = node.children.getOrPut(head) { VoiceNode(head) }
+        if (segments.size == 1) {
+            child.voice = voice
+        } else {
+            buildNode(voice, segments.drop(1), child)
+        }
+    }
+
+    fun collect(node: VoiceNode, path: String, depth: Int, out: MutableList<VoiceTreeRow>) {
+        val folders = node.children.values.filter { it.voice == null }.sortedBy { it.name.lowercase() }
+        val leaves = node.children.values.filter { it.voice != null }.sortedBy { it.name.lowercase() }
+        folders.forEach { folder ->
+            val folderPath = if (path.isEmpty()) folder.name else "$path/${folder.name}"
+            out.add(VoiceTreeRow.Folder(folderPath, folder.name, depth))
+            if (folderPath in expandedPaths) collect(folder, folderPath, depth + 1, out)
+        }
+        leaves.forEach { leaf ->
+            val label = leaf.name.removeSuffix(".wav")
+            out.add(VoiceTreeRow.Leaf(leaf.voice!!, label, depth))
+        }
+    }
+
+    val root = remember(voices) {
+        VoiceNode("").also { node -> voices.forEach { voice -> buildNode(voice.trim().replace('\\', '/'), voice.split('/'), node) } }
+    }
+
+    fun ancestorPathsOf(target: String): Set<String> {
+        val segments = target.trim().split('/')
+        return (1 until segments.size).map { prefix -> segments.take(prefix).joinToString("/") }.toSet()
+    }
+
+    // 打开那一刻先展开选中项所在目录，再滚动定位（每次打开都来一次；展开/收起不重新定位）。
+    LaunchedEffect(selected) {
+        expandedPaths = if (selected.isBlank()) emptySet() else ancestorPathsOf(selected)
+    }
+    val rows = remember(expandedPaths, voices) {
+        mutableListOf<VoiceTreeRow>().also { collect(root, "", 0, it) }
+    }
+    val selectedIndex = rows.indexOfFirst { it is VoiceTreeRow.Leaf && it.voice == selected }
+    val listState = rememberLazyListState()
+    var didLocate by remember { mutableStateOf(false) }
+    LaunchedEffect(rows) {
+        if (!didLocate && selectedIndex >= 0) {
+            listState.scrollToItem(selectedIndex)
+            didLocate = true
+        }
+    }
+
+    Popup(
+        alignment = Alignment.BottomStart,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = bg,
+            shadowElevation = 12.dp,
+            modifier = Modifier.width(anchorWidth.coerceAtLeast(minWidth)),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .heightIn(max = maxHeight)
+                    .padding(vertical = 6.dp),
+            ) {
+                items(rows) { row ->
+                    when (row) {
+                        is VoiceTreeRow.Folder -> {
+                            val expanded = row.path in expandedPaths
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        expandedPaths =
+                                            if (expanded) expandedPaths - row.path else expandedPaths + row.path
+                                    }
+                                    .padding(start = 16.dp * (row.depth + 1), end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            ) {
+                                Text(
+                                    if (expanded) "▾" else "▸",
+                                    fontSize = 12.sp,
+                                    color = accent,
+                                    modifier = Modifier.width(18.dp),
+                                )
+                                Text(
+                                    row.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = fg0,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        is VoiceTreeRow.Leaf -> {
+                            val isSelected = row.voice == selected
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSelect(row.voice)
+                                        onDismiss()
+                                    }
+                                    .padding(start = 16.dp * (row.depth + 1), end = 12.dp, top = 10.dp, bottom = 10.dp),
+                            ) {
+                                Text(
+                                    row.name,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) accent else fg0,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (isSelected) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("✓", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = accent)
+                                }
+                            }
+                        }
+                    }
+                    // 根级条目之间一条浅分隔线，层内靠缩进区分不再加线。
+                    if (row.depth == 0) {
+                        HorizontalDivider(color = line, modifier = Modifier.padding(start = 12.dp, end = 12.dp))
+                    }
+                }
+            }
+        }
     }
 }
