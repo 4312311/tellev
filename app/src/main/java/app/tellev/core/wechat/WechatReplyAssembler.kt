@@ -130,6 +130,9 @@ object WechatReplyAssembler {
                     segments.forEachIndexed { i, segment ->
                         when (segment) {
                             is MediaSegment.Text -> newMessages += message(WX_MSG_TEXT, segment.value)
+                                .let {
+                                    if (line.act != null) it.copy(act = line.act) else it
+                                }
                                 .let { if (i == lastText && line.inner.isNotBlank()) it.copy(inner = line.inner) else it }
                             is MediaSegment.Tag -> {
                                 val kind = if (segment.isVideo) WX_MSG_VIDEO else WX_MSG_IMAGE
@@ -1023,7 +1026,8 @@ object WechatReplyAssembler {
     /**
      * AI 显式声明的帧生成完（或失败）后落库：带 [callId] 的 image 消息追加进私聊
      * （通话页渲染成背景而非气泡，私聊列表过滤通话内容消息）；时间不早于窗口已有消息
-     * （帧生成落在台词之后）。
+     * （帧生成落在台词之后）。[xrayPrompt] = AI 在画面行里写的透视提示词（非空时记在
+     * 帧消息上，历史注入里原样带回给模型）。
      */
     fun withCallFrame(
         data: WechatData,
@@ -1035,6 +1039,7 @@ object WechatReplyAssembler {
         format: String,
         error: String,
         status: String,
+        xrayPrompt: String? = null,
     ): WechatData {
         val chat = data.chat(chatId) ?: return data
         val createdAt = maxOf(data.nowMillis, chat.messages.maxOfOrNull { it.createdAtMillis } ?: 0L)
@@ -1054,6 +1059,7 @@ object WechatReplyAssembler {
             createdAtMillis = createdAt,
             fromAi = true,
             callId = callId,
+            xrayPrompt = xrayPrompt.orEmpty(),
         )
         return data.copy(chats = data.chats.map {
             if (it.id != chatId) it else it.copy(messages = it.messages + frame)
@@ -1063,12 +1069,35 @@ object WechatReplyAssembler {
     /**
      * 一帧落定（声明帧或兜底续帧）：更新 [WxVideoCall.lastFramePath]，并把路径追加进
      * [WxVideoCall.framePaths]（按完成先后），供通话页左右滑动回看。兜底续帧仍不落消息、
-     * 不进上下文；这里只是让用户能看到它。
+     * 不进上下文；这里只是让用户能看到它。[xrayPath] 非空 = 这帧的透视同时完成
+     * （2026-12-21 通话三期）：[WxVideoCall.xrayFramePaths] 追加同位元素，保持两列平行
+     * （无透视的帧占位空串）。
      */
-    fun withCallLastFrame(data: WechatData, callId: String, path: String): WechatData = data.copy(
+    fun withCallLastFrame(data: WechatData, callId: String, path: String, xrayPath: String? = null): WechatData =
+        data.copy(
+            videoCalls = data.videoCalls.map {
+                if (it.id != callId) it
+                else it.copy(
+                    lastFramePath = path,
+                    framePaths = it.framePaths + path,
+                    xrayFramePaths = it.xrayFramePaths + xrayPath.orEmpty(),
+                )
+            },
+        )
+
+    /**
+     * 某帧的透视图生成完（2026-12-21 通话三期）：把路径写进 [WxVideoCall.xrayFramePaths]
+     * 的最后一格（主帧落定时已占位空串，透视串行生成在后）。两列长度不齐（旧数据）先补齐。
+     */
+    fun withCallXrayFrame(data: WechatData, callId: String, xrayPath: String): WechatData = data.copy(
         videoCalls = data.videoCalls.map {
             if (it.id != callId) it
-            else it.copy(lastFramePath = path, framePaths = it.framePaths + path)
+            else {
+                val xrays = it.xrayFramePaths.toMutableList()
+                while (xrays.size < it.framePaths.size) xrays += ""
+                if (xrays.isNotEmpty()) xrays[xrays.size - 1] = xrayPath
+                it.copy(xrayFramePaths = xrays)
+            }
         },
     )
 

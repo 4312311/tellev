@@ -33,15 +33,15 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("<wechat"))
         // 通话规则齐：行类型 [视频通话]、帧行 [视频通话·画面]、[内心]、[挂断]、其余类型禁用。
         assertTrue(turn.contains("【视频通话中】"))
-        assertTrue(turn.contains("[视频通话]"))
+        assertTrue(turn.contains("[视频通话·文本]"))
         assertTrue(turn.contains("[视频通话·画面]"))
         assertTrue(turn.contains("[内心]"))
         assertTrue(turn.contains("[挂断]"))
         assertTrue(turn.contains("img_Declare"))
         assertTrue(turn.contains("不要输出 [文本]、[图片]"))
         // 每条台词必须有说出口的话；括号动作不能单独成行（纯括号回复的事故）。
-        assertTrue(turn.contains("每一条 [视频通话] 都必须有一句说出口的话"))
-        assertTrue(turn.contains("只有括号、没有台词的行是错误输出"))
+        assertTrue(turn.contains("每一条 [视频通话·文本] 都必须有一句说出口的话"))
+        assertTrue(turn.contains("只有括号、没有台词的 [视频通话·文本] 行是错误输出"))
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
@@ -54,7 +54,7 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("一段只能有一个"))
         assertTrue(turn.contains("出声的动作（轻笑、叹气、哽咽、吸了口气）都有效"))
         assertTrue(turn.contains("只有眼睛看得见的动作"))
-        assertTrue(turn.contains("动作、表情和画面变化不进括号，想换画面就输出一行 [视频通话·画面]"))
+        assertTrue(turn.contains("动作、表情和画面变化不进台词括号，想换画面就输出一行 [视频通话·画面]"))
         assertTrue(turn.contains("人设里有明确方言或口音的角色可以说方言"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
@@ -64,13 +64,13 @@ class WechatVideoCallPromptTest {
 
     @Test fun `the call prompt shows the action-only wrong form and opening rounds demand speech first`() {
         val prompt = WechatPromptKit.initialCallPrompt()
-        assertTrue(prompt.contains("错误示范：[23:15] [视频通话]{{chatName}}: (凑近镜头，笑着看屏幕)"))
+        assertTrue(prompt.contains("错误示范：[23:15] [视频通话·文本]{{chatName}}: (凑近镜头，笑着看屏幕)"))
         assertTrue(prompt.contains("只有括号没有台词，不算一条消息"))
-        assertTrue(prompt.contains("正确写法：[23:15] [视频通话]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？"))
+        assertTrue(prompt.contains("正确写法：[23:15] [视频通话·文本]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？"))
         // 示例里没有只剩括号的段，也没有视觉动作混进指令括号。
         assertTrue(!prompt.contains("（把手机举高了些"))
-        assertTrue(!prompt.contains("（凑近镜头"))
-        assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话] 都必须有一句说出口的台词"))
+        // [视频通话·动作] 行教的（凑近镜头）是合法示例（台词括号里仍然不放视觉动作）。
+        assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话·文本] 行都必须有一句说出口的台词"))
         val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
         assertTrue(outgoing.contains("第一句必须是说出口的台词"))
         val incoming = WechatPromptKit.callTriggerContext(opening = true, outgoing = false, elapsedMillis = 0L, lastFramePrompt = null)
@@ -295,8 +295,8 @@ class WechatVideoCallPromptTest {
             WxMessage(id = "m5", senderId = "", type = WX_MSG_SYSTEM, text = "通话时长 00:30", createdAtMillis = 5000L, callId = "call-1"),
         ))
         val history = WechatPromptKit.formatHistory(d, chat, 10)
-        assertTrue(history.contains("[视频通话]阿测: 喂"))
-        assertTrue(history.contains("[视频通话]林雨: 看得到我吗"))
+        assertTrue(history.contains("[视频通话·文本]阿测: 喂"))
+        assertTrue(history.contains("[视频通话·文本]林雨: 看得到我吗"))
         assertTrue(history.contains("[视频通话·画面]林雨: "))
         assertTrue(history.contains("[文本]林雨: 挂了"))
         assertTrue(history.contains("（系统提示）通话时长 00:30"))
@@ -313,7 +313,7 @@ class WechatVideoCallPromptTest {
         assertEquals(2, floors.size)
         val assistant = floors.last { it.role == app.tellev.core.model.MessageRole.Assistant }.content
         // 原始行是 [文本] / [图片]，还原 <wechat> 块时必须补上通话标注。
-        assertTrue(assistant.contains("[视频通话]林雨: 看得到我吗"))
+        assertTrue(assistant.contains("[视频通话·文本]林雨: 看得到我吗"))
         assertTrue(assistant.contains("[视频通话·画面]林雨: "))
         assertTrue(!assistant.contains("[文本]林雨: 看得到我吗"))
     }
@@ -376,13 +376,13 @@ class WechatVideoCallPromptTest {
             opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
             hasActHistory = true,
         )
-        assertTrue(withAct.contains("按动作理解并回应"))
-        assertTrue(withAct.contains("不是说出的话"))
+        assertTrue(withAct.contains("按这些动作和状态理解并自然反应"))
+        assertTrue(withAct.contains("真实做的事"))
         // 预设路径同款；历史里有 act 但开关没开（默认参数）也不加——开关由调用方按历史现算。
         val vars = WechatPromptKit.buildChatMacros(withActData, withActData.chats.single(), 0L)
         assertTrue(
             WechatPromptKit.presetModeCallTail(WechatSettings(), withActData.chats.single(), vars, hasActHistory = true)
-                .contains("按动作理解并回应"),
+                .contains("按这些动作和状态理解并自然反应"),
         )
     }
 }

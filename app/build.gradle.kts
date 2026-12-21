@@ -149,6 +149,7 @@ dependencies {
     implementation(libs.snakeyaml)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.coil.compose)
+    implementation(libs.lottie.compose)
     implementation(libs.androidx.window)
 
     debugImplementation(libs.androidx.compose.ui.tooling)

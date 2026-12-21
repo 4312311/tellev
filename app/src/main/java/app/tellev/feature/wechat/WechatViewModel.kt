@@ -20,6 +20,15 @@ import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
 import app.tellev.core.wechat.customApiSecretId
+import app.tellev.core.wechat.WxCallProps
+import app.tellev.core.wechat.WX_CALL_ACT_CAM_FRONT
+import app.tellev.core.wechat.WX_CALL_ACT_CAM_REAR
+import app.tellev.core.wechat.WX_CALL_ACT_COVER_OFF
+import app.tellev.core.wechat.WX_CALL_ACT_COVER_ON
+import app.tellev.core.wechat.WX_CALL_ACT_MIC_OFF
+import app.tellev.core.wechat.WX_CALL_ACT_MIC_ON
+import app.tellev.core.wechat.WX_CALL_ACT_PROP_PREFIX
+import app.tellev.core.wechat.WX_CALL_ACT_SCREENSHOT
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_LOCATION
 import app.tellev.core.wechat.WX_MSG_QUOTE
@@ -214,6 +223,16 @@ class WechatViewModel(
         val startedElapsed: Long,
         /** 上一帧画面的英文提示词（帧链）；null = 本场还没有帧。 */
         val lastFramePrompt: String? = null,
+        /** 上一帧的透视提示词（帧链的透视列）；兜底续帧沿用它，null = 本场还没有透视帧。 */
+        val lastXrayPrompt: String? = null,
+        /** 「本轮一次性透视」待消耗标记：点「生成回复」随本轮请求用掉（请求发出即复位）。 */
+        val xrayOnce: Boolean = false,
+        /** 闭麦（真开关）：开着时输入框禁发台词，只有动作 / 道具 / 设备钮可用。 */
+        val muted: Boolean = false,
+        /** 后置镜头状态（纯提示词仿真）：决定右侧工具栏的后置钮亮灭与「切回前置」语义。 */
+        val camRear: Boolean = false,
+        /** 遮挡镜头状态（纯提示词仿真）：工具栏的遮挡钮亮起表示「对方看到的是黑画面」。 */
+        val covered: Boolean = false,
         /** 对方已挂断：页面提示「通话已结束」，随后自动退出。 */
         val endedNotice: Boolean = false,
         /** 已最小化：微信内显示悬浮小窗，点它恢复全屏；离开微信不挂断。 */
@@ -1002,7 +1021,22 @@ class WechatViewModel(
         // busy 在点下按钮这一刻同步置上：同一聊天的第二次点击在协程启动前就被挡住。
         val startedAt = android.os.SystemClock.elapsedRealtime()
         _busyChats.update { it + (chatId to startedAt) }
-        viewModelScope.launch { runReply(id, chatId, startedAt) }
+        val job = viewModelScope.launch { runReply(id, chatId, startedAt) }
+        replyJobs[chatId] = job
+        job.invokeOnCompletion { if (replyJobs[chatId] === job) replyJobs.remove(chatId) }
+    }
+
+    /** 每个聊天在途回复的 Job（「停止」钮）：取消即中止请求（适配器 callGuard 随取消 cancel socket）。 */
+    private val replyJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+
+    /**
+     * 「停止」：取消 [chatId] 这轮在途回复——协程取消经适配器的 callGuard 立即 cancel OkHttp
+     * 阻塞读，消息不落地；busy 与耗时条当场解除，可重新点「生成回复」。没有在途回复时是空操作。
+     */
+    fun cancelReply(chatId: String) {
+        replyJobs.remove(chatId)?.cancel()
+        _busyChats.update { it - chatId }
+        _replyDurations.update { it - chatId }
     }
 
     /** 该聊天是否被一场进行中的视频通话占着（通话里不能发私聊消息/要回复）。 */
@@ -1371,12 +1405,16 @@ class WechatViewModel(
     /** 通话专属协程作用域：挂断时整体取消，在途请求与帧随之丢弃（§3.3）。 */
     private var callScope: CoroutineScope? = null
 
+    /** 通话在途回复（接通开场或手动「生成回复」）的 Job：通话页「停止」只取消它，通话继续。 */
+    private var callRoundJob: kotlinx.coroutines.Job? = null
+
     private fun callCoroutineScope(): CoroutineScope =
         callScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { callScope = it }
 
     private fun cancelCallScope() {
         callScope?.cancel()
         callScope = null
+        callRoundJob = null
     }
 
     private var dialJob: Job? = null
@@ -1519,7 +1557,7 @@ class WechatViewModel(
                 startedElapsed = startedElapsed,
             )
             _videoCall.value = session
-            callCoroutineScope().launch { runCallRound(session, opening = true) }
+            callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = true) }
         }
     }
 
@@ -1605,6 +1643,92 @@ class WechatViewModel(
     /** 通话动作条当前生效的清单：设置里的自定义，null（或空）用内置默认。 */
     fun callActions(settings: WechatSettings): List<WxCallAction> = WechatCallActions.effective(settings.callActions)
 
+    /**
+     * 通话设备动作 / 道具的落库（2026-12-21 通话三期）：act 标 id、[text] 是进上下文的
+     * 句子（设备动作句用真实昵称写明是谁的状态变化；道具句是 `[prop:名]` 原文）。
+     * 不自动请求（同动作条：进下一轮）。
+     */
+    fun sendCallAct(actId: String, text: String) {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            updatePhone { current ->
+                val message = WechatReplyAssembler.userMessage(current, newMessageId(), text, current.nowMillis)
+                    .copy(callId = session.callId, act = actId)
+                current.copy(chats = current.chats.map { chat ->
+                    if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /** 我的展示名（设备动作句里的「谁」）：用户拍板用明确的名字，不用你我指代。 */
+    private fun callMyName(): String = _data.value.userInfo.nickname.ifBlank { "User" }
+
+    /** 闭麦（真开关，2026-12-21 通话三期）：开着时输入框禁发台词；切换各落一条设备动作。 */
+    fun setCallMuted(muted: Boolean) {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice || session.muted == muted) return
+        _videoCall.value = session.copy(muted = muted)
+        val name = callMyName()
+        sendCallAct(
+            if (muted) WX_CALL_ACT_MIC_OFF else WX_CALL_ACT_MIC_ON,
+            UiStrings.get(if (muted) S.wx_call_act_mic_off else S.wx_call_act_mic_on, name),
+        )
+    }
+
+    /** 切后置（纯提示词仿真）：[target] = 镜头对着什么（可空，空按「周围环境」写）。 */
+    fun setCallCameraRear(rear: Boolean, target: String) {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice || session.camRear == rear) return
+        _videoCall.value = session.copy(camRear = rear)
+        val name = callMyName()
+        sendCallAct(
+            if (rear) WX_CALL_ACT_CAM_REAR else WX_CALL_ACT_CAM_FRONT,
+            if (rear) {
+                UiStrings.get(S.wx_call_act_cam_rear, name, target.ifBlank { UiStrings.get(S.wx_call_act_cam_rear_default) })
+            } else {
+                UiStrings.get(S.wx_call_act_cam_front, name)
+            },
+        )
+    }
+
+    /** 截屏（纯提示词仿真）：落一条「截了你的画面」，app 不真的截图。 */
+    fun sendCallScreenshot() {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        sendCallAct(WX_CALL_ACT_SCREENSHOT, UiStrings.get(S.wx_call_act_screenshot, callMyName()))
+    }
+
+    /** 遮挡镜头（纯提示词仿真，toggle）：开 = 对方看到的画面黑了；关 = 移开恢复。 */
+    fun setCallCovered(covered: Boolean) {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice || session.covered == covered) return
+        _videoCall.value = session.copy(covered = covered)
+        val name = callMyName()
+        sendCallAct(
+            if (covered) WX_CALL_ACT_COVER_ON else WX_CALL_ACT_COVER_OFF,
+            UiStrings.get(if (covered) S.wx_call_act_cover_on else S.wx_call_act_cover_off, name),
+        )
+    }
+
+    /** 道具（2026-12-21 通话三期）：落一条 `[prop:名]` 消息，特效由通话页当场播。 */
+    fun sendCallProp(propId: String) {
+        val prop = WxCallProps.byId(propId) ?: return
+        sendCallAct(WX_CALL_ACT_PROP_PREFIX + prop.id, "[prop:" + prop.promptName + "]")
+    }
+
+    /** 「本轮一次性透视」开关（输入框内）：点一下亮起，随下一次「生成回复」消耗复位。 */
+    fun toggleCallXrayOnce() {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        _videoCall.value = session.copy(xrayOnce = !session.xrayOnce)
+    }
+
     /** 通话页「生成回复」：对用户在本场通话里连发的所有待回复消息要一轮回复。 */
     fun generateCallReply() {
         val session = _videoCall.value ?: return
@@ -1616,13 +1740,28 @@ class WechatViewModel(
         }
         val chat = _data.value.chat(session.chatId) ?: return
         if (WechatPromptKit.latestUserMessages(chat).none { it.callId == session.callId }) return
-        callCoroutineScope().launch { runCallRound(session, opening = false) }
+        callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = false) }
+    }
+
+    /**
+     * 通话页「停止」：中止本轮在途回复（取消经适配器 callGuard 立即 cancel 阻塞读），忙碌
+     * 当场解除、通话不挂断；待回复消息还在，可重新点「生成回复」。
+     */
+    fun cancelCallRound() {
+        callRoundJob?.cancel()
+        callRoundJob = null
+        _videoCallBusyChatId.value = null
     }
 
     private suspend fun runCallRound(session: VideoCallSession, opening: Boolean) {
         val sessionId = _sessionId.value ?: return
         if (_videoCall.value?.callId != session.callId) return
         val scope = callCoroutineScope()
+        // 「本轮一次性透视」随请求消耗：请求一发出就熄灭输入框里的开关（回复是手动点的，
+        // 发送后复位才等于「本轮」）。
+        if (session.xrayOnce) {
+            _videoCall.value = _videoCall.value?.takeIf { it.callId == session.callId }?.copy(xrayOnce = false)
+        }
         _videoCallBusyChatId.value = session.chatId
         var result: WechatComms.CallRoundResult? = null
         try {
@@ -1636,6 +1775,8 @@ class WechatViewModel(
                     outgoing = session.outgoing,
                     userOpened = opening && session.userOpened,
                     lastFramePrompt = session.lastFramePrompt,
+                    lastXrayPrompt = session.lastXrayPrompt,
+                    xrayOnce = session.xrayOnce,
                 ),
                 windowOpen = { _openChatId.value == session.chatId },
                 mediaScope = scope,
@@ -1661,6 +1802,7 @@ class WechatViewModel(
         if (res.framePrompt != null || res.topicCards.isNotEmpty()) {
             _videoCall.value = live.copy(
                 lastFramePrompt = res.framePrompt ?: live.lastFramePrompt,
+                lastXrayPrompt = res.frameXrayPrompt ?: live.lastXrayPrompt,
                 topicCards = res.topicCards.ifEmpty { live.topicCards },
             )
         }
@@ -1939,6 +2081,21 @@ class WechatViewModel(
     // ----------------------------------------------------------------------
     // Contacts & groups
     // ----------------------------------------------------------------------
+
+    /**
+     * 就地改一个联系人的部分字段：在 [updatePhone] 里取存档最新值再变换，调用方给的整份
+     * 快照不会盖掉并发落档的字段（头像回写等）。聊天窗口 ⋯ 的声音参数快捷调节走这里。
+     */
+    fun updateContact(contactId: String, transform: (WxContact) -> WxContact) {
+        val id = _sessionId.value ?: return
+        viewModelScope.launch {
+            updatePhone { current ->
+                current.copy(contacts = current.contacts.map {
+                    if (it.id == contactId) transform(it) else it
+                })
+            }
+        }
+    }
 
     fun saveContact(contact: WxContact) {
         val id = _sessionId.value ?: return

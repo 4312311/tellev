@@ -561,6 +561,10 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         endedNotice = call.endedNotice,
                         summary = call.summary,
                         topicCards = call.topicCards,
+                        muted = call.muted,
+                        camRear = call.camRear,
+                        covered = call.covered,
+                        xrayOnce = call.xrayOnce,
                     ),
                     data = data,
                     chat = data.chat(call.chatId),
@@ -572,8 +576,15 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     onSend = { viewModel.sendCallMessage(it) },
                     onCallAction = { viewModel.sendCallAction(it) },
                     onGenerateReply = { viewModel.generateCallReply() },
+                    onCancelReply = { viewModel.cancelCallRound() },
                     onHangUp = { viewModel.hangUpVideoCall() },
                     onMinimize = { viewModel.minimizeVideoCall() },
+                    onToggleMute = { viewModel.setCallMuted(it) },
+                    onRearCamera = { rear, target -> viewModel.setCallCameraRear(rear, target) },
+                    onScreenshot = { viewModel.sendCallScreenshot() },
+                    onToggleCover = { viewModel.setCallCovered(it) },
+                    onSendProp = { viewModel.sendCallProp(it) },
+                    onToggleXrayOnce = { viewModel.toggleCallXrayOnce() },
                 )
             }
         }

@@ -92,3 +92,46 @@ object WechatCallActions {
         }
     }
 }
+
+/** 道具 id（[WxCallProp.id]）：大锤（砸屏 + 震动）、水枪（滋水）、口红印（唇印）。 */
+const val WX_CALL_PROP_HAMMER = "hammer"
+const val WX_CALL_PROP_SPLASH = "splash"
+const val WX_CALL_PROP_LIPS = "lips"
+
+/**
+ * 通话道具（2026-12-21 通话三期）：双方共用的屏幕动画特效。AI 与用户都通过
+ * `[prop:道具名]` 触发（提示词教的是中文名，硬编码中文不进 i18n）；[id] 是内部标识
+ * （用户道具按钮发送用），[asset] 是 assets 下的 Lottie 文件。固定三个，不可自定义。
+ */
+data class WxCallProp(
+    val id: String,
+    /** 提示词与 `[prop:]` 行里的名字（中文，与「视频通话提示词」槽位默认文案一致）。 */
+    val promptName: String,
+    /** assets 下的 Lottie 动画路径。 */
+    val asset: String,
+    /** 特效层 / 选择浮层上的短标签（[S] 键，四语言，UI 侧用 [UiStrings.get] 现算）。 */
+    val labelKey: String,
+)
+
+object WxCallProps {
+
+    /** 全部道具（大锤 / 水枪 / 口红印）。 */
+    val all: List<WxCallProp> = listOf(
+        WxCallProp(WX_CALL_PROP_HAMMER, "大锤", "wx_call/hammer.json", S.wx_call_prop_hammer),
+        WxCallProp(WX_CALL_PROP_SPLASH, "水枪", "wx_call/splash.json", S.wx_call_prop_splash),
+        WxCallProp(WX_CALL_PROP_LIPS, "口红印", "wx_call/lips.json", S.wx_call_prop_lips),
+    )
+
+    fun byId(id: String): WxCallProp? = all.firstOrNull { it.id == id }
+
+    /**
+     * 宽松解析：`[prop:]` 行里来的名字可能是中文名、内部 id 或大小写变体——AI 没按教的
+     * 写时尽量兜住，实在不认识的返回 null（消息照落，只是不播动画）。
+     */
+    fun resolve(nameOrId: String): WxCallProp? {
+        val key = nameOrId.trim()
+        if (key.isEmpty()) return null
+        return all.firstOrNull { it.id.equals(key, ignoreCase = true) || it.promptName == key }
+            ?: all.firstOrNull { it.promptName.contains(key) || key.contains(it.promptName) }
+    }
+}

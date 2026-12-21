@@ -42,8 +42,10 @@ const val WX_CALL_DIRECTION_OUT = "out"
 const val WX_CALL_DIRECTION_IN = "in"
 
 /** 通话场景的行标注（历史注入 / 预设模式楼层还原时给 [WxMessage.callId] 消息用的标签）。 */
-const val WX_CALL_HISTORY_TAG = "[视频通话]"
+const val WX_CALL_HISTORY_TAG = "[视频通话·文本]"
 const val WX_CALL_FRAME_HISTORY_TAG = "[视频通话·画面]"
+const val WX_CALL_ACT_HISTORY_TAG = "[视频通话·动作]"
+const val WX_CALL_PROP_HISTORY_TAG = "[视频通话·道具]"
 
 /**
  * 通话动作的内置 id（[WxMessage.act]，[WechatSettings.callActions] 为 null 时的默认动作）。
@@ -54,6 +56,25 @@ const val WX_CALL_ACT_POKE = "poke"
 const val WX_CALL_ACT_CLOSEUP = "closeup"
 const val WX_CALL_ACT_SILENT = "silent"
 const val WX_CALL_ACT_HEART = "heart"
+
+/**
+ * 通话内的设备状态动作（2026-12-21 通话三期）：闭麦是唯一真开关（开着禁发台词），
+ * 后置 / 截屏 / 遮挡全是纯提示词仿真——只让 AI 以为发生并做出反应。act 消息的
+ * [WxMessage.text] 是进上下文的句子（用真实昵称写明谁关了麦，不用你我指代）。
+ */
+const val WX_CALL_ACT_MIC_OFF = "mic-off"
+const val WX_CALL_ACT_MIC_ON = "mic-on"
+const val WX_CALL_ACT_CAM_REAR = "cam-rear"
+const val WX_CALL_ACT_CAM_FRONT = "cam-front"
+const val WX_CALL_ACT_SCREENSHOT = "screenshot"
+const val WX_CALL_ACT_COVER_ON = "cover-on"
+const val WX_CALL_ACT_COVER_OFF = "cover-off"
+
+/** AI 输出的 `[视频通话·动作]` 纯动作行（双方都可用，胶囊按 [WxMessage.text] 原文渲染）。 */
+const val WX_CALL_ACT_LINE = "act"
+
+/** AI / 用户输出的 `[视频通话·道具]` 行：act = [WX_CALL_ACT_PROP_PREFIX] + 道具 id。 */
+const val WX_CALL_ACT_PROP_PREFIX = "prop:"
 
 /**
  * Actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet.
@@ -173,6 +194,11 @@ data class WxContact(
      * 该联系人独立的 VoxCPM2 合成精细度（inference_timesteps，[1,20]）；null = 跟随 App 设置。
      */
     val ttsTimesteps: Int? = null,
+    /**
+     * 该联系人独立的 IndexTTS 情绪（与设置页同一五档滑块的值）；null = 跟随 App 设置的全局值。
+     * 私聊 ⋯ 菜单与联系人资料页的滑块读写这一份；群聊没有联系人档，维持全局。
+     */
+    val ttsEmotion: Double? = null,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }
@@ -223,10 +249,17 @@ data class WxMessage(
     /** 属于哪场视频通话（[WxVideoCall.id]）；null = 普通消息。通话内台词、帧图、记录行都带它。 */
     val callId: String? = null,
     /**
-     * 通话内用户动作标识（[WX_CALL_ACT_POKE] 或动作 id）；null = 普通消息。type 仍是 text，
+     * 通话内用户动作标识（[WX_CALL_ACT_POKE]、设备动作 id、[WX_CALL_ACT_LINE] 或
+     * [WX_CALL_ACT_PROP_PREFIX] + 道具 id）；null = 普通消息。type 仍是 text，
      * [text] 是进上下文的动作句（如「（戳了戳你）」）；通话页把它渲染成动作胶囊而非台词气泡。
      */
     val act: String? = null,
+    /**
+     * 通话帧的透视提示词（AI 在画面行里写的 `[image_xray]` 内容）：只挂在这条帧消息上，
+     * 不并进 [text]——mediaTag / 媒体扫描的正则按「整条 text 是一个 [image] 标签」解析，
+     * 拼进去会把主提示词一起吃掉。兜底续帧的透视沿用内存态帧链（不落消息）。
+     */
+    val xrayPrompt: String = "",
 )
 
 /**
@@ -250,6 +283,11 @@ data class WxVideoCall(
      * 通话页的左右滑动回看按它取图；旧文档没有这个字段（默认空）时回退「帧消息 + lastFramePath」。
      */
     val framePaths: List<String> = emptyList(),
+    /**
+     * 与 [framePaths] 平行的透视图路径（开启透视时每帧多生成一张脱衣版）：i 号帧的透视是
+     * [xrayFramePaths] 的 i 号元素，没生成的帧占位空串。放大镜透视态与媒体库按它取图。
+     */
+    val xrayFramePaths: List<String> = emptyList(),
 )
 
 /**

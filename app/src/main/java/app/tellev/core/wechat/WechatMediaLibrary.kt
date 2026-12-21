@@ -145,7 +145,8 @@ object WechatMediaLibrary {
             val chat = data.chats.firstOrNull {
                 it.type == WX_CHAT_SINGLE && it.contactId == call.contactId
             }
-            for (path in (call.framePaths + call.lastFramePath).distinct()) {
+            // 透视图（2026-12-21 通话三期）与普通帧同列：媒体库照常收（用户拍板进库）。
+            for (path in (call.framePaths + call.xrayFramePaths + call.lastFramePath).distinct()) {
                 if (path.isBlank() || path in out) continue
                 out[path] = WxMediaEntry(
                     path = path,

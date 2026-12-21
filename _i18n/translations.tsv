@@ -1547,6 +1547,7 @@ wx_save	Save	保存	저장
 wx_saved	Saved	保存しました	저장됨
 wx_delete	Delete	削除	삭제
 wx_cancel	Cancel	キャンセル	취소
+wx_stop	Stop	停止	중지
 wx_ai_generate	Generate	生成	생성
 wx_group_name	Group name	グループ名	그룹 이름
 wx_create	Create	作成	만들기
@@ -2211,3 +2212,29 @@ tts_timesteps_hint_low	Fewer steps: faster synthesis with slightly lower quality
 tts_timesteps_hint_mid	10 balances quality and speed; avoid raising it blindly for real-time chat	10 が品質と速度のバランス点です。リアルタイム会話では無闇に上げないでください	10이 품질과 속도의 균형점입니다. 실시간 대화에서는 무작정 올리지 마세요
 wx_menu_tts_voice_params	Voice parameters	音声パラメータ	음성 매개변수
 wx_tts_params_hint	These parameters apply to this contact only (they do not follow the app-wide setting) and are stored when you tap Save.	これらのパラメータはこの連絡先にのみ適用され（アプリ全体の設定とは連動しません）、「保存」をタップすると保存されます。	이 매개변수는 이 연락처에만 적용되며(앱 전체 설정과 연동되지 않음) '저장'을 누르면 저장됩니다.
+wx_call_act_mic_off	(%1$s turned off the mic — you can't hear %1$s anymore, only see the picture and motions)	（%1$sがマイクを切った——あなたには%1$sの声が聞こえない、映像と動きだけ）	(%1$s가 마이크를 껐어요——%1$s의 목소리는 들리지 않고, 화면과 동작만 보여요)
+wx_call_act_mic_on	(%1$s turned the mic back on — you can hear %1$s again)	（%1$sがマイクをつけ直した——また%1$sの声が聞こえる）	(%1$s가 마이크를 다시 켰어요——이제 %1$s의 목소리가 들려요)
+wx_call_act_cam_rear	(%1$s turned the camera around, now facing: %2$s)	（%1$sがカメラを後ろに向けた——映っているのは：%2$s）	(%1$s가 카메라를 뒤로 돌렸어요——비치는 것: %2$s)
+wx_call_act_cam_rear_default	the surroundings	周りの風景	주변 풍경
+wx_call_act_cam_front	(%1$s turned the camera back to themselves)	（%1$sがカメラを自分に向け直した）	(%1$s가 카메라를 다시 자신에게 돌렸어요)
+wx_call_act_screenshot	(%1$s took a screenshot of your current frame)	（%1$sが今のあなたの画面をスクショした）	(%1$s가 지금 화면을 스크린샷했어요)
+wx_call_act_cover_on	(%1$s covered the camera — your view went black, only voice remains)	（%1$sがカメラを手で覆った——あなたに見える画面は真っ暗、声だけ）	(%1$s가 카메라를 손으로 가렸어요——화면은 깜깜하고, 소리만 들려요)
+wx_call_act_cover_off	(%1$s moved the hand away, the camera is back)	（%1$sが手を離した——カメラがまた明るくなった）	(%1$s가 손을 치웠어요——카메라가 다시 밝아졌어요)
+wx_call_muted_hint	Mic off — text disabled	閉マイク中、文字は送れない	마이크 꺼짐, 문자 전송 불가
+wx_call_tool_mute	Mute	マイク	마이크
+wx_call_tool_rear	Rear camera	カメラ切り替え	후면 카메라
+wx_call_tool_shot	Screenshot	スクリーンショット	스크린샷
+wx_call_tool_cover	Cover camera	カメラを隠す	카메라 가리기
+wx_call_tool_lens	X-ray lens	透視レンズ	투시 렌즈
+wx_call_rear_title	What is the camera facing?	カメラは何を向いてる？	카메라가 무엇을 향할까요?
+wx_call_rear_hint	Leave blank for "the surroundings"	空欄なら「周りの風景」扱い	빈칸이면 '주변 풍경'으로 처리
+wx_call_rear_confirm	Turn	向ける	돌리기
+wx_call_rear_back	Back to front	前に戻す	전면으로 돌아가기
+wx_call_lens_exit	Exit X-ray	透視を終える	투시 종료
+wx_call_lens_empty	No X-ray for this frame	このコマには透視がない	이 프레임엔 투시 화면이 없어요
+wx_call_menu_xray	X-ray picture	透視画面	투시 화면
+wx_call_xray_once_desc	One-shot X-ray	今回だけ透視	이번만 투시
+wx_call_prop_title	Props	プロップ	아이템
+wx_call_prop_hammer	Big hammer	大ハンマー	대형 망치
+wx_call_prop_splash	Water gun	水鉄砲	물총
+wx_call_prop_lips	Lipstick kiss	口紅の跡	립스틱 키스

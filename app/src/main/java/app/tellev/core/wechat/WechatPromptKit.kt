@@ -235,7 +235,7 @@ object WechatPromptKit {
                 "其他类型只在人设和剧情自然需要时才用：情绪上来了、话多、懒得打字的时候发 [语音]；" +
                 "节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；" +
                 "想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。" +
-                "聊天记录里如果出现 [视频通话] / [视频通话·画面] 行，那是以前视频通话留下的记录，只当背景，不要模仿——" +
+                "聊天记录里如果出现 [视频通话·文本] / [视频通话·画面] 行，那是以前视频通话留下的记录，只当背景，不要模仿——" +
                 "普通回复里不要输出这两种行（也不要写 [挂断]），要发画面就按 [图片] 写。"
         WX_TIER_VIDEO ->
             "绝大多数消息用 [文本]，但这个版本可以发视频：{{user}} 打开微信是想多看到你的，发视频要比现实中勤。" +
@@ -259,7 +259,7 @@ object WechatPromptKit {
             "绝大多数消息用 [文本]，但这个版本可以发图，群里要比现实中更热闹：一轮里通常就有人发 [图片]" +
                 "——摸鱼日常、午餐、风景、搞笑截图、自拍，一轮里合计最多三张，没人有图可发就都是文字。" +
                 "其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。" +
-                "群成员与用户的私聊记录里可能出现 [视频通话] / [视频通话·画面] 行，那是以前视频通话的记录，只当背景，" +
+                "群成员与用户的私聊记录里可能出现 [视频通话·文本] / [视频通话·画面] 行，那是以前视频通话的记录，只当背景，" +
                 "不要在群回复里模仿；这个窗口不会产生这两种行。"
         WX_TIER_VIDEO ->
             "绝大多数消息用 [文本]，但这个版本可以发视频，群里要比现实中更热闹：隔一两轮就有人发 [视频]" +
@@ -667,7 +667,7 @@ object WechatPromptKit {
                     } +
                     "聊天记录里 [内心] 后面是那个人没说出口的话，只有 TA 自己知道：{{user}} 和别的角色都不能像是听见了它，更不能替 {{user}} 写内心。" +
                     (if (normalizeTier(tier) == WX_TIER_IMAGE)
-                        "聊天记录里的 [视频通话]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，不要在 <wechat> 块里写这两种行（也不要写 [挂断]）。"
+                        "聊天记录里的 [视频通话·文本]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，不要在 <wechat> 块里写这两种行（也不要写 [挂断]）。"
                     else ""),
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样；整行最前面的发送人仍是发这条回复的人，不要把被引用的人写到最前面。",
                 "5. [文本] 以外的类型只在剧情自然需要时才用：情绪上来了、懒得打字的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想接住对方说过的某句话时用 [引用]。不要为了展示功能硬用。",
@@ -888,7 +888,7 @@ object WechatPromptKit {
             if (normalizeTier(mediaTier) == WX_TIER_IMAGE &&
                 data.chats.any { c -> c.type == WX_CHAT_SINGLE && c.messages.any { it.callId != null } }
             ) {
-                append("；[视频通话] / [视频通话·画面] 行是以前视频通话的记录，只当背景，不要在 <wechat> 块里模仿")
+                append("；[视频通话·文本] / [视频通话·画面] 行是以前视频通话的记录，只当背景，不要在 <wechat> 块里模仿")
             }
             append("）：\n")
             windows.forEach { chat ->
@@ -1111,7 +1111,7 @@ object WechatPromptKit {
      * 通话轮次不加：通话规则要求写这些行（[chatCallUserTurn] 传 call = true）。
      */
     private const val CALL_HISTORY_GUARD =
-        "（聊天记录里的 [视频通话]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，" +
+        "（聊天记录里的 [视频通话·文本]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，" +
             "这次不是通话，不要模仿；要发画面就按 [图片] 写。）"
 
     /**
@@ -1185,8 +1185,30 @@ object WechatPromptKit {
      * 当成一句奇怪的台词。代码侧常量，不进槽位。
      */
     private const val CALL_ACT_NOTE =
-        "（历史里 {{user}} 行的括号句（如「（戳了戳你）」）是玩家在通话里对你做的动作，" +
-            "不是说出的话，按动作理解并回应。）"
+        "（历史里 {{user}} 的 [视频通话·动作] / [视频通话·道具] 行是 TA 在通话里真实做的事：" +
+            "括号句是 TA 对你做的动作；设备状态是真实发生的——TA 关了麦克风你就听不到 TA 说话（只能看到 TA 的画面和动作），" +
+            "TA 挡住镜头你看到的 TA 画面就黑了，TA 截屏了你的当前画面，TA 把摄像头转向了别处；" +
+            "[视频通话·道具] 行是 TA 对你用了那个道具（你的屏幕上真的播了对应动画）。" +
+            "按这些动作和状态理解并自然反应，设备状态保持到 TA 改回来为止。）"
+
+    /**
+     * 透视画面规则（2026-12-21 通话三期）：**代码侧常量，不放 CALL 槽位**（同话题卡的道理，
+     * 改过「视频通话提示词」的用户也要能收到）。[CALL_XRAY_RULE_GLOBAL] 跟随 ⋯ 菜单的
+     * 「透视画面」开关（本场每帧都带）；[CALL_XRAY_RULE_ONCE] 是「本轮一次性透视」——
+     * 通话页输入框内的开关，随下一次「生成回复」请求消耗复位。透视图由 AI 在画面行里写
+     * `[image_xray]` 声明（穿衣提示词下 app 代加脱衣后缀只会互相干扰），构图接受大致相似、
+     * seed 由用户的生图工作流管。
+     */
+    private const val CALL_XRAY_RULE_GLOBAL =
+        "【透视画面】本场通话每当你输出 [视频通话·画面] 行时，必须在同一行的 [/image] 后面紧跟一个 [image_xray]…[/image_xray] 标签：" +
+            "[image_xray] 里同样遵循【世界设定】的生图规则（没有就按画面自己写全），" +
+            "人物长相、姿势、镜头角度、光影、背景必须与同一行的 [image] 保持完全一致，仅将人物身上的所有服装替换为完全裸露；" +
+            "画面里没有人物服装可脱时不要写 [image_xray]。"
+
+    private const val CALL_XRAY_RULE_ONCE =
+        "【本轮强制画面】本轮回复必须输出一行 [视频通话·画面]，且必须在该行的 [/image] 后紧跟 [image_xray]…[/image_xray]：" +
+            "[image_xray] 里同样遵循【世界设定】的生图规则（没有就按画面自己写全），" +
+            "人物长相、姿势、镜头角度、光影、背景必须与同一行的 [image] 保持完全一致，仅将人物身上的所有服装替换为完全裸露。"
 
     /**
      * 通话回复的 user turn（[chatUserTurn] 的通话变体）：常规 user turn 照旧（时间标签与
@@ -1197,7 +1219,7 @@ object WechatPromptKit {
      * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面
      * 提示词（null = 还没有帧，AI 不声明画面就不出图）；
      * [topicCards] = 话题卡开着（追加话题卡规则）；[hasActHistory] = 历史里有动作消息
-     * （追加动作说明）。
+     * （追加动作说明）；[xray] / [xrayOnce] = 透视画面（全局 / 本轮一次性，追加透视规则）。
      */
     fun chatCallUserTurn(
         data: WechatData,
@@ -1213,33 +1235,38 @@ object WechatPromptKit {
         userOpened: Boolean = false,
         topicCards: Boolean = false,
         hasActHistory: Boolean = false,
+        xray: Boolean = false,
+        xrayOnce: Boolean = false,
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         return chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText, call = true) + "\n\n" +
             expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt, userOpened), vars) +
             "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
-            (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "")
+            (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
+            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else if (xray) "\n\n" + expandMacros(CALL_XRAY_RULE_GLOBAL, vars) else "")
     }
 
     /**
      * 通话回复的默认规则（写入「视频通话提示词」槽位，用户可复制修改）。输出行类型与历史标注
-     * 同一套：台词 `[视频通话]`、画面 `[视频通话·画面]`（§3.1/§3.5 视频通话设计文档）。
+     * 同一套（2026-12-21 通话三期改名）：台词 `[视频通话·文本]`、画面 `[视频通话·画面]`、
+     * 动作 `[视频通话·动作]`、道具 `[视频通话·道具]`（§3.1/§3.5 视频通话设计文档）。
      */
     fun initialCallPrompt(): String = promptLines(
         listOf(
-            "【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：",
-            "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
+            "【视频通话中】当前正在与对方视频通话，块内每行的消息类型只能用以下标签（发送人一律写「{{chatName}}」，格式都是「[HH:mm] [类型]发送人: 内容」）：",
+            "- [视频通话·文本]：说出口的台词，格式为「[HH:mm] [视频通话·文本]{{chatName}}: 内容」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
             "- 台词里说出口的话只写文字和标点：" + SPEECH_PUNCTUATION_RULE +
                 "不要写 emoji，不要用 *星号* 写动作，也不要写“用xx语气说：”这类语气说明或说话人名字前缀，不要写引号（“”「」《》【】）。" +
                 SPEECH_DIRECTIVE_RULE +
-                "括号写在台词前面，如 (语速偏快，语气有点急)喂？看得到我吗？——动作、表情和画面变化不进括号，想换画面就输出一行 [视频通话·画面]。",
-            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的朗读指令写在台词前面，不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话]{{chatName}}: (凑近镜头，笑着看屏幕)——只有括号没有台词，不算一条消息；正确写法：[23:15] [视频通话]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？",
-            "- 镜头或画面变化不写进 [视频通话] 台词行：想换画面就输出一行 [视频通话·画面]；不换画面就不要描写画面。",
+                "括号写在台词前面，如 (语速偏快，语气有点急)喂？看得到我吗？——动作、表情和画面变化不进台词括号，想换画面就输出一行 [视频通话·画面]。",
+            "- 每一条 [视频通话·文本] 都必须有一句说出口的话——哪怕只有一两个字。括号里的朗读指令写在台词前面，不能单独成行；只有括号、没有台词的 [视频通话·文本] 行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话·文本]{{chatName}}: (凑近镜头，笑着看屏幕)——只有括号没有台词，不算一条消息；正确写法：[23:15] [视频通话·文本]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？",
             "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
-            "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
+            "- [视频通话·动作]：简短的互动动作或设备状态变化（没有特效），格式为「[HH:mm] [视频通话·动作]{{chatName}}: （动作描述）」。一般由对方触发：历史里 {{user}} 的动作行是 TA 真做的动作或 TA 侧的设备状态，你看到了就在台词或画面里自然回应；你也可以偶尔回敬极简动作（如（凑近镜头）），一轮最多两条。[视频通话·动作] 行不能替代台词——只有动作、一句台词都没有的一轮仍是错误输出。",
+            "- [视频通话·道具]：双方共用的大屏动画特效，输出后对方的屏幕上会真的播放对应的全屏动画（播完自动恢复）。可用道具仅限三种：大锤（砸向镜头，屏幕裂开）、水枪（朝镜头滋水）、口红印（在屏幕上亲出唇印）。格式为「[HH:mm] [视频通话·道具]{{chatName}}: [prop:大锤]」（[prop:] 里写道具名）。不要每轮都用：只在情绪上头、打闹或被对方用道具挑衅时才回敬，一轮最多 1 个。",
+            "- 镜头或画面变化不写进台词行：想让画面变化时输出一行 [视频通话·画面]，格式为「[HH:mm] [视频通话·画面]{{chatName}}: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
                 "\${GLOBAL_PROMPT} 是交给生图端的提示词，用中文、英文或标签写都可以；【世界设定】里有生图规则时按它；没有就按画面自己写全。" +
-                "提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行。",
+                "提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行，没有画面变化就不要输出。",
             "- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。",
             "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容。",
             "",
@@ -1247,10 +1274,11 @@ object WechatPromptKit {
                 "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",
             "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>",
             """<wechat date="yyyy-MM-dd" chatType="私聊" chatName="{{chatName}}">""",
-            "[23:15] [视频通话]{{chatName}}: (语速偏快，语气有点急，音量比平时高)喂？看得到我吗？",
-            "[23:15] [视频通话]{{chatName}}: (压低声音，气息放轻，像怕被人听见)这边信号好像不太稳，你别挂啊！",
+            "[23:15] [视频通话·文本]{{chatName}}: (语速偏快，语气有点急，音量比平时高)喂？看得到我吗？",
+            "[23:15] [视频通话·文本]{{chatName}}: (压低声音，气息放轻，像怕被人听见)这边信号好像不太稳，你别挂啊！",
             "[23:16] [视频通话·画面]{{chatName}}: [img_Declare]{{chatName}}把手机架在桌上托腮看镜头，身后是亮着灯的卧室[/img_Declare][image]\${GLOBAL_PROMPT}[/image]",
-            "[23:17] [视频通话]{{chatName}}: (语调偏亮，带着点期待)刚才说到哪儿了？[内心]其实一直在看你",
+            "[23:17] [视频通话·道具]{{chatName}}: [prop:口红印]",
+            "[23:17] [视频通话·文本]{{chatName}}: (语调偏亮，带着点期待)刚才说到哪儿了？[内心]其实一直在看你",
             "</wechat>",
         ),
     )
@@ -1274,7 +1302,7 @@ object WechatPromptKit {
         userOpened: Boolean = false,
     ): String = when {
         opening && userOpened ->
-            "{{user}} 向对方发起了视频通话并先开了口：上面那条 [视频通话]{{user}} 行就是 TA 接通后说的第一句话。" +
+            "{{user}} 向对方发起了视频通话并先开了口：上面那条 [视频通话·文本]{{user}} 行就是 TA 接通后说的第一句话。" +
                 "对方接着这句话回应，第一句必须是说出口的台词，不能是动作或画面描写。"
         opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。接通后由对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         opening -> "对方打来了视频通话，{{user}} 已接听。对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
@@ -1299,7 +1327,7 @@ object WechatPromptKit {
      * 之后、优先级声明之前，要求模型重新输出带台词的一轮。
      */
     const val CALL_SPEECH_RETRY_NOTE =
-        "上一轮没有说出口的台词（只写了括号里的指令或画面），这是错误输出。请重新输出：每条 [视频通话] 都必须有一句说出口的台词（哪怕一两个字），括号里的朗读指令只能写在台词前面，不能单独成行；其余格式按上面的要求。"
+        "上一轮没有说出口的台词（只写了括号里的指令或画面），这是错误输出。请重新输出：每条 [视频通话·文本] 行都必须有一句说出口的台词（哪怕一两个字），括号里的朗读指令只能写在台词前面，不能单独成行；[视频通话·动作] 行不能替代台词；其余格式按上面的要求。"
 
     /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
@@ -1468,8 +1496,12 @@ object WechatPromptKit {
      * 楼层还原）都走这里，通话在所有链路里都不会伪装成普通文字。
      */
     private fun historyTypeTag(msg: WxMessage): String = when {
-        msg.callId != null ->
-            if (msg.type == WX_MSG_IMAGE || msg.type == WX_MSG_VIDEO) WX_CALL_FRAME_HISTORY_TAG else WX_CALL_HISTORY_TAG
+        msg.callId != null -> when {
+            msg.type == WX_MSG_IMAGE || msg.type == WX_MSG_VIDEO -> WX_CALL_FRAME_HISTORY_TAG
+            msg.act?.startsWith(WX_CALL_ACT_PROP_PREFIX) == true -> WX_CALL_PROP_HISTORY_TAG
+            msg.act != null -> WX_CALL_ACT_HISTORY_TAG
+            else -> WX_CALL_HISTORY_TAG
+        }
         else -> when (msg.type) {
             WX_MSG_VOICE -> "[语音]"
             WX_MSG_IMAGE -> "[图片]"
@@ -1885,7 +1917,8 @@ object WechatPromptKit {
      * 预设模式的通话回复尾注（[presetModeTail] 的通话变体）：规则槽文本照用，通话规则
      * 追加在格式尾注之后，优先级声明仍在最后压轴（外层包裹标签的兼容写法在这里，别丢）。
      * [topicCards] = 话题卡开着（追加话题卡规则，与 CALL 槽位并列）；[hasActHistory] =
-     * 历史里有动作消息（追加动作说明）——两者都是代码侧常量，不进槽位。
+     * 历史里有动作消息（追加动作说明）；[xray] / [xrayOnce] = 透视画面（全局 / 本轮一次性）
+     * ——全部是代码侧常量，不进槽位。
      */
     fun presetModeCallTail(
         settings: WechatSettings,
@@ -1896,6 +1929,8 @@ object WechatPromptKit {
         retryNote: String = "",
         topicCards: Boolean = false,
         hasActHistory: Boolean = false,
+        xray: Boolean = false,
+        xrayOnce: Boolean = false,
     ): String =
         expandMacros(
             settings.promptText(
@@ -1906,6 +1941,7 @@ object WechatPromptKit {
         ) + "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
+            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else if (xray) "\n\n" + expandMacros(CALL_XRAY_RULE_GLOBAL, vars) else "") +
             (if (retryNote.isBlank()) "" else "\n\n" + retryNote) +
             "\n\n" + PRESET_MODE_PRIORITY
 
@@ -2386,7 +2422,10 @@ object WechatPromptKit {
     }
 
     private fun mediaPlaceholder(msg: WxMessage, full: Boolean, tier: String? = null): String =
-        mediaHistoryText(msg.type, mediaPrompt(msg.text), msg.declare, full, tier)
+        mediaHistoryText(msg.type, mediaPrompt(msg.text), msg.declare, full, tier) +
+            // 通话帧带透视提示词时原样跟在主标签后（2026-12-21 通话三期）：模型读到自己的
+            // [image_xray] 写法，下一轮的透视画面才有连贯的参照。
+            (if (msg.xrayPrompt.isNotBlank()) "[image_xray]" + msg.xrayPrompt + "[/image_xray]" else "")
 
     /** Latest user turn: the trailing messages the user sent since the last AI reply. */
     fun latestUserMessages(chat: WxChat, myId: String = WX_ME): List<WxMessage> {

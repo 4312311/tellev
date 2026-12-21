@@ -1710,6 +1710,7 @@ object S {
     const val wx_saved = "wx_saved"
     const val wx_delete = "wx_delete"
     const val wx_cancel = "wx_cancel"
+    const val wx_stop = "wx_stop"
     const val wx_ai_generate = "wx_ai_generate"
     const val wx_group_name = "wx_group_name"
     const val wx_create = "wx_create"
@@ -2213,6 +2214,32 @@ object S {
     const val wx_profile_keep_editing = "wx_profile_keep_editing"
     const val wx_call_summary_lines = "wx_call_summary_lines"
     const val wx_menu_tts_voice_params = "wx_menu_tts_voice_params"
+    const val wx_call_act_mic_off = "wx_call_act_mic_off"
+    const val wx_call_act_mic_on = "wx_call_act_mic_on"
+    const val wx_call_act_cam_rear = "wx_call_act_cam_rear"
+    const val wx_call_act_cam_rear_default = "wx_call_act_cam_rear_default"
+    const val wx_call_act_cam_front = "wx_call_act_cam_front"
+    const val wx_call_act_screenshot = "wx_call_act_screenshot"
+    const val wx_call_act_cover_on = "wx_call_act_cover_on"
+    const val wx_call_act_cover_off = "wx_call_act_cover_off"
+    const val wx_call_muted_hint = "wx_call_muted_hint"
+    const val wx_call_tool_mute = "wx_call_tool_mute"
+    const val wx_call_tool_rear = "wx_call_tool_rear"
+    const val wx_call_tool_shot = "wx_call_tool_shot"
+    const val wx_call_tool_cover = "wx_call_tool_cover"
+    const val wx_call_tool_lens = "wx_call_tool_lens"
+    const val wx_call_rear_title = "wx_call_rear_title"
+    const val wx_call_rear_hint = "wx_call_rear_hint"
+    const val wx_call_rear_confirm = "wx_call_rear_confirm"
+    const val wx_call_rear_back = "wx_call_rear_back"
+    const val wx_call_lens_exit = "wx_call_lens_exit"
+    const val wx_call_lens_empty = "wx_call_lens_empty"
+    const val wx_call_menu_xray = "wx_call_menu_xray"
+    const val wx_call_xray_once_desc = "wx_call_xray_once_desc"
+    const val wx_call_prop_title = "wx_call_prop_title"
+    const val wx_call_prop_hammer = "wx_call_prop_hammer"
+    const val wx_call_prop_splash = "wx_call_prop_splash"
+    const val wx_call_prop_lips = "wx_call_prop_lips"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2220,7 +2247,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2208).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2235).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -3946,6 +3973,7 @@ object S {
         "wx_saved" to R.string.wx_saved,
         "wx_delete" to R.string.wx_delete,
         "wx_cancel" to R.string.wx_cancel,
+        "wx_stop" to R.string.wx_stop,
         "wx_ai_generate" to R.string.wx_ai_generate,
         "wx_group_name" to R.string.wx_group_name,
         "wx_create" to R.string.wx_create,
@@ -4040,9 +4068,9 @@ object S {
         "wx_worlds_over_limit_ok" to R.string.wx_worlds_over_limit_ok,
         "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
         "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
-        "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
     )
     private fun idByNameChunk6(): Map<String, Int> = mapOf(
+        "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
         "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
         "wx_world_entry_disabled" to R.string.wx_world_entry_disabled,
@@ -4342,9 +4370,9 @@ object S {
         "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
         "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
         "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
-        "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
         "wx_inject_member_section" to R.string.wx_inject_member_section,
         "wx_inject_member_window" to R.string.wx_inject_member_window,
         "wx_inject_member_window_hint" to R.string.wx_inject_member_window_hint,
@@ -4453,9 +4481,35 @@ object S {
         "wx_profile_keep_editing" to R.string.wx_profile_keep_editing,
         "wx_call_summary_lines" to R.string.wx_call_summary_lines,
         "wx_menu_tts_voice_params" to R.string.wx_menu_tts_voice_params,
+        "wx_call_act_mic_off" to R.string.wx_call_act_mic_off,
+        "wx_call_act_mic_on" to R.string.wx_call_act_mic_on,
+        "wx_call_act_cam_rear" to R.string.wx_call_act_cam_rear,
+        "wx_call_act_cam_rear_default" to R.string.wx_call_act_cam_rear_default,
+        "wx_call_act_cam_front" to R.string.wx_call_act_cam_front,
+        "wx_call_act_screenshot" to R.string.wx_call_act_screenshot,
+        "wx_call_act_cover_on" to R.string.wx_call_act_cover_on,
+        "wx_call_act_cover_off" to R.string.wx_call_act_cover_off,
+        "wx_call_muted_hint" to R.string.wx_call_muted_hint,
+        "wx_call_tool_mute" to R.string.wx_call_tool_mute,
+        "wx_call_tool_rear" to R.string.wx_call_tool_rear,
+        "wx_call_tool_shot" to R.string.wx_call_tool_shot,
+        "wx_call_tool_cover" to R.string.wx_call_tool_cover,
+        "wx_call_tool_lens" to R.string.wx_call_tool_lens,
+        "wx_call_rear_title" to R.string.wx_call_rear_title,
+        "wx_call_rear_hint" to R.string.wx_call_rear_hint,
+        "wx_call_rear_confirm" to R.string.wx_call_rear_confirm,
+        "wx_call_rear_back" to R.string.wx_call_rear_back,
+        "wx_call_lens_exit" to R.string.wx_call_lens_exit,
+        "wx_call_lens_empty" to R.string.wx_call_lens_empty,
+        "wx_call_menu_xray" to R.string.wx_call_menu_xray,
+        "wx_call_xray_once_desc" to R.string.wx_call_xray_once_desc,
+        "wx_call_prop_title" to R.string.wx_call_prop_title,
+        "wx_call_prop_hammer" to R.string.wx_call_prop_hammer,
+        "wx_call_prop_splash" to R.string.wx_call_prop_splash,
+        "wx_call_prop_lips" to R.string.wx_call_prop_lips,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2208).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2235).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6181,6 +6235,7 @@ object S {
         "wx_saved" to "已保存",
         "wx_delete" to "删除",
         "wx_cancel" to "取消",
+        "wx_stop" to "停止",
         "wx_ai_generate" to "生成",
         "wx_group_name" to "群聊名称",
         "wx_create" to "创建",
@@ -6275,9 +6330,9 @@ object S {
         "wx_worlds_over_limit_ok" to "知道了",
         "wx_worlds_pick_entries" to "选择条目",
         "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
-        "wx_world_entry_untitled" to "（无标题）",
     )
     private fun fallbackZhChunk6(): Map<String, String> = mapOf(
+        "wx_world_entry_untitled" to "（无标题）",
         "wx_world_entry_constant" to "常驻",
         "wx_world_entry_keyed" to "关键词触发",
         "wx_world_entry_disabled" to "世界书里已停用",
@@ -6577,9 +6632,9 @@ object S {
         "wx_inject_peer_chats" to "最多注入群数",
         "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
         "wx_inject_peer_budget" to "群聊总字符预算",
-        "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
         "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
         "wx_inject_member_window" to "时间范围",
         "wx_inject_member_window_hint" to "群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
@@ -6688,5 +6743,31 @@ object S {
         "wx_profile_keep_editing" to "继续编辑",
         "wx_call_summary_lines" to "%1\$d 句对话",
         "wx_menu_tts_voice_params" to "语音参数",
+        "wx_call_act_mic_off" to "（%1\$s关掉了麦克风——你听不见%1\$s说话了，只能看到画面和动作）",
+        "wx_call_act_mic_on" to "（%1\$s重新打开了麦克风，现在能听见%1\$s说话了）",
+        "wx_call_act_cam_rear" to "（%1\$s把摄像头转向了身后，对着：%2\$s）",
+        "wx_call_act_cam_rear_default" to "周围的环境",
+        "wx_call_act_cam_front" to "（%1\$s把摄像头转了回来，重新对着自己）",
+        "wx_call_act_screenshot" to "（%1\$s截屏了你当前的画面）",
+        "wx_call_act_cover_on" to "（%1\$s用手挡住了摄像头——你看到的画面黑了，只能听见声音）",
+        "wx_call_act_cover_off" to "（%1\$s把手移开，摄像头重新亮了起来）",
+        "wx_call_muted_hint" to "已闭麦，发不了文字",
+        "wx_call_tool_mute" to "闭麦",
+        "wx_call_tool_rear" to "切后置镜头",
+        "wx_call_tool_shot" to "截屏",
+        "wx_call_tool_cover" to "遮挡镜头",
+        "wx_call_tool_lens" to "透视放大镜",
+        "wx_call_rear_title" to "镜头对着什么？",
+        "wx_call_rear_hint" to "留空按「周围的环境」处理",
+        "wx_call_rear_confirm" to "转过去",
+        "wx_call_rear_back" to "切回前置",
+        "wx_call_lens_exit" to "退出透视",
+        "wx_call_lens_empty" to "这一帧没有透视画面",
+        "wx_call_menu_xray" to "透视画面",
+        "wx_call_xray_once_desc" to "本轮透视",
+        "wx_call_prop_title" to "道具",
+        "wx_call_prop_hammer" to "大锤",
+        "wx_call_prop_splash" to "水枪",
+        "wx_call_prop_lips" to "口红印",
     )
 }

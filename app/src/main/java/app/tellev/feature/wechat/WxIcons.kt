@@ -411,6 +411,24 @@ val WxIcMinimize: WxIconData by lazy { wxIcon(
     "M4.8 8.2 12 15.4l7.2-7.2-1.5-1.5L12 12.4 6.3 6.7z",
 ) }
 
+/** 视频通话：闭麦（麦克风，2026-12-21 通话三期右侧工具栏）。 */
+val WxIcMic: WxIconData by lazy { wxIcon(
+    "filled-mic",
+    "M12 14.8a3.2 3.2 0 0 0 3.2-3.2V6.2a3.2 3.2 0 1 0-6.4 0v5.4a3.2 3.2 0 0 0 3.2 3.2zm6-3.2a6 6 0 0 1-12 0H4.4a7.6 7.6 0 0 0 6.8 7.56V21.6h1.6v-2.44A7.6 7.6 0 0 0 19.6 11.6z",
+) }
+
+/** 视频通话：遮挡镜头（眼睛加斜杠）。 */
+val WxIcEyeOff: WxIconData by lazy { wxIcon(
+    "filled-eye-off",
+    "M12 5.2c-4.9 0-8.9 4.3-9.9 6.8 1 2.5 5 6.8 9.9 6.8s8.9-4.3 9.9-6.8c-1-2.5-5-6.8-9.9-6.8zm0 11.2a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8zm0-2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM3.6 20.7l17-17 1.4 1.4-17 17z",
+) }
+
+/** 视频通话：截屏（取景框 + 镜头圆点）。 */
+val WxIcScreenshot: WxIconData by lazy { wxIcon(
+    "filled-screenshot",
+    "M4 4.6h5V6.2H5.6V9.6H4V4.6zm11 0h5v5h-1.6V6.2H15V4.6zM4 14.4h1.6v3.4H9v1.6H4v-5zm15.4 0H21v5h-5v-1.6h3.4v-3.4zM12 8.1a3.9 3.9 0 1 0 0 7.8 3.9 3.9 0 0 0 0-7.8zm0 1.6a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z",
+) }
+
 /** 统一构造入口（保持原命名，便于按名称取用）。 */
 private fun wxIcon(
     source: String,
