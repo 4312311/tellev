@@ -1181,6 +1181,9 @@ internal fun WxNoticeBar(
     busy: Boolean = false,
     /** [busy] 时显示在转圈右侧的一句短注（如「已等待 12 秒」）；null = 只转圈。 */
     busyNote: String? = null,
+    /** [busy] 时转圈旁的「停止」钮（取消这轮生成）；null = 不给取消。 */
+    busyCancelText: String? = null,
+    onCancel: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -1199,7 +1202,7 @@ internal fun WxNoticeBar(
         ) {
             Row(modifier = Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (busy) {
-                    // 生成中的待回复条：动作还在跑，转圈顶掉按钮——再点也没有了。
+                    // 生成中的待回复条：转圈 + 已等待时长；旁边给「停止」——卡住的请求要能中止。
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
@@ -1211,6 +1214,20 @@ internal fun WxNoticeBar(
                             fontSize = 13.sp,
                             color = Wx.warnInk,
                             modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    if (busyCancelText != null && onCancel != null) {
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            busyCancelText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Wx.warnInk,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, Wx.warnInk.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                .clickable(onClick = onCancel)
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
                         )
                     }
                 }

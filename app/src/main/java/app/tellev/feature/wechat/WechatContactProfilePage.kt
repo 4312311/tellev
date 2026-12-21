@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,8 @@ import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.overall
 import app.tellev.core.wechat.WxContact
+import app.tellev.feature.tts.TtsEmotionSlider
+import app.tellev.feature.tts.TtsVoiceTreeMenu
 import app.tellev.feature.tts.TtsVoxCpm2Sliders
 import app.tellev.feature.tts.TtsWaveBars
 import app.tellev.feature.tts.ttsErrorMessage
@@ -109,6 +114,8 @@ internal fun WechatContactProfilePage(
     // VoxCPM2 联系人覆盖值：null = 跟随 App 设置的全局值（滑块上显示的就是全局当前值）。
     var ttsCfg by remember(contactId) { mutableStateOf(initial.ttsCfg) }
     var ttsTimesteps by remember(contactId) { mutableStateOf(initial.ttsTimesteps) }
+    // IndexTTS 情绪的联系人覆盖值：与私聊 ⋯ 菜单的滑块读写同一份存档。
+    var ttsEmotion by remember(contactId) { mutableStateOf(initial.ttsEmotion) }
     val defaultPreviewText = stringResource(R.string.tts_preview_default_text)
     var ttsPreviewText by remember(contactId) {
         mutableStateOf(initial.ttsPreviewText.ifBlank { defaultPreviewText })
@@ -142,6 +149,7 @@ internal fun WechatContactProfilePage(
         ttsPreviewText = ttsPreviewText.trim(),
         ttsCfg = ttsCfg,
         ttsTimesteps = ttsTimesteps,
+        ttsEmotion = ttsEmotion,
     )
     // 有改动 = 文本字段（含语音设置的全部字段：音色 / 试听文本 / cfg / steps）和打开时的快照
     // 不一样，或者选图 / 裁剪换了头像（选图不即时落档，AI 生成的落了——所以头像路径以存档
@@ -151,7 +159,8 @@ internal fun WechatContactProfilePage(
         gender != initial.gender || avatarPrompt.trim() != initial.avatarPrompt ||
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
         ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||
-        ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps
+        ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps ||
+        ttsEmotion != initial.ttsEmotion
     val canSave = dirty && nickname.isNotBlank()
 
     fun requestBack() {
@@ -222,7 +231,17 @@ internal fun WechatContactProfilePage(
             }
             if (ttsExpanded && ttsSettings.isReady()) {
                 val voices = ttsSettings.conn().voices
-                // VoxCPM2 的两个引擎参数与 app 设置里是同一份全局值（缓存按参数区分）。
+                // IndexTTS 情绪对该联系人独立生效：显示存档覆盖值，没存过就显示 App 全局当前
+                // 值；改动进草稿，点右上角「保存」才落档（缓存按 联系人+情绪 区分）。与私聊
+                // ⋯ 菜单的滑块是同一份存档（那边动了这边保存时以存档最新值为底，不回滚）。
+                if (ttsSettings.supportsEmotion()) {
+                    TtsEmotionSlider(
+                        emotion = ttsEmotion ?: ttsSettings.emotion,
+                        onEmotionChange = { next -> ttsEmotion = next },
+                        activeColor = Wx.brand,
+                        inactiveColor = Wx.fg1,
+                    )
+                }
                 // VoxCPM2 的两个引擎参数对该联系人独立生效：显示存档覆盖值，没存过就显示 App
                 // 全局当前值；改动进草稿，点右上角「保存」才落档（缓存按 联系人+音色+参数+文本 区分）。
                 if (ttsSettings.supportsVoxCpm2Params()) {
@@ -237,7 +256,11 @@ internal fun WechatContactProfilePage(
                     Text(stringResource(R.string.wx_tts_params_hint), fontSize = 11.sp, color = Wx.fg2)
                 }
                 ProfileFieldRow(stringResource(R.string.wx_tts_voice_label)) {
-                    Box {
+                    // 音色下拉用目录树弹层（与设置页同一组件，微信配色）：层级一目了然，
+                    // 打开自动定位到当前选中项，长列表不用从头翻。
+                    var voiceAnchorPx by remember { mutableIntStateOf(0) }
+                    val density = LocalDensity.current
+                    Box(Modifier.onSizeChanged { voiceAnchorPx = it.width }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -256,16 +279,22 @@ internal fun WechatContactProfilePage(
                             )
                             Text("▾", fontSize = 12.sp, color = Wx.fg2)
                         }
-                        DropdownMenu(expanded = ttsVoiceMenu, onDismissRequest = { ttsVoiceMenu = false }) {
-                            voices.forEach { voice ->
-                                DropdownMenuItem(
-                                    text = { Text(ttsVoiceLabel(voice)) },
-                                    onClick = {
-                                        ttsVoice = voice
-                                        ttsVoiceMenu = false
-                                    },
-                                )
-                            }
+                        if (ttsVoiceMenu) {
+                            TtsVoiceTreeMenu(
+                                voices = voices,
+                                selected = ttsVoice,
+                                anchorWidth = with(density) { voiceAnchorPx.toDp() },
+                                onDismiss = { ttsVoiceMenu = false },
+                                onSelect = { voice ->
+                                    ttsVoice = voice
+                                    ttsVoiceMenu = false
+                                },
+                                bg = Wx.bg1,
+                                fg0 = Wx.fg0,
+                                fg2 = Wx.fg2,
+                                line = Wx.line,
+                                accent = Wx.brand,
+                            )
                         }
                     }
                 }
@@ -299,7 +328,7 @@ internal fun WechatContactProfilePage(
                                     val voice = ttsVoice
                                     val text = ttsPreviewText
                                     // 试听按当前草稿值来（所见即所得），不再即时写回存档；
-                                    // 联系人覆盖的 cfg / steps 一并传给合成与缓存。
+                                    // 联系人覆盖的情绪 / cfg / steps 一并传给合成与缓存。
                                     graph.ttsPlayer.play(
                                         key = previewKey,
                                         synthesize = {
@@ -309,6 +338,7 @@ internal fun WechatContactProfilePage(
                                                 contactId = contactId,
                                                 cfgValue = ttsCfg,
                                                 inferenceTimesteps = ttsTimesteps,
+                                                emotionOverride = ttsEmotion,
                                             )
                                         },
                                         onError = { error ->

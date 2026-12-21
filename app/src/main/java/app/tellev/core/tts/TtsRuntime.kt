@@ -119,6 +119,8 @@ class TtsRuntime(
      * preview); otherwise the global cache is used (chat voice bubbles, call lines).
      * [cfgValue] / [inferenceTimesteps] are per-contact overrides for VoxCPM2 (null = fall back
      * to the global settings); the cache key uses the effective values either way.
+     * [emotionOverride] is the same kind of override for the IndexTTS emotion knob (a contact's
+     * saved [app.tellev.core.wechat.WxContact.ttsEmotion]); null = use the global slider.
      *
      * Throws [TtsException]. On 404 the voice list is refreshed quietly so the next picker
      * open shows the server's current files.
@@ -129,6 +131,7 @@ class TtsRuntime(
         contactId: String? = null,
         cfgValue: Double? = null,
         inferenceTimesteps: Int? = null,
+        emotionOverride: Double? = null,
     ): File {
         val current = _settings.value
         if (!current.isReady()) throw TtsException(TtsErrorKind.NOT_CONNECTED)
@@ -138,7 +141,7 @@ class TtsRuntime(
         // Emotion is an IndexTTS-only knob; VoxCPM2 gets no emotion field at all (never null).
         // Its own knobs (cfg_value / inference_timesteps) are likewise VoxCPM2-only, and a
         // contact-level override (voice settings saved on the contact) wins over the global.
-        val emotion = if (current.supportsEmotion()) current.emotion else null
+        val emotion = if (current.supportsEmotion()) (emotionOverride ?: current.emotion) else null
         val vox = current.supportsVoxCpm2Params()
         val cfg = cfgValue ?: if (vox) current.cfgValue else null
         val timesteps = inferenceTimesteps ?: if (vox) current.inferenceTimesteps else null

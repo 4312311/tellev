@@ -412,11 +412,18 @@ internal fun WechatChatWindow(
                             },
                         )
                         // 情绪快捷调节是 IndexTTS 专属（VoxCPM2 用括号指令控制语气，给的是
-                        // 风格贴合强度 + 合成精细度两个滑块）。
+                        // 风格贴合强度 + 合成精细度两个滑块）。菜单上显示的当前值按私聊联系人
+                        // 档（没存过=全局）算，与点开后的滑块一致。
                         if (ttsSettings.supportsEmotion()) {
+                            val menuContact = if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null
                             androidx.compose.material3.DropdownMenuItem(
                                 text = {
-                                    Text(stringResource(R.string.wx_menu_tts_emotion, ttsEmotionLabel(ttsSettings.emotion)))
+                                    Text(
+                                        stringResource(
+                                            R.string.wx_menu_tts_emotion,
+                                            ttsEmotionLabel(menuContact?.ttsEmotion ?: ttsSettings.emotion),
+                                        )
+                                    )
                                 },
                                 onClick = {
                                     topMenuOpen = false
@@ -610,6 +617,9 @@ internal fun WechatChatWindow(
                 onAction = if (!generating) ({ viewModel.generateReply(chat.id) }) else null,
                 busy = generating,
                 busyNote = if (generating) stringResource(R.string.wx_typing_elapsed, elapsedSec) else null,
+                // 生成中可「停止」：卡住的网络请求当场中止，busy 解除后可重新点生成。
+                busyCancelText = if (generating) stringResource(R.string.wx_stop) else null,
+                onCancel = if (generating) ({ viewModel.cancelReply(chat.id) }) else null,
             )
         } else if (frozenSec != null && synced && !wxSettings.autoHideReplyTimer) {
             // 定格耗时条（⋯ 菜单开关关着才有）：回复落地后不收起，定格显示这轮总耗时，
@@ -766,8 +776,11 @@ internal fun WechatChatWindow(
         )
     }
 
-    // TTS 情绪快捷调节：与设置页同一个五档滑块，改完立刻落档（下一次合成按新情绪，缓存按情绪区分）。
+    // TTS 情绪快捷调节：与设置页同一个五档滑块，改完立刻落档（下一次合成按新情绪，缓存按
+    // 情绪区分）。私聊读写联系人档（ttsEmotion，null=跟随全局，动了即成联系人独立值，与
+    // 联系人资料页是同一份）；群聊没有联系人档，维持读写 App 全局值。
     if (ttsEmotionOpen) {
+        val menuContact = if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null
         WxDialog(
             onDismiss = { ttsEmotionOpen = false },
             title = stringResource(R.string.tts_emotion_header),
@@ -776,8 +789,14 @@ internal fun WechatChatWindow(
             onConfirm = { ttsEmotionOpen = false },
             content = {
                 TtsEmotionSlider(
-                    emotion = ttsSettings.emotion,
-                    onEmotionChange = { next -> graph.ttsRuntime.update { it.copy(emotion = next) } },
+                    emotion = menuContact?.ttsEmotion ?: ttsSettings.emotion,
+                    onEmotionChange = { next ->
+                        if (menuContact != null) {
+                            viewModel.updateContact(menuContact.id) { it.copy(ttsEmotion = next) }
+                        } else {
+                            graph.ttsRuntime.update { it.copy(emotion = next) }
+                        }
+                    },
                     activeColor = Wx.brand,
                     inactiveColor = Wx.fg1,
                     modifier = Modifier.padding(top = 12.dp),
@@ -786,8 +805,10 @@ internal fun WechatChatWindow(
         )
     }
 
-    // VoxCPM2 语音参数快捷调节：只给滑块（不带说明长文），滑块自带当前值、默认角标与风险提示。
+    // VoxCPM2 语音参数快捷调节：只给滑块（不带说明长文），滑块自带当前值、默认角标与风险
+    // 提示。私聊读写联系人档（ttsCfg / ttsTimesteps，与资料页同一份）；群聊维持全局。
     if (ttsVoiceParamsOpen) {
+        val menuContact = if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null
         WxDialog(
             onDismiss = { ttsVoiceParamsOpen = false },
             title = stringResource(R.string.wx_menu_tts_voice_params),
@@ -795,10 +816,22 @@ internal fun WechatChatWindow(
             onConfirm = { ttsVoiceParamsOpen = false },
             content = {
                 TtsVoxCpm2Sliders(
-                    cfgValue = ttsSettings.cfgValue,
-                    timesteps = ttsSettings.inferenceTimesteps,
-                    onCfgChange = { next -> graph.ttsRuntime.update { it.copy(cfgValue = next) } },
-                    onTimestepsChange = { next -> graph.ttsRuntime.update { it.copy(inferenceTimesteps = next) } },
+                    cfgValue = menuContact?.ttsCfg ?: ttsSettings.cfgValue,
+                    timesteps = menuContact?.ttsTimesteps ?: ttsSettings.inferenceTimesteps,
+                    onCfgChange = { next ->
+                        if (menuContact != null) {
+                            viewModel.updateContact(menuContact.id) { it.copy(ttsCfg = next) }
+                        } else {
+                            graph.ttsRuntime.update { it.copy(cfgValue = next) }
+                        }
+                    },
+                    onTimestepsChange = { next ->
+                        if (menuContact != null) {
+                            viewModel.updateContact(menuContact.id) { it.copy(ttsTimesteps = next) }
+                        } else {
+                            graph.ttsRuntime.update { it.copy(inferenceTimesteps = next) }
+                        }
+                    },
                     activeColor = Wx.brand,
                     inactiveColor = Wx.fg1,
                     modifier = Modifier.padding(top = 12.dp),
@@ -1746,7 +1779,7 @@ private fun WxVoiceBubble(
                             ).show()
                         } else {
                             // 传原文：剥不剥括号由 TtsRuntime 按当前 provider 决定（VoxCPM2 保留指令）。
-                            // 联系人语音设置里保存的 cfg / steps 覆盖 App 全局值（null = 跟随全局）。
+                            // 联系人语音设置里保存的情绪 / cfg / steps 覆盖 App 全局值（null = 跟随全局）。
                             graph.ttsPlayer.play(
                                 key = key,
                                 synthesize = {
@@ -1755,6 +1788,7 @@ private fun WxVoiceBubble(
                                         message.text,
                                         cfgValue = contact?.ttsCfg,
                                         inferenceTimesteps = contact?.ttsTimesteps,
+                                        emotionOverride = contact?.ttsEmotion,
                                     )
                                 },
                                 onError = { error ->
