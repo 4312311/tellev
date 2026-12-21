@@ -14,7 +14,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -276,6 +278,10 @@ internal fun WechatVideoCallPage(
     onSendProp: (String) -> Unit = {},
     /** 「本轮一次性透视」开关（输入框内）。 */
     onToggleXrayOnce: () -> Unit = {},
+    /** 编辑通话消息（messageId + 新台词 + 新内心）。 */
+    onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
+    /** 删除通话消息。 */
+    onDeleteMessage: (String) -> Unit = {},
     onAccept: () -> Unit = {},
     onDecline: () -> Unit = {},
     onCancel: () -> Unit = {},
@@ -293,6 +299,7 @@ internal fun WechatVideoCallPage(
             onToggleMute = onToggleMute, onRearCamera = onRearCamera,
             onScreenshot = onScreenshot, onToggleCover = onToggleCover,
             onSendProp = onSendProp, onToggleXrayOnce = onToggleXrayOnce,
+            onEditMessage = onEditMessage, onDeleteMessage = onDeleteMessage,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
             data = data, contactId = state.contactId, onAccept = onAccept, onDecline = onDecline,
@@ -329,8 +336,14 @@ private fun CallPage(
     onRearCamera: (Boolean, String) -> Unit,
     onScreenshot: () -> Unit,
     onToggleCover: (Boolean) -> Unit,
+    /** 发一个道具：本地播动画 + 落 `[prop:]` 消息。 */
     onSendProp: (String) -> Unit,
+    /** 「本轮一次性透视」开关（输入框内）。 */
     onToggleXrayOnce: () -> Unit,
+    /** 编辑通话消息（2026-12-21）：messageId + 新台词 + 新内心（null = 不改内心）。 */
+    onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
+    /** 删除通话消息（台词与动作道具都可删）。 */
+    onDeleteMessage: (String) -> Unit = {},
 ) {
     // 挂断总结卡片直接从 state.summary 取（挂断后 ViewModel 会更新 InCall 状态携带它）。
     val summary = state.summary
@@ -351,6 +364,9 @@ private fun CallPage(
     var rearDialogOpen by remember { mutableStateOf(false) }
     var propMenuOpen by remember { mutableStateOf(false) }
     var actionEditorOpen by remember { mutableStateOf(false) }
+    // 消息长按菜单的去处（2026-12-21）：编辑弹窗 / 删除确认，与私聊窗口同款组件与语义。
+    var editingMsg by remember { mutableStateOf<WxMessage?>(null) }
+    var deletingMsg by remember { mutableStateOf<WxMessage?>(null) }
     val busy = generating && !state.endedNotice
     var busySec by remember(state.callId) { mutableStateOf(1) }
     LaunchedEffect(busy) {
@@ -469,6 +485,8 @@ private fun CallPage(
                 )
             }
         },
+        onEditMessage = { editingMsg = it },
+        onDeleteMessage = { deletingMsg = it },
         headerMenu = {
             CallHeaderMenu(
                 dayNight = normalizeCallDayNight(settings.callDayNight),
@@ -564,6 +582,50 @@ private fun CallPage(
                 onRearCamera(false, "")
             },
             onDismiss = { rearDialogOpen = false },
+        )
+    }
+    // 编辑台词（2026-12-21）：同私聊的编辑弹窗——台词必填 + 内心选填（清空即删内心）。
+    // 从当前 dialogue 里按 id 找，消息已被删掉（旧 id）就不弹。
+    dialogue.firstOrNull { it.id == editingMsg?.id }?.let { target ->
+        var text by remember(target.id) { mutableStateOf(target.text) }
+        var inner by remember(target.id) { mutableStateOf(target.inner) }
+        WxDialog(
+            onDismiss = { editingMsg = null },
+            title = stringResource(R.string.wx_msg_edit_title),
+            content = {
+                Column {
+                    WxTextField(text, { text = it }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6)
+                    if (target.type == WX_MSG_TEXT) {
+                        Spacer(Modifier.height(10.dp))
+                        WxTextField(
+                            inner, { inner = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = stringResource(R.string.wx_inner_edit_hint),
+                            minLines = 1, maxLines = 4,
+                        )
+                    }
+                }
+            },
+            confirmText = stringResource(R.string.wx_save),
+            onConfirm = {
+                onEditMessage(target.id, text, inner)
+                editingMsg = null
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    // 删除确认：台词与动作道具胶囊都走这里（动作道具只删不改）。
+    deletingMsg?.let { target ->
+        WxDialog(
+            onDismiss = { deletingMsg = null },
+            text = stringResource(R.string.wx_msg_delete_confirm),
+            confirmText = stringResource(R.string.wx_msg_delete),
+            onConfirm = {
+                onDeleteMessage(target.id)
+                deletingMsg = null
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
         )
     }
     if (actionEditorOpen) {
@@ -663,6 +725,9 @@ private fun CallStage(
     stageActions: List<WxCallAction> = WechatCallActions.builtin(),
     /** 右侧竖排工具栏（2026-12-21 通话三期）：闭麦 / 后置 / 截屏 / 遮挡；快照页不传。 */
     sideTools: (@Composable () -> Unit)? = null,
+    /** 气泡长按菜单（2026-12-21：通话消息可编辑删除，同私聊）。 */
+    onEditMessage: (WxMessage) -> Unit = {},
+    onDeleteMessage: (WxMessage) -> Unit = {},
     /** 顶栏右侧的 ⋯ 菜单（§8.3）；快照页不传（只读）。 */
     headerMenu: (@Composable () -> Unit)? = null,
     bottom: @Composable () -> Unit,
@@ -763,6 +828,8 @@ private fun CallStage(
                         data = data,
                         contactId = contactId,
                         actions = stageActions,
+                        onEditMessage = onEditMessage,
+                        onDeleteMessage = onDeleteMessage,
                     )
                 }
             }
@@ -1333,6 +1400,10 @@ private fun CallMessages(
     contactId: String,
     /** 生效的通话动作清单（§8.5）：动作胶囊按 id 找 label / emoji（内置走四语言）。 */
     actions: List<WxCallAction> = emptyList(),
+    /** 长按台词气泡 → 编辑（2026-12-21：通话消息与私聊同款可编辑）。 */
+    onEditMessage: (WxMessage) -> Unit = {},
+    /** 长按气泡 / 动作道具胶囊 → 删除（动作道具只删不改）。 */
+    onDeleteMessage: (WxMessage) -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -1358,8 +1429,8 @@ private fun CallMessages(
             ) {
                 if (msg.act != null) {
                     // 通话动作（§8.5）：画成我方小胶囊（图标 + 「戳一戳 ×3」），不按台词气泡画；
-                    // 无语音入口、不可展开，不计入挂断总结。
-                    CallActCapsule(msg = msg, actions = actions)
+                    // 无语音入口、不可展开，不计入挂断总结；长按只给删除（动作道具没有可编辑的字）。
+                    CallActCapsule(msg = msg, actions = actions, onDelete = { onDeleteMessage(msg) })
                 } else {
                     CallBubble(
                         msg = msg,
@@ -1367,6 +1438,8 @@ private fun CallMessages(
                         expanded = expanded[msg.id] == true,
                         onToggleInner = { expanded[msg.id] = expanded[msg.id] != true },
                         contact = data.contact(msg.senderId) ?: data.contact(contactId),
+                        onEdit = { onEditMessage(msg) },
+                        onDelete = { onDeleteMessage(msg) },
                     )
                 }
             }
@@ -1400,6 +1473,7 @@ private fun CallMessages(
 }
 
 /** 通话气泡：浅色磨砂玻璃（半透明乳白渐变 + 细白描边）；我方用主题色半透明。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CallBubble(
     msg: WxMessage,
@@ -1407,6 +1481,9 @@ private fun CallBubble(
     expanded: Boolean,
     onToggleInner: () -> Unit,
     contact: WxContact? = null,
+    /** 长按菜单（2026-12-21）：编辑 / 删除，与私聊同款；双方台词都可改。 */
+    onEdit: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     val hasInner = msg.inner.isNotBlank()
     val graph = LocalTellevGraph.current
@@ -1446,19 +1523,39 @@ private fun CallBubble(
     } else {
         0.32f
     }
+    var menuOpen by remember { mutableStateOf(false) }
     Box(
         Modifier
             .widthIn(max = maxWidth)
             .clip(shape)
             .background(Brush.verticalGradient(gradient))
             .border(1.dp, Color.White.copy(alpha = borderAlpha), shape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { if (hasInner) onToggleInner() }
+                onClick = { if (hasInner) onToggleInner() },
+                onLongClick = { menuOpen = true },
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // 长按菜单（与私聊消息同款：编辑 / 删除）。
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.wx_msg_edit)) },
+                onClick = {
+                    menuOpen = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.wx_msg_delete)) },
+                onClick = {
+                    menuOpen = false
+                    onDelete()
+                },
+            )
+        }
         Column {
             // 台词里的括号段（朗读指令 / 动作神态）弱化（2026-12-21 通话三期）：
             // 小一号、半透明灰字——它占的面积常比正文还大，抢戏。
@@ -2009,9 +2106,10 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
     }
 }
 
-/** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊。 */
+/** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊；长按只给删除。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>) {
+private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>, onDelete: () -> Unit = {}) {
     // 道具胶囊（act = prop:xxx）：品牌色更浓，显示道具名——双方都播了同一段动画，一眼对上。
     val prop = msg.act?.takeIf { it.startsWith(WX_CALL_ACT_PROP_PREFIX) }
         ?.let { WxCallProps.resolve(it.removePrefix(WX_CALL_ACT_PROP_PREFIX)) }
@@ -2024,6 +2122,12 @@ private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>) {
             .clip(shape)
             .background(if (prop != null) Wx.brand.copy(alpha = 0.72f) else Wx.brand.copy(alpha = 0.55f))
             .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = onDelete,
+            )
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
