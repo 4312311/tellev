@@ -361,12 +361,21 @@ fun ttsErrorMessage(context: Context, error: Throwable): String {
 
 // ── 音色层级树弹层 ──────────────────────────────────────────────────────────
 
-/** 树的一行：目录（可展开/收起）或音色文件（叶子）。 */
+/** 树的一行：收藏区标题、目录（可展开/收起）或音色文件（叶子）。 */
 private sealed interface VoiceTreeRow {
     val depth: Int
 
+    /** 收藏分组标题（固定在列表最顶部，没有收藏时不出现）。 */
+    data class FavoritesHeader(override val depth: Int = 0) : VoiceTreeRow
     data class Folder(val path: String, val name: String, override val depth: Int) : VoiceTreeRow
-    data class Leaf(val voice: String, val name: String, override val depth: Int) : VoiceTreeRow
+
+    /** [inFavorites] = 这行来自顶部收藏分组（同样的音色在目录树里还有一份，定位只认目录树那份）。 */
+    data class Leaf(
+        val voice: String,
+        val name: String,
+        override val depth: Int,
+        val inFavorites: Boolean = false,
+    ) : VoiceTreeRow
 }
 
 /** 树节点：目录名 → 子节点；[voice] 非空 = 叶子（完整音色路径，原样回传给服务端）。 */
@@ -380,7 +389,10 @@ private class VoiceNode(val name: String) {
  *
  *  - 按 `/` 目录分段建树：文件夹行点一下展开/收起（▸/▾），音色文件是叶子行，选中项带 ✓；
  *    纯文件名的音色（如「软糯萝莉.wav」）直接列在根级。每层内目录在前、文件在后，按名排序。
- *  - 打开时自动展开选中项所在的各级目录并滚动定位到它，长列表不用每次从头翻。
+ *  - 收藏（全局）：列表最顶部固定「★ 收藏」分组，收藏的音色按名平铺（已从服务端列表消失的
+ *    不显示）；每个音色行尾的星标点一下收藏/取消，不关弹层，方便连着标记。
+ *  - 打开时自动展开选中项所在的各级目录并滚动定位到它，长列表不用每次从头翻。定位只认
+ *    目录树里那一份，不会停在顶部收藏分组。
  *  - 弹层宽度取 [anchorWidth]（锚点宽度）与 [minWidth] 的较大者；高度按内容自适应，超过
  *    [maxHeight] 出滚动。
  */
@@ -396,6 +408,9 @@ fun TtsVoiceTreeMenu(
     fg2: Color,
     line: Color,
     accent: Color,
+    /** 收藏的音色（完整路径，全局存 TTS 设置）；空 = 不显示收藏分组。 */
+    favorites: List<String> = emptyList(),
+    onToggleFavorite: (String) -> Unit = {},
     minWidth: Dp = 300.dp,
     maxHeight: Dp = 420.dp,
 ) {
@@ -428,6 +443,11 @@ fun TtsVoiceTreeMenu(
     val root = remember(voices) {
         VoiceNode("").also { node -> voices.forEach { voice -> buildNode(voice.trim().replace('\\', '/'), voice.split('/'), node) } }
     }
+    // 收藏只显示当前服务端列表里还存在的（路径统一成 / 再比）；存储保留，服务端加回来即恢复。
+    val favoriteSet = remember(favorites, voices) {
+        val existing = voices.map { it.trim().replace('\\', '/') }.toSet()
+        favorites.map { it.trim().replace('\\', '/') }.filterTo(mutableSetOf()) { it in existing }
+    }
 
     fun ancestorPathsOf(target: String): Set<String> {
         val segments = target.trim().split('/')
@@ -438,10 +458,19 @@ fun TtsVoiceTreeMenu(
     LaunchedEffect(selected) {
         expandedPaths = if (selected.isBlank()) emptySet() else ancestorPathsOf(selected)
     }
-    val rows = remember(expandedPaths, voices) {
-        mutableListOf<VoiceTreeRow>().also { collect(root, "", 0, it) }
+    val rows = remember(expandedPaths, voices, favoriteSet) {
+        mutableListOf<VoiceTreeRow>().also { out ->
+            if (favoriteSet.isNotEmpty()) {
+                out.add(VoiceTreeRow.FavoritesHeader())
+                favoriteSet.sortedBy { it.substringAfterLast('/').lowercase() }.forEach { voice ->
+                    out.add(VoiceTreeRow.Leaf(voice, voice.substringAfterLast('/').removeSuffix(".wav"), 0, inFavorites = true))
+                }
+            }
+            collect(root, "", 0, out)
+        }
     }
-    val selectedIndex = rows.indexOfFirst { it is VoiceTreeRow.Leaf && it.voice == selected }
+    // 定位目标取目录树里那份（同一音色在收藏分组还有一份副本，且排在更前面）。
+    val selectedIndex = rows.indexOfLast { it is VoiceTreeRow.Leaf && it.voice == selected }
     val listState = rememberLazyListState()
     var didLocate by remember { mutableStateOf(false) }
     LaunchedEffect(rows) {
@@ -493,6 +522,15 @@ fun TtsVoiceTreeMenu(
             ) {
                 items(rows) { row ->
                     when (row) {
+                        is VoiceTreeRow.FavoritesHeader -> {
+                            Text(
+                                stringResource(R.string.tts_favorites),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accent,
+                                modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                            )
+                        }
                         is VoiceTreeRow.Folder -> {
                             val expanded = row.path in expandedPaths
                             Row(
@@ -523,6 +561,7 @@ fun TtsVoiceTreeMenu(
                         }
                         is VoiceTreeRow.Leaf -> {
                             val isSelected = row.voice == selected
+                            val isFavorite = row.voice in favoriteSet
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
@@ -541,6 +580,15 @@ fun TtsVoiceTreeMenu(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
+                                )
+                                // 星标只管收藏，点了不关弹层（连着标记几个）；与选中互不影响。
+                                Text(
+                                    if (isFavorite) "★" else "☆",
+                                    fontSize = 17.sp,
+                                    color = if (isFavorite) accent else fg2,
+                                    modifier = Modifier
+                                        .clickable { onToggleFavorite(row.voice) }
+                                        .padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                                 )
                                 if (isSelected) {
                                     Spacer(Modifier.width(8.dp))

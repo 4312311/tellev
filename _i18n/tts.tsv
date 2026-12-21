@@ -29,6 +29,7 @@ tts_emotion_medium	适中
 tts_emotion_strong	明显
 tts_emotion_intense	强烈
 tts_preview_header	试听
+tts_favorites	收藏
 tts_preview_voice_label	音色
 tts_preview_voice_empty	先连接获取音色列表
 tts_voices_count	可用音色（%1$d）

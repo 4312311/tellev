@@ -1536,6 +1536,7 @@
     <string name="tts_emotion_strong">강함</string>
     <string name="tts_emotion_intense">매우 강함</string>
     <string name="tts_preview_header">미리 듣기</string>
+    <string name="tts_favorites">즐겨찾기</string>
     <string name="tts_preview_voice_label">음색</string>
     <string name="tts_preview_voice_empty">먼저 연결해 음색 목록을 받으세요</string>
     <string name="tts_voices_count">사용 가능한 음색 (%1$d)</string>
@@ -2237,4 +2238,8 @@
     <string name="wx_call_prop_hammer">대형 망치</string>
     <string name="wx_call_prop_splash">물총</string>
     <string name="wx_call_prop_lips">립스틱 키스</string>
+    <string name="wx_call_menu_eye">투시 버튼</string>
+    <string name="wx_call_xray_on_hint">이번 턴 투시 켜짐——다음 답장에 반드시 투시 프레임이 포함되고, 전송 후 자동 해제</string>
+    <string name="wx_call_xray_off_hint">이번 턴 투시 꺼짐</string>
+    <string name="wx_call_act_heart_label">하트</string>
 </resources>

@@ -1536,6 +1536,7 @@
     <string name="tts_emotion_strong">明显</string>
     <string name="tts_emotion_intense">强烈</string>
     <string name="tts_preview_header">试听</string>
+    <string name="tts_favorites">收藏</string>
     <string name="tts_preview_voice_label">音色</string>
     <string name="tts_preview_voice_empty">先连接获取音色列表</string>
     <string name="tts_voices_count">可用音色（%1$d）</string>
@@ -2237,4 +2238,8 @@
     <string name="wx_call_prop_hammer">大锤</string>
     <string name="wx_call_prop_splash">水枪</string>
     <string name="wx_call_prop_lips">口红印</string>
+    <string name="wx_call_menu_eye">透视按钮</string>
+    <string name="wx_call_xray_on_hint">本轮透视已点亮——下一轮 AI 必出一张透视画面，发送后自动熄灭</string>
+    <string name="wx_call_xray_off_hint">本轮透视已关</string>
+    <string name="wx_call_act_heart_label">爱心</string>
 </resources>

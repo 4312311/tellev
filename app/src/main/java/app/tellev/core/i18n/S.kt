@@ -1539,6 +1539,7 @@ object S {
     const val tts_emotion_strong = "tts_emotion_strong"
     const val tts_emotion_intense = "tts_emotion_intense"
     const val tts_preview_header = "tts_preview_header"
+    const val tts_favorites = "tts_favorites"
     const val tts_preview_voice_label = "tts_preview_voice_label"
     const val tts_preview_voice_empty = "tts_preview_voice_empty"
     const val tts_voices_count = "tts_voices_count"
@@ -2240,6 +2241,10 @@ object S {
     const val wx_call_prop_hammer = "wx_call_prop_hammer"
     const val wx_call_prop_splash = "wx_call_prop_splash"
     const val wx_call_prop_lips = "wx_call_prop_lips"
+    const val wx_call_menu_eye = "wx_call_menu_eye"
+    const val wx_call_xray_on_hint = "wx_call_xray_on_hint"
+    const val wx_call_xray_off_hint = "wx_call_xray_off_hint"
+    const val wx_call_act_heart_label = "wx_call_act_heart_label"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2247,7 +2252,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2235).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2240).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -3802,6 +3807,7 @@ object S {
         "tts_emotion_strong" to R.string.tts_emotion_strong,
         "tts_emotion_intense" to R.string.tts_emotion_intense,
         "tts_preview_header" to R.string.tts_preview_header,
+        "tts_favorites" to R.string.tts_favorites,
         "tts_preview_voice_label" to R.string.tts_preview_voice_label,
         "tts_preview_voice_empty" to R.string.tts_preview_voice_empty,
         "tts_voices_count" to R.string.tts_voices_count,
@@ -4067,9 +4073,9 @@ object S {
         "wx_worlds_over_limit_body" to R.string.wx_worlds_over_limit_body,
         "wx_worlds_over_limit_ok" to R.string.wx_worlds_over_limit_ok,
         "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
-        "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
     )
     private fun idByNameChunk6(): Map<String, Int> = mapOf(
+        "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
         "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
         "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
@@ -4369,9 +4375,9 @@ object S {
         "wx_inject_peer_limit_hint" to R.string.wx_inject_peer_limit_hint,
         "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
         "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
-        "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
         "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
         "wx_inject_member_section" to R.string.wx_inject_member_section,
         "wx_inject_member_window" to R.string.wx_inject_member_window,
@@ -4507,9 +4513,13 @@ object S {
         "wx_call_prop_hammer" to R.string.wx_call_prop_hammer,
         "wx_call_prop_splash" to R.string.wx_call_prop_splash,
         "wx_call_prop_lips" to R.string.wx_call_prop_lips,
+        "wx_call_menu_eye" to R.string.wx_call_menu_eye,
+        "wx_call_xray_on_hint" to R.string.wx_call_xray_on_hint,
+        "wx_call_xray_off_hint" to R.string.wx_call_xray_off_hint,
+        "wx_call_act_heart_label" to R.string.wx_call_act_heart_label,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2235).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2240).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6064,6 +6074,7 @@ object S {
         "tts_emotion_strong" to "明显",
         "tts_emotion_intense" to "强烈",
         "tts_preview_header" to "试听",
+        "tts_favorites" to "收藏",
         "tts_preview_voice_label" to "音色",
         "tts_preview_voice_empty" to "先连接获取音色列表",
         "tts_voices_count" to "可用音色（%1\$d）",
@@ -6329,9 +6340,9 @@ object S {
         "wx_worlds_over_limit_body" to "勾选条目合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
         "wx_worlds_over_limit_ok" to "知道了",
         "wx_worlds_pick_entries" to "选择条目",
-        "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
     )
     private fun fallbackZhChunk6(): Map<String, String> = mapOf(
+        "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
         "wx_world_entry_untitled" to "（无标题）",
         "wx_world_entry_constant" to "常驻",
         "wx_world_entry_keyed" to "关键词触发",
@@ -6631,9 +6642,9 @@ object S {
         "wx_inject_peer_limit_hint" to "每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录",
         "wx_inject_peer_chats" to "最多注入群数",
         "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
-        "wx_inject_peer_budget" to "群聊总字符预算",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_peer_budget" to "群聊总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
         "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
         "wx_inject_member_window" to "时间范围",
@@ -6769,5 +6780,9 @@ object S {
         "wx_call_prop_hammer" to "大锤",
         "wx_call_prop_splash" to "水枪",
         "wx_call_prop_lips" to "口红印",
+        "wx_call_menu_eye" to "透视按钮",
+        "wx_call_xray_on_hint" to "本轮透视已点亮——下一轮 AI 必出一张透视画面，发送后自动熄灭",
+        "wx_call_xray_off_hint" to "本轮透视已关",
+        "wx_call_act_heart_label" to "爱心",
     )
 }

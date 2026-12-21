@@ -414,6 +414,8 @@ private fun TtsDetailsContent(
                         runtime.update { it.withConn { c -> c.copy(previewVoice = voice) } }
                         voiceMenu = false
                     },
+                    favorites = settings.favoriteVoices,
+                    onToggleFavorite = { runtime.toggleFavoriteVoice(it) },
                     bg = MaterialTheme.colorScheme.surfaceContainerHigh,
                     fg0 = MaterialTheme.colorScheme.onSurface,
                     fg2 = MaterialTheme.colorScheme.onSurfaceVariant,

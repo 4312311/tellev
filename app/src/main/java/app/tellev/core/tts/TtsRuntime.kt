@@ -52,6 +52,26 @@ class TtsRuntime(
         }
     }
 
+    /**
+     * 收藏 / 取消收藏一个音色（全局，与联系人、页面无关）。音色路径不存在于当前列表也允许
+     * 收藏（服务端列表刷新前的窗口期），展示端会过滤。
+     */
+    fun toggleFavoriteVoice(voice: String) {
+        val target = voice.trim().replace('\\', '/')
+        if (target.isEmpty()) return
+        update {
+            val favorites = it.favoriteVoices
+            it.copy(
+                favoriteVoices =
+                    if (target in favorites.map { f -> f.trim().replace('\\', '/') }) {
+                        favorites.filterNot { f -> f.trim().replace('\\', '/') == target }
+                    } else {
+                        favorites + target
+                    },
+            )
+        }
+    }
+
     private suspend fun persistNow() {
         runCatching { store.save(_settings.value) }
     }

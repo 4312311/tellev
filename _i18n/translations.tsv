@@ -2116,6 +2116,7 @@ tts_emotion_medium	Medium	標準	보통
 tts_emotion_strong	Strong	強め	강함
 tts_emotion_intense	Intense	最大	매우 강함
 tts_preview_header	Preview	試聴	미리 듣기
+tts_favorites	Favorites	お気に入り	즐겨찾기
 tts_preview_voice_label	Voice	音色	음색
 tts_preview_voice_empty	Connect first to load voices	先に接続して音色リストを取得してください	먼저 연결해 음색 목록을 받으세요
 tts_voices_count	Available voices (%1$d)	利用可能な音色（%1$d）	사용 가능한 음색 (%1$d)
@@ -2238,3 +2239,7 @@ wx_call_prop_title	Props	プロップ	아이템
 wx_call_prop_hammer	Big hammer	大ハンマー	대형 망치
 wx_call_prop_splash	Water gun	水鉄砲	물총
 wx_call_prop_lips	Lipstick kiss	口紅の跡	립스틱 키스
+wx_call_menu_eye	X-ray button	透視ボタン	투시 버튼
+wx_call_xray_on_hint	X-ray armed — the next reply must include an X-ray frame, auto-resets after sending	今回比透視ON——次の返信に必ず透視フレームが付き、送信後自動で解除	이번 턴 투시 켜짐——다음 답장에 반드시 투시 프레임이 포함되고, 전송 후 자동 해제
+wx_call_xray_off_hint	X-ray off for this round	今回の透視はOFF	이번 턴 투시 꺼짐
+wx_call_act_heart_label	Heart	ハート	하트

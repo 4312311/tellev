@@ -1536,6 +1536,7 @@
     <string name="tts_emotion_strong">Strong</string>
     <string name="tts_emotion_intense">Intense</string>
     <string name="tts_preview_header">Preview</string>
+    <string name="tts_favorites">Favorites</string>
     <string name="tts_preview_voice_label">Voice</string>
     <string name="tts_preview_voice_empty">Connect first to load voices</string>
     <string name="tts_voices_count">Available voices (%1$d)</string>
@@ -2237,4 +2238,8 @@
     <string name="wx_call_prop_hammer">Big hammer</string>
     <string name="wx_call_prop_splash">Water gun</string>
     <string name="wx_call_prop_lips">Lipstick kiss</string>
+    <string name="wx_call_menu_eye">X-ray button</string>
+    <string name="wx_call_xray_on_hint">X-ray armed — the next reply must include an X-ray frame, auto-resets after sending</string>
+    <string name="wx_call_xray_off_hint">X-ray off for this round</string>
+    <string name="wx_call_act_heart_label">Heart</string>
 </resources>

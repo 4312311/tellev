@@ -289,6 +289,8 @@ internal fun WechatContactProfilePage(
                                     ttsVoice = voice
                                     ttsVoiceMenu = false
                                 },
+                                favorites = ttsSettings.favoriteVoices,
+                                onToggleFavorite = { graph.ttsRuntime.toggleFavoriteVoice(it) },
                                 bg = Wx.bg1,
                                 fg0 = Wx.fg0,
                                 fg2 = Wx.fg2,

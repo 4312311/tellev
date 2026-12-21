@@ -1536,6 +1536,7 @@
     <string name="tts_emotion_strong">強め</string>
     <string name="tts_emotion_intense">最大</string>
     <string name="tts_preview_header">試聴</string>
+    <string name="tts_favorites">お気に入り</string>
     <string name="tts_preview_voice_label">音色</string>
     <string name="tts_preview_voice_empty">先に接続して音色リストを取得してください</string>
     <string name="tts_voices_count">利用可能な音色（%1$d）</string>
@@ -2237,4 +2238,8 @@
     <string name="wx_call_prop_hammer">大ハンマー</string>
     <string name="wx_call_prop_splash">水鉄砲</string>
     <string name="wx_call_prop_lips">口紅の跡</string>
+    <string name="wx_call_menu_eye">透視ボタン</string>
+    <string name="wx_call_xray_on_hint">今回比透視ON——次の返信に必ず透視フレームが付き、送信後自動で解除</string>
+    <string name="wx_call_xray_off_hint">今回の透視はOFF</string>
+    <string name="wx_call_act_heart_label">ハート</string>
 </resources>

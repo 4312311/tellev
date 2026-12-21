@@ -62,6 +62,12 @@ data class TtsSettings(
     val inferenceTimesteps: Int = TTS_DEFAULT_TIMESTEPS,
     /** Settings-page preview text (shared across providers; blank falls back to the default). */
     val previewText: String = "",
+    /**
+     * Favorited voices (full server-relative paths); global across contacts and screens. Entries
+     * that no longer exist on the server are just not shown — the stored list is kept so a voice
+     * re-added server-side becomes favorited again without re-marking.
+     */
+    val favoriteVoices: List<String> = emptyList(),
     val local: TtsProviderConn = TtsProviderConn(),
     val voxcpm2: TtsProviderConn = TtsProviderConn(baseUrl = TTS_DEFAULT_VOXCPM2_BASE_URL),
 ) {
