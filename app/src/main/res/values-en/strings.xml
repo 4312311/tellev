@@ -2214,7 +2214,7 @@
     <string name="wx_menu_tts_voice_params">Voice parameters</string>
     <string name="wx_call_act_mic_off">(%1$s turned off the mic — you can\'t hear %1$s anymore, only see the picture and motions)</string>
     <string name="wx_call_act_mic_on">(%1$s turned the mic back on — you can hear %1$s again)</string>
-    <string name="wx_call_act_cam_rear">(%1$s turned the camera around, now facing: %2$s)</string>
+    <string name="wx_call_act_cam_rear">(%1$s switched to the rear camera, now pointing at: %2$s)</string>
     <string name="wx_call_act_cam_rear_default">the surroundings</string>
     <string name="wx_call_act_cam_front">(%1$s turned the camera back to themselves)</string>
     <string name="wx_call_act_screenshot">(%1$s took a screenshot of your current frame)</string>
@@ -2226,9 +2226,9 @@
     <string name="wx_call_tool_shot">Screenshot</string>
     <string name="wx_call_tool_cover">Cover camera</string>
     <string name="wx_call_tool_lens">X-ray lens</string>
-    <string name="wx_call_rear_title">What is the camera facing?</string>
+    <string name="wx_call_rear_title">What is the rear camera pointing at?</string>
     <string name="wx_call_rear_hint">Leave blank for \"the surroundings\"</string>
-    <string name="wx_call_rear_confirm">Turn</string>
+    <string name="wx_call_rear_confirm">Switch to rear</string>
     <string name="wx_call_rear_back">Back to front</string>
     <string name="wx_call_lens_exit">Exit X-ray</string>
     <string name="wx_call_lens_empty">No X-ray for this frame</string>

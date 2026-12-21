@@ -2214,7 +2214,7 @@
     <string name="wx_menu_tts_voice_params">音声パラメータ</string>
     <string name="wx_call_act_mic_off">（%1$sがマイクを切った——あなたには%1$sの声が聞こえない、映像と動きだけ）</string>
     <string name="wx_call_act_mic_on">（%1$sがマイクをつけ直した——また%1$sの声が聞こえる）</string>
-    <string name="wx_call_act_cam_rear">（%1$sがカメラを後ろに向けた——映っているのは：%2$s）</string>
+    <string name="wx_call_act_cam_rear">（%1$sがカメラを背面に切り替えた——映っているのは：%2$s）</string>
     <string name="wx_call_act_cam_rear_default">周りの風景</string>
     <string name="wx_call_act_cam_front">（%1$sがカメラを自分に向け直した）</string>
     <string name="wx_call_act_screenshot">（%1$sが今のあなたの画面をスクショした）</string>
@@ -2226,9 +2226,9 @@
     <string name="wx_call_tool_shot">スクリーンショット</string>
     <string name="wx_call_tool_cover">カメラを隠す</string>
     <string name="wx_call_tool_lens">透視レンズ</string>
-    <string name="wx_call_rear_title">カメラは何を向いてる？</string>
+    <string name="wx_call_rear_title">背面カメラは何を向いてる？</string>
     <string name="wx_call_rear_hint">空欄なら「周りの風景」扱い</string>
-    <string name="wx_call_rear_confirm">向ける</string>
+    <string name="wx_call_rear_confirm">背面に切り替え</string>
     <string name="wx_call_rear_back">前に戻す</string>
     <string name="wx_call_lens_exit">透視を終える</string>
     <string name="wx_call_lens_empty">このコマには透視がない</string>

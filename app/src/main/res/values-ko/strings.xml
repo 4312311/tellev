@@ -2214,7 +2214,7 @@
     <string name="wx_menu_tts_voice_params">음성 매개변수</string>
     <string name="wx_call_act_mic_off">(%1$s가 마이크를 껐어요——%1$s의 목소리는 들리지 않고, 화면과 동작만 보여요)</string>
     <string name="wx_call_act_mic_on">(%1$s가 마이크를 다시 켰어요——이제 %1$s의 목소리가 들려요)</string>
-    <string name="wx_call_act_cam_rear">(%1$s가 카메라를 뒤로 돌렸어요——비치는 것: %2$s)</string>
+    <string name="wx_call_act_cam_rear">(%1$s가 후면 카메라로 전환했어요——비치는 것: %2$s)</string>
     <string name="wx_call_act_cam_rear_default">주변 풍경</string>
     <string name="wx_call_act_cam_front">(%1$s가 카메라를 다시 자신에게 돌렸어요)</string>
     <string name="wx_call_act_screenshot">(%1$s가 지금 화면을 스크린샷했어요)</string>
@@ -2226,9 +2226,9 @@
     <string name="wx_call_tool_shot">스크린샷</string>
     <string name="wx_call_tool_cover">카메라 가리기</string>
     <string name="wx_call_tool_lens">투시 렌즈</string>
-    <string name="wx_call_rear_title">카메라가 무엇을 향할까요?</string>
+    <string name="wx_call_rear_title">후면 카메라가 무엇을 향할까요?</string>
     <string name="wx_call_rear_hint">빈칸이면 \'주변 풍경\'으로 처리</string>
-    <string name="wx_call_rear_confirm">돌리기</string>
+    <string name="wx_call_rear_confirm">후면으로 전환</string>
     <string name="wx_call_rear_back">전면으로 돌아가기</string>
     <string name="wx_call_lens_exit">투시 종료</string>
     <string name="wx_call_lens_empty">이 프레임엔 투시 화면이 없어요</string>
