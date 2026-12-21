@@ -42,14 +42,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import app.tellev.R
 import app.tellev.core.tts.TTS_DEFAULT_CFG
@@ -445,8 +451,31 @@ fun TtsVoiceTreeMenu(
         }
     }
 
+    // 常规下拉方向：弹层贴在锚点正下方（间距 6dp）；锚点下方放不下才整体翻到锚点上方，
+    // 水平方向右侧出屏就往左收。默认 Alignment 只能把弹层对齐锚点框内，够不到「框外下方」。
+    val gapPx = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val belowAnchorProvider = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                var x = anchorBounds.left
+                if (x + popupContentSize.width > windowSize.width) {
+                    x = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                }
+                var y = anchorBounds.bottom + gapPx
+                if (y + popupContentSize.height > windowSize.height) {
+                    y = (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(0)
+                }
+                return IntOffset(x, y)
+            }
+        }
+    }
     Popup(
-        alignment = Alignment.BottomStart,
+        popupPositionProvider = belowAnchorProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
