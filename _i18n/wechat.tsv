@@ -601,6 +601,7 @@ wx_call_act_closeup_text	（把脸凑近镜头）
 wx_call_act_silent_label	沉默
 wx_call_act_silent_text	（没说话，安静地看着你）
 wx_call_act_heart_text	（给你发了个爱心）
+wx_call_act_heart_multi	（连发了 %1$d 个爱心）
 wx_call_fx_poked	戳了戳
 wx_call_act_chip_count	%1$s ×%2$d
 wx_call_act_editor_title	通话动作
@@ -626,7 +627,5 @@ wx_profile_discard_title	放弃修改？
 wx_profile_discard_text	有还没保存的修改，离开后会丢失。
 wx_discard	放弃
 wx_profile_keep_editing	继续编辑
-wx_call_signal_good	信号良好
-wx_call_signal_weak	信号一般
 wx_call_summary_lines	%1$d 句对话
 wx_menu_tts_voice_params	语音参数

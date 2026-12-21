@@ -2182,6 +2182,7 @@
     <string name="wx_call_act_silent_label">沈黙</string>
     <string name="wx_call_act_silent_text">（何も言わず、静かにあなたを見つめる）</string>
     <string name="wx_call_act_heart_text">（ハートを送る）</string>
+    <string name="wx_call_act_heart_multi">（ハートを%1$d個続けて送る）</string>
     <string name="wx_call_fx_poked">つついた</string>
     <string name="wx_call_act_chip_count">%1$s ×%2$d</string>
     <string name="wx_call_act_editor_title">通話アクション</string>
@@ -2207,8 +2208,6 @@
     <string name="wx_profile_discard_text">未保存の変更があります。このまま離れると失われます。</string>
     <string name="wx_discard">破棄</string>
     <string name="wx_profile_keep_editing">編集を続ける</string>
-    <string name="wx_call_signal_good">電波状況：良好</string>
-    <string name="wx_call_signal_weak">電波状況：不安定</string>
     <string name="wx_call_summary_lines">%1$d 件のやりとり</string>
     <string name="wx_menu_tts_voice_params">音声パラメータ</string>
 </resources>

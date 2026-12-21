@@ -2185,6 +2185,7 @@ object S {
     const val wx_call_act_silent_label = "wx_call_act_silent_label"
     const val wx_call_act_silent_text = "wx_call_act_silent_text"
     const val wx_call_act_heart_text = "wx_call_act_heart_text"
+    const val wx_call_act_heart_multi = "wx_call_act_heart_multi"
     const val wx_call_fx_poked = "wx_call_fx_poked"
     const val wx_call_act_chip_count = "wx_call_act_chip_count"
     const val wx_call_act_editor_title = "wx_call_act_editor_title"
@@ -2210,8 +2211,6 @@ object S {
     const val wx_profile_discard_text = "wx_profile_discard_text"
     const val wx_discard = "wx_discard"
     const val wx_profile_keep_editing = "wx_profile_keep_editing"
-    const val wx_call_signal_good = "wx_call_signal_good"
-    const val wx_call_signal_weak = "wx_call_signal_weak"
     const val wx_call_summary_lines = "wx_call_summary_lines"
     const val wx_menu_tts_voice_params = "wx_menu_tts_voice_params"
 
@@ -2221,7 +2220,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2209).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2208).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4426,6 +4425,7 @@ object S {
         "wx_call_act_silent_label" to R.string.wx_call_act_silent_label,
         "wx_call_act_silent_text" to R.string.wx_call_act_silent_text,
         "wx_call_act_heart_text" to R.string.wx_call_act_heart_text,
+        "wx_call_act_heart_multi" to R.string.wx_call_act_heart_multi,
         "wx_call_fx_poked" to R.string.wx_call_fx_poked,
         "wx_call_act_chip_count" to R.string.wx_call_act_chip_count,
         "wx_call_act_editor_title" to R.string.wx_call_act_editor_title,
@@ -4451,13 +4451,11 @@ object S {
         "wx_profile_discard_text" to R.string.wx_profile_discard_text,
         "wx_discard" to R.string.wx_discard,
         "wx_profile_keep_editing" to R.string.wx_profile_keep_editing,
-        "wx_call_signal_good" to R.string.wx_call_signal_good,
-        "wx_call_signal_weak" to R.string.wx_call_signal_weak,
         "wx_call_summary_lines" to R.string.wx_call_summary_lines,
         "wx_menu_tts_voice_params" to R.string.wx_menu_tts_voice_params,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2209).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2208).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6662,6 +6660,7 @@ object S {
         "wx_call_act_silent_label" to "沉默",
         "wx_call_act_silent_text" to "（没说话，安静地看着你）",
         "wx_call_act_heart_text" to "（给你发了个爱心）",
+        "wx_call_act_heart_multi" to "（连发了 %1\$d 个爱心）",
         "wx_call_fx_poked" to "戳了戳",
         "wx_call_act_chip_count" to "%1\$s ×%2\$d",
         "wx_call_act_editor_title" to "通话动作",
@@ -6687,8 +6686,6 @@ object S {
         "wx_profile_discard_text" to "有还没保存的修改，离开后会丢失。",
         "wx_discard" to "放弃",
         "wx_profile_keep_editing" to "继续编辑",
-        "wx_call_signal_good" to "信号良好",
-        "wx_call_signal_weak" to "信号一般",
         "wx_call_summary_lines" to "%1\$d 句对话",
         "wx_menu_tts_voice_params" to "语音参数",
     )

@@ -2182,6 +2182,7 @@
     <string name="wx_call_act_silent_label">침묵</string>
     <string name="wx_call_act_silent_text">(말없이 조용히 바라본다)</string>
     <string name="wx_call_act_heart_text">(하트를 보낸다)</string>
+    <string name="wx_call_act_heart_multi">(하트를 %1$d개 연속으로 보낸다)</string>
     <string name="wx_call_fx_poked">콕</string>
     <string name="wx_call_act_chip_count">%1$s ×%2$d</string>
     <string name="wx_call_act_editor_title">통화 동작</string>
@@ -2207,8 +2208,6 @@
     <string name="wx_profile_discard_text">저장하지 않은 변경이 있어요. 나가면 사라집니다.</string>
     <string name="wx_discard">버리기</string>
     <string name="wx_profile_keep_editing">계속 편집</string>
-    <string name="wx_call_signal_good">신호 양호</string>
-    <string name="wx_call_signal_weak">신호 약함</string>
     <string name="wx_call_summary_lines">대화 %1$d번</string>
     <string name="wx_menu_tts_voice_params">음성 매개변수</string>
 </resources>

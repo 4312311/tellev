@@ -1548,16 +1548,18 @@ class WechatViewModel(
     }
 
     /**
-     * 每场通话最近一次戳的真实时钟时刻（System.currentTimeMillis）：手机时钟在通话里不走，
-     * 连戳的 1.5s 窗口只能按真实流逝算。挂断 / 结束时清掉。
+     * 每场通话最近一次可连发动作（戳一戳 / ❤️）触发的真实时钟时刻（System.currentTimeMillis）：
+     * 手机时钟在通话里不走，连发的 1.5s 窗口只能按真实流逝算。**每次触发都刷新**——窗口
+     * 从最近一次触发起算，长按脉冲间隔 140ms，多久都合在同一条里；挂断 / 结束时清掉。
      */
-    private val callPokeAt = mutableMapOf<String, Long>()
+    private val callActionAt = mutableMapOf<String, Long>()
 
     /**
      * 通话动作条的一颗（§8.5）：把动作句落一条带 callId 的动作消息（act 标 id），进下一轮
-     * 上下文，不自动请求。戳一戳有连戳合并：最后一条未被回复的戳落库 1.5s 内再戳，改写它
-     * 成「（连戳了你 N 下）」，计数递增——生成中途被改写的那条，在途请求用的是旧版本，
-     * 下一轮自然带上新版本。其余动作每次新开一条。
+     * 上下文，不自动请求。可连发的动作（戳一戳 / ❤️，长按按 140ms 脉冲自动触发）有合并：
+     * 最后一条未被回复的同类动作 1.5s 内再触发，改写它成计数句（「（连戳了你 N 下）」/
+     * 「（连发了 N 个爱心）」），计数递增、没有上限——生成中途被改写的那条，在途请求用的
+     * 是旧版本，下一轮自然带上新版本。其余动作每次新开一条。
      */
     fun sendCallAction(action: WxCallAction) {
         val session = _videoCall.value ?: return
@@ -1566,25 +1568,25 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
-        val isPoke = action.id == WX_CALL_ACT_POKE
+        val mergeable = WechatCallActions.isMergeable(action.id)
         viewModelScope.launch {
             val wallNow = System.currentTimeMillis()
-            var merged = false
             updatePhone { current ->
                 val chat = current.chat(session.chatId)
                 if (chat == null) return@updatePhone current
-                val target = if (isPoke) {
-                    WechatCallActions.pokeMergeTarget(
-                        chat, session.callId,
-                        lastPokeAtMillis = callPokeAt[session.callId] ?: 0L,
+                val target = if (mergeable) {
+                    WechatCallActions.mergeTarget(
+                        chat, session.callId, action.id,
+                        lastActionAtMillis = callActionAt[session.callId] ?: 0L,
                         wallNowMillis = wallNow,
                     )
                 } else null
                 if (target != null) {
-                    merged = true
                     WechatReplyAssembler.editedMessage(
                         current, session.chatId, target.id,
-                        WechatCallActions.pokeSentence(WechatCallActions.pokeCount(target.text) + 1),
+                        WechatCallActions.countSentence(
+                            action.id, WechatCallActions.mergeCount(target.text) + 1,
+                        ),
                     )
                 } else {
                     val message = WechatReplyAssembler.userMessage(current, newMessageId(), action.text, current.nowMillis)
@@ -1594,7 +1596,9 @@ class WechatViewModel(
                     })
                 }
             }
-            if (isPoke && !merged) callPokeAt[session.callId] = System.currentTimeMillis()
+            // 窗口滑动：无论合并与否，这次触发都是下一窗的起点（旧版只在开新条时刷，
+            // 1.5s 一过连戳就断——「最多戳十一下」的根因）。
+            if (mergeable) callActionAt[session.callId] = System.currentTimeMillis()
         }
     }
 
@@ -1752,7 +1756,7 @@ class WechatViewModel(
     }
 
     private fun writeCallEnded(session: VideoCallSession) {
-        callPokeAt.remove(session.callId)
+        callActionAt.remove(session.callId)
         val elapsed = (android.os.SystemClock.elapsedRealtime() - session.startedElapsed).coerceAtLeast(0L)
         // 记录时间与时长都按「故事时钟锚点 + 真实流逝」算：记录行落在故事时间线上，
         // durationSec 仍是真实通话秒数（withEndedCall 按 endedAt - startedAt 算）。
@@ -1774,7 +1778,7 @@ class WechatViewModel(
     private fun abandonCallState() {
         cancelDial()
         cancelCallScope()
-        callPokeAt.clear()
+        callActionAt.clear()
         _videoCallBusyChatId.value = null
         callFramesLaunched = 0
         callFramesSettled = 0

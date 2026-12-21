@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -293,12 +295,13 @@ private fun CallPage(
         else -> WechatTimeFormat.callDayPart(data.nowMillis)
     }
     // 动作条的反馈动效（§8.5）：戳的涟漪 / 爱心飘过 / 小字上浮，纯展示层不吃触摸。
-    var fx by remember { mutableStateOf<CallFx?>(null) }
+    // 长按连发时每颗脉冲一个动效，同时在场（抖音式爱心就是一层层叠着飘上去的）。
+    val fxList = remember { mutableStateListOf<CallFx>() }
     var fxTick by remember { mutableIntStateOf(0) }
     // 话题卡（§8.6）：点一张填进输入框并从行里移除；新回复带新一批时重置。
     var usedCards by remember(state.topicCards) { mutableStateOf(setOf<String>()) }
     val topicCards = state.topicCards.filter { it !in usedCards }
-    // 动作管理弹窗（⋯ 菜单 → 通话动作…）。
+    // 动作管理弹窗（⋯ 菜单 → 通话动作…，或动作条尾部的 +）。
     var actionEditorOpen by remember { mutableStateOf(false) }
     // 返回键 / 侧边滑动返回 = 最小化（与左上角按钮一致）；挂断只走红色挂断钮 / 对方 [挂断]。
     BackHandler { if (!state.endedNotice) onMinimize() }
@@ -317,8 +320,8 @@ private fun CallPage(
         bubblesVisible = bubblesVisible,
         avatarGlow = avatarGlow,
         dayPart = dayPart,
-        fx = fx,
-        onFxDone = { fx = null },
+        fxList = fxList,
+        onFxDone = { fxList.remove(it) },
         stageActions = WechatCallActions.effective(settings.callActions),
         onBackgroundTap = { bubblesVisible = !bubblesVisible },
         onMinimize = if (state.endedNotice) null else onMinimize,
@@ -342,12 +345,13 @@ private fun CallPage(
                         onGenerate = onGenerateReply,
                     )
                 }
-                // 动作条（§8.5）：点 chip = 动作句落一条我的消息（进下一轮上下文）+ 画面反馈。
+                // 动作条（§8.5）：点 chip = 动作句落一条我的消息（进下一轮上下文）+ 画面反馈；
+                // 戳一戳 / ❤️ 长按自动连发（140ms 脉冲，合并进同一条计数）；尾部 + 打开动作管理。
                 val pokedFxText = stringResource(R.string.wx_call_fx_poked)
                 CallActionBar(
                     actions = WechatCallActions.effective(settings.callActions),
                     onAction = { action ->
-                        fx = CallFx(
+                        fxList += CallFx(
                             id = ++fxTick,
                             emoji = action.emoji,
                             text = if (action.id == WX_CALL_ACT_POKE) pokedFxText else action.text,
@@ -355,6 +359,7 @@ private fun CallPage(
                         )
                         onCallAction(action)
                     },
+                    onManage = { actionEditorOpen = true },
                 )
                 // 话题卡（§8.6）：输入框有内容时整行隐藏（不抢空间、不误覆盖草稿）。
                 if (topicCards.isNotEmpty() && input.isBlank()) {
@@ -460,9 +465,9 @@ private fun CallStage(
     avatarGlow: WxAvatarGlow = WxAvatarGlow.None,
     /** 画面时段（§8.4）：帧图滤镜 + 暗角；DAY 无滤镜无暗角。 */
     dayPart: CallDayPart = CallDayPart.DAY,
-    /** 动作反馈动效（§8.5）：null = 没有。纯展示层，不吃触摸。 */
-    fx: CallFx? = null,
-    onFxDone: () -> Unit = {},
+    /** 动作反馈动效（§8.5）：可多颗同时在场上（长按连发的爱心一层层飘）。纯展示层，不吃触摸。 */
+    fxList: List<CallFx> = emptyList(),
+    onFxDone: (CallFx) -> Unit = {},
     onBackgroundTap: () -> Unit,
     onMinimize: (() -> Unit)? = null,
     /** 生效的通话动作清单（§8.5）：动作胶囊的 label / emoji 按它解析；快照页用内置。 */
@@ -570,9 +575,10 @@ private fun CallStage(
                     .padding(top = 66.dp),
             )
         }
-        // 动作反馈动效（§8.5）：涟漪 / 爱心 / 上浮小字，放最上层、不吃触摸（pointerInput 不挂）。
-        fx?.let { current ->
-            key(current.id) { CallFxLayer(fx = current, onDone = onFxDone) }
+        // 动作反馈动效（§8.5）：涟漪 / 爱心 / 上浮小字，放最上层、不吃触摸（pointerInput 不挂）；
+        // 每颗独立动画，长按连发时同时在场、各自淡出。
+        fxList.forEach { current ->
+            key(current.id) { CallFxLayer(fx = current, onDone = { onFxDone(current) }) }
         }
         if (endedNotice) {
             Box(
@@ -710,15 +716,9 @@ private fun CallHeader(
                     style = TextStyle(shadow = shadow),
                 )
                 // 信号指示（仿真）：画面在生成 = 只亮一格（信号一般），空闲 = 三格全亮（信号良好）。
+                // 只留图标——「信号良好」四个字在窄屏会被名字和计时挤变形。
                 Spacer(Modifier.width(8.dp))
                 CallSignalBars(busy = frameBusy)
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    stringResource(if (frameBusy) R.string.wx_call_signal_weak else R.string.wx_call_signal_good),
-                    color = Color.White.copy(alpha = if (frameBusy) 0.72f else 0.9f),
-                    fontSize = 12.sp,
-                    style = TextStyle(shadow = shadow),
-                )
             }
         }
         // 本轮画面正在生成：右上角的转圈（靠近页面上方，一眼能看到）。
@@ -1443,10 +1443,32 @@ private data class CallFx(
     val ripple: Boolean,
 )
 
-/** 动作条（§8.5）：输入栏上方一行横向滚动的 chip。点 chip = 动作句落一条我的消息（进下一轮）+ 反馈动效。 */
+/** 长按连发的脉冲间隔：140ms 一下（抖音爱心节奏）。脉冲在 1.5s 窗口内合并进同一条计数。 */
+private const val CALL_ACTION_REPEAT_MILLIS = 140L
+
+/**
+ * 动作条（§8.5）：输入栏上方一行横向滚动的 chip。点 chip = 动作句落一条我的消息（进下一轮）
+ * + 反馈动效；可连发的动作（戳一戳 / ❤️）**按住不放自动加**——按下即触发一次，超过长按
+ * 时限后按 140ms 脉冲连发，松手停。尾部一枚 + 打开动作管理。
+ */
 @Composable
-private fun CallActionBar(actions: List<WxCallAction>, onAction: (WxCallAction) -> Unit) {
+private fun CallActionBar(
+    actions: List<WxCallAction>,
+    onAction: (WxCallAction) -> Unit,
+    onManage: () -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
+    // 长按连发：手势循环只负责「按下即发一次 + 确认长按 + 盯松手」，脉冲由这个标志驱动的
+    // 协程按 140ms 打点（受限的 AwaitPointerEventScope 里挂不了 withTimeout/launch）。
+    var repeatingId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(repeatingId) {
+        val id = repeatingId ?: return@LaunchedEffect
+        val held = actions.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        while (true) {
+            delay(CALL_ACTION_REPEAT_MILLIS)
+            onAction(held)
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1455,16 +1477,43 @@ private fun CallActionBar(actions: List<WxCallAction>, onAction: (WxCallAction) 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         actions.forEach { action ->
+            val shape = RoundedCornerShape(50)
+            val chipBase = Modifier
+                .clip(shape)
+                .background(Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
             Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.38f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
-                    .clickable {
-                        // 轻触反馈一声（§8.5），不做音效。
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAction(action)
-                    }
+                chipBase
+                    .then(
+                        if (WechatCallActions.isMergeable(action.id)) {
+                            // 连发 chip：按下即触发一次；长按确认后置标志让脉冲协程连发，
+                            // 盯到松手即停（按住不动没有事件也没关系，松手必有 up）。
+                            Modifier.pointerInput(action.id) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onAction(action)
+                                    val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                    repeatingId = action.id
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!change.pressed) break
+                                        // 按住期间吃掉事件，别让动作条横向滚动。
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    repeatingId = null
+                                }
+                            }
+                        } else {
+                            Modifier.clickable {
+                                // 轻触反馈一声（§8.5），不做音效。
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAction(action)
+                            }
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -1474,6 +1523,23 @@ private fun CallActionBar(actions: List<WxCallAction>, onAction: (WxCallAction) 
                     fontWeight = FontWeight.Medium,
                 )
             }
+        }
+        // 尾部的 +：动作条拉到最后就能加动作（同 ⋯ 菜单的「通话动作…」）。
+        val plusShape = RoundedCornerShape(50)
+        Box(
+            Modifier
+                .clip(plusShape)
+                .background(Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.30f), plusShape)
+                .clickable(onClick = onManage)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            WxIcon(
+                WxIcAdd,
+                contentDescription = stringResource(R.string.wx_call_act_add),
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -1573,11 +1639,12 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
     }
 }
 
-/** 通话动作胶囊（§8.5）：图标 + 「戳一戳 ×3」，我方侧小胶囊；不按台词气泡画、无语音入口。 */
+/** 通话动作胶囊（§8.5）：图标 + 「戳一戳 ×3」/「❤️ ×5」，我方侧小胶囊；不按台词气泡画、无语音入口。 */
 @Composable
 private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>) {
     val action = actions.firstOrNull { it.id == msg.act }
-    val count = if (msg.act == WX_CALL_ACT_POKE) WechatCallActions.pokeCount(msg.text) else 1
+    // 连发类动作（戳一戳 / ❤️）从句子里解析累计次数，没有上限；计数 >1 才带 ×N。
+    val count = if (WechatCallActions.isMergeable(msg.act)) WechatCallActions.mergeCount(msg.text) else 1
     val shape = RoundedCornerShape(50)
     Row(
         Modifier
@@ -1588,10 +1655,11 @@ private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val emoji = action?.emoji.orEmpty()
-        if (emoji.isNotEmpty()) {
+        // ❤️ 的 label 本身就是表情：带 ×N 时 count 文案已含它，不重复画前缀。
+        if (emoji.isNotEmpty() && emoji != action?.label) {
             Text(emoji, fontSize = 14.sp)
             Spacer(Modifier.width(5.dp))
-        } else {
+        } else if (emoji.isEmpty()) {
             WxIcon(
                 WxIcInner,
                 contentDescription = null,

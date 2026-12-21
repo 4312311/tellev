@@ -2170,6 +2170,7 @@ wx_call_act_closeup_text	(leans closer to the camera)	（顔をカメラに近�
 wx_call_act_silent_label	Silence	沈黙	침묵
 wx_call_act_silent_text	(says nothing, quietly watching you)	（何も言わず、静かにあなたを見つめる）	(말없이 조용히 바라본다)
 wx_call_act_heart_text	(sends you a heart)	（ハートを送る）	(하트를 보낸다)
+wx_call_act_heart_multi	(sends %1$d hearts in a row)	（ハートを%1$d個続けて送る）	(하트를 %1$d개 연속으로 보낸다)
 wx_call_fx_poked	Poked	つついた	콕
 wx_call_act_chip_count	%1$s ×%2$d	%1$s ×%2$d	%1$s ×%2$d
 wx_call_act_editor_title	Call actions	通話アクション	통화 동작
@@ -2195,8 +2196,6 @@ wx_profile_discard_title	Discard changes?	変更を破棄しますか？	변경 
 wx_profile_discard_text	You have unsaved changes. They will be lost if you leave.	未保存の変更があります。このまま離れると失われます。	저장하지 않은 변경이 있어요. 나가면 사라집니다.
 wx_discard	Discard	破棄	버리기
 wx_profile_keep_editing	Keep editing	編集を続ける	계속 편집
-wx_call_signal_good	Good signal	電波状況：良好	신호 양호
-wx_call_signal_weak	Weak signal	電波状況：不安定	신호 약함
 wx_call_summary_lines	%1$d messages said	%1$d 件のやりとり	대화 %1$d번
 tts_voxcpm2_params_header	VoxCPM2 voice parameters	VoxCPM2 音声パラメータ	VoxCPM2 음성 매개변수
 tts_cfg_header	Style adherence (cfg)	スタイル追従強度（cfg）	스타일 부합 강도(cfg)
