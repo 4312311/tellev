@@ -38,6 +38,9 @@ import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
+import app.tellev.core.wechat.WX_CALL_ACT_POKE
+import app.tellev.core.wechat.WxCallAction
+import app.tellev.core.wechat.WechatCallActions
 import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_CALL_DIRECTION_IN
@@ -203,6 +206,8 @@ class WechatViewModel(
         val contactId: String,
         /** 用户主叫（out）还是对方主叫（in）——决定接通首轮的触发语境（§4.3）。 */
         val outgoing: Boolean,
+        /** 接通后由用户先开口：发起通话时填的第一句话已落成带 callId 的用户消息。 */
+        val userOpened: Boolean = false,
         /** 故事时钟锚点：落「通话时长」记录的时间不早于它；时长按真实流逝算。 */
         val startedAtMillis: Long,
         /** 接通瞬间的 [android.os.SystemClock.elapsedRealtime]：计时与每轮已进行时长按它算。 */
@@ -213,7 +218,14 @@ class WechatViewModel(
         val endedNotice: Boolean = false,
         /** 已最小化：微信内显示悬浮小窗，点它恢复全屏；离开微信不挂断。 */
         val minimized: Boolean = false,
+        /** 挂断后的总结（时长 + 对话句数）：通话页据此显示总结卡片再退出。 */
+        val summary: CallSummary? = null,
+        /** 本轮 AI 给的话题卡（§8.6）：随每轮回复整体刷新，没带就保留上一批；内存态不落盘。 */
+        val topicCards: List<String> = emptyList(),
     )
+
+    /** 挂断总结卡片的数据：真实流逝的时长与本场通话里双方说过的台词句数。 */
+    data class CallSummary(val durationSec: Int, val lines: Int)
 
     private val _videoCall = MutableStateFlow<VideoCallSession?>(null)
     val videoCall: StateFlow<VideoCallSession?> = _videoCall
@@ -488,7 +500,16 @@ class WechatViewModel(
                 )
                 abandonCallState()
                 _sessionId.value = targetId
-                _data.value = readPhone(targetId)
+                // 进程在通话中被杀的兜底（§1.5 视频通话设计文档）：挂断回执没写过、通话内容
+                // 在私聊列表被过滤——读档时把从未正常结束的通话收尾落「通话时长」记录行，
+                // 快照入口由此恢复（红点背后的话也就点得进去了）。
+                val loaded = readPhone(targetId)
+                if (!updatePhone { WechatReplyAssembler.closeStaleCalls(it) { sec ->
+                        UiStrings.get(S.wx_call_duration, WechatPromptKit.callClock(sec * 1000L))
+                    } }
+                ) {
+                    _data.value = loaded
+                }
                 refreshPersonaMismatch()
                 boundOnce = true
                 storyBridge?.sessionId = targetId
@@ -911,6 +932,33 @@ class WechatViewModel(
             val now = _data.value.nowMillis
             updatePhone { current ->
                 val message = WechatReplyAssembler.userMessage(current, newMessageId(), trimmed, now, quote, quoteText)
+                current.copy(chats = current.chats.map { chat ->
+                    if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
+                })
+            }
+        }
+    }
+
+    /**
+     * 「我」发一条语音（输入栏语音按钮 → 弹窗输入这段语音说的话）：落 voice 类型的消息，
+     * 同 [sendMessage] 的门控（通话锁 / 时间同步），不自动请求回复。点开只展开文字——
+     * 「我」没有可设置的音色，不走 TTS。
+     */
+    fun sendVoiceMessage(chatId: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            val now = _data.value.nowMillis
+            updatePhone { current ->
+                val message = WechatReplyAssembler.userVoiceMessage(current, newMessageId(), trimmed, now)
                 current.copy(chats = current.chats.map { chat ->
                     if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
                 })
@@ -1345,8 +1393,12 @@ class WechatViewModel(
     fun videoCallAvailable(chat: WxChat): Boolean =
         chat.type == WX_CHAT_SINGLE && _settings.value.slotTier(WechatPromptSlot.SINGLE) == WX_TIER_IMAGE
 
-    /** 点「＋」面板的「视频通话」：假振铃 1-2s 后必接通（§1.2），接通即触发对方首轮回复。 */
-    fun startVideoCall(chatId: String) {
+    /**
+     * 点「＋」面板的「视频通话」：假振铃 1-2s 后必接通（§1.2），接通即触发对方首轮回复。
+     * [openingText] 非空 = 用户填了接通后的第一句话：接通时先落一条带 callId 的用户消息，
+     * 首轮由对方接这句话（而不是对方先开口）。
+     */
+    fun startVideoCall(chatId: String, openingText: String = "") {
         val sessionId = _sessionId.value ?: return
         if (_videoCall.value != null || _dialingChatId.value != null) return
         if (!_data.value.timeSynced) {
@@ -1355,12 +1407,13 @@ class WechatViewModel(
         }
         val chat = _data.value.chat(chatId) ?: return
         if (!videoCallAvailable(chat)) return
+        val opening = openingText.trim()
         _dialingChatId.value = chatId
         dialJob = viewModelScope.launch {
             delay(1500)
             if (_dialingChatId.value != chatId) return@launch
             _dialingChatId.value = null
-            connectCall(sessionId, chatId, chat.contactId, outgoing = true)
+            connectCall(sessionId, chatId, chat.contactId, outgoing = true, openingLine = opening)
         }
     }
 
@@ -1417,7 +1470,13 @@ class WechatViewModel(
         }
     }
 
-    private fun connectCall(sessionId: String, chatId: String, contactId: String, outgoing: Boolean) {
+    private fun connectCall(
+        sessionId: String,
+        chatId: String,
+        contactId: String,
+        outgoing: Boolean,
+        openingLine: String = "",
+    ) {
         val callId = "call-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
         val startedAtMillis = _data.value.nowMillis
         val startedElapsed = android.os.SystemClock.elapsedRealtime()
@@ -1430,8 +1489,22 @@ class WechatViewModel(
             durationSec = 0,
             lastFramePath = "",
         )
+        // 用户填的第一句话：和建通话同一次落档，首轮请求前它已经在记录里（带 callId，只在通话页显示）。
+        val opening = openingLine.trim()
+        val userOpened = outgoing && opening.isNotEmpty()
         viewModelScope.launch {
-            val stored = updatePhone { WechatReplyAssembler.withNewCall(it, call) }
+            val stored = updatePhone { current ->
+                val withCall = WechatReplyAssembler.withNewCall(current, call)
+                if (!userOpened) {
+                    withCall
+                } else {
+                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), opening, current.nowMillis)
+                        .copy(callId = callId)
+                    withCall.copy(chats = withCall.chats.map { chat ->
+                        if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
+                    })
+                }
+            }
             if (!stored || _sessionId.value != sessionId) return@launch
             callFramesLaunched = 0
             callFramesSettled = 0
@@ -1441,6 +1514,7 @@ class WechatViewModel(
                 chatId = chatId,
                 contactId = contactId,
                 outgoing = outgoing,
+                userOpened = userOpened,
                 startedAtMillis = startedAtMillis,
                 startedElapsed = startedElapsed,
             )
@@ -1473,6 +1547,60 @@ class WechatViewModel(
         }
     }
 
+    /**
+     * 每场通话最近一次戳的真实时钟时刻（System.currentTimeMillis）：手机时钟在通话里不走，
+     * 连戳的 1.5s 窗口只能按真实流逝算。挂断 / 结束时清掉。
+     */
+    private val callPokeAt = mutableMapOf<String, Long>()
+
+    /**
+     * 通话动作条的一颗（§8.5）：把动作句落一条带 callId 的动作消息（act 标 id），进下一轮
+     * 上下文，不自动请求。戳一戳有连戳合并：最后一条未被回复的戳落库 1.5s 内再戳，改写它
+     * 成「（连戳了你 N 下）」，计数递增——生成中途被改写的那条，在途请求用的是旧版本，
+     * 下一轮自然带上新版本。其余动作每次新开一条。
+     */
+    fun sendCallAction(action: WxCallAction) {
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        val isPoke = action.id == WX_CALL_ACT_POKE
+        viewModelScope.launch {
+            val wallNow = System.currentTimeMillis()
+            var merged = false
+            updatePhone { current ->
+                val chat = current.chat(session.chatId)
+                if (chat == null) return@updatePhone current
+                val target = if (isPoke) {
+                    WechatCallActions.pokeMergeTarget(
+                        chat, session.callId,
+                        lastPokeAtMillis = callPokeAt[session.callId] ?: 0L,
+                        wallNowMillis = wallNow,
+                    )
+                } else null
+                if (target != null) {
+                    merged = true
+                    WechatReplyAssembler.editedMessage(
+                        current, session.chatId, target.id,
+                        WechatCallActions.pokeSentence(WechatCallActions.pokeCount(target.text) + 1),
+                    )
+                } else {
+                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), action.text, current.nowMillis)
+                        .copy(callId = session.callId, act = action.id)
+                    current.copy(chats = current.chats.map { chat ->
+                        if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
+                    })
+                }
+            }
+            if (isPoke && !merged) callPokeAt[session.callId] = System.currentTimeMillis()
+        }
+    }
+
+    /** 通话动作条当前生效的清单：设置里的自定义，null（或空）用内置默认。 */
+    fun callActions(settings: WechatSettings): List<WxCallAction> = WechatCallActions.effective(settings.callActions)
+
     /** 通话页「生成回复」：对用户在本场通话里连发的所有待回复消息要一轮回复。 */
     fun generateCallReply() {
         val session = _videoCall.value ?: return
@@ -1502,6 +1630,7 @@ class WechatViewModel(
                     elapsedMillis = android.os.SystemClock.elapsedRealtime() - session.startedElapsed,
                     opening = opening,
                     outgoing = session.outgoing,
+                    userOpened = opening && session.userOpened,
                     lastFramePrompt = session.lastFramePrompt,
                 ),
                 windowOpen = { _openChatId.value == session.chatId },
@@ -1520,10 +1649,16 @@ class WechatViewModel(
         if (_sessionId.value == sessionId) _data.value = readPhone(sessionId)
         val live = _videoCall.value?.takeIf { it.callId == session.callId } ?: return
         if (res.framePrompt != null) {
-            // 帧链延续：本轮帧（声明的或兜底沿用的）成为下一轮的「上一帧」。
-            _videoCall.value = live.copy(lastFramePrompt = res.framePrompt)
             callFramesLaunched++
             refreshCallFrameBusy()
+        }
+        // 帧链延续（本轮帧成为下一轮的「上一帧」）与话题卡刷新（§8.6）一起落：新回复带了
+        // 话题就整体替换，没带就保留上一批。两样都变时一次写完，避免中间态闪两帧。
+        if (res.framePrompt != null || res.topicCards.isNotEmpty()) {
+            _videoCall.value = live.copy(
+                lastFramePrompt = res.framePrompt ?: live.lastFramePrompt,
+                topicCards = res.topicCards.ifEmpty { live.topicCards },
+            )
         }
         if (!res.ok) {
             reportError(res.error)
@@ -1532,7 +1667,10 @@ class WechatViewModel(
         if (res.hangup) endCallByAi(live)
     }
 
-    /** 用户挂断（红钮 / 返回键）：立即结束并落「通话时长」记录（§1.5）。 */
+    /**
+     * 用户挂断（红钮）：结束并落「通话时长」记录（§1.5）。会话先带总结挂住——通话页显示
+     * 「通话已结束 · mm:ss · N 句对话」卡片，[CALL_SUMMARY_MILLIS] 后自动退出（与对方挂断一致）。
+     */
     fun hangUpVideoCall() {
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
@@ -1541,8 +1679,13 @@ class WechatViewModel(
         callFramesLaunched = 0
         callFramesSettled = 0
         _videoCallFrameBusy.value = false
-        _videoCall.value = null
         writeCallEnded(session)
+        _videoCall.value = session.copy(endedNotice = true, minimized = false, summary = callSummary(session))
+        viewModelScope.launch {
+            delay(CALL_SUMMARY_MILLIS)
+            if (_videoCall.value?.callId == session.callId) _videoCall.value = null
+            releaseCallScopeIfIdle()
+        }
     }
 
     /** 最小化：通话继续，微信内显示悬浮小窗（点它回全屏）。 */
@@ -1588,15 +1731,28 @@ class WechatViewModel(
     private fun endCallByAi(session: VideoCallSession) {
         if (_videoCall.value?.callId != session.callId) return
         writeCallEnded(session)
-        _videoCall.value = session.copy(endedNotice = true, minimized = false)
+        _videoCall.value = session.copy(endedNotice = true, minimized = false, summary = callSummary(session))
         viewModelScope.launch {
-            delay(1500)
+            delay(CALL_SUMMARY_MILLIS)
             if (_videoCall.value?.callId == session.callId) _videoCall.value = null
             releaseCallScopeIfIdle()
         }
     }
 
+    /** 总结卡片的停留时长：要让「通话 mm:ss · N 句对话」读得完。 */
+    private val CALL_SUMMARY_MILLIS = 2600L
+
+    /** 本场通话的总结：时长按真实流逝，句数按带 callId 的双方台词（帧图不算；动作胶囊 §8.5 也不算）。 */
+    private fun callSummary(session: VideoCallSession): WechatViewModel.CallSummary {
+        val elapsed = (android.os.SystemClock.elapsedRealtime() - session.startedElapsed).coerceAtLeast(0L)
+        val lines = _data.value.chat(session.chatId)?.messages?.count {
+            it.callId == session.callId && it.act == null && (it.type == WX_MSG_TEXT || it.type == WX_MSG_QUOTE)
+        } ?: 0
+        return CallSummary(durationSec = (elapsed / 1000L).toInt(), lines = lines)
+    }
+
     private fun writeCallEnded(session: VideoCallSession) {
+        callPokeAt.remove(session.callId)
         val elapsed = (android.os.SystemClock.elapsedRealtime() - session.startedElapsed).coerceAtLeast(0L)
         // 记录时间与时长都按「故事时钟锚点 + 真实流逝」算：记录行落在故事时间线上，
         // durationSec 仍是真实通话秒数（withEndedCall 按 endedAt - startedAt 算）。
@@ -1618,6 +1774,7 @@ class WechatViewModel(
     private fun abandonCallState() {
         cancelDial()
         cancelCallScope()
+        callPokeAt.clear()
         _videoCallBusyChatId.value = null
         callFramesLaunched = 0
         callFramesSettled = 0

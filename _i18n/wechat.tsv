@@ -8,7 +8,6 @@ wx_time_yesterday	昨天
 wx_more	更多
 wx_menu_delete_chat	删除该聊天
 wx_delete_chat_confirm	将删除「%1$s」的全部聊天记录，联系人会保留。
-wx_voice_unsupported	这部手机不支持语音输入，请用键盘打字
 wx_emoji_panel	表情
 wx_empty_chats	还没有聊天，去通讯录添加联系人吧
 wx_chat_unnamed	未命名
@@ -55,6 +54,7 @@ wx_typing_indicator	对方正在输入…
 wx_typing_elapsed	已等待 %1$d 秒
 wx_reply_done_elapsed	已回复 · 耗时 %1$d 秒
 wx_menu_auto_hide_timer	回复完成后自动收起计时
+wx_menu_tts_emotion	TTS 情绪：%1$s
 wx_chat_time_label	微信时间 %1$s
 wx_time_unsynced_banner	微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间
 wx_time_unsynced_no_contacts	微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）
@@ -256,7 +256,6 @@ wx_error_data_unreadable	手机数据文件读取失败，本次操作已取消�
 wx_error_time_not_synced	微信时间还未同步，先回正文聊一轮或手动设置时间
 wx_story_unrouted	正文里有 %1$d 段微信消息找不到对应的联系人或群聊，已跳过
 wx_contact_generate_user_turn	请按要求生成联系人。
-wx_send_message	发消息
 wx_avatar_change	更换头像
 wx_avatar_crop	裁剪头像
 wx_contact_delete_confirm	将删除联系人「%1$s」：聊天窗口和 TA 的朋友圈内容会一并删除。
@@ -538,7 +537,6 @@ wx_call_hangup	挂断
 wx_call_ended	通话已结束
 wx_call_input_hint	说点什么…
 wx_call_close	关闭
-wx_call_typing	对方正在输入…
 wx_call_minimize	最小化
 wx_call_mini_hint	点按恢复
 wx_call_chat_locked	视频通话进行中，请先挂断后再发送消息
@@ -578,3 +576,57 @@ wx_media_library_today	今天
 wx_media_library_yesterday	昨天
 wx_media_deleted_image	该图片已删除
 wx_media_deleted_video	该视频已删除
+wx_voice_compose_title	发送语音
+wx_voice_compose_hint	输入这段语音要说的话：发送后显示为语音条，点开可以看文字（「我」没有音色，不朗读）。
+wx_voice_compose_placeholder	想说的话…
+wx_voice_compose_duration	显示为 %1$d 秒的语音条
+wx_call_open_title	发起视频通话
+wx_call_open_hint	可以先说第一句话：接通后由你开口，对方接着回应。留空则接通后对方先开口。
+wx_call_open_placeholder	第一句话（可留空）
+wx_call_open_direct	直接拨打
+wx_call_open_with_text	带话发起
+wx_call_speaking	对方正在说话…
+wx_call_frame_pending	等待画面…
+wx_call_menu_daynight	画面时段
+wx_call_menu_daynight_auto	跟随微信时间
+wx_call_menu_daynight_day	固定白天
+wx_call_menu_daynight_night	固定夜晚
+wx_call_menu_topic_cards	话题卡
+wx_call_menu_actions	通话动作…
+wx_call_act_poke_label	戳一戳
+wx_call_act_poke_text	（戳了戳你）
+wx_call_act_poke_multi	（连戳了你 %1$d 下）
+wx_call_act_closeup_label	凑近
+wx_call_act_closeup_text	（把脸凑近镜头）
+wx_call_act_silent_label	沉默
+wx_call_act_silent_text	（没说话，安静地看着你）
+wx_call_act_heart_text	（给你发了个爱心）
+wx_call_fx_poked	戳了戳
+wx_call_act_chip_count	%1$s ×%2$d
+wx_call_act_editor_title	通话动作
+wx_call_act_editor_hint	动作会把句子作为你的消息发进通话，下一轮 AI 会看到；可增删改、排序，恢复默认回内置四条。
+wx_call_act_add	添加动作
+wx_call_act_restore	恢复默认
+wx_call_act_field_label	名称
+wx_call_act_field_text	句子
+wx_call_act_field_emoji	表情
+wx_call_act_move_up	上移
+wx_call_act_move_down	下移
+wx_call_act_delete	删除动作
+wx_contact_set_profile	设置朋友资料
+wx_contact_delete_menu	删除联系人
+wx_profile_section_basic	基本信息
+wx_profile_section_avatar_prompt	AI 头像提示词
+wx_field_nickname_required	必填
+wx_field_remark_hint	只在自己这边显示
+wx_field_relation_hint	如：同事、大学室友
+wx_field_persona_hint	性格、说话风格、与 TA 的来历等，AI 会按它来扮演
+wx_tts_voice_label	音色
+wx_profile_discard_title	放弃修改？
+wx_profile_discard_text	有还没保存的修改，离开后会丢失。
+wx_discard	放弃
+wx_profile_keep_editing	继续编辑
+wx_call_signal_good	信号良好
+wx_call_signal_weak	信号一般
+wx_call_summary_lines	%1$d 句对话
+wx_menu_tts_voice_params	语音参数

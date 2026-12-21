@@ -1496,6 +1496,38 @@ class WechatPromptKitTest {
         assertTrue(proxy.contains("整行最前面的发送人一律写「我」"))
     }
 
+    @Test fun `voice prompts ask for spoken text with punctuation and no emoji or stage directions`() {
+        for (tier in WX_TIERS) {
+            val single = WechatPromptKit.initialSingleChatPrompt(tier)
+            val group = WechatPromptKit.initialGroupChatPrompt(tier)
+            val story = WechatPromptKit.initialStoryWechatPrompt(tier)
+            listOf("single" to single, "group" to group, "story" to story).forEach { (kind, prompt) ->
+                assertTrue("$kind/$tier voice rule lacks punctuation", prompt.contains("写全标点"))
+                assertTrue("$kind/$tier voice rule lacks no-emoji", prompt.contains("emoji"))
+                assertTrue("$kind/$tier voice rule lacks comma mapping", prompt.contains("顿号、冒号、分号一律写成「，」"))
+                assertTrue("$kind/$tier voice rule lacks ellipsis", prompt.contains("迟疑、欲言又止用「……」"))
+                // 朗读指令括号：半角、段首、每段一个、只写听觉、正向、转折拆段、方言绑定人设。
+                assertTrue("$kind/$tier voice rule lacks half-width directive", prompt.contains("朗读指令写在半角括号 ( ) 里"))
+                assertTrue("$kind/$tier voice rule lacks one-per-segment", prompt.contains("一段只能有一个"))
+                assertTrue("$kind/$tier voice rule lacks audible-only", prompt.contains("括号里只写听得出来的东西"))
+                assertTrue("$kind/$tier voice rule lacks visual-action filter", prompt.contains("只有眼睛看得见的动作"))
+                assertTrue("$kind/$tier voice rule lacks positive phrasing", prompt.contains("只正向描述"))
+                assertTrue("$kind/$tier voice rule lacks segment split", prompt.contains("情绪明显转折时另起一段"))
+                assertTrue("$kind/$tier voice rule lacks persona-bound dialect", prompt.contains("人设里有明确方言或口音的角色可以说方言"))
+                assertTrue("$kind/$tier voice rule lacks quote ban", prompt.contains("引号（“”「」《》【】）"))
+                // 旧的全角语气括号写法不再出现。
+                assertTrue("$kind/$tier still has full-width tone bracket", !prompt.contains("（压低声音）"))
+            }
+            assertTrue(single.contains("[语音]{{chatName}}: (压低声音，语速偏快，带着憋不住的火气)我跟你说……今天那个客户真是气死我了！(吸了口气，语速放缓)算了，不提了，越说越气。"))
+            assertTrue(group.contains("[语音]陈阳: (语速偏快，句尾带着压不住的火气)我跟你们说，这事儿离谱得很！(叹气，声音沉下去)真是服了。"))
+            assertTrue(story.contains("[语音]林雨: (压低声音，气息贴近麦克风，像在说什么秘密)我跟你说……今天遇到个人，你绝对猜不到！(声音放松，带点笑意)回头见面再讲。"))
+        }
+        val proxy = WechatPromptKit.initialProxySendPrompt()
+        assertTrue(proxy.contains("写全标点"))
+        assertTrue(proxy.contains("朗读指令写在半角括号 ( ) 里"))
+        assertTrue(proxy.contains("[语音]我: (有气无力，声音发虚，句尾拖长往下掉)今天真的好累啊……先不聊了。"))
+    }
+
     @Test fun `the chat user turn reminder names the sender rule for single and group windows`() {
         val d = data(contacts = listOf(contact("p1", "林雨")))
         val singleTurn = WechatPromptKit.chatUserTurn(d, singleChat("p1"))
@@ -1506,5 +1538,32 @@ class WechatPromptKitTest {
         assertTrue(groupTurn.contains("发送人写发言的群成员"))
         assertTrue(groupTurn.contains("不能写成 阿测"))
         assertFalse(groupTurn.contains("{{"))
+    }
+
+    @Test fun `a voice message from the user nudges the contact to answer by voice`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        fun me(id: String, type: String, text: String) = WxMessage(id = id, senderId = WX_ME, type = type, text = text)
+        fun ai(id: String, text: String) = WxMessage(id = id, senderId = "p1", type = WX_MSG_TEXT, text = text, fromAi = true)
+        fun group(messages: List<WxMessage>) = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "觅食群", memberIds = listOf("p1"), messages = messages,
+        )
+        // 待回复里有「我」的语音：强提醒（这一轮可以多回几条 [语音]），宏展开。
+        val pending = WechatPromptKit.chatUserTurn(d, singleChat("p1", listOf(me("m1", WX_MSG_VOICE, "今天好累"))))
+        assertTrue(pending.contains("阿测 刚发来的是语音消息"))
+        assertTrue(pending.contains("多发几条 [语音]"))
+        assertFalse(pending.contains("{{"))
+        // 对方已经回过那条语音、后来只是最近发过：轻提醒。
+        val answered = WechatPromptKit.chatUserTurn(
+            d, singleChat("p1", listOf(me("m1", WX_MSG_VOICE, "今天好累"), ai("m2", "怎么啦"), me("m3", WX_MSG_TEXT, "没事"))),
+        )
+        assertTrue(answered.contains("最近也在发语音"))
+        assertFalse(answered.contains("刚发来的是语音消息"))
+        // 没发过语音：没有提醒；群聊是另一种措辞；通话轮次不加（通话里没有 [语音]）。
+        assertFalse(WechatPromptKit.chatUserTurn(d, singleChat("p1", listOf(me("m1", WX_MSG_TEXT, "早")))).contains("语音"))
+        assertTrue(WechatPromptKit.chatUserTurn(d, group(listOf(me("m1", WX_MSG_VOICE, "都来")))).contains("刚在群里发的是语音消息"))
+        assertFalse(
+            WechatPromptKit.chatUserTurn(d, singleChat("p1", listOf(me("m1", WX_MSG_VOICE, "今天好累"))), call = true)
+                .contains("语音消息"),
+        )
     }
 }

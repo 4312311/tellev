@@ -64,6 +64,18 @@ val WX_AVATAR_FORMATS: List<String> = listOf(WX_AVATAR_FORMAT_ZH, WX_AVATAR_FORM
 fun normalizeAvatarFormat(format: String?): String =
     if (format in WX_AVATAR_FORMATS) format!! else WX_AVATAR_FORMAT_TAGS
 
+/** 通话画面的时段设定（[WechatSettings.callDayNight]）：按微信全局时间算 / 固定白天 / 固定夜晚。 */
+const val WX_CALL_DAYNIGHT_AUTO = "auto"
+const val WX_CALL_DAYNIGHT_DAY = "day"
+const val WX_CALL_DAYNIGHT_NIGHT = "night"
+
+/** 全部画面时段选项。 */
+val WX_CALL_DAYNIGHTS: List<String> = listOf(WX_CALL_DAYNIGHT_AUTO, WX_CALL_DAYNIGHT_DAY, WX_CALL_DAYNIGHT_NIGHT)
+
+/** [value] when it is one of [WX_CALL_DAYNIGHTS]; anything else（旧/损坏的设置）is auto. */
+fun normalizeCallDayNight(value: String?): String =
+    if (value in WX_CALL_DAYNIGHTS) value!! else WX_CALL_DAYNIGHT_AUTO
+
 /**
  * Global WeChat module settings (app-wide, not per session), persisted in the extension settings
  * JSON under the `wechat` extension id. The prompt slots keep only the user's own prompts
@@ -229,6 +241,16 @@ data class WechatSettings(
      * 关 = 计时条定格显示这轮总耗时，用户在窗口里的第一次触碰（点、滑、打字）才碰掉。
      */
     val autoHideReplyTimer: Boolean = true,
+    // ---- 通话互动增强（docs/WECHAT_VIDEO_CALL_DESIGN.md §8）----
+    /**
+     * 通话动作条的自定义动作列表（[WxCallAction]）；null = 用内置默认（[WechatCallActions.builtin]）。
+     * 「恢复默认」写回 null。
+     */
+    val callActions: List<WxCallAction>? = null,
+    /** AI 话题卡开关：回复顺风车带 3 条「你接下来可以说的话」，点选填进输入框。 */
+    val callTopicCards: Boolean = true,
+    /** 通话画面的时段（[WX_CALL_DAYNIGHTS] 之一）：auto 按微信全局时间，day / night 固定。 */
+    val callDayNight: String = WX_CALL_DAYNIGHT_AUTO,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */

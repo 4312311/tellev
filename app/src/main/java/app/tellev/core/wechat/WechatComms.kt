@@ -324,6 +324,8 @@ class WechatComms(
         val opening: Boolean = false,
         /** 用户主叫的通话（决定首轮触发语境）。 */
         val outgoing: Boolean = false,
+        /** 接通后由用户先开口（发起通话时填了第一句话，已落带 callId 的用户消息）。 */
+        val userOpened: Boolean = false,
         /** 上一帧画面的提示词（语言随生图规则）；null = 本场还没有帧（首帧 AI 不声明就不出图）。 */
         val lastFramePrompt: String? = null,
     )
@@ -342,6 +344,8 @@ class WechatComms(
         val frameFallback: Boolean = false,
         /** 本轮回复里写了 [视频来电]：已置待处理来电（调用方的「新消息」提示据此跳过空轮）。 */
         val incomingCall: Boolean = false,
+        /** 本轮解析出的话题卡（§8.6，`<topics>` 块；最多 3 条）。空 = 没带话题。 */
+        val topicCards: List<String> = emptyList(),
     ) {
         companion object {
             fun fail(message: String) = CallRoundResult(ok = false, error = message)
@@ -387,6 +391,10 @@ class WechatComms(
         if (latest.isEmpty() && callRound?.opening != true) {
             return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
         }
+        // 通话互动增强（§8.6/§8.8）：话题卡开关决定是否追加规则与解析 <topics> 块；
+        // 历史里有动作消息（act 非空）才追加「动作句不是台词」的说明。
+        val topicCardsOn = settings.callTopicCards && callRound != null
+        val hasActHistory = callRound != null && chat.messages.any { it.act != null }
 
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
@@ -410,7 +418,7 @@ class WechatComms(
                 val messages = withContext(Dispatchers.Default) {
                     buildPresetModeMessages(
                         sessionId, settings, data, chat, clock, config.providerType, preset, engine,
-                        callRound, retryNote,
+                        callRound, retryNote, topicCardsOn, hasActHistory,
                     )
                 }
                 when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
@@ -429,9 +437,12 @@ class WechatComms(
                         data, chat, clock, tier, peerGroupText,
                         opening = callRound.opening,
                         outgoing = callRound.outgoing,
+                        userOpened = callRound.userOpened,
                         elapsedMillis = callRound.elapsedMillis,
                         lastFramePrompt = callRound.lastFramePrompt,
                         settings = settings,
+                        topicCards = topicCardsOn,
+                        hasActHistory = hasActHistory,
                     )
                 }
                 val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
@@ -533,6 +544,7 @@ class WechatComms(
             frameDeclare = frameDeclare,
             frameFallback = frameFallback,
             incomingCall = incomingCall,
+            topicCards = if (topicCardsOn) WechatReplyParser.extractTopicCards(reply) else emptyList(),
         )
     }
 
@@ -664,6 +676,10 @@ class WechatComms(
         callRound: WechatComms.VideoCallRound? = null,
         /** 通话回复重试时的纠正说明：追加在通话规则之后、优先级声明之前。 */
         retryNote: String = "",
+        /** 话题卡开关（§8.6）：开着时通话尾注追加话题卡规则。 */
+        topicCards: Boolean = false,
+        /** 历史里有动作消息（§8.8）：开着时通话尾注追加动作说明。 */
+        hasActHistory: Boolean = false,
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
@@ -681,6 +697,8 @@ class WechatComms(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
                 retryNote = retryNote,
+                topicCards = topicCards,
+                hasActHistory = hasActHistory,
             )
         }
         val out = engine.build(
@@ -688,10 +706,17 @@ class WechatComms(
                 sessionId, settings, data, chat, nowMillis, providerType, preset,
                 // 回复：待回复消息剔除出历史、作为 user 输入另发（旧路径同口径）。
                 historyMessages = chat.messages.dropLast(latest.size),
-                userInput = if (callRound == null) latestText else latestText + "\n\n" + WechatPromptKit.expandMacros(
-                    WechatPromptKit.callTriggerContext(
-                        callRound.opening, callRound.outgoing, callRound.elapsedMillis, callRound.lastFramePrompt,
-                    ),
+                // user 输入后面追加的尾注：「我」发了语音的提醒（旧路径 [WechatPromptKit.chatUserTurn]
+                // 同款，通话轮次不加——通话里没有 [语音]）；通话场景再接触发语境。
+                userInput = latestText + WechatPromptKit.expandMacros(
+                    listOfNotNull(
+                        if (callRound == null) WechatPromptKit.userVoiceReminder(chat).ifEmpty { null } else null,
+                        callRound?.let {
+                            WechatPromptKit.callTriggerContext(
+                                it.opening, it.outgoing, it.elapsedMillis, it.lastFramePrompt, it.userOpened,
+                            )
+                        },
+                    ).joinToString("\n\n").let { if (it.isEmpty()) "" else "\n\n$it" },
                     WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 ),
                 macroInput = latestText,

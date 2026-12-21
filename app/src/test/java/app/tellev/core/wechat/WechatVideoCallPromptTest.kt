@@ -45,7 +45,17 @@ class WechatVideoCallPromptTest {
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
-        assertTrue(turn.contains("（把手机举高了些）喂？看得到我吗"))
+        assertTrue(turn.contains("(语速偏快，语气有点急)喂？看得到我吗？"))
+        // 说出口的话要写全标点、不带 emoji 或星号动作。
+        assertTrue(turn.contains("写全标点"))
+        assertTrue(turn.contains("不要写 emoji"))
+        // 朗读指令括号与 [语音] 共用一套（半角、段首、只写听觉）；画面动作进 [视频通话·画面] 行。
+        assertTrue(turn.contains("朗读指令写在半角括号 ( ) 里"))
+        assertTrue(turn.contains("一段只能有一个"))
+        assertTrue(turn.contains("出声的动作（轻笑、叹气、哽咽、吸了口气）都有效"))
+        assertTrue(turn.contains("只有眼睛看得见的动作"))
+        assertTrue(turn.contains("动作、表情和画面变化不进括号，想换画面就输出一行 [视频通话·画面]"))
+        assertTrue(turn.contains("人设里有明确方言或口音的角色可以说方言"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
@@ -54,8 +64,12 @@ class WechatVideoCallPromptTest {
 
     @Test fun `the call prompt shows the action-only wrong form and opening rounds demand speech first`() {
         val prompt = WechatPromptKit.initialCallPrompt()
-        assertTrue(prompt.contains("错误示范：[23:15] [视频通话]{{chatName}}: （把手机举高了些）"))
-        assertTrue(prompt.contains("只有动作没有台词，不算一条消息"))
+        assertTrue(prompt.contains("错误示范：[23:15] [视频通话]{{chatName}}: (凑近镜头，笑着看屏幕)"))
+        assertTrue(prompt.contains("只有括号没有台词，不算一条消息"))
+        assertTrue(prompt.contains("正确写法：[23:15] [视频通话]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？"))
+        // 示例里没有只剩括号的段，也没有视觉动作混进指令括号。
+        assertTrue(!prompt.contains("（把手机举高了些"))
+        assertTrue(!prompt.contains("（凑近镜头"))
         assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话] 都必须有一句说出口的台词"))
         val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
         assertTrue(outgoing.contains("第一句必须是说出口的台词"))
@@ -302,5 +316,73 @@ class WechatVideoCallPromptTest {
         assertTrue(assistant.contains("[视频通话]林雨: 看得到我吗"))
         assertTrue(assistant.contains("[视频通话·画面]林雨: "))
         assertTrue(!assistant.contains("[文本]林雨: 看得到我吗"))
+    }
+
+    @Test fun `user-opened call asks the contact to answer the user first line`() {
+        val byUser = WechatPromptKit.callTriggerContext(
+            opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null, userOpened = true,
+        )
+        assertTrue(byUser.contains("先开了口"))
+        assertTrue(byUser.contains("第一句必须是说出口的台词"))
+        assertTrue(!byUser.contains("由对方先开口"))
+        // 没填第一句（默认）照旧：接通后对方先开口。
+        assertTrue(
+            WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
+                .contains("由对方先开口"),
+        )
+    }
+
+    @Test fun `topic card rule rides both call paths only when enabled`() {
+        val d = data(contact("p1", "林雨"))
+        val on = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+            topicCards = true,
+        )
+        assertTrue(on.contains("【话题卡】"))
+        assertTrue(on.contains("<topics>"))
+        assertTrue(on.contains("</wechat> 之后另起一个块"))
+        // 代码侧常量：规则与 CALL 槽位并列追加，关闭时两个路径都没有。
+        val off = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+        )
+        assertTrue(!off.contains("【话题卡】"))
+        val vars = WechatPromptKit.buildChatMacros(d, chat("p1"), 0L)
+        val presetOn = WechatPromptKit.presetModeCallTail(WechatSettings(), chat("p1"), vars, topicCards = true)
+        val presetOff = WechatPromptKit.presetModeCallTail(WechatSettings(), chat("p1"), vars)
+        assertTrue(presetOn.contains("【话题卡】"))
+        assertTrue(!presetOff.contains("【话题卡】"))
+        // 预设路径的优先级声明仍压轴（重试说明与话题卡都插在它前面）。
+        assertTrue(presetOn.trimEnd().endsWith("一律忽略。"))
+        assertTrue(presetOn.indexOf("【话题卡】") < presetOn.indexOf("一律忽略"))
+    }
+
+    @Test fun `the act explanation rides the call turn only when act history exists`() {
+        val d = data(contact("p1", "林雨"))
+        val withoutAct = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+        )
+        assertTrue(!withoutAct.contains("按动作理解并回应"))
+        // 历史里有动作消息（act 非空）才追加。
+        val withActData = d.copy(chats = d.chats.map {
+            it.copy(messages = listOf(
+                WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "（戳了戳你）", createdAtMillis = 1L, callId = "c1", act = "poke"),
+            ))
+        })
+        val withAct = WechatPromptKit.chatCallUserTurn(
+            withActData, withActData.chats.single(), mediaTier = WX_TIER_IMAGE,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+            hasActHistory = true,
+        )
+        assertTrue(withAct.contains("按动作理解并回应"))
+        assertTrue(withAct.contains("不是说出的话"))
+        // 预设路径同款；历史里有 act 但开关没开（默认参数）也不加——开关由调用方按历史现算。
+        val vars = WechatPromptKit.buildChatMacros(withActData, withActData.chats.single(), 0L)
+        assertTrue(
+            WechatPromptKit.presetModeCallTail(WechatSettings(), withActData.chats.single(), vars, hasActHistory = true)
+                .contains("按动作理解并回应"),
+        )
     }
 }

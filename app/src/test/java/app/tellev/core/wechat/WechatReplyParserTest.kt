@@ -906,4 +906,53 @@ class WechatReplyParserTest {
         assertFalse(WechatReplyParser.isCallReplyWithoutSpeech(withSpeech))
         assertFalse(WechatReplyParser.isCallReplyWithoutSpeech(WechatReplyParser.parseLines("[挂断]")))
     }
+
+    // ----------------------------------------------------------------------
+    // 话题卡 <topics> 块（§8.6 通话互动增强）
+    // ----------------------------------------------------------------------
+
+    @Test fun `topic cards extract from a block after the wechat block`() {
+        val reply = "[21:08] [视频通话]江棠: 在呀\n" +
+            "[21:09] [视频通话]江棠: 你说\n" +
+            "</wechat>\n" +
+            "<topics>\n" +
+            "- 你那边现在几点了\n" +
+            "- 刚才说的那家店下次带我去\n" +
+            "- 你笑什么\n" +
+            "</topics>"
+        assertEquals(
+            listOf("你那边现在几点了", "刚才说的那家店下次带我去", "你笑什么"),
+            WechatReplyParser.extractTopicCards(reply),
+        )
+        // 块外的 topics 块不产生消息（parseLines 只读 <wechat> 块，但双保险仍在）。
+        assertEquals(2, WechatReplyParser.parseLines(reply).size)
+    }
+
+    @Test fun `a topics block inside the wechat block is stripped and not a bubble`() {
+        val reply = "<wechat date=\"2026-12-20\" chatType=\"私聊\" chatName=\"江棠\">\n" +
+            "[21:08] [视频通话]江棠: 嗯哼\n" +
+            "<topics>\n- 想问几点了\n- 那家店什么时候去\n- 你别笑\n</topics>\n" +
+            "[21:09] [视频通话]江棠: 睡了吗\n" +
+            "</wechat>"
+        val lines = WechatReplyParser.parseLines(reply)
+        // 双保险：块内的 topics 行不能静默变成文本气泡。
+        assertEquals(listOf("嗯哼", "睡了吗"), lines.map { it.text })
+        assertEquals(listOf("想问几点了", "那家店什么时候去", "你别笑"), WechatReplyParser.extractTopicCards(reply))
+    }
+
+    @Test fun `no topics block extracts nothing and over-three truncates`() {
+        assertEquals(emptyList<String>(), WechatReplyParser.extractTopicCards("[21:08] [视频通话]江棠: 嗯哼"))
+        assertEquals(
+            emptyList<String>(),
+            WechatReplyParser.extractTopicCards("<topics></topics>"),
+        )
+        val four = "<topics>\n- 一\n- 二\n- 三\n- 四\n</topics>"
+        assertEquals(listOf("一", "二", "三"), WechatReplyParser.extractTopicCards(four))
+        // 空行忽略、单条截到 40 字。
+        val long = "<topics>\n- " + "长".repeat(45) + "\n\n- 短\n</topics>"
+        val cards = WechatReplyParser.extractTopicCards(long)
+        assertEquals(2, cards.size)
+        assertEquals(40, cards[0].length)
+        assertEquals("短", cards[1])
+    }
 }

@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,13 +72,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
@@ -115,6 +124,7 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.feature.chat.ChatSessionAssets
 import coil.compose.SubcomposeAsyncImage
 import java.io.File
+import kotlin.math.roundToInt
 
 // ----------------------------------------------------------------------
 // 图标
@@ -577,6 +587,84 @@ internal fun WxAvatar(
                 fontSize = labelSize,
                 color = Wx.fg1,
             )
+        }
+    }
+}
+
+/**
+ * 头像光环的真实状态（§8.2 通话互动增强）：光环只由真实状态驱动，没有常驻动画。
+ * - [None]：不亮（列表里绝大多数头像都这样，不创建任何动画对象）；
+ * - [Thinking]：本轮回复生成中——贴着头像边缘转动的 270° 渐变弧（周期约 1.2s），像加载环长在头像上；
+ * - [Speaking]：该头像对应的台词正在 TTS 合成 / 播放——贴边柔光环呼吸（alpha 0.25↔0.75、
+ *   整体放大到 1.06，约 0.7s 往返）。
+ */
+internal enum class WxAvatarGlow { None, Thinking, Speaking }
+
+/**
+ * 带状态光环的头像容器（包住现有 [WxAvatar] / [WxContactAvatar]，不改它们本身）。
+ * [glow] 由调用方按真实状态算（谁在播谁的头像亮）；[tint] 是光环颜色——聊天页用品牌色，
+ * 通话页整页深色、传白色才看得见。[None] 分支不创建 InfiniteTransition。
+ */
+@Composable
+internal fun WxAvatarRing(
+    glow: WxAvatarGlow,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    corner: Dp = WxDim.AVATAR_CORNER.dp,
+    tint: Color = Wx.brand,
+    content: @Composable () -> Unit,
+) {
+    when (glow) {
+        WxAvatarGlow.None -> Box(modifier.size(size)) { content() }
+        WxAvatarGlow.Speaking -> {
+            // 呼吸光圈：贴着头像边框的柔光环，亮 0.25↔0.75、整体放大到 1.06，约 0.7s 往返。
+            val breath by rememberInfiniteTransition(label = "wx-avatar-glow").animateFloat(
+                initialValue = 0.25f,
+                targetValue = 0.75f,
+                animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
+                label = "wx-avatar-glow-alpha",
+            )
+            val shape = RoundedCornerShape(corner)
+            Box(modifier.size(size)) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            val s = 1f + 0.06f * breath
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clip(shape)
+                        .background(tint.copy(alpha = breath * 0.16f))
+                        .border(2.dp, tint.copy(alpha = breath), shape),
+                )
+                content()
+            }
+        }
+        WxAvatarGlow.Thinking -> {
+            // 思考弧：贴着头像边缘转动的 270° 渐变弧，像加载环长在头像上（不转圈放外面，占地大）。
+            val spin by rememberInfiniteTransition(label = "wx-avatar-think").animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing)),
+                label = "wx-avatar-think-spin",
+            )
+            Box(modifier.size(size)) {
+                Canvas(Modifier.matchParentSize()) {
+                    val stroke = 2.5.dp.toPx()
+                    val inset = stroke / 2
+                    drawArc(
+                        brush = Brush.sweepGradient(listOf(tint.copy(alpha = 0f), tint)),
+                        startAngle = spin - 270f,
+                        sweepAngle = 270f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(this.size.width - stroke, this.size.height - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+                content()
+            }
         }
     }
 }
@@ -1664,14 +1752,18 @@ internal fun WxBubbleMenu(
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 popupContentSize: androidx.compose.ui.unit.IntSize,
             ): androidx.compose.ui.unit.IntOffset {
+                // 定位完全按调用方传的 [anchor]（窗口坐标）：通讯录长按菜单贴手指，
+                // 气泡菜单贴气泡。系统的 anchorBounds 是 Popup 父布局的 bounds（整行/整列），
+                // 拿它定位会让 x 跑到行首。
                 val x = if (alignLeft) {
-                    anchorBounds.left.coerceAtLeast(8)
+                    anchor.left.roundToInt().coerceAtLeast(8)
                 } else {
-                    (anchorBounds.right - popupContentSize.width).coerceAtMost(windowSize.width - popupContentSize.width - 8)
+                    (anchor.right - popupContentSize.width).roundToInt()
+                        .coerceAtMost(windowSize.width - popupContentSize.width - 8)
                 }
-                var y = anchorBounds.top - popupContentSize.height - 10
-                // 上方放不下（贴近顶栏）：翻到气泡下方。
-                if (y < 60) y = anchorBounds.bottom + 10
+                var y = anchor.top.roundToInt() - popupContentSize.height - 10
+                // 上方放不下（贴近顶栏）：翻到锚点下方。
+                if (y < 60) y = anchor.bottom.roundToInt() + 10
                 return androidx.compose.ui.unit.IntOffset(x, y)
             }
         },

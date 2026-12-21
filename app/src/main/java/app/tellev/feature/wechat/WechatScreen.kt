@@ -61,6 +61,8 @@ import app.tellev.R
 import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WX_CALL_DAYNIGHT_DAY
+import app.tellev.core.wechat.WX_CALL_DAYNIGHT_NIGHT
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_LOCATION
 import app.tellev.core.wechat.WX_MSG_QUOTE
@@ -74,6 +76,8 @@ import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatData
 import app.tellev.ui.theme.ThemeAccent
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.CallDayPart
+import app.tellev.core.wechat.normalizeCallDayNight
 import app.tellev.core.wechat.WxChat
 import java.io.File
 import java.util.Locale
@@ -177,6 +181,9 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     var crushPreviewLoading by rememberSaveable { mutableStateOf(false) }
     var crushPreviewData by remember { mutableStateOf<WechatComms.RelationshipPreview?>(null) }
     var crushSettings by rememberSaveable { mutableStateOf(false) }
+    // 联系人资料页：屏幕级推入层（通讯录点头像 / 长按、聊天窗口 ⋯、顶栏「＋」新建），盖住 tab 与聊天窗口。
+    var profileContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastProfileContactId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
 
@@ -318,8 +325,16 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                 titleAnnotated = titleAnnotated,
                 actions = {
                     when (tab) {
-                        0 -> WechatChatListMenu(viewModel, data, onOpenChat = { openChatId = it })
-                        1 -> WechatChatListMenu(viewModel, data, onOpenChat = { openChatId = it })
+                        0 -> WechatChatListMenu(
+                            viewModel, data,
+                            onOpenChat = { openChatId = it },
+                            onOpenProfile = { profileContactId = it },
+                        )
+                        1 -> WechatChatListMenu(
+                            viewModel, data,
+                            onOpenChat = { openChatId = it },
+                            onOpenProfile = { profileContactId = it },
+                        )
                         else -> Unit
                     }
                 },
@@ -376,6 +391,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         onOpen = { openChatId = it },
                         onOpenOverview = { crushOverview = true },
                         onOpenRelationship = { crushContactId = it },
+                        onOpenProfile = { profileContactId = it },
                     )
                     2 -> WechatDiscoverPage(
                         viewModel,
@@ -445,7 +461,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     generating = shown.id in busyChats,
                     onBack = { openChatId = null },
                     onSetTime = { showTimeDialog = true },
-                    onOpenChat = { id -> openChatId = id },
+                    onOpenProfile = { profileContactId = it },
                     onOpenRelationship = { crushContactId = it },
                 )
             }
@@ -456,6 +472,25 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         // 媒体库：同上，全屏推入层。
         WxSlideOver(visible = showMediaLibrary) {
             WechatMediaLibraryPage(viewModel, data, onBack = { showMediaLibrary = false })
+        }
+        // 联系人资料页：推在攻略各层之前——资料页里的「攻略进度」打开的攻略页盖在资料页上，
+        // back 退回资料页时未保存的草稿还在。退场动画期间用最后一次的非空 id 撑住滑完。
+
+        if (profileContactId != null) lastProfileContactId = profileContactId
+        WxSlideOver(visible = profileContactId != null) {
+            val shownContactId = profileContactId ?: lastProfileContactId
+            if (shownContactId != null) {
+                WechatContactProfilePage(
+                    viewModel = viewModel,
+                    data = data,
+                    contactId = shownContactId,
+                    onBack = { profileContactId = null },
+                    onOpenChat = { openChatId = it },
+                    onOpenRelationship = { crushContactId = it },
+                    // 攻略各层盖在资料页上时，back 先给它们（根层的 BackHandler 组合在更早，资料页的会抢）。
+                    backEnabled = crushContactId == null && !crushPreview && !crushSettings,
+                )
+            }
         }
         // 攻略总览 → 单联系人详情：两层各自滑入滑出；详情后组合盖在上面。
         WxSlideOver(visible = crushOverview && crushContactId == null) {
@@ -502,11 +537,18 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         // 视频通话：全屏页或最小化悬浮小窗，挂在微信根层（盖住 tab/聊天/朋友圈）。
         // 离开聊天窗口不再挂断——最小化的通话在微信内任何页面都能看到、点回全屏。
         activeCall?.let { call ->
+            // 小窗缩略图与全屏页同款昼夜滤镜（§8.4）：auto 按微信时间，固定值照设置。
+            val miniDayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+                WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
+                WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
+                else -> WechatTimeFormat.callDayPart(data.nowMillis)
+            }
             if (call.minimized) {
                 WechatMinimizedCall(
                     call = call,
                     data = data,
                     dataRoot = dataRoot,
+                    dayPart = miniDayPart,
                     onExpand = { viewModel.expandVideoCall() },
                     onHangUp = { viewModel.hangUpVideoCall() },
                 )
@@ -517,13 +559,18 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         contactId = call.contactId,
                         startedElapsed = call.startedElapsed,
                         endedNotice = call.endedNotice,
+                        summary = call.summary,
+                        topicCards = call.topicCards,
                     ),
                     data = data,
                     chat = data.chat(call.chatId),
                     dataRoot = dataRoot,
                     generating = callBusyChatId == call.chatId,
                     frameBusy = callFrameBusy,
+                    settings = settings,
+                    onSaveSettings = { viewModel.saveSettings(it) },
                     onSend = { viewModel.sendCallMessage(it) },
+                    onCallAction = { viewModel.sendCallAction(it) },
                     onGenerateReply = { viewModel.generateCallReply() },
                     onHangUp = { viewModel.hangUpVideoCall() },
                     onMinimize = { viewModel.minimizeVideoCall() },

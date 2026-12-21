@@ -46,6 +46,16 @@ const val WX_CALL_HISTORY_TAG = "[视频通话]"
 const val WX_CALL_FRAME_HISTORY_TAG = "[视频通话·画面]"
 
 /**
+ * 通话动作的内置 id（[WxMessage.act]，[WechatSettings.callActions] 为 null 时的默认动作）。
+ * act 标的是「玩家在通话里做的动作」：消息本身仍是 text（text 是进上下文的动作句），
+ * id 只给 UI（渲染成动作胶囊、连戳计数）与提示词侧说明用。
+ */
+const val WX_CALL_ACT_POKE = "poke"
+const val WX_CALL_ACT_CLOSEUP = "closeup"
+const val WX_CALL_ACT_SILENT = "silent"
+const val WX_CALL_ACT_HEART = "heart"
+
+/**
  * Actions on a red packet / transfer ([WxMessage.actionState]); "" = not acted on yet.
  * 写回这个字段的两个来源：用户点气泡（对方发来的），或模型回复里的动作行（我发出去的，
  * 模型按场景判断要不要领——见 [WechatReplyParser] 的动作行协议）。
@@ -145,6 +155,24 @@ data class WxContact(
     val blocked: Boolean = false,
     /** "manual" | "ai" */
     val source: String = "manual",
+    /**
+     * 绑定的 TTS 音色文件名（App 设置 → TTS 语音 连接后获取的 voices 之一，如「软糯萝莉.wav」）；
+     * 空 = 未绑定，该联系人的语音消息 / 通话台词不显示语音播放入口。
+     */
+    val ttsVoice: String = "",
+    /**
+     * 联系人语音设置里上次的试听文本（联系人级缓存按 联系人+音色+文本 命中）；空 = 用默认试听句。
+     */
+    val ttsPreviewText: String = "",
+    /**
+     * 该联系人独立的 VoxCPM2 风格贴合强度（cfg_value，[0,5]）；null = 跟随 App 设置的全局值。
+     * 只在 VoxCPM2 引擎下参与合成与缓存 key。
+     */
+    val ttsCfg: Double? = null,
+    /**
+     * 该联系人独立的 VoxCPM2 合成精细度（inference_timesteps，[1,20]）；null = 跟随 App 设置。
+     */
+    val ttsTimesteps: Int? = null,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }
@@ -194,6 +222,11 @@ data class WxMessage(
     val actionState: String = "",
     /** 属于哪场视频通话（[WxVideoCall.id]）；null = 普通消息。通话内台词、帧图、记录行都带它。 */
     val callId: String? = null,
+    /**
+     * 通话内用户动作标识（[WX_CALL_ACT_POKE] 或动作 id）；null = 普通消息。type 仍是 text，
+     * [text] 是进上下文的动作句（如「（戳了戳你）」）；通话页把它渲染成动作胶囊而非台词气泡。
+     */
+    val act: String? = null,
 )
 
 /**
@@ -229,6 +262,23 @@ data class WxPendingCall(
     val id: String,
     val contactId: String,
     val createdAtMillis: Long,
+)
+
+/**
+ * 通话动作条上的一颗（§8.5 通话互动增强）：点它 = 以「我」的口吻把 [text] 落一条带 callId
+ * 的动作消息（[WxMessage.act] 标 id），进下一轮上下文。内置动作的 label / text 走四语言、
+ * 由 [WechatCallActions.builtin] 现算；自定义动作是用户填什么发什么。
+ */
+@Serializable
+data class WxCallAction(
+    /** 动作唯一 id ← 内置固定串（[WX_CALL_ACT_POKE] 等）/ 自定义 uuid。 */
+    val id: String,
+    /** chip 上的短标签 ← 内置走四语言，自定义是用户填的。 */
+    val label: String,
+    /** 进上下文的句子（用户口吻）← 内置走四语言，自定义是用户填的。 */
+    val text: String,
+    /** 飘过画面的表情 ← 空 = 只上浮小字。 */
+    val emoji: String = "",
 )
 
 @Serializable

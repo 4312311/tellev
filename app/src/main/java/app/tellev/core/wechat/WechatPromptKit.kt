@@ -171,6 +171,44 @@ object WechatPromptKit {
             "不要每条消息都套同一种句式。"
 
     /**
+     * The punctuation palette of spoken lines ([语音] / [视频通话]): the six stops IndexTTS
+     * reads, with the mapping rules (顿号/冒号/分号 → ，, no ASCII ... or ~, no stacked marks).
+     * Shared by the single, group, story, proxy and call prompts so they cannot drift apart.
+     */
+    private const val SPEECH_PUNCTUATION_RULE =
+        "按说话节奏写全标点：句中停顿用「，」（顿号、冒号、分号一律写成「，」），句末用「。」「？」「！」" +
+            "（平稳收尾用。，疑问上扬用？，激动、重音、命令用！），迟疑、欲言又止用「……」，" +
+            "拖长、转折、打断用「——」，撒娇、软糯拖尾可用「～」；不要用 ... 代替 ……，不要写半角 ~，" +
+            "也不要把标点连着堆（如！！！！、，，，）。"
+
+    /**
+     * What a [语音] line must not carry beyond the spoken words: emoji, markdown stars,
+     * quotes, tone prefixes and speaker names.
+     */
+    private const val SPEECH_FORBIDDEN_RULE =
+        "不要写 emoji、*星号* 动作、引号（“”「」《》【】）或任何 markdown 符号，" +
+            "不要写「用温柔的语气说：」这类说明或说话人前缀（如“小明：”）——语气只写进括号里。"
+
+    /**
+     * The voice-directive bracket shared by [语音] and [视频通话] lines, shaped for a TTS model
+     * that reads natural-language tone control (VoxCPM2 `(指令)正文`) while staying harmless for
+     * a clone-only engine (IndexTTS: the client strips every bracket before synthesizing):
+     * half-width, segment-initial, one per segment, audible dimensions only (emotion, voice,
+     * pace, volume, breath, tail; sound-making actions fine, visual actions not), positive
+     * phrasing, a new segment per emotional turn, and dialect only when the persona has one.
+     */
+    private const val SPEECH_DIRECTIVE_RULE =
+        "朗读指令写在半角括号 ( ) 里，只放在一段话的最前面，一段只能有一个；不需要控制语气时可以不写。" +
+            "括号里只写听得出来的东西，用 2~3 个短意群把情绪、声线、语速、音量、尾音、气息写具体，" +
+            "如 (声线清冷低沉，语速克制，几乎没有多余起伏)、(音量微升，带着娇嗔和不好意思)、(轻笑一声，声音放松下来)：" +
+            "情绪语气（傲娇、委屈、冷漠、戏谑）、发声参数（语速放慢、音量压低、贴近耳语）、出声的动作（轻笑、叹气、哽咽、吸了口气）都有效；" +
+            "只有眼睛看得见的动作（退后半步、撩头发、把手机架好）不要写——朗读用不上，还可能被念出来打乱断句；" +
+            "只正向描述，不写「不要机械音」这类否定句。" +
+            "情绪明显转折时另起一段、再写一个括号，如 (轻快带点期待)你看我今天这身，行不行？(音量微升，带点娇嗔)……别笑！我是认真的。" +
+            "人设里有明确方言或口音的角色可以说方言：括号里先写方言名和声音状态，正文也要换成地道的方言词汇和语序，不能只改括号不改字，" +
+            "如 (四川话，语速偏快，带点泼辣和笑意)莫慌嘛，这盘算我请你的；人设里没有方言的角色不要用。"
+
+    /**
      * What wins when the stored persona and the story disagree, shared by the chat, moments and
      * story prompts: the persona a contact was generated with is how they started out; the stage
      * the story has reached since is in the recent floors. [who] names the persona block's
@@ -278,7 +316,7 @@ object WechatPromptKit {
             """4. 块内每行是一条微信消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人一律写「{{chatName}}」。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 才没有等你[内心]手机都快被我盯出洞了。",
-            "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
+            "- [语音]：只写这段语音说出口的话，" + SPEECH_PUNCTUATION_RULE + SPEECH_FORBIDDEN_RULE + SPEECH_DIRECTIVE_RULE + "app 会把它显示成语音条。",
         ) + chatMediaRules(tier, byBook) + listOf(
             "- [红包]：写「金额元|留言」，例如 66.66元|拿去买点好吃的。",
             "- [转账]：写「金额元|说明」，例如 500元|这个月的房租。",
@@ -297,7 +335,7 @@ object WechatPromptKit {
             "${10 + callOffset}. 注意时间线。当前时间离 {{user}} 最后一条消息可能已经过去很久：隔了一天以上才回，就要像隔了那么久才回那样说话（该解释的解释、该接着聊的接着聊），不要当成刚看到就秒回。",
             "${11 + callOffset}. 一次回复 1~15 条。条数由你和 {{user}} 的关系、正在聊的话题和当下的情绪决定：" +
                 "聊得火热、情绪激动时就连发一串短消息（连发多条合起来其实就一两句话的信息量），交代一件事或简单应答时一两条就够。" + LIVENESS_RULE,
-            "${12 + callOffset}. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用。",
+            "${12 + callOffset}. 结合你的人设、与 {{user}} 的关系以及聊天记录和剧情背景说话，保持语气、称呼与话题连贯。打字习惯也跟人设走：口头禅、语气词、标点、emoji 用得多还是少、偏爱哪几个，要像同一个人发出来的——有人句句带表情，有人从来不用（emoji 只用在 [文本] 里，[语音] 不带 emoji）。",
             "${13 + callOffset}. " + stageRule("【你扮演的对象】里", "TA ", "【最近剧情】和【聊天记录】"),
             "${14 + callOffset}. " + NO_NAG_RULE,
             "",
@@ -314,7 +352,7 @@ object WechatPromptKit {
             "[23:15] [文本]{{chatName}}: 在吗",
             // 示例里的人深夜也有精神：一个累垮的角色，下一步顺理成章就是去睡。
             "[23:15] [文本]{{chatName}}: 刚到家，鞋还没换呢😅",
-            "[23:16] [语音]{{chatName}}: 我跟你说，今天那个客户真是气死我了",
+            "[23:16] [语音]{{chatName}}: (压低声音，语速偏快，带着憋不住的火气)我跟你说……今天那个客户真是气死我了！(吸了口气，语速放缓)算了，不提了，越说越气。",
         ) + chatExampleMedia(
             tier, "{{chatName}}", "23:17",
             image = IMAGE_TAG_FORMAT,
@@ -350,7 +388,7 @@ object WechatPromptKit {
             """4. 块内每行是一条微信消息，格式固定为「[HH:mm] [消息类型]发送人: 消息内容」。时间用 24 小时制，从当前时间往后推进，最后一条消息的时间不能晚于时间标签。发送人写这条消息是谁说的，必须一字不差地取自群成员名单（{{members}}）；群里的每一条消息，不管什么类型，都要带发送人。""",
             "5. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种，各自的「消息内容」写法如下：",
             "- [文本]：直接写内容，可以像真人打字那样把 emoji 夹在字里（😊😂😭 这些）。说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话，例如 哦，这样啊[内心]凭什么又是TA。",
-            "- [语音]：写这段语音说出来的话。app 会把它显示成语音条，不要描写音色和语气。",
+            "- [语音]：只写这段语音说出口的话，" + SPEECH_PUNCTUATION_RULE + SPEECH_FORBIDDEN_RULE + SPEECH_DIRECTIVE_RULE + "app 会把它显示成语音条。",
         ) + chatMediaRules(tier, byBook) + listOf(
             "- [红包]：发给全群，写「金额元|份数|留言」，例如 8.88元|3份|沾沾喜气。份数自己定，可以比群人数少。",
             "- [转账]：发给 {{user}} 写「金额元|说明」；发给群里某个人写「那个人的名字|金额元|说明」。",
@@ -388,7 +426,7 @@ object WechatPromptKit {
             image = IMAGE_TAG_FORMAT,
             video = VIDEO_TAG_FORMAT,
         ) + listOf(
-            "[23:17] [语音]陈阳: 我跟你们说，这事儿离谱得很",
+            "[23:17] [语音]陈阳: (语速偏快，句尾带着压不住的火气)我跟你们说，这事儿离谱得很！(叹气，声音沉下去)真是服了。",
             "[23:17] [红包]陈阳: 8.88元|3份|沾沾喜气",
             "[23:17] [转账]陈阳: 林雨|50元|上次欠你的",
             "[23:18] [定位]林雨: 江边小酒馆|滨江路88号",
@@ -609,7 +647,7 @@ object WechatPromptKit {
                     "聊天记录里的行是已经发出去的旧消息：禁止原样或只改几个字地把它们再写一遍，新消息只写还没有发生的内容，接着最后一条往后聊；" +
                     "这个窗口没有新话可说，这一轮就不写它的块。",
                 "3. 消息类型用方括号标在发送人前面，共${if (normalizeTier(tier) == WX_TIER_TEXT) "六" else "七"}种：[文本] 直接写内容（可以夹 emoji），" +
-                    "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条、大多数轮一条都没有，只能跟在 [文本] 后面；[语音] 写说出来的话；" +
+                    "说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话——只在口是心非或情绪起伏大时写，一轮最多一两条、大多数轮一条都没有，只能跟在 [文本] 后面；[语音] 只写说出来的话，" + SPEECH_PUNCTUATION_RULE + SPEECH_FORBIDDEN_RULE + SPEECH_DIRECTIVE_RULE +
                     when (normalizeTier(tier)) {
                         WX_TIER_IMAGE -> "[图片] " + mediaTagRule(WX_MSG_IMAGE, "世界书") +
                             "剧情里有想给对方看的东西就发图，比现实中勤一些，一轮最多两张；"
@@ -634,7 +672,7 @@ object WechatPromptKit {
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样；整行最前面的发送人仍是发这条回复的人，不要把被引用的人写到最前面。",
                 "5. [文本] 以外的类型只在剧情自然需要时才用：情绪上来了、懒得打字的时候发 [语音]；节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；想接住对方说过的某句话时用 [引用]。不要为了展示功能硬用。",
                 "6. 微信消息要像真人发的：" + LIVENESS_RULE + "条数由这个人和 {{user}} 的关系、正在聊的话题和当下的情绪决定：聊得火热就连发一串短消息，交代一件事或简单应答一两条就够。" +
-                    "时间戳跟着正文的时间线走。每个角色的打字习惯跟人设走——口头禅、语气词、emoji 用多少、偏爱哪几个，要像同一个人发出来的；" +
+                    "时间戳跟着正文的时间线走。每个角色的打字习惯跟人设走——口头禅、语气词、emoji 用多少、偏爱哪几个，要像同一个人发出来的（emoji 只用在 [文本] 里，[语音] 不带 emoji）；" +
                     "群聊里说话的人跟着群规模和话题热度走：人少或话题冷清，两三个人说也正常；人多的群话题热起来，五六个人甚至更多人接话也行，短反应也是一条消息；" +
                     "不必人人都发言，有人只回一两个字，有人这轮不吭声也是正常的。",
                 "7. 动作行（处理还没被领 / 收的红包、转账）：记录里红包 / 转账行尾标着「待领取 / 已领取」「待收款 / 已收款 / 已退还」「还没点开」「还剩 n 份 / 已抢完」的就是各条的当前状态，在对应窗口的 <wechat> 块里写一行动作行来处理。动作行不算消息行：单独一行，不写时间、不写发送人。" +
@@ -651,7 +689,7 @@ object WechatPromptKit {
                     placeholderNote() + "示例：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
                 "[23:15] [文本]林雨: 在吗[内心]正想找你",
-                "[23:16] [语音]林雨: 我跟你说，今天遇到个人，你绝对猜不到",
+                "[23:16] [语音]林雨: (压低声音，气息贴近麦克风，像在说什么秘密)我跟你说……今天遇到个人，你绝对猜不到！(声音放松，带点笑意)回头见面再讲。",
             ) + chatExampleMedia(
                 tier, "林雨", "23:17", image = singleImage, video = VIDEO_TAG_FORMAT,
             ) + listOf(
@@ -931,7 +969,7 @@ object WechatPromptKit {
         1. 只输出要发出的消息，每行一条，格式固定为「[消息类型]我: 消息内容」。不写时间戳，不输出 <wechat> 块和时间标签，没有前言后语、旁白或任何解释；绝不替对方写消息。
         2. 消息类型七种，写法如下：
         - [文本]：直接写内容，emoji 可以夹在字里（😊😂😭 这些）；说出口的话后面可以跟一句没说出口的心里话，写成 [内心]心里话。
-        - [语音]：写这段语音要说出来的话。
+        - [语音]：只写说出口的话，${SPEECH_PUNCTUATION_RULE}${SPEECH_FORBIDDEN_RULE}${SPEECH_DIRECTIVE_RULE}
         - [图片]：${mediaTagRule(WX_MSG_IMAGE)}${MEDIA_CONTENT_RULE.drop(2)}
         - [红包]：写「金额元|份数|留言」，例如 66.66元|3份|拿去买点好吃的。单聊不写份数；群聊里份数可写可不写，不写就是 1 份。
         - [转账]：写「金额元|说明」，例如 500元|这个月的房租。
@@ -945,6 +983,7 @@ object WechatPromptKit {
         输出示例（仅演示格式，实际按指令来）：
         [文本]我: 刚下课，累死了
         [文本]我: 你等我，马上过去
+        [语音]我: (有气无力，声音发虚，句尾拖长往下掉)今天真的好累啊……先不聊了。
         [红包]我: 20元|4份|周五晚上聚餐快乐
         [图片]我: ${IMAGE_TAG_FORMAT}
     """.trimIndent()
@@ -1031,6 +1070,40 @@ object WechatPromptKit {
         }
 
     /**
+     * 「我」发了语音后的提醒（非槽位，自存预设的用户同样生效——同 [chatReplyFormatReminder]
+     * 不进槽的道理）：真人在微信里收到语音，常也会改用语音回。私聊 / 群聊各一句。
+     */
+    private const val USER_VOICE_REMINDER_SINGLE =
+        "（{{user}} 刚发来的是语音消息，[语音]{{user}} 行就是 TA 说的话。真人收到语音常常也改用语音回：" +
+            "这一轮你可以比平时多发几条 [语音]（比如先一两条语音、再接文字），按人设和剧情来，不必句句都语音；" +
+            "[语音] 的写法照上面的格式说明。）"
+    private const val USER_VOICE_REMINDER_GROUP =
+        "（{{user}} 刚在群里发的是语音消息，[语音]{{user}} 行就是 TA 说的话。真人收到语音常常也改用语音回：" +
+            "和 TA 熟的成员这一轮可以用 [语音] 回、比平时多几条，不必人人都语音、也不必句句都语音；" +
+            "[语音] 的写法照上面的格式说明。）"
+    private const val USER_VOICE_REMINDER_RECENT =
+        "（{{user}} 最近也在发语音：聊到情绪上来、话多的时候，你也可以用 [语音] 回。）"
+
+    /** 「最近」的窗口：聊天记录末尾这么多条里有「我」的语音就算最近发过。 */
+    private const val USER_VOICE_RECENT_WINDOW = 30
+
+    /**
+     * [USER_VOICE_REMINDER_*]：待回复的消息里有「我」的语音 → 强提醒（这一轮可以多回几条
+     * [语音]）；只是最近发过 → 轻提醒；都没有 → 空。宏 `{{user}}` 由调用方展开。通话轮次不加
+     * （通话规则不允许输出 [语音]）。
+     */
+    fun userVoiceReminder(chat: WxChat): String {
+        val pendingVoice = latestUserMessages(chat).any { it.type == WX_MSG_VOICE }
+        if (pendingVoice) {
+            return if (chat.type == WX_CHAT_GROUP) USER_VOICE_REMINDER_GROUP else USER_VOICE_REMINDER_SINGLE
+        }
+        val recentVoice = chat.messages.takeLast(USER_VOICE_RECENT_WINDOW).any {
+            it.senderId == WX_ME && it.type == WX_MSG_VOICE
+        }
+        return if (recentVoice) USER_VOICE_REMINDER_RECENT else ""
+    }
+
+    /**
      * 生图档的历史通话行说明：聊天记录（群窗口是「群成员与用户的私聊记录」）里
      * `[视频通话]` / `[视频通话·画面]` 是以前视频通话留下的行，模型容易照抄；普通回复里抄它，
      * 前者会变成一条文字、后者会真的发起一次生图。这句话进非槽位的格式尾注 / 预设压轴声明
@@ -1068,7 +1141,8 @@ object WechatPromptKit {
      * along: the block sits in the middle of a long system prompt, and this is the last thing
      * the model reads before writing (same reason [chatReplyFormatReminder] exists).
      * [call] = this turn is a video-call round: the call rules ask for `[视频通话]` lines, so
-     * the [callHistoryGuard] is left out.
+     * the [callHistoryGuard] is left out. When the user has sent voice messages, the
+     * [userVoiceReminder] rides along too (not on a call round: no `[语音]` there).
      */
     fun chatUserTurn(
         data: WechatData,
@@ -1087,17 +1161,43 @@ object WechatPromptKit {
                 "回这个私聊窗口——不写任何群聊内容，不替群里其他人说话，也不主动接群里别人说的话。）"
         } else baseReminder) +
             (if (call) "" else callHistoryGuard(data, chat, mediaTier)) +
-            groupPacketReminder(chat)
+            groupPacketReminder(chat) +
+            (if (call) "" else userVoiceReminder(chat))
         return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
     }
+
+    /**
+     * 话题卡规则（§8.6 通话互动增强）：**代码侧常量，不放 CALL 槽位**——放了的话，改过
+     * 「视频通话提示词」的用户永远没有话题卡。两条通话请求路径都追加、与 CALL 槽位并列；
+     * `callTopicCards` 关闭时不追加、也不解析。
+     */
+    private const val TOPIC_CARDS_RULE =
+        "【话题卡】回复结束后，在 </wechat> 之后另起一个块，给出 3 条 {{user}} 接下来可能想说的话：\n" +
+            "<topics>\n- …\n- …\n- …\n</topics>\n" +
+            "每条 5~20 字，用 {{user}} 的口吻、对着{{chatName}}说，能直接当下一句发出去；" +
+            "结合刚聊的内容、{{chatName}}的性格和两人关系、这通电话里发生过的事；" +
+            "三条方向不同（接住对方刚说的线头 / 关心或调侃对方 / 起新话题）；" +
+            "不要重复 {{user}} 说过的原话，不写动作括号，不写 emoji，块外不要解释。"
+
+    /**
+     * 历史里有通话动作消息（[WxMessage.act] 非空）时追加的一句说明（§8.8）：动作句是
+     * 「我」在通话里做的动作，不是说出的话——模型没见过这种行，不说明会把「（戳了戳你）」
+     * 当成一句奇怪的台词。代码侧常量，不进槽位。
+     */
+    private const val CALL_ACT_NOTE =
+        "（历史里 {{user}} 行的括号句（如「（戳了戳你）」）是玩家在通话里对你做的动作，" +
+            "不是说出的话，按动作理解并回应。）"
 
     /**
      * 通话回复的 user turn（[chatUserTurn] 的通话变体）：常规 user turn 照旧（时间标签与
      * `<wechat>` 块格式声明通话回复仍需要），后跟本轮触发语境与通话规则——**追加不替换**
      * （§4.1，视频通话设计文档），压轴位置照旧压住预设的回复格式条目。
-     * [opening] = 接通后对方先开口的第一轮；[outgoing] = 用户主叫（决定首轮语境）；
+     * [opening] = 接通后的第一轮；[outgoing] = 用户主叫（决定首轮语境）；[userOpened] = 用户先开口
+     * （发起通话时填的第一句话已落成带 callId 的用户消息，在 [chatUserTurn] 的新消息里）；
      * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面
-     * 提示词（null = 还没有帧，AI 不声明画面就不出图）。
+     * 提示词（null = 还没有帧，AI 不声明画面就不出图）；
+     * [topicCards] = 话题卡开着（追加话题卡规则）；[hasActHistory] = 历史里有动作消息
+     * （追加动作说明）。
      */
     fun chatCallUserTurn(
         data: WechatData,
@@ -1110,11 +1210,16 @@ object WechatPromptKit {
         elapsedMillis: Long,
         lastFramePrompt: String?,
         settings: WechatSettings = WechatSettings(),
+        userOpened: Boolean = false,
+        topicCards: Boolean = false,
+        hasActHistory: Boolean = false,
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
         return chatUserTurn(data, chat, nowMillis, mediaTier, peerGroupText, call = true) + "\n\n" +
-            expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt), vars) +
-            "\n\n" + chatCallReminder(settings, vars)
+            expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt, userOpened), vars) +
+            "\n\n" + chatCallReminder(settings, vars) +
+            (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
+            (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "")
     }
 
     /**
@@ -1125,7 +1230,11 @@ object WechatPromptKit {
         listOf(
             "【视频通话中】当前正在与对方视频通话，所有消息都是通话里说出口的话：",
             "- 块内每行的消息类型一律写 [视频通话]（不要写 [文本]），格式仍为「[HH:mm] [视频通话]发送人: 内容」，发送人一律写「{{chatName}}」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。",
-            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的动作、表情、语气写在台词前面，如（凑近镜头笑）你怎么才接，不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话]{{chatName}}: （把手机举高了些）——只有动作没有台词，不算一条消息；正确写法：[23:15] [视频通话]{{chatName}}: （把手机举高了些）喂？看得到我吗。",
+            "- 台词里说出口的话只写文字和标点：" + SPEECH_PUNCTUATION_RULE +
+                "不要写 emoji，不要用 *星号* 写动作，也不要写“用xx语气说：”这类语气说明或说话人名字前缀，不要写引号（“”「」《》【】）。" +
+                SPEECH_DIRECTIVE_RULE +
+                "括号写在台词前面，如 (语速偏快，语气有点急)喂？看得到我吗？——动作、表情和画面变化不进括号，想换画面就输出一行 [视频通话·画面]。",
+            "- 每一条 [视频通话] 都必须有一句说出口的话——哪怕只有一两个字。括号里的朗读指令写在台词前面，不能单独成行；只有括号、没有台词的行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话]{{chatName}}: (凑近镜头，笑着看屏幕)——只有括号没有台词，不算一条消息；正确写法：[23:15] [视频通话]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？",
             "- 镜头或画面变化不写进 [视频通话] 台词行：想换画面就输出一行 [视频通话·画面]；不换画面就不要描写画面。",
             "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
             "- 想让画面变化时输出一行 [视频通话·画面]：格式为「[HH:mm] [视频通话·画面]发送人: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
@@ -1138,10 +1247,10 @@ object WechatPromptKit {
                 "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",
             "<CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>",
             """<wechat date="yyyy-MM-dd" chatType="私聊" chatName="{{chatName}}">""",
-            "[23:15] [视频通话]{{chatName}}: （把手机举高了些）喂？看得到我吗",
-            "[23:15] [视频通话]{{chatName}}: 这边信号好像不太稳，你别挂啊",
+            "[23:15] [视频通话]{{chatName}}: (语速偏快，语气有点急，音量比平时高)喂？看得到我吗？",
+            "[23:15] [视频通话]{{chatName}}: (压低声音，气息放轻，像怕被人听见)这边信号好像不太稳，你别挂啊！",
             "[23:16] [视频通话·画面]{{chatName}}: [img_Declare]{{chatName}}把手机架在桌上托腮看镜头，身后是亮着灯的卧室[/img_Declare][image]\${GLOBAL_PROMPT}[/image]",
-            "[23:17] [视频通话]{{chatName}}: 刚才说到哪儿了[内心]其实一直在看你",
+            "[23:17] [视频通话]{{chatName}}: (语调偏亮，带着点期待)刚才说到哪儿了？[内心]其实一直在看你",
             "</wechat>",
         ),
     )
@@ -1153,8 +1262,20 @@ object WechatPromptKit {
     fun chatCallReminder(settings: WechatSettings, vars: Map<String, String>): String =
         expandMacros(settings.promptText(WechatPromptSlot.CALL), vars)
 
-    /** 每轮触发语境（§4.3）。宏 `{{user}}` 照聊天宏展开。 */
-    fun callTriggerContext(opening: Boolean, outgoing: Boolean, elapsedMillis: Long, lastFramePrompt: String?): String = when {
+    /**
+     * 每轮触发语境（§4.3）。宏 `{{user}}` 照聊天宏展开。[userOpened] = 接通后由用户先开口
+     * （发起通话时填了第一句话）：对方接的是那句，不再「由对方先开口」。
+     */
+    fun callTriggerContext(
+        opening: Boolean,
+        outgoing: Boolean,
+        elapsedMillis: Long,
+        lastFramePrompt: String?,
+        userOpened: Boolean = false,
+    ): String = when {
+        opening && userOpened ->
+            "{{user}} 向对方发起了视频通话并先开了口：上面那条 [视频通话]{{user}} 行就是 TA 接通后说的第一句话。" +
+                "对方接着这句话回应，第一句必须是说出口的台词，不能是动作或画面描写。"
         opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。接通后由对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         opening -> "对方打来了视频通话，{{user}} 已接听。对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         else -> buildString {
@@ -1178,7 +1299,7 @@ object WechatPromptKit {
      * 之后、优先级声明之前，要求模型重新输出带台词的一轮。
      */
     const val CALL_SPEECH_RETRY_NOTE =
-        "上一轮没有说出口的台词（只写了括号里的动作或画面），这是错误输出。请重新输出：每条 [视频通话] 都必须有一句说出口的台词（哪怕一两个字），括号里的动作只能补充在台词里，不能单独成行；其余格式按上面的要求。"
+        "上一轮没有说出口的台词（只写了括号里的指令或画面），这是错误输出。请重新输出：每条 [视频通话] 都必须有一句说出口的台词（哪怕一两个字），括号里的朗读指令只能写在台词前面，不能单独成行；其余格式按上面的要求。"
 
     /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
@@ -1763,6 +1884,8 @@ object WechatPromptKit {
     /**
      * 预设模式的通话回复尾注（[presetModeTail] 的通话变体）：规则槽文本照用，通话规则
      * 追加在格式尾注之后，优先级声明仍在最后压轴（外层包裹标签的兼容写法在这里，别丢）。
+     * [topicCards] = 话题卡开着（追加话题卡规则，与 CALL 槽位并列）；[hasActHistory] =
+     * 历史里有动作消息（追加动作说明）——两者都是代码侧常量，不进槽位。
      */
     fun presetModeCallTail(
         settings: WechatSettings,
@@ -1771,6 +1894,8 @@ object WechatPromptKit {
         worldBookImageRules: Boolean = false,
         /** 通话回复重试时的纠正说明：插在通话规则之后、优先级声明之前。 */
         retryNote: String = "",
+        topicCards: Boolean = false,
+        hasActHistory: Boolean = false,
     ): String =
         expandMacros(
             settings.promptText(
@@ -1779,6 +1904,8 @@ object WechatPromptKit {
             ),
             vars,
         ) + "\n\n" + chatCallReminder(settings, vars) +
+            (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
+            (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
             (if (retryNote.isBlank()) "" else "\n\n" + retryNote) +
             "\n\n" + PRESET_MODE_PRIORITY
 

@@ -1487,4 +1487,16 @@ class WechatReplyAssemblerTest {
         // 幂等
         assertEquals(fixed, WechatReplyAssembler.normalizeLegacy(fixed))
     }
+
+    @Test fun `a user voice message is a voice bubble with a text-length duration`() {
+        val d = data(nickname = "zyy")
+        val short = WechatReplyAssembler.userVoiceMessage(d, "v1", "嗯", 10L)
+        assertEquals(WX_MSG_VOICE, short.type)
+        assertEquals(WX_ME, short.senderId)
+        assertEquals("嗯", short.text)
+        // 每 4 字 1 秒，夹在 1~60 秒（与联系人的语音条同一口径）。
+        assertEquals(1, short.durationSec)
+        assertEquals(5, WechatReplyAssembler.voiceDurationSec("字".repeat(20)))
+        assertEquals(60, WechatReplyAssembler.voiceDurationSec("字".repeat(400)))
+    }
 }

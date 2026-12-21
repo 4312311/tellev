@@ -89,8 +89,8 @@ object WechatReplyParser {
     /** The first opening `<wechat …>` tag, closed or not: the fallback of [extractReplyBlock]. */
     private val WECHAT_OPEN = Regex("""<wechat\b\s*([^>]*)>""", RegexOption.IGNORE_CASE)
 
-    /** A block tag standing alone on a line (`<wechat …>`, `</wechat>`, `<moments>`). */
-    private val BARE_BLOCK_TAG = Regex("""^</?\s*(?:wechat|moments)\b[^<>]*>$""", RegexOption.IGNORE_CASE)
+    /** A block tag standing alone on a line (`<wechat …>`, `</wechat>`, `<moments>`, `<topics>`). */
+    private val BARE_BLOCK_TAG = Regex("""^</?\s*(?:wechat|moments|topics)\b[^<>]*>$""", RegexOption.IGNORE_CASE)
 
     /** One `name="value"` attribute of the opening tag (straight or curly quotes). */
     private val BLOCK_ATTR = Regex("""(\w+)\s*=\s*["“]([^"”]*)["”]""")
@@ -509,10 +509,57 @@ object WechatReplyParser {
      */
     fun parseLines(reply: String): List<ParsedLine> = parseBlock(extractReplyBlock(reply))
 
+    /** 一条话题卡最多留多少字：超长的截断（模型偶尔写半句话进去）。 */
+    private const val TOPIC_CARD_MAX_CHARS = 40
+
+    /** 一轮回复最多收几张话题卡。 */
+    private const val TOPIC_CARD_LIMIT = 3
+
+    /**
+     * 话题卡块（§8.6 通话互动增强）：模型在 `</wechat>` 之后另起一个 `<topics>` 块，
+     * 每行一条「{{user}} 接下来可能说的话」。块是通话回复的顺风车，不是消息——
+     * [parseBlock] 会把它整个剥掉（写进块内也不该变成气泡，未知行会被静默当成文本漏出来），
+     * [extractTopicCards] 负责把它读出来。
+     */
+    private val TOPICS_BLOCK = Regex("""<topics\s*>([\s\S]*?)</topics\s*>""", RegexOption.IGNORE_CASE)
+
+    /** 第一个还没关上的 `<topics …>`：模型忘了写收尾标签时，从它到末尾都算块内。 */
+    private val TOPICS_OPEN = Regex("""<topics\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+    /** 行首的列表记号（`-` / `•` / `*`），读话题时剥掉。 */
+    private val TOPIC_BULLET = Regex("""^[-•*]\s*""")
+
+    /**
+     * 一条回复里所有 `<topics>` 块的话题卡，按书写先后取前 [TOPIC_CARD_LIMIT] 条：空行忽略、
+     * 行首列表记号剥掉、单条截到 [TOPIC_CARD_MAX_CHARS] 字。没有块（或块里没写东西）返回空。
+     */
+    fun extractTopicCards(reply: String): List<String> {
+        val withoutThink = THINK_BLOCK.replace(reply, " ")
+        val bodies = TOPICS_BLOCK.findAll(withoutThink).map { it.groupValues[1] }.toMutableList()
+        if (bodies.isEmpty()) {
+            TOPICS_OPEN.find(withoutThink)?.let { bodies += withoutThink.substring(it.range.last + 1) }
+        }
+        val out = mutableListOf<String>()
+        for (body in bodies) {
+            for (raw in body.lines()) {
+                val line = raw.trim().trim('*', '`', '“', '”').trim()
+                if (line.isEmpty()) continue
+                if (BARE_BLOCK_TAG.containsMatchIn(line)) continue
+                val topic = TOPIC_BULLET.replace(line, "").trim()
+                if (topic.isEmpty()) continue
+                out += topic.take(TOPIC_CARD_MAX_CHARS)
+                if (out.size >= TOPIC_CARD_LIMIT) return out
+            }
+        }
+        return out
+    }
+
     /** The message lines of one already extracted block. */
     fun parseBlock(block: ReplyBlock): List<ParsedLine> {
         // The reply's "time when over" line is read by [extractCurrentTime], never a message.
-        val body = CURRENT_TIME_TAG.replace(block.body, " ")
+        // 话题卡块同理（§8.6）：整个剥掉再逐行读——即使模型把 <topics> 写进了 <wechat> 块内，
+        // 它的行也不会变成气泡（双保险）。
+        val body = CURRENT_TIME_TAG.replace(TOPICS_BLOCK.replace(block.body, " "), " ")
         if (body.isBlank()) return emptyList()
         val out = mutableListOf<ParsedLine>()
         for (raw in foldMediaLineBreaks(body)) {

@@ -1,6 +1,8 @@
 package app.tellev.feature.wechat
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,11 +13,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +45,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,33 +71,55 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import app.tellev.LocalTellevGraph
 import app.tellev.R
+import app.tellev.core.wechat.WX_CALL_ACT_POKE
+import app.tellev.core.wechat.WX_CALL_DAYNIGHT_AUTO
+import app.tellev.core.wechat.WX_CALL_DAYNIGHT_DAY
+import app.tellev.core.wechat.WX_CALL_DAYNIGHT_NIGHT
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_QUOTE
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MEDIA_DONE
+import app.tellev.core.wechat.WxCallAction
+import app.tellev.core.wechat.WechatCallActions
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatPromptKit
+import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxChat
+import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WxVideoCall
+import app.tellev.core.wechat.CallDayPart
+import app.tellev.core.wechat.normalizeCallDayNight
+import app.tellev.core.tts.TtsPlayPhase
+import app.tellev.core.tts.TtsTextCleaner
+import app.tellev.feature.tts.TtsWaveBars
+import app.tellev.feature.tts.ttsErrorMessage
 import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,8 +142,12 @@ internal sealed interface VideoCallPageState {
         val contactId: String,
         /** 接通瞬间的 SystemClock.elapsedRealtime，通话计时按它每秒刷新。 */
         val startedElapsed: Long,
-        /** 对方已挂断：页面提示「通话已结束」，随后自动退出。 */
+        /** 挂断：页面显示总结卡片（[summary]），随后自动退出。 */
         val endedNotice: Boolean = false,
+        /** 挂断总结：真实时长与双方台词句数；null = 没有总结（兜底显示「通话已结束」文字）。 */
+        val summary: WechatViewModel.CallSummary? = null,
+        /** 本轮 AI 给的话题卡（§8.6）：点一张少一张；新回复带了就整体替换。 */
+        val topicCards: List<String> = emptyList(),
     ) : VideoCallPageState
     data class Incoming(val contactId: String) : VideoCallPageState
     data class Snapshot(val call: WxVideoCall) : VideoCallPageState
@@ -161,7 +195,11 @@ internal fun WechatVideoCallPage(
     dataRoot: File,
     generating: Boolean = false,
     frameBusy: Boolean = false,
+    /** 微信全局设置（§8.7）：通话 ⋯ 菜单读写画面时段 / 话题卡 / 动作列表；快照页不读不写。 */
+    settings: WechatSettings = WechatSettings(),
+    onSaveSettings: (WechatSettings) -> Unit = {},
     onSend: (String) -> Unit = {},
+    onCallAction: (WxCallAction) -> Unit = {},
     onGenerateReply: () -> Unit = {},
     onHangUp: () -> Unit = {},
     onMinimize: () -> Unit = {},
@@ -175,7 +213,8 @@ internal fun WechatVideoCallPage(
         is VideoCallPageState.InCall -> CallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
             generating = generating, frameBusy = frameBusy,
-            onSend = onSend, onGenerateReply = onGenerateReply,
+            settings = settings, onSaveSettings = onSaveSettings,
+            onSend = onSend, onCallAction = onCallAction, onGenerateReply = onGenerateReply,
             onHangUp = onHangUp, onMinimize = onMinimize,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
@@ -183,6 +222,7 @@ internal fun WechatVideoCallPage(
         )
         is VideoCallPageState.Snapshot -> SnapshotPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
+            settings = settings,
             onClose = onClose,
         )
     }
@@ -200,11 +240,16 @@ private fun CallPage(
     dataRoot: File,
     generating: Boolean,
     frameBusy: Boolean,
+    settings: WechatSettings,
+    onSaveSettings: (WechatSettings) -> Unit,
     onSend: (String) -> Unit,
+    onCallAction: (WxCallAction) -> Unit,
     onGenerateReply: () -> Unit,
     onHangUp: () -> Unit,
     onMinimize: () -> Unit,
 ) {
+    // 挂断总结卡片直接从 state.summary 取（挂断后 ViewModel 会更新 InCall 状态携带它）。
+    val summary = state.summary
     // 通话计时：从接通瞬间起算，每 0.4s 刷新一次（秒数显示稳定）。
     var nowElapsed by remember(state.callId) { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(state.callId) {
@@ -228,6 +273,33 @@ private fun CallPage(
         }
     }
     val pending = callPendingCount(chat, state.callId)
+    // 头像光环（§8.2）：回复生成中亮思考弧；本场任一对方台词在 TTS 合成 / 播放中亮呼吸光环。
+    // 播放不自动连播：光环跟着手点的那句走（key 是 "wx-call-${msg.id}"）。
+    val graph = LocalTellevGraph.current
+    val ttsPlayback by graph.ttsPlayer.state.collectAsState()
+    val speaking = callDialogueMessages(chat, state.callId).any { msg ->
+        ttsPlayback.key == "wx-call-${msg.id}" &&
+            (ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING || ttsPlayback.phase == TtsPlayPhase.PLAYING)
+    }
+    val avatarGlow = when {
+        busy -> WxAvatarGlow.Thinking
+        speaking -> WxAvatarGlow.Speaking
+        else -> WxAvatarGlow.None
+    }
+    // 画面时段（§8.4）：auto 按微信全局时间；固定白天 / 夜晚由 ⋯ 菜单当场切换。
+    val dayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+        WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
+        WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
+        else -> WechatTimeFormat.callDayPart(data.nowMillis)
+    }
+    // 动作条的反馈动效（§8.5）：戳的涟漪 / 爱心飘过 / 小字上浮，纯展示层不吃触摸。
+    var fx by remember { mutableStateOf<CallFx?>(null) }
+    var fxTick by remember { mutableIntStateOf(0) }
+    // 话题卡（§8.6）：点一张填进输入框并从行里移除；新回复带新一批时重置。
+    var usedCards by remember(state.topicCards) { mutableStateOf(setOf<String>()) }
+    val topicCards = state.topicCards.filter { it !in usedCards }
+    // 动作管理弹窗（⋯ 菜单 → 通话动作…）。
+    var actionEditorOpen by remember { mutableStateOf(false) }
     // 返回键 / 侧边滑动返回 = 最小化（与左上角按钮一致）；挂断只走红色挂断钮 / 对方 [挂断]。
     BackHandler { if (!state.endedNotice) onMinimize() }
     CallStage(
@@ -241,9 +313,24 @@ private fun CallPage(
         messages = callDialogueMessages(chat, state.callId),
         generating = busy,
         endedNotice = state.endedNotice,
+        summary = summary,
         bubblesVisible = bubblesVisible,
+        avatarGlow = avatarGlow,
+        dayPart = dayPart,
+        fx = fx,
+        onFxDone = { fx = null },
+        stageActions = WechatCallActions.effective(settings.callActions),
         onBackgroundTap = { bubblesVisible = !bubblesVisible },
         onMinimize = if (state.endedNotice) null else onMinimize,
+        headerMenu = {
+            CallHeaderMenu(
+                dayNight = normalizeCallDayNight(settings.callDayNight),
+                topicCardsOn = settings.callTopicCards,
+                onSetDayNight = { onSaveSettings(settings.copy(callDayNight = it)) },
+                onToggleTopicCards = { onSaveSettings(settings.copy(callTopicCards = it)) },
+                onOpenActionEditor = { actionEditorOpen = true },
+            )
+        },
     ) {
         if (!state.endedNotice) {
             Column(Modifier.fillMaxWidth()) {
@@ -253,6 +340,30 @@ private fun CallPage(
                         generating = busy,
                         elapsedSec = busySec,
                         onGenerate = onGenerateReply,
+                    )
+                }
+                // 动作条（§8.5）：点 chip = 动作句落一条我的消息（进下一轮上下文）+ 画面反馈。
+                val pokedFxText = stringResource(R.string.wx_call_fx_poked)
+                CallActionBar(
+                    actions = WechatCallActions.effective(settings.callActions),
+                    onAction = { action ->
+                        fx = CallFx(
+                            id = ++fxTick,
+                            emoji = action.emoji,
+                            text = if (action.id == WX_CALL_ACT_POKE) pokedFxText else action.text,
+                            ripple = action.id == WX_CALL_ACT_POKE,
+                        )
+                        onCallAction(action)
+                    },
+                )
+                // 话题卡（§8.6）：输入框有内容时整行隐藏（不抢空间、不误覆盖草稿）。
+                if (topicCards.isNotEmpty() && input.isBlank()) {
+                    CallTopicCardsRow(
+                        cards = topicCards,
+                        onPick = { card ->
+                            input = card
+                            usedCards = usedCards + card
+                        },
                     )
                 }
                 CallInputBar(
@@ -275,6 +386,16 @@ private fun CallPage(
             }
         }
     }
+    if (actionEditorOpen) {
+        CallActionEditor(
+            settings = settings,
+            onSave = {
+                actionEditorOpen = false
+                onSaveSettings(it)
+            },
+            onDismiss = { actionEditorOpen = false },
+        )
+    }
 }
 
 @Composable
@@ -283,10 +404,20 @@ private fun SnapshotPage(
     data: WechatData,
     chat: WxChat?,
     dataRoot: File,
+    settings: WechatSettings,
     onClose: () -> Unit,
 ) {
     val call = state.call
     var bubblesVisible by rememberSaveable(call.id) { mutableStateOf(true) }
+    // 快照画面按通话当时的时间算时段（§8.4）：结束时刻优先（为 0 用开始时刻），
+    // 回看时与当时一致；固定白天 / 夜晚的设置照常生效。
+    val dayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+        WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
+        WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
+        else -> WechatTimeFormat.callDayPart(
+            if (call.endedAtMillis > 0L) call.endedAtMillis else call.startedAtMillis,
+        )
+    }
     BackHandler { onClose() }
     CallStage(
         data = data,
@@ -300,7 +431,9 @@ private fun SnapshotPage(
         generating = false,
         endedNotice = false,
         bubblesVisible = bubblesVisible,
+        dayPart = dayPart,
         onBackgroundTap = { bubblesVisible = !bubblesVisible },
+        // 快照页不放 ⋯ 菜单（只读，§8.3）。
     ) {
         // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -321,9 +454,21 @@ private fun CallStage(
     messages: List<WxMessage>,
     generating: Boolean,
     endedNotice: Boolean,
+    summary: WechatViewModel.CallSummary? = null,
     bubblesVisible: Boolean,
+    /** 头像光环状态（§8.2）：顶栏与空帧占位的大头像共用（None 不创建动画）。 */
+    avatarGlow: WxAvatarGlow = WxAvatarGlow.None,
+    /** 画面时段（§8.4）：帧图滤镜 + 暗角；DAY 无滤镜无暗角。 */
+    dayPart: CallDayPart = CallDayPart.DAY,
+    /** 动作反馈动效（§8.5）：null = 没有。纯展示层，不吃触摸。 */
+    fx: CallFx? = null,
+    onFxDone: () -> Unit = {},
     onBackgroundTap: () -> Unit,
     onMinimize: (() -> Unit)? = null,
+    /** 生效的通话动作清单（§8.5）：动作胶囊的 label / emoji 按它解析；快照页用内置。 */
+    stageActions: List<WxCallAction> = WechatCallActions.builtin(),
+    /** 顶栏右侧的 ⋯ 菜单（§8.3）；快照页不传（只读）。 */
+    headerMenu: (@Composable () -> Unit)? = null,
     bottom: @Composable () -> Unit,
 ) {
     val lastIndex = frames.lastIndex
@@ -352,6 +497,8 @@ private fun CallStage(
             index = shownIndex,
             dataRoot = dataRoot,
             contactId = contactId,
+            avatarGlow = avatarGlow,
+            dayPart = dayPart,
             onIndexChange = { frameIndex = it },
         )
         // 帧生成中：旧帧上覆一层细微 shimmer（§1.3）。
@@ -364,6 +511,16 @@ private fun CallStage(
             )
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.03f + 0.05f * shimmer)))
         }
+        // 昼夜暗角（§8.4）：本机屏幕感——四周收拢、边缘压暗；在顶部/底部压暗渐变之下。
+        CallVignette(dayPart)
+        // 顶部渐变压暗（常驻）：顶栏信息叠在亮画面上也读得清。
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(200.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent))),
+        )
         // 底部渐变压暗，气泡叠在图上可读；气泡收起时不压暗，整张画面无遮挡。
         if (bubblesVisible) {
             Box(
@@ -380,51 +537,29 @@ private fun CallStage(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onMinimize != null) {
-                    // 最小化：只收起通话页，通话继续（微信内悬浮小窗，点它回全屏）。
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.30f))
-                            .clickable(onClick = onMinimize),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        WxIcon(
-                            WxIcMinimize,
-                            contentDescription = stringResource(R.string.wx_call_minimize),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(timerText, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                // 本轮画面正在生成：右上角的转圈（靠近页面上方，一眼能看到）。
-                if (frameBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White,
-                    )
-                }
-            }
+            CallHeader(
+                data = data,
+                contactId = contactId,
+                timerText = timerText,
+                frameBusy = frameBusy,
+                avatarGlow = avatarGlow,
+                onMinimize = onMinimize,
+                menu = headerMenu,
+            )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 if (bubblesVisible) {
-                    CallMessages(messages = messages, generating = generating)
+                    CallMessages(
+                        messages = messages,
+                        generating = generating,
+                        data = data,
+                        contactId = contactId,
+                        actions = stageActions,
+                    )
                 }
             }
             bottom()
         }
-        // 顶部中央的胶囊分页指示器：当前帧高亮长条，前后小点暗示还有更多。
+        // 顶部中央的胶囊分页指示器（信息条下方）：当前帧高亮长条，前后小点暗示还有更多。
         if (frames.size > 1) {
             FrameDots(
                 count = frames.size,
@@ -432,21 +567,264 @@ private fun CallStage(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 12.dp),
+                    .padding(top = 66.dp),
             )
+        }
+        // 动作反馈动效（§8.5）：涟漪 / 爱心 / 上浮小字，放最上层、不吃触摸（pointerInput 不挂）。
+        fx?.let { current ->
+            key(current.id) { CallFxLayer(fx = current, onDone = onFxDone) }
         }
         if (endedNotice) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    stringResource(R.string.wx_call_ended),
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                if (summary != null) {
+                    // 挂断总结卡片：像真通话的结束回执，ViewModel 停留约 2.6s 后自动退出。
+                    Column(
+                        Modifier
+                            .widthIn(min = 240.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 28.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        WxIcon(
+                            WxIcCallEnd,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(30.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            stringResource(R.string.wx_call_ended),
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            WechatPromptKit.callClock(summary.durationSec * 1000L) + " · " +
+                                stringResource(R.string.wx_call_summary_lines, summary.lines),
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 14.sp,
+                        )
+                    }
+                } else {
+                    Text(
+                        stringResource(R.string.wx_call_ended),
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 通话页顶栏：最小化钮 + 联系人圆形头像 + 名字 +「视频通话 · 计时」+ 帧生成的转圈 + ⋯ 菜单。
+ * 计时并进副标题（以前整条顶栏只有一个孤零零的 mm:ss），一眼知道在跟谁通、通了多久。
+ * 头像带状态光环（§8.2）：回复生成中思考弧、台词播放中呼吸光环——通话页整页深色，光环用白色。
+ */
+@Composable
+private fun CallHeader(
+    data: WechatData,
+    contactId: String,
+    timerText: String,
+    frameBusy: Boolean,
+    avatarGlow: WxAvatarGlow,
+    onMinimize: (() -> Unit)?,
+    menu: (@Composable () -> Unit)? = null,
+) {
+    val contact = data.contact(contactId)
+    val name = contact?.displayName().orEmpty().ifBlank { "?" }
+    val callLabel = stringResource(R.string.wx_plus_video_call)
+    val shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 3f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onMinimize != null) {
+            // 最小化：只收起通话页，通话继续（微信内悬浮小窗，点它回全屏）。
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .clickable(onClick = onMinimize),
+                contentAlignment = Alignment.Center,
+            ) {
+                WxIcon(
+                    WxIcMinimize,
+                    contentDescription = stringResource(R.string.wx_call_minimize),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
             }
+            Spacer(Modifier.width(10.dp))
+        }
+        WxAvatarRing(
+            glow = avatarGlow,
+            size = 36.dp,
+            corner = 18.dp,
+            tint = Color.White,
+        ) {
+            WxAvatar(
+                file = rememberWxAvatarFile(contact),
+                name = name,
+                size = 36.dp,
+                corner = 18.dp,
+                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                name,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(shadow = shadow),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WxIcon(
+                    WxIcCamera,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "$callLabel · $timerText",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = TextStyle(shadow = shadow),
+                )
+                // 信号指示（仿真）：画面在生成 = 只亮一格（信号一般），空闲 = 三格全亮（信号良好）。
+                Spacer(Modifier.width(8.dp))
+                CallSignalBars(busy = frameBusy)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(if (frameBusy) R.string.wx_call_signal_weak else R.string.wx_call_signal_good),
+                    color = Color.White.copy(alpha = if (frameBusy) 0.72f else 0.9f),
+                    fontSize = 12.sp,
+                    style = TextStyle(shadow = shadow),
+                )
+            }
+        }
+        // 本轮画面正在生成：右上角的转圈（靠近页面上方，一眼能看到）。
+        if (frameBusy) {
+            Spacer(Modifier.width(8.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+                color = Color.White,
+            )
+        }
+        // ⋯ 菜单（§8.3）：画面时段 / 话题卡 / 通话动作管理；快照页不挂。
+        if (menu != null) {
+            Spacer(Modifier.width(6.dp))
+            Box {
+                val menuOpen = remember { mutableStateOf(false) }
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.30f))
+                        .clickable { menuOpen.value = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WxIcon(
+                        WxIcMore,
+                        contentDescription = stringResource(R.string.wx_more),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                DropdownMenu(expanded = menuOpen.value, onDismissRequest = { menuOpen.value = false }) {
+                    menu()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 通话页的 ⋯ 菜单内容（§8.3）：画面时段（单选三项，选中即生效——菜单无遮罩，画面当场可见）、
+ * 话题卡开关、通话动作管理。写 [WechatSettings]，改动立即生效。
+ */
+@Composable
+private fun CallHeaderMenu(
+    dayNight: String,
+    topicCardsOn: Boolean,
+    onSetDayNight: (String) -> Unit,
+    onToggleTopicCards: (Boolean) -> Unit,
+    onOpenActionEditor: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_daynight)) },
+        enabled = false,
+        onClick = {},
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_daynight_auto)) },
+        leadingIcon = {
+            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_AUTO, onClick = null)
+        },
+        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_AUTO) },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_daynight_day)) },
+        leadingIcon = {
+            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_DAY, onClick = null)
+        },
+        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_DAY) },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_daynight_night)) },
+        leadingIcon = {
+            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_NIGHT, onClick = null)
+        },
+        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_NIGHT) },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_topic_cards)) },
+        trailingIcon = {
+            Switch(checked = topicCardsOn, onCheckedChange = null)
+        },
+        onClick = { onToggleTopicCards(!topicCardsOn) },
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_actions)) },
+        onClick = onOpenActionEditor,
+    )
+}
+
+/** 信号格指示：三根柱，[busy] 时只亮一根（信号一般），否则三根全亮（信号良好）。 */
+@Composable
+private fun CallSignalBars(busy: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        val heights = listOf(6.dp, 9.dp, 12.dp)
+        heights.forEachIndexed { index, h ->
+            val lit = !busy || index == 0
+            Box(
+                Modifier
+                    .padding(end = 2.dp)
+                    .size(width = 3.dp, height = h)
+                    .background(
+                        if (lit) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.32f),
+                        RoundedCornerShape(1.dp),
+                    ),
+            )
         }
     }
 }
@@ -462,14 +840,28 @@ private fun CallFrameCarousel(
     index: Int,
     dataRoot: File,
     contactId: String,
+    avatarGlow: WxAvatarGlow,
+    dayPart: CallDayPart,
     onIndexChange: (Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
         val widthPx = constraints.maxWidth.toFloat()
         if (frames.isEmpty()) {
+            // 首帧还没到：头像压暗居中，底下一行「等待画面」，画面不至于空着；
+            // 光环照常亮（§8.2）：等首轮回复时思考弧，接通即转。
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Box(Modifier.alpha(0.45f)) {
-                    WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.alpha(0.5f)) {
+                        WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
+                            WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.wx_call_frame_pending),
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 14.sp,
+                    )
                 }
             }
             return@BoxWithConstraints
@@ -554,6 +946,7 @@ private fun CallFrameCarousel(
                     FrameImage(
                         path = frames[i],
                         dataRoot = dataRoot,
+                        dayPart = dayPart,
                         modifier = Modifier
                             .fillMaxSize()
                             .offset {
@@ -569,15 +962,61 @@ private fun CallFrameCarousel(
     }
 }
 
-/** 单帧：Coil 加载媒体文件铺满裁切（静态，不做呼吸缩放/位移动画）。 */
+/** 单帧：Coil 加载媒体文件铺满裁切（静态，不做呼吸缩放/位移动画）；按画面时段套滤镜（§8.4）。 */
 @Composable
-private fun FrameImage(path: String, dataRoot: File, modifier: Modifier) {
+private fun FrameImage(path: String, dataRoot: File, dayPart: CallDayPart, modifier: Modifier) {
     Box(modifier) {
         SubcomposeAsyncImage(
             model = File(dataRoot, path),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            colorFilter = callDayColorFilter(dayPart),
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * 画面时段 → 帧图滤镜（§8.4）：语义是「本机屏幕感」，模拟看屏幕的环境光，不改画面内容
+ * 本身的色调。黄昏轻微偏暖（R×1.06、B×0.90）；夜晚压暗 ×0.82 再轻暖（R×1.04、B×0.92，
+ * 乘进同一组系数）；白天无滤镜。
+ */
+private fun callDayColorFilter(part: CallDayPart): ColorFilter? = when (part) {
+    CallDayPart.DAY -> null
+    CallDayPart.DUSK -> ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+        1.06f, 0f, 0f, 0f, 0f,
+        0f, 1.00f, 0f, 0f, 0f,
+        0f, 0f, 0.90f, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    )))
+    CallDayPart.NIGHT -> {
+        val dim = 0.82f
+        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
+            dim * 1.04f, 0f, 0f, 0f, 0f,
+            0f, dim, 0f, 0f, 0f,
+            0f, 0f, dim * 0.92f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f,
+        )))
+    }
+}
+
+/**
+ * 昼夜暗角（§8.4）：径向渐变，边缘压暗——黄昏 alpha 0.18、夜晚 0.34；白天没有。
+ * 叠在画面上、顶部/底部压暗渐变之下（先画暗角再画遮罩渐变）。
+ */
+@Composable
+private fun CallVignette(part: CallDayPart) {
+    if (part == CallDayPart.DAY) return
+    val edge = if (part == CallDayPart.NIGHT) 0.34f else 0.18f
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.radialGradient(
+                0f to Color.Transparent,
+                0.55f to Color.Transparent,
+                1f to Color.Black.copy(alpha = edge),
+                center = Offset(size.width / 2f, size.height / 2f),
+                radius = maxOf(size.width, size.height) * 0.72f,
+            ),
         )
     }
 }
@@ -620,14 +1059,18 @@ private fun FrameDots(count: Int, index: Int, modifier: Modifier = Modifier) {
 
 
 /**
- * 通话消息气泡区：只显示本场通话的台词；气泡区限高在底部约 3/5 屏（比旧版抬高 60%、
- * 半透明不挡背景）、内部滚动；不再显示联系人头像；气泡用浅色磨砂透明样式
- * （点气泡展开/收起 [内心]）。
+ * 通话消息气泡区：只显示本场通话的台词；整块对话区是一块带边框的半透明深色面板
+ * （与背景画面分开，「对话框」有自己可见的轮廓），限高在底部约 3/5 屏、内部滚动；
+ * 不再显示联系人头像；气泡用浅色磨砂透明样式（点气泡展开/收起 [内心]）。
  */
 @Composable
 private fun CallMessages(
     messages: List<WxMessage>,
     generating: Boolean,
+    data: WechatData,
+    contactId: String,
+    /** 生效的通话动作清单（§8.5）：动作胶囊按 id 找 label / emoji（内置走四语言）。 */
+    actions: List<WxCallAction> = emptyList(),
 ) {
     val scroll = rememberScrollState()
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -635,10 +1078,15 @@ private fun CallMessages(
         scroll.animateScrollTo(scroll.maxValue)
     }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.576f).dp
+    val panelShape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .heightIn(max = maxHeight)
+            .clip(panelShape)
+            .background(Color.Black.copy(alpha = 0.32f))
+            .border(1.dp, Color.White.copy(alpha = 0.45f), panelShape)
             .verticalScroll(scroll)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -649,17 +1097,25 @@ private fun CallMessages(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
             ) {
-                CallBubble(
-                    msg = msg,
-                    mine = mine,
-                    expanded = expanded[msg.id] == true,
-                    onToggleInner = { expanded[msg.id] = expanded[msg.id] != true },
-                )
+                if (msg.act != null) {
+                    // 通话动作（§8.5）：画成我方小胶囊（图标 + 「戳一戳 ×3」），不按台词气泡画；
+                    // 无语音入口、不可展开，不计入挂断总结。
+                    CallActCapsule(msg = msg, actions = actions)
+                } else {
+                    CallBubble(
+                        msg = msg,
+                        mine = mine,
+                        expanded = expanded[msg.id] == true,
+                        onToggleInner = { expanded[msg.id] = expanded[msg.id] != true },
+                        contact = data.contact(msg.senderId) ?: data.contact(contactId),
+                    )
+                }
             }
         }
         if (generating) {
+            // 对方正在说话：声波动画 + 一行状态，不再是干等一行灰字。
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Box(
+                Row(
                     Modifier
                         .clip(RoundedCornerShape(18.dp))
                         .background(
@@ -669,9 +1125,12 @@ private fun CallMessages(
                         )
                         .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    TtsWaveBars(color = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.wx_call_typing),
+                        stringResource(R.string.wx_call_speaking),
                         fontSize = 15.sp,
                         color = Color.White.copy(alpha = 0.92f),
                     )
@@ -688,8 +1147,21 @@ private fun CallBubble(
     mine: Boolean,
     expanded: Boolean,
     onToggleInner: () -> Unit,
+    contact: WxContact? = null,
 ) {
     val hasInner = msg.inner.isNotBlank()
+    val graph = LocalTellevGraph.current
+    val context = LocalContext.current
+    val ttsSettings by graph.ttsRuntime.settings.collectAsState()
+    val ttsPlayback by graph.ttsPlayer.state.collectAsState()
+    val voiceKey = "wx-call-${msg.id}"
+    val speakText = remember(msg.text) { TtsTextCleaner.speechText(msg.text) }
+    // 通话台词只给联系人发的话加语音入口（「我」的不加）；括号里的动作描写不进 TTS 入参。
+    val voice = contact?.ttsVoice.orEmpty().takeIf {
+        !mine && it.isNotBlank() && speakText.isNotBlank() && ttsSettings.isReady()
+    }
+    val synthesizing = ttsPlayback.key == voiceKey && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING
+    val playing = ttsPlayback.key == voiceKey && ttsPlayback.phase == TtsPlayPhase.PLAYING
     val maxWidth = ((LocalConfiguration.current.screenWidthDp - 24).dp) * 0.78f
     val shape = RoundedCornerShape(
         topStart = 18.dp,
@@ -697,18 +1169,30 @@ private fun CallBubble(
         bottomStart = if (mine) 18.dp else 6.dp,
         bottomEnd = if (mine) 6.dp else 18.dp,
     )
+    // 单个气泡保持轻描边（边界感的下限）；整块对话区的容器边框在 [CallMessages] 面板上。
     val gradient = if (mine) {
         listOf(Wx.brand.copy(alpha = 0.62f), Wx.brand.copy(alpha = 0.40f))
     } else {
         listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.15f))
     }
     val textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 2f)
+    // 正在播放的那句（§8.2）：描边跟着呼吸（点了哪句、哪句在说一眼可见）；其余气泡照旧轻描边。
+    val borderAlpha = if (playing) {
+        rememberInfiniteTransition(label = "call-bubble-breath").animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
+            label = "call-bubble-breath-alpha",
+        ).value
+    } else {
+        0.32f
+    }
     Box(
         Modifier
             .widthIn(max = maxWidth)
             .clip(shape)
             .background(Brush.verticalGradient(gradient))
-            .border(1.dp, Color.White.copy(alpha = 0.32f), shape)
+            .border(1.dp, Color.White.copy(alpha = borderAlpha), shape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -724,6 +1208,60 @@ private fun CallBubble(
                 color = Color.White,
                 style = TextStyle(shadow = textShadow),
             )
+            // 每句联系人台词后跟一个语音图标：合成中转圈，播放中声波动画，再点重播。
+            if (voice != null) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.20f))
+                        .clickable {
+                            // 同微信语音条：播放中再点一下 = 停止，下次点从头播。
+                            if (ttsPlayback.key == voiceKey && ttsPlayback.phase != TtsPlayPhase.IDLE) {
+                                graph.ttsPlayer.stop()
+                                return@clickable
+                            }
+                            graph.ttsPlayer.play(
+                                key = voiceKey,
+                                // 传原文：剥不剥括号由 TtsRuntime 按当前 provider 决定（VoxCPM2 保留指令）；
+                                // 联系人语音设置里保存的 cfg / steps 覆盖 App 全局值（null = 跟随全局）。
+                                synthesize = {
+                                    graph.ttsRuntime.synthesize(
+                                        voice,
+                                        msg.text,
+                                        cfgValue = contact?.ttsCfg,
+                                        inferenceTimesteps = contact?.ttsTimesteps,
+                                    )
+                                },
+                                onError = { error ->
+                                    Toast.makeText(
+                                        context,
+                                        ttsErrorMessage(context, error),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        synthesizing -> CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White,
+                        )
+                        playing -> TtsWaveBars(color = Color.White, modifier = Modifier.size(14.dp))
+                        else -> WxIcon(
+                            WxIcVoice,
+                            contentDescription = stringResource(R.string.tts_voice_play_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
             if (hasInner) {
                 if (expanded) {
                     Spacer(Modifier.height(8.dp))
@@ -890,6 +1428,395 @@ private fun CallInputBar(
 }
 
 // ----------------------------------------------------------------------
+// 动作条（§8.5）/ 话题卡（§8.6）/ 反馈动效 / 动作管理
+// ----------------------------------------------------------------------
+
+/** 一次动作的画面反馈：涟漪（戳一戳）/ 表情飘过 / 小字上浮。纯展示层，不吃触摸。 */
+private data class CallFx(
+    /** 递增序号：同一种动作连点也能各自完整播一遍（key 触发动画重放）。 */
+    val id: Int,
+    /** 飘过画面的表情；空 = 不飘表情。 */
+    val emoji: String,
+    /** 上浮消失的小字（动作句）；空 = 不上浮。 */
+    val text: String,
+    /** 画面中央的涟漪（戳一戳专属）。 */
+    val ripple: Boolean,
+)
+
+/** 动作条（§8.5）：输入栏上方一行横向滚动的 chip。点 chip = 动作句落一条我的消息（进下一轮）+ 反馈动效。 */
+@Composable
+private fun CallActionBar(actions: List<WxCallAction>, onAction: (WxCallAction) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        actions.forEach { action ->
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                    .clickable {
+                        // 轻触反馈一声（§8.5），不做音效。
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onAction(action)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    action.label,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+/** 话题卡行（§8.6）：动作条与输入栏之间一行横向滚动 chip；点卡片 = 填进输入框并从行里移除。 */
+@Composable
+private fun CallTopicCardsRow(cards: List<String>, onPick: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        cards.forEach { card ->
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Wx.brand.copy(alpha = 0.30f))
+                    .border(1.dp, Wx.brand.copy(alpha = 0.55f), RoundedCornerShape(50))
+                    .clickable { onPick(card) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WxIcon(
+                    WxIcSparkle,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    card,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 动作反馈动效（§8.5）：涟漪 0→56dp 450ms 淡出 + 小字上浮消失；表情从画面底部飘过；
+ * 其余动作只有小字上浮。动画走完回调 [onDone] 清掉，同一个动作再点能重放。
+ */
+@Composable
+private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
+    val progress = remember(fx.id) { Animatable(0f) }
+    LaunchedEffect(fx.id) {
+        // 涟漪按它的 450ms 走；表情飘过慢些看得清。
+        progress.animateTo(1f, tween(if (fx.emoji.isNotEmpty()) 1300 else 900, easing = CubicBezierEasing(0.25f, 1f, 0.5f, 1f)))
+        onDone()
+    }
+    val p = progress.value
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val heightPx = constraints.maxHeight.toFloat()
+        if (fx.ripple) {
+            // 戳一戳：画面中央一圈涟漪扩散淡出，纯展示层（不吃触摸——手势零改动）。
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .size((56.dp.value * p).dp.coerceAtLeast(1.dp))
+                    .graphicsLayer { alpha = (1f - p).coerceIn(0f, 1f) }
+                    .border(2.dp, Color.White.copy(alpha = 0.55f * (1f - p)), CircleShape),
+            )
+        }
+        if (fx.emoji.isNotEmpty()) {
+            // 大表情从画面底部飘过：整屏高度上浮 + 后半程淡出。
+            Text(
+                fx.emoji,
+                fontSize = 52.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset { IntOffset(0, -(heightPx * p).roundToInt()) }
+                    .graphicsLayer { alpha = (1f - p).coerceIn(0f, 1f) * 0.95f },
+            )
+        } else if (fx.text.isNotEmpty()) {
+            // 小字上浮消失：涟漪中央 / 画面中下方。
+            Text(
+                fx.text,
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(if (fx.ripple) Alignment.Center else Alignment.Center)
+                    .offset { IntOffset(0, if (fx.ripple) (72.dp.value * p).roundToInt() else -(40.dp.value * p).roundToInt()) }
+                    .graphicsLayer { alpha = (1f - p).coerceIn(0f, 1f) }
+                    .then(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ),
+            )
+        }
+    }
+}
+
+/** 通话动作胶囊（§8.5）：图标 + 「戳一戳 ×3」，我方侧小胶囊；不按台词气泡画、无语音入口。 */
+@Composable
+private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>) {
+    val action = actions.firstOrNull { it.id == msg.act }
+    val count = if (msg.act == WX_CALL_ACT_POKE) WechatCallActions.pokeCount(msg.text) else 1
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(Wx.brand.copy(alpha = 0.55f))
+            .border(1.dp, Color.White.copy(alpha = 0.28f), shape)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val emoji = action?.emoji.orEmpty()
+        if (emoji.isNotEmpty()) {
+            Text(emoji, fontSize = 14.sp)
+            Spacer(Modifier.width(5.dp))
+        } else {
+            WxIcon(
+                WxIcInner,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(13.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+        }
+        Text(
+            if (count > 1) stringResource(R.string.wx_call_act_chip_count, action?.label ?: msg.text, count)
+            else (action?.label ?: msg.text),
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/**
+ * 通话动作管理弹窗（§8.5，⋯ 菜单 → 通话动作…）：增删改排序自定义动作，「恢复默认」写回
+ * null（[WechatSettings.callActions]），完成把整张清单写回设置。内置动作进来时也展开成
+ * 可编辑的行（label / text 现值），改哪条存哪条。
+ */
+@Composable
+private fun CallActionEditor(
+    settings: WechatSettings,
+    onSave: (WechatSettings) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var rows by remember { mutableStateOf(WechatCallActions.effective(settings.callActions)) }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(Wx.bg0)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .padding(16.dp),
+        ) {
+            Text(
+                stringResource(R.string.wx_call_act_editor_title),
+                color = Wx.fg0,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.wx_call_act_editor_hint),
+                color = Wx.fg2,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rows.forEachIndexed { index, action ->
+                    CallActionEditorRow(
+                        action = action,
+                        onChange = { rows = rows.toMutableList().apply { set(index, it) } },
+                        onMoveUp = {
+                            if (index > 0) rows = rows.toMutableList().apply {
+                                add(index - 1, removeAt(index))
+                            }
+                        },
+                        onMoveDown = {
+                            if (index < rows.lastIndex) rows = rows.toMutableList().apply {
+                                add(index + 1, removeAt(index))
+                            }
+                        },
+                        onDelete = { rows = rows.filterIndexed { i, _ -> i != index } },
+                        canMoveUp = index > 0,
+                        canMoveDown = index < rows.lastIndex,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Wx.bg2)
+                        .clickable { rows += WxCallAction(id = "act-${System.currentTimeMillis()}", label = "", text = "") }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(stringResource(R.string.wx_call_act_add), color = Wx.fg0, fontSize = 14.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Wx.bg2)
+                        .clickable { rows = WechatCallActions.builtin() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(stringResource(R.string.wx_call_act_restore), color = Wx.fg0, fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Wx.bg2)
+                        .clickable(onClick = onDismiss)
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.wx_cancel), color = Wx.fg2, fontSize = 15.sp)
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Wx.brand)
+                        .clickable {
+                            onSave(
+                                settings.copy(
+                                    callActions = rows
+                                        .filter { it.label.isNotBlank() && it.text.isNotBlank() }
+                                        .map { it.copy(label = it.label.trim(), text = it.text.trim()) }
+                                        .ifEmpty { null },
+                                ),
+                            )
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.wx_save), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+/** 动作管理的一行：名称 / 句子两栏输入 + 表情（可选）+ 上移 / 下移 / 删除。 */
+@Composable
+private fun CallActionEditorRow(
+    action: WxCallAction,
+    onChange: (WxCallAction) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onDelete: () -> Unit,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Wx.bg1)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            WxCallEditorField(
+                value = action.label,
+                hint = stringResource(R.string.wx_call_act_field_label),
+                onValueChange = { onChange(action.copy(label = it)) },
+                modifier = Modifier.weight(1f),
+            )
+            WxCallEditorField(
+                value = action.emoji,
+                hint = stringResource(R.string.wx_call_act_field_emoji),
+                onValueChange = { onChange(action.copy(emoji = it)) },
+                modifier = Modifier.width(56.dp),
+            )
+            WxEditorIconButton(WxIcBack, enabled = canMoveUp, contentDescription = R.string.wx_call_act_move_up, onClick = onMoveUp)
+            WxEditorIconButton(
+                WxIcBack,
+                enabled = canMoveDown,
+                contentDescription = R.string.wx_call_act_move_down,
+                onClick = onMoveDown,
+                flip = true,
+            )
+            WxEditorIconButton(WxIcDelete, enabled = true, contentDescription = R.string.wx_call_act_delete, onClick = onDelete)
+        }
+        WxCallEditorField(
+            value = action.text,
+            hint = stringResource(R.string.wx_call_act_field_text),
+            onValueChange = { onChange(action.copy(text = it)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun WxCallEditorField(value: String, hint: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Wx.bg2)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        val style = TextStyle(fontSize = 14.sp, color = Wx.fg0)
+        BasicTextField(value = value, onValueChange = onValueChange, textStyle = style, modifier = Modifier.fillMaxWidth())
+        if (value.isEmpty()) Text(hint, style = style.copy(color = Wx.fg2), maxLines = 1)
+    }
+}
+
+@Composable
+private fun WxEditorIconButton(icon: WxIconData, enabled: Boolean, contentDescription: Int, onClick: () -> Unit, flip: Boolean = false) {
+    Box(
+        Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(if (enabled) Wx.bg2 else Wx.bg1)
+            .alpha(if (enabled) 1f else 0.4f)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        WxIcon(
+            icon,
+            contentDescription = stringResource(contentDescription),
+            tint = Wx.fg1,
+            modifier = Modifier.size(16.dp).graphicsLayer { scaleX = if (flip) -1f else 1f },
+        )
+    }
+}
+
+// ----------------------------------------------------------------------
 // 拨打页 / 来电页
 // ----------------------------------------------------------------------
 
@@ -1030,6 +1957,8 @@ internal fun WechatMinimizedCall(
     call: WechatViewModel.VideoCallSession,
     data: WechatData,
     dataRoot: File,
+    /** 小窗缩略图与通话页同款昼夜滤镜（§8.4）：通话页传它当场的时段，最小化画面不突变。 */
+    dayPart: CallDayPart = CallDayPart.DAY,
     onExpand: () -> Unit,
     onHangUp: () -> Unit,
 ) {
@@ -1060,6 +1989,7 @@ internal fun WechatMinimizedCall(
                         model = File(dataRoot, thumb),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        colorFilter = callDayColorFilter(dayPart),
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -1067,6 +1997,8 @@ internal fun WechatMinimizedCall(
                         WxContactAvatar(data = data, contactId = call.contactId, size = 56.dp)
                     }
                 }
+                // 小窗同款暗角（§8.4）：夜晚缩略图不是一张凭空变亮的图。
+                CallVignette(dayPart)
                 Text(
                     WechatPromptKit.callClock(elapsed),
                     color = Color.White,
