@@ -88,6 +88,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1484,8 +1486,14 @@ private fun CallMessages(
 ) {
     val scroll = rememberScrollState()
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    // 只在「来了新消息（条数变多）」或「开始生成」时自动滚到底；删除 / 编辑不改滚动位置。
+    var lastCount by remember { mutableIntStateOf(-1) }
     LaunchedEffect(messages.size, generating) {
-        scroll.animateScrollTo(scroll.maxValue)
+        val count = messages.size
+        if (lastCount < 0 || count > lastCount || generating) {
+            scroll.animateScrollTo(scroll.maxValue)
+        }
+        lastCount = count
     }
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.576f).dp
     // 对话区去掉外框与底色（2026-12-21 通话三期）：背景画面全屏出血，气泡直接浮在画面上，
@@ -1506,10 +1514,12 @@ private fun CallMessages(
             ) {
                 if (msg.act != null) {
                     // 通话动作（§8.5）：画成我方小胶囊（图标 + 「戳一戳 ×3」），不按台词气泡画；
-                    // 无语音入口、不可展开，不计入挂断总结；长按只给删除（动作道具没有可编辑的字）。
+                    // 无语音入口、不可展开，不计入挂断总结。AI 误输出的纯动作行兜底渲染成胶囊，
+                    // 长按给「编辑 / 删除」菜单；道具胶囊保持点击重播、长按删除。
                     CallActCapsule(
                         msg = msg, actions = actions,
                         onReplay = { onReplayProp(msg) },
+                        onEdit = { onEditMessage(msg) },
                         onDelete = { onDeleteMessage(msg) },
                     )
                 } else {
@@ -2156,7 +2166,7 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
     }
 }
 
-/** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊；长按只给删除。 */
+/** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊；道具长按删除、动作长按弹编辑/删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CallActCapsule(
@@ -2164,6 +2174,8 @@ private fun CallActCapsule(
     actions: List<WxCallAction>,
     /** 点击重播该道具的动画（2026-12-21 修正轮；只有道具胶囊可重播）。 */
     onReplay: () -> Unit = {},
+    /** AI 误输出纯动作行的改字入口（长按菜单）。 */
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
 ) {
     // 道具胶囊（act = prop:名[:次数]）：品牌色更浓，显示道具名（带 ×N）——双方都播了
@@ -2171,6 +2183,7 @@ private fun CallActCapsule(
     val (prop, count) = WxCallProps.parseAct(msg.act)
     val action = actions.firstOrNull { it.id == msg.act }
     val shape = RoundedCornerShape(50)
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .clip(shape)
@@ -2180,11 +2193,29 @@ private fun CallActCapsule(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = { if (prop != null) onReplay() },
-                onLongClick = onDelete,
+                onLongClick = { if (prop != null) onDelete() else menuOpen = true },
             )
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (prop == null) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.wx_msg_edit)) },
+                    onClick = {
+                        menuOpen = false
+                        onEdit()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.wx_msg_delete)) },
+                    onClick = {
+                        menuOpen = false
+                        onDelete()
+                    },
+                )
+            }
+        }
         if (prop != null) {
             WxIcon(
                 WxIcSparkle,
@@ -2568,7 +2599,8 @@ private fun CallRoundButton(color: Color, icon: WxIconData, label: String, onCli
 // ----------------------------------------------------------------------
 
 /**
- * 最小化后的通话小窗：最新帧缩略图 + 计时，点卡片恢复全屏，右下小红钮挂断。
+ * 最小化后的通话小窗：最新帧缩略图 + 计时，点卡片恢复全屏，右下小红钮挂断；
+ * 按住可拖动，位置限制在屏幕可见范围内（不拖出屏幕、不压状态栏）。
  * 通话状态本身在 ViewModel 里，离开微信只是不渲染这个窗，切回来还在。
  */
 @Composable
@@ -2590,10 +2622,43 @@ internal fun WechatMinimizedCall(
     }
     val elapsed = (nowElapsed - call.startedElapsed).coerceAtLeast(0L)
     val thumb = callFramePaths(data, data.chat(call.chatId), call.callId).lastOrNull()
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val maxW = constraints.maxWidth.toFloat()
+        val maxH = constraints.maxHeight.toFloat()
+        var drag by remember(call.callId) { mutableStateOf(Offset.Zero) }
+        var cardSize by remember(call.callId) { mutableStateOf(IntSize.Zero) }
+        // 卡片初始摆放位置（父坐标系）：只记一次，拖动期间它不动。
+        var origin by remember(call.callId) { mutableStateOf(Offset.Unspecified) }
+        // 屏幕尺寸变了（旋转 / 分屏）：位置重置回右上角，重新量原点。
+        LaunchedEffect(maxW, maxH) {
+            origin = Offset.Unspecified
+            drag = Offset.Zero
+        }
         Column(
             Modifier
                 .align(Alignment.TopEnd)
+                .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) }
+                .onGloballyPositioned { coords ->
+                    cardSize = coords.size
+                    if (origin.isUnspecified) origin = coords.positionInParent()
+                }
+                .pointerInput(call.callId, cardSize, origin, maxW, maxH) {
+                    detectDragGestures { change, dragAmount ->
+                        if (cardSize.width <= 0 || cardSize.height <= 0 || origin.isUnspecified) {
+                            return@detectDragGestures
+                        }
+                        change.consume()
+                        // 整张卡片（含自身边距）留在屏幕内；初始位置在右上角，不往状态栏外拖。
+                        val minX = -origin.x
+                        val maxX = (maxW - cardSize.width - origin.x).coerceAtLeast(minX)
+                        val minY = -origin.y
+                        val maxY = (maxH - cardSize.height - origin.y).coerceAtLeast(minY)
+                        drag = Offset(
+                            (drag.x + dragAmount.x).coerceIn(minX, maxX),
+                            (drag.y + dragAmount.y).coerceIn(minY, maxY),
+                        )
+                    }
+                }
                 .statusBarsPadding()
                 .padding(12.dp)
                 .width(104.dp)
@@ -3032,7 +3097,10 @@ private fun CallLensOverlay(
                             dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
                             colorFilter = lensColorFilter,
                         )
-                        drawCircle(
+                        // 遮罩要铺满整屏再 DstIn：圆外必须由绘制操作覆盖才能清掉透视图
+                        // （drawCircle 只作用于圆内像素，圆外会保留整屏透视图）；径向渐变
+                        // 圆内不透明、羽化后圆外透明，整屏 drawRect 一次性把圆外清干净。
+                        drawRect(
                             brush = Brush.radialGradient(
                                 0f to Color.White,
                                 0.62f to Color.White,
@@ -3040,16 +3108,9 @@ private fun CallLensOverlay(
                                 center = center,
                                 radius = lensRadius,
                             ),
-                            radius = lensRadius,
-                            center = center,
+                            topLeft = Offset.Zero,
+                            size = size,
                             blendMode = BlendMode.DstIn,
-                        )
-                        // 镜圈：一圈细白边勾出镜片范围（羽化外缘外）。
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.55f),
-                            radius = lensRadius * 1.02f,
-                            center = center,
-                            style = Stroke(width = 1.5.dp.toPx()),
                         )
                     }
                 },
