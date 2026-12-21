@@ -20,17 +20,11 @@ object WechatCallActions {
     const val MERGE_WINDOW_MILLIS = 1500L
 
     /**
-     * 内置默认动作（[WechatSettings.callActions] 为 null 时生效）：戳一戳 / 凑近 / 沉默 / ❤️。
-     * label 与句子按当前界面语言取（与「通话时长」记录同一惯例）；❤️ 的 chip 文案本身
-     * 就是表情，不分语言。戳一戳的句子用单次形态（「（戳了戳你）」），连发计数句由
-     * [countSentence] 现拼。
+     * 内置默认动作（[WechatSettings.callActions] 为 null 时生效）：凑近 / 沉默——纯提示词
+     * 仿真类。戳一戳与 ❤️ 是互动型，已归入道具（[WxCallProps]，2026-12-21 修正轮）。
+     * label 与句子按当前界面语言取（与「通话时长」记录同一惯例）。
      */
     fun builtin(): List<WxCallAction> = listOf(
-        WxCallAction(
-            id = WX_CALL_ACT_POKE,
-            label = UiStrings.get(S.wx_call_act_poke_label),
-            text = UiStrings.get(S.wx_call_act_poke_text),
-        ),
         WxCallAction(
             id = WX_CALL_ACT_CLOSEUP,
             label = UiStrings.get(S.wx_call_act_closeup_label),
@@ -41,12 +35,6 @@ object WechatCallActions {
             label = UiStrings.get(S.wx_call_act_silent_label),
             text = UiStrings.get(S.wx_call_act_silent_text),
         ),
-        WxCallAction(
-            id = WX_CALL_ACT_HEART,
-            label = "❤️",
-            text = UiStrings.get(S.wx_call_act_heart_text),
-            emoji = "❤️",
-        ),
     )
 
     /**
@@ -56,58 +44,56 @@ object WechatCallActions {
     fun effective(custom: List<WxCallAction>?): List<WxCallAction> =
         custom.orEmpty().ifEmpty { builtin() }
 
-    /** 可连发的动作（长按自动加、连续触发合并计数）：内置的戳一戳与 ❤️；自定义动作单发。 */
-    fun isMergeable(actionId: String?): Boolean =
-        actionId == WX_CALL_ACT_POKE || actionId == WX_CALL_ACT_HEART
-
-    /** 连发计数句：戳一戳「（连戳了你 N 下）」、❤️「（连发了 N 个爱心）」，按当前界面语言。 */
-    fun countSentence(actionId: String, count: Int): String = when (actionId) {
-        WX_CALL_ACT_HEART -> UiStrings.get(S.wx_call_act_heart_multi, count.coerceAtLeast(2))
-        else -> UiStrings.get(S.wx_call_act_poke_multi, count.coerceAtLeast(2))
-    }
-
     /**
-     * 一条动作消息当前累计的次数：句子里的最后一个数字（「（连戳了你 3 下）」→ 3）；
-     * 读不出数字（单次句）按 1。计数没有上限——句子多长都照解析。
+     * 可连发合并的道具：戳一戳 / 爱心（[WxCallProps.parseAct] 认不出的按 null）。合并 =
+     * 1.5s 窗口内重复触发不改写新消息，把已那条的次数 +1（act 与 `[prop:]` 文本同步带计数）。
      */
-    fun mergeCount(text: String): Int =
-        Regex("""\d+""").findAll(text).lastOrNull()?.value?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    fun mergeableProp(act: String?): WxCallProp? =
+        WxCallProps.parseAct(act).first?.takeIf { it.id == WX_CALL_PROP_POKE || it.id == WX_CALL_PROP_HEART }
 
     /**
-     * 连发合并的目标消息：该聊天里带 [callId] 的最后一条「我」的、尚未被回复的同类动作
-     * （[WxMessage.act] = [actionId]），且距上次触发（[lastActionAtMillis]，真实时钟，
+     * 连发合并的目标消息：该聊天里带 [callId] 的最后一条「我」的、尚未被回复的同类道具
+     * （[WxMessage.act] 与 [prop] 同类），且距上次触发（[lastActionAtMillis]，真实时钟，
      * **每次触发都刷新**）不超过 [MERGE_WINDOW_MILLIS]。命中返回那条消息（调用方改写它），
      * 否则 null（新开一条）。「尚未被回复」用 [WechatPromptKit.latestUserMessages] 的口径。
      */
     fun mergeTarget(
         chat: WxChat,
         callId: String,
-        actionId: String,
+        prop: WxCallProp,
         lastActionAtMillis: Long,
         wallNowMillis: Long,
     ): WxMessage? {
         if (lastActionAtMillis <= 0L || wallNowMillis - lastActionAtMillis > MERGE_WINDOW_MILLIS) return null
         return WechatPromptKit.latestUserMessages(chat).lastOrNull {
-            it.callId == callId && it.act == actionId
+            it.callId == callId && WxCallProps.parseAct(it.act).first?.id == prop.id
         }
     }
 }
 
-/** 道具 id（[WxCallProp.id]）：大锤（砸屏 + 震动）、水枪（滋水）、口红印（唇印）。 */
+/** 道具 id（[WxCallProp.id]）：大锤（砸屏+裂纹+震屏）、水枪（滋水）、口红印（唇印）。 */
 const val WX_CALL_PROP_HAMMER = "hammer"
 const val WX_CALL_PROP_SPLASH = "splash"
 const val WX_CALL_PROP_LIPS = "lips"
 
 /**
+ * 互动型道具（2026-12-21 修正轮从「动作」重分类而来）：它们有真实屏幕反馈，与纯提示词
+ * 仿真的设备动作不是一类。戳一戳 = 对方屏幕轻晃一下（带次数）；爱心 = 大爱心升起。
+ */
+const val WX_CALL_PROP_POKE = "poke"
+const val WX_CALL_PROP_HEART = "heart"
+
+/**
  * 通话道具（2026-12-21 通话三期）：双方共用的屏幕动画特效。AI 与用户都通过
  * `[prop:道具名]` 触发（提示词教的是中文名，硬编码中文不进 i18n）；[id] 是内部标识
- * （用户道具按钮发送用），[asset] 是 assets 下的 Lottie 文件。固定三个，不可自定义。
+ * （用户道具按钮发送用），[asset] 是 assets 下的 Lottie 文件（空 = 用代码动效：戳一戳震屏、
+ * 爱心飘过）。固定五个，不可自定义。
  */
 data class WxCallProp(
     val id: String,
     /** 提示词与 `[prop:]` 行里的名字（中文，与「视频通话提示词」槽位默认文案一致）。 */
     val promptName: String,
-    /** assets 下的 Lottie 动画路径。 */
+    /** assets 下的 Lottie 动画路径；空 = 走代码动效（[WX_CALL_PROP_POKE] / [WX_CALL_PROP_HEART]）。 */
     val asset: String,
     /** 特效层 / 选择浮层上的短标签（[S] 键，四语言，UI 侧用 [UiStrings.get] 现算）。 */
     val labelKey: String,
@@ -115,8 +101,10 @@ data class WxCallProp(
 
 object WxCallProps {
 
-    /** 全部道具（大锤 / 水枪 / 口红印）。 */
+    /** 全部道具（戳一戳 / 爱心 / 大锤 / 水枪 / 口红印），道具浮层按此顺序展示。 */
     val all: List<WxCallProp> = listOf(
+        WxCallProp(WX_CALL_PROP_POKE, "戳一戳", "", S.wx_call_act_poke_label),
+        WxCallProp(WX_CALL_PROP_HEART, "爱心", "", S.wx_call_act_heart_label),
         WxCallProp(WX_CALL_PROP_HAMMER, "大锤", "wx_call/hammer.json", S.wx_call_prop_hammer),
         WxCallProp(WX_CALL_PROP_SPLASH, "水枪", "wx_call/splash.json", S.wx_call_prop_splash),
         WxCallProp(WX_CALL_PROP_LIPS, "口红印", "wx_call/lips.json", S.wx_call_prop_lips),
@@ -134,4 +122,20 @@ object WxCallProps {
         return all.firstOrNull { it.id.equals(key, ignoreCase = true) || it.promptName == key }
             ?: all.firstOrNull { it.promptName.contains(key) || key.contains(it.promptName) }
     }
+
+    /**
+     * 解析一条道具消息的 act（`prop:名字` 或 `prop:名字:次数`）→（道具，次数）。
+     * 次数只对戳一戳有意义（连戳 N 下震 N 下）；解析不出按（null, 1）。
+     */
+    fun parseAct(act: String?): Pair<WxCallProp?, Int> {
+        if (act == null || !act.startsWith(WX_CALL_ACT_PROP_PREFIX)) return null to 1
+        val body = act.removePrefix(WX_CALL_ACT_PROP_PREFIX)
+        val parts = body.split(':', '：')
+        val count = parts.getOrNull(1)?.trim()?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        return resolve(parts.getOrNull(0).orEmpty()) to count
+    }
+
+    /** 拼一条道具消息的 act：`prop:名字`（次数 >1 带 `:N`）。 */
+    fun actOf(prop: WxCallProp, count: Int = 1): String =
+        WX_CALL_ACT_PROP_PREFIX + prop.promptName + if (count > 1) ":$count" else ""
 }

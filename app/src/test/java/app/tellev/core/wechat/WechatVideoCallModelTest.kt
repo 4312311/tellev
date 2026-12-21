@@ -117,7 +117,7 @@ class WechatVideoCallModelTest {
         assertEquals(WX_CALL_DAYNIGHT_NIGHT, normalizeCallDayNight(WX_CALL_DAYNIGHT_NIGHT))
         // 自定义动作列表 roundtrip（JSON 编解码）。
         val actions = listOf(
-            WxCallAction(id = WX_CALL_ACT_POKE, label = "戳一戳", text = "（戳了戳你）"),
+            WxCallAction(id = "poke-chip", label = "戳一戳", text = "（戳了戳你）"),
             WxCallAction(id = "custom-1", label = "摸头", text = "（摸了摸你的头）", emoji = "🐾"),
         )
         val settings = WechatSettings(callActions = actions, callTopicCards = false, callDayNight = WX_CALL_DAYNIGHT_NIGHT)

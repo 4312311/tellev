@@ -252,11 +252,11 @@ data class WechatSettings(
     /** 通话画面的时段（[WX_CALL_DAYNIGHTS] 之一）：auto 按微信全局时间，day / night 固定。 */
     val callDayNight: String = WX_CALL_DAYNIGHT_AUTO,
     /**
-     * 透视画面开关（⋯ 菜单，2026-12-21 通话三期）：开 = 每当 AI 输出 [视频通话·画面] 行，
-     * 提示词要求它在 [/image] 后再写一个 [image_xray] 脱衣提示词，app 为每帧多生成一张
-     * 透视图（放大镜看）。另有「本轮一次性透视」（通话页输入框内，随下一轮请求消耗）。
+     * 通话页是否展示「本轮透视」眼睛开关（⋯ 菜单，2026-12-21 修正轮：原「透视画面」全局
+     * 开关已并入眼睛——透视按轮点亮，没有再单独设全局常开的必要，菜单项只剩显隐）。
+     * 关 = 输入框旁不展示眼睛，本轮透视功能整体不可用。
      */
-    val callXray: Boolean = false,
+    val callXray: Boolean = true,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */

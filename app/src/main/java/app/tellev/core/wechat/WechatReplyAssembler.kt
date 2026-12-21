@@ -950,10 +950,16 @@ object WechatReplyAssembler {
         messageId: String,
         text: String,
         inner: String? = null,
+        /** 道具连发合并时同步更新 act 的次数（`prop:戳一戳:3`）；null = 不动。 */
+        act: String? = null,
     ): WechatData = data.copy(
         chats = data.chats.map { chat ->
             if (chat.id != chatId) chat else chat.copy(messages = chat.messages.map {
-                if (it.id != messageId) it else it.copy(text = text, inner = inner ?: it.inner)
+                if (it.id != messageId) it else it.copy(
+                    text = text,
+                    inner = inner ?: it.inner,
+                    act = act ?: it.act,
+                )
             })
         },
     )

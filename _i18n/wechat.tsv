@@ -656,3 +656,7 @@ wx_call_prop_title	道具
 wx_call_prop_hammer	大锤
 wx_call_prop_splash	水枪
 wx_call_prop_lips	口红印
+wx_call_menu_eye	透视按钮
+wx_call_xray_on_hint	本轮透视已点亮——下一轮 AI 必出一张透视画面，发送后自动熄灭
+wx_call_xray_off_hint	本轮透视已关
+wx_call_act_heart_label	爱心

@@ -47,10 +47,17 @@ object WechatReplyParser {
         val action: String = "",
         /**
          * 通话的动作 / 道具行标记（2026-12-21 通话三期）：`[视频通话·动作]` → [WX_CALL_ACT_LINE]，
-         * `[视频通话·道具]` → [WX_CALL_ACT_PROP_PREFIX] + 道具名。null = 普通消息行；
-         * [text] 是进上下文的行内容（道具行是 `[prop:名]` 原文）。落库时带进 [WxMessage.act]。
+         * `[视频通话·道具]` → [WX_CALL_ACT_PROP_PREFIX] + 道具名（带次数 `prop:戳一戳:3`）。
+         * null = 普通消息行；[text] 是进上下文的行内容（道具行是 `[prop:名]` 原文）。
+         * 落库时带进 [WxMessage.act]。
          */
         val act: String? = null,
+        /**
+         * 画面行的透视提示词（`[image_xray]` 的内容，未写为 null）：解析时从行里摘出、
+         * 原样透传——派发生帧时**不要**对重建过的 `[image]` 标签二次解析（重建标签里没有
+         * xray 段，二次解析会把透视提示词丢掉，2026-12-21 实测）。
+         */
+        val xrayPrompt: String? = null,
     )
 
     /**
@@ -159,11 +166,12 @@ object WechatReplyParser {
     private val AMOUNT = Regex("""\d+(?:\.\d{1,2})?""")
 
     /**
-     * 道具行的负载：`[prop:大锤]`（冒号容忍全角、名字两侧留空）。名字按提示词教的写法
-     * 原样留档（act = [WX_CALL_ACT_PROP_PREFIX] + 名字），Lottie 动画的挑选在 UI 侧做
-     * 宽松匹配（中文名与内部 id 都认）。
+     * 道具行的负载：`[prop:大锤]`（冒号容忍全角、名字两侧留空），戳一戳带次数
+     * `[prop:戳一戳:3]`（次数可省略 = 1）。名字按提示词教的写法原样留档
+     * （act = [WX_CALL_ACT_PROP_PREFIX] + 名字[:次数]），Lottie / 震屏等效果的挑选在 UI 侧做
+     * 宽松匹配（中文名与内部 id 都认，次数解析见 [WxCallProps.parseAct]）。
      */
-    private val PROP_TAG = Regex("""\[prop[:：]\s*([^\]]+?)\s*]""", RegexOption.IGNORE_CASE)
+    private val PROP_TAG = Regex("""\[prop[:：]\s*([^]:：\]]+?)\s*(?:[:：]\s*(\d+)\s*)?]""", RegexOption.IGNORE_CASE)
 
     /**
      * 画面行的透视提示词：`[image_xray]…[/image_xray]`（写在 `[/image]` 之后，与主画面
@@ -1007,15 +1015,19 @@ object WechatReplyParser {
             if (content.isEmpty()) return null
             if (type == WX_MSG_IMAGE || type == WX_MSG_VIDEO) {
                 val media = parseMedia(content, type) ?: return null
-                return ParsedLine(split.first, media.tag, media.type, time, declare = media.declare)
+                return ParsedLine(
+                    split.first, media.tag, media.type, time,
+                    declare = media.declare, xrayPrompt = media.xrayPrompt,
+                )
             }
-            // 道具行（[视频通话·道具]）：负载是 `[prop:名]`；模型漏写标签时整段内容当道具
-            // 名兜底。也容忍模型把道具写成动作行（[视频通话·动作] + [prop:]）。
+            // 道具行（[视频通话·道具]）：负载是 `[prop:名]` 或 `[prop:名:次数]`；模型漏写标签
+            // 时整段内容当道具名兜底。也容忍模型把道具写成动作行（[视频通话·动作] + [prop:]）。
             if (rawTag == "视频通话·道具" || rawTag == "视频通话·动作") {
                 val prop = PROP_TAG.find(content)
                 if (prop != null) {
                     val name = prop.groupValues[1].trim()
-                    return ParsedLine(split.first, prop.value, WX_MSG_TEXT, time, act = WX_CALL_ACT_PROP_PREFIX + name)
+                    val count = prop.groupValues[2].takeIf { it.isNotEmpty() }?.let { ":" + it }.orEmpty()
+                    return ParsedLine(split.first, prop.value, WX_MSG_TEXT, time, act = WX_CALL_ACT_PROP_PREFIX + name + count)
                 }
                 if (rawTag == "视频通话·道具") {
                     return ParsedLine(split.first, content, WX_MSG_TEXT, time, act = WX_CALL_ACT_PROP_PREFIX + content)
@@ -1029,7 +1041,10 @@ object WechatReplyParser {
             // declare / 媒体标签时按画面行解析（2026-12-18 实测第三种回复的形态）。
             if ((rawTag == "视频通话" || rawTag == "视频通话·文本") && looksLikeMediaContent(content)) {
                 val media = parseMedia(content, WX_MSG_IMAGE) ?: return null
-                return ParsedLine(split.first, media.tag, media.type, time, declare = media.declare)
+                return ParsedLine(
+                    split.first, media.tag, media.type, time,
+                    declare = media.declare, xrayPrompt = media.xrayPrompt,
+                )
             }
             // A matching closing tag (`[/语音]`) is accepted and dropped.
             val body = content.replace(ANY_CLOSE_TAG, "").trim()

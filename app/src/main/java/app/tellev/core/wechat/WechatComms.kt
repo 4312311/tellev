@@ -352,6 +352,11 @@ class WechatComms(
         val incomingCall: Boolean = false,
         /** 本轮解析出的话题卡（§8.6，`<topics>` 块；最多 3 条）。空 = 没带话题。 */
         val topicCards: List<String> = emptyList(),
+        /**
+         * 本轮 AI 用的道具（2026-12-21 修正轮）：（道具，次数）按出现顺序。调用方（VM）
+         * 排队播特效——最小化时攒着，展开后按间隔逐个播。
+         */
+        val props: List<Pair<WxCallProp, Int>> = emptyList(),
     ) {
         companion object {
             fun fail(message: String) = CallRoundResult(ok = false, error = message)
@@ -373,7 +378,10 @@ class WechatComms(
         windowOpen: () -> Boolean = { true },
         mediaScope: CoroutineScope? = null,
         onFrameSettled: suspend () -> Unit = {},
-    ): CallRoundResult = runChatRound(sessionId, chatId, windowOpen, mediaScope, onFrameSettled, callRound)
+        /** 透视图开始 / 结束生成（2026-12-21 修正轮）：顶部转圈在主帧落地后还要继续转。 */
+        onXrayStarted: suspend () -> Unit = {},
+        onXraySettled: suspend () -> Unit = {},
+    ): CallRoundResult = runChatRound(sessionId, chatId, windowOpen, mediaScope, onFrameSettled, callRound, onXrayStarted, onXraySettled)
 
     private suspend fun runChatRound(
         sessionId: String,
@@ -382,6 +390,8 @@ class WechatComms(
         mediaScope: CoroutineScope?,
         onMediaSettled: suspend () -> Unit,
         callRound: VideoCallRound?,
+        onXrayStarted: suspend () -> Unit = {},
+        onXraySettled: suspend () -> Unit = {},
     ): CallRoundResult {
         if (!enabled()) return CallRoundResult.fail(disabledError)
         val data = readPhone(sessionId)
@@ -425,7 +435,6 @@ class WechatComms(
                     buildPresetModeMessages(
                         sessionId, settings, data, chat, clock, config.providerType, preset, engine,
                         callRound, retryNote, topicCardsOn, hasActHistory,
-                        xray = settings.callXray,
                         xrayOnce = callRound?.xrayOnce == true,
                     )
                 }
@@ -451,7 +460,6 @@ class WechatComms(
                         settings = settings,
                         topicCards = topicCardsOn,
                         hasActHistory = hasActHistory,
-                        xray = settings.callXray,
                         xrayOnce = callRound.xrayOnce,
                     )
                 }
@@ -516,18 +524,20 @@ class WechatComms(
         var frameDeclare = ""
         var frameFallback = false
         if (callRound != null) {
-            val declared = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
+            // 声明帧的解析结果直接取自行上的透传字段（xrayPrompt）——不要再对重建过的
+            // `[image]` 标签二次 parseMedia：重建标签里没有 xray 段，会把透视提示词丢掉。
+            val declaredLine = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
+            val declared = declaredLine
                 ?.let { WechatReplyParser.parseMedia(it.text, WX_MSG_IMAGE) }
                 ?.takeIf { it.type == WX_MSG_IMAGE && it.prompt.isNotBlank() }
             val hangup = parsed.any { it.action == WX_ACTION_HANG_UP }
-            // 透视（2026-12-21 通话三期）：全局开关或本轮一次性开着时，声明帧带 AI 写的
-            // [image_xray]；兜底续帧沿用上一帧的透视提示词（本轮一次性也沿用——AI 没接住
-            // 强制画面规则时不至于整个透视落空）。
-            val xrayEnabled = settings.callXray || callRound.xrayOnce
+            // 透视（2026-12-21 修正轮）：只有「本轮一次性透视」点亮才要求 [image_xray]；
+            // 兜底续帧沿用上一帧的透视提示词（AI 没接住强制画面规则时不至于整个透视落空）。
+            val xrayEnabled = callRound.xrayOnce
             when {
                 declared != null -> {
                     framePrompt = declared.prompt
-                    frameXrayPrompt = declared.xrayPrompt
+                    frameXrayPrompt = declaredLine?.xrayPrompt
                     frameDeclare = declared.declare
                 }
                 !hangup && callRound.lastFramePrompt != null -> {
@@ -544,6 +554,8 @@ class WechatComms(
                         sessionId, chatId, callRound.callId, prompt, frameDeclare, frameFallback,
                         xrayPrompt = if (xrayEnabled) xrayPrompt else null,
                         onMediaSettled,
+                        onXrayStarted = onXrayStarted,
+                        onXraySettled = onXraySettled,
                     )
                 }
                 if (mediaScope != null) mediaScope.launch { job() } else job()
@@ -565,6 +577,11 @@ class WechatComms(
             frameFallback = frameFallback,
             incomingCall = incomingCall,
             topicCards = if (topicCardsOn) WechatReplyParser.extractTopicCards(reply) else emptyList(),
+            // AI 用的道具（按出现顺序带次数）：调用方排队播特效。
+            props = parsed.mapNotNull { line ->
+                val (prop, count) = WxCallProps.parseAct(line.act)
+                prop?.takeIf { line.sender != WX_ME }?.let { it to count }
+            },
         )
     }
 
@@ -700,8 +717,7 @@ class WechatComms(
         topicCards: Boolean = false,
         /** 历史里有动作消息（§8.8）：开着时通话尾注追加动作说明。 */
         hasActHistory: Boolean = false,
-        /** 透视画面（2026-12-21 通话三期）：全局开关 / 本轮一次性——开着时通话尾注追加透视规则。 */
-        xray: Boolean = false,
+        /** 本轮一次性透视（2026-12-21 修正轮）：开着时通话尾注追加透视规则。 */
         xrayOnce: Boolean = false,
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
@@ -722,7 +738,6 @@ class WechatComms(
                 retryNote = retryNote,
                 topicCards = topicCards,
                 hasActHistory = hasActHistory,
-                xray = xray,
                 xrayOnce = xrayOnce,
             )
         }
@@ -1667,6 +1682,8 @@ class WechatComms(
         fallback: Boolean,
         xrayPrompt: String? = null,
         onSettled: suspend () -> Unit = {},
+        onXrayStarted: suspend () -> Unit = {},
+        onXraySettled: suspend () -> Unit = {},
     ) {
         if (!enabled()) return
         val mediaSettings = mediaSettingsStore.load()
@@ -1720,9 +1737,11 @@ class WechatComms(
                 }
             }
         }
-        // 透视图：主帧成功了才跟着出（主帧失败整帧丢弃，透视无从对齐）；失败只丢透视帧。
+        // 透视图：主帧成功了才跟着出（主帧失败整帧丢弃，透视无从对齐）；主帧已先落库渲染，
+        // 透视在后台异步补——失败只丢透视帧。
         val xray = xrayPrompt?.trim().orEmpty()
         if (mainPath != null && xray.isNotEmpty() && enabled()) {
+            onXrayStarted()
             try {
                 val xrayModified = MediaPromptPipeline.injectCharacterTags(xray, mediaSettings.characterTags).modifiedPrompt
                 val xrayOutput = mediaRunner.generate(xrayModified, MEDIA_TYPE_IMAGE)
@@ -1735,6 +1754,8 @@ class WechatComms(
                 throw e
             } catch (e: Exception) {
                 // 透视失败不影响主帧：这一帧没有透视，放大镜对它置灰。
+            } finally {
+                onXraySettled()
             }
         }
         onSettled()

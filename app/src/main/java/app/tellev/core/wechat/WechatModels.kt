@@ -50,12 +50,11 @@ const val WX_CALL_PROP_HISTORY_TAG = "[视频通话·道具]"
 /**
  * 通话动作的内置 id（[WxMessage.act]，[WechatSettings.callActions] 为 null 时的默认动作）。
  * act 标的是「玩家在通话里做的动作」：消息本身仍是 text（text 是进上下文的动作句），
- * id 只给 UI（渲染成动作胶囊、连戳计数）与提示词侧说明用。
+ * id 只给 UI（渲染成动作胶囊）与提示词侧说明用。互动型的戳一戳 / 爱心已归入道具
+ * （[WxCallProps]，2026-12-21 修正轮），不再是动作 id。
  */
-const val WX_CALL_ACT_POKE = "poke"
 const val WX_CALL_ACT_CLOSEUP = "closeup"
 const val WX_CALL_ACT_SILENT = "silent"
-const val WX_CALL_ACT_HEART = "heart"
 
 /**
  * 通话内的设备状态动作（2026-12-21 通话三期）：闭麦是唯一真开关（开着禁发台词），

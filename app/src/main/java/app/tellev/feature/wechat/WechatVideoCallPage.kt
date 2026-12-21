@@ -105,7 +105,6 @@ import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
-import app.tellev.core.wechat.WX_CALL_ACT_POKE
 import app.tellev.core.wechat.WX_CALL_DAYNIGHT_AUTO
 import app.tellev.core.wechat.WX_CALL_DAYNIGHT_DAY
 import app.tellev.core.wechat.WX_CALL_DAYNIGHT_NIGHT
@@ -145,6 +144,7 @@ import kotlin.random.Random
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -164,6 +164,8 @@ import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import app.tellev.core.wechat.WX_CALL_ACT_LINE
+import app.tellev.core.wechat.WX_CALL_PROP_HEART
+import app.tellev.core.wechat.WX_CALL_PROP_POKE
 import app.tellev.core.wechat.WX_CALL_PROP_HAMMER
 import app.tellev.core.wechat.WX_CALL_PROP_LIPS
 import app.tellev.core.wechat.WX_CALL_PROP_SPLASH
@@ -256,6 +258,8 @@ internal fun WechatVideoCallPage(
     dataRoot: File,
     generating: Boolean = false,
     frameBusy: Boolean = false,
+    /** 透视图异步生成中（2026-12-21 修正轮）：主帧已渲染，顶栏转圈继续转。 */
+    xrayBusy: Boolean = false,
     /** 微信全局设置（§8.7）：通话 ⋯ 菜单读写画面时段 / 话题卡 / 动作列表；快照页不读不写。 */
     settings: WechatSettings = WechatSettings(),
     onSaveSettings: (WechatSettings) -> Unit = {},
@@ -282,6 +286,9 @@ internal fun WechatVideoCallPage(
     onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
     /** 删除通话消息。 */
     onDeleteMessage: (String) -> Unit = {},
+    /** AI 道具特效队列（VM 排队）：通话页顺序播、播完消费。 */
+    propFxQueue: List<WechatViewModel.CallPropFx> = emptyList(),
+    onConsumePropFx: (Long) -> Unit = {},
     onAccept: () -> Unit = {},
     onDecline: () -> Unit = {},
     onCancel: () -> Unit = {},
@@ -291,7 +298,7 @@ internal fun WechatVideoCallPage(
         is VideoCallPageState.Dialing -> DialingPage(data = data, contactId = state.contactId, onCancel = onCancel)
         is VideoCallPageState.InCall -> CallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
-            generating = generating, frameBusy = frameBusy,
+            generating = generating, frameBusy = frameBusy, xrayBusy = xrayBusy,
             settings = settings, onSaveSettings = onSaveSettings,
             onSend = onSend, onCallAction = onCallAction, onGenerateReply = onGenerateReply,
             onCancelReply = onCancelReply,
@@ -300,6 +307,7 @@ internal fun WechatVideoCallPage(
             onScreenshot = onScreenshot, onToggleCover = onToggleCover,
             onSendProp = onSendProp, onToggleXrayOnce = onToggleXrayOnce,
             onEditMessage = onEditMessage, onDeleteMessage = onDeleteMessage,
+            propFxQueue = propFxQueue, onConsumePropFx = onConsumePropFx,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
             data = data, contactId = state.contactId, onAccept = onAccept, onDecline = onDecline,
@@ -324,6 +332,8 @@ private fun CallPage(
     dataRoot: File,
     generating: Boolean,
     frameBusy: Boolean,
+    /** 透视图异步生成中（2026-12-21 修正轮）：主帧已渲染，顶栏转圈继续转。 */
+    xrayBusy: Boolean,
     settings: WechatSettings,
     onSaveSettings: (WechatSettings) -> Unit,
     onSend: (String) -> Unit,
@@ -344,6 +354,9 @@ private fun CallPage(
     onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
     /** 删除通话消息（台词与动作道具都可删）。 */
     onDeleteMessage: (String) -> Unit = {},
+    /** AI 道具特效队列（VM 排队，最小化时攒着）：通话页顺序播、播完消费。 */
+    propFxQueue: List<WechatViewModel.CallPropFx> = emptyList(),
+    onConsumePropFx: (Long) -> Unit = {},
 ) {
     // 挂断总结卡片直接从 state.summary 取（挂断后 ViewModel 会更新 InCall 状态携带它）。
     val summary = state.summary
@@ -405,24 +418,47 @@ private fun CallPage(
     // 长按连发时每颗脉冲一个动效，同时在场（抖音式爱心就是一层层叠着飘上去的）。
     val fxList = remember { mutableStateListOf<CallFx>() }
     var fxTick by remember { mutableIntStateOf(0) }
-    // AI 的道具行（[视频通话·道具]）落库后在特效层播对应动画：进场时先「对账」一遍已有的
-    // 消息（只记不播），之后新出现的 AI 道具每条播一次。
-    val seenFxIds = remember(state.callId) { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(dialogue) {
-        if (!seenFxIds.value.contains("<primed>")) {
-            seenFxIds.value = dialogue.map { it.id }.toSet() + "<primed>"
-            return@LaunchedEffect
+    // 一颗道具 → 一次特效（2026-12-21 修正轮）：戳一戳 = 涟漪（自己发）或震屏 N 下（AI 发），
+    // 爱心 = 大爱心升起，其余播 Lottie（大锤配震屏 + 裂纹）。胶囊点击重播走同一个构造。
+    val buildPropFx: (WxCallProp, Int, Boolean) -> CallFx = { prop, count, fromAi ->
+        when {
+            prop.id == WX_CALL_PROP_POKE && fromAi -> CallFx(
+                id = ++fxTick, emoji = "", text = "", ripple = false,
+                shake = true, shakeCount = count.coerceAtLeast(1),
+            )
+            prop.id == WX_CALL_PROP_POKE -> CallFx(
+                id = ++fxTick, emoji = "", text = UiStrings.get(S.wx_call_fx_poked), ripple = true,
+            )
+            prop.id == WX_CALL_PROP_HEART -> CallFx(
+                id = ++fxTick, emoji = "❤️", text = "", ripple = false,
+            )
+            else -> CallFx(
+                id = ++fxTick, emoji = "", text = "", ripple = false,
+                prop = prop, shake = prop.id == WX_CALL_PROP_HAMMER,
+            )
         }
-        dialogue.forEach { msg ->
-            val act = msg.act ?: return@forEach
-            if (msg.senderId == WX_ME || !act.startsWith(WX_CALL_ACT_PROP_PREFIX) || msg.id in seenFxIds.value) return@forEach
-            seenFxIds.value = seenFxIds.value + msg.id
-            WxCallProps.resolve(act.removePrefix(WX_CALL_ACT_PROP_PREFIX))?.let { prop ->
-                fxList += CallFx(
-                    id = ++fxTick, emoji = "", text = "", ripple = false,
-                    prop = prop, shake = prop.id == WX_CALL_PROP_HAMMER,
-                )
+    }
+    // AI 道具特效队列（VM 排队）：顺序逐个播、每颗之间留间隔；最小化时页面不在场，
+    // 队列攒着，展开后在这里一次性按序补播（播一条消费一条）。
+    LaunchedEffect(propFxQueue) {
+        while (true) {
+            val item = propFxQueue.firstOrNull() ?: break
+            val prop = WxCallProps.byId(item.propId)
+            if (prop == null) {
+                onConsumePropFx(item.key)
+                continue
             }
+            fxList += buildPropFx(prop, item.count, true)
+            // 等这颗播完再上下一颗：按道具窗口给足间隔（戳一戳按次数放大）。
+            val window = when (prop.id) {
+                WX_CALL_PROP_HAMMER -> 1900L
+                WX_CALL_PROP_SPLASH -> 2300L
+                WX_CALL_PROP_LIPS -> 2600L
+                WX_CALL_PROP_POKE -> 400L * item.count.coerceAtLeast(1) + 500L
+                else -> 1500L
+            }
+            delay(window)
+            onConsumePropFx(item.key)
         }
     }
     // 话题卡（§8.6）：点一张填进输入框并从行里移除；新回复带新一批时重置。
@@ -437,13 +473,10 @@ private fun CallPage(
             else -> onMinimize()
         }
     }
-    // 道具反馈：用户点道具 = 本地立即播动画（AI 的道具行走上面的对账通道）。
-    val launchPropFx: (WxCallProp) -> Unit = { prop ->
+    // 道具反馈：用户点道具 = 本地立即播动画（AI 的道具走 VM 队列补播）。
+    val launchPropFx: (WxCallProp, Int) -> Unit = { prop, count ->
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        fxList += CallFx(
-            id = ++fxTick, emoji = "", text = "", ripple = false,
-            prop = prop, shake = prop.id == WX_CALL_PROP_HAMMER,
-        )
+        fxList += buildPropFx(prop, count, false)
     }
     CallStage(
         data = data,
@@ -454,6 +487,7 @@ private fun CallPage(
         xrayPaths = callXrayPaths(data, chat, state.callId),
         carouselKey = state.callId,
         frameBusy = frameBusy && !state.endedNotice,
+        xrayBusy = xrayBusy && !state.endedNotice,
         messages = dialogue,
         generating = busy,
         endedNotice = state.endedNotice,
@@ -464,7 +498,9 @@ private fun CallPage(
         fxList = fxList,
         onFxDone = { fxList.remove(it) },
         stageActions = WechatCallActions.effective(settings.callActions),
-        onBackgroundTap = { if (lensOpen) lensOpen = false else bubblesVisible = !bubblesVisible },
+        // 镜片态里点空白被镜片层吃掉（点一下 = 移动镜片中心），到不了这里——
+        // 「点空白收起/展开聊天框」和透视互不打架。
+        onBackgroundTap = { bubblesVisible = !bubblesVisible },
         onMinimize = if (state.endedNotice) null else onMinimize,
         lensOpen = lensOpen,
         onLensDismiss = { lensOpen = false },
@@ -487,6 +523,10 @@ private fun CallPage(
         },
         onEditMessage = { editingMsg = it },
         onDeleteMessage = { deletingMsg = it },
+        onReplayProp = { msg ->
+            val (prop, count) = WxCallProps.parseAct(msg.act)
+            if (prop != null) launchPropFx(prop, count)
+        },
         headerMenu = {
             CallHeaderMenu(
                 dayNight = normalizeCallDayNight(settings.callDayNight),
@@ -499,7 +539,7 @@ private fun CallPage(
             )
         },
     ) {
-        if (!state.endedNotice) {
+        if (!state.endedNotice && !lensOpen) {
             Column(Modifier.fillMaxWidth()) {
                 if (pending > 0) {
                     CallNoticeBar(
@@ -513,28 +553,29 @@ private fun CallPage(
                 // 动作条（§8.5）：点 chip = 动作句落一条我的消息（进下一轮上下文）+ 画面反馈；
                 // 戳一戳 / ❤️ 长按自动连发（140ms 脉冲，合并进同一条计数）；尾部 + 打开动作管理。
                 // 最左侧固定「道具」入口（2026-12-21 通话三期）：点开原地弹出道具选择浮层。
-                val pokedFxText = stringResource(R.string.wx_call_fx_poked)
                 CallActionBar(
                     actions = WechatCallActions.effective(settings.callActions),
                     propMenuOpen = propMenuOpen,
                     onTogglePropMenu = { propMenuOpen = !propMenuOpen },
                     onProp = { prop ->
                         propMenuOpen = false
-                        launchPropFx(prop)
+                        launchPropFx(prop, 1)
                         onSendProp(prop.id)
                     },
                     onAction = { action ->
                         fxList += CallFx(
                             id = ++fxTick,
                             emoji = action.emoji,
-                            text = if (action.id == WX_CALL_ACT_POKE) pokedFxText else action.text,
-                            ripple = action.id == WX_CALL_ACT_POKE,
+                            text = action.text,
+                            ripple = false,
                         )
                         onCallAction(action)
                     },
                     onManage = { actionEditorOpen = true },
                 )
                 // 话题卡（§8.6）：输入框有内容时整行隐藏（不抢空间、不误覆盖草稿）。
+                val xrayOnHint = stringResource(R.string.wx_call_xray_on_hint)
+                val xrayOffHint = stringResource(R.string.wx_call_xray_off_hint)
                 if (topicCards.isNotEmpty() && input.isBlank()) {
                     CallTopicCardsRow(
                         cards = topicCards,
@@ -556,8 +597,13 @@ private fun CallPage(
                     },
                     sendLabel = stringResource(R.string.wx_send),
                     hangUpLabel = stringResource(R.string.wx_call_hangup),
+                    showEye = settings.callXray,
                     xrayOnce = state.xrayOnce,
-                    onToggleXrayOnce = onToggleXrayOnce,
+                    // 点一下切换的同时把状态讲清楚（用户拍板：就点弹窗，不设首次引导气泡）。
+                    onToggleXrayOnce = {
+                        onToggleXrayOnce()
+                        Toast.makeText(context, if (!state.xrayOnce) xrayOnHint else xrayOffHint, Toast.LENGTH_SHORT).show()
+                    },
                     onSend = {
                         val text = input.trim()
                         if (text.isNotEmpty() && !state.muted) {
@@ -701,6 +747,8 @@ private fun CallStage(
     xrayPaths: List<String?> = emptyList(),
     carouselKey: String,
     frameBusy: Boolean,
+    /** 透视图异步生成中（2026-12-21 修正轮）：主帧已渲染，顶栏转圈继续转。 */
+    xrayBusy: Boolean = false,
     messages: List<WxMessage>,
     generating: Boolean,
     endedNotice: Boolean,
@@ -728,6 +776,7 @@ private fun CallStage(
     /** 气泡长按菜单（2026-12-21：通话消息可编辑删除，同私聊）。 */
     onEditMessage: (WxMessage) -> Unit = {},
     onDeleteMessage: (WxMessage) -> Unit = {},
+    onReplayProp: (WxMessage) -> Unit = {},
     /** 顶栏右侧的 ⋯ 菜单（§8.3）；快照页不传（只读）。 */
     headerMenu: (@Composable () -> Unit)? = null,
     bottom: @Composable () -> Unit,
@@ -741,14 +790,16 @@ private fun CallStage(
     val shownIndex = frameIndex.coerceIn(0, lastIndex.coerceAtLeast(0))
     val shownXray = xrayPaths.getOrNull(shownIndex)
     val gradientHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
-    // 大锤的震屏（2026-12-21 通话三期）：只震画面层（气泡与底部不动），左右快速衰减。
+    // 震屏（大锤 / AI 的戳一戳，2026-12-21 修正轮）：只震画面层（气泡与底部不动）；
+    // 戳一戳连 N 下晃 N 下，每下之间留小间隔。
     val shakeFx = fxList.lastOrNull { it.shake }
     val shakeX = remember { Animatable(0f) }
     LaunchedEffect(shakeFx?.id) {
-        if (shakeFx == null) return@LaunchedEffect
+        val fx = shakeFx ?: return@LaunchedEffect
         val swings = listOf(16f, -13f, 9f, -6f, 3f, 0f)
-        swings.forEach { v ->
-            shakeX.animateTo(v, tween(55))
+        repeat(fx.shakeCount.coerceAtLeast(1)) { i ->
+            swings.forEach { v -> shakeX.animateTo(v, tween(55)) }
+            if (i < fx.shakeCount - 1) delay(160)
         }
     }
     Box(
@@ -815,7 +866,7 @@ private fun CallStage(
                 data = data,
                 contactId = contactId,
                 timerText = timerText,
-                frameBusy = frameBusy,
+                frameBusy = frameBusy || xrayBusy,
                 avatarGlow = avatarGlow,
                 onMinimize = onMinimize,
                 menu = headerMenu,
@@ -830,26 +881,49 @@ private fun CallStage(
                         actions = stageActions,
                         onEditMessage = onEditMessage,
                         onDeleteMessage = onDeleteMessage,
+                        onReplayProp = onReplayProp,
                     )
                 }
             }
             bottom()
         }
-        // 右侧竖排工具栏（2026-12-21 通话三期）：不参与气泡收展手势；放大镜钮排在最下，
-        // 当前帧有透视才亮。快照页没有工具栏，放大镜退到右上角单独一颗。
-        if ((sideTools != null || onLensOpen != null) && !endedNotice) {
+        // 右侧竖排工具栏（2026-12-21 通话三期）：不参与气泡收展手势；放大镜**常驻**最下
+        // （2026-12-21 修正轮）：当前帧有透视 = 亮态可点，没有 = 暗态点了轻提示；透视异步
+        // 生成完成的瞬间放大缩小编脉冲几次提醒。快照页没有工具栏，放大镜退到右上角。
+        if ((sideTools != null || onLensOpen != null) && !endedNotice && !lensOpen) {
             if (sideTools != null) {
+                val toastEmpty = stringResource(R.string.wx_call_lens_empty)
+                val context = LocalContext.current
                 Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         sideTools()
-                        if (onLensOpen != null && shownXray != null) {
+                        if (onLensOpen != null) {
                             Spacer(Modifier.height(10.dp))
-                            CallToolButton(
-                                icon = WxIcSearch,
-                                contentDescription = R.string.wx_call_tool_lens,
-                                active = true,
-                                onClick = onLensOpen,
-                            )
+                            // 透视落地提醒：null → 有值 的瞬间放大缩小三个来回。
+                            val pulse = remember { Animatable(1f) }
+                            LaunchedEffect(shownXray) {
+                                if (shownXray != null) {
+                                    repeat(3) {
+                                        pulse.animateTo(1.25f, tween(170))
+                                        pulse.animateTo(1f, tween(170))
+                                    }
+                                }
+                            }
+                            Box(Modifier.graphicsLayer {
+                                scaleX = pulse.value
+                                scaleY = pulse.value
+                            }) {
+                                CallToolButton(
+                                    icon = WxIcSearch,
+                                    contentDescription = R.string.wx_call_tool_lens,
+                                    active = shownXray != null,
+                                    onClick = {
+                                        if (shownXray != null) onLensOpen() else {
+                                            android.widget.Toast.makeText(context, toastEmpty, android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -869,8 +943,9 @@ private fun CallStage(
                 }
             }
         }
-        // 顶部中央的胶囊分页指示器（信息条下方）：当前帧高亮长条，前后小点暗示还有更多。
-        if (frames.size > 1) {
+        // 顶部中央的胶囊分页指示器（信息条下方）：当前帧高亮长条，前后小点暗示还有更多；
+        // 透视态里随底部三栏一起隐藏，给透视图让位。
+        if (frames.size > 1 && !lensOpen) {
             FrameDots(
                 count = frames.size,
                 index = shownIndex,
@@ -1119,10 +1194,10 @@ private fun CallHeaderMenu(
         },
         onClick = { onToggleTopicCards(!topicCardsOn) },
     )
-    // 透视画面（2026-12-21 通话三期）：开 = 每个画面行都要求 AI 带 [image_xray] 透视提示词，
-    // 每帧多生成一张透视图（放大镜看）。
+    // 透视按钮显隐（2026-12-21 修正轮）：开 = 输入框旁展示「本轮透视」眼睛开关；
+    // 关 = 不展示，本轮透视功能整体不可用（透视改由眼睛按轮点亮，没有全局常开）。
     DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_xray)) },
+        text = { Text(stringResource(R.string.wx_call_menu_eye)) },
         trailingIcon = {
             Switch(checked = xrayOn, onCheckedChange = null)
         },
@@ -1404,6 +1479,8 @@ private fun CallMessages(
     onEditMessage: (WxMessage) -> Unit = {},
     /** 长按气泡 / 动作道具胶囊 → 删除（动作道具只删不改）。 */
     onDeleteMessage: (WxMessage) -> Unit = {},
+    /** 点击道具胶囊 → 重播该道具动画（2026-12-21 修正轮）。 */
+    onReplayProp: (WxMessage) -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -1430,7 +1507,11 @@ private fun CallMessages(
                 if (msg.act != null) {
                     // 通话动作（§8.5）：画成我方小胶囊（图标 + 「戳一戳 ×3」），不按台词气泡画；
                     // 无语音入口、不可展开，不计入挂断总结；长按只给删除（动作道具没有可编辑的字）。
-                    CallActCapsule(msg = msg, actions = actions, onDelete = { onDeleteMessage(msg) })
+                    CallActCapsule(
+                        msg = msg, actions = actions,
+                        onReplay = { onReplayProp(msg) },
+                        onDelete = { onDeleteMessage(msg) },
+                    )
                 } else {
                     CallBubble(
                         msg = msg,
@@ -1738,7 +1819,7 @@ private fun CallNoticeBar(
     }
 }
 
-/** 通话页输入栏：左侧「本轮透视」一次性开关 + 半透明输入框 + 发送 + 红色挂断钮（2026-12-21 通话三期）。 */
+/** 通话页输入栏：左侧「本轮透视」眼睛开关 + 半透明输入框 + 发送 + 红色挂断钮。 */
 @Composable
 private fun CallInputBar(
     value: String,
@@ -1748,6 +1829,8 @@ private fun CallInputBar(
     placeholder: String,
     sendLabel: String,
     hangUpLabel: String,
+    /** 是否展示眼睛开关（⋯ 菜单的「透视按钮」控制，2026-12-21 修正轮）。 */
+    showEye: Boolean,
     /** 「本轮透视」待消耗：亮着 = 下一轮回复强制画面行 + 透视提示词（请求发出即复位）。 */
     xrayOnce: Boolean,
     onToggleXrayOnce: () -> Unit,
@@ -1758,23 +1841,26 @@ private fun CallInputBar(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 本轮透视开关：跟着本轮发送走，放输入框里最直觉；亮起带品牌色微光。
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (xrayOnce) Wx.brand.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.30f))
-                .clickable(onClick = onToggleXrayOnce),
-            contentAlignment = Alignment.Center,
-        ) {
-            WxIcon(
-                WxIcSearch,
-                contentDescription = stringResource(R.string.wx_call_xray_once_desc),
-                tint = if (xrayOnce) Color.White else Color.White.copy(alpha = 0.75f),
-                modifier = Modifier.size(18.dp),
-            )
+        // 本轮透视开关（眼睛图标——与工具栏放大镜区分：眼睛=要透视，放大镜=看透视）；
+        // 跟着本轮发送走，放输入框旁最直觉；亮起带品牌色微光。
+        if (showEye) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (xrayOnce) Wx.brand.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.30f))
+                    .clickable(onClick = onToggleXrayOnce),
+                contentAlignment = Alignment.Center,
+            ) {
+                WxIcon(
+                    WxIcEye,
+                    contentDescription = stringResource(R.string.wx_call_xray_once_desc),
+                    tint = if (xrayOnce) Color.White else Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
         }
-        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .weight(1f)
@@ -1838,12 +1924,11 @@ private data class CallFx(
     val ripple: Boolean,
     /** 道具动画（2026-12-21 通话三期）：非空时播该道具的 Lottie 特效层。 */
     val prop: WxCallProp? = null,
-    /** 大锤震屏：画面层左右快速衰减（[CallStage] 消费）。 */
+    /** 震屏（大锤 / AI 的戳一戳）：画面层左右晃（[CallStage] 消费）。 */
     val shake: Boolean = false,
+    /** 震屏次数（戳一戳连 N 下晃 N 下，间隔播放）；大锤固定 1。 */
+    val shakeCount: Int = 1,
 )
-
-/** 长按连发的脉冲间隔：140ms 一下（抖音爱心节奏）。脉冲在 1.5s 窗口内合并进同一条计数。 */
-private const val CALL_ACTION_REPEAT_MILLIS = 140L
 
 /**
  * 动作条（§8.5）：输入栏上方一行横向滚动的 chip。点 chip = 动作句落一条我的消息（进下一轮）
@@ -1861,17 +1946,6 @@ private fun CallActionBar(
     onManage: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    // 长按连发：手势循环只负责「按下即发一次 + 确认长按 + 盯松手」，脉冲由这个标志驱动的
-    // 协程按 140ms 打点（受限的 AwaitPointerEventScope 里挂不了 withTimeout/launch）。
-    var repeatingId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(repeatingId) {
-        val id = repeatingId ?: return@LaunchedEffect
-        val held = actions.firstOrNull { it.id == id } ?: return@LaunchedEffect
-        while (true) {
-            delay(CALL_ACTION_REPEAT_MILLIS)
-            onAction(held)
-        }
-    }
     Column(Modifier.fillMaxWidth()) {
         // 道具浮层：动作条正上方一行三颗，选完自动收起（发消息 + 播动画由调用方处理）。
         if (propMenuOpen) {
@@ -1945,36 +2019,12 @@ private fun CallActionBar(
                 .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
             Box(
                 chipBase
-                    .then(
-                        if (WechatCallActions.isMergeable(action.id)) {
-                            // 连发 chip：按下即触发一次；长按确认后置标志让脉冲协程连发，
-                            // 盯到松手即停（按住不动没有事件也没关系，松手必有 up）。
-                            Modifier.pointerInput(action.id) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    down.consume()
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onAction(action)
-                                    val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
-                                    repeatingId = action.id
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!change.pressed) break
-                                        // 按住期间吃掉事件，别让动作条横向滚动。
-                                        event.changes.forEach { it.consume() }
-                                    }
-                                    repeatingId = null
-                                }
-                            }
-                        } else {
-                            Modifier.clickable {
-                                // 轻触反馈一声（§8.5），不做音效。
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onAction(action)
-                            }
-                        },
-                    )
+                    .clickable {
+                        // 轻触反馈一声（§8.5），不做音效。互动型道具（戳一戳 / 爱心）已移入
+                        // 道具浮层，动作条只剩纯提示词类，全部单击即可。
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onAction(action)
+                    }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -2109,13 +2159,17 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
 /** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊；长按只给删除。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>, onDelete: () -> Unit = {}) {
-    // 道具胶囊（act = prop:xxx）：品牌色更浓，显示道具名——双方都播了同一段动画，一眼对上。
-    val prop = msg.act?.takeIf { it.startsWith(WX_CALL_ACT_PROP_PREFIX) }
-        ?.let { WxCallProps.resolve(it.removePrefix(WX_CALL_ACT_PROP_PREFIX)) }
+private fun CallActCapsule(
+    msg: WxMessage,
+    actions: List<WxCallAction>,
+    /** 点击重播该道具的动画（2026-12-21 修正轮；只有道具胶囊可重播）。 */
+    onReplay: () -> Unit = {},
+    onDelete: () -> Unit = {},
+) {
+    // 道具胶囊（act = prop:名[:次数]）：品牌色更浓，显示道具名（带 ×N）——双方都播了
+    // 同一段动画，点一下还能重播。
+    val (prop, count) = WxCallProps.parseAct(msg.act)
     val action = actions.firstOrNull { it.id == msg.act }
-    // 连发类动作（戳一戳 / ❤️）从句子里解析累计次数，没有上限；计数 >1 才带 ×N。
-    val count = if (WechatCallActions.isMergeable(msg.act)) WechatCallActions.mergeCount(msg.text) else 1
     val shape = RoundedCornerShape(50)
     Row(
         Modifier
@@ -2125,7 +2179,7 @@ private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>, onDelete
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {},
+                onClick = { if (prop != null) onReplay() },
                 onLongClick = onDelete,
             )
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -2140,7 +2194,11 @@ private fun CallActCapsule(msg: WxMessage, actions: List<WxCallAction>, onDelete
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                UiStrings.get(prop.labelKey),
+                if (count > 1) {
+                    stringResource(R.string.wx_call_act_chip_count, UiStrings.get(prop.labelKey), count)
+                } else {
+                    UiStrings.get(prop.labelKey)
+                },
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -2922,6 +2980,13 @@ private fun CallLensOverlay(
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            // 点一下 = 把镜片移到点击处（不退出、也不触发底下的「收起/展开聊天框」）；
+            // 拖动 = 跟手移动。退出只走底部胶囊和返回键。
+            .pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    center = tap
+                }
+            }
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { start ->

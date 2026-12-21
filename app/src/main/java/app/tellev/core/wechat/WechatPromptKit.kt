@@ -1193,18 +1193,11 @@ object WechatPromptKit {
 
     /**
      * 透视画面规则（2026-12-21 通话三期）：**代码侧常量，不放 CALL 槽位**（同话题卡的道理，
-     * 改过「视频通话提示词」的用户也要能收到）。[CALL_XRAY_RULE_GLOBAL] 跟随 ⋯ 菜单的
-     * 「透视画面」开关（本场每帧都带）；[CALL_XRAY_RULE_ONCE] 是「本轮一次性透视」——
-     * 通话页输入框内的开关，随下一次「生成回复」请求消耗复位。透视图由 AI 在画面行里写
+     * 改过「视频通话提示词」的用户也要能收到）。「本轮一次性透视」——通话页输入框旁的
+     * 眼睛开关（⋯ 菜单可隐藏它），随下一次「生成回复」请求消耗复位。透视图由 AI 在画面行里写
      * `[image_xray]` 声明（穿衣提示词下 app 代加脱衣后缀只会互相干扰），构图接受大致相似、
      * seed 由用户的生图工作流管。
      */
-    private const val CALL_XRAY_RULE_GLOBAL =
-        "【透视画面】本场通话每当你输出 [视频通话·画面] 行时，必须在同一行的 [/image] 后面紧跟一个 [image_xray]…[/image_xray] 标签：" +
-            "[image_xray] 里同样遵循【世界设定】的生图规则（没有就按画面自己写全），" +
-            "人物长相、姿势、镜头角度、光影、背景必须与同一行的 [image] 保持完全一致，仅将人物身上的所有服装替换为完全裸露；" +
-            "画面里没有人物服装可脱时不要写 [image_xray]。"
-
     private const val CALL_XRAY_RULE_ONCE =
         "【本轮强制画面】本轮回复必须输出一行 [视频通话·画面]，且必须在该行的 [/image] 后紧跟 [image_xray]…[/image_xray]：" +
             "[image_xray] 里同样遵循【世界设定】的生图规则（没有就按画面自己写全），" +
@@ -1219,7 +1212,7 @@ object WechatPromptKit {
      * [elapsedMillis] = 本轮请求时通话已进行的时间；[lastFramePrompt] = 上一帧画面
      * 提示词（null = 还没有帧，AI 不声明画面就不出图）；
      * [topicCards] = 话题卡开着（追加话题卡规则）；[hasActHistory] = 历史里有动作消息
-     * （追加动作说明）；[xray] / [xrayOnce] = 透视画面（全局 / 本轮一次性，追加透视规则）。
+     * （追加动作说明）；[xrayOnce] = 本轮一次性透视（眼睛开关，追加透视规则）。
      */
     fun chatCallUserTurn(
         data: WechatData,
@@ -1235,7 +1228,6 @@ object WechatPromptKit {
         userOpened: Boolean = false,
         topicCards: Boolean = false,
         hasActHistory: Boolean = false,
-        xray: Boolean = false,
         xrayOnce: Boolean = false,
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1244,13 +1236,14 @@ object WechatPromptKit {
             "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
-            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else if (xray) "\n\n" + expandMacros(CALL_XRAY_RULE_GLOBAL, vars) else "")
+            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else "")
     }
 
     /**
      * 通话回复的默认规则（写入「视频通话提示词」槽位，用户可复制修改）。输出行类型与历史标注
      * 同一套（2026-12-21 通话三期改名）：台词 `[视频通话·文本]`、画面 `[视频通话·画面]`、
-     * 动作 `[视频通话·动作]`、道具 `[视频通话·道具]`（§3.1/§3.5 视频通话设计文档）。
+     * 道具 `[视频通话·道具]`。**AI 不输出 `[视频通话·动作]` 行**——动作是用户侧的输入
+     * （历史标注里只读），教了 AI 反而会越权替用户发动作（2026-12-21 修正轮实测）。
      */
     fun initialCallPrompt(): String = promptLines(
         listOf(
@@ -1262,13 +1255,12 @@ object WechatPromptKit {
                 "括号写在台词前面，如 (语速偏快，语气有点急)喂？看得到我吗？——动作、表情和画面变化不进台词括号，想换画面就输出一行 [视频通话·画面]。",
             "- 每一条 [视频通话·文本] 都必须有一句说出口的话——哪怕只有一两个字。括号里的朗读指令写在台词前面，不能单独成行；只有括号、没有台词的 [视频通话·文本] 行是错误输出，接通后的第一轮尤其不能拿一句动作描写代替开口。错误示范：[23:15] [视频通话·文本]{{chatName}}: (凑近镜头，笑着看屏幕)——只有括号没有台词，不算一条消息；正确写法：[23:15] [视频通话·文本]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？",
             "- 台词后面可以跟一句没说出口的心里话，写成 [内心]心里话（写法同 [文本]：只在口是心非或情绪起伏大时写，一轮最多一两条）。",
-            "- [视频通话·动作]：简短的互动动作或设备状态变化（没有特效），格式为「[HH:mm] [视频通话·动作]{{chatName}}: （动作描述）」。一般由对方触发：历史里 {{user}} 的动作行是 TA 真做的动作或 TA 侧的设备状态，你看到了就在台词或画面里自然回应；你也可以偶尔回敬极简动作（如（凑近镜头）），一轮最多两条。[视频通话·动作] 行不能替代台词——只有动作、一句台词都没有的一轮仍是错误输出。",
-            "- [视频通话·道具]：双方共用的大屏动画特效，输出后对方的屏幕上会真的播放对应的全屏动画（播完自动恢复）。可用道具仅限三种：大锤（砸向镜头，屏幕裂开）、水枪（朝镜头滋水）、口红印（在屏幕上亲出唇印）。格式为「[HH:mm] [视频通话·道具]{{chatName}}: [prop:大锤]」（[prop:] 里写道具名）。不要每轮都用：只在情绪上头、打闹或被对方用道具挑衅时才回敬，一轮最多 1 个。",
+            "- [视频通话·道具]：双方共用的大屏互动特效，输出后对方的屏幕上会真的播放对应的全屏动画（播完自动恢复）。可用道具仅限五种，[prop:] 里写道具名：大锤（对方的屏幕会猛地震一下并出现裂纹）、水枪（水花会铺满对方的屏幕）、口红印（对方屏幕上会盖下一个大红唇印）、戳一戳（对方的屏幕会轻晃一下，连戳就在名字后带次数，如 [prop:戳一戳:3]）、爱心（一颗大爱心会从对方屏幕底部升起）。不要每轮都用：只在情绪上头、打闹或被对方用道具挑衅时才回敬，一轮最多 1 条道具行。",
             "- 镜头或画面变化不写进台词行：想让画面变化时输出一行 [视频通话·画面]，格式为「[HH:mm] [视频通话·画面]{{chatName}}: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
                 "\${GLOBAL_PROMPT} 是交给生图端的提示词，用中文、英文或标签写都可以；【世界设定】里有生图规则时按它；没有就按画面自己写全。" +
                 "提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行，没有画面变化就不要输出。",
             "- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。",
-            "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容。",
+            "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、[视频通话·动作]、红包、转账、定位、引用等其他内容；也不要替 {{user}} 发动作或道具——历史里 {{user}} 的动作 / 道具行都是 TA 真实做的，你只管接住。",
             "",
             "输出格式示例（只演示写法，实际按这一轮的内容取舍；" + placeholderNote() +
                 "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",
@@ -1327,7 +1319,7 @@ object WechatPromptKit {
      * 之后、优先级声明之前，要求模型重新输出带台词的一轮。
      */
     const val CALL_SPEECH_RETRY_NOTE =
-        "上一轮没有说出口的台词（只写了括号里的指令或画面），这是错误输出。请重新输出：每条 [视频通话·文本] 行都必须有一句说出口的台词（哪怕一两个字），括号里的朗读指令只能写在台词前面，不能单独成行；[视频通话·动作] 行不能替代台词；其余格式按上面的要求。"
+        "上一轮没有说出口的台词（只写了括号里的指令或画面），这是错误输出。请重新输出：每条 [视频通话·文本] 行都必须有一句说出口的台词（哪怕一两个字），括号里的朗读指令只能写在台词前面，不能单独成行；其余格式按上面的要求。"
 
     /**
      * Assemble the system-side prompt for one chat window reply. [worldText] is the already
@@ -1917,7 +1909,7 @@ object WechatPromptKit {
      * 预设模式的通话回复尾注（[presetModeTail] 的通话变体）：规则槽文本照用，通话规则
      * 追加在格式尾注之后，优先级声明仍在最后压轴（外层包裹标签的兼容写法在这里，别丢）。
      * [topicCards] = 话题卡开着（追加话题卡规则，与 CALL 槽位并列）；[hasActHistory] =
-     * 历史里有动作消息（追加动作说明）；[xray] / [xrayOnce] = 透视画面（全局 / 本轮一次性）
+     * 历史里有动作消息（追加动作说明）；[xrayOnce] = 本轮一次性透视（眼睛开关）
      * ——全部是代码侧常量，不进槽位。
      */
     fun presetModeCallTail(
@@ -1929,7 +1921,6 @@ object WechatPromptKit {
         retryNote: String = "",
         topicCards: Boolean = false,
         hasActHistory: Boolean = false,
-        xray: Boolean = false,
         xrayOnce: Boolean = false,
     ): String =
         expandMacros(
@@ -1941,7 +1932,7 @@ object WechatPromptKit {
         ) + "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
-            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else if (xray) "\n\n" + expandMacros(CALL_XRAY_RULE_GLOBAL, vars) else "") +
+            (if (xrayOnce) "\n\n" + expandMacros(CALL_XRAY_RULE_ONCE, vars) else "") +
             (if (retryNote.isBlank()) "" else "\n\n" + retryNote) +
             "\n\n" + PRESET_MODE_PRIORITY
 

@@ -385,4 +385,40 @@ class WechatVideoCallPromptTest {
                 .contains("按这些动作和状态理解并自然反应"),
         )
     }
+
+@Test fun `the revision-round prompt forbids AI action lines and teaches five props`() {
+    val prompt = WechatPromptKit.initialCallPrompt()
+    // AI 不再教输出 [视频通话·动作]（动作是用户侧输入，教了会越权替用户发）。
+    assertTrue(!prompt.contains("- [视频通话·动作]："))
+    assertTrue(prompt.contains("[视频通话·动作]、红包、转账、定位、引用等其他内容"))
+    // 道具五种（戳一戳 / 爱心已从动作归入道具），各自写明屏幕效果，戳一戳带次数。
+    assertTrue(prompt.contains("[prop:口红印]"))
+    assertTrue(prompt.contains("[prop:戳一戳:3]"))
+    listOf("大锤", "水枪", "口红印", "戳一戳", "爱心").forEach { name ->
+        assertTrue(prompt.contains(name))
+    }
+}
+
+@Test fun `xray rules are one-shot only and ride both call paths`() {
+    val data = WechatData(chats = listOf(WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1")))
+    val chat = data.chats.single()
+    // 全局常开已并入眼睛开关：规则只有「本轮一次性」一段，跟着 xrayOnce 走。
+    val once = WechatPromptKit.chatCallUserTurn(
+        data, chat, mediaTier = WX_TIER_IMAGE,
+        opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+        xrayOnce = true,
+    )
+    assertTrue(once.contains("本轮强制画面"))
+    assertTrue(once.contains("[image_xray]"))
+    val plain = WechatPromptKit.chatCallUserTurn(
+        data, chat, mediaTier = WX_TIER_IMAGE,
+        opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+    )
+    assertTrue(!plain.contains("本轮强制画面"))
+    // 预设路径同款。
+    val vars = WechatPromptKit.buildChatMacros(data, chat, 0L)
+    val presetOnce = WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars, xrayOnce = true)
+    assertTrue(presetOnce.contains("本轮强制画面"))
+    assertTrue(!WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars).contains("本轮强制画面"))
+}
 }

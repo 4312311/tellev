@@ -47,7 +47,6 @@ import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatReplyAssembler
-import app.tellev.core.wechat.WX_CALL_ACT_POKE
 import app.tellev.core.wechat.WxCallAction
 import app.tellev.core.wechat.WechatCallActions
 import app.tellev.core.wechat.WechatReplyParser
@@ -1427,6 +1426,19 @@ class WechatViewModel(
         _videoCallFrameBusy.value = callFramesLaunched > callFramesSettled
     }
 
+    /**
+     * 透视图生成中的计数（2026-12-21 修正轮）：主帧落地即渲染，透视在后台异步补——
+     * 补的这段时间顶栏转圈还要继续转，就靠这组计数。
+     */
+    private var callXrayLaunched = 0
+    private var callXraySettled = 0
+    private val _videoCallXrayBusy = MutableStateFlow(false)
+    val videoCallXrayBusy: StateFlow<Boolean> = _videoCallXrayBusy
+
+    private fun refreshCallXrayBusy() {
+        _videoCallXrayBusy.value = callXrayLaunched > callXraySettled
+    }
+
     /** 通话入口门控（§1.1）：仅私聊 + SINGLE 槽当前生效档位为生图版。 */
     fun videoCallAvailable(chat: WxChat): Boolean =
         chat.type == WX_CHAT_SINGLE && _settings.value.slotTier(WechatPromptSlot.SINGLE) == WX_TIER_IMAGE
@@ -1599,45 +1611,13 @@ class WechatViewModel(
      * 「（连发了 N 个爱心）」），计数递增、没有上限——生成中途被改写的那条，在途请求用的
      * 是旧版本，下一轮自然带上新版本。其余动作每次新开一条。
      */
+    /**
+     * 通话动作条的一颗（§8.5，2026-12-21 修正轮简化）：动作条只剩纯提示词类动作
+     * （凑近 / 沉默 / 自定义），每次点击新开一条动作消息，不自动请求。
+     * 互动型道具（戳一戳 / 爱心）走 [sendCallProp]，连发合并在那边做。
+     */
     fun sendCallAction(action: WxCallAction) {
-        val session = _videoCall.value ?: return
-        if (session.endedNotice) return
-        if (!_data.value.timeSynced) {
-            reportError(UiStrings.get(S.wx_error_time_not_synced))
-            return
-        }
-        val mergeable = WechatCallActions.isMergeable(action.id)
-        viewModelScope.launch {
-            val wallNow = System.currentTimeMillis()
-            updatePhone { current ->
-                val chat = current.chat(session.chatId)
-                if (chat == null) return@updatePhone current
-                val target = if (mergeable) {
-                    WechatCallActions.mergeTarget(
-                        chat, session.callId, action.id,
-                        lastActionAtMillis = callActionAt[session.callId] ?: 0L,
-                        wallNowMillis = wallNow,
-                    )
-                } else null
-                if (target != null) {
-                    WechatReplyAssembler.editedMessage(
-                        current, session.chatId, target.id,
-                        WechatCallActions.countSentence(
-                            action.id, WechatCallActions.mergeCount(target.text) + 1,
-                        ),
-                    )
-                } else {
-                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), action.text, current.nowMillis)
-                        .copy(callId = session.callId, act = action.id)
-                    current.copy(chats = current.chats.map { chat ->
-                        if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
-                    })
-                }
-            }
-            // 窗口滑动：无论合并与否，这次触发都是下一窗的起点（旧版只在开新条时刷，
-            // 1.5s 一过连戳就断——「最多戳十一下」的根因）。
-            if (mergeable) callActionAt[session.callId] = System.currentTimeMillis()
-        }
+        sendCallAct(action.id, action.text)
     }
 
     /** 通话动作条当前生效的清单：设置里的自定义，null（或空）用内置默认。 */
@@ -1716,10 +1696,63 @@ class WechatViewModel(
         )
     }
 
-    /** 道具（2026-12-21 通话三期）：落一条 `[prop:名]` 消息，特效由通话页当场播。 */
+    /**
+     * 一条待播的 AI 道具特效（2026-12-21 修正轮）：VM 排队、通话页顺序消费——最小化时
+     * 页面不在场，特效攒在队列里，展开后按间隔逐个补播。
+     */
+    data class CallPropFx(val key: Long, val propId: String, val count: Int)
+
+    private val _callPropFxQueue = MutableStateFlow<List<CallPropFx>>(emptyList())
+    val callPropFxQueue: StateFlow<List<CallPropFx>> = _callPropFxQueue
+    private var callPropFxKey = 0L
+
+    /** 通话页播完一条 AI 道具特效后回调消费。 */
+    fun consumeCallPropFx(key: Long) {
+        _callPropFxQueue.value = _callPropFxQueue.value.filterNot { it.key == key }
+    }
+
+    /**
+     * 道具（2026-12-21 修正轮，戳一戳 / 爱心已从动作条归入道具）：落一条 `[prop:名[:次数]]`
+     * 消息（act = `prop:名[:N]`），特效由通话页当场播。戳一戳 / 爱心可连发合并：1.5s 窗口内
+     * 重复点不改开新条，改写已那条的次数（act 与 `[prop:]` 文本同步带计数）。
+     */
     fun sendCallProp(propId: String) {
         val prop = WxCallProps.byId(propId) ?: return
-        sendCallAct(WX_CALL_ACT_PROP_PREFIX + prop.id, "[prop:" + prop.promptName + "]")
+        val session = _videoCall.value ?: return
+        if (session.endedNotice) return
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        val mergeable = WechatCallActions.mergeableProp(WxCallProps.actOf(prop))
+        viewModelScope.launch {
+            val wallNow = System.currentTimeMillis()
+            updatePhone { current ->
+                val chat = current.chat(session.chatId) ?: return@updatePhone current
+                val target = if (mergeable != null) {
+                    WechatCallActions.mergeTarget(
+                        chat, session.callId, prop,
+                        lastActionAtMillis = callActionAt[session.callId] ?: 0L,
+                        wallNowMillis = wallNow,
+                    )
+                } else null
+                if (target != null) {
+                    val count = WxCallProps.parseAct(target.act).second + 1
+                    WechatReplyAssembler.editedMessage(
+                        current, session.chatId, target.id,
+                        "[prop:" + prop.promptName + ":" + count + "]",
+                        act = WxCallProps.actOf(prop, count),
+                    )
+                } else {
+                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), "[prop:" + prop.promptName + "]", current.nowMillis)
+                        .copy(callId = session.callId, act = WxCallProps.actOf(prop))
+                    current.copy(chats = current.chats.map { chat ->
+                        if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
+                    })
+                }
+            }
+            if (mergeable != null) callActionAt[session.callId] = System.currentTimeMillis()
+        }
     }
 
     /** 「本轮一次性透视」开关（输入框内）：点一下亮起，随下一次「生成回复」消耗复位。 */
@@ -1786,6 +1819,15 @@ class WechatViewModel(
                     refreshCallFrameBusy()
                     releaseCallScopeIfIdle()
                 },
+                onXrayStarted = {
+                    callXrayLaunched++
+                    refreshCallXrayBusy()
+                },
+                onXraySettled = {
+                    if (_sessionId.value == sessionId) _data.value = readPhone(sessionId)
+                    callXraySettled++
+                    refreshCallXrayBusy()
+                },
             )
         } finally {
             _videoCallBusyChatId.value = null
@@ -1796,6 +1838,11 @@ class WechatViewModel(
         if (res.framePrompt != null) {
             callFramesLaunched++
             refreshCallFrameBusy()
+        }
+        // AI 用的道具（2026-12-21 修正轮）：进特效队列按顺序播——最小化时页面不在场，
+        // 特效攒在队列里，用户展开通话页后才逐个补播（间隔由通话页控制）。
+        res.props.forEach { (prop, count) ->
+            _callPropFxQueue.value = _callPropFxQueue.value + CallPropFx(++callPropFxKey, prop.id, count)
         }
         // 帧链延续（本轮帧成为下一轮的「上一帧」）与话题卡刷新（§8.6）一起落：新回复带了
         // 话题就整体替换，没带就保留上一批。两样都变时一次写完，避免中间态闪两帧。
@@ -1825,6 +1872,9 @@ class WechatViewModel(
         callFramesLaunched = 0
         callFramesSettled = 0
         _videoCallFrameBusy.value = false
+        callXrayLaunched = 0
+        callXraySettled = 0
+        _videoCallXrayBusy.value = false
         writeCallEnded(session)
         _videoCall.value = session.copy(endedNotice = true, minimized = false, summary = callSummary(session))
         viewModelScope.launch {
@@ -1869,6 +1919,9 @@ class WechatViewModel(
         callFramesLaunched = 0
         callFramesSettled = 0
         _videoCallFrameBusy.value = false
+        callXrayLaunched = 0
+        callXraySettled = 0
+        _videoCallXrayBusy.value = false
         _videoCall.value = null
         if (!session.endedNotice) writeCallEnded(session)
     }
@@ -1925,6 +1978,9 @@ class WechatViewModel(
         callFramesLaunched = 0
         callFramesSettled = 0
         _videoCallFrameBusy.value = false
+        callXrayLaunched = 0
+        callXraySettled = 0
+        _videoCallXrayBusy.value = false
         _videoCall.value = null
     }
 

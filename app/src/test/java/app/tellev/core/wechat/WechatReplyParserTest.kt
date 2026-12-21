@@ -955,4 +955,42 @@ class WechatReplyParserTest {
         assertEquals(40, cards[0].length)
         assertEquals("短", cards[1])
     }
+
+// ----------------------------------------------------------------------
+// 通话三期（2026-12-21）：道具行带次数 / 画面行的透视提示词透传
+// ----------------------------------------------------------------------
+
+@Test fun `prop lines parse with optional count`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·道具]江棠: [prop:大锤]\n" +
+            "[23:17] [视频通话·道具]江棠: [prop:戳一戳:3]",
+    )
+    assertEquals(2, parsed.size)
+    assertEquals("prop:大锤", parsed[0].act)
+    assertEquals("[prop:大锤]", parsed[0].text)
+    // 次数挂在 act 上，文本保持原样。
+    assertEquals("prop:戳一戳:3", parsed[1].act)
+    assertEquals("[prop:戳一戳:3]", parsed[1].text)
+}
+@Test fun `prop lines tolerate fullwidth colon and spaces`() {
+    val parsed = WechatReplyParser.parseLines("[23:16] [视频通话·道具]江棠: [prop：水枪：2]")
+    assertEquals("prop:水枪:2", parsed.single().act)
+}
+@Test fun `frame line carries the xray prompt verbatim`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·画面]江棠: [img_Declare]托腮看镜头[/img_Declare]" +
+            "[image]主提示词[/image][image_xray]透视提示词[/image_xray]",
+    )
+    val line = parsed.single()
+    assertEquals(WX_MSG_IMAGE, line.type)
+    // text 仍是重建后的主标签（不含 xray 段），透视提示词走独立字段透传。
+    assertEquals("[image]主提示词[/image]", line.text)
+    assertEquals("透视提示词", line.xrayPrompt)
+}
+@Test fun `frame line without xray leaves the field null and stays parseable`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·画面]江棠: [img_Declare]托腮看镜头[/img_Declare][image]主提示词[/image]",
+    )
+    assertNull(parsed.single().xrayPrompt)
+}
 }
