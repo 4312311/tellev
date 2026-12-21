@@ -1118,10 +1118,19 @@ object WechatReplyAssembler {
     /**
      * 结束一场通话：起止与时长写回记录，并在私聊里落「通话时长 mm:ss」系统记录行
      * （[durationText]，带 callId 可点击进快照页）。通话已不在文档里（异常路径）原样返回。
+     *
+     * [endedAtMillis] 是记录行在故事时间线上的时刻（调用方给：= 手机当前时钟，普通消息同一
+     * 来源），[durationSec] 是真实通话秒数——两者独立：时长是给人看的秒表数字，不参与时钟
+     * 推导（早先按 `endedAt - startedAt` 反推，会把故事时间差当成通话时长，已废）。
      */
-    fun withEndedCall(data: WechatData, callId: String, endedAtMillis: Long, durationText: String): WechatData {
+    fun withEndedCall(
+        data: WechatData,
+        callId: String,
+        endedAtMillis: Long,
+        durationText: String,
+        durationSec: Int,
+    ): WechatData {
         val call = data.videoCalls.firstOrNull { it.id == callId } ?: return data
-        val durationSec = ((endedAtMillis - call.startedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
         val record = WxMessage(
             id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = durationText,
             createdAtMillis = maxOf(endedAtMillis, call.startedAtMillis), callId = callId,
@@ -1163,7 +1172,7 @@ object WechatReplyAssembler {
             val lastActivity = callMessages.maxOfOrNull { it.createdAtMillis } ?: 0L
             val endedAt = maxOf(call.startedAtMillis, lastActivity)
             val durationSec = ((endedAt - call.startedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
-            out = withEndedCall(out, call.id, endedAtMillis = endedAt, durationText = durationText(durationSec))
+            out = withEndedCall(out, call.id, endedAtMillis = endedAt, durationText = durationText(durationSec), durationSec = durationSec)
         }
         return out
     }

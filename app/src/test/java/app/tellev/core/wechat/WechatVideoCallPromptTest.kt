@@ -269,7 +269,10 @@ class WechatVideoCallPromptTest {
             data(contact("p1", "林雨")).copy(nowMillis = 0L),
             WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
         )
-        val ended = WechatReplyAssembler.withEndedCall(d0, "call-1", endedAtMillis = 106_000L, durationText = "通话时长 01:45")
+        // 时长是独立入参（真实秒数），不再从 endedAt - startedAt 反推。
+        val ended = WechatReplyAssembler.withEndedCall(
+            d0, "call-1", endedAtMillis = 106_000L, durationText = "通话时长 01:45", durationSec = 105,
+        )
         val call = ended.videoCalls.first { it.id == "call-1" }
         assertEquals(105, call.durationSec)
         assertEquals(106_000L, call.endedAtMillis)
@@ -277,6 +280,21 @@ class WechatVideoCallPromptTest {
         assertEquals(WX_MSG_SYSTEM, record.type)
         assertEquals("通话时长 01:45", record.text)
         assertEquals("call-1", record.callId) // 可点击 → 快照页
+    }
+
+    @Test fun `ending a call keeps the real duration even when story time drifted`() {
+        // 故事时钟与真实时长互不干扰：通话 5 秒但回复轮把时间推到了 +2 小时，记录的
+        // durationSec 仍按调用方给的真实秒数落，endedAt 用调用方给的时钟时刻。
+        val d0 = WechatReplyAssembler.withNewCall(
+            data(contact("p1", "林雨")).copy(nowMillis = 7_200_000L),
+            WxVideoCall(id = "call-2", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
+        )
+        val ended = WechatReplyAssembler.withEndedCall(
+            d0, "call-2", endedAtMillis = 7_200_000L, durationText = "通话时长 00:05", durationSec = 5,
+        )
+        val call = ended.videoCalls.first { it.id == "call-2" }
+        assertEquals(5, call.durationSec)
+        assertEquals(7_200_000L, call.endedAtMillis)
     }
 
     // ----------------------------------------------------------------------

@@ -1953,12 +1953,18 @@ class WechatViewModel(
     private fun writeCallEnded(session: VideoCallSession) {
         callActionAt.remove(session.callId)
         val elapsed = (android.os.SystemClock.elapsedRealtime() - session.startedElapsed).coerceAtLeast(0L)
-        // 记录时间与时长都按「故事时钟锚点 + 真实流逝」算：记录行落在故事时间线上，
-        // durationSec 仍是真实通话秒数（withEndedCall 按 endedAt - startedAt 算）。
-        val endedAt = session.startedAtMillis + elapsed
+        // 记录行的时刻与微信时间同一个来源（当前 nowMillis；兜底不低于接通锚点，防时钟被拨
+        // 回）——视频通话本质也是私聊，时间只由回复轮推进，挂断不再按「锚点 + 真实流逝」另算
+        // 一套。收尾顺手把微信时间推到结束点（只前进）：之后的消息不会排到记录行前面。
+        // 「通话时长 mm:ss」里的数字仍是真实秒数，作为独立参数传下去。
         val text = UiStrings.get(S.wx_call_duration, WechatPromptKit.callClock(elapsed))
+        val realSec = (elapsed / 1000L).toInt()
         viewModelScope.launch {
-            updatePhone { WechatReplyAssembler.withEndedCall(it, session.callId, endedAt, text) }
+            updatePhone { current ->
+                val endedAt = maxOf(current.nowMillis, session.startedAtMillis)
+                val updated = WechatReplyAssembler.withEndedCall(current, session.callId, endedAt, text, realSec)
+                if (updated === current) current else updated.copy(nowMillis = endedAt)
+            }
         }
     }
 
