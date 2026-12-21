@@ -1508,6 +1508,80 @@ object S {
     const val settings_language_system = "settings_language_system"
     const val settings_wechat_title = "settings_wechat_title"
     const val settings_wechat_subtitle = "settings_wechat_subtitle"
+    const val setscreen_title_tts = "setscreen_title_tts"
+    const val tts_entry_title = "tts_entry_title"
+    const val tts_entry_summary_off = "tts_entry_summary_off"
+    const val tts_entry_summary_disconnected = "tts_entry_summary_disconnected"
+    const val tts_entry_summary_connected = "tts_entry_summary_connected"
+    const val tts_switch_title = "tts_switch_title"
+    const val tts_switch_desc = "tts_switch_desc"
+    const val tts_provider_header = "tts_provider_header"
+    const val tts_provider_local = "tts_provider_local"
+    const val tts_provider_voxcpm2 = "tts_provider_voxcpm2"
+    const val tts_provider_soon = "tts_provider_soon"
+    const val tts_server_header = "tts_server_header"
+    const val tts_server_url_label = "tts_server_url_label"
+    const val tts_server_url_placeholder = "tts_server_url_placeholder"
+    const val tts_server_url_help = "tts_server_url_help"
+    const val tts_api_key_label = "tts_api_key_label"
+    const val tts_api_key_help = "tts_api_key_help"
+    const val tts_connect_button = "tts_connect_button"
+    const val tts_connecting = "tts_connecting"
+    const val tts_connect_success = "tts_connect_success"
+    const val tts_connect_empty = "tts_connect_empty"
+    const val tts_connect_ok_title = "tts_connect_ok_title"
+    const val tts_connect_failed_title = "tts_connect_failed_title"
+    const val tts_emotion_header = "tts_emotion_header"
+    const val tts_emotion_desc = "tts_emotion_desc"
+    const val tts_emotion_off = "tts_emotion_off"
+    const val tts_emotion_slight = "tts_emotion_slight"
+    const val tts_emotion_medium = "tts_emotion_medium"
+    const val tts_emotion_strong = "tts_emotion_strong"
+    const val tts_emotion_intense = "tts_emotion_intense"
+    const val tts_preview_header = "tts_preview_header"
+    const val tts_preview_voice_label = "tts_preview_voice_label"
+    const val tts_preview_voice_empty = "tts_preview_voice_empty"
+    const val tts_voices_count = "tts_voices_count"
+    const val tts_preview_text_label = "tts_preview_text_label"
+    const val tts_preview_default_text = "tts_preview_default_text"
+    const val tts_preview_button = "tts_preview_button"
+    const val tts_preview_synthesizing = "tts_preview_synthesizing"
+    const val tts_preview_playing = "tts_preview_playing"
+    const val tts_preview_need_voice = "tts_preview_need_voice"
+    const val tts_preview_need_text = "tts_preview_need_text"
+    const val tts_error_network = "tts_error_network"
+    const val tts_error_timeout = "tts_error_timeout"
+    const val tts_error_auth = "tts_error_auth"
+    const val tts_error_voice_missing = "tts_error_voice_missing"
+    const val tts_error_loading = "tts_error_loading"
+    const val tts_error_bad_request = "tts_error_bad_request"
+    const val tts_error_server = "tts_error_server"
+    const val tts_error_empty_audio = "tts_error_empty_audio"
+    const val tts_error_empty_text = "tts_error_empty_text"
+    const val tts_error_not_connected = "tts_error_not_connected"
+    const val tts_error_unknown = "tts_error_unknown"
+    const val tts_not_ready_contact = "tts_not_ready_contact"
+    const val tts_voice_play_cd = "tts_voice_play_cd"
+    const val wx_tts_settings = "wx_tts_settings"
+    const val wx_tts_settings_hint = "wx_tts_settings_hint"
+    const val wx_tts_voice_placeholder = "wx_tts_voice_placeholder"
+    const val wx_tts_preview_text = "wx_tts_preview_text"
+    const val wx_tts_preview_button = "wx_tts_preview_button"
+    const val wx_tts_no_voice = "wx_tts_no_voice"
+    const val wx_tts_preview_hint = "wx_tts_preview_hint"
+    const val tts_voxcpm2_params_header = "tts_voxcpm2_params_header"
+    const val tts_cfg_header = "tts_cfg_header"
+    const val tts_cfg_desc = "tts_cfg_desc"
+    const val tts_timesteps_header = "tts_timesteps_header"
+    const val tts_timesteps_desc = "tts_timesteps_desc"
+    const val tts_value_is_default = "tts_value_is_default"
+    const val tts_cfg_hint_high = "tts_cfg_hint_high"
+    const val tts_cfg_hint_low = "tts_cfg_hint_low"
+    const val tts_cfg_hint_mid = "tts_cfg_hint_mid"
+    const val tts_timesteps_hint_high = "tts_timesteps_hint_high"
+    const val tts_timesteps_hint_low = "tts_timesteps_hint_low"
+    const val tts_timesteps_hint_mid = "tts_timesteps_hint_mid"
+    const val wx_tts_params_hint = "wx_tts_params_hint"
     const val nav_tab_wechat = "nav_tab_wechat"
     const val wx_tab_chats = "wx_tab_chats"
     const val wx_tab_contacts = "wx_tab_contacts"
@@ -1518,7 +1592,6 @@ object S {
     const val wx_more = "wx_more"
     const val wx_menu_delete_chat = "wx_menu_delete_chat"
     const val wx_delete_chat_confirm = "wx_delete_chat_confirm"
-    const val wx_voice_unsupported = "wx_voice_unsupported"
     const val wx_emoji_panel = "wx_emoji_panel"
     const val wx_empty_chats = "wx_empty_chats"
     const val wx_chat_unnamed = "wx_chat_unnamed"
@@ -1565,6 +1638,7 @@ object S {
     const val wx_typing_elapsed = "wx_typing_elapsed"
     const val wx_reply_done_elapsed = "wx_reply_done_elapsed"
     const val wx_menu_auto_hide_timer = "wx_menu_auto_hide_timer"
+    const val wx_menu_tts_emotion = "wx_menu_tts_emotion"
     const val wx_chat_time_label = "wx_chat_time_label"
     const val wx_time_unsynced_banner = "wx_time_unsynced_banner"
     const val wx_time_unsynced_no_contacts = "wx_time_unsynced_no_contacts"
@@ -1766,7 +1840,6 @@ object S {
     const val wx_error_time_not_synced = "wx_error_time_not_synced"
     const val wx_story_unrouted = "wx_story_unrouted"
     const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
-    const val wx_send_message = "wx_send_message"
     const val wx_avatar_change = "wx_avatar_change"
     const val wx_avatar_crop = "wx_avatar_crop"
     const val wx_contact_delete_confirm = "wx_contact_delete_confirm"
@@ -2048,7 +2121,6 @@ object S {
     const val wx_call_ended = "wx_call_ended"
     const val wx_call_input_hint = "wx_call_input_hint"
     const val wx_call_close = "wx_call_close"
-    const val wx_call_typing = "wx_call_typing"
     const val wx_call_minimize = "wx_call_minimize"
     const val wx_call_mini_hint = "wx_call_mini_hint"
     const val wx_call_chat_locked = "wx_call_chat_locked"
@@ -2088,9 +2160,78 @@ object S {
     const val wx_media_library_yesterday = "wx_media_library_yesterday"
     const val wx_media_deleted_image = "wx_media_deleted_image"
     const val wx_media_deleted_video = "wx_media_deleted_video"
+    const val wx_voice_compose_title = "wx_voice_compose_title"
+    const val wx_voice_compose_hint = "wx_voice_compose_hint"
+    const val wx_voice_compose_placeholder = "wx_voice_compose_placeholder"
+    const val wx_voice_compose_duration = "wx_voice_compose_duration"
+    const val wx_call_open_title = "wx_call_open_title"
+    const val wx_call_open_hint = "wx_call_open_hint"
+    const val wx_call_open_placeholder = "wx_call_open_placeholder"
+    const val wx_call_open_direct = "wx_call_open_direct"
+    const val wx_call_open_with_text = "wx_call_open_with_text"
+    const val wx_call_speaking = "wx_call_speaking"
+    const val wx_call_frame_pending = "wx_call_frame_pending"
+    const val wx_call_menu_daynight = "wx_call_menu_daynight"
+    const val wx_call_menu_daynight_auto = "wx_call_menu_daynight_auto"
+    const val wx_call_menu_daynight_day = "wx_call_menu_daynight_day"
+    const val wx_call_menu_daynight_night = "wx_call_menu_daynight_night"
+    const val wx_call_menu_topic_cards = "wx_call_menu_topic_cards"
+    const val wx_call_menu_actions = "wx_call_menu_actions"
+    const val wx_call_act_poke_label = "wx_call_act_poke_label"
+    const val wx_call_act_poke_text = "wx_call_act_poke_text"
+    const val wx_call_act_poke_multi = "wx_call_act_poke_multi"
+    const val wx_call_act_closeup_label = "wx_call_act_closeup_label"
+    const val wx_call_act_closeup_text = "wx_call_act_closeup_text"
+    const val wx_call_act_silent_label = "wx_call_act_silent_label"
+    const val wx_call_act_silent_text = "wx_call_act_silent_text"
+    const val wx_call_act_heart_text = "wx_call_act_heart_text"
+    const val wx_call_fx_poked = "wx_call_fx_poked"
+    const val wx_call_act_chip_count = "wx_call_act_chip_count"
+    const val wx_call_act_editor_title = "wx_call_act_editor_title"
+    const val wx_call_act_editor_hint = "wx_call_act_editor_hint"
+    const val wx_call_act_add = "wx_call_act_add"
+    const val wx_call_act_restore = "wx_call_act_restore"
+    const val wx_call_act_field_label = "wx_call_act_field_label"
+    const val wx_call_act_field_text = "wx_call_act_field_text"
+    const val wx_call_act_field_emoji = "wx_call_act_field_emoji"
+    const val wx_call_act_move_up = "wx_call_act_move_up"
+    const val wx_call_act_move_down = "wx_call_act_move_down"
+    const val wx_call_act_delete = "wx_call_act_delete"
+    const val wx_contact_set_profile = "wx_contact_set_profile"
+    const val wx_contact_delete_menu = "wx_contact_delete_menu"
+    const val wx_profile_section_basic = "wx_profile_section_basic"
+    const val wx_profile_section_avatar_prompt = "wx_profile_section_avatar_prompt"
+    const val wx_field_nickname_required = "wx_field_nickname_required"
+    const val wx_field_remark_hint = "wx_field_remark_hint"
+    const val wx_field_relation_hint = "wx_field_relation_hint"
+    const val wx_field_persona_hint = "wx_field_persona_hint"
+    const val wx_tts_voice_label = "wx_tts_voice_label"
+    const val wx_profile_discard_title = "wx_profile_discard_title"
+    const val wx_profile_discard_text = "wx_profile_discard_text"
+    const val wx_discard = "wx_discard"
+    const val wx_profile_keep_editing = "wx_profile_keep_editing"
+    const val wx_call_signal_good = "wx_call_signal_good"
+    const val wx_call_signal_weak = "wx_call_signal_weak"
+    const val wx_call_summary_lines = "wx_call_summary_lines"
+    const val wx_menu_tts_voice_params = "wx_menu_tts_voice_params"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
-    val idByName: Map<String, Int> = mapOf(
+    val idByName: Map<String, Int> = buildIdByName()
+
+    /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
+    val fallbackZh: Map<String, String> = buildFallbackZh()
+
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2209).apply {
+        putAll(idByNameChunk0())
+        putAll(idByNameChunk1())
+        putAll(idByNameChunk2())
+        putAll(idByNameChunk3())
+        putAll(idByNameChunk4())
+        putAll(idByNameChunk5())
+        putAll(idByNameChunk6())
+        putAll(idByNameChunk7())
+    }
+    private fun idByNameChunk0(): Map<String, Int> = mapOf(
         "chatvm_recover_unsaved" to R.string.chatvm_recover_unsaved,
         "chatvm_reread_character_failed" to R.string.chatvm_reread_character_failed,
         "chatvm_reread_preset_failed" to R.string.chatvm_reread_preset_failed,
@@ -2391,6 +2532,8 @@ object S {
         "crs_import_text_file" to R.string.crs_import_text_file,
         "crs_input_label" to R.string.crs_input_label,
         "crs_kind_character" to R.string.crs_kind_character,
+    )
+    private fun idByNameChunk1(): Map<String, Int> = mapOf(
         "crs_kind_worldbook" to R.string.crs_kind_worldbook,
         "crs_length_concise" to R.string.crs_length_concise,
         "crs_length_normal" to R.string.crs_length_normal,
@@ -2691,6 +2834,8 @@ object S {
         "setprov_model_help_empty" to R.string.setprov_model_help_empty,
         "setprov_model_label" to R.string.setprov_model_label,
         "setprov_model_placeholder" to R.string.setprov_model_placeholder,
+    )
+    private fun idByNameChunk2(): Map<String, Int> = mapOf(
         "setprov_new_custom" to R.string.setprov_new_custom,
         "setprov_no_model" to R.string.setprov_no_model,
         "setprov_provider_label" to R.string.setprov_provider_label,
@@ -2991,6 +3136,8 @@ object S {
         "wbdetail_delete_entry_title" to R.string.wbdetail_delete_entry_title,
         "wbdetail_delete_entry_confirm" to R.string.wbdetail_delete_entry_confirm,
         "wbdetail_delete" to R.string.wbdetail_delete,
+    )
+    private fun idByNameChunk3(): Map<String, Int> = mapOf(
         "wbdetail_cancel" to R.string.wbdetail_cancel,
         "wbvm_load_failed" to R.string.wbvm_load_failed,
         "wbvm_save_settings_failed" to R.string.wbvm_save_settings_failed,
@@ -3291,6 +3438,8 @@ object S {
         "about_credits" to R.string.about_credits,
         "about_built_with" to R.string.about_built_with,
         "about_card_format" to R.string.about_card_format,
+    )
+    private fun idByNameChunk4(): Map<String, Int> = mapOf(
         "about_tech_stack" to R.string.about_tech_stack,
         "about_thanks_community" to R.string.about_thanks_community,
         "chat_memory_paused" to R.string.chat_memory_paused,
@@ -3591,9 +3740,85 @@ object S {
         "mediagen_crop_confirm" to R.string.mediagen_crop_confirm,
         "mediagen_crop_failed" to R.string.mediagen_crop_failed,
         "settings_language" to R.string.settings_language,
+    )
+    private fun idByNameChunk5(): Map<String, Int> = mapOf(
         "settings_language_system" to R.string.settings_language_system,
         "settings_wechat_title" to R.string.settings_wechat_title,
         "settings_wechat_subtitle" to R.string.settings_wechat_subtitle,
+        "setscreen_title_tts" to R.string.setscreen_title_tts,
+        "tts_entry_title" to R.string.tts_entry_title,
+        "tts_entry_summary_off" to R.string.tts_entry_summary_off,
+        "tts_entry_summary_disconnected" to R.string.tts_entry_summary_disconnected,
+        "tts_entry_summary_connected" to R.string.tts_entry_summary_connected,
+        "tts_switch_title" to R.string.tts_switch_title,
+        "tts_switch_desc" to R.string.tts_switch_desc,
+        "tts_provider_header" to R.string.tts_provider_header,
+        "tts_provider_local" to R.string.tts_provider_local,
+        "tts_provider_voxcpm2" to R.string.tts_provider_voxcpm2,
+        "tts_provider_soon" to R.string.tts_provider_soon,
+        "tts_server_header" to R.string.tts_server_header,
+        "tts_server_url_label" to R.string.tts_server_url_label,
+        "tts_server_url_placeholder" to R.string.tts_server_url_placeholder,
+        "tts_server_url_help" to R.string.tts_server_url_help,
+        "tts_api_key_label" to R.string.tts_api_key_label,
+        "tts_api_key_help" to R.string.tts_api_key_help,
+        "tts_connect_button" to R.string.tts_connect_button,
+        "tts_connecting" to R.string.tts_connecting,
+        "tts_connect_success" to R.string.tts_connect_success,
+        "tts_connect_empty" to R.string.tts_connect_empty,
+        "tts_connect_ok_title" to R.string.tts_connect_ok_title,
+        "tts_connect_failed_title" to R.string.tts_connect_failed_title,
+        "tts_emotion_header" to R.string.tts_emotion_header,
+        "tts_emotion_desc" to R.string.tts_emotion_desc,
+        "tts_emotion_off" to R.string.tts_emotion_off,
+        "tts_emotion_slight" to R.string.tts_emotion_slight,
+        "tts_emotion_medium" to R.string.tts_emotion_medium,
+        "tts_emotion_strong" to R.string.tts_emotion_strong,
+        "tts_emotion_intense" to R.string.tts_emotion_intense,
+        "tts_preview_header" to R.string.tts_preview_header,
+        "tts_preview_voice_label" to R.string.tts_preview_voice_label,
+        "tts_preview_voice_empty" to R.string.tts_preview_voice_empty,
+        "tts_voices_count" to R.string.tts_voices_count,
+        "tts_preview_text_label" to R.string.tts_preview_text_label,
+        "tts_preview_default_text" to R.string.tts_preview_default_text,
+        "tts_preview_button" to R.string.tts_preview_button,
+        "tts_preview_synthesizing" to R.string.tts_preview_synthesizing,
+        "tts_preview_playing" to R.string.tts_preview_playing,
+        "tts_preview_need_voice" to R.string.tts_preview_need_voice,
+        "tts_preview_need_text" to R.string.tts_preview_need_text,
+        "tts_error_network" to R.string.tts_error_network,
+        "tts_error_timeout" to R.string.tts_error_timeout,
+        "tts_error_auth" to R.string.tts_error_auth,
+        "tts_error_voice_missing" to R.string.tts_error_voice_missing,
+        "tts_error_loading" to R.string.tts_error_loading,
+        "tts_error_bad_request" to R.string.tts_error_bad_request,
+        "tts_error_server" to R.string.tts_error_server,
+        "tts_error_empty_audio" to R.string.tts_error_empty_audio,
+        "tts_error_empty_text" to R.string.tts_error_empty_text,
+        "tts_error_not_connected" to R.string.tts_error_not_connected,
+        "tts_error_unknown" to R.string.tts_error_unknown,
+        "tts_not_ready_contact" to R.string.tts_not_ready_contact,
+        "tts_voice_play_cd" to R.string.tts_voice_play_cd,
+        "wx_tts_settings" to R.string.wx_tts_settings,
+        "wx_tts_settings_hint" to R.string.wx_tts_settings_hint,
+        "wx_tts_voice_placeholder" to R.string.wx_tts_voice_placeholder,
+        "wx_tts_preview_text" to R.string.wx_tts_preview_text,
+        "wx_tts_preview_button" to R.string.wx_tts_preview_button,
+        "wx_tts_no_voice" to R.string.wx_tts_no_voice,
+        "wx_tts_preview_hint" to R.string.wx_tts_preview_hint,
+        "tts_voxcpm2_params_header" to R.string.tts_voxcpm2_params_header,
+        "tts_cfg_header" to R.string.tts_cfg_header,
+        "tts_cfg_desc" to R.string.tts_cfg_desc,
+        "tts_timesteps_header" to R.string.tts_timesteps_header,
+        "tts_timesteps_desc" to R.string.tts_timesteps_desc,
+        "tts_value_is_default" to R.string.tts_value_is_default,
+        "tts_cfg_hint_high" to R.string.tts_cfg_hint_high,
+        "tts_cfg_hint_low" to R.string.tts_cfg_hint_low,
+        "tts_cfg_hint_mid" to R.string.tts_cfg_hint_mid,
+        "tts_timesteps_hint_high" to R.string.tts_timesteps_hint_high,
+        "tts_timesteps_hint_low" to R.string.tts_timesteps_hint_low,
+        "tts_timesteps_hint_mid" to R.string.tts_timesteps_hint_mid,
+        "wx_tts_params_hint" to R.string.wx_tts_params_hint,
         "nav_tab_wechat" to R.string.nav_tab_wechat,
         "wx_tab_chats" to R.string.wx_tab_chats,
         "wx_tab_contacts" to R.string.wx_tab_contacts,
@@ -3604,7 +3829,6 @@ object S {
         "wx_more" to R.string.wx_more,
         "wx_menu_delete_chat" to R.string.wx_menu_delete_chat,
         "wx_delete_chat_confirm" to R.string.wx_delete_chat_confirm,
-        "wx_voice_unsupported" to R.string.wx_voice_unsupported,
         "wx_emoji_panel" to R.string.wx_emoji_panel,
         "wx_empty_chats" to R.string.wx_empty_chats,
         "wx_chat_unnamed" to R.string.wx_chat_unnamed,
@@ -3651,6 +3875,7 @@ object S {
         "wx_typing_elapsed" to R.string.wx_typing_elapsed,
         "wx_reply_done_elapsed" to R.string.wx_reply_done_elapsed,
         "wx_menu_auto_hide_timer" to R.string.wx_menu_auto_hide_timer,
+        "wx_menu_tts_emotion" to R.string.wx_menu_tts_emotion,
         "wx_chat_time_label" to R.string.wx_chat_time_label,
         "wx_time_unsynced_banner" to R.string.wx_time_unsynced_banner,
         "wx_time_unsynced_no_contacts" to R.string.wx_time_unsynced_no_contacts,
@@ -3817,6 +4042,8 @@ object S {
         "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
         "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
         "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
+    )
+    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
         "wx_world_entry_keyed" to R.string.wx_world_entry_keyed,
         "wx_world_entry_disabled" to R.string.wx_world_entry_disabled,
@@ -3852,7 +4079,6 @@ object S {
         "wx_error_time_not_synced" to R.string.wx_error_time_not_synced,
         "wx_story_unrouted" to R.string.wx_story_unrouted,
         "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
-        "wx_send_message" to R.string.wx_send_message,
         "wx_avatar_change" to R.string.wx_avatar_change,
         "wx_avatar_crop" to R.string.wx_avatar_crop,
         "wx_contact_delete_confirm" to R.string.wx_contact_delete_confirm,
@@ -4118,6 +4344,8 @@ object S {
         "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
         "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
         "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_member_section" to R.string.wx_inject_member_section,
         "wx_inject_member_window" to R.string.wx_inject_member_window,
         "wx_inject_member_window_hint" to R.string.wx_inject_member_window_hint,
@@ -4134,7 +4362,6 @@ object S {
         "wx_call_ended" to R.string.wx_call_ended,
         "wx_call_input_hint" to R.string.wx_call_input_hint,
         "wx_call_close" to R.string.wx_call_close,
-        "wx_call_typing" to R.string.wx_call_typing,
         "wx_call_minimize" to R.string.wx_call_minimize,
         "wx_call_mini_hint" to R.string.wx_call_mini_hint,
         "wx_call_chat_locked" to R.string.wx_call_chat_locked,
@@ -4174,10 +4401,73 @@ object S {
         "wx_media_library_yesterday" to R.string.wx_media_library_yesterday,
         "wx_media_deleted_image" to R.string.wx_media_deleted_image,
         "wx_media_deleted_video" to R.string.wx_media_deleted_video,
+        "wx_voice_compose_title" to R.string.wx_voice_compose_title,
+        "wx_voice_compose_hint" to R.string.wx_voice_compose_hint,
+        "wx_voice_compose_placeholder" to R.string.wx_voice_compose_placeholder,
+        "wx_voice_compose_duration" to R.string.wx_voice_compose_duration,
+        "wx_call_open_title" to R.string.wx_call_open_title,
+        "wx_call_open_hint" to R.string.wx_call_open_hint,
+        "wx_call_open_placeholder" to R.string.wx_call_open_placeholder,
+        "wx_call_open_direct" to R.string.wx_call_open_direct,
+        "wx_call_open_with_text" to R.string.wx_call_open_with_text,
+        "wx_call_speaking" to R.string.wx_call_speaking,
+        "wx_call_frame_pending" to R.string.wx_call_frame_pending,
+        "wx_call_menu_daynight" to R.string.wx_call_menu_daynight,
+        "wx_call_menu_daynight_auto" to R.string.wx_call_menu_daynight_auto,
+        "wx_call_menu_daynight_day" to R.string.wx_call_menu_daynight_day,
+        "wx_call_menu_daynight_night" to R.string.wx_call_menu_daynight_night,
+        "wx_call_menu_topic_cards" to R.string.wx_call_menu_topic_cards,
+        "wx_call_menu_actions" to R.string.wx_call_menu_actions,
+        "wx_call_act_poke_label" to R.string.wx_call_act_poke_label,
+        "wx_call_act_poke_text" to R.string.wx_call_act_poke_text,
+        "wx_call_act_poke_multi" to R.string.wx_call_act_poke_multi,
+        "wx_call_act_closeup_label" to R.string.wx_call_act_closeup_label,
+        "wx_call_act_closeup_text" to R.string.wx_call_act_closeup_text,
+        "wx_call_act_silent_label" to R.string.wx_call_act_silent_label,
+        "wx_call_act_silent_text" to R.string.wx_call_act_silent_text,
+        "wx_call_act_heart_text" to R.string.wx_call_act_heart_text,
+        "wx_call_fx_poked" to R.string.wx_call_fx_poked,
+        "wx_call_act_chip_count" to R.string.wx_call_act_chip_count,
+        "wx_call_act_editor_title" to R.string.wx_call_act_editor_title,
+        "wx_call_act_editor_hint" to R.string.wx_call_act_editor_hint,
+        "wx_call_act_add" to R.string.wx_call_act_add,
+        "wx_call_act_restore" to R.string.wx_call_act_restore,
+        "wx_call_act_field_label" to R.string.wx_call_act_field_label,
+        "wx_call_act_field_text" to R.string.wx_call_act_field_text,
+        "wx_call_act_field_emoji" to R.string.wx_call_act_field_emoji,
+        "wx_call_act_move_up" to R.string.wx_call_act_move_up,
+        "wx_call_act_move_down" to R.string.wx_call_act_move_down,
+        "wx_call_act_delete" to R.string.wx_call_act_delete,
+        "wx_contact_set_profile" to R.string.wx_contact_set_profile,
+        "wx_contact_delete_menu" to R.string.wx_contact_delete_menu,
+        "wx_profile_section_basic" to R.string.wx_profile_section_basic,
+        "wx_profile_section_avatar_prompt" to R.string.wx_profile_section_avatar_prompt,
+        "wx_field_nickname_required" to R.string.wx_field_nickname_required,
+        "wx_field_remark_hint" to R.string.wx_field_remark_hint,
+        "wx_field_relation_hint" to R.string.wx_field_relation_hint,
+        "wx_field_persona_hint" to R.string.wx_field_persona_hint,
+        "wx_tts_voice_label" to R.string.wx_tts_voice_label,
+        "wx_profile_discard_title" to R.string.wx_profile_discard_title,
+        "wx_profile_discard_text" to R.string.wx_profile_discard_text,
+        "wx_discard" to R.string.wx_discard,
+        "wx_profile_keep_editing" to R.string.wx_profile_keep_editing,
+        "wx_call_signal_good" to R.string.wx_call_signal_good,
+        "wx_call_signal_weak" to R.string.wx_call_signal_weak,
+        "wx_call_summary_lines" to R.string.wx_call_summary_lines,
+        "wx_menu_tts_voice_params" to R.string.wx_menu_tts_voice_params,
     )
 
-    /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
-    val fallbackZh: Map<String, String> = mapOf(
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2209).apply {
+        putAll(fallbackZhChunk0())
+        putAll(fallbackZhChunk1())
+        putAll(fallbackZhChunk2())
+        putAll(fallbackZhChunk3())
+        putAll(fallbackZhChunk4())
+        putAll(fallbackZhChunk5())
+        putAll(fallbackZhChunk6())
+        putAll(fallbackZhChunk7())
+    }
+    private fun fallbackZhChunk0(): Map<String, String> = mapOf(
         "chatvm_recover_unsaved" to "上次修改未能保存，已恢复到最近保存的会话",
         "chatvm_reread_character_failed" to "重新读取角色卡失败：%1\$s",
         "chatvm_reread_preset_failed" to "重新读取预设失败：%1\$s",
@@ -4478,6 +4768,8 @@ object S {
         "crs_import_text_file" to "导入文本文件",
         "crs_input_label" to "告诉 agent 想创作什么",
         "crs_kind_character" to "角色卡",
+    )
+    private fun fallbackZhChunk1(): Map<String, String> = mapOf(
         "crs_kind_worldbook" to "世界书",
         "crs_length_concise" to "精简",
         "crs_length_normal" to "标准",
@@ -4778,6 +5070,8 @@ object S {
         "setprov_model_help_empty" to "当前服务未返回模型列表，可手动填写",
         "setprov_model_label" to "模型",
         "setprov_model_placeholder" to "可选择或手动填写模型 ID",
+    )
+    private fun fallbackZhChunk2(): Map<String, String> = mapOf(
         "setprov_new_custom" to "新建自定义配置",
         "setprov_no_model" to "尚未指定模型",
         "setprov_provider_label" to "服务商",
@@ -5078,6 +5372,8 @@ object S {
         "wbdetail_delete_entry_title" to "删除条目",
         "wbdetail_delete_entry_confirm" to "确定要删除这个条目吗？",
         "wbdetail_delete" to "删除",
+    )
+    private fun fallbackZhChunk3(): Map<String, String> = mapOf(
         "wbdetail_cancel" to "取消",
         "wbvm_load_failed" to "加载世界书失败：%1\$s",
         "wbvm_save_settings_failed" to "保存世界书设置失败：%1\$s",
@@ -5378,6 +5674,8 @@ object S {
         "about_credits" to "致谢",
         "about_built_with" to "使用 Jetpack Compose 和 Material 3 构建。",
         "about_card_format" to "角色卡格式基于 SillyTavern V2/V3 规格。",
+    )
+    private fun fallbackZhChunk4(): Map<String, String> = mapOf(
         "about_tech_stack" to "网络层使用 OkHttp，JSON 处理使用 kotlinx.serialization。",
         "about_thanks_community" to "感谢 SillyTavern 社区。",
         "chat_memory_paused" to "已暂停",
@@ -5678,9 +5976,85 @@ object S {
         "mediagen_crop_confirm" to "确认裁剪",
         "mediagen_crop_failed" to "裁剪导出失败，请重试",
         "settings_language" to "语言",
+    )
+    private fun fallbackZhChunk5(): Map<String, String> = mapOf(
         "settings_language_system" to "跟随系统",
         "settings_wechat_title" to "使用微信",
         "settings_wechat_subtitle" to "关闭后，聊天上下文不包含任何微信内容，微信页面不可用。",
+        "setscreen_title_tts" to "TTS 语音",
+        "tts_entry_title" to "TTS 语音",
+        "tts_entry_summary_off" to "未开启",
+        "tts_entry_summary_disconnected" to "未连接",
+        "tts_entry_summary_connected" to "已开启 · 已连接 %1\$d 个音色",
+        "tts_switch_title" to "开启 TTS 语音",
+        "tts_switch_desc" to "开启后，微信里的语音消息与视频通话台词可点击合成播放",
+        "tts_provider_header" to "TTS 服务商",
+        "tts_provider_local" to "本地 IndexTTS",
+        "tts_provider_voxcpm2" to "VoxCPM2",
+        "tts_provider_soon" to "其他（暂未开放）",
+        "tts_server_header" to "服务端",
+        "tts_server_url_label" to "服务器地址",
+        "tts_server_url_placeholder" to "http://127.0.0.1:8092",
+        "tts_server_url_help" to "填 http/https + 域名/IP + 端口，自动拼接 /v1/audio/voices 与 /v1/audio/speech",
+        "tts_api_key_label" to "API Key（可选）",
+        "tts_api_key_help" to "服务端未设置 API_KEY 时留空即可",
+        "tts_connect_button" to "连接",
+        "tts_connecting" to "连接中…",
+        "tts_connect_success" to "连接成功，获取到 %1\$d 个音色",
+        "tts_connect_empty" to "服务端 voices 目录没有 wav 音色文件",
+        "tts_connect_ok_title" to "连接成功",
+        "tts_connect_failed_title" to "连接失败",
+        "tts_emotion_header" to "情绪强度",
+        "tts_emotion_desc" to "控制朗读贴合文字情绪的程度；关闭会跳过文本情绪识别、合成更快，越高越贴情绪但音色还原度略降。",
+        "tts_emotion_off" to "关闭",
+        "tts_emotion_slight" to "轻微",
+        "tts_emotion_medium" to "适中",
+        "tts_emotion_strong" to "明显",
+        "tts_emotion_intense" to "强烈",
+        "tts_preview_header" to "试听",
+        "tts_preview_voice_label" to "音色",
+        "tts_preview_voice_empty" to "先连接获取音色列表",
+        "tts_voices_count" to "可用音色（%1\$d）",
+        "tts_preview_text_label" to "试听文本",
+        "tts_preview_default_text" to "你好呀，今天过得怎么样？",
+        "tts_preview_button" to "试听",
+        "tts_preview_synthesizing" to "合成中…",
+        "tts_preview_playing" to "播放中…",
+        "tts_preview_need_voice" to "请先选择音色",
+        "tts_preview_need_text" to "试听文本不能为空",
+        "tts_error_network" to "连接失败：请确认 TTS 服务已启动（如 start_api.bat）以及地址/端口正确",
+        "tts_error_timeout" to "TTS 请求超时，请稍后再试",
+        "tts_error_auth" to "API Key 校验失败（401），请检查 TTS 设置里的 Key",
+        "tts_error_voice_missing" to "音色不存在（404），已刷新音色列表，请重新选择",
+        "tts_error_loading" to "TTS 模型仍在加载（503），请稍后再试",
+        "tts_error_bad_request" to "请求参数有误：%1\$s",
+        "tts_error_server" to "TTS 服务端错误：%1\$s",
+        "tts_error_empty_audio" to "服务端返回了空音频",
+        "tts_error_empty_text" to "没有可朗读的文字",
+        "tts_error_not_connected" to "TTS 语音未开启或未连接",
+        "tts_error_unknown" to "语音合成失败：%1\$s",
+        "tts_not_ready_contact" to "请先在 设置 → TTS 语音 中开启并连接服务",
+        "tts_voice_play_cd" to "朗读",
+        "wx_tts_settings" to "语音设置",
+        "wx_tts_settings_hint" to "为该联系人绑定朗读音色",
+        "wx_tts_voice_placeholder" to "选择音色",
+        "wx_tts_preview_text" to "试听文本",
+        "wx_tts_preview_button" to "试听",
+        "wx_tts_no_voice" to "请先选择音色",
+        "wx_tts_preview_hint" to "试听结果按 联系人 + 音色 + 参数 + 文本 缓存，未改时重复试听不再请求服务端；本页改动点右上角「保存」后生效",
+        "tts_voxcpm2_params_header" to "VoxCPM2 语音参数",
+        "tts_cfg_header" to "风格贴合强度（cfg）",
+        "tts_cfg_desc" to "控制对括号风格指令（如「(轻快带笑)」）和参考音色的贴合强度，默认 2.0。过高（超过 3）可能出现伪影或破音，过低（低于 1）则括号指令几乎不被理会；想要更强的情绪张力可试 2.5~3.0，追求音色还原度可试 1.5~2.0。",
+        "tts_timesteps_header" to "合成精细度（steps）",
+        "tts_timesteps_desc" to "合成时的迭代步数：越多音质越细腻、合成越慢（耗时近似正比），默认 10 是质量与速度的平衡点。想提速可降到 6~8（音质略降），追求音质可升到 15~20；实时对话不建议盲目加大。",
+        "tts_value_is_default" to "（默认）",
+        "tts_cfg_hint_high" to "当前值偏高：可能出现伪影或破音，建议回落到 3 以内",
+        "tts_cfg_hint_low" to "当前值偏低：括号风格指令可能基本被忽略",
+        "tts_cfg_hint_mid" to "越高越贴括号指令的情绪张力，越低越贴参考音色",
+        "tts_timesteps_hint_high" to "当前步数偏多：音质更细腻，但合成明显变慢",
+        "tts_timesteps_hint_low" to "当前步数偏少：合成更快，音质略降",
+        "tts_timesteps_hint_mid" to "10 是质量与速度的平衡点，实时对话不建议盲目加大",
+        "wx_tts_params_hint" to "以上参数仅对该联系人生效（不随 App 设置联动），点右上角「保存」后落档",
         "nav_tab_wechat" to "微信",
         "wx_tab_chats" to "微信",
         "wx_tab_contacts" to "通讯录",
@@ -5691,7 +6065,6 @@ object S {
         "wx_more" to "更多",
         "wx_menu_delete_chat" to "删除该聊天",
         "wx_delete_chat_confirm" to "将删除「%1\$s」的全部聊天记录，联系人会保留。",
-        "wx_voice_unsupported" to "这部手机不支持语音输入，请用键盘打字",
         "wx_emoji_panel" to "表情",
         "wx_empty_chats" to "还没有聊天，去通讯录添加联系人吧",
         "wx_chat_unnamed" to "未命名",
@@ -5738,6 +6111,7 @@ object S {
         "wx_typing_elapsed" to "已等待 %1\$d 秒",
         "wx_reply_done_elapsed" to "已回复 · 耗时 %1\$d 秒",
         "wx_menu_auto_hide_timer" to "回复完成后自动收起计时",
+        "wx_menu_tts_emotion" to "TTS 情绪：%1\$s",
         "wx_chat_time_label" to "微信时间 %1\$s",
         "wx_time_unsynced_banner" to "微信时间未同步：先回正文聊一轮（回复会带时间标签），或手动设置时间",
         "wx_time_unsynced_no_contacts" to "微信时间未同步：先到「我」页生成联系人，再回正文聊一轮（回复会带时间标签）",
@@ -5904,6 +6278,8 @@ object S {
         "wx_worlds_pick_entries" to "选择条目",
         "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
         "wx_world_entry_untitled" to "（无标题）",
+    )
+    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_world_entry_constant" to "常驻",
         "wx_world_entry_keyed" to "关键词触发",
         "wx_world_entry_disabled" to "世界书里已停用",
@@ -5939,7 +6315,6 @@ object S {
         "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
         "wx_contact_generate_user_turn" to "请按要求生成联系人。",
-        "wx_send_message" to "发消息",
         "wx_avatar_change" to "更换头像",
         "wx_avatar_crop" to "裁剪头像",
         "wx_contact_delete_confirm" to "将删除联系人「%1\$s」：聊天窗口和 TA 的朋友圈内容会一并删除。",
@@ -6205,6 +6580,8 @@ object S {
         "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
         "wx_inject_peer_budget" to "群聊总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
         "wx_inject_member_window" to "时间范围",
         "wx_inject_member_window_hint" to "群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
@@ -6221,7 +6598,6 @@ object S {
         "wx_call_ended" to "通话已结束",
         "wx_call_input_hint" to "说点什么…",
         "wx_call_close" to "关闭",
-        "wx_call_typing" to "对方正在输入…",
         "wx_call_minimize" to "最小化",
         "wx_call_mini_hint" to "点按恢复",
         "wx_call_chat_locked" to "视频通话进行中，请先挂断后再发送消息",
@@ -6261,5 +6637,59 @@ object S {
         "wx_media_library_yesterday" to "昨天",
         "wx_media_deleted_image" to "该图片已删除",
         "wx_media_deleted_video" to "该视频已删除",
+        "wx_voice_compose_title" to "发送语音",
+        "wx_voice_compose_hint" to "输入这段语音要说的话：发送后显示为语音条，点开可以看文字（「我」没有音色，不朗读）。",
+        "wx_voice_compose_placeholder" to "想说的话…",
+        "wx_voice_compose_duration" to "显示为 %1\$d 秒的语音条",
+        "wx_call_open_title" to "发起视频通话",
+        "wx_call_open_hint" to "可以先说第一句话：接通后由你开口，对方接着回应。留空则接通后对方先开口。",
+        "wx_call_open_placeholder" to "第一句话（可留空）",
+        "wx_call_open_direct" to "直接拨打",
+        "wx_call_open_with_text" to "带话发起",
+        "wx_call_speaking" to "对方正在说话…",
+        "wx_call_frame_pending" to "等待画面…",
+        "wx_call_menu_daynight" to "画面时段",
+        "wx_call_menu_daynight_auto" to "跟随微信时间",
+        "wx_call_menu_daynight_day" to "固定白天",
+        "wx_call_menu_daynight_night" to "固定夜晚",
+        "wx_call_menu_topic_cards" to "话题卡",
+        "wx_call_menu_actions" to "通话动作…",
+        "wx_call_act_poke_label" to "戳一戳",
+        "wx_call_act_poke_text" to "（戳了戳你）",
+        "wx_call_act_poke_multi" to "（连戳了你 %1\$d 下）",
+        "wx_call_act_closeup_label" to "凑近",
+        "wx_call_act_closeup_text" to "（把脸凑近镜头）",
+        "wx_call_act_silent_label" to "沉默",
+        "wx_call_act_silent_text" to "（没说话，安静地看着你）",
+        "wx_call_act_heart_text" to "（给你发了个爱心）",
+        "wx_call_fx_poked" to "戳了戳",
+        "wx_call_act_chip_count" to "%1\$s ×%2\$d",
+        "wx_call_act_editor_title" to "通话动作",
+        "wx_call_act_editor_hint" to "动作会把句子作为你的消息发进通话，下一轮 AI 会看到；可增删改、排序，恢复默认回内置四条。",
+        "wx_call_act_add" to "添加动作",
+        "wx_call_act_restore" to "恢复默认",
+        "wx_call_act_field_label" to "名称",
+        "wx_call_act_field_text" to "句子",
+        "wx_call_act_field_emoji" to "表情",
+        "wx_call_act_move_up" to "上移",
+        "wx_call_act_move_down" to "下移",
+        "wx_call_act_delete" to "删除动作",
+        "wx_contact_set_profile" to "设置朋友资料",
+        "wx_contact_delete_menu" to "删除联系人",
+        "wx_profile_section_basic" to "基本信息",
+        "wx_profile_section_avatar_prompt" to "AI 头像提示词",
+        "wx_field_nickname_required" to "必填",
+        "wx_field_remark_hint" to "只在自己这边显示",
+        "wx_field_relation_hint" to "如：同事、大学室友",
+        "wx_field_persona_hint" to "性格、说话风格、与 TA 的来历等，AI 会按它来扮演",
+        "wx_tts_voice_label" to "音色",
+        "wx_profile_discard_title" to "放弃修改？",
+        "wx_profile_discard_text" to "有还没保存的修改，离开后会丢失。",
+        "wx_discard" to "放弃",
+        "wx_profile_keep_editing" to "继续编辑",
+        "wx_call_signal_good" to "信号良好",
+        "wx_call_signal_weak" to "信号一般",
+        "wx_call_summary_lines" to "%1\$d 句对话",
+        "wx_menu_tts_voice_params" to "语音参数",
     )
 }

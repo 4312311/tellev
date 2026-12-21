@@ -48,6 +48,11 @@ import app.tellev.core.storage.AppPreferences
 import app.tellev.core.storage.FileStDataStore
 import app.tellev.core.storage.StDataStore
 import app.tellev.core.storage.StDirectoryLayout
+import app.tellev.core.tts.IndexTtsClient
+import app.tellev.core.tts.TtsAudioPlayer
+import app.tellev.core.tts.TtsCache
+import app.tellev.core.tts.TtsRuntime
+import app.tellev.core.tts.TtsSettingsStore
 import app.tellev.core.update.UpdateChecker
 import app.tellev.ui.theme.parseThemeAccent
 import app.tellev.ui.theme.parseThemeMode
@@ -115,6 +120,29 @@ class TellevGraph private constructor(
             enabled = { appPreferences.wechatEnabled },
         )
     }
+
+    /**
+     * TTS 语音（本地 IndexTTS-2.5，OpenAI 兼容音频接口）：设置存储、客户端、落盘缓存与
+     * 单例播放器。runtime 第一次被设置页 / 微信语音入口读取时在后台载入设置。
+     */
+    val ttsSettingsStore by lazy { TtsSettingsStore(extensionSettingsStore, secretStore) }
+    val ttsCache by lazy { TtsCache(dataStore.layout.root.resolve("tts-cache").toFile()) }
+    val ttsRuntime by lazy {
+        TtsRuntime(
+            store = ttsSettingsStore,
+            client = IndexTtsClient(
+                OkHttpClient.Builder()
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .readTimeout(130, TimeUnit.SECONDS)
+                    .callTimeout(150, TimeUnit.SECONDS)
+                    .build(),
+            ),
+            cache = ttsCache,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+    }
+    val ttsPlayer by lazy { TtsAudioPlayer() }
 
     /**
      * 「使用微信」总开关的运行时镜像（同 themeModeFlow 的模式）：设置页开关写

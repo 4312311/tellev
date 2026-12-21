@@ -5,8 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,26 +17,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,36 +49,37 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.wechat.WX_CHAT_GROUP
-import app.tellev.core.wechat.WX_GENDER_FEMALE
-import app.tellev.core.wechat.WX_GENDER_MALE
-import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatRelationshipOps
 import app.tellev.core.wechat.overall
 import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxContact
-import app.tellev.core.wechat.WxRelationship
 import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
  * Contacts tab: search bar, two feature entries, then group and contact sections in
  * white cell groups with hairline dividers. The header "+" menu offers the same flows.
+ * 微信的行交互：点整行进聊天，点头像进资料（联系人进资料页，群聊弹群信息），长按在行上方
+ * 弹深色小菜单（联系人「设置朋友资料」，群聊「删除」）。
  */
 @Composable
 internal fun WechatContactsPage(
@@ -86,11 +88,12 @@ internal fun WechatContactsPage(
     onOpen: (String) -> Unit,
     onOpenOverview: () -> Unit = {},
     onOpenRelationship: (String) -> Unit = {},
+    /** 进联系人资料页：点头像 / 长按「设置朋友资料」/ 顶栏「＋」的新建联系人。 */
+    onOpenProfile: (String) -> Unit = {},
 ) {
-    var editContact by remember { mutableStateOf<WxContact?>(null) }
     var editGroup by remember { mutableStateOf<WxChat?>(null) }
+    var deleteGroup by remember { mutableStateOf<WxChat?>(null) }
     var groupDialog by rememberSaveable { mutableStateOf(false) }
-    var newContact by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val floorCount by viewModel.storyFloorCount.collectAsState()
 
@@ -106,7 +109,7 @@ internal fun WechatContactsPage(
             WxCellsGroup {
                 WxCell(
                     title = stringResource(R.string.wx_menu_add_contact),
-                    onClick = { newContact = true },
+                    onClick = { onOpenProfile(newContactId()) },
                     leading = { WxIconChip(WxIcAddFriends, Wx.orange) },
                     showDivider = true,
                 )
@@ -129,12 +132,16 @@ internal fun WechatContactsPage(
             item(key = "groups") {
                 WxCellsGroup {
                     groups.forEachIndexed { index, chat ->
-                        WxCell(
+                        val deleteLabel = stringResource(R.string.wx_delete)
+                        ContactListRow(
                             title = chat.groupName.ifBlank { stringResource(R.string.wx_chat_unnamed) },
-                            onClick = { editGroup = chat },
-                            leading = { WxAvatarBox(data = data, chat = chat, size = 40.dp) },
+                            desc = null,
+                            avatar = { WxAvatarBox(data = data, chat = chat, size = 40.dp) },
+                            trailing = null,
+                            onClick = { onOpen(chat.id) },
+                            onAvatarClick = { editGroup = chat },
+                            longPress = listOf(ContactRowAction(deleteLabel, dangerous = true) { deleteGroup = chat }),
                             showDivider = index != groups.lastIndex,
-                            dividerInset = 16.dp + 40.dp + 12.dp,
                         )
                     }
                 }
@@ -148,16 +155,14 @@ internal fun WechatContactsPage(
                 WxCellsGroup {
                     contacts.forEachIndexed { index, contact ->
                         val rel = data.relationships[contact.id]
-                        val chat = contact.id.let { id ->
-                            data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == id }
-                        }
+                        val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
                         val stale = rel != null &&
                             WechatRelationshipOps.isStale(rel, chat?.messages?.size ?: 0, floorCount)
-                        WxCell(
+                        val setProfile = stringResource(R.string.wx_contact_set_profile)
+                        ContactListRow(
                             title = contact.displayName(),
                             desc = contact.relation.ifBlank { null },
-                            onClick = { editContact = contact },
-                            leading = { WxContactAvatar(data = data, contactId = contact.id, size = 40.dp) },
+                            avatar = { WxContactAvatar(data = data, contactId = contact.id, size = 40.dp) },
                             trailing = when {
                                 contact.blocked -> {
                                     {
@@ -183,8 +188,11 @@ internal fun WechatContactsPage(
                                 }
                                 else -> null
                             },
+                            // 点行进聊天（没有私聊窗口就建一个，微信的流程）；点头像 / 长按进资料页。
+                            onClick = { viewModel.openSingleChat(contact.id) { onOpen(it) } },
+                            onAvatarClick = { onOpenProfile(contact.id) },
+                            longPress = listOf(ContactRowAction(setProfile) { onOpenProfile(contact.id) }),
                             showDivider = index != contacts.lastIndex,
-                            dividerInset = 16.dp + 40.dp + 12.dp,
                         )
                     }
                 }
@@ -192,58 +200,6 @@ internal fun WechatContactsPage(
         }
     }
 
-    if (newContact) {
-        val newId = newContactId()
-        ContactEditDialog(
-            initial = WxContact(id = newId, nickname = ""),
-            onDismiss = { newContact = false },
-            onSave = { contact ->
-                viewModel.saveContact(contact)
-                newContact = false
-                // WeChat-like flow: saving a new contact opens the conversation.
-                viewModel.openSingleChat(contact.id) { onOpen(it) }
-            },
-            onDelete = null,
-            onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(newId, bytes, onSaved) },
-            onSaveAvatarOriginal = { bytes, extension, onSaved ->
-                viewModel.saveContactAvatarOriginal(newId, bytes, extension, onSaved)
-            },
-        )
-    }
-    editContact?.let { contact ->
-        ContactEditDialog(
-            // 存档最新值打底：重新生成/批量出图落档后，未编辑字段（原图路径、构图指针）
-            // 不被打开页面时的快照回滚。
-            initial = data.contact(contact.id) ?: contact,
-            onDismiss = { editContact = null },
-            onSave = { viewModel.saveContact(it); editContact = null },
-            onDelete = {
-                viewModel.deleteContact(contact.id)
-                editContact = null
-            },
-            onOpenChat = {
-                viewModel.openSingleChat(contact.id) { chatId ->
-                    editContact = null
-                    onOpen(chatId)
-                }
-            },
-            onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(contact.id, bytes, onSaved) },
-            onSaveAvatarOriginal = { bytes, extension, onSaved ->
-                viewModel.saveContactAvatarOriginal(contact.id, bytes, extension, onSaved)
-            },
-            onGenerateAvatar = { prompt, onDone ->
-                viewModel.generateContactAvatar(contact.id, prompt.trim().ifBlank { null }) { ok, avatarRel, originalRel ->
-                    onDone(ok, avatarRel, originalRel)
-                }
-            },
-            generatingAvatar = contact.id in viewModel.generatingAvatarIds.collectAsState().value,
-            relationship = data.relationships[contact.id],
-            onOpenRelationship = {
-                editContact = null
-                onOpenRelationship(contact.id)
-            },
-        )
-    }
     editGroup?.let { chat ->
         GroupEditDialog(
             initial = chat,
@@ -251,14 +207,26 @@ internal fun WechatContactsPage(
             onDismiss = { editGroup = null },
             onSave = { viewModel.saveGroup(it); editGroup = null },
             onDelete = {
+                editGroup = null
+                deleteGroup = chat
+            },
+        )
+    }
+    // 群聊长按「删除」/ 群信息的删除钮：二次确认（删的是整段聊天记录）。
+    deleteGroup?.let { chat ->
+        WxDialog(
+            onDismiss = { deleteGroup = null },
+            text = stringResource(
+                R.string.wx_delete_chat_confirm,
+                chat.groupName.ifBlank { stringResource(R.string.wx_chat_unnamed) },
+            ),
+            confirmText = stringResource(R.string.wx_delete),
+            onConfirm = {
+                deleteGroup = null
                 viewModel.deleteChat(chat.id)
-                editGroup = null
             },
-            onOpenChat = {
-                viewModel.openChat(chat.id)
-                editGroup = null
-                onOpen(chat.id)
-            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
         )
     }
     if (groupDialog) {
@@ -269,6 +237,105 @@ internal fun WechatContactsPage(
                 viewModel.createGroup(name, members)
                 groupDialog = false
             },
+        )
+    }
+}
+
+/** 通讯录行长按菜单里的一项。 */
+private data class ContactRowAction(val text: String, val dangerous: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * 通讯录的一行（联系人 / 群聊通用）：40dp 头像 + 名字 + 说明 + 行尾附加；头像自己吃掉点击
+ * （进资料），整行点击进聊天，长按在该行上方弹深色小菜单（[WxBubbleMenu]）。
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ContactListRow(
+    title: String,
+    desc: String?,
+    avatar: @Composable () -> Unit,
+    trailing: (@Composable () -> Unit)?,
+    onClick: () -> Unit,
+    onAvatarClick: () -> Unit,
+    longPress: List<ContactRowAction> = emptyList(),
+    showDivider: Boolean = true,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var rowBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // 长按菜单贴着手指：pointerInput 记下按下点的横坐标（不消费事件，不影响点击/滚动）。
+    var pressX by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    // 按压态：整行灰底（正版的按压反馈），不用 ripple 叠加。
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { rowBounds = it.boundsInRoot() }
+            .heightIn(min = WxDim.CELL_MIN_HEIGHT.dp)
+            .background(if (pressed) Wx.active else Wx.bg2)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressX = down.position.x
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.all { !it.pressed }) break
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = { if (longPress.isNotEmpty()) menuOpen = true },
+            )
+            .padding(start = 16.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.clickable(onClick = onAvatarClick)) { avatar() }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, lineHeight = 22.sp, color = Wx.fg0, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!desc.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(desc, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(16.dp))
+            trailing()
+        }
+        // 菜单挂在行内（Popup 以所在布局为锚），定位用行首一段宽度的矩形：菜单贴在名字上方靠左。
+        // 锚点取手指按下点附近的一小段：菜单出现在指尖上方，左右按手指在屏幕哪半边对齐。
+        WxBubbleMenu(
+            expanded = menuOpen,
+            anchor = rowBounds?.let {
+                with(density) {
+                    androidx.compose.ui.geometry.Rect(
+                        it.left + pressX - 12.dp.toPx(), it.top, it.left + pressX + 12.dp.toPx(), it.bottom,
+                    )
+                }
+            },
+            mine = false,
+            onDismiss = { menuOpen = false },
+        ) {
+            longPress.forEach { action ->
+                WxBubbleMenuItem(action.text, dangerous = action.dangerous) {
+                    menuOpen = false
+                    action.onClick()
+                }
+            }
+        }
+    }
+    // 分割线从头像右缘开始，只在行与行之间。
+    if (showDivider) {
+        Box(
+            Modifier
+                .padding(start = 16.dp + 40.dp + 12.dp)
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Wx.line),
         )
     }
 }
@@ -276,9 +343,14 @@ internal fun WechatContactsPage(
 /** Header "+" actions of the contacts tab reuse the chat list menu (same flows). */
 
 @Composable
-internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, onOpenChat: (String) -> Unit = {}) {
+internal fun WechatChatListMenu(
+    viewModel: WechatViewModel,
+    data: WechatData,
+    onOpenChat: (String) -> Unit = {},
+    /** 「添加联系人」进资料页新建（保存后进私聊，由资料页自己处理）。 */
+    onOpenProfile: (String) -> Unit = {},
+) {
     var expanded by remember { mutableStateOf(false) }
-    var newContact by remember { mutableStateOf(false) }
     var groupDialog by rememberSaveable { mutableStateOf(false) }
     IconButton(onClick = { expanded = true }) {
         WxIcon(WxIcAdd, contentDescription = stringResource(R.string.wx_menu_add), tint = Wx.fg0)
@@ -286,29 +358,11 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.wx_menu_add_contact)) },
-            onClick = { expanded = false; newContact = true },
+            onClick = { expanded = false; onOpenProfile(newContactId()) },
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.wx_menu_new_group)) },
             onClick = { expanded = false; groupDialog = true },
-        )
-    }
-    if (newContact) {
-        val newId = newContactId()
-        ContactEditDialog(
-            initial = WxContact(id = newId, nickname = ""),
-            onDismiss = { newContact = false },
-            onSave = { contact ->
-                viewModel.saveContact(contact)
-                newContact = false
-                // WeChat-like flow: saving a new contact opens the conversation.
-                viewModel.openSingleChat(contact.id) { onOpenChat(it) }
-            },
-            onDelete = null,
-            onSaveAvatar = { bytes, onSaved -> viewModel.saveContactAvatar(newId, bytes, onSaved) },
-            onSaveAvatarOriginal = { bytes, extension, onSaved ->
-                viewModel.saveContactAvatarOriginal(newId, bytes, extension, onSaved)
-            },
         )
     }
     if (groupDialog) {
@@ -318,240 +372,6 @@ internal fun WechatChatListMenu(viewModel: WechatViewModel, data: WechatData, on
             onCreate = { name, members ->
                 viewModel.createGroup(name, members)
                 groupDialog = false
-            },
-        )
-    }
-}
-
-// ----------------------------------------------------------------------
-// Contact editor
-// ----------------------------------------------------------------------
-
-/**
- * 联系人资料。头像区在 [onSaveAvatar] 非空时可上传本地图片（选择后先进裁剪框）；
- * AI 头像点头像可直接裁原图。提示词框（角色特征提示词）为空时「AI 生成头像」先写
- * 提示词再出图，有内容时「重新生成」按框里的内容出图——提示词与头像立即落档，
- * 其它字段仍要点保存。删除需要二次确认；发消息是右侧的绿色实心按钮。
- */
-@Composable
-internal fun ContactEditDialog(
-    initial: WxContact,
-    onDismiss: () -> Unit,
-    onSave: (WxContact) -> Unit,
-    onDelete: (() -> Unit)?,
-    onOpenChat: (() -> Unit)? = null,
-    onSaveAvatar: ((ByteArray, onSaved: (String) -> Unit) -> Unit)? = null,
-    /**
-     * 新选的图先整张另存为 AI 原图同款（avai-*），对话框把路径记进 avatarOriginalPath：
-     * 之后点 头像 永远进裁剪框，可以在原图上反复重裁，而不是只剩裁好的一张小图。
-     */
-    onSaveAvatarOriginal: ((ByteArray, String, onSaved: (String) -> Unit) -> Unit)? = null,
-    onGenerateAvatar: ((prompt: String, onDone: (ok: Boolean, avatarPath: String, originalPath: String) -> Unit) -> Unit)? = null,
-    generatingAvatar: Boolean = false,
-    /** 已有的攻略分析（展示行尾百分比）；null = 还没分析过。 */
-    relationship: WxRelationship? = null,
-    /** 点「攻略进度」行：关对话框 + 打开页面；null = 不渲染入口（新建联系人）。 */
-    onOpenRelationship: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val graph = LocalTellevGraph.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var nickname by remember { mutableStateOf(initial.nickname) }
-    var remark by remember { mutableStateOf(initial.remark) }
-    var relation by remember { mutableStateOf(initial.relation) }
-    var persona by remember { mutableStateOf(initial.persona) }
-    var gender by remember { mutableStateOf(initial.gender) }
-    var avatarPath by remember(initial.id) { mutableStateOf(initial.avatarPath) }
-    var avatarPrompt by remember(initial.id) { mutableStateOf(initial.avatarPrompt) }
-    var originalPath by remember(initial.id) { mutableStateOf(initial.avatarOriginalPath) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var cropSource by remember { mutableStateOf<android.net.Uri?>(null) }
-    val genders = listOf(
-        WX_GENDER_UNKNOWN to stringResource(R.string.wx_gender_unknown),
-        WX_GENDER_MALE to stringResource(R.string.wx_gender_male),
-        WX_GENDER_FEMALE to stringResource(R.string.wx_gender_female),
-    )
-    val avatarFile = avatarPath.takeIf { it.isNotBlank() }?.let {
-        java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
-    } ?: rememberWxAvatarFile(initial)
-    // AI 头像的原图还在：点头像直接进裁剪框重新裁，不用重新选图。
-    val originalFile = originalPath.takeIf { it.isNotBlank() }?.let {
-        java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
-    }
-    val pickAvatar = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-    ) { uri ->
-        if (uri != null) {
-            // 先把整张图存成原图（异步，通常赶在裁剪保存之前完成）；再进裁剪框。
-            if (onSaveAvatarOriginal != null) {
-                scope.launch {
-                    val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        runCatching {
-                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        }.getOrNull()
-                    }
-                    if (bytes != null) {
-                        onSaveAvatarOriginal.invoke(bytes, avatarOriginalExtension(context, uri)) { rel ->
-                            originalPath = rel
-                        }
-                    }
-                }
-            }
-            cropSource = uri
-        }
-    }
-
-    WxDialog(
-        onDismiss = onDismiss,
-        title = if (initial.nickname.isBlank()) stringResource(R.string.wx_contact_new) else stringResource(R.string.wx_contact_edit),
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 头像区：点头像上传（AI 头像则裁原图）；裁完落盘后即时预览。
-                if (onSaveAvatar != null) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (originalFile != null) {
-                                        cropSource = android.net.Uri.fromFile(originalFile)
-                                    } else {
-                                        pickAvatar.launch("image/*")
-                                    }
-                                },
-                        ) {
-                            WxAvatar(file = avatarFile, name = initial.displayName().ifBlank { "?" }, size = 64.dp)
-                        }
-                        Text(
-                            stringResource(R.string.wx_avatar_change),
-                            fontSize = 12.sp,
-                            color = Wx.link,
-                            modifier = Modifier
-                                .clickable { pickAvatar.launch("image/*") }
-                                .padding(top = 4.dp),
-                        )
-                        if (onGenerateAvatar != null) {
-                            Text(
-                                stringResource(
-                                    when {
-                                        generatingAvatar -> R.string.wx_avatar_generating_one
-                                        avatarPrompt.isBlank() -> R.string.wx_avatar_generate
-                                        else -> R.string.wx_avatar_regen
-                                    },
-                                ),
-                                fontSize = 12.sp,
-                                color = if (generatingAvatar) Wx.fg2 else Wx.link,
-                                modifier = Modifier
-                                    .clickable(enabled = !generatingAvatar) {
-                                        onGenerateAvatar.invoke(avatarPrompt) { ok, avatarRel, originalRel ->
-                                            if (ok) {
-                                                avatarPath = avatarRel
-                                                originalPath = originalRel
-                                            }
-                                        }
-                                    }
-                                    .padding(top = 4.dp),
-                            )
-                        }
-                    }
-                }
-                // 攻略进度入口：编辑已有联系人时出现，行尾显示当前百分比（未分析显示未分析）。
-                if (onOpenRelationship != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Wx.bg1)
-                            .clickable(onClick = onOpenRelationship)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        WxIconChip(WxIcLikeFilled, Wx.heart, size = 24.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            stringResource(R.string.wx_rel_entry),
-                            fontSize = 15.sp,
-                            color = Wx.fg0,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            if (relationship != null) "${relationship.overall}%" else stringResource(R.string.wx_rel_unanalyzed),
-                            fontSize = 13.sp,
-                            color = if (relationship != null) Wx.heart else Wx.fg2,
-                        )
-                    }
-                }
-                WxTextField(nickname, { nickname = it }, placeholder = stringResource(R.string.wx_field_nickname), singleLine = true)
-                WxTextField(remark, { remark = it }, placeholder = stringResource(R.string.wx_field_remark), singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.wx_field_gender), fontSize = 14.sp, color = Wx.fg1)
-                    Spacer(Modifier.width(8.dp))
-                    genders.forEach { (value, label) ->
-                        RadioButton(selected = gender == value, onClick = { gender = value })
-                        Text(label, fontSize = 13.sp, color = Wx.fg0)
-                    }
-                }
-                WxTextField(relation, { relation = it }, placeholder = stringResource(R.string.wx_field_relation), singleLine = true)
-                WxTextField(persona, { persona = it }, placeholder = stringResource(R.string.wx_field_persona), minLines = 2, maxLines = 4)
-                // 操作钮固定在人设简介下面、AI 提示词框上面：提示词不常改，沉到滚动区底部，
-                // 小屏上内容再长删除/发消息/保存也不会被挤出屏幕外。
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onDelete == null) {
-                        WxPrimaryButton(stringResource(R.string.wx_cancel), Modifier.weight(1f), tonal = true) { onDismiss() }
-                    } else {
-                        WxPrimaryButton(
-                            stringResource(R.string.wx_delete),
-                            Modifier.weight(1f),
-                            destructive = true,
-                            tonal = true,
-                        ) { confirmDelete = true }
-                    }
-                    if (onOpenChat != null && initial.nickname.isNotBlank()) {
-                        WxPrimaryButton(
-                            stringResource(R.string.wx_send_message),
-                            Modifier.weight(1f),
-                            tonal = true,
-                        ) { onOpenChat() }
-                    }
-                    WxPrimaryButton(stringResource(R.string.wx_save), Modifier.weight(1f)) {
-                        onSave(initial.copy(
-                            nickname = nickname.trim(),
-                            remark = remark.trim(),
-                            relation = relation.trim(),
-                            persona = persona.trim(),
-                            gender = gender,
-                            avatarPath = avatarPath,
-                            avatarOriginalPath = originalPath,
-                            avatarPrompt = avatarPrompt.trim(),
-                        ))
-                    }
-                }
-                WxTextField(avatarPrompt, { avatarPrompt = it }, placeholder = stringResource(R.string.wx_avatar_prompt_hint), minLines = 2, maxLines = 4)
-            }
-        },
-    )
-    // 删除二次确认：联系人的窗口和朋友圈互动会一并清掉，不能一点就没。
-    if (confirmDelete && onDelete != null) {
-        WxDialog(
-            onDismiss = { confirmDelete = false },
-            text = stringResource(R.string.wx_contact_delete_confirm, initial.displayName().ifBlank { nickname }),
-            confirmText = stringResource(R.string.wx_delete),
-            destructive = true,
-            onConfirm = {
-                confirmDelete = false
-                onDelete()
-            },
-            dismissText = stringResource(R.string.wx_cancel),
-        )
-    }
-    cropSource?.let { uri ->
-        AvatarCropDialog(
-            uri = uri,
-            context = context,
-            onDismiss = { cropSource = null },
-            onCropped = { bytes ->
-                cropSource = null
-                onSaveAvatar?.invoke(bytes) { rel -> avatarPath = rel }
             },
         )
     }
@@ -560,16 +380,6 @@ internal fun ContactEditDialog(
 // ----------------------------------------------------------------------
 // Avatar crop
 // ----------------------------------------------------------------------
-
-/** 另存原图时的扩展名：按内容类型挑，认不出就当 png（BitmapFactory 按内容解码，扩展名只影响命名）。 */
-private fun avatarOriginalExtension(context: android.content.Context, uri: android.net.Uri): String =
-    when (context.contentResolver.getType(uri)) {
-        "image/jpeg" -> "jpg"
-        "image/webp" -> "webp"
-        "image/gif" -> "gif"
-        "image/heic", "image/heif" -> "heic"
-        else -> "png"
-    }
 
 /** 头像裁剪：双指/拖动调整取景，方形框内即为头像；保存输出 256×256 PNG。 */
 @Composable
@@ -749,15 +559,15 @@ private fun WxMemberPicker(data: WechatData, selected: Set<String>, onToggle: (S
     }
 }
 
-/** Edit an existing group: name, member checkboxes, plus open-chat and delete actions. */
+/** Edit an existing group: name and member checkboxes, plus delete (confirmed by the caller). */
 @Composable
 internal fun GroupEditDialog(
     initial: WxChat,
     data: WechatData,
     onDismiss: () -> Unit,
     onSave: (WxChat) -> Unit,
+    /** 「删除」钮：通讯录传的是打开二次确认，不直接删。 */
     onDelete: () -> Unit,
-    onOpenChat: (() -> Unit)? = null,
 ) {
     var name by remember { mutableStateOf(initial.groupName) }
     val selected = remember { mutableStateOf(initial.memberIds.toSet()) }
@@ -792,8 +602,6 @@ internal fun GroupEditDialog(
         dismissText = stringResource(R.string.wx_delete),
         onDismissConfirm = onDelete,
         dismissDestructive = true,
-        middleText = onOpenChat?.let { stringResource(R.string.wx_send_message) },
-        onMiddle = onOpenChat,
     )
 }
 

@@ -718,6 +718,18 @@ fun TellevRoot() {
                     onOpenImageGenSettings = {
                         navController.navigate("settings/imagegen")
                     },
+                    onOpenTtsSettings = {
+                        navController.navigate("settings/tts")
+                    },
+                )
+            }
+            appPage("settings/tts") {
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    updateViewModel = updateViewModel,
+                    onOpenProviderSettings = {},
+                    ttsDetailsOnly = true,
+                    onBack = { navController.popBackStack() },
                 )
             }
             appPage("settings/imagegen") {

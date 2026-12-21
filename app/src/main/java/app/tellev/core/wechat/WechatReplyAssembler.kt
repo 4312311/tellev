@@ -155,7 +155,7 @@ object WechatReplyAssembler {
                     }
                 // There is no speech synthesis: the bubble shows a length derived from the words.
                 WX_MSG_VOICE -> newMessages += message(WX_MSG_VOICE, line.text)
-                    .copy(durationSec = (line.text.length / 4).coerceIn(1, 60))
+                    .copy(durationSec = voiceDurationSec(line.text))
                 WX_MSG_REDPACKET -> newMessages += message(WX_MSG_REDPACKET, "")
                     .copy(
                         amount = line.amount,
@@ -926,6 +926,18 @@ object WechatReplyAssembler {
     }
 
     /**
+     * 「我」发出的语音条（聊天窗口的语音按钮 → 输入这段语音说的话，[WechatViewModel.sendVoiceMessage]
+     * 落档）。时长和联系人的语音同一口径（每 4 字 1 秒，1~60 秒）；「我」没有绑定音色，
+     * 点开只展开文字、不走 TTS。
+     */
+    fun userVoiceMessage(data: WechatData, id: String, text: String, createdAtMillis: Long): WxMessage =
+        userMessage(data, id, text, createdAtMillis)
+            .copy(type = WX_MSG_VOICE, durationSec = voiceDurationSec(text))
+
+    /** 语音条时长（秒）：每 4 字 1 秒，夹在 1~60 秒。联系人与「我」的语音同一口径。 */
+    fun voiceDurationSec(text: String): Int = (text.length / 4).coerceIn(1, 60)
+
+    /**
      * The phone with the message [messageId] of the window [chatId] saying [text] instead.
      * [inner] rewrites the withheld thought too; null leaves it alone, blank clears it.
      */
@@ -1094,6 +1106,32 @@ object WechatReplyAssembler {
     }
 
     private fun newId(): String = "wx-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
+
+    /**
+     * 进程被杀的通话收尾：通话进行中 app 进程直接被杀，挂断回执（「通话时长」记录行，
+     * [withEndedCall]）没机会写，而通话内容只在通话页 / 快照显示（普通私聊列表把带 callId
+     * 的消息过滤掉）——重启后私聊只剩一个红点，整场通话没有入口。绑定会话读档时跑这里：
+     * `endedAtMillis == 0`（从未正常结束）的通话按「已结束」收尾，落一条可点击的记录行
+     * （→ 快照页，帧与台词都在）。
+     *
+     * 时长按手机时钟上这场通话最后一条消息的时刻兜底算（真实流逝的秒数已随进程丢失）；
+     * 一条消息都没有（接通即被杀）落 00:00。已有记录行的通话不动（防重跑重复落）。
+     */
+    fun closeStaleCalls(data: WechatData, durationText: (Int) -> String): WechatData {
+        val stale = data.videoCalls.filter { it.endedAtMillis == 0L }
+        if (stale.isEmpty()) return data
+        var out = data
+        for (call in stale) {
+            val chat = out.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == call.contactId }
+            val callMessages = chat?.messages?.filter { it.callId == call.id }.orEmpty()
+            if (callMessages.any { it.type == WX_MSG_SYSTEM }) continue
+            val lastActivity = callMessages.maxOfOrNull { it.createdAtMillis } ?: 0L
+            val endedAt = maxOf(call.startedAtMillis, lastActivity)
+            val durationSec = ((endedAt - call.startedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
+            out = withEndedCall(out, call.id, endedAtMillis = endedAt, durationText = durationText(durationSec))
+        }
+        return out
+    }
 
     /** Text/media segmentation of one reply line. */
     private sealed class MediaSegment {
