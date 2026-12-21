@@ -404,11 +404,11 @@ class WechatVideoCallPromptTest {
         )
     }
 
-@Test fun `the revision-round prompt forbids AI action lines and teaches five props`() {
+@Test fun `the revision-round prompt explains action lines and teaches five props`() {
     val prompt = WechatPromptKit.initialCallPrompt()
-    // AI 不再教输出 [视频通话·动作]（动作是用户侧输入，教了会越权替用户发）。
-    assertTrue(!prompt.contains("- [视频通话·动作]："))
-    assertTrue(prompt.contains("[视频通话·动作]、红包、转账、定位、引用等其他内容"))
+    // [视频通话·动作] 要讲清楚是什么（只属于 {{user}} 的纯动作行，AI 只读不写）。
+    assertTrue(prompt.contains("- [视频通话·动作]：只属于 {{user}} 的纯动作行"))
+    assertTrue(prompt.contains("你只读不写，不要输出这种行"))
     // 道具五种（戳一戳 / 爱心已从动作归入道具），各自写明屏幕效果，戳一戳带次数。
     assertTrue(prompt.contains("[prop:口红印]"))
     assertTrue(prompt.contains("[prop:戳一戳:3]"))
@@ -428,6 +428,10 @@ class WechatVideoCallPromptTest {
     )
     assertTrue(once.contains("本轮强制画面"))
     assertTrue(once.contains("[image_xray]"))
+    // 强调标签原样、同一行、不留空，并明确不要写成 [视频通话·画画]。
+    assertTrue(once.contains("不要写成 [视频通话·画画]"))
+    assertTrue(once.contains("写在同一个画面行里"))
+    assertTrue(once.contains("中间不能留空"))
     val plain = WechatPromptKit.chatCallUserTurn(
         data, chat, mediaTier = WX_TIER_IMAGE,
         opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
@@ -438,5 +442,17 @@ class WechatVideoCallPromptTest {
     val presetOnce = WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars, xrayOnce = true)
     assertTrue(presetOnce.contains("本轮强制画面"))
     assertTrue(!WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars).contains("本轮强制画面"))
+}
+
+@Test fun `xray fallback wraps the frame prompt in the prompt language`() {
+    val zh = WechatPromptKit.fallbackXrayPrompt("少女穿白色衬衫坐在窗边")
+    assertTrue(zh.contains("完全重绘为全裸版本"))
+    assertTrue(zh.contains("少女穿白色衬衫坐在窗边"))
+    assertTrue(zh.contains("人物全身赤裸"))
+    val en = WechatPromptKit.fallbackXrayPrompt("1girl, white shirt, sitting by window")
+    assertTrue(en.contains("nude version: 1girl, white shirt, sitting by window"))
+    assertTrue(en.contains("completely nude, naked, bare skin, no clothes"))
+    // 空提示词不生成无效包装。
+    assertEquals("", WechatPromptKit.fallbackXrayPrompt("  "))
 }
 }

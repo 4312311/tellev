@@ -116,11 +116,12 @@ object WechatReplyParser {
      * not type tags — at the start of a line they are the prompt tag itself (no sender).
      * 视频通话的行用四类标签（2026-12-21 改名，与历史标注同一套）：
      * `[视频通话·文本]`（台词）/ `[视频通话·画面]`（帧）/ `[视频通话·动作]`（纯动作）/
-     * `[视频通话·道具]`（道具动画）；旧输出的 `[视频通话]` 兼容为台词。
+     * `[视频通话·道具]`（道具动画）；旧输出的 `[视频通话]` 兼容为台词；模型偶尔把画面
+     * 标签写成 `[视频通话·画画]` / `[视频通话·画]`（2026-12-21 实测），一并兼容为帧。
      * 见 [WX_CALL_HISTORY_TAG] / [WX_CALL_FRAME_HISTORY_TAG]。
      */
     private val TYPE_TAG = Regex(
-        """^\[(文本|text|视频通话·画面|视频通话·文本|视频通话·动作|视频通话·道具|视频通话|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
+        """^\[(文本|text|视频通话·画面|视频通话·画画|视频通话·画|视频通话·文本|视频通话·动作|视频通话·道具|视频通话|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -132,6 +133,8 @@ object WechatReplyParser {
         "视频通话·动作" to WX_MSG_TEXT,
         "视频通话·道具" to WX_MSG_TEXT,
         "视频通话·画面" to WX_MSG_IMAGE,
+        "视频通话·画画" to WX_MSG_IMAGE,
+        "视频通话·画" to WX_MSG_IMAGE,
         "语音" to WX_MSG_VOICE, "voice" to WX_MSG_VOICE,
         "图片" to WX_MSG_IMAGE, "照片" to WX_MSG_IMAGE,
         "视频" to WX_MSG_VIDEO,
@@ -176,8 +179,14 @@ object WechatReplyParser {
     /**
      * 画面行的透视提示词：`[image_xray]…[/image_xray]`（写在 `[/image]` 之后，与主画面
      * 同构图、仅服装全脱）。解析时先从内容里摘掉，剩下的照旧走主提示词链路。
+     * 收尾标签可省（模型偶尔漏写）：没闭合时把开标签之后的内容都当透视提示词，避免
+     * 被 [ANY_CLOSE_TAG] 剥掉后混进主提示词。跨行写法由 [foldMediaLineBreaks] 先折同一行。
      */
-    private val XRAY_TAG = Regex("""\[(image_xray|xray)]([\s\S]*?)\[/\1]""", RegexOption.IGNORE_CASE)
+    private val XRAY_TAG = Regex("""\[(image_xray|xray)]([\s\S]*?)(?:\[/\1]|$)""", RegexOption.IGNORE_CASE)
+
+    private val XRAY_OPEN_TAG = Regex("""\[(?:image_xray|xray)]""", RegexOption.IGNORE_CASE)
+    private val XRAY_CLOSE_TAG = Regex("""\[/\s*(?:image_xray|xray)\s*]""", RegexOption.IGNORE_CASE)
+    private val XRAY_LINE_START = Regex("""^\[/?\s*(?:image_xray|xray)\s*]""", RegexOption.IGNORE_CASE)
 
     /** Closing tag of any paired media notation, e.g. `[/img]`. */
     private val ANY_CLOSE_TAG = Regex("""\[/[^\]\s]+\]\s*$""")
@@ -653,7 +662,8 @@ object WechatReplyParser {
     /** Whether a declare or media tag opens in [text] and never closes. */
     private fun hasOpenMediaTag(text: String): Boolean =
         MEDIA_PROMPT_OPEN.findAll(text).count() > MEDIA_PROMPT_CLOSE.findAll(text).count() ||
-            DECLARE_OPEN.findAll(text).count() > DECLARE_CLOSE.findAll(text).count()
+            DECLARE_OPEN.findAll(text).count() > DECLARE_CLOSE.findAll(text).count() ||
+            XRAY_OPEN_TAG.findAll(text).count() > XRAY_CLOSE_TAG.findAll(text).count()
 
     /** Whether the picture / video message [mediaLine] is whole: its prompt tag is closed. */
     private fun hasClosedPromptTag(mediaLine: String): Boolean =
@@ -668,6 +678,9 @@ object WechatReplyParser {
      */
     private fun continuesMediaLine(mediaLine: String, next: String): Boolean {
         if (hasOpenMediaTag(mediaLine)) return true
+        // 主画面行已闭合时，下一行若另起 [image_xray] / [xray] 标签仍属于同一帧（模型
+        // 把透视提示词写到下一行的写法）；已带过透视段就不再把后续 xray 行并进来。
+        if (XRAY_LINE_START.containsMatchIn(next)) return !XRAY_OPEN_TAG.containsMatchIn(mediaLine)
         if (!MEDIA_TAG_LINE.containsMatchIn(next)) return false
         return next.startsWith("[/") || !hasClosedPromptTag(mediaLine)
     }

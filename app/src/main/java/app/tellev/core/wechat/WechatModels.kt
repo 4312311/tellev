@@ -69,7 +69,7 @@ const val WX_CALL_ACT_SCREENSHOT = "screenshot"
 const val WX_CALL_ACT_COVER_ON = "cover-on"
 const val WX_CALL_ACT_COVER_OFF = "cover-off"
 
-/** AI 输出的 `[视频通话·动作]` 纯动作行（双方都可用，胶囊按 [WxMessage.text] 原文渲染）。 */
+/** `[视频通话·动作]` 纯动作行（只许 {{user}} 发；AI 误输出时兜底解析成此 id，胶囊按 [WxMessage.text] 原文渲染）。 */
 const val WX_CALL_ACT_LINE = "act"
 
 /** AI / 用户输出的 `[视频通话·道具]` 行：act = [WX_CALL_ACT_PROP_PREFIX] + 道具 id。 */

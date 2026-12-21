@@ -1488,6 +1488,25 @@ class WechatReplyAssemblerTest {
         assertEquals(fixed, WechatReplyAssembler.normalizeLegacy(fixed))
     }
 
+    @Test fun `normalizeLegacy keeps AI prop and action call messages`() {
+        val d = data(
+            contacts = listOf(contact("p1", "江棠")),
+            chats = listOf(singleChat("c1", "p1", listOf(
+                WxMessage(
+                    id = "prop", senderId = "p1", type = WX_MSG_TEXT, text = "[prop:戳一戳:2]",
+                    act = "prop:戳一戳:2", fromAi = true, callId = "call-1", createdAtMillis = 1L,
+                ),
+                WxMessage(
+                    id = "act", senderId = "p1", type = WX_MSG_TEXT, text = "（凑近镜头）",
+                    act = WX_CALL_ACT_LINE, fromAi = true, callId = "call-1", createdAtMillis = 2L,
+                ),
+            ))),
+        )
+        val fixed = WechatReplyAssembler.normalizeLegacy(d)
+        // 道具/动作行的 text 可能是整串方括号或纯括号动作，但不该被当误写台词清掉。
+        assertEquals(listOf("prop", "act"), fixed.chats.single().messages.map { it.id })
+    }
+
     @Test fun `a user voice message is a voice bubble with a text-length duration`() {
         val d = data(nickname = "zyy")
         val short = WechatReplyAssembler.userVoiceMessage(d, "v1", "嗯", 10L)

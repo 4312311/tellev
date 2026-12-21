@@ -208,7 +208,9 @@ object WechatReplyAssembler {
             for (msg in chat.messages) {
                 if (msg.fromAi && msg.id !in storyIds) {
                     // 通话里的纯动作台词行：不落一条静默气泡（与新的解析兜底一致）。
-                    if (msg.callId != null && msg.type == WX_MSG_TEXT &&
+                    // act 非空的是动作/道具行（文本本身就是 [prop:…] 或动作句），不是误写的
+                    // 静默台词——尤其 [prop:戳一戳:2] 整串都在方括号里，不能当纯动作删掉。
+                    if (msg.callId != null && msg.act == null && msg.type == WX_MSG_TEXT &&
                         WechatReplyParser.isActionOnlySpeech(msg.text)
                     ) {
                         chatChanged = true

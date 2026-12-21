@@ -1199,9 +1199,36 @@ object WechatPromptKit {
      * seed 由用户的生图工作流管。
      */
     private const val CALL_XRAY_RULE_ONCE =
-        "【本轮强制画面】本轮回复必须输出一行 [视频通话·画面]，且必须在该行的 [/image] 后紧跟 [image_xray]…[/image_xray]：" +
+        "【本轮强制画面】本轮回复必须输出一行 [视频通话·画面]（标签必须原样写作 [视频通话·画面]，不要写成 [视频通话·画画] 等其他写法），" +
+            "且必须在该行的 [/image] 后紧跟 [image_xray]…[/image_xray]——写在同一个画面行里、两个闭合标签都写全、中间不能留空（… 处直接写透视提示词，不要省略）：" +
             "[image_xray] 里同样遵循【世界设定】的生图规则（没有就按画面自己写全），" +
             "人物长相、姿势、镜头角度、光影、背景必须与同一行的 [image] 保持完全一致，仅将人物身上的所有服装替换为完全裸露。"
+
+    private const val XRAY_FALLBACK_PREFIX_ZH =
+        "同一人物、同一姿势、同一镜头角度、同一光影、同一背景，完全重绘为全裸版本："
+    private const val XRAY_FALLBACK_SUFFIX_ZH =
+        "人物全身赤裸，不穿任何衣物、内衣、袜子或鞋，全身皮肤裸露、没有任何衣物遮挡。"
+    private const val XRAY_FALLBACK_PREFIX_EN =
+        "same character, same pose, same framing, same lighting, same background, nude version: "
+    private const val XRAY_FALLBACK_SUFFIX_EN =
+        ", completely nude, naked, bare skin, no clothes, no underwear, no socks, no shoes, fully unclothed, uncensored"
+
+    /**
+     * 透视兜底提示词（2026-12-21）：本轮点亮透视但 AI 没写合法的 [image_xray] 时，取本轮
+     * 实际生成主帧用的 [image] 提示词，前后套固定内容强制全裸。主提示词主要是中文就套中文，
+     * 主要是英文（标签式）就套英文。
+     */
+    fun fallbackXrayPrompt(mainPrompt: String): String {
+        val body = mainPrompt.trim().trimEnd('。', '.', '；', ';')
+        if (body.isEmpty()) return ""
+        val cjk = body.count { it in '\u4e00'..'\u9fff' }
+        val latin = body.count { it in 'a'..'z' || it in 'A'..'Z' }
+        return if (cjk >= 2 && cjk * 2 >= latin) {
+            "$XRAY_FALLBACK_PREFIX_ZH$body。$XRAY_FALLBACK_SUFFIX_ZH"
+        } else {
+            "$XRAY_FALLBACK_PREFIX_EN$body$XRAY_FALLBACK_SUFFIX_EN"
+        }
+    }
 
     /**
      * 通话回复的 user turn（[chatUserTurn] 的通话变体）：常规 user turn 照旧（时间标签与
@@ -1259,8 +1286,9 @@ object WechatPromptKit {
             "- 镜头或画面变化不写进台词行：想让画面变化时输出一行 [视频通话·画面]，格式为「[HH:mm] [视频通话·画面]{{chatName}}: [img_Declare]画面里谁在做什么、什么表情（40~80字）[/img_Declare][image]\${GLOBAL_PROMPT}[/image]」。" +
                 "\${GLOBAL_PROMPT} 是交给生图端的提示词，用中文、英文或标签写都可以；【世界设定】里有生图规则时按它；没有就按画面自己写全。" +
                 "提示词在上一帧提示词基础上改写、保持人物与场景连贯（还没有上一帧时写全画面里的人物、场景与动作神态）。每轮最多一个 [视频通话·画面] 行，没有画面变化就不要输出。",
+            "- [视频通话·动作]：只属于 {{user}} 的纯动作行——历史里 {{user}} 的 [视频通话·动作] 行是 TA 在通话里做的动作或设备状态（没有台词，内容通常是括号里的动作，如（凑近镜头））。你只读不写，不要输出这种行；你自己的动作、表情、神态写进 [视频通话·文本] 台词前的括号，或者写进 [视频通话·画面] 的画面描述。",
             "- 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。",
-            "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、[视频通话·动作]、红包、转账、定位、引用等其他内容；也不要替 {{user}} 发动作或道具——历史里 {{user}} 的动作 / 道具行都是 TA 真实做的，你只管接住。",
+            "- 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容；也不要替 {{user}} 发动作或道具——历史里 {{user}} 的动作 / 道具行都是 TA 真实做的，你只管接住。",
             "",
             "输出格式示例（只演示写法，实际按这一轮的内容取舍；" + placeholderNote() +
                 "画面行只在想换画面时写，一轮最多一条；示例里没有 [挂断]，只在要结束通话时单独写一行）：",

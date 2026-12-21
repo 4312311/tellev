@@ -993,4 +993,33 @@ class WechatReplyParserTest {
     )
     assertNull(parsed.single().xrayPrompt)
 }
+@Test fun `frame tag alias 画画 is accepted as an image frame`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·画画]江棠: [img_Declare]托腮看镜头[/img_Declare]" +
+            "[image]主提示词[/image][image_xray]透视提示词[/image_xray]",
+    )
+    val line = parsed.single()
+    assertEquals(WX_MSG_IMAGE, line.type)
+    assertEquals("[image]主提示词[/image]", line.text)
+    assertEquals("透视提示词", line.xrayPrompt)
+}
+@Test fun `xray written on following lines folds into the frame line`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·画面]江棠: [img_Declare]托腮看镜头[/img_Declare][image]主提示词[/image]\n" +
+            "[image_xray]\n透视提示词\n[/image_xray]",
+    )
+    val line = parsed.single()
+    assertEquals(WX_MSG_IMAGE, line.type)
+    assertEquals("[image]主提示词[/image]", line.text)
+    assertEquals("透视提示词", line.xrayPrompt)
+}
+@Test fun `unclosed xray tag still yields the xray prompt`() {
+    val parsed = WechatReplyParser.parseLines(
+        "[23:16] [视频通话·画面]江棠: [img_Declare]托腮看镜头[/img_Declare][image]主提示词[/image][image_xray]透视提示词",
+    )
+    val line = parsed.single()
+    assertEquals(WX_MSG_IMAGE, line.type)
+    assertEquals("[image]主提示词[/image]", line.text)
+    assertEquals("透视提示词", line.xrayPrompt)
+}
 }

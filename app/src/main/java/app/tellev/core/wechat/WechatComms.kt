@@ -548,7 +548,14 @@ class WechatComms(
             }
             if (framePrompt != null) {
                 val prompt = framePrompt ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
-                val xrayPrompt = frameXrayPrompt
+                // 透视兜底（2026-12-21）：本轮点亮透视但 AI 没写合法的 [image_xray]（或解析没接住）
+                // 时，取本轮主帧提示词套固定全裸包装；主帧本身用兜底续帧时同样适用。
+                val xrayPrompt = if (xrayEnabled && frameXrayPrompt.isNullOrBlank()) {
+                    WechatPromptKit.fallbackXrayPrompt(prompt)
+                } else {
+                    frameXrayPrompt
+                }
+                frameXrayPrompt = xrayPrompt
                 val job: suspend () -> Unit = {
                     generateCallFrame(
                         sessionId, chatId, callRound.callId, prompt, frameDeclare, frameFallback,
