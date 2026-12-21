@@ -73,6 +73,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.isUnspecified
@@ -728,7 +729,7 @@ private fun SnapshotPage(
         onBackgroundTap = { if (lensOpen) lensOpen = false else bubblesVisible = !bubblesVisible },
         lensOpen = lensOpen,
         onLensDismiss = { lensOpen = false },
-        // 快照不放 ⋯ 菜单（只读，§8.3），但放大镜工具照常给（有透视的帧才亮）。
+        // 快照不放 ⋯ 菜单（只读，§8.3），但右侧工具栏位置照常保留放大镜（有透视的帧才亮）。
         onLensOpen = { lensOpen = true },
     ) {
         // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
@@ -891,57 +892,23 @@ private fun CallStage(
         }
         // 右侧竖排工具栏（2026-12-21 通话三期）：不参与气泡收展手势；放大镜**常驻**最下
         // （2026-12-21 修正轮）：当前帧有透视 = 亮态可点，没有 = 暗态点了轻提示；透视异步
-        // 生成完成的瞬间放大缩小编脉冲几次提醒。快照页没有工具栏，放大镜退到右上角。
+        // 生成完成的瞬间放大缩小编脉冲几次并常亮高亮。快照页没有其它工具，但放大镜仍留在
+        // 右侧同一位置可回看。
         if ((sideTools != null || onLensOpen != null) && !endedNotice && !lensOpen) {
-            if (sideTools != null) {
-                val toastEmpty = stringResource(R.string.wx_call_lens_empty)
-                val context = LocalContext.current
-                Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val toastEmpty = stringResource(R.string.wx_call_lens_empty)
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (sideTools != null) {
                         sideTools()
-                        if (onLensOpen != null) {
-                            Spacer(Modifier.height(10.dp))
-                            // 透视落地提醒：null → 有值 的瞬间放大缩小三个来回。
-                            val pulse = remember { Animatable(1f) }
-                            LaunchedEffect(shownXray) {
-                                if (shownXray != null) {
-                                    repeat(3) {
-                                        pulse.animateTo(1.25f, tween(170))
-                                        pulse.animateTo(1f, tween(170))
-                                    }
-                                }
-                            }
-                            Box(Modifier.graphicsLayer {
-                                scaleX = pulse.value
-                                scaleY = pulse.value
-                            }) {
-                                CallToolButton(
-                                    icon = WxIcSearch,
-                                    contentDescription = R.string.wx_call_tool_lens,
-                                    active = shownXray != null,
-                                    onClick = {
-                                        if (shownXray != null) onLensOpen() else {
-                                            android.widget.Toast.makeText(context, toastEmpty, android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                )
-                            }
-                        }
+                        if (onLensOpen != null) Spacer(Modifier.height(10.dp))
                     }
-                }
-            } else if (onLensOpen != null && shownXray != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 70.dp, end = 12.dp),
-                ) {
-                    CallToolButton(
-                        icon = WxIcSearch,
-                        contentDescription = R.string.wx_call_tool_lens,
-                        active = true,
-                        onClick = onLensOpen,
-                    )
+                    if (onLensOpen != null) {
+                        CallLensToolButton(
+                            ready = shownXray != null,
+                            toastEmpty = toastEmpty,
+                            onOpen = onLensOpen,
+                        )
+                    }
                 }
             }
         }
@@ -2793,15 +2760,34 @@ private fun CallToolButton(
     icon: WxIconData,
     contentDescription: Int,
     active: Boolean,
+    /** 高亮态：实色品牌底 + 亮白描边 + 发光阴影（透视就绪的放大镜用）。 */
+    highlight: Boolean = false,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     Box(
         Modifier
             .size(38.dp)
+            .then(
+                if (highlight) {
+                    Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
+                } else {
+                    Modifier
+                },
+            )
             .clip(CircleShape)
-            .background(if (active) Wx.brand.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.30f))
-            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+            .background(
+                when {
+                    highlight -> Wx.brand
+                    active -> Wx.brand.copy(alpha = 0.55f)
+                    else -> Color.Black.copy(alpha = 0.30f)
+                },
+            )
+            .border(
+                if (highlight) 1.5.dp else 1.dp,
+                if (highlight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
+                CircleShape,
+            )
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -2812,8 +2798,81 @@ private fun CallToolButton(
             icon,
             contentDescription = stringResource(contentDescription),
             tint = Color.White,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(if (highlight) 21.dp else 19.dp),
         )
+    }
+}
+
+/**
+ * 右侧工具栏的放大镜透视钮（2026-12-21）：当前帧有透视图时实色高亮 + 外围光环呼吸，
+ * 透视刚落地时放大缩小四次弹一下提醒；没有透视时暗态，点了轻提示。
+ */
+@Composable
+private fun CallLensToolButton(
+    ready: Boolean,
+    toastEmpty: String,
+    onOpen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(ready) {
+        if (ready) {
+            repeat(4) {
+                pulse.animateTo(1.45f, tween(170))
+                pulse.animateTo(0.92f, tween(150))
+                pulse.animateTo(1.06f, tween(120))
+            }
+            pulse.animateTo(1f, tween(100))
+        } else {
+            pulse.snapTo(1f)
+        }
+    }
+    // 就绪后外围光环扩散淡出循环，远看也能一眼找到。
+    val ringT = rememberInfiniteTransition(label = "call-lens-ring").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "call-lens-ring-t",
+    ).value
+    Box(contentAlignment = Alignment.Center) {
+        if (ready) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Wx.brand.copy(alpha = 0.28f)),
+            )
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        val s = 1f + 0.5f * ringT
+                        scaleX = s
+                        scaleY = s
+                        alpha = 0.65f * (1f - ringT)
+                    }
+                    .clip(CircleShape)
+                    .background(Wx.brand),
+            )
+        }
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = pulse.value
+                scaleY = pulse.value
+            },
+        ) {
+            CallToolButton(
+                icon = WxIcSearch,
+                contentDescription = R.string.wx_call_tool_lens,
+                active = ready,
+                highlight = ready,
+                onClick = {
+                    if (ready) onOpen() else {
+                        android.widget.Toast.makeText(context, toastEmpty, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
     }
 }
 
