@@ -3,11 +3,11 @@
 > 给接手的人（或换了会话的模型）看的**现状文档**。读完这一份就能接着干活，不需要重新翻代码。
 > 待实现的功能另有设计文档：`WECHAT_RELATIONSHIP_DESIGN.md`（联系人攻略进度与纪念日，2026-12-14 定稿）。
 > 时间模型与朋友圈两份设计文档已实现完毕并**合并进本文**（原 `WECHAT_TIME_SYNC_DESIGN.md` / `WECHAT_MOMENTS_DESIGN.md` 已删除），设计理由随各节内嵌。
-> 基准：`master` 工作区，最后一次微信提交是 `7284dd1`，**此后所有微信改动都未提交**（微信目录下 15 个文件改动 + 6 个新文件；主聊天接线、预算函数、i18n 生成物也改了，和工作区里其他未提交的改动混在一起）。用户明确要求：没有得到指令不要提交。
+> 基准：`master`，微信全部改动已提交（地图 / 附近的人至 `00763e9`，2026-12-22）。工作区里可能残留用户自己的未提交改动（如视频通话相关），不属于本文描述范围、也不要替用户提交。
 
 ## 0. 一句话模型
 
-微信是 App 里的一个原生「手机」：每个聊天会话各有一部独立手机（一份 JSON 文档），联系人/群聊由 AI 或用户创建，聊天回复由 LLM 生成并解析成带类型的消息；正文聊天可以把微信消息写进回复（`<wechat>` 块）由手机导入，手机状态也注入正文（变量替换成一条常驻世界书条目）。手机还有朋友圈（`<moments>` 块同样可导入，见 7.5 节）。**正文和微信共用一个「当前时间」**：手机没有自己的钟，时间完全来自正文楼层的时间标签（或用户手动设置），见第 6 节的时钟规则。
+微信是 App 里的一个原生「手机」：每个聊天会话各有一部独立手机（一份 JSON 文档），联系人/群聊由 AI 或用户创建，聊天回复由 LLM 生成并解析成带类型的消息；正文聊天可以把微信消息写进回复（`<wechat>` 块）由手机导入，手机状态也注入正文（变量替换成一条常驻世界书条目）。手机还有朋友圈（`<moments>` 块同样可导入，见 7.5 节）。2026-12-22 起手机多了**地图 / 附近的人**（发现页两个入口：程序自绘平面地图 + 世界观内的附近的人 + 打招呼闭环 + 同城动态与活动；设计全文 `WECHAT_MAP_NEARBY_DESIGN.md` §19 有实装纪事与遗留清单，函数级落点 `WECHAT_MAP_RESEARCH.md`）。**正文和微信共用一个「当前时间」**：手机没有自己的钟，时间完全来自正文楼层的时间标签（或用户手动设置），见第 6 节的时钟规则。
 
 ## 1. 文件地图
 
@@ -23,6 +23,10 @@
 | `core/wechat/WechatPromptSlots.kt` | 六个提示词槽（`WechatPromptSlot`）+ 用户的自定义提示词（`WechatPromptPreset`）+ 「槽当前用哪段文本」的统一取法（`promptText`） |
 | `core/wechat/WechatComms.kt` | 手机侧 LLM 请求（聊天/联系人/朋友圈刷新/生成互动）+ 媒体生成 + 持久化（依赖多，**JVM 单测建不出来**） |
 | `core/wechat/WechatStoryBridge.kt` | 把手机状态做成世界书（`rules` 规则条目 + 请求末尾的时间标签提醒 `tailPrompt`），供正文聊天注入 |
+| `core/wechat/WechatMapModels.kt` | 地图 / 附近的人 / 打招呼 / 动态 / 活动的全部持久化模型（`WechatData` 的 map/nearbyPeople/greetingChats/localFeed/activities 等字段都在这定义） |
+| `core/wechat/WechatLocationOps.kt` / `WechatRoutine.kt` / `WechatLocationPrompt.kt` | 位置标签协议：正文 `<location>` 与 `[定位]` 解析落档、保底作息表、`<location>` 规则文案（`WechatComms` 已预埋调用） |
+| `core/wechat/map/` | 地图引擎（`WxMapEngine` validate/layout、`WxMapLayoutMath` 路网算法、`WxMapGenerator` 初始化/反馈重生成提示词与解析） |
+| `core/wechat/WechatNearbyGenerator.kt` / `WechatNearbyScan.kt` / `WechatGreetingOps.kt` / `WechatNearbyKnock.kt` / `WechatLocalFeedOps.kt` / `WechatActivityOps.kt` / `WechatModuleHooks.kt` | 附近的人与扩展模块的**纯函数层**（生成/扫描/打招呼闭环/敲门/动态墙/活动，都可 JVM 单测）；`WechatModuleHooks` 是正文/微信注入的接缝 |
 | `core/wechat/WechatContactMerge.kt` | AI 联系人与现有联系人合并的纯函数（末尾接朋友圈的联系人清理） |
 | `core/wechat/WechatTimeFormat.kt` | **纯函数**：微信式分级时间（列表「下午 3:20 / 昨天 / 星期几 / 12月5日」、窗口分隔条、`yyyy-MM-dd HH:mm` 全时间） |
 | `feature/wechat/WechatViewModel.kt` | 状态与动作（绑定会话、同步正文、发送/生成、朋友圈动作、设置） |
@@ -331,6 +335,13 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 - `ChatTavernStorage.activeWorldBooks` 是 `(active + bound)`，所以注入条目不受聊天内世界书开关影响
 - 媒体：`WechatComms.generateMedia` 走共享的 `MediaGenerationRunner`，提示词经 `MediaPromptPipeline.injectCharacterTags`；朋友圈配图要复用这条路
 
+**扩展模块接缝（地图 / 附近的人，2026-12-22 起）**
+- 模块只经 `WxModuleHost`（`feature/wechat/WxModuleHost.kt`）拿依赖；四个模块类在 `feature/wechat/{map,nearby,greeting,feed}/`，`WechatViewModel` 实现宿主并暴露 `mapModule/nearbyModule/greetingModule/feedModule`
+- AI 调用统一 `WechatComms.runModuleGeneration(systemPrompt, userTurn)`；头像/配图出图走 `generateAvatarImage(sessionId, key, prompt)`
+- 位置解析钩子已预埋：`syncWithStory` → `WechatLocationOps.applyStoryLocations`（正文 `<location>`），`appendReply` → `applyReplyLocations`（`[定位]`）；作息回落 `WechatRoutine.effectivePlace`
+- 注入：`WechatModuleHooks.storyArchiveEntries`（进 `storyWorldBook()` 同一本书）+ `forcedWorldEntries`（微信请求 `extra`）
+- 偶遇/「去现场」开场回正文：写 `TellevGraph.wechatEncounterOpening` → `TellevRoot` 关微信层切聊天 tab → `ChatScreen(pendingInput)` 预填输入框
+
 ## 12. 未完成事项
 
 | 事项 | 状态 |
@@ -342,3 +353,4 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 | 预算标红的红字状态 | 逻辑是简单比较；设备上只见过灰字（该预设预算 50 万，触发不了） |
 | 聊天暂缓项 | 撤回、表情包、拍一拍（用户明确暂不做） |
 | 体验轮（2026-12-08） | 九项已实现：无会话遮罩、App 级开关+三道闸门、长按菜单改横条+多选删除、导入只看时间（3c 方案 a）、AI 联系人行转圈+暂存弹窗、朋友圈横幅、默认剧情上下文 all、「我」头像上传+8 默认头像、角色描述继承/覆盖。**未做模拟器 E2E 验收**——APK 已构建，待装机逐条过验收清单 |
+| 地图 / 附近的人 | **已实装并装机验收**（2026-12-22，多 agent 分模块；设计 `WECHAT_MAP_NEARBY_DESIGN.md`，实装纪事与遗留清单见其 §19，任务队列 `AI_TASKS.md` §7）：地图初始化/路网引擎/图钉卡片/偶遇回正文、附近的人三类来源+心情懒刷新+主动敲门、打招呼临时会话+加好友转正、同城动态墙+活动群全链路实测通过。**遗留 5 项**：雾团锚点未贴边、地点标签重叠、动态配图占位、发消息/进群跳转占位、敲门频率未接设置项 |

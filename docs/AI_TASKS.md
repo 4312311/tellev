@@ -61,3 +61,26 @@ listed modules and add tests for each task.
 - [x] Harden `WebViewJsExtensionHost` with origin checks, capability tokens, and per-extension permissions.
 - [x] Add dependency/license report generation before public release.
 - [ ] Restrict cleartext traffic to loopback only via `network_security_config.xml` and document the LAN-provider limitation. (config added; LAN HTTPS guidance pending)
+
+## 7. WeChat Map / People Nearby leftovers (2026-12-22)
+
+The feature shipped the same day (design: `WECHAT_MAP_NEARBY_DESIGN.md` §19 has full
+context and code anchors). Remaining polish items, each independently shippable:
+
+- [ ] Fog anchors hug the canvas edges: fog pills currently land mid-canvas instead of
+      spreading around "my position" near the edge band (`core/wechat/map/WxMapEngine.kt`,
+      `WxMapRules.FOG_RADIUS` / `FOG_EDGE_MARGIN` and the fogAnchors block in
+      `WxMapEngineReal.layout`).
+- [ ] Place-label collision: adjacent pin labels overlap and become unreadable
+      (`feature/wechat/map/WxMapCanvas.kt`; consider label nudging or zoom-gated labels).
+- [ ] Feed post images: `WxFeedPost.imagePath` is plumbed but generation is not wired —
+      UI shows a "pending" placeholder (`core/wechat/WechatLocalFeedOps.kt` +
+      `WxFeedModule`; reuse the `generateAvatarImage` MediaGenerationRunner path).
+- [ ] "Send message" / "open group" are placeholders: feed cards only toast for friended
+      authors and activity groups have no jump-in entry; needs `WechatScreen` pageState
+      wiring (`WxLocalFeedTab` / `WxFeedModule.requestOpenChat`).
+- [ ] Knock frequency setting: design allows 0–3 per refresh segment, code hardcodes 1
+      (`WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`); add a settings slot.
+- [ ] Release gate: the feature adds two Discover entries — the four-language update
+      guides (`assets/guide/update/*.md`) must describe it and `:app:verifyUpdateGuides`
+      must pass before the next release.

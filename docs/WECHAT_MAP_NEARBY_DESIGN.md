@@ -1,6 +1,7 @@
 # 微信「地图 / 附近的人」设计纪要
 
-状态：**需求已澄清，进入实现**（2026-12-22 第一次会话成稿，第二次会话拍板全部未定项）。
+状态：**已实装并装机验收**（2026-12-22 设计定稿，同日多 agent 实装合并，master 至 `00763e9`）。
+实现要点与遗留问题见 §19；扩展模块开发约定见 §17 / §18。
 来源：2026-12-22 会话讨论整理。§0–§10 为功能设计，§11 为决策清单（已全部拍板），
 §13 起为迷雾 / 底图路网 / UI / 互动细则 / 实现与多 agent 流程，§18 为契约设计稿。
 执行方式：多 agent 分模块并行，先契约后并行再串行合并，流程与授权见 §17。
@@ -614,3 +615,31 @@ export GRADLE_USER_HOME=F:/ai/tellev/dev-env/gradle-home
 - 新建：`core/wechat/WechatMapModels.kt`、`WechatModuleGeneration.kt`、`WechatModuleHooks.kt`、`WechatLocationOps.kt`（桩）、`WechatLocationPrompt.kt`（桩）、`core/wechat/map/WxMapEngine.kt`（接口 + 几何类型 + Rules + Stub + Real 空壳）、`feature/wechat/WxModuleHost.kt`、`feature/wechat/map/{WxMapModule,WechatMapPage}.kt`、`nearby/{WxNearbyModule,WechatNearbyPage}.kt`、`greeting/WxGreetingModule.kt`、`feed/WxFeedModule.kt`。
 - 修改：`WechatModels.kt`（新字段）、`WechatViewModel.kt`（实现宿主、四个 lazy 模块、放宽可见性）、`WechatScreen.kt`（状态位、SlideOver、BackHandler、发现页回调）、`WechatMePages.kt`（两条入口）、`WxIcons.kt`（两图标）、`WxTokens.kt`（地图色）、`WechatComms.kt`（§18.5 五处）、`WechatStoryBridge.kt` + `TellevGraph.kt` / `TellevRoot.kt`（§18.6）、`WechatTimeFormat.kt`（段 key）、`_i18n/wechat.tsv`（入口/标题键）。
 - 测试：`WechatMapModelsTest`（新字段默认值 round-trip）、`WechatTimeFormatTest` 加段 key 用例；全量 `:app:testMvuValidationUnitTest` 绿后再分发。
+
+## 19. 实装纪事（2026-12-22，后续会话从这里接手）
+
+### 19.1 已落地（master 至 `00763e9`，模拟器 `app.tellev.debug` 全链路实测通过）
+
+- **数据层**：`core/wechat/WechatMapModels.kt` 全部持久化模型；`WechatData` 新顶层字段（map / nearbyPeople / greetingChats / nearbyUnread / nearbyRefreshedSegment / localEvents / localFeed / activities / worldBookScans），`WxContact` 加 placeId/placeRegion/placeSource/placeSetAtMillis/worldBookRef/nearbySource。
+- **架构接缝**（扩展模块一律走这些口，不碰 Comms / Models / ViewModel 主体）：
+  - `feature/wechat/WxModuleHost.kt`：模块宿主接口，`WechatViewModel` 实现；四个模块类在 `feature/wechat/{map,nearby,greeting,feed}/`。
+  - AI 调用统一 `WechatComms.runModuleGeneration(systemPrompt, userTurn)`（非预设路径）；头像出图共享 `generateAvatarImage(sessionId, key, prompt)`。
+  - 位置解析钩子已预埋进 `WechatComms`：`syncWithStory` 里调 `WechatLocationOps.applyStoryLocations`（正文 `<location>` 标签，M2 实现），`appendReply` 里调 `applyReplyLocations`（`[定位]` 行）；作息回落 `WechatRoutine.effectivePlace`（过期回落，M3 地图已接）。
+  - 注入：`WechatModuleHooks.storyArchiveEntries`（第 1/3 类档案条目 + 转正世界书角色条目，进 `storyWorldBook()` 同一本书）+ `forcedWorldEntries`（微信请求 `extra` 强制注入）；打招呼临时会话闭环在 `WechatGreetingOps` / `WechatNearbyKnock`（M5）。
+  - 偶遇 / 「去现场」开场回正文：`WxFeedModule.goOnsite` / 地图偶遇弹层 → `TellevGraph.wechatEncounterOpening` → `TellevRoot` 关微信层切聊天 tab → `ChatScreen(pendingInput)` 预填正文输入框。
+- **实测已验证**（勿重复回归）：发现页两入口、地图 AI 初始化（白银市·星河区，路网/河/公园/片区/雾团/我的位置）、图钉底部卡片、附近的人（世界书扫描出角色 + 首批生成 + 心情懒刷新 + **主动敲门置顶区**）、打招呼临时会话、加好友长按删除、附近动态（AI 动态带定位 + **AI 顺带发起活动**）、附近页双 tab。
+
+### 19.2 遗留问题（后续优化从这里领活，逐条带位置）
+
+| # | 遗留 | 现象 | 位置 |
+|---|---|---|---|
+| 1 | 雾团锚点未贴边 | 雾团画在画布中部而非「我」周围的边缘带 | `core/wechat/map/WxMapEngine.kt` 的 `WxMapRules.FOG_RADIUS/FOG_EDGE_MARGIN` 与 Real.layout 的 fogAnchors 段 |
+| 2 | 地点标签重叠无消解 | 相邻地点的名字标签互相叠压 | `feature/wechat/map/WxMapCanvas.kt`（几何层可加标签避让或缩放分级显示） |
+| 3 | 动态配图只有占位 | `WxFeedPost.imagePath` 字段留好但生图管线未接，UI 显示「配图待生成」 | `core/wechat/WechatLocalFeedOps.kt` + `WxFeedModule`；接图走 `generateAvatarImage` 同款 MediaGenerationRunner 路径 |
+| 4 | 「发消息」「进群」占位 | 动态卡上已是好友的作者点发消息只弹提示；活动建群后无跳转入口 | `WxLocalFeedTab` / `WxFeedModule.requestOpenChat`；要 `WechatScreen` 的 pageState 跳转接线（M6 当时禁改） |
+| 5 | 敲门频率未接设置项 | 设计 §8 允许每段 0~3 可配，现硬编码每段 1 人 | `WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`；要设置页槽位 |
+
+### 19.3 发版前必做
+
+- 本功能新增发现页两个入口 + 全套交互，**发版必须**按 AGENTS.md 门禁更新四语言 `assets/guide/update/{zh-CN,en,ja,ko}.md`（含 `<!-- release-version: X -->`）并跑 `:app:verifyUpdateGuides`。
+- i18n：全部新键已在 `_i18n/wechat.tsv` + `translations.tsv`（四语言齐），`strings.xml` / `S.kt` 是脚本产物——**不要手改**，改键后跑 `python tools/i18n_consolidate.py`。
