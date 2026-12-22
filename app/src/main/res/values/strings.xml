@@ -171,9 +171,9 @@
     <string name="setabout_guide_onboarding">新手引导</string>
     <string name="setabout_run_log">运行日志</string>
     <string name="runlog_title">运行日志（最近 %1$d 条）</string>
-    <string name="runlog_hint">记录每次模型请求的状态码、地址与响应体，用于排查 API 报错；点条目可展开输入输出。</string>
+    <string name="runlog_hint">记录模型 API、ComfyUI 与 TTS 请求的状态码、地址与响应体，用于排查报错；最近 50 条保存在本地，重启后仍可查看；点条目可展开输入输出。</string>
     <string name="runlog_detail_switch">记录请求与回复内容</string>
-    <string name="runlog_detail_hint">开启后完整保留发给模型的内容（含聊天记录）与回复，仅存内存、保留最近 30 次，重启后清空。</string>
+    <string name="runlog_detail_hint">开启后完整保留发给模型的内容（含聊天记录）与回复，随日志保存在本地，保留最近 50 次。</string>
     <string name="runlog_copy_input">复制输入</string>
     <string name="runlog_copy_output">复制输出</string>
     <string name="runlog_input">发送内容</string>
@@ -187,6 +187,8 @@
     <string name="runlog_clear">清空</string>
     <string name="runlog_close">关闭</string>
     <string name="runlog_copied">已复制到剪贴板</string>
+    <string name="runlog_jump_top">顶部</string>
+    <string name="runlog_jump_bottom">底部</string>
     <string name="chat_attach_image">图片</string>
     <string name="chat_drawer_expand">展开其余 %1$d 个会话</string>
     <string name="chat_drawer_new_session">新会话</string>
@@ -1677,6 +1679,11 @@
     <string name="wx_me_ai_contacts_desc">从勾选的世界书里提取主要角色</string>
     <string name="wx_ai_intro">根据「世界书设置」里勾选的条目和剧情背景，提取主要角色生成联系人。想调整结果，改「提示词设置」里的 AI 联系人生成提示词。</string>
     <string name="wx_ai_existing">已有 %1$d 个 AI 生成的联系人</string>
+    <string name="wx_ai_mode_prompt">已有 %1$d 个联系人，请选择生成方式：</string>
+    <string name="wx_ai_mode_append">增量添加</string>
+    <string name="wx_ai_mode_append_desc">保留现有联系人，只追加 AI 新生成的联系人（同名不覆盖）</string>
+    <string name="wx_ai_mode_replace">全量替换</string>
+    <string name="wx_ai_mode_replace_desc">清空全部现有联系人后按 AI 结果重新生成，相关聊天记录、朋友圈和攻略记录会一并删除</string>
     <string name="wx_ai_no_worlds">还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。</string>
     <string name="wx_ai_go_worlds">去选择世界书</string>
     <string name="wx_ai_generating">正在生成联系人…</string>

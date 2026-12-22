@@ -171,9 +171,9 @@
     <string name="setabout_guide_onboarding">Getting started</string>
     <string name="setabout_run_log">Run log</string>
     <string name="runlog_title">Run log (last %1$d)</string>
-    <string name="runlog_hint">Logs the status code, URL and response body of each model request for API troubleshooting. Tap an entry to expand its request and reply.</string>
+    <string name="runlog_hint">Logs the status code, URL and response body of model API, ComfyUI and TTS requests for troubleshooting. The last 50 entries are saved locally and stay available after restart. Tap an entry to expand its request and reply.</string>
     <string name="runlog_detail_switch">Record request and reply text</string>
-    <string name="runlog_detail_hint">Keeps the full text sent to the model (including chat history) and the reply in memory only — the last 30 calls, cleared on restart.</string>
+    <string name="runlog_detail_hint">Keeps the full text sent to the model (including chat history) and the reply, saved locally with the log — the last 50 calls.</string>
     <string name="runlog_copy_input">Copy input</string>
     <string name="runlog_copy_output">Copy output</string>
     <string name="runlog_input">Sent</string>
@@ -187,6 +187,8 @@
     <string name="runlog_clear">Clear</string>
     <string name="runlog_close">Close</string>
     <string name="runlog_copied">Copied to clipboard</string>
+    <string name="runlog_jump_top">Top</string>
+    <string name="runlog_jump_bottom">Bottom</string>
     <string name="chat_attach_image">Image</string>
     <string name="chat_drawer_expand">Show %1$d more chats</string>
     <string name="chat_drawer_new_session">New chat</string>
@@ -1677,6 +1679,11 @@
     <string name="wx_me_ai_contacts_desc">Main characters drawn from the attached world books</string>
     <string name="wx_ai_intro">Generates contacts from the main characters in the entries checked under World book settings and the story background. To change the result, edit the AI contact prompt under Prompt settings.</string>
     <string name="wx_ai_existing">%1$d AI-generated contacts already exist</string>
+    <string name="wx_ai_mode_prompt">%1$d contacts already exist — choose how to generate:</string>
+    <string name="wx_ai_mode_append">Add new</string>
+    <string name="wx_ai_mode_append_desc">Keep existing contacts untouched and only append newly generated contacts with new names.</string>
+    <string name="wx_ai_mode_replace">Replace all</string>
+    <string name="wx_ai_mode_replace_desc">Clear all existing contacts and rebuild from the AI result. Their chats, Moments posts and relationship records will also be deleted.</string>
     <string name="wx_ai_no_worlds">No world book entries are checked yet. AI contacts are generated from the entries checked in World book settings — go check some first.</string>
     <string name="wx_ai_go_worlds">Pick world books</string>
     <string name="wx_ai_generating">Generating contacts…</string>

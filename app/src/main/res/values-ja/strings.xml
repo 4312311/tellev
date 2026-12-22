@@ -171,9 +171,9 @@
     <string name="setabout_guide_onboarding">はじめかた</string>
     <string name="setabout_run_log">実行ログ</string>
     <string name="runlog_title">実行ログ（最近%1$d件）</string>
-    <string name="runlog_hint">モデルリクエストごとのステータスコード・URL・レスポンス本文を記録し、APIエラーの調査に役立てます。項目をタップすると送信内容と応答を展開します。</string>
+    <string name="runlog_hint">モデル API・ComfyUI・TTS リクエストのステータスコード・URL・レスポンス本文を記録し、エラーの調査に役立てます。直近50件は端末に保存され、再起動後も確認できます。項目をタップすると送信内容と応答を展開します。</string>
     <string name="runlog_detail_switch">リクエストと応答の本文を記록</string>
-    <string name="runlog_detail_hint">モデルへ送信した全文（チャット履歴を含む）と応答をメモリにのみ保持します。直近30件のみで、再起動すると消えます。</string>
+    <string name="runlog_detail_hint">モデルへ送信した全文（チャット履歴を含む）と応答をログと一緒に端末へ保存します。直近50件を保持します。</string>
     <string name="runlog_copy_input">入力をコピー</string>
     <string name="runlog_copy_output">出力をコピー</string>
     <string name="runlog_input">送信内容</string>
@@ -187,6 +187,8 @@
     <string name="runlog_clear">クリア</string>
     <string name="runlog_close">閉じる</string>
     <string name="runlog_copied">クリップボードにコピーしました</string>
+    <string name="runlog_jump_top">先頭</string>
+    <string name="runlog_jump_bottom">末尾</string>
     <string name="chat_attach_image">画像</string>
     <string name="chat_drawer_expand">他の %1$d 件のチャットを表示</string>
     <string name="chat_drawer_new_session">新規チャット</string>
@@ -1677,6 +1679,11 @@
     <string name="wx_me_ai_contacts_desc">紐付けた世界書から主要キャラクターを抽出</string>
     <string name="wx_ai_intro">「世界書設定」でチェックしたエントリとストーリー背景から主要キャラクターを抽出して連絡先を生成します。結果を調整するには「プロンプト設定」のAI連絡先プロンプトを編集してください。</string>
     <string name="wx_ai_existing">既に %1$d 件のAI生成連絡先があります</string>
+    <string name="wx_ai_mode_prompt">既に %1$d 件の連絡先があります。生成方法を選択してください：</string>
+    <string name="wx_ai_mode_append">追加のみ</string>
+    <string name="wx_ai_mode_append_desc">既存の連絡先は一切変更せず、新しく生成された名前の連絡先だけを追加します。</string>
+    <string name="wx_ai_mode_replace">すべて置き換え</string>
+    <string name="wx_ai_mode_replace_desc">既存の連絡先をすべて削除してからAIの結果で作り直します。関連するチャット、モーメンツ、攻略記録も一緒に削除されます。</string>
     <string name="wx_ai_no_worlds">まだワールドブックの項目がチェックされていません。AI連絡先は「ワールドブック設定」でチェックした項目から生成されます。先にチェックしてください。</string>
     <string name="wx_ai_go_worlds">ワールドブックを選ぶ</string>
     <string name="wx_ai_generating">連絡先を生成しています…</string>

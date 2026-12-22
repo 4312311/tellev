@@ -136,6 +136,11 @@ class TellevGraph private constructor(
                     .writeTimeout(30, TimeUnit.SECONDS)
                     .readTimeout(130, TimeUnit.SECONDS)
                     .callTimeout(150, TimeUnit.SECONDS)
+                    .addInterceptor(
+                        app.tellev.core.provider.ProviderCallLog.interceptorFor(
+                            app.tellev.core.provider.ProviderCallLog.Kind.TTS,
+                        ),
+                    )
                     .build(),
             ),
             cache = ttsCache,
@@ -262,26 +267,28 @@ class TellevGraph private constructor(
             // timeouts: reasoning models can stay silent between SSE bytes
             // for minutes, and OkHttp's default 10s read timeout kills those
             // streams mid-generation.
-            // ProviderCallLog 落盘路径：filesDir/logs/provider-log.txt（512KB 自动截断）。
-            // 偏好只存"记录请求/回复全文"开关；正文本身仅驻内存，不落盘。
+            // ProviderCallLog 落盘路径：filesDir/logs/provider-log.txt（512KB 自动截断）；
+            // 最近 50 条完整日志持久化到 filesDir/logs/run-log.json，重启后仍可查看。
+            // 偏好只存"记录请求/回复全文"开关；正文随日志存本地，开关关闭时不采集。
             app.tellev.core.provider.ProviderCallLog.install(
                 File(context.filesDir, "logs/provider-log.txt"),
                 context.getSharedPreferences("provider-log", Context.MODE_PRIVATE),
+                File(context.filesDir, "logs/run-log.json"),
             )
-            fun providerHttp(logged: Boolean): OkHttpClient {
+            fun providerHttp(kind: app.tellev.core.provider.ProviderCallLog.Kind? = null): OkHttpClient {
                 val builder = OkHttpClient.Builder()
                     .connectTimeout(5, TimeUnit.MINUTES)
                     .writeTimeout(5, TimeUnit.MINUTES)
                     .readTimeout(5, TimeUnit.MINUTES)
                     .callTimeout(0, TimeUnit.MILLISECONDS)
-                // 运行日志只记录对话/文本模型调用（logcat tag tellev-provider + 内存环形缓冲）；
-                // 图片/视频/语音/翻译等媒体请求走同一个超时配置但不上拦截器，
-                // ComfyUI 之类的轮询和取图不会把运行日志刷满。
-                if (logged) builder.addInterceptor(app.tellev.core.provider.ProviderCallLog.interceptor)
+                // 运行日志按类型挂拦截器：对话/文本模型 API、ComfyUI、TTS。
+                // 其余媒体请求（SD、NAI 图、OpenAI 图/语音、谷歌翻译）不上拦截器。
+                if (kind != null) builder.addInterceptor(app.tellev.core.provider.ProviderCallLog.interceptorFor(kind))
                 return builder.build()
             }
-            val providerClient = providerHttp(logged = true)
-            val mediaClient = providerHttp(logged = false)
+            val providerClient = providerHttp(app.tellev.core.provider.ProviderCallLog.Kind.API)
+            val mediaClient = providerHttp(null)
+            val comfyClient = providerHttp(app.tellev.core.provider.ProviderCallLog.Kind.COMFYUI)
 
             // 视觉附件以文件形式存于数据根下，适配器在构建请求时读回并编码为 base64。
             // 与删除侧的校验对齐：只允许读取 user/images 下的聊天图片。
@@ -339,9 +346,9 @@ class TellevGraph private constructor(
                     AzureAdapter(client = providerClient),
                     HordeAdapter(client = providerClient),
                     LlamaCppAdapter(client = providerClient),
-                    // 媒体与辅助类适配器：请求不进运行日志（见 providerHttp 的注释）。
+                    // 媒体与辅助类适配器：除 ComfyUI 外请求不进运行日志（见 providerHttp 的注释）。
                     StableDiffusionAdapter(client = mediaClient),
-                    ComfyUiAdapter(client = mediaClient),
+                    ComfyUiAdapter(client = comfyClient),
                     NovelAiImageAdapter(client = mediaClient),
                     OpenAiImageAdapter(client = mediaClient),
                     OpenAiSpeechAdapter(client = mediaClient),

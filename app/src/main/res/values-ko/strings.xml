@@ -171,9 +171,9 @@
     <string name="setabout_guide_onboarding">시작 안내</string>
     <string name="setabout_run_log">실행 로그</string>
     <string name="runlog_title">실행 로그(최근 %1$d개)</string>
-    <string name="runlog_hint">API 문제를 조사할 수 있도록 각 모델 요청의 상태 코드, URL, 응답 본문을 기록합니다. 항목을 탭하면 전송 내용과 응답이 펼쳐집니다.</string>
+    <string name="runlog_hint">모델 API, ComfyUI, TTS 요청의 상태 코드, URL, 응답 본문을 기록하여 오류를 조사할 수 있습니다. 최근 50건은 기기에 저장되어 재시작 후에도 확인할 수 있습니다. 항목을 탭하면 전송 내용과 응답이 펼쳐집니다.</string>
     <string name="runlog_detail_switch">요청 및 응답 내용 기록</string>
-    <string name="runlog_detail_hint">모델에 보낸 전체 내용(채팅 기록 포함)과 응답을 메모리에만 보관합니다. 최근 30건만 유지되며 재시작 시 지워집니다.</string>
+    <string name="runlog_detail_hint">모델에 보낸 전체 내용(채팅 기록 포함)과 응답을 로그와 함께 기기에 저장합니다. 최근 50건을 보관합니다.</string>
     <string name="runlog_copy_input">입력 복사</string>
     <string name="runlog_copy_output">출력 복사</string>
     <string name="runlog_input">전송 내용</string>
@@ -187,6 +187,8 @@
     <string name="runlog_clear">지우기</string>
     <string name="runlog_close">닫기</string>
     <string name="runlog_copied">클립보드에 복사되었습니다</string>
+    <string name="runlog_jump_top">맨 위</string>
+    <string name="runlog_jump_bottom">맨 아래</string>
     <string name="chat_attach_image">이미지</string>
     <string name="chat_drawer_expand">다른 대화 %1$d개 더 보기</string>
     <string name="chat_drawer_new_session">새 대화</string>
@@ -1677,6 +1679,11 @@
     <string name="wx_me_ai_contacts_desc">연결한 월드북에서 주요 인물 추출</string>
     <string name="wx_ai_intro">「월드북 설정」에서 체크한 항목과 스토리 배경에서 주요 인물을 추출해 연락처를 생성합니다. 결과를 바꾸려면 「프롬프트 설정」의 AI 연락처 프롬프트를 편집하세요.</string>
     <string name="wx_ai_existing">AI 생성 연락처가 이미 %1$d개 있습니다</string>
+    <string name="wx_ai_mode_prompt">연락처가 이미 %1$d개 있습니다. 생성 방식을 선택하세요:</string>
+    <string name="wx_ai_mode_append">증분 추가</string>
+    <string name="wx_ai_mode_append_desc">기존 연락처는 그대로 두고 새로 생성된 이름의 연락처만 추가합니다.</string>
+    <string name="wx_ai_mode_replace">전체 교체</string>
+    <string name="wx_ai_mode_replace_desc">기존 연락처를 모두 지우고 AI 결과로 다시 만듭니다. 관련 채팅, 모멘트, 공략 기록도 함께 삭제됩니다.</string>
     <string name="wx_ai_no_worlds">아직 월드북 항목을 체크하지 않았습니다. AI 연락처는 \'월드북 설정\'에서 체크한 항목으로 생성됩니다. 먼저 체크하세요.</string>
     <string name="wx_ai_go_worlds">월드북 선택하기</string>
     <string name="wx_ai_generating">연락처를 생성하는 중…</string>

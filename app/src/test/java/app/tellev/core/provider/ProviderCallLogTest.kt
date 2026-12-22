@@ -10,9 +10,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files as NioFiles
 
 class ProviderCallLogTest {
 
@@ -79,8 +83,14 @@ class ProviderCallLogTest {
         val err = entry.copy(code = null, bodySample = "Timeout")
         assertTrue(
             "error line should show seconds: ${ProviderCallLog.formatLine(err)}",
-            ProviderCallLog.formatLine(err).startsWith("ERR POST https://api.test/v1/chat/completions (12.3s)"),
+            ProviderCallLog.formatLine(err).startsWith("[API] ERR POST https://api.test/v1/chat/completions (12.3s)"),
         )
+        // 类型标签跟随记录类型且可在查看页正文中隐藏
+        val comfy = entry.copy(kind = ProviderCallLog.Kind.COMFYUI)
+        assertTrue(ProviderCallLog.formatLine(comfy).startsWith("[ComfyUI] HTTP 200 POST"))
+        assertFalse(ProviderCallLog.formatLine(comfy, includeKind = false).startsWith("[ComfyUI]"))
+        val tts = entry.copy(kind = ProviderCallLog.Kind.TTS)
+        assertTrue(ProviderCallLog.formatLine(tts).startsWith("[TTS] HTTP 200 POST"))
     }
 
     @Test
@@ -195,5 +205,149 @@ class ProviderCallLogTest {
         // Plain-text completion is returned as is
         assertEquals("raw text", ProviderCallLog.extractText("raw text"))
         assertEquals("", ProviderCallLog.extractText("   "))
+    }
+
+    private fun typedClient(
+        kind: ProviderCallLog.Kind,
+        canned: (okhttp3.Interceptor.Chain) -> Response,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor(ProviderCallLog.interceptorFor(kind))
+        .addInterceptor(canned)
+        .build()
+
+    private fun tempStore(): File {
+        val dir = NioFiles.createTempDirectory("provider-log-test").toFile()
+        return File(dir, "run-log.json")
+    }
+
+    @Test
+    fun `binary responses are summarized instead of captured as text`() = runBlocking {
+        ProviderCallLog.install(null, null, null)
+        ProviderCallLog.clear()
+        ProviderCallLog.setDetailEnabled(true)
+        try {
+            val payload = ByteArray(1024) { 0x7f.toByte() }
+            val client = typedClient(ProviderCallLog.Kind.TTS) { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(payload.toResponseBody("audio/wav".toMediaType()))
+                    .build()
+            }
+            client.newCall(
+                Request.Builder()
+                    .url("http://127.0.0.1:8092/v1/audio/speech")
+                    .post("""{"input":"你好","voice":"default"}""".toRequestBody("application/json".toMediaType()))
+                    .build(),
+            ).execute().use { response -> assertEquals(1024, response.body!!.bytes().size) }
+
+            val entry = ProviderCallLog.recent().last()
+            assertEquals(ProviderCallLog.Kind.TTS, entry.kind)
+            val detail = entry.detail!!
+            assertTrue(detail.complete)
+            assertTrue(detail.binary)
+            assertTrue("binary summary expected: ${detail.response}", detail.response!!.contains("binary audio/wav"))
+            assertTrue(detail.response!!.contains("1024 bytes"))
+            assertEquals("", detail.responseText)
+            assertTrue("request JSON must still be captured", detail.request!!.contains("\"input\""))
+        } finally {
+            ProviderCallLog.setDetailEnabled(false)
+            ProviderCallLog.install(null, null, null)
+        }
+    }
+
+    @Test
+    fun `comfyui history polling is coalesced until the job finishes`() = runBlocking {
+        ProviderCallLog.install(null, null, null)
+        ProviderCallLog.clear()
+        try {
+            var historyCalls = 0
+            val client = typedClient(ProviderCallLog.Kind.COMFYUI) { chain ->
+                val request = chain.request()
+                val body = when {
+                    request.url.encodedPath.endsWith("/history/pid-1") -> {
+                        historyCalls++
+                        if (historyCalls < 3) "{}"
+                        else """{"pid-1":{"status":{"status_str":"success","completed":true},"outputs":{"9":{"images":[{"filename":"a.png","subfolder":"","type":"output"}]}}}}"""
+                    }
+                    else -> """{"prompt_id":"pid-1"}"""
+                }
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            client.newCall(
+                Request.Builder().url("http://comfy.test/prompt").post("{}".toRequestBody("application/json".toMediaType())).build(),
+            ).execute().use { it.body!!.string() }
+            repeat(3) {
+                client.newCall(Request.Builder().url("http://comfy.test/history/pid-1").get().build())
+                    .execute().use { it.body!!.string() }
+            }
+
+            val entries = ProviderCallLog.recent()
+            assertEquals("only submit + final history should be logged", 2, entries.size)
+            assertTrue(entries.all { it.kind == ProviderCallLog.Kind.COMFYUI })
+            assertTrue(entries.last().url.endsWith("/history/pid-1"))
+        } finally {
+            ProviderCallLog.install(null, null, null)
+        }
+    }
+
+    @Test
+    fun `persisted log keeps the last 50 entries with details and reloads them`() = runBlocking {
+        val store = tempStore()
+        ProviderCallLog.install(null, null, store)
+        ProviderCallLog.clear()
+        ProviderCallLog.setDetailEnabled(true)
+        try {
+            val client = typedClient(ProviderCallLog.Kind.API) { chain ->
+                val body = """{"choices":[{"message":{"content":"reply-${chain.request().url.queryParameter("i")}"}}]}"""
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            repeat(55) { i ->
+                client.newCall(
+                    Request.Builder()
+                        .url("https://api.test/v1/chat/completions?i=$i")
+                        .post("""{"i":$i}""".toRequestBody("application/json".toMediaType()))
+                        .build(),
+                ).execute().use { it.body!!.string() }
+            }
+            ProviderCallLog.flushPersistForTest()
+            assertTrue("store file should exist", store.exists())
+            assertTrue("memory buffer caps at 50", ProviderCallLog.recent().size == 50)
+
+            // 模拟重启：清掉内存后从同一文件重新安装加载
+            ProviderCallLog.install(null, null, store)
+            val loaded = ProviderCallLog.recent()
+            assertEquals(50, loaded.size)
+            assertTrue(loaded.first().url.endsWith("i=5"))
+            assertTrue(loaded.last().url.endsWith("i=54"))
+            assertTrue(loaded.all { it.kind == ProviderCallLog.Kind.API })
+            val detail = loaded.last().detail
+            assertNotNull("details should persist and reload", detail)
+            assertTrue(detail!!.complete)
+            assertTrue(detail.request!!.contains("\"i\": 54"))
+            assertTrue(detail.response!!.contains("reply-54"))
+
+            ProviderCallLog.clear()
+            assertFalse("clear must remove the local store", store.exists())
+            assertTrue(ProviderCallLog.recent().isEmpty())
+        } finally {
+            ProviderCallLog.setDetailEnabled(false)
+            ProviderCallLog.install(null, null, null)
+            store.delete()
+        }
     }
 }

@@ -1347,9 +1347,9 @@ mediagen_media_slot_loading	Generating image…	画像生成中…	이미지 생
 mediagen_media_slot_pending	Pending	待機中	대기 중
 setabout_run_log	Run log	実行ログ	실행 로그
 runlog_title	Run log (last %1$d)	実行ログ（最近%1$d件）	실행 로그(최근 %1$d개)
-runlog_hint	Logs the status code, URL and response body of each model request for API troubleshooting. Tap an entry to expand its request and reply.	モデルリクエストごとのステータスコード・URL・レスポンス本文を記録し、APIエラーの調査に役立てます。項目をタップすると送信内容と応答を展開します。	API 문제를 조사할 수 있도록 각 모델 요청의 상태 코드, URL, 응답 본문을 기록합니다. 항목을 탭하면 전송 내용과 응답이 펼쳐집니다.
+runlog_hint	Logs the status code, URL and response body of model API, ComfyUI and TTS requests for troubleshooting. The last 50 entries are saved locally and stay available after restart. Tap an entry to expand its request and reply.	モデル API・ComfyUI・TTS リクエストのステータスコード・URL・レスポンス本文を記録し、エラーの調査に役立てます。直近50件は端末に保存され、再起動後も確認できます。項目をタップすると送信内容と応答を展開します。	모델 API, ComfyUI, TTS 요청의 상태 코드, URL, 응답 본문을 기록하여 오류를 조사할 수 있습니다. 최근 50건은 기기에 저장되어 재시작 후에도 확인할 수 있습니다. 항목을 탭하면 전송 내용과 응답이 펼쳐집니다.
 runlog_detail_switch	Record request and reply text	リクエストと応答の本文を記록	요청 및 응답 내용 기록
-runlog_detail_hint	Keeps the full text sent to the model (including chat history) and the reply in memory only — the last 30 calls, cleared on restart.	モデルへ送信した全文（チャット履歴を含む）と応答をメモリにのみ保持します。直近30件のみで、再起動すると消えます。	모델에 보낸 전체 내용(채팅 기록 포함)과 응답을 메모리에만 보관합니다. 최근 30건만 유지되며 재시작 시 지워집니다.
+runlog_detail_hint	Keeps the full text sent to the model (including chat history) and the reply, saved locally with the log — the last 50 calls.	モデルへ送信した全文（チャット履歴を含む）と応答をログと一緒に端末へ保存します。直近50件を保持します。	모델에 보낸 전체 내용(채팅 기록 포함)과 응답을 로그와 함께 기기에 저장합니다. 최근 50건을 보관합니다.
 runlog_copy_input	Copy input	入力をコピー	입력 복사
 runlog_copy_output	Copy output	出力をコピー	출력 복사
 runlog_input	Sent	送信内容	전송 내용
@@ -1363,6 +1363,8 @@ runlog_copy	Copy all	すべてコピー	전체 복사
 runlog_clear	Clear	クリア	지우기
 runlog_close	Close	閉じる	닫기
 runlog_copied	Copied to clipboard	クリップボードにコピーしました	클립보드에 복사되었습니다
+runlog_jump_top	Top	先頭	맨 위
+runlog_jump_bottom	Bottom	末尾	맨 아래
 chat_attach_image	Image	画像	이미지
 chat_drawer_expand	Show %1$d more chats	他の %1$d 件のチャットを表示	다른 대화 %1$d개 더 보기
 chat_drawer_new_session	New chat	新規チャット	새 대화
@@ -1522,6 +1524,11 @@ wx_menu_ai_contacts	AI generate contacts	AIで連絡先を生成	AI 연락처 �
 wx_me_ai_contacts_desc	Main characters drawn from the attached world books	紐付けた世界書から主要キャラクターを抽出	연결한 월드북에서 주요 인물 추출
 wx_ai_intro	Generates contacts from the main characters in the entries checked under World book settings and the story background. To change the result, edit the AI contact prompt under Prompt settings.	「世界書設定」でチェックしたエントリとストーリー背景から主要キャラクターを抽出して連絡先を生成します。結果を調整するには「プロンプト設定」のAI連絡先プロンプトを編集してください。	「월드북 설정」에서 체크한 항목과 스토리 배경에서 주요 인물을 추출해 연락처를 생성합니다. 결과를 바꾸려면 「프롬프트 설정」의 AI 연락처 프롬프트를 편집하세요.
 wx_ai_existing	%1$d AI-generated contacts already exist	既に %1$d 件のAI生成連絡先があります	AI 생성 연락처가 이미 %1$d개 있습니다
+wx_ai_mode_prompt	%1$d contacts already exist — choose how to generate:	既に %1$d 件の連絡先があります。生成方法を選択してください：	연락처가 이미 %1$d개 있습니다. 생성 방식을 선택하세요:
+wx_ai_mode_append	Add new	追加のみ	증분 추가
+wx_ai_mode_append_desc	Keep existing contacts untouched and only append newly generated contacts with new names.	既存の連絡先は一切変更せず、新しく生成された名前の連絡先だけを追加します。	기존 연락처는 그대로 두고 새로 생성된 이름의 연락처만 추가합니다.
+wx_ai_mode_replace	Replace all	すべて置き換え	전체 교체
+wx_ai_mode_replace_desc	Clear all existing contacts and rebuild from the AI result. Their chats, Moments posts and relationship records will also be deleted.	既存の連絡先をすべて削除してからAIの結果で作り直します。関連するチャット、モーメンツ、攻略記録も一緒に削除されます。	기존 연락처를 모두 지우고 AI 결과로 다시 만듭니다. 관련 채팅, 모멘트, 공략 기록도 함께 삭제됩니다.
 wx_ai_no_worlds	No world book entries are selected yet. AI contacts are generated from the entries checked in World book settings — go check some first.	ワールドブックのエントリが未選択です。AI連絡先は「ワールドブック設定」でチェックしたエントリから生成されます。まずチェックしてください。	아직 월드북 항목을 선택하지 않았습니다. AI 연락처는「월드북 설정」에서 체크한 항목으로 생성됩니다. 먼저 선택해 주세요.
 wx_ai_go_worlds	Go to world books	ワールドブックへ	월드북 선택하기
 wx_ai_generating	Generating contacts…	連絡先を生成しています…	연락처를 생성하는 중…
