@@ -2287,10 +2287,47 @@ wx_map_title	Map	地図	지도
 wx_map_pending	Map drawing is on the way	マップ作成機能は準備中です	지도 그리기 기능 준비 중
 wx_map_regen	Regenerate map	マップを再生成	지도 다시 생성
 wx_nearby_title	People Nearby	近くの人	근처의 사람들
-wx_nearby_pending	People Nearby is on the way	近くの人は準備中です	근처의 사람들 준비 중
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침
 wx_discover_map_entry	Map	地図	지도
 wx_discover_nearby_entry	People Nearby	近くの人	근처의 사람들
 wx_hi_title	Say Hi	打个招呼	인사하기
 wx_hi_pending	Say Hi is on the way	打招呼機能は準備中です	인사 기능 준비 중
 wx_feed_pending	Nearby feed is on the way	近所投稿機能は準備中です	근처 피드 기능 준비 중
+wx_nearby_location_time	Location: %1$s · %2$s	現在地：%1$s · %2$s	현재 위치: %1$s · %2$s
+wx_nearby_tab_people	Nearby people	近くの人	근처의 사람
+wx_nearby_tab_feed	Nearby feed	近況の投稿	근처 소식
+wx_nearby_greet	Say hi	挨拶する	인사하기
+wx_nearby_reply	Reply	返信	답장
+wx_nearby_greeted_me_header	%1$d person(s) said hi to you	%1$d人があなたに挨拶しました	%1$d명이 먼저 인사했어요
+wx_nearby_tag_chatted	Chatted	会話済み	대화함
+wx_nearby_tag_friend	Friend	友達	친구
+wx_nearby_tag_worldbook	World book	世界書	월드북
+wx_nearby_unknown_place	Unknown place	不明な場所	알 수 없는 장소
+wx_nearby_empty	Nobody nearby right now. Try refreshing.	近くにはまだ誰もいません。「入れ替える」を試してみてください。	근처에 아직 아무도 없어요. '새로 고침'을 시도해 보세요.
+wx_nearby_create_entry	Who should appear nearby?	近くに誰を登場させたい？	근처에 누가 있길 원하나요?
+wx_nearby_create_hint	Describe the person you want: identity, personality, relationship with you…	欲しい人を説明してください：身分、性格、あなたとの関係など……	원하는 사람을 설명하세요: 신분, 성격, 나와의 관계……
+wx_nearby_create_count	How many	人数	인원
+wx_nearby_create_confirm	Create	作成	만들기
+wx_nearby_rescan	Rescan world book	世界書を再スキャン	월드북 다시 스캔
+wx_nearby_menu_rename	Rename	名前を変更	이름 바꾸기
+wx_nearby_menu_delete	Delete	削除	삭제
+wx_nearby_rename_title	Rename	名前を変更	이름 바꾸기
+wx_nearby_rename_hint	New name	新しい名前	새 이름
+wx_nearby_delete_title	Delete nearby person	近くの人を削除	근처의 사람 삭제
+wx_nearby_delete_text	Delete %1$s? Their greeting history and impressions go too; their posts will show as closed.	%1$sを削除しますか？挨拶記録と印象も一緒に消え、投稿は「退会済み」と表示されます。	%1$s을(를) 삭제할까요? 인사 기록과 인상도 함께 지워지고, 게시물은 '탈퇴됨'으로 표시돼요.
+wx_nearby_delete_confirm	Delete	削除	삭제
+wx_nearby_cancel	Cancel	キャンセル	취소
+wx_nearby_confirm	Confirm	確認	확인
+wx_nearby_part_dawn	Dawn	早朝	새벽
+wx_nearby_part_morning	Morning	午前	오전
+wx_nearby_part_afternoon	Afternoon	午後	오후
+wx_nearby_part_evening	Evening	夜	저녁
+wx_nearby_mood_joy	Joyful	上機嫌	기분 좋음
+wx_nearby_mood_calm	Calm	穏やか	평온함
+wx_nearby_mood_low	Down	落ち込み	가라앉음
+wx_nearby_mood_annoy	Irritated	苛立ち	짜증남
+wx_nearby_mood_guard	Guarded	警戒	경계함
+wx_nearby_error_time	Time not synced: move time forward in the story or chat before refreshing nearby people	時間が未同期です。本文やチャットで時間を進めてから近くの人を更新してください	시간이 동기화되지 않았어요: 본문이나 채팅에서 시간을 진행한 뒤 근처의 사람을 새로 고침하세요
+wx_nearby_error_no_session	No story session is bound yet	まだ本文セッションが紐づいていません	아직 본문 세션이 연결되지 않았어요
+wx_nearby_error_no_map	The map is not initialized yet: generate it once on the Map page first	地図がまだ初期化されていません。先に「地図」ページで一度生成してください	지도가 아직 초기화되지 않았어요: 먼저 '지도' 페이지에서 한 번 생성하세요
+wx_nearby_error_parse	This batch did not come through, please try again	この一枚は生成できませんでした。もう一度お試しください	이 배치를 생성하지 못했어요. 다시 시도해 주세요

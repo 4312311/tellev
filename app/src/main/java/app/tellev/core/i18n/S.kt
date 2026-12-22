@@ -2289,13 +2289,50 @@ object S {
     const val wx_map_pending = "wx_map_pending"
     const val wx_map_regen = "wx_map_regen"
     const val wx_nearby_title = "wx_nearby_title"
-    const val wx_nearby_pending = "wx_nearby_pending"
     const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
     const val wx_discover_map_entry = "wx_discover_map_entry"
     const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
     const val wx_hi_title = "wx_hi_title"
     const val wx_hi_pending = "wx_hi_pending"
     const val wx_feed_pending = "wx_feed_pending"
+    const val wx_nearby_location_time = "wx_nearby_location_time"
+    const val wx_nearby_tab_people = "wx_nearby_tab_people"
+    const val wx_nearby_tab_feed = "wx_nearby_tab_feed"
+    const val wx_nearby_greet = "wx_nearby_greet"
+    const val wx_nearby_reply = "wx_nearby_reply"
+    const val wx_nearby_greeted_me_header = "wx_nearby_greeted_me_header"
+    const val wx_nearby_tag_chatted = "wx_nearby_tag_chatted"
+    const val wx_nearby_tag_friend = "wx_nearby_tag_friend"
+    const val wx_nearby_tag_worldbook = "wx_nearby_tag_worldbook"
+    const val wx_nearby_unknown_place = "wx_nearby_unknown_place"
+    const val wx_nearby_empty = "wx_nearby_empty"
+    const val wx_nearby_create_entry = "wx_nearby_create_entry"
+    const val wx_nearby_create_hint = "wx_nearby_create_hint"
+    const val wx_nearby_create_count = "wx_nearby_create_count"
+    const val wx_nearby_create_confirm = "wx_nearby_create_confirm"
+    const val wx_nearby_rescan = "wx_nearby_rescan"
+    const val wx_nearby_menu_rename = "wx_nearby_menu_rename"
+    const val wx_nearby_menu_delete = "wx_nearby_menu_delete"
+    const val wx_nearby_rename_title = "wx_nearby_rename_title"
+    const val wx_nearby_rename_hint = "wx_nearby_rename_hint"
+    const val wx_nearby_delete_title = "wx_nearby_delete_title"
+    const val wx_nearby_delete_text = "wx_nearby_delete_text"
+    const val wx_nearby_delete_confirm = "wx_nearby_delete_confirm"
+    const val wx_nearby_cancel = "wx_nearby_cancel"
+    const val wx_nearby_confirm = "wx_nearby_confirm"
+    const val wx_nearby_part_dawn = "wx_nearby_part_dawn"
+    const val wx_nearby_part_morning = "wx_nearby_part_morning"
+    const val wx_nearby_part_afternoon = "wx_nearby_part_afternoon"
+    const val wx_nearby_part_evening = "wx_nearby_part_evening"
+    const val wx_nearby_mood_joy = "wx_nearby_mood_joy"
+    const val wx_nearby_mood_calm = "wx_nearby_mood_calm"
+    const val wx_nearby_mood_low = "wx_nearby_mood_low"
+    const val wx_nearby_mood_annoy = "wx_nearby_mood_annoy"
+    const val wx_nearby_mood_guard = "wx_nearby_mood_guard"
+    const val wx_nearby_error_time = "wx_nearby_error_time"
+    const val wx_nearby_error_no_session = "wx_nearby_error_no_session"
+    const val wx_nearby_error_no_map = "wx_nearby_error_no_map"
+    const val wx_nearby_error_parse = "wx_nearby_error_parse"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2303,7 +2340,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2291).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2328).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4612,16 +4649,53 @@ object S {
         "wx_map_pending" to R.string.wx_map_pending,
         "wx_map_regen" to R.string.wx_map_regen,
         "wx_nearby_title" to R.string.wx_nearby_title,
-        "wx_nearby_pending" to R.string.wx_nearby_pending,
         "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
         "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
         "wx_hi_title" to R.string.wx_hi_title,
         "wx_hi_pending" to R.string.wx_hi_pending,
         "wx_feed_pending" to R.string.wx_feed_pending,
+        "wx_nearby_location_time" to R.string.wx_nearby_location_time,
+        "wx_nearby_tab_people" to R.string.wx_nearby_tab_people,
+        "wx_nearby_tab_feed" to R.string.wx_nearby_tab_feed,
+        "wx_nearby_greet" to R.string.wx_nearby_greet,
+        "wx_nearby_reply" to R.string.wx_nearby_reply,
+        "wx_nearby_greeted_me_header" to R.string.wx_nearby_greeted_me_header,
+        "wx_nearby_tag_chatted" to R.string.wx_nearby_tag_chatted,
+        "wx_nearby_tag_friend" to R.string.wx_nearby_tag_friend,
+        "wx_nearby_tag_worldbook" to R.string.wx_nearby_tag_worldbook,
+        "wx_nearby_unknown_place" to R.string.wx_nearby_unknown_place,
+        "wx_nearby_empty" to R.string.wx_nearby_empty,
+        "wx_nearby_create_entry" to R.string.wx_nearby_create_entry,
+        "wx_nearby_create_hint" to R.string.wx_nearby_create_hint,
+        "wx_nearby_create_count" to R.string.wx_nearby_create_count,
+        "wx_nearby_create_confirm" to R.string.wx_nearby_create_confirm,
+        "wx_nearby_rescan" to R.string.wx_nearby_rescan,
+        "wx_nearby_menu_rename" to R.string.wx_nearby_menu_rename,
+        "wx_nearby_menu_delete" to R.string.wx_nearby_menu_delete,
+        "wx_nearby_rename_title" to R.string.wx_nearby_rename_title,
+        "wx_nearby_rename_hint" to R.string.wx_nearby_rename_hint,
+        "wx_nearby_delete_title" to R.string.wx_nearby_delete_title,
+        "wx_nearby_delete_text" to R.string.wx_nearby_delete_text,
+        "wx_nearby_delete_confirm" to R.string.wx_nearby_delete_confirm,
+        "wx_nearby_cancel" to R.string.wx_nearby_cancel,
+        "wx_nearby_confirm" to R.string.wx_nearby_confirm,
+        "wx_nearby_part_dawn" to R.string.wx_nearby_part_dawn,
+        "wx_nearby_part_morning" to R.string.wx_nearby_part_morning,
+        "wx_nearby_part_afternoon" to R.string.wx_nearby_part_afternoon,
+        "wx_nearby_part_evening" to R.string.wx_nearby_part_evening,
+        "wx_nearby_mood_joy" to R.string.wx_nearby_mood_joy,
+        "wx_nearby_mood_calm" to R.string.wx_nearby_mood_calm,
+        "wx_nearby_mood_low" to R.string.wx_nearby_mood_low,
+        "wx_nearby_mood_annoy" to R.string.wx_nearby_mood_annoy,
+        "wx_nearby_mood_guard" to R.string.wx_nearby_mood_guard,
+        "wx_nearby_error_time" to R.string.wx_nearby_error_time,
+        "wx_nearby_error_no_session" to R.string.wx_nearby_error_no_session,
+        "wx_nearby_error_no_map" to R.string.wx_nearby_error_no_map,
+        "wx_nearby_error_parse" to R.string.wx_nearby_error_parse,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2291).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2328).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6930,12 +7004,49 @@ object S {
         "wx_map_pending" to "地图绘制功能建设中",
         "wx_map_regen" to "重新生成地图",
         "wx_nearby_title" to "附近的人",
-        "wx_nearby_pending" to "附近的人建设中",
         "wx_nearby_refresh_batch" to "换一批",
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
         "wx_hi_title" to "打招呼",
         "wx_hi_pending" to "打招呼功能建设中",
         "wx_feed_pending" to "附近动态建设中",
+        "wx_nearby_location_time" to "当前位置：%1\$s · %2\$s",
+        "wx_nearby_tab_people" to "附近的人",
+        "wx_nearby_tab_feed" to "附近动态",
+        "wx_nearby_greet" to "打招呼",
+        "wx_nearby_reply" to "回复",
+        "wx_nearby_greeted_me_header" to "%1\$d 人给你打过招呼",
+        "wx_nearby_tag_chatted" to "聊过",
+        "wx_nearby_tag_friend" to "好友",
+        "wx_nearby_tag_worldbook" to "世界书",
+        "wx_nearby_unknown_place" to "未知地点",
+        "wx_nearby_empty" to "附近暂时没有人，试试「换一批」",
+        "wx_nearby_create_entry" to "想让附近有谁？",
+        "wx_nearby_create_hint" to "描述你想要的人：身份、性格、和你的关系……",
+        "wx_nearby_create_count" to "人数",
+        "wx_nearby_create_confirm" to "创建",
+        "wx_nearby_rescan" to "重新扫描世界书",
+        "wx_nearby_menu_rename" to "改名",
+        "wx_nearby_menu_delete" to "删除",
+        "wx_nearby_rename_title" to "改名",
+        "wx_nearby_rename_hint" to "新名字",
+        "wx_nearby_delete_title" to "删除附近的人",
+        "wx_nearby_delete_text" to "确认删除 %1\$s？打招呼记录与印象会一起清掉，他发过的动态显示为「已注销」。",
+        "wx_nearby_delete_confirm" to "删除",
+        "wx_nearby_cancel" to "取消",
+        "wx_nearby_confirm" to "确认",
+        "wx_nearby_part_dawn" to "凌晨",
+        "wx_nearby_part_morning" to "上午",
+        "wx_nearby_part_afternoon" to "下午",
+        "wx_nearby_part_evening" to "晚上",
+        "wx_nearby_mood_joy" to "愉悦",
+        "wx_nearby_mood_calm" to "平静",
+        "wx_nearby_mood_low" to "低落",
+        "wx_nearby_mood_annoy" to "烦躁",
+        "wx_nearby_mood_guard" to "戒备",
+        "wx_nearby_error_time" to "时间未同步：先在正文或聊天里推进时间，才能刷新附近的人",
+        "wx_nearby_error_no_session" to "还没有绑定正文会话",
+        "wx_nearby_error_no_map" to "地图还没初始化：先去「地图」页生成一次",
+        "wx_nearby_error_parse" to "这一批没有生成出来，再试一次",
     )
 }
