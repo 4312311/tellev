@@ -2,6 +2,7 @@ package app.tellev.core.wechat
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,7 +79,7 @@ class WechatMapModelsTest {
         assertNull(post.location)
     }
 
-    @Test fun `map engine stub lays out placed places and fog anchors deterministically`() {
+    @Test fun `map engine lays out local places and fog anchors deterministically`() {
         val map = WxMapData(
             id = "seed",
             places = listOf(
@@ -91,14 +92,19 @@ class WechatMapModelsTest {
         val engine = mapEngineForTest()
         val layout1 = engine.layout(map)
         val layout2 = engine.layout(map)
-        // 桩：有坐标的本地地点原样输出；远方地点 / 缺坐标地点不进主图；同图两次一致。
+        // Real 引擎：远方地点不进主图；缺坐标地点由引擎补位；同图两次一致。
         assertEquals(layout1, layout2)
-        assertEquals(listOf("p1"), layout1.places.map { it.placeId })
+        assertEquals(listOf("p1", "p3"), layout1.places.map { it.placeId })
+        val filled = layout1.places.first { it.placeId == "p3" }
+        assertTrue(filled.x >= 0f && filled.y >= 0f)
         assertEquals(1, layout1.fogAnchors.size)
         assertEquals("樱岛", layout1.fogAnchors.first().region)
-        assertTrue(engine.validate(map).ok)
+        // 校验只挑错：缺坐标的地点被报出来；只有 1 个本地地点且它缺坐标时非法比例 = 1 → 整图兜底。
+        val validation = engine.validate(map)
+        assertTrue(validation.errors.any { it.code == "missingCoord" && it.placeId == "p3" })
+        assertTrue(validation.severe)
     }
 }
 
-/** 测试用的引擎工厂（与 UI 侧解耦：M1 换 Real 时这里同步换）。 */
-internal fun mapEngineForTest() = app.tellev.core.wechat.map.WxMapEngineStub()
+/** 测试用的引擎工厂（与 UI 侧解耦：M1 已落 [WxMapEngineReal]）。 */
+internal fun mapEngineForTest() = app.tellev.core.wechat.map.WxMapEngineReal()

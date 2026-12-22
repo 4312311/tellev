@@ -2288,6 +2288,16 @@ object S {
     const val wx_map_title = "wx_map_title"
     const val wx_map_pending = "wx_map_pending"
     const val wx_map_regen = "wx_map_regen"
+    const val wx_map_need_story_time = "wx_map_need_story_time"
+    const val wx_map_init_failed = "wx_map_init_failed"
+    const val wx_map_init_invalid = "wx_map_init_invalid"
+    const val wx_map_regen_failed = "wx_map_regen_failed"
+    const val wx_map_feedback_invalid = "wx_map_feedback_invalid"
+    const val wx_map_validation_failed = "wx_map_validation_failed"
+    const val wx_map_issue_missing_coord = "wx_map_issue_missing_coord"
+    const val wx_map_issue_out_of_bounds = "wx_map_issue_out_of_bounds"
+    const val wx_map_issue_overlap = "wx_map_issue_overlap"
+    const val wx_map_issue_too_many = "wx_map_issue_too_many"
     const val wx_nearby_title = "wx_nearby_title"
     const val wx_nearby_pending = "wx_nearby_pending"
     const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
@@ -2303,7 +2313,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2291).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2301).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4611,6 +4621,16 @@ object S {
         "wx_map_title" to R.string.wx_map_title,
         "wx_map_pending" to R.string.wx_map_pending,
         "wx_map_regen" to R.string.wx_map_regen,
+        "wx_map_need_story_time" to R.string.wx_map_need_story_time,
+        "wx_map_init_failed" to R.string.wx_map_init_failed,
+        "wx_map_init_invalid" to R.string.wx_map_init_invalid,
+        "wx_map_regen_failed" to R.string.wx_map_regen_failed,
+        "wx_map_feedback_invalid" to R.string.wx_map_feedback_invalid,
+        "wx_map_validation_failed" to R.string.wx_map_validation_failed,
+        "wx_map_issue_missing_coord" to R.string.wx_map_issue_missing_coord,
+        "wx_map_issue_out_of_bounds" to R.string.wx_map_issue_out_of_bounds,
+        "wx_map_issue_overlap" to R.string.wx_map_issue_overlap,
+        "wx_map_issue_too_many" to R.string.wx_map_issue_too_many,
         "wx_nearby_title" to R.string.wx_nearby_title,
         "wx_nearby_pending" to R.string.wx_nearby_pending,
         "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
@@ -4621,7 +4641,7 @@ object S {
         "wx_feed_pending" to R.string.wx_feed_pending,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2291).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2301).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6929,6 +6949,16 @@ object S {
         "wx_map_title" to "地图",
         "wx_map_pending" to "地图绘制功能建设中",
         "wx_map_regen" to "重新生成地图",
+        "wx_map_need_story_time" to "请先绑定正文会话并同步微信时间，再初始化地图",
+        "wx_map_init_failed" to "地图初始化失败：%1\$s，已使用保底地图",
+        "wx_map_init_invalid" to "AI 返回的地图无法解析",
+        "wx_map_regen_failed" to "地图重新生成失败：%1\$s",
+        "wx_map_feedback_invalid" to "AI 返回的地图无法解析，请重试",
+        "wx_map_validation_failed" to "地图校验发现 %1\$d 处问题，可再次重新生成",
+        "wx_map_issue_missing_coord" to "缺少坐标",
+        "wx_map_issue_out_of_bounds" to "坐标越出画布",
+        "wx_map_issue_overlap" to "与其他地点距离过近",
+        "wx_map_issue_too_many" to "本地地点超过 16 个上限",
         "wx_nearby_title" to "附近的人",
         "wx_nearby_pending" to "附近的人建设中",
         "wx_nearby_refresh_batch" to "换一批",

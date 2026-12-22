@@ -2285,6 +2285,16 @@
     <string name="wx_map_title">地図</string>
     <string name="wx_map_pending">マップ作成機能は準備中です</string>
     <string name="wx_map_regen">マップを再生成</string>
+    <string name="wx_map_need_story_time">本文セッションを紐付け、WeChatの時刻を同期してから地図を初期化してください</string>
+    <string name="wx_map_init_failed">地図の初期化に失敗しました：%1$s、代わりに基本地図を使用します</string>
+    <string name="wx_map_init_invalid">モデルが返した地図を解析できません</string>
+    <string name="wx_map_regen_failed">地図の再生成に失敗しました：%1$s</string>
+    <string name="wx_map_feedback_invalid">再生成された地図を解析できません、もう一度お試しください</string>
+    <string name="wx_map_validation_failed">地図の検証で %1$d 件の問題が見つかりました、再生成できます</string>
+    <string name="wx_map_issue_missing_coord">座標がありません</string>
+    <string name="wx_map_issue_out_of_bounds">座標がキャンバス外です</string>
+    <string name="wx_map_issue_overlap">他の場所と近すぎます</string>
+    <string name="wx_map_issue_too_many">ローカル地点が16件を超えています</string>
     <string name="wx_nearby_title">近くの人</string>
     <string name="wx_nearby_pending">近くの人は準備中です</string>
     <string name="wx_nearby_refresh_batch">入れ替える</string>
