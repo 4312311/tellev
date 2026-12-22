@@ -86,4 +86,16 @@ class WechatNearbyScanTest {
         assertTrue(WechatNearbyScan.parseReply("我找不到角色。", setOf("e1")).isEmpty())
         assertTrue(WechatNearbyScan.parseReply("", setOf("e1")).isEmpty())
     }
+
+    @Test fun `macro placeholder entries are not characters`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"{{user}}"},
+                          {"entryId":"e2","name":"{{char}}"},
+                          {"entryId":"e3","name":"林夏"},
+                          {"entryId":"e4","name":"自述{ {user} }的我"}]}
+        """.trimIndent()
+        val parsed = WechatNearbyScan.parseReply(reply, setOf("e1", "e2", "e3", "e4"))
+        // e1/e2 是宏占位整条丢弃；e4 的花括号被空格隔开、不是宏，照常保留。
+        assertEquals(listOf("e3" to "林夏", "e4" to "自述{ {user} }的我"), parsed.map { it.entryId to it.name })
+    }
 }

@@ -103,6 +103,11 @@ fun WechatScreen(
     onOpenAppSettings: () -> Unit = {},
     /** 离开微信（无会话遮罩的返回键）：由宿主关闭覆盖层。 */
     onExit: () -> Unit = {},
+    /**
+     * 偶遇 / 「去现场」的开场文本出口（设计纪要 §6 / §9）：地图页与附近动态 tab 生成完
+     * 开场回调这里，宿主关微信层、切到正文聊天并预填输入框。
+     */
+    onStoryInput: (String) -> Unit = {},
 ) {
     // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
     // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
@@ -120,13 +125,18 @@ fun WechatScreen(
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
-            WechatScreenContent(viewModel, onOpenAppSettings, onExit)
+            WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput)
         }
     }
 }
 
 @Composable
-private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: () -> Unit, onExit: () -> Unit) {
+private fun WechatScreenContent(
+    viewModel: WechatViewModel,
+    onOpenAppSettings: () -> Unit,
+    onExit: () -> Unit,
+    onStoryInput: (String) -> Unit,
+) {
     // App 级「使用微信」总开关：关闭时整页遮罩（不透明——功能关了底下没有内容可透），
     // 正文上下文也不注入任何微信内容。
     val enabled by viewModel.enabled.collectAsState()
@@ -495,10 +505,18 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         }
         // 地图 / 附近的人：与媒体库同级的全屏推入层（设计纪要 §15）。
         WxSlideOver(visible = showMap) {
-            WechatMapPage(viewModel, onBack = { showMap = false })
+            WechatMapPage(
+                viewModel,
+                onBack = { showMap = false },
+                onEncounterOpening = onStoryInput,
+            )
         }
         WxSlideOver(visible = showNearby) {
-            WechatNearbyPage(viewModel, onBack = { showNearby = false })
+            WechatNearbyPage(
+                viewModel,
+                onBack = { showNearby = false },
+                onStoryInput = onStoryInput,
+            )
         }
         // 视频通话全屏页：排在聊天窗口/朋友圈/媒体库之上、资料页之下——通话页里点头像
         // 打开的资料页要能盖住通话页；最小化小窗留在最后单独组合（浮在资料页之上）。

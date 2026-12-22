@@ -1,5 +1,6 @@
 package app.tellev.feature.wechat
 
+import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMoodState
@@ -142,18 +143,23 @@ class WxMapUiTest {
     @Test
     fun `resolve people reads placeId first then placeRegion`() {
         val root = tmp.newFolder()
-        val contacts = listOf(
-            WxContact(id = "c1", nickname = "林夏", placeId = "p1"),
-            WxContact(id = "c2", nickname = "陈默", placeId = null, placeRegion = "青云宗"),
-            // 都没有 → 不上图。
-            WxContact(id = "c3", nickname = "路人"),
+        val mapData = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f)))
+        val data = WechatData(
+            map = mapData,
+            nowMillis = 1_000L,
+            contacts = listOf(
+                WxContact(id = "c1", nickname = "林夏", placeId = "p1"),
+                WxContact(id = "c2", nickname = "陈默", placeId = null, placeRegion = "青云宗"),
+                // 都没有 → 不上图。
+                WxContact(id = "c3", nickname = "路人"),
+            ),
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "苏清", placeId = "p1", mood = WxMoodState(mood = "愉悦"), statusText = "巡视宗门"),
+                WxNearbyPerson(id = "n2", name = "阿远", region = "樱岛"),
+                WxNearbyPerson(id = "n3", name = "漂着"),
+            ),
         )
-        val nearby = listOf(
-            WxNearbyPerson(id = "n1", name = "苏清", placeId = "p1", mood = WxMoodState(mood = "愉悦"), statusText = "巡视宗门"),
-            WxNearbyPerson(id = "n2", name = "阿远", region = "樱岛"),
-            WxNearbyPerson(id = "n3", name = "漂着"),
-        )
-        val people = wxMapResolvePeople(contacts, nearby, root)
+        val people = wxMapResolvePeople(data, root)
         assertEquals(4, people.size)
         // 联系人：placeId 非空用 placeId，否则 placeRegion；永远是好友（实线）。
         assertEquals("contact:c1", people[0].key)
@@ -172,15 +178,16 @@ class WxMapUiTest {
     @Test
     fun `people group by place and by region`() {
         val root = tmp.newFolder()
-        val people = wxMapResolvePeople(
-            contacts = emptyList(),
+        val data = WechatData(
+            map = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f))),
+            nowMillis = 1_000L,
             nearbyPeople = listOf(
                 WxNearbyPerson(id = "n1", name = "a", placeId = "p1"),
                 WxNearbyPerson(id = "n2", name = "b", placeId = "p1"),
                 WxNearbyPerson(id = "n3", name = "c", region = "雾都"),
             ),
-            root = root,
         )
+        val people = wxMapResolvePeople(data, root)
         assertEquals(2, wxMapPeopleAtPlace(people, "p1").size)
         assertEquals(1, wxMapPeopleInRegion(people, "雾都").size)
         assertTrue(wxMapPeopleAtPlace(people, "p404").isEmpty())

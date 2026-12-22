@@ -55,7 +55,8 @@ internal object WechatNearbyScan {
 
     /**
      * 解析扫描回复：entryId 不在 [validEntryIds] 里、或空名 / 重复的丢弃（重名条目各算各的，
-     * 只按 entryId 去重）。兼容裸数组回复。
+     * 只按 entryId 去重）。兼容裸数组回复。名字带宏占位（`{{user}}` / `{{char}}` 等）的
+     * 条目不是角色（是用户 / 主角占位），整条丢弃。
      */
     fun parseReply(reply: String, validEntryIds: Set<String> = emptySet()): List<ScannedCharacter> {
         val stripped = reply.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
@@ -70,10 +71,14 @@ internal object WechatNearbyScan {
             val entryId = obj["entryId"]?.jsonPrimitive?.content?.trim().orEmpty()
             if (entryId.isEmpty() || entryId !in validEntryIds || entryId in seen) continue
             val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty()
-            if (name.isEmpty()) continue
+            if (!isPersonName(name)) continue
             seen += entryId
             result += ScannedCharacter(entryId, name)
         }
         return result
     }
+
+    /** 合格的角色名：非空、不含 `{{…}}` 宏占位（{{user}} / {{char}} 条目不是附近的人）。 */
+    internal fun isPersonName(name: String): Boolean =
+        name.isNotBlank() && !name.contains("{{") && !name.contains("}}")
 }

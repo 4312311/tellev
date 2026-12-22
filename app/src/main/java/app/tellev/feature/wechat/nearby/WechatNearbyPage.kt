@@ -57,7 +57,12 @@ import app.tellev.core.wechat.WechatTimeFormat
  * 进页 LaunchedEffect：openNearby()（空池生成首批 + 懒刷新）+ markNearbySeen()。
  */
 @Composable
-internal fun WechatNearbyPage(viewModel: WechatViewModel, onBack: () -> Unit) {
+internal fun WechatNearbyPage(
+    viewModel: WechatViewModel,
+    onBack: () -> Unit,
+    /** 「去现场」等开场文本出口：转交宿主关微信层、切正文并预填输入框（M7 接线）。 */
+    onStoryInput: (String) -> Unit = {},
+) {
     val module = viewModel.nearbyModule
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
@@ -103,7 +108,7 @@ internal fun WechatNearbyPage(viewModel: WechatViewModel, onBack: () -> Unit) {
             NearbyHeaderLine(data = data, segmentKey = segment)
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
-                WxLocalFeedTab(viewModel)
+                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput)
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(

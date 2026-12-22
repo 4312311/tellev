@@ -160,7 +160,8 @@ internal object WechatNearbyGenerator {
         for (element in array) {
             val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
             val name = dto.name.trim()
-            if (name.isEmpty()) continue
+            // 宏占位名（{{user}} 等）不是人，丢弃（与世界书扫描同一守卫）。
+            if (!WechatNearbyScan.isPersonName(name)) continue
             if (normalizeName(name) in existingNames.map(::normalizeName) || normalizeName(name) in taken) {
                 dropped += name
                 continue

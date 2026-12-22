@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
@@ -199,17 +201,18 @@ internal data class WxMapPerson(
 )
 
 /**
- * 把存档里的联系人 + 附近的人解析成地图上的人（M3 只按字段直读，不做作息回落——
- * effectivePlace 由 M2 提供，这里不调它）：placeId 非空用 placeId，否则用 placeRegion。
+ * 把存档里的联系人 + 附近的人解析成地图上的人：联系人经 [WechatRoutine.effectivePlace]
+ * 解析（剧情 / 微信标签新鲜用标签，过期或没有回落作息表）；附近的人直读字段
+ * （placeId 非空用 placeId，否则 region）。
  */
 internal fun wxMapResolvePeople(
-    contacts: List<WxContact>,
-    nearbyPeople: List<WxNearbyPerson>,
+    data: WechatData,
     root: File,
 ): List<WxMapPerson> = buildList {
-    for (c in contacts) {
-        val placeId = c.placeId?.takeIf { it.isNotBlank() }.orEmpty()
-        val region = if (placeId.isEmpty()) c.placeRegion.trim() else ""
+    for (c in data.contacts) {
+        val resolved = WechatRoutine.effectivePlace(data, c, data.nowMillis)
+        val placeId = resolved?.first.orEmpty()
+        val region = if (placeId.isEmpty()) resolved?.second.orEmpty().trim() else ""
         if (placeId.isEmpty() && region.isEmpty()) continue
         add(
             WxMapPerson(
@@ -228,7 +231,7 @@ internal fun wxMapResolvePeople(
             ),
         )
     }
-    for (p in nearbyPeople) {
+    for (p in data.nearbyPeople) {
         val placeId = p.placeId.trim()
         val region = if (placeId.isEmpty()) p.region.trim() else ""
         if (placeId.isEmpty() && region.isEmpty()) continue

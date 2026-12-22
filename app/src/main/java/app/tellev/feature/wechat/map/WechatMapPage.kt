@@ -86,9 +86,9 @@ internal fun WechatMapPage(
     var showNearby by remember { mutableStateOf(false) }
 
     val graph = LocalTellevGraph.current
-    // 地图上的人：联系人 + 附近的人按字段直读（placeId 非空用 placeId，否则 placeRegion）。
-    val people = remember(data.contacts, data.nearbyPeople, graph) {
-        wxMapResolvePeople(data.contacts, data.nearbyPeople, graph.dataStore.layout.root.toFile())
+    // 地图上的人：联系人经作息回落（WechatRoutine.effectivePlace）解析；附近的人直读字段。
+    val people = remember(data, graph) {
+        wxMapResolvePeople(data, graph.dataStore.layout.root.toFile())
     }
     // 底图几何：同图缓存，AI 重生成 / 坐标变化才重算（设计纪要 §14.5）。
     val layout = remember(map) { map?.let { viewModel.mapModule.engine.layout(it) } }

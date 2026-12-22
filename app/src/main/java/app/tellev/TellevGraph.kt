@@ -83,6 +83,13 @@ class TellevGraph private constructor(
     val importedCardSignal = MutableStateFlow(0L)
 
     /**
+     * 微信 → 正文的外部输入预填（设计纪要 §6 / §9 偶遇与「去现场」）：微信侧生成完开场
+     * 文本写进来，TellevRoot 关微信覆盖层并切到聊天 tab，ChatScreen 收流写进输入框后
+     * 置 null（用户可改可发）。单值即可——同时只会有一场偶遇。
+     */
+    val wechatEncounterOpening = MutableStateFlow<String?>(null)
+
+    /**
      * Media-gen settings saved from the settings screen (the only emitter — runner-side
      * cursor/preset writes go straight to the store and don't emit). The chat ViewModel
      * collects it to rescan the latest floor when the generation gate flips (master switch

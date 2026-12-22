@@ -513,6 +513,7 @@ fun TellevRoot() {
                     onOpenSettings = { navigateToTab(TellevTab.Settings.route) },
                     onOpenPlugins = { navigateToTab(TellevTab.Extensions.route) },
                     onOpenProviderSettings = { navController.navigate("settings/providers") },
+                    pendingInput = graph.wechatEncounterOpening,
                 )
             }
 
@@ -784,6 +785,12 @@ fun TellevRoot() {
             onOpenAppSettings = {
                 wechatOpen = false
                 navigateToTab(TellevTab.Settings.route)
+            },
+            // 偶遇 / 去现场的开场：关微信层、切到聊天 tab、预填正文输入框（ChatScreen 收流消费）。
+            onStoryInput = { text ->
+                wechatOpen = false
+                graph.wechatEncounterOpening.value = text
+                navigateToTab(TellevTab.Chat.route)
             },
         )
     }

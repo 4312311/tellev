@@ -118,6 +118,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -136,6 +137,11 @@ fun ChatScreen(
     onOpenSettings: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenProviderSettings: () -> Unit = {},
+    /**
+     * 外部预填正文输入框的通道（微信偶遇 / 「去现场」生成开场后跳回正文）：流里有值就
+     * 写进输入框并消费掉。默认 null = 没有外部来源。
+     */
+    pendingInput: MutableStateFlow<String?>? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -200,6 +206,7 @@ fun ChatScreen(
                 onOpenPlugins = onOpenPlugins,
                 onOpenProviderSettings = onOpenProviderSettings,
                 pageSnackbarHostState = snackbarHostState,
+                pendingInput = pendingInput,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -222,6 +229,8 @@ private fun ChatContentScreen(
     onOpenProviderSettings: () -> Unit,
     /** Page-level snackbar (the outer Scaffold's host); the preview dialog covers it. */
     pageSnackbarHostState: SnackbarHostState,
+    /** 外部预填正文输入框的通道（微信偶遇 / 去现场；null = 没有外部来源）。 */
+    pendingInput: MutableStateFlow<String?>? = null,
     modifier: Modifier = Modifier,
 ) {
     val mediaRecords by viewModel.mediaRecords.collectAsState()
@@ -248,6 +257,15 @@ private fun ChatContentScreen(
     var followLatest by remember(state.currentSession?.id) { mutableStateOf(true) }
     val keyboardController = LocalSoftwareKeyboardController.current
     var inputText by rememberSaveable { mutableStateOf("") }
+    // 外部预填（微信偶遇 / 去现场的开场）：覆盖草稿一次，用完即清（可再改再发）。
+    LaunchedEffect(pendingInput) {
+        pendingInput?.collect { pending ->
+            if (pending != null) {
+                inputText = pending
+                pendingInput.value = null
+            }
+        }
+    }
     var showSessionPanel by rememberSaveable { mutableStateOf(false) }
     var sessionsPendingDelete by remember { mutableStateOf<List<ChatSessionSummary>>(emptyList()) }
     var showMoreMenu by remember { mutableStateOf(false) }
