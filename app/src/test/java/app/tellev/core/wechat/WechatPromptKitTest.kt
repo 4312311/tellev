@@ -790,6 +790,38 @@ class WechatPromptKitTest {
         assertEquals(listOf("吃了吗", "在吗"), latest.map { it.text })
     }
 
+    @Test fun `private pending excludes call messages both as input and as AI resets`() {
+        val messages = listOf(
+            WxMessage(id = "a1", senderId = "p1", type = WX_MSG_TEXT, text = "早呀", fromAi = true),
+            WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "吃了吗"),
+            // 未回复的通话用户消息：raw 口径会把它算成待回复。
+            WxMessage(id = "ucall", senderId = WX_ME, type = WX_MSG_TEXT, text = "（凑近镜头）", callId = "call-1"),
+            // 通话里的 AI 回复：raw 口径会把它当成一轮回复、冲掉普通待回复。
+            WxMessage(id = "acall", senderId = "p1", type = WX_MSG_TEXT, text = "看得到", fromAi = true, callId = "call-1"),
+        )
+        val chat = singleChat("p1", messages)
+        assertEquals(listOf("m1"), WechatPromptKit.latestPrivateUserMessages(chat).map { it.id })
+        // chatUserTurn 的普通轮次也只带普通待回复消息。
+        val turn = WechatPromptKit.chatUserTurn(data(contacts = listOf(contact("p1", "林雨"))), chat)
+        assertTrue(turn.contains("吃了吗"))
+        assertFalse(turn.contains("凑近镜头"))
+        assertFalse(turn.contains("看得到"))
+        val withUnansweredCall = singleChat("p1", messages.take(3))
+        assertEquals(2, WechatPromptKit.latestUserMessages(withUnansweredCall).size)
+        assertEquals(listOf("m1"), WechatPromptKit.latestPrivateUserMessages(withUnansweredCall).map { it.id })
+    }
+
+    @Test fun `last reply ids ignore call messages`() {
+        val messages = listOf(
+            WxMessage(id = "a1", senderId = "p1", type = WX_MSG_TEXT, text = "早呀", fromAi = true),
+            WxMessage(id = "u1", senderId = WX_ME, type = WX_MSG_TEXT, text = "吃了吗"),
+            WxMessage(id = "a2", senderId = "p1", type = WX_MSG_TEXT, text = "吃了", fromAi = true),
+            WxMessage(id = "ucall", senderId = WX_ME, type = WX_MSG_TEXT, text = "喂", callId = "call-1"),
+            WxMessage(id = "acall", senderId = "p1", type = WX_MSG_TEXT, text = "在", fromAi = true, callId = "call-1"),
+        )
+        assertEquals(listOf("a2"), WechatPromptKit.lastReplyIds(singleChat("p1", messages)))
+    }
+
     @Test fun `contact prompt carries world text and story background with the user's name`() {
         val prompt = WechatPromptKit.buildContactSystemPrompt(
             settings = WechatSettings(),

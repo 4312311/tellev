@@ -146,4 +146,21 @@ class WechatVideoCallPageTest {
         assertEquals(0, callPendingCount(d.chat("p1"), "c3"))
         assertEquals(0, callPendingCount(null, "c1"))
     }
+
+    @Test fun `reply count counts this call's AI messages only`() {
+        val me = app.tellev.core.wechat.WX_ME
+        val d = data(
+            msg("a1", callId = "c1", sender = "p1", fromAi = true),
+            msg("f1", WX_MSG_IMAGE, callId = "c1", sender = "p1", fromAi = true),
+            msg("u1", callId = "c1", sender = me),
+            // 普通私聊的 AI 回复、别场通话的 AI 消息、对方不带 fromAi 的消息都不算。
+            msg("plain", sender = "p1", fromAi = true),
+            msg("a2", callId = "c2", sender = "p1", fromAi = true),
+            msg("other", callId = "c1", sender = "p1"),
+        )
+        assertEquals(2, callReplyCount(d.chat("p1"), "c1"))
+        assertEquals(1, callReplyCount(d.chat("p1"), "c2"))
+        assertEquals(0, callReplyCount(d.chat("p1"), "c3"))
+        assertEquals(0, callReplyCount(null, "c1"))
+    }
 }

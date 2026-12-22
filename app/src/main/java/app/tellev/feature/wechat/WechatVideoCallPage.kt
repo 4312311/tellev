@@ -270,6 +270,12 @@ internal fun callPendingCount(chat: WxChat?, callId: String): Int {
     return WechatPromptKit.latestUserMessages(chat).count { it.callId == callId }
 }
 
+/** 本场通话里对方已回复的消息条数（台词 / 道具 / 画面帧）：最小化小窗据此判断来了新回复。 */
+internal fun callReplyCount(chat: WxChat?, callId: String): Int {
+    if (chat == null) return 0
+    return chat.messages.count { it.callId == callId && it.fromAi && it.senderId != WX_ME }
+}
+
 @Composable
 internal fun WechatVideoCallPage(
     state: VideoCallPageState,
@@ -317,9 +323,14 @@ internal fun WechatVideoCallPage(
     onDecline: () -> Unit = {},
     onCancel: () -> Unit = {},
     onClose: () -> Unit = {},
+    /** 点头像进联系人资料页（拨号 / 通话 / 快照共用）；null = 不提供入口。 */
+    onOpenProfile: ((String) -> Unit)? = null,
 ) {
     when (state) {
-        is VideoCallPageState.Dialing -> DialingPage(data = data, contactId = state.contactId, onCancel = onCancel)
+        is VideoCallPageState.Dialing -> DialingPage(
+            data = data, contactId = state.contactId, onCancel = onCancel,
+            onAvatarClick = onOpenProfile?.let { cb -> { cb(state.contactId) } },
+        )
         is VideoCallPageState.InCall -> CallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
             generating = generating, frameBusy = frameBusy, xrayBusy = xrayBusy,
@@ -334,6 +345,7 @@ internal fun WechatVideoCallPage(
             onClearCallBackground = onClearCallBackground,
             onEditMessage = onEditMessage, onDeleteMessage = onDeleteMessage,
             propFxQueue = propFxQueue, onConsumePropFx = onConsumePropFx,
+            onOpenProfile = onOpenProfile,
         )
         is VideoCallPageState.Incoming -> IncomingPage(
             data = data, contactId = state.contactId, onAccept = onAccept, onDecline = onDecline,
@@ -342,6 +354,7 @@ internal fun WechatVideoCallPage(
             state = state, data = data, chat = chat, dataRoot = dataRoot,
             settings = settings,
             onClose = onClose,
+            onOpenProfile = onOpenProfile,
         )
     }
 }
@@ -387,6 +400,8 @@ private fun CallPage(
     /** AI 道具特效队列（VM 排队，最小化时攒着）：通话页顺序播、播完消费。 */
     propFxQueue: List<WechatViewModel.CallPropFx> = emptyList(),
     onConsumePropFx: (Long) -> Unit = {},
+    /** 点头像进联系人资料页；null = 不提供入口。 */
+    onOpenProfile: ((String) -> Unit)? = null,
 ) {
     // 挂断总结卡片直接从 state.summary 取（挂断后 ViewModel 会更新 InCall 状态携带它）。
     val summary = state.summary
@@ -589,6 +604,7 @@ private fun CallPage(
             val (prop, count) = WxCallProps.parseAct(msg.act)
             if (prop != null) launchPropFx(prop, count)
         },
+        onAvatarClick = onOpenProfile?.let { cb -> { cb(state.contactId) } },
         headerMenu = {
             CallHeaderMenu(
                 dayNight = normalizeCallDayNight(settings.callDayNight),
@@ -762,6 +778,7 @@ private fun SnapshotPage(
     dataRoot: File,
     settings: WechatSettings,
     onClose: () -> Unit,
+    onOpenProfile: ((String) -> Unit)? = null,
 ) {
     val call = state.call
     var bubblesVisible by rememberSaveable(call.id) { mutableStateOf(true) }
@@ -803,6 +820,7 @@ private fun SnapshotPage(
         onLensDismiss = { lensOpen = false },
         // 快照不放 ⋯ 菜单（只读，§8.3），但右侧工具栏位置照常保留放大镜（有透视的帧才亮）。
         onLensOpen = if (textCall) null else { { lensOpen = true } },
+        onAvatarClick = onOpenProfile?.let { cb -> { cb(call.contactId) } },
     ) {
         // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -860,6 +878,8 @@ private fun CallStage(
     onReplayProp: (WxMessage) -> Unit = {},
     /** 顶栏右侧的 ⋯ 菜单（§8.3）；快照页不传（只读）。 */
     headerMenu: (@Composable () -> Unit)? = null,
+    /** 点头像进资料页；null = 不提供入口。 */
+    onAvatarClick: (() -> Unit)? = null,
     bottom: @Composable () -> Unit,
 ) {
     val lastIndex = frames.lastIndex
@@ -922,6 +942,7 @@ private fun CallStage(
                 dayPart = dayPart,
                 textCall = textCall,
                 backgroundPath = backgroundPath,
+                onAvatarClick = onAvatarClick,
                 onIndexChange = { frameIndex = it },
             )
         }
@@ -995,6 +1016,7 @@ private fun CallStage(
                 onMinimize = onMinimize,
                 menu = headerMenu,
                 darkUi = darkUi,
+                onAvatarClick = onAvatarClick,
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 if (bubblesVisible) {
@@ -1154,6 +1176,8 @@ private fun CallHeader(
     onMinimize: (() -> Unit)?,
     menu: (@Composable () -> Unit)? = null,
     darkUi: Boolean = false,
+    /** 点头像进联系人资料页；null = 不可点。 */
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     val contact = data.contact(contactId)
     val name = contact?.displayName().orEmpty().ifBlank { "?" }
@@ -1189,19 +1213,25 @@ private fun CallHeader(
             }
             Spacer(Modifier.width(10.dp))
         }
-        WxAvatarRing(
-            glow = avatarGlow,
-            size = 36.dp,
-            corner = 18.dp,
-            tint = Color.White,
+        Box(
+            Modifier.then(
+                if (onAvatarClick != null) Modifier.clickable(onClick = onAvatarClick) else Modifier,
+            ),
         ) {
-            WxAvatar(
-                file = rememberWxAvatarFile(contact),
-                name = name,
+            WxAvatarRing(
+                glow = avatarGlow,
                 size = 36.dp,
                 corner = 18.dp,
-                modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
-            )
+                tint = Color.White,
+            ) {
+                WxAvatar(
+                    file = rememberWxAvatarFile(contact),
+                    name = name,
+                    size = 36.dp,
+                    corner = 18.dp,
+                    modifier = Modifier.border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -1400,6 +1430,8 @@ private fun CallFrameCarousel(
     dayPart: CallDayPart,
     textCall: Boolean = false,
     backgroundPath: String? = null,
+    /** 占位大头像点击进联系人资料页；null = 不可点。 */
+    onAvatarClick: (() -> Unit)? = null,
     onIndexChange: (Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
@@ -1424,8 +1456,14 @@ private fun CallFrameCarousel(
                             .padding(top = 96.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
-                            WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                        Box(
+                            Modifier.then(
+                                if (onAvatarClick != null) Modifier.clickable(onClick = onAvatarClick) else Modifier,
+                            ),
+                        ) {
+                            WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
+                                WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                            }
                         }
                     }
                 }
@@ -1440,7 +1478,11 @@ private fun CallFrameCarousel(
                     .padding(top = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.alpha(0.5f)) {
+                Box(
+                    Modifier.alpha(0.5f).then(
+                        if (onAvatarClick != null) Modifier.clickable(onClick = onAvatarClick) else Modifier,
+                    ),
+                ) {
                     WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
                         WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
                     }
@@ -2798,7 +2840,13 @@ private fun WxEditorIconButton(icon: WxIconData, enabled: Boolean, contentDescri
 // ----------------------------------------------------------------------
 
 @Composable
-private fun DialingPage(data: WechatData, contactId: String, onCancel: () -> Unit) {
+private fun DialingPage(
+    data: WechatData,
+    contactId: String,
+    onCancel: () -> Unit,
+    /** 大头像点击进联系人资料页；null = 不可点。 */
+    onAvatarClick: (() -> Unit)? = null,
+) {
     BackHandler { onCancel() }
     val name = data.contact(contactId)?.displayName().orEmpty().ifBlank { "?" }
     val pulse by rememberInfiniteTransition(label = "dialing").animateFloat(
@@ -2830,7 +2878,13 @@ private fun DialingPage(data: WechatData, contactId: String, onCancel: () -> Uni
                         }
                         .background(Color.White, CircleShape),
                 )
-                WxContactAvatar(data = data, contactId = contactId, size = 100.dp)
+                Box(
+                    Modifier.then(
+                        if (onAvatarClick != null) Modifier.clickable(onClick = onAvatarClick) else Modifier,
+                    ),
+                ) {
+                    WxContactAvatar(data = data, contactId = contactId, size = 100.dp)
+                }
             }
             Spacer(Modifier.height(20.dp))
             Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -2939,6 +2993,8 @@ internal fun WechatMinimizedCall(
     dayPart: CallDayPart = CallDayPart.DAY,
     onExpand: () -> Unit,
     onHangUp: () -> Unit,
+    /** 小窗已闪动提示过新回复：清掉会话上的未读标记。 */
+    onReplySeen: () -> Unit = {},
 ) {
     var nowElapsed by remember(call.callId) { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(call.callId) {
@@ -2975,6 +3031,31 @@ internal fun WechatMinimizedCall(
                 }
             } else {
                 pulse.snapTo(1f)
+            }
+        }
+        // 小窗最小化期间来了新的 AI 回复：绿色光圈快闪 + 轻缩放三下提示（纯展示层）。
+        // 本地回复条数变化覆盖「小窗在场时来到的回复（含异步落地的画面帧）」；
+        // 会话上的 unreadReply 覆盖「最小化后离开微信、回来才挂载小窗」的场景。
+        val replyCount = callReplyCount(data.chat(call.chatId), call.callId)
+        var lastReplyCount by remember(call.callId) { mutableIntStateOf(replyCount) }
+        var unreadSeen by remember(call.callId) { mutableStateOf(false) }
+        val notify = remember(call.callId) { Animatable(0f) }
+        LaunchedEffect(replyCount, call.unreadReply) {
+            val roomUnread = call.unreadReply && !unreadSeen
+            val arrived = replyCount > lastReplyCount || roomUnread
+            lastReplyCount = replyCount
+            if (call.unreadReply) {
+                unreadSeen = true
+            } else {
+                unreadSeen = false
+            }
+            if (arrived) {
+                notify.snapTo(0f)
+                repeat(3) {
+                    notify.animateTo(1f, tween(durationMillis = 160))
+                    notify.animateTo(0f, tween(durationMillis = 220))
+                }
+                if (call.unreadReply) onReplySeen()
             }
         }
         Box(
@@ -3020,15 +3101,17 @@ internal fun WechatMinimizedCall(
                 .padding(12.dp),
         ) {
             // 按住光圈：环卡片一圈略外扩的微信绿描边（三层描边模拟柔光），垫在卡片下面。
+            // 新回复闪烁复用同一圈：按住时呼吸，回复到达时快闪三下（不按住也亮）。
             Box(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer {
-                        val g = glow
-                        val s = 1f + 0.05f * g
+                        val press = glow * pulse.value
+                        val flash = notify.value
+                        val s = 1f + 0.05f * press + 0.07f * flash
                         scaleX = s
                         scaleY = s
-                        alpha = g * pulse.value
+                        alpha = maxOf(press, flash)
                     }
                     .drawBehind {
                         val corner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
@@ -3059,7 +3142,7 @@ internal fun WechatMinimizedCall(
                 Modifier
                     .width(104.dp)
                     .graphicsLayer {
-                        val s = 1f + 0.03f * glow
+                        val s = 1f + 0.03f * glow + 0.04f * notify.value
                         scaleX = s
                         scaleY = s
                     }

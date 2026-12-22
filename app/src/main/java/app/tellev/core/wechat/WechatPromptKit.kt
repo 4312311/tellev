@@ -1104,7 +1104,7 @@ object WechatPromptKit {
                 val windowed = if (days < 0) chat else chat.copy(
                     messages = chat.messages.filter { it.createdAtMillis >= cutoff },
                 )
-                val pending = latestUserMessages(windowed).size
+                val pending = latestPrivateUserMessages(windowed).size
                 val name = data.chatPromptName(windowed).ifBlank { "?" }
                 append("◆ ").append(if (windowed.type == WX_CHAT_GROUP) "群聊「$name」" else "与「$name」的私聊")
                 append(
@@ -1311,7 +1311,7 @@ object WechatPromptKit {
      * （通话规则不允许输出 [语音]）。
      */
     fun userVoiceReminder(chat: WxChat): String {
-        val pendingVoice = latestUserMessages(chat).any { it.type == WX_MSG_VOICE }
+        val pendingVoice = latestPrivateUserMessages(chat).any { it.type == WX_MSG_VOICE }
         if (pendingVoice) {
             return if (chat.type == WX_CHAT_GROUP) USER_VOICE_REMINDER_GROUP else USER_VOICE_REMINDER_SINGLE
         }
@@ -1381,7 +1381,7 @@ object WechatPromptKit {
         call: Boolean = false,
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
     ): String {
-        val latest = latestUserMessages(chat)
+        val latest = if (call) latestUserMessages(chat) else latestPrivateUserMessages(chat)
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier, mediaFullCount = mediaFullCount)
         val baseReminder = chatReplyFormatReminder(chat.type == WX_CHAT_GROUP)
         val reminder = (if (chat.type != WX_CHAT_GROUP && peerGroupText.isNotBlank()) {
@@ -2759,15 +2759,24 @@ object WechatPromptKit {
     }
 
     /**
+     * 私聊/群聊普通消息的待回复用户消息：视频通话的全部消息（台词/动作/道具/帧/通话记录，
+     * 带 callId）都不算——既不作为待回复输入，也不重置待回复状态。
+     */
+    fun latestPrivateUserMessages(chat: WxChat, myId: String = WX_ME): List<WxMessage> =
+        latestUserMessages(chat.copy(messages = chat.messages.filter { it.callId == null }), myId)
+
+    /**
      * 最近一轮 AI 回复的消息 id：最后一条用户消息之后的全部消息（含同一轮带出来的系统
      * 提示）。「重新生成」撤掉的就是这一段。为空 = 没有可撤的：最后一条是用户自己发的
-     * （待回复，那是 [latestUserMessages] 的事），或者这一段里没有 AI 消息、窗口里没有
+     * （待回复，那是 [latestPrivateUserMessages] 的事），或者这一段里没有 AI 消息、窗口里没有
      * 用户消息（重新要回复也没有可回答的内容）。
      */
     fun lastReplyIds(chat: WxChat, myId: String = WX_ME): List<String> {
-        val cut = chat.messages.indexOfLast { it.senderId == myId }
+        // 私聊窗口的「重新生成」只看普通消息：视频通话消息不出现在私聊列表里，也不折算成一轮回复。
+        val ordinary = chat.messages.filter { it.callId == null }
+        val cut = ordinary.indexOfLast { it.senderId == myId }
         if (cut < 0) return emptyList()
-        val tail = chat.messages.drop(cut + 1)
+        val tail = ordinary.drop(cut + 1)
         if (tail.none { it.fromAi && it.senderId != myId }) return emptyList()
         return tail.map { it.id }
     }

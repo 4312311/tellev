@@ -102,4 +102,44 @@ class WechatContactMergeTest {
         assertEquals(listOf("江棠"), merged.contacts.map { it.id })
         assertEquals(listOf("c2"), merged.chats.map { it.id })
     }
+
+    @Test fun `append keeps every existing contact untouched and only adds unseen names`() {
+        val old = ai("wxa-江棠", "江棠", persona = "旧人设").copy(avatarPath = "user/avatars/jt.png")
+        val current = WechatData(contacts = listOf(old, manual("wxc-1", "林芝夏")))
+        val appended = WechatContactMerge.appendNewContacts(
+            current,
+            listOf(
+                ai("wxa-江棠", "江棠", persona = "新人设"),
+                ai("wxa-林芝夏", "林芝夏", persona = "和手动联系人同名"),
+                ai("wxa-陈阳", "陈阳", persona = "新来的"),
+                ai("wxa-陈阳", "陈阳", persona = "生成结果内重复"),
+                ai("wxa- ", " ", persona = "空名"),
+            ),
+        )
+        assertEquals(listOf("wxa-江棠", "wxc-1", "wxa-陈阳"), appended.contacts.map { it.id })
+        assertEquals("旧人设", appended.contacts[0].persona)
+        assertEquals("user/avatars/jt.png", appended.contacts[0].avatarPath)
+        assertEquals("新来的", appended.contacts[2].persona)
+    }
+
+    @Test fun `replace all clears every contact chat moment and relationship`() {
+        val current = WechatData(
+            contacts = listOf(manual("wxc-1", "Lin"), ai("wxa-江棠", "江棠")),
+            chats = listOf(
+                WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "wxc-1"),
+                WxChat(id = "c2", type = WX_CHAT_SINGLE, contactId = "wxa-江棠"),
+                WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("wxc-1", "wxa-江棠")),
+            ),
+            moments = listOf(WxMomentPost(id = "p1", no = 1, contactId = "wxa-江棠", text = "动态")),
+            relationships = mapOf("wxa-江棠" to WxRelationship(contactId = "wxa-江棠")),
+        )
+        val replaced = WechatContactMerge.replaceAllContacts(
+            current,
+            listOf(ai("wxa-新人", "新人", persona = "新人设"), ai("wxa-新人", "新人")),
+        )
+        assertEquals(listOf("wxa-新人"), replaced.contacts.map { it.id })
+        assertEquals(listOf("g1"), replaced.chats.map { it.id })
+        assertTrue(replaced.moments.isEmpty())
+        assertTrue(replaced.relationships.isEmpty())
+    }
 }

@@ -95,6 +95,11 @@ wx_menu_ai_contacts	AI 生成联系人
 wx_me_ai_contacts_desc	从勾选的世界书里提取主要角色
 wx_ai_intro	根据「世界书设置」里勾选的条目和剧情背景，提取主要角色生成联系人。想调整结果，改「提示词设置」里的 AI 联系人生成提示词。
 wx_ai_existing	已有 %1$d 个 AI 生成的联系人
+wx_ai_mode_prompt	已有 %1$d 个联系人，请选择生成方式：
+wx_ai_mode_append	增量添加
+wx_ai_mode_append_desc	保留现有联系人，只追加 AI 新生成的联系人（同名不覆盖）
+wx_ai_mode_replace	全量替换
+wx_ai_mode_replace_desc	清空全部现有联系人后按 AI 结果重新生成，相关聊天记录、朋友圈和攻略记录会一并删除
 wx_ai_no_worlds	还没有勾选世界书条目。AI 联系人按「世界书设置」里勾选的条目生成，先去勾选。
 wx_ai_go_worlds	去选择世界书
 wx_ai_generating	正在生成联系人…

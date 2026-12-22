@@ -288,8 +288,8 @@ internal fun WechatChatWindow(
     }
 
     // 自上次回复以来用户发的条数：待回复条出现/消失会改变列表视口，滚到底时要算上它。
-    // 通话里的用户消息（带 callId）不算——它们只由通话轮次回答，不出现在私聊输入流里。
-    val pendingCount = WechatPromptKit.latestUserMessages(chat).count { it.callId == null }
+    // 视频通话里的消息全部不算——它们不由私聊轮次回答。
+    val pendingCount = WechatPromptKit.latestPrivateUserMessages(chat).size
 
     // 私聊列表可见消息：过滤视频通话的内容消息（callId != null 且非 system 的台词/帧），
     // 只留普通消息与通话记录行（记录行 type=system 带 callId，必须放行——§3.4）。
@@ -511,10 +511,10 @@ internal fun WechatChatWindow(
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
                             onAvatarTap = { target ->
-                                // 点头像看大图（不再直接开资料页，资料入口在 ⋯ 菜单）。
-                                data.contact(target.senderId)?.let { contact ->
-                                    wxAvatarMediaRecord(contact)?.let { lightboxRecord = it }
-                                }
+                                // 点联系人头像进资料页（私聊/群聊共用；群聊进该成员资料页）。
+                                val id = target.senderId.takeIf { it.isNotBlank() && it != WX_ME }
+                                    ?: if (chat.type == WX_CHAT_SINGLE) chat.contactId else null
+                                if (id != null && data.contact(id) != null) onOpenProfile(id)
                             },
                             menuOpen = menuForId == msg.id,
                             onOpenMenu = { menuForId = msg.id },
@@ -732,6 +732,7 @@ internal fun WechatChatWindow(
             data = data,
             chat = chat,
             dataRoot = dataRoot,
+            onOpenProfile = onOpenProfile,
             onCancel = { viewModel.cancelDial() },
         )
     }
@@ -744,6 +745,7 @@ internal fun WechatChatWindow(
                 data = data,
                 chat = chat,
                 dataRoot = dataRoot,
+                onOpenProfile = onOpenProfile,
                 onClose = { snapshotCallId = null },
             )
         }
@@ -1189,7 +1191,7 @@ internal fun formatPhoneClock(millis: Long): String =
  * 计时——手指不动时 Press 与 Release 之间没有任何事件，按「事件到达」计时的写法永远不会触发；
  * 等待期间列表滚动接管（move 被消费）即取消；长按触发后吃掉剩余的 up，气泡内不再当成一次点击。
  */
-private fun Modifier.messageLongPress(onLongPress: () -> Unit): Modifier = pointerInput(Unit) {
+private fun Modifier.messageLongPress(onLongPress: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         // Final pass：气泡内 clickable 和列表滚动在这一轮有没有接管，这时都已见分晓。
@@ -1205,7 +1207,7 @@ private fun Modifier.messageLongPress(onLongPress: () -> Unit): Modifier = point
         } == null
         if (!timedOut) return@awaitEachGesture
         down.consume()
-        onLongPress()
+        onLongPress(down.position)
         // 长按已开菜单：这次手势剩下的事件（尤其 up）在 Initial pass 先吃掉，气泡内的
         // clickable 就不会再把它当成一次点击。
         while (true) {
@@ -1297,7 +1299,7 @@ private fun WechatMessageRow(
                     Spacer(Modifier.width(10.dp))
                 }
                 if (!mine) {
-                    // 点联系人头像看大图（原图优先）；资料走 ⋯ 菜单「联系人资料」。
+                    // 点联系人头像进资料页（私聊/群聊一致）。
                     Box(
                         Modifier.clickable(
                             enabled = !selecting && message.senderId != WX_ME && message.senderId.isNotBlank(),
@@ -1307,14 +1309,25 @@ private fun WechatMessageRow(
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                // 气泡 bounds（窗口坐标），长按菜单贴它定位。
-                var bubbleAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                // 气泡所在列的 bounds 与长按按压点（窗口坐标），菜单贴着手指按压点显示。
+                var columnBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+                val pressRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
                 Column(
                     modifier = Modifier
-                        .onGloballyPositioned { bubbleAnchor = it.boundsInRoot() }
+                        .onGloballyPositioned { columnBounds = it.boundsInRoot() }
                         .then(
                             if (selecting) Modifier.clickable { onToggleSelect() }
-                            else Modifier.messageLongPress(onOpenMenu)
+                            else Modifier.messageLongPress { press ->
+                                val bounds = columnBounds
+                                val x = (bounds?.left ?: 0f) + press.x
+                                val y = (bounds?.top ?: 0f) + press.y
+                                menuAnchor = androidx.compose.ui.geometry.Rect(
+                                    left = x - pressRadiusPx, top = y,
+                                    right = x + pressRadiusPx, bottom = y,
+                                )
+                                onOpenMenu()
+                            }
                         ),
                     horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
                 ) {
@@ -1354,7 +1367,7 @@ private fun WechatMessageRow(
                     // The menu the long-press opens: WeChat's own dark bubble bar.
                     WxBubbleMenu(
                         expanded = menuOpen && !selecting,
-                        anchor = bubbleAnchor,
+                        anchor = menuAnchor,
                         mine = mine,
                         onDismiss = onDismissMenu,
                     ) {

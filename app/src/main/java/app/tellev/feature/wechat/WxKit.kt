@@ -1838,14 +1838,14 @@ internal fun WxBubbleMenu(
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 popupContentSize: androidx.compose.ui.unit.IntSize,
             ): androidx.compose.ui.unit.IntOffset {
-                // 定位完全按调用方传的 [anchor]（窗口坐标）：通讯录长按菜单贴手指，
-                // 气泡菜单贴气泡。系统的 anchorBounds 是 Popup 父布局的 bounds（整行/整列），
+                // 定位完全按调用方传的 [anchor]（窗口坐标）：通讯录与聊天气泡的长按菜单都贴手指。
+                // 系统的 anchorBounds 是 Popup 父布局的 bounds（整行/整列），
                 // 拿它定位会让 x 跑到行首。
+                val maxX = (windowSize.width - popupContentSize.width - 8).coerceAtLeast(8)
                 val x = if (alignLeft) {
-                    anchor.left.roundToInt().coerceAtLeast(8)
+                    anchor.left.roundToInt().coerceIn(8, maxX)
                 } else {
-                    (anchor.right - popupContentSize.width).roundToInt()
-                        .coerceAtMost(windowSize.width - popupContentSize.width - 8)
+                    (anchor.right - popupContentSize.width).roundToInt().coerceIn(8, maxX)
                 }
                 var y = anchor.top.roundToInt() - popupContentSize.height - 10
                 // 上方放不下（贴近顶栏）：翻到锚点下方。

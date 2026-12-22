@@ -402,7 +402,11 @@ class WechatComms(
         // Without a synced clock nothing on the phone may be dated: refuse rather than stamp
         // the real wall-clock time into a story that lives on its own timeline.
         if (!data.timeSynced) return CallRoundResult.fail(UiStrings.get(S.wx_error_time_not_synced))
-        val latest = WechatPromptKit.latestUserMessages(chat)
+        val latest = if (callRound == null) {
+            WechatPromptKit.latestPrivateUserMessages(chat)
+        } else {
+            WechatPromptKit.latestUserMessages(chat)
+        }
         // 通话首轮（接通后对方先开口）没有新的用户消息：触发语境由 callRound 携带（§4.3）。
         if (latest.isEmpty() && callRound?.opening != true) {
             return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
@@ -444,7 +448,7 @@ class WechatComms(
                     is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
                 }
             } else {
-                val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText)
+                val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText, callRound)
                 // Same line format as the history block, then the format reminder (last thing read);
                 // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
                 val baseTurn = if (callRound == null) {
@@ -655,14 +659,21 @@ class WechatComms(
         chat: WxChat,
         nowMillis: Long = data.nowMillis,
         peerGroupText: String = "",
+        callRound: VideoCallRound? = null,
     ): String {
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
         // History excludes the pending user turn (sent separately as the user message).
-        val latestCount = WechatPromptKit.latestUserMessages(chat).size
+        // 普通私聊只剔除普通待回复消息（视频通话消息全不计）；通话轮次沿用原口径。
+        val pending = if (callRound == null) {
+            WechatPromptKit.latestPrivateUserMessages(chat)
+        } else {
+            WechatPromptKit.latestUserMessages(chat)
+        }
+        val pendingIds = pending.mapTo(HashSet()) { it.id }
         val historyText = WechatPromptKit.formatHistory(
             data,
-            chat.copy(messages = chat.messages.dropLast(latestCount)),
+            chat.copy(messages = chat.messages.filterNot { it.id in pendingIds }),
             settings.windowHistoryLimit(chat),
             settings.slotTier(chatPromptSlot(chat)),
             mediaFullCount = settings.effectiveMediaPromptFullCount,
@@ -732,7 +743,12 @@ class WechatComms(
         /** 透视开关（常开直到用户手动关掉）：开着时通话尾注追加透视规则。 */
         xrayOn: Boolean = false,
     ): List<PromptMessage> {
-        val latest = WechatPromptKit.latestUserMessages(chat)
+        val latest = if (callRound == null) {
+            WechatPromptKit.latestPrivateUserMessages(chat)
+        } else {
+            WechatPromptKit.latestUserMessages(chat)
+        }
+        val latestIds = latest.mapTo(HashSet()) { it.id }
         val tier = settings.slotTier(chatPromptSlot(chat))
         val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.effectiveMediaPromptFullCount)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
@@ -757,7 +773,7 @@ class WechatComms(
             presetModeRequest(
                 sessionId, settings, data, chat, nowMillis, providerType, preset,
                 // 回复：待回复消息剔除出历史、作为 user 输入另发（旧路径同口径）。
-                historyMessages = chat.messages.dropLast(latest.size),
+                historyMessages = chat.messages.filterNot { it.id in latestIds },
                 // user 输入后面追加的尾注：「我」发了语音的提醒（旧路径 [WechatPromptKit.chatUserTurn]
                 // 同款，通话轮次不加——通话里没有 [语音]）；通话场景再接触发语境。
                 userInput = latestText + WechatPromptKit.expandMacros(
@@ -1814,7 +1830,8 @@ class WechatComms(
             storyContext = story,
             characterContext = background.characterContext,
             nowMillis = System.currentTimeMillis(),
-            existingContacts = data.contacts.filter { it.source == "ai" }.map { it.nickname },
+            // 全量替换要清空重建，增量添加也不刷新同名联系人：都不再要求模型把旧联系人带回来。
+            existingContacts = emptyList(),
         )
         val reply = when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_contact_generate_user_turn), settings)) {
             is Generated.Text -> generated.value

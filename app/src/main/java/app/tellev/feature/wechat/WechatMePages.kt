@@ -531,13 +531,12 @@ private fun WechatMeProfileSheet(
 
 /**
  * AI contact generation in one click. The request reads the attached world books and the story
- * background (rules: the AI-contact prompt slot). When AI contacts already exist, regenerating
- * asks first, because the ones the model no longer names leave together with their chats.
- * Nothing is touched when the request fails.
+ * background (rules: the AI-contact prompt slot). Nothing is touched when the request fails.
  *
  * 打开时先查同角色卡有没有更早的会话生成过 AI 联系人（一路往前找，直到找到为止）：
  * 有就先弹继承询问——继承（不调接口，资料和头像直接搬过来）、AI 生成（落到下面的
- * 原有流程）、关闭；没有才直接进原有弹窗。
+ * 原有流程）、关闭；没有才直接进原有弹窗。已有联系人（含手动添加）时弹窗给
+ * 「增量添加 / 全量替换」两个选项。
  */
 @Composable
 private fun AiContactsDialog(
@@ -546,14 +545,18 @@ private fun AiContactsDialog(
     onGoWorlds: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val generating by viewModel.generatingContacts.collectAsState()
     var inheritable by remember { mutableStateOf<List<app.tellev.core.wechat.WxContact>?>(null) }
     var inheritLookupDone by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
+    var optionsLoaded by remember { mutableStateOf(false) }
     LaunchedEffectCompat {
         inheritable = viewModel.findInheritableContacts()
         inheritLookupDone = true
     }
-    if (!inheritLookupDone) return
+    LaunchedEffectCompat {
+        viewModel.listWorldBookOptions { options = it; optionsLoaded = true }
+    }
+    if (!inheritLookupDone || !optionsLoaded) return
     inheritable?.let { from ->
         WxDialog(
             onDismiss = onDismiss,
@@ -570,12 +573,9 @@ private fun AiContactsDialog(
         )
         return
     }
-    var confirmReplace by rememberSaveable { mutableStateOf(false) }
-    val aiCount = data.contacts.count { it.source == "ai" }
+    val existingCount = data.contacts.size
     // 这个会话勾选的世界书里还有没有可用条目（启用的未被逐条取消，书里停用的被单独勾上）：
     // 一本都没有就生成不出联系人，先把用户引到世界书设置页。
-    var options by remember { mutableStateOf<List<WechatViewModel.WorldBookOption>>(emptyList()) }
-    LaunchedEffectCompat { viewModel.listWorldBookOptions { options = it } }
     val own = data.sessionSettings ?: WechatSessionSettings()
     val excluded = own.worldBookExcludedEntries
     val extra = own.worldBookExtraEntries
@@ -587,15 +587,59 @@ private fun AiContactsDialog(
     }
 
     when {
-        confirmReplace -> WxDialog(
-            onDismiss = { confirmReplace = false },
-            title = stringResource(R.string.wx_ai_regenerate),
-            text = stringResource(R.string.wx_ai_replace_confirm, aiCount),
-            confirmText = stringResource(R.string.wx_ai_regenerate),
+        !hasUsableWorld -> WxDialog(
+            onDismiss = onDismiss,
+            title = stringResource(R.string.wx_menu_ai_contacts),
+            content = {
+                Column {
+                    Text(stringResource(R.string.wx_ai_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.wx_ai_no_worlds),
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.orange,
+                    )
+                }
+            },
+            confirmText = stringResource(R.string.wx_ai_go_worlds),
             onConfirm = {
-                confirmReplace = false
                 onDismiss()
-                viewModel.regenerateContacts()
+                onGoWorlds()
+            },
+            dismissText = stringResource(R.string.wx_close),
+        )
+        existingCount > 0 -> WxDialog(
+            onDismiss = onDismiss,
+            title = stringResource(R.string.wx_menu_ai_contacts),
+            content = {
+                Column {
+                    Text(stringResource(R.string.wx_ai_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        stringResource(R.string.wx_ai_mode_prompt, existingCount),
+                        fontSize = 14.sp,
+                        color = Wx.fg1,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    AiModeOption(
+                        title = stringResource(R.string.wx_ai_mode_append),
+                        desc = stringResource(R.string.wx_ai_mode_append_desc),
+                        onClick = {
+                            onDismiss()
+                            viewModel.regenerateContacts(WechatViewModel.ContactGenMode.APPEND_NEW)
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    AiModeOption(
+                        title = stringResource(R.string.wx_ai_mode_replace),
+                        desc = stringResource(R.string.wx_ai_mode_replace_desc),
+                        onClick = {
+                            onDismiss()
+                            viewModel.regenerateContacts(WechatViewModel.ContactGenMode.REPLACE_ALL)
+                        },
+                    )
+                }
             },
             dismissText = stringResource(R.string.wx_cancel),
         )
@@ -605,39 +649,31 @@ private fun AiContactsDialog(
             content = {
                 Column {
                     Text(stringResource(R.string.wx_ai_intro), fontSize = 14.sp, lineHeight = 22.sp, color = Wx.fg1)
-                    if (!hasUsableWorld) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.wx_ai_no_worlds),
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            color = Wx.orange,
-                        )
-                    }
-                    if (aiCount > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.wx_ai_existing, aiCount),
-                            fontSize = 12.sp,
-                            color = Wx.fg1,
-                        )
-                    }
                 }
             },
-            confirmText = stringResource(if (hasUsableWorld) R.string.wx_ai_generate else R.string.wx_ai_go_worlds),
+            confirmText = stringResource(R.string.wx_ai_generate),
             onConfirm = {
-                if (!hasUsableWorld) {
-                    onDismiss()
-                    onGoWorlds()
-                } else if (aiCount > 0) {
-                    confirmReplace = true
-                } else {
-                    onDismiss()
-                    viewModel.regenerateContacts()
-                }
+                onDismiss()
+                viewModel.regenerateContacts(WechatViewModel.ContactGenMode.APPEND_NEW)
             },
             dismissText = stringResource(R.string.wx_close),
         )
+    }
+}
+
+/** 「AI 生成联系人」已有联系人时的生成方式选项行：标题 + 灰色说明，整块可点。 */
+@Composable
+private fun AiModeOption(title: String, desc: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Wx.bg1, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Wx.fg0)
+        Spacer(Modifier.height(2.dp))
+        Text(desc, fontSize = 12.sp, lineHeight = 18.sp, color = Wx.fg2)
     }
 }
 

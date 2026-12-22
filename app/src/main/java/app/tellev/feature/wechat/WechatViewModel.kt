@@ -247,6 +247,8 @@ class WechatViewModel(
         val endedNotice: Boolean = false,
         /** 已最小化：微信内显示悬浮小窗，点它恢复全屏；离开微信不挂断。 */
         val minimized: Boolean = false,
+        /** 最小化期间收到了新的 AI 回复：小窗闪动提示一次后清掉（跨离开微信再回来也能提示）。 */
+        val unreadReply: Boolean = false,
         /** 挂断后的总结（时长 + 对话句数）：通话页据此显示总结卡片再退出。 */
         val summary: CallSummary? = null,
         /** 本轮 AI 给的话题卡（§8.6）：随每轮回复整体刷新，没带就保留上一批；内存态不落盘。 */
@@ -1982,11 +1984,17 @@ class WechatViewModel(
         }
         // 帧链延续（本轮帧成为下一轮的「上一帧」）与话题卡刷新（§8.6）一起落：新回复带了
         // 话题就整体替换，没带就保留上一批。两样都变时一次写完，避免中间态闪两帧。
-        if (res.framePrompt != null || res.topicCards.isNotEmpty()) {
+        // 最小化期间收到新回复（带新 id 的 AI 通话消息 / 帧）置未读标记，小窗闪动提示。
+        val freshAiReply = res.ok && _data.value.chat(session.chatId)?.messages?.any { m ->
+            m.callId == session.callId && m.fromAi && m.senderId != WX_ME && m.id !in seenIds
+        } == true
+        val markedUnread = live.unreadReply || (live.minimized && freshAiReply)
+        if (res.framePrompt != null || res.topicCards.isNotEmpty() || markedUnread != live.unreadReply) {
             _videoCall.value = live.copy(
                 lastFramePrompt = res.framePrompt ?: live.lastFramePrompt,
                 lastXrayPrompt = res.frameXrayPrompt ?: live.lastXrayPrompt,
                 topicCards = res.topicCards.ifEmpty { live.topicCards },
+                unreadReply = markedUnread,
             )
         }
         if (!res.ok) {
@@ -2032,7 +2040,14 @@ class WechatViewModel(
     fun expandVideoCall() {
         val session = _videoCall.value ?: return
         if (!session.minimized) return
-        _videoCall.value = session.copy(minimized = false)
+        _videoCall.value = session.copy(minimized = false, unreadReply = false)
+    }
+
+    /** 小窗已闪动提示过新回复：清掉未读标记。 */
+    fun clearCallReplyNotice() {
+        val session = _videoCall.value ?: return
+        if (!session.unreadReply) return
+        _videoCall.value = session.copy(unreadReply = false)
     }
 
     /**
@@ -2445,19 +2460,19 @@ class WechatViewModel(
     }
 
     /**
-     * Generate the phone's contacts from the attached world books and merge the result into
-     * the existing list: manual contacts stay (and win over a generated one with the same
-     * name), a regenerated AI contact keeps its id, chats and user edits like avatar or
-     * blocking, and an AI contact the model no longer mentions stays untouched — generation
-     * only ever adds and refreshes, it never removes.
+     * AI 联系人生成模式（用户已有联系人时在弹窗里选）：
+     * [APPEND_NEW] 增量添加——现有联系人完全不动（同名不刷新），只追加新名字联系人；
+     * [REPLACE_ALL] 全量替换——清空全部现有联系人（含手动添加）、单聊、朋友圈内容、
+     * 攻略记录与头像文件后，按本次 AI 结果重建通讯录。
      */
+    enum class ContactGenMode { APPEND_NEW, REPLACE_ALL }
+
     /**
      * AI 联系人生成：入口行上转圈（[generatingContacts]），完成/失败经 [pendingDialog]
      * 弹窗——用户已切出微信时先暂存，重新进入立刻弹出；期间切换了正文会话则丢弃弹窗
-     * （结果仍写入发起时的那个会话手机）。生成只增改不删：这轮没被提起的旧 AI 联系人
-     * 原样保留，要删只能手动。
+     * （结果仍写入发起时的那个会话手机）。只在生成成功后落库：失败原数据不动。
      */
-    fun regenerateContacts() {
+    fun regenerateContacts(mode: ContactGenMode = ContactGenMode.APPEND_NEW) {
         val id = _sessionId.value ?: return
         _generatingContacts.value = true
         viewModelScope.launch {
@@ -2465,15 +2480,28 @@ class WechatViewModel(
             var failure = result.error
             var count = 0
             var stored = false
+            val oldAvatars = mutableListOf<String>()
             // A generation that cannot be stored counts as failed: the popup must not
             // report success while the contact list is untouched.
             if (failure == null) {
-                stored = runCatching {
-                    store.update(id) { WechatContactMerge.mergeAiContacts(it, result.contacts) }
-                }.isSuccess
+                if (mode == ContactGenMode.REPLACE_ALL) {
+                    runCatching { readPhone(id) }.getOrNull()?.contacts?.forEach { c ->
+                        oldAvatars += c.avatarPath
+                        oldAvatars += c.avatarOriginalPath
+                    }
+                    stored = runCatching {
+                        store.update(id) { WechatContactMerge.replaceAllContacts(it, result.contacts) }
+                    }.isSuccess
+                } else {
+                    stored = runCatching {
+                        store.update(id) { WechatContactMerge.appendNewContacts(it, result.contacts) }
+                    }.isSuccess
+                }
                 if (stored) {
-                    count = result.contacts.size
-                    if (_sessionId.value == id) _data.value = readPhone(id)
+                    oldAvatars.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { deleteAvatarFiles(it) }
+                    val updated = readPhone(id)
+                    count = updated.contacts.size
+                    if (_sessionId.value == id) _data.value = updated
                 } else {
                     failure = UiStrings.get(S.wx_error_data_unreadable)
                 }

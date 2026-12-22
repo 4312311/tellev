@@ -474,6 +474,53 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         WxSlideOver(visible = showMediaLibrary) {
             WechatMediaLibraryPage(viewModel, data, onBack = { showMediaLibrary = false })
         }
+        // 视频通话全屏页：排在聊天窗口/朋友圈/媒体库之上、资料页之下——通话页里点头像
+        // 打开的资料页要能盖住通话页；最小化小窗留在最后单独组合（浮在资料页之上）。
+        activeCall?.let { call ->
+            if (!call.minimized) {
+                WechatVideoCallPage(
+                    state = VideoCallPageState.InCall(
+                        callId = call.callId,
+                        contactId = call.contactId,
+                        startedElapsed = call.startedElapsed,
+                        endedNotice = call.endedNotice,
+                        summary = call.summary,
+                        topicCards = call.topicCards,
+                        muted = call.muted,
+                        camRear = call.camRear,
+                        covered = call.covered,
+                        xrayOn = call.xrayOn,
+                    ),
+                    data = data,
+                    chat = data.chat(call.chatId),
+                    dataRoot = dataRoot,
+                    generating = callBusyChatId == call.chatId,
+                    frameBusy = callFrameBusy,
+                    xrayBusy = callXrayBusy,
+                    propFxQueue = callPropFxQueue,
+                    onConsumePropFx = { viewModel.consumeCallPropFx(it) },
+                    settings = settings,
+                    onSaveSettings = { viewModel.saveSettings(it) },
+                    onSend = { viewModel.sendCallMessage(it) },
+                    onCallAction = { viewModel.sendCallAction(it) },
+                    onGenerateReply = { viewModel.generateCallReply() },
+                    onCancelReply = { viewModel.cancelCallRound() },
+                    onHangUp = { viewModel.hangUpVideoCall() },
+                    onMinimize = { viewModel.minimizeVideoCall() },
+                    onToggleMute = { viewModel.setCallMuted(it) },
+                    onRearCamera = { rear, target -> viewModel.setCallCameraRear(rear, target) },
+                    onScreenshot = { viewModel.sendCallScreenshot() },
+                    onToggleCover = { viewModel.setCallCovered(it) },
+                    onSendProp = { id, count -> viewModel.sendCallProp(id, count) },
+                    onToggleXrayOn = { viewModel.toggleCallXray() },
+                    onSaveCallBackground = { bytes, ext -> viewModel.saveCallBackground(call.contactId, bytes, ext) },
+                    onClearCallBackground = { viewModel.clearCallBackground(call.contactId) },
+                    onEditMessage = { id, text, inner -> viewModel.editMessage(call.chatId, id, text, inner) },
+                    onDeleteMessage = { viewModel.deleteMessage(call.chatId, it) },
+                    onOpenProfile = { profileContactId = it },
+                )
+            }
+        }
         // 联系人资料页：推在攻略各层之前——资料页里的「攻略进度」打开的攻略页盖在资料页上，
         // back 退回资料页时未保存的草稿还在。退场动画期间用最后一次的非空 id 撑住滑完。
 
@@ -535,16 +582,16 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                 onBack = { crushPreview = false },
             )
         }
-        // 视频通话：全屏页或最小化悬浮小窗，挂在微信根层（盖住 tab/聊天/朋友圈）。
-        // 离开聊天窗口不再挂断——最小化的通话在微信内任何页面都能看到、点回全屏。
+        // 视频通话最小化悬浮小窗：留在最上层（盖住 tab/聊天/资料页等所有微信页面），
+        // 点它回全屏；离开聊天窗口不挂断。
         activeCall?.let { call ->
-            // 小窗缩略图与全屏页同款昼夜滤镜（§8.4）：auto 按微信时间，固定值照设置。
-            val miniDayPart = when (normalizeCallDayNight(settings.callDayNight)) {
-                WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
-                WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
-                else -> WechatTimeFormat.callDayPart(data.nowMillis)
-            }
             if (call.minimized) {
+                // 小窗缩略图与全屏页同款昼夜滤镜（§8.4）：auto 按微信时间，固定值照设置。
+                val miniDayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+                    WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
+                    WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
+                    else -> WechatTimeFormat.callDayPart(data.nowMillis)
+                }
                 WechatMinimizedCall(
                     call = call,
                     data = data,
@@ -552,47 +599,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     dayPart = miniDayPart,
                     onExpand = { viewModel.expandVideoCall() },
                     onHangUp = { viewModel.hangUpVideoCall() },
-                )
-            } else {
-                WechatVideoCallPage(
-                    state = VideoCallPageState.InCall(
-                        callId = call.callId,
-                        contactId = call.contactId,
-                        startedElapsed = call.startedElapsed,
-                        endedNotice = call.endedNotice,
-                        summary = call.summary,
-                        topicCards = call.topicCards,
-                        muted = call.muted,
-                        camRear = call.camRear,
-                        covered = call.covered,
-                        xrayOn = call.xrayOn,
-                    ),
-                    data = data,
-                    chat = data.chat(call.chatId),
-                    dataRoot = dataRoot,
-                    generating = callBusyChatId == call.chatId,
-                    frameBusy = callFrameBusy,
-                    xrayBusy = callXrayBusy,
-                    propFxQueue = callPropFxQueue,
-                    onConsumePropFx = { viewModel.consumeCallPropFx(it) },
-                    settings = settings,
-                    onSaveSettings = { viewModel.saveSettings(it) },
-                    onSend = { viewModel.sendCallMessage(it) },
-                    onCallAction = { viewModel.sendCallAction(it) },
-                    onGenerateReply = { viewModel.generateCallReply() },
-                    onCancelReply = { viewModel.cancelCallRound() },
-                    onHangUp = { viewModel.hangUpVideoCall() },
-                    onMinimize = { viewModel.minimizeVideoCall() },
-                    onToggleMute = { viewModel.setCallMuted(it) },
-                    onRearCamera = { rear, target -> viewModel.setCallCameraRear(rear, target) },
-                    onScreenshot = { viewModel.sendCallScreenshot() },
-                    onToggleCover = { viewModel.setCallCovered(it) },
-                    onSendProp = { id, count -> viewModel.sendCallProp(id, count) },
-                    onToggleXrayOn = { viewModel.toggleCallXray() },
-                    onSaveCallBackground = { bytes, ext -> viewModel.saveCallBackground(call.contactId, bytes, ext) },
-                    onClearCallBackground = { viewModel.clearCallBackground(call.contactId) },
-                    onEditMessage = { id, text, inner -> viewModel.editMessage(call.chatId, id, text, inner) },
-                    onDeleteMessage = { viewModel.deleteMessage(call.chatId, it) },
+                    onReplySeen = { viewModel.clearCallReplyNotice() },
                 )
             }
         }
@@ -836,7 +843,8 @@ private fun WechatChatRow(
                 color = Wx.fg2,
             )
             // Sent but not answered yet: the user has to ask for the reply (or wait for the story).
-            val pending = app.tellev.core.wechat.WechatPromptKit.latestUserMessages(chat).size
+            // 视频通话消息全不计入私聊待回复。
+            val pending = app.tellev.core.wechat.WechatPromptKit.latestPrivateUserMessages(chat).size
             if (pending > 0) {
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.wx_pending_marker, pending), fontSize = 11.sp, color = Wx.orange)
