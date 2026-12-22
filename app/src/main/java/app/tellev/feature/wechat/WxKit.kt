@@ -1184,7 +1184,76 @@ internal fun WxNoticeBar(
     /** [busy] 时转圈旁的「停止」钮（取消这轮生成）；null = 不给取消。 */
     busyCancelText: String? = null,
     onCancel: (() -> Unit)? = null,
+    /**
+     * 紧凑悬浮样式（2026-12-22，聊天窗口待回复条 / AI 代写条）：单行圆角卡片、左右留边，
+     * 文字在左、操作按钮做成胶囊在右，同视频通话页 CallNoticeBar 的排版；配色跟随聊天主题。
+     */
+    compact: Boolean = false,
 ) {
+    if (compact) {
+        val shape = RoundedCornerShape(14.dp)
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(shape)
+                .background(Wx.bg2)
+                .border(1.dp, Wx.lineStrong.copy(alpha = 0.55f), shape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Wx.fg0,
+                modifier = Modifier.weight(1f),
+            )
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = Wx.brand,
+                )
+                if (busyNote != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        busyNote,
+                        fontSize = 12.sp,
+                        color = Wx.fg1,
+                    )
+                }
+                if (busyCancelText != null && onCancel != null) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        busyCancelText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Wx.fg0,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, Wx.lineStrong, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onCancel)
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                    )
+                }
+            } else if (actionText != null && onAction != null) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    actionText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Wx.brand)
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                )
+            }
+        }
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()

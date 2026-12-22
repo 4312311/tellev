@@ -586,6 +586,7 @@ internal fun WechatChatWindow(
                 text = stringResource(R.string.wx_compose_running),
                 busy = true,
                 busyNote = stringResource(R.string.wx_typing_elapsed, composeSec),
+                compact = true,
             )
         }
         // What the user sent since the last reply waits here until they ask for one (or the
@@ -621,6 +622,7 @@ internal fun WechatChatWindow(
                 // 生成中可「停止」：卡住的网络请求当场中止，busy 解除后可重新点生成。
                 busyCancelText = if (generating) stringResource(R.string.wx_stop) else null,
                 onCancel = if (generating) ({ viewModel.cancelReply(chat.id) }) else null,
+                compact = true,
             )
         } else if (frozenSec != null && synced && !wxSettings.autoHideReplyTimer) {
             // 定格耗时条（⋯ 菜单开关关着才有）：回复落地后不收起，定格显示这轮总耗时，
