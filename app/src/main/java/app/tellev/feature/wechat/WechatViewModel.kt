@@ -74,6 +74,7 @@ import app.tellev.core.wechat.withoutEmptyStoryFilter
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.ChatSession
+import app.tellev.core.model.PresetCategory
 import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.wechat.WechatSettings
 import app.tellev.core.wechat.WechatSettingsStore
@@ -476,7 +477,11 @@ class WechatViewModel(
     val timeSync: StateFlow<TimeSync> = _timeSync
 
     init {
-        viewModelScope.launch { _settings.value = settingsStore.load() }
+        viewModelScope.launch {
+            val loaded = settingsStore.load()
+            _settings.value = loaded
+            migratePresetModePresetToLibrary(loaded)
+        }
         // 总开关重新打开：补读关闭期间正文里新增或变化的楼层（逐层只读一次的记录
         // 仍在，没读过的层按正常规则导入）。
         var wasEnabled = enabled.value
@@ -3184,29 +3189,72 @@ class WechatViewModel(
     // ----------------------------------------------------------------------
 
     fun saveSettings(settings: WechatSettings) {
+        viewModelScope.launch { persistSettings(settings) }
+    }
+
+    private suspend fun persistSettings(settings: WechatSettings) {
+        settingsStore.save(settings)
+        _settings.value = settings
+    }
+
+    /** 强力破限模式：主预设库里可选的预设（只列 OpenAI 分类，正文预设选择不受影响）。 */
+    data class PresetOption(val id: String, val name: String)
+
+    fun listPresetModePresetOptions(onLoaded: (List<PresetOption>) -> Unit) {
         viewModelScope.launch {
-            settingsStore.save(settings)
-            _settings.value = settings
+            val options = runCatching {
+                dataStore.listPresets()
+                    .filter { it.category == PresetCategory.OpenAi && it.id != "in_use" }
+                    .map { PresetOption(it.id, it.name) }
+            }.getOrDefault(emptyList())
+            onLoaded(options)
         }
     }
 
     /**
-     * 预设模式：导入 ST 预设 JSON。原文存进设置（不进正文预设库、不动正文当前选择），
-     * 请求时现解析。解析不出 JSON 对象（或没有 prompts 字段）返回 false，不落盘。
+     * 强力破限模式：从主预设库选一个预设，把当前内容拷贝成微信侧独立副本（存设置里，
+     * 请求只用副本；主库后续修改/删除不影响这里）。重新选同一个预设时保留微信侧已调好
+     * 的条目开关；换预设则用新预设自带的状态。
      */
-    fun importPresetModePreset(bytes: ByteArray, fileName: String, onResult: (Boolean) -> Unit) {
+    fun selectPresetModePreset(id: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val text = bytes.decodeToString()
-            val ok = runCatching {
-                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-                    .parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
-            }.getOrNull() != null && text.contains("\"prompts\"")
-            if (ok) {
-                val stem = fileName.substringBeforeLast('.').ifBlank { "preset" }
-                saveSettings(settings.value.copy(presetModePresetName = stem, presetModePresetJson = text))
+            val rawText = runCatching { dataStore.readPreset(PresetCategory.OpenAi, id) }
+                .getOrNull()?.raw?.toString()
+            if (rawText == null || WechatPromptKit.parseImportedPreset(id, rawText, "openai-compatible") == null) {
+                onResult(false)
+                return@launch
             }
-            onResult(ok)
+            val current = settings.value
+            val json = if (current.presetModePresetName == id && current.presetModePresetJson.isNotBlank()) {
+                WechatPromptKit.carryOverPresetToggles(rawText, current.presetModePresetJson)
+            } else rawText
+            persistSettings(current.copy(presetModePresetName = id, presetModePresetJson = json))
+            onResult(true)
         }
+    }
+
+    /** 强力破限模式：切换微信副本里一个条目的启用开关（只改副本，不动主预设）。 */
+    fun togglePresetModePrompt(identifier: String, enabled: Boolean) {
+        val current = settings.value
+        val updated = WechatPromptKit.togglePresetPrompt(current.presetModePresetJson, identifier, enabled) ?: return
+        saveSettings(current.copy(presetModePresetJson = updated))
+    }
+
+    /**
+     * 老存档迁移（一次性）：此前微信侧独立导入的预设写进主预设库（不切换主库当前选择；
+     * 主库已有内容相同的预设不重复导入）。迁移后旧副本原样保留，主库那份被删也不导回。
+     */
+    private suspend fun migratePresetModePresetToLibrary(loaded: WechatSettings) {
+        if (loaded.presetModeLibraryMigrated || loaded.presetModePresetJson.isBlank()) return
+        val stem = loaded.presetModePresetName.trim().ifBlank { "wechat-preset" }
+        // 旧名是去掉 .json 的文件名，本身可能带点（如版本号）：补回扩展名，免得去后缀时被截断。
+        val fileName = if (stem.endsWith(".json", ignoreCase = true)) stem else "$stem.json"
+        runCatching {
+            dataStore.importPresetCopy(loaded.presetModePresetJson.encodeToByteArray(), fileName)
+        }
+        val current = settings.value
+        if (current.presetModeLibraryMigrated) return
+        persistSettings(current.copy(presetModeLibraryMigrated = true))
     }
 
     /** A world book as the settings picker shows it: id, name and its entries (for per-entry picks). */

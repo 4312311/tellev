@@ -8,6 +8,10 @@ import app.tellev.core.model.Persona
 import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.prompt.PromptMessage
 import app.tellev.core.prompt.WorldInfoScanner
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -2322,12 +2326,98 @@ object WechatPromptKit {
         return runCatching {
             app.tellev.core.storage.codec.PresetCodec.parsePreset(
                 java.nio.file.Paths.get(presetName.ifBlank { "wechat-import" }),
-                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-                    .parseToJsonElement(text).jsonObject,
+                presetJsonFormat.parseToJsonElement(text).jsonObject,
                 app.tellev.core.model.PresetCategory.OpenAi,
                 providerType,
             )
         }.getOrNull()
+    }
+
+    private val presetJsonFormat = Json { ignoreUnknownKeys = true }
+
+    /** 强力破限模式条目开关页的一行：按预设顺序的条目与当前启用状态。 */
+    data class PresetPromptEntry(val identifier: String, val name: String, val enabled: Boolean)
+
+    /**
+     * 预设副本里参与请求组装的条目（按 prompt_order 顺序，含停用的）。未排进
+     * prompt_order 的（prompts_unused）引擎不会用到，不列。
+     */
+    fun presetPromptEntries(presetJsonText: String): List<PresetPromptEntry> {
+        val text = presetJsonText.trim()
+        if (text.isEmpty()) return emptyList()
+        val preset = runCatching {
+            app.tellev.core.storage.codec.PresetCodec.parsePreset(
+                java.nio.file.Paths.get("wechat-preset"),
+                presetJsonFormat.parseToJsonElement(text).jsonObject,
+                app.tellev.core.model.PresetCategory.OpenAi,
+                "",
+            )
+        }.getOrNull() ?: return emptyList()
+        return preset.prompts.map {
+            PresetPromptEntry(it.identifier, it.name.ifBlank { it.identifier }, it.enabled)
+        }
+    }
+
+    /**
+     * 切换预设副本里一个条目的启用开关，返回改写后的 JSON 文本；坏 JSON / 找不到条目返回
+     * null。只改 prompts[].enabled 与引擎实际读取的 prompt_order 分组里对应项的 enabled
+     * （与 PresetCodec.applyPromptOrder 同一选择规则：character_id 100001 组，没有则最后一组），
+     * 其余字段原样保留。
+     */
+    fun togglePresetPrompt(presetJsonText: String, identifier: String, enabled: Boolean): String? {
+        val root = runCatching {
+            presetJsonFormat.parseToJsonElement(presetJsonText.trim())
+        }.getOrNull() as? JsonObject ?: return null
+        val prompts = root["prompts"] as? JsonArray ?: return null
+        var found = false
+        val updatedPrompts = JsonArray(prompts.map { element ->
+            val obj = element as? JsonObject ?: return@map element
+            if ((obj["identifier"] as? JsonPrimitive)?.content == identifier) {
+                found = true
+                JsonObject(obj.toMutableMap().apply { put("enabled", JsonPrimitive(enabled)) })
+            } else element
+        })
+        if (!found) return null
+        val merged = root.toMutableMap().apply { put("prompts", updatedPrompts) }
+        val groups = root["prompt_order"] as? JsonArray
+        if (groups != null) {
+            val targetIndex = groups.indexOfFirst { group ->
+                val obj = group as? JsonObject ?: return@indexOfFirst false
+                (obj["character_id"] as? JsonPrimitive)?.content?.toIntOrNull() == 100001
+            }.takeIf { it >= 0 } ?: groups.indexOfLast { it is JsonObject }
+            if (targetIndex >= 0) {
+                val group = groups[targetIndex] as JsonObject
+                val order = group["order"] as? JsonArray
+                if (order != null) {
+                    val updatedOrder = JsonArray(order.map { element ->
+                        val obj = element as? JsonObject ?: return@map element
+                        if ((obj["identifier"] as? JsonPrimitive)?.content == identifier) {
+                            JsonObject(obj.toMutableMap().apply { put("enabled", JsonPrimitive(enabled)) })
+                        } else element
+                    })
+                    val updatedGroup = JsonObject(group.toMutableMap().apply { put("order", updatedOrder) })
+                    merged["prompt_order"] = JsonArray(groups.mapIndexed { index, g ->
+                        if (index == targetIndex) updatedGroup else g
+                    })
+                }
+            }
+        }
+        return JsonObject(merged).toString()
+    }
+
+    /**
+     * 重新选择同一个预设时保留微信侧已调好的条目开关：按 identifier 沿用 [oldJsonText]
+     * 的 enabled 状态；新预设里没有的条目忽略，新出现的条目用新预设自带的状态。
+     */
+    fun carryOverPresetToggles(newJsonText: String, oldJsonText: String): String {
+        val oldStates = presetPromptEntries(oldJsonText).associate { it.identifier to it.enabled }
+        if (oldStates.isEmpty()) return newJsonText
+        val newIds = presetPromptEntries(newJsonText).mapTo(mutableSetOf()) { it.identifier }
+        var out = newJsonText
+        for ((identifier, enabled) in oldStates) {
+            if (identifier in newIds) out = togglePresetPrompt(out, identifier, enabled) ?: out
+        }
+        return out
     }
 
     // ----------------------------------------------------------------------

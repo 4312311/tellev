@@ -1457,6 +1457,13 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
     var deleting by rememberSaveable { mutableStateOf("") }
     val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
+    val presetCtx = LocalContext.current
+    val presetEntries = remember(settings.presetModePresetJson) {
+        WechatPromptKit.presetPromptEntries(settings.presetModePresetJson)
+    }
+    var showPresetPicker by remember { mutableStateOf(false) }
+    var showPresetEntries by remember { mutableStateOf(false) }
+    var presetOptions by remember { mutableStateOf<List<WechatViewModel.PresetOption>?>(null) }
     // 注入量配置（正文 / 朋友圈注入条数等）已拆到独立的注入量设置页（WechatInjectSettingsPage）。
     DebouncedAutoSaveEffect(
         values = { listOf(draft) },
@@ -1467,16 +1474,8 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
         Column(Modifier.padding(16.dp)) {
             Text(stringResource(R.string.wx_prompt_slots_note), fontSize = 14.sp, color = Wx.fg1)
             Spacer(Modifier.height(16.dp))
-            // 预设模式：聊天回复改走导入的预设（正文同款管线）。开关关着时与现状完全一致；
-            // 预设原文存设置里，导入不进正文预设库、不动正文当前选择。
-            WxSectionTitle(stringResource(R.string.wx_preset_mode_section))
-            Text(
-                stringResource(R.string.wx_preset_mode_desc),
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = Wx.fg1,
-            )
-            Spacer(Modifier.height(8.dp))
+            // 强力破限模式：聊天回复改走预设副本（正文同款管线）。开关关着时与现状完全一致；
+            // 预设是从主预设库选来的一份独立副本，条目开关也只改这份副本。
             WxCellsGroup {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1497,36 +1496,6 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     )
                 }
             }
-            val presetCtx = LocalContext.current
-            val importPresetLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-            ) { uri ->
-                if (uri == null) return@rememberLauncherForActivityResult
-                runCatching {
-                    val bytes = presetCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: return@rememberLauncherForActivityResult
-                    val name = presetCtx.contentResolver.query(
-                        uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null,
-                    )?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "preset"
-                    viewModel.importPresetModePreset(bytes, name) { ok ->
-                        Toast.makeText(
-                            presetCtx,
-                            if (ok) {
-                                presetCtx.getString(R.string.wx_preset_mode_import_ok, name.substringBeforeLast('.'))
-                            } else {
-                                presetCtx.getString(R.string.wx_preset_mode_import_fail, name)
-                            },
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }.onFailure {
-                    Toast.makeText(
-                        presetCtx,
-                        presetCtx.getString(R.string.wx_preset_mode_import_fail, it.message ?: ""),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1535,16 +1504,18 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     modifier = Modifier
                         .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
                         .clickable {
-                            importPresetLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                            showPresetPicker = true
+                            presetOptions = null
+                            viewModel.listPresetModePresetOptions { presetOptions = it }
                         }
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
-                    Text(stringResource(R.string.wx_preset_mode_import), fontSize = 15.sp, color = Wx.brand)
+                    Text(stringResource(R.string.wx_preset_mode_choose_preset), fontSize = 15.sp, color = Wx.brand)
                 }
                 Spacer(Modifier.width(12.dp))
                 Text(
                     if (settings.presetModePresetName.isNotBlank()) {
-                        stringResource(R.string.wx_preset_mode_imported, settings.presetModePresetName)
+                        stringResource(R.string.wx_preset_mode_current, settings.presetModePresetName)
                     } else {
                         stringResource(R.string.wx_preset_mode_none)
                     },
@@ -1552,6 +1523,38 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     color = Wx.fg1,
                 )
             }
+            if (settings.presetModePresetName.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                            .clickable { showPresetEntries = true }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                    ) {
+                        Text(stringResource(R.string.wx_preset_mode_choose_entries), fontSize = 15.sp, color = Wx.brand)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(
+                            R.string.wx_preset_mode_entries_count,
+                            presetEntries.count { it.enabled },
+                            presetEntries.size,
+                        ),
+                        fontSize = 13.sp,
+                        color = Wx.fg1,
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.wx_preset_mode_picker_hint),
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             Spacer(Modifier.height(12.dp))
             // 内容版本：一键把四个带档位的槽位一起换版；每格的选择框里也能单独换。
             WxSectionTitle(stringResource(R.string.wx_prompt_tier_section))
@@ -1668,6 +1671,123 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+    }
+    if (showPresetPicker) {
+        WxDialog(
+            onDismiss = { showPresetPicker = false },
+            title = stringResource(R.string.wx_preset_mode_picker_title),
+            content = {
+                Column {
+                    val options = presetOptions
+                    when {
+                        options == null -> Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = Wx.brand,
+                            )
+                        }
+                        options.isEmpty() -> Text(
+                            stringResource(R.string.wx_preset_mode_picker_empty),
+                            fontSize = 14.sp,
+                            lineHeight = 22.sp,
+                            color = Wx.fg1,
+                        )
+                        else -> options.forEach { option ->
+                            val selected = settings.presetModePresetName == option.id
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        showPresetPicker = false
+                                        viewModel.selectPresetModePreset(option.id) { ok ->
+                                            Toast.makeText(
+                                                presetCtx,
+                                                if (ok) {
+                                                    presetCtx.getString(R.string.wx_preset_mode_select_ok, option.name)
+                                                } else {
+                                                    presetCtx.getString(R.string.wx_preset_mode_select_fail)
+                                                },
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                            ) {
+                                Text(
+                                    option.name,
+                                    fontSize = 15.sp,
+                                    color = Wx.fg0,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = Wx.brand)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmText = stringResource(R.string.wx_close),
+            onConfirm = { showPresetPicker = false },
+        )
+    }
+    if (showPresetEntries) {
+        WxDialog(
+            onDismiss = { showPresetEntries = false },
+            title = stringResource(R.string.wx_preset_mode_entries_title),
+            content = {
+                Column {
+                    Text(
+                        stringResource(R.string.wx_preset_mode_entries_note),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = Wx.fg1,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (presetEntries.isEmpty()) {
+                        Text(
+                            stringResource(R.string.wx_preset_mode_entries_empty),
+                            fontSize = 14.sp,
+                            color = Wx.fg1,
+                        )
+                    } else {
+                        presetEntries.forEach { entry ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.togglePresetModePrompt(entry.identifier, !entry.enabled)
+                                    }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Text(
+                                    entry.name,
+                                    fontSize = 14.sp,
+                                    color = Wx.fg0,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Switch(
+                                    checked = entry.enabled,
+                                    onCheckedChange = { viewModel.togglePresetModePrompt(entry.identifier, it) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmText = stringResource(R.string.wx_close),
+            onConfirm = { showPresetEntries = false },
+        )
     }
     // Deleting a preset asks first: a long hand-written text should not go on one mis-tap.
     val untitled = stringResource(R.string.wx_prompt_preset_untitled)

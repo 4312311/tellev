@@ -119,8 +119,71 @@ class WechatPresetModeTest {
     }
 
     @Test
+    fun `preset prompt entries list prompt order and toggle rewrites only the copy`() {
+        val json = """
+            {"name":"p","custom":"keep",
+             "prompts":[
+               {"identifier":"main","name":"Main","role":"system","content":"a","enabled":true,"foo":1},
+               {"identifier":"jailbreak","name":"JB","role":"system","content":"b","enabled":true}
+             ],
+             "prompt_order":[{"character_id":100001,"order":[
+               {"identifier":"main","enabled":true},
+               {"identifier":"jailbreak","enabled":true}
+             ]}],
+             "prompts_unused":[{"identifier":"unused","name":"Unused","content":"u","enabled":true}]}
+        """.trimIndent()
+        val entries = WechatPromptKit.presetPromptEntries(json)
+        assertEquals(listOf("main", "jailbreak"), entries.map { it.identifier })
+        assertEquals(listOf(true, true), entries.map { it.enabled })
+
+        val toggled = WechatPromptKit.togglePresetPrompt(json, "jailbreak", false)!!
+        val after = WechatPromptKit.presetPromptEntries(toggled)
+        assertEquals(listOf(true, false), after.map { it.enabled })
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(toggled)
+            .let { it as kotlinx.serialization.json.JsonObject }
+        assertEquals("keep", (root["custom"] as kotlinx.serialization.json.JsonPrimitive).content)
+        // prompts[].enabled 与 prompt_order 里的 enabled 一起改，未知字段原样保留。
+        val rawPrompts = root["prompts"] as kotlinx.serialization.json.JsonArray
+        val rawPrompt = rawPrompts[1] as kotlinx.serialization.json.JsonObject
+        assertEquals("false", (rawPrompt["enabled"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertTrue((rawPrompts[0] as kotlinx.serialization.json.JsonObject).containsKey("foo"))
+        val orderEntry = (((root["prompt_order"] as kotlinx.serialization.json.JsonArray)[0] as kotlinx.serialization.json.JsonObject)["order"]
+            as kotlinx.serialization.json.JsonArray)[1] as kotlinx.serialization.json.JsonObject
+        assertEquals("false", (orderEntry["enabled"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertNull(WechatPromptKit.togglePresetPrompt(json, "nope", false))
+        assertNull(WechatPromptKit.togglePresetPrompt("{bad", "main", false))
+    }
+
+    @Test
+    fun `carry over keeps wechat toggles for the same preset identifiers`() {
+        val before = """
+            {"prompts":[{"identifier":"main","name":"Main","content":"x","enabled":true},
+                        {"identifier":"jail","name":"J","content":"y","enabled":true}],
+             "prompt_order":[{"character_id":100001,"order":[{"identifier":"main","enabled":false},
+                                                            {"identifier":"jail","enabled":true}]}]}
+        """.trimIndent()
+        val fresh = """
+            {"prompts":[{"identifier":"main","name":"Main2","content":"x2","enabled":true},
+                        {"identifier":"jail","name":"J2","content":"y2","enabled":true},
+                        {"identifier":"new","name":"N","content":"z","enabled":false}],
+             "prompt_order":[{"character_id":100001,"order":[{"identifier":"main","enabled":true},
+                                                            {"identifier":"jail","enabled":true},
+                                                            {"identifier":"new","enabled":false}]}]}
+        """.trimIndent()
+        val merged = WechatPromptKit.carryOverPresetToggles(fresh, before)
+        val states = WechatPromptKit.presetPromptEntries(merged).associate { it.identifier to it.enabled }
+        assertEquals(false, states["main"])
+        assertEquals(true, states["jail"])
+        assertEquals(false, states["new"])
+        assertTrue(merged.contains("Main2"))
+        // 坏旧副本不拖累新副本。
+        assertEquals(fresh, WechatPromptKit.carryOverPresetToggles(fresh, "{bad"))
+    }
+
+    @Test
     fun `preset mode defaults to off and roundtrips`() = runBlocking {
         assertFalse(WechatSettings().presetMode)
+        assertFalse(WechatSettings().presetModeLibraryMigrated)
         assertEquals("", WechatSettings().presetModePresetJson)
         val root = Files.createTempDirectory("wx-preset-rt-")
         val store = WechatSettingsStore(ExtensionSettingsStore(root))

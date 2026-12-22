@@ -1768,15 +1768,21 @@ object S {
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
     const val wx_prompt_slots_note = "wx_prompt_slots_note"
-    const val wx_preset_mode_section = "wx_preset_mode_section"
     const val wx_preset_mode_switch = "wx_preset_mode_switch"
     const val wx_preset_mode_switch_hint = "wx_preset_mode_switch_hint"
-    const val wx_preset_mode_desc = "wx_preset_mode_desc"
-    const val wx_preset_mode_import = "wx_preset_mode_import"
-    const val wx_preset_mode_imported = "wx_preset_mode_imported"
+    const val wx_preset_mode_choose_preset = "wx_preset_mode_choose_preset"
+    const val wx_preset_mode_current = "wx_preset_mode_current"
     const val wx_preset_mode_none = "wx_preset_mode_none"
-    const val wx_preset_mode_import_ok = "wx_preset_mode_import_ok"
-    const val wx_preset_mode_import_fail = "wx_preset_mode_import_fail"
+    const val wx_preset_mode_choose_entries = "wx_preset_mode_choose_entries"
+    const val wx_preset_mode_entries_count = "wx_preset_mode_entries_count"
+    const val wx_preset_mode_picker_title = "wx_preset_mode_picker_title"
+    const val wx_preset_mode_picker_empty = "wx_preset_mode_picker_empty"
+    const val wx_preset_mode_picker_hint = "wx_preset_mode_picker_hint"
+    const val wx_preset_mode_select_ok = "wx_preset_mode_select_ok"
+    const val wx_preset_mode_select_fail = "wx_preset_mode_select_fail"
+    const val wx_preset_mode_entries_title = "wx_preset_mode_entries_title"
+    const val wx_preset_mode_entries_note = "wx_preset_mode_entries_note"
+    const val wx_preset_mode_entries_empty = "wx_preset_mode_entries_empty"
     const val wx_prompt_tier_section = "wx_prompt_tier_section"
     const val wx_prompt_tier_hint = "wx_prompt_tier_hint"
     const val wx_prompt_tier_text = "wx_prompt_tier_text"
@@ -2284,7 +2290,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2272).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2278).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4068,15 +4074,21 @@ object S {
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
         "wx_prompt_slots_note" to R.string.wx_prompt_slots_note,
-        "wx_preset_mode_section" to R.string.wx_preset_mode_section,
         "wx_preset_mode_switch" to R.string.wx_preset_mode_switch,
         "wx_preset_mode_switch_hint" to R.string.wx_preset_mode_switch_hint,
-        "wx_preset_mode_desc" to R.string.wx_preset_mode_desc,
-        "wx_preset_mode_import" to R.string.wx_preset_mode_import,
-        "wx_preset_mode_imported" to R.string.wx_preset_mode_imported,
+        "wx_preset_mode_choose_preset" to R.string.wx_preset_mode_choose_preset,
+        "wx_preset_mode_current" to R.string.wx_preset_mode_current,
         "wx_preset_mode_none" to R.string.wx_preset_mode_none,
-        "wx_preset_mode_import_ok" to R.string.wx_preset_mode_import_ok,
-        "wx_preset_mode_import_fail" to R.string.wx_preset_mode_import_fail,
+        "wx_preset_mode_choose_entries" to R.string.wx_preset_mode_choose_entries,
+        "wx_preset_mode_entries_count" to R.string.wx_preset_mode_entries_count,
+        "wx_preset_mode_picker_title" to R.string.wx_preset_mode_picker_title,
+        "wx_preset_mode_picker_empty" to R.string.wx_preset_mode_picker_empty,
+        "wx_preset_mode_picker_hint" to R.string.wx_preset_mode_picker_hint,
+        "wx_preset_mode_select_ok" to R.string.wx_preset_mode_select_ok,
+        "wx_preset_mode_select_fail" to R.string.wx_preset_mode_select_fail,
+        "wx_preset_mode_entries_title" to R.string.wx_preset_mode_entries_title,
+        "wx_preset_mode_entries_note" to R.string.wx_preset_mode_entries_note,
+        "wx_preset_mode_entries_empty" to R.string.wx_preset_mode_entries_empty,
         "wx_prompt_tier_section" to R.string.wx_prompt_tier_section,
         "wx_prompt_tier_hint" to R.string.wx_prompt_tier_hint,
         "wx_prompt_tier_text" to R.string.wx_prompt_tier_text,
@@ -4099,14 +4111,14 @@ object S {
         "wx_prompt_preset_delete_text" to R.string.wx_prompt_preset_delete_text,
         "wx_prompt_story_label" to R.string.wx_prompt_story_label,
         "wx_prompt_inject_max" to R.string.wx_prompt_inject_max,
+    )
+    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_inject_max_group" to R.string.wx_prompt_inject_max_group,
         "wx_prompt_inject_hint" to R.string.wx_prompt_inject_hint,
         "wx_prompt_inject_size" to R.string.wx_prompt_inject_size,
         "wx_prompt_inject_budget" to R.string.wx_prompt_inject_budget,
         "wx_prompt_inject_over" to R.string.wx_prompt_inject_over,
         "wx_prompt_story_vars" to R.string.wx_prompt_story_vars,
-    )
-    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_note" to R.string.wx_prompt_note,
         "wx_worlds_desc" to R.string.wx_worlds_desc,
         "wx_session_settings_note" to R.string.wx_session_settings_note,
@@ -4401,14 +4413,14 @@ object S {
         "wx_inject_time_days" to R.string.wx_inject_time_days,
         "wx_inject_time_hours" to R.string.wx_inject_time_hours,
         "wx_inject_time_days_hours" to R.string.wx_inject_time_days_hours,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_moments_limit" to R.string.wx_inject_moments_limit,
         "wx_inject_moments_limit_hint" to R.string.wx_inject_moments_limit_hint,
         "wx_inject_story_section" to R.string.wx_inject_story_section,
         "wx_inject_story_window" to R.string.wx_inject_story_window,
         "wx_inject_story_window_hint" to R.string.wx_inject_story_window_hint,
         "wx_inject_done" to R.string.wx_inject_done,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_api_profile_label" to R.string.wx_api_profile_label,
         "wx_api_profile_add" to R.string.wx_api_profile_add,
         "wx_api_profile_name" to R.string.wx_api_profile_name,
@@ -4583,7 +4595,7 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2272).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2278).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6367,15 +6379,21 @@ object S {
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
         "wx_prompt_slots_note" to "每个提示词在选择单里选要用哪一版：内置的档位版本只读、随版本更新；要用自己的，点「复制」在当前这版上改，或点「新增」从头写。改动立即生效",
-        "wx_preset_mode_section" to "强力破限模式",
         "wx_preset_mode_switch" to "强力破限模式",
-        "wx_preset_mode_switch_hint" to "打开后，私聊/群聊回复和 AI 代发都改走导入的预设（与正文同一条管线：预设条目、宏、思维链全部生效），微信的人设、聊天记录、世界书和输出格式规则会自动合成进请求；预设里与微信格式冲突的条目不用管，末尾的格式声明会压住它。只影响微信聊天，关闭即恢复原请求",
-        "wx_preset_mode_desc" to "这是什么：Gemini 这类模型「甲」很厚，普通提示词压不住，只能靠预设里成套的破限提示词撬开限制；DeepSeek、GLM 这类几乎没甲的模型本身就不设防，用不着这个模式。\n怎么用：破限预设往往还附带文风、小总结、选项等功能，先在预设编辑器里把这些通通关掉，只留破限相关条目，再导入下方的 JSON 文件并打开开关。\n原理：生成回复时，预设条目和微信提示词（人设、聊天记录、输出格式）会穿插进同一个请求——预设负责破限和写法，微信提示词负责身份与消息格式。",
-        "wx_preset_mode_import" to "导入预设文件…",
-        "wx_preset_mode_imported" to "已导入：%1\$s",
-        "wx_preset_mode_none" to "未导入预设，开启后聊天回复会报错",
-        "wx_preset_mode_import_ok" to "已导入「%1\$s」，聊天回复将走该预设",
-        "wx_preset_mode_import_fail" to "预设文件解析失败：%1\$s",
+        "wx_preset_mode_switch_hint" to "给设防严的模型（如 Gemini）叠一层破限预设：开启后微信里的聊天回复（私聊/群聊/视频通话）和 AI 代发改用下面选好的预设，关闭即恢复原样。从下方选一个已有预设，再选择要启用的条目；微信里存的是独立副本，这里的条目开关与主设置里的预设互不影响",
+        "wx_preset_mode_choose_preset" to "选择预设…",
+        "wx_preset_mode_current" to "当前：%1\$s",
+        "wx_preset_mode_none" to "未选择预设，开启后聊天回复会报错",
+        "wx_preset_mode_choose_entries" to "选择条目…",
+        "wx_preset_mode_entries_count" to "已启用 %1\$d/%2\$d",
+        "wx_preset_mode_picker_title" to "选择预设",
+        "wx_preset_mode_picker_empty" to "主预设库里还没有 OpenAI 分类的预设，请先到主设置 → 预设导入或新建",
+        "wx_preset_mode_picker_hint" to "需要新建、导入或编辑预设，请到主设置 → 预设",
+        "wx_preset_mode_select_ok" to "已选择「%1\$s」，聊天回复将走该预设",
+        "wx_preset_mode_select_fail" to "预设读取失败，请重试",
+        "wx_preset_mode_entries_title" to "选择条目",
+        "wx_preset_mode_entries_note" to "这里是微信专用副本的条目开关，只影响微信破限请求，不会改动主设置里的预设和正文聊天；重新选择预设会以主库最新内容覆盖副本（同一预设保留已调好的开关）",
+        "wx_preset_mode_entries_empty" to "这份预设里没有可选条目",
         "wx_prompt_tier_section" to "内容版本",
         "wx_prompt_tier_hint" to "一键把单聊、群聊、正文、朋友圈、视频通话一起换成这一版（正在用的自定义提示词会被换下、不会被删除；视频通话只有文字版和生图版）；也可以在下面每格的选择框里单独选。",
         "wx_prompt_tier_text" to "文字版",
@@ -6398,14 +6416,14 @@ object S {
         "wx_prompt_preset_delete_text" to "这一版会被删除，这个提示词改回「默认」。删除立即生效",
         "wx_prompt_story_label" to "正文微信提示词（写在正文里的微信回复）",
         "wx_prompt_inject_max" to "注入私聊条数",
+    )
+    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_inject_max_group" to "注入群聊条数",
         "wx_prompt_inject_hint" to "正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。",
         "wx_prompt_inject_size" to "正文微信注入约 %1\$d tokens",
         "wx_prompt_inject_budget" to "正文微信注入约 %1\$d tokens（世界书预算 %2\$d）",
         "wx_prompt_inject_over" to "正文微信注入约 %1\$d tokens，超过世界书预算 %2\$d：注入仍会带上，但会挤掉其他世界书条目，请调小条数",
         "wx_prompt_story_vars" to "正文微信提示词可用变量：{{wxMe}}（微信昵称）、{{wxContacts}}（联系人）、{{wxGroups}}（群聊和成员）、{{wxChats}}（各窗口的聊天记录）、{{wxStatus}}（以上全部，整块【微信当前状态】）。一个变量都不写时，【微信当前状态】会自动接在末尾。",
-    )
-    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_note" to "支持变量：{{user}}、{{chatName}}、{{chatType}}、{{date}}、{{now}}、{{members}}",
         "wx_worlds_desc" to "仅注入手机聊天请求，不影响主线剧情",
         "wx_session_settings_note" to "世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择",
@@ -6450,7 +6468,7 @@ object S {
         "wx_error_empty_reply" to "模型没有返回正文（思考可能占满了 token 上限），请调高「回复 token 上限」后重试",
         "wx_error_contact_parse" to "联系人解析失败，请重试",
         "wx_error_parse_failed" to "回复无法解析为消息，请重试",
-        "wx_error_preset_mode_unreadable" to "预设模式的预设读不出（未导入或文件损坏），请重新导入，或在微信「提示词」设置里关闭预设模式",
+        "wx_error_preset_mode_unreadable" to "强力破限模式的预设读不出（未选择或副本损坏），请重新选择，或在微信「提示词」设置里关闭强力破限模式",
         "wx_error_data_unreadable" to "手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据",
         "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
@@ -6700,14 +6718,14 @@ object S {
         "wx_inject_time_days" to "%1\$d 天",
         "wx_inject_time_hours" to "%1\$d 小时",
         "wx_inject_time_days_hours" to "%1\$d 天 %2\$d 小时",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_moments_limit" to "每个聊天窗口条数",
         "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
         "wx_inject_story_section" to "微信 → 正文",
         "wx_inject_story_window" to "注入记录时间范围",
         "wx_inject_story_window_hint" to "正文请求里注入的聊天记录和朋友圈只导入距微信当前时间这个范围内的内容，范围外的不带（私聊、群聊、朋友圈共用）；先按时间过滤，再按上面条数截断。选「不限」则不过滤时间。默认最近 3 天。",
         "wx_inject_done" to "完成",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_api_profile_label" to "配置",
         "wx_api_profile_add" to "新建配置",
         "wx_api_profile_name" to "配置名称",

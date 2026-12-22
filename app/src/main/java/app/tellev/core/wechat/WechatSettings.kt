@@ -118,14 +118,22 @@ data class WechatSettings(
      */
     val contentTier: String = WX_TIER_TEXT,
     /**
-     * 预设模式（聊天回复）：开 = 私聊 / 群聊回复改走正文同款预设管线（DefaultPromptEngine，
-     * 见 docs/WECHAT_PRESET_MODE_DESIGN.md）；关 = 与旧版请求完全一致。默认关。
+     * 强力破限模式（预设模式）：开 = 微信聊天回复改走正文同款预设管线（DefaultPromptEngine）；
+     * 关 = 与旧版请求完全一致。默认关。
      */
     val presetMode: Boolean = false,
-    /** 预设模式导入的预设名（显示与去重用）；空 = 未导入。 */
+    /** 强力破限模式选用的预设名（显示用）；空 = 未选择。 */
     val presetModePresetName: String = "",
-    /** 预设模式导入的 ST 预设 JSON 原文：导入即存这里，请求时现解析（不进正文预设库、不动正文选择）。 */
+    /**
+     * 强力破限模式的 ST 预设 JSON 副本：从主预设库选择时拷贝一份存这里，请求时只用这份副
+     * 本——主库后续改条目/删预设都不影响微信；条目开关也只改这份副本。
+     */
     val presetModePresetJson: String = "",
+    /**
+     * 老存档一次性迁移标记：此前微信侧独立导入的预设已尝试写入主预设库（主库已有内容相同
+     * 的预设则跳过）。标记后不再重复导入，用户删掉主库那份也不会被再导回来。
+     */
+    val presetModeLibraryMigrated: Boolean = false,
     /**
      * 联系人头像提示词的写法（[WX_AVATAR_FORMATS] 之一）：AI 写出来的提示词是中文描述、
      * 英文描述还是 danbooru 标签。槽位本身的规则文案始终是中文，写法要求由请求组装时
