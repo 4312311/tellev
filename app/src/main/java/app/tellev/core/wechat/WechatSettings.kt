@@ -155,10 +155,15 @@ data class WechatSettings(
     val historyMessageLimit: Int = 200,
     /**
      * 聊天记录 / 朋友圈里最近多少条图片 / 视频的提示词全文进请求（[WechatPromptKit.mediaHistoryText]）：
-     * 更早的只保留提示词开头一小段（提示词动辄上千字，全文全带会吃掉大量 token）。0 = 不处理、
-     * 全部全文进请求（与正文楼层逐字进请求同口径）。默认 3。
+     * 更早的只保留提示词开头一小段（提示词动辄上千字，全文全带会吃掉大量 token）。
+     * 仅在 [mediaPromptFullEnabled] 开着时生效；默认 3，范围 1–50。
      */
     val mediaPromptFullCount: Int = 3,
+    /**
+     * 「只保留最近几条完整提示词」开关：true = 按 [mediaPromptFullCount] 截断（最近 N 条全文、
+     * 更早的只留开头一小段）；false = 不限制、全部全文进请求。默认开。
+     */
+    val mediaPromptFullEnabled: Boolean = true,
     /**
      * 群聊窗口的聊天历史条数（群聊回复与 AI 代发共用）。此前与私聊共用 [historyMessageLimit]，
      * 本版拆开各管各的；旧存档里没有这个字段，读出来落默认值。
@@ -268,7 +273,14 @@ data class WechatSettings(
      * （上下渐变加深、深色半透明气泡、对话区限高 40% + 顶部渐隐）。
      */
     val callDarkUi: Boolean = false,
-)
+) {
+    /**
+     * 请求组装用的有效条数：开关关着 = 0（不截断、全部全文）。
+     * 调用方一律用这个，而不是直接读 [mediaPromptFullCount]。
+     */
+    val effectiveMediaPromptFullCount: Int
+        get() = if (mediaPromptFullEnabled) mediaPromptFullCount else 0
+}
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */
 class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
@@ -278,7 +290,7 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
         migrateLegacyCustomApi(json.decodeFromJsonElement(
-            WechatSettings.serializer(), migrateLegacyInjectLimits(element.jsonObject),
+            WechatSettings.serializer(), migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(element.jsonObject)),
         ))
     }.getOrDefault(WechatSettings())
 
@@ -324,6 +336,21 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
             out = JsonObject(out.toMutableMap().apply { put("peerGroupHistoryLimit", JsonPrimitive(200)) })
         }
         return out
+    }
+
+    /**
+     * 旧版「历史图片 / 视频提示词」只有一个数字：0 = 不限制（全部全文）。新版拆成开关 +
+     * 条数，存档里还没有开关字段且条数是 0 的，迁移成「开关关、条数回到默认 3」；
+     * 条数 1–50 的原样保留、开关默认开。
+     */
+    private fun migrateLegacyMediaPromptLimit(obj: JsonObject): JsonObject {
+        if ("mediaPromptFullEnabled" in obj) return obj
+        val count = obj["mediaPromptFullCount"] as? JsonPrimitive ?: return obj
+        if (count.content != "0") return obj
+        return JsonObject(obj.toMutableMap().apply {
+            put("mediaPromptFullCount", JsonPrimitive(3))
+            put("mediaPromptFullEnabled", JsonPrimitive(false))
+        })
     }
 
     suspend fun save(settings: WechatSettings) {

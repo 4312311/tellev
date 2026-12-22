@@ -96,6 +96,34 @@ class WechatSettingsStoreTest {
         assertEquals(40, WechatSettingsStore(base).load().historyMessageLimit)
     }
 
+    @Test fun `legacy zero media prompt count migrates to the switch being off`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("mediaPromptFullCount", JsonPrimitive(0))
+            })
+        })
+        val migrated = WechatSettingsStore(base).load()
+        assertEquals(false, migrated.mediaPromptFullEnabled)
+        assertEquals(3, migrated.mediaPromptFullCount)
+        assertEquals(0, migrated.effectiveMediaPromptFullCount)
+    }
+
+    @Test fun `legacy media prompt count in range stays on`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("mediaPromptFullCount", JsonPrimitive(5))
+            })
+        })
+        val loaded = WechatSettingsStore(base).load()
+        assertEquals(true, loaded.mediaPromptFullEnabled)
+        assertEquals(5, loaded.mediaPromptFullCount)
+        assertEquals(5, loaded.effectiveMediaPromptFullCount)
+        // 开关关掉后请求组装拿到的有效条数是 0（不截断）。
+        assertEquals(0, loaded.copy(mediaPromptFullEnabled = false).effectiveMediaPromptFullCount)
+    }
+
     @Test fun `legacy single custom api fields migrate into the first profile`() = runBlocking {
         val base = ExtensionSettingsStore(root)
         base.saveSettings("wechat", buildJsonObject {

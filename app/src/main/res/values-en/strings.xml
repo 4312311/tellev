@@ -1764,8 +1764,6 @@
     <string name="wx_preset_mode_import_fail">Failed to parse the preset file: %1$s</string>
     <string name="wx_prompt_tier_section">Content version</string>
     <string name="wx_prompt_tier_hint">Switch the single-chat, group, story and moments prompts to this version in one tap (your own presets are deselected, not deleted); each slot can also be switched on its own below.</string>
-    <string name="wx_prompt_media_section">History picture / video prompts</string>
-    <string name="wx_prompt_media_hint">In chat history and moments, this many of the newest picture / video prompts enter the context in full; older ones keep only a short head (prompts often run over a thousand characters, and carrying every one whole burns tokens). Enter 0 to send every prompt in full, no truncation (same as the story chat). Default 3; pictures and videos count together.</string>
     <string name="wx_prompt_tier_text">Text only</string>
     <string name="wx_prompt_tier_text_note">No pictures, no videos</string>
     <string name="wx_prompt_tier_image">Pictures</string>
@@ -2111,6 +2109,11 @@
     <string name="wx_inject_member_window_hint">The group request\'s \"members\' private chats with the user\" block only imports messages sent within this window of the phone\'s current time; choose \"unlimited\" for no time filter. Defaults to the last 2 days (48 hours)</string>
     <string name="wx_inject_member_limit">Messages per private chat</string>
     <string name="wx_inject_member_limit_hint">Each member\'s private chat with the user contributes at most this many newest messages; 0 = groups carry no such block. Private chats are two-party knowledge; the block header already says not to repeat them in the group</string>
+    <string name="wx_inject_media_section">Image / video prompts</string>
+    <string name="wx_inject_media_switch">Keep full prompts only for the latest few</string>
+    <string name="wx_inject_media_switch_hint">When on, chat history and Moments keep the full prompt only for the latest few images / videos and trim older ones to a short head to save tokens; when off, every prompt is kept in full.</string>
+    <string name="wx_inject_media_count">Full prompt count</string>
+    <string name="wx_inject_media_count_hint">Each chat window (this window, injected group / private chats, Moments posts) keeps this many latest full prompts, counting images and videos together (1-50). Default 3.</string>
     <string name="wx_call_missed">Missed video call</string>
     <string name="wx_call_duration">Call duration %1$s</string>
     <string name="wx_plus_video_call">Video call</string>

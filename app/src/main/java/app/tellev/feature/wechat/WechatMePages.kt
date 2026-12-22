@@ -1417,22 +1417,13 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     // 不再以 settings 作 rememberSaveable key——否则落盘后 settings 更新会重建
     // 输入框，正在打字时丢焦点。
     var draft by rememberSaveable(stateSaver = PromptDraftSaver) { mutableStateOf(PromptDraft(settings)) }
-    // 历史图片 / 视频提示词的最近全文条数（0 = 全部全文），即改即存。
-    var mediaFull by rememberSaveable { mutableStateOf(settings.mediaPromptFullCount.toString()) }
     // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
     var deleting by rememberSaveable { mutableStateOf("") }
     val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
     // 注入量配置（正文 / 朋友圈注入条数等）已拆到独立的注入量设置页（WechatInjectSettingsPage）。
     DebouncedAutoSaveEffect(
-        values = { listOf(draft, mediaFull) },
-        save = {
-            val latest = viewModel.settings.value
-            viewModel.saveSettings(
-                draft.toSettings(latest).copy(
-                    mediaPromptFullCount = mediaFull.toIntOrNull()?.coerceIn(0, 50) ?: latest.mediaPromptFullCount,
-                ),
-            )
-        },
+        values = { listOf(draft) },
+        save = { viewModel.saveSettings(draft.toSettings(viewModel.settings.value)) },
     )
 
     WechatSubPage(stringResource(R.string.wx_settings_prompts), onBack) {
@@ -1553,22 +1544,6 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 fontSize = 14.sp,
                 color = Wx.fg1,
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            // 历史图片 / 视频提示词：最近 N 条全文进请求，更早的只带开头一小段（提示词
-            // 动辄上千字）；0 = 不处理、全部全文（与正文楼层逐字进请求同口径）。即改即存。
-            WxSectionTitle(stringResource(R.string.wx_prompt_media_section))
-            WxTextField(
-                mediaFull, { mediaFull = it.filter(Char::isDigit).take(2) },
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                singleLine = true,
-            )
-            Text(
-                stringResource(R.string.wx_prompt_media_hint),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                color = Wx.fg1,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
             PromptSlot(
@@ -1693,11 +1668,13 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var peerChats by rememberSaveable { mutableStateOf(settings.peerGroupHistoryMaxChats.toString()) }
     var peerBudget by rememberSaveable { mutableStateOf(settings.peerGroupHistoryCharBudget.toString()) }
     var memberLimit by rememberSaveable { mutableStateOf(settings.groupMemberPrivateLimit.toString()) }
+    var mediaEnabled by rememberSaveable { mutableStateOf(settings.mediaPromptFullEnabled) }
+    var mediaFull by rememberSaveable { mutableStateOf(settings.mediaPromptFullCount.toString()) }
     var showWheel by rememberSaveable { mutableStateOf(false) }
     var showPeerWheel by rememberSaveable { mutableStateOf(false) }
     var showMemberWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
-        values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit) },
+        values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit, mediaEnabled, mediaFull) },
         save = {
             val latest = viewModel.settings.value
             viewModel.saveSettings(
@@ -1712,6 +1689,8 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     peerGroupHistoryMaxChats = peerChats.toIntOrNull()?.coerceIn(1, 100) ?: latest.peerGroupHistoryMaxChats,
                     peerGroupHistoryCharBudget = peerBudget.toIntOrNull()?.coerceIn(0, 1_000_000) ?: latest.peerGroupHistoryCharBudget,
                     groupMemberPrivateLimit = memberLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.groupMemberPrivateLimit,
+                    mediaPromptFullEnabled = mediaEnabled,
+                    mediaPromptFullCount = mediaFull.toIntOrNull()?.coerceIn(1, 50) ?: latest.mediaPromptFullCount.coerceIn(1, 50),
                 ),
             )
         },
@@ -1914,7 +1893,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     settings.promptText(WechatPromptSlot.STORY), phone, maxNow,
                     injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     maxGroupMessages = maxGroupNow,
-                    mediaFullCount = settings.mediaPromptFullCount,
+                    mediaFullCount = settings.effectiveMediaPromptFullCount,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
             val budget = viewModel.storyWorldInfoBudget()
@@ -1941,6 +1920,44 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 stringResource(R.string.wx_prompt_inject_moments_hint), fontSize = 14.sp, lineHeight = 20.sp,
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            Spacer(Modifier.height(12.dp))
+            WxSectionDivider()
+
+            // 图片 / 视频提示词：开关打开 = 每个聊天窗口只保留最近 N 条完整提示词、更早的
+            // 只留开头一小段（省 token）；关闭 = 不限制、全部全文。条数只在打开时显示。
+            WxSectionTitle(stringResource(R.string.wx_inject_media_section))
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_inject_media_switch), fontSize = 17.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_inject_media_switch_hint),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Wx.fg1,
+                        )
+                    }
+                    Switch(checked = mediaEnabled, onCheckedChange = { mediaEnabled = it })
+                }
+            }
+            if (mediaEnabled) {
+                WxSectionTitle(stringResource(R.string.wx_inject_media_count))
+                WxTextField(
+                    mediaFull, { mediaFull = it.filter(Char::isDigit).take(2) },
+                    modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                    singleLine = true,
+                )
+                Text(
+                    stringResource(R.string.wx_inject_media_count_hint),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
         }
     }
     if (showWheel) {

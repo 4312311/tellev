@@ -1764,8 +1764,6 @@
     <string name="wx_preset_mode_import_fail">プリセットファイルの解析に失敗：%1$s</string>
     <string name="wx_prompt_tier_section">コンテンツバージョン</string>
     <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
-    <string name="wx_prompt_media_section">履歴の画像 / 動画プロンプト</string>
-    <string name="wx_prompt_media_hint">チャット履歴とモーメンツで、最新のこの数の画像 / 動画プロンプトは全文のまま文脈に入り、それより古いものは冒頭の一部だけ残ります（プロンプトは千字を超えることも多く、全部全文だとトークンを大量に消します）。0 を入れると省略せず全部全文で送ります（本文と同じ扱い）。既定は 3。画像と動画は合わせて数えます。</string>
     <string name="wx_prompt_tier_text">テキストのみ</string>
     <string name="wx_prompt_tier_text_note">画像も動画も送らない</string>
     <string name="wx_prompt_tier_image">画像あり</string>
@@ -2111,6 +2109,11 @@
     <string name="wx_inject_member_window_hint">グループリクエストの「メンバーとユーザーの個人チャット記録」は、WeChatの現在時刻からこの期間内のメッセージだけを取り込みます。「無制限」を選ぶと時間で絞りません。デフォルトは直近2日（48時間）</string>
     <string name="wx_inject_member_limit">個人チャットごとの注入件数</string>
     <string name="wx_inject_member_limit_hint">各メンバーとユーザーの個人チャットは最新この件数まで。0 = グループにこのブロックを入れない。個人チャットの内容は当事者だけが知っている情報で、ブロック冒頭にグループ内で繰り返さないよう明記しています</string>
+    <string name="wx_inject_media_section">画像 / 動画プロンプト</string>
+    <string name="wx_inject_media_switch">直近数件のみ全文プロンプトを残す</string>
+    <string name="wx_inject_media_switch_hint">オンにすると、チャット履歴とモーメントの画像 / 動画は直近数件だけ全文プロンプトを残し、それ以前は冒頭の短い部分のみにしてトークンを節約します。オフにするとすべて全文プロンプトを残します。</string>
+    <string name="wx_inject_media_count">全文プロンプトの件数</string>
+    <string name="wx_inject_media_count_hint">各チャットウィンドウ（このウィンドウ、注入されるグループ / 個人チャット、モーメント投稿）ごとに直近この件数の全文プロンプトを残します。画像と動画を合わせて数えます（1-50）。既定 3。</string>
     <string name="wx_call_missed">不在着信</string>
     <string name="wx_call_duration">通話時間 %1$s</string>
     <string name="wx_plus_video_call">ビデオ通話</string>

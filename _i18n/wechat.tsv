@@ -182,8 +182,6 @@ wx_preset_mode_import_ok	已导入「%1$s」，聊天回复将走该预设
 wx_preset_mode_import_fail	预设文件解析失败：%1$s
 wx_prompt_tier_section	内容版本
 wx_prompt_tier_hint	一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。
-wx_prompt_media_section	历史图片 / 视频提示词
-wx_prompt_media_hint	聊天记录和朋友圈里，最近这么多条图片 / 视频的提示词全文进上下文，更早的只保留开头一小段（提示词动辄上千字，全文全带很耗 token）；填 0 = 不截断、全部全文进上下文（与正文一致）。默认 3，图片和视频一起算。
 wx_prompt_tier_text	文字版
 wx_prompt_tier_text_note	不配图不配视频
 wx_prompt_tier_image	生图版
@@ -529,6 +527,11 @@ wx_inject_member_window	时间范围
 wx_inject_member_window_hint	群聊请求里「群成员与用户的私聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）
 wx_inject_member_limit	每个私聊注入条数
 wx_inject_member_limit_hint	群里每位成员与用户的私聊各带最近的这么多条消息；0 = 群聊不带这块。私聊内容只有当事双方知道，块头已写明不要在群里复述
+wx_inject_media_section	图片 / 视频提示词
+wx_inject_media_switch	只保留最近几条的完整提示词
+wx_inject_media_switch_hint	打开后，聊天记录和朋友圈里的图片 / 视频只保留最近几条的完整提示词，更早的只留开头一小段，节省 token；关闭则全部保留完整提示词。
+wx_inject_media_count	完整提示词条数
+wx_inject_media_count_hint	每个聊天窗口（本窗口、注入的群聊 / 私聊、朋友圈动态）各自保留最近这么多条完整提示词，图片和视频一起算（1-50）。默认 3。
 wx_call_missed	未接来电
 wx_call_duration	通话时长 %1$s
 wx_plus_video_call	视频通话

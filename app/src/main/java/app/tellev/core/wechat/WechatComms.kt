@@ -448,7 +448,7 @@ class WechatComms(
                 // Same line format as the history block, then the format reminder (last thing read);
                 // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
                 val baseTurn = if (callRound == null) {
-                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText, mediaFullCount = settings.mediaPromptFullCount)
+                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText, mediaFullCount = settings.effectiveMediaPromptFullCount)
                 } else {
                     WechatPromptKit.chatCallUserTurn(
                         data, chat, clock, tier, peerGroupText,
@@ -629,7 +629,7 @@ class WechatComms(
             mediaTier = slotTier(WechatPromptSlot.GROUP),
             days = peerGroupHistoryDays,
             hours = peerGroupHistoryHours,
-            mediaFullCount = mediaPromptFullCount,
+            mediaFullCount = effectiveMediaPromptFullCount,
         )
 
     /**
@@ -643,7 +643,7 @@ class WechatComms(
             mediaTier = slotTier(chatPromptSlot(chat)),
             days = groupMemberPrivateDays,
             hours = groupMemberPrivateHours,
-            mediaFullCount = mediaPromptFullCount,
+            mediaFullCount = effectiveMediaPromptFullCount,
         )
 
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
@@ -664,6 +664,7 @@ class WechatComms(
             chat.copy(messages = chat.messages.dropLast(latestCount)),
             settings.windowHistoryLimit(chat),
             settings.slotTier(chatPromptSlot(chat)),
+            mediaFullCount = settings.effectiveMediaPromptFullCount,
         )
         val worldText = buildWorldText(sessionId, settings, background)
         return WechatPromptKit.buildChatSystemPrompt(
@@ -732,7 +733,7 @@ class WechatComms(
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
-        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.mediaPromptFullCount)
+        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.effectiveMediaPromptFullCount)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
         val tail = if (callRound == null) {
             WechatPromptKit.presetModeTail(
@@ -853,7 +854,7 @@ class WechatComms(
             chat.copy(messages = historyMessages.takeLast(settings.windowHistoryLimit(chat))),
             settings.windowHistoryLimit(chat),
             tier,
-            settings.mediaPromptFullCount,
+            settings.effectiveMediaPromptFullCount,
         )
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
         // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
@@ -1171,7 +1172,7 @@ class WechatComms(
             val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
             val background = storyBackground(sessionId, data.userInfo.nickname)
             val worldText = buildWorldText(sessionId, settings, background)
-            val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat), mediaFullCount = settings.mediaPromptFullCount)
+            val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat), mediaFullCount = settings.effectiveMediaPromptFullCount)
             val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
                 settings = settings,
                 data = data,
@@ -1504,7 +1505,7 @@ class WechatComms(
                 settings.momentsHistoryDays, settings.momentsHistoryHours,
                 settings.momentsHistoryMaxPerChat,
                 settings.slotTier(WechatPromptSlot.MOMENTS),
-                settings.mediaPromptFullCount,
+                settings.effectiveMediaPromptFullCount,
             ),
             expandNames = background::expand,
         )
@@ -1925,11 +1926,11 @@ class WechatComms(
             WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
         )
         val chatText = chat?.let {
-            WechatPromptKit.formatHistory(data, it, settings.relChatLimit, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.mediaPromptFullCount)
+            WechatPromptKit.formatHistory(data, it, settings.relChatLimit, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.effectiveMediaPromptFullCount)
         }.orEmpty()
         val groupText = WechatRelationshipOps.groupChatsText(
             data, contactId, settings.relGroupLimit, settings.slotTier(WechatPromptSlot.GROUP),
-            settings.mediaPromptFullCount,
+            settings.effectiveMediaPromptFullCount,
         )
         val momentsText = WechatRelationshipOps.momentsText(data, contactId, settings.relMomentsLimit)
         val background = storyBackground(sessionId, data.userInfo.nickname)
@@ -2083,11 +2084,11 @@ class WechatComms(
                 material = WechatRelationshipOps.BatchContactMaterial(
                     contact = contact,
                     chatText = chat?.let {
-                        WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.mediaPromptFullCount)
+                        WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.effectiveMediaPromptFullCount)
                     }.orEmpty(),
                     groupText = WechatRelationshipOps.groupChatsText(
                         data, contact.id, WechatRelationshipOps.BATCH_GROUP_LIMIT, settings.slotTier(WechatPromptSlot.GROUP),
-                        settings.mediaPromptFullCount,
+                        settings.effectiveMediaPromptFullCount,
                     ),
                     momentsText = WechatRelationshipOps.momentsText(data, contact.id, settings.relMomentsLimit),
                     knownMilestonesText = if (incremental) {

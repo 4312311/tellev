@@ -1460,7 +1460,7 @@ object WechatPromptKit {
         val vars = buildChatMacros(data, chat, nowMillis)
         return chatUserTurn(
             data, chat, nowMillis, mediaTier, peerGroupText, call = true,
-            mediaFullCount = settings.mediaPromptFullCount,
+            mediaFullCount = settings.effectiveMediaPromptFullCount,
         ) + "\n\n" +
             expandMacros(callTriggerContext(opening, outgoing, elapsedMillis, lastFramePrompt, userOpened), vars) +
             "\n\n" + chatCallReminder(settings, vars) +
@@ -2828,7 +2828,7 @@ object WechatPromptKit {
     ): String {
         val vars = buildMomentsMacros(
             data, nowMillis, lastRefreshMillis,
-            settings.slotTier(WechatPromptSlot.MOMENTS), settings.mediaPromptFullCount,
+            settings.slotTier(WechatPromptSlot.MOMENTS), settings.effectiveMediaPromptFullCount,
         )
         val jailbreak = expandMacros(settings.promptText(WechatPromptSlot.JAILBREAK), vars)
         val rules = expandMacros(
@@ -2858,7 +2858,7 @@ object WechatPromptKit {
         sb.append("\n【朋友圈现状】\n").append(
             WechatMomentsOps.injectText(
                 data, MOMENTS_FEED_LIMIT,
-                settings.slotTier(WechatPromptSlot.MOMENTS), settings.mediaPromptFullCount,
+                settings.slotTier(WechatPromptSlot.MOMENTS), settings.effectiveMediaPromptFullCount,
             ),
         ).append('\n')
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
