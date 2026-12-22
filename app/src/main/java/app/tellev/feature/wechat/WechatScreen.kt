@@ -305,6 +305,14 @@ private fun WechatScreenContent(
         openChatId = id
         viewModel.consumeOpenChatRequest()
     }
+    // 模块推入层（附近动态「发消息」/ 活动「进群」）请求跳到某个聊天：关掉模块层、
+    // 回微信页签并打开聊天窗口——聊天窗口盖在主页上，关掉后落回聊天列表。
+    val openChatFromModule: (String) -> Unit = { chatId ->
+        showNearby = false
+        showMap = false
+        tab = 0
+        openChatId = chatId
+    }
 
     // 推入层在 Scaffold 之上：进窗口 / 朋友圈从右滑入，退出滑回（WxSlideOver）。
     // 退场动画期间目标已清空，用最后一次的非空值把页面撑住滑完。
@@ -509,6 +517,7 @@ private fun WechatScreenContent(
                 viewModel,
                 onBack = { showMap = false },
                 onEncounterOpening = onStoryInput,
+                onOpenChat = openChatFromModule,
             )
         }
         WxSlideOver(visible = showNearby) {
@@ -516,6 +525,7 @@ private fun WechatScreenContent(
                 viewModel,
                 onBack = { showNearby = false },
                 onStoryInput = onStoryInput,
+                onOpenChat = openChatFromModule,
             )
         }
         // 视频通话全屏页：排在聊天窗口/朋友圈/媒体库之上、资料页之下——通话页里点头像

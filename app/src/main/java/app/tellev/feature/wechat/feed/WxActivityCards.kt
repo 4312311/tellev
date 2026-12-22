@@ -59,6 +59,7 @@ internal fun WxActivityCard(
     onPick: () -> Unit,
     onBuildGroup: () -> Unit,
     onOnsite: () -> Unit,
+    onOpenGroup: () -> Unit,
     onEnd: () -> Unit,
 ) {
     val (statusLabel, statusColor) = activityStatus(activity)
@@ -133,7 +134,7 @@ internal fun WxActivityCard(
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (activity.groupId.isNotBlank()) {
-                    // 群已建：入口在聊天列表（M6 不做跳转占位，留给 M7 接线）。
+                    // 群已建：状态标签 + 进群入口（打开活动群聊窗口）。
                     Text(
                         stringResource(R.string.wx_activity_group_tag),
                         fontSize = 12.sp,
@@ -142,6 +143,7 @@ internal fun WxActivityCard(
                             .background(Wx.brand.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
+                    ActivityButton(stringResource(R.string.wx_feed_message), onOpenGroup)
                 } else {
                     ActivityButton(stringResource(R.string.wx_activity_recruit), onRecruit)
                     ActivityButton(stringResource(R.string.wx_activity_pick_manual), onPick)

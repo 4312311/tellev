@@ -115,6 +115,22 @@ class WechatLocalFeedOpsTest {
     // 配图落档
     // ----------------------------------------------------------------------
 
+    @Test fun `chatContactIdFor resolves contact and promoted nearby authors`() {
+        val promoted = WxNearbyPerson(id = "n2", name = "苏清", source = "generated", promotedContactId = "c-n2")
+        val data = dataWith(people = listOf(person, promoted))
+        val contactPost = WxFeedPost(id = "a", authorId = "阿澄", authorKind = WechatLocalFeedOps.KIND_CONTACT, text = "x")
+        val promotedPost = WxFeedPost(id = "b", authorId = "n2", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "y")
+        val unpromotedPost = WxFeedPost(id = "c", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "z")
+        val mePost = WxFeedPost(id = "d", authorId = WX_ME, authorKind = WechatLocalFeedOps.KIND_ME, text = "w")
+        val deletedContactPost = WxFeedPost(id = "e", authorId = "阿澄", authorKind = WechatLocalFeedOps.KIND_CONTACT, text = "v")
+        assertEquals("阿澄", WechatLocalFeedOps.chatContactIdFor(data, contactPost))
+        assertEquals("c-n2", WechatLocalFeedOps.chatContactIdFor(data, promotedPost))
+        assertNull(WechatLocalFeedOps.chatContactIdFor(data, unpromotedPost))
+        assertNull(WechatLocalFeedOps.chatContactIdFor(data, mePost))
+        // 联系人已被删：返回 null，调用方可回退提示。
+        assertNull(WechatLocalFeedOps.chatContactIdFor(dataWith(contacts = emptyList()), deletedContactPost))
+    }
+
     @Test fun `postsAwaitingImage selects prompted posts without a path and skips attempted`() {
         val posts = listOf(
             WxFeedPost(id = "a", authorId = "n1", text = "有提示词", imagePrompt = "coffee shop"),

@@ -62,6 +62,8 @@ internal fun WechatNearbyPage(
     onBack: () -> Unit,
     /** 「去现场」等开场文本出口：转交宿主关微信层、切正文并预填输入框（M7 接线）。 */
     onStoryInput: (String) -> Unit = {},
+    /** 动态卡「发消息」/ 活动群入口：交给宿主关掉本层并打开聊天窗口。 */
+    onOpenChat: (String) -> Unit = {},
 ) {
     val module = viewModel.nearbyModule
     val data by viewModel.data.collectAsState()
@@ -108,7 +110,7 @@ internal fun WechatNearbyPage(
             NearbyHeaderLine(data = data, segmentKey = segment)
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
-                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput)
+                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(

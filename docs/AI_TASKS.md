@@ -83,9 +83,12 @@ context and code anchors). Remaining polish items, each independently shippable:
       Fixed: background loop fills `imagePath` via `generateAvatarImage` (originalPath) for posts with
       `imagePrompt` and no path (`postsAwaitingImage` / `withPostImage`); failed posts are skipped for
       the session; `WxFeedCards` renders the image file once landed.
-- [ ] "Send message" / "open group" are placeholders: feed cards only toast for friended
+- [x] "Send message" / "open group" are placeholders: feed cards only toast for friended
       authors and activity groups have no jump-in entry; needs `WechatScreen` pageState
       wiring (`WxLocalFeedTab` / `WxFeedModule.requestOpenChat`).
+      Fixed: `chatContactIdFor` resolves the author contact; `WxLocalFeedTab` opens it via
+      `openSingleChat` and activity cards expose a jump button for `groupId`; `WechatScreen`
+      closes the module overlays, switches to the chats tab and opens the chat window.
 - [ ] Knock frequency setting: design allows 0–3 per refresh segment, code hardcodes 1
       (`WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`); add a settings slot.
 - [ ] Release gate: the feature adds two Discover entries — the four-language update

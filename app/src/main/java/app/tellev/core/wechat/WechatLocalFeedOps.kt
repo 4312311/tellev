@@ -372,6 +372,16 @@ internal object WechatLocalFeedOps {
         return person.promotedContactId == null
     }
 
+    /**
+     * 动态作者对应的私聊联系人 id（卡片上「发消息」跳转用）：联系人作者直接用作者 id
+     * （联系人已被删则 null）；附近的人作者取转正后的联系人 id（未转正 / 查不到 null）。
+     */
+    fun chatContactIdFor(data: WechatData, post: WxFeedPost): String? = when {
+        post.authorId == WX_ME || post.authorKind == KIND_ME -> null
+        post.authorKind == KIND_CONTACT -> post.authorId.takeIf { data.contact(it) != null }
+        else -> authorPerson(data, post.authorId)?.promotedContactId?.takeIf { it.isNotBlank() }
+    }
+
     /** 新 id（动态 / 评论共用；`wxf-` 短码，与消息的 `wx-` / 打招呼的 `g-` 区分）。 */
     fun newId(): String = "wxf-" + UUID.randomUUID().toString().substring(0, 8)
 

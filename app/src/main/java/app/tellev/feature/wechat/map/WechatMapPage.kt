@@ -69,6 +69,7 @@ internal fun WechatMapPage(
     viewModel: WechatViewModel,
     onBack: () -> Unit,
     onEncounterOpening: (String) -> Unit = {},
+    onOpenChat: (String) -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
     val busy by viewModel.mapModule.busy.collectAsState()
@@ -302,7 +303,7 @@ internal fun WechatMapPage(
 
     // 附近的人：全屏推入层盖在地图上（模块层内自推，不碰 WechatScreen）。
     WxSlideOver(visible = showNearby) {
-        WechatNearbyPage(viewModel, onBack = { showNearby = false })
+        WechatNearbyPage(viewModel, onBack = { showNearby = false }, onOpenChat = onOpenChat)
     }
 }
 

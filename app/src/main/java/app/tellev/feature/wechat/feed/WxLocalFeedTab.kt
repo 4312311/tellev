@@ -56,7 +56,12 @@ import app.tellev.feature.wechat.greeting.WxGreetingWindow
  * 经 [onEncounterOpening] 回调预填正文输入框——M7 接线）。
  */
 @Composable
-internal fun WxLocalFeedTab(viewModel: WechatViewModel, onEncounterOpening: (String) -> Unit = {}) {
+internal fun WxLocalFeedTab(
+    viewModel: WechatViewModel,
+    onEncounterOpening: (String) -> Unit = {},
+    /** 发消息 / 进活动群：交给宿主关模块层并打开目标聊天窗口（WechatScreen 接线）。 */
+    onOpenChat: (String) -> Unit = {},
+) {
     val module = viewModel.feedModule
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
@@ -149,6 +154,7 @@ internal fun WxLocalFeedTab(viewModel: WechatViewModel, onEncounterOpening: (Str
                         onPick = { pickActivityId = activity.id },
                         onBuildGroup = { module.buildActivityGroup(activity.id) },
                         onOnsite = { module.goOnsite(activity.id, onEncounterOpening) },
+                        onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
                         onEnd = { module.endActivity(activity.id) },
                     )
                     SectionDivider()
@@ -189,7 +195,15 @@ internal fun WxLocalFeedTab(viewModel: WechatViewModel, onEncounterOpening: (Str
                             if (WechatLocalFeedOps.canGreetAuthor(data, post)) greetingPersonId = post.authorId
                             else module.requestOpenChat()
                         },
-                        onOpenChat = { module.requestOpenChat() },
+                        onOpenChat = {
+                            // 已是好友的作者：直达私聊（没有会话就建一条）；查不到联系人时回退提示。
+                            val contactId = WechatLocalFeedOps.chatContactIdFor(data, post)
+                            if (contactId != null) {
+                                viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+                            } else {
+                                module.requestOpenChat()
+                            }
+                        },
                         onCommentDraftChange = { commentDraft = it },
                         onSendComment = {
                             val text = commentDraft
