@@ -2312,7 +2312,6 @@ wx_discover_map_entry	Map	地図	지도
 wx_discover_nearby_entry	People Nearby	近くの人	근처의 사람들
 wx_hi_title	Say Hi	打个招呼	인사하기
 wx_hi_pending	Say Hi is on the way	打招呼機能は準備中です	인사 기능 준비 중
-wx_feed_pending	Nearby feed is on the way	近所投稿機能は準備中です	근처 피드 기능 준비 중
 wx_nearby_location_time	Location: %1$s · %2$s	現在地：%1$s · %2$s	현재 위치: %1$s · %2$s
 wx_nearby_tab_people	Nearby people	近くの人	근처의 사람
 wx_nearby_tab_feed	Nearby feed	近況の投稿	근처 소식
@@ -2397,3 +2396,44 @@ wx_map_type_hospital	Hospital	病院	병원
 wx_map_type_shop	Shop	ショップ	상점
 wx_map_type_road	Road	道路	길
 wx_map_type_other	Other	その他	기타
+wx_feed_compose_hint	What's on your mind…	何かつぶやこう…	무슨 생각을 하고 있나요…
+wx_feed_publish	Post	投稿	게시
+wx_feed_refresh	Refresh	更新	새로고침
+wx_feed_section_title	Nearby feed	近所の投稿	근처 동적
+wx_feed_empty	No posts yet — tap Refresh to let people nearby speak up	まだ投稿がありません。「更新」で近所の人に書いてもらいましょう	아직 동적이 없어요. '새로고침'을 눌러 근처 사람들에게 쓰게 해보세요
+wx_feed_image_placeholder	Picture pending	画像は生成待ち	이미지 생성 대기 중
+wx_feed_like	Like	いいね	좋아요
+wx_feed_comment	Comment	コメント	댓글
+wx_feed_no_comments	No comments yet	コメントはまだありません	아직 댓글이 없어요
+wx_feed_comment_hint	Write a comment…	コメントを書く…	댓글을 입력하세요…
+wx_feed_send	Send	送信	보내기
+wx_feed_message	Message	メッセージ	메시지
+wx_feed_friend_notice	This person is already your friend — find them in your chat list	相手はすでに友だちです。チャット一覧から話しかけてください	상대는 이미 친구예요. 채팅 목록에서 찾아보세요
+wx_feed_muted_note	Account gone	退会済み	탈퇴한 계정
+wx_activity_title	Activities	イベント	활동
+wx_activity_publish	New activity	イベントを作る	활동 만들기
+wx_activity_empty	No activities yet — host one and gather people nearby	まだイベントがありません。企画して近所の人を集めましょう	아직 활동이 없어요. 하나 만들어 근처 사람들을 모아보세요
+wx_activity_open_tag	Open	募集中	모집 중
+wx_activity_live_tag	Ongoing	進行中	진행 중
+wx_activity_ended_tag	Ended	終了	종료됨
+wx_activity_group_tag	Group created	グループ作成済み	그룹 생성됨
+wx_activity_people_count	%1$d/%2$d people	%1$d/%2$d 人	인원 %1$d/%2$d
+wx_activity_organizer	Hosted by %1$s	%1$s が主催	%1$s 주최
+wx_activity_name_hint	Activity title	イベントのタイトル	활동 제목
+wx_activity_desc_hint	What to do, what to bring…	何をするか、持ち物など…	무엇을 할지, 준비물 등…
+wx_activity_place_label	Place	場所	장소
+wx_activity_place_none	No place set	場所は未定	장소 미정
+wx_activity_time_label	Time	時間	시간
+wx_activity_time_soon	In 1 hour	1時間後	1시간 후
+wx_activity_time_tonight	Tonight	今夜	오늘 밤
+wx_activity_time_tomorrow	Tomorrow	明日	내일
+wx_activity_people_label	Max people	人数上限	최대 인원
+wx_activity_confirm	Publish	作成	게시
+wx_activity_recruit	Recruit	メンバーを集める	모집하기
+wx_activity_pick_manual	Pick people	手動で選ぶ	직접 선택
+wx_activity_build_group	Create group	グループを作る	단체 채팅 만들기
+wx_activity_onsite	Go onsite	現場へ行く	현장 가기
+wx_activity_end	End	終了する	종료
+wx_activity_group_done	Activity group created — check your chat list	イベントのグループができました。チャット一覧を見てください	활동 그룹이 만들어졌어요. 채팅 목록을 확인하세요
+wx_activity_no_candidates	No one nearby to recruit yet	まだ集められる人がいません	아직 모집할 사람이 없어요
+wx_activity_need_title	Give the activity a title first	まずイベントのタイトルを書いてください	먼저 활동 제목을 입력하세요
