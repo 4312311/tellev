@@ -63,9 +63,10 @@ data class TtsSettings(
     /** Settings-page preview text (shared across providers; blank falls back to the default). */
     val previewText: String = "",
     /**
-     * Favorited voices (full server-relative paths); global across contacts and screens. Entries
-     * that no longer exist on the server are just not shown — the stored list is kept so a voice
-     * re-added server-side becomes favorited again without re-marking.
+     * Favorited voices (full server-relative paths) for the settings-page preview; global.
+     * Contact voice pickers use their own per-contact list (WxContact.ttsFavoriteVoices).
+     * Entries that no longer exist on the server are just not shown — the stored list is kept
+     * so a voice re-added server-side becomes favorited again without re-marking.
      */
     val favoriteVoices: List<String> = emptyList(),
     val local: TtsProviderConn = TtsProviderConn(),

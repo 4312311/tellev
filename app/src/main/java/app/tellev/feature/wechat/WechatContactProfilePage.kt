@@ -118,6 +118,8 @@ internal fun WechatContactProfilePage(
     var ttsTimesteps by remember(contactId) { mutableStateOf(initial.ttsTimesteps) }
     // IndexTTS 情绪的联系人覆盖值：与私聊 ⋯ 菜单的滑块读写同一份存档。
     var ttsEmotion by remember(contactId) { mutableStateOf(initial.ttsEmotion) }
+    // 音色收藏是联系人级的（每个联系人各存一份，不跟 App 设置的全局收藏混用）。
+    var ttsFavoriteVoices by remember(contactId) { mutableStateOf(initial.ttsFavoriteVoices) }
     // 回复后自动生成语音（联系人级开关）：每次回复落地后自动逐条合成新语音消息。
     var ttsAutoGenerate by remember(contactId) { mutableStateOf(initial.ttsAutoGenerate) }
     // 生成完自动播放（联系人级开关）：自动合成的语音完成后自动播一次。
@@ -156,6 +158,7 @@ internal fun WechatContactProfilePage(
         ttsCfg = ttsCfg,
         ttsTimesteps = ttsTimesteps,
         ttsEmotion = ttsEmotion,
+        ttsFavoriteVoices = ttsFavoriteVoices,
         ttsAutoGenerate = ttsAutoGenerate,
         ttsAutoPlay = ttsAutoPlay,
     )
@@ -168,7 +171,8 @@ internal fun WechatContactProfilePage(
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
         ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||
         ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps ||
-        ttsEmotion != initial.ttsEmotion || ttsAutoGenerate != initial.ttsAutoGenerate ||
+        ttsEmotion != initial.ttsEmotion || ttsFavoriteVoices != initial.ttsFavoriteVoices ||
+        ttsAutoGenerate != initial.ttsAutoGenerate ||
         ttsAutoPlay != initial.ttsAutoPlay
     val canSave = dirty && nickname.isNotBlank()
 
@@ -211,12 +215,14 @@ internal fun WechatContactProfilePage(
     @Composable
     fun ContactVoiceSettings() {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val headerShape = RoundedCornerShape(8.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Wx.bg1)
+                    .clip(headerShape)
+                    .background(if (ttsExpanded) Wx.brand.copy(alpha = 0.12f) else Wx.bg1)
+                    .then(if (ttsExpanded) Modifier.border(1.dp, Wx.brand, headerShape) else Modifier)
                     .clickable {
                         if (!ttsSettings.isReady()) {
                             Toast.makeText(context, context.getString(R.string.tts_not_ready_contact), Toast.LENGTH_SHORT).show()
@@ -250,7 +256,20 @@ internal fun WechatContactProfilePage(
                         )
                     }
                 }
-                Text(if (ttsExpanded) "⌄" else "›", fontSize = 16.sp, color = Wx.fg2)
+                // 展开/收起态箭头做成圆钮：收起浅灰圆底灰箭头，展开绿底白箭头，一眼可辨。
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (ttsExpanded) Wx.brand else Wx.bg2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (ttsExpanded) "⌄" else "›",
+                        fontSize = 16.sp,
+                        color = if (ttsExpanded) Color.White else Wx.fg2,
+                    )
+                }
             }
             if (ttsExpanded && ttsSettings.isReady()) {
                 val voices = ttsSettings.conn().voices
@@ -312,8 +331,18 @@ internal fun WechatContactProfilePage(
                                     ttsVoice = voice
                                     ttsVoiceMenu = false
                                 },
-                                favorites = ttsSettings.favoriteVoices,
-                                onToggleFavorite = { graph.ttsRuntime.toggleFavoriteVoice(it) },
+                                favorites = ttsFavoriteVoices,
+                                onToggleFavorite = { voice ->
+                                    val target = voice.trim().replace('\\', '/')
+                                    if (target.isNotEmpty()) {
+                                        ttsFavoriteVoices =
+                                            if (ttsFavoriteVoices.any { it.trim().replace('\\', '/') == target }) {
+                                                ttsFavoriteVoices.filterNot { it.trim().replace('\\', '/') == target }
+                                            } else {
+                                                ttsFavoriteVoices + target
+                                            }
+                                    }
+                                },
                                 bg = Wx.bg1,
                                 fg0 = Wx.fg0,
                                 fg2 = Wx.fg2,

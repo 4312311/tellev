@@ -199,6 +199,12 @@ data class WxContact(
      */
     val ttsEmotion: Double? = null,
     /**
+     * 音色收藏（联系人级，完整服务端路径）：只有该联系人的音色目录树弹层用这份，与 App 设置
+     * 页的全局收藏（TtsSettings.favoriteVoices）互不影响。服务端已不存在的音色展示时过滤，
+     * 存储保留。
+     */
+    val ttsFavoriteVoices: List<String> = emptyList(),
+    /**
      * 回复后自动生成语音：开 = 每次回复落地后，把该联系人新回复里的语音消息逐条调 TTS
      * 接口合成进缓存（不用手动点，点开即播）；生成期间手动点的语音排在当前生成的那条
      * 之后优先合成。
