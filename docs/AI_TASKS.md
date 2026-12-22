@@ -77,9 +77,12 @@ context and code anchors). Remaining polish items, each independently shippable:
       (`feature/wechat/map/WxMapCanvas.kt`; consider label nudging or zoom-gated labels).
       Fixed: pure-function label placement (`wxMapPlaceLabelOffsets`) tries below/above/left/right/diagonals
       and picks the least-overlapping slot; district names use `wxMapDistrictLabelCenters` on the same obstacles.
-- [ ] Feed post images: `WxFeedPost.imagePath` is plumbed but generation is not wired —
+- [x] Feed post images: `WxFeedPost.imagePath` is plumbed but generation is not wired —
       UI shows a "pending" placeholder (`core/wechat/WechatLocalFeedOps.kt` +
       `WxFeedModule`; reuse the `generateAvatarImage` MediaGenerationRunner path).
+      Fixed: background loop fills `imagePath` via `generateAvatarImage` (originalPath) for posts with
+      `imagePrompt` and no path (`postsAwaitingImage` / `withPostImage`); failed posts are skipped for
+      the session; `WxFeedCards` renders the image file once landed.
 - [ ] "Send message" / "open group" are placeholders: feed cards only toast for friended
       authors and activity groups have no jump-in entry; needs `WechatScreen` pageState
       wiring (`WxLocalFeedTab` / `WxFeedModule.requestOpenChat`).

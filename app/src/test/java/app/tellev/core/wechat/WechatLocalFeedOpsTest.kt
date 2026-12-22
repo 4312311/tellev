@@ -112,6 +112,37 @@ class WechatLocalFeedOpsTest {
     }
 
     // ----------------------------------------------------------------------
+    // 配图落档
+    // ----------------------------------------------------------------------
+
+    @Test fun `postsAwaitingImage selects prompted posts without a path and skips attempted`() {
+        val posts = listOf(
+            WxFeedPost(id = "a", authorId = "n1", text = "有提示词", imagePrompt = "coffee shop"),
+            WxFeedPost(id = "b", authorId = "n1", text = "已落图", imagePrompt = "coffee shop", imagePath = "user/avatars/avai-1.png"),
+            WxFeedPost(id = "c", authorId = "n1", text = "没提示词"),
+            WxFeedPost(id = "d", authorId = "n1", text = "失败过", imagePrompt = "night market"),
+        )
+        val pending = WechatLocalFeedOps.postsAwaitingImage(dataWith(posts = posts), attempted = setOf("d"))
+        assertEquals(listOf("a"), pending.map { it.id })
+    }
+
+    @Test fun `withPostImage fills the path once and ignores missing posts`() {
+        val posts = listOf(
+            WxFeedPost(id = "a", authorId = "n1", text = "有提示词", imagePrompt = "coffee"),
+            WxFeedPost(id = "b", authorId = "n1", text = "其它"),
+        )
+        val base = dataWith(posts = posts)
+        val updated = WechatLocalFeedOps.withPostImage(base, "a", "user/avatars/avai-a.png")
+        assertEquals("user/avatars/avai-a.png", updated.localFeed!!.posts.first { it.id == "a" }.imagePath)
+        assertNull(updated.localFeed!!.posts.first { it.id == "b" }.imagePath)
+        // 已落图的不再覆盖；不存在的帖是 no-op。
+        val again = WechatLocalFeedOps.withPostImage(updated, "a", "user/avatars/avai-other.png")
+        assertEquals("user/avatars/avai-a.png", again.localFeed!!.posts.first { it.id == "a" }.imagePath)
+        assertEquals(updated, WechatLocalFeedOps.withPostImage(updated, "missing", "x.png"))
+        assertEquals(updated, WechatLocalFeedOps.withPostImage(updated, "b", "  "))
+    }
+
+    // ----------------------------------------------------------------------
     // 用户动作
     // ----------------------------------------------------------------------
 

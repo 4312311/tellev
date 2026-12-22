@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,13 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WechatData
@@ -36,6 +41,7 @@ import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.nearby.rememberNearbyAvatarFile
 import app.tellev.feature.wechat.rememberWxAvatarFile
+import coil.compose.SubcomposeAsyncImage
 import java.io.File
 import java.util.Locale
 
@@ -80,6 +86,8 @@ internal fun WxFeedPostCard(
     onCommentDraftChange: (String) -> Unit,
     onSendComment: () -> Unit,
 ) {
+    val graph = LocalTellevGraph.current
+    val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
     val liked = WX_ME in post.likes
     Column(
         Modifier
@@ -117,21 +125,33 @@ internal fun WxFeedPostCard(
                 color = Wx.fg0,
             )
         }
-        // 配图占位（M6 不落图，只显示有配图的占位；imagePrompt 留在档里）。
-        if (post.imagePrompt.isNotBlank()) {
+        // 配图：后台生图落定显示图片；只有 imagePrompt 还没落 imagePath 时显示占位。
+        val imagePath = post.imagePath?.takeIf { it.isNotBlank() }
+        if (imagePath != null || post.imagePrompt.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(120.dp)
-                    .background(Wx.bg1, RoundedCornerShape(8.dp)),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Wx.bg1),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    stringResource(R.string.wx_feed_image_placeholder),
-                    fontSize = 13.sp,
-                    color = Wx.fg2,
-                )
+                if (imagePath != null) {
+                    val file = remember(imagePath, dataRoot) { File(dataRoot, imagePath) }
+                    SubcomposeAsyncImage(
+                        model = file,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.wx_feed_image_placeholder),
+                        fontSize = 13.sp,
+                        color = Wx.fg2,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))

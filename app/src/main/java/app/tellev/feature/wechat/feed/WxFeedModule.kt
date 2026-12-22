@@ -16,6 +16,7 @@ import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.WxModuleHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import app.tellev.core.wechat.WechatGreetingOps
 
@@ -38,6 +39,12 @@ internal class WxFeedModule(private val host: WxModuleHost) {
 
     /** 动态墙上次生成的刷新段 key（同段不重复生成；换段 / 强刷才再调 AI）。 */
     private var lastFeedSegment: String = ""
+
+    /** 配图生成过一次但失败的帖 id（本次会话内不再反复重试，避免每次进 tab 都撞生图引擎）。 */
+    private val failedImagePosts = mutableSetOf<String>()
+
+    /** 后台配图任务（同一时间只跑一条，新帖进来时在循环里补上）。 */
+    private var imageJob: Job? = null
 
     /** 用户点掉一次性提示。 */
     fun clearNotice() { _notice.value = null }
@@ -65,6 +72,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         if (data.localFeed?.posts.isNullOrEmpty() || stale) {
             generateFeed()
         }
+        ensureFeedImages()
     }
 
     /** 手动刷新（下拉 / 点「刷新」）：无条件再生成一批。 */
@@ -72,6 +80,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         if (!requireSession()) return@launchBusy
         tickActivities()
         generateFeed()
+        ensureFeedImages()
     }
 
     /** 用户发帖（authorKind="me"，直接落档不调 AI）。 */
@@ -538,6 +547,36 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         host.updatePhone { current ->
             val afterFeed = WechatLocalFeedOps.applyFeedRefresh(current, drafts, current.nowMillis)
             WechatActivityOps.withActivityDrafts(afterFeed, activityDrafts)
+        }
+        ensureFeedImages()
+    }
+
+    /**
+     * 动态配图（M6 遗留补齐）：文字先落档出卡片，配图在后台一张张生成再回填
+     * [app.tellev.core.wechat.WxFeedPost.imagePath]（与头像出图同一条 MediaGenerationRunner
+     * 路径 [app.tellev.core.wechat.WechatComms.generateAvatarImage]，不等生图完才刷新）。
+     * 没配引擎就什么都不做，UI 保持「配图待生成」占位。
+     */
+    private fun ensureFeedImages() {
+        if (imageJob?.isActive == true) return
+        val sessionId = host.sessionId.value ?: return
+        if (WechatLocalFeedOps.postsAwaitingImage(host.data.value, failedImagePosts).isEmpty()) return
+        imageJob = host.scope.launch {
+            if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) return@launch
+            // 循环到没有待配图的帖：期间刷新落的新帖也能接上。
+            while (true) {
+                val post = WechatLocalFeedOps.postsAwaitingImage(host.data.value, failedImagePosts).firstOrNull() ?: break
+                runCatching { host.comms.generateAvatarImage(sessionId, post.id, post.imagePrompt) }
+                    .onSuccess { image ->
+                        host.updatePhone { current ->
+                            WechatLocalFeedOps.withPostImage(current, post.id, image.originalPath)
+                        }
+                    }
+                    .onFailure {
+                        // 单张失败跳过不中断整批；本次会话不再重试这张。
+                        failedImagePosts += post.id
+                    }
+            }
         }
     }
 

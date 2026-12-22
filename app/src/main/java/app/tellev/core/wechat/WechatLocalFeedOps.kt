@@ -377,4 +377,31 @@ internal object WechatLocalFeedOps {
 
     /** 从回复里抠出 JSON 对象：剥代码栅栏，取首个 `{` 到最后一个 `}`。坏 JSON 返回 null。 */
     internal fun replyJsonObject(reply: String): JsonObject? = WechatNearbyGenerator.replyJsonObject(reply)
+
+    // ----------------------------------------------------------------------
+    // 配图落档（AI 发图提示词 → 后台生图 → 回填 imagePath）
+    // ----------------------------------------------------------------------
+
+    /**
+     * 还缺配图的动态：有 [WxFeedPost.imagePrompt]、[WxFeedPost.imagePath] 为空、
+     * 且不在 [attempted]（本次会话已失败过的帖，避免每次进 tab 反复撞生图引擎）。
+     */
+    fun postsAwaitingImage(data: WechatData, attempted: Set<String> = emptySet()): List<WxFeedPost> =
+        data.localFeed?.posts.orEmpty().filter {
+            it.imagePrompt.isNotBlank() && it.imagePath.isNullOrBlank() && it.id !in attempted
+        }
+
+    /** 给指定动态回填配图路径（帖不在档 / 空路径 / 已有图原样返回）。 */
+    fun withPostImage(data: WechatData, postId: String, imagePath: String): WechatData {
+        if (imagePath.isBlank()) return data
+        val feed = data.localFeed ?: return data
+        if (feed.posts.none { it.id == postId && it.imagePath.isNullOrBlank() }) return data
+        return data.copy(
+            localFeed = feed.copy(
+                posts = feed.posts.map {
+                    if (it.id == postId && it.imagePath.isNullOrBlank()) it.copy(imagePath = imagePath) else it
+                },
+            ),
+        )
+    }
 }
