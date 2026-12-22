@@ -214,64 +214,57 @@ internal fun WechatContactProfilePage(
     // 可写，整块不显示。
     @Composable
     fun ContactVoiceSettings() {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val headerShape = RoundedCornerShape(8.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            // 展开态：整块（含标题行）套一个绿色圆角边框，和收起态一眼可辨。
+            val cardShape = RoundedCornerShape(10.dp)
+            Column(
+                Modifier
                     .fillMaxWidth()
-                    .clip(headerShape)
-                    .background(if (ttsExpanded) Wx.brand.copy(alpha = 0.12f) else Wx.bg1)
-                    .then(if (ttsExpanded) Modifier.border(1.dp, Wx.brand, headerShape) else Modifier)
-                    .clickable {
-                        if (!ttsSettings.isReady()) {
-                            Toast.makeText(context, context.getString(R.string.tts_not_ready_contact), Toast.LENGTH_SHORT).show()
+                    .then(if (ttsExpanded) Modifier.border(1.dp, Wx.brand, cardShape) else Modifier)
+                    .padding(vertical = if (ttsExpanded) 10.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (ttsExpanded) Modifier else Modifier.background(Wx.bg1))
+                        .clickable {
+                            if (!ttsSettings.isReady()) {
+                                Toast.makeText(context, context.getString(R.string.tts_not_ready_contact), Toast.LENGTH_SHORT).show()
+                            } else {
+                                ttsExpanded = !ttsExpanded
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    WxIconChip(WxIcVoice, Wx.brand, size = 24.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_tts_settings), fontSize = 15.sp, color = Wx.fg0)
+                        if (ttsVoice.isNotBlank()) {
+                            // 已选音色：整块高亮（微信绿实底+白字），收起态一眼能看出当前选了什么。
+                            Text(
+                                ttsVoiceLabel(ttsVoice),
+                                fontSize = 12.sp,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Wx.brand)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
                         } else {
-                            ttsExpanded = !ttsExpanded
+                            Text(
+                                stringResource(R.string.wx_tts_settings_hint),
+                                fontSize = 12.sp,
+                                color = Wx.fg2,
+                            )
                         }
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                WxIconChip(WxIcVoice, Wx.brand, size = 24.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.wx_tts_settings), fontSize = 15.sp, color = Wx.fg0)
-                    if (ttsVoice.isNotBlank()) {
-                        // 已选音色：整块高亮（微信绿实底+白字），收起态一眼能看出当前选了什么。
-                        Text(
-                            ttsVoiceLabel(ttsVoice),
-                            fontSize = 12.sp,
-                            color = Color.White,
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Wx.brand)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    } else {
-                        Text(
-                            stringResource(R.string.wx_tts_settings_hint),
-                            fontSize = 12.sp,
-                            color = Wx.fg2,
-                        )
-                    }
                 }
-                // 展开/收起态箭头做成圆钮：收起浅灰圆底灰箭头，展开绿底白箭头，一眼可辨。
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (ttsExpanded) Wx.brand else Wx.bg2),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (ttsExpanded) "⌄" else "›",
-                        fontSize = 16.sp,
-                        color = if (ttsExpanded) Color.White else Wx.fg2,
-                    )
-                }
-            }
-            if (ttsExpanded && ttsSettings.isReady()) {
+                if (ttsExpanded && ttsSettings.isReady()) {
                 val voices = ttsSettings.conn().voices
                 // IndexTTS 情绪对该联系人独立生效：显示存档覆盖值，没存过就显示 App 全局当前
                 // 值；改动进草稿，点右上角「保存」才落档（缓存按 联系人+情绪 区分）。与私聊
@@ -477,6 +470,7 @@ internal fun WechatContactProfilePage(
                         onCheckedChange = { ttsAutoPlay = it },
                     )
                 }
+            }
             }
         }
     }
