@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -59,7 +58,9 @@ import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.map.WxDistrictShape
 import app.tellev.core.wechat.map.WxMapLayout
+import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxIcon
@@ -183,6 +184,188 @@ internal fun wxMapFogPillCenterPx(anchorPx: Float, canvasLen: Float, pillLen: Fl
     val half = pillLen / 2f
     if (half >= canvasLen / 2f) return canvasLen / 2f
     return anchorPx.coerceIn(half, canvasLen - half)
+}
+
+// ----------------------------------------------------------------------
+// 地点标签避让（纯函数：图钉几何 → 每个标签的中心偏移，JVM 可测）
+// ----------------------------------------------------------------------
+
+/** 图钉圆章半径 / 标签与圆章间隙 / 标签药丸估算高度（11sp 字 + 2dp 上下内边距）。 */
+internal const val WX_MAP_PIN_RADIUS_DP = 16f
+private const val WX_MAP_LABEL_GAP_DP = 2f
+internal const val WX_MAP_LABEL_HEIGHT_DP = 20f
+
+/** 默认标签中心相对图钉中心的偏移（dp）：正下方，圆章下缘 + 间隙 + 半个标签高。 */
+internal val WX_MAP_LABEL_DEFAULT_CENTER: Offset =
+    Offset(0f, WX_MAP_PIN_RADIUS_DP + WX_MAP_LABEL_GAP_DP + WX_MAP_LABEL_HEIGHT_DP / 2f)
+
+/** 标签药丸估算宽度（dp）：6dp 横内边距 ×2 + 每个全角字 11dp（半角约 0.6 字宽）。 */
+internal fun wxMapLabelWidthDp(text: String): Float {
+    var units = 0f
+    for (ch in text) units += if (ch.code <= 0x7F) 0.6f else 1f
+    return 6f * 2f + 11f * units
+}
+
+/** dp 空间矩形（避让用，闭区间语义按开区间算重叠）。 */
+internal data class WxMapLabelRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    fun overlapArea(other: WxMapLabelRect): Float {
+        val w = minOf(right, other.right) - maxOf(left, other.left)
+        val h = minOf(bottom, other.bottom) - maxOf(top, other.top)
+        return if (w > 0f && h > 0f) w * h else 0f
+    }
+}
+
+/**
+ * 地点标签避让：给每个图钉挑一个标签中心偏移（dp，相对图钉锚点），让标签尽量
+ * 不压别的图钉圆章、不压已放好的标签、也不被推出画布。候选按「下 → 上 → 右 → 左 →
+ * 四个斜角」依次试，取重叠面积最小的（全零直接采用）。画布尺寸未知时退回默认位。
+ */
+internal fun wxMapPlaceLabelOffsets(
+    places: List<WxPlacedPin>,
+    labelOf: (String) -> String,
+    widthPx: Float,
+    heightPx: Float,
+    pxPerDp: Float,
+): Map<String, Offset> {
+    val out = LinkedHashMap<String, Offset>()
+    if (places.isEmpty()) return out
+    if (widthPx <= 0f || heightPx <= 0f || pxPerDp <= 0f) {
+        for (p in places) out[p.placeId] = WX_MAP_LABEL_DEFAULT_CENTER
+        return out
+    }
+    val wDp = widthPx / pxPerDp
+    val hDp = heightPx / pxPerDp
+    val canvasRect = WxMapLabelRect(0f, 0f, wDp, hDp)
+    val anchors = places.map { Offset(it.x * wDp, it.y * hDp) }
+    val obstacles = ArrayList<WxMapLabelRect>(places.size * 2)
+    // 图钉圆章占位：任何标签都不该盖住图钉。
+    for (a in anchors) {
+        obstacles += WxMapLabelRect(
+            a.x - WX_MAP_PIN_RADIUS_DP,
+            a.y - WX_MAP_PIN_RADIUS_DP,
+            a.x + WX_MAP_PIN_RADIUS_DP,
+            a.y + WX_MAP_PIN_RADIUS_DP,
+        )
+    }
+    for ((i, pin) in places.withIndex()) {
+        val label = labelOf(pin.placeId)
+        val halfW = wxMapLabelWidthDp(label) / 2f
+        val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
+        val rx = WX_MAP_PIN_RADIUS_DP + WX_MAP_LABEL_GAP_DP + halfW
+        val dy = WX_MAP_PIN_RADIUS_DP + WX_MAP_LABEL_GAP_DP + halfH
+        val a = anchors[i]
+        val candidates = listOf(
+            WX_MAP_LABEL_DEFAULT_CENTER,
+            Offset(0f, -dy),
+            Offset(rx, 0f),
+            Offset(-rx, 0f),
+            Offset(rx * 0.72f, dy * 0.72f),
+            Offset(-rx * 0.72f, dy * 0.72f),
+            Offset(rx * 0.72f, -dy * 0.72f),
+            Offset(-rx * 0.72f, -dy * 0.72f),
+        )
+        var best = WX_MAP_LABEL_DEFAULT_CENTER
+        var bestScore = Float.MAX_VALUE
+        for (c in candidates) {
+            val cx = a.x + c.x
+            val cy = a.y + c.y
+            val rect = WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+            var score = 0f
+            for (o in obstacles) score += rect.overlapArea(o)
+            // 超出画布的标签部分也算代价，避免被推到看不见的地方。
+            val inside = rect.overlapArea(canvasRect)
+            val total = (rect.right - rect.left) * (rect.bottom - rect.top)
+            score += total - inside
+            if (score < bestScore - 1e-4f) {
+                bestScore = score
+                best = c
+            }
+            if (bestScore <= 1e-4f) break
+        }
+        out[pin.placeId] = best
+        val cx = a.x + best.x
+        val cy = a.y + best.y
+        obstacles += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
+    return out
+}
+
+/**
+ * 片区名避让：片区名默认在片区多边形质心，但质心常被图钉 / 地点标签占住。
+ * 在质心周围按「下→上→右→左→四斜角」由近到远试候选点，取与图钉圆章、地点标签、
+ * 已放好的片区名重叠最少且不出画布的位置。返回 片区名 → 标签中心（dp，绝对坐标）。
+ */
+internal fun wxMapDistrictLabelCenters(
+    districts: List<WxDistrictShape>,
+    places: List<WxPlacedPin>,
+    placeLabelOf: (String) -> String,
+    placeOffsets: Map<String, Offset>,
+    widthPx: Float,
+    heightPx: Float,
+    pxPerDp: Float,
+): Map<String, Offset> {
+    val out = LinkedHashMap<String, Offset>()
+    if (districts.isEmpty()) return out
+    val wDp = if (pxPerDp > 0f) widthPx / pxPerDp else 0f
+    val hDp = if (pxPerDp > 0f) heightPx / pxPerDp else 0f
+    if (wDp <= 0f || hDp <= 0f) {
+        for (d in districts) {
+            val c = wxMapPolygonCentroid(d.polygon)
+            out[d.name] = Offset(c.x * wDp, c.y * hDp)
+        }
+        return out
+    }
+    val anchors = places.map { Offset(it.x * wDp, it.y * hDp) }
+    val obstacles = ArrayList<WxMapLabelRect>()
+    for (a in anchors) {
+        obstacles += WxMapLabelRect(
+            a.x - WX_MAP_PIN_RADIUS_DP,
+            a.y - WX_MAP_PIN_RADIUS_DP,
+            a.x + WX_MAP_PIN_RADIUS_DP,
+            a.y + WX_MAP_PIN_RADIUS_DP,
+        )
+    }
+    for ((i, pin) in places.withIndex()) {
+        val off = placeOffsets[pin.placeId] ?: WX_MAP_LABEL_DEFAULT_CENTER
+        val cx = anchors[i].x + off.x
+        val cy = anchors[i].y + off.y
+        val halfW = wxMapLabelWidthDp(placeLabelOf(pin.placeId)) / 2f
+        val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
+        obstacles += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+    }
+    val canvasRect = WxMapLabelRect(0f, 0f, wDp, hDp)
+    val dirs = listOf(
+        Offset(0f, 1f), Offset(0f, -1f), Offset(1f, 0f), Offset(-1f, 0f),
+        Offset(0.7f, 0.7f), Offset(-0.7f, 0.7f), Offset(0.7f, -0.7f), Offset(-0.7f, -0.7f),
+    )
+    for (d in districts) {
+        val centroid = wxMapPolygonCentroid(d.polygon)
+        val base = Offset(centroid.x * wDp, centroid.y * hDp)
+        val halfW = wxMapLabelWidthDp(d.name) / 2f
+        val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
+        val candidates = ArrayList<Offset>()
+        candidates += base
+        for (r in floatArrayOf(14f, 28f, 44f, 64f)) {
+            for (dir in dirs) candidates += Offset(base.x + dir.x * r, base.y + dir.y * r)
+        }
+        var best = base
+        var bestScore = Float.MAX_VALUE
+        for (c in candidates) {
+            val rect = WxMapLabelRect(c.x - halfW, c.y - halfH, c.x + halfW, c.y + halfH)
+            var score = 0f
+            for (o in obstacles) score += rect.overlapArea(o)
+            val total = (rect.right - rect.left) * (rect.bottom - rect.top)
+            score += total - rect.overlapArea(canvasRect)
+            if (score < bestScore - 1e-4f) {
+                bestScore = score
+                best = c
+            }
+            if (bestScore <= 1e-4f) break
+        }
+        out[d.name] = best
+        obstacles += WxMapLabelRect(best.x - halfW, best.y - halfH, best.x + halfW, best.y + halfH)
+    }
+    return out
 }
 
 // ----------------------------------------------------------------------
@@ -350,6 +533,28 @@ internal fun WxMapCanvas(
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
 
     val placesById = remember(map) { map.places.associateBy { it.id } }
+    // 地点标签避让：同一张底图 + 画布尺寸下偏移固定，只在布局/尺寸变化时重算。
+    val labelOffsets = remember(layout, placesById, canvasPx, density) {
+        wxMapPlaceLabelOffsets(
+            places = layout.places,
+            labelOf = { id -> placesById[id]?.displayName.orEmpty() },
+            widthPx = canvasPx.x.toFloat(),
+            heightPx = canvasPx.y.toFloat(),
+            pxPerDp = density.density,
+        )
+    }
+    // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
+    val districtCenters = remember(layout, labelOffsets, placesById, canvasPx, density) {
+        wxMapDistrictLabelCenters(
+            districts = layout.districts,
+            places = layout.places,
+            placeLabelOf = { id -> placesById[id]?.displayName.orEmpty() },
+            placeOffsets = labelOffsets,
+            widthPx = canvasPx.x.toFloat(),
+            heightPx = canvasPx.y.toFloat(),
+            pxPerDp = density.density,
+        )
+    }
     // 雾团药丸实测尺寸：渲染贴边钳位与命中目标中心共用（尺寸出来前按锚点原位置）。
     val fogPillSizes = remember { mutableStateMapOf<String, IntSize>() }
     val fogPillSizesSnapshot = fogPillSizes.toMap()
@@ -446,14 +651,17 @@ internal fun WxMapCanvas(
                 ),
         ) {
             Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, mc) }
-            // 片区名（AI 给了才画）。
+            // 片区名（AI 给了才画；位置按避让结果落点）。
             layout.districts.forEach { d ->
-                val c = wxMapPolygonCentroid(d.polygon)
+                val c = districtCenters[d.name] ?: return@forEach
                 WxFloatingLabel(
                     text = d.name,
                     bg = mc.labelBg,
                     fg = mc.labelFg,
-                    modifier = Modifier.offset { IntOffset((c.x * canvasPx.x).roundToInt(), (c.y * canvasPx.y).roundToInt()) },
+                    modifier = Modifier.graphicsLayer {
+                        translationX = c.x.dp.toPx() - size.width / 2f
+                        translationY = c.y.dp.toPx() - size.height / 2f
+                    },
                 )
             }
             // 地点图钉（含人物头像堆）。
@@ -463,6 +671,7 @@ internal fun WxMapCanvas(
                     place = place,
                     people = wxMapPeopleAtPlace(people, pin.placeId),
                     mc = mc,
+                    labelCenter = labelOffsets[pin.placeId] ?: WX_MAP_LABEL_DEFAULT_CENTER,
                     modifier = Modifier.offset {
                         IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
                     },
@@ -634,43 +843,47 @@ internal fun wxMapStackOffsetDp(index: Int): Offset = Offset(14f + index * 15f, 
 // 图钉三层（Compose 件，画在变换层里）
 // ----------------------------------------------------------------------
 
-/** 地点图钉：32dp 白底圆章 + 类别色点 + 名字标签药丸；人物头像堆贴右上。 */
+/**
+ * 地点图钉：32dp 白底圆章 + 类别色点 + 名字标签药丸；人物头像堆贴右上。
+ * [labelCenter] 是标签中心相对锚点的偏移（dp），由 [wxMapPlaceLabelOffsets] 避让算出。
+ */
 @Composable
 private fun WxMapPin(
     place: WxPlace,
     people: List<WxMapPerson>,
     mc: WxMapColors,
+    labelCenter: Offset = WX_MAP_LABEL_DEFAULT_CENTER,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            // 让圆章中心落在锚点上：整列上移图钉半径，水平居中。
-            modifier = Modifier.graphicsLayer {
-                translationX = -size.width / 2f
-                translationY = -16.dp.toPx()
-            },
+        // 圆章中心落在锚点。
+        Box(
+            Modifier
+                .size(32.dp)
+                .graphicsLayer {
+                    translationX = -size.width / 2f
+                    translationY = -size.height / 2f
+                }
+                .background(mc.pinBg, CircleShape)
+                .border(1.dp, mc.blockLine, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .size(32.dp)
-                    .background(mc.pinBg, CircleShape)
-                    .border(1.dp, mc.blockLine, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .size(12.dp)
-                        .background(wxMapPinColor(place.type, mc), CircleShape),
-                )
-            }
-            WxFloatingLabel(
-                text = place.displayName,
-                bg = mc.labelBg,
-                fg = mc.labelFg,
-                modifier = Modifier.padding(top = 2.dp),
+                    .size(12.dp)
+                    .background(wxMapPinColor(place.type, mc), CircleShape),
             )
         }
+        // 名字标签：按避让偏移落位（中心对齐）。
+        WxFloatingLabel(
+            text = place.displayName,
+            bg = mc.labelBg,
+            fg = mc.labelFg,
+            modifier = Modifier.graphicsLayer {
+                translationX = labelCenter.x.dp.toPx() - size.width / 2f
+                translationY = labelCenter.y.dp.toPx() - size.height / 2f
+            },
+        )
         // 人物头像堆：最多露 2 个，多的进 +N；每个头像 = 环描边（好友实线 / 未互动虚线）+ 心情点。
         people.take(2).forEachIndexed { i, person ->
             val off = wxMapStackOffsetDp(i)

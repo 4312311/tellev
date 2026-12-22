@@ -7,7 +7,11 @@ import app.tellev.core.wechat.WxMoodState
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxNearbyProfile
 import app.tellev.core.wechat.WxPlace
+import app.tellev.feature.wechat.map.WX_MAP_LABEL_DEFAULT_CENTER
+import app.tellev.feature.wechat.map.WX_MAP_LABEL_HEIGHT_DP
+import app.tellev.feature.wechat.map.WX_MAP_PIN_RADIUS_DP
 import app.tellev.feature.wechat.map.WxMapHitTarget
+import app.tellev.feature.wechat.map.WxMapLabelRect
 import app.tellev.feature.wechat.map.WxMapViewState
 import app.tellev.feature.wechat.map.buildEncounterSystemPrompt
 import app.tellev.feature.wechat.map.buildEncounterUserTurn
@@ -18,14 +22,21 @@ import app.tellev.feature.wechat.map.wxMapAvatarFile
 import app.tellev.feature.wechat.map.wxMapClampScale
 import app.tellev.feature.wechat.map.wxMapDayWord
 import app.tellev.feature.wechat.map.wxMapFogPillCenterPx
+import app.tellev.feature.wechat.map.wxMapLabelWidthDp
 import app.tellev.feature.wechat.map.wxMapMoodColor
 import app.tellev.feature.wechat.map.wxMapPeopleAtPlace
 import app.tellev.feature.wechat.map.wxMapPeopleInRegion
 import app.tellev.feature.wechat.map.wxMapPickTarget
 import app.tellev.feature.wechat.map.wxMapPinColor
+import app.tellev.feature.wechat.map.wxMapPlaceLabelOffsets
 import app.tellev.feature.wechat.map.wxMapPxToNorm
 import app.tellev.feature.wechat.map.wxMapResolvePeople
 import app.tellev.feature.wechat.map.wxMapRoadWidthDp
+import androidx.compose.ui.geometry.Offset
+import app.tellev.core.wechat.map.WxDistrictShape
+import app.tellev.core.wechat.map.WxPlacedPin
+import app.tellev.core.wechat.map.WxPoint
+import app.tellev.feature.wechat.map.wxMapDistrictLabelCenters
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +152,127 @@ class WxMapUiTest {
         assertEquals(900f, wxMapFogPillCenterPx(960f, 1000f, 200f), 1e-4f)
         // 药丸比画布还宽：居中放下，不来回抖。
         assertEquals(500f, wxMapFogPillCenterPx(60f, 1000f, 1200f), 1e-4f)
+    }
+
+    // ----------------------------------------------------------------------
+    // 地点标签避让
+    // ----------------------------------------------------------------------
+
+    private fun labelRect(
+        pin: WxPlacedPin,
+        center: Offset,
+        label: String,
+        canvasW: Float = 400f,
+        canvasH: Float = 800f,
+    ): WxMapLabelRect {
+        val ax = pin.x * canvasW
+        val ay = pin.y * canvasH
+        val w = wxMapLabelWidthDp(label)
+        val h = WX_MAP_LABEL_HEIGHT_DP
+        return WxMapLabelRect(ax + center.x - w / 2f, ay + center.y - h / 2f, ax + center.x + w / 2f, ay + center.y + h / 2f)
+    }
+
+    @Test
+    fun `label offsets keep default below-pin position when pins are far apart`() {
+        val pins = listOf(
+            WxPlacedPin("p1", 0.2f, 0.2f, ""),
+            WxPlacedPin("p2", 0.8f, 0.8f, ""),
+        )
+        val labels = mapOf("p1" to "家", "p2" to "公司")
+        val offsets = wxMapPlaceLabelOffsets(pins, { labels.getValue(it) }, 400f, 800f, pxPerDp = 1f)
+        assertEquals(WX_MAP_LABEL_DEFAULT_CENTER, offsets.getValue("p1"))
+        assertEquals(WX_MAP_LABEL_DEFAULT_CENTER, offsets.getValue("p2"))
+        assertTrue(wxMapLabelWidthDp("家") < wxMapLabelWidthDp("公司"))
+    }
+
+    @Test
+    fun `adjacent pin labels are nudged apart instead of overlapping`() {
+        val pins = listOf(
+            WxPlacedPin("p1", 0.2f, 0.5f, ""),
+            WxPlacedPin("p2", 0.3f, 0.5f, ""),
+        )
+        val labels = mapOf("p1" to "林芝夏家", "p2" to "江棠家")
+        val offsets = wxMapPlaceLabelOffsets(pins, { labels.getValue(it) }, 400f, 800f, pxPerDp = 1f)
+        // p1 默认位；p2 与 p1 挤在一起必须换位。
+        assertEquals(WX_MAP_LABEL_DEFAULT_CENTER, offsets.getValue("p1"))
+        assertTrue(offsets.getValue("p2") != WX_MAP_LABEL_DEFAULT_CENTER)
+        val r1 = labelRect(pins[0], offsets.getValue("p1"), labels.getValue("p1"))
+        val r2 = labelRect(pins[1], offsets.getValue("p2"), labels.getValue("p2"))
+        assertEquals(0f, r1.overlapArea(r2), 1e-4f)
+    }
+
+    @Test
+    fun `dense cluster yields pairwise non-overlapping label rects`() {
+        val pins = listOf(
+            WxPlacedPin("p1", 0.20f, 0.30f, ""),
+            WxPlacedPin("p2", 0.30f, 0.32f, ""),
+            WxPlacedPin("p3", 0.25f, 0.42f, ""),
+            WxPlacedPin("p4", 0.50f, 0.30f, ""),
+            WxPlacedPin("p5", 0.65f, 0.35f, ""),
+        )
+        val labels = mapOf(
+            "p1" to "林芝夏家", "p2" to "江棠家", "p3" to "公共楼道", "p4" to "星河街角公园", "p5" to "星河便利店",
+        )
+        val offsets = wxMapPlaceLabelOffsets(pins, { labels.getValue(it) }, 1080f, 2140f, pxPerDp = 2.75f)
+        val rects = pins.map { labelRect(it, offsets.getValue(it.placeId), labels.getValue(it.placeId), 1080f / 2.75f, 2140f / 2.75f) }
+        for (i in rects.indices) {
+            for (j in i + 1 until rects.size) {
+                assertEquals("labels $i/$j overlap", 0f, rects[i].overlapArea(rects[j]), 1e-3f)
+            }
+        }
+        // 标签不盖任何图钉圆章。
+        for ((i, rect) in rects.withIndex()) {
+            for ((j, pin) in pins.withIndex()) {
+                val ax = pin.x * 1080f / 2.75f
+                val ay = pin.y * 2140f / 2.75f
+                val pinRect = WxMapLabelRect(ax - WX_MAP_PIN_RADIUS_DP, ay - WX_MAP_PIN_RADIUS_DP, ax + WX_MAP_PIN_RADIUS_DP, ay + WX_MAP_PIN_RADIUS_DP)
+                assertEquals("label $i covers pin $j", 0f, rect.overlapArea(pinRect), 1e-3f)
+            }
+        }
+    }
+
+    @Test
+    fun `district label moves off a place label sitting on the centroid`() {
+        val pins = listOf(WxPlacedPin("p1", 0.5f, 0.5f, ""))
+        val labels = mapOf("p1" to "江棠家")
+        val placeOffsets = mapOf("p1" to WX_MAP_LABEL_DEFAULT_CENTER)
+        // 正方形片区质心在 (0.5, 0.5)；图钉 + 地点标签正压在那里。
+        val polygon = listOf(WxPoint(0.4f, 0.4f), WxPoint(0.6f, 0.4f), WxPoint(0.6f, 0.6f), WxPoint(0.4f, 0.6f))
+        val centers = wxMapDistrictLabelCenters(
+            districts = listOf(WxDistrictShape(name = "星河住宅片区", polygon = polygon)),
+            places = pins,
+            placeLabelOf = { labels.getValue(it) },
+            placeOffsets = placeOffsets,
+            widthPx = 400f,
+            heightPx = 800f,
+            pxPerDp = 1f,
+        )
+        val c = centers.getValue("星河住宅片区")
+        val halfW = wxMapLabelWidthDp("星河住宅片区") / 2f
+        val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
+        val rect = WxMapLabelRect(c.x - halfW, c.y - halfH, c.x + halfW, c.y + halfH)
+        val pinRect = WxMapLabelRect(200f - WX_MAP_PIN_RADIUS_DP, 400f - WX_MAP_PIN_RADIUS_DP, 200f + WX_MAP_PIN_RADIUS_DP, 400f + WX_MAP_PIN_RADIUS_DP)
+        assertEquals(0f, rect.overlapArea(pinRect), 1e-3f)
+        assertTrue(c != Offset(200f, 400f))
+        val placeRect = labelRect(pins[0], WX_MAP_LABEL_DEFAULT_CENTER, "江棠家")
+        assertEquals(0f, rect.overlapArea(placeRect), 1e-3f)
+    }
+
+    @Test
+    fun `district label stays at the centroid when the spot is free`() {
+        val polygon = listOf(WxPoint(0.7f, 0.7f), WxPoint(0.9f, 0.7f), WxPoint(0.8f, 0.9f))
+        val centers = wxMapDistrictLabelCenters(
+            districts = listOf(WxDistrictShape(name = "空片区", polygon = polygon)),
+            places = emptyList(),
+            placeLabelOf = { "" },
+            placeOffsets = emptyMap(),
+            widthPx = 400f,
+            heightPx = 800f,
+            pxPerDp = 1f,
+        )
+        val c = centers.getValue("空片区")
+        assertEquals(0.8f * 400f, c.x, 1e-3f)
+        assertEquals((0.7f + 0.7f + 0.9f) / 3f * 800f, c.y, 1e-3f)
     }
 
     // ----------------------------------------------------------------------

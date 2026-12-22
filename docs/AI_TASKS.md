@@ -73,8 +73,10 @@ context and code anchors). Remaining polish items, each independently shippable:
       `WxMapEngineReal.layout`). Fixed: rays from "me" hit the inset border (`rayToCanvasBorder`,
       `FOG_EDGE_MARGIN` / `FOG_ORIGIN_MARGIN`); edge pills are clamped fully inside the canvas
       (`wxMapFogPillCenterPx`) and drawn above the fog band.
-- [ ] Place-label collision: adjacent pin labels overlap and become unreadable
+- [x] Place-label collision: adjacent pin labels overlap and become unreadable
       (`feature/wechat/map/WxMapCanvas.kt`; consider label nudging or zoom-gated labels).
+      Fixed: pure-function label placement (`wxMapPlaceLabelOffsets`) tries below/above/left/right/diagonals
+      and picks the least-overlapping slot; district names use `wxMapDistrictLabelCenters` on the same obstacles.
 - [ ] Feed post images: `WxFeedPost.imagePath` is plumbed but generation is not wired —
       UI shows a "pending" placeholder (`core/wechat/WechatLocalFeedOps.kt` +
       `WxFeedModule`; reuse the `generateAvatarImage` MediaGenerationRunner path).
