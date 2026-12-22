@@ -108,6 +108,25 @@ class WechatMomentsTest {
     // applyMomentsBlocks
     // ----------------------------------------------------------------------
 
+    @Test fun `a post's location attribute round-trips into the feed`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val clock = at(2026, 12, 5, 23, 50)
+        val out = WechatMomentsOps.applyMomentsBlocks(
+            d,
+            WechatReplyParser.extractMomentsBlocks(
+                moments(
+                    """<post author="林雨" time="23:40" location="公司楼下">下班</post>""",
+                    """<post author="林雨" time="23:45">不带定位的动态</post>""",
+                )
+            ),
+            clock = clock,
+            fromAi = true,
+        )
+        assertEquals(2, out.addedPosts)
+        assertEquals("公司楼下", out.createdPosts[0].location)
+        assertNull(out.createdPosts[1].location)
+    }
+
     @Test fun `posts are numbered dated and slotted for media`() {
         val d = data(contacts = listOf(contact("p1", "林雨")))
         val clock = at(2026, 12, 5, 23, 50)

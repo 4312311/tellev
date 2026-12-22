@@ -201,6 +201,7 @@ object WechatMomentsOps {
                     createdAtMillis = createdAt,
                     fromAi = fromAi,
                     storyMessageId = storyMessageId,
+                    location = parsed.location,
                 )
                 posts += post
                 idByNo[post.no] = post.id

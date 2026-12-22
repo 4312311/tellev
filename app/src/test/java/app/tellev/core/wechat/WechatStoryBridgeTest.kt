@@ -86,7 +86,11 @@ class WechatStoryBridgeTest {
         useStoryRules("前缀 {{wxContacts}} 后缀")
         val content = bridge.storyWorldBook()!!.entries.single { it.id == WechatStoryBridge.STORY_ENTRY_ID }.content
         assertTrue("got: " + content, content.startsWith("前缀 联系人（只能使用这些名字）：\n- 江棠，关系：邻居"))
-        assertTrue(content.endsWith("后缀"))
+        // M2 位置协议（设计纪要 §18.6）：条目内容末尾追加了 <location> 规则段
+        // （WechatLocationPrompt.withStoryRule），用户规则不再是最末尾——断言改「包含」，
+        // 末尾由位置规则段收尾。
+        assertTrue(content.contains("后缀"))
+        assertTrue(content.endsWith(WechatLocationPrompt.STORY_RULE.trim()))
         // Rules that use a variable are not handed the whole block as well.
         assertFalse(content.contains("【微信当前状态】"))
         // Rules with no variable get it after them (no clock line: the story dates itself).

@@ -377,6 +377,8 @@ object WechatReplyParser {
         val time: ParsedTime?,
         /** The pictures / videos written in the body, then those of the older `images="a|b"` attribute. */
         val media: List<ParsedMedia>,
+        /** 朋友圈「定位」（发帖协议可选 `location="…"` 属性）；null = 没带。 */
+        val location: String? = null,
     )
 
     /** One `<like post="4" by="…"/>` line; [post] is the referenced post's number as written. */
@@ -456,6 +458,7 @@ object WechatReplyParser {
                 posts += ParsedMomentPost(
                     attrs["id"].orEmpty().trim().removePrefix("#"),
                     author, text, momentTime(attrs["time"]), media + older,
+                    attrs["location"]?.trim()?.takeIf { it.isNotEmpty() },
                 )
             }
             for (like in MOMENT_LIKE.findAll(body)) {
