@@ -1,5 +1,7 @@
 package app.tellev.feature.wechat
 
+import app.tellev.feature.wechat.map.WechatMapPage
+import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -181,6 +183,9 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     var showMoments by rememberSaveable { mutableStateOf(false) }
     // 发现 · 媒体库：与朋友圈同级的全屏推入层，back 先关它。
     var showMediaLibrary by rememberSaveable { mutableStateOf(false) }
+    // 发现 · 地图 / 附近的人：与朋友圈同级的全屏推入层（设计纪要 §15；back 先关它）。
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    var showNearby by rememberSaveable { mutableStateOf(false) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     // 攻略总览 / 单联系人攻略页：屏幕级推入层（盖住 tab，back 逐层退）。
     var crushOverview by rememberSaveable { mutableStateOf(false) }
@@ -250,6 +255,9 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     BackHandler(enabled = showMoments) { showMoments = false }
     // 媒体库同级；页面内部的预览/选择层自己再注册更靠后的 BackHandler，先关内层。
     BackHandler(enabled = showMediaLibrary) { showMediaLibrary = false }
+    // 地图 / 附近的人同级；附近的个人卡、打招呼会话等内层在页面里再注册更靠后的。
+    BackHandler(enabled = showMap) { showMap = false }
+    BackHandler(enabled = showNearby) { showNearby = false }
     // 攻略各层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
     // back 先关攻略页，再关聊天窗口。链：预览 → 详情 → 总览；设置页最优先关闭。
     BackHandler(enabled = crushContactId != null) { crushContactId = null }
@@ -407,6 +415,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                         viewModel,
                         onOpenMoments = { showMoments = true },
                         onOpenMediaLibrary = { showMediaLibrary = true },
+                        onOpenMap = { showMap = true },
+                        onOpenNearby = { showNearby = true },
                     )
                     else -> WechatMePage(viewModel, meSubPage)
                 }
@@ -482,6 +492,13 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
         // 媒体库：同上，全屏推入层。
         WxSlideOver(visible = showMediaLibrary) {
             WechatMediaLibraryPage(viewModel, data, onBack = { showMediaLibrary = false })
+        }
+        // 地图 / 附近的人：与媒体库同级的全屏推入层（设计纪要 §15）。
+        WxSlideOver(visible = showMap) {
+            WechatMapPage(viewModel, onBack = { showMap = false })
+        }
+        WxSlideOver(visible = showNearby) {
+            WechatNearbyPage(viewModel, onBack = { showNearby = false })
         }
         // 视频通话全屏页：排在聊天窗口/朋友圈/媒体库之上、资料页之下——通话页里点头像
         // 打开的资料页要能盖住通话页；最小化小窗留在最后单独组合（浮在资料页之上）。

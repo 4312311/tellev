@@ -105,4 +105,25 @@ class WechatTimeFormatTest {
         assertEquals(CallDayPart.NIGHT, WechatTimeFormat.callDayPart(today(0, 0)))
         assertEquals(CallDayPart.DAY, WechatTimeFormat.callDayPart(0L))
     }
+
+    @Test fun `nearbySegmentKey splits the day into four fixed parts`() {
+        // 4 段固定（设计纪要 §4）：0–6 凌晨 / 6–12 上午 / 12–18 下午 / 18–24 晚上。
+        assertEquals("dawn", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(5, 59))))
+        assertEquals("morning", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(6, 0))))
+        assertEquals("morning", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(11, 59))))
+        assertEquals("afternoon", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(12, 0))))
+        assertEquals("afternoon", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(17, 59))))
+        assertEquals("evening", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(18, 0))))
+        assertEquals("evening", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(23, 59))))
+        assertEquals("dawn", WechatTimeFormat.nearbySegmentPart(WechatTimeFormat.nearbySegmentKey(today(0, 0))))
+    }
+
+    @Test fun `nearbySegmentKey carries the date and blanks on unsynced time`() {
+        assertEquals("", WechatTimeFormat.nearbySegmentKey(0L))
+        val key = WechatTimeFormat.nearbySegmentKey(millis(2026, 12, 22, 15, 0))
+        assertTrue("key should start with the date", key.startsWith("20261222#"))
+        // 跨天 / 跨段 → key 变化，懒刷新据此判断过期。
+        assertNotEquals(key, WechatTimeFormat.nearbySegmentKey(millis(2026, 12, 23, 15, 0)))
+        assertNotEquals(key, WechatTimeFormat.nearbySegmentKey(millis(2026, 12, 22, 20, 0)))
+    }
 }

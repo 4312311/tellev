@@ -3,6 +3,10 @@ package app.tellev.feature.wechat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import app.tellev.feature.wechat.feed.WxFeedModule
+import app.tellev.feature.wechat.greeting.WxGreetingModule
+import app.tellev.feature.wechat.map.WxMapModule
+import app.tellev.feature.wechat.nearby.WxNearbyModule
 import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.security.SecretStore
 import app.tellev.core.tts.TtsAudioPlayer
@@ -103,13 +107,15 @@ import java.util.UUID
  * active chat session so personas/story context follow whichever story the user is playing.
  */
 class WechatViewModel(
-    private val dataStore: StDataStore,
-    private val comms: WechatComms,
-    private val settingsStore: WechatSettingsStore,
-    private val store: WechatStore,
+    // WxModuleHost 的依赖放宽可见性（设计纪要 §18.2）：扩展模块（地图 / 附近的人等）经
+    // 宿主接口取用，不新增构造参数。
+    override val dataStore: StDataStore,
+    override val comms: WechatComms,
+    override val settingsStore: WechatSettingsStore,
+    override val store: WechatStore,
     private val secretStore: SecretStore,
     /** Tells the story chat about this phone; null where the story bridge is not wired. */
-    private val storyBridge: WechatStoryBridge? = null,
+    override val storyBridge: WechatStoryBridge? = null,
     /** The story's world-book token budget right now (null = unknown), for the injection size note. */
     val storyWorldInfoBudget: () -> Int? = { null },
     /**
@@ -122,10 +128,17 @@ class WechatViewModel(
     private val ttsRuntime: TtsRuntime? = null,
     /** TTS 播放器：联系人开了「生成完自动播放」时，自动生成的语音合成完成自动播一次。 */
     private val ttsPlayer: TtsAudioPlayer? = null,
-) : ViewModel() {
+) : ViewModel(), WxModuleHost {
 
     private val _data = MutableStateFlow(WechatData())
-    val data: StateFlow<WechatData> = _data
+    override val data: StateFlow<WechatData> = _data
+
+    /** 扩展模块的宿主接线（地图 / 附近的人 / 打招呼 / 同城动态；设计纪要 §18.2）。 */
+    override val scope: CoroutineScope get() = viewModelScope
+    internal val mapModule by lazy { WxMapModule(this) }
+    internal val nearbyModule by lazy { WxNearbyModule(this) }
+    internal val greetingModule by lazy { WxGreetingModule(this) }
+    internal val feedModule by lazy { WxFeedModule(this) }
 
     /**
      * The persona the story conversation has picked (passed in by [bindTo]). The phone does
@@ -188,7 +201,7 @@ class WechatViewModel(
 
     /** Main session the phone is bound to; null only before the async init resolves. */
     private val _sessionId = MutableStateFlow<String?>(null)
-    val sessionId: StateFlow<String?> = _sessionId
+    override val sessionId: StateFlow<String?> = _sessionId
 
     /** Display info of the bound session (title + character name) for the phone header. */
     private val _sessionInfo = MutableStateFlow<SessionInfo?>(null)
@@ -856,7 +869,7 @@ class WechatViewModel(
     }
 
     /** Show one message on the phone's snackbar (errors and short confirmations alike). */
-    fun reportError(message: String?) {
+    override fun reportError(message: String?) {
         if (!message.isNullOrBlank()) _error.value = message
     }
 
@@ -879,7 +892,7 @@ class WechatViewModel(
      * [WechatStore.update] on the bound session. A document that cannot be read aborts the
      * write and is reported on the snackbar instead of crashing or overwriting the phone.
      */
-    private suspend fun updatePhone(transform: (WechatData) -> WechatData): Boolean {
+    override suspend fun updatePhone(transform: (WechatData) -> WechatData): Boolean {
         val id = _sessionId.value ?: return false
         val updated = runCatching { store.update(id, transform) }.getOrElse {
             reportError(UiStrings.get(S.wx_error_data_unreadable))

@@ -2282,4 +2282,12 @@
     <string name="wx_call_tier_image_note">화면은 이미지 생성으로 만듦</string>
     <string name="wx_call_lens_circle">원형 렌즈 표시/숨기기</string>
     <string name="wx_call_snapshot_readonly">읽기 전용 스냅샷, 메시지 전송 불가</string>
+    <string name="wx_map_title">지도</string>
+    <string name="wx_map_pending">지도 그리기 기능 준비 중</string>
+    <string name="wx_map_regen">지도 다시 생성</string>
+    <string name="wx_nearby_title">근처의 사람들</string>
+    <string name="wx_nearby_pending">근처의 사람들 준비 중</string>
+    <string name="wx_nearby_refresh_batch">새로고침</string>
+    <string name="wx_discover_map_entry">지도</string>
+    <string name="wx_discover_nearby_entry">근처의 사람들</string>
 </resources>

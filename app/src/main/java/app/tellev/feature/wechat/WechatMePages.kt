@@ -119,6 +119,8 @@ internal fun WechatDiscoverPage(
     viewModel: WechatViewModel,
     onOpenMoments: () -> Unit,
     onOpenMediaLibrary: () -> Unit = {},
+    onOpenMap: () -> Unit = {},
+    onOpenNearby: () -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
     // 入口的计数只算当前会话（媒体库打开后再汇总跨会话头像）。
@@ -148,6 +150,24 @@ internal fun WechatDiscoverPage(
                     },
                     onClick = onOpenMediaLibrary,
                     leading = { WxIconChip(WxIcFolder, Wx.blue) },
+                )
+            }
+        }
+        // 地图 / 附近的人（设计纪要 §15）：同层入口；附近的人带未读红点（主动敲门等）。
+        item(key = "map_nearby") {
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_discover_map_entry),
+                    onClick = onOpenMap,
+                    leading = { WxIconChip(WxIcMap, Wx.blue) },
+                )
+                WxCell(
+                    title = stringResource(R.string.wx_discover_nearby_entry),
+                    onClick = onOpenNearby,
+                    leading = { WxIconChip(WxIcNearby, Wx.brand) },
+                    trailing = {
+                        WxBadge(data.nearbyUnread, dot = true)
+                    },
                     showDivider = false,
                 )
             }

@@ -305,6 +305,28 @@ val WxIcMeFilled: WxIconData by lazy { wxIcon("filled-me", "M2.5 20v-.685c0-.685
 
 val WxIcAdd: WxIconData by lazy { wxIcon("outlined-add", "M11.25 11.25V3.5h1.5v7.75h7.75v1.5h-7.75v7.75h-1.5v-7.75H3.5v-1.5h7.75z") }
 
+/*
+ * 地图 / 附近的人入口图标（发现页新入口，设计纪要 §15）：两张都是原创绘制，不取自 WeUI
+ * 素材。地图 = 折页地图剪影，两道折痕用 EvenOdd 挖空；附近 = 定位图钉（中心圆挖空）。
+ */
+val WxIcMap: WxIconData by lazy {
+    wxIcon(
+        "outlined-map",
+        "M2.5 6.4c0-.32.2-.6.5-.71L8.7 3.9c.15-.06.3-.06.45 0L14 5.8l5.7-2.1c.5-.18 1 .19 1 .72v12.4" +
+            "c0 .32-.2.6-.5.71L14.4 19.9c-.15.06-.3.06-.45 0L9.6 18.1l-5.7 2.1c-.5.18-1-.19-1-.72V6.4z",
+        "M8.4 5.3h1.2v12.6H8.4z",
+        "M14.4 7.3h1.2v12.6h-1.2z",
+    )
+}
+
+val WxIcNearby: WxIconData by lazy {
+    wxIcon(
+        "outlined-nearby",
+        "M12 2.8a5.9 5.9 0 015.9 5.9c0 4.3-4.6 8.6-5.5 12.1a.5.5 0 01-.8 0C10.7 17.3 6.1 13 6.1 8.7A5.9 5.9 0 0112 2.8z",
+        "M12 11.2a2.5 2.5 0 100-5 2.5 2.5 0 000 5z",
+    )
+}
+
 val WxIcMore: WxIconData by lazy { wxIcon("outlined-more", "M6.75 12a1.75 1.75 0 11-3.5 0 1.75 1.75 0 013.5 0zM12 10.25a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5zm7 0a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5z") }
 
 val WxIcSearch: WxIconData by lazy { wxIcon("outlined-search", "M16.31 15.561l4.114 4.115-.848.848-4.123-4.123a7 7 0 11.857-.84zM16.8 11a5.8 5.8 0 10-11.6 0 5.8 5.8 0 0011.6 0z") }

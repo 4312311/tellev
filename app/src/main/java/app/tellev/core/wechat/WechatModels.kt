@@ -220,6 +220,25 @@ data class WxContact(
      * ⋯ 菜单上传或恢复默认，按联系人各存一张。
      */
     val callBackgroundPath: String = "",
+    // ---- 地图 / 附近的人（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md）----
+    /**
+     * 当前所在地点：[WxMapData.places] 的 id（位置协议标签 / 定位消息 / 作息表回落写这里）。
+     * null = 还没定过位（地图未初始化或从无声明）。
+     */
+    val placeId: String? = null,
+    /** 所在远方区域名；"" = 本地主城（与 [placeId] 二选一：远方联系人只挂 region）。 */
+    val placeRegion: String = "",
+    /** 位置的来源 ∈ story|wechat|routine|manual（标签 / 消息 / 作息表 / 手动），过期回落判断用。 */
+    val placeSource: String = "",
+    /** 位置写入时的微信时间（0 = 没写过）；过期回落按它 + 刷新段判断。 */
+    val placeSetAtMillis: Long = 0L,
+    /**
+     * 挂接的世界书条目（附近的人第 2 类转正后类比 characterId 挂角色卡）：
+     * 档案实时读条目内容，微信请求按 WechatModuleHooks.forcedWorldEntries 强制注入。
+     */
+    val worldBookRef: WxWorldBookRef? = null,
+    /** 转正来源 ∈ nearby-worldbook|nearby-generated|nearby-user；null = 不是附近的人转正的。 */
+    val nearbySource: String? = null,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }
@@ -445,6 +464,8 @@ data class WxMomentPost(
      * 「待互动」 bar until an interaction arrives (and kept when a round produced none).
      */
     val awaitingInteractions: Boolean = false,
+    /** 朋友圈「定位」（发帖协议可选 `location="…"` 属性；空 = 没带）。 */
+    val location: String? = null,
 )
 
 /**
@@ -712,6 +733,25 @@ data class WechatData(
     val videoCalls: List<WxVideoCall> = emptyList(),
     /** 待处理的视频来电（正文 `[视频来电]` 行产生）；null = 没有。至多一条，新顶旧。 */
     val pendingVideoCall: WxPendingCall? = null,
+    // ---- 地图 / 附近的人 / 同城动态（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md）----
+    /** 地图（地点词典 / 片区 / 雾团 / 作息表）；null = 还没初始化（首次进地图或附近的人触发）。 */
+    val map: WxMapData? = null,
+    /** 附近的人（转正前不是联系人；第 2 / 3 类与已互动者永久保留）。 */
+    val nearbyPeople: List<WxNearbyPerson> = emptyList(),
+    /** 打招呼临时会话（半临时，不进 [chats]、不挂未读角标），personId 对齐 [nearbyPeople]。 */
+    val greetingChats: List<WxGreetingChat> = emptyList(),
+    /** 发现页「附近的人」入口红点数（主动敲门事件等），照 momentsUnread 规格；进页清零。 */
+    val nearbyUnread: Int = 0,
+    /** 心情 / 近况懒刷新所属段 key（WechatTimeFormat.nearbySegmentKey）；空 = 从没刷过。 */
+    val nearbyRefreshedSegment: String = "",
+    /** 当天同城氛围事件（懒刷新时 AI 生成，影响心情 / 动态 / 话题 / 偶遇开场）。 */
+    val localEvents: List<WxLocalEvent> = emptyList(),
+    /** 同城动态墙；null = 从没刷过。 */
+    val localFeed: WxLocalFeed? = null,
+    /** 活动（报名中 / 进行中 / 已结束；结束后群保留）。 */
+    val activities: List<WxActivity> = emptyList(),
+    /** 世界书角色扫描结果（bookId → 扫描）；条目数变化时重扫。 */
+    val worldBookScans: Map<String, WxWorldBookScan> = emptyMap(),
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

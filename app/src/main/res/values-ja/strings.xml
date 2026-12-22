@@ -2282,4 +2282,12 @@
     <string name="wx_call_tier_image_note">画面は画像生成で作る</string>
     <string name="wx_call_lens_circle">サークルレンズの表示/非表示</string>
     <string name="wx_call_snapshot_readonly">読み取り専用のスナップショット（送信できません）</string>
+    <string name="wx_map_title">地図</string>
+    <string name="wx_map_pending">マップ作成機能は準備中です</string>
+    <string name="wx_map_regen">マップを再生成</string>
+    <string name="wx_nearby_title">近くの人</string>
+    <string name="wx_nearby_pending">近くの人は準備中です</string>
+    <string name="wx_nearby_refresh_batch">入れ替える</string>
+    <string name="wx_discover_map_entry">地図</string>
+    <string name="wx_discover_nearby_entry">近くの人</string>
 </resources>

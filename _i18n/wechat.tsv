@@ -695,3 +695,11 @@ wx_call_tier_text_note	无画面（语音通话）
 wx_call_tier_image_note	画面由生图生成
 wx_call_lens_circle	显示或隐藏圆透镜
 wx_call_snapshot_readonly	只读快照，无法发送消息
+wx_map_title	地图
+wx_map_pending	地图绘制功能建设中
+wx_map_regen	重新生成地图
+wx_nearby_title	附近的人
+wx_nearby_pending	附近的人建设中
+wx_nearby_refresh_batch	换一批
+wx_discover_map_entry	地图
+wx_discover_nearby_entry	附近的人

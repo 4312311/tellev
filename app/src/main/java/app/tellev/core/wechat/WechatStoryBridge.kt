@@ -2,6 +2,7 @@ package app.tellev.core.wechat
 
 import app.tellev.core.model.WorldBook
 import app.tellev.core.model.WorldBookEntry
+import app.tellev.core.storage.StDataStore
 import app.tellev.core.prompt.WorldInfoPosition
 
 /**
@@ -19,6 +20,11 @@ import app.tellev.core.prompt.WorldInfoPosition
 class WechatStoryBridge(
     private val store: WechatStore,
     private val settingsStore: WechatSettingsStore,
+    /**
+     * App 数据仓库：读世界书条目正文（附近的人第 2 类角色实时读条目作档案）。null = 未接线
+     * （测试），此时档案条目注入走不了实时读取，M4 需自备兜底。
+     */
+    private val stDataStore: StDataStore? = null,
     /**
      * App 级「使用微信」开关。false 时正文上下文不注入任何微信内容（这是微信进
      * 正文的唯一通道），返回 null 即可整体跳过。默认恒真。
@@ -48,14 +54,18 @@ class WechatStoryBridge(
             settings.effectiveMediaPromptFullCount,
             settings.storyInjectDays, settings.storyInjectHours,
         ) ?: return null
+        // 位置标签 <location> 的规则行追加在内容末尾（M2 填实现；设计纪要 §18.6）。
+        val storyContent = WechatLocationPrompt.withStoryRule(content)
         return WorldBook(
             id = STORY_BOOK_ID,
             name = STORY_BOOK_NAME,
+            // 规则条目之外追加：转正世界书角色的条目 + 第 1/3 类档案条目（WechatModuleHooks，
+            // 设计纪要 §5；不写用户的世界书数据本身）。没有附近的人时为空列表。
             entries = listOf(
                 WorldBookEntry(
                     id = STORY_ENTRY_ID,
                     keys = emptyList(),
-                    content = content,
+                    content = storyContent,
                     enabled = true,
                     constant = true,
                     insertionOrder = STORY_INSERTION_ORDER,
@@ -68,7 +78,7 @@ class WechatStoryBridge(
                     ignoreBudget = true,
                     comment = "正文里的微信",
                 ),
-            ),
+            ) + WechatModuleHooks.storyArchiveEntries(data),
             tailPrompt = settings.promptText(WechatPromptSlot.TIME_TAG),
         )
     }

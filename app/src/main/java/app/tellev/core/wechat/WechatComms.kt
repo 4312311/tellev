@@ -924,10 +924,13 @@ class WechatComms(
         } else 0
         val scanTextOf = WechatPromptKit.depthScanText(storyMessages, scanDepth)
         val chunks = mutableListOf<String>()
+        // 转正的附近的人（第 2 类世界书角色 / 1、3 类档案）要强制注入的条目 id（WechatModuleHooks）。
+        val hookPhone = readPhone(sessionId)
         for (id in settings.worldBookIds) {
             val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: continue
             val excluded = settings.worldBookExcludedEntries[id]?.toSet().orEmpty()
-            val extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty()
+            val extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty() +
+                WechatModuleHooks.forcedWorldEntries(sessionId, id, hookPhone)
             val active = if (keyed) {
                 WechatPromptKit.keyedWorldEntries(book.entries, excluded, extra, entrySearchText = scanTextOf)
             } else {
@@ -1054,6 +1057,23 @@ class WechatComms(
     }
 
     /**
+     * 扩展模块（地图 / 附近的人 / 打招呼 / 同城动态）的统一 AI 出口（设计纪要 §18.5）：
+     * 解析 provider 配置 + 一次非预设生成（stream=false）。模块侧一律走这里，不自己碰
+     * 请求路径；提示词与回复解析都留在各模块自己的文件里（可 JVM 单测）。
+     */
+    suspend fun runModuleGeneration(systemPrompt: String, userTurn: String): WxModuleGeneration {
+        if (!enabled()) return WxModuleGeneration(false, error = disabledError)
+        val settings = settingsStore.load()
+        val config = resolveProviderConfig(settings)
+            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_no_provider))
+        return when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+            is Generated.Text -> WxModuleGeneration(true, text = generated.value)
+            Generated.Empty -> WxModuleGeneration(false, error = UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> WxModuleGeneration(false, error = generated.message)
+        }
+    }
+
+    /**
      * Parse [reply] into messages of their own types and append them to the window. Exposed for
      * tests.
      * @param clock the phone's "now", which the reply's times are resolved against
@@ -1112,7 +1132,10 @@ class WechatComms(
                         )
                     },
                 )
-                WechatReplyAssembler.applyActions(updated, chatId, actions)
+                // 回复里的 [定位] 行更新联系人位置（设计纪要 §2；同一落盘事务）。
+                WechatLocationOps.applyReplyLocations(
+                    WechatReplyAssembler.applyActions(updated, chatId, actions), chatId, lines,
+                )
             }
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
@@ -1342,6 +1365,9 @@ class WechatComms(
                         ),
                     )
                 }
+                // 正文位置标签 <location>角色=地点</location>：同一落盘事务里更新位置与地点词典
+                // （设计纪要 §2；烂格式丢弃不污染词典）。
+                merged = merged.copy(data = WechatLocationOps.applyStoryLocations(merged.data, messages))
                 holder[0] = merged
                 merged.data
             }
@@ -2273,7 +2299,15 @@ class WechatComms(
      * plus the automatic 5%-from-top square crop at 256×256. Throws with a localized message
      * on failure; nothing is persisted here (the caller owns the contact document).
      */
-    suspend fun generateContactAvatar(sessionId: String, contactId: String, prompt: String): AvatarImageResult {
+    suspend fun generateContactAvatar(sessionId: String, contactId: String, prompt: String): AvatarImageResult =
+        generateAvatarImage(sessionId, contactId, prompt)
+
+    /**
+     * 头像出图 + 落盘的共享实现（设计纪要 §18.5）：[key] 是防撞文件名来源（联系人 id 或
+     * 附近的人 id）；提示词注入、生图引擎、落盘目录与 [generateContactAvatar] 完全一致。
+     * 模块（附近的人批量头像）从这里走，不再各写一套。
+     */
+    suspend fun generateAvatarImage(sessionId: String, key: String, prompt: String): AvatarImageResult {
         if (!enabled()) error(disabledError)
         if (prompt.isBlank()) error(UiStrings.get(S.wx_avatar_prompt_missing))
         val mediaSettings = mediaSettingsStore.load()
@@ -2283,7 +2317,7 @@ class WechatComms(
         val root = dataStore.layout.root.toFile()
         val source = File(root, output.relativePath)
         val stamp = System.currentTimeMillis()
-        val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+        val tag = key.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
         val originalRel = "user/avatars/avai-$tag-$stamp.png"
         val original = File(root, originalRel)
         val moved = withContext(Dispatchers.IO) {

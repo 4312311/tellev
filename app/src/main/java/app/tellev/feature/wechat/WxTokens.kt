@@ -255,6 +255,116 @@ object Wx {
     val heart: Color @Composable @ReadOnlyComposable get() = LocalWxPalette.current.heart
 }
 
+/**
+ * 地图页专属配色（设计纪要 §15；地图色只定义在这里——本文件是微信页唯一允许
+ * `Color(0x...)` 字面量的地方）。亮色是浅色平面示意图（米白纸面 / 浅灰路 / 浅蓝水 /
+ * 浅绿公园），暗色一套深灰蓝底图；心情五档与图钉类别色两套共用（暗色微调）。
+ */
+@Immutable
+data class WxMapColors(
+    /** 纸面底（地图画布底色）。 */
+    val paper: Color,
+    /** 街区块与描边。 */
+    val block: Color,
+    val blockLine: Color,
+    /** 道路：描边层（宽一档的浅灰）与路面。 */
+    val roadCase: Color,
+    val roadFill: Color,
+    /** 水系与岸线。 */
+    val water: Color,
+    val waterEdge: Color,
+    /** 绿地与小树点。 */
+    val park: Color,
+    val parkTree: Color,
+    /** 雾带 / 雾团（边缘羽化的半透明白 / 夜间深灰蓝）。 */
+    val fog: Color,
+    /** 地点图钉底与标签底 / 字。 */
+    val pinBg: Color,
+    val labelBg: Color,
+    val labelFg: Color,
+    /** 「我」的位置点。 */
+    val meDot: Color,
+    /** 心情五档小色点：愉悦 / 平静 / 低落 / 烦躁 / 戒备。 */
+    val moodJoy: Color,
+    val moodCalm: Color,
+    val moodLow: Color,
+    val moodAnnoy: Color,
+    val moodGuard: Color,
+    /** 图钉类别色：家 / 公司 / 咖啡 / 学校 / 公园 / 医院 / 其它。 */
+    val pinHome: Color,
+    val pinWork: Color,
+    val pinCafe: Color,
+    val pinSchool: Color,
+    val pinPark: Color,
+    val pinHospital: Color,
+    val pinOther: Color,
+)
+
+/** 地图浅色底图（亮色微信 / 浅色主题）。 */
+val WxMapLight = WxMapColors(
+    paper = Color(0xFFF7F5EF),
+    block = Color(0xFFEFEDE6),
+    blockLine = Color(0xFFE0DDD4),
+    roadCase = Color(0xFFE3E1DC),
+    roadFill = Color(0xFFFDFDFB),
+    water = Color(0xFFCDE4F2),
+    waterEdge = Color(0xFFB5D4E8),
+    park = Color(0xFFDCEBD5),
+    parkTree = Color(0xFFB8D3AC),
+    fog = Color(0xCCF2F1EC),
+    pinBg = Color(0xFFFFFFFF),
+    labelBg = Color(0xD9FFFFFF),
+    labelFg = Color(0xFF1A1A1A),
+    meDot = Color(0xFF10AEFF),
+    moodJoy = Color(0xFF07C160),
+    moodCalm = Color(0xFF9AA0A6),
+    moodLow = Color(0xFF6B84A0),
+    moodAnnoy = Color(0xFFFA9D3B),
+    moodGuard = Color(0xFFFA5151),
+    pinHome = Color(0xFF07C160),
+    pinWork = Color(0xFF10AEFF),
+    pinCafe = Color(0xFFFA9D3B),
+    pinSchool = Color(0xFF3F7DD5),
+    pinPark = Color(0xFF3CC51F),
+    pinHospital = Color(0xFFFA5151),
+    pinOther = Color(0xFF6467F0),
+)
+
+/** 地图暗色底图（夜间微信）：深灰蓝纸面、压暗的路 / 水 / 绿。 */
+val WxMapDark = WxMapColors(
+    paper = Color(0xFF1C1F24),
+    block = Color(0xFF23272E),
+    blockLine = Color(0xFF2E333B),
+    roadCase = Color(0xFF333A42),
+    roadFill = Color(0xFF3B434C),
+    water = Color(0xFF1D3242),
+    waterEdge = Color(0xFF27455A),
+    park = Color(0xFF223528),
+    parkTree = Color(0xFF2F4A38),
+    fog = Color(0xB3191C21),
+    pinBg = Color(0xFF2C313A),
+    labelBg = Color(0xCC22262C),
+    labelFg = Color(0xCCFFFFFF),
+    meDot = Color(0xFF10AEFF),
+    moodJoy = Color(0xFF07C160),
+    moodCalm = Color(0xFF8A9199),
+    moodLow = Color(0xFF7B94AE),
+    moodAnnoy = Color(0xFFC87D2F),
+    moodGuard = Color(0xFFFA5151),
+    pinHome = Color(0xFF07C160),
+    pinWork = Color(0xFF10AEFF),
+    pinCafe = Color(0xFFC87D2F),
+    pinSchool = Color(0xFF5B8FD9),
+    pinPark = Color(0xFF3CC51F),
+    pinHospital = Color(0xFFFA5151),
+    pinOther = Color(0xFF8286F5),
+)
+
+/** 地图页取色：跟随微信当前明暗（经典 / 夜间 / 跟随 App 均覆盖）。 */
+@Composable
+@ReadOnlyComposable
+fun wxMapColors(): WxMapColors = if (LocalWxPalette.current.isDark) WxMapDark else WxMapLight
+
 /** 尺寸与字号常量（dp / sp，来自 WeUI 与微信小程序设计指南）。 */
 object WxDim {
     const val TOP_BAR = 44

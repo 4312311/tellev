@@ -2285,6 +2285,14 @@ object S {
     const val wx_call_tier_image_note = "wx_call_tier_image_note"
     const val wx_call_lens_circle = "wx_call_lens_circle"
     const val wx_call_snapshot_readonly = "wx_call_snapshot_readonly"
+    const val wx_map_title = "wx_map_title"
+    const val wx_map_pending = "wx_map_pending"
+    const val wx_map_regen = "wx_map_regen"
+    const val wx_nearby_title = "wx_nearby_title"
+    const val wx_nearby_pending = "wx_nearby_pending"
+    const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
+    const val wx_discover_map_entry = "wx_discover_map_entry"
+    const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2292,7 +2300,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2280).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2288).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4597,9 +4605,17 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
         "wx_call_lens_circle" to R.string.wx_call_lens_circle,
         "wx_call_snapshot_readonly" to R.string.wx_call_snapshot_readonly,
+        "wx_map_title" to R.string.wx_map_title,
+        "wx_map_pending" to R.string.wx_map_pending,
+        "wx_map_regen" to R.string.wx_map_regen,
+        "wx_nearby_title" to R.string.wx_nearby_title,
+        "wx_nearby_pending" to R.string.wx_nearby_pending,
+        "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
+        "wx_discover_map_entry" to R.string.wx_discover_map_entry,
+        "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2280).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2288).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6904,5 +6920,13 @@ object S {
         "wx_call_tier_image_note" to "画面由生图生成",
         "wx_call_lens_circle" to "显示或隐藏圆透镜",
         "wx_call_snapshot_readonly" to "只读快照，无法发送消息",
+        "wx_map_title" to "地图",
+        "wx_map_pending" to "地图绘制功能建设中",
+        "wx_map_regen" to "重新生成地图",
+        "wx_nearby_title" to "附近的人",
+        "wx_nearby_pending" to "附近的人建设中",
+        "wx_nearby_refresh_batch" to "换一批",
+        "wx_discover_map_entry" to "地图",
+        "wx_discover_nearby_entry" to "附近的人",
     )
 }
