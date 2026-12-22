@@ -2242,6 +2242,7 @@ wx_call_prop_hammer	Big hammer	大ハンマー	대형 망치
 wx_call_prop_splash	Water gun	水鉄砲	물총
 wx_call_prop_lips	Lipstick kiss	口紅の跡	립스틱 키스
 wx_call_menu_eye	X-ray button	透視ボタン	투시 버튼
+wx_call_menu_dark_ui	Dark UI	ダークUI	다크 UI
 wx_call_xray_on_hint	X-ray on — every reply will include an X-ray frame; tap again to turn it off	透視ON——以降の返信に毎回透視フレームが付きます。もう一度押すとOFF	투시 켜짐——이후 매 답장에 투시 프레임이 포함됩니다. 다시 누르면 꺼짐
 wx_call_xray_off_hint	X-ray off	透視OFF	투시 꺼짐
 wx_call_act_heart_label	Heart	ハート	하트

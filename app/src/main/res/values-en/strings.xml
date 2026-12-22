@@ -2241,6 +2241,7 @@
     <string name="wx_call_prop_splash">Water gun</string>
     <string name="wx_call_prop_lips">Lipstick kiss</string>
     <string name="wx_call_menu_eye">X-ray button</string>
+    <string name="wx_call_menu_dark_ui">Dark UI</string>
     <string name="wx_call_xray_on_hint">X-ray on — every reply will include an X-ray frame; tap again to turn it off</string>
     <string name="wx_call_xray_off_hint">X-ray off</string>
     <string name="wx_call_act_heart_label">Heart</string>

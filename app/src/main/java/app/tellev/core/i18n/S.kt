@@ -2244,6 +2244,7 @@ object S {
     const val wx_call_prop_splash = "wx_call_prop_splash"
     const val wx_call_prop_lips = "wx_call_prop_lips"
     const val wx_call_menu_eye = "wx_call_menu_eye"
+    const val wx_call_menu_dark_ui = "wx_call_menu_dark_ui"
     const val wx_call_xray_on_hint = "wx_call_xray_on_hint"
     const val wx_call_xray_off_hint = "wx_call_xray_off_hint"
     const val wx_call_act_heart_label = "wx_call_act_heart_label"
@@ -2256,7 +2257,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2244).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2245).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4520,6 +4521,7 @@ object S {
         "wx_call_prop_splash" to R.string.wx_call_prop_splash,
         "wx_call_prop_lips" to R.string.wx_call_prop_lips,
         "wx_call_menu_eye" to R.string.wx_call_menu_eye,
+        "wx_call_menu_dark_ui" to R.string.wx_call_menu_dark_ui,
         "wx_call_xray_on_hint" to R.string.wx_call_xray_on_hint,
         "wx_call_xray_off_hint" to R.string.wx_call_xray_off_hint,
         "wx_call_act_heart_label" to R.string.wx_call_act_heart_label,
@@ -4527,7 +4529,7 @@ object S {
         "wx_tts_auto_generate_hint" to R.string.wx_tts_auto_generate_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2244).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2245).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6791,6 +6793,7 @@ object S {
         "wx_call_prop_splash" to "水枪",
         "wx_call_prop_lips" to "口红印",
         "wx_call_menu_eye" to "透视按钮",
+        "wx_call_menu_dark_ui" to "深色界面",
         "wx_call_xray_on_hint" to "透视已开启——之后每轮 AI 都会出一张透视画面，再点一下关闭",
         "wx_call_xray_off_hint" to "透视已关",
         "wx_call_act_heart_label" to "爱心",

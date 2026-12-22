@@ -10,6 +10,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -86,6 +87,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -500,6 +502,7 @@ private fun CallPage(
         bubblesVisible = bubblesVisible && !lensOpen,
         avatarGlow = avatarGlow,
         dayPart = dayPart,
+        darkUi = settings.callDarkUi,
         fxList = fxList,
         onFxDone = { fxList.remove(it) },
         stageActions = WechatCallActions.effective(settings.callActions),
@@ -537,9 +540,11 @@ private fun CallPage(
                 dayNight = normalizeCallDayNight(settings.callDayNight),
                 topicCardsOn = settings.callTopicCards,
                 xrayOn = settings.callXray,
+                darkUiOn = settings.callDarkUi,
                 onSetDayNight = { onSaveSettings(settings.copy(callDayNight = it)) },
                 onToggleTopicCards = { onSaveSettings(settings.copy(callTopicCards = it)) },
                 onToggleXray = { onSaveSettings(settings.copy(callXray = it)) },
+                onToggleDarkUi = { onSaveSettings(settings.copy(callDarkUi = it)) },
                 onOpenActionEditor = { actionEditorOpen = true },
             )
         },
@@ -728,6 +733,7 @@ private fun SnapshotPage(
         endedNotice = false,
         bubblesVisible = bubblesVisible && !lensOpen,
         dayPart = dayPart,
+        darkUi = settings.callDarkUi,
         onBackgroundTap = { if (lensOpen) lensOpen = false else bubblesVisible = !bubblesVisible },
         lensOpen = lensOpen,
         onLensDismiss = { lensOpen = false },
@@ -763,6 +769,8 @@ private fun CallStage(
     avatarGlow: WxAvatarGlow = WxAvatarGlow.None,
     /** 画面时段（§8.4）：帧图滤镜 + 暗角；DAY 无滤镜无暗角。 */
     dayPart: CallDayPart = CallDayPart.DAY,
+    /** 深色界面（2026-12-22）：上下渐变加深、深色半透明气泡、对话区限高 40% + 顶部渐隐。 */
+    darkUi: Boolean = false,
     /** 动作反馈动效（§8.5）：可多颗同时在场上（长按连发的爱心一层层飘）。纯展示层，不吃触摸。 */
     fxList: List<CallFx> = emptyList(),
     onFxDone: (CallFx) -> Unit = {},
@@ -801,7 +809,14 @@ private fun CallStage(
     LaunchedEffect(lensOpen, shownXray) {
         if (lensOpen && shownXray != null) seenXrayPath = shownXray
     }
-    val gradientHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val gradientHeight = (screenHeightDp * 0.58f).dp
+    // 深色界面的底部遮罩随气泡显隐淡出（旧样式保持原来的直接显隐）。
+    val bottomScrimAlpha by animateFloatAsState(
+        targetValue = if (bubblesVisible) 1f else 0f,
+        animationSpec = tween(if (darkUi) 220 else 0),
+        label = "call-bottom-scrim-alpha",
+    )
     // 震屏（大锤 / AI 的戳一戳，2026-12-21 修正轮）：只震画面层（气泡与底部不动）；
     // 戳一戳连 N 下晃 N 下，每下之间留小间隔。
     val shakeFx = fxList.lastOrNull { it.shake }
@@ -850,16 +865,41 @@ private fun CallStage(
         }
         // 昼夜暗角（§8.4）：本机屏幕感——四周收拢、边缘压暗；在顶部/底部压暗渐变之下。
         CallVignette(dayPart)
-        // 顶部渐变压暗（常驻）：顶栏信息叠在亮画面上也读得清。
+        // 顶部渐变压暗（常驻）：顶栏信息叠在亮画面上也读得清；深色界面更高更暗。
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(200.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent))),
+                .height(if (darkUi) maxOf((screenHeightDp * 0.15f).dp, 110.dp) else 200.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = if (darkUi) 0.55f else 0.42f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
         )
         // 底部渐变压暗，气泡叠在图上可读；气泡收起时不压暗，整张画面无遮挡。
-        if (bubblesVisible) {
+        if (darkUi) {
+            // 深色界面：50% 屏高、三段渐变更暗，随气泡显隐淡出/淡入。
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((screenHeightDp * 0.50f).dp)
+                    .graphicsLayer { alpha = bottomScrimAlpha }
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color.Transparent,
+                                0.45f to Color.Black.copy(alpha = 0.35f),
+                                1f to Color.Black.copy(alpha = 0.8f),
+                            ),
+                        ),
+                    ),
+            )
+        } else if (bubblesVisible) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -882,6 +922,7 @@ private fun CallStage(
                 avatarGlow = avatarGlow,
                 onMinimize = onMinimize,
                 menu = headerMenu,
+                darkUi = darkUi,
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 if (bubblesVisible) {
@@ -891,6 +932,7 @@ private fun CallStage(
                         data = data,
                         contactId = contactId,
                         actions = stageActions,
+                        darkUi = darkUi,
                         onEditMessage = onEditMessage,
                         onDeleteMessage = onDeleteMessage,
                         onReplayProp = onReplayProp,
@@ -946,7 +988,7 @@ private fun CallStage(
         // 动作反馈动效（§8.5）：涟漪 / 爱心 / 上浮小字，放最上层、不吃触摸（pointerInput 不挂）；
         // 每颗独立动画，长按连发时同时在场、各自淡出。
         fxList.forEach { current ->
-            key(current.id) { CallFxLayer(fx = current, onDone = { onFxDone(current) }) }
+            key(current.id) { CallFxLayer(fx = current, onDone = { onFxDone(current) }, darkUi = darkUi) }
         }
         if (endedNotice) {
             Box(
@@ -1012,11 +1054,16 @@ private fun CallHeader(
     avatarGlow: WxAvatarGlow,
     onMinimize: (() -> Unit)?,
     menu: (@Composable () -> Unit)? = null,
+    darkUi: Boolean = false,
 ) {
     val contact = data.contact(contactId)
     val name = contact?.displayName().orEmpty().ifBlank { "?" }
     val callLabel = stringResource(R.string.wx_plus_video_call)
-    val shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 3f)
+    val shadow = if (darkUi) {
+        Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 4f)
+    } else {
+        Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 3f)
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1135,9 +1182,11 @@ private fun CallHeaderMenu(
     dayNight: String,
     topicCardsOn: Boolean,
     xrayOn: Boolean,
+    darkUiOn: Boolean,
     onSetDayNight: (String) -> Unit,
     onToggleTopicCards: (Boolean) -> Unit,
     onToggleXray: (Boolean) -> Unit,
+    onToggleDarkUi: (Boolean) -> Unit,
     onOpenActionEditor: () -> Unit,
 ) {
     DropdownMenuItem(
@@ -1181,6 +1230,14 @@ private fun CallHeaderMenu(
             Switch(checked = xrayOn, onCheckedChange = null)
         },
         onClick = { onToggleXray(!xrayOn) },
+    )
+    // 深色界面（2026-12-22）：切到深色半透明气泡 + 加深渐变 + 对话区限高 40% + 顶部渐隐。
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_call_menu_dark_ui)) },
+        trailingIcon = {
+            Switch(checked = darkUiOn, onCheckedChange = null)
+        },
+        onClick = { onToggleDarkUi(!darkUiOn) },
     )
     DropdownMenuItem(
         text = { Text(stringResource(R.string.wx_call_menu_actions)) },
@@ -1460,6 +1517,8 @@ private fun CallMessages(
     onDeleteMessage: (WxMessage) -> Unit = {},
     /** 点击道具胶囊 → 重播该道具动画（2026-12-21 修正轮）。 */
     onReplayProp: (WxMessage) -> Unit = {},
+    /** 深色界面（2026-12-22）：限高 40% + 顶部渐隐遮罩。 */
+    darkUi: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -1472,7 +1531,30 @@ private fun CallMessages(
         }
         lastCount = count
     }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.576f).dp
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * if (darkUi) 0.40f else 0.576f).dp
+    // 深色界面的对话区顶部渐隐：上滚的旧消息在容器顶部 18% 淡出（离屏层 DstIn 遮罩）。
+    val fadeMask = if (darkUi) {
+        Modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val fadeHeight = size.height * 0.18f
+                if (fadeHeight > 0f) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black),
+                            startY = 0f,
+                            endY = fadeHeight,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = size.copy(height = fadeHeight),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
+    } else {
+        Modifier
+    }
     // 对话区去掉外框与底色（2026-12-21 通话三期）：背景画面全屏出血，气泡直接浮在画面上，
     // 可读性交给底部渐变压暗与气泡自己的磨砂底——不再「弹窗套弹窗」。
     Column(
@@ -1480,6 +1562,7 @@ private fun CallMessages(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 4.dp)
             .heightIn(max = maxHeight)
+            .then(fadeMask)
             .verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1508,6 +1591,7 @@ private fun CallMessages(
                         contact = data.contact(msg.senderId) ?: data.contact(contactId),
                         onEdit = { onEditMessage(msg) },
                         onDelete = { onDeleteMessage(msg) },
+                        darkUi = darkUi,
                     )
                 }
             }
@@ -1515,15 +1599,17 @@ private fun CallMessages(
         if (generating) {
             // 对方正在说话：声波动画 + 一行状态，不再是干等一行灰字。
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                val genGradient = if (darkUi) {
+                    listOf(Color(0xFF121216).copy(alpha = 0.62f), Color(0xFF121216).copy(alpha = 0.54f))
+                } else {
+                    listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f))
+                }
+                val genBorder = if (darkUi) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.28f)
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.14f)),
-                            ),
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
+                        .background(Brush.verticalGradient(genGradient))
+                        .border(1.dp, genBorder, RoundedCornerShape(18.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1552,6 +1638,8 @@ private fun CallBubble(
     /** 长按菜单（2026-12-21）：编辑 / 删除，与私聊同款；双方台词都可改。 */
     onEdit: () -> Unit = {},
     onDelete: () -> Unit = {},
+    /** 深色界面（2026-12-22）：深色半透明底 + 细白描边。 */
+    darkUi: Boolean = false,
 ) {
     val hasInner = msg.inner.isNotBlank()
     val graph = LocalTellevGraph.current
@@ -1574,22 +1662,33 @@ private fun CallBubble(
         bottomEnd = if (mine) 6.dp else 18.dp,
     )
     // 单个气泡保持轻描边（边界感的下限）；对话区容器没有外框（2026-12-21 通话三期）。
-    val gradient = if (mine) {
+    val gradient = if (darkUi) {
+        if (mine) {
+            val brand = lerp(Wx.brand, Color.Black, 0.45f)
+            listOf(brand.copy(alpha = 0.68f), brand.copy(alpha = 0.56f))
+        } else {
+            listOf(Color(0xFF121216).copy(alpha = 0.60f), Color(0xFF121216).copy(alpha = 0.56f))
+        }
+    } else if (mine) {
         listOf(Wx.brand.copy(alpha = 0.62f), Wx.brand.copy(alpha = 0.40f))
     } else {
         listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.15f))
     }
-    val textShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 2f)
+    val textShadow = if (darkUi) {
+        Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 4f)
+    } else {
+        Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 2f)
+    }
     // 正在播放的那句（§8.2）：描边跟着呼吸（点了哪句、哪句在说一眼可见）；其余气泡照旧轻描边。
     val borderAlpha = if (playing) {
         rememberInfiniteTransition(label = "call-bubble-breath").animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.75f,
+            initialValue = if (darkUi) 0.18f else 0.25f,
+            targetValue = if (darkUi) 0.65f else 0.75f,
             animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
             label = "call-bubble-breath-alpha",
         ).value
     } else {
-        0.32f
+        if (darkUi) 0.12f else 0.32f
     }
     var menuOpen by remember { mutableStateOf(false) }
     Box(
@@ -2160,7 +2259,7 @@ private fun CallTopicCardsRow(cards: List<String>, onPick: (String) -> Unit) {
  * 其余动作只有小字上浮。动画走完回调 [onDone] 清掉，同一个动作再点能重放。
  */
 @Composable
-private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
+private fun CallFxLayer(fx: CallFx, onDone: () -> Unit, darkUi: Boolean = false) {
     // 道具动画（大锤 / 水枪 / 口红印）走独立特效层：Lottie + 各自的配套效果。
     if (fx.prop != null) {
         CallPropFxLayer(fx = fx, onDone = onDone)
@@ -2201,6 +2300,11 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit) {
                 fx.text,
                 color = Color.White,
                 fontSize = 14.sp,
+                style = if (darkUi) {
+                    TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 4f))
+                } else {
+                    TextStyle.Default
+                },
                 modifier = Modifier
                     .align(if (fx.ripple) Alignment.Center else Alignment.Center)
                     .offset { IntOffset(0, if (fx.ripple) (72.dp.value * p).roundToInt() else -(40.dp.value * p).roundToInt()) }

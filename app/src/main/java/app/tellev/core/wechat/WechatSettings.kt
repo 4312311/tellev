@@ -263,6 +263,11 @@ data class WechatSettings(
      * 关 = 输入框旁不展示眼睛，透视功能整体不可用。
      */
     val callXray: Boolean = true,
+    /**
+     * 通话页界面风格（2026-12-22）：false（默认）= 旧浅色磨砂气泡；true = 深色界面
+     * （上下渐变加深、深色半透明气泡、对话区限高 40% + 顶部渐隐）。
+     */
+    val callDarkUi: Boolean = false,
 )
 
 /** Typed accessor over [ExtensionSettingsStore] for [WechatSettings] (media-gen store pattern). */

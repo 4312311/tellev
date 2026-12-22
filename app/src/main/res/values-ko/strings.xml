@@ -2241,6 +2241,7 @@
     <string name="wx_call_prop_splash">물총</string>
     <string name="wx_call_prop_lips">립스틱 키스</string>
     <string name="wx_call_menu_eye">투시 버튼</string>
+    <string name="wx_call_menu_dark_ui">다크 UI</string>
     <string name="wx_call_xray_on_hint">투시 켜짐——이후 매 답장에 투시 프레임이 포함됩니다. 다시 누르면 꺼짐</string>
     <string name="wx_call_xray_off_hint">투시 꺼짐</string>
     <string name="wx_call_act_heart_label">하트</string>

@@ -111,6 +111,7 @@ class WechatVideoCallModelTest {
         val defaults = WechatSettings()
         assertEquals(null, defaults.callActions)
         assertEquals(true, defaults.callTopicCards)
+        assertEquals(false, defaults.callDarkUi)
         assertEquals(WX_CALL_DAYNIGHT_AUTO, defaults.callDayNight)
         // 非法值读回 auto。
         assertEquals(WX_CALL_DAYNIGHT_AUTO, normalizeCallDayNight("weird"))
@@ -120,7 +121,10 @@ class WechatVideoCallModelTest {
             WxCallAction(id = "poke-chip", label = "戳一戳", text = "（戳了戳你）"),
             WxCallAction(id = "custom-1", label = "摸头", text = "（摸了摸你的头）", emoji = "🐾"),
         )
-        val settings = WechatSettings(callActions = actions, callTopicCards = false, callDayNight = WX_CALL_DAYNIGHT_NIGHT)
+        val settings = WechatSettings(
+            callActions = actions, callTopicCards = false,
+            callDayNight = WX_CALL_DAYNIGHT_NIGHT, callDarkUi = true,
+        )
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
         val round = json.decodeFromString(
             WechatSettings.serializer(),
@@ -129,6 +133,7 @@ class WechatVideoCallModelTest {
         assertEquals(actions, round.callActions)
         assertEquals(false, round.callTopicCards)
         assertEquals(WX_CALL_DAYNIGHT_NIGHT, round.callDayNight)
+        assertEquals(true, round.callDarkUi)
     }
     private fun recordText(sec: Int) = "通话时长 " + WechatPromptKit.callClock(sec * 1000L)
 

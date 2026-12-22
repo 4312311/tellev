@@ -659,6 +659,7 @@ wx_call_prop_hammer	大锤
 wx_call_prop_splash	水枪
 wx_call_prop_lips	口红印
 wx_call_menu_eye	透视按钮
+wx_call_menu_dark_ui	深色界面
 wx_call_xray_on_hint	透视已开启——之后每轮 AI 都会出一张透视画面，再点一下关闭
 wx_call_xray_off_hint	透视已关
 wx_call_act_heart_label	爱心
