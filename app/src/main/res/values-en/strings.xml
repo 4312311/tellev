@@ -189,6 +189,9 @@
     <string name="runlog_copied">Copied to clipboard</string>
     <string name="runlog_jump_top">Top</string>
     <string name="runlog_jump_bottom">Bottom</string>
+    <string name="runlog_cache_hit">Cache hit %1$s</string>
+    <string name="runlog_tokens_input">Input %1$d</string>
+    <string name="runlog_tokens_output">Output %1$d</string>
     <string name="chat_attach_image">Image</string>
     <string name="chat_drawer_expand">Show %1$d more chats</string>
     <string name="chat_drawer_new_session">New chat</string>

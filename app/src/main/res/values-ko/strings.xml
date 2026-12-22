@@ -189,6 +189,9 @@
     <string name="runlog_copied">클립보드에 복사되었습니다</string>
     <string name="runlog_jump_top">맨 위</string>
     <string name="runlog_jump_bottom">맨 아래</string>
+    <string name="runlog_cache_hit">캐시 히트 %1$s</string>
+    <string name="runlog_tokens_input">입력 %1$d</string>
+    <string name="runlog_tokens_output">출력 %1$d</string>
     <string name="chat_attach_image">이미지</string>
     <string name="chat_drawer_expand">다른 대화 %1$d개 더 보기</string>
     <string name="chat_drawer_new_session">새 대화</string>

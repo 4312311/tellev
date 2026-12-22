@@ -207,6 +207,160 @@ class ProviderCallLogTest {
         assertEquals("", ProviderCallLog.extractText("   "))
     }
 
+    @Test
+    fun `extractUsage reads openai deepseek anthropic and gemini usage shapes`() {
+        // OpenAI 流式：usage 在最后一个 data 事件里，cached_tokens 嵌在 prompt_tokens_details。
+        val openai = listOf(
+            """data: {"choices":[{"delta":{"content":"hi"}}]}""",
+            """data: {"choices":[],"usage":{"prompt_tokens":2000,"completion_tokens":500,"prompt_tokens_details":{"cached_tokens":1240}}}""",
+            "data: [DONE]",
+        ).joinToString("\n\n")
+        val oa = ProviderCallLog.extractUsage(openai)!!
+        assertEquals(2000L, oa.inputTokens)
+        assertEquals(500L, oa.outputTokens)
+        assertEquals(1240L, oa.cachedTokens)
+        assertEquals(62.0, oa.hitRatePercent!!, 0.001)
+
+        // DeepSeek 官方字段：hit + miss 合计为输入，hit 为缓存命中。
+        val deepseek = """{"usage":{"prompt_tokens":1000,"completion_tokens":100,"prompt_cache_hit_tokens":800,"prompt_cache_miss_tokens":200}}"""
+        val ds = ProviderCallLog.extractUsage(deepseek)!!
+        assertEquals(1000L, ds.inputTokens)
+        assertEquals(100L, ds.outputTokens)
+        assertEquals(800L, ds.cachedTokens)
+        assertEquals(80.0, ds.hitRatePercent!!, 0.001)
+
+        // Anthropic：input_tokens 不含缓存读写，总输入 = 三者之和。
+        val anthropic = listOf(
+            """data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":80,"cache_creation_input_tokens":10,"output_tokens":1}}}""",
+            """data: {"type":"message_delta","usage":{"output_tokens":20}}""",
+        ).joinToString("\n\n")
+        val ant = ProviderCallLog.extractUsage(anthropic)!!
+        assertEquals(100L, ant.inputTokens)
+        assertEquals(20L, ant.outputTokens)
+        assertEquals(80L, ant.cachedTokens)
+        assertEquals(80.0, ant.hitRatePercent!!, 0.001)
+
+        // Gemini usageMetadata。
+        val gemini = """{"candidates":[],"usageMetadata":{"promptTokenCount":500,"candidatesTokenCount":120,"cachedContentTokenCount":300}}"""
+        val gm = ProviderCallLog.extractUsage(gemini)!!
+        assertEquals(500L, gm.inputTokens)
+        assertEquals(120L, gm.outputTokens)
+        assertEquals(300L, gm.cachedTokens)
+        assertEquals(60.0, gm.hitRatePercent!!, 0.001)
+
+        assertNull("no usage object means unknown", ProviderCallLog.extractUsage("""{"choices":[{"message":{"content":"hi"}}]}"""))
+    }
+
+    @Test
+    fun `api usage is captured even with detail off and skipped for non-api kinds`() = runBlocking {
+        ProviderCallLog.install(null, null, null)
+        ProviderCallLog.clear()
+        try {
+            val sse = listOf(
+                """data: {"choices":[{"delta":{"content":"你好"}}]}""",
+                """data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":20,"prompt_tokens_details":{"cached_tokens":50}}}""",
+                "data: [DONE]",
+                "",
+            ).joinToString("\n\n")
+            val apiClient = typedClient(ProviderCallLog.Kind.API) { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(sse.toResponseBody("text/event-stream".toMediaType()))
+                    .build()
+            }
+            apiClient.newCall(
+                Request.Builder().url("https://api.test/v1/chat/completions")
+                    .post("{}".toRequestBody("application/json".toMediaType())).build(),
+            ).execute().use { it.body!!.string() }
+
+            val apiEntry = ProviderCallLog.recent().last()
+            assertNull("detail stays off", apiEntry.detail)
+            val usage = apiEntry.usage!!
+            assertEquals(100L, usage.inputTokens)
+            assertEquals(20L, usage.outputTokens)
+            assertEquals(50L, usage.cachedTokens)
+            assertEquals(50.0, usage.hitRatePercent!!, 0.001)
+
+            // 非 API 类型即使响应体里有 usage 也不统计。
+            val ttsJson = """{"usage":{"prompt_tokens":10,"completion_tokens":5}}"""
+            val ttsClient = typedClient(ProviderCallLog.Kind.TTS) { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(ttsJson.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            ttsClient.newCall(Request.Builder().url("http://127.0.0.1:8092/v1/audio/voices").get().build())
+                .execute().use { it.body!!.string() }
+            assertNull(ProviderCallLog.recent().last().usage)
+        } finally {
+            ProviderCallLog.install(null, null, null)
+        }
+    }
+
+    @Test
+    fun `api entry appears with request body immediately before the response arrives`() {
+        ProviderCallLog.install(null, null, null)
+        ProviderCallLog.clear()
+        ProviderCallLog.setDetailEnabled(true)
+        val proceedReached = java.util.concurrent.CountDownLatch(1)
+        val releaseResponse = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        try {
+            val client = typedClient(ProviderCallLog.Kind.API) { chain ->
+                proceedReached.countDown()
+                releaseResponse.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"choices":[{"message":{"content":"ok"}}]}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            val worker = Thread {
+                try {
+                    client.newCall(
+                        Request.Builder().url("https://api.test/v1/chat/completions")
+                            .post("""{"model":"m","messages":[]}""".toRequestBody("application/json".toMediaType()))
+                            .build(),
+                    ).execute().use { it.body!!.string() }
+                } finally {
+                    done.countDown()
+                }
+            }
+            worker.start()
+            assertTrue("request should reach the network layer", proceedReached.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            val pending = ProviderCallLog.recent().last()
+            assertTrue("entry must exist before the response arrives", pending.pending)
+            assertNull(pending.code)
+            assertTrue(ProviderCallLog.formatLine(pending).contains("请求中…"))
+            assertTrue(
+                "request body must be visible immediately: ${pending.detail?.request}",
+                pending.detail?.request!!.contains("\"model\": \"m\""),
+            )
+            assertFalse(pending.detail!!.complete)
+
+            releaseResponse.countDown()
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val finished = ProviderCallLog.recent().last()
+            assertFalse(finished.pending)
+            assertEquals(200, finished.code)
+            assertTrue(finished.detail!!.complete)
+            assertTrue(finished.detail!!.response!!.contains("ok"))
+        } finally {
+            releaseResponse.countDown()
+            ProviderCallLog.setDetailEnabled(false)
+            ProviderCallLog.install(null, null, null)
+        }
+    }
+
     private fun typedClient(
         kind: ProviderCallLog.Kind,
         canned: (okhttp3.Interceptor.Chain) -> Response,
@@ -307,7 +461,7 @@ class ProviderCallLogTest {
         ProviderCallLog.setDetailEnabled(true)
         try {
             val client = typedClient(ProviderCallLog.Kind.API) { chain ->
-                val body = """{"choices":[{"message":{"content":"reply-${chain.request().url.queryParameter("i")}"}}]}"""
+                val body = """{"choices":[{"message":{"content":"reply-${chain.request().url.queryParameter("i")}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":200,"prompt_tokens_details":{"cached_tokens":600}}}"""
                 Response.Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
@@ -340,6 +494,11 @@ class ProviderCallLogTest {
             assertTrue(detail!!.complete)
             assertTrue(detail.request!!.contains("\"i\": 54"))
             assertTrue(detail.response!!.contains("reply-54"))
+            val usage = loaded.last().usage!!
+            assertEquals(1000L, usage.inputTokens)
+            assertEquals(200L, usage.outputTokens)
+            assertEquals(600L, usage.cachedTokens)
+            assertEquals(60.0, usage.hitRatePercent!!, 0.001)
 
             ProviderCallLog.clear()
             assertFalse("clear must remove the local store", store.exists())

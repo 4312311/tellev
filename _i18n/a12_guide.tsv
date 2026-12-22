@@ -30,3 +30,6 @@ runlog_close	关闭
 runlog_copied	已复制到剪贴板
 runlog_jump_top	顶部
 runlog_jump_bottom	底部
+runlog_cache_hit	缓存命中 %1$s
+runlog_tokens_input	输入 %1$d
+runlog_tokens_output	输出 %1$d

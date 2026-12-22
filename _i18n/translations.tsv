@@ -1365,6 +1365,9 @@ runlog_close	Close	閉じる	닫기
 runlog_copied	Copied to clipboard	クリップボードにコピーしました	클립보드에 복사되었습니다
 runlog_jump_top	Top	先頭	맨 위
 runlog_jump_bottom	Bottom	末尾	맨 아래
+runlog_cache_hit	Cache hit %1$s	キャッシュヒット %1$s	캐시 히트 %1$s
+runlog_tokens_input	Input %1$d	入力 %1$d	입력 %1$d
+runlog_tokens_output	Output %1$d	出力 %1$d	출력 %1$d
 chat_attach_image	Image	画像	이미지
 chat_drawer_expand	Show %1$d more chats	他の %1$d 件のチャットを表示	다른 대화 %1$d개 더 보기
 chat_drawer_new_session	New chat	新規チャット	새 대화

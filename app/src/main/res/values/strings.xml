@@ -189,6 +189,9 @@
     <string name="runlog_copied">已复制到剪贴板</string>
     <string name="runlog_jump_top">顶部</string>
     <string name="runlog_jump_bottom">底部</string>
+    <string name="runlog_cache_hit">缓存命中 %1$s</string>
+    <string name="runlog_tokens_input">输入 %1$d</string>
+    <string name="runlog_tokens_output">输出 %1$d</string>
     <string name="chat_attach_image">图片</string>
     <string name="chat_drawer_expand">展开其余 %1$d 个会话</string>
     <string name="chat_drawer_new_session">新会话</string>

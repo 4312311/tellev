@@ -181,6 +181,11 @@ private fun RunLogRow(entry: ProviderCallLog.Entry, expanded: Boolean, onToggle:
             .padding(vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
+            val usage = entry.usage
+            if (entry.kind == ProviderCallLog.Kind.API && usage != null) {
+                UsageSummary(usage)
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             KindBadge(entry.kind)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -221,6 +226,44 @@ private fun RunLogRow(entry: ProviderCallLog.Entry, expanded: Boolean, onToggle:
             )
         }
         HorizontalDivider()
+    }
+}
+
+/** 仅模型 API 的 token 统计：命中率在最前，其下是输入/输出 token 量。 */
+@Composable
+private fun UsageSummary(usage: ProviderCallLog.TokenUsage) {
+    val rate = usage.hitRatePercent
+    val input = usage.inputTokens
+    val output = usage.outputTokens
+    val inputLabel = if (input != null) stringResource(R.string.runlog_tokens_input, input) else null
+    val outputLabel = if (output != null) stringResource(R.string.runlog_tokens_output, output) else null
+    val tokenText = listOfNotNull(inputLabel, outputLabel).joinToString(" / ")
+    Column {
+        if (rate != null) {
+            Text(
+                text = stringResource(R.string.runlog_cache_hit, formatPercent(rate)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
+        if (tokenText.isNotEmpty()) {
+            Text(
+                text = tokenText,
+                style = LogTextStyle.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun formatPercent(value: Double): String {
+    val rounded = kotlin.math.round(value)
+    return if (kotlin.math.abs(value - rounded) < 0.05) {
+        String.format(java.util.Locale.US, "%.0f%%", value)
+    } else {
+        String.format(java.util.Locale.US, "%.1f%%", value)
     }
 }
 

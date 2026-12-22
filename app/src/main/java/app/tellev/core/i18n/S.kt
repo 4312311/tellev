@@ -192,6 +192,9 @@ object S {
     const val runlog_copied = "runlog_copied"
     const val runlog_jump_top = "runlog_jump_top"
     const val runlog_jump_bottom = "runlog_jump_bottom"
+    const val runlog_cache_hit = "runlog_cache_hit"
+    const val runlog_tokens_input = "runlog_tokens_input"
+    const val runlog_tokens_output = "runlog_tokens_output"
     const val chat_attach_image = "chat_attach_image"
     const val chat_drawer_expand = "chat_drawer_expand"
     const val chat_drawer_new_session = "chat_drawer_new_session"
@@ -2280,7 +2283,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2268).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2271).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -2478,6 +2481,9 @@ object S {
         "runlog_copied" to R.string.runlog_copied,
         "runlog_jump_top" to R.string.runlog_jump_top,
         "runlog_jump_bottom" to R.string.runlog_jump_bottom,
+        "runlog_cache_hit" to R.string.runlog_cache_hit,
+        "runlog_tokens_input" to R.string.runlog_tokens_input,
+        "runlog_tokens_output" to R.string.runlog_tokens_output,
         "chat_attach_image" to R.string.chat_attach_image,
         "chat_drawer_expand" to R.string.chat_drawer_expand,
         "chat_drawer_new_session" to R.string.chat_drawer_new_session,
@@ -2588,11 +2594,11 @@ object S {
         "crs_first_message_preview" to R.string.crs_first_message_preview,
         "crs_frontend_hint" to R.string.crs_frontend_hint,
         "crs_home_intro" to R.string.crs_home_intro,
+    )
+    private fun idByNameChunk1(): Map<String, Int> = mapOf(
         "crs_home_title" to R.string.crs_home_title,
         "crs_import_failed" to R.string.crs_import_failed,
         "crs_import_text_file" to R.string.crs_import_text_file,
-    )
-    private fun idByNameChunk1(): Map<String, Int> = mapOf(
         "crs_input_label" to R.string.crs_input_label,
         "crs_kind_character" to R.string.crs_kind_character,
         "crs_kind_worldbook" to R.string.crs_kind_worldbook,
@@ -2890,11 +2896,11 @@ object S {
         "setprov_current_tag" to R.string.setprov_current_tag,
         "setprov_custom_config_fallback" to R.string.setprov_custom_config_fallback,
         "setprov_header" to R.string.setprov_header,
+    )
+    private fun idByNameChunk2(): Map<String, Int> = mapOf(
         "setprov_manage" to R.string.setprov_manage,
         "setprov_model_help_count" to R.string.setprov_model_help_count,
         "setprov_model_help_empty" to R.string.setprov_model_help_empty,
-    )
-    private fun idByNameChunk2(): Map<String, Int> = mapOf(
         "setprov_model_label" to R.string.setprov_model_label,
         "setprov_model_placeholder" to R.string.setprov_model_placeholder,
         "setprov_new_custom" to R.string.setprov_new_custom,
@@ -3192,11 +3198,11 @@ object S {
         "wbdetail_priority_badge" to R.string.wbdetail_priority_badge,
         "wbdetail_depth_badge" to R.string.wbdetail_depth_badge,
         "wbdetail_badge_constant" to R.string.wbdetail_badge_constant,
+    )
+    private fun idByNameChunk3(): Map<String, Int> = mapOf(
         "wbdetail_badge_selective" to R.string.wbdetail_badge_selective,
         "wbdetail_delete_entry_cd" to R.string.wbdetail_delete_entry_cd,
         "wbdetail_delete_entry_title" to R.string.wbdetail_delete_entry_title,
-    )
-    private fun idByNameChunk3(): Map<String, Int> = mapOf(
         "wbdetail_delete_entry_confirm" to R.string.wbdetail_delete_entry_confirm,
         "wbdetail_delete" to R.string.wbdetail_delete,
         "wbdetail_cancel" to R.string.wbdetail_cancel,
@@ -3494,11 +3500,11 @@ object S {
         "about_license" to R.string.about_license,
         "about_license_free_software" to R.string.about_license_free_software,
         "about_license_warranty" to R.string.about_license_warranty,
+    )
+    private fun idByNameChunk4(): Map<String, Int> = mapOf(
         "about_source_code" to R.string.about_source_code,
         "about_open_source" to R.string.about_open_source,
         "about_credits" to R.string.about_credits,
-    )
-    private fun idByNameChunk4(): Map<String, Int> = mapOf(
         "about_built_with" to R.string.about_built_with,
         "about_card_format" to R.string.about_card_format,
         "about_tech_stack" to R.string.about_tech_stack,
@@ -3796,11 +3802,11 @@ object S {
         "mediagen_style_delete" to R.string.mediagen_style_delete,
         "mediagen_style_delete_confirm" to R.string.mediagen_style_delete_confirm,
         "mediagen_crop_title" to R.string.mediagen_crop_title,
+    )
+    private fun idByNameChunk5(): Map<String, Int> = mapOf(
         "mediagen_crop_free" to R.string.mediagen_crop_free,
         "mediagen_crop_skip" to R.string.mediagen_crop_skip,
         "mediagen_crop_confirm" to R.string.mediagen_crop_confirm,
-    )
-    private fun idByNameChunk5(): Map<String, Int> = mapOf(
         "mediagen_crop_failed" to R.string.mediagen_crop_failed,
         "settings_language" to R.string.settings_language,
         "settings_language_system" to R.string.settings_language_system,
@@ -4098,11 +4104,11 @@ object S {
         "wx_prompt_inject_budget" to R.string.wx_prompt_inject_budget,
         "wx_prompt_inject_over" to R.string.wx_prompt_inject_over,
         "wx_prompt_story_vars" to R.string.wx_prompt_story_vars,
+    )
+    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_note" to R.string.wx_prompt_note,
         "wx_worlds_desc" to R.string.wx_worlds_desc,
         "wx_session_settings_note" to R.string.wx_session_settings_note,
-    )
-    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_worlds_empty" to R.string.wx_worlds_empty,
         "wx_worlds_search_empty" to R.string.wx_worlds_search_empty,
         "wx_worlds_inject_all" to R.string.wx_worlds_inject_all,
@@ -4400,11 +4406,11 @@ object S {
         "wx_inject_story_window" to R.string.wx_inject_story_window,
         "wx_inject_story_window_hint" to R.string.wx_inject_story_window_hint,
         "wx_inject_done" to R.string.wx_inject_done,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_api_profile_label" to R.string.wx_api_profile_label,
         "wx_api_profile_add" to R.string.wx_api_profile_add,
         "wx_api_profile_name" to R.string.wx_api_profile_name,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_api_profile_default" to R.string.wx_api_profile_default,
         "wx_api_profile_delete" to R.string.wx_api_profile_delete,
         "wx_api_profile_none" to R.string.wx_api_profile_none,
@@ -4575,7 +4581,7 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2268).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2271).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -4773,6 +4779,9 @@ object S {
         "runlog_copied" to "已复制到剪贴板",
         "runlog_jump_top" to "顶部",
         "runlog_jump_bottom" to "底部",
+        "runlog_cache_hit" to "缓存命中 %1\$s",
+        "runlog_tokens_input" to "输入 %1\$d",
+        "runlog_tokens_output" to "输出 %1\$d",
         "chat_attach_image" to "图片",
         "chat_drawer_expand" to "展开其余 %1\$d 个会话",
         "chat_drawer_new_session" to "新会话",
@@ -4883,11 +4892,11 @@ object S {
         "crs_first_message_preview" to "开场正文：%1\$s",
         "crs_frontend_hint" to "前端源代码会随开场消息保存。此处为隔离预览，最终仍需在 SillyTavern 和 Tellev 的真实聊天中验证。",
         "crs_home_intro" to "与独立创作 agent 对话，制作角色卡、前端或世界书。",
+    )
+    private fun fallbackZhChunk1(): Map<String, String> = mapOf(
         "crs_home_title" to "AI 协作创作",
         "crs_import_failed" to "导入失败",
         "crs_import_text_file" to "导入文本文件",
-    )
-    private fun fallbackZhChunk1(): Map<String, String> = mapOf(
         "crs_input_label" to "告诉 agent 想创作什么",
         "crs_kind_character" to "角色卡",
         "crs_kind_worldbook" to "世界书",
@@ -5185,11 +5194,11 @@ object S {
         "setprov_current_tag" to "当前",
         "setprov_custom_config_fallback" to "自定义配置",
         "setprov_header" to "模型服务",
+    )
+    private fun fallbackZhChunk2(): Map<String, String> = mapOf(
         "setprov_manage" to "管理模型服务配置",
         "setprov_model_help_count" to "可输入筛选，已获取 %1\$d 个模型",
         "setprov_model_help_empty" to "当前服务未返回模型列表，可手动填写",
-    )
-    private fun fallbackZhChunk2(): Map<String, String> = mapOf(
         "setprov_model_label" to "模型",
         "setprov_model_placeholder" to "可选择或手动填写模型 ID",
         "setprov_new_custom" to "新建自定义配置",
@@ -5487,11 +5496,11 @@ object S {
         "wbdetail_priority_badge" to "P:%1\$d",
         "wbdetail_depth_badge" to "D:%1\$d",
         "wbdetail_badge_constant" to "常驻",
+    )
+    private fun fallbackZhChunk3(): Map<String, String> = mapOf(
         "wbdetail_badge_selective" to "选择",
         "wbdetail_delete_entry_cd" to "删除条目",
         "wbdetail_delete_entry_title" to "删除条目",
-    )
-    private fun fallbackZhChunk3(): Map<String, String> = mapOf(
         "wbdetail_delete_entry_confirm" to "确定要删除这个条目吗？",
         "wbdetail_delete" to "删除",
         "wbdetail_cancel" to "取消",
@@ -5789,11 +5798,11 @@ object S {
         "about_license" to "许可证",
         "about_license_free_software" to "本程序是自由软件：你可以按照自由软件基金会发布的 GNU Affero General Public License 第 3 版或更新版本重新分发或修改它。",
         "about_license_warranty" to "本程序按“原样”分发，不提供任何担保，包括适销性或特定用途适用性的默示担保。详情请参阅 GNU Affero General Public License。",
+    )
+    private fun fallbackZhChunk4(): Map<String, String> = mapOf(
         "about_source_code" to "源代码",
         "about_open_source" to "tellev 是开源项目，欢迎贡献。",
         "about_credits" to "致谢",
-    )
-    private fun fallbackZhChunk4(): Map<String, String> = mapOf(
         "about_built_with" to "使用 Jetpack Compose 和 Material 3 构建。",
         "about_card_format" to "角色卡格式基于 SillyTavern V2/V3 规格。",
         "about_tech_stack" to "网络层使用 OkHttp，JSON 处理使用 kotlinx.serialization。",
@@ -6091,11 +6100,11 @@ object S {
         "mediagen_style_delete" to "删除此风格",
         "mediagen_style_delete_confirm" to "删除风格「%1\$s」？",
         "mediagen_crop_title" to "裁剪风格图",
+    )
+    private fun fallbackZhChunk5(): Map<String, String> = mapOf(
         "mediagen_crop_free" to "自由",
         "mediagen_crop_skip" to "跳过，用原图",
         "mediagen_crop_confirm" to "确认裁剪",
-    )
-    private fun fallbackZhChunk5(): Map<String, String> = mapOf(
         "mediagen_crop_failed" to "裁剪导出失败，请重试",
         "settings_language" to "语言",
         "settings_language_system" to "跟随系统",
@@ -6393,11 +6402,11 @@ object S {
         "wx_prompt_inject_budget" to "正文微信注入约 %1\$d tokens（世界书预算 %2\$d）",
         "wx_prompt_inject_over" to "正文微信注入约 %1\$d tokens，超过世界书预算 %2\$d：注入仍会带上，但会挤掉其他世界书条目，请调小条数",
         "wx_prompt_story_vars" to "正文微信提示词可用变量：{{wxMe}}（微信昵称）、{{wxContacts}}（联系人）、{{wxGroups}}（群聊和成员）、{{wxChats}}（各窗口的聊天记录）、{{wxStatus}}（以上全部，整块【微信当前状态】）。一个变量都不写时，【微信当前状态】会自动接在末尾。",
+    )
+    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_note" to "支持变量：{{user}}、{{chatName}}、{{chatType}}、{{date}}、{{now}}、{{members}}",
         "wx_worlds_desc" to "仅注入手机聊天请求，不影响主线剧情",
         "wx_session_settings_note" to "世界书和剧情过滤对每个会话独立生效；同一角色卡的新会话默认沿用上一个会话的选择",
-    )
-    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_worlds_empty" to "没有世界书",
         "wx_worlds_search_empty" to "没有匹配的世界书",
         "wx_worlds_inject_all" to "条目全部注入",
@@ -6695,11 +6704,11 @@ object S {
         "wx_inject_story_window" to "注入记录时间范围",
         "wx_inject_story_window_hint" to "正文请求里注入的聊天记录和朋友圈只导入距微信当前时间这个范围内的内容，范围外的不带（私聊、群聊、朋友圈共用）；先按时间过滤，再按上面条数截断。选「不限」则不过滤时间。默认最近 3 天。",
         "wx_inject_done" to "完成",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_api_profile_label" to "配置",
         "wx_api_profile_add" to "新建配置",
         "wx_api_profile_name" to "配置名称",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_api_profile_default" to "配置 %1\$d",
         "wx_api_profile_delete" to "删除此配置",
         "wx_api_profile_none" to "未创建配置",

@@ -189,6 +189,9 @@
     <string name="runlog_copied">クリップボードにコピーしました</string>
     <string name="runlog_jump_top">先頭</string>
     <string name="runlog_jump_bottom">末尾</string>
+    <string name="runlog_cache_hit">キャッシュヒット %1$s</string>
+    <string name="runlog_tokens_input">入力 %1$d</string>
+    <string name="runlog_tokens_output">出力 %1$d</string>
     <string name="chat_attach_image">画像</string>
     <string name="chat_drawer_expand">他の %1$d 件のチャットを表示</string>
     <string name="chat_drawer_new_session">新規チャット</string>

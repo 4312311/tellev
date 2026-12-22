@@ -113,21 +113,54 @@ object ProviderCallLog {
         val responseText: String get() = if (binary) "" else response?.let(::extractText).orEmpty()
     }
 
-    /** 一条 HTTP 调用记录。[code] 为 null 表示请求本身抛了异常。 */
+    /**
+     * 从模型 API 响应 usage 中提取的 token 统计（仅 [Kind.API] 记录）。
+     * [inputTokens] 为归一化后的总输入 token（Anthropic 含缓存读取/创建部分），
+     * [cachedTokens] 为命中缓存的 token，[hitRatePercent] = cached / input。
+     */
+    data class TokenUsage(
+        val inputTokens: Long?,
+        val outputTokens: Long?,
+        val cachedTokens: Long?,
+    ) {
+        val hitRatePercent: Double?
+            get() {
+                val cached = cachedTokens ?: return null
+                val input = inputTokens ?: return null
+                if (input <= 0L) return null
+                return cached.toDouble() / input.toDouble() * 100.0
+            }
+
+        fun merge(other: TokenUsage): TokenUsage = TokenUsage(
+            inputTokens = other.inputTokens ?: inputTokens,
+            outputTokens = other.outputTokens ?: outputTokens,
+            cachedTokens = other.cachedTokens ?: cachedTokens,
+        )
+    }
+
+    /**
+     * 一条 HTTP 调用记录。发起请求时就创建并标记 [pending]，收到响应头或失败后
+     * 回填 [code] / [durationMs] / [bodySample]；[code] 为 null 且非 pending 表示请求本身抛了异常。
+     */
     data class Entry(
         val timeMs: Long,
         val method: String,
         val url: String,
-        val code: Int?,
-        val durationMs: Long,
-        val bodySample: String,
+        @Volatile var code: Int?,
+        @Volatile var durationMs: Long,
+        @Volatile var bodySample: String,
         val seq: Long = 0,
         /** 仅详细记录开启时非空；被淘汰出 [MAX_DETAIL_ENTRIES] 窗口后会置回 null。 */
         var detail: Detail? = null,
         val kind: Kind = Kind.API,
         /** 用户取消产生的记录：只留内存轨迹，不写 logcat / 文件 / 本地持久化。 */
-        val cancelled: Boolean = false,
-    )
+        @Volatile var cancelled: Boolean = false,
+        /** 请求已发出、还未收到响应头/错误；此状态立刻进内存缓冲便于查看入参。 */
+        @Volatile var pending: Boolean = false,
+    ) {
+        /** API 响应的 token 用量；流式响应在 body 读完时回填。 */
+        @Volatile var usage: TokenUsage? = null
+    }
 
     @Serializable
     private data class StoredEntry(
@@ -141,6 +174,9 @@ object ProviderCallLog {
         val request: String? = null,
         val response: String? = null,
         val binary: Boolean = false,
+        val inputTokens: Long? = null,
+        val outputTokens: Long? = null,
+        val cachedTokens: Long? = null,
     )
 
     @Serializable
@@ -203,6 +239,27 @@ object ProviderCallLog {
         val request = chain.request()
         val detail = if (detailEnabled) Detail().also { it.request = requestBodyText(request) } else null
         val startAt = System.currentTimeMillis()
+        val url = sanitizeUrl(request.url.toString())
+        // ComfyUI 的 /history 轮询在响应为空时整条丢弃，不先建占位条目；
+        // 其余请求在发出瞬间就先进缓冲，入参立即可见，响应到达后再回填状态与耗时。
+        val comfyPoll = kind == Kind.COMFYUI && request.method == "GET" &&
+            request.url.encodedPath.contains("/history/")
+        val entry = if (comfyPoll) {
+            null
+        } else {
+            Entry(
+                timeMs = startAt,
+                method = request.method,
+                url = url,
+                code = null,
+                durationMs = 0L,
+                bodySample = "",
+                seq = sequence.incrementAndGet(),
+                detail = detail,
+                kind = kind,
+                pending = true,
+            ).also { record(it) }
+        }
         try {
             val response = chain.proceed(request)
             // ComfyUI 每 500ms 轮询一次 /history，尚未完成的空响应不记录，避免刷满日志。
@@ -214,40 +271,64 @@ object ProviderCallLog {
             val textual = isTextualResponse(response)
             // 失败时读取响应体样本；peekBody 不消费流，适配器自己的错误分支仍能读到完整 body。
             val sample = if (response.isSuccessful) "" else peekBodySample(response, textual)
-            record(
+            val target = if (entry != null) {
+                synchronized(this) {
+                    entry.code = response.code
+                    entry.durationMs = duration
+                    entry.bodySample = sample
+                    entry.pending = false
+                }
+                finishEntry(entry, cancelled = false)
+                entry
+            } else {
+                // 仅 ComfyUI /history 完成或报错的那一次：此时才落一条记录。
                 Entry(
-                    timeMs = System.currentTimeMillis(),
+                    timeMs = startAt,
                     method = request.method,
-                    url = sanitizeUrl(request.url.toString()),
+                    url = url,
                     code = response.code,
                     durationMs = duration,
                     bodySample = sample,
                     seq = sequence.incrementAndGet(),
                     detail = detail,
                     kind = kind,
-                ),
-            )
-            if (detail == null) response else teeResponse(response, detail, textual)
+                ).also { record(it) }
+            }
+            // 模型 API 成功响应始终旁路解析 usage（输入/输出/缓存 token），与详细记录开关无关。
+            val captureUsage = kind == Kind.API && response.isSuccessful && textual
+            if (detail == null && !captureUsage) response else teeResponse(response, target, detail, textual, captureUsage)
         } catch (failure: Exception) {
             // 取消不算故障：停止生成会触发 IOException，属于正常流程。
             val cancelled = failure is java.io.InterruptedIOException || failure is kotlinx.coroutines.CancellationException
             val duration = System.currentTimeMillis() - startAt
             detail?.complete = true
-            record(
-                Entry(
-                    timeMs = System.currentTimeMillis(),
-                    method = request.method,
-                    url = sanitizeUrl(request.url.toString()),
-                    code = null,
-                    durationMs = duration,
-                    bodySample = if (cancelled) "" else "${failure::class.simpleName}: ${failure.message.orEmpty()}".take(BODY_SAMPLE_LIMIT),
-                    seq = sequence.incrementAndGet(),
-                    detail = detail,
-                    kind = kind,
-                    cancelled = cancelled,
-                ),
-                isCancelled = cancelled,
-            )
+            val sample = if (cancelled) "" else "${failure::class.simpleName}: ${failure.message.orEmpty()}".take(BODY_SAMPLE_LIMIT)
+            if (entry != null) {
+                synchronized(this) {
+                    entry.code = null
+                    entry.durationMs = duration
+                    entry.bodySample = sample
+                    entry.cancelled = cancelled
+                    entry.pending = false
+                }
+                finishEntry(entry, cancelled)
+            } else {
+                record(
+                    Entry(
+                        timeMs = startAt,
+                        method = request.method,
+                        url = url,
+                        code = null,
+                        durationMs = duration,
+                        bodySample = sample,
+                        seq = sequence.incrementAndGet(),
+                        detail = detail,
+                        kind = kind,
+                        cancelled = cancelled,
+                    ),
+                    isCancelled = cancelled,
+                )
+            }
             throw failure
         }
     }
@@ -300,18 +381,27 @@ object ProviderCallLog {
 
     /**
      * 把响应体包成边读边抄的源：适配器读到多少就抄多少，读完或关闭时把全文
-     * 落到 [detail.response]。流式 SSE 在拦截器返回时还没传完，只能这样拿。
-     * 二进制响应只统计字节数，不把图片/音频内容抄成文本。
+     * 落到 [detail.response]，并在 [captureUsage] 时解析 API usage。流式 SSE
+     * 在拦截器返回时还没传完，只能这样拿。二进制响应只统计字节数。
      */
-    private fun teeResponse(response: Response, detail: Detail, textual: Boolean): Response {
-        val body = response.body ?: return response.also { detail.complete = true }
+    private fun teeResponse(
+        response: Response,
+        entry: Entry,
+        detail: Detail?,
+        textual: Boolean,
+        captureUsage: Boolean,
+    ): Response {
+        val body = response.body ?: run {
+            detail?.complete = true
+            return response
+        }
         val upstream = body.source()
         val finished = AtomicBoolean(false)
         if (!textual) {
             val type = body.contentType()?.toString() ?: "binary"
             var counted = 0L
             fun finish() {
-                if (finished.compareAndSet(false, true)) {
+                if (finished.compareAndSet(false, true) && detail != null) {
                     detail.binary = true
                     detail.response = "[binary $type, $counted bytes]"
                     detail.complete = true
@@ -338,9 +428,21 @@ object ProviderCallLog {
         val captured = Buffer()
         val scratch = Buffer()
         fun finish() {
-            if (finished.compareAndSet(false, true)) {
-                detail.response = truncate(captured.readUtf8())
+            if (!finished.compareAndSet(false, true)) return
+            val raw = truncate(captured.readUtf8())
+            var changed = false
+            if (detail != null) {
+                detail.response = raw
                 detail.complete = true
+                changed = true
+            }
+            if (captureUsage) {
+                extractUsage(raw)?.let { usage ->
+                    entry.usage = usage
+                    changed = true
+                }
+            }
+            if (changed) {
                 _changes.value = _changes.value + 1
                 schedulePersist()
             }
@@ -446,6 +548,88 @@ object ProviderCallLog {
         }
     }
 
+    /**
+     * 从模型 API 响应文本（SSE 或非流式 JSON）中提取 token 用量：
+     * 兼容 OpenAI/DeepSeek 的 `usage.prompt_tokens_details.cached_tokens` /
+     * `prompt_cache_hit_tokens`、Anthropic 的 `cache_read_input_tokens`、
+     * Gemini 的 `usageMetadata.cachedContentTokenCount` 等字段，多个事件合并取最新值。
+     */
+    fun extractUsage(raw: String): TokenUsage? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        var acc: TokenUsage? = null
+        if (trimmed.startsWith("data:") || trimmed.contains("\ndata:")) {
+            for (line in raw.lineSequence()) {
+                val text = line.trim()
+                if (!text.startsWith("data:")) continue
+                val payload = text.removePrefix("data:").trim()
+                if (payload.isEmpty() || payload == "[DONE]") continue
+                val element = runCatching { lenientJson.parseToJsonElement(payload) }.getOrNull() ?: continue
+                acc = foldUsage(element, acc)
+            }
+        } else {
+            val element = runCatching { lenientJson.parseToJsonElement(trimmed) }.getOrNull() ?: return null
+            acc = foldUsage(element, acc)
+        }
+        return acc
+    }
+
+    private fun foldUsage(element: JsonElement, acc: TokenUsage?): TokenUsage? {
+        var current = acc
+        when (element) {
+            is JsonObject -> {
+                parseUsageObject(element)?.let { parsed ->
+                    current = current?.merge(parsed) ?: parsed
+                }
+                for (value in element.values) current = foldUsage(value, current)
+            }
+            is JsonArray -> element.forEach { current = foldUsage(it, current) }
+            else -> Unit
+        }
+        return current
+    }
+
+    private fun JsonObject.longField(key: String): Long? =
+        (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+
+    private fun parseUsageObject(obj: JsonObject): TokenUsage? {
+        val promptTokens = obj.longField("prompt_tokens") ?: obj.longField("promptTokenCount")
+        val inputRaw = obj.longField("input_tokens")
+        val cacheRead = obj.longField("cache_read_input_tokens")
+        val cacheCreate = obj.longField("cache_creation_input_tokens")
+        val output = obj.longField("completion_tokens")
+            ?: obj.longField("candidatesTokenCount")
+            ?: obj.longField("output_tokens")
+        val cachedDetails = (obj["prompt_tokens_details"] as? JsonObject)?.longField("cached_tokens")
+            ?: (obj["input_tokens_details"] as? JsonObject)?.longField("cached_tokens")
+        val hit = obj.longField("prompt_cache_hit_tokens")
+        val miss = obj.longField("prompt_cache_miss_tokens")
+        val cached = cachedDetails
+            ?: obj.longField("cached_tokens")
+            ?: hit
+            ?: cacheRead
+            ?: obj.longField("cachedContentTokenCount")
+        if (promptTokens == null && inputRaw == null && cacheRead == null && cacheCreate == null &&
+            output == null && cached == null && hit == null && miss == null
+        ) {
+            return null
+        }
+        // Anthropic 的 input_tokens 不含缓存读取/创建部分，归一到总输入。
+        val anthropicStyle = cacheRead != null || cacheCreate != null
+        val input = when {
+            anthropicStyle -> (inputRaw ?: 0L) + (cacheRead ?: 0L) + (cacheCreate ?: 0L)
+            promptTokens != null -> promptTokens
+            hit != null || miss != null -> (hit ?: 0L) + (miss ?: 0L)
+            inputRaw != null -> inputRaw
+            else -> null
+        }
+        return TokenUsage(
+            inputTokens = input,
+            outputTokens = output,
+            cachedTokens = cached,
+        )
+    }
+
     /** 记录一条日志并推送到 logcat 与文件。 */
     @Synchronized
     private fun record(entry: Entry, isCancelled: Boolean = false) {
@@ -457,26 +641,51 @@ object ProviderCallLog {
             withDetail.take(withDetail.size - MAX_DETAIL_ENTRIES).forEach { it.detail = null }
         }
         val line = formatLine(entry)
-        if (!isCancelled) { // 取消请求不写 logcat / 文件，只留内存轨迹
+        if (!isCancelled && !entry.pending) {
+            // 取消请求只留内存轨迹；进行中的占位条目等响应到达后再写文件/logcat。
             runCatching { android.util.Log.println(android.util.Log.WARN, LOG_TAG, line) }
             appendToFile(line)
+            schedulePersist()
         }
-        if (!isCancelled) schedulePersist()
+        _changes.value = _changes.value + 1
+    }
+
+    /** 占位条目收到响应头或失败后的收尾：写 logcat / 文件、落盘并刷新查看页。 */
+    @Synchronized
+    private fun finishEntry(entry: Entry, cancelled: Boolean) {
+        if (!cancelled) {
+            val line = formatLine(entry)
+            runCatching { android.util.Log.println(android.util.Log.WARN, LOG_TAG, line) }
+            appendToFile(line)
+            schedulePersist()
+        }
         _changes.value = _changes.value + 1
     }
 
     /** 单条记录的一行文本表示（查看页与文件共用此格式）。时长以秒显示（请求发出到收到响应头）。 */
     fun formatLine(entry: Entry, includeKind: Boolean = true): String {
-        val status = if (entry.code != null) "HTTP ${entry.code}" else "ERR"
+        val status = when {
+            entry.pending -> "请求中…"
+            entry.cancelled -> "已取消"
+            else -> entry.code?.let { "HTTP $it" } ?: "ERR"
+        }
         val seconds = String.format(java.util.Locale.US, "%.1f", entry.durationMs / 1000.0)
         val prefix = if (includeKind) "[${entry.kind.label}] " else ""
-        val head = "$prefix$status ${entry.method} ${entry.url} (${seconds}s)"
+        val head = if (entry.pending) {
+            "$prefix$status ${entry.method} ${entry.url}"
+        } else {
+            "$prefix$status ${entry.method} ${entry.url} (${seconds}s)"
+        }
         return if (entry.bodySample.isBlank()) head else "$head body: ${entry.bodySample}"
     }
 
     /** 最近一条失败记录（含 HTTP 4xx/5xx 与网络异常），无失败时返回 null。 */
     @Synchronized
-    fun lastFailure(): Entry? = buffer.lastOrNull { it.code == null || it.code >= 400 }
+    fun lastFailure(): Entry? = buffer.lastOrNull { entry ->
+        if (entry.pending) return@lastOrNull false
+        val code = entry.code
+        code == null || code >= 400
+    }
 
     /** 最近日志快照（旧→新），供应用内查看页展示。 */
     @Synchronized
@@ -517,7 +726,7 @@ object ProviderCallLog {
                 if (file != null) {
                     synchronized(persistFileLock) {
                         val snapshot = synchronized(this) {
-                            buffer.filterNot { it.cancelled }
+                            buffer.filter { !it.cancelled && !it.pending }
                                 .takeLast(PERSIST_ENTRIES)
                                 .map(::toStoredEntry)
                         }
@@ -549,6 +758,9 @@ object ProviderCallLog {
         request = entry.detail?.request,
         response = entry.detail?.response,
         binary = entry.detail?.binary ?: false,
+        inputTokens = entry.usage?.inputTokens,
+        outputTokens = entry.usage?.outputTokens,
+        cachedTokens = entry.usage?.cachedTokens,
     )
 
     private fun writeStored(file: File, entries: List<StoredEntry>) {
@@ -587,19 +799,25 @@ object ProviderCallLog {
                     null
                 }
                 val kind = runCatching { Kind.valueOf(saved.kind) }.getOrDefault(Kind.API)
-                buffer.addLast(
-                    Entry(
-                        timeMs = saved.timeMs,
-                        method = saved.method,
-                        url = saved.url,
-                        code = saved.code,
-                        durationMs = saved.durationMs,
-                        bodySample = saved.bodySample,
-                        seq = sequence.incrementAndGet(),
-                        detail = detail,
-                        kind = kind,
-                    ),
+                val entry = Entry(
+                    timeMs = saved.timeMs,
+                    method = saved.method,
+                    url = saved.url,
+                    code = saved.code,
+                    durationMs = saved.durationMs,
+                    bodySample = saved.bodySample,
+                    seq = sequence.incrementAndGet(),
+                    detail = detail,
+                    kind = kind,
                 )
+                if (saved.inputTokens != null || saved.outputTokens != null || saved.cachedTokens != null) {
+                    entry.usage = TokenUsage(
+                        inputTokens = saved.inputTokens,
+                        outputTokens = saved.outputTokens,
+                        cachedTokens = saved.cachedTokens,
+                    )
+                }
+                buffer.addLast(entry)
             }
         }
         _changes.value = _changes.value + 1
