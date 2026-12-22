@@ -1611,7 +1611,9 @@ object WechatPromptKit {
         opening && outgoing -> "{{user}} 向对方发起了视频通话，对方已接听。接通后由对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         opening -> "对方打来了视频通话，{{user}} 已接听。对方先开口说话，第一句必须是说出口的台词，不能是动作或画面描写。"
         else -> buildString {
-            append("（仍在视频通话中，已进行 ").append(callClock(elapsedMillis)).append("。")
+            // 真实通话计时不进上下文：它和故事时间（AI 的 CurrentDateTime）是两套时钟，
+            // 挂机久了模型会把真实秒数当成剧情时长，把故事时间带跑。计时只在 UI 显示。
+            append("（仍在视频通话中。")
             if (lastFramePrompt != null) {
                 append("上一帧画面提示词：").append(lastFramePrompt).append("，改写它来变化画面。）")
             } else {
@@ -1620,7 +1622,7 @@ object WechatPromptKit {
         }
     }
 
-    /** 通话计时 mm:ss：通话页顶部、触发语境、记录行共用。 */
+    /** 通话计时 mm:ss：通话页顶部与记录行共用（不进模型上下文）。 */
     fun callClock(millis: Long): String {
         val total = (millis.coerceAtLeast(0L) / 1000L).toInt()
         return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)

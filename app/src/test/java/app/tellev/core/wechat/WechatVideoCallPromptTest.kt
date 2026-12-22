@@ -55,8 +55,10 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("每段必须带 1 个括号"))
         assertTrue(turn.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
         assertTrue(turn.contains("方言角色需同步替换正文词汇与语序"))
-        // 通话中语境带 mm:ss。
-        assertTrue(turn.contains("已进行 00:47"))
+        // 通话中语境只说仍在通话，真实计时不进上下文（避免污染 AI 的故事时间）。
+        assertTrue(turn.contains("仍在视频通话中"))
+        assertTrue(!turn.contains("已进行"))
+        assertTrue(!turn.contains("00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
         assertTrue(!turn.contains("上一帧画面提示词"))
     }
@@ -183,7 +185,8 @@ class WechatVideoCallPromptTest {
             opening = false, outgoing = false, elapsedMillis = 75_000L,
             lastFramePrompt = "a woman by the window at dusk",
         )
-        assertTrue(ongoing.contains("已进行 01:15"))
+        assertTrue(!ongoing.contains("已进行"))
+        assertTrue(!ongoing.contains("01:15"))
         assertTrue(ongoing.contains("a woman by the window at dusk"))
         assertTrue(ongoing.contains("改写它来变化画面"))
     }
