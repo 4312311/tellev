@@ -1673,6 +1673,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var showWheel by rememberSaveable { mutableStateOf(false) }
     var showPeerWheel by rememberSaveable { mutableStateOf(false) }
     var showMemberWheel by rememberSaveable { mutableStateOf(false) }
+    var showStoryWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
         values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit, mediaEnabled, mediaFull) },
         save = {
@@ -1714,6 +1715,12 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
         settings.groupMemberPrivateDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.groupMemberPrivateHours)
         settings.groupMemberPrivateHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.groupMemberPrivateDays)
         else -> stringResource(R.string.wx_inject_time_days_hours, settings.groupMemberPrivateDays, settings.groupMemberPrivateHours)
+    }
+    val storyTimeSummary = when {
+        settings.storyInjectDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
+        settings.storyInjectDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.storyInjectHours)
+        settings.storyInjectHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.storyInjectDays)
+        else -> stringResource(R.string.wx_inject_time_days_hours, settings.storyInjectDays, settings.storyInjectHours)
     }
 
     WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
@@ -1861,6 +1868,20 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_story_section))
+            // 微信 → 正文 的时间窗口：私聊、群聊、朋友圈共用，先按时间过滤再按条数截断。
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_inject_story_window),
+                    desc = storyTimeSummary,
+                    onClick = { showStoryWheel = true },
+                    showDivider = false,
+                )
+            }
+            Text(
+                stringResource(R.string.wx_inject_story_window_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
             WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
             WxTextField(
                 injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
@@ -1894,6 +1915,8 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     maxGroupMessages = maxGroupNow,
                     mediaFullCount = settings.effectiveMediaPromptFullCount,
+                    days = settings.storyInjectDays,
+                    hours = settings.storyInjectHours,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
             val budget = viewModel.storyWorldInfoBudget()
@@ -2006,6 +2029,22 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 showMemberWheel = false
             },
             onDismiss = { showMemberWheel = false },
+        )
+    }
+    if (showStoryWheel) {
+        WxTimeWheelDialog(
+            title = stringResource(R.string.wx_inject_story_window),
+            days = settings.storyInjectDays,
+            hours = settings.storyInjectHours,
+            unlimited = stringResource(R.string.wx_inject_time_unlimited),
+            dayLabel = { ctx -> context.getString(R.string.wx_inject_time_days, ctx) },
+            hourLabel = { ctx -> context.getString(R.string.wx_inject_time_hours, ctx) },
+            done = stringResource(R.string.wx_inject_done),
+            onConfirm = { days, hours ->
+                viewModel.saveSettings(settings.copy(storyInjectDays = days, storyInjectHours = hours))
+                showStoryWheel = false
+            },
+            onDismiss = { showStoryWheel = false },
         )
     }
 }

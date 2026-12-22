@@ -220,6 +220,13 @@ data class WechatSettings(
     /** Most recent moments posts that go into the story's request (`{{wxMoments}}`). */
     val storyInjectMaxMoments: Int = 10,
     /**
+     * 微信 → 正文 注入的聊天记录和朋友圈时间窗口：距微信当前时间往回看的天数，-1 = 不限时间。
+     * 先按时间过滤，再按上面三个条数截断；私聊、群聊、朋友圈共用。
+     */
+    val storyInjectDays: Int = 3,
+    /** 时间窗口的小时部分（0–23），配合 [storyInjectDays]。 */
+    val storyInjectHours: Int = 0,
+    /**
      * True once the legacy app-wide world books / story filter have been handed to the first
      * conversation that needed them, so they do not leak into other characters' phones.
      */

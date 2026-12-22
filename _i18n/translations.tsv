@@ -1999,6 +1999,8 @@ wx_inject_time_days_hours	%1$d days %2$d hours	%1$d日 %2$d時間	%1$d일 %2$d�
 wx_inject_moments_limit	Messages per window	ウィンドウごとの上限	창당 최대 수
 wx_inject_moments_limit_hint	Max messages injected per window (1–2000).	ウィンドウごとに注入する最大件数（1〜2000）。	창별로 주입하는 최대 메시지 수(1–2000).
 wx_inject_story_section	WeChat → story	WeChat → 本文	WeChat → 본문
+wx_inject_story_window	Injected record time range	注入記録の時間範囲	주입 기록 시간 범위
+wx_inject_story_window_hint	Only chat history and Moments within this range of the current WeChat time are injected into the story request; anything older is left out (shared by private chats, group chats and Moments). Time filtering runs first, then the counts above trim the rest. Choose Unlimited to skip time filtering. Default: the last 3 days.	本文のリクエストに注入するチャット履歴とモーメンツは、WeChat の現在時刻からこの範囲内の内容だけを読み込み、範囲外は含めません（個人チャット・グループチャット・モーメンツ共通）。先に時間で絞ってから、上の件数で切り詰めます。「無制限」を選ぶと時間で絞りません。既定は直近 3 日。	본문 요청에 주입하는 채팅 기록과 모멘트는 현재 위챗 시각에서 이 범위 안의 내용만 가져오고 범위 밖은 제외합니다(개인 채팅·그룹 채팅·모멘트 공통). 시간 필터를 먼저 적용한 뒤 위의 개수로 잘라냅니다. 「제한 없음」을 고르면 시간으로 거르지 않습니다. 기본값은 최근 3일.
 wx_inject_done	Done	完了	완료
 chat_picker_layout_title	Chat page layout	チャット画面レイアウト	채팅 화면 레이아웃
 chat_picker_columns_label	%1$d columns	%1$d列	%1$d단

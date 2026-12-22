@@ -628,6 +628,29 @@ class WechatMomentsTest {
         assertFalse(text.contains("#1 "))
     }
 
+    @Test fun `inject text drops posts outside the time window`() {
+        val now = at(2026, 12, 5, 23, 50)
+        val d = data(
+            contacts = listOf(contact("p1", "林雨")),
+            moments = listOf(
+                post(1, "p1", "旧动态", createdAtMillis = at(2026, 12, 1, 10, 0)),
+                post(2, "p1", "新动态", createdAtMillis = at(2026, 12, 5, 20, 0)),
+                post(3, "p1", "待互动", createdAtMillis = at(2026, 12, 1, 12, 0), awaitingInteractions = true),
+            ),
+            nowMillis = now,
+        )
+        val windowed = WechatMomentsOps.injectText(d, 10, days = 1, hours = 0)
+        assertTrue(windowed.contains("新动态"))
+        assertFalse(windowed.contains("旧动态"))
+        assertFalse(windowed.contains("待互动"))
+        assertTrue(WechatMomentsOps.injectText(d, 10).contains("旧动态"))
+        val empty = WechatMomentsOps.injectText(
+            d.copy(moments = d.moments.filter { it.no == 1 }), 10, days = 1,
+        )
+        assertTrue(empty.contains("时间范围内还没有动态"))
+        assertTrue(empty.contains("本次新发的动态编号从 #2 起"))
+    }
+
     @Test fun `awaiting summary lists what the phone owes`() {
         val d = data(
             contacts = listOf(contact("p1", "林雨")),

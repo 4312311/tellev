@@ -46,6 +46,7 @@ class WechatStoryBridge(
             settings.promptText(WechatPromptSlot.STORY, worldBookImageRules), data, settings.storyInjectMaxMessages, settings.storyInjectMaxMoments,
             settings.slotTier(WechatPromptSlot.STORY), settings.storyInjectMaxGroupMessages,
             settings.effectiveMediaPromptFullCount,
+            settings.storyInjectDays, settings.storyInjectHours,
         ) ?: return null
         return WorldBook(
             id = STORY_BOOK_ID,

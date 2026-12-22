@@ -950,6 +950,21 @@ class WechatPromptKitTest {
         assertTrue(out.contains("[文本]zyy: 在吗在吗"))
     }
 
+    @Test fun `story chats drop records outside the time window`() {
+        val d = storyPhone()
+        val old = d.copy(nowMillis = d.nowMillis + 3 * 86_400_000L)
+        // 超过 1 天窗口的消息不带，窗口空时给出该说明；未回复标记也不落在被过滤掉的旧消息上。
+        val windowed = WechatPromptKit.storyChats(old, 200, days = 1, hours = 0)
+        assertTrue(windowed.contains("与「江棠」的私聊（时间范围内没有聊天记录）"))
+        assertFalse(windowed.contains("借我点钱"))
+        assertFalse(windowed.contains("尚未回复"))
+        // 不限时间（默认 -1）保持旧行为。
+        assertTrue(WechatPromptKit.storyChats(old, 200).contains("借我点钱"))
+        // 经 storyEntryContent 传入也生效。
+        val entry = WechatPromptKit.storyEntryContent("{{wxChats}}", old, 200, days = 1, hours = 0)!!
+        assertFalse(entry.contains("借我点钱"))
+    }
+
     @Test fun `built-in story prompt uses the variables and shows a whole block`() {
         val prompt = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO)
         listOf("wxMe", "wxContacts", "wxGroups", "wxChats").forEach {
@@ -1205,7 +1220,7 @@ class WechatPromptKitTest {
             assertTrue("tier $tier", prompt.contains("没人合适，就一个块都不写"))
             assertTrue("tier $tier", prompt.contains("会晚回、回得短，或者散了才回"))
             val occasion = prompt.indexOf("写之前先看场合")
-            val pending = prompt.indexOf("这次回复必须替对应的联系人或群聊把回应写出来")
+            val pending = prompt.indexOf("这次回复尽量替对应的联系人或群聊把回应写出来")
             val plotDecides = prompt.indexOf("过了上一条的场合之后")
             assertTrue("tier $tier order", pending < occasion && occasion < plotDecides)
             // 自查项也查在场 / 发不了的人。
