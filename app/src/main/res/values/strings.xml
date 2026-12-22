@@ -2087,6 +2087,8 @@
     <string name="wx_inject_moments_limit">每个聊天窗口条数</string>
     <string name="wx_inject_moments_limit_hint">每个窗口注入的最大记录条数（1-2000）。</string>
     <string name="wx_inject_story_section">微信 → 正文</string>
+    <string name="wx_inject_story_window">注入记录时间范围</string>
+    <string name="wx_inject_story_window_hint">正文请求里注入的聊天记录和朋友圈只导入距微信当前时间这个范围内的内容，范围外的不带（私聊、群聊、朋友圈共用）；先按时间过滤，再按上面条数截断。选「不限」则不过滤时间。默认最近 3 天。</string>
     <string name="wx_inject_done">完成</string>
     <string name="wx_api_profile_label">配置</string>
     <string name="wx_api_profile_add">新建配置</string>
@@ -2231,6 +2233,8 @@
     <string name="wx_call_tool_shot">截屏</string>
     <string name="wx_call_tool_cover">遮挡镜头</string>
     <string name="wx_call_tool_lens">透视放大镜</string>
+    <string name="wx_call_tools_collapse">收起工具栏</string>
+    <string name="wx_call_tools_expand">展开工具栏</string>
     <string name="wx_call_rear_title">切换后置摄像头对准什么？</string>
     <string name="wx_call_rear_hint">留空按「周围的环境」处理</string>
     <string name="wx_call_rear_confirm">切到后置</string>

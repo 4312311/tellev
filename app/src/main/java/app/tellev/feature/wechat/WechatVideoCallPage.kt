@@ -15,7 +15,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -76,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
@@ -799,6 +805,8 @@ private fun CallStage(
 ) {
     val lastIndex = frames.lastIndex
     var frameIndex by rememberSaveable(carouselKey) { mutableIntStateOf(-1) }
+    // 右侧竖排工具栏收起状态（2026-12-22）：按场通话记住，收起后只留一颗箭头圆钮。
+    var toolsCollapsed by rememberSaveable(carouselKey) { mutableStateOf(false) }
     // 帧序列变化（新帧落地）：跟到最右（最新）；用户滑回旧帧后来了新图也跳最新。
     LaunchedEffect(frames.size) {
         frameIndex = if (frames.isEmpty()) -1 else frames.lastIndex
@@ -951,19 +959,46 @@ private fun CallStage(
         if ((sideTools != null || onLensOpen != null) && !endedNotice && !lensOpen) {
             val toastEmpty = stringResource(R.string.wx_call_lens_empty)
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (sideTools != null) {
-                        sideTools()
-                        if (onLensOpen != null) Spacer(Modifier.height(10.dp))
-                    }
-                    if (onLensOpen != null) {
-                        CallLensToolButton(
-                            ready = shownXray != null,
-                            flashing = lensFlashing,
-                            toastEmpty = toastEmpty,
-                            onOpen = onLensOpen,
+                // 展开态：列顶一个小箭头收起钮 + 工具列 + 放大镜。
+                AnimatedVisibility(
+                    visible = !toolsCollapsed,
+                    enter = fadeIn() + slideInHorizontally { it / 2 },
+                    exit = fadeOut() + slideOutHorizontally { it / 2 },
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CallToolsToggleButton(
+                            collapse = true,
+                            highlight = false,
+                            contentDescription = R.string.wx_call_tools_collapse,
+                            onClick = { toolsCollapsed = true },
                         )
+                        Spacer(Modifier.height(8.dp))
+                        if (sideTools != null) {
+                            sideTools()
+                            if (onLensOpen != null) Spacer(Modifier.height(10.dp))
+                        }
+                        if (onLensOpen != null) {
+                            CallLensToolButton(
+                                ready = shownXray != null,
+                                flashing = lensFlashing,
+                                toastEmpty = toastEmpty,
+                                onOpen = onLensOpen,
+                            )
+                        }
                     }
+                }
+                // 收起态：右侧只留一颗箭头圆钮；收起期间新透视图亮起时圆钮变绿提示。
+                AnimatedVisibility(
+                    visible = toolsCollapsed,
+                    enter = fadeIn() + slideInHorizontally { it / 2 },
+                    exit = fadeOut() + slideOutHorizontally { it / 2 },
+                ) {
+                    CallToolsToggleButton(
+                        collapse = false,
+                        highlight = lensFlashing,
+                        contentDescription = R.string.wx_call_tools_expand,
+                        onClick = { toolsCollapsed = false },
+                    )
                 }
             }
         }
@@ -3092,6 +3127,43 @@ private fun CallLensToolButton(
                 },
             )
         }
+    }
+}
+
+/** 右侧工具栏收起/展开钮（2026-12-22）：展开态列顶小箭头往右收起，收起态右侧圆钮往左展开。 */
+@Composable
+private fun CallToolsToggleButton(
+    collapse: Boolean,
+    highlight: Boolean,
+    contentDescription: Int,
+    onClick: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val btnSize = if (collapse) 28.dp else 36.dp
+    Box(
+        Modifier
+            .size(btnSize)
+            .clip(CircleShape)
+            .background(if (highlight) Wx.brand else Color.Black.copy(alpha = 0.32f))
+            .border(
+                1.dp,
+                if (highlight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.25f),
+                CircleShape,
+            )
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        WxIcon(
+            WxIcBack,
+            contentDescription = stringResource(contentDescription),
+            tint = Color.White,
+            modifier = Modifier
+                .size(if (collapse) 11.dp else 14.dp)
+                .rotate(if (collapse) 180f else 0f),
+        )
     }
 }
 

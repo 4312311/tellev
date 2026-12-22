@@ -2090,6 +2090,8 @@ object S {
     const val wx_inject_moments_limit = "wx_inject_moments_limit"
     const val wx_inject_moments_limit_hint = "wx_inject_moments_limit_hint"
     const val wx_inject_story_section = "wx_inject_story_section"
+    const val wx_inject_story_window = "wx_inject_story_window"
+    const val wx_inject_story_window_hint = "wx_inject_story_window_hint"
     const val wx_inject_done = "wx_inject_done"
     const val wx_api_profile_label = "wx_api_profile_label"
     const val wx_api_profile_add = "wx_api_profile_add"
@@ -2234,6 +2236,8 @@ object S {
     const val wx_call_tool_shot = "wx_call_tool_shot"
     const val wx_call_tool_cover = "wx_call_tool_cover"
     const val wx_call_tool_lens = "wx_call_tool_lens"
+    const val wx_call_tools_collapse = "wx_call_tools_collapse"
+    const val wx_call_tools_expand = "wx_call_tools_expand"
     const val wx_call_rear_title = "wx_call_rear_title"
     const val wx_call_rear_hint = "wx_call_rear_hint"
     const val wx_call_rear_confirm = "wx_call_rear_confirm"
@@ -2262,7 +2266,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2250).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2254).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4370,6 +4374,8 @@ object S {
         "wx_inject_moments_limit" to R.string.wx_inject_moments_limit,
         "wx_inject_moments_limit_hint" to R.string.wx_inject_moments_limit_hint,
         "wx_inject_story_section" to R.string.wx_inject_story_section,
+        "wx_inject_story_window" to R.string.wx_inject_story_window,
+        "wx_inject_story_window_hint" to R.string.wx_inject_story_window_hint,
         "wx_inject_done" to R.string.wx_inject_done,
         "wx_api_profile_label" to R.string.wx_api_profile_label,
         "wx_api_profile_add" to R.string.wx_api_profile_add,
@@ -4383,10 +4389,10 @@ object S {
         "wx_inject_peer_window_hint" to R.string.wx_inject_peer_window_hint,
         "wx_inject_peer_limit" to R.string.wx_inject_peer_limit,
         "wx_inject_peer_limit_hint" to R.string.wx_inject_peer_limit_hint,
-        "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
-        "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
+        "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
         "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
         "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
         "wx_inject_member_section" to R.string.wx_inject_member_section,
@@ -4516,6 +4522,8 @@ object S {
         "wx_call_tool_shot" to R.string.wx_call_tool_shot,
         "wx_call_tool_cover" to R.string.wx_call_tool_cover,
         "wx_call_tool_lens" to R.string.wx_call_tool_lens,
+        "wx_call_tools_collapse" to R.string.wx_call_tools_collapse,
+        "wx_call_tools_expand" to R.string.wx_call_tools_expand,
         "wx_call_rear_title" to R.string.wx_call_rear_title,
         "wx_call_rear_hint" to R.string.wx_call_rear_hint,
         "wx_call_rear_confirm" to R.string.wx_call_rear_confirm,
@@ -4539,7 +4547,7 @@ object S {
         "wx_tts_auto_play_hint" to R.string.wx_tts_auto_play_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2250).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2254).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6647,6 +6655,8 @@ object S {
         "wx_inject_moments_limit" to "每个聊天窗口条数",
         "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
         "wx_inject_story_section" to "微信 → 正文",
+        "wx_inject_story_window" to "注入记录时间范围",
+        "wx_inject_story_window_hint" to "正文请求里注入的聊天记录和朋友圈只导入距微信当前时间这个范围内的内容，范围外的不带（私聊、群聊、朋友圈共用）；先按时间过滤，再按上面条数截断。选「不限」则不过滤时间。默认最近 3 天。",
         "wx_inject_done" to "完成",
         "wx_api_profile_label" to "配置",
         "wx_api_profile_add" to "新建配置",
@@ -6660,10 +6670,10 @@ object S {
         "wx_inject_peer_window_hint" to "私聊请求里「TA 参加的群聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
         "wx_inject_peer_limit" to "每个群注入条数",
         "wx_inject_peer_limit_hint" to "每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录",
-        "wx_inject_peer_chats" to "最多注入群数",
-        "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_peer_chats" to "最多注入群数",
+        "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
         "wx_inject_peer_budget" to "群聊总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
         "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
@@ -6793,6 +6803,8 @@ object S {
         "wx_call_tool_shot" to "截屏",
         "wx_call_tool_cover" to "遮挡镜头",
         "wx_call_tool_lens" to "透视放大镜",
+        "wx_call_tools_collapse" to "收起工具栏",
+        "wx_call_tools_expand" to "展开工具栏",
         "wx_call_rear_title" to "切换后置摄像头对准什么？",
         "wx_call_rear_hint" to "留空按「周围的环境」处理",
         "wx_call_rear_confirm" to "切到后置",

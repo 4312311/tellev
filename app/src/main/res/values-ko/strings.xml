@@ -2087,6 +2087,8 @@
     <string name="wx_inject_moments_limit">창당 최대 수</string>
     <string name="wx_inject_moments_limit_hint">창별로 주입하는 최대 메시지 수(1–2000).</string>
     <string name="wx_inject_story_section">WeChat → 본문</string>
+    <string name="wx_inject_story_window">주입 기록 시간 범위</string>
+    <string name="wx_inject_story_window_hint">본문 요청에 주입하는 채팅 기록과 모멘트는 현재 위챗 시각에서 이 범위 안의 내용만 가져오고 범위 밖은 제외합니다(개인 채팅·그룹 채팅·모멘트 공통). 시간 필터를 먼저 적용한 뒤 위의 개수로 잘라냅니다. 「제한 없음」을 고르면 시간으로 거르지 않습니다. 기본값은 최근 3일.</string>
     <string name="wx_inject_done">완료</string>
     <string name="wx_api_profile_label">구성</string>
     <string name="wx_api_profile_add">새 구성 추가</string>
@@ -2231,6 +2233,8 @@
     <string name="wx_call_tool_shot">스크린샷</string>
     <string name="wx_call_tool_cover">카메라 가리기</string>
     <string name="wx_call_tool_lens">투시 렌즈</string>
+    <string name="wx_call_tools_collapse">도구 접기</string>
+    <string name="wx_call_tools_expand">도구 펼치기</string>
     <string name="wx_call_rear_title">후면 카메라로 전환해서 무엇을 향할까요?</string>
     <string name="wx_call_rear_hint">빈칸이면 \'주변 풍경\'으로 처리</string>
     <string name="wx_call_rear_confirm">후면으로 전환</string>

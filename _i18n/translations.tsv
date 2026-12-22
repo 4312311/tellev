@@ -2232,6 +2232,8 @@ wx_call_tool_rear	Rear camera	カメラ切り替え	후면 카메라
 wx_call_tool_shot	Screenshot	スクリーンショット	스크린샷
 wx_call_tool_cover	Cover camera	カメラを隠す	카메라 가리기
 wx_call_tool_lens	X-ray lens	透視レンズ	투시 렌즈
+wx_call_tools_collapse	Collapse tools	ツールを閉じる	도구 접기
+wx_call_tools_expand	Expand tools	ツールを開く	도구 펼치기
 wx_call_rear_title	Switch to the rear camera — point it at what?	背面カメラに切り替えて何を向ける？	후면 카메라로 전환해서 무엇을 향할까요?
 wx_call_rear_hint	Leave blank for "the surroundings"	空欄なら「周りの風景」扱い	빈칸이면 '주변 풍경'으로 처리
 wx_call_rear_confirm	Switch to rear	背面に切り替え	후면으로 전환

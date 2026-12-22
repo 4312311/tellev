@@ -2087,6 +2087,8 @@
     <string name="wx_inject_moments_limit">ウィンドウごとの上限</string>
     <string name="wx_inject_moments_limit_hint">ウィンドウごとに注入する最大件数（1〜2000）。</string>
     <string name="wx_inject_story_section">WeChat → 本文</string>
+    <string name="wx_inject_story_window">注入記録の時間範囲</string>
+    <string name="wx_inject_story_window_hint">本文のリクエストに注入するチャット履歴とモーメンツは、WeChat の現在時刻からこの範囲内の内容だけを読み込み、範囲外は含めません（個人チャット・グループチャット・モーメンツ共通）。先に時間で絞ってから、上の件数で切り詰めます。「無制限」を選ぶと時間で絞りません。既定は直近 3 日。</string>
     <string name="wx_inject_done">完了</string>
     <string name="wx_api_profile_label">設定</string>
     <string name="wx_api_profile_add">設定を新規作成</string>
@@ -2231,6 +2233,8 @@
     <string name="wx_call_tool_shot">スクリーンショット</string>
     <string name="wx_call_tool_cover">カメラを隠す</string>
     <string name="wx_call_tool_lens">透視レンズ</string>
+    <string name="wx_call_tools_collapse">ツールを閉じる</string>
+    <string name="wx_call_tools_expand">ツールを開く</string>
     <string name="wx_call_rear_title">背面カメラに切り替えて何を向ける？</string>
     <string name="wx_call_rear_hint">空欄なら「周りの風景」扱い</string>
     <string name="wx_call_rear_confirm">背面に切り替え</string>

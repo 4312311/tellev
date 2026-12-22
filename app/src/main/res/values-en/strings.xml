@@ -2087,6 +2087,8 @@
     <string name="wx_inject_moments_limit">Messages per window</string>
     <string name="wx_inject_moments_limit_hint">Max messages injected per window (1–2000).</string>
     <string name="wx_inject_story_section">WeChat → story</string>
+    <string name="wx_inject_story_window">Injected record time range</string>
+    <string name="wx_inject_story_window_hint">Only chat history and Moments within this range of the current WeChat time are injected into the story request; anything older is left out (shared by private chats, group chats and Moments). Time filtering runs first, then the counts above trim the rest. Choose Unlimited to skip time filtering. Default: the last 3 days.</string>
     <string name="wx_inject_done">Done</string>
     <string name="wx_api_profile_label">Config</string>
     <string name="wx_api_profile_add">New config</string>
@@ -2231,6 +2233,8 @@
     <string name="wx_call_tool_shot">Screenshot</string>
     <string name="wx_call_tool_cover">Cover camera</string>
     <string name="wx_call_tool_lens">X-ray lens</string>
+    <string name="wx_call_tools_collapse">Collapse tools</string>
+    <string name="wx_call_tools_expand">Expand tools</string>
     <string name="wx_call_rear_title">Switch to the rear camera — point it at what?</string>
     <string name="wx_call_rear_hint">Leave blank for \"the surroundings\"</string>
     <string name="wx_call_rear_confirm">Switch to rear</string>
