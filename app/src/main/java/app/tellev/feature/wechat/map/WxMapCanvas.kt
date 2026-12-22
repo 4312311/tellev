@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
@@ -171,6 +173,17 @@ internal fun wxMapHitId(key: String): String = key.substringAfter(':', "")
 internal val WX_MAP_HIT_PLACE = 26.dp
 internal val WX_MAP_HIT_PERSON = 18.dp
 internal val WX_MAP_HIT_FOG = 30.dp
+
+/**
+ * 雾团药丸中心在画布对应轴上的钳位：锚点贴边时整颗药丸仍完整落在画布内
+ * （中心最多挪半个药丸长）。渲染与命中检测共用这一份计算。
+ */
+internal fun wxMapFogPillCenterPx(anchorPx: Float, canvasLen: Float, pillLen: Float): Float {
+    if (pillLen <= 0f || canvasLen <= 0f) return anchorPx
+    val half = pillLen / 2f
+    if (half >= canvasLen / 2f) return canvasLen / 2f
+    return anchorPx.coerceIn(half, canvasLen - half)
+}
 
 // ----------------------------------------------------------------------
 // 地图上的人（联系人 + 附近的人统一成一个形状，供图钉堆 / 卡片 / 偶遇共用）
@@ -337,8 +350,11 @@ internal fun WxMapCanvas(
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
 
     val placesById = remember(map) { map.places.associateBy { it.id } }
+    // 雾团药丸实测尺寸：渲染贴边钳位与命中目标中心共用（尺寸出来前按锚点原位置）。
+    val fogPillSizes = remember { mutableStateMapOf<String, IntSize>() }
+    val fogPillSizesSnapshot = fogPillSizes.toMap()
     // 命中目标：图钉 + 每个头像 + 雾团（内容层像素 = 归一化 × 画布 + 头像堆偏移）。
-    val targets = remember(layout, people, canvasPx, density) {
+    val targets = remember(layout, people, canvasPx, density, fogPillSizesSnapshot) {
         val w = canvasPx.x.toFloat()
         val h = canvasPx.y.toFloat()
         if (w <= 0f || h <= 0f) {
@@ -363,14 +379,17 @@ internal fun WxMapCanvas(
                     }
                 }
                 for (anchor in layout.fogAnchors) {
-                    add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), anchor.cx * w, anchor.cy * h, fogR))
+                    val size = fogPillSizesSnapshot[anchor.region]
+                    val cx = wxMapFogPillCenterPx(anchor.cx * w, w, size?.width?.toFloat() ?: 0f)
+                    val cy = wxMapFogPillCenterPx(anchor.cy * h, h, size?.height?.toFloat() ?: 0f)
+                    add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
                     for ((i, person) in wxMapPeopleInRegion(people, anchor.region).withIndex()) {
                         val off = wxMapStackOffsetDp(i)
                         add(
                             WxMapHitTarget(
                                 wxMapHitKey("person", person.key),
-                                anchor.cx * w + with(density) { off.x.dp.toPx() },
-                                anchor.cy * h + with(density) { off.y.dp.toPx() },
+                                cx + with(density) { off.x.dp.toPx() },
+                                cy + with(density) { off.y.dp.toPx() },
                                 personR,
                             ),
                         )
@@ -449,18 +468,6 @@ internal fun WxMapCanvas(
                     },
                 )
             }
-            // 雾团药丸（一远方区域一团：☁ + 区域名 + 该区域的人）。
-            layout.fogAnchors.forEach { anchor ->
-                WxMapFogPill(
-                    region = anchor.region,
-                    people = wxMapPeopleInRegion(people, anchor.region),
-                    meHere = map.myPlaceId.isBlank() && map.myFogRegion == anchor.region,
-                    mc = mc,
-                    modifier = Modifier.offset {
-                        IntOffset((anchor.cx * canvasPx.x).roundToInt(), (anchor.cy * canvasPx.y).roundToInt())
-                    },
-                )
-            }
             // 「我」标记：本地地点图上，远方贴雾团（雾团药丸里已画 meHere 点）。
             if (map.myPlaceId.isNotBlank()) {
                 layout.places.firstOrNull { it.placeId == map.myPlaceId }?.let { pin ->
@@ -472,8 +479,25 @@ internal fun WxMapCanvas(
                     )
                 }
             }
-            // 四边羽化雾带压在最上层。
+            // 四边羽化雾带压在地图与图钉上、雾团药丸之下（贴边的雾团不能被雾带糊暗）。
             Canvas(Modifier.fillMaxSize()) { drawFogBand(mc) }
+            // 雾团药丸（一远方区域一团：☁ + 区域名 + 该区域的人）；锚点贴边时整颗向内钳住。
+            layout.fogAnchors.forEach { anchor ->
+                WxMapFogPill(
+                    region = anchor.region,
+                    people = wxMapPeopleInRegion(people, anchor.region),
+                    meHere = map.myPlaceId.isBlank() && map.myFogRegion == anchor.region,
+                    mc = mc,
+                    anchorNormX = anchor.cx,
+                    anchorNormY = anchor.cy,
+                    canvasWidthPx = canvasPx.x.toFloat(),
+                    canvasHeightPx = canvasPx.y.toFloat(),
+                    onSize = { fogPillSizes[anchor.region] = it },
+                    modifier = Modifier.offset {
+                        IntOffset((anchor.cx * canvasPx.x).roundToInt(), (anchor.cy * canvasPx.y).roundToInt())
+                    },
+                )
+            }
         }
 
         // 右下悬浮钮：回到我的位置（重置视口；不在变换层里，不跟着缩放跑）。
@@ -738,13 +762,26 @@ private fun WxMapFogPill(
     people: List<WxMapPerson>,
     meHere: Boolean,
     mc: WxMapColors,
+    anchorNormX: Float,
+    anchorNormY: Float,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    onSize: (IntSize) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier) {
+    Box(modifier.onSizeChanged { onSize(IntSize(it.width, it.height)) }) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .graphicsLayer { translationX = -size.width / 2f; translationY = -size.height / 2f }
+                .graphicsLayer {
+                    // 锚点在画布边带上时把整颗药丸往画布内钳，避免被裁掉一半。
+                    val anchorX = anchorNormX * canvasWidthPx
+                    val anchorY = anchorNormY * canvasHeightPx
+                    val centerX = wxMapFogPillCenterPx(anchorX, canvasWidthPx, size.width)
+                    val centerY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, size.height)
+                    translationX = centerX - anchorX - size.width / 2f
+                    translationY = centerY - anchorY - size.height / 2f
+                }
                 .background(mc.fog, RoundedCornerShape(14.dp))
                 .border(1.dp, mc.blockLine, RoundedCornerShape(14.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),

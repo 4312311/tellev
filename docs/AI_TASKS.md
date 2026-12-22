@@ -67,10 +67,12 @@ listed modules and add tests for each task.
 The feature shipped the same day (design: `WECHAT_MAP_NEARBY_DESIGN.md` §19 has full
 context and code anchors). Remaining polish items, each independently shippable:
 
-- [ ] Fog anchors hug the canvas edges: fog pills currently land mid-canvas instead of
+- [x] Fog anchors hug the canvas edges: fog pills currently land mid-canvas instead of
       spreading around "my position" near the edge band (`core/wechat/map/WxMapEngine.kt`,
       `WxMapRules.FOG_RADIUS` / `FOG_EDGE_MARGIN` and the fogAnchors block in
-      `WxMapEngineReal.layout`).
+      `WxMapEngineReal.layout`). Fixed: rays from "me" hit the inset border (`rayToCanvasBorder`,
+      `FOG_EDGE_MARGIN` / `FOG_ORIGIN_MARGIN`); edge pills are clamped fully inside the canvas
+      (`wxMapFogPillCenterPx`) and drawn above the fog band.
 - [ ] Place-label collision: adjacent pin labels overlap and become unreadable
       (`feature/wechat/map/WxMapCanvas.kt`; consider label nudging or zoom-gated labels).
 - [ ] Feed post images: `WxFeedPost.imagePath` is plumbed but generation is not wired —

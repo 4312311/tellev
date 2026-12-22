@@ -28,6 +28,29 @@ internal object WxMapLayoutMath {
     /** 画布边距内的合法坐标（§14.2：越界夹回 MARGIN..1-MARGIN）。 */
     fun clampMargin(v: Float): Float = v.coerceIn(WxMapRules.MARGIN, 1f - WxMapRules.MARGIN)
 
+    /**
+     * 从 [from] 沿 [angle] 方向（标准化空间弧度）的射线，与边距 [margin] 的内框
+     * `[margin, 1-margin]²` 的交点——雾团锚点贴边用，保证落点必在内框边框上。
+     * [from] 先钳进内框（留极小余量），从框外 / 边线上出发也有唯一交点。
+     */
+    fun rayToCanvasBorder(from: WxPoint, angle: Float, margin: Float): WxPoint {
+        val lo = margin
+        val hi = 1f - margin
+        val eps = 1e-4f
+        val ox = from.x.coerceIn(lo + eps, hi - eps)
+        val oy = from.y.coerceIn(lo + eps, hi - eps)
+        val dx = cos(angle)
+        val dy = sin(angle)
+        var t = Float.MAX_VALUE
+        if (dx > 1e-6f) t = minOf(t, (hi - ox) / dx) else if (dx < -1e-6f) t = minOf(t, (lo - ox) / dx)
+        if (dy > 1e-6f) t = minOf(t, (hi - oy) / dy) else if (dy < -1e-6f) t = minOf(t, (lo - oy) / dy)
+        if (t == Float.MAX_VALUE) return WxPoint(ox, oy)
+        return WxPoint(
+            (ox + dx * t).coerceIn(lo, hi),
+            (oy + dy * t).coerceIn(lo, hi),
+        )
+    }
+
     /** 点到线段的最小距。 */
     fun segDist(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
         val dx = bx - ax

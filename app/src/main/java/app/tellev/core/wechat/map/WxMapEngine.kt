@@ -114,9 +114,10 @@ object WxMapRules {
     const val RIVER_WIDTH_MAX = 0.08f
     /** 公园块数上限（§14.4：1~3 块）。 */
     const val PARK_MAX_COUNT = 3
-    /** 雾团锚点距「我」的半径与画布钳制范围。 */
-    const val FOG_RADIUS = 0.42f
+    /** 雾团锚点贴边的画布内框边距：锚点落在 [FOG_EDGE_MARGIN, 1-FOG_EDGE_MARGIN]² 的边框上。 */
     const val FOG_EDGE_MARGIN = 0.06f
+    /** 雾团射线的「我」原点距画布外缘的最小距（防止靠边时多个雾团挤在同一角，留出展开弧长）。 */
+    const val FOG_ORIGIN_MARGIN = 0.20f
 }
 
 /** 地图 id → 随机种子（同图稳定；要素序号再加成）。 */
@@ -475,22 +476,25 @@ class WxMapEngineReal : WxMapEngine {
         return kotlin.math.cos(angle) to kotlin.math.sin(angle)
     }
 
-    /** 雾团锚点：围绕「我」（myPlaceId 图钉，无则画布中心）按索引均分角度分布在外围。 */
+    /**
+     * 雾团锚点：从「我」（myPlaceId 图钉，无则画布中心）按索引均分角度向外打射线，
+     * 命中画布边缘带内框（§13：雾团分散在「我」周围、贴着地图边缘）。
+     * 原点先钳到 [FOG_ORIGIN_MARGIN, 1-...]，避免「我」贴边时射线落点挤成一点。
+     */
     private fun fogAnchors(map: WxMapData, pins: List<WxPoint>, local: List<WxPlace>): List<WxFogAnchor> {
         if (map.fogRegions.isEmpty()) return emptyList()
         val meIdx = local.indexOfFirst { it.id == map.myPlaceId }
-        val me = if (meIdx >= 0) pins[meIdx] else WxPoint(0.5f, 0.5f)
+        val raw = if (meIdx >= 0) pins[meIdx] else WxPoint(0.5f, 0.5f)
+        val me = WxPoint(
+            raw.x.coerceIn(WxMapRules.FOG_ORIGIN_MARGIN, 1f - WxMapRules.FOG_ORIGIN_MARGIN),
+            raw.y.coerceIn(WxMapRules.FOG_ORIGIN_MARGIN, 1f - WxMapRules.FOG_ORIGIN_MARGIN),
+        )
         val base = Random(wxMapSeed(map.id, FEATURE_FOG)).nextFloat() * (2f * Math.PI).toFloat()
         val n = map.fogRegions.size
         return map.fogRegions.mapIndexed { i, fog ->
             val angle = base + (2.0 * Math.PI * i / n).toFloat()
-            WxFogAnchor(
-                region = fog.name,
-                cx = (me.x + kotlin.math.cos(angle) * WxMapRules.FOG_RADIUS)
-                    .coerceIn(WxMapRules.FOG_EDGE_MARGIN, 1f - WxMapRules.FOG_EDGE_MARGIN),
-                cy = (me.y + kotlin.math.sin(angle) * WxMapRules.FOG_RADIUS)
-                    .coerceIn(WxMapRules.FOG_EDGE_MARGIN, 1f - WxMapRules.FOG_EDGE_MARGIN),
-            )
+            val p = WxMapLayoutMath.rayToCanvasBorder(me, angle, WxMapRules.FOG_EDGE_MARGIN)
+            WxFogAnchor(region = fog.name, cx = p.x, cy = p.y)
         }
     }
 

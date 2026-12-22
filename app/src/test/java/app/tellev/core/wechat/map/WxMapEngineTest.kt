@@ -299,12 +299,47 @@ class WxMapEngineTest {
             assertTrue(anchor.cx >= WxMapRules.FOG_EDGE_MARGIN - 1e-4f)
             assertTrue(anchor.cx <= 1f - WxMapRules.FOG_EDGE_MARGIN + 1e-4f)
             assertTrue(anchor.cy >= WxMapRules.FOG_EDGE_MARGIN - 1e-4f)
+            assertTrue(isOnFogEdge(anchor))
         }
         // 四个角度均分：不重合。
         assertEquals(4, layout.fogAnchors.map { it.cx to it.cy }.toSet().size)
         // 没有「我」的地点时围绕画布中心。
         val centered = engine.layout(map(fogRegions = listOf(WxFogRegion(name = "远方"))))
         assertNotNull(centered.fogAnchors.single())
+        assertTrue(isOnFogEdge(centered.fogAnchors.single()))
+    }
+
+    @Test fun `fog anchors hug the canvas edge band even when my place is central`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.5f, 0.5f)),
+            fogRegions = listOf(WxFogRegion(name = "青云宗"), WxFogRegion(name = "魔都"), WxFogRegion(name = "樱岛"), WxFogRegion(name = "海外")),
+            myPlaceId = "p1",
+        )
+        val layout = engine.layout(world)
+        // 旧实现半径 0.42 会让锚点落在 (0.08..0.92) 的中部；现在每个锚点都必须贴边。
+        for (anchor in layout.fogAnchors) {
+            assertTrue("${anchor.region} landed mid-canvas at (${anchor.cx}, ${anchor.cy})", isOnFogEdge(anchor))
+        }
+    }
+
+    @Test fun `fog anchors stay distinct when my place sits in the outer margin band`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.02f, 0.5f)),
+            fogRegions = listOf(WxFogRegion(name = "甲"), WxFogRegion(name = "乙"), WxFogRegion(name = "丙"), WxFogRegion(name = "丁")),
+            myPlaceId = "p1",
+        )
+        val layout = engine.layout(world)
+        assertEquals(4, layout.fogAnchors.size)
+        for (anchor in layout.fogAnchors) assertTrue(isOnFogEdge(anchor))
+        // 射线原点被钳进 FOG_ORIGIN_MARGIN 以内，不会四个雾团叠在一条边上。
+        assertEquals(4, layout.fogAnchors.map { it.cx to it.cy }.toSet().size)
+    }
+
+    private fun isOnFogEdge(anchor: WxFogAnchor): Boolean {
+        val m = WxMapRules.FOG_EDGE_MARGIN
+        val eps = 1e-3f
+        return kotlin.math.abs(anchor.cx - m) < eps || kotlin.math.abs(anchor.cx - (1f - m)) < eps ||
+            kotlin.math.abs(anchor.cy - m) < eps || kotlin.math.abs(anchor.cy - (1f - m)) < eps
     }
 
     @Test fun `empty map lays out to a blank canvas without crashing`() {

@@ -17,6 +17,7 @@ import app.tellev.feature.wechat.map.wxMapApplyGesture
 import app.tellev.feature.wechat.map.wxMapAvatarFile
 import app.tellev.feature.wechat.map.wxMapClampScale
 import app.tellev.feature.wechat.map.wxMapDayWord
+import app.tellev.feature.wechat.map.wxMapFogPillCenterPx
 import app.tellev.feature.wechat.map.wxMapMoodColor
 import app.tellev.feature.wechat.map.wxMapPeopleAtPlace
 import app.tellev.feature.wechat.map.wxMapPeopleInRegion
@@ -128,6 +129,18 @@ class WxMapUiTest {
         assertEquals("place:p1", wxMapPickTarget(85f, 60f, 1000f, 1000f, view, listOf(place))?.key)
         // 屏幕距 40px > 26px 半径 → 不命中（半径不随缩放变化）。
         assertNull(wxMapPickTarget(20f, 60f, 1000f, 1000f, view, listOf(place)))
+    }
+
+    @Test
+    fun `fog pill center is clamped so the pill stays inside the canvas`() {
+        // 中部：中心不动。
+        assertEquals(400f, wxMapFogPillCenterPx(400f, 1000f, 200f), 1e-4f)
+        // 贴左锚点（锚点在 x=60px）：药丸宽 200、半宽 100 → 中心挪到 100，左缘正好贴 0。
+        assertEquals(100f, wxMapFogPillCenterPx(60f, 1000f, 200f), 1e-4f)
+        // 贴右锚点：中心挪到 1000 - 100 = 900。
+        assertEquals(900f, wxMapFogPillCenterPx(960f, 1000f, 200f), 1e-4f)
+        // 药丸比画布还宽：居中放下，不来回抖。
+        assertEquals(500f, wxMapFogPillCenterPx(60f, 1000f, 1200f), 1e-4f)
     }
 
     // ----------------------------------------------------------------------
