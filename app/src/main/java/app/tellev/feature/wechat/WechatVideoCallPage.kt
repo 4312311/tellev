@@ -138,6 +138,9 @@ import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WxVideoCall
 import app.tellev.core.wechat.CallDayPart
 import app.tellev.core.wechat.normalizeCallDayNight
+import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.slotTier
+import app.tellev.core.wechat.tierCallHasFrames
 import app.tellev.core.tts.TtsPlayPhase
 import app.tellev.core.tts.TtsTextCleaner
 import app.tellev.feature.tts.TtsWaveBars
@@ -295,6 +298,10 @@ internal fun WechatVideoCallPage(
     onSendProp: (String, Int) -> Unit = { _, _ -> },
     /** 透视开关（输入框内）。 */
     onToggleXrayOn: () -> Unit = {},
+    /** 文字版通话背景图：选来的图字节 + 扩展名（按联系人落档）。 */
+    onSaveCallBackground: (ByteArray, String) -> Unit = { _, _ -> },
+    /** 恢复默认通话背景（大头像）。 */
+    onClearCallBackground: () -> Unit = {},
     /** 编辑通话消息（messageId + 新台词 + 新内心）。 */
     onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
     /** 删除通话消息。 */
@@ -319,6 +326,8 @@ internal fun WechatVideoCallPage(
             onToggleMute = onToggleMute, onRearCamera = onRearCamera,
             onScreenshot = onScreenshot, onToggleCover = onToggleCover,
             onSendProp = onSendProp, onToggleXrayOn = onToggleXrayOn,
+            onSaveCallBackground = onSaveCallBackground,
+            onClearCallBackground = onClearCallBackground,
             onEditMessage = onEditMessage, onDeleteMessage = onDeleteMessage,
             propFxQueue = propFxQueue, onConsumePropFx = onConsumePropFx,
         )
@@ -363,6 +372,10 @@ private fun CallPage(
     onSendProp: (String, Int) -> Unit,
     /** 透视开关（输入框内）。 */
     onToggleXrayOn: () -> Unit,
+    /** 文字版通话背景图：选来的图字节 + 扩展名。 */
+    onSaveCallBackground: (ByteArray, String) -> Unit = { _, _ -> },
+    /** 恢复默认通话背景（大头像）。 */
+    onClearCallBackground: () -> Unit = {},
     /** 编辑通话消息（2026-12-21）：messageId + 新台词 + 新内心（null = 不改内心）。 */
     onEditMessage: (String, String, String?) -> Unit = { _, _, _ -> },
     /** 删除通话消息（台词与动作道具都可删）。 */
@@ -407,6 +420,31 @@ private fun CallPage(
     val pending = callPendingCount(chat, state.callId)
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
+    // 文字版通话（无画面）：背景是自传背景图或大头像，不出现帧占位 / 透视 / 画面时段。
+    val textCall = !tierCallHasFrames(settings.slotTier(WechatPromptSlot.SINGLE))
+    val callBackground = data.contact(state.contactId)?.callBackgroundPath?.takeIf { it.isNotBlank() }
+    val scope = rememberCoroutineScope()
+    val pickBackground = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                }
+                if (bytes != null) {
+                    val ext = when (context.contentResolver.getType(uri)) {
+                        "image/jpeg" -> "jpg"
+                        "image/webp" -> "webp"
+                        "image/gif" -> "gif"
+                        "image/heic", "image/heif" -> "heic"
+                        else -> "png"
+                    }
+                    onSaveCallBackground(bytes, ext)
+                }
+            }
+        }
+    }
     // 头像光环（§8.2）：回复生成中亮思考弧；本场任一对方台词在 TTS 合成 / 播放中亮呼吸光环。
     // 播放不自动连播：光环跟着手点的那句走（key 是 "wx-call-${msg.id}"）。
     val graph = LocalTellevGraph.current
@@ -425,7 +463,8 @@ private fun CallPage(
         else -> WxAvatarGlow.None
     }
     // 画面时段（§8.4）：auto 按微信全局时间；固定白天 / 夜晚由 ⋯ 菜单当场切换。
-    val dayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+    // 文字版没有帧图，时段滤镜不参与（统一按白天 = 无滤镜无暗角）。
+    val dayPart = if (textCall) CallDayPart.DAY else when (normalizeCallDayNight(settings.callDayNight)) {
         WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
         WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
         else -> WechatTimeFormat.callDayPart(data.nowMillis)
@@ -501,9 +540,11 @@ private fun CallPage(
         timerText = WechatPromptKit.callClock(elapsed),
         frames = callFramePaths(data, chat, state.callId),
         xrayPaths = callXrayPaths(data, chat, state.callId),
+        textCall = textCall,
+        backgroundPath = callBackground,
         carouselKey = state.callId,
-        frameBusy = frameBusy && !state.endedNotice,
-        xrayBusy = xrayBusy && !state.endedNotice,
+        frameBusy = frameBusy && !state.endedNotice && !textCall,
+        xrayBusy = xrayBusy && !state.endedNotice && !textCall,
         messages = dialogue,
         generating = busy,
         endedNotice = state.endedNotice,
@@ -521,7 +562,7 @@ private fun CallPage(
         onMinimize = if (state.endedNotice) null else onMinimize,
         lensOpen = lensOpen,
         onLensDismiss = { lensOpen = false },
-        onLensOpen = { lensOpen = true },
+        onLensOpen = if (textCall) null else { { lensOpen = true } },
         sideTools = if (state.endedNotice) null else {
             {
                 CallSideTools(
@@ -550,11 +591,15 @@ private fun CallPage(
                 topicCardsOn = settings.callTopicCards,
                 xrayOn = settings.callXray,
                 darkUiOn = settings.callDarkUi,
+                textCall = textCall,
+                hasBackground = callBackground != null,
                 onSetDayNight = { onSaveSettings(settings.copy(callDayNight = it)) },
                 onToggleTopicCards = { onSaveSettings(settings.copy(callTopicCards = it)) },
                 onToggleXray = { onSaveSettings(settings.copy(callXray = it)) },
                 onToggleDarkUi = { onSaveSettings(settings.copy(callDarkUi = it)) },
                 onOpenActionEditor = { actionEditorOpen = true },
+                onPickBackground = { pickBackground.launch("image/*") },
+                onClearBackground = onClearCallBackground,
             )
         },
     ) {
@@ -616,7 +661,7 @@ private fun CallPage(
                     },
                     sendLabel = stringResource(R.string.wx_send),
                     hangUpLabel = stringResource(R.string.wx_call_hangup),
-                    showEye = settings.callXray,
+                    showEye = settings.callXray && !textCall,
                     xrayOn = state.xrayOn,
                     // 点一下切换的同时把状态讲清楚（用户拍板：就点弹窗，不设首次引导气泡）。
                     onToggleXrayOn = {
@@ -720,7 +765,11 @@ private fun SnapshotPage(
     var lensOpen by rememberSaveable(call.id) { mutableStateOf(false) }
     // 快照画面按通话当时的时间算时段（§8.4）：结束时刻优先（为 0 用开始时刻），
     // 回看时与当时一致；固定白天 / 夜晚的设置照常生效。
-    val dayPart = when (normalizeCallDayNight(settings.callDayNight)) {
+    val frames = callFramePaths(data, chat, call.id)
+    // 没有帧的通话快照（文字版通话，或帧没生成出来）：用背景图 / 大头像背景，不显示「等待画面」与透视。
+    val textCall = frames.isEmpty()
+    val callBackground = data.contact(call.contactId)?.callBackgroundPath?.takeIf { it.isNotBlank() }
+    val dayPart = if (textCall) CallDayPart.DAY else when (normalizeCallDayNight(settings.callDayNight)) {
         WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
         WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
         else -> WechatTimeFormat.callDayPart(
@@ -733,8 +782,10 @@ private fun SnapshotPage(
         dataRoot = dataRoot,
         contactId = call.contactId,
         timerText = WechatPromptKit.callClock(call.durationSec * 1000L),
-        frames = callFramePaths(data, chat, call.id),
+        frames = frames,
         xrayPaths = callXrayPaths(data, chat, call.id),
+        textCall = textCall,
+        backgroundPath = callBackground,
         carouselKey = call.id,
         frameBusy = false,
         messages = callDialogueMessages(chat, call.id),
@@ -747,7 +798,7 @@ private fun SnapshotPage(
         lensOpen = lensOpen,
         onLensDismiss = { lensOpen = false },
         // 快照不放 ⋯ 菜单（只读，§8.3），但右侧工具栏位置照常保留放大镜（有透视的帧才亮）。
-        onLensOpen = { lensOpen = true },
+        onLensOpen = if (textCall) null else { { lensOpen = true } },
     ) {
         // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -765,6 +816,10 @@ private fun CallStage(
     frames: List<String>,
     /** 与 [frames] 同序的透视图路径（2026-12-21 通话三期）：放大镜按当前帧取。 */
     xrayPaths: List<String?> = emptyList(),
+    /** 文字版通话（无画面）：不显示等待画面占位，用背景图或大头像背景，不出现透视。 */
+    textCall: Boolean = false,
+    /** 文字版通话的自传背景图（相对数据根）；null = 默认大头像背景。 */
+    backgroundPath: String? = null,
     carouselKey: String,
     frameBusy: Boolean,
     /** 透视图异步生成中（2026-12-21 修正轮）：主帧已渲染，顶栏转圈继续转。 */
@@ -861,11 +916,13 @@ private fun CallStage(
                 contactId = contactId,
                 avatarGlow = avatarGlow,
                 dayPart = dayPart,
+                textCall = textCall,
+                backgroundPath = backgroundPath,
                 onIndexChange = { frameIndex = it },
             )
         }
         // 帧生成中：旧帧上覆一层细微 shimmer（§1.3）。
-        if (frameBusy) {
+        if (frameBusy && !textCall) {
             val shimmer by rememberInfiniteTransition(label = "call-shimmer").animateFloat(
                 initialValue = 0f,
                 targetValue = 1f,
@@ -956,7 +1013,7 @@ private fun CallStage(
         // （2026-12-21 修正轮）：当前帧有透视 = 亮态可点，没有 = 暗态点了轻提示；透视异步
         // 生成完成后闪动提醒，但点开看过一次后这次就不再闪（2026-12-22 用户要求），等下一张
         // 新透视图再重新闪。快照页没有其它工具，但放大镜仍留在右侧同一位置可回看。
-        if ((sideTools != null || onLensOpen != null) && !endedNotice && !lensOpen) {
+        if ((sideTools != null || (onLensOpen != null && !textCall)) && !endedNotice && !lensOpen) {
             val toastEmpty = stringResource(R.string.wx_call_lens_empty)
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
                 // 展开态：列顶一个小箭头收起钮 + 工具列 + 放大镜。
@@ -975,9 +1032,9 @@ private fun CallStage(
                         Spacer(Modifier.height(8.dp))
                         if (sideTools != null) {
                             sideTools()
-                            if (onLensOpen != null) Spacer(Modifier.height(10.dp))
+                            if (onLensOpen != null && !textCall) Spacer(Modifier.height(10.dp))
                         }
-                        if (onLensOpen != null) {
+                        if (onLensOpen != null && !textCall) {
                             CallLensToolButton(
                                 ready = shownXray != null,
                                 flashing = lensFlashing,
@@ -1015,7 +1072,7 @@ private fun CallStage(
             )
         }
         // 放大镜透视态（2026-12-21 通话三期）：全屏镜片看当前帧的透视图，最上层。
-        if (lensOpen && shownXray != null) {
+        if (!textCall && lensOpen && shownXray != null) {
             CallLensOverlay(
                 xrayPath = shownXray,
                 dataRoot = dataRoot,
@@ -1214,6 +1271,7 @@ private fun CallHeader(
 /**
  * 通话页的 ⋯ 菜单内容（§8.3）：画面时段（单选三项，选中即生效——菜单无遮罩，画面当场可见）、
  * 话题卡开关、通话动作管理。写 [WechatSettings]，改动立即生效。
+ * [textCall] = 文字版通话（无画面）：隐藏画面时段 / 透视按钮，改为通话背景图上传 / 恢复默认。
  */
 @Composable
 private fun CallHeaderMenu(
@@ -1226,33 +1284,51 @@ private fun CallHeaderMenu(
     onToggleXray: (Boolean) -> Unit,
     onToggleDarkUi: (Boolean) -> Unit,
     onOpenActionEditor: () -> Unit,
+    textCall: Boolean = false,
+    hasBackground: Boolean = false,
+    onPickBackground: () -> Unit = {},
+    onClearBackground: () -> Unit = {},
 ) {
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_daynight)) },
-        enabled = false,
-        onClick = {},
-    )
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_daynight_auto)) },
-        leadingIcon = {
-            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_AUTO, onClick = null)
-        },
-        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_AUTO) },
-    )
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_daynight_day)) },
-        leadingIcon = {
-            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_DAY, onClick = null)
-        },
-        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_DAY) },
-    )
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_daynight_night)) },
-        leadingIcon = {
-            RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_NIGHT, onClick = null)
-        },
-        onClick = { onSetDayNight(WX_CALL_DAYNIGHT_NIGHT) },
-    )
+    if (textCall) {
+        // 文字版背景图：选一张相册图当通话背景，或恢复默认大头像背景。
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_background_pick)) },
+            onClick = onPickBackground,
+        )
+        if (hasBackground) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.wx_call_menu_background_reset)) },
+                onClick = onClearBackground,
+            )
+        }
+    } else {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_daynight)) },
+            enabled = false,
+            onClick = {},
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_daynight_auto)) },
+            leadingIcon = {
+                RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_AUTO, onClick = null)
+            },
+            onClick = { onSetDayNight(WX_CALL_DAYNIGHT_AUTO) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_daynight_day)) },
+            leadingIcon = {
+                RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_DAY, onClick = null)
+            },
+            onClick = { onSetDayNight(WX_CALL_DAYNIGHT_DAY) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_daynight_night)) },
+            leadingIcon = {
+                RadioButton(selected = dayNight == WX_CALL_DAYNIGHT_NIGHT, onClick = null)
+            },
+            onClick = { onSetDayNight(WX_CALL_DAYNIGHT_NIGHT) },
+        )
+    }
     DropdownMenuItem(
         text = { Text(stringResource(R.string.wx_call_menu_topic_cards)) },
         trailingIcon = {
@@ -1260,15 +1336,17 @@ private fun CallHeaderMenu(
         },
         onClick = { onToggleTopicCards(!topicCardsOn) },
     )
-    // 透视按钮显隐（2026-12-21 修正轮）：开 = 输入框旁展示透视眼睛开关；
-    // 关 = 不展示，透视功能整体不可用（眼睛点亮后一直生效，直到用户手动关掉）。
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.wx_call_menu_eye)) },
-        trailingIcon = {
-            Switch(checked = xrayOn, onCheckedChange = null)
-        },
-        onClick = { onToggleXray(!xrayOn) },
-    )
+    if (!textCall) {
+        // 透视按钮显隐（2026-12-21 修正轮）：开 = 输入框旁展示透视眼睛开关；
+        // 关 = 不展示，透视功能整体不可用（眼睛点亮后一直生效，直到用户手动关掉）。
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.wx_call_menu_eye)) },
+            trailingIcon = {
+                Switch(checked = xrayOn, onCheckedChange = null)
+            },
+            onClick = { onToggleXray(!xrayOn) },
+        )
+    }
     // 深色界面（2026-12-22）：切到深色半透明气泡 + 加深渐变 + 对话区限高 40% + 顶部渐隐。
     DropdownMenuItem(
         text = { Text(stringResource(R.string.wx_call_menu_dark_ui)) },
@@ -1316,11 +1394,39 @@ private fun CallFrameCarousel(
     contactId: String,
     avatarGlow: WxAvatarGlow,
     dayPart: CallDayPart,
+    textCall: Boolean = false,
+    backgroundPath: String? = null,
     onIndexChange: (Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
         val widthPx = constraints.maxWidth.toFloat()
         if (frames.isEmpty()) {
+            if (textCall) {
+                // 文字版通话（或已结束的通话快照）：有自传背景图就铺满，没有就大头像背景。
+                // 不显示「等待画面…」（文字版不生成帧，永远等不到）。
+                val bg = backgroundPath?.takeIf { it.isNotBlank() }
+                if (bg != null) {
+                    SubcomposeAsyncImage(
+                        model = File(dataRoot, bg),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(top = 96.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
+                            WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                        }
+                    }
+                }
+                return@BoxWithConstraints
+            }
             // 首帧还没到：头像压暗、整体放在顶栏下方（2026-12-21 通话三期——原来居中，
             // 「等待画面」字样会和底部气泡区撞在一起）；光环照常亮（§8.2）。
             Column(
@@ -2839,6 +2945,8 @@ internal fun WechatMinimizedCall(
     }
     val elapsed = (nowElapsed - call.startedElapsed).coerceAtLeast(0L)
     val thumb = callFramePaths(data, data.chat(call.chatId), call.callId).lastOrNull()
+    // 没有帧（文字版通话 / 帧没出来）：用联系人自传的通话背景图，再没有就大头像。
+    val callBackground = data.contact(call.contactId)?.callBackgroundPath?.takeIf { it.isNotBlank() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxW = constraints.maxWidth.toFloat()
         val maxH = constraints.maxHeight.toFloat()
@@ -2891,6 +2999,13 @@ internal fun WechatMinimizedCall(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         colorFilter = callDayColorFilter(dayPart),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else if (callBackground != null) {
+                    SubcomposeAsyncImage(
+                        model = File(dataRoot, callBackground),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {

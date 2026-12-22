@@ -367,13 +367,13 @@ class WechatReplyAssemblerTest {
         assertNull(groupMerge.pendingVideoCall)
     }
 
-    @Test fun `a phone reply may start a call only on the image tier single chat`() {
+    @Test fun `a phone reply may start a call on the text and image tier single chat`() {
         val callLines = WechatReplyParser.parseLines(
             "<wechat date=\"2026-12-05\" chatType=\"私聊\" chatName=\"江棠\">\n[视频来电]\n</wechat>",
         )
         val single = singleChat("c1", "p1")
         assertTrue(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_IMAGE, callLines))
-        assertFalse(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_TEXT, callLines))
+        assertTrue(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_TEXT, callLines))
         assertFalse(WechatReplyAssembler.acceptsIncomingCall(single, WX_TIER_VIDEO, callLines))
         val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "群", memberIds = listOf("p1"))
         assertFalse(WechatReplyAssembler.acceptsIncomingCall(group, WX_TIER_IMAGE, callLines))

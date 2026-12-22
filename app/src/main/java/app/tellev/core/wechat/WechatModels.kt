@@ -209,6 +209,11 @@ data class WxContact(
      * [ttsAutoGenerate] 使用）。
      */
     val ttsAutoPlay: Boolean = false,
+    /**
+     * 视频通话（文字版）的背景图路径，相对数据根；空 = 用默认背景（大头像）。用户在通话页
+     * ⋯ 菜单上传或恢复默认，按联系人各存一张。
+     */
+    val callBackgroundPath: String = "",
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }

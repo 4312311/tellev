@@ -181,9 +181,9 @@ wx_preset_mode_none	未导入预设，开启后聊天回复会报错
 wx_preset_mode_import_ok	已导入「%1$s」，聊天回复将走该预设
 wx_preset_mode_import_fail	预设文件解析失败：%1$s
 wx_prompt_tier_section	内容版本
-wx_prompt_tier_hint	一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。
+wx_prompt_tier_hint	一键把单聊、群聊、正文、朋友圈、视频通话一起换成这一版（正在用的自定义提示词会被换下、不会被删除；视频通话只有文字版和生图版）；也可以在下面每格的选择框里单独选。
 wx_prompt_tier_text	文字版
-wx_prompt_tier_text_note	不配图不配视频
+wx_prompt_tier_text_note	不配图不配视频（可视频通话，无画面）
 wx_prompt_tier_image	生图版
 wx_prompt_tier_image_note	可以发图片
 wx_prompt_tier_video	视频版
@@ -674,3 +674,8 @@ wx_tts_auto_generate	回复后自动生成语音
 wx_tts_auto_generate_hint	每次回复后自动逐条合成新语音消息（含视频通话台词），点开即可播放；手动点的语音排到正在生成的那条之后优先合成。
 wx_tts_auto_play	生成完自动播放
 wx_tts_auto_play_hint	配合「回复后自动生成语音」：自动合成的语音完成后自动播放一次，默认关闭。
+wx_call_menu_background_pick	更换通话背景图
+wx_call_menu_background_reset	恢复默认背景
+wx_call_tier_text_note	无画面（语音通话）
+wx_call_tier_image_note	画面由生图生成
+

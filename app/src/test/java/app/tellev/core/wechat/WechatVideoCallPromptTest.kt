@@ -24,9 +24,11 @@ class WechatVideoCallPromptTest {
 
     @Test fun `call reminder appends the call rules without replacing the format reminder`() {
         val d = data(contact("p1", "林雨"))
+        val imageCall = WechatSettings(promptTiers = mapOf(WechatPromptSlot.CALL.id to WX_TIER_IMAGE))
         val turn = WechatPromptKit.chatCallUserTurn(
             d, chat("p1"), mediaTier = WX_TIER_IMAGE,
             opening = false, outgoing = true, elapsedMillis = 47_000L, lastFramePrompt = null,
+            settings = imageCall,
         )
         // 常规格式尾注仍在（追加不替换）：时间标签与 <wechat> 块格式声明。
         assertTrue(turn.contains("<CurrentDateTime>"))
@@ -88,26 +90,68 @@ class WechatVideoCallPromptTest {
         assertTrue(!WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars).contains("请重新输出带台词的一轮"))
     }
 
-    @Test fun `the image tier single prompt teaches how to start a call and shows the action line`() {
-        val image = WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE)
-        assertTrue(image.contains("你可以主动给 {{user}} 打视频通话"))
-        assertTrue(image.contains("[视频来电]"))
-        assertTrue(image.contains("这一轮就只写这一行"))
-        assertTrue(image.contains("来电动作行示例"))
-        // 其他档位没有通话能力，也没有来电规则。
-        listOf(WX_TIER_TEXT, WX_TIER_VIDEO).forEach { tier ->
+    @Test fun `the text and image tier single prompt teach how to start a call and show the action line`() {
+        // 文字版（无画面通话）与生图版都有通话能力；视频版没有。
+        listOf(WX_TIER_IMAGE, WX_TIER_TEXT).forEach { tier ->
             val prompt = WechatPromptKit.initialSingleChatPrompt(tier)
-            assertTrue("$tier must not declare calls", !prompt.contains("[视频来电]"))
-            assertTrue("$tier must not teach calls", !prompt.contains("你可以主动给 {{user}} 打视频通话"))
+            assertTrue("$tier", prompt.contains("你可以主动给 {{user}} 打视频通话"))
+            assertTrue("$tier", prompt.contains("[视频来电]"))
+            assertTrue("$tier", prompt.contains("这一轮就只写这一行"))
+            assertTrue("$tier", prompt.contains("来电动作行示例"))
+            // 通话来电是第 8 条，条数规则仍是第 12 条，通话提示词引用它。
+            assertTrue("$tier", prompt.contains("8. 你可以主动给 {{user}} 打视频通话"))
+            assertTrue("$tier", prompt.contains("12. 一次回复 1~15 条"))
         }
+        val video = WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO)
+        assertTrue(!video.contains("[视频来电]"))
+        assertTrue(!video.contains("你可以主动给 {{user}} 打视频通话"))
     }
 
-    @Test fun `the image tier story prompt shows the call action line`() {
-        val image = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
-        assertTrue(image.contains("[视频来电]"))
-        assertTrue(image.contains("来电动作行的写法示例"))
-        assertTrue(image.contains("想给 TA 看什么"))
+    @Test fun `the text and image tier story prompt show the call action line`() {
+        listOf(WX_TIER_IMAGE, WX_TIER_TEXT).forEach { tier ->
+            val prompt = WechatPromptKit.initialStoryWechatPrompt(tier)
+            assertTrue("$tier", prompt.contains("[视频来电]"))
+            assertTrue("$tier", prompt.contains("来电动作行的写法示例"))
+            assertTrue("$tier", prompt.contains("想给 TA 看什么"))
+        }
         assertTrue(!WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO).contains("[视频来电]"))
+    }
+
+    @Test fun `the text tier call prompt has no picture frame and keeps the voice and prop rules`() {
+        val text = WechatPromptKit.initialCallPrompt(WX_TIER_TEXT)
+        assertTrue(text.contains("【视频通话中】"))
+        assertTrue(text.contains("文字版，没有视频画面"))
+        assertTrue(text.contains("[视频通话·语音]"))
+        assertTrue(text.contains("[视频通话·道具]"))
+        assertTrue(text.contains("[挂断]"))
+        assertTrue(text.contains("不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]"))
+        assertTrue(text.contains("条数节奏沿用第 12 条"))
+        assertTrue(text.contains("这个版本没有画面"))
+        // 图像帧相关的东西整套不在文字版默认文案里。
+        assertTrue(!text.contains("[视频通话·画面]{{chatName}}"))
+        assertTrue(!text.contains("img_Declare"))
+        assertTrue(!text.contains("[image]"))
+        assertTrue(!text.contains("[image_xray]"))
+        assertTrue(!text.contains("生图"))
+        // 生图版默认文案保持原样，仍教画面帧行。
+        val image = WechatPromptKit.initialCallPrompt(WX_TIER_IMAGE)
+        assertTrue(image.contains("[视频通话·画面]"))
+        assertTrue(image.contains("img_Declare"))
+        assertEquals(image, WechatPromptKit.initialCallPrompt())
+    }
+
+    @Test fun `a text tier call turn never carries xray rules even with the toggle on`() {
+        val d = data(contact("p1", "林雨"))
+        val turn = WechatPromptKit.chatCallUserTurn(
+            d, chat("p1"), mediaTier = WX_TIER_TEXT,
+            opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
+            xrayOn = true,
+        )
+        assertTrue(turn.contains("【视频通话中】"))
+        assertTrue(turn.contains("文字版，没有视频画面"))
+        assertTrue(!turn.contains("本轮强制画面"))
+        assertTrue(!turn.contains("[image_xray]"))
+        assertTrue(!turn.contains("img_Declare"))
     }
 
     @Test fun `a call round never carries the call history guard`() {
@@ -151,7 +195,7 @@ class WechatVideoCallPromptTest {
     }
 
     @Test fun `preset mode call tail keeps the call rules and the priority declaration last`() {
-        val settings = WechatSettings()
+        val settings = WechatSettings(promptTiers = mapOf(WechatPromptSlot.CALL.id to WX_TIER_IMAGE))
         val d = data(contact("p1", "林雨"))
         val vars = WechatPromptKit.buildChatMacros(d, chat("p1"), 0L)
         val tail = WechatPromptKit.presetModeCallTail(settings, chat("p1"), vars)

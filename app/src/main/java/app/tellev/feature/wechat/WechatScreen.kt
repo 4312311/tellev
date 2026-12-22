@@ -590,6 +590,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     onToggleCover = { viewModel.setCallCovered(it) },
                     onSendProp = { id, count -> viewModel.sendCallProp(id, count) },
                     onToggleXrayOn = { viewModel.toggleCallXray() },
+                    onSaveCallBackground = { bytes, ext -> viewModel.saveCallBackground(call.contactId, bytes, ext) },
+                    onClearCallBackground = { viewModel.clearCallBackground(call.contactId) },
                     onEditMessage = { id, text, inner -> viewModel.editMessage(call.chatId, id, text, inner) },
                     onDeleteMessage = { viewModel.deleteMessage(call.chatId, it) },
                 )

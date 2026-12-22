@@ -1225,8 +1225,8 @@ class WechatPromptKitTest {
             assertTrue("tier $tier order", pending < occasion && occasion < plotDecides)
             // 自查项也查在场 / 发不了的人。
             assertTrue("tier $tier", prompt.contains("有就把 TA 那几行删掉"))
-            // 后面的条目顺延编号，仍然连续；生图版多出 [视频来电] 一条（§4.2），文字版 / 视频版没有。
-            val numbered = if (tier == WX_TIER_IMAGE) {
+            // 后面的条目顺延编号，仍然连续；文字版 / 生图版多出 [视频来电] 一条（§4.2），视频版没有。
+            val numbered = if (tier != WX_TIER_VIDEO) {
                 assertTrue("tier $tier missing call line", prompt.contains("[视频来电]"))
                 assertTrue("tier $tier", prompt.contains("正文里不要写通话中的对话内容"))
                 listOf("5. 剧情合适时可以让对方打来视频通话", "6. 一次回复可以输出多个", "7. 联系人在微信里聊天时", "8. 联系人在微信里的称呼")
@@ -1341,7 +1341,8 @@ class WechatPromptKitTest {
     }
 
     @Test fun `every built-in picture line uses the universal placeholder format`() {
-        WechatPromptSlot.entries.filter { it.tiered }.forEach { slot ->
+        // The call slot is tiered too, but its picture line is a frame of the call, not a chat [图片] line.
+        WechatPromptSlot.entries.filter { it.tiered && it != WechatPromptSlot.CALL }.forEach { slot ->
             val image = slot.defaultText(WX_TIER_IMAGE)
             assertTrue("$slot image", image.contains(placeholderImage))
             assertTrue("$slot image rule", image.contains("用中文、英文或标签写都可以"))
@@ -1387,7 +1388,7 @@ class WechatPromptKitTest {
     }
 
     @Test fun `every tiered slot teaches the placeholders and its example says so`() {
-        val tiered = WechatPromptSlot.entries.filter { it.tiered }
+        val tiered = WechatPromptSlot.entries.filter { it.tiered && it != WechatPromptSlot.CALL }
         val imageSettings = WechatSettings(promptTiers = tiered.associate { it.id to WX_TIER_IMAGE })
         tiered.forEach { slot ->
             val byBook = slot.defaultText(WX_TIER_IMAGE, worldBookImageRules = true)
@@ -1408,7 +1409,7 @@ class WechatPromptKitTest {
             assertEquals("$slot/text", slot.defaultText(WX_TIER_TEXT), slot.defaultText(WX_TIER_TEXT, worldBookImageRules = true))
         }
         // On the media tiers the built-in format is the same; only the stronger sentence is added.
-        WechatPromptSlot.entries.filter { it.tiered }.forEach { slot ->
+        WechatPromptSlot.entries.filter { it.tiered && it != WechatPromptSlot.CALL }.forEach { slot ->
             listOf(WX_TIER_IMAGE, WX_TIER_VIDEO).forEach { tier ->
                 val builtin = slot.defaultText(tier)
                 val byBook = slot.defaultText(tier, worldBookImageRules = true)
@@ -1454,29 +1455,32 @@ class WechatPromptKitTest {
         createdAtMillis = 1L, fromAi = true, callId = "call-1",
     )
 
-    @Test fun `image tier chat prompts explain call history lines and forbid imitating them`() {
-        listOf(
-            WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE),
-            WechatPromptKit.initialGroupChatPrompt(WX_TIER_IMAGE),
-        ).forEach { prompt ->
-            assertTrue(prompt.contains("[视频通话·语音]"))
-            assertTrue(prompt.contains("[视频通话·画面]"))
-            assertTrue(prompt.contains("只当背景"))
+    @Test fun `text and image tier chat prompts explain call history lines and forbid imitating them`() {
+        // 文字版也有视频通话了（无画面），历史里的通话行同样要提醒别照抄；视频版没有通话能力。
+        listOf(WX_TIER_IMAGE, WX_TIER_TEXT).forEach { tier ->
+            listOf(
+                WechatPromptKit.initialSingleChatPrompt(tier),
+                WechatPromptKit.initialGroupChatPrompt(tier),
+            ).forEach { prompt ->
+                assertTrue("$tier", prompt.contains("[视频通话·语音]"))
+                assertTrue("$tier", prompt.contains("[视频通话·画面]"))
+                assertTrue("$tier", prompt.contains("只当背景"))
+            }
+            val story = WechatPromptKit.initialStoryWechatPrompt(tier)
+            assertTrue("$tier", story.contains("不要在 <wechat> 块里写这两种行"))
         }
-        val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
-        assertTrue(story.contains("不要在 <wechat> 块里写这两种行"))
-        // 其他档位没有视频通话能力，文案不动。
-        assertFalse(WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT).contains("[视频通话·语音]"))
+        assertFalse(WechatPromptKit.initialSingleChatPrompt(WX_TIER_VIDEO).contains("[视频通话·语音]"))
         assertFalse(WechatPromptKit.initialGroupChatPrompt(WX_TIER_VIDEO).contains("[视频通话·语音]"))
         assertFalse(WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO).contains("[视频通话·语音]"))
     }
 
-    @Test fun `the user turn carries the call history guard only for image tier windows that show calls`() {
+    @Test fun `the user turn carries the call history guard for text and image windows that show calls`() {
         val called = data(contacts = listOf(contact("p1", "林雨")))
             .copy(chats = listOf(singleChat("p1", listOf(callMessage()))))
         val chat = called.chats.single()
         assertTrue(WechatPromptKit.chatUserTurn(called, chat, mediaTier = WX_TIER_IMAGE).contains("这次不是通话，不要模仿"))
-        assertFalse(WechatPromptKit.chatUserTurn(called, chat, mediaTier = WX_TIER_TEXT).contains("这次不是通话，不要模仿"))
+        assertTrue(WechatPromptKit.chatUserTurn(called, chat, mediaTier = WX_TIER_TEXT).contains("这次不是通话，不要模仿"))
+        assertFalse(WechatPromptKit.chatUserTurn(called, chat, mediaTier = WX_TIER_VIDEO).contains("这次不是通话，不要模仿"))
         val plain = data(contacts = listOf(contact("p1", "林雨"))).copy(chats = listOf(singleChat("p1")))
         assertFalse(WechatPromptKit.chatUserTurn(plain, plain.chats.single(), mediaTier = WX_TIER_IMAGE).contains("这次不是通话"))
         // 通话轮次不加：通话规则要求写 [视频通话]。
@@ -1493,7 +1497,8 @@ class WechatPromptKitTest {
         val d = data(contacts = listOf(contact("p1", "林雨")))
             .copy(chats = listOf(singleChat("p1", listOf(callMessage())), group))
         assertTrue(WechatPromptKit.chatUserTurn(d, group, mediaTier = WX_TIER_IMAGE).contains("这次不是通话，不要模仿"))
-        assertFalse(WechatPromptKit.chatUserTurn(d, group, mediaTier = WX_TIER_TEXT).contains("这次不是通话"))
+        assertTrue(WechatPromptKit.chatUserTurn(d, group, mediaTier = WX_TIER_TEXT).contains("这次不是通话，不要模仿"))
+        assertFalse(WechatPromptKit.chatUserTurn(d, group, mediaTier = WX_TIER_VIDEO).contains("这次不是通话"))
     }
 
     @Test fun `preset mode tail carries the guard before the priority declaration`() {
@@ -1512,11 +1517,12 @@ class WechatPromptKitTest {
         assertFalse(callTail.contains("这次不是通话"))
     }
 
-    @Test fun `story chats header marks call lines as background on the image tier`() {
+    @Test fun `story chats header marks call lines as background on text and image tiers`() {
         val d = data(contacts = listOf(contact("p1", "林雨")))
             .copy(chats = listOf(singleChat("p1", listOf(callMessage()))))
         assertTrue(WechatPromptKit.storyChats(d, 10, WX_TIER_IMAGE).contains("不要在 <wechat> 块里模仿"))
-        assertFalse(WechatPromptKit.storyChats(d, 10, WX_TIER_TEXT).contains("不要在 <wechat> 块里模仿"))
+        assertTrue(WechatPromptKit.storyChats(d, 10, WX_TIER_TEXT).contains("不要在 <wechat> 块里模仿"))
+        assertFalse(WechatPromptKit.storyChats(d, 10, WX_TIER_VIDEO).contains("不要在 <wechat> 块里模仿"))
         val plain = data(contacts = listOf(contact("p1", "林雨"))).copy(chats = listOf(singleChat("p1")))
         assertFalse(WechatPromptKit.storyChats(plain, 10, WX_TIER_IMAGE).contains("不要在 <wechat> 块里模仿"))
     }

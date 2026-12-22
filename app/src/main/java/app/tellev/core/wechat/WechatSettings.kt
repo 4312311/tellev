@@ -108,7 +108,8 @@ data class WechatSettings(
     val promptSelection: Map<String, String> = emptyMap(),
     /**
      * 带档位的槽位（[WechatPromptSlot.tiered]）当前选用的内置版本（[WechatPromptSlot.id] →
-     * [WX_TIERS] 之一）。没记录或不认识 = 文字版。
+     * [WechatPromptSlot.tierChoices] 之一）。没记录或不认识 = 文字版；CALL 槽的旧存档由
+     * [WechatSettingsStore] 的迁移按单聊档位补齐。
      */
     val promptTiers: Map<String, String> = emptyMap(),
     /**
@@ -296,10 +297,24 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
     suspend fun load(): WechatSettings = runCatching {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
-        migrateLegacyCustomApi(json.decodeFromJsonElement(
+        migrateCallPromptTier(migrateLegacyCustomApi(json.decodeFromJsonElement(
             WechatSettings.serializer(), migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(element.jsonObject)),
-        ))
+        )))
     }.getOrDefault(WechatSettings())
+
+    /**
+     * 「视频通话提示词」槽位分档位之前不存在 call 的档位记录：旧存档里没有这一项的，按当前
+     * 单聊档位补上（生图版 → 生图版，其余 → 文字版）。补过之后按普通档位记录走，用户后续
+     * 自己改这格的档位照存；没迁移的话 normalizeTier 的默认文字版会把老生图版用户的通话
+     * 提示词悄悄换成无画面版。
+     */
+    private fun migrateCallPromptTier(settings: WechatSettings): WechatSettings {
+        val callId = WechatPromptSlot.CALL.id
+        // 没有选过任何档位的存档按默认文字版读，无需写死一条 call 记录。
+        if (settings.promptTiers.isEmpty() || callId in settings.promptTiers) return settings
+        val tier = if (settings.slotTier(WechatPromptSlot.SINGLE) == WX_TIER_IMAGE) WX_TIER_IMAGE else WX_TIER_TEXT
+        return settings.copy(promptTiers = settings.promptTiers + (callId to tier))
+    }
 
     /**
      * 旧版单配置（url/模型/路径 + 唯一密钥）→ 首份 [WxCustomApiProfile]（id 固定

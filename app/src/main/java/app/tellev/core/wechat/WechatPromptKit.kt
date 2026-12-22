@@ -278,7 +278,9 @@ object WechatPromptKit {
         else ->
             "绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用：情绪上来了、话多的时候发 [语音]；" +
                 "节日、道谢、开玩笑时发 [红包]；剧情里涉及钱时发 [转账]；约见面或报行踪时发 [定位]；" +
-                "想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。"
+                "想针对 {{user}} 的某句话回应时用 [引用]。不要为了展示功能硬用。" +
+                "聊天记录里如果出现 [视频通话·语音] / [视频通话·画面] 行，那是以前视频通话留下的记录，只当背景，不要模仿——" +
+                "普通回复里不要输出这两种行（也不要写 [挂断]）。"
     }
 
     /**
@@ -297,7 +299,9 @@ object WechatPromptKit {
                 "——随手拍的一段眼前的热闹，一轮里合计最多两段，没人有视频可发就都是文字。" +
                 "其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。"
         else ->
-            "绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。"
+            "绝大多数消息用 [文本]。其他类型只在人设和剧情自然需要时才用，不要为了展示功能硬用。" +
+                "群成员与用户的私聊记录里可能出现 [视频通话·语音] / [视频通话·画面] 行，那是以前视频通话的记录，只当背景，" +
+                "不要在群回复里模仿；这个窗口不会产生这两种行。"
     }
 
     /**
@@ -402,8 +406,9 @@ object WechatPromptKit {
         }
         // Both media tiers hand their tags to the book's rules; the text tier has no media.
         val byBook = worldBookImageRules && normalizeTier(tier) != WX_TIER_TEXT
-        // Video calls exist on the image tier only ([WechatViewModel.videoCallAvailable]).
-        val callOffset = if (normalizeTier(tier) == WX_TIER_IMAGE) 1 else 0
+        // Video calls exist on the text and image tiers ([WechatViewModel.videoCallAvailable]);
+        // the video tier has no calls, so its rules keep the shorter numbering.
+        val callOffset = if (tierSupportsCall(tier)) 1 else 0
         return promptLines(
         listOf(
             "你正在微信上和 {{user}} 私聊，扮演「{{chatName}}」。微信里的当前时间是 {{now}}。请遵守：",
@@ -776,16 +781,16 @@ object WechatPromptKit {
                     "一时走不开的场合（开会、上课这类）不算发不了：会晚回、回得短，或者散了才回，消息时间照这个写。" +
                     "发动态、点赞、评论也是同一个道理。",
                 "4. 过了上一条的场合之后，待处理的事回应完或这轮不适合回应时，写不写其余微信由剧情决定：剧情合适的时候，联系人或群聊可以主动给 {{user}} 发消息（<wechat> 块），联系人也可以发朋友圈，或给已有、新发的动态点赞和评论（<moments> 块）。不要为了写而写，不要每轮都发，也不必把所有窗口都写满；没有合适的内容，这一轮就一个块都不写、只写正文——这是完全正常的（但时间标签照常必须写）。",
-            ) + (if (normalizeTier(tier) == WX_TIER_IMAGE) listOf(
+            ) + (if (tierSupportsCall(tier)) listOf(
                 // §4.2 视频通话设计文档：文字版 / 生图版正文声明视频来电能力（行标签全文统一
                 // [视频来电]）；视频版不含这段——AI 拿不到格式声明就输出不了可解析的来电行。
                 "5. 剧情合适时可以让对方打来视频通话——真的很想见 TA、想给 TA 看什么、有话不适合打字说、吃醋或撒娇求证、剧情需要当面说。写法：在对应私聊的 <wechat> 块里单独写一行 [视频来电]，这一轮那个块里就只写这一行、不写别的消息行；它不产生消息，{{user}} 接不接由 TA 决定。要克制：刚挂断、刚被拒、TA 明显在忙或场合不合适时不要打，不要连续两轮发起。接通后的通话内容由之后的通话请求产生，正文里不要写通话中的对话内容。",
             ) else emptyList()) + listOf(
-                (if (normalizeTier(tier) == WX_TIER_IMAGE) "6." else "5.") +
+                (if (tierSupportsCall(tier)) "6." else "5.") +
                     " 一次回复可以输出多个 <wechat> 块——每个块写一个窗口，私聊、群聊都可以，有几个窗口有话就写几个块——和最多一个 <moments> 块。块与块之间、块的前后都不要写解释。",
-                (if (normalizeTier(tier) == WX_TIER_IMAGE) "7." else "6.") +
+                (if (tierSupportsCall(tier)) "7." else "6.") +
                     " 联系人在微信里聊天时守下面这条，和 TA 在微信里单独聊时一样：" + NO_NAG_RULE,
-                (if (normalizeTier(tier) == WX_TIER_IMAGE) "8." else "7.") +
+                (if (tierSupportsCall(tier)) "8." else "7.") +
                     " 联系人在微信里的称呼、态度、亲疏要跟正文当前的阶段一致：" + stageRule("上面列出的联系人和群成员", "他们", "正文最近的剧情和上面的聊天记录"),
                 "",
                 "【三、块的写法】",
@@ -842,7 +847,7 @@ object WechatPromptKit {
                     else -> "这个版本没有 [图片] 和 [视频]，不要输出它们；聊天记录里已有的 [图片]、[视频] 行是以前发的，只当背景，不要模仿。"
                 },
                 "  聊天记录里 [内心] 后面是那个人没说出口的话，只有 TA 自己知道：{{user}} 和别的角色都不能像是听见了它，更不能替 {{user}} 写内心。角色只知道 TA 自己参与的对话和看到的朋友圈：不要把别人私聊里的内容、别的渠道的对话或别人没说出口的 [内心] 写进群聊或另一个私聊，也不要让不知道的角色提起它们。" +
-                    (if (normalizeTier(tier) == WX_TIER_IMAGE)
+                    (if (tierSupportsCall(tier))
                         "聊天记录里的 [视频通话·语音]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，不要在 <wechat> 块里写这两种行（也不要写 [挂断]）。"
                     else ""),
                 "4. 发送人写发这条消息的人的昵称：联系人和群成员用上面列出的昵称，{{user}} 自己发的写「{{wxMe}}」。[引用] 里被引用那句的发送人也一样；整行最前面的发送人仍是发这条回复的人，不要把被引用的人写到最前面。",
@@ -860,7 +865,7 @@ object WechatPromptKit {
                 "",
                 "格式示例（名字、时间和内容都是示意——窗口、成员和编号实际按上面列出的和剧情来写；像下面这样，一次回复可以同时写多个窗口，私聊群聊都可以，也可以只有一个块或没有块。时间标签按第一部分的要求，放在所有块的后面。" +
                     "示例里的 [领取红包] 和 [抢红包] 只是演示动作行的写法——动作行处理的是还没被领 / 收的红包和转账（看行尾状态），示例的上下文里并没有这样的红包，不要照抄；" +
-                    (if (normalizeTier(tier) == WX_TIER_IMAGE) "末尾另有一段 [视频来电] 的动作行写法示例，只在剧情真的要打来时用。" else "") +
+                    (if (tierSupportsCall(tier)) "末尾另有一段 [视频来电] 的动作行写法示例，只在剧情真的要打来时用。" else "") +
                     "这个示例假设：上面朋友圈的最后一条是 #4，所以新动态编号从 #5 起；#2 下已有评论 2.1）。" +
                     placeholderNote() + "示例：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
@@ -894,7 +899,7 @@ object WechatPromptKit {
                 "</moments>",
                 "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>",
                 """<moments> 部分说明：post id="5" 是林雨新发的动态，后面三行是它的赞、评论和对评论的回复（5.2 回复 5.1）；post id="6" 是陈阳新发的动态，没有人互动；最后两行是对已有动态 #2 的赞和评论，因为 #2 下已有 2.1，新评论的编号是 2.2。""",
-            ) + (if (normalizeTier(tier) == WX_TIER_IMAGE) listOf(
+            ) + (if (tierSupportsCall(tier)) listOf(
                 "",
                 "来电动作行的写法示例（只在剧情真的要打来时用：私聊 <wechat> 块里只写这一行、块里不写别的消息行；它不产生消息，接不接由 {{user}} 决定；接通后的通话内容由之后的通话请求产生，正文里不要写）：",
                 """<wechat date="2026-12-05" chatType="私聊" chatName="林雨">""",
@@ -1088,7 +1093,7 @@ object WechatPromptKit {
             append("各窗口的聊天记录（由早到晚，每行一条，格式：[yyyy-MM-dd HH:mm] [消息类型]昵称: 内容")
             // 支持通话的档位：私聊里的通话行会被模型照抄进 <wechat> 块，补一句"只当背景"（同
             // [callHistoryGuard] 的道理，但这里是非槽位的块头，自存正文预设的用户也能收到）。
-            if (normalizeTier(mediaTier) == WX_TIER_IMAGE &&
+            if (tierSupportsCall(mediaTier) &&
                 data.chats.any { c -> c.type == WX_CHAT_SINGLE && c.messages.any { it.callId != null } }
             ) {
                 append("；[视频通话·语音] / [视频通话·画面] 行是以前视频通话的记录，只当背景，不要在 <wechat> 块里模仿")
@@ -1327,14 +1332,20 @@ object WechatPromptKit {
         "（聊天记录里的 [视频通话·语音]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，" +
             "这次不是通话，不要模仿；要发画面就按 [图片] 写。）"
 
+    /** 文字版的历史通话行说明：文字版没有 [图片]，不教模型“按 [图片] 写”，只要求别照抄通话行。 */
+    private const val CALL_HISTORY_GUARD_TEXT =
+        "（聊天记录里的 [视频通话·语音]、[视频通话·画面] 行是以前视频通话留下的记录，只当背景，" +
+            "这次不是通话，不要模仿。）"
+
     /**
-     * [CALL_HISTORY_GUARD] when the request is on the image tier and the window can actually
-     * show call lines: the window's own messages for a private chat ([WxMessage.callId]), a
-     * member's private chat with the user for a group window (its 「群成员与用户的私聊记录」
-     * block). Anything else reads as no call history. Empty otherwise.
+     * [CALL_HISTORY_GUARD] / [CALL_HISTORY_GUARD_TEXT] when the request is on a tier that can
+     * hold calls (text, image) and the window can actually show call lines: the window's own
+     * messages for a private chat ([WxMessage.callId]), a member's private chat with the user
+     * for a group window (its 「群成员与用户的私聊记录」 block). Anything else reads as no call
+     * history. Empty otherwise.
      */
     fun callHistoryGuard(data: WechatData, chat: WxChat, mediaTier: String?): String {
-        if (normalizeTier(mediaTier) != WX_TIER_IMAGE) return ""
+        if (!tierSupportsCall(mediaTier)) return ""
         val visible = if (chat.type == WX_CHAT_GROUP) {
             chat.memberIds.any { member ->
                 data.chats.any { c ->
@@ -1344,7 +1355,11 @@ object WechatPromptKit {
         } else {
             chat.messages.any { it.callId != null }
         }
-        return if (visible) CALL_HISTORY_GUARD else ""
+        return when {
+            !visible -> ""
+            tierCallHasFrames(mediaTier) -> CALL_HISTORY_GUARD
+            else -> CALL_HISTORY_GUARD_TEXT
+        }
     }
 
     /**
@@ -1490,11 +1505,11 @@ object WechatPromptKit {
             "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
-            (if (xrayOn) "\n\n" + expandMacros(CALL_XRAY_RULE, vars) else "")
+            (if (xrayOn && tierCallHasFrames(mediaTier)) "\n\n" + expandMacros(CALL_XRAY_RULE, vars) else "")
     }
 
     /**
-     * 通话回复的默认规则（写入「视频通话提示词」槽位，用户可复制修改）。输出行类型与历史标注
+     * 通话回复的默认规则（写入「视频通话提示词」槽位，用户可复制修改；生图版）。输出行类型与历史标注
      * 同一套（2026-12-21 通话三期改名）：台词 `[视频通话·语音]`、画面 `[视频通话·画面]`、
      * 道具 `[视频通话·道具]`。**AI 不输出 `[视频通话·动作]` 行**——动作是用户侧的输入
      * （历史标注里只读），教了 AI 反而会越权替用户发动作（2026-12-21 修正轮实测）。
@@ -1530,7 +1545,47 @@ object WechatPromptKit {
         </wechat>
     """.trimIndent()
 
-    fun initialCallPrompt(): String = INITIAL_CALL_PROMPT
+    /**
+     * 通话回复的默认规则（文字版）：没有生图，画面区只放背景图，所以不教 `[视频通话·画面]`
+     * 帧行（也不再提 [img_Declare] / [image]）；动作、表情、神态写进台词行里的括号描述。其余
+     * （台词 / 朗读指令 / 道具 / 挂断 / 历史动作只读）与生图版一致。
+     */
+    private val INITIAL_CALL_TEXT_PROMPT = """
+        【视频通话中】当前正在与对方进行视频通话（文字版，没有视频画面），块内每行的消息类型只能用以下标签（发送人一律写「{{chatName}}」，格式都是「[HH:mm] [类型]发送人: 内容」）：
+        - [视频通话·语音]：说出口的台词，格式为「[HH:mm] [视频通话·语音]{{chatName}}: 内容」。语气像在说话而不是打字；条数节奏沿用第 12 条（一次回复 1~15 条，聊得火热就连发，条数由关系、话题和情绪决定），不要因为「在打电话」就只回一两句。
+        - 台词正文只写可朗读的文字与标点（后台会过滤 [内心] 与非对白符号）：
+          * 句中停顿用「，」（顿号、冒号、分号统一改写为「，」）；句末用「。」「？」「！」（不连堆标点）。
+          * 迟疑用「……」（不用 `...`，一轮最多 1~2 次，不要拿它当句号）；打断或转折用「——」；软糯拖尾仅用全角「～」（每句最多 1 个，禁止半角 `~`）。
+          * 严禁 emoji、*星号* 动作、引号包裹台词、说话人前缀或“用xx语气说：”。
+          * 句首、转折处自然穿插短语气词（如 哼、啧、哎呀、嗯、哈？、欸），避免连续多句都用「啊/呀/吧」收尾；单段尽量控制在短口语块（约 1~35 字），偏长时直接在句内拆成多段。
+        - 朗读指令采用 VoxCPM2 可控克隆格式，写在对应片段最前面的半角圆括号 ( ) 内（后台支持单条内多段切分并合并音频，禁止只有括号没有正文，也不要输出无括号的台词）：
+          * 每段必须带 1 个括号，紧跟可念出的台词；括号内只写听得出来的「情绪，语速/音量，质感/尾音」2~3 个短词（每词≤4字，逗号分隔，正向描述，禁用「带着/的/又」等连接词与剧情心理词），如 `(戏谑，语速偏慢，气声重)`、`(羞恼，语速加快，音量高)`、`(慵懒，压低音量，尾音扬)`。
+          * 同一条内情绪明显转折或长句拆段时，可直接连续写多段 `(指令)正文`，如 `(恼怒，语速快，音量高)哈？阿姨要是贫乳，白银市就没大胸女人了！(冷笑，压低声，带戏谑)啧，刚才谁眼珠子直勾勾往下瞅的，(促狭，尾音扬)嗯，真当屏幕反光我看不见啊？`
+          * 方言角色需同步替换正文词汇与语序（括号注明方言名，如 `(四川话，语速快，泼辣)`）；人设无方言则不用。纯视觉动作不写进朗读括号。
+        - 台词末尾可选跟一句没说出口的心里话，写成 [内心]心里话（只在口是心非或情绪起伏大时写，一轮最多一两条）。
+        - [视频通话·道具]：双方共用的大屏互动特效，输出后对方的屏幕上会真的播放对应的全屏动画（播完自动恢复）。可用道具仅限五种，[prop:] 里写道具名：大锤（对方的屏幕会猛地震一下并出现裂纹）、水枪（水花会铺满对方的屏幕）、口红印（对方屏幕上会盖下一个大红唇印）、戳一戳（对方的屏幕会轻晃一下，连戳就在名字后带次数，如 [prop:戳一戳:3]）、爱心（一颗大爱心会从对方屏幕底部升起）。不要每轮都用：只在情绪上头、打闹或被对方用道具挑衅时才回敬，一轮最多 1 条道具行。
+        - 这个版本没有画面：不要输出 [视频通话·画面]；你自己的动作、表情、神态写进 [视频通话·语音] 的台词里（放在朗读括号后面，用括号写明，如 `(羞恼，语速快)（凑近镜头）你再说一遍？`）。聊天记录里如有以前的 [视频通话·画面] 行，只当背景，不要模仿。
+        - [视频通话·动作]：只属于 {{user}} 的纯动作行——历史里 {{user}} 的 [视频通话·动作] 行是 TA 在通话里做的动作或设备状态（没有台词，内容通常是括号里的动作，如（凑近镜头））。你只读不写，不要输出这种行；你自己的动作、表情、神态写进 [视频通话·语音] 的台词里。
+        - 要结束通话时单独输出一行 [挂断]，该行之后不要再有消息行。
+        - 不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]、红包、转账、定位、引用等其他内容；也不要替 {{user}} 发动作或道具——历史里 {{user}} 的动作 / 道具行都是 TA 真实做的，你只管接住。
+
+        输出格式示例（只演示写法，实际按这一轮的内容取舍；示例里没有 [视频通话·画面]（这个版本没有画面），也没有 [挂断]（只在要结束通话时单独写一行））：
+        <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>
+        <wechat date="yyyy-MM-dd" chatType="私聊" chatName="{{chatName}}">
+        [23:15] [视频通话·语音]{{chatName}}: (急促，语速快，音量高)欸？听得到我说话吗？
+        [23:15] [视频通话·语音]{{chatName}}: (平缓，语速稳，气声轻)嗯，信号刚晃了下，这会儿稳了。
+        [23:15] [视频通话·语音]{{chatName}}: (压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～
+        [23:17] [视频通话·道具]{{chatName}}: [prop:口红印]
+        [23:17] [视频通话·语音]{{chatName}}: (恼怒，语速快，音量高)哈？这破网怎么又卡！(戏谑，语速慢，带笑意)嗯，算你识相——刚才说到哪儿了？[内心]其实一直在看你
+        </wechat>
+    """.trimIndent()
+
+    /**
+     * 通话提示词的内置默认：按档位取（[WechatPromptSlot.CALL.tierChoices] 只有文字版 / 生图版；
+     * 其他值按生图版返回，视频版本来没有通话入口）。
+     */
+    fun initialCallPrompt(tier: String? = WX_TIER_IMAGE): String =
+        if (normalizeTier(tier) == WX_TIER_TEXT) INITIAL_CALL_TEXT_PROMPT else INITIAL_CALL_PROMPT
 
     /**
      * 通话回复规则（§4.1）：读「视频通话提示词」槽位，追加在常规格式尾注之后（非预设路径）

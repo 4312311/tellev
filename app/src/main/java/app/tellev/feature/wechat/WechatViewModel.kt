@@ -57,8 +57,9 @@ import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_CALL_DIRECTION_IN
 import app.tellev.core.wechat.WX_CALL_DIRECTION_OUT
-import app.tellev.core.wechat.WX_TIER_IMAGE
 import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.tierSupportsCall
+import app.tellev.core.wechat.tierCallHasFrames
 import app.tellev.core.wechat.slotTier
 import app.tellev.core.wechat.WxVideoCall
 import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
@@ -1533,9 +1534,9 @@ class WechatViewModel(
         _videoCallXrayBusy.value = callXrayLaunched > callXraySettled
     }
 
-    /** 通话入口门控（§1.1）：仅私聊 + SINGLE 槽当前生效档位为生图版。 */
+    /** 通话入口门控（§1.1）：仅私聊 + SINGLE 槽当前档位支持通话（文字版 / 生图版；视频版没有通话）。 */
     fun videoCallAvailable(chat: WxChat): Boolean =
-        chat.type == WX_CHAT_SINGLE && _settings.value.slotTier(WechatPromptSlot.SINGLE) == WX_TIER_IMAGE
+        chat.type == WX_CHAT_SINGLE && tierSupportsCall(_settings.value.slotTier(WechatPromptSlot.SINGLE))
 
     /**
      * 点「＋」面板的「视频通话」：假振铃 1-2s 后必接通（§1.2），接通即触发对方首轮回复。
@@ -1856,6 +1857,43 @@ class WechatViewModel(
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
         _videoCall.value = session.copy(xrayOn = !session.xrayOn)
+    }
+
+    /**
+     * 文字版通话背景图：把相册选来的图字节写进 user/call-bg/cb-<tag>-<millis>.<ext>，
+     * 路径记进联系人的 callBackgroundPath（按联系人各存一张）。换下的旧文件不删（同头像策略）。
+     */
+    fun saveCallBackground(contactId: String, bytes: ByteArray, extension: String) {
+        if (_sessionId.value == null) return
+        viewModelScope.launch {
+            val rel = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(dataStore.layout.root.toFile(), "user/call-bg").apply { mkdirs() }
+                    val tag = contactId.hashCode().toUInt().toString(16).take(8).padStart(8, '0')
+                    val ext = extension.trim().lowercase().ifBlank { "jpg" }
+                    val name = "cb-$tag-${System.currentTimeMillis()}.$ext"
+                    app.tellev.core.storage.DurableFileOps.write(java.io.File(dir, name).toPath(), bytes)
+                    "user/call-bg/$name"
+                }.getOrNull()
+            } ?: return@launch
+            updatePhone { data ->
+                data.copy(contacts = data.contacts.map { c ->
+                    if (c.id != contactId) c else c.copy(callBackgroundPath = rel)
+                })
+            }
+        }
+    }
+
+    /** 恢复默认通话背景（空 = 大头像背景）。 */
+    fun clearCallBackground(contactId: String) {
+        if (_sessionId.value == null) return
+        viewModelScope.launch {
+            updatePhone { data ->
+                data.copy(contacts = data.contacts.map { c ->
+                    if (c.id != contactId) c else c.copy(callBackgroundPath = "")
+                })
+            }
+        }
     }
 
     /** 通话页「生成回复」：对用户在本场通话里连发的所有待回复消息要一轮回复。 */

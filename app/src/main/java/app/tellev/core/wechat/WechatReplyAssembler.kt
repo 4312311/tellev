@@ -983,16 +983,16 @@ object WechatReplyAssembler {
     // ----------------------------------------------------------------------
 
     /**
-     * 普通私聊回复里写了 `[视频来电]` 时是否该置待处理来电：仅生图档的单聊窗口
-     * （[WX_TIER_IMAGE]——视频通话入口只在生图档；群聊不支持通话）。通话轮次的通话规则
-     * 明确禁止写这一行，调用方也不会把通话轮次交到这里。
+     * 普通私聊回复里写了 `[视频来电]` 时是否该置待处理来电：单聊窗口 + 档位支持通话
+     * （文字版 / 生图版；视频版没有通话，群聊不支持通话）。通话轮次的通话规则明确禁止
+     * 写这一行，调用方也不会把通话轮次交到这里。
      */
     fun acceptsIncomingCall(
         chat: WxChat,
         mediaTier: String,
         lines: List<WechatReplyParser.ParsedLine>,
     ): Boolean = chat.type == WX_CHAT_SINGLE &&
-        normalizeTier(mediaTier) == WX_TIER_IMAGE &&
+        tierSupportsCall(mediaTier) &&
         lines.any { it.action == WX_ACTION_VIDEO_CALL }
 
     /**

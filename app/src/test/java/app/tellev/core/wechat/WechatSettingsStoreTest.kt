@@ -146,6 +146,44 @@ class WechatSettingsStoreTest {
         assertEquals("gpt-x", settings.customModel)
     }
 
+    @Test fun `legacy call prompt tier follows the single chat tier`() = runBlocking {
+        val imageStore = ExtensionSettingsStore(root)
+        imageStore.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("promptTiers", buildJsonObject {
+                    put(WechatPromptSlot.SINGLE.id, JsonPrimitive(WX_TIER_IMAGE))
+                    put(WechatPromptSlot.GROUP.id, JsonPrimitive(WX_TIER_IMAGE))
+                })
+            })
+        })
+        // 生图版老用户：call 槽分档位前没有记录，升级后按单聊档位补成生图版（通话照旧有画面）。
+        val imageLoaded = WechatSettingsStore(imageStore).load()
+        assertEquals(WX_TIER_IMAGE, imageLoaded.slotTier(WechatPromptSlot.CALL))
+        assertTrue(imageLoaded.promptText(WechatPromptSlot.CALL).contains("[img_Declare]"))
+
+        val textStore = ExtensionSettingsStore(root)
+        textStore.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("promptTiers", buildJsonObject {
+                    put(WechatPromptSlot.SINGLE.id, JsonPrimitive(WX_TIER_TEXT))
+                })
+            })
+        })
+        assertEquals(WX_TIER_TEXT, WechatSettingsStore(textStore).load().slotTier(WechatPromptSlot.CALL))
+
+        val pickedStore = ExtensionSettingsStore(root)
+        pickedStore.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("promptTiers", buildJsonObject {
+                    put(WechatPromptSlot.SINGLE.id, JsonPrimitive(WX_TIER_IMAGE))
+                    put(WechatPromptSlot.CALL.id, JsonPrimitive(WX_TIER_TEXT))
+                })
+            })
+        })
+        // 已经自己选过 call 档位的存档不动。
+        assertEquals(WX_TIER_TEXT, WechatSettingsStore(pickedStore).load().slotTier(WechatPromptSlot.CALL))
+    }
+
     @Test fun `existing custom api profiles are never re-migrated`() = runBlocking {
         val base = ExtensionSettingsStore(root)
         val store = WechatSettingsStore(base)

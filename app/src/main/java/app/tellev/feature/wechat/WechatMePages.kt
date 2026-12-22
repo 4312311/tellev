@@ -1350,7 +1350,8 @@ private data class PromptDraft(
     /** 「内容版本」: all four tiered slots switch to [tier]; user presets are deselected, not deleted. */
     fun useContentTier(tier: String): PromptDraft {
         val t = normalizeTier(tier)
-        val tieredIds = WechatPromptSlot.entries.filter { it.tiered }.map { it.id }.toSet()
+        // 只换支持这一档的槽位：视频通话提示词只有文字版 / 生图版，选视频版时它留在原档。
+        val tieredIds = WechatPromptSlot.entries.filter { t in it.tierChoices }.map { it.id }.toSet()
         return copy(
             contentTier = t,
             tiers = tiers + tieredIds.associateWith { t },
@@ -2121,12 +2122,12 @@ private fun PromptSlot(
             data class Choice(val item: WxActionSheetItem, val select: () -> Unit)
             val choices = buildList {
                 if (slot.tiered) {
-                    WX_TIERS.forEach { tier ->
+                    slot.tierChoices.forEach { tier ->
                         add(
                             Choice(
                                 WxActionSheetItem(
                                     label = tierLabel(tier),
-                                    note = tierNote(tier),
+                                    note = if (slot == WechatPromptSlot.CALL) callTierNote(tier) else tierNote(tier),
                                     selected = picked == null && draft.tier(slot) == tier,
                                 ),
                             ) { onChange(draft.useTier(slot, tier)) },
@@ -2203,6 +2204,13 @@ private fun tierNote(tier: String): String = when (normalizeTier(tier)) {
     WX_TIER_IMAGE -> stringResource(R.string.wx_prompt_tier_image_note)
     WX_TIER_VIDEO -> stringResource(R.string.wx_prompt_tier_video_note)
     else -> stringResource(R.string.wx_prompt_tier_text_note)
+}
+
+/** 「视频通话提示词」格的版本说明：文字版无画面通话，生图版画面由生图生成。 */
+@Composable
+private fun callTierNote(tier: String): String = when (normalizeTier(tier)) {
+    WX_TIER_IMAGE -> stringResource(R.string.wx_call_tier_image_note)
+    else -> stringResource(R.string.wx_call_tier_text_note)
 }
 
 // ----------------------------------------------------------------------

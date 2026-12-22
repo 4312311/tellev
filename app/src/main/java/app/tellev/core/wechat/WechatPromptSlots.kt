@@ -13,6 +13,11 @@ const val WX_TIER_VIDEO = "video"
 /** 全部内容版本，按选择菜单里的顺序。 */
 val WX_TIERS: List<String> = listOf(WX_TIER_TEXT, WX_TIER_IMAGE, WX_TIER_VIDEO)
 
+/**
+ * 视频通话提示词可选的档位：文字版（无画面通话）与生图版（带画面帧）；视频版没有通话。
+ */
+val WX_CALL_TIERS: List<String> = listOf(WX_TIER_TEXT, WX_TIER_IMAGE)
+
 /** A prompt the user wrote for a slot. The built-in text is never one of these (see [WechatPromptSlot]). */
 @Serializable
 data class WechatPromptPreset(
@@ -61,10 +66,19 @@ enum class WechatPromptSlot(val id: String) {
      * Whether the built-in text asks for pictures / videos at all. These slots come in one text
      * per content tier ([WX_TIERS]): the text tier has no picture and no video message, the image
      * tier pictures only, the video tier videos only — the active ComfyUI preset produces one
-     * kind of file, so a window cannot be given both.
+     * kind of file, so a window cannot be given both. The call slot is tiered too, but only
+     * text and image ([WX_CALL_TIERS]): calls exist on those two tiers and nowhere else.
      */
     val tiered: Boolean
-        get() = this == SINGLE || this == GROUP || this == STORY || this == MOMENTS
+        get() = tierChoices.isNotEmpty()
+
+    /** The content tiers this slot's built-in text comes in ([WX_TIERS], or [WX_CALL_TIERS] for CALL). */
+    val tierChoices: List<String>
+        get() = when (this) {
+            SINGLE, GROUP, STORY, MOMENTS -> WX_TIERS
+            CALL -> WX_CALL_TIERS
+            else -> emptyList()
+        }
 
     /**
      * The built-in text of content tier [tier] ([WX_TIERS]; anything else reads as the text
@@ -78,7 +92,7 @@ enum class WechatPromptSlot(val id: String) {
     fun defaultText(tier: String, worldBookImageRules: Boolean = false): String = when (this) {
         JAILBREAK -> WechatPromptKit.INITIAL_JAILBREAK_PROMPT
         SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier), worldBookImageRules)
-        CALL -> WechatPromptKit.initialCallPrompt()
+        CALL -> WechatPromptKit.initialCallPrompt(normalizeTier(tier))
         GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier), worldBookImageRules)
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier), worldBookImageRules)
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()
@@ -94,6 +108,18 @@ enum class WechatPromptSlot(val id: String) {
 
 /** [tier] when it is one of [WX_TIERS]; anything else (an old or damaged settings file) is the text tier. */
 fun normalizeTier(tier: String?): String = if (tier in WX_TIERS) tier!! else WX_TIER_TEXT
+
+/**
+ * Whether a window on content tier [tier] can hold video calls: the text tier (voice call, no
+ * picture frames) and the image tier both can; the video tier has no calls at all.
+ */
+fun tierSupportsCall(tier: String?): Boolean = normalizeTier(tier) != WX_TIER_VIDEO
+
+/**
+ * Whether a call on content tier [tier] generates picture frames: image tier yes, text tier no
+ * (the text tier does no image generation, so its call page shows a backdrop instead).
+ */
+fun tierCallHasFrames(tier: String?): Boolean = normalizeTier(tier) == WX_TIER_IMAGE
 
 /**
  * Whether a slot on content tier [tier] asks the model for media of kind [mediaType]

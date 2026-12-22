@@ -435,7 +435,7 @@ class WechatComms(
                     buildPresetModeMessages(
                         sessionId, settings, data, chat, clock, config.providerType, preset, engine,
                         callRound, retryNote, topicCardsOn, hasActHistory,
-                        xrayOn = callRound?.xrayOn == true,
+                        xrayOn = callRound?.xrayOn == true && tierCallHasFrames(tier),
                     )
                 }
                 when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
@@ -460,7 +460,7 @@ class WechatComms(
                         settings = settings,
                         topicCards = topicCardsOn,
                         hasActHistory = hasActHistory,
-                        xrayOn = callRound.xrayOn,
+                        xrayOn = callRound.xrayOn && tierCallHasFrames(tier),
                     )
                 }
                 val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
@@ -519,11 +519,12 @@ class WechatComms(
         }
         // 通话场景的帧改道（§3.3）：显式声明的 [图片] 行是帧；AI 没声明时兜底续帧
         // （沿用上一帧提示词静默续帧，不落消息）；挂断的回复不再续帧。首帧未声明不出图。
+        // 文字版通话不生图：这个块整段跳过，帧提示词保持空（[视频通话·画面] 行已被 appendReply 滤掉）。
         var framePrompt: String? = null
         var frameXrayPrompt: String? = null
         var frameDeclare = ""
         var frameFallback = false
-        if (callRound != null) {
+        if (callRound != null && tierCallHasFrames(tier)) {
             // 声明帧的解析结果直接取自行上的透传字段（xrayPrompt）——不要再对重建过的
             // `[image]` 标签二次 parseMedia：重建标签里没有 xray 段，会把透视提示词丢掉。
             val declaredLine = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
@@ -739,7 +740,7 @@ class WechatComms(
             WechatPromptKit.presetModeTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
-                // 生图档的历史通话行兜底（通话轮次不加：通话规则要求写这些行）。
+                // 支持通话档位的历史通话行兜底（通话轮次不加：通话规则要求写这些行）。
                 callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
             )
         } else {
@@ -749,7 +750,7 @@ class WechatComms(
                 retryNote = retryNote,
                 topicCards = topicCards,
                 hasActHistory = hasActHistory,
-                xrayOn = xrayOn,
+                xrayOn = xrayOn && tierCallHasFrames(tier),
             )
         }
         val out = engine.build(

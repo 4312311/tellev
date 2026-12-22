@@ -1763,9 +1763,9 @@
     <string name="wx_preset_mode_import_ok">「%1$s」 가져왔습니다. 채팅 답장이 이 프리셋으로 동작합니다</string>
     <string name="wx_preset_mode_import_fail">프리셋 파일 파싱 실패: %1$s</string>
     <string name="wx_prompt_tier_section">콘텐츠 버전</string>
-    <string name="wx_prompt_tier_hint">한 번에 싱글 채팅·그룹 채팅·본문·모멘츠를 이 버전으로 바꿉니다(사용 중인 내 프리셋은 선택 해제될 뿐 삭제되지 않습니다). 각 슬롯은 아래 메뉴에서 개별적으로 바꿀 수도 있습니다.</string>
+    <string name="wx_prompt_tier_hint">한 번에 싱글 채팅·그룹 채팅·본문·모멘츠·화상 통화를 이 버전으로 바꿉니다(사용 중인 내 프리셋은 선택 해제될 뿐 삭제되지 않습니다. 화상 통화는 텍스트·이미지 버전만 따라가며 동영상 버전에는 바뀌지 않습니다). 각 슬롯은 아래 메뉴에서 개별적으로 바꿀 수도 있습니다.</string>
     <string name="wx_prompt_tier_text">텍스트만</string>
-    <string name="wx_prompt_tier_text_note">그림도 동영상도 없음</string>
+    <string name="wx_prompt_tier_text_note">그림도 동영상도 없음(화상 통화 가능, 화면 없음)</string>
     <string name="wx_prompt_tier_image">그림 포함</string>
     <string name="wx_prompt_tier_image_note">그림을 보낼 수 있음</string>
     <string name="wx_prompt_tier_video">동영상 포함</string>
@@ -2256,4 +2256,9 @@
     <string name="wx_tts_auto_generate_hint">답장이 올 때마다 새 음성 메시지(화상 통화 대사 포함)를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 직접 누른 음성은 현재 생성 중인 항목 바로 뒤로 새치기되어 우선 처리됩니다.</string>
     <string name="wx_tts_auto_play">생성 완료 후 자동 재생</string>
     <string name="wx_tts_auto_play_hint">답장 후 음성 자동 생성과 함께 사용: 자동 합성이 끝난 음성을 한 번만 자동 재생합니다. 기본값은 꺼짐입니다.</string>
+    <string name="wx_call_menu_background_pick">통화 배경 변경</string>
+    <string name="wx_call_menu_background_reset">기본 배경으로 복원</string>
+    <string name="wx_call_tier_text_note">화면 없음(음성 통화)</string>
+    <string name="wx_call_tier_image_note">화면은 이미지 생성으로 만듦</string>
 </resources>
+

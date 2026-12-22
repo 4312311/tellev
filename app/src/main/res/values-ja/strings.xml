@@ -1763,9 +1763,9 @@
     <string name="wx_preset_mode_import_ok">「%1$s」を読み込みました。チャット返信はこのプリセットで動きます</string>
     <string name="wx_preset_mode_import_fail">プリセットファイルの解析に失敗：%1$s</string>
     <string name="wx_prompt_tier_section">コンテンツバージョン</string>
-    <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
+    <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツ・ビデオ通話をこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません。ビデオ通話は文字版・画像版のみ追従し、動画版には切り替わりません）。各スロットは下のメニューで個別に切り替えられます。</string>
     <string name="wx_prompt_tier_text">テキストのみ</string>
-    <string name="wx_prompt_tier_text_note">画像も動画も送らない</string>
+    <string name="wx_prompt_tier_text_note">画像も動画も送らない（ビデオ通話可・画面なし）</string>
     <string name="wx_prompt_tier_image">画像あり</string>
     <string name="wx_prompt_tier_image_note">画像を送れます</string>
     <string name="wx_prompt_tier_video">動画あり</string>
@@ -2256,4 +2256,9 @@
     <string name="wx_tts_auto_generate_hint">返信ごとに新しいボイスメッセージ（ビデオ通話のセリフを含む）を順番に自動合成し、タップですぐ再生できるようにします。手動でタップした音声は、生成中の1件のすぐ後ろに優先して並びます。</string>
     <string name="wx_tts_auto_play">生成完了後に自動再生</string>
     <string name="wx_tts_auto_play_hint">「返信後に音声を自動生成」と併用：自動合成が完了した音声を1回だけ自動再生します。既定はオフです。</string>
+    <string name="wx_call_menu_background_pick">通話背景を変更</string>
+    <string name="wx_call_menu_background_reset">既定の背景に戻す</string>
+    <string name="wx_call_tier_text_note">画面なし（音声通話）</string>
+    <string name="wx_call_tier_image_note">画面は画像生成で作る</string>
 </resources>
+
