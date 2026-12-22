@@ -78,7 +78,14 @@ class WechatStoryBridge(
                     ignoreBudget = true,
                     comment = "正文里的微信",
                 ),
-            ) + WechatModuleHooks.storyArchiveEntries(data),
+            ) + WechatModuleHooks.storyArchiveEntries(data) { ref ->
+                // 第 2 类角色实时读条目正文（条目被改跟着变）；读不到 = 不注入该条。
+                stDataStore?.let { store ->
+                    runCatching { store.readWorldBook(ref.bookId) }.getOrNull()
+                        ?.entries?.firstOrNull { it.id == ref.entryId }
+                        ?.takeIf { it.content.isNotBlank() }?.content
+                }
+            },
             tailPrompt = settings.promptText(WechatPromptSlot.TIME_TAG),
         )
     }

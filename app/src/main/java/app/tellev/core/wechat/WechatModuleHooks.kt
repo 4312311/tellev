@@ -19,12 +19,15 @@ internal object WechatModuleHooks {
 
     /**
      * 正文侧注入（[WechatStoryBridge.storyWorldBook] 的 entries 追加）：
-     *  - 转正世界书角色：其条目强制注入（不看关键词）；
-     *  - 第 1 / 3 类转正档案：以名字 / 别名为 keys 的档案条目。
+     *  - 转正世界书角色：其条目强制注入（不看关键词），条目正文经 [worldEntryContent] 实时读；
+     *  - 第 1 / 3 类转正档案：以名字 / 别名为 keys 的档案条目（档案就在 data 里，app 合成）。
      * 不写用户的世界书数据本身，条目由 app 合成。
      */
-    fun storyArchiveEntries(data: WechatData): List<WorldBookEntry> {
-        // M4 填：worldBookRef 转正条目 + nearbyPeople 档案条目（常驻或按名字/别名关键词）。
+    fun storyArchiveEntries(
+        data: WechatData,
+        worldEntryContent: suspend (WxWorldBookRef) -> String? = { null },
+    ): List<WorldBookEntry> {
+        // M4 填：worldBookRef 转正条目（worldEntryContent(ref) 读条目正文）+ nearbyPeople 档案条目。
         return emptyList()
     }
 }
