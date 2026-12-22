@@ -42,7 +42,7 @@ const val WX_CALL_DIRECTION_OUT = "out"
 const val WX_CALL_DIRECTION_IN = "in"
 
 /** 通话场景的行标注（历史注入 / 预设模式楼层还原时给 [WxMessage.callId] 消息用的标签）。 */
-const val WX_CALL_HISTORY_TAG = "[视频通话·文本]"
+const val WX_CALL_HISTORY_TAG = "[视频通话·语音]"
 const val WX_CALL_FRAME_HISTORY_TAG = "[视频通话·画面]"
 const val WX_CALL_ACT_HISTORY_TAG = "[视频通话·动作]"
 const val WX_CALL_PROP_HISTORY_TAG = "[视频通话·道具]"

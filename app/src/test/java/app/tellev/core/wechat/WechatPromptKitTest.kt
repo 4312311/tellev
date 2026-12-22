@@ -1444,16 +1444,16 @@ class WechatPromptKitTest {
             WechatPromptKit.initialSingleChatPrompt(WX_TIER_IMAGE),
             WechatPromptKit.initialGroupChatPrompt(WX_TIER_IMAGE),
         ).forEach { prompt ->
-            assertTrue(prompt.contains("[视频通话·文本]"))
+            assertTrue(prompt.contains("[视频通话·语音]"))
             assertTrue(prompt.contains("[视频通话·画面]"))
             assertTrue(prompt.contains("只当背景"))
         }
         val story = WechatPromptKit.initialStoryWechatPrompt(WX_TIER_IMAGE)
         assertTrue(story.contains("不要在 <wechat> 块里写这两种行"))
         // 其他档位没有视频通话能力，文案不动。
-        assertFalse(WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT).contains("[视频通话·文本]"))
-        assertFalse(WechatPromptKit.initialGroupChatPrompt(WX_TIER_VIDEO).contains("[视频通话·文本]"))
-        assertFalse(WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO).contains("[视频通话·文本]"))
+        assertFalse(WechatPromptKit.initialSingleChatPrompt(WX_TIER_TEXT).contains("[视频通话·语音]"))
+        assertFalse(WechatPromptKit.initialGroupChatPrompt(WX_TIER_VIDEO).contains("[视频通话·语音]"))
+        assertFalse(WechatPromptKit.initialStoryWechatPrompt(WX_TIER_VIDEO).contains("[视频通话·语音]"))
     }
 
     @Test fun `the user turn carries the call history guard only for image tier windows that show calls`() {

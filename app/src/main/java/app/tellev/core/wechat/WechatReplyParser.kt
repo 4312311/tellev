@@ -114,14 +114,15 @@ object WechatReplyParser {
     /**
      * Message type tag in front of the sender: `[文本]江棠: 在吗`. English image/video tags are
      * not type tags — at the start of a line they are the prompt tag itself (no sender).
-     * 视频通话的行用四类标签（2026-12-21 改名，与历史标注同一套）：
-     * `[视频通话·文本]`（台词）/ `[视频通话·画面]`（帧）/ `[视频通话·动作]`（纯动作）/
-     * `[视频通话·道具]`（道具动画）；旧输出的 `[视频通话]` 兼容为台词；模型偶尔把画面
-     * 标签写成 `[视频通话·画画]` / `[视频通话·画]`（2026-12-21 实测），一并兼容为帧。
-     * 见 [WX_CALL_HISTORY_TAG] / [WX_CALL_FRAME_HISTORY_TAG]。
+     * 视频通话的行用四类标签（2026-12-21 改名，与历史标注同一套；2026-12-22 台词标签
+     * 由 `[视频通话·文本]` 改为 `[视频通话·语音]`，与聊天的 `[语音]` 同规则）：
+     * `[视频通话·语音]`（台词）/ `[视频通话·画面]`（帧）/ `[视频通话·动作]`（纯动作）/
+     * `[视频通话·道具]`（道具动画）；旧输出的 `[视频通话]` / `[视频通话·文本]` 兼容为台词；
+     * 模型偶尔把画面标签写成 `[视频通话·画画]` / `[视频通话·画]`（2026-12-21 实测），
+     * 一并兼容为帧。见 [WX_CALL_HISTORY_TAG] / [WX_CALL_FRAME_HISTORY_TAG]。
      */
     private val TYPE_TAG = Regex(
-        """^\[(文本|text|视频通话·画面|视频通话·画画|视频通话·画|视频通话·文本|视频通话·动作|视频通话·道具|视频通话|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
+        """^\[(文本|text|视频通话·画面|视频通话·画画|视频通话·画|视频通话·语音|视频通话·文本|视频通话·动作|视频通话·道具|视频通话|语音|voice|图片|照片|视频|红包|hongbao|redpacket|转账|transfer|定位|位置|location|引用|quote)\]""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -129,6 +130,8 @@ object WechatReplyParser {
     private val TYPE_ALIASES = mapOf(
         "文本" to WX_MSG_TEXT, "text" to WX_MSG_TEXT,
         "视频通话" to WX_MSG_TEXT,
+        "视频通话·语音" to WX_MSG_TEXT,
+        // 旧台词标签（2026-12-22 改名前的聊天记录 / 用户自定义槽位仍可能输出），保留兼容。
         "视频通话·文本" to WX_MSG_TEXT,
         "视频通话·动作" to WX_MSG_TEXT,
         "视频通话·道具" to WX_MSG_TEXT,
@@ -1050,9 +1053,11 @@ object WechatReplyParser {
                 if (body.isEmpty()) return null
                 return ParsedLine(split.first, body, WX_MSG_TEXT, time, act = WX_CALL_ACT_LINE)
             }
-            // 模型在通话里把画面行也写成台词标签（[视频通话] 或 [视频通话·文本]）：内容带
-            // declare / 媒体标签时按画面行解析（2026-12-18 实测第三种回复的形态）。
-            if ((rawTag == "视频通话" || rawTag == "视频通话·文本") && looksLikeMediaContent(content)) {
+            // 模型在通话里把画面行也写成台词标签（[视频通话]、[视频通话·语音] 或旧名
+            // [视频通话·文本]）：内容带 declare / 媒体标签时按画面行解析（2026-12-18 实测）。
+            if ((rawTag == "视频通话" || rawTag == "视频通话·语音" || rawTag == "视频通话·文本") &&
+                looksLikeMediaContent(content)
+            ) {
                 val media = parseMedia(content, WX_MSG_IMAGE) ?: return null
                 return ParsedLine(
                     split.first, media.tag, media.type, time,

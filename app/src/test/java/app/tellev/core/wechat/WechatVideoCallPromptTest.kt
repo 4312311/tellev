@@ -33,7 +33,7 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("<wechat"))
         // 通话规则齐：行类型 [视频通话]、帧行 [视频通话·画面]、[内心]、[挂断]、其余类型禁用。
         assertTrue(turn.contains("【视频通话中】"))
-        assertTrue(turn.contains("[视频通话·文本]"))
+        assertTrue(turn.contains("[视频通话·语音]"))
         assertTrue(turn.contains("[视频通话·画面]"))
         assertTrue(turn.contains("[内心]"))
         assertTrue(turn.contains("[挂断]"))
@@ -44,7 +44,7 @@ class WechatVideoCallPromptTest {
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
-        assertTrue(turn.contains("[23:15] [视频通话·文本]林雨: (急促，语速快，音量高)欸？看得到我吗？"))
+        assertTrue(turn.contains("[23:15] [视频通话·语音]林雨: (急促，语速快，音量高)欸？看得到我吗？"))
         // 说出口的话只写可朗读的文字与标点，不带 emoji 或星号动作。
         assertTrue(turn.contains("台词正文只写可朗读的文字与标点"))
         assertTrue(turn.contains("严禁 emoji"))
@@ -62,12 +62,12 @@ class WechatVideoCallPromptTest {
     @Test fun `the call prompt teaches the directive format and opening rounds demand speech first`() {
         val prompt = WechatPromptKit.initialCallPrompt()
         assertTrue(prompt.contains("禁止只有括号没有正文，也不要输出无括号的台词"))
-        assertTrue(prompt.contains("[23:15] [视频通话·文本]{{chatName}}: (急促，语速快，音量高)欸？看得到我吗？"))
-        assertTrue(prompt.contains("[23:15] [视频通话·文本]{{chatName}}: (压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
+        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (急促，语速快，音量高)欸？看得到我吗？"))
+        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
         assertTrue(prompt.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
         // 示例里没有只剩括号的段，也没有视觉动作混进指令括号。
         assertTrue(!prompt.contains("（把手机举高了些"))
-        assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话·文本] 行都必须有一句说出口的台词"))
+        assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话·语音] 行都必须有一句说出口的台词"))
         val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
         assertTrue(outgoing.contains("第一句必须是说出口的台词"))
         val incoming = WechatPromptKit.callTriggerContext(opening = true, outgoing = false, elapsedMillis = 0L, lastFramePrompt = null)
@@ -310,8 +310,8 @@ class WechatVideoCallPromptTest {
             WxMessage(id = "m5", senderId = "", type = WX_MSG_SYSTEM, text = "通话时长 00:30", createdAtMillis = 5000L, callId = "call-1"),
         ))
         val history = WechatPromptKit.formatHistory(d, chat, 10)
-        assertTrue(history.contains("[视频通话·文本]阿测: 喂"))
-        assertTrue(history.contains("[视频通话·文本]林雨: 看得到我吗"))
+        assertTrue(history.contains("[视频通话·语音]阿测: 喂"))
+        assertTrue(history.contains("[视频通话·语音]林雨: 看得到我吗"))
         assertTrue(history.contains("[视频通话·画面]林雨: "))
         assertTrue(history.contains("[文本]林雨: 挂了"))
         assertTrue(history.contains("（系统提示）通话时长 00:30"))
@@ -328,7 +328,7 @@ class WechatVideoCallPromptTest {
         assertEquals(2, floors.size)
         val assistant = floors.last { it.role == app.tellev.core.model.MessageRole.Assistant }.content
         // 原始行是 [文本] / [图片]，还原 <wechat> 块时必须补上通话标注。
-        assertTrue(assistant.contains("[视频通话·文本]林雨: 看得到我吗"))
+        assertTrue(assistant.contains("[视频通话·语音]林雨: 看得到我吗"))
         assertTrue(assistant.contains("[视频通话·画面]林雨: "))
         assertTrue(!assistant.contains("[文本]林雨: 看得到我吗"))
     }

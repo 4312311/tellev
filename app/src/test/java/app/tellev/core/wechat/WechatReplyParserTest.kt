@@ -730,6 +730,28 @@ class WechatReplyParserTest {
         assertEquals("old prompt", parsed[4].text.replace("[image]", "").replace("[/image]", ""))
     }
 
+    @Test fun `video call speech tag is voice and legacy text tag stays compatible`() {
+        val parsed = WechatReplyParser.parseLines(
+            "<wechat date=\"2026-10-15\" chatType=\"私聊\" chatName=\"江棠\">\n" +
+                "[21:06] [视频通话·语音]江棠: (轻快)在吗[内心]想你了\n" +
+                "[21:07] [视频通话·语音]江棠: [img_Declare]她挥手[/img_Declare][image]a woman waving[/image]\n" +
+                "[21:08] [视频通话·文本]江棠: 旧台词标签仍认\n" +
+                "</wechat>",
+        )
+        assertEquals(3, parsed.size)
+        // 新台词标签：文本类型，支持 [内心]，不归到聊天语音条。
+        assertEquals(WX_MSG_TEXT, parsed[0].type)
+        assertEquals("江棠", parsed[0].sender)
+        assertEquals("(轻快)在吗", parsed[0].text)
+        assertEquals("想你了", parsed[0].inner)
+        // 画面行误写成台词标签时仍识别为画面行。
+        assertEquals(WX_MSG_IMAGE, parsed[1].type)
+        assertEquals("她挥手", parsed[1].declare)
+        // 旧标签 [视频通话·文本] 仍按台词解析。
+        assertEquals(WX_MSG_TEXT, parsed[2].type)
+        assertEquals("旧台词标签仍认", parsed[2].text)
+    }
+
     // ----------------------------------------------------------------------
     // A picture / video message written across several lines
     // ----------------------------------------------------------------------
