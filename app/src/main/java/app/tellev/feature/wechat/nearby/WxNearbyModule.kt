@@ -2,6 +2,7 @@ package app.tellev.feature.wechat.nearby
 
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatNearbyScan
@@ -312,10 +313,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             validPlaceIds = map?.places.orEmpty().map { it.id }.toSet(),
             segment = segment,
         )
-        val knockEvents = WechatNearbyKnock.parseEvents(reply.text)
+        val knockEvents = WechatNearbyKnock.parseEvents(reply.text, host.data.value)
         host.updatePhone { current ->
             var updated = WechatNearbyGenerator.applyMoodRefresh(current, parsed.updates, parsed.events, segment)
-            updated = WechatNearbyGenerator.applyKnockEvents(updated, knockEvents, segment, current.nowMillis)
+            updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, current.nowMillis)
             updated
         }
     }

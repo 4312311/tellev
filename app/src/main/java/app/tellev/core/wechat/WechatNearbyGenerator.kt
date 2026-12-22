@@ -344,45 +344,6 @@ internal object WechatNearbyGenerator {
         )
     }
 
-    /**
-     * 主动敲门事件落档（纯函数；事件由 `WechatNearbyKnock.parseEvents` 解析）：
-     * 对应人 greetedMe=true，打招呼临时会话里补一条对方的开场消息（senderId=person），
-     * 未读角标加敲门人数。人不存在 / 文本为空的事件丢弃。
-     */
-    fun applyKnockEvents(
-        data: WechatData,
-        events: List<WechatNearbyKnock.KnockEvent>,
-        segment: String,
-        nowMillis: Long,
-    ): WechatData {
-        if (events.isEmpty()) return data
-        val chats = data.greetingChats.associateBy { it.personId }.toMutableMap()
-        val knocked = mutableSetOf<String>()
-        for (event in events) {
-            val person = data.nearbyPeople.firstOrNull { it.id == event.personId } ?: continue
-            val text = event.text.trim()
-            if (text.isEmpty() || person.id in knocked) continue
-            knocked += person.id
-            val message = WxMessage(
-                id = "wxgm-${nowMillis}-${person.id.takeLast(6)}",
-                senderId = person.id,
-                senderName = person.name,
-                type = WX_MSG_TEXT,
-                text = text,
-                createdAtMillis = nowMillis,
-                fromAi = true,
-            )
-            val chat = chats[person.id] ?: WxGreetingChat(personId = person.id)
-            chats[person.id] = chat.copy(messages = chat.messages + message, lastActiveSegment = segment)
-        }
-        if (knocked.isEmpty()) return data
-        return data.copy(
-            nearbyPeople = data.nearbyPeople.map { if (it.id in knocked) it.copy(greetedMe = true) else it },
-            greetingChats = chats.values.toList(),
-            nearbyUnread = data.nearbyUnread + knocked.size,
-        )
-    }
-
     // ----------------------------------------------------------------------
     // 档案合成（第 1/3 类转正后的正文注入条目；钩子 WechatModuleHooks.storyArchiveEntries 用）
     // ----------------------------------------------------------------------

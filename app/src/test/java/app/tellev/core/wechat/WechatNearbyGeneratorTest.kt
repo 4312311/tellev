@@ -238,7 +238,8 @@ class WechatNearbyGeneratorTest {
                 WxNearbyPerson(id = "n2", name = "陈默"),
             ),
         )
-        val updated = WechatNearbyGenerator.applyKnockEvents(
+        // 落档统一走 WechatGreetingOps.applyKnockEvents（未知人丢弃、同批同人去重、正文为空丢弃）。
+        val updated = WechatGreetingOps.applyKnockEvents(
             data = data,
             events = listOf(
                 WechatNearbyKnock.KnockEvent("n1", "同学，你的伞落在咖啡店了"),
@@ -246,10 +247,11 @@ class WechatNearbyGeneratorTest {
                 WechatNearbyKnock.KnockEvent("n2", "   "),
                 WechatNearbyKnock.KnockEvent("n1", "重复事件"),
             ),
-            segment = segment,
+            segmentKey = segment,
             nowMillis = 5_000L,
         )
         assertTrue(updated.nearbyPeople.first { it.id == "n1" }.greetedMe)
+        assertTrue(updated.nearbyPeople.first { it.id == "n1" }.interacted)
         assertFalse(updated.nearbyPeople.first { it.id == "n2" }.greetedMe)
         val chat = updated.greetingChats.single()
         assertEquals("n1", chat.personId)
@@ -270,9 +272,9 @@ class WechatNearbyGeneratorTest {
             greetingChats = listOf(WxGreetingChat(personId = "n1", messages = listOf(WxMessage(id = "m0", senderId = "me", text = "你好")))),
             nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")),
         )
-        val updated = WechatNearbyGenerator.applyKnockEvents(
+        val updated = WechatGreetingOps.applyKnockEvents(
             data,
-            listOf(WechatNearbyKnock.KnockEvent("n1", "冒昧打扰")),
+            listOf(WechatNearbyKnock.KnockEvent("n1", "冒昧打扰", "林夏")),
             "20261222#dawn",
             1L,
         )
@@ -282,7 +284,7 @@ class WechatNearbyGeneratorTest {
 
     @Test fun `empty knock events leave the archive alone`() {
         val data = WechatData(nearbyPeople = listOf(WxNearbyPerson(id = "n1")))
-        assertEquals(data, WechatNearbyGenerator.applyKnockEvents(data, emptyList(), "seg", 1L))
+        assertEquals(data, WechatGreetingOps.applyKnockEvents(data, emptyList(), "seg", 1L))
     }
 
     // ------------------------------------------------------------------

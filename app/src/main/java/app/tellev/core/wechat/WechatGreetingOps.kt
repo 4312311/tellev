@@ -271,15 +271,20 @@ internal object WechatGreetingOps {
      * 置位、「附近的人」入口红点 +1。personId 匹配不到的（M4 的世界书人物变动等）整条丢弃。
      */
     fun applyKnockEvents(data: WechatData, events: List<WechatNearbyKnock.KnockEvent>, segmentKey: String, nowMillis: Long): WechatData {
-        // 人不在档（解析出的名字对不回来、或已被换一批刷掉）整条丢弃，不开空会话。
+        // 人不在档（解析出的名字对不回来、或已被换一批刷掉）或文本为空的整条丢弃，不开空会话。
         val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
-        val events = events.filter { it.personId in known }
+        val events = events.filter { it.personId in known && it.text.isNotBlank() }
         if (events.isEmpty()) return data
-        val ids = events.map { it.personId }.toSet()
         var chats = data.greetingChats
+        // 同一批里同一人多条敲门只落第一条（AI 偶尔重复输出同一行）。
+        val knocked = LinkedHashSet<String>()
         for (event in events) {
+            if (event.personId in knocked) continue
+            val person = data.nearbyPeople.first { it.id == event.personId }
             val existing = chats.firstOrNull { it.personId == event.personId }
-            val message = greetingMessage(event.personId, senderIsMe = false, text = event.text, nowMillis = nowMillis)
+            val message = greetingMessage(
+                event.personId, senderIsMe = false, text = event.text, nowMillis = nowMillis,
+            ).copy(senderName = person.name, fromAi = true)
             chats = if (existing == null) {
                 chats + WxGreetingChat(
                     personId = event.personId,
@@ -292,13 +297,14 @@ internal object WechatGreetingOps {
                     else it.copy(messages = it.messages + message, lastActiveSegment = segmentKey)
                 }
             }
+            knocked += event.personId
         }
         return data.copy(
             greetingChats = chats,
             nearbyPeople = data.nearbyPeople.map {
-                if (it.id !in ids) it else it.copy(greetedMe = true, interacted = true)
+                if (it.id !in knocked) it else it.copy(greetedMe = true, interacted = true)
             },
-            nearbyUnread = data.nearbyUnread + events.count { it.personId.isNotBlank() },
+            nearbyUnread = data.nearbyUnread + knocked.size,
         )
     }
 
