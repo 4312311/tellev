@@ -1531,30 +1531,27 @@ private fun CallMessages(
         }
         lastCount = count
     }
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * if (darkUi) 0.40f else 0.576f).dp
-    // 深色界面的对话区顶部渐隐：上滚的旧消息在容器顶部 18% 淡出（离屏层 DstIn 遮罩）。
-    val fadeMask = if (darkUi) {
-        Modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val fadeHeight = size.height * 0.18f
-                if (fadeHeight > 0f) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black),
-                            startY = 0f,
-                            endY = fadeHeight,
-                        ),
-                        topLeft = Offset.Zero,
-                        size = size.copy(height = fadeHeight),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
+    // 两种界面共用 48% 限高（2026-12-22 折中：旧版 57.6% 太顶、深色版 40% 有点远）。
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.48f).dp
+    // 对话区顶部渐隐（两种界面共用）：上滚的旧消息在容器顶部 18% 淡出，无生硬边界。
+    val fadeMask = Modifier
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fadeHeight = size.height * 0.18f
+            if (fadeHeight > 0f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black),
+                        startY = 0f,
+                        endY = fadeHeight,
+                    ),
+                    topLeft = Offset.Zero,
+                    size = size.copy(height = fadeHeight),
+                    blendMode = BlendMode.DstIn,
+                )
             }
-    } else {
-        Modifier
-    }
+        }
     // 对话区去掉外框与底色（2026-12-21 通话三期）：背景画面全屏出血，气泡直接浮在画面上，
     // 可读性交给底部渐变压暗与气泡自己的磨砂底——不再「弹窗套弹窗」。
     Column(
