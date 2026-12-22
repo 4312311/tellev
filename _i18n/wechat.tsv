@@ -703,3 +703,6 @@ wx_nearby_pending	附近的人建设中
 wx_nearby_refresh_batch	换一批
 wx_discover_map_entry	地图
 wx_discover_nearby_entry	附近的人
+wx_hi_title	打招呼
+wx_hi_pending	打招呼功能建设中
+wx_feed_pending	附近动态建设中

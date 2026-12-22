@@ -2290,4 +2290,7 @@
     <string name="wx_nearby_refresh_batch">换一批</string>
     <string name="wx_discover_map_entry">地图</string>
     <string name="wx_discover_nearby_entry">附近的人</string>
+    <string name="wx_hi_title">打招呼</string>
+    <string name="wx_hi_pending">打招呼功能建设中</string>
+    <string name="wx_feed_pending">附近动态建设中</string>
 </resources>

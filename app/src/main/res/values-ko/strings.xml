@@ -2290,4 +2290,7 @@
     <string name="wx_nearby_refresh_batch">새로고침</string>
     <string name="wx_discover_map_entry">지도</string>
     <string name="wx_discover_nearby_entry">근처의 사람들</string>
+    <string name="wx_hi_title">인사하기</string>
+    <string name="wx_hi_pending">인사 기능 준비 중</string>
+    <string name="wx_feed_pending">근처 피드 기능 준비 중</string>
 </resources>

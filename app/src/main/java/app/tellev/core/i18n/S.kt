@@ -2293,6 +2293,9 @@ object S {
     const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
     const val wx_discover_map_entry = "wx_discover_map_entry"
     const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
+    const val wx_hi_title = "wx_hi_title"
+    const val wx_hi_pending = "wx_hi_pending"
+    const val wx_feed_pending = "wx_feed_pending"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2300,7 +2303,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2288).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2291).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4613,9 +4616,12 @@ object S {
         "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
         "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
+        "wx_hi_title" to R.string.wx_hi_title,
+        "wx_hi_pending" to R.string.wx_hi_pending,
+        "wx_feed_pending" to R.string.wx_feed_pending,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2288).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2291).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6928,5 +6934,8 @@ object S {
         "wx_nearby_refresh_batch" to "换一批",
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
+        "wx_hi_title" to "打招呼",
+        "wx_hi_pending" to "打招呼功能建设中",
+        "wx_feed_pending" to "附近动态建设中",
     )
 }

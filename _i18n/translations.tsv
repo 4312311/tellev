@@ -2291,3 +2291,6 @@ wx_nearby_pending	People Nearby is on the way	近くの人は準備中です	근
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침
 wx_discover_map_entry	Map	地図	지도
 wx_discover_nearby_entry	People Nearby	近くの人	근처의 사람들
+wx_hi_title	Say Hi	打个招呼	인사하기
+wx_hi_pending	Say Hi is on the way	打招呼機能は準備中です	인사 기능 준비 중
+wx_feed_pending	Nearby feed is on the way	近所投稿機能は準備中です	근처 피드 기능 준비 중

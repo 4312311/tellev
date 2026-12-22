@@ -2290,4 +2290,7 @@
     <string name="wx_nearby_refresh_batch">Refresh</string>
     <string name="wx_discover_map_entry">Map</string>
     <string name="wx_discover_nearby_entry">People Nearby</string>
+    <string name="wx_hi_title">Say Hi</string>
+    <string name="wx_hi_pending">Say Hi is on the way</string>
+    <string name="wx_feed_pending">Nearby feed is on the way</string>
 </resources>
