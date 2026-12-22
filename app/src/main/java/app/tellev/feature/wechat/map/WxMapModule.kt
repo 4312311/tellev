@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
  */
 internal class WxMapModule(private val host: WxModuleHost) {
 
-    private val engine: WxMapEngine = WxMapEngineReal()
+    /** 地图引擎（UI 经此取用，不自己 new）：契约用 Stub，M1 落地 Real。 */
+    internal val engine: WxMapEngine = WxMapEngineReal()
 
     /** 初始化中 / 重生成中的 busy 态（驱动地图页 loading）。 */
     private val _busy = MutableStateFlow(false)
