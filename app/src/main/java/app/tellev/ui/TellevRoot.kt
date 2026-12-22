@@ -230,6 +230,7 @@ fun TellevRoot() {
             // The phone's injection is counted in the story's world-book budget.
             storyWorldInfoBudget = { worldInfoBudgetFor(chatViewModel.uiState.value.selectedPreset?.maxContextTokens) },
             enabled = graph.wechatEnabledFlow,
+            ttsRuntime = graph.ttsRuntime,
         ),
     )
 

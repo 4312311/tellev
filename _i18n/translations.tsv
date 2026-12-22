@@ -2245,3 +2245,5 @@ wx_call_menu_eye	X-ray button	透視ボタン	투시 버튼
 wx_call_xray_on_hint	X-ray on — every reply will include an X-ray frame; tap again to turn it off	透視ON——以降の返信に毎回透視フレームが付きます。もう一度押すとOFF	투시 켜짐——이후 매 답장에 투시 프레임이 포함됩니다. 다시 누르면 꺼짐
 wx_call_xray_off_hint	X-ray off	透視OFF	투시 꺼짐
 wx_call_act_heart_label	Heart	ハート	하트
+wx_tts_auto_generate	Auto-generate voices after replies	返信後に音声を自動生成	답장 후 음성 자동 생성
+wx_tts_auto_generate_hint	After each reply, synthesize its new voice messages one by one so they play instantly. A voice you tap while generating jumps to the front of the queue.	返信ごとに新しいボイスメッセージを順番に自動合成し、タップですぐ再生できるようにします。合成中に手動でタップした音声は割り込みで優先されます。	답장이 올 때마다 새 음성 메시지를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 합성 중 직접 누른 음성은 새치기되어 우선 처리됩니다.

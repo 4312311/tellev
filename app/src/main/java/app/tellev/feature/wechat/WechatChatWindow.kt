@@ -1795,9 +1795,10 @@ private fun WxVoiceBubble(
                             graph.ttsPlayer.play(
                                 key = key,
                                 synthesize = {
-                                    graph.ttsRuntime.synthesize(
-                                        voice,
-                                        spoken,
+                                    graph.ttsRuntime.synthesizeInteractive(
+                                        key = key,
+                                        voice = voice,
+                                        rawText = spoken,
                                         cfgValue = contact?.ttsCfg,
                                         inferenceTimesteps = contact?.ttsTimesteps,
                                         emotionOverride = contact?.ttsEmotion,

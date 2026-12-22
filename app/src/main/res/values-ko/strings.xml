@@ -2244,4 +2244,6 @@
     <string name="wx_call_xray_on_hint">투시 켜짐——이후 매 답장에 투시 프레임이 포함됩니다. 다시 누르면 꺼짐</string>
     <string name="wx_call_xray_off_hint">투시 꺼짐</string>
     <string name="wx_call_act_heart_label">하트</string>
+    <string name="wx_tts_auto_generate">답장 후 음성 자동 생성</string>
+    <string name="wx_tts_auto_generate_hint">답장이 올 때마다 새 음성 메시지를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 합성 중 직접 누른 음성은 새치기되어 우선 처리됩니다.</string>
 </resources>

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.security.SecretStore
+import app.tellev.core.tts.TtsRuntime
+import app.tellev.core.tts.TtsTextCleaner
 import app.tellev.core.storage.StDataStore
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageRole
@@ -110,6 +112,8 @@ class WechatViewModel(
      * 正文里产生的楼层解析进来。
      */
     val enabled: StateFlow<Boolean> = MutableStateFlow(true),
+    /** TTS 运行时：回复落地后按联系人的「自动生成语音」开关把新语音消息排进合成队列；null = 不预生成。 */
+    private val ttsRuntime: TtsRuntime? = null,
 ) : ViewModel() {
 
     private val _data = MutableStateFlow(WechatData())
@@ -637,6 +641,7 @@ class WechatViewModel(
         // 开关关着时不同步（comms 里也有闸门；这里提前走，避免误报「文档不可读」）。
         if (!enabled.value) return
         val open = _openChatId.value
+        val seenIds = _data.value.chats.flatMapTo(HashSet()) { chat -> chat.messages.map { it.id } }
         val merge = comms.syncWithStory(
             id, messages, readChatId = open, mediaScope = viewModelScope,
             onMediaSettled = {
@@ -647,6 +652,7 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_data_unreadable))
             return
         }
+        if (merge.changed) prefetchNewVoices(merge.data, seenIds, chatId = null)
         if (merge.changed) {
             when {
                 merge.unrouted > 0 -> _skippedNotice.value = UiStrings.get(S.wx_story_unrouted, merge.unrouted)
@@ -1348,9 +1354,47 @@ class WechatViewModel(
         }
     }
 
+    /**
+     * 回复落地后，把带「回复后自动生成语音」开关的联系人的新语音消息排进 TTS 后台队列
+     * （[TtsRuntime.prefetch]），一条接一条合成进缓存；手动点语音走
+     * [TtsRuntime.synthesizeInteractive] 插队，正在生成的同一 key 任务直接复用。
+     * [seenIds] 是落地前的消息 id 快照，新消息 = 不在快照里；[chatId] 非空只扫该窗口。
+     */
+    private fun prefetchNewVoices(data: WechatData, seenIds: Set<String>, chatId: String? = null) {
+        val tts = ttsRuntime ?: return
+        if (!tts.settings.value.isReady()) return
+        val chats = if (chatId != null) listOfNotNull(data.chat(chatId)) else data.chats
+        for (chat in chats) {
+            for (msg in chat.messages) {
+                if (msg.id in seenIds) continue
+                if (msg.type != WX_MSG_VOICE || msg.senderId == WX_ME) continue
+                // 与聊天窗口取联系人同口径：群聊按发送人，单聊发送人查不到时回退窗口对象。
+                val contact = data.contact(msg.senderId)
+                    ?: (if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null)
+                    ?: continue
+                if (!contact.ttsAutoGenerate) continue
+                val voice = contact.ttsVoice.trim()
+                if (voice.isBlank()) continue
+                // 与语音气泡一致：只读口语正文（[内心] 不进 TTS）。
+                val spoken = WechatReplyParser.splitInnerThought(msg.text).first
+                if (TtsTextCleaner.speechText(spoken).isBlank()) continue
+                tts.prefetch(
+                    key = "wx-voice-${msg.id}",
+                    voice = voice,
+                    rawText = spoken,
+                    cfgValue = contact.ttsCfg,
+                    inferenceTimesteps = contact.ttsTimesteps,
+                    emotionOverride = contact.ttsEmotion,
+                )
+            }
+        }
+    }
+
     private suspend fun runReply(sessionId: String, chatId: String, startedAt: Long) {
         // 新一轮开始：上一轮的定格耗时不带进来（这轮失败时也不显示旧值）。
         _replyDurations.update { it - chatId }
+        // 落地前的消息 id 快照：落地后据此找出这轮新来的语音消息做自动预生成。
+        val seenIds = _data.value.chat(chatId)?.messages?.mapTo(HashSet()) { it.id }.orEmpty()
         try {
             // 落地那一刻再看人在不在窗口（点下按钮后可能已经退出）：不在 = 未读 + 横幅。
             // 配图在 viewModelScope 里后台生成：busy 在文字落地时即解除，不等 ComfyUI；
@@ -1368,6 +1412,7 @@ class WechatViewModel(
             if (!result.ok) reportError(result.error)
             val data = readPhone(sessionId)
             _data.value = data
+            if (result.ok) prefetchNewVoices(data, seenIds, chatId)
             if (result.ok && _openChatId.value != chatId) {
                 val chat = data.chat(chatId)
                 val last = chat?.messages?.lastOrNull()
@@ -3159,8 +3204,9 @@ class WechatViewModelFactory(
     private val storyBridge: WechatStoryBridge? = null,
     private val storyWorldInfoBudget: () -> Int? = { null },
     private val enabled: StateFlow<Boolean> = MutableStateFlow(true),
+    private val ttsRuntime: TtsRuntime? = null,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget, enabled) as T
+        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget, enabled, ttsRuntime) as T
 }

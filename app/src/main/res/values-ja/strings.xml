@@ -2244,4 +2244,6 @@
     <string name="wx_call_xray_on_hint">透視ON——以降の返信に毎回透視フレームが付きます。もう一度押すとOFF</string>
     <string name="wx_call_xray_off_hint">透視OFF</string>
     <string name="wx_call_act_heart_label">ハート</string>
+    <string name="wx_tts_auto_generate">返信後に音声を自動生成</string>
+    <string name="wx_tts_auto_generate_hint">返信ごとに新しいボイスメッセージを順番に自動合成し、タップですぐ再生できるようにします。合成中に手動でタップした音声は割り込みで優先されます。</string>
 </resources>

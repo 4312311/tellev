@@ -198,6 +198,11 @@ data class WxContact(
      * 私聊 ⋯ 菜单与联系人资料页的滑块读写这一份；群聊没有联系人档，维持全局。
      */
     val ttsEmotion: Double? = null,
+    /**
+     * 回复后自动生成语音：开 = 每次回复落地后，把该联系人新回复里的语音消息逐条调 TTS
+     * 接口合成进缓存（不用手动点，点开即播）；生成期间手动点的语音插队优先合成。
+     */
+    val ttsAutoGenerate: Boolean = false,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }

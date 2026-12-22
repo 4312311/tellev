@@ -28,6 +28,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -75,7 +76,8 @@ import kotlinx.coroutines.withContext
  * 就地编辑：每个输入框都有常驻标题（不再拿 placeholder 当标题，输入后看不出是哪一栏）。
  * 右上角「保存」只在有改动时出现；删除收在 ⋯ 菜单里（二次确认）；有未保存改动时返回先问
  * 「放弃修改？」。头像沿用即时落档（选图 / 裁剪 / AI 生成是异步流程，出图会回写头像路径，
- * 走「保存」草稿会被回写互相覆盖）；语音设置（音色 / 试听文本 / VoxCPM2 参数）已纳入「保存」草稿。
+ * 走「保存」草稿会被回写互相覆盖）；语音设置（音色 / 试听文本 / 情绪与 VoxCPM2 参数 /
+ * 回复后自动生成语音）已纳入「保存」草稿。
  * 新建联系人（[WechatData.contact] 查不到）保存后直接进聊天。
  */
 @Composable
@@ -116,6 +118,8 @@ internal fun WechatContactProfilePage(
     var ttsTimesteps by remember(contactId) { mutableStateOf(initial.ttsTimesteps) }
     // IndexTTS 情绪的联系人覆盖值：与私聊 ⋯ 菜单的滑块读写同一份存档。
     var ttsEmotion by remember(contactId) { mutableStateOf(initial.ttsEmotion) }
+    // 回复后自动生成语音（联系人级开关）：每次回复落地后自动逐条合成新语音消息。
+    var ttsAutoGenerate by remember(contactId) { mutableStateOf(initial.ttsAutoGenerate) }
     val defaultPreviewText = stringResource(R.string.tts_preview_default_text)
     var ttsPreviewText by remember(contactId) {
         mutableStateOf(initial.ttsPreviewText.ifBlank { defaultPreviewText })
@@ -150,6 +154,7 @@ internal fun WechatContactProfilePage(
         ttsCfg = ttsCfg,
         ttsTimesteps = ttsTimesteps,
         ttsEmotion = ttsEmotion,
+        ttsAutoGenerate = ttsAutoGenerate,
     )
     // 有改动 = 文本字段（含语音设置的全部字段：音色 / 试听文本 / cfg / steps）和打开时的快照
     // 不一样，或者选图 / 裁剪换了头像（选图不即时落档，AI 生成的落了——所以头像路径以存档
@@ -160,7 +165,7 @@ internal fun WechatContactProfilePage(
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
         ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||
         ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps ||
-        ttsEmotion != initial.ttsEmotion
+        ttsEmotion != initial.ttsEmotion || ttsAutoGenerate != initial.ttsAutoGenerate
     val canSave = dirty && nickname.isNotBlank()
 
     fun requestBack() {
@@ -334,9 +339,10 @@ internal fun WechatContactProfilePage(
                                     graph.ttsPlayer.play(
                                         key = previewKey,
                                         synthesize = {
-                                            graph.ttsRuntime.synthesize(
-                                                voice,
-                                                text,
+                                            graph.ttsRuntime.synthesizeInteractive(
+                                                key = previewKey,
+                                                voice = voice,
+                                                rawText = text,
                                                 contactId = contactId,
                                                 cfgValue = ttsCfg,
                                                 inferenceTimesteps = ttsTimesteps,
@@ -384,6 +390,26 @@ internal fun WechatContactProfilePage(
                     }
                 }
                 Text(stringResource(R.string.wx_tts_preview_hint), fontSize = 11.sp, color = Wx.fg2)
+                // 回复后自动生成语音：开关进草稿，点右上角「保存」落档（与其余语音参数一致）。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_tts_auto_generate), fontSize = 15.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_tts_auto_generate_hint),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = Wx.fg2,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = ttsAutoGenerate,
+                        onCheckedChange = { ttsAutoGenerate = it },
+                    )
+                }
             }
         }
     }

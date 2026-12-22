@@ -662,3 +662,5 @@ wx_call_menu_eye	透视按钮
 wx_call_xray_on_hint	透视已开启——之后每轮 AI 都会出一张透视画面，再点一下关闭
 wx_call_xray_off_hint	透视已关
 wx_call_act_heart_label	爱心
+wx_tts_auto_generate	回复后自动生成语音
+wx_tts_auto_generate_hint	每次回复后自动逐条合成新语音消息，点开即可播放；合成期间手动点的语音会插队优先。

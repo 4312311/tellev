@@ -2244,4 +2244,6 @@
     <string name="wx_call_xray_on_hint">X-ray on — every reply will include an X-ray frame; tap again to turn it off</string>
     <string name="wx_call_xray_off_hint">X-ray off</string>
     <string name="wx_call_act_heart_label">Heart</string>
+    <string name="wx_tts_auto_generate">Auto-generate voices after replies</string>
+    <string name="wx_tts_auto_generate_hint">After each reply, synthesize its new voice messages one by one so they play instantly. A voice you tap while generating jumps to the front of the queue.</string>
 </resources>

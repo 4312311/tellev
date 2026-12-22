@@ -1655,9 +1655,10 @@ private fun CallBubble(
                                 // 传原文：剥不剥括号由 TtsRuntime 按当前 provider 决定（VoxCPM2 保留指令）；
                                 // 联系人语音设置里保存的情绪 / cfg / steps 覆盖 App 全局值（null = 跟随全局）。
                                 synthesize = {
-                                    graph.ttsRuntime.synthesize(
-                                        voice,
-                                        msg.text,
+                                    graph.ttsRuntime.synthesizeInteractive(
+                                        key = voiceKey,
+                                        voice = voice,
+                                        rawText = msg.text,
                                         cfgValue = contact?.ttsCfg,
                                         inferenceTimesteps = contact?.ttsTimesteps,
                                         emotionOverride = contact?.ttsEmotion,

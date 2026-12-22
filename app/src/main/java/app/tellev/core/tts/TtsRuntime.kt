@@ -31,6 +31,9 @@ class TtsRuntime(
     private val _settings = MutableStateFlow(TtsSettings())
     val settings: StateFlow<TtsSettings> = _settings.asStateFlow()
 
+    /** 串行合成队列：后台预生成与手动点播共用，手动点播插队优先。 */
+    private val queue = TtsSynthesisQueue(scope)
+
     private var saveJob: Job? = null
     private var touched = false
 
@@ -197,6 +200,105 @@ class TtsRuntime(
             } else {
                 cache.store(provider, resolvedVoice, emotion ?: 0.0, cleaned, bytes, cfg, timesteps)
             }
+        }
+    }
+
+    /**
+     * 后台预生成一条语音（联系人「回复后自动生成语音」开关）：入队后按顺序一条接一条
+     * 合成进缓存，不等结果、失败静默忽略。同 key 已有在途任务时去重；用户手动点同一
+     * key 会复用它，不会重复请求。
+     */
+    fun prefetch(
+        key: String,
+        voice: String,
+        rawText: String,
+        contactId: String? = null,
+        cfgValue: Double? = null,
+        inferenceTimesteps: Int? = null,
+        emotionOverride: Double? = null,
+    ) {
+        if (!_settings.value.isReady()) return
+        val qkey = queueKey(key, voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride)
+        queue.prefetch(qkey) {
+            synthesize(
+                voice, rawText, contactId = contactId,
+                cfgValue = cfgValue, inferenceTimesteps = inferenceTimesteps, emotionOverride = emotionOverride,
+            )
+        }
+    }
+
+    /**
+     * 手动点的语音走这里：命中缓存立即返回（不碰队列）；否则插队到合成队列最前面——
+     * 正在跑的后台预生成会让路并在之后重试，排队的后台任务被排到后面，保证手动点的不被
+     * 预生成拖住。与 [synthesize] 参数口径一致。
+     */
+    suspend fun synthesizeInteractive(
+        key: String,
+        voice: String,
+        rawText: String,
+        contactId: String? = null,
+        cfgValue: Double? = null,
+        inferenceTimesteps: Int? = null,
+        emotionOverride: Double? = null,
+    ): File {
+        val cached = withContext(Dispatchers.IO) {
+            lookupCached(voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride)
+        }
+        if (cached != null) return cached
+        val qkey = queueKey(key, voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride)
+        return queue.runInteractive(qkey) {
+            synthesize(
+                voice, rawText, contactId = contactId,
+                cfgValue = cfgValue, inferenceTimesteps = inferenceTimesteps, emotionOverride = emotionOverride,
+            )
+        }
+    }
+
+    /**
+     * 队列去重用 key：界面项 key + 合成参数（音色 / 文本 / 参数）一起算，消息编辑后文本变了
+     * 不会和旧任务撞 key；同参数的后台预生成与手动点播仍能互相复用。
+     */
+    private fun queueKey(
+        key: String,
+        voice: String,
+        rawText: String,
+        contactId: String?,
+        cfgValue: Double?,
+        inferenceTimesteps: Int?,
+        emotionOverride: Double?,
+    ): String = listOf(
+        key,
+        contactId.orEmpty(),
+        voice,
+        rawText,
+        cfgValue?.toString().orEmpty(),
+        inferenceTimesteps?.toString().orEmpty(),
+        emotionOverride?.toString().orEmpty(),
+    ).joinToString("\u0000")
+
+    /** 只读缓存检查：与 [synthesize] 同一套清洁 / 音色解析 / 缓存 key；前置条件不满足返回 null。 */
+    private fun lookupCached(
+        voice: String,
+        rawText: String,
+        contactId: String?,
+        cfgValue: Double?,
+        inferenceTimesteps: Int?,
+        emotionOverride: Double?,
+    ): File? {
+        val current = _settings.value
+        if (!current.isReady()) return null
+        val provider = normalizeTtsProvider(current.provider)
+        val cleaned = TtsTextCleaner.clean(rawText, stripParentheses = current.stripsToneDirectives())
+        if (cleaned.isBlank()) return null
+        val emotion = if (current.supportsEmotion()) (emotionOverride ?: current.emotion) else null
+        val vox = current.supportsVoxCpm2Params()
+        val cfg = cfgValue ?: if (vox) current.cfgValue else null
+        val timesteps = inferenceTimesteps ?: if (vox) current.inferenceTimesteps else null
+        val resolvedVoice = resolveTtsVoice(voice, current.conn().voices) ?: return null
+        return if (contactId != null) {
+            cache.lookupContact(contactId, provider, resolvedVoice, emotion ?: 0.0, cleaned, cfg, timesteps)
+        } else {
+            cache.lookup(provider, resolvedVoice, emotion ?: 0.0, cleaned, cfg, timesteps)
         }
     }
 
