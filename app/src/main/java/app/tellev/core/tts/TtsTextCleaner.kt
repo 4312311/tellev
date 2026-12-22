@@ -8,18 +8,28 @@ import java.util.Locale
  *  - the server cleans newlines/emoji/markdown decoration itself, but the client mirrors the
  *    same cleaning so cache keys and the 2000-char split line up with what the server sees;
  *  - video-call lines (and chat voice transcripts that carry stage directions) drop content in
- *    full- and half-width parentheses before speaking.
+ *    full- and half-width parentheses, and square-bracket action segments `[动作]` (the
+ *    video-call line format), before speaking.
  */
 object TtsTextCleaner {
     private val htmlTag = Regex("<[^>]*>")
     private val parenFull = Regex("（[^（）]*）")
     private val parenHalf = Regex("\\([^()]*\\)")
+    /** 通话台词动作中括号段 `[动作/神态]`——显示用，不进 TTS（所有 provider 都剥）。 */
+    private val squareAction = Regex("\\[[^\\[\\]]*]")
     private val markdownDecor = Regex("[*#~<>\\[\\]{}|_`]")
     private val whitespace = Regex("\\s+")
 
     /** Clean [raw] for synthesis. [stripParentheses] removes `（…）` / `(…)` action text. */
     fun clean(raw: String, stripParentheses: Boolean = false): String {
         var text = raw
+        // 动作中括号段无条件整段删掉（VoxCPM2 路径保留半角 `(指令)`，但中括号动作不朗读）；
+        // 必须先于 markdownDecor——后者只删方括号字符、会把内容剩下来。循环兜底嵌套方括号。
+        while (true) {
+            val next = squareAction.replace(text, " ")
+            if (next == text) break
+            text = next
+        }
         if (stripParentheses) {
             // Iterate so nested parentheses disappear from the inside out.
             while (true) {

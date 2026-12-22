@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -49,9 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -59,11 +62,14 @@ import androidx.compose.ui.unit.dp
 import app.tellev.R
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.tts.TTS_PROVIDER_LOCAL
+import app.tellev.core.tts.TTS_PROVIDER_VOXCPM2
 import app.tellev.core.tts.TtsAudioPlayer
 import app.tellev.core.tts.TtsConnectResult
 import app.tellev.core.tts.TtsPlayPhase
 import app.tellev.core.tts.TtsRuntime
 import app.tellev.core.tts.TtsSettings
+import app.tellev.core.tts.loadTtsInstallPrompt
 import app.tellev.core.tts.ttsVoiceLabel
 import app.tellev.feature.tts.TtsEmotionSlider
 import app.tellev.feature.tts.TtsVoiceTreeMenu
@@ -204,13 +210,13 @@ private fun TtsDetailsContent(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             FilterChip(
-                selected = settings.provider == app.tellev.core.tts.TTS_PROVIDER_LOCAL,
-                onClick = { runtime.update { it.copy(provider = app.tellev.core.tts.TTS_PROVIDER_LOCAL) } },
+                selected = settings.provider == TTS_PROVIDER_LOCAL,
+                onClick = { runtime.update { it.copy(provider = TTS_PROVIDER_LOCAL) } },
                 label = { Text(stringResource(R.string.tts_provider_local), maxLines = 1) },
             )
             FilterChip(
-                selected = settings.provider == app.tellev.core.tts.TTS_PROVIDER_VOXCPM2,
-                onClick = { runtime.update { it.copy(provider = app.tellev.core.tts.TTS_PROVIDER_VOXCPM2) } },
+                selected = settings.provider == TTS_PROVIDER_VOXCPM2,
+                onClick = { runtime.update { it.copy(provider = TTS_PROVIDER_VOXCPM2) } },
                 label = { Text(stringResource(R.string.tts_provider_voxcpm2), maxLines = 1) },
             )
             FilterChip(
@@ -220,6 +226,7 @@ private fun TtsDetailsContent(
                 label = { Text(stringResource(R.string.tts_provider_soon), maxLines = 1) },
             )
         }
+        TtsInstallPromptCard(provider = settings.provider, onNotify = onNotify)
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
@@ -484,6 +491,74 @@ private fun TtsDetailsContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.tts_preview_button))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 本地部署安装提示词卡片：说明 + 一键复制，内容随所选服务商切换。
+ * 合并了「从零安装引擎 + OpenAI 兼容服务」的提示词原文很长，不在手机上展开，只给复制按钮。
+ */
+@Composable
+private fun TtsInstallPromptCard(
+    provider: String,
+    onNotify: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val providerLabel = stringResource(
+        if (provider == TTS_PROVIDER_VOXCPM2) R.string.tts_provider_voxcpm2 else R.string.tts_provider_local,
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Cloud,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.tts_install_header, providerLabel),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Text(
+                stringResource(R.string.tts_install_desc, providerLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.tts_install_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = {
+                    runCatching { loadTtsInstallPrompt(context, provider) }
+                        .onSuccess { prompt ->
+                            clipboard.setText(AnnotatedString(prompt))
+                            onNotify(context.getString(R.string.tts_install_copied))
+                        }
+                        .onFailure {
+                            onNotify(context.getString(R.string.tts_install_copy_failed))
+                        }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.tts_install_copy))
             }
         }
     }

@@ -9,6 +9,12 @@ tts_provider_header	TTS 服务商
 tts_provider_local	本地 IndexTTS
 tts_provider_voxcpm2	VoxCPM2
 tts_provider_soon	其他（暂未开放）
+tts_install_header	部署本机服务 · %1$s
+tts_install_desc	在电脑上用 Claude Code、Codex 等 AI 工具执行安装提示词，即可自动安装 %1$s 引擎并搭好 OpenAI 兼容服务（需要 NVIDIA 显卡，模型会下载到电脑上）。装完启动服务后回到这里点「连接」；手机与电脑在同一局域网时，服务器地址要填电脑的局域网 IP:端口（端口见上方默认地址）。
+tts_install_hint	提示词较长，无需在手机上阅读；一键复制后粘贴到电脑上的 AI 对话中即可。
+tts_install_copy	复制安装提示词
+tts_install_copied	已复制安装提示词，粘贴到电脑上的 AI 助手即可
+tts_install_copy_failed	读取安装提示词失败，请重试
 tts_server_header	服务端
 tts_server_url_label	服务器地址
 tts_server_url_placeholder	http://127.0.0.1:8092

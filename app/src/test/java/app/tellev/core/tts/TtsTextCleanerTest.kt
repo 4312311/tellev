@@ -27,7 +27,27 @@ class TtsTextCleanerTest {
     @Test
     fun cleanStripsMarkdownHtmlEmojiAndCollapsesWhitespace() {
         val cleaned = TtsTextCleaner.clean("  **你好**\n# <b>世界</b> 😀❤️ [链接]  ")
-        assertEquals("你好 世界 链接", cleaned)
+        assertEquals("你好 世界", cleaned)
+    }
+
+    @Test
+    fun cleanDropsSquareBracketActionSegmentsForEveryProvider() {
+        // VoxCPM2 路径（stripParentheses = false）：半角语气指令保留，中括号动作整段删掉。
+        assertEquals(
+            "(羞窘，语速急促，微颤)你……你还好意思提儿子这两个字！",
+            TtsTextCleaner.clean("[屏幕被大红唇印盖住，手忙脚乱地抬手抹了下屏幕](羞窘，语速急促，微颤)你……你还好意思提儿子这两个字！"),
+        )
+        // IndexTTS 路径（stripParentheses = true）：动作与语气括号都删，只剩台词。
+        assertEquals(
+            "你……你还好意思提儿子这两个字！",
+            TtsTextCleaner.clean(
+                "[屏幕被大红唇印盖住，手忙脚乱地抬手抹了下屏幕](羞窘，语速急促，微颤)你……你还好意思提儿子这两个字！",
+                stripParentheses = true,
+            ),
+        )
+        // 兜底：嵌套方括号循环剥净；语音消息里误出现的 [] 也不朗读。
+        assertEquals("喂 好", TtsTextCleaner.clean("[外层[内层]外层] 喂 好"))
+        assertEquals("你好", TtsTextCleaner.speechText("[眨了眨眼](轻快)你好"))
     }
 
     @Test
