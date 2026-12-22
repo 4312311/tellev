@@ -65,6 +65,8 @@ wx_time_resync	重新同步
 wx_time_dialog_title	设置微信时间
 wx_time_pick_date	日期
 wx_time_pick_time	时间
+wx_time_wheel_hour	时
+wx_time_wheel_minute	分
 wx_time_dialog_note	保存后：微信时间更新，并把这一时间写进正文最近一条 AI 回复末尾的时间标签（没有 AI 回复时只改时钟）。正文下次给出时间时会以正文为准，可能回拨。
 wx_time_write_failed	时间标签写回正文失败：会话不在前台或正在生成
 wx_time_ai_failed	AI生成时间失败：%1$s
@@ -678,4 +680,3 @@ wx_call_menu_background_pick	更换通话背景图
 wx_call_menu_background_reset	恢复默认背景
 wx_call_tier_text_note	无画面（语音通话）
 wx_call_tier_image_note	画面由生图生成
-

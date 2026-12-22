@@ -1650,6 +1650,8 @@ object S {
     const val wx_time_dialog_title = "wx_time_dialog_title"
     const val wx_time_pick_date = "wx_time_pick_date"
     const val wx_time_pick_time = "wx_time_pick_time"
+    const val wx_time_wheel_hour = "wx_time_wheel_hour"
+    const val wx_time_wheel_minute = "wx_time_wheel_minute"
     const val wx_time_dialog_note = "wx_time_dialog_note"
     const val wx_time_write_failed = "wx_time_write_failed"
     const val wx_time_ai_failed = "wx_time_ai_failed"
@@ -2270,7 +2272,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2258).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2260).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -3936,6 +3938,8 @@ object S {
         "wx_time_dialog_title" to R.string.wx_time_dialog_title,
         "wx_time_pick_date" to R.string.wx_time_pick_date,
         "wx_time_pick_time" to R.string.wx_time_pick_time,
+        "wx_time_wheel_hour" to R.string.wx_time_wheel_hour,
+        "wx_time_wheel_minute" to R.string.wx_time_wheel_minute,
         "wx_time_dialog_note" to R.string.wx_time_dialog_note,
         "wx_time_write_failed" to R.string.wx_time_write_failed,
         "wx_time_ai_failed" to R.string.wx_time_ai_failed,
@@ -4555,7 +4559,7 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2258).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2260).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6221,6 +6225,8 @@ object S {
         "wx_time_dialog_title" to "设置微信时间",
         "wx_time_pick_date" to "日期",
         "wx_time_pick_time" to "时间",
+        "wx_time_wheel_hour" to "时",
+        "wx_time_wheel_minute" to "分",
         "wx_time_dialog_note" to "保存后：微信时间更新，并把这一时间写进正文最近一条 AI 回复末尾的时间标签（没有 AI 回复时只改时钟）。正文下次给出时间时会以正文为准，可能回拨。",
         "wx_time_write_failed" to "时间标签写回正文失败：会话不在前台或正在生成",
         "wx_time_ai_failed" to "AI生成时间失败：%1\$s",
@@ -6840,4 +6846,3 @@ object S {
         "wx_call_tier_image_note" to "画面由生图生成",
     )
 }
-

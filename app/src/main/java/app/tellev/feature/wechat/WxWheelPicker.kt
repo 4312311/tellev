@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.drop
@@ -85,6 +87,68 @@ internal fun WxTimeWheelDialog(
                     enabled = !unlimitedSelected,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        },
+    )
+}
+
+/**
+ * 双列滚轮时间选择（小时 0–23、分钟 0–59）：微信手动设置时间弹窗用，替代 Material 时钟表盘，
+ * 上下滚动选时和分，点条目也可直接滚到位。
+ */
+@Composable
+internal fun WxClockWheelDialog(
+    title: String,
+    hour: Int,
+    minute: Int,
+    hourLabel: String,
+    minuteLabel: String,
+    done: String,
+    cancel: String,
+    onConfirm: (hour: Int, minute: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var hourIdx by rememberSaveable { mutableStateOf(hour.coerceIn(0, 23)) }
+    var minuteIdx by rememberSaveable { mutableStateOf(minute.coerceIn(0, 59)) }
+    val hourItems = (0..23).map { it.toString().padStart(2, '0') }
+    val minuteItems = (0..59).map { it.toString().padStart(2, '0') }
+    WxDialog(
+        onDismiss = onDismiss,
+        title = title,
+        confirmText = done,
+        dismissText = cancel,
+        onConfirm = { onConfirm(hourIdx, minuteIdx) },
+        content = {
+            Column {
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        hourLabel, fontSize = 12.sp, color = Wx.fg2,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        minuteLabel, fontSize = 12.sp, color = Wx.fg2,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    WxWheelColumn(
+                        items = hourItems,
+                        selectedIndex = hourIdx,
+                        onSelect = { hourIdx = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    WxWheelColumn(
+                        items = minuteItems,
+                        selectedIndex = minuteIdx,
+                        onSelect = { minuteIdx = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         },
     )

@@ -1647,6 +1647,8 @@
     <string name="wx_time_dialog_title">위챗 시간 설정</string>
     <string name="wx_time_pick_date">날짜</string>
     <string name="wx_time_pick_time">시간</string>
+    <string name="wx_time_wheel_hour">시</string>
+    <string name="wx_time_wheel_minute">분</string>
     <string name="wx_time_dialog_note">저장하면 위챗 시간이 갱신되고, 이 시간이 본문의 최신 AI 답장 끝 시간 태그로 기록됩니다(AI 답장이 없으면 시계만 변경). 본문이 다음에 시간을 제시하면 그것이 우선하며, 시간이 거슬러 올라갈 수 있습니다.</string>
     <string name="wx_time_write_failed">시간 태그를 본문에 되돌려 쓰지 못했습니다: 세션이 전면에 없거나 생성 중입니다</string>
     <string name="wx_time_ai_failed">AI 시간 설정 실패: %1$s</string>
@@ -2261,4 +2263,3 @@
     <string name="wx_call_tier_text_note">화면 없음(음성 통화)</string>
     <string name="wx_call_tier_image_note">화면은 이미지 생성으로 만듦</string>
 </resources>
-

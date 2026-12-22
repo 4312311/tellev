@@ -35,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -1008,18 +1007,20 @@ internal fun WechatTimeDialog(
         ) { androidx.compose.material3.DatePicker(state = state) }
     }
     if (showTime) {
-        val state = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
-        WxDialog(
-            onDismiss = { showTime = false },
+        WxClockWheelDialog(
             title = stringResource(R.string.wx_time_pick_time),
-            content = { androidx.compose.material3.TimePicker(state = state) },
-            confirmText = stringResource(R.string.wx_save),
-            onConfirm = {
-                hour = state.hour
-                minute = state.minute
+            hour = hour,
+            minute = minute,
+            hourLabel = stringResource(R.string.wx_time_wheel_hour),
+            minuteLabel = stringResource(R.string.wx_time_wheel_minute),
+            done = stringResource(R.string.wx_save),
+            cancel = stringResource(R.string.wx_cancel),
+            onConfirm = { h, m ->
+                hour = h
+                minute = m
                 showTime = false
             },
-            dismissText = stringResource(R.string.wx_cancel),
+            onDismiss = { showTime = false },
         )
     }
 }

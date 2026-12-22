@@ -1647,6 +1647,8 @@
     <string name="wx_time_dialog_title">WeChatの時刻を設定</string>
     <string name="wx_time_pick_date">日付</string>
     <string name="wx_time_pick_time">時刻</string>
+    <string name="wx_time_wheel_hour">時</string>
+    <string name="wx_time_wheel_minute">分</string>
     <string name="wx_time_dialog_note">保存するとWeChatの時刻が更新され、この時刻が本文の最新AI返信末尾の時刻タグとして書き込まれます（AI返信がない場合は時刻のみ変更）。本文が次に時刻を示したらそちらが優先され、時刻は巻き戻ることがあります。</string>
     <string name="wx_time_write_failed">時刻タグの本文への書き戻しに失敗しました：セッションが前面にないか生成中です</string>
     <string name="wx_time_ai_failed">AI時刻設定に失敗：%1$s</string>
@@ -2261,4 +2263,3 @@
     <string name="wx_call_tier_text_note">画面なし（音声通話）</string>
     <string name="wx_call_tier_image_note">画面は画像生成で作る</string>
 </resources>
-
