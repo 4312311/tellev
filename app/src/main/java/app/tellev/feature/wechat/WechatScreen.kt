@@ -3,6 +3,9 @@ package app.tellev.feature.wechat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -738,6 +746,8 @@ internal fun WechatChatListPage(
                         onOpen(chat.id)
                     }
                 },
+                // 长按列表行弹深色小菜单「删除」，二次确认后删整段聊天记录（联系人保留）。
+                onDelete = { viewModel.deleteChat(chat.id) },
             ) { onOpen(chat.id) }
             // 分割线从头像右缘（64dp）开始，只在行与行之间（最后一行不画）
             if (index != chats.lastIndex) {
@@ -753,6 +763,7 @@ internal fun WechatChatListPage(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun WechatChatRow(
     data: WechatData,
@@ -761,6 +772,7 @@ private fun WechatChatRow(
     yesterdayLabel: String,
     nowMillis: Long,
     onAvatarClick: () -> Unit = {},
+    onDelete: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val name = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }
@@ -791,9 +803,16 @@ private fun WechatChatRow(
     // 按压态：整行灰底（正版的按压反馈），不用 ripple 叠加。
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    // 长按弹「删除」小菜单（与通讯录行长按同一套）：菜单贴着手指按压点出现。
+    var menuOpen by remember { mutableStateOf(false) }
+    var deleteConfirm by remember { mutableStateOf(false) }
+    var rowBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var pressX by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { rowBounds = it.boundsInRoot() }
             .heightIn(min = WxDim.CHAT_ROW_HEIGHT.dp)
             .background(
                 when {
@@ -802,7 +821,22 @@ private fun WechatChatRow(
                     else -> Wx.bg2
                 },
             )
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pressX = down.position.x
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.all { !it.pressed }) break
+                    }
+                }
+            }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = { menuOpen = true },
+            )
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -850,6 +884,40 @@ private fun WechatChatRow(
                 Text(stringResource(R.string.wx_pending_marker, pending), fontSize = 11.sp, color = Wx.orange)
             }
         }
+        // 菜单锚点取手指按下点附近的一小段（整行 bounds 的上下高度不变），贴在指尖上方。
+        WxBubbleMenu(
+            expanded = menuOpen,
+            anchor = rowBounds?.let {
+                with(density) {
+                    androidx.compose.ui.geometry.Rect(
+                        it.left + pressX - 12.dp.toPx(), it.top, it.left + pressX + 12.dp.toPx(), it.bottom,
+                    )
+                }
+            },
+            mine = false,
+            onDismiss = { menuOpen = false },
+        ) {
+            WxBubbleMenuItem(stringResource(R.string.wx_delete), dangerous = true) {
+                menuOpen = false
+                deleteConfirm = true
+            }
+        }
+    }
+    if (deleteConfirm) {
+        WxDialog(
+            onDismiss = { deleteConfirm = false },
+            text = stringResource(
+                R.string.wx_delete_chat_confirm,
+                name,
+            ),
+            confirmText = stringResource(R.string.wx_delete),
+            onConfirm = {
+                deleteConfirm = false
+                onDelete()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
+        )
     }
 }
 
