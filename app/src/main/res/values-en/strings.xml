@@ -2291,6 +2291,25 @@
     <string name="wx_discover_map_entry">Map</string>
     <string name="wx_discover_nearby_entry">People Nearby</string>
     <string name="wx_hi_title">Say Hi</string>
-    <string name="wx_hi_pending">Say Hi is on the way</string>
     <string name="wx_feed_pending">Nearby feed is on the way</string>
+    <string name="wx_hi_subtitle">Stranger · temporary chat</string>
+    <string name="wx_hi_add_friend">Add friend</string>
+    <string name="wx_hi_add_friend_text">They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.</string>
+    <string name="wx_hi_add_friend_confirm">Send request</string>
+    <string name="wx_hi_verify_hint">Greeting line (optional)</string>
+    <string name="wx_hi_openers_button">AI openers</string>
+    <string name="wx_hi_openers_loading">Openers will show up here…</string>
+    <string name="wx_hi_input_hint">Say something…</string>
+    <string name="wx_hi_input_disabled">You cannot send here right now</string>
+    <string name="wx_hi_voice">Voice</string>
+    <string name="wx_hi_image">[Picture]</string>
+    <string name="wx_hi_ended_note">They ended this chat; you can still read it</string>
+    <string name="wx_hi_rejected_note">They turned you down; requests are on hold</string>
+    <string name="wx_hi_reject_cool_note">Just refused — try again next time slot</string>
+    <string name="wx_hi_reject_max_note">Refused 3 times; they will not accept again</string>
+    <string name="wx_hi_promoted_title">Friend added</string>
+    <string name="wx_hi_promoted_text">They agreed: %1$s\nThe chat has moved into a regular private chat</string>
+    <string name="wx_hi_promoted_text_no_reason">They agreed. The chat has moved into a regular private chat</string>
+    <string name="wx_hi_promoted_note">Already friends; the chat moved into a regular private chat</string>
+    <string name="wx_hi_empty_hint">No messages yet — say hi</string>
 </resources>

@@ -2294,8 +2294,27 @@ object S {
     const val wx_discover_map_entry = "wx_discover_map_entry"
     const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
     const val wx_hi_title = "wx_hi_title"
-    const val wx_hi_pending = "wx_hi_pending"
     const val wx_feed_pending = "wx_feed_pending"
+    const val wx_hi_subtitle = "wx_hi_subtitle"
+    const val wx_hi_add_friend = "wx_hi_add_friend"
+    const val wx_hi_add_friend_text = "wx_hi_add_friend_text"
+    const val wx_hi_add_friend_confirm = "wx_hi_add_friend_confirm"
+    const val wx_hi_verify_hint = "wx_hi_verify_hint"
+    const val wx_hi_openers_button = "wx_hi_openers_button"
+    const val wx_hi_openers_loading = "wx_hi_openers_loading"
+    const val wx_hi_input_hint = "wx_hi_input_hint"
+    const val wx_hi_input_disabled = "wx_hi_input_disabled"
+    const val wx_hi_voice = "wx_hi_voice"
+    const val wx_hi_image = "wx_hi_image"
+    const val wx_hi_ended_note = "wx_hi_ended_note"
+    const val wx_hi_rejected_note = "wx_hi_rejected_note"
+    const val wx_hi_reject_cool_note = "wx_hi_reject_cool_note"
+    const val wx_hi_reject_max_note = "wx_hi_reject_max_note"
+    const val wx_hi_promoted_title = "wx_hi_promoted_title"
+    const val wx_hi_promoted_text = "wx_hi_promoted_text"
+    const val wx_hi_promoted_text_no_reason = "wx_hi_promoted_text_no_reason"
+    const val wx_hi_promoted_note = "wx_hi_promoted_note"
+    const val wx_hi_empty_hint = "wx_hi_empty_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2303,7 +2322,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2291).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2310).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4617,11 +4636,30 @@ object S {
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
         "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
         "wx_hi_title" to R.string.wx_hi_title,
-        "wx_hi_pending" to R.string.wx_hi_pending,
         "wx_feed_pending" to R.string.wx_feed_pending,
+        "wx_hi_subtitle" to R.string.wx_hi_subtitle,
+        "wx_hi_add_friend" to R.string.wx_hi_add_friend,
+        "wx_hi_add_friend_text" to R.string.wx_hi_add_friend_text,
+        "wx_hi_add_friend_confirm" to R.string.wx_hi_add_friend_confirm,
+        "wx_hi_verify_hint" to R.string.wx_hi_verify_hint,
+        "wx_hi_openers_button" to R.string.wx_hi_openers_button,
+        "wx_hi_openers_loading" to R.string.wx_hi_openers_loading,
+        "wx_hi_input_hint" to R.string.wx_hi_input_hint,
+        "wx_hi_input_disabled" to R.string.wx_hi_input_disabled,
+        "wx_hi_voice" to R.string.wx_hi_voice,
+        "wx_hi_image" to R.string.wx_hi_image,
+        "wx_hi_ended_note" to R.string.wx_hi_ended_note,
+        "wx_hi_rejected_note" to R.string.wx_hi_rejected_note,
+        "wx_hi_reject_cool_note" to R.string.wx_hi_reject_cool_note,
+        "wx_hi_reject_max_note" to R.string.wx_hi_reject_max_note,
+        "wx_hi_promoted_title" to R.string.wx_hi_promoted_title,
+        "wx_hi_promoted_text" to R.string.wx_hi_promoted_text,
+        "wx_hi_promoted_text_no_reason" to R.string.wx_hi_promoted_text_no_reason,
+        "wx_hi_promoted_note" to R.string.wx_hi_promoted_note,
+        "wx_hi_empty_hint" to R.string.wx_hi_empty_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2291).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2310).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6935,7 +6973,26 @@ object S {
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
         "wx_hi_title" to "打招呼",
-        "wx_hi_pending" to "打招呼功能建设中",
         "wx_feed_pending" to "附近动态建设中",
+        "wx_hi_subtitle" to "陌生人 · 临时会话",
+        "wx_hi_add_friend" to "加好友",
+        "wx_hi_add_friend_text" to "由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语",
+        "wx_hi_add_friend_confirm" to "发送申请",
+        "wx_hi_verify_hint" to "验证语（可空）",
+        "wx_hi_openers_button" to "AI 想开场白",
+        "wx_hi_openers_loading" to "开场白想好后会出现在这里…",
+        "wx_hi_input_hint" to "说点什么…",
+        "wx_hi_input_disabled" to "这里暂时不能发消息",
+        "wx_hi_voice" to "语音",
+        "wx_hi_image" to "[图片]",
+        "wx_hi_ended_note" to "对方结束了这次聊天，只能回看记录",
+        "wx_hi_rejected_note" to "对方拒绝了你，暂时不能继续申请",
+        "wx_hi_reject_cool_note" to "刚被拒绝过，等下一个时段再申请",
+        "wx_hi_reject_max_note" to "已被拒 3 次，对方不会再接受申请",
+        "wx_hi_promoted_title" to "已加为好友",
+        "wx_hi_promoted_text" to "对方同意了：%1\$s\n聊天记录已迁入正式私聊",
+        "wx_hi_promoted_text_no_reason" to "对方同意了你的好友申请，聊天记录已迁入正式私聊",
+        "wx_hi_promoted_note" to "已是好友，会话已迁入正式私聊",
+        "wx_hi_empty_hint" to "这里还没有消息，打个招呼吧",
     )
 }
