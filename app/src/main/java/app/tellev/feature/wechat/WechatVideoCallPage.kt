@@ -29,7 +29,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -81,9 +83,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.isUnspecified
 import androidx.compose.ui.graphics.Brush
@@ -96,11 +101,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -2947,116 +2951,202 @@ internal fun WechatMinimizedCall(
     val thumb = callFramePaths(data, data.chat(call.chatId), call.callId).lastOrNull()
     // 没有帧（文字版通话 / 帧没出来）：用联系人自传的通话背景图，再没有就大头像。
     val callBackground = data.contact(call.contactId)?.callBackgroundPath?.takeIf { it.isNotBlank() }
+    val brand = Wx.brand
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val maxW = constraints.maxWidth.toFloat()
         val maxH = constraints.maxHeight.toFloat()
         var drag by remember(call.callId) { mutableStateOf(Offset.Zero) }
-        var cardSize by remember(call.callId) { mutableStateOf(IntSize.Zero) }
-        // 卡片初始摆放位置（父坐标系）：只记一次，拖动期间它不动。
-        var origin by remember(call.callId) { mutableStateOf(Offset.Unspecified) }
-        // 屏幕尺寸变了（旋转 / 分屏）：位置重置回右上角，重新量原点。
-        LaunchedEffect(maxW, maxH) {
-            origin = Offset.Unspecified
-            drag = Offset.Zero
+        // 按住（按下到松手）：亮光圈，让用户知道小窗已经可以拖了。
+        var pressed by remember(call.callId) { mutableStateOf(false) }
+        // 屏幕尺寸变了（旋转 / 分屏）：位置重置回右上角。
+        LaunchedEffect(maxW, maxH) { drag = Offset.Zero }
+        val glow by animateFloatAsState(
+            targetValue = if (pressed) 1f else 0f,
+            animationSpec = tween(durationMillis = 150),
+            label = "wx-call-mini-glow",
+        )
+        // 按住时光圈呼吸（0.55~1 来回），松手停回 1。
+        val pulse = remember { Animatable(1f) }
+        LaunchedEffect(pressed) {
+            if (pressed) {
+                while (true) {
+                    pulse.animateTo(0.55f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+                    pulse.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+                }
+            } else {
+                pulse.snapTo(1f)
+            }
         }
-        Column(
+        Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) }
-                .onGloballyPositioned { coords ->
-                    cardSize = coords.size
-                    if (origin.isUnspecified) origin = coords.positionInParent()
-                }
-                .pointerInput(call.callId, cardSize, origin, maxW, maxH) {
-                    detectDragGestures { change, dragAmount ->
-                        if (cardSize.width <= 0 || cardSize.height <= 0 || origin.isUnspecified) {
-                            return@detectDragGestures
+                // 单手势同时管「点一下恢复全屏」和「按住拖动」：旧的 clickable + detectDragGestures
+                // 并存会把首次拖动吞掉（要按住慢拖 / 第二次才动），这里合成一个 awaitEachGesture。
+                .pointerInput(call.callId, maxW, maxH) {
+                    val pointerScope = this
+                    awaitEachGesture {
+                        // 默认 requireUnconsumed：按下落在内部控件（挂断红钮）上由子控件消费，不参与拖动。
+                        val down = awaitFirstDown()
+                        pressed = true
+                        try {
+                            var overSlop = Offset.Zero
+                            val dragChange = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                                change.consume()
+                                overSlop = over
+                            }
+                            if (dragChange != null) {
+                                drag = clampedMiniDrag(drag + overSlop, pointerScope.size, maxW, maxH)
+                                drag(dragChange.id) { change ->
+                                    drag = clampedMiniDrag(
+                                        drag + change.positionChange(),
+                                        pointerScope.size, maxW, maxH,
+                                    )
+                                    change.consume()
+                                }
+                            } else {
+                                // 没过拖动阈值就抬手 = 点一下恢复全屏（被取消 / 被消费的不算点击）。
+                                val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                                if (up != null && up.changedToUpIgnoreConsumed() && !up.isConsumed) {
+                                    onExpand()
+                                }
+                            }
+                        } finally {
+                            pressed = false
                         }
-                        change.consume()
-                        // 整张卡片（含自身边距）留在屏幕内；初始位置在右上角，不往状态栏外拖。
-                        val minX = -origin.x
-                        val maxX = (maxW - cardSize.width - origin.x).coerceAtLeast(minX)
-                        val minY = -origin.y
-                        val maxY = (maxH - cardSize.height - origin.y).coerceAtLeast(minY)
-                        drag = Offset(
-                            (drag.x + dragAmount.x).coerceIn(minX, maxX),
-                            (drag.y + dragAmount.y).coerceIn(minY, maxY),
-                        )
                     }
                 }
                 .statusBarsPadding()
-                .padding(12.dp)
-                .width(104.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.72f))
-                .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
-                .clickable(onClick = onExpand),
+                .padding(12.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(124.dp), contentAlignment = Alignment.Center) {
-                if (thumb != null) {
-                    SubcomposeAsyncImage(
-                        model = File(dataRoot, thumb),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = callDayColorFilter(dayPart),
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else if (callBackground != null) {
-                    SubcomposeAsyncImage(
-                        model = File(dataRoot, callBackground),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(Modifier.alpha(0.8f)) {
-                        WxContactAvatar(data = data, contactId = call.contactId, size = 56.dp)
+            // 按住光圈：环卡片一圈略外扩的微信绿描边（三层描边模拟柔光），垫在卡片下面。
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val g = glow
+                        val s = 1f + 0.05f * g
+                        scaleX = s
+                        scaleY = s
+                        alpha = g * pulse.value
                     }
-                }
-                // 小窗同款暗角（§8.4）：夜晚缩略图不是一张凭空变亮的图。
-                CallVignette(dayPart)
-                Text(
-                    WechatPromptKit.callClock(elapsed),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .drawBehind {
+                        val corner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                        drawRoundRect(
+                            color = brand.copy(alpha = 0.16f),
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = corner,
+                            style = Stroke(width = 7.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = brand.copy(alpha = 0.42f),
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = corner,
+                            style = Stroke(width = 3.dp.toPx()),
+                        )
+                        drawRoundRect(
+                            color = brand,
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = corner,
+                            style = Stroke(width = 1.5.dp.toPx()),
+                        )
+                    },
+            )
+            Column(
+                Modifier
+                    .width(104.dp)
+                    .graphicsLayer {
+                        val s = 1f + 0.03f * glow
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(12.dp)),
             ) {
-                Text(
-                    stringResource(R.string.wx_call_mini_hint),
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Wx.red)
-                        .clickable(onClick = onHangUp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    WxIcon(
-                        WxIcCallEnd,
-                        contentDescription = stringResource(R.string.wx_call_hangup),
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
+                Box(Modifier.fillMaxWidth().height(124.dp), contentAlignment = Alignment.Center) {
+                    if (thumb != null) {
+                        SubcomposeAsyncImage(
+                            model = File(dataRoot, thumb),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = callDayColorFilter(dayPart),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (callBackground != null) {
+                        SubcomposeAsyncImage(
+                            model = File(dataRoot, callBackground),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(Modifier.alpha(0.8f)) {
+                            WxContactAvatar(data = data, contactId = call.contactId, size = 56.dp)
+                        }
+                    }
+                    // 小窗同款暗角（§8.4）：夜晚缩略图不是一张凭空变亮的图。
+                    CallVignette(dayPart)
+                    Text(
+                        WechatPromptKit.callClock(elapsed),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.wx_call_mini_hint),
+                        color = Color.White.copy(alpha = 0.82f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(Wx.red)
+                            .clickable(onClick = onHangUp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        WxIcon(
+                            WxIcCallEnd,
+                            contentDescription = stringResource(R.string.wx_call_hangup),
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * 小窗拖动偏移限位：卡片（含自身外边距）整个留在可视区内；基准位置在右上角，
+ * 所以 x ≤ 0 表示往左拖、y ≥ 0 表示往下拖（不往状态栏外拖）。
+ */
+private fun clampedMiniDrag(offset: Offset, nodeSize: IntSize, maxW: Float, maxH: Float): Offset {
+    if (nodeSize.width <= 0 || nodeSize.height <= 0) return Offset.Zero
+    val minX = -(maxW - nodeSize.width).coerceAtLeast(0f)
+    val maxY = (maxH - nodeSize.height).coerceAtLeast(0f)
+    return Offset(
+        offset.x.coerceIn(minX, 0f),
+        offset.y.coerceIn(0f, maxY),
+    )
 }
 
 // ----------------------------------------------------------------------
