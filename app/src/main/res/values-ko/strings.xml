@@ -2285,6 +2285,16 @@
     <string name="wx_map_title">지도</string>
     <string name="wx_map_pending">지도 그리기 기능 준비 중</string>
     <string name="wx_map_regen">지도 다시 생성</string>
+    <string name="wx_map_need_story_time">본문 세션을 연결하고 WeChat 시간을 동기화한 뒤 지도를 초기화하세요</string>
+    <string name="wx_map_init_failed">지도 초기화 실패: %1$s, 기본 지도를 사용합니다</string>
+    <string name="wx_map_init_invalid">모델이 반환한 지도를 해석할 수 없습니다</string>
+    <string name="wx_map_regen_failed">지도 재생성 실패: %1$s</string>
+    <string name="wx_map_feedback_invalid">재생성된 지도를 해석할 수 없습니다, 다시 시도하세요</string>
+    <string name="wx_map_validation_failed">지도 검증에서 %1$d개 문제를 발견했습니다, 다시 생성할 수 있습니다</string>
+    <string name="wx_map_issue_missing_coord">좌표가 없습니다</string>
+    <string name="wx_map_issue_out_of_bounds">좌표가 캔버스를 벗어났습니다</string>
+    <string name="wx_map_issue_overlap">다른 장소와 너무 가깝습니다</string>
+    <string name="wx_map_issue_too_many">로컬 장소가 16개를 초과합니다</string>
     <string name="wx_nearby_title">근처의 사람들</string>
     <string name="wx_nearby_pending">근처의 사람들 준비 중</string>
     <string name="wx_nearby_refresh_batch">새로고침</string>

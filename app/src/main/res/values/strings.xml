@@ -2285,6 +2285,16 @@
     <string name="wx_map_title">地图</string>
     <string name="wx_map_pending">地图绘制功能建设中</string>
     <string name="wx_map_regen">重新生成地图</string>
+    <string name="wx_map_need_story_time">请先绑定正文会话并同步微信时间，再初始化地图</string>
+    <string name="wx_map_init_failed">地图初始化失败：%1$s，已使用保底地图</string>
+    <string name="wx_map_init_invalid">AI 返回的地图无法解析</string>
+    <string name="wx_map_regen_failed">地图重新生成失败：%1$s</string>
+    <string name="wx_map_feedback_invalid">AI 返回的地图无法解析，请重试</string>
+    <string name="wx_map_validation_failed">地图校验发现 %1$d 处问题，可再次重新生成</string>
+    <string name="wx_map_issue_missing_coord">缺少坐标</string>
+    <string name="wx_map_issue_out_of_bounds">坐标越出画布</string>
+    <string name="wx_map_issue_overlap">与其他地点距离过近</string>
+    <string name="wx_map_issue_too_many">本地地点超过 16 个上限</string>
     <string name="wx_nearby_title">附近的人</string>
     <string name="wx_nearby_pending">附近的人建设中</string>
     <string name="wx_nearby_refresh_batch">换一批</string>

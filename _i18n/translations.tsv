@@ -2286,6 +2286,16 @@ wx_call_snapshot_readonly	Read-only snapshot; sending is disabled	読み取り�
 wx_map_title	Map	地図	지도
 wx_map_pending	Map drawing is on the way	マップ作成機能は準備中です	지도 그리기 기능 준비 중
 wx_map_regen	Regenerate map	マップを再生成	지도 다시 생성
+wx_map_need_story_time	Bind a story session and sync WeChat time before drawing the map	本文セッションを紐付け、WeChatの時刻を同期してから地図を初期化してください	본문 세션을 연결하고 WeChat 시간을 동기화한 뒤 지도를 초기화하세요
+wx_map_init_failed	Map initialization failed: %1$s, the fallback map is in use	地図の初期化に失敗しました：%1$s、代わりに基本地図を使用します	지도 초기화 실패: %1$s, 기본 지도를 사용합니다
+wx_map_init_invalid	The map the model returned cannot be parsed	モデルが返した地図を解析できません	모델이 반환한 지도를 해석할 수 없습니다
+wx_map_regen_failed	Map regeneration failed: %1$s	地図の再生成に失敗しました：%1$s	지도 재생성 실패: %1$s
+wx_map_feedback_invalid	The regenerated map cannot be parsed, please try again	再生成された地図を解析できません、もう一度お試しください	재생성된 지도를 해석할 수 없습니다, 다시 시도하세요
+wx_map_validation_failed	Map validation found %1$d issue(s); you can regenerate again	地図の検証で %1$d 件の問題が見つかりました、再生成できます	지도 검증에서 %1$d개 문제를 발견했습니다, 다시 생성할 수 있습니다
+wx_map_issue_missing_coord	Missing coordinates	座標がありません	좌표가 없습니다
+wx_map_issue_out_of_bounds	Coordinates outside the canvas	座標がキャンバス外です	좌표가 캔버스를 벗어났습니다
+wx_map_issue_overlap	Too close to another place	他の場所と近すぎます	다른 장소와 너무 가깝습니다
+wx_map_issue_too_many	More than 16 local places	ローカル地点が16件を超えています	로컬 장소가 16개를 초과합니다
 wx_nearby_title	People Nearby	近くの人	근처의 사람들
 wx_nearby_pending	People Nearby is on the way	近くの人は準備中です	근처의 사람들 준비 중
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침

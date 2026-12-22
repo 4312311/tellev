@@ -2285,6 +2285,16 @@
     <string name="wx_map_title">Map</string>
     <string name="wx_map_pending">Map drawing is on the way</string>
     <string name="wx_map_regen">Regenerate map</string>
+    <string name="wx_map_need_story_time">Bind a story session and sync WeChat time before drawing the map</string>
+    <string name="wx_map_init_failed">Map initialization failed: %1$s, the fallback map is in use</string>
+    <string name="wx_map_init_invalid">The map the model returned cannot be parsed</string>
+    <string name="wx_map_regen_failed">Map regeneration failed: %1$s</string>
+    <string name="wx_map_feedback_invalid">The regenerated map cannot be parsed, please try again</string>
+    <string name="wx_map_validation_failed">Map validation found %1$d issue(s); you can regenerate again</string>
+    <string name="wx_map_issue_missing_coord">Missing coordinates</string>
+    <string name="wx_map_issue_out_of_bounds">Coordinates outside the canvas</string>
+    <string name="wx_map_issue_overlap">Too close to another place</string>
+    <string name="wx_map_issue_too_many">More than 16 local places</string>
     <string name="wx_nearby_title">People Nearby</string>
     <string name="wx_nearby_pending">People Nearby is on the way</string>
     <string name="wx_nearby_refresh_batch">Refresh</string>
