@@ -2286,7 +2286,6 @@ object S {
     const val wx_call_lens_circle = "wx_call_lens_circle"
     const val wx_call_snapshot_readonly = "wx_call_snapshot_readonly"
     const val wx_map_title = "wx_map_title"
-    const val wx_map_pending = "wx_map_pending"
     const val wx_map_regen = "wx_map_regen"
     const val wx_nearby_title = "wx_nearby_title"
     const val wx_nearby_pending = "wx_nearby_pending"
@@ -2296,6 +2295,52 @@ object S {
     const val wx_hi_title = "wx_hi_title"
     const val wx_hi_pending = "wx_hi_pending"
     const val wx_feed_pending = "wx_feed_pending"
+    const val wx_map_empty_hint = "wx_map_empty_hint"
+    const val wx_map_draw = "wx_map_draw"
+    const val wx_map_drawing = "wx_map_drawing"
+    const val wx_map_menu_feedback = "wx_map_menu_feedback"
+    const val wx_map_rename_map = "wx_map_rename_map"
+    const val wx_map_errors_title = "wx_map_errors_title"
+    const val wx_map_errors_hint = "wx_map_errors_hint"
+    const val wx_map_feedback_hint = "wx_map_feedback_hint"
+    const val wx_map_feedback_submit = "wx_map_feedback_submit"
+    const val wx_map_recenter = "wx_map_recenter"
+    const val wx_map_fallback_whole = "wx_map_fallback_whole"
+    const val wx_map_fallback_fixed = "wx_map_fallback_fixed"
+    const val wx_map_more_people = "wx_map_more_people"
+    const val wx_map_who_here = "wx_map_who_here"
+    const val wx_map_no_one = "wx_map_no_one"
+    const val wx_map_view_profile = "wx_map_view_profile"
+    const val wx_map_send_message = "wx_map_send_message"
+    const val wx_map_call = "wx_map_call"
+    const val wx_map_encounter = "wx_map_encounter"
+    const val wx_map_rename = "wx_map_rename"
+    const val wx_map_rename_hint = "wx_map_rename_hint"
+    const val wx_map_far_tag = "wx_map_far_tag"
+    const val wx_map_status_none = "wx_map_status_none"
+    const val wx_map_greet = "wx_map_greet"
+    const val wx_map_enc_title = "wx_map_enc_title"
+    const val wx_map_enc_pick = "wx_map_enc_pick"
+    const val wx_map_enc_local = "wx_map_enc_local"
+    const val wx_map_enc_local_desc = "wx_map_enc_local_desc"
+    const val wx_map_enc_ai = "wx_map_enc_ai"
+    const val wx_map_enc_ai_desc = "wx_map_enc_ai_desc"
+    const val wx_map_enc_hint = "wx_map_enc_hint"
+    const val wx_map_enc_hint_desc = "wx_map_enc_hint_desc"
+    const val wx_map_enc_hint_ph = "wx_map_enc_hint_ph"
+    const val wx_map_enc_generate = "wx_map_enc_generate"
+    const val wx_map_enc_generating = "wx_map_enc_generating"
+    const val wx_map_enc_regen = "wx_map_enc_regen"
+    const val wx_map_enc_use = "wx_map_enc_use"
+    const val wx_map_type_home = "wx_map_type_home"
+    const val wx_map_type_work = "wx_map_type_work"
+    const val wx_map_type_school = "wx_map_type_school"
+    const val wx_map_type_cafe = "wx_map_type_cafe"
+    const val wx_map_type_park = "wx_map_type_park"
+    const val wx_map_type_hospital = "wx_map_type_hospital"
+    const val wx_map_type_shop = "wx_map_type_shop"
+    const val wx_map_type_road = "wx_map_type_road"
+    const val wx_map_type_other = "wx_map_type_other"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2303,7 +2348,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2291).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2336).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4609,7 +4654,6 @@ object S {
         "wx_call_lens_circle" to R.string.wx_call_lens_circle,
         "wx_call_snapshot_readonly" to R.string.wx_call_snapshot_readonly,
         "wx_map_title" to R.string.wx_map_title,
-        "wx_map_pending" to R.string.wx_map_pending,
         "wx_map_regen" to R.string.wx_map_regen,
         "wx_nearby_title" to R.string.wx_nearby_title,
         "wx_nearby_pending" to R.string.wx_nearby_pending,
@@ -4619,9 +4663,55 @@ object S {
         "wx_hi_title" to R.string.wx_hi_title,
         "wx_hi_pending" to R.string.wx_hi_pending,
         "wx_feed_pending" to R.string.wx_feed_pending,
+        "wx_map_empty_hint" to R.string.wx_map_empty_hint,
+        "wx_map_draw" to R.string.wx_map_draw,
+        "wx_map_drawing" to R.string.wx_map_drawing,
+        "wx_map_menu_feedback" to R.string.wx_map_menu_feedback,
+        "wx_map_rename_map" to R.string.wx_map_rename_map,
+        "wx_map_errors_title" to R.string.wx_map_errors_title,
+        "wx_map_errors_hint" to R.string.wx_map_errors_hint,
+        "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
+        "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
+        "wx_map_recenter" to R.string.wx_map_recenter,
+        "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
+        "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
+        "wx_map_more_people" to R.string.wx_map_more_people,
+        "wx_map_who_here" to R.string.wx_map_who_here,
+        "wx_map_no_one" to R.string.wx_map_no_one,
+        "wx_map_view_profile" to R.string.wx_map_view_profile,
+        "wx_map_send_message" to R.string.wx_map_send_message,
+        "wx_map_call" to R.string.wx_map_call,
+        "wx_map_encounter" to R.string.wx_map_encounter,
+        "wx_map_rename" to R.string.wx_map_rename,
+        "wx_map_rename_hint" to R.string.wx_map_rename_hint,
+        "wx_map_far_tag" to R.string.wx_map_far_tag,
+        "wx_map_status_none" to R.string.wx_map_status_none,
+        "wx_map_greet" to R.string.wx_map_greet,
+        "wx_map_enc_title" to R.string.wx_map_enc_title,
+        "wx_map_enc_pick" to R.string.wx_map_enc_pick,
+        "wx_map_enc_local" to R.string.wx_map_enc_local,
+        "wx_map_enc_local_desc" to R.string.wx_map_enc_local_desc,
+        "wx_map_enc_ai" to R.string.wx_map_enc_ai,
+        "wx_map_enc_ai_desc" to R.string.wx_map_enc_ai_desc,
+        "wx_map_enc_hint" to R.string.wx_map_enc_hint,
+        "wx_map_enc_hint_desc" to R.string.wx_map_enc_hint_desc,
+        "wx_map_enc_hint_ph" to R.string.wx_map_enc_hint_ph,
+        "wx_map_enc_generate" to R.string.wx_map_enc_generate,
+        "wx_map_enc_generating" to R.string.wx_map_enc_generating,
+        "wx_map_enc_regen" to R.string.wx_map_enc_regen,
+        "wx_map_enc_use" to R.string.wx_map_enc_use,
+        "wx_map_type_home" to R.string.wx_map_type_home,
+        "wx_map_type_work" to R.string.wx_map_type_work,
+        "wx_map_type_school" to R.string.wx_map_type_school,
+        "wx_map_type_cafe" to R.string.wx_map_type_cafe,
+        "wx_map_type_park" to R.string.wx_map_type_park,
+        "wx_map_type_hospital" to R.string.wx_map_type_hospital,
+        "wx_map_type_shop" to R.string.wx_map_type_shop,
+        "wx_map_type_road" to R.string.wx_map_type_road,
+        "wx_map_type_other" to R.string.wx_map_type_other,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2291).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2336).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6927,7 +7017,6 @@ object S {
         "wx_call_lens_circle" to "显示或隐藏圆透镜",
         "wx_call_snapshot_readonly" to "只读快照，无法发送消息",
         "wx_map_title" to "地图",
-        "wx_map_pending" to "地图绘制功能建设中",
         "wx_map_regen" to "重新生成地图",
         "wx_nearby_title" to "附近的人",
         "wx_nearby_pending" to "附近的人建设中",
@@ -6937,5 +7026,51 @@ object S {
         "wx_hi_title" to "打招呼",
         "wx_hi_pending" to "打招呼功能建设中",
         "wx_feed_pending" to "附近动态建设中",
+        "wx_map_empty_hint" to "还没有地图。进来会根据世界观画出你所在世界的地图，地点和人物都会落在上面。",
+        "wx_map_draw" to "开始绘制地图",
+        "wx_map_drawing" to "正在绘制地图…",
+        "wx_map_menu_feedback" to "告诉 AI 哪里有问题",
+        "wx_map_rename_map" to "改地图名",
+        "wx_map_errors_title" to "地图校验未通过",
+        "wx_map_errors_hint" to "可以重新生成，或把问题告诉 AI。",
+        "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
+        "wx_map_feedback_submit" to "提交",
+        "wx_map_recenter" to "回到我的位置",
+        "wx_map_fallback_whole" to "坐标已整图兜底",
+        "wx_map_fallback_fixed" to "部分坐标已修正",
+        "wx_map_more_people" to "+%1\$d",
+        "wx_map_who_here" to "谁在这里",
+        "wx_map_no_one" to "这里现在没有人",
+        "wx_map_view_profile" to "看档案",
+        "wx_map_send_message" to "发消息",
+        "wx_map_call" to "打电话",
+        "wx_map_encounter" to "去这里·偶遇",
+        "wx_map_rename" to "改名",
+        "wx_map_rename_hint" to "输入新的名字",
+        "wx_map_far_tag" to "远方",
+        "wx_map_status_none" to "还没有近况",
+        "wx_map_greet" to "打招呼",
+        "wx_map_enc_title" to "偶遇",
+        "wx_map_enc_pick" to "先选一位偶遇对象",
+        "wx_map_enc_local" to "本地模板",
+        "wx_map_enc_local_desc" to "不调用 AI，按地点直接出一句开场",
+        "wx_map_enc_ai" to "AI 设计",
+        "wx_map_enc_ai_desc" to "结合世界观与对方档案写一句你的动作",
+        "wx_map_enc_hint" to "我来点题",
+        "wx_map_enc_hint_desc" to "用一句话说明你想怎么遇见",
+        "wx_map_enc_hint_ph" to "例如「假装巧合地撞见 TA」…",
+        "wx_map_enc_generate" to "生成开场",
+        "wx_map_enc_generating" to "正在构思偶遇开场…",
+        "wx_map_enc_regen" to "重新生成",
+        "wx_map_enc_use" to "写进正文",
+        "wx_map_type_home" to "家",
+        "wx_map_type_work" to "公司",
+        "wx_map_type_school" to "学校",
+        "wx_map_type_cafe" to "咖啡店",
+        "wx_map_type_park" to "公园",
+        "wx_map_type_hospital" to "医院",
+        "wx_map_type_shop" to "商店",
+        "wx_map_type_road" to "路口",
+        "wx_map_type_other" to "其他",
     )
 }
