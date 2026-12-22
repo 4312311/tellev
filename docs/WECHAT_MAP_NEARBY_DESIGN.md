@@ -629,15 +629,15 @@ export GRADLE_USER_HOME=F:/ai/tellev/dev-env/gradle-home
   - 偶遇 / 「去现场」开场回正文：`WxFeedModule.goOnsite` / 地图偶遇弹层 → `TellevGraph.wechatEncounterOpening` → `TellevRoot` 关微信层切聊天 tab → `ChatScreen(pendingInput)` 预填正文输入框。
 - **实测已验证**（勿重复回归）：发现页两入口、地图 AI 初始化（白银市·星河区，路网/河/公园/片区/雾团/我的位置）、图钉底部卡片、附近的人（世界书扫描出角色 + 首批生成 + 心情懒刷新 + **主动敲门置顶区**）、打招呼临时会话、加好友长按删除、附近动态（AI 动态带定位 + **AI 顺带发起活动**）、附近页双 tab。
 
-### 19.2 遗留问题（后续优化从这里领活，逐条带位置）
+### 19.2 遗留问题（**2026-12-23 已全部修完**，剩余 TODO 见 `AI_TASKS.md` §7.1）
 
-| # | 遗留 | 现象 | 位置 |
-|---|---|---|---|
-| 1 | 雾团锚点未贴边 | 雾团画在画布中部而非「我」周围的边缘带 | `core/wechat/map/WxMapEngine.kt` 的 `WxMapRules.FOG_RADIUS/FOG_EDGE_MARGIN` 与 Real.layout 的 fogAnchors 段 |
-| 2 | 地点标签重叠无消解 | 相邻地点的名字标签互相叠压 | `feature/wechat/map/WxMapCanvas.kt`（几何层可加标签避让或缩放分级显示） |
-| 3 | 动态配图只有占位 | `WxFeedPost.imagePath` 字段留好但生图管线未接，UI 显示「配图待生成」 | `core/wechat/WechatLocalFeedOps.kt` + `WxFeedModule`；接图走 `generateAvatarImage` 同款 MediaGenerationRunner 路径 |
-| 4 | 「发消息」「进群」占位 | 动态卡上已是好友的作者点发消息只弹提示；活动建群后无跳转入口 | `WxLocalFeedTab` / `WxFeedModule.requestOpenChat`；要 `WechatScreen` 的 pageState 跳转接线（M6 当时禁改） |
-| 5 | 敲门频率未接设置项 | 设计 §8 允许每段 0~3 可配，现硬编码每段 1 人 | `WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`；要设置页槽位 |
+| # | 遗留 | 现象 | 位置 | 状态 |
+|---|---|---|---|---|
+| 1 | 雾团锚点未贴边 | 雾团画在画布中部而非「我」周围的边缘带 | `core/wechat/map/WxMapEngine.kt` 的 `WxMapRules.FOG_RADIUS/FOG_EDGE_MARGIN` 与 Real.layout 的 fogAnchors 段 | 已修：`rayToCanvasBorder` 射线贴边 + 药丸向内钳位（`99eea0d`） |
+| 2 | 地点标签重叠无消解 | 相邻地点的名字标签互相叠压 | `feature/wechat/map/WxMapCanvas.kt`（几何层可加标签避让或缩放分级显示） | 已修：`wxMapPlaceLabelOffsets` / `wxMapDistrictLabelCenters` 候选位避让（`301789e`） |
+| 3 | 动态配图只有占位 | `WxFeedPost.imagePath` 字段留好但生图管线未接，UI 显示「配图待生成」 | `core/wechat/WechatLocalFeedOps.kt` + `WxFeedModule`；接图走 `generateAvatarImage` 同款 MediaGenerationRunner 路径 | 已接：后台 `generateAvatarImage` 回填 `imagePath`；端到端实测待生图通路恢复（`29e1b11`） |
+| 4 | 「发消息」「进群」占位 | 动态卡上已是好友的作者点发消息只弹提示；活动建群后无跳转入口 | `WxLocalFeedTab` / `WxFeedModule.requestOpenChat`；要 `WechatScreen` 的 pageState 跳转接线（M6 当时禁改） | 已修：`chatContactIdFor` + `WechatScreen.openChatFromModule`（`36f0431`） |
+| 5 | 敲门频率未接设置项 | 设计 §8 允许每段 0~3 可配，现硬编码每段 1 人 | `WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`；要设置页槽位 | 已修：`WechatSettings.knockMaxPerSegment` + 「我 → 附近的人」设置页（`8ee1d3f`） |
 
 ### 19.3 发版前必做
 

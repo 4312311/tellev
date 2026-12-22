@@ -97,3 +97,18 @@ context and code anchors). Remaining polish items, each independently shippable:
 - [ ] Release gate: the feature adds two Discover entries — the four-language update
       guides (`assets/guide/update/*.md`) must describe it and `:app:verifyUpdateGuides`
       must pass before the next release.
+
+### 7.1 Remaining after the 2026-12-23 pass (next session picks up here)
+
+Items 1–5 above are done (commits `99eea0d`, `301789e`, `29e1b11`, `36f0431`, `8ee1d3f`).
+What is still open:
+
+- [ ] **Release gate（同上）**：发版前按 AGENTS.md 改四语言 `assets/guide/update/{zh-CN,en,ja,ko}.md`
+      描述发现页「地图 / 附近的人」入口与用法，跑 `:app:verifyUpdateGuides`；本次未升版本、未建 Release。
+- [ ] **动态配图真机/端到端验收**：③ 只接到 `generateAvatarImage` 同款 MediaGenerationRunner 通路并过了
+      单测；当时本机生图通路本身不可用，用户明确跳过实测。通路修好后验证：附近动态刷新 → 卡片先显示
+      「配图待生成」→ 后台逐张落图回填 `imagePath` → 卡片显示图片。图片落在 `user/avatars/avai-*.png`
+      （未裁原图，复用头像通路）；`WechatMediaLibrary.collectAvatars` 按档案字段收集，不会把它混进头像相册。
+- [ ] **全量单测**：2026-12-23 收尾时只跑了目标测试（map / UI / feed / greeting / knock 全绿），
+      全量 `:app:testMvuValidationUnitTest` 被打断未重跑；下次改码前建议先跑一遍（记得已知 flaky：
+      `CreationViewModelPersistenceTest` / `ChatSessionManagementTest` 单跑即绿）。
