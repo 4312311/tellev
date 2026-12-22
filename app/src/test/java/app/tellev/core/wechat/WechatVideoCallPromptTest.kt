@@ -46,14 +46,17 @@ class WechatVideoCallPromptTest {
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
-        assertTrue(turn.contains("[23:15] [视频通话·语音]林雨: (急促，语速快，音量高)欸？看得到我吗？"))
+        assertTrue(turn.contains("[23:15] [视频通话·语音]林雨: [把手机凑近了些，屏幕里还映着刚睡醒的乱发](急促，语速快，音量高)欸？看得到我吗？"))
         // 说出口的话只写可朗读的文字与标点，不带 emoji 或星号动作。
         assertTrue(turn.contains("台词正文只写可朗读的文字与标点"))
         assertTrue(turn.contains("严禁 emoji"))
-        // 朗读指令采用 VoxCPM2 可控克隆格式（半角、段首、每段一个）；画面变化走 [视频通话·画面]。
+        // 朗读指令采用 VoxCPM2 可控克隆格式（英文半角、段首、每段一个）；动作写中括号放台词最前。
         assertTrue(turn.contains("朗读指令采用 VoxCPM2 可控克隆格式，写在对应片段最前面的半角圆括号 ( ) 内"))
+        assertTrue(turn.contains("小括号必须用英文半角"))
         assertTrue(turn.contains("每段必须带 1 个括号"))
-        assertTrue(turn.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
+        assertTrue(turn.contains("动作中括号 [ ]（可选）"))
+        assertTrue(turn.contains("[偏过脸躲开镜头，手指无意识绞着衣角](压低声，气声重，语速慢)"))
+        assertTrue(turn.contains("中括号只供显示、不会送进语音"))
         assertTrue(turn.contains("方言角色需同步替换正文词汇与语序"))
         // 通话中语境只说仍在通话，真实计时不进上下文（避免污染 AI 的故事时间）。
         assertTrue(turn.contains("仍在视频通话中"))
@@ -66,11 +69,15 @@ class WechatVideoCallPromptTest {
     @Test fun `the call prompt teaches the directive format and opening rounds demand speech first`() {
         val prompt = WechatPromptKit.initialCallPrompt()
         assertTrue(prompt.contains("禁止只有括号没有正文，也不要输出无括号的台词"))
-        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (急促，语速快，音量高)欸？看得到我吗？"))
-        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
-        assertTrue(prompt.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
-        // 示例里没有只剩括号的段，也没有视觉动作混进指令括号。
+        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: [把手机凑近了些，屏幕里还映着刚睡醒的乱发](急促，语速快，音量高)欸？看得到我吗？"))
+        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: [偏过脸躲开镜头，手指无意识绞着衣角](压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
+        assertTrue(prompt.contains("[23:17] [视频通话·语音]{{chatName}}: [眼眶泛红，咬着下唇别过头，抬手把额前碎发拨到耳后](恼怒，语速快，音量高)"))
+        // 动作写中括号放台词最前，语气用小括号；示例里保留一条不带动作的台词示可省略。
+        assertTrue(prompt.contains("动作中括号 [ ]（可选）"))
+        assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (平缓，语速稳，气声轻)嗯，信号刚晃了下，这会儿稳了。"))
+        // 示例里没有只剩括号的段，也没有旧版全角动作括号混进台词。
         assertTrue(!prompt.contains("（把手机举高了些"))
+        assertTrue(!prompt.contains("(羞恼，语速快)（凑近镜头）"))
         assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话·语音] 行都必须有一句说出口的台词"))
         val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
         assertTrue(outgoing.contains("第一句必须是说出口的台词"))
@@ -129,6 +136,11 @@ class WechatVideoCallPromptTest {
         assertTrue(text.contains("不要输出 [文本]、[图片]、[语音]、[视频]、[视频来电]"))
         assertTrue(text.contains("条数节奏沿用第 12 条"))
         assertTrue(text.contains("这个版本没有画面"))
+        // 文字版与生图版同一套台词格式：动作中括号放最前、英文半角小括号写语气。
+        assertTrue(text.contains("动作中括号 [ ]（可选）"))
+        assertTrue(text.contains("小括号必须用英文半角"))
+        assertTrue(text.contains("[23:15] [视频通话·语音]{{chatName}}: [把手机凑近了些，屏幕里还映着刚睡醒的乱发](急促，语速快，音量高)欸？听得到我说话吗？"))
+        assertTrue(!text.contains("（凑近镜头）你再说一遍"))
         // 图像帧相关的东西整套不在文字版默认文案里。
         assertTrue(!text.contains("[视频通话·画面]{{chatName}}"))
         assertTrue(!text.contains("img_Declare"))

@@ -909,6 +909,32 @@ class WechatReplyParserTest {
         assertFalse(WechatReplyParser.isActionOnlySpeech("（笑）哟？怎么又弹过来了"))
         assertFalse(WechatReplyParser.isActionOnlySpeech("……"))
         assertFalse(WechatReplyParser.isActionOnlySpeech("😂😂"))
+        // 新格式：动作中括号 + 语气小括号但没有台词 = 纯动作行；后面带台词就不是。
+        assertTrue(WechatReplyParser.isActionOnlySpeech("[屏幕被大红唇印盖住，手忙脚乱地抬手抹了下屏幕](羞窘，语速急促，微颤)"))
+        assertFalse(WechatReplyParser.isActionOnlySpeech("[偏过脸躲开镜头](压低声，语速慢)啧，别乱晃手机……"))
+    }
+
+    @Test fun `leading square-bracket action parses as call speech without breaking tags`() {
+        val lines = WechatReplyParser.parseLines(
+            "[21:22] [视频通话·语音]江棠: [眼眶泛起一层薄薄的水汽，咬着下唇](委屈，压低声，音量低)小时候是小时候，你现在都多大了……[内心]别看他",
+        )
+        val line = lines.single()
+        assertEquals(WX_MSG_TEXT, line.type)
+        assertEquals(
+            "[眼眶泛起一层薄薄的水汽，咬着下唇](委屈，压低声，音量低)小时候是小时候，你现在都多大了……",
+            line.text,
+        )
+        assertEquals("别看他", line.inner)
+        // 动作里的方括号文字不参与 [内心] 判定——即使动作里出现 [内心] 字样也不切开台词。
+        val (spoken, inner) = WechatReplyParser.splitInnerThought("[动作里写着[内心]两字](轻快)没事[内心]真没事")
+        assertEquals("[动作里写着[内心]两字](轻快)没事", spoken)
+        assertEquals("真没事", inner)
+        // 动作括号后面的台词里若有媒体标签，不被当成画面行前的 declare/标签前缀。
+        val speech = WechatReplyParser.parseLines(
+            "[21:22] [视频通话·语音]江棠: [愣了下](轻快)我[image]标签只是字",
+        ).single()
+        assertEquals(WX_MSG_TEXT, speech.type)
+        assertEquals("[愣了下](轻快)我[image]标签只是字", speech.text)
     }
 
     @Test fun `action-only call lines merge into the adjacent speech line`() {

@@ -118,6 +118,17 @@ class WechatReplyAssemblerTest {
         assertTrue(out.isEmpty())
     }
 
+    @Test fun `a leading square-bracket action is not scanned for embedded media tags`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val lines = WechatReplyParser.parseLines("[21:05] [视频通话·语音]江棠: [想发[image]又算了](平静)没事")
+        val out = WechatReplyAssembler.messagesFromLines(
+            singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 10), mediaTier = WX_TIER_TEXT,
+        )
+        assertEquals(1, out.size)
+        assertEquals(WX_MSG_TEXT, out[0].type)
+        assertEquals("[想发[image]又算了](平静)没事", out[0].text)
+    }
+
     @Test fun `unstamped lines take the clock and never precede the window's last message`() {
         val d = data(contacts = listOf(contact("p1", "江棠")))
         val lines = WechatReplyParser.parseBlock(WechatReplyParser.extractReplyBlock(block("江棠", "私聊", "好", "嗯")))

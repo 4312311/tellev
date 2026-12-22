@@ -1187,11 +1187,16 @@ object WechatReplyAssembler {
         data class Tag(val originalTag: String, val isVideo: Boolean, val declare: String) : MediaSegment()
     }
 
+    /**
+     * 台词最前面的动作中括号 `[动作/神态]`（通话新格式 `[动作](语气)台词`）：动作文字里的
+     * 方括号不是媒体标签，扫描媒体标签时跳过这一段（2026-12-22）。
+     */
     private fun splitMediaSegments(text: String): List<MediaSegment> {
+        val actionEnd = WechatReplyParser.leadingActionEnd(text)
         val tags = MediaTagScanner.scanMediaTagsMulti(
             text,
             listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
-        ).sortedBy { it.matchIndex }
+        ).filter { it.matchIndex >= actionEnd }.sortedBy { it.matchIndex }
         if (tags.isEmpty()) {
             return if (text.isBlank()) emptyList() else listOf(MediaSegment.Text(text.trim()))
         }

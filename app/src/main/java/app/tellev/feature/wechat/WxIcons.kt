@@ -472,6 +472,13 @@ val WxIcEye: WxIconData by lazy { wxIcon(
     "M12 5.2c-4.9 0-8.9 4.3-9.9 6.8 1 2.5 5 6.8 9.9 6.8s8.9-4.3 9.9-6.8c-1-2.5-5-6.8-9.9-6.8zm0 11.2a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8zm0-2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8z",
 ) }
 
+/** 视频通话：圆透镜显隐开关（圆环 + 实心圆点，与入口放大镜区分；2026-12-22）。 */
+val WxIcLensCircle: WxIconData by lazy { wxIcon(
+    "outlined-lens-circle",
+    "M12 2.6a9.4 9.4 0 1 0 0 18.8 9.4 9.4 0 0 0 0-18.8zm0 1.6a7.8 7.8 0 1 1 0 15.6 7.8 7.8 0 0 1 0-15.6z" +
+        "M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z",
+) }
+
 /** 视频通话：截屏（取景框 + 镜头圆点）。 */
 val WxIcScreenshot: WxIconData by lazy { wxIcon(
     "filled-screenshot",

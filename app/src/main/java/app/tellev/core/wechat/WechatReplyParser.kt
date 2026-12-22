@@ -208,13 +208,44 @@ object WechatReplyParser {
     private val INNER_CLOSE = Regex("""\[/?(?:内心(?:描写|独白)?|心声|os)]""", RegexOption.IGNORE_CASE)
 
     /**
+     * 通话台词最前面的动作中括号 `[动作/神态]`（2026-12-22 新格式 `[动作](语气)台词`）的结束
+     * 位置（不含；没有或不闭合返回 -1）。按方括号配对找最外层闭合，动作文字里万一嵌套了
+     * 方括号也兜得住；开头的 `[内心]` / `[心声]` / `[os]` 是内心标记本身，不算动作括号。
+     */
+    internal fun leadingActionEnd(text: String): Int {
+        val start = text.indexOfFirst { !it.isWhitespace() }
+        if (start < 0 || text[start] != '[') return -1
+        // 开头的 [内心]/[心声]/[os] 是内心标记本身；[img_Declare]/[image]/[video] 是画面行的
+        // 结构标签——都不是动作括号，不跳过（否则画面行的 declare / 媒体头会被误略过）。
+        if (INNER_OPEN.matchesAt(text, start)) return -1
+        if (STRUCTURAL_SQUARE_HEAD.matchesAt(text, start)) return -1
+        var depth = 0
+        for (i in start until text.length) {
+            when (text[i]) {
+                '[' -> depth++
+                ']' -> {
+                    depth--
+                    if (depth == 0) return i + 1
+                }
+            }
+        }
+        return -1
+    }
+
+    /** 画面行/ declare 开头的方括号结构标签：不算动作中括号。 */
+    private val STRUCTURAL_SQUARE_HEAD =
+        Regex("""^\[/?(?:image|img|video|img_Declare|video_Declare|pic_Declare)]""", RegexOption.IGNORE_CASE)
+
+    /**
      * Split a text message into the words spoken and the thought withheld
      * (`说出口的话[内心]心里话`): the first inner marker opens the part nobody else hears, which
      * runs to the end of the line. The second value is blank when no marker opens a thought —
      * the text then comes back untouched.
      */
     fun splitInnerThought(text: String): Pair<String, String> {
-        val mark = INNER_OPEN.find(text) ?: return text to ""
+        // 动作中括号在台词最前——[内心] 从它之后开始找，动作文字里的方括号不参与判定。
+        val searchFrom = leadingActionEnd(text).let { if (it > 0) it else 0 }
+        val mark = INNER_OPEN.find(text, searchFrom) ?: return text to ""
         val spoken = text.substring(0, mark.range.first).trim()
         var inner = text.substring(mark.range.last + 1).trim()
         if (inner.isNotEmpty()) {
@@ -1086,7 +1117,11 @@ object WechatReplyParser {
 
     /** Whether [content] opens with a media declare or prompt tag (a frame line, not speech). */
     private fun looksLikeMediaContent(content: String): Boolean {
-        val (declare, rest) = MediaTagScanner.takeLeadingDeclare(content)
+        // 跳过台词最前面的动作中括号 [动作/神态]（2026-12-22）：它只是显示内容，
+        // 不该因为它后面的文字/标签被当成画面行。
+        val actionEnd = leadingActionEnd(content)
+        val body = if (actionEnd > 0) content.substring(actionEnd).trimStart() else content
+        val (declare, rest) = MediaTagScanner.takeLeadingDeclare(body)
         return declare != null || MEDIA_HEAD.containsMatchIn(rest.trimStart())
     }
 

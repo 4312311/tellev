@@ -1222,11 +1222,11 @@ private fun CallStage(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (lensOpen && hasLens) {
-                        // 透视态：圆透镜显隐开关（上）→ 返回箭头退出（中，与原放大镜同槽位）
-                        // → 按住看全屏的眼睛（下，热区 48dp）。
+                        // 透视态：圆透镜显隐开关（上，圆环图标）→ 红色 X 退出（中，与进入前
+                        // 放大镜同槽位，一眼看出是退出）→ 按住看全屏的眼睛（下，热区 48dp）。
                         Box(Modifier.size(toggleHeight), contentAlignment = Alignment.Center) {
                             CallToolButton(
-                                icon = WxIcSearch,
+                                icon = WxIcLensCircle,
                                 contentDescription = R.string.wx_call_lens_circle,
                                 active = lensCircleVisible,
                                 onClick = { lensCircleVisible = !lensCircleVisible },
@@ -1235,9 +1235,11 @@ private fun CallStage(
                         Spacer(Modifier.height(gap))
                         Box(Modifier.size(lensSlot), contentAlignment = Alignment.Center) {
                             CallToolButton(
-                                icon = WxIcBack,
+                                icon = WxIcClose,
                                 contentDescription = R.string.wx_call_lens_exit,
                                 active = false,
+                                highlight = true,
+                                accent = Wx.red,
                                 onClick = { onLensDismiss?.invoke() },
                             )
                         }
@@ -3731,29 +3733,54 @@ internal fun WechatIncomingCallHost(
 // 通话三期（2026-12-21）：右侧工具栏 / 道具特效 / 放大镜透视
 // ----------------------------------------------------------------------
 
-/** 台词里的括号段（朗读指令 / 动作神态）弱化：小一号半透明灰字，正文保持全白。 */
+/**
+ * 台词里的中括号动作段（`[动作/神态]`，2026-12-22）：比台词小一号、暖米白、不缩小到朗读
+ * 指令那种小灰字——动作描写是要读的画面内容，和纯功能性的语气指令区分开。
+ */
+private val CALL_SPEECH_ACTION = Regex("""\[[^\[\]]*]""")
+
+/** 台词里的语气朗读指令段（英文半角括号 `(情绪/语速/音量)`）：小一号半透明灰字弱化。 */
 private val CALL_SPEECH_BRACKET = Regex("""[（(][^（）()]*[）)]""")
 
+/** 通话台词里的动作描述色调：暖米白，和正文冷白拉开，配正文同款阴影在亮暗背景上都能读。 */
+private val CALL_ACTION_TINT = Color(0xFFFFE9C8)
+
 private fun buildCallSpeech(text: String): AnnotatedString = buildAnnotatedString {
+    // 动作中括号与语气括号按出现位置合并排序：动作用 15sp 暖米白（括号符本身压暗），
+    // 语气指令维持原来 13sp、白 0.55 的弱化样式。
+    val matches = (CALL_SPEECH_ACTION.findAll(text) + CALL_SPEECH_BRACKET.findAll(text))
+        .sortedBy { it.range.first }
     var cursor = 0
-    for (m in CALL_SPEECH_BRACKET.findAll(text)) {
+    for (m in matches) {
+        if (m.range.first < cursor) continue
         append(text.substring(cursor, m.range.first))
-        withStyle(SpanStyle(fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))) {
-            append(m.value)
+        val value = m.value
+        if (value.startsWith("[") && value.endsWith("]") && value.length >= 2) {
+            withStyle(SpanStyle(fontSize = 15.sp, color = Color.White.copy(alpha = 0.55f))) { append("[") }
+            withStyle(SpanStyle(fontSize = 15.sp, color = CALL_ACTION_TINT.copy(alpha = 0.95f))) {
+                append(value.substring(1, value.length - 1))
+            }
+            withStyle(SpanStyle(fontSize = 15.sp, color = Color.White.copy(alpha = 0.55f))) { append("]") }
+        } else {
+            withStyle(SpanStyle(fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f))) {
+                append(value)
+            }
         }
         cursor = m.range.last + 1
     }
     append(text.substring(cursor))
 }
 
-/** 半透明毛玻璃圆钮（右侧工具栏 / 快照放大镜共用）：[active] = 状态亮起（品牌色）。 */
+/** 半透明毛玻璃圆钮（右侧工具栏 / 快照放大镜共用）：[active] = 状态亮起（用 [accent] 色）。 */
 @Composable
 private fun CallToolButton(
     icon: WxIconData,
     contentDescription: Int,
     active: Boolean,
-    /** 高亮态：实色品牌底 + 亮白描边 + 发光阴影（透视就绪的放大镜用）。 */
+    /** 高亮态：实色 [accent] 底 + 亮白描边 + 发光阴影（透视就绪的放大镜、红色退出钮用）。 */
     highlight: Boolean = false,
+    /** 高亮 / 亮起态的强调色：默认品牌绿；退出钮传红。 */
+    accent: Color = Wx.brand,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -3762,7 +3789,7 @@ private fun CallToolButton(
             .size(38.dp)
             .then(
                 if (highlight) {
-                    Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
+                    Modifier.shadow(10.dp, CircleShape, ambientColor = accent, spotColor = accent)
                 } else {
                     Modifier
                 },
@@ -3770,8 +3797,8 @@ private fun CallToolButton(
             .clip(CircleShape)
             .background(
                 when {
-                    highlight -> Wx.brand
-                    active -> Wx.brand.copy(alpha = 0.55f)
+                    highlight -> accent
+                    active -> accent.copy(alpha = 0.55f)
                     else -> Color.Black.copy(alpha = 0.30f)
                 },
             )
