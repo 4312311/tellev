@@ -215,13 +215,17 @@ internal fun WechatContactProfilePage(
     @Composable
     fun ContactVoiceSettings() {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            // 展开态：整块（含标题行）套一个绿色圆角边框，和收起态一眼可辨。
+            // 展开态：整块（含标题行）套一个中性细线圆角框 + 内边距，和收起态一眼可辨；
+            // 不用品牌绿粗框（太扎眼），内部四边留白避免滑块/开关贴边（2026-12-22 用户要求）。
             val cardShape = RoundedCornerShape(10.dp)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .then(if (ttsExpanded) Modifier.border(1.dp, Wx.brand, cardShape) else Modifier)
-                    .padding(vertical = if (ttsExpanded) 10.dp else 0.dp),
+                    .then(if (ttsExpanded) Modifier.border(1.dp, Wx.lineStrong, cardShape) else Modifier)
+                    .padding(
+                        horizontal = if (ttsExpanded) 12.dp else 0.dp,
+                        vertical = if (ttsExpanded) 10.dp else 0.dp,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(

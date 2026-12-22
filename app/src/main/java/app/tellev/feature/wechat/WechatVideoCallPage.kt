@@ -108,8 +108,11 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -161,6 +164,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -178,6 +182,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.AnnotatedString
@@ -507,8 +512,33 @@ private fun CallPage(
     // 长按连发时每颗脉冲一个动效，同时在场（抖音式爱心就是一层层叠着飘上去的）。
     val fxList = remember { mutableStateListOf<CallFx>() }
     var fxTick by remember { mutableIntStateOf(0) }
+    // 通话页根节点尺寸（px）：爱心粒子按根坐标从按下点 / 底部随机位置出生。
+    var callRootSize by remember { mutableStateOf(IntSize.Zero) }
+    val heartDensity = LocalDensity.current
+    val heartConfig = LocalConfiguration.current
+    val heartFallbackW = with(heartDensity) { heartConfig.screenWidthDp.dp.toPx() }
+    val heartFallbackH = with(heartDensity) { heartConfig.screenHeightDp.dp.toPx() }
+    val heartRootSize: () -> IntSize = {
+        callRootSize.takeIf { it.width > 0 && it.height > 0 }
+            ?: IntSize(heartFallbackW.roundToInt(), heartFallbackH.roundToInt())
+    }
+    val heartFxAt: (Offset) -> CallFx = { origin ->
+        val size = heartRootSize()
+        newHeartFx(++fxTick, origin, size.width.toFloat(), size.height.toFloat())
+    }
+    val emitHeart: (Offset) -> Unit = { origin -> fxList += heartFxAt(origin) }
+    val emitBottomHeart: () -> Unit = {
+        val size = heartRootSize()
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        val origin = Offset(
+            w * (0.25f + Random.nextFloat() * 0.5f),
+            h * (0.76f + Random.nextFloat() * 0.08f),
+        )
+        fxList += newHeartFx(++fxTick, origin, w, h)
+    }
     // 一颗道具 → 一次特效（2026-12-21 修正轮）：戳一戳 = 涟漪（自己发）或震屏 N 下（AI 发），
-    // 爱心 = 大爱心升起，其余播 Lottie（大锤配震屏 + 裂纹）。胶囊点击重播走同一个构造。
+    // 爱心 = 大爱心粒子（单独的粒子系统，长按连发走 emitHeart），其余播 Lottie。胶囊点击重播走同一个构造。
     val buildPropFx: (WxCallProp, Int, Boolean) -> CallFx = { prop, count, fromAi ->
         when {
             prop.id == WX_CALL_PROP_POKE && fromAi -> CallFx(
@@ -518,9 +548,15 @@ private fun CallPage(
             prop.id == WX_CALL_PROP_POKE -> CallFx(
                 id = ++fxTick, emoji = "", text = UiStrings.get(S.wx_call_fx_poked), ripple = true,
             )
-            prop.id == WX_CALL_PROP_HEART -> CallFx(
-                id = ++fxTick, emoji = "❤️", text = "", ripple = false,
-            )
+            prop.id == WX_CALL_PROP_HEART -> {
+                val size = heartRootSize()
+                newHeartFx(
+                    ++fxTick,
+                    Offset(size.width * 0.5f, size.height * 0.82f),
+                    size.width.toFloat(),
+                    size.height.toFloat(),
+                )
+            }
             else -> CallFx(
                 id = ++fxTick, emoji = "", text = "", ripple = false,
                 prop = prop, shake = prop.id == WX_CALL_PROP_HAMMER,
@@ -528,12 +564,22 @@ private fun CallPage(
         }
     }
     // AI 道具特效队列（VM 排队）：顺序逐个播、每颗之间留间隔；最小化时页面不在场，
-    // 队列攒着，展开后在这里一次性按序补播（播一条消费一条）。
+    // 队列攒着，展开后在这里一次性按序补播（播一条消费一条）。[prop:爱心:N] 依次弹 N 颗。
     LaunchedEffect(propFxQueue) {
         while (true) {
             val item = propFxQueue.firstOrNull() ?: break
             val prop = WxCallProps.byId(item.propId)
             if (prop == null) {
+                onConsumePropFx(item.key)
+                continue
+            }
+            if (prop.id == WX_CALL_PROP_HEART) {
+                val n = item.count.coerceAtLeast(1)
+                repeat(n) { i ->
+                    emitBottomHeart()
+                    if (i < n - 1) delay(CALL_ACTION_REPEAT_MILLIS)
+                }
+                delay(450L)
                 onConsumePropFx(item.key)
                 continue
             }
@@ -570,6 +616,7 @@ private fun CallPage(
     Box(
         Modifier
             .fillMaxSize()
+            .onGloballyPositioned { callRootSize = it.size }
             // 与私聊窗口一致：页面内第一次按下就碰掉定格耗时条（不拦截子元素触摸）。
             .pointerInput(state.callId) {
                 awaitEachGesture {
@@ -628,7 +675,20 @@ private fun CallPage(
         onDeleteMessage = { deletingMsg = it },
         onReplayProp = { msg ->
             val (prop, count) = WxCallProps.parseAct(msg.act)
-            if (prop != null) launchPropFx(prop, count)
+            if (prop != null) {
+                if (prop.id == WX_CALL_PROP_HEART) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val n = count.coerceAtLeast(1)
+                    scope.launch {
+                        repeat(n) { i ->
+                            emitBottomHeart()
+                            if (i < n - 1) delay(CALL_ACTION_REPEAT_MILLIS)
+                        }
+                    }
+                } else {
+                    launchPropFx(prop, count)
+                }
+            }
         },
         onAvatarClick = onOpenProfile?.let { cb -> { cb(state.contactId) } },
         headerMenu = {
@@ -670,9 +730,11 @@ private fun CallPage(
                     actions = WechatCallActions.effective(settings.callActions),
                     propMenuOpen = propMenuOpen,
                     onTogglePropMenu = { propMenuOpen = !propMenuOpen },
+                    onHeartPulse = { origin -> emitHeart(origin) },
                     onProp = { prop, count ->
                         propMenuOpen = false
-                        launchPropFx(prop, count)
+                        // 爱心在按住期间已逐颗现场弹出（松手只落总次数的消息），别在这里再补播旧的大爱心。
+                        if (prop.id != WX_CALL_PROP_HEART) launchPropFx(prop, count)
                         onSendProp(prop.id, count)
                     },
                     onAction = { action ->
@@ -851,9 +913,39 @@ private fun SnapshotPage(
         // 快照不放 ⋯ 菜单（只读，§8.3），但右侧工具栏位置照常保留放大镜（有透视的帧才亮）。
         onLensOpen = if (textCall) null else { { lensOpen = true } },
         onAvatarClick = onOpenProfile?.let { cb -> { cb(call.contactId) } },
-        // 快照只读：关闭入口收到顶栏左上角（与通话中最小化钮同款小圆钮），底部不再放通栏按钮。
+        // 快照只读：关闭入口收到顶栏左上角（与通话中最小化钮同款小圆钮）。
         onClose = onClose,
-    ) { }
+    ) {
+        // 快照底部照搬通话页结构（动作条 + 输入栏）并整块禁用：聊天框位置与通话页一致，
+        // 发消息 / 动作 / 道具都不生效（2026-12-22 用户要求）。
+        if (!lensOpen) {
+            CallActionBar(
+                actions = WechatCallActions.effective(settings.callActions),
+                propMenuOpen = false,
+                onTogglePropMenu = {},
+                onHeartPulse = {},
+                onProp = { _, _ -> },
+                onAction = {},
+                onManage = {},
+                enabled = false,
+            )
+            CallInputBar(
+                value = "",
+                onValueChange = {},
+                enabled = false,
+                sendEnabled = false,
+                placeholder = stringResource(R.string.wx_call_snapshot_readonly),
+                sendLabel = stringResource(R.string.wx_send),
+                hangUpLabel = stringResource(R.string.wx_call_hangup),
+                showEye = false,
+                xrayOn = false,
+                onToggleXrayOn = {},
+                onSend = {},
+                onHangUp = {},
+                showHangUp = false,
+            )
+        }
+    }
 }
 
 @Composable
@@ -915,9 +1007,16 @@ private fun CallStage(
     var frameIndex by rememberSaveable(carouselKey) { mutableIntStateOf(-1) }
     // 右侧竖排工具栏收起状态（2026-12-22）：按场通话记住，收起后只留一颗箭头圆钮。
     var toolsCollapsed by rememberSaveable(carouselKey) { mutableStateOf(false) }
-    // 透视态里「按住」钮：按住期间整屏显示透视图、隐藏可拖圆镜片，松手恢复原图与圆镜片。
+    // 透视态里「按住」钮：按住期间整屏显示透视图、隐藏可拖圆镜片；松手后圆镜片保持关闭，
+    // 直到用户点右侧「圆透镜」按钮才重新显示（2026-12-22 用户要求）。
     var holdXray by rememberSaveable(carouselKey) { mutableStateOf(false) }
-    LaunchedEffect(lensOpen) { if (!lensOpen) holdXray = false }
+    var lensCircleVisible by rememberSaveable(carouselKey) { mutableStateOf(true) }
+    LaunchedEffect(lensOpen) {
+        if (!lensOpen) {
+            holdXray = false
+            lensCircleVisible = true
+        }
+    }
     // 帧序列变化（新帧落地）：跟到最右（最新）；用户滑回旧帧后来了新图也跳最新。
     LaunchedEffect(frames.size) {
         frameIndex = if (frames.isEmpty()) -1 else frames.lastIndex
@@ -1088,6 +1187,7 @@ private fun CallStage(
                 dataRoot = dataRoot,
                 dayPart = dayPart,
                 holdXray = holdXray,
+                circleVisible = lensCircleVisible,
                 onDismiss = { onLensDismiss?.invoke() },
             )
         }
@@ -1102,29 +1202,52 @@ private fun CallStage(
             val gap = 10.dp
             val toggleHeight = 38.dp
             val lensSlot = 44.dp
+            val holdHeight = 48.dp
             val toolsHeight = if (sideTools != null) 182.dp else 0.dp
             val contentHeight = (if (sideTools != null) toolsHeight + gap else 0.dp) +
                 (if (hasLens) lensSlot else 0.dp)
-            val fullHeight = toggleHeight + gap + contentHeight
+            // 固定列宽（48dp，容纳按住眼的加大热区）：收起/展开、透视态切换时中轴与图标位置不变，
+            // 修掉收起动画结束时整列 44↔38 宽度跳变造成的 3dp 抖动（2026-12-22）。
+            val columnWidth = if (hasLens) holdHeight else toggleHeight
+            // 透视态三颗钮（圆透镜 38 + 间距 + 退出 44 + 按住眼 48）比普通态高，取二者较大值。
+            val lensModeHeight = 38.dp + gap + lensSlot + holdHeight
+            val fullHeight = maxOf(
+                toggleHeight + gap + contentHeight,
+                if (hasLens) lensModeHeight else 0.dp,
+            )
             Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
                 Column(
-                    Modifier.height(fullHeight),
+                    Modifier.width(columnWidth).height(fullHeight),
                     verticalArrangement = Arrangement.Bottom,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (lensOpen && hasLens) {
-                        Box(Modifier.size(lensSlot), contentAlignment = Alignment.Center) {
-                            CallLensToolButton(
-                                ready = shownXray != null,
-                                flashing = false,
-                                toastEmpty = toastEmpty,
-                                onOpen = {},
+                        // 透视态：圆透镜显隐开关（上）→ 返回箭头退出（中，与原放大镜同槽位）
+                        // → 按住看全屏的眼睛（下，热区 48dp）。
+                        Box(Modifier.size(toggleHeight), contentAlignment = Alignment.Center) {
+                            CallToolButton(
+                                icon = WxIcSearch,
+                                contentDescription = R.string.wx_call_lens_circle,
+                                active = lensCircleVisible,
+                                onClick = { lensCircleVisible = !lensCircleVisible },
                             )
                         }
                         Spacer(Modifier.height(gap))
+                        Box(Modifier.size(lensSlot), contentAlignment = Alignment.Center) {
+                            CallToolButton(
+                                icon = WxIcBack,
+                                contentDescription = R.string.wx_call_lens_exit,
+                                active = false,
+                                onClick = { onLensDismiss?.invoke() },
+                            )
+                        }
                         CallHoldToolButton(
                             pressed = holdXray,
-                            onHoldChange = { holdXray = it },
+                            onHoldChange = { held ->
+                                holdXray = held
+                                // 松手后圆镜片保持关闭，不自动弹回；等用户点上面的圆透镜钮再显示。
+                                if (!held) lensCircleVisible = false
+                            },
                         )
                     } else {
                         AnimatedVisibility(
@@ -1796,6 +1919,9 @@ private fun CallMessages(
     }
     // 两种界面共用 48% 限高（2026-12-22 折中：旧版 57.6% 太顶、深色版 40% 有点远）。
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.48f).dp
+    // 顶部渐隐带高度（容器 18%）：首条消息前预留等高的空白，让消息从渐隐带下沿开始，
+    // 内容铺满限高时第一条也完整可见；往上滚的旧消息仍会穿过渐隐带淡出（2026-12-22 用户要求）。
+    val fadeBand = maxHeight * 0.18f
     // 对话区顶部渐隐（两种界面共用）：上滚的旧消息在容器顶部 18% 淡出，无生硬边界。
     val fadeMask = Modifier
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1826,6 +1952,8 @@ private fun CallMessages(
             .verticalScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // 首条消息前方的留白 = 渐隐带高度：渐隐只吃掉上滚的旧消息，不吃第一条。
+        Spacer(Modifier.height(fadeBand))
         messages.forEach { msg ->
             val mine = msg.senderId == WX_ME
             Row(
@@ -2220,6 +2348,8 @@ private fun CallInputBar(
     onToggleXrayOn: () -> Unit,
     onSend: () -> Unit,
     onHangUp: () -> Unit,
+    /** 快照页禁用态不显示红色挂断钮（关闭入口在顶栏左上角）。 */
+    showHangUp: Boolean = true,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -2278,16 +2408,18 @@ private fun CallInputBar(
                 Text(sendLabel, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Wx.red)
-                .clickable(onClick = onHangUp),
-            contentAlignment = Alignment.Center,
-        ) {
-            WxIcon(WxIcCallEnd, contentDescription = hangUpLabel, tint = Color.White, modifier = Modifier.size(26.dp))
+        if (showHangUp) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Wx.red)
+                    .clickable(onClick = onHangUp),
+                contentAlignment = Alignment.Center,
+            ) {
+                WxIcon(WxIcCallEnd, contentDescription = hangUpLabel, tint = Color.White, modifier = Modifier.size(26.dp))
+            }
         }
     }
 }
@@ -2312,28 +2444,98 @@ private data class CallFx(
     val shake: Boolean = false,
     /** 震屏次数（戳一戳连 N 下晃 N 下，间隔播放）；大锤固定 1。 */
     val shakeCount: Int = 1,
+    /** 爱心粒子（2026-12-22）：非空时按独立粒子系统渲染（随机贝塞尔轨迹/大小/旋转/透明度三段）。 */
+    val heart: HeartParticle? = null,
 )
+
+/**
+ * 爱心粒子参数（每颗独立随机）：从 [origin] 出发，经 [ctrl1]/[ctrl2] 沿三次贝塞尔曲线飘到 [end]；
+ * [sizeDp] 基准大小、飘行过程中再放大 [grow]；[startRotation] 随机初始倾角、[durationMs] 寿命、
+ * [color] 随机红/粉/珊瑚色。
+ */
+private data class HeartParticle(
+    val origin: Offset,
+    val ctrl1: Offset,
+    val ctrl2: Offset,
+    val end: Offset,
+    val sizeDp: Float,
+    val grow: Float,
+    val startRotation: Float,
+    val durationMs: Int,
+    val color: Color,
+)
+
+/** 抖音式点赞爱心配色（红/粉/珊瑚，偶尔混一点紫）。 */
+private val HEART_COLORS = listOf(
+    Color(0xFFFF3B5C),
+    Color(0xFFFF5C7C),
+    Color(0xFFFF7BA6),
+    Color(0xFFFF9DBB),
+    Color(0xFFE53E5B),
+    Color(0xFFC471FF),
+)
+
+/**
+ * 生成一颗随机爱心粒子：起点 [origin]，终点向上飘 22%~55% 屏高、横向随机偏移 ±12%~38% 屏宽，
+ * 控制点随机形成弧线与摇摆；基准大小 40~84dp 随机、寿命 1.6~2.6s 随机。
+ */
+private fun newHeartFx(id: Int, origin: Offset, screenW: Float, screenH: Float): CallFx {
+    val rnd = Random.Default
+    val sign = if (rnd.nextBoolean()) 1f else -1f
+    val dx = (0.12f + rnd.nextFloat() * 0.26f) * screenW * sign
+    val up = (0.22f + rnd.nextFloat() * 0.33f) * screenH
+    val end = Offset(
+        (origin.x + dx).coerceIn(screenW * 0.06f, screenW * 0.94f),
+        (origin.y - up).coerceAtLeast(screenH * 0.04f),
+    )
+    val ctrl1 = Offset(
+        origin.x + (rnd.nextFloat() - 0.5f) * 0.36f * screenW,
+        origin.y - (0.05f + rnd.nextFloat() * 0.18f) * screenH,
+    )
+    val ctrl2 = Offset(
+        end.x + (rnd.nextFloat() - 0.5f) * 0.30f * screenW,
+        end.y + (0.02f + rnd.nextFloat() * 0.16f) * screenH,
+    )
+    return CallFx(
+        id = id, emoji = "", text = "", ripple = false,
+        heart = HeartParticle(
+            origin = origin,
+            ctrl1 = ctrl1,
+            ctrl2 = ctrl2,
+            end = end,
+            sizeDp = 40f + rnd.nextFloat() * 44f,
+            grow = 0.18f + rnd.nextFloat() * 0.30f,
+            startRotation = (rnd.nextFloat() * 2f - 1f) * 26f,
+            durationMs = 1600 + rnd.nextInt(1000),
+            color = HEART_COLORS[rnd.nextInt(HEART_COLORS.size)],
+        ),
+    )
+}
 
 /** 戳一戳按住计数的脉冲间隔：140ms 加一下（抖音节奏）；松手按总次数发一次消息。 */
 private const val CALL_ACTION_REPEAT_MILLIS = 140L
 
 /**
  * 动作条（§8.5）：输入栏上方一行横向滚动的 chip。点 chip = 动作句落一条我的消息（进下一轮）
- * + 反馈动效；尾部一枚 + 打开动作管理。道具浮层里戳一戳支持按住连计数、松手按总次数发送。
+ * + 反馈动效；尾部一枚 + 打开动作管理。道具浮层里戳一戳/爱心支持按住连计数、松手按总次数发送。
+ * [enabled] = false 时整块只读置灰（快照页用）。
  */
 @Composable
 private fun CallActionBar(
     actions: List<WxCallAction>,
-    /** 道具浮层开着（2026-12-21 通话三期）：动作条最左的 🎁 点开，原地弹出三颗道具 chip。 */
+    /** 道具浮层开着（2026-12-21 通话三期）：动作条最左的 🎁 点开，原地弹出五颗道具 chip。 */
     propMenuOpen: Boolean,
     onTogglePropMenu: () -> Unit,
+    /** 爱心每喷出一颗（按住首颗 + 140ms 脉冲）：回调出生点（根坐标），调用方当场生成粒子。 */
+    onHeartPulse: (Offset) -> Unit = {},
     onProp: (WxCallProp, Int) -> Unit,
     onAction: (WxCallAction) -> Unit,
     onManage: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val haptics = LocalHapticFeedback.current
     // 戳一戳按住计数：按下先记 1 下，按住期间每 140ms 加一下，松手把总次数一次性交给
-    // onProp 发送（不逐次发消息）。
+    // onProp 发送（不逐次发消息）。每 +1 震一下（2026-12-22 用户要求）。
     var pokeHeld by remember { mutableStateOf(false) }
     var pokeCount by remember { mutableIntStateOf(1) }
     LaunchedEffect(pokeHeld) {
@@ -2342,6 +2544,23 @@ private fun CallActionBar(
             delay(CALL_ACTION_REPEAT_MILLIS)
             if (!pokeHeld) break
             pokeCount++
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+    // 爱心按住连发（2026-12-22 抖音式）：按下即弹第一颗并振动；之后每 140ms +1、震一下、
+    // 从按下位置再弹一颗；松手按总次数落一条消息。chip 上实时显示 `爱心 ×N`。
+    var heartHeld by remember { mutableStateOf(false) }
+    var heartCount by remember { mutableIntStateOf(1) }
+    var heartOrigin by remember { mutableStateOf(Offset.Zero) }
+    var heartChipOrigin by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(heartHeld) {
+        if (!heartHeld) return@LaunchedEffect
+        while (true) {
+            delay(CALL_ACTION_REPEAT_MILLIS)
+            if (!heartHeld) break
+            heartCount++
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onHeartPulse(heartOrigin)
         }
     }
     // 道具入口的礼物盒每隔几秒摇一下（2026-12-21）：周期 3.6s，只在前 ~0.9s 内摆动几下，
@@ -2362,9 +2581,9 @@ private fun CallActionBar(
         ),
         label = "prop-gift-tilt",
     )
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f)) {
         // 道具浮层：动作条正上方一行五颗，选完自动收起（发消息 + 播动画由调用方处理）。
-        // 戳一戳按住不动持续计数（chip 上实时显示 ×N），松手才发送；其余道具单击即发。
+        // 戳一戳 / 爱心按住不动持续计数（chip 上实时显示 ×N），松手才发送；其余道具单击即发。
         if (propMenuOpen) {
             Row(
                 Modifier
@@ -2375,17 +2594,30 @@ private fun CallActionBar(
             ) {
                 WxCallProps.all.forEach { prop ->
                     val isPoke = prop.id == WX_CALL_PROP_POKE
-                    val heldCount = if (isPoke && pokeHeld) pokeCount else 0
+                    val isHeart = prop.id == WX_CALL_PROP_HEART
+                    val heldCount = when {
+                        isPoke && pokeHeld -> pokeCount
+                        isHeart && heartHeld -> heartCount
+                        else -> 0
+                    }
                     val label = UiStrings.get(prop.labelKey)
                     val shape = RoundedCornerShape(50)
                     Row(
                         Modifier
+                            .then(
+                                if (isHeart) {
+                                    Modifier.onGloballyPositioned { heartChipOrigin = it.positionInRoot() }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clip(shape)
                             .background(Wx.brand.copy(alpha = if (heldCount > 0) 0.50f else 0.30f))
                             .border(1.dp, Wx.brand.copy(alpha = if (heldCount > 0) 0.80f else 0.55f), shape)
                             .then(
-                                if (isPoke) {
-                                    Modifier.pointerInput(prop.id) {
+                                when {
+                                    !enabled -> Modifier
+                                    isPoke -> Modifier.pointerInput(prop.id) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
                                             down.consume()
@@ -2408,8 +2640,32 @@ private fun CallActionBar(
                                             onProp(prop, count)
                                         }
                                     }
-                                } else {
-                                    Modifier.clickable {
+                                    isHeart -> Modifier.pointerInput(prop.id) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            down.consume()
+                                            val origin = heartChipOrigin + down.position
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            heartCount = 1
+                                            heartOrigin = origin
+                                            heartHeld = true
+                                            onHeartPulse(origin)
+                                            try {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) break
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            } finally {
+                                                heartHeld = false
+                                            }
+                                            val count = heartCount.coerceAtLeast(1)
+                                            heartCount = 1
+                                            onProp(prop, count)
+                                        }
+                                    }
+                                    else -> Modifier.clickable {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onProp(prop, 1)
                                     }
@@ -2446,10 +2702,14 @@ private fun CallActionBar(
                     .clip(propShape)
                     .background(Wx.brand.copy(alpha = if (propMenuOpen) 0.45f else 0.30f))
                     .border(1.dp, Wx.brand.copy(alpha = if (propMenuOpen) 0.7f else 0.55f), propShape)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onTogglePropMenu()
-                    }
+                    .then(
+                        if (enabled) {
+                            Modifier.clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTogglePropMenu()
+                            }
+                        } else Modifier,
+                    )
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2475,12 +2735,16 @@ private fun CallActionBar(
                 .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
             Box(
                 chipBase
-                    .clickable {
-                        // 轻触反馈一声（§8.5），不做音效。互动型道具（戳一戳 / 爱心）已移入
-                        // 道具浮层，动作条只剩纯提示词类，全部单击即可。
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onAction(action)
-                    }
+                    .then(
+                        if (enabled) {
+                            Modifier.clickable {
+                                // 轻触反馈一声（§8.5），不做音效。互动型道具（戳一戳 / 爱心）已移入
+                                // 道具浮层，动作条只剩纯提示词类，全部单击即可。
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAction(action)
+                            }
+                        } else Modifier,
+                    )
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(
@@ -2498,7 +2762,7 @@ private fun CallActionBar(
                 .clip(plusShape)
                 .background(Color.Black.copy(alpha = 0.38f))
                 .border(1.dp, Color.White.copy(alpha = 0.30f), plusShape)
-                .clickable(onClick = onManage)
+                .then(if (enabled) Modifier.clickable(onClick = onManage) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
             WxIcon(
@@ -2557,6 +2821,11 @@ private fun CallTopicCardsRow(cards: List<String>, onPick: (String) -> Unit) {
  */
 @Composable
 private fun CallFxLayer(fx: CallFx, onDone: () -> Unit, darkUi: Boolean = false) {
+    // 爱心粒子（2026-12-22）：每颗独立随机轨迹/大小/旋转/透明度三段，抖音式飘心。
+    if (fx.heart != null) {
+        CallHeartParticle(fx.id, fx.heart, onDone)
+        return
+    }
     // 道具动画（大锤 / 水枪 / 口红印）走独立特效层：Lottie + 各自的配套效果。
     if (fx.prop != null) {
         CallPropFxLayer(fx = fx, onDone = onDone)
@@ -2615,6 +2884,95 @@ private fun CallFxLayer(fx: CallFx, onDone: () -> Unit, darkUi: Boolean = false)
             )
         }
     }
+}
+
+/** 一颗爱心粒子（2026-12-22）：随机贝塞尔曲线向上飘、沿切线旋转、pop 放大后继续变大、三段透明度。 */
+@Composable
+private fun CallHeartParticle(fxId: Int, heart: HeartParticle, onDone: () -> Unit) {
+    val progress = remember(fxId) { Animatable(0f) }
+    LaunchedEffect(fxId) {
+        progress.animateTo(1f, tween(heart.durationMs, easing = LinearEasing))
+        onDone()
+    }
+    val p = progress.value
+    // 位置用 ease-out 参数：出生喷得快、后段慢慢飘（避免整屏匀速飞太快）。
+    val inv = 1f - p
+    val tEase = 1f - inv * inv * inv
+    val pos = cubicBezierPoint(heart.origin, heart.ctrl1, heart.ctrl2, heart.end, tEase)
+    val tangent = cubicBezierTangent(heart.origin, heart.ctrl1, heart.ctrl2, heart.end, tEase)
+    val tangentAngle = if (tangent.x * tangent.x + tangent.y * tangent.y > 1f) {
+        (atan2(tangent.y, tangent.x) * 180f / Math.PI.toFloat()) + 90f
+    } else 0f
+    val rot = (tangentAngle + heart.startRotation * (1f - p * 0.7f)).coerceIn(-60f, 60f)
+    // 大小：出生 0.25→1.12 过冲→1.0 回弹，随后随飘行继续放大。
+    val scale = when {
+        p < 0.12f -> 0.25f + 0.87f * (p / 0.12f)
+        p < 0.20f -> 1.12f - 0.12f * ((p - 0.12f) / 0.08f)
+        else -> 1f + heart.grow * ((p - 0.20f) / 0.80f)
+    }
+    // 透明度三段：前 8% 淡入 → 保持 → 末 35% 淡出。
+    val alpha = when {
+        p < 0.08f -> p / 0.08f
+        p < 0.65f -> 1f
+        else -> 1f - (p - 0.65f) / 0.35f
+    }.coerceIn(0f, 1f)
+    val sizePx = with(LocalDensity.current) { heart.sizeDp.dp.toPx() }
+    Box(
+        Modifier
+            .offset { IntOffset((pos.x - sizePx / 2f).roundToInt(), (pos.y - sizePx / 2f).roundToInt()) }
+            .size(heart.sizeDp.dp)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+                rotationZ = rot
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) { drawHeartPath(heart.color) }
+    }
+}
+
+private fun cubicBezierPoint(p0: Offset, p1: Offset, p2: Offset, p3: Offset, t: Float): Offset {
+    val u = 1f - t
+    val a = u * u * u
+    val b = 3f * u * u * t
+    val c = 3f * u * t * t
+    val d = t * t * t
+    return Offset(
+        a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+        a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+    )
+}
+
+private fun cubicBezierTangent(p0: Offset, p1: Offset, p2: Offset, p3: Offset, t: Float): Offset {
+    val u = 1f - t
+    val a = 3f * u * u
+    val b = 6f * u * t
+    val c = 3f * t * t
+    return Offset(
+        a * (p1.x - p0.x) + b * (p2.x - p1.x) + c * (p3.x - p2.x),
+        a * (p1.y - p0.y) + b * (p2.y - p1.y) + c * (p3.y - p2.y),
+    )
+}
+
+/** 在 [DrawScope] 里画标准爱心（Material heart 路径按画布缩放）。 */
+private fun DrawScope.drawHeartPath(color: Color) {
+    val w = size.width
+    val h = size.height
+    fun x(v: Float) = v / 24f * w
+    fun y(v: Float) = v / 24f * h
+    val path = Path().apply {
+        moveTo(x(12f), y(21.35f))
+        lineTo(x(10.55f), y(20.03f))
+        cubicTo(x(5.4f), y(15.36f), x(2f), y(12.28f), x(2f), y(8.5f))
+        cubicTo(x(2f), y(5.42f), x(4.42f), y(3f), x(7.5f), y(3f))
+        cubicTo(x(9.24f), y(3f), x(10.91f), y(3.81f), x(12f), y(5.09f))
+        cubicTo(x(13.09f), y(3.81f), x(14.76f), y(3f), x(16.5f), y(3f))
+        cubicTo(x(19.58f), y(3f), x(22f), y(5.42f), x(22f), y(8.5f))
+        cubicTo(x(22f), y(12.28f), x(18.6f), y(15.36f), x(13.45f), y(20.04f))
+        close()
+    }
+    drawPath(path, color)
 }
 
 /** 通话动作胶囊（§8.5 + 2026-12-21 通话三期）：图标 + 「戳一戳 ×3」/ 动作句 / 道具名，小胶囊；道具长按删除、动作长按弹编辑/删除。 */
@@ -3577,32 +3935,13 @@ private fun CallHoldToolButton(
         label = "call-hold-glow",
     )
     Box(
+        // 热区 48dp（视觉仍 38dp 圆钮）：按在边缘附近也算点到，不再必须正中（2026-12-22 用户要求）。
         Modifier
-            .size(38.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .then(
-                if (pressed) {
-                    Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
-                } else {
-                    Modifier
-                },
-            )
-            .clip(CircleShape)
-            .background(
-                if (pressed) Wx.brand.copy(alpha = 0.55f + 0.45f * glow)
-                else Color.Black.copy(alpha = 0.30f),
-            )
-            .border(
-                if (pressed) 1.5.dp else 1.dp,
-                if (pressed) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
-                CircleShape,
-            )
+            .size(48.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown()
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
                     onHoldChange(true)
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     try {
@@ -3615,12 +3954,39 @@ private fun CallHoldToolButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        WxIcon(
-            WxIcEye,
-            contentDescription = stringResource(R.string.wx_call_hold_xray),
-            tint = Color.White,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            Modifier
+                .size(38.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .then(
+                    if (pressed) {
+                        Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
+                    } else {
+                        Modifier
+                    },
+                )
+                .clip(CircleShape)
+                .background(
+                    if (pressed) Wx.brand.copy(alpha = 0.55f + 0.45f * glow)
+                    else Color.Black.copy(alpha = 0.30f),
+                )
+                .border(
+                    if (pressed) 1.5.dp else 1.dp,
+                    if (pressed) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            WxIcon(
+                WxIcEye,
+                contentDescription = stringResource(R.string.wx_call_hold_xray),
+                tint = Color.White,
+                modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }
 
@@ -3842,6 +4208,8 @@ private fun CallLensOverlay(
     dataRoot: File,
     dayPart: CallDayPart,
     holdXray: Boolean,
+    /** 圆镜片是否显示：按住整屏透视松手后保持关闭，直到用户点右侧圆透镜按钮（2026-12-22）。 */
+    circleVisible: Boolean,
     onDismiss: () -> Unit,
 ) {
     val file = remember(xrayPath) { File(dataRoot, xrayPath) }
@@ -3861,8 +4229,8 @@ private fun CallLensOverlay(
         animationSpec = tween(140),
         label = "call-xray-full-scale",
     )
-    // 按住时立刻收起圆镜片；松手等整屏透视淡出后再把圆镜片放回来（两者不叠在一起）。
-    val circleVisible = !holdXray && xrayAlpha < 0.02f
+    // 按住时立刻收起圆镜片；松手后是否回来由 circleVisible 决定（用户点圆透镜钮才回来）。
+    val showCircle = circleVisible && !holdXray && xrayAlpha < 0.02f
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
@@ -3876,20 +4244,22 @@ private fun CallLensOverlay(
             Modifier
                 .fillMaxSize()
                 // 按住态不处理手势（整屏透视图 + 两颗钮）；普通态点圆内移镜片，点圆外退出。
-                .pointerInput(holdXray, w, h) {
+                .pointerInput(holdXray, showCircle, w, h) {
                     if (!holdXray) {
                         detectTapGestures { tap ->
-                            val c = center
-                            if (c.isSpecified && (tap - c).getDistance() <= lensRadius) {
-                                center = tap
-                            } else {
-                                onDismiss()
+                            if (showCircle) {
+                                val c = center
+                                if (c.isSpecified && (tap - c).getDistance() <= lensRadius) {
+                                    center = tap
+                                } else {
+                                    onDismiss()
+                                }
                             }
                         }
                     }
                 }
-                .pointerInput(holdXray, w, h) {
-                    if (!holdXray) {
+                .pointerInput(holdXray, showCircle, w, h) {
+                    if (!holdXray && showCircle) {
                         detectDragGestures(
                             onDragStart = { start ->
                                 if (center.isUnspecified) center = start
@@ -3930,7 +4300,7 @@ private fun CallLensOverlay(
                 )
             }
             // 普通态：离屏合成（透视图 + 径向渐变 DstIn 羽化遮罩），只露圆内、边缘平滑过渡。
-            if (circleVisible && img != null) {
+            if (showCircle && img != null) {
                 Box(
                     Modifier
                         .fillMaxSize()

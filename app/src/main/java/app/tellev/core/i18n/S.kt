@@ -2283,6 +2283,8 @@ object S {
     const val wx_call_menu_background_reset = "wx_call_menu_background_reset"
     const val wx_call_tier_text_note = "wx_call_tier_text_note"
     const val wx_call_tier_image_note = "wx_call_tier_image_note"
+    const val wx_call_lens_circle = "wx_call_lens_circle"
+    const val wx_call_snapshot_readonly = "wx_call_snapshot_readonly"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2290,7 +2292,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2278).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2280).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4593,9 +4595,11 @@ object S {
         "wx_call_menu_background_reset" to R.string.wx_call_menu_background_reset,
         "wx_call_tier_text_note" to R.string.wx_call_tier_text_note,
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
+        "wx_call_lens_circle" to R.string.wx_call_lens_circle,
+        "wx_call_snapshot_readonly" to R.string.wx_call_snapshot_readonly,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2278).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2280).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6898,5 +6902,7 @@ object S {
         "wx_call_menu_background_reset" to "恢复默认背景",
         "wx_call_tier_text_note" to "无画面（语音通话）",
         "wx_call_tier_image_note" to "画面由生图生成",
+        "wx_call_lens_circle" to "显示或隐藏圆透镜",
+        "wx_call_snapshot_readonly" to "只读快照，无法发送消息",
     )
 }

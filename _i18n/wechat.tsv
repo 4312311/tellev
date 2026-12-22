@@ -693,3 +693,5 @@ wx_call_menu_background_pick	更换通话背景图
 wx_call_menu_background_reset	恢复默认背景
 wx_call_tier_text_note	无画面（语音通话）
 wx_call_tier_image_note	画面由生图生成
+wx_call_lens_circle	显示或隐藏圆透镜
+wx_call_snapshot_readonly	只读快照，无法发送消息

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -441,8 +443,15 @@ fun TtsVoiceTreeMenu(
     }
 
     val root = remember(voices) {
-        VoiceNode("").also { node -> voices.forEach { voice -> buildNode(voice.trim().replace('\\', '/'), voice.split('/'), node) } }
+        VoiceNode("").also { node ->
+            voices.forEach { voice ->
+                val normalized = voice.trim().replace('\\', '/')
+                buildNode(normalized, normalized.split('/'), node)
+            }
+        }
     }
+    // 选中值与目录里的音色路径统一成 / 再比较（旧数据里可能存的是 Windows 反斜杠）。
+    val normalizedSelected = selected.trim().replace('\\', '/')
     // 收藏只显示当前服务端列表里还存在的（路径统一成 / 再比）；存储保留，服务端加回来即恢复。
     val favoriteSet = remember(favorites, voices) {
         val existing = voices.map { it.trim().replace('\\', '/') }.toSet()
@@ -450,7 +459,7 @@ fun TtsVoiceTreeMenu(
     }
 
     fun ancestorPathsOf(target: String): Set<String> {
-        val segments = target.trim().split('/')
+        val segments = target.trim().replace('\\', '/').split('/')
         return (1 until segments.size).map { prefix -> segments.take(prefix).joinToString("/") }.toSet()
     }
 
@@ -470,7 +479,7 @@ fun TtsVoiceTreeMenu(
         }
     }
     // 定位目标取目录树里那份（同一音色在收藏分组还有一份副本，且排在更前面）。
-    val selectedIndex = rows.indexOfLast { it is VoiceTreeRow.Leaf && it.voice == selected }
+    val selectedIndex = rows.indexOfLast { it is VoiceTreeRow.Leaf && it.voice == normalizedSelected }
     val listState = rememberLazyListState()
     var didLocate by remember { mutableStateOf(false) }
     LaunchedEffect(rows) {
@@ -560,17 +569,27 @@ fun TtsVoiceTreeMenu(
                             }
                         }
                         is VoiceTreeRow.Leaf -> {
-                            val isSelected = row.voice == selected
+                            val isSelected = row.voice == normalizedSelected
                             val isFavorite = row.voice in favoriteSet
+                            val rowShape = RoundedCornerShape(6.dp)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .padding(horizontal = 6.dp)
+                                    .clip(rowShape)
+                                    // 选中项整行浅品牌底高亮（原来只有文字变粗变色，一眼看不出来）。
+                                    .background(if (isSelected) accent.copy(alpha = 0.14f) else Color.Transparent)
                                     .clickable {
                                         onSelect(row.voice)
                                         onDismiss()
                                     }
-                                    .padding(start = 16.dp * (row.depth + 1), end = 12.dp, top = 10.dp, bottom = 10.dp),
+                                    .padding(
+                                        start = 16.dp * (row.depth + 1),
+                                        end = 10.dp,
+                                        top = 10.dp,
+                                        bottom = 10.dp,
+                                    ),
                             ) {
                                 Text(
                                     row.name,
