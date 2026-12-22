@@ -230,11 +230,25 @@ internal fun WechatContactProfilePage(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.wx_tts_settings), fontSize = 15.sp, color = Wx.fg0)
-                    Text(
-                        if (ttsVoice.isNotBlank()) ttsVoiceLabel(ttsVoice) else stringResource(R.string.wx_tts_settings_hint),
-                        fontSize = 12.sp,
-                        color = if (ttsVoice.isNotBlank()) Wx.brand else Wx.fg2,
-                    )
+                    if (ttsVoice.isNotBlank()) {
+                        // 已选音色：整块高亮（微信绿实底+白字），收起态一眼能看出当前选了什么。
+                        Text(
+                            ttsVoiceLabel(ttsVoice),
+                            fontSize = 12.sp,
+                            color = Color.White,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Wx.brand)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.wx_tts_settings_hint),
+                            fontSize = 12.sp,
+                            color = Wx.fg2,
+                        )
+                    }
                 }
                 Text(if (ttsExpanded) "⌄" else "›", fontSize = 16.sp, color = Wx.fg2)
             }
