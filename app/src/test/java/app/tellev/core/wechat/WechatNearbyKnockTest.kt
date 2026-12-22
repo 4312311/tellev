@@ -1,6 +1,7 @@
 package app.tellev.core.wechat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +41,23 @@ class WechatNearbyKnockTest {
         assertTrue(section.contains("江棠"))
         assertTrue(section.contains("在店里"))
         assertTrue(section.contains(segment))
+    }
+
+    @Test fun `prompt section teaches multiple people up to the configured cap`() {
+        val three = data(
+            listOf(
+                person(id = "n1", name = "林夏"),
+                person(id = "n2", name = "阿澈", mood = "愉悦"),
+                person(id = "n3", name = "陈默", mood = "低落"),
+            ),
+        )
+        val section = WechatNearbyKnock.promptSection(three, segment, now, maxPerSegment = 2)
+        // 愉悦优先再平静，取前 2 人；第三人不在名单里。
+        assertTrue(section.contains("[敲门]阿澈"))
+        assertTrue(section.contains("[敲门]林夏"))
+        assertFalse(section.contains("陈默"))
+        // 0 = 关闭主动敲门。
+        assertEquals("", WechatNearbyKnock.promptSection(three, segment, now, maxPerSegment = 0))
     }
 
     @Test fun `prompt section is empty when nobody qualifies`() {

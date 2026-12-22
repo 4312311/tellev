@@ -1521,6 +1521,12 @@
     <string name="tts_provider_local">ローカル IndexTTS</string>
     <string name="tts_provider_voxcpm2">VoxCPM2</string>
     <string name="tts_provider_soon">その他（準備中）</string>
+    <string name="tts_install_header">ローカルサービスを構築 · %1$s</string>
+    <string name="tts_install_desc">パソコンで Claude Code や Codex などの AI ツールにインストール用プロンプトを実行させると、%1$s エンジンのインストールと OpenAI 互換サービスの構築が自動で行われます（NVIDIA GPU が必要で、モデルはパソコンにダウンロードされます）。サービスを起動したらここに戻って「接続」を押してください。スマホとパソコンが同じ LAN にある場合、サーバーアドレスにはパソコンの LAN IP:ポートを入力します（ポートは上記の既定アドレスを参照）。</string>
+    <string name="tts_install_hint">プロンプトは長いのでスマホで読む必要はありません。コピーしてパソコンの AI チャットに貼り付けるだけです。</string>
+    <string name="tts_install_copy">インストール用プロンプトをコピー</string>
+    <string name="tts_install_copied">インストール用プロンプトをコピーしました。パソコンの AI アシスタントに貼り付けてください</string>
+    <string name="tts_install_copy_failed">インストール用プロンプトの読み込みに失敗しました。もう一度お試しください</string>
     <string name="tts_server_header">サーバー</string>
     <string name="tts_server_url_label">サーバーアドレス</string>
     <string name="tts_server_url_placeholder">http://127.0.0.1:8092</string>
@@ -1884,6 +1890,7 @@
     <string name="wx_prompt_inject_moments_hint">本文に注入するモーメンツの最大件数（1〜200）。未反応の投稿は常に含まれます</string>
     <string name="wx_prompt_moments_vars">モーメンツプロンプトの変数：{{user}}（あなたのニックネーム）、{{contacts}}（連絡先）、{{moments}}（モーメンツの現状）、{{now}}（現在時刻）、{{lastRefresh}}（最終更新）</string>
     <string name="wx_settings_appearance">外観</string>
+    <string name="wx_settings_nearby">近くの人</string>
     <string name="wx_theme_follow">アプリのテーマに従う</string>
     <string name="wx_theme_follow_desc">WeChatページにアプリの配色を適用し、明暗はアプリのモードに追従します</string>
     <string name="wx_theme_classic">クラシックWeChat</string>
@@ -2337,6 +2344,9 @@
     <string name="wx_nearby_error_no_session">まだ本文セッションが紐づいていません</string>
     <string name="wx_nearby_error_no_map">地図がまだ初期化されていません。先に「地図」ページで一度生成してください</string>
     <string name="wx_nearby_error_parse">この一枚は生成できませんでした。もう一度お試しください</string>
+    <string name="wx_nearby_knock_setting">更新ごとの訪問人数</string>
+    <string name="wx_nearby_knock_setting_hint">1更新あたり最大で何人まで挨拶に来るか。0 で自発的な訪問をオフにします（済んだ訪問はそのまま）</string>
+    <string name="wx_nearby_knock_option">%1$d 人</string>
     <string name="wx_hi_subtitle">陌生人 · 臨時会話</string>
     <string name="wx_hi_add_friend">加好友</string>
     <string name="wx_hi_add_friend_text">由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语</string>

@@ -1521,6 +1521,12 @@
     <string name="tts_provider_local">本地 IndexTTS</string>
     <string name="tts_provider_voxcpm2">VoxCPM2</string>
     <string name="tts_provider_soon">其他（暂未开放）</string>
+    <string name="tts_install_header">部署本机服务 · %1$s</string>
+    <string name="tts_install_desc">在电脑上用 Claude Code、Codex 等 AI 工具执行安装提示词，即可自动安装 %1$s 引擎并搭好 OpenAI 兼容服务（需要 NVIDIA 显卡，模型会下载到电脑上）。装完启动服务后回到这里点「连接」；手机与电脑在同一局域网时，服务器地址要填电脑的局域网 IP:端口（端口见上方默认地址）。</string>
+    <string name="tts_install_hint">提示词较长，无需在手机上阅读；一键复制后粘贴到电脑上的 AI 对话中即可。</string>
+    <string name="tts_install_copy">复制安装提示词</string>
+    <string name="tts_install_copied">已复制安装提示词，粘贴到电脑上的 AI 助手即可</string>
+    <string name="tts_install_copy_failed">读取安装提示词失败，请重试</string>
     <string name="tts_server_header">服务端</string>
     <string name="tts_server_url_label">服务器地址</string>
     <string name="tts_server_url_placeholder">http://127.0.0.1:8092</string>
@@ -1884,6 +1890,7 @@
     <string name="wx_prompt_inject_moments_hint">注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制</string>
     <string name="wx_prompt_moments_vars">朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）</string>
     <string name="wx_settings_appearance">外观设置</string>
+    <string name="wx_settings_nearby">附近的人</string>
     <string name="wx_theme_follow">跟随 App 主题</string>
     <string name="wx_theme_follow_desc">微信页使用 App 当前配色的品牌色，明暗随 App 模式自动切换</string>
     <string name="wx_theme_classic">经典微信</string>
@@ -2337,6 +2344,9 @@
     <string name="wx_nearby_error_no_session">还没有绑定正文会话</string>
     <string name="wx_nearby_error_no_map">地图还没初始化：先去「地图」页生成一次</string>
     <string name="wx_nearby_error_parse">这一批没有生成出来，再试一次</string>
+    <string name="wx_nearby_knock_setting">每段主动敲门人数</string>
+    <string name="wx_nearby_knock_setting_hint">每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。</string>
+    <string name="wx_nearby_knock_option">%1$d 人</string>
     <string name="wx_hi_subtitle">陌生人 · 临时会话</string>
     <string name="wx_hi_add_friend">加好友</string>
     <string name="wx_hi_add_friend_text">由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语</string>

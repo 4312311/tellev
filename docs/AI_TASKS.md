@@ -89,8 +89,11 @@ context and code anchors). Remaining polish items, each independently shippable:
       Fixed: `chatContactIdFor` resolves the author contact; `WxLocalFeedTab` opens it via
       `openSingleChat` and activity cards expose a jump button for `groupId`; `WechatScreen`
       closes the module overlays, switches to the chats tab and opens the chat window.
-- [ ] Knock frequency setting: design allows 0–3 per refresh segment, code hardcodes 1
+- [x] Knock frequency setting: design allows 0–3 per refresh segment, code hardcodes 1
       (`WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT`); add a settings slot.
+      Fixed: `WechatSettings.knockMaxPerSegment` (0–3, default 1) with a WeChat «我 → 附近的人»
+      settings page; prompt/flagship landing clamp to the setting (`KNOCK_SETTING_MAX`,
+      `clampKnocksPerSegment`), multi-person prompt section and per-segment cap on landing.
 - [ ] Release gate: the feature adds two Discover entries — the four-language update
       guides (`assets/guide/update/*.md`) must describe it and `:app:verifyUpdateGuides`
       must pass before the next release.

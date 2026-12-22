@@ -22,8 +22,14 @@ internal object WechatGreetingOps {
     /** 累计被拒这么多次后不再「主动申请」（§16；用户在 UI 看得到被拒史）。 */
     const val MAX_REJECTS = 3
 
-    /** 每个刷新段最多几人来敲门（§8：1，可配 0~3）。 */
+    /** 主动敲门频率的设置上限（§8：每刷新段 0~3 人可配）。 */
+    const val KNOCK_SETTING_MAX = 3
+
+    /** 每个刷新段最多几人来敲门——默认值（§8：1；设置项 [WechatSettings.knockMaxPerSegment] 可调 0~3）。 */
     const val MAX_KNOCKS_PER_SEGMENT = 1
+
+    /** 把设置里的敲门频率钳进合法范围 0..[KNOCK_SETTING_MAX]。 */
+    fun clampKnocksPerSegment(value: Int): Int = value.coerceIn(0, KNOCK_SETTING_MAX)
 
     /** 一轮回复最多收几条印象标签（模型写成流水账时截断，不让档案膨胀）。 */
     private const val MAX_IMPRESSIONS = 8
@@ -269,19 +275,33 @@ internal object WechatGreetingOps {
     /**
      * 敲门事件落地：每人一条打招呼开场进它的打招呼会话（没有则建），greetedMe / interacted
      * 置位、「附近的人」入口红点 +1。personId 匹配不到的（M4 的世界书人物变动等）整条丢弃。
+     * [maxPerSegment] 是设置里的每段敲门上限（0 = 关闭）：按本段剩余名额截断，本段已敲过的
+     * 人再来一条也不占名额。
      */
-    fun applyKnockEvents(data: WechatData, events: List<WechatNearbyKnock.KnockEvent>, segmentKey: String, nowMillis: Long): WechatData {
+    fun applyKnockEvents(
+        data: WechatData,
+        events: List<WechatNearbyKnock.KnockEvent>,
+        segmentKey: String,
+        nowMillis: Long,
+        maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT,
+    ): WechatData {
         // 人不在档（解析出的名字对不回来、或已被换一批刷掉）或文本为空的整条丢弃，不开空会话。
         val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
         val events = events.filter { it.personId in known && it.text.isNotBlank() }
         if (events.isEmpty()) return data
+        val remaining = (clampKnocksPerSegment(maxPerSegment) - knocksThisSegment(data, segmentKey)).coerceAtLeast(0)
+        if (remaining == 0) return data
         var chats = data.greetingChats
         // 同一批里同一人多条敲门只落第一条（AI 偶尔重复输出同一行）。
         val knocked = LinkedHashSet<String>()
+        var applied = 0
         for (event in events) {
             if (event.personId in knocked) continue
-            val person = data.nearbyPeople.first { it.id == event.personId }
+            if (applied >= remaining) break
             val existing = chats.firstOrNull { it.personId == event.personId }
+            // 本段已经敲过门的人不再占名额（提示词里不会列他，模型偶尔仍会写）。
+            if (existing?.lastActiveSegment == segmentKey) continue
+            val person = data.nearbyPeople.first { it.id == event.personId }
             val message = greetingMessage(
                 event.personId, senderIsMe = false, text = event.text, nowMillis = nowMillis,
             ).copy(senderName = person.name, fromAi = true)
@@ -298,7 +318,9 @@ internal object WechatGreetingOps {
                 }
             }
             knocked += event.personId
+            applied++
         }
+        if (knocked.isEmpty()) return data
         return data.copy(
             greetingChats = chats,
             nearbyPeople = data.nearbyPeople.map {

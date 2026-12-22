@@ -13,20 +13,63 @@ internal object WechatNearbyKnock {
 
     /**
      * 懒刷新请求里「主动敲门」的一节：资格 = 心情非「戒备 / 烦躁」、未被拒满 3 次、
-     * 本刷新段还没敲过；每段最多 1 人（可配 0~3，见 [WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT]）。
+     * 本刷新段还没敲过；人数按 [maxPerSegment]（设置项 `WechatSettings.knockMaxPerSegment`，
+     * 0~3，默认 [WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT]；0 = 关闭）。
      * 没有合格的人返回空串（这节整段不进请求，不教 AI 写敲门行）。
      */
-    fun promptSection(data: WechatData, segmentKey: String, nowMillis: Long): String {
-        val person = WechatGreetingOps.knockCandidates(data, segmentKey).firstOrNull() ?: return ""
-        val place = data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
-        return knockSectionText(
-            person = person,
-            profileText = WechatGreetingOps.profileText(person),
-            placeName = place,
-            myName = data.userInfo.nickname.ifBlank { "User" },
-            nowMillis = nowMillis,
-            segmentKey = segmentKey,
-        )
+    fun promptSection(
+        data: WechatData,
+        segmentKey: String,
+        nowMillis: Long,
+        maxPerSegment: Int = WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT,
+    ): String {
+        val people = WechatGreetingOps.knockCandidates(data, segmentKey, maxPerSegment)
+        if (people.isEmpty()) return ""
+        val myName = data.userInfo.nickname.ifBlank { "User" }
+        if (people.size == 1) {
+            val person = people.first()
+            val place = data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
+            return knockSectionText(
+                person = person,
+                profileText = WechatGreetingOps.profileText(person),
+                placeName = place,
+                myName = myName,
+                nowMillis = nowMillis,
+                segmentKey = segmentKey,
+            )
+        }
+        return buildString {
+            append("【主动敲门】这个刷新段（")
+            append(segmentKey)
+            append("）里，下面 ")
+            append(people.size)
+            append(" 人会各自主动给用户（")
+            append(myName)
+            append("）发一条打招呼开场，替他们每人写一条：\n")
+            people.forEachIndexed { index, person ->
+                val place = data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
+                append("【第 ").append(index + 1).append(" 人】").append(person.name).append("\n")
+                append("【他的档案】").append(
+                    WechatGreetingOps.profileText(person).ifBlank { "（世界观里的普通路人，按名字贴合普通人）" },
+                )
+                person.mood?.let { mood ->
+                    append("\n【他此刻心情】").append(mood.mood)
+                    if (mood.reason.isNotBlank()) append("（${mood.reason}）")
+                }
+                if (person.statusText.isNotBlank()) append("\n【他最近在干啥】").append(person.statusText)
+                if (person.recentNotes.isNotEmpty()) {
+                    append("\n【他最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
+                }
+                if (place.isNotBlank()) append("\n【他此刻的位置】").append(place)
+                append("\n")
+            }
+            append("【输出要求】每条开场要贴合各自的身份、人设、时段和地点（陌生人第一次搭话的分寸），")
+            append("只写下面这些人的敲门行，一人一行：\n")
+            people.forEach { person ->
+                append("[敲门]").append(person.name).append(": 内容\n")
+            }
+            append("名单外的人不要写，已经写过的人不要重复，不要多写。")
+        }
     }
 
     /** 敲门一节的正文（[promptSection] 组装、单测直接打这里）。 */

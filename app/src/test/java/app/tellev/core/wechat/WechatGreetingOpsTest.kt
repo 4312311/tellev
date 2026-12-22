@@ -224,6 +224,39 @@ class WechatGreetingOpsTest {
         assertEquals(listOf("n2"), candidates.map { it.id })
     }
 
+    @Test fun `applyKnockEvents respects the per segment cap and existing knocks`() {
+        val p1 = person.copy(id = "n1", name = "林夏")
+        val p2 = person.copy(id = "n2", name = "阿澈")
+        val data = dataWith(people = listOf(p1, p2))
+        val events = listOf(
+            WechatNearbyKnock.KnockEvent("n1", "你好", "林夏"),
+            WechatNearbyKnock.KnockEvent("n2", "在吗", "阿澈"),
+        )
+        val seg = "20261222#evening"
+        // 默认上限 1：只落第一个。
+        val capOne = WechatGreetingOps.applyKnockEvents(data, events, seg, now)
+        assertEquals(listOf("n1"), capOne.greetingChats.map { it.personId })
+        // 设成 2：两人都落。
+        val capTwo = WechatGreetingOps.applyKnockEvents(data, events, seg, now, maxPerSegment = 2)
+        assertEquals(setOf("n1", "n2"), capTwo.greetingChats.map { it.personId }.toSet())
+        // 设成 0：一个都不落。
+        assertEquals(data, WechatGreetingOps.applyKnockEvents(data, events, seg, now, maxPerSegment = 0))
+        // 本段已经敲过 1 人：上限 2 时只剩 1 个名额，已敲过的人不再占名额。
+        val already = data.copy(
+            nearbyPeople = data.nearbyPeople.map { if (it.id == "n1") it.copy(greetedMe = true) else it },
+            greetingChats = listOf(WxGreetingChat(personId = "n1", lastActiveSegment = seg)),
+        )
+        val more = WechatGreetingOps.applyKnockEvents(already, events, seg, now, maxPerSegment = 2)
+        assertEquals(listOf("n1", "n2"), more.greetingChats.map { it.personId }.sorted())
+        // 本段已敲过的 n1 不再被追加新的敲门消息；n2 占剩余名额落了一条。
+        assertTrue(more.greetingChats.first { it.personId == "n1" }.messages.isEmpty())
+        assertEquals(1, more.greetingChats.first { it.personId == "n2" }.messages.size)
+        // 设置值钳位。
+        assertEquals(0, WechatGreetingOps.clampKnocksPerSegment(-2))
+        assertEquals(3, WechatGreetingOps.clampKnocksPerSegment(9))
+        assertEquals(2, WechatGreetingOps.clampKnocksPerSegment(2))
+    }
+
     @Test fun `knock events land in greeting chats and count the badge`() {
         val segment = "20261222#evening"
         val applied = WechatGreetingOps.applyKnockEvents(

@@ -73,6 +73,7 @@ import app.tellev.R
 import app.tellev.core.wechat.WX_API_CUSTOM
 import app.tellev.core.wechat.WX_API_MAIN
 import app.tellev.core.wechat.WxCustomApiProfile
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_EN
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_TAGS
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_ZH
@@ -366,6 +367,11 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             title = stringResource(R.string.wx_settings_story),
                             onClick = { page = "story" },
                             leading = { WxIconChip(WxIcTime, Wx.coral) },
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_nearby),
+                            onClick = { page = "nearby" },
+                            leading = { WxIconChip(WxIcNearby, Wx.brand) },
                             showDivider = false,
                         )
                     }
@@ -403,6 +409,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     WxSlideOver(visible = page == "story") {
         WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "nearby") {
+        WechatNearbySettingsPage(viewModel, settings, onBack = { page = "" })
     }
 
     // 资料编辑层与头像弹层：必须留在上面这个 Box 里——Pager 页内容只摆放第一个
@@ -973,6 +982,69 @@ private fun WechatAppearanceSettingsPage(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = Wx.fg2,
+            )
+        }
+    }
+}
+
+/**
+ * 「附近的人」设置：主动敲门频率（每个刷新段最多几人来敲门，0~3 可选，0 = 关闭）。
+ * 选择立即存进 [WechatSettings.knockMaxPerSegment]，下次懒刷新生效。
+ */
+@Composable
+private fun WechatNearbySettingsPage(
+    viewModel: WechatViewModel,
+    settings: WechatSettings,
+    onBack: () -> Unit,
+) {
+    val toast = rememberSavedToast()
+    val current = WechatGreetingOps.clampKnocksPerSegment(settings.knockMaxPerSegment)
+    WechatSubPage(stringResource(R.string.wx_settings_nearby), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            WxSectionTitle(stringResource(R.string.wx_nearby_knock_setting))
+            WxCellsGroup {
+                (0..WechatGreetingOps.KNOCK_SETTING_MAX).forEachIndexed { index, value ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.saveSettings(viewModel.settings.value.copy(knockMaxPerSegment = value))
+                                toast()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = current == value,
+                                onClick = {
+                                    viewModel.saveSettings(viewModel.settings.value.copy(knockMaxPerSegment = value))
+                                    toast()
+                                },
+                            )
+                            Text(
+                                stringResource(R.string.wx_nearby_knock_option, value),
+                                fontSize = 17.sp,
+                                color = Wx.fg0,
+                            )
+                        }
+                        if (index < WechatGreetingOps.KNOCK_SETTING_MAX) {
+                            Box(
+                                Modifier
+                                    .padding(start = 40.dp)
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(Wx.line),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.wx_nearby_knock_setting_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
             )
         }
     }

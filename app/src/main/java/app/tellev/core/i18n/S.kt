@@ -1524,6 +1524,12 @@ object S {
     const val tts_provider_local = "tts_provider_local"
     const val tts_provider_voxcpm2 = "tts_provider_voxcpm2"
     const val tts_provider_soon = "tts_provider_soon"
+    const val tts_install_header = "tts_install_header"
+    const val tts_install_desc = "tts_install_desc"
+    const val tts_install_hint = "tts_install_hint"
+    const val tts_install_copy = "tts_install_copy"
+    const val tts_install_copied = "tts_install_copied"
+    const val tts_install_copy_failed = "tts_install_copy_failed"
     const val tts_server_header = "tts_server_header"
     const val tts_server_url_label = "tts_server_url_label"
     const val tts_server_url_placeholder = "tts_server_url_placeholder"
@@ -1887,6 +1893,7 @@ object S {
     const val wx_prompt_inject_moments_hint = "wx_prompt_inject_moments_hint"
     const val wx_prompt_moments_vars = "wx_prompt_moments_vars"
     const val wx_settings_appearance = "wx_settings_appearance"
+    const val wx_settings_nearby = "wx_settings_nearby"
     const val wx_theme_follow = "wx_theme_follow"
     const val wx_theme_follow_desc = "wx_theme_follow_desc"
     const val wx_theme_classic = "wx_theme_classic"
@@ -2340,6 +2347,9 @@ object S {
     const val wx_nearby_error_no_session = "wx_nearby_error_no_session"
     const val wx_nearby_error_no_map = "wx_nearby_error_no_map"
     const val wx_nearby_error_parse = "wx_nearby_error_parse"
+    const val wx_nearby_knock_setting = "wx_nearby_knock_setting"
+    const val wx_nearby_knock_setting_hint = "wx_nearby_knock_setting_hint"
+    const val wx_nearby_knock_option = "wx_nearby_knock_option"
     const val wx_hi_subtitle = "wx_hi_subtitle"
     const val wx_hi_add_friend = "wx_hi_add_friend"
     const val wx_hi_add_friend_text = "wx_hi_add_friend_text"
@@ -2454,7 +2464,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2442).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2452).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -3995,6 +4005,12 @@ object S {
         "tts_provider_local" to R.string.tts_provider_local,
         "tts_provider_voxcpm2" to R.string.tts_provider_voxcpm2,
         "tts_provider_soon" to R.string.tts_provider_soon,
+        "tts_install_header" to R.string.tts_install_header,
+        "tts_install_desc" to R.string.tts_install_desc,
+        "tts_install_hint" to R.string.tts_install_hint,
+        "tts_install_copy" to R.string.tts_install_copy,
+        "tts_install_copied" to R.string.tts_install_copied,
+        "tts_install_copy_failed" to R.string.tts_install_copy_failed,
         "tts_server_header" to R.string.tts_server_header,
         "tts_server_url_label" to R.string.tts_server_url_label,
         "tts_server_url_placeholder" to R.string.tts_server_url_placeholder,
@@ -4270,14 +4286,14 @@ object S {
         "wx_prompt_preset_new_name" to R.string.wx_prompt_preset_new_name,
         "wx_prompt_preset_copy_name" to R.string.wx_prompt_preset_copy_name,
         "wx_prompt_preset_untitled" to R.string.wx_prompt_preset_untitled,
+    )
+    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_preset_blank" to R.string.wx_prompt_preset_blank,
         "wx_prompt_preset_readonly" to R.string.wx_prompt_preset_readonly,
         "wx_prompt_preset_delete_title" to R.string.wx_prompt_preset_delete_title,
         "wx_prompt_preset_delete_text" to R.string.wx_prompt_preset_delete_text,
         "wx_prompt_story_label" to R.string.wx_prompt_story_label,
         "wx_prompt_inject_max" to R.string.wx_prompt_inject_max,
-    )
-    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_inject_max_group" to R.string.wx_prompt_inject_max_group,
         "wx_prompt_inject_hint" to R.string.wx_prompt_inject_hint,
         "wx_prompt_inject_size" to R.string.wx_prompt_inject_size,
@@ -4360,6 +4376,7 @@ object S {
         "wx_prompt_inject_moments_hint" to R.string.wx_prompt_inject_moments_hint,
         "wx_prompt_moments_vars" to R.string.wx_prompt_moments_vars,
         "wx_settings_appearance" to R.string.wx_settings_appearance,
+        "wx_settings_nearby" to R.string.wx_settings_nearby,
         "wx_theme_follow" to R.string.wx_theme_follow,
         "wx_theme_follow_desc" to R.string.wx_theme_follow_desc,
         "wx_theme_classic" to R.string.wx_theme_classic,
@@ -4571,6 +4588,8 @@ object S {
         "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
         "wx_inject_group_section" to R.string.wx_inject_group_section,
         "wx_inject_group_window" to R.string.wx_inject_group_window,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_group_window_hint" to R.string.wx_inject_group_window_hint,
         "wx_inject_moments_window" to R.string.wx_inject_moments_window,
         "wx_inject_moments_window_hint" to R.string.wx_inject_moments_window_hint,
@@ -4578,8 +4597,6 @@ object S {
         "wx_inject_time_days" to R.string.wx_inject_time_days,
         "wx_inject_time_hours" to R.string.wx_inject_time_hours,
         "wx_inject_time_days_hours" to R.string.wx_inject_time_days_hours,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_moments_limit" to R.string.wx_inject_moments_limit,
         "wx_inject_moments_limit_hint" to R.string.wx_inject_moments_limit_hint,
         "wx_inject_story_section" to R.string.wx_inject_story_section,
@@ -4815,6 +4832,9 @@ object S {
         "wx_nearby_error_no_session" to R.string.wx_nearby_error_no_session,
         "wx_nearby_error_no_map" to R.string.wx_nearby_error_no_map,
         "wx_nearby_error_parse" to R.string.wx_nearby_error_parse,
+        "wx_nearby_knock_setting" to R.string.wx_nearby_knock_setting,
+        "wx_nearby_knock_setting_hint" to R.string.wx_nearby_knock_setting_hint,
+        "wx_nearby_knock_option" to R.string.wx_nearby_knock_option,
         "wx_hi_subtitle" to R.string.wx_hi_subtitle,
         "wx_hi_add_friend" to R.string.wx_hi_add_friend,
         "wx_hi_add_friend_text" to R.string.wx_hi_add_friend_text,
@@ -4870,6 +4890,8 @@ object S {
         "wx_map_enc_hint_ph" to R.string.wx_map_enc_hint_ph,
         "wx_map_enc_generate" to R.string.wx_map_enc_generate,
         "wx_map_enc_generating" to R.string.wx_map_enc_generating,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_enc_regen" to R.string.wx_map_enc_regen,
         "wx_map_enc_use" to R.string.wx_map_enc_use,
         "wx_map_type_home" to R.string.wx_map_type_home,
@@ -4880,8 +4902,6 @@ object S {
         "wx_map_type_hospital" to R.string.wx_map_type_hospital,
         "wx_map_type_shop" to R.string.wx_map_type_shop,
         "wx_map_type_road" to R.string.wx_map_type_road,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_type_other" to R.string.wx_map_type_other,
         "wx_feed_compose_hint" to R.string.wx_feed_compose_hint,
         "wx_feed_publish" to R.string.wx_feed_publish,
@@ -4926,7 +4946,7 @@ object S {
         "wx_activity_need_title" to R.string.wx_activity_need_title,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2442).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2452).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6467,6 +6487,12 @@ object S {
         "tts_provider_local" to "本地 IndexTTS",
         "tts_provider_voxcpm2" to "VoxCPM2",
         "tts_provider_soon" to "其他（暂未开放）",
+        "tts_install_header" to "部署本机服务 · %1\$s",
+        "tts_install_desc" to "在电脑上用 Claude Code、Codex 等 AI 工具执行安装提示词，即可自动安装 %1\$s 引擎并搭好 OpenAI 兼容服务（需要 NVIDIA 显卡，模型会下载到电脑上）。装完启动服务后回到这里点「连接」；手机与电脑在同一局域网时，服务器地址要填电脑的局域网 IP:端口（端口见上方默认地址）。",
+        "tts_install_hint" to "提示词较长，无需在手机上阅读；一键复制后粘贴到电脑上的 AI 对话中即可。",
+        "tts_install_copy" to "复制安装提示词",
+        "tts_install_copied" to "已复制安装提示词，粘贴到电脑上的 AI 助手即可",
+        "tts_install_copy_failed" to "读取安装提示词失败，请重试",
         "tts_server_header" to "服务端",
         "tts_server_url_label" to "服务器地址",
         "tts_server_url_placeholder" to "http://127.0.0.1:8092",
@@ -6742,14 +6768,14 @@ object S {
         "wx_prompt_preset_new_name" to "新建提示词",
         "wx_prompt_preset_copy_name" to "%1\$s - 副本",
         "wx_prompt_preset_untitled" to "未命名",
+    )
+    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_preset_blank" to "留空则使用内置默认",
         "wx_prompt_preset_readonly" to "内置文本，只读",
         "wx_prompt_preset_delete_title" to "删除「%1\$s」？",
         "wx_prompt_preset_delete_text" to "这一版会被删除，这个提示词改回「默认」。删除立即生效",
         "wx_prompt_story_label" to "正文微信提示词（写在正文里的微信回复）",
         "wx_prompt_inject_max" to "注入私聊条数",
-    )
-    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_inject_max_group" to "注入群聊条数",
         "wx_prompt_inject_hint" to "正文每次请求都会带上「正文微信提示词」和微信里各对话的最近记录，让正文知道微信里聊到了哪里。条数越多越完整，也越占 token。",
         "wx_prompt_inject_size" to "正文微信注入约 %1\$d tokens",
@@ -6832,6 +6858,7 @@ object S {
         "wx_prompt_inject_moments_hint" to "注入正文的朋友圈最多条数（1-200）；有待互动的动态不受限制",
         "wx_prompt_moments_vars" to "朋友圈提示词可用变量：{{user}}（你的昵称）、{{contacts}}（联系人）、{{moments}}（朋友圈现状）、{{now}}（当前时间）、{{lastRefresh}}（上次刷新朋友圈）",
         "wx_settings_appearance" to "外观设置",
+        "wx_settings_nearby" to "附近的人",
         "wx_theme_follow" to "跟随 App 主题",
         "wx_theme_follow_desc" to "微信页使用 App 当前配色的品牌色，明暗随 App 模式自动切换",
         "wx_theme_classic" to "经典微信",
@@ -7043,6 +7070,8 @@ object S {
         "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_group_section" to "群聊",
         "wx_inject_group_window" to "群聊聊天窗口",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_group_window_hint" to "群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_moments_window" to "朋友圈记录时间范围",
         "wx_inject_moments_window_hint" to "朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。",
@@ -7050,8 +7079,6 @@ object S {
         "wx_inject_time_days" to "%1\$d 天",
         "wx_inject_time_hours" to "%1\$d 小时",
         "wx_inject_time_days_hours" to "%1\$d 天 %2\$d 小时",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_moments_limit" to "每个聊天窗口条数",
         "wx_inject_moments_limit_hint" to "每个窗口注入的最大记录条数（1-2000）。",
         "wx_inject_story_section" to "微信 → 正文",
@@ -7287,6 +7314,9 @@ object S {
         "wx_nearby_error_no_session" to "还没有绑定正文会话",
         "wx_nearby_error_no_map" to "地图还没初始化：先去「地图」页生成一次",
         "wx_nearby_error_parse" to "这一批没有生成出来，再试一次",
+        "wx_nearby_knock_setting" to "每段主动敲门人数",
+        "wx_nearby_knock_setting_hint" to "每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。",
+        "wx_nearby_knock_option" to "%1\$d 人",
         "wx_hi_subtitle" to "陌生人 · 临时会话",
         "wx_hi_add_friend" to "加好友",
         "wx_hi_add_friend_text" to "由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语",
@@ -7342,6 +7372,8 @@ object S {
         "wx_map_enc_hint_ph" to "例如「假装巧合地撞见 TA」…",
         "wx_map_enc_generate" to "生成开场",
         "wx_map_enc_generating" to "正在构思偶遇开场…",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_enc_regen" to "重新生成",
         "wx_map_enc_use" to "写进正文",
         "wx_map_type_home" to "家",
@@ -7352,8 +7384,6 @@ object S {
         "wx_map_type_hospital" to "医院",
         "wx_map_type_shop" to "商店",
         "wx_map_type_road" to "路口",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_type_other" to "其他",
         "wx_feed_compose_hint" to "说点什么…",
         "wx_feed_publish" to "发布",

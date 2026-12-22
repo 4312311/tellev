@@ -285,6 +285,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         if (segment.isBlank() || data.nearbyRefreshedSegment == segment) return
+        // 主动敲门频率来自设置（0~3，0 = 关闭）；读时钳进合法范围。
+        val knockMax = WechatGreetingOps.clampKnocksPerSegment(host.settingsStore.load().knockMaxPerSegment)
         val stale = WechatNearbyGenerator.stalePeople(data.nearbyPeople, segment)
         val map = data.map
         val inputs = collectInputs()
@@ -300,7 +302,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 )
             },
             // 敲门一节（M5 填；桩返回空串照常拼接——一次调用做三件事的第三件）。
-            extraSections = WechatNearbyKnock.promptSection(data, segment, data.nowMillis),
+            extraSections = WechatNearbyKnock.promptSection(data, segment, data.nowMillis, knockMax),
         )
         val reply = host.comms.runModuleGeneration(prompt, WechatNearbyGenerator.USER_TURN)
         if (!reply.ok) {
@@ -316,7 +318,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val knockEvents = WechatNearbyKnock.parseEvents(reply.text, host.data.value)
         host.updatePhone { current ->
             var updated = WechatNearbyGenerator.applyMoodRefresh(current, parsed.updates, parsed.events, segment)
-            updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, current.nowMillis)
+            updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, current.nowMillis, knockMax)
             updated
         }
     }

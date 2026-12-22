@@ -1521,6 +1521,12 @@
     <string name="tts_provider_local">로컬 IndexTTS</string>
     <string name="tts_provider_voxcpm2">VoxCPM2</string>
     <string name="tts_provider_soon">기타 (준비 중)</string>
+    <string name="tts_install_header">로컬 서버 구축 · %1$s</string>
+    <string name="tts_install_desc">컴퓨터에서 Claude Code, Codex 등의 AI 도구로 설치 프롬프트를 실행하면 %1$s 엔진 설치와 OpenAI 호환 서비스 구성을 자동으로 해 줍니다(NVIDIA GPU가 필요하며 모델은 컴퓨터에 다운로드됩니다). 서비스를 시작한 뒤 여기로 돌아와 \'연결\'을 누르세요. 휴대폰과 컴퓨터가 같은 LAN에 있으면 서버 주소에 컴퓨터의 LAN IP:포트를 입력하세요(포트는 위 기본 주소 참고).</string>
+    <string name="tts_install_hint">프롬프트가 길어 휴대폰에서 읽을 필요는 없습니다. 복사해서 컴퓨터의 AI 대화에 붙여넣으면 됩니다.</string>
+    <string name="tts_install_copy">설치 프롬프트 복사</string>
+    <string name="tts_install_copied">설치 프롬프트를 복사했습니다. 컴퓨터의 AI 어시스턴트에 붙여넣으세요</string>
+    <string name="tts_install_copy_failed">설치 프롬프트를 읽지 못했습니다. 다시 시도하세요</string>
     <string name="tts_server_header">서버</string>
     <string name="tts_server_url_label">서버 주소</string>
     <string name="tts_server_url_placeholder">http://127.0.0.1:8092</string>
@@ -1884,6 +1890,7 @@
     <string name="wx_prompt_inject_moments_hint">본문에 주입할 모먼츠 최대 항목 수(1-200). 상호작용 대기 게시물은 항상 포함됩니다</string>
     <string name="wx_prompt_moments_vars">모먼츠 프롬프트 변수: {{user}}(내 닉네임), {{contacts}}(연락처), {{moments}}(모먼츠 현황), {{now}}(현재 시간), {{lastRefresh}}(마지막 새로고침)</string>
     <string name="wx_settings_appearance">외관</string>
+    <string name="wx_settings_nearby">주변 사람</string>
     <string name="wx_theme_follow">앱 테마 따라가기</string>
     <string name="wx_theme_follow_desc">위챗 페이지에 앱 테마 색상을 적용하며 밝기는 앱 모드를 따릅니다</string>
     <string name="wx_theme_classic">클래식 WeChat</string>
@@ -2337,6 +2344,9 @@
     <string name="wx_nearby_error_no_session">아직 본문 세션이 연결되지 않았어요</string>
     <string name="wx_nearby_error_no_map">지도가 아직 초기화되지 않았어요: 먼저 \'지도\' 페이지에서 한 번 생성하세요</string>
     <string name="wx_nearby_error_parse">이 배치를 생성하지 못했어요. 다시 시도해 주세요</string>
+    <string name="wx_nearby_knock_setting">갱신 구간당 방문 인원</string>
+    <string name="wx_nearby_knock_setting_hint">갱신 구간당 먼저 인사할 수 있는 최대 인원입니다. 0이면 먼저 다가오지 않으며(이미 온 인사는 유지)</string>
+    <string name="wx_nearby_knock_option">%1$d명</string>
     <string name="wx_hi_subtitle">낯선 사람 · 임시 대화</string>
     <string name="wx_hi_add_friend">친구 추가</string>
     <string name="wx_hi_add_friend_text">상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다</string>
