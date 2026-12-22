@@ -2302,7 +2302,6 @@ object S {
     const val wx_discover_map_entry = "wx_discover_map_entry"
     const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
     const val wx_hi_title = "wx_hi_title"
-    const val wx_feed_pending = "wx_feed_pending"
     const val wx_nearby_location_time = "wx_nearby_location_time"
     const val wx_nearby_tab_people = "wx_nearby_tab_people"
     const val wx_nearby_tab_feed = "wx_nearby_tab_feed"
@@ -2407,6 +2406,47 @@ object S {
     const val wx_map_type_shop = "wx_map_type_shop"
     const val wx_map_type_road = "wx_map_type_road"
     const val wx_map_type_other = "wx_map_type_other"
+    const val wx_feed_compose_hint = "wx_feed_compose_hint"
+    const val wx_feed_publish = "wx_feed_publish"
+    const val wx_feed_refresh = "wx_feed_refresh"
+    const val wx_feed_section_title = "wx_feed_section_title"
+    const val wx_feed_empty = "wx_feed_empty"
+    const val wx_feed_image_placeholder = "wx_feed_image_placeholder"
+    const val wx_feed_like = "wx_feed_like"
+    const val wx_feed_comment = "wx_feed_comment"
+    const val wx_feed_no_comments = "wx_feed_no_comments"
+    const val wx_feed_comment_hint = "wx_feed_comment_hint"
+    const val wx_feed_send = "wx_feed_send"
+    const val wx_feed_message = "wx_feed_message"
+    const val wx_feed_friend_notice = "wx_feed_friend_notice"
+    const val wx_feed_muted_note = "wx_feed_muted_note"
+    const val wx_activity_title = "wx_activity_title"
+    const val wx_activity_publish = "wx_activity_publish"
+    const val wx_activity_empty = "wx_activity_empty"
+    const val wx_activity_open_tag = "wx_activity_open_tag"
+    const val wx_activity_live_tag = "wx_activity_live_tag"
+    const val wx_activity_ended_tag = "wx_activity_ended_tag"
+    const val wx_activity_group_tag = "wx_activity_group_tag"
+    const val wx_activity_people_count = "wx_activity_people_count"
+    const val wx_activity_organizer = "wx_activity_organizer"
+    const val wx_activity_name_hint = "wx_activity_name_hint"
+    const val wx_activity_desc_hint = "wx_activity_desc_hint"
+    const val wx_activity_place_label = "wx_activity_place_label"
+    const val wx_activity_place_none = "wx_activity_place_none"
+    const val wx_activity_time_label = "wx_activity_time_label"
+    const val wx_activity_time_soon = "wx_activity_time_soon"
+    const val wx_activity_time_tonight = "wx_activity_time_tonight"
+    const val wx_activity_time_tomorrow = "wx_activity_time_tomorrow"
+    const val wx_activity_people_label = "wx_activity_people_label"
+    const val wx_activity_confirm = "wx_activity_confirm"
+    const val wx_activity_recruit = "wx_activity_recruit"
+    const val wx_activity_pick_manual = "wx_activity_pick_manual"
+    const val wx_activity_build_group = "wx_activity_build_group"
+    const val wx_activity_onsite = "wx_activity_onsite"
+    const val wx_activity_end = "wx_activity_end"
+    const val wx_activity_group_done = "wx_activity_group_done"
+    const val wx_activity_no_candidates = "wx_activity_no_candidates"
+    const val wx_activity_need_title = "wx_activity_need_title"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2414,7 +2454,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2402).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2442).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4737,7 +4777,6 @@ object S {
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
         "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
         "wx_hi_title" to R.string.wx_hi_title,
-        "wx_feed_pending" to R.string.wx_feed_pending,
         "wx_nearby_location_time" to R.string.wx_nearby_location_time,
         "wx_nearby_tab_people" to R.string.wx_nearby_tab_people,
         "wx_nearby_tab_feed" to R.string.wx_nearby_tab_feed,
@@ -4840,13 +4879,54 @@ object S {
         "wx_map_type_park" to R.string.wx_map_type_park,
         "wx_map_type_hospital" to R.string.wx_map_type_hospital,
         "wx_map_type_shop" to R.string.wx_map_type_shop,
+        "wx_map_type_road" to R.string.wx_map_type_road,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
-        "wx_map_type_road" to R.string.wx_map_type_road,
         "wx_map_type_other" to R.string.wx_map_type_other,
+        "wx_feed_compose_hint" to R.string.wx_feed_compose_hint,
+        "wx_feed_publish" to R.string.wx_feed_publish,
+        "wx_feed_refresh" to R.string.wx_feed_refresh,
+        "wx_feed_section_title" to R.string.wx_feed_section_title,
+        "wx_feed_empty" to R.string.wx_feed_empty,
+        "wx_feed_image_placeholder" to R.string.wx_feed_image_placeholder,
+        "wx_feed_like" to R.string.wx_feed_like,
+        "wx_feed_comment" to R.string.wx_feed_comment,
+        "wx_feed_no_comments" to R.string.wx_feed_no_comments,
+        "wx_feed_comment_hint" to R.string.wx_feed_comment_hint,
+        "wx_feed_send" to R.string.wx_feed_send,
+        "wx_feed_message" to R.string.wx_feed_message,
+        "wx_feed_friend_notice" to R.string.wx_feed_friend_notice,
+        "wx_feed_muted_note" to R.string.wx_feed_muted_note,
+        "wx_activity_title" to R.string.wx_activity_title,
+        "wx_activity_publish" to R.string.wx_activity_publish,
+        "wx_activity_empty" to R.string.wx_activity_empty,
+        "wx_activity_open_tag" to R.string.wx_activity_open_tag,
+        "wx_activity_live_tag" to R.string.wx_activity_live_tag,
+        "wx_activity_ended_tag" to R.string.wx_activity_ended_tag,
+        "wx_activity_group_tag" to R.string.wx_activity_group_tag,
+        "wx_activity_people_count" to R.string.wx_activity_people_count,
+        "wx_activity_organizer" to R.string.wx_activity_organizer,
+        "wx_activity_name_hint" to R.string.wx_activity_name_hint,
+        "wx_activity_desc_hint" to R.string.wx_activity_desc_hint,
+        "wx_activity_place_label" to R.string.wx_activity_place_label,
+        "wx_activity_place_none" to R.string.wx_activity_place_none,
+        "wx_activity_time_label" to R.string.wx_activity_time_label,
+        "wx_activity_time_soon" to R.string.wx_activity_time_soon,
+        "wx_activity_time_tonight" to R.string.wx_activity_time_tonight,
+        "wx_activity_time_tomorrow" to R.string.wx_activity_time_tomorrow,
+        "wx_activity_people_label" to R.string.wx_activity_people_label,
+        "wx_activity_confirm" to R.string.wx_activity_confirm,
+        "wx_activity_recruit" to R.string.wx_activity_recruit,
+        "wx_activity_pick_manual" to R.string.wx_activity_pick_manual,
+        "wx_activity_build_group" to R.string.wx_activity_build_group,
+        "wx_activity_onsite" to R.string.wx_activity_onsite,
+        "wx_activity_end" to R.string.wx_activity_end,
+        "wx_activity_group_done" to R.string.wx_activity_group_done,
+        "wx_activity_no_candidates" to R.string.wx_activity_no_candidates,
+        "wx_activity_need_title" to R.string.wx_activity_need_title,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2402).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2442).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7169,7 +7249,6 @@ object S {
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
         "wx_hi_title" to "打招呼",
-        "wx_feed_pending" to "附近动态建设中",
         "wx_nearby_location_time" to "当前位置：%1\$s · %2\$s",
         "wx_nearby_tab_people" to "附近的人",
         "wx_nearby_tab_feed" to "附近动态",
@@ -7272,9 +7351,50 @@ object S {
         "wx_map_type_park" to "公园",
         "wx_map_type_hospital" to "医院",
         "wx_map_type_shop" to "商店",
+        "wx_map_type_road" to "路口",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
-        "wx_map_type_road" to "路口",
         "wx_map_type_other" to "其他",
+        "wx_feed_compose_hint" to "说点什么…",
+        "wx_feed_publish" to "发布",
+        "wx_feed_refresh" to "刷新",
+        "wx_feed_section_title" to "附近动态",
+        "wx_feed_empty" to "还没有动态，点「刷新」让附近的人发几条",
+        "wx_feed_image_placeholder" to "配图待生成",
+        "wx_feed_like" to "赞",
+        "wx_feed_comment" to "评论",
+        "wx_feed_no_comments" to "还没有评论",
+        "wx_feed_comment_hint" to "写评论…",
+        "wx_feed_send" to "发送",
+        "wx_feed_message" to "发消息",
+        "wx_feed_friend_notice" to "对方已经是好友了，去聊天列表找 TA 聊吧",
+        "wx_feed_muted_note" to "已注销",
+        "wx_activity_title" to "活动",
+        "wx_activity_publish" to "发布活动",
+        "wx_activity_empty" to "还没有活动，发一个把附近的人聚起来",
+        "wx_activity_open_tag" to "报名中",
+        "wx_activity_live_tag" to "进行中",
+        "wx_activity_ended_tag" to "已结束",
+        "wx_activity_group_tag" to "已建群",
+        "wx_activity_people_count" to "人数 %1\$d/%2\$d",
+        "wx_activity_organizer" to "%1\$s 发起",
+        "wx_activity_name_hint" to "活动主题",
+        "wx_activity_desc_hint" to "活动说明（做什么、要带什么）",
+        "wx_activity_place_label" to "地点",
+        "wx_activity_place_none" to "不限地点",
+        "wx_activity_time_label" to "时间",
+        "wx_activity_time_soon" to "1 小时后",
+        "wx_activity_time_tonight" to "今晚",
+        "wx_activity_time_tomorrow" to "明天",
+        "wx_activity_people_label" to "人数上限",
+        "wx_activity_confirm" to "发布",
+        "wx_activity_recruit" to "召集伙伴",
+        "wx_activity_pick_manual" to "手动选人",
+        "wx_activity_build_group" to "建活动群",
+        "wx_activity_onsite" to "去现场",
+        "wx_activity_end" to "结束",
+        "wx_activity_group_done" to "活动群建好了，去聊天列表看看",
+        "wx_activity_no_candidates" to "附近还没有可以召集的人",
+        "wx_activity_need_title" to "先写一个活动主题",
     )
 }
