@@ -2249,5 +2249,7 @@
     <string name="wx_call_xray_off_hint">透视已关</string>
     <string name="wx_call_act_heart_label">爱心</string>
     <string name="wx_tts_auto_generate">回复后自动生成语音</string>
-    <string name="wx_tts_auto_generate_hint">每次回复后自动逐条合成新语音消息，点开即可播放；合成期间手动点的语音会插队优先。</string>
+    <string name="wx_tts_auto_generate_hint">每次回复后自动逐条合成新语音消息（含视频通话台词），点开即可播放；手动点的语音排到正在生成的那条之后优先合成。</string>
+    <string name="wx_tts_auto_play">生成完自动播放</string>
+    <string name="wx_tts_auto_play_hint">配合「回复后自动生成语音」：自动合成的语音完成后自动播放一次，默认关闭。</string>
 </resources>

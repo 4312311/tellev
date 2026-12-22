@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.tellev.core.provider.ProviderConfigPersistence
 import app.tellev.core.security.SecretStore
+import app.tellev.core.tts.TtsAudioPlayer
+import app.tellev.core.tts.TtsPlayPhase
 import app.tellev.core.tts.TtsRuntime
 import app.tellev.core.tts.TtsTextCleaner
 import app.tellev.core.storage.StDataStore
@@ -114,6 +116,8 @@ class WechatViewModel(
     val enabled: StateFlow<Boolean> = MutableStateFlow(true),
     /** TTS 运行时：回复落地后按联系人的「自动生成语音」开关把新语音消息排进合成队列；null = 不预生成。 */
     private val ttsRuntime: TtsRuntime? = null,
+    /** TTS 播放器：联系人开了「生成完自动播放」时，自动生成的语音合成完成自动播一次。 */
+    private val ttsPlayer: TtsAudioPlayer? = null,
 ) : ViewModel() {
 
     private val _data = MutableStateFlow(WechatData())
@@ -1373,21 +1377,66 @@ class WechatViewModel(
                     ?: (if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null)
                     ?: continue
                 if (!contact.ttsAutoGenerate) continue
-                val voice = contact.ttsVoice.trim()
-                if (voice.isBlank()) continue
                 // 与语音气泡一致：只读口语正文（[内心] 不进 TTS）。
                 val spoken = WechatReplyParser.splitInnerThought(msg.text).first
                 if (TtsTextCleaner.speechText(spoken).isBlank()) continue
-                tts.prefetch(
-                    key = "wx-voice-${msg.id}",
-                    voice = voice,
-                    rawText = spoken,
-                    cfgValue = contact.ttsCfg,
-                    inferenceTimesteps = contact.ttsTimesteps,
-                    emotionOverride = contact.ttsEmotion,
-                )
+                enqueueVoicePrefetch(tts, "wx-voice-${msg.id}", contact, spoken)
             }
         }
+    }
+
+    /**
+     * 视频通话回复落地后，把该场通话里 AI 新说的台词（[WX_MSG_TEXT] / [WX_MSG_QUOTE]）排进
+     * TTS 后台队列；key 用通话页的 `wx-call-<id>`，手动点播直接复用同一任务/缓存。
+     * 与通话页气泡同口径：传 `msg.text` 原文，联系人同样取自发送人（回退窗口联系人）。
+     */
+    private fun prefetchNewCallVoices(data: WechatData, chatId: String, callId: String, seenIds: Set<String>) {
+        val tts = ttsRuntime ?: return
+        if (!tts.settings.value.isReady()) return
+        val chat = data.chat(chatId) ?: return
+        val chatContact = data.contact(chat.contactId)
+        for (msg in chat.messages) {
+            if (msg.id in seenIds) continue
+            if (msg.callId != callId) continue
+            if (msg.senderId == WX_ME || msg.act != null) continue
+            if (msg.type != WX_MSG_TEXT && msg.type != WX_MSG_QUOTE) continue
+            val contact = data.contact(msg.senderId) ?: chatContact ?: continue
+            if (!contact.ttsAutoGenerate) continue
+            if (TtsTextCleaner.speechText(msg.text).isBlank()) continue
+            enqueueVoicePrefetch(tts, "wx-call-${msg.id}", contact, msg.text)
+        }
+    }
+
+    /**
+     * 一条新语音的后台预生成；联系人开了「生成完自动播放」时，合成完成后自动播一次
+     * （不打断/重复用户已经手动点了的同一条语音）。
+     */
+    private fun enqueueVoicePrefetch(tts: TtsRuntime, key: String, contact: WxContact, rawText: String) {
+        val voice = contact.ttsVoice.trim()
+        if (voice.isBlank()) return
+        val autoPlay = contact.ttsAutoPlay
+        tts.prefetch(
+            key = key,
+            voice = voice,
+            rawText = rawText,
+            cfgValue = contact.ttsCfg,
+            inferenceTimesteps = contact.ttsTimesteps,
+            emotionOverride = contact.ttsEmotion,
+            onReady = if (autoPlay) {
+                { file ->
+                    // 预生成回调在 IO 线程：播放器切回主线程再操作（与手动点播同线程）。
+                    viewModelScope.launch {
+                        val player = ttsPlayer ?: return@launch
+                        val current = player.state.value
+                        if (current.key != key || current.phase == TtsPlayPhase.IDLE) {
+                            player.play(key = key, synthesize = { file }, onError = {})
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+        )
     }
 
     private suspend fun runReply(sessionId: String, chatId: String, startedAt: Long) {
@@ -1839,6 +1888,8 @@ class WechatViewModel(
         val scope = callCoroutineScope()
         // 透视开关（xrayOn）常开：发请求时不复位，眼睛亮着就一直生效，直到用户再点一下关掉。
         _videoCallBusyChatId.value = session.chatId
+        // 落地前的消息 id 快照：落地后据此找出这轮新来的通话台词做自动预生成。
+        val seenIds = _data.value.chat(session.chatId)?.messages?.mapTo(HashSet()) { it.id }.orEmpty()
         var result: WechatComms.CallRoundResult? = null
         try {
             result = comms.replyToCall(
@@ -1900,6 +1951,7 @@ class WechatViewModel(
             reportError(res.error)
             return
         }
+        prefetchNewCallVoices(_data.value, session.chatId, session.callId, seenIds)
         if (res.hangup) endCallByAi(live)
     }
 
@@ -3205,8 +3257,9 @@ class WechatViewModelFactory(
     private val storyWorldInfoBudget: () -> Int? = { null },
     private val enabled: StateFlow<Boolean> = MutableStateFlow(true),
     private val ttsRuntime: TtsRuntime? = null,
+    private val ttsPlayer: TtsAudioPlayer? = null,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget, enabled, ttsRuntime) as T
+        WechatViewModel(dataStore, comms, settingsStore, store, secretStore, storyBridge, storyWorldInfoBudget, enabled, ttsRuntime, ttsPlayer) as T
 }

@@ -1756,6 +1756,8 @@ private fun WxVoiceBubble(
     val context = LocalContext.current
     val ttsSettings by graph.ttsRuntime.settings.collectAsState()
     val ttsPlayback by graph.ttsPlayer.state.collectAsState()
+    val ttsSynthesis by graph.ttsRuntime.synthesisState.collectAsState()
+    val cacheRevision by graph.ttsRuntime.cacheRevision.collectAsState()
     var expanded by rememberSaveable(message.id) { mutableStateOf(false) }
     // The bar's width encodes the duration. The revealed transcript sits below it and widens
     // the bubble up to the text limit — wrapping inside the bar's width turned it into a
@@ -1763,7 +1765,10 @@ private fun WxVoiceBubble(
     // width (a fillMaxWidth row here would stretch the whole bubble to the limit).
     val barWidth = (60 + 6 * message.durationSec).dp.coerceIn(60.dp, 160.dp)
     val key = "wx-voice-${message.id}"
-    val synthesizing = ttsPlayback.key == key && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING
+    // 转圈：当前正在调接口合成的（后台预生成或手动点播）+ 用户点了还在排队的；
+    // 后台预生成但尚未轮到的不转圈，显示待生成图标。
+    val synthesizing = ttsSynthesis.isSpinning(key) ||
+        (ttsPlayback.key == key && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING)
     val playing = ttsPlayback.key == key && ttsPlayback.phase == TtsPlayPhase.PLAYING
     // Parser-stored messages already keep the thought in [WxMessage.inner]; older raw lines
     // may still carry the marker in the transcript, so split that form on the way out too.
@@ -1773,6 +1778,17 @@ private fun WxVoiceBubble(
     val voice = contact?.ttsVoice.orEmpty().takeIf {
         !mine && interactive && it.isNotBlank() && ttsSettings.isReady()
     }
+    // 已生成进缓存（可立即播放）还是还在等合成：静态图标区分两种状态。
+    val ready = remember(cacheRevision, ttsSettings, voice, spoken, contact?.ttsCfg, contact?.ttsTimesteps, contact?.ttsEmotion) {
+        voice != null && graph.ttsRuntime.isCached(
+            voice = voice,
+            rawText = spoken,
+            cfgValue = contact?.ttsCfg,
+            inferenceTimesteps = contact?.ttsTimesteps,
+            emotionOverride = contact?.ttsEmotion,
+        )
+    }
+    val pending = voice != null && !ready
     Column(
         modifier = Modifier
             .widthIn(min = barWidth, max = bubbleMaxWidth())
@@ -1835,15 +1851,24 @@ private fun WxVoiceBubble(
                         color = Wx.fg0,
                     )
                     playing -> TtsWaveBars(color = Wx.fg0, modifier = Modifier.size(20.dp))
-                    else -> WxIcon(
-                        WxIcVoice,
-                        contentDescription = null,
-                        tint = Wx.fg0,
-                        // 「我」的声波图标镜像翻转，指向气泡内侧。
-                        modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer(scaleX = if (mine) -1f else 1f),
-                    )
+                    else -> if (pending) {
+                        WxIcon(
+                            WxIcVoicePending,
+                            contentDescription = null,
+                            tint = Wx.fg0.copy(alpha = 0.6f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        WxIcon(
+                            WxIcVoice,
+                            contentDescription = null,
+                            tint = Wx.fg0,
+                            // 「我」的声波图标镜像翻转，指向气泡内侧。
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer(scaleX = if (mine) -1f else 1f),
+                        )
+                    }
                 }
             }
             if (!mine) {

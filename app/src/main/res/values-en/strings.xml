@@ -2249,5 +2249,7 @@
     <string name="wx_call_xray_off_hint">X-ray off</string>
     <string name="wx_call_act_heart_label">Heart</string>
     <string name="wx_tts_auto_generate">Auto-generate voices after replies</string>
-    <string name="wx_tts_auto_generate_hint">After each reply, synthesize its new voice messages one by one so they play instantly. A voice you tap while generating jumps to the front of the queue.</string>
+    <string name="wx_tts_auto_generate_hint">After each reply, synthesize its new voice messages one by one (including video-call lines) so they play instantly when tapped. A voice you tap jumps ahead of other waiting items, right after the one currently being synthesized.</string>
+    <string name="wx_tts_auto_play">Auto-play when ready</string>
+    <string name="wx_tts_auto_play_hint">Used with “Auto-generate voices after replies”: plays each auto-generated voice once when synthesis finishes. Off by default.</string>
 </resources>

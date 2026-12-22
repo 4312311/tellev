@@ -120,6 +120,8 @@ internal fun WechatContactProfilePage(
     var ttsEmotion by remember(contactId) { mutableStateOf(initial.ttsEmotion) }
     // 回复后自动生成语音（联系人级开关）：每次回复落地后自动逐条合成新语音消息。
     var ttsAutoGenerate by remember(contactId) { mutableStateOf(initial.ttsAutoGenerate) }
+    // 生成完自动播放（联系人级开关）：自动合成的语音完成后自动播一次。
+    var ttsAutoPlay by remember(contactId) { mutableStateOf(initial.ttsAutoPlay) }
     val defaultPreviewText = stringResource(R.string.tts_preview_default_text)
     var ttsPreviewText by remember(contactId) {
         mutableStateOf(initial.ttsPreviewText.ifBlank { defaultPreviewText })
@@ -155,6 +157,7 @@ internal fun WechatContactProfilePage(
         ttsTimesteps = ttsTimesteps,
         ttsEmotion = ttsEmotion,
         ttsAutoGenerate = ttsAutoGenerate,
+        ttsAutoPlay = ttsAutoPlay,
     )
     // 有改动 = 文本字段（含语音设置的全部字段：音色 / 试听文本 / cfg / steps）和打开时的快照
     // 不一样，或者选图 / 裁剪换了头像（选图不即时落档，AI 生成的落了——所以头像路径以存档
@@ -165,7 +168,8 @@ internal fun WechatContactProfilePage(
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
         ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||
         ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps ||
-        ttsEmotion != initial.ttsEmotion || ttsAutoGenerate != initial.ttsAutoGenerate
+        ttsEmotion != initial.ttsEmotion || ttsAutoGenerate != initial.ttsAutoGenerate ||
+        ttsAutoPlay != initial.ttsAutoPlay
     val canSave = dirty && nickname.isNotBlank()
 
     fun requestBack() {
@@ -408,6 +412,26 @@ internal fun WechatContactProfilePage(
                     Switch(
                         checked = ttsAutoGenerate,
                         onCheckedChange = { ttsAutoGenerate = it },
+                    )
+                }
+                // 生成完自动播放：开关进草稿，点右上角「保存」落档。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_tts_auto_play), fontSize = 15.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_tts_auto_play_hint),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = Wx.fg2,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = ttsAutoPlay,
+                        onCheckedChange = { ttsAutoPlay = it },
                     )
                 }
             }

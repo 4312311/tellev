@@ -505,6 +505,8 @@ wx_inject_time_days_hours	%1$d 天 %2$d 小时
 wx_inject_moments_limit	每个聊天窗口条数
 wx_inject_moments_limit_hint	每个窗口注入的最大记录条数（1-2000）。
 wx_inject_story_section	微信 → 正文
+wx_inject_story_window	注入记录时间范围
+wx_inject_story_window_hint	正文请求里注入的聊天记录和朋友圈只导入距微信当前时间这个范围内的内容，范围外的不带（私聊、群聊、朋友圈共用）；先按时间过滤，再按上面条数截断。选「不限」则不过滤时间。默认最近 3 天。
 wx_inject_done	完成
 wx_api_profile_label	配置
 wx_api_profile_add	新建配置
@@ -667,4 +669,6 @@ wx_call_xray_on_hint	透视已开启——之后每轮 AI 都会出一张透视�
 wx_call_xray_off_hint	透视已关
 wx_call_act_heart_label	爱心
 wx_tts_auto_generate	回复后自动生成语音
-wx_tts_auto_generate_hint	每次回复后自动逐条合成新语音消息，点开即可播放；合成期间手动点的语音会插队优先。
+wx_tts_auto_generate_hint	每次回复后自动逐条合成新语音消息（含视频通话台词），点开即可播放；手动点的语音排到正在生成的那条之后优先合成。
+wx_tts_auto_play	生成完自动播放
+wx_tts_auto_play_hint	配合「回复后自动生成语音」：自动合成的语音完成后自动播放一次，默认关闭。

@@ -200,9 +200,15 @@ data class WxContact(
     val ttsEmotion: Double? = null,
     /**
      * 回复后自动生成语音：开 = 每次回复落地后，把该联系人新回复里的语音消息逐条调 TTS
-     * 接口合成进缓存（不用手动点，点开即播）；生成期间手动点的语音插队优先合成。
+     * 接口合成进缓存（不用手动点，点开即播）；生成期间手动点的语音排在当前生成的那条
+     * 之后优先合成。
      */
     val ttsAutoGenerate: Boolean = false,
+    /**
+     * 生成完自动播放：开 = 自动生成的语音合成完成后自动播放一次（默认关；配合
+     * [ttsAutoGenerate] 使用）。
+     */
+    val ttsAutoPlay: Boolean = false,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }

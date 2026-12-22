@@ -405,10 +405,13 @@ private fun CallPage(
     // 播放不自动连播：光环跟着手点的那句走（key 是 "wx-call-${msg.id}"）。
     val graph = LocalTellevGraph.current
     val ttsPlayback by graph.ttsPlayer.state.collectAsState()
+    val ttsSynthesis by graph.ttsRuntime.synthesisState.collectAsState()
     val dialogue = callDialogueMessages(chat, state.callId)
     val speaking = dialogue.any { msg ->
-        ttsPlayback.key == "wx-call-${msg.id}" &&
-            (ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING || ttsPlayback.phase == TtsPlayPhase.PLAYING)
+        val lineKey = "wx-call-${msg.id}"
+        ttsSynthesis.isSpinning(lineKey) ||
+            (ttsPlayback.key == lineKey &&
+                (ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING || ttsPlayback.phase == TtsPlayPhase.PLAYING))
     }
     val avatarGlow = when {
         busy -> WxAvatarGlow.Thinking
@@ -1643,14 +1646,28 @@ private fun CallBubble(
     val context = LocalContext.current
     val ttsSettings by graph.ttsRuntime.settings.collectAsState()
     val ttsPlayback by graph.ttsPlayer.state.collectAsState()
+    val ttsSynthesis by graph.ttsRuntime.synthesisState.collectAsState()
+    val cacheRevision by graph.ttsRuntime.cacheRevision.collectAsState()
     val voiceKey = "wx-call-${msg.id}"
     val speakText = remember(msg.text) { TtsTextCleaner.speechText(msg.text) }
     // 通话台词只给联系人发的话加语音入口（「我」的不加）；括号里的动作描写不进 TTS 入参。
     val voice = contact?.ttsVoice.orEmpty().takeIf {
         !mine && it.isNotBlank() && speakText.isNotBlank() && ttsSettings.isReady()
     }
-    val synthesizing = ttsPlayback.key == voiceKey && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING
+    val synthesizing = ttsSynthesis.isSpinning(voiceKey) ||
+        (ttsPlayback.key == voiceKey && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING)
     val playing = ttsPlayback.key == voiceKey && ttsPlayback.phase == TtsPlayPhase.PLAYING
+    // 已生成进缓存（可立即播放）vs 还没生成：静态图标区分。
+    val ready = remember(cacheRevision, ttsSettings, voice, msg.text, contact?.ttsCfg, contact?.ttsTimesteps, contact?.ttsEmotion) {
+        voice != null && graph.ttsRuntime.isCached(
+            voice = voice,
+            rawText = msg.text,
+            cfgValue = contact?.ttsCfg,
+            inferenceTimesteps = contact?.ttsTimesteps,
+            emotionOverride = contact?.ttsEmotion,
+        )
+    }
+    val pending = voice != null && !ready
     val maxWidth = ((LocalConfiguration.current.screenWidthDp - 24).dp) * 0.78f
     val shape = RoundedCornerShape(
         topStart = 18.dp,
@@ -1779,9 +1796,9 @@ private fun CallBubble(
                         )
                         playing -> TtsWaveBars(color = Color.White, modifier = Modifier.size(14.dp))
                         else -> WxIcon(
-                            WxIcVoice,
+                            if (pending) WxIcVoicePending else WxIcVoice,
                             contentDescription = stringResource(R.string.tts_voice_play_cd),
-                            tint = Color.White,
+                            tint = Color.White.copy(alpha = if (pending) 0.7f else 1f),
                             modifier = Modifier.size(16.dp),
                         )
                     }

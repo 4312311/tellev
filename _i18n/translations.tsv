@@ -2250,4 +2250,6 @@ wx_call_xray_on_hint	X-ray on — every reply will include an X-ray frame; tap a
 wx_call_xray_off_hint	X-ray off	透視OFF	투시 꺼짐
 wx_call_act_heart_label	Heart	ハート	하트
 wx_tts_auto_generate	Auto-generate voices after replies	返信後に音声を自動生成	답장 후 음성 자동 생성
-wx_tts_auto_generate_hint	After each reply, synthesize its new voice messages one by one so they play instantly. A voice you tap while generating jumps to the front of the queue.	返信ごとに新しいボイスメッセージを順番に自動合成し、タップですぐ再生できるようにします。合成中に手動でタップした音声は割り込みで優先されます。	답장이 올 때마다 새 음성 메시지를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 합성 중 직접 누른 음성은 새치기되어 우선 처리됩니다.
+wx_tts_auto_generate_hint	After each reply, synthesize its new voice messages one by one (including video-call lines) so they play instantly when tapped. A voice you tap jumps ahead of other waiting items, right after the one currently being synthesized.	返信ごとに新しいボイスメッセージ（ビデオ通話のセリフを含む）を順番に自動合成し、タップですぐ再生できるようにします。手動でタップした音声は、生成中の1件のすぐ後ろに優先して並びます。	답장이 올 때마다 새 음성 메시지(화상 통화 대사 포함)를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 직접 누른 음성은 현재 생성 중인 항목 바로 뒤로 새치기되어 우선 처리됩니다.
+wx_tts_auto_play	Auto-play when ready	生成完了後に自動再生	생성 완료 후 자동 재생
+wx_tts_auto_play_hint	Used with “Auto-generate voices after replies”: plays each auto-generated voice once when synthesis finishes. Off by default.	「返信後に音声を自動生成」と併用：自動合成が完了した音声を1回だけ自動再生します。既定はオフです。	답장 후 음성 자동 생성과 함께 사용: 자동 합성이 끝난 음성을 한 번만 자동 재생합니다. 기본값은 꺼짐입니다.

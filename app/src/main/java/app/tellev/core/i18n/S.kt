@@ -2253,6 +2253,8 @@ object S {
     const val wx_call_act_heart_label = "wx_call_act_heart_label"
     const val wx_tts_auto_generate = "wx_tts_auto_generate"
     const val wx_tts_auto_generate_hint = "wx_tts_auto_generate_hint"
+    const val wx_tts_auto_play = "wx_tts_auto_play"
+    const val wx_tts_auto_play_hint = "wx_tts_auto_play_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2260,7 +2262,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2248).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2250).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4533,9 +4535,11 @@ object S {
         "wx_call_act_heart_label" to R.string.wx_call_act_heart_label,
         "wx_tts_auto_generate" to R.string.wx_tts_auto_generate,
         "wx_tts_auto_generate_hint" to R.string.wx_tts_auto_generate_hint,
+        "wx_tts_auto_play" to R.string.wx_tts_auto_play,
+        "wx_tts_auto_play_hint" to R.string.wx_tts_auto_play_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2248).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2250).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6807,6 +6811,8 @@ object S {
         "wx_call_xray_off_hint" to "透视已关",
         "wx_call_act_heart_label" to "爱心",
         "wx_tts_auto_generate" to "回复后自动生成语音",
-        "wx_tts_auto_generate_hint" to "每次回复后自动逐条合成新语音消息，点开即可播放；合成期间手动点的语音会插队优先。",
+        "wx_tts_auto_generate_hint" to "每次回复后自动逐条合成新语音消息（含视频通话台词），点开即可播放；手动点的语音排到正在生成的那条之后优先合成。",
+        "wx_tts_auto_play" to "生成完自动播放",
+        "wx_tts_auto_play_hint" to "配合「回复后自动生成语音」：自动合成的语音完成后自动播放一次，默认关闭。",
     )
 }

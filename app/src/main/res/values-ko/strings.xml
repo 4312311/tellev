@@ -2249,5 +2249,7 @@
     <string name="wx_call_xray_off_hint">투시 꺼짐</string>
     <string name="wx_call_act_heart_label">하트</string>
     <string name="wx_tts_auto_generate">답장 후 음성 자동 생성</string>
-    <string name="wx_tts_auto_generate_hint">답장이 올 때마다 새 음성 메시지를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 합성 중 직접 누른 음성은 새치기되어 우선 처리됩니다.</string>
+    <string name="wx_tts_auto_generate_hint">답장이 올 때마다 새 음성 메시지(화상 통화 대사 포함)를 하나씩 자동 합성해 눌러서 바로 재생됩니다. 직접 누른 음성은 현재 생성 중인 항목 바로 뒤로 새치기되어 우선 처리됩니다.</string>
+    <string name="wx_tts_auto_play">생성 완료 후 자동 재생</string>
+    <string name="wx_tts_auto_play_hint">답장 후 음성 자동 생성과 함께 사용: 자동 합성이 끝난 음성을 한 번만 자동 재생합니다. 기본값은 꺼짐입니다.</string>
 </resources>

@@ -2249,5 +2249,7 @@
     <string name="wx_call_xray_off_hint">透視OFF</string>
     <string name="wx_call_act_heart_label">ハート</string>
     <string name="wx_tts_auto_generate">返信後に音声を自動生成</string>
-    <string name="wx_tts_auto_generate_hint">返信ごとに新しいボイスメッセージを順番に自動合成し、タップですぐ再生できるようにします。合成中に手動でタップした音声は割り込みで優先されます。</string>
+    <string name="wx_tts_auto_generate_hint">返信ごとに新しいボイスメッセージ（ビデオ通話のセリフを含む）を順番に自動合成し、タップですぐ再生できるようにします。手動でタップした音声は、生成中の1件のすぐ後ろに優先して並びます。</string>
+    <string name="wx_tts_auto_play">生成完了後に自動再生</string>
+    <string name="wx_tts_auto_play_hint">「返信後に音声を自動生成」と併用：自動合成が完了した音声を1回だけ自動再生します。既定はオフです。</string>
 </resources>

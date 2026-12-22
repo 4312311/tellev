@@ -31,8 +31,15 @@ class TtsRuntime(
     private val _settings = MutableStateFlow(TtsSettings())
     val settings: StateFlow<TtsSettings> = _settings.asStateFlow()
 
-    /** 串行合成队列：后台预生成与手动点播共用，手动点播插队优先。 */
+    /** 串行合成队列：后台预生成与手动点播共用，手动点播排在当前正在生成的那条之后优先。 */
     private val queue = TtsSynthesisQueue(scope)
+
+    /** 界面转圈状态：当前调接口的语音 + 用户点了还在排队的语音（后台排队的不转圈）。 */
+    val synthesisState: StateFlow<TtsSynthesisState> = queue.state
+
+    /** 缓存写入版本号：每次合成写入缓存 +1，界面据此重新判断某条语音是否已可播放。 */
+    private val _cacheRevision = MutableStateFlow(0L)
+    val cacheRevision: StateFlow<Long> = _cacheRevision.asStateFlow()
 
     private var saveJob: Job? = null
     private var touched = false
@@ -195,18 +202,20 @@ class TtsRuntime(
                 if (e.kind == TtsErrorKind.NOT_FOUND) refreshVoicesQuietly(provider)
                 throw e
             }
-            if (contactId != null) {
+            val stored = if (contactId != null) {
                 cache.storeContact(contactId, provider, resolvedVoice, emotion ?: 0.0, cleaned, bytes, cfg, timesteps)
             } else {
                 cache.store(provider, resolvedVoice, emotion ?: 0.0, cleaned, bytes, cfg, timesteps)
             }
+            _cacheRevision.value = _cacheRevision.value + 1
+            stored
         }
     }
 
     /**
      * 后台预生成一条语音（联系人「回复后自动生成语音」开关）：入队后按顺序一条接一条
      * 合成进缓存，不等结果、失败静默忽略。同 key 已有在途任务时去重；用户手动点同一
-     * key 会复用它，不会重复请求。
+     * key 会复用它，不会重复请求。合成成功后调用 [onReady]（联系人「生成完自动播放」用）。
      */
     fun prefetch(
         key: String,
@@ -216,21 +225,24 @@ class TtsRuntime(
         cfgValue: Double? = null,
         inferenceTimesteps: Int? = null,
         emotionOverride: Double? = null,
+        onReady: ((File) -> Unit)? = null,
     ) {
         if (!_settings.value.isReady()) return
         val qkey = queueKey(key, voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride)
-        queue.prefetch(qkey) {
-            synthesize(
+        queue.prefetch(qkey, displayKey = key) {
+            val file = synthesize(
                 voice, rawText, contactId = contactId,
                 cfgValue = cfgValue, inferenceTimesteps = inferenceTimesteps, emotionOverride = emotionOverride,
             )
+            if (onReady != null) runCatching { onReady(file) }
+            file
         }
     }
 
     /**
-     * 手动点的语音走这里：命中缓存立即返回（不碰队列）；否则插队到合成队列最前面——
-     * 正在跑的后台预生成会让路并在之后重试，排队的后台任务被排到后面，保证手动点的不被
-     * 预生成拖住。与 [synthesize] 参数口径一致。
+     * 手动点的语音走这里：命中缓存立即返回（不碰队列）；否则排到高优队——不打断正在生成
+     * 的那条，排在它后面、其他等待中的后台预生成之前，等待期间界面按 [synthesisState]
+     * 转圈。与 [synthesize] 参数口径一致。
      */
     suspend fun synthesizeInteractive(
         key: String,
@@ -246,13 +258,23 @@ class TtsRuntime(
         }
         if (cached != null) return cached
         val qkey = queueKey(key, voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride)
-        return queue.runInteractive(qkey) {
+        return queue.runInteractive(qkey, displayKey = key) {
             synthesize(
                 voice, rawText, contactId = contactId,
                 cfgValue = cfgValue, inferenceTimesteps = inferenceTimesteps, emotionOverride = emotionOverride,
             )
         }
     }
+
+    /** 该条语音是否已在缓存里（界面区分「可播放」与「待生成」图标用，只读）。 */
+    fun isCached(
+        voice: String,
+        rawText: String,
+        contactId: String? = null,
+        cfgValue: Double? = null,
+        inferenceTimesteps: Int? = null,
+        emotionOverride: Double? = null,
+    ): Boolean = lookupCached(voice, rawText, contactId, cfgValue, inferenceTimesteps, emotionOverride) != null
 
     /**
      * 队列去重用 key：界面项 key + 合成参数（音色 / 文本 / 参数）一起算，消息编辑后文本变了

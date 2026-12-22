@@ -231,6 +231,7 @@ fun TellevRoot() {
             storyWorldInfoBudget = { worldInfoBudgetFor(chatViewModel.uiState.value.selectedPreset?.maxContextTokens) },
             enabled = graph.wechatEnabledFlow,
             ttsRuntime = graph.ttsRuntime,
+            ttsPlayer = graph.ttsPlayer,
         ),
     )
 
