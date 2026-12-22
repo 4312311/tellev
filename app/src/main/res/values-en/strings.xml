@@ -2248,6 +2248,7 @@
     <string name="wx_call_tool_lens">X-ray lens</string>
     <string name="wx_call_tools_collapse">Collapse tools</string>
     <string name="wx_call_tools_expand">Expand tools</string>
+    <string name="wx_call_hold_xray">Hold to view full-screen x-ray</string>
     <string name="wx_call_rear_title">Switch to the rear camera — point it at what?</string>
     <string name="wx_call_rear_hint">Leave blank for \"the surroundings\"</string>
     <string name="wx_call_rear_confirm">Switch to rear</string>

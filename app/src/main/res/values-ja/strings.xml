@@ -2248,6 +2248,7 @@
     <string name="wx_call_tool_lens">透視レンズ</string>
     <string name="wx_call_tools_collapse">ツールを閉じる</string>
     <string name="wx_call_tools_expand">ツールを開く</string>
+    <string name="wx_call_hold_xray">長押しで全画面透視を表示</string>
     <string name="wx_call_rear_title">背面カメラに切り替えて何を向ける？</string>
     <string name="wx_call_rear_hint">空欄なら「周りの風景」扱い</string>
     <string name="wx_call_rear_confirm">背面に切り替え</string>

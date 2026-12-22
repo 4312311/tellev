@@ -2251,6 +2251,7 @@ object S {
     const val wx_call_tool_lens = "wx_call_tool_lens"
     const val wx_call_tools_collapse = "wx_call_tools_collapse"
     const val wx_call_tools_expand = "wx_call_tools_expand"
+    const val wx_call_hold_xray = "wx_call_hold_xray"
     const val wx_call_rear_title = "wx_call_rear_title"
     const val wx_call_rear_hint = "wx_call_rear_hint"
     const val wx_call_rear_confirm = "wx_call_rear_confirm"
@@ -2283,7 +2284,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2271).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2272).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4554,6 +4555,7 @@ object S {
         "wx_call_tool_lens" to R.string.wx_call_tool_lens,
         "wx_call_tools_collapse" to R.string.wx_call_tools_collapse,
         "wx_call_tools_expand" to R.string.wx_call_tools_expand,
+        "wx_call_hold_xray" to R.string.wx_call_hold_xray,
         "wx_call_rear_title" to R.string.wx_call_rear_title,
         "wx_call_rear_hint" to R.string.wx_call_rear_hint,
         "wx_call_rear_confirm" to R.string.wx_call_rear_confirm,
@@ -4581,7 +4583,7 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2271).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2272).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6852,6 +6854,7 @@ object S {
         "wx_call_tool_lens" to "透视放大镜",
         "wx_call_tools_collapse" to "收起工具栏",
         "wx_call_tools_expand" to "展开工具栏",
+        "wx_call_hold_xray" to "按住查看整屏透视",
         "wx_call_rear_title" to "切换后置摄像头对准什么？",
         "wx_call_rear_hint" to "留空按「周围的环境」处理",
         "wx_call_rear_confirm" to "切到后置",

@@ -421,6 +421,17 @@ val WxIcMinimize: WxIconData by lazy { wxIcon(
     "M4.8 8.2 12 15.4l7.2-7.2-1.5-1.5L12 12.4 6.3 6.7z",
 ) }
 
+/** 上下箭头（chevron up / alt down）。 */
+val WxIcChevronUp: WxIconData by lazy { wxIcon(
+    "filled-chevron-up",
+    "M4.8 15.8 12 8.6l7.2 7.2-1.5 1.5L12 11.6 6.3 17.3z",
+) }
+
+val WxIcChevronDown: WxIconData by lazy { wxIcon(
+    "filled-chevron-down-alt",
+    "M4.8 8.2 12 15.4l7.2-7.2-1.5-1.5L12 12.4 6.3 6.7z",
+) }
+
 /** 视频通话：闭麦（麦克风，2026-12-21 通话三期右侧工具栏）。 */
 val WxIcMic: WxIconData by lazy { wxIcon(
     "filled-mic",

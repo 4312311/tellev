@@ -2248,6 +2248,7 @@
     <string name="wx_call_tool_lens">透视放大镜</string>
     <string name="wx_call_tools_collapse">收起工具栏</string>
     <string name="wx_call_tools_expand">展开工具栏</string>
+    <string name="wx_call_hold_xray">按住查看整屏透视</string>
     <string name="wx_call_rear_title">切换后置摄像头对准什么？</string>
     <string name="wx_call_rear_hint">留空按「周围的环境」处理</string>
     <string name="wx_call_rear_confirm">切到后置</string>

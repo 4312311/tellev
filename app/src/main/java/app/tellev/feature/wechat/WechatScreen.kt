@@ -167,6 +167,7 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
     val callFrameBusy by viewModel.videoCallFrameBusy.collectAsState()
     val callXrayBusy by viewModel.videoCallXrayBusy.collectAsState()
     val callPropFxQueue by viewModel.callPropFxQueue.collectAsState()
+    val callReplyDurations by viewModel.callReplyDurations.collectAsState()
     val graph = LocalTellevGraph.current
     val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
     val error by viewModel.error.collectAsState()
@@ -513,6 +514,8 @@ private fun WechatScreenContent(viewModel: WechatViewModel, onOpenAppSettings: (
                     onCallAction = { viewModel.sendCallAction(it) },
                     onGenerateReply = { viewModel.generateCallReply() },
                     onCancelReply = { viewModel.cancelCallRound() },
+                    callReplyDurationSec = callReplyDurations[call.callId],
+                    onDismissCallReplyDuration = { viewModel.dismissCallReplyDuration(call.callId) },
                     onHangUp = { viewModel.hangUpVideoCall() },
                     onMinimize = { viewModel.minimizeVideoCall() },
                     onToggleMute = { viewModel.setCallMuted(it) },

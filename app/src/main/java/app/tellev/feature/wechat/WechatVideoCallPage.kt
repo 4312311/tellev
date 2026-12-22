@@ -17,8 +17,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
@@ -32,6 +34,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +111,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -162,6 +166,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 import android.graphics.BitmapFactory
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -294,6 +299,10 @@ internal fun WechatVideoCallPage(
     onGenerateReply: () -> Unit = {},
     /** 通话页「停止」：中止本轮在途回复（通话继续，待回复消息保留）。 */
     onCancelReply: () -> Unit = {},
+    /** 本场通话上一轮回复耗时（秒）：回复落地后显示，触碰消失；null = 无。 */
+    callReplyDurationSec: Int? = null,
+    /** 触碰通话页时消掉耗时条（同私聊窗口）。 */
+    onDismissCallReplyDuration: () -> Unit = {},
     onHangUp: () -> Unit = {},
     onMinimize: () -> Unit = {},
     /** 闭麦（2026-12-21 通话三期）：唯一真开关，开着时禁发台词。 */
@@ -337,6 +346,8 @@ internal fun WechatVideoCallPage(
             settings = settings, onSaveSettings = onSaveSettings,
             onSend = onSend, onCallAction = onCallAction, onGenerateReply = onGenerateReply,
             onCancelReply = onCancelReply,
+            callReplyDurationSec = callReplyDurationSec,
+            onDismissCallReplyDuration = onDismissCallReplyDuration,
             onHangUp = onHangUp, onMinimize = onMinimize,
             onToggleMute = onToggleMute, onRearCamera = onRearCamera,
             onScreenshot = onScreenshot, onToggleCover = onToggleCover,
@@ -379,6 +390,10 @@ private fun CallPage(
     onCallAction: (WxCallAction) -> Unit,
     onGenerateReply: () -> Unit,
     onCancelReply: () -> Unit = {},
+    /** 本场通话上一轮回复耗时（秒）：回复落地后显示，触碰消失；null = 无。 */
+    callReplyDurationSec: Int? = null,
+    /** 触碰通话页时消掉耗时条（同私聊窗口）。 */
+    onDismissCallReplyDuration: () -> Unit = {},
     onHangUp: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMute: (Boolean) -> Unit,
@@ -552,7 +567,18 @@ private fun CallPage(
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         fxList += buildPropFx(prop, count, false)
     }
-    CallStage(
+    Box(
+        Modifier
+            .fillMaxSize()
+            // 与私聊窗口一致：页面内第一次按下就碰掉定格耗时条（不拦截子元素触摸）。
+            .pointerInput(state.callId) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    onDismissCallReplyDuration()
+                }
+            },
+    ) {
+        CallStage(
         data = data,
         dataRoot = dataRoot,
         contactId = state.contactId,
@@ -633,6 +659,9 @@ private fun CallPage(
                         onGenerate = onGenerateReply,
                         onCancel = onCancelReply,
                     )
+                } else if (callReplyDurationSec != null && !settings.autoHideReplyTimer) {
+                    // 回复落地后的定格耗时条（同私聊窗口）：触碰页面即消失。
+                    CallReplyDoneBar(sec = callReplyDurationSec)
                 }
                 // 动作条（§8.5）：点 chip = 动作句落一条我的消息（进下一轮上下文）+ 画面反馈。
                 // 最左侧固定「道具」入口（2026-12-21 通话三期）：点开原地弹出道具选择浮层。
@@ -699,6 +728,7 @@ private fun CallPage(
                 )
             }
         }
+    }
     }
     if (rearDialogOpen) {
         CallRearDialog(
@@ -821,12 +851,9 @@ private fun SnapshotPage(
         // 快照不放 ⋯ 菜单（只读，§8.3），但右侧工具栏位置照常保留放大镜（有透视的帧才亮）。
         onLensOpen = if (textCall) null else { { lensOpen = true } },
         onAvatarClick = onOpenProfile?.let { cb -> { cb(call.contactId) } },
-    ) {
-        // 快照只读：输入栏与挂断钮换成「关闭」（§1.6）。
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            WxPrimaryButton(stringResource(R.string.wx_call_close), onClick = onClose)
-        }
-    }
+        // 快照只读：关闭入口收到顶栏左上角（与通话中最小化钮同款小圆钮），底部不再放通栏按钮。
+        onClose = onClose,
+    ) { }
 }
 
 @Composable
@@ -862,6 +889,8 @@ private fun CallStage(
     onFxDone: (CallFx) -> Unit = {},
     onBackgroundTap: () -> Unit,
     onMinimize: (() -> Unit)? = null,
+    /** 顶栏左上角的关闭钮（快照页用）：与最小化钮同款半透明圆钮；null = 不显示。 */
+    onClose: (() -> Unit)? = null,
     /** 放大镜透视态开着（全屏镜片看当前帧的透视图）。 */
     lensOpen: Boolean = false,
     /** 退出透视态（点空白 / 底部胶囊 / 返回键）。 */
@@ -886,6 +915,9 @@ private fun CallStage(
     var frameIndex by rememberSaveable(carouselKey) { mutableIntStateOf(-1) }
     // 右侧竖排工具栏收起状态（2026-12-22）：按场通话记住，收起后只留一颗箭头圆钮。
     var toolsCollapsed by rememberSaveable(carouselKey) { mutableStateOf(false) }
+    // 透视态里「按住」钮：按住期间整屏显示透视图、隐藏可拖圆镜片，松手恢复原图与圆镜片。
+    var holdXray by rememberSaveable(carouselKey) { mutableStateOf(false) }
+    LaunchedEffect(lensOpen) { if (!lensOpen) holdXray = false }
     // 帧序列变化（新帧落地）：跟到最右（最新）；用户滑回旧帧后来了新图也跳最新。
     LaunchedEffect(frames.size) {
         frameIndex = if (frames.isEmpty()) -1 else frames.lastIndex
@@ -1014,6 +1046,7 @@ private fun CallStage(
                 frameBusy = frameBusy || xrayBusy,
                 avatarGlow = avatarGlow,
                 onMinimize = onMinimize,
+                onClose = onClose,
                 menu = headerMenu,
                 darkUi = darkUi,
                 onAvatarClick = onAvatarClick,
@@ -1035,56 +1068,6 @@ private fun CallStage(
             }
             bottom()
         }
-        // 右侧竖排工具栏（2026-12-21 通话三期）：不参与气泡收展手势；放大镜**常驻**最下
-        // （2026-12-21 修正轮）：当前帧有透视 = 亮态可点，没有 = 暗态点了轻提示；透视异步
-        // 生成完成后闪动提醒，但点开看过一次后这次就不再闪（2026-12-22 用户要求），等下一张
-        // 新透视图再重新闪。快照页没有其它工具，但放大镜仍留在右侧同一位置可回看。
-        if ((sideTools != null || (onLensOpen != null && !textCall)) && !endedNotice && !lensOpen) {
-            val toastEmpty = stringResource(R.string.wx_call_lens_empty)
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
-                // 展开态：列顶一个小箭头收起钮 + 工具列 + 放大镜。
-                AnimatedVisibility(
-                    visible = !toolsCollapsed,
-                    enter = fadeIn() + slideInHorizontally { it / 2 },
-                    exit = fadeOut() + slideOutHorizontally { it / 2 },
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CallToolsToggleButton(
-                            collapse = true,
-                            highlight = false,
-                            contentDescription = R.string.wx_call_tools_collapse,
-                            onClick = { toolsCollapsed = true },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (sideTools != null) {
-                            sideTools()
-                            if (onLensOpen != null && !textCall) Spacer(Modifier.height(10.dp))
-                        }
-                        if (onLensOpen != null && !textCall) {
-                            CallLensToolButton(
-                                ready = shownXray != null,
-                                flashing = lensFlashing,
-                                toastEmpty = toastEmpty,
-                                onOpen = onLensOpen,
-                            )
-                        }
-                    }
-                }
-                // 收起态：右侧只留一颗箭头圆钮；收起期间新透视图亮起时圆钮变绿提示。
-                AnimatedVisibility(
-                    visible = toolsCollapsed,
-                    enter = fadeIn() + slideInHorizontally { it / 2 },
-                    exit = fadeOut() + slideOutHorizontally { it / 2 },
-                ) {
-                    CallToolsToggleButton(
-                        collapse = false,
-                        highlight = lensFlashing,
-                        contentDescription = R.string.wx_call_tools_expand,
-                        onClick = { toolsCollapsed = false },
-                    )
-                }
-            }
-        }
         // 顶部中央的胶囊分页指示器（信息条下方）：当前帧高亮长条，前后小点暗示还有更多；
         // 透视态里随底部三栏一起隐藏，给透视图让位。
         if (frames.size > 1 && !lensOpen) {
@@ -1097,14 +1080,84 @@ private fun CallStage(
                     .padding(top = 66.dp),
             )
         }
-        // 放大镜透视态（2026-12-21 通话三期）：全屏镜片看当前帧的透视图，最上层。
-        if (!textCall && lensOpen && shownXray != null) {
+        // 放大镜透视态：全屏镜片 / 按住整屏透视图。层在工具栏之下——透视态里右侧两颗钮
+        // 始终可点；点镜片圆内移动镜片，点圆和两颗钮以外任意处退出（返回键也可退出）。
+        if (!endedNotice && !textCall && lensOpen && shownXray != null) {
             CallLensOverlay(
                 xrayPath = shownXray,
                 dataRoot = dataRoot,
                 dayPart = dayPart,
+                holdXray = holdXray,
                 onDismiss = { onLensDismiss?.invoke() },
             )
+        }
+        // 右侧竖排工具栏（2026-12-21 通话三期）：不参与气泡收展手势；放大镜**常驻**最下
+        // （2026-12-21 修正轮）：当前帧有透视 = 亮态可点，没有 = 暗态点了轻提示；透视异步
+        // 生成完成后闪动提醒，但点开看过一次后这次就不再闪，等下一张新透视图再重新闪。
+        // 收起/展开钮与工具同规格、固定在列底（底锚定，两态同一屏幕位置）。透视态只留
+        // 「透视放大镜」+「按住」两颗钮在列底同位显示。
+        val hasLens = onLensOpen != null && !textCall
+        if (!endedNotice && (lensOpen || sideTools != null || hasLens)) {
+            val toastEmpty = stringResource(R.string.wx_call_lens_empty)
+            val gap = 10.dp
+            val toggleHeight = 38.dp
+            val lensSlot = 44.dp
+            val toolsHeight = if (sideTools != null) 182.dp else 0.dp
+            val contentHeight = (if (sideTools != null) toolsHeight + gap else 0.dp) +
+                (if (hasLens) lensSlot else 0.dp)
+            val fullHeight = toggleHeight + gap + contentHeight
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)) {
+                Column(
+                    Modifier.height(fullHeight),
+                    verticalArrangement = Arrangement.Bottom,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (lensOpen && hasLens) {
+                        Box(Modifier.size(lensSlot), contentAlignment = Alignment.Center) {
+                            CallLensToolButton(
+                                ready = shownXray != null,
+                                flashing = false,
+                                toastEmpty = toastEmpty,
+                                onOpen = {},
+                            )
+                        }
+                        Spacer(Modifier.height(gap))
+                        CallHoldToolButton(
+                            pressed = holdXray,
+                            onHoldChange = { holdXray = it },
+                        )
+                    } else {
+                        AnimatedVisibility(
+                            visible = !toolsCollapsed,
+                            enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
+                            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (sideTools != null) {
+                                    sideTools()
+                                    if (hasLens) Spacer(Modifier.height(gap))
+                                }
+                                if (hasLens) {
+                                    Box(Modifier.size(lensSlot), contentAlignment = Alignment.Center) {
+                                        CallLensToolButton(
+                                            ready = shownXray != null,
+                                            flashing = lensFlashing,
+                                            toastEmpty = toastEmpty,
+                                            onOpen = onLensOpen ?: {},
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(gap))
+                        CallToolsToggleButton(
+                            expanded = !toolsCollapsed,
+                            highlight = toolsCollapsed && lensFlashing,
+                            onClick = { toolsCollapsed = !toolsCollapsed },
+                        )
+                    }
+                }
+            }
         }
         // 动作反馈动效（§8.5）：涟漪 / 爱心 / 上浮小字，放最上层、不吃触摸（pointerInput 不挂）；
         // 每颗独立动画，长按连发时同时在场、各自淡出。
@@ -1174,6 +1227,8 @@ private fun CallHeader(
     frameBusy: Boolean,
     avatarGlow: WxAvatarGlow,
     onMinimize: (() -> Unit)?,
+    /** 快照页顶栏左上角的关闭钮；null = 不显示。 */
+    onClose: (() -> Unit)? = null,
     menu: (@Composable () -> Unit)? = null,
     darkUi: Boolean = false,
     /** 点头像进联系人资料页；null = 不可点。 */
@@ -1194,7 +1249,25 @@ private fun CallHeader(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onMinimize != null) {
+        if (onClose != null) {
+            // 快照关闭：顶栏左上角同款半透明圆钮（与通话中最小化钮同位同规格）。
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                WxIcon(
+                    WxIcClose,
+                    contentDescription = stringResource(R.string.wx_call_close),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+        } else if (onMinimize != null) {
             // 最小化：只收起通话页，通话继续（微信内悬浮小窗，点它回全屏）。
             Box(
                 Modifier
@@ -2104,6 +2177,29 @@ private fun CallNoticeBar(
                     .padding(horizontal = 14.dp, vertical = 5.dp),
             )
         }
+    }
+}
+
+/** 通话页回复落地后的定格耗时条：与待回复条同款深色悬浮卡片，触碰页面即消失。 */
+@Composable
+private fun CallReplyDoneBar(sec: Int) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.wx_reply_done_elapsed, sec),
+            fontSize = 13.sp,
+            color = Color.White,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -3418,24 +3514,29 @@ private fun CallLensToolButton(
     }
 }
 
-/** 右侧工具栏收起/展开钮（2026-12-22）：展开态列顶小箭头往右收起，收起态右侧圆钮往左展开。 */
+/** 右侧工具栏收起/展开钮：与工具同规格（38dp 圆钮 + 19dp 图标），展开态朝下（收起）、收起态朝上（展开）。 */
 @Composable
 private fun CallToolsToggleButton(
-    collapse: Boolean,
+    expanded: Boolean,
     highlight: Boolean,
-    contentDescription: Int,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val btnSize = if (collapse) 28.dp else 36.dp
     Box(
         Modifier
-            .size(btnSize)
+            .size(38.dp)
+            .then(
+                if (highlight) {
+                    Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
+                } else {
+                    Modifier
+                },
+            )
             .clip(CircleShape)
-            .background(if (highlight) Wx.brand else Color.Black.copy(alpha = 0.32f))
+            .background(if (highlight) Wx.brand else Color.Black.copy(alpha = 0.30f))
             .border(
-                1.dp,
-                if (highlight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.25f),
+                if (highlight) 1.5.dp else 1.dp,
+                if (highlight) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
                 CircleShape,
             )
             .clickable {
@@ -3445,12 +3546,80 @@ private fun CallToolsToggleButton(
         contentAlignment = Alignment.Center,
     ) {
         WxIcon(
-            WxIcBack,
-            contentDescription = stringResource(contentDescription),
+            if (expanded) WxIcChevronDown else WxIcChevronUp,
+            contentDescription = stringResource(
+                if (expanded) R.string.wx_call_tools_collapse else R.string.wx_call_tools_expand,
+            ),
             tint = Color.White,
-            modifier = Modifier
-                .size(if (collapse) 11.dp else 14.dp)
-                .rotate(if (collapse) 180f else 0f),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/**
+ * 透视态的「按住」钮（2026-12-22）：按住期间整屏显示透视图（隐藏可拖圆镜片），松手回原图与圆镜片。
+ * 按下/松手各有一次震动与视觉反馈（按钮放大高亮 + 品牌色微光）。
+ */
+@Composable
+private fun CallHoldToolButton(
+    pressed: Boolean,
+    onHoldChange: (Boolean) -> Unit,
+) {
+    val view = LocalView.current
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 1.10f else 1f,
+        animationSpec = tween(110),
+        label = "call-hold-scale",
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(110),
+        label = "call-hold-glow",
+    )
+    Box(
+        Modifier
+            .size(38.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (pressed) {
+                    Modifier.shadow(10.dp, CircleShape, ambientColor = Wx.brand, spotColor = Wx.brand)
+                } else {
+                    Modifier
+                },
+            )
+            .clip(CircleShape)
+            .background(
+                if (pressed) Wx.brand.copy(alpha = 0.55f + 0.45f * glow)
+                else Color.Black.copy(alpha = 0.30f),
+            )
+            .border(
+                if (pressed) 1.5.dp else 1.dp,
+                if (pressed) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.30f),
+                CircleShape,
+            )
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    onHoldChange(true)
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        onHoldChange(false)
+                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        WxIcon(
+            WxIcEye,
+            contentDescription = stringResource(R.string.wx_call_hold_xray),
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
         )
     }
 }
@@ -3661,15 +3830,18 @@ private fun CallCrackOverlay(seed: Int, alpha: Float, impact: Float, modifier: M
 }
 
 /**
- * 放大镜透视态（2026-12-21 通话三期）：全屏可拖圆形镜片，镜片里是当前帧的透视图
- * （羽化边缘 + 1.05x 微距）。构图与底图「大致相似」而非像素对齐（seed 由生图工作流管），
- * 微距缩放吃掉轻微的轮廓偏移。点空白 / 底部胶囊退出。
+ * 放大镜透视态（2026-12-22 改版）：
+ * - 普通态：全屏可拖圆形镜片看透视图（羽化边缘 + 1.05x 微距）；点圆内 = 把镜片移到点击处，
+ *   点圆外任意处 = 退出透视模式（无退出按钮，返回键也可退出）。
+ * - 按住态（[holdXray]）：隐藏圆镜片，整屏显示透视图（轻微放大淡入），松手恢复原图与圆镜片。
+ * 构图与底图「大致相似」而非像素对齐（seed 由生图工作流管），微距缩放吃掉轻微的轮廓偏移。
  */
 @Composable
 private fun CallLensOverlay(
     xrayPath: String,
     dataRoot: File,
     dayPart: CallDayPart,
+    holdXray: Boolean,
     onDismiss: () -> Unit,
 ) {
     val file = remember(xrayPath) { File(dataRoot, xrayPath) }
@@ -3678,101 +3850,134 @@ private fun CallLensOverlay(
             runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
         }
     }
-    var center by remember { mutableStateOf(Offset.Unspecified) }
     val lensColorFilter = callDayColorFilter(dayPart)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            // 点一下 = 把镜片移到点击处（不退出、也不触发底下的「收起/展开聊天框」）；
-            // 拖动 = 跟手移动。退出只走底部胶囊和返回键。
-            .pointerInput(Unit) {
-                detectTapGestures { tap ->
-                    center = tap
-                }
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { start ->
-                        if (center.isUnspecified) center = start
-                    },
-                ) { change, drag ->
-                    change.consume()
-                    if (!center.isUnspecified) center += drag
-                }
-            },
-    ) {
+    val xrayAlpha by animateFloatAsState(
+        targetValue = if (holdXray) 1f else 0f,
+        animationSpec = tween(120),
+        label = "call-xray-full-alpha",
+    )
+    val xrayScale by animateFloatAsState(
+        targetValue = if (holdXray) 1f else 1.035f,
+        animationSpec = tween(140),
+        label = "call-xray-full-scale",
+    )
+    // 按住时立刻收起圆镜片；松手等整屏透视淡出后再把圆镜片放回来（两者不叠在一起）。
+    val circleVisible = !holdXray && xrayAlpha < 0.02f
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
+        var center by remember { mutableStateOf(Offset.Unspecified) }
         if (center.isUnspecified) center = Offset(w / 2f, h / 2f)
         // 半径 0.54w（直径约 108% 屏宽）：透视与底图前后差异可能很大，镜片要够大才能
         // 一眼对照出改动区域（2026-12-21 从 0.235w 放大；2026-12-22 按用户要求再扩大 50%）。
         val lensRadius = w * 0.54f
         val img = bitmap
-        // 镜片：离屏合成（透视图 + 径向渐变 DstIn 羽化遮罩），只露圆内、边缘平滑过渡。
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    if (img != null && center.isSpecified) {
-                        // 与背景帧同款 ContentScale.Crop 变换，再围绕镜心放大 1.05x：
-                        // 镜下那一点保持不动，透视与底图对得上。
-                        val cropScale = maxOf(w / img.width, h / img.height)
-                        val dx = (w - img.width * cropScale) / 2f
-                        val dy = (h - img.height * cropScale) / 2f
-                        val zoom = 1.05f
-                        val srcX = (center.x - dx) / cropScale
-                        val srcY = (center.y - dy) / cropScale
-                        val dstW = img.width * cropScale * zoom
-                        val dstH = img.height * cropScale * zoom
-                        drawImage(
-                            image = img,
-                            srcOffset = IntOffset.Zero,
-                            srcSize = IntSize(img.width, img.height),
-                            dstOffset = IntOffset(
-                                (center.x - srcX * cropScale * zoom).roundToInt(),
-                                (center.y - srcY * cropScale * zoom).roundToInt(),
-                            ),
-                            dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
-                            colorFilter = lensColorFilter,
-                        )
-                        // 遮罩要铺满整屏再 DstIn：圆外必须由绘制操作覆盖才能清掉透视图
-                        // （drawCircle 只作用于圆内像素，圆外会保留整屏透视图）；径向渐变
-                        // 圆内不透明、羽化后圆外透明，整屏 drawRect 一次性把圆外清干净。
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                0f to Color.White,
-                                0.62f to Color.White,
-                                1f to Color.Transparent,
-                                center = center,
-                                radius = lensRadius,
-                            ),
-                            topLeft = Offset.Zero,
-                            size = size,
-                            blendMode = BlendMode.DstIn,
-                        )
+                // 按住态不处理手势（整屏透视图 + 两颗钮）；普通态点圆内移镜片，点圆外退出。
+                .pointerInput(holdXray, w, h) {
+                    if (!holdXray) {
+                        detectTapGestures { tap ->
+                            val c = center
+                            if (c.isSpecified && (tap - c).getDistance() <= lensRadius) {
+                                center = tap
+                            } else {
+                                onDismiss()
+                            }
+                        }
+                    }
+                }
+                .pointerInput(holdXray, w, h) {
+                    if (!holdXray) {
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                if (center.isUnspecified) center = start
+                            },
+                        ) { change, drag ->
+                            change.consume()
+                            if (!center.isUnspecified) center += drag
+                        }
                     }
                 },
-        )
-        // 底部退出胶囊：唯一可点的控件（镜片本体不吃点击，拖动即移动）。
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 24.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.45f))
-                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(50))
-                .clickable(onClick = onDismiss)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
-            Text(
-                stringResource(R.string.wx_call_lens_exit),
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            )
+            // 按住整屏透视图：与背景帧同款 ContentScale.Crop + 时段滤镜，淡入并轻微回落。
+            if (img != null && xrayAlpha > 0.004f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = xrayAlpha
+                            scaleX = xrayScale
+                            scaleY = xrayScale
+                        }
+                        .drawBehind {
+                            val cropScale = maxOf(w / img.width, h / img.height)
+                            val dstW = img.width * cropScale
+                            val dstH = img.height * cropScale
+                            drawImage(
+                                image = img,
+                                srcOffset = IntOffset.Zero,
+                                srcSize = IntSize(img.width, img.height),
+                                dstOffset = IntOffset(
+                                    ((w - dstW) / 2f).roundToInt(),
+                                    ((h - dstH) / 2f).roundToInt(),
+                                ),
+                                dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
+                                colorFilter = lensColorFilter,
+                            )
+                        },
+                )
+            }
+            // 普通态：离屏合成（透视图 + 径向渐变 DstIn 羽化遮罩），只露圆内、边缘平滑过渡。
+            if (circleVisible && img != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            if (center.isSpecified) {
+                                // 与背景帧同款 ContentScale.Crop 变换，再围绕镜心放大 1.05x：
+                                // 镜下那一点保持不动，透视与底图对得上。
+                                val cropScale = maxOf(w / img.width, h / img.height)
+                                val dx = (w - img.width * cropScale) / 2f
+                                val dy = (h - img.height * cropScale) / 2f
+                                val zoom = 1.05f
+                                val srcX = (center.x - dx) / cropScale
+                                val srcY = (center.y - dy) / cropScale
+                                val dstW = img.width * cropScale * zoom
+                                val dstH = img.height * cropScale * zoom
+                                drawImage(
+                                    image = img,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(img.width, img.height),
+                                    dstOffset = IntOffset(
+                                        (center.x - srcX * cropScale * zoom).roundToInt(),
+                                        (center.y - srcY * cropScale * zoom).roundToInt(),
+                                    ),
+                                    dstSize = IntSize(dstW.roundToInt(), dstH.roundToInt()),
+                                    colorFilter = lensColorFilter,
+                                )
+                                // 遮罩要铺满整屏再 DstIn：圆外必须由绘制操作覆盖才能清掉透视图
+                                // （drawCircle 只作用于圆内像素，圆外会保留整屏透视图）；径向渐变
+                                // 圆内不透明、羽化后圆外透明，整屏 drawRect 一次性把圆外清干净。
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        0f to Color.White,
+                                        0.62f to Color.White,
+                                        1f to Color.Transparent,
+                                        center = center,
+                                        radius = lensRadius,
+                                    ),
+                                    topLeft = Offset.Zero,
+                                    size = size,
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        },
+                )
+            }
         }
     }
 }

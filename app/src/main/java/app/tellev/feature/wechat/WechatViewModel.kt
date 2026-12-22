@@ -214,6 +214,17 @@ class WechatViewModel(
         }
     }
 
+    /** 每场通话最近一轮成功回复的总耗时（call id → 秒）：通话页定格耗时条显示用。 */
+    private val _callReplyDurations = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val callReplyDurations: StateFlow<Map<String, Int>> = _callReplyDurations
+
+    /** 用户在通话页里的第一次触碰碰掉了定格耗时条：这场通话不再显示。 */
+    fun dismissCallReplyDuration(callId: String) {
+        if (_callReplyDurations.value.containsKey(callId)) {
+            _callReplyDurations.update { it - callId }
+        }
+    }
+
     // ----------------------------------------------------------------------
     // 视频通话（docs/WECHAT_VIDEO_CALL_DESIGN.md）：内存态通话会话
     // ----------------------------------------------------------------------
@@ -1670,7 +1681,8 @@ class WechatViewModel(
                 startedElapsed = startedElapsed,
             )
             _videoCall.value = session
-            callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = true) }
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = true, startedAt = startedAt) }
         }
     }
 
@@ -1913,7 +1925,8 @@ class WechatViewModel(
         }
         val chat = _data.value.chat(session.chatId) ?: return
         if (WechatPromptKit.latestUserMessages(chat).none { it.callId == session.callId }) return
-        callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = false) }
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        callRoundJob = callCoroutineScope().launch { runCallRound(session, opening = false, startedAt = startedAt) }
     }
 
     /**
@@ -1924,14 +1937,22 @@ class WechatViewModel(
         callRoundJob?.cancel()
         callRoundJob = null
         _videoCallBusyChatId.value = null
+        val callId = _videoCall.value?.callId
+        if (callId != null) _callReplyDurations.update { it - callId }
     }
 
-    private suspend fun runCallRound(session: VideoCallSession, opening: Boolean) {
+    private suspend fun runCallRound(
+        session: VideoCallSession,
+        opening: Boolean,
+        startedAt: Long = android.os.SystemClock.elapsedRealtime(),
+    ) {
         val sessionId = _sessionId.value ?: return
         if (_videoCall.value?.callId != session.callId) return
         val scope = callCoroutineScope()
         // 透视开关（xrayOn）常开：发请求时不复位，眼睛亮着就一直生效，直到用户再点一下关掉。
         _videoCallBusyChatId.value = session.chatId
+        // 新一轮开始：上一轮的定格耗时不带进来（这轮失败时也不显示旧值）。
+        _callReplyDurations.update { it - session.callId }
         // 落地前的消息 id 快照：落地后据此找出这轮新来的通话台词做自动预生成。
         val seenIds = _data.value.chat(session.chatId)?.messages?.mapTo(HashSet()) { it.id }.orEmpty()
         var result: WechatComms.CallRoundResult? = null
@@ -2001,6 +2022,8 @@ class WechatViewModel(
             reportError(res.error)
             return
         }
+        val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
+        _callReplyDurations.update { it + (session.callId to sec) }
         prefetchNewCallVoices(_data.value, session.chatId, session.callId, seenIds)
         if (res.hangup) endCallByAi(live)
     }
@@ -2024,7 +2047,10 @@ class WechatViewModel(
         _videoCall.value = session.copy(endedNotice = true, minimized = false, summary = callSummary(session))
         viewModelScope.launch {
             delay(CALL_SUMMARY_MILLIS)
-            if (_videoCall.value?.callId == session.callId) _videoCall.value = null
+            if (_videoCall.value?.callId == session.callId) {
+                _callReplyDurations.update { it - session.callId }
+                _videoCall.value = null
+            }
             releaseCallScopeIfIdle()
         }
     }
@@ -2074,6 +2100,7 @@ class WechatViewModel(
         callXrayLaunched = 0
         callXraySettled = 0
         _videoCallXrayBusy.value = false
+        _callReplyDurations.update { it - session.callId }
         _videoCall.value = null
         if (!session.endedNotice) writeCallEnded(session)
     }
@@ -2085,7 +2112,10 @@ class WechatViewModel(
         _videoCall.value = session.copy(endedNotice = true, minimized = false, summary = callSummary(session))
         viewModelScope.launch {
             delay(CALL_SUMMARY_MILLIS)
-            if (_videoCall.value?.callId == session.callId) _videoCall.value = null
+            if (_videoCall.value?.callId == session.callId) {
+                _callReplyDurations.update { it - session.callId }
+                _videoCall.value = null
+            }
             releaseCallScopeIfIdle()
         }
     }
@@ -2139,6 +2169,7 @@ class WechatViewModel(
         callXrayLaunched = 0
         callXraySettled = 0
         _videoCallXrayBusy.value = false
+        _videoCall.value?.let { session -> _callReplyDurations.update { it - session.callId } }
         _videoCall.value = null
     }
 

@@ -2248,6 +2248,7 @@
     <string name="wx_call_tool_lens">투시 렌즈</string>
     <string name="wx_call_tools_collapse">도구 접기</string>
     <string name="wx_call_tools_expand">도구 펼치기</string>
+    <string name="wx_call_hold_xray">길게 눌러 전체 화면 X-ray 보기</string>
     <string name="wx_call_rear_title">후면 카메라로 전환해서 무엇을 향할까요?</string>
     <string name="wx_call_rear_hint">빈칸이면 \'주변 풍경\'으로 처리</string>
     <string name="wx_call_rear_confirm">후면으로 전환</string>

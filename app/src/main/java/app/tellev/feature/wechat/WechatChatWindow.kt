@@ -627,7 +627,10 @@ internal fun WechatChatWindow(
         } else if (frozenSec != null && synced && !wxSettings.autoHideReplyTimer) {
             // 定格耗时条（⋯ 菜单开关关着才有）：回复落地后不收起，定格显示这轮总耗时，
             // 用户在窗口里的第一次触碰碰掉——监听在根 Column 的 pointerInput 上。
-            WxNoticeBar(text = stringResource(R.string.wx_reply_done_elapsed, frozenSec))
+            WxNoticeBar(
+                text = stringResource(R.string.wx_reply_done_elapsed, frozenSec),
+                compact = true,
+            )
         }
         // Answering with a quote: the message being answered sits above the input until it is
         // sent or dropped.
