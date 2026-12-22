@@ -227,11 +227,17 @@ object WechatRelationshipOps {
      * TA 在的每个群的整窗记录（群名标头 + [WechatPromptKit.formatHistory]，各 [limit] 条），
      * 多个群空行分隔；TA 不在任何群里返回空串。群里的表现是评分与纪念日的重要材料。
      */
-    fun groupChatsText(data: WechatData, contactId: String, limit: Int, mediaTier: String?): String {
+    fun groupChatsText(
+        data: WechatData,
+        contactId: String,
+        limit: Int,
+        mediaTier: String?,
+        mediaFullCount: Int = WechatPromptKit.HISTORY_FULL_MEDIA_COUNT,
+    ): String {
         val groups = data.chats.filter { it.type == WX_CHAT_GROUP && contactId in it.memberIds }
         if (groups.isEmpty()) return ""
         return groups.joinToString("\n\n") { chat ->
-            "【群聊：${chat.groupName}】\n" + WechatPromptKit.formatHistory(data, chat, limit, mediaTier)
+            "【群聊：${chat.groupName}】\n" + WechatPromptKit.formatHistory(data, chat, limit, mediaTier, mediaFullCount = mediaFullCount)
         }
     }
 

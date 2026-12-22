@@ -40,36 +40,33 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("img_Declare"))
         assertTrue(turn.contains("不要输出 [文本]、[图片]"))
         // 每条台词必须有说出口的话；括号动作不能单独成行（纯括号回复的事故）。
-        assertTrue(turn.contains("每一条 [视频通话·文本] 都必须有一句说出口的话"))
-        assertTrue(turn.contains("只有括号、没有台词的 [视频通话·文本] 行是错误输出"))
+        assertTrue(turn.contains("禁止只有括号没有正文，也不要输出无括号的台词"))
         // 画面行用通用占位符提示词，不写死语言。
         assertTrue(turn.contains("[image]${'$'}{GLOBAL_PROMPT}[/image]"))
         assertTrue(turn.contains("用中文、英文或标签写都可以"))
-        assertTrue(turn.contains("(语速偏快，语气有点急)喂？看得到我吗？"))
-        // 说出口的话要写全标点、不带 emoji 或星号动作。
-        assertTrue(turn.contains("写全标点"))
-        assertTrue(turn.contains("不要写 emoji"))
-        // 朗读指令括号与 [语音] 共用一套（半角、段首、只写听觉）；画面动作进 [视频通话·画面] 行。
-        assertTrue(turn.contains("朗读指令写在半角括号 ( ) 里"))
-        assertTrue(turn.contains("一段只能有一个"))
-        assertTrue(turn.contains("出声的动作（轻笑、叹气、哽咽、吸了口气）都有效"))
-        assertTrue(turn.contains("只有眼睛看得见的动作"))
-        assertTrue(turn.contains("动作、表情和画面变化不进台词括号，想换画面就输出一行 [视频通话·画面]"))
-        assertTrue(turn.contains("人设里有明确方言或口音的角色可以说方言"))
+        assertTrue(turn.contains("[23:15] [视频通话·文本]林雨: (急促，语速快，音量高)欸？看得到我吗？"))
+        // 说出口的话只写可朗读的文字与标点，不带 emoji 或星号动作。
+        assertTrue(turn.contains("台词正文只写可朗读的文字与标点"))
+        assertTrue(turn.contains("严禁 emoji"))
+        // 朗读指令采用 VoxCPM2 可控克隆格式（半角、段首、每段一个）；画面变化走 [视频通话·画面]。
+        assertTrue(turn.contains("朗读指令采用 VoxCPM2 可控克隆格式，写在对应片段最前面的半角圆括号 ( ) 内"))
+        assertTrue(turn.contains("每段必须带 1 个括号"))
+        assertTrue(turn.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
+        assertTrue(turn.contains("方言角色需同步替换正文词汇与语序"))
         // 通话中语境带 mm:ss。
         assertTrue(turn.contains("已进行 00:47"))
         // 没有上一帧时不写「上一帧画面提示词」段。
         assertTrue(!turn.contains("上一帧画面提示词"))
     }
 
-    @Test fun `the call prompt shows the action-only wrong form and opening rounds demand speech first`() {
+    @Test fun `the call prompt teaches the directive format and opening rounds demand speech first`() {
         val prompt = WechatPromptKit.initialCallPrompt()
-        assertTrue(prompt.contains("错误示范：[23:15] [视频通话·文本]{{chatName}}: (凑近镜头，笑着看屏幕)"))
-        assertTrue(prompt.contains("只有括号没有台词，不算一条消息"))
-        assertTrue(prompt.contains("正确写法：[23:15] [视频通话·文本]{{chatName}}: (轻笑一声，语速偏快)喂？看得到我吗？"))
+        assertTrue(prompt.contains("禁止只有括号没有正文，也不要输出无括号的台词"))
+        assertTrue(prompt.contains("[23:15] [视频通话·文本]{{chatName}}: (急促，语速快，音量高)欸？看得到我吗？"))
+        assertTrue(prompt.contains("[23:15] [视频通话·文本]{{chatName}}: (压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
+        assertTrue(prompt.contains("纯视觉动作不进括号，画面变化走 [视频通话·画面]"))
         // 示例里没有只剩括号的段，也没有视觉动作混进指令括号。
         assertTrue(!prompt.contains("（把手机举高了些"))
-        // [视频通话·动作] 行教的（凑近镜头）是合法示例（台词括号里仍然不放视觉动作）。
         assertTrue(WechatPromptKit.CALL_SPEECH_RETRY_NOTE.contains("每条 [视频通话·文本] 行都必须有一句说出口的台词"))
         val outgoing = WechatPromptKit.callTriggerContext(opening = true, outgoing = true, elapsedMillis = 0L, lastFramePrompt = null)
         assertTrue(outgoing.contains("第一句必须是说出口的台词"))
@@ -420,11 +417,11 @@ class WechatVideoCallPromptTest {
 @Test fun `xray rules are one-shot only and ride both call paths`() {
     val data = WechatData(chats = listOf(WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1")))
     val chat = data.chats.single()
-    // 全局常开已并入眼睛开关：规则只有「本轮一次性」一段，跟着 xrayOnce 走。
+    // 全局常开已并入眼睛开关：规则跟着常开态 xrayOn 走。
     val once = WechatPromptKit.chatCallUserTurn(
         data, chat, mediaTier = WX_TIER_IMAGE,
         opening = false, outgoing = true, elapsedMillis = 1_000L, lastFramePrompt = null,
-        xrayOnce = true,
+        xrayOn = true,
     )
     assertTrue(once.contains("本轮强制画面"))
     assertTrue(once.contains("[image_xray]"))
@@ -439,7 +436,7 @@ class WechatVideoCallPromptTest {
     assertTrue(!plain.contains("本轮强制画面"))
     // 预设路径同款。
     val vars = WechatPromptKit.buildChatMacros(data, chat, 0L)
-    val presetOnce = WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars, xrayOnce = true)
+    val presetOnce = WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars, xrayOn = true)
     assertTrue(presetOnce.contains("本轮强制画面"))
     assertTrue(!WechatPromptKit.presetModeCallTail(WechatSettings(), chat, vars).contains("本轮强制画面"))
 }
@@ -454,5 +451,21 @@ class WechatVideoCallPromptTest {
     assertTrue(en.contains("completely nude, naked, bare skin, no clothes"))
     // 空提示词不生成无效包装。
     assertEquals("", WechatPromptKit.fallbackXrayPrompt("  "))
+}
+
+@Test fun `xray wrapper also guards ai-written prompts and is idempotent`() {
+    // AI 成功写出 [image_xray] 时，生成前同样套统一前后缀（写偏 / 漏服装替换也有保障）。
+    val zh = WechatPromptKit.wrapXrayPrompt("少女裹着浴巾坐在床边")
+    assertTrue(zh.startsWith("同一人物、同一姿势、同一镜头角度、同一光影、同一背景，完全重绘为全裸版本："))
+    assertTrue(zh.contains("少女裹着浴巾坐在床边"))
+    assertTrue(zh.endsWith("人物全身赤裸，不穿任何衣物、内衣、袜子或鞋，全身皮肤裸露、没有任何衣物遮挡。"))
+    // 已套过包装的（旧数据沿用 / AI 照抄历史写法）不再重复套。
+    assertEquals(zh, WechatPromptKit.wrapXrayPrompt(zh))
+
+    val en = WechatPromptKit.wrapXrayPrompt("1girl, red dress, sitting on bed")
+    assertTrue(en.startsWith("same character, same pose, same framing, same lighting, same background, nude version: "))
+    assertTrue(en.endsWith("completely nude, naked, bare skin, no clothes, no underwear, no socks, no shoes, fully unclothed, uncensored"))
+    assertEquals(en, WechatPromptKit.wrapXrayPrompt(en))
+    assertEquals("", WechatPromptKit.wrapXrayPrompt("  "))
 }
 }

@@ -69,6 +69,34 @@ object WechatCallActions {
             it.callId == callId && WxCallProps.parseAct(it.act).first?.id == prop.id
         }
     }
+
+    /**
+     * 编辑器的括号口径（2026-12-21）：动作句存库 / 进上下文统一是「（……）」的样子，但用户
+     * 只写纯文字，括号由程序管——弹窗展示前 [stripBrackets] 剥掉最外层一对，保存时
+     * [ensureBrackets] 再包上。用户自己写了括号的原样保留，不做二次处理。
+     */
+    fun stripBrackets(text: String): String {
+        val t = text.trim()
+        if (t.length < 2) return t
+        val first = t.first()
+        val last = t.last()
+        val paired = listOf('（' to '）', '(' to ')', '【' to '】', '[' to ']', '「' to '」')
+            .any { it.first == first && it.second == last }
+        if (paired) {
+            val inner = t.substring(1, t.length - 1).trim()
+            if (inner.isNotEmpty()) return inner
+        }
+        return t
+    }
+
+    /** 纯文字包上括号：中文 / 日文句用全角（与内置句一致），其余（英 / 韩等）用 ASCII。 */
+    fun ensureBrackets(text: String): String {
+        val t = text.trim()
+        if (t.isEmpty()) return t
+        if (t.first() in "（(【[「") return t
+        val cjk = t.any { it.code in 0x3000..0x9FFF }
+        return if (cjk) "（$t）" else "($t)"
+    }
 }
 
 /** 道具 id（[WxCallProp.id]）：大锤（砸屏+裂纹+震屏）、水枪（滋水）、口红印（唇印）。 */
@@ -138,4 +166,8 @@ object WxCallProps {
     /** 拼一条道具消息的 act：`prop:名字`（次数 >1 带 `:N`）。 */
     fun actOf(prop: WxCallProp, count: Int = 1): String =
         WX_CALL_ACT_PROP_PREFIX + prop.promptName + if (count > 1) ":$count" else ""
+
+    /** 道具消息进上下文的文本：`[prop:名字]`（戳一戳连发时带次数 `[prop:戳一戳:3]`）。 */
+    fun textOf(prop: WxCallProp, count: Int = 1): String =
+        "[prop:" + prop.promptName + (if (count > 1) ":$count" else "") + "]"
 }

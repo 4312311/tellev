@@ -1764,6 +1764,8 @@
     <string name="wx_preset_mode_import_fail">プリセットファイルの解析に失敗：%1$s</string>
     <string name="wx_prompt_tier_section">コンテンツバージョン</string>
     <string name="wx_prompt_tier_hint">ワンタップでシングルチャット・グループチャット・本文・モーメンツをこのバージョンに一括切り替えします（使っていた自分のプリセットは選択解除されるだけで、削除されません）。各スロットは下のメニューで個別に切り替えられます。</string>
+    <string name="wx_prompt_media_section">履歴の画像 / 動画プロンプト</string>
+    <string name="wx_prompt_media_hint">チャット履歴とモーメンツで、最新のこの数の画像 / 動画プロンプトは全文のまま文脈に入り、それより古いものは冒頭の一部だけ残ります（プロンプトは千字を超えることも多く、全部全文だとトークンを大量に消します）。0 を入れると省略せず全部全文で送ります（本文と同じ扱い）。既定は 3。画像と動画は合わせて数えます。</string>
     <string name="wx_prompt_tier_text">テキストのみ</string>
     <string name="wx_prompt_tier_text_note">画像も動画も送らない</string>
     <string name="wx_prompt_tier_image">画像あり</string>
@@ -2188,7 +2190,7 @@
     <string name="wx_call_fx_poked">つついた</string>
     <string name="wx_call_act_chip_count">%1$s ×%2$d</string>
     <string name="wx_call_act_editor_title">通話アクション</string>
-    <string name="wx_call_act_editor_hint">アクションはその文をあなたのメッセージとして通話に送り、次の AI の返信で読まれます。追加・編集・並べ替え・削除ができ、既定に戻すと内蔵の 4 つに戻ります。</string>
+    <string name="wx_call_act_editor_hint">アクションはその文をあなたのメッセージとして通話に送り、次の AI の返信で読まれます。括弧は入力しなくても保存時に自動で付きます。追加・編集・並べ替え・削除ができ、既定に戻すと内蔵アクションに戻ります。</string>
     <string name="wx_call_act_add">アクションを追加</string>
     <string name="wx_call_act_restore">既定に戻す</string>
     <string name="wx_call_act_field_label">名前</string>
@@ -2214,7 +2216,7 @@
     <string name="wx_menu_tts_voice_params">音声パラメータ</string>
     <string name="wx_call_act_mic_off">（%1$sがマイクを切った——あなたには%1$sの声が聞こえない、映像と動きだけ）</string>
     <string name="wx_call_act_mic_on">（%1$sがマイクをつけ直した——また%1$sの声が聞こえる）</string>
-    <string name="wx_call_act_cam_rear">（%1$sがカメラを背面に切り替えた——映っているのは：%2$s）</string>
+    <string name="wx_call_act_cam_rear">（%1$sがカメラを背面に切り替えた、それからレンズを向けたのは：%2$s）</string>
     <string name="wx_call_act_cam_rear_default">周りの風景</string>
     <string name="wx_call_act_cam_front">（%1$sがカメラを自分に向け直した）</string>
     <string name="wx_call_act_screenshot">（%1$sが今のあなたの画面をスクショした）</string>
@@ -2226,20 +2228,20 @@
     <string name="wx_call_tool_shot">スクリーンショット</string>
     <string name="wx_call_tool_cover">カメラを隠す</string>
     <string name="wx_call_tool_lens">透視レンズ</string>
-    <string name="wx_call_rear_title">背面カメラは何を向いてる？</string>
+    <string name="wx_call_rear_title">背面カメラに切り替えて何を向ける？</string>
     <string name="wx_call_rear_hint">空欄なら「周りの風景」扱い</string>
     <string name="wx_call_rear_confirm">背面に切り替え</string>
     <string name="wx_call_rear_back">前に戻す</string>
     <string name="wx_call_lens_exit">透視を終える</string>
     <string name="wx_call_lens_empty">このコマには透視がない</string>
     <string name="wx_call_menu_xray">透視画面</string>
-    <string name="wx_call_xray_once_desc">今回だけ透視</string>
+    <string name="wx_call_xray_once_desc">透視スイッチ</string>
     <string name="wx_call_prop_title">プロップ</string>
     <string name="wx_call_prop_hammer">大ハンマー</string>
     <string name="wx_call_prop_splash">水鉄砲</string>
     <string name="wx_call_prop_lips">口紅の跡</string>
     <string name="wx_call_menu_eye">透視ボタン</string>
-    <string name="wx_call_xray_on_hint">今回比透視ON——次の返信に必ず透視フレームが付き、送信後自動で解除</string>
-    <string name="wx_call_xray_off_hint">今回の透視はOFF</string>
+    <string name="wx_call_xray_on_hint">透視ON——以降の返信に毎回透視フレームが付きます。もう一度押すとOFF</string>
+    <string name="wx_call_xray_off_hint">透視OFF</string>
     <string name="wx_call_act_heart_label">ハート</string>
 </resources>

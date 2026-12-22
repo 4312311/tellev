@@ -224,8 +224,8 @@ class WechatViewModel(
         val lastFramePrompt: String? = null,
         /** 上一帧的透视提示词（帧链的透视列）；兜底续帧沿用它，null = 本场还没有透视帧。 */
         val lastXrayPrompt: String? = null,
-        /** 「本轮一次性透视」待消耗标记：点「生成回复」随本轮请求用掉（请求发出即复位）。 */
-        val xrayOnce: Boolean = false,
+        /** 透视开关（输入框旁的眼睛）：点一下常开，每轮回复都带透视规则，除非用户再点一下关掉。 */
+        val xrayOn: Boolean = false,
         /** 闭麦（真开关）：开着时输入框禁发台词，只有动作 / 道具 / 设备钮可用。 */
         val muted: Boolean = false,
         /** 后置镜头状态（纯提示词仿真）：决定右侧工具栏的后置钮亮灭与「切回前置」语义。 */
@@ -1713,10 +1713,11 @@ class WechatViewModel(
 
     /**
      * 道具（2026-12-21 修正轮，戳一戳 / 爱心已从动作条归入道具）：落一条 `[prop:名[:次数]]`
-     * 消息（act = `prop:名[:N]`），特效由通话页当场播。戳一戳 / 爱心可连发合并：1.5s 窗口内
-     * 重复点不改开新条，改写已那条的次数（act 与 `[prop:]` 文本同步带计数）。
+     * 消息（act = `prop:名[:N]`），特效由通话页当场播。戳一戳按住连计数、松手带总次数发一次
+     * （[count] = 计到的次数，默认 1）；戳一戳 / 爱心可连发合并：1.5s 窗口内重复点不改开新条，
+     * 改写已那条的次数（act 与 `[prop:]` 文本同步带计数）。
      */
-    fun sendCallProp(propId: String) {
+    fun sendCallProp(propId: String, count: Int = 1) {
         val prop = WxCallProps.byId(propId) ?: return
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
@@ -1724,6 +1725,7 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
+        val add = count.coerceAtLeast(1)
         val mergeable = WechatCallActions.mergeableProp(WxCallProps.actOf(prop))
         viewModelScope.launch {
             val wallNow = System.currentTimeMillis()
@@ -1737,15 +1739,15 @@ class WechatViewModel(
                     )
                 } else null
                 if (target != null) {
-                    val count = WxCallProps.parseAct(target.act).second + 1
+                    val total = WxCallProps.parseAct(target.act).second + add
                     WechatReplyAssembler.editedMessage(
                         current, session.chatId, target.id,
-                        "[prop:" + prop.promptName + ":" + count + "]",
-                        act = WxCallProps.actOf(prop, count),
+                        WxCallProps.textOf(prop, total),
+                        act = WxCallProps.actOf(prop, total),
                     )
                 } else {
-                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), "[prop:" + prop.promptName + "]", current.nowMillis)
-                        .copy(callId = session.callId, act = WxCallProps.actOf(prop))
+                    val message = WechatReplyAssembler.userMessage(current, newMessageId(), WxCallProps.textOf(prop, add), current.nowMillis)
+                        .copy(callId = session.callId, act = WxCallProps.actOf(prop, add))
                     current.copy(chats = current.chats.map { chat ->
                         if (chat.id != session.chatId) chat else chat.copy(messages = chat.messages + message)
                     })
@@ -1755,11 +1757,11 @@ class WechatViewModel(
         }
     }
 
-    /** 「本轮一次性透视」开关（输入框内）：点一下亮起，随下一次「生成回复」消耗复位。 */
-    fun toggleCallXrayOnce() {
+    /** 透视开关（输入框内）：点一下常开，每轮回复都带透视规则，直到用户再点一下关掉。 */
+    fun toggleCallXray() {
         val session = _videoCall.value ?: return
         if (session.endedNotice) return
-        _videoCall.value = session.copy(xrayOnce = !session.xrayOnce)
+        _videoCall.value = session.copy(xrayOn = !session.xrayOn)
     }
 
     /** 通话页「生成回复」：对用户在本场通话里连发的所有待回复消息要一轮回复。 */
@@ -1790,11 +1792,7 @@ class WechatViewModel(
         val sessionId = _sessionId.value ?: return
         if (_videoCall.value?.callId != session.callId) return
         val scope = callCoroutineScope()
-        // 「本轮一次性透视」随请求消耗：请求一发出就熄灭输入框里的开关（回复是手动点的，
-        // 发送后复位才等于「本轮」）。
-        if (session.xrayOnce) {
-            _videoCall.value = _videoCall.value?.takeIf { it.callId == session.callId }?.copy(xrayOnce = false)
-        }
+        // 透视开关（xrayOn）常开：发请求时不复位，眼睛亮着就一直生效，直到用户再点一下关掉。
         _videoCallBusyChatId.value = session.chatId
         var result: WechatComms.CallRoundResult? = null
         try {
@@ -1809,7 +1807,7 @@ class WechatViewModel(
                     userOpened = opening && session.userOpened,
                     lastFramePrompt = session.lastFramePrompt,
                     lastXrayPrompt = session.lastXrayPrompt,
-                    xrayOnce = session.xrayOnce,
+                    xrayOn = session.xrayOn,
                 ),
                 windowOpen = { _openChatId.value == session.chatId },
                 mediaScope = scope,

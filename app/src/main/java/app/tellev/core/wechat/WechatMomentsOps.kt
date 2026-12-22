@@ -534,7 +534,13 @@ object WechatMomentsOps {
      * many newer posts there are: the story must see what it is asked to respond to. Lines
      * carry the stable `#no` the model's `<like post="…">` / `<comment post="…">` reference.
      */
-    fun injectText(data: WechatData, maxMoments: Int, mediaTier: String? = null): String {
+    fun injectText(
+        data: WechatData,
+        maxMoments: Int,
+        mediaTier: String? = null,
+        /** 最近多少条图片 / 视频带全文提示词（[WechatSettings.mediaPromptFullCount]）；0 = 全部全文。 */
+        mediaFullCount: Int = WechatPromptKit.HISTORY_FULL_MEDIA_COUNT,
+    ): String {
         val next = nextNo(data)
         if (data.moments.isEmpty()) return "朋友圈（还没有任何动态；本次新发的动态编号从 #$next 起）"
         val owing = data.moments.filter { it.awaitingInteractions || it.comments.any { c -> c.awaitingReply } }.toSet()
@@ -545,7 +551,7 @@ object WechatMomentsOps {
         // The newest pictures / videos keep their whole prompt, the older ones a head of it —
         // the same rule as the chat history ([WechatPromptKit.mediaHistoryText]).
         val full = selected.flatMap { post -> post.images.map { post.id to it.id } }
-            .takeLast(WechatPromptKit.HISTORY_FULL_MEDIA_COUNT).toSet()
+            .takeLast(if (mediaFullCount <= 0) Int.MAX_VALUE else mediaFullCount).toSet()
         selected.forEachIndexed { index, post ->
             if (index > 0) sb.append('\n')
             sb.append("#").append(post.no).append(' ').append(data.momentPromptName(post.contactId)).append(' ')

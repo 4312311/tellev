@@ -1767,6 +1767,8 @@ object S {
     const val wx_preset_mode_import_fail = "wx_preset_mode_import_fail"
     const val wx_prompt_tier_section = "wx_prompt_tier_section"
     const val wx_prompt_tier_hint = "wx_prompt_tier_hint"
+    const val wx_prompt_media_section = "wx_prompt_media_section"
+    const val wx_prompt_media_hint = "wx_prompt_media_hint"
     const val wx_prompt_tier_text = "wx_prompt_tier_text"
     const val wx_prompt_tier_text_note = "wx_prompt_tier_text_note"
     const val wx_prompt_tier_image = "wx_prompt_tier_image"
@@ -2252,7 +2254,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2240).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2242).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4035,6 +4037,8 @@ object S {
         "wx_preset_mode_import_fail" to R.string.wx_preset_mode_import_fail,
         "wx_prompt_tier_section" to R.string.wx_prompt_tier_section,
         "wx_prompt_tier_hint" to R.string.wx_prompt_tier_hint,
+        "wx_prompt_media_section" to R.string.wx_prompt_media_section,
+        "wx_prompt_media_hint" to R.string.wx_prompt_media_hint,
         "wx_prompt_tier_text" to R.string.wx_prompt_tier_text,
         "wx_prompt_tier_text_note" to R.string.wx_prompt_tier_text_note,
         "wx_prompt_tier_image" to R.string.wx_prompt_tier_image,
@@ -4071,10 +4075,10 @@ object S {
         "wx_worlds_linked_badge" to R.string.wx_worlds_linked_badge,
         "wx_worlds_over_limit_title" to R.string.wx_worlds_over_limit_title,
         "wx_worlds_over_limit_body" to R.string.wx_worlds_over_limit_body,
-        "wx_worlds_over_limit_ok" to R.string.wx_worlds_over_limit_ok,
-        "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
     )
     private fun idByNameChunk6(): Map<String, Int> = mapOf(
+        "wx_worlds_over_limit_ok" to R.string.wx_worlds_over_limit_ok,
+        "wx_worlds_pick_entries" to R.string.wx_worlds_pick_entries,
         "wx_worlds_entries_summary" to R.string.wx_worlds_entries_summary,
         "wx_world_entry_untitled" to R.string.wx_world_entry_untitled,
         "wx_world_entry_constant" to R.string.wx_world_entry_constant,
@@ -4373,10 +4377,10 @@ object S {
         "wx_inject_peer_window_hint" to R.string.wx_inject_peer_window_hint,
         "wx_inject_peer_limit" to R.string.wx_inject_peer_limit,
         "wx_inject_peer_limit_hint" to R.string.wx_inject_peer_limit_hint,
-        "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
-        "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_peer_chats" to R.string.wx_inject_peer_chats,
+        "wx_inject_peer_chats_hint" to R.string.wx_inject_peer_chats_hint,
         "wx_inject_peer_budget" to R.string.wx_inject_peer_budget,
         "wx_inject_peer_budget_hint" to R.string.wx_inject_peer_budget_hint,
         "wx_inject_member_section" to R.string.wx_inject_member_section,
@@ -4519,7 +4523,7 @@ object S {
         "wx_call_act_heart_label" to R.string.wx_call_act_heart_label,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2240).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2242).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6302,6 +6306,8 @@ object S {
         "wx_preset_mode_import_fail" to "预设文件解析失败：%1\$s",
         "wx_prompt_tier_section" to "内容版本",
         "wx_prompt_tier_hint" to "一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。",
+        "wx_prompt_media_section" to "历史图片 / 视频提示词",
+        "wx_prompt_media_hint" to "聊天记录和朋友圈里，最近这么多条图片 / 视频的提示词全文进上下文，更早的只保留开头一小段（提示词动辄上千字，全文全带很耗 token）；填 0 = 不截断、全部全文进上下文（与正文一致）。默认 3，图片和视频一起算。",
         "wx_prompt_tier_text" to "文字版",
         "wx_prompt_tier_text_note" to "不配图不配视频",
         "wx_prompt_tier_image" to "生图版",
@@ -6338,10 +6344,10 @@ object S {
         "wx_worlds_linked_badge" to "角色卡关联",
         "wx_worlds_over_limit_title" to "勾选内容超出上限",
         "wx_worlds_over_limit_body" to "勾选条目合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
-        "wx_worlds_over_limit_ok" to "知道了",
-        "wx_worlds_pick_entries" to "选择条目",
     )
     private fun fallbackZhChunk6(): Map<String, String> = mapOf(
+        "wx_worlds_over_limit_ok" to "知道了",
+        "wx_worlds_pick_entries" to "选择条目",
         "wx_worlds_entries_summary" to "微信里生效 %1\$d / %2\$d 条，共 %3\$d 字",
         "wx_world_entry_untitled" to "（无标题）",
         "wx_world_entry_constant" to "常驻",
@@ -6640,10 +6646,10 @@ object S {
         "wx_inject_peer_window_hint" to "私聊请求里「TA 参加的群聊记录」只导入距微信当前时间这个范围内的消息，范围外的不带；选「不限」则不过滤时间。默认最近 2 天（48 小时）",
         "wx_inject_peer_limit" to "每个群注入条数",
         "wx_inject_peer_limit_hint" to "每个群最多带最近的这么多条消息；0 = 私聊不带群聊记录",
-        "wx_inject_peer_chats" to "最多注入群数",
-        "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_peer_chats" to "最多注入群数",
+        "wx_inject_peer_chats_hint" to "按最近一条消息时间取最近的这么多群",
         "wx_inject_peer_budget" to "群聊总字符预算",
         "wx_inject_peer_budget_hint" to "整块群聊记录的字符上限，超出先丢最久没动静的整群；0 = 不限",
         "wx_inject_member_section" to "群内成员的私聊（私聊 → 群聊）",
@@ -6730,7 +6736,7 @@ object S {
         "wx_call_fx_poked" to "戳了戳",
         "wx_call_act_chip_count" to "%1\$s ×%2\$d",
         "wx_call_act_editor_title" to "通话动作",
-        "wx_call_act_editor_hint" to "动作会把句子作为你的消息发进通话，下一轮 AI 会看到；可增删改、排序，恢复默认回内置四条。",
+        "wx_call_act_editor_hint" to "动作会把句子作为你的消息发进通话，下一轮 AI 会看到；句子不用输入括号，保存时自动补上。可增删改、排序，恢复默认回内置动作。",
         "wx_call_act_add" to "添加动作",
         "wx_call_act_restore" to "恢复默认",
         "wx_call_act_field_label" to "名称",
@@ -6756,7 +6762,7 @@ object S {
         "wx_menu_tts_voice_params" to "语音参数",
         "wx_call_act_mic_off" to "（%1\$s关掉了麦克风——你听不见%1\$s说话了，只能看到画面和动作）",
         "wx_call_act_mic_on" to "（%1\$s重新打开了麦克风，现在能听见%1\$s说话了）",
-        "wx_call_act_cam_rear" to "（%1\$s切换到了后置摄像头，对准：%2\$s）",
+        "wx_call_act_cam_rear" to "（%1\$s切换到了后置摄像头，然后镜头对准：%2\$s）",
         "wx_call_act_cam_rear_default" to "周围的环境",
         "wx_call_act_cam_front" to "（%1\$s把摄像头转了回来，重新对着自己）",
         "wx_call_act_screenshot" to "（%1\$s截屏了你当前的画面）",
@@ -6768,21 +6774,21 @@ object S {
         "wx_call_tool_shot" to "截屏",
         "wx_call_tool_cover" to "遮挡镜头",
         "wx_call_tool_lens" to "透视放大镜",
-        "wx_call_rear_title" to "后置摄像头对准什么？",
+        "wx_call_rear_title" to "切换后置摄像头对准什么？",
         "wx_call_rear_hint" to "留空按「周围的环境」处理",
         "wx_call_rear_confirm" to "切到后置",
         "wx_call_rear_back" to "切回前置",
         "wx_call_lens_exit" to "退出透视",
         "wx_call_lens_empty" to "这一帧没有透视画面",
         "wx_call_menu_xray" to "透视画面",
-        "wx_call_xray_once_desc" to "本轮透视",
+        "wx_call_xray_once_desc" to "透视开关",
         "wx_call_prop_title" to "道具",
         "wx_call_prop_hammer" to "大锤",
         "wx_call_prop_splash" to "水枪",
         "wx_call_prop_lips" to "口红印",
         "wx_call_menu_eye" to "透视按钮",
-        "wx_call_xray_on_hint" to "本轮透视已点亮——下一轮 AI 必出一张透视画面，发送后自动熄灭",
-        "wx_call_xray_off_hint" to "本轮透视已关",
+        "wx_call_xray_on_hint" to "透视已开启——之后每轮 AI 都会出一张透视画面，再点一下关闭",
+        "wx_call_xray_off_hint" to "透视已关",
         "wx_call_act_heart_label" to "爱心",
     )
 }

@@ -45,6 +45,7 @@ class WechatStoryBridge(
         val content = WechatPromptKit.storyEntryContent(
             settings.promptText(WechatPromptSlot.STORY, worldBookImageRules), data, settings.storyInjectMaxMessages, settings.storyInjectMaxMoments,
             settings.slotTier(WechatPromptSlot.STORY), settings.storyInjectMaxGroupMessages,
+            settings.mediaPromptFullCount,
         ) ?: return null
         return WorldBook(
             id = STORY_BOOK_ID,

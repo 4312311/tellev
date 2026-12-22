@@ -156,9 +156,10 @@ object WechatReplyAssembler {
                     } else if (line.declare.isNotBlank()) {
                         newMessages += message(WX_MSG_TEXT, line.declare.trim())
                     }
-                // There is no speech synthesis: the bubble shows a length derived from the words.
+                // Voice: transcript is the spoken words only; the withheld thought rides the
+                // message apart from it, and the length derives from the spoken words.
                 WX_MSG_VOICE -> newMessages += message(WX_MSG_VOICE, line.text)
-                    .copy(durationSec = voiceDurationSec(line.text))
+                    .copy(durationSec = voiceDurationSec(line.text), inner = line.inner)
                 WX_MSG_REDPACKET -> newMessages += message(WX_MSG_REDPACKET, "")
                     .copy(
                         amount = line.amount,

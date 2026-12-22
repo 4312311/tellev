@@ -1417,15 +1417,21 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     // 不再以 settings 作 rememberSaveable key——否则落盘后 settings 更新会重建
     // 输入框，正在打字时丢焦点。
     var draft by rememberSaveable(stateSaver = PromptDraftSaver) { mutableStateOf(PromptDraft(settings)) }
+    // 历史图片 / 视频提示词的最近全文条数（0 = 全部全文），即改即存。
+    var mediaFull by rememberSaveable { mutableStateOf(settings.mediaPromptFullCount.toString()) }
     // The preset whose deletion is being confirmed: "slot id|preset id", blank = no dialog.
     var deleting by rememberSaveable { mutableStateOf("") }
     val askDelete: (WechatPromptSlot, String) -> Unit = { slot, id -> deleting = "${slot.id}|$id" }
     // 注入量配置（正文 / 朋友圈注入条数等）已拆到独立的注入量设置页（WechatInjectSettingsPage）。
     DebouncedAutoSaveEffect(
-        values = { listOf(draft) },
+        values = { listOf(draft, mediaFull) },
         save = {
             val latest = viewModel.settings.value
-            viewModel.saveSettings(draft.toSettings(latest))
+            viewModel.saveSettings(
+                draft.toSettings(latest).copy(
+                    mediaPromptFullCount = mediaFull.toIntOrNull()?.coerceIn(0, 50) ?: latest.mediaPromptFullCount,
+                ),
+            )
         },
     )
 
@@ -1547,6 +1553,22 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 fontSize = 14.sp,
                 color = Wx.fg1,
                 modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            // 历史图片 / 视频提示词：最近 N 条全文进请求，更早的只带开头一小段（提示词
+            // 动辄上千字）；0 = 不处理、全部全文（与正文楼层逐字进请求同口径）。即改即存。
+            WxSectionTitle(stringResource(R.string.wx_prompt_media_section))
+            WxTextField(
+                mediaFull, { mediaFull = it.filter(Char::isDigit).take(2) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_prompt_media_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
             PromptSlot(
@@ -1892,6 +1914,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     settings.promptText(WechatPromptSlot.STORY), phone, maxNow,
                     injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: settings.storyInjectMaxMoments,
                     maxGroupMessages = maxGroupNow,
+                    mediaFullCount = settings.mediaPromptFullCount,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
             val budget = viewModel.storyWorldInfoBudget()

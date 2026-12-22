@@ -723,9 +723,9 @@ object WechatReplyParser {
     private const val MAX_INNER_PER_REPLY = 2
 
     /**
-     * One parsed line into the output, reading the inner-thought notation on text messages
-     * ([splitInnerThought]). A thought standing on its own line — nothing spoken, only
-     * `[内心]…` — continues the previous text message when it belongs to the same speaker
+     * One parsed line into the output, reading the inner-thought notation on text and voice
+     * messages ([splitInnerThought]). A thought standing on its own line — nothing spoken, only
+     * `[内心]…` — continues the previous text / voice message when it belongs to the same speaker
      * (a nameless line inherits them) and is dropped whole otherwise; so is a marker with
      * nothing on either side of it.
      */
@@ -735,7 +735,7 @@ object WechatReplyParser {
             out += parsed
             return
         }
-        if (parsed.type != WX_MSG_TEXT) {
+        if (parsed.type != WX_MSG_TEXT && parsed.type != WX_MSG_VOICE) {
             out += parsed
             return
         }
@@ -743,9 +743,9 @@ object WechatReplyParser {
         when {
             spoken.isEmpty() && inner.isEmpty() -> return // a marker alone on a line: noise
             spoken.isEmpty() -> {
-                // A thought on its own line continues the previous speaker's text message.
+                // A thought on its own line continues the previous text / voice message.
                 val last = out.lastOrNull() ?: return
-                if (last.type != WX_MSG_TEXT) return
+                if (last.type != WX_MSG_TEXT && last.type != WX_MSG_VOICE) return
                 var thought = inner
                 if (parsed.sender != null && parsed.sender != last.sender) return
                 if (parsed.sender == null && last.sender != null) {

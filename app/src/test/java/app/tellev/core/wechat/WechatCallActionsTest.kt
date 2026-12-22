@@ -68,6 +68,14 @@ class WechatCallActionsTest {
         assertNull(WxCallProps.parseAct(null).first)
     }
 
+    @Test fun `prop message text carries the count when above one`() {
+        assertEquals("[prop:戳一戳]", WxCallProps.textOf(poke))
+        assertEquals("[prop:戳一戳]", WxCallProps.textOf(poke, 1))
+        assertEquals("[prop:戳一戳:12]", WxCallProps.textOf(poke, 12))
+        // 与 actOf 的计数口径一致，可经解析往返。
+        assertEquals(12, WxCallProps.parseAct(WX_CALL_ACT_PROP_PREFIX + WxCallProps.textOf(poke, 12).removeSurrounding("[prop:", "]")).second)
+    }
+
     @Test fun `poke and heart prop messages are mergeable, others are not`() {
         assertTrue(WechatCallActions.mergeableProp(WxCallProps.actOf(poke)) != null)
         assertTrue(WechatCallActions.mergeableProp(WxCallProps.actOf(heart)) != null)
@@ -142,5 +150,42 @@ class WechatCallActionsTest {
                 lastActionAtMillis = 1000L, wallNowMillis = 1500L,
             ),
         )
+    }
+
+    @Test fun `stripBrackets removes one outer pair and keeps bare text intact`() {
+        // 内置句的样子：全角括号剥成纯文字（编辑器展示口径）。
+        assertEquals("把脸凑近镜头", WechatCallActions.stripBrackets("（把脸凑近镜头）"))
+        assertEquals("leans closer", WechatCallActions.stripBrackets("(leans closer)"))
+        // 其它成对括号也认。
+        assertEquals("挥挥手", WechatCallActions.stripBrackets("【挥挥手】"))
+        // 纯文字原样返回；空串 / 单字符不动。
+        assertEquals("笑一下", WechatCallActions.stripBrackets("笑一下"))
+        assertEquals("", WechatCallActions.stripBrackets(""))
+        assertEquals("（", WechatCallActions.stripBrackets("（"))
+        // 括号里是空的就不剥（原样返回，别把空串当结果）。
+        assertEquals("（）", WechatCallActions.stripBrackets("（）"))
+    }
+
+    @Test fun `ensureBrackets wraps by script and keeps already-bracketed text`() {
+        // 中文 / 日文句补全角括号（与内置句一致）。
+        assertEquals("（凑近）", WechatCallActions.ensureBrackets("凑近"))
+        assertEquals("（微笑する）", WechatCallActions.ensureBrackets("微笑する"))
+        // 英文 / 韩文句补 ASCII 括号（与内置英文口径一致）。
+        assertEquals("(wave)", WechatCallActions.ensureBrackets("wave"))
+        assertEquals("(손을 흔든다)", WechatCallActions.ensureBrackets("손을 흔든다"))
+        // 用户自己带了括号的原样保留，不二次包裹。
+        assertEquals("（已带括号）", WechatCallActions.ensureBrackets("（已带括号）"))
+        assertEquals("(already)", WechatCallActions.ensureBrackets("(already)"))
+        // 空串不动。
+        assertEquals("", WechatCallActions.ensureBrackets(""))
+    }
+
+    @Test fun `bracket helpers round-trip the editor display`() {
+        // 存库值 → 展示 → 存库，应稳定还原（剥一层 / 包一层互逆）。
+        val stored = "（把脸凑近镜头）"
+        val shown = WechatCallActions.stripBrackets(stored)
+        assertEquals(stored, WechatCallActions.ensureBrackets(shown))
+        // 用户随手输入的纯文字经一遍剥（无变化）再包，得到标准形式。
+        assertEquals("（挥手）", WechatCallActions.ensureBrackets(WechatCallActions.stripBrackets("挥手")))
     }
 }

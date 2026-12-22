@@ -119,6 +119,7 @@ import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatReplyAssembler
+import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WxChat
@@ -1101,7 +1102,7 @@ internal fun WechatChatWindow(
     // the id against the current document, so a stale id (message already gone) shows nothing.
     messageById(editingId)?.let { target ->
         var text by remember(target.id) { mutableStateOf(target.text) }
-        // 文本消息多一个选填的内心栏：填什么存什么，清空即删掉内心。
+        // 文本 / 语音消息多一个选填的内心栏：填什么存什么，清空即删掉内心。
         var inner by remember(target.id) { mutableStateOf(target.inner) }
         WxDialog(
             onDismiss = { editingId = null },
@@ -1113,7 +1114,7 @@ internal fun WechatChatWindow(
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2, maxLines = 6,
                     )
-                    if (target.type == WX_MSG_TEXT) {
+                    if (target.type == WX_MSG_TEXT || target.type == WX_MSG_VOICE) {
                         Spacer(Modifier.height(10.dp))
                         WxTextField(
                             inner, { inner = it },
@@ -1128,7 +1129,7 @@ internal fun WechatChatWindow(
             onConfirm = {
                 viewModel.editMessage(
                     chat.id, target.id, text,
-                    if (target.type == WX_MSG_TEXT) inner else null,
+                    if (target.type == WX_MSG_TEXT || target.type == WX_MSG_VOICE) inner else null,
                 )
                 editingId = null
             },
@@ -1249,7 +1250,7 @@ private fun WechatMessageRow(
     message: WxMessage,
     dataRoot: File,
     sessionCharacterId: String?,
-    /** 内心描写展开与否，及点气泡切换（仅文本气泡带内心时生效）。 */
+    /** 内心描写展开与否，及点气泡切换（文本 / 语音气泡带内心时生效）。 */
     innerOpen: Boolean = false,
     onToggleInner: () -> Unit = {},
     onMediaClick: (MediaRecord) -> Unit,
@@ -1332,6 +1333,8 @@ private fun WechatMessageRow(
                                 interactive = !selecting,
                                 contact = if (mine) null else data.contact(message.senderId)
                                     ?: if (chat.type == WX_CHAT_SINGLE) data.contact(chat.contactId) else null,
+                                innerOpen = innerOpen,
+                                onToggleInner = onToggleInner,
                             )
                             WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket, interactive = !selecting, onDetail = { onPacketDetail(message) })
                             WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer, interactive = !selecting)
@@ -1734,7 +1737,9 @@ private fun WxBubble(mine: Boolean, modifier: Modifier = Modifier, onClick: (() 
  * Voice message. Tapping reveals the transcript (sticky: once shown it stays) and — when the
  * sender contact has a bound voice and TTS is enabled + connected — synthesizes/plays the line
  * with that voice. The sound-wave icon turns into a spinner while synthesizing and animates
- * while playing; tapping again replays.
+ * while playing; tapping again replays. A withheld thought (`[内心]`) rides the message apart
+ * from the spoken transcript: it is never sent to TTS, and once the transcript is revealed it
+ * sits below as the same collapsible 「内心」 row the text bubble uses.
  */
 @Composable
 private fun WxVoiceBubble(
@@ -1742,6 +1747,8 @@ private fun WxVoiceBubble(
     mine: Boolean,
     interactive: Boolean = true,
     contact: WxContact? = null,
+    innerOpen: Boolean = false,
+    onToggleInner: () -> Unit = {},
 ) {
     val graph = LocalTellevGraph.current
     val context = LocalContext.current
@@ -1756,6 +1763,11 @@ private fun WxVoiceBubble(
     val key = "wx-voice-${message.id}"
     val synthesizing = ttsPlayback.key == key && ttsPlayback.phase == TtsPlayPhase.SYNTHESIZING
     val playing = ttsPlayback.key == key && ttsPlayback.phase == TtsPlayPhase.PLAYING
+    // Parser-stored messages already keep the thought in [WxMessage.inner]; older raw lines
+    // may still carry the marker in the transcript, so split that form on the way out too.
+    val (spoken, inlineInner) = remember(message.text) { WechatReplyParser.splitInnerThought(message.text) }
+    val inner = listOf(message.inner, inlineInner).filter { it.isNotBlank() }.joinToString("\n")
+    val speakText = remember(spoken) { TtsTextCleaner.speechText(spoken) }
     val voice = contact?.ttsVoice.orEmpty().takeIf {
         !mine && interactive && it.isNotBlank() && ttsSettings.isReady()
     }
@@ -1770,7 +1782,6 @@ private fun WxVoiceBubble(
                     if (ttsPlayback.key == key && ttsPlayback.phase != TtsPlayPhase.IDLE) {
                         graph.ttsPlayer.stop()
                     } else if (voice != null) {
-                        val speakText = TtsTextCleaner.speechText(message.text)
                         if (speakText.isBlank()) {
                             Toast.makeText(
                                 context,
@@ -1778,14 +1789,15 @@ private fun WxVoiceBubble(
                                 Toast.LENGTH_SHORT,
                             ).show()
                         } else {
-                            // 传原文：剥不剥括号由 TtsRuntime 按当前 provider 决定（VoxCPM2 保留指令）。
-                            // 联系人语音设置里保存的情绪 / cfg / steps 覆盖 App 全局值（null = 跟随全局）。
+                            // 传口语正文（剥掉 [内心]）：括号剥不剥由 TtsRuntime 按当前 provider 决定
+                            // （VoxCPM2 保留指令）。联系人语音设置里保存的情绪 / cfg / steps 覆盖 App
+                            // 全局值（null = 跟随全局）。
                             graph.ttsPlayer.play(
                                 key = key,
                                 synthesize = {
                                     graph.ttsRuntime.synthesize(
                                         voice,
-                                        message.text,
+                                        spoken,
                                         cfgValue = contact?.ttsCfg,
                                         inferenceTimesteps = contact?.ttsTimesteps,
                                         emotionOverride = contact?.ttsEmotion,
@@ -1836,9 +1848,40 @@ private fun WxVoiceBubble(
                 Text("${message.durationSec}″", fontSize = 17.sp, color = Wx.fg0)
             }
         }
-        if (expanded && message.text.isNotBlank()) {
+        if (expanded && spoken.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(message.text, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg0)
+            Text(spoken, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg0)
+        }
+        if (expanded && inner.isNotBlank()) {
+            val ink = Wx.fg0.copy(alpha = 0.45f)
+            val toggle = if (interactive) {
+                Modifier.clickable(onClick = onToggleInner).padding(vertical = 2.dp)
+            } else {
+                Modifier.padding(vertical = 2.dp)
+            }
+            if (innerOpen) {
+                Spacer(Modifier.height(4.dp))
+                WxDashedDivider(ink.copy(alpha = 0.5f))
+                Spacer(Modifier.height(6.dp))
+                Column(toggle) {
+                    Text(
+                        inner,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = Wx.fg0.copy(alpha = 0.6f),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(stringResource(R.string.wx_inner_collapse), fontSize = 11.sp, color = ink)
+                }
+            } else {
+                Spacer(Modifier.height(5.dp))
+                Row(toggle, verticalAlignment = Alignment.CenterVertically) {
+                    WxIcon(WxIcInner, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.wx_inner_label), fontSize = 12.sp, color = ink)
+                }
+            }
         }
     }
 }

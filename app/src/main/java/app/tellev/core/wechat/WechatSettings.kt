@@ -154,6 +154,12 @@ data class WechatSettings(
     /** How many recent window messages to include as private chat history (reply and proxy send alike). */
     val historyMessageLimit: Int = 200,
     /**
+     * 聊天记录 / 朋友圈里最近多少条图片 / 视频的提示词全文进请求（[WechatPromptKit.mediaHistoryText]）：
+     * 更早的只保留提示词开头一小段（提示词动辄上千字，全文全带会吃掉大量 token）。0 = 不处理、
+     * 全部全文进请求（与正文楼层逐字进请求同口径）。默认 3。
+     */
+    val mediaPromptFullCount: Int = 3,
+    /**
      * 群聊窗口的聊天历史条数（群聊回复与 AI 代发共用）。此前与私聊共用 [historyMessageLimit]，
      * 本版拆开各管各的；旧存档里没有这个字段，读出来落默认值。
      */
@@ -252,9 +258,9 @@ data class WechatSettings(
     /** 通话画面的时段（[WX_CALL_DAYNIGHTS] 之一）：auto 按微信全局时间，day / night 固定。 */
     val callDayNight: String = WX_CALL_DAYNIGHT_AUTO,
     /**
-     * 通话页是否展示「本轮透视」眼睛开关（⋯ 菜单，2026-12-21 修正轮：原「透视画面」全局
-     * 开关已并入眼睛——透视按轮点亮，没有再单独设全局常开的必要，菜单项只剩显隐）。
-     * 关 = 输入框旁不展示眼睛，本轮透视功能整体不可用。
+     * 通话页是否展示透视眼睛开关（⋯ 菜单，2026-12-21 修正轮：原「透视画面」全局开关已
+     * 并入眼睛——眼睛点亮后一直生效，直到用户手动关掉，菜单项只剩显隐）。
+     * 关 = 输入框旁不展示眼睛，透视功能整体不可用。
      */
     val callXray: Boolean = true,
 )

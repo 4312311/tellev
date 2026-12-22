@@ -149,9 +149,9 @@ class WechatMomentsTest {
         assertEquals(listOf(WX_MSG_IMAGE, WX_MSG_VIDEO), posts[0].images.map { it.type })
         assertEquals(listOf("夜景", "车流"), posts[0].images.map { it.declare })
         assertEquals(3, out.media.size)
-        val text = WechatMomentsOps.injectText(out.data, 10)
+        val text = WechatMomentsOps.injectText(out.data, 10, mediaFullCount = 2)
         // The same notation as the chat history; the newest two media whole, the older one a
-        // head of 80 characters, prefix included.
+        // head of 80 characters, prefix included.（mediaFullCount 显式给 2，与聊天历史测试同口径。）
         val head = ("a seaside town $long").take(80)
         assertTrue(text.contains("：周末 [img_Declare]海边[/img_Declare][image]$head…[/image]"))
         assertTrue(

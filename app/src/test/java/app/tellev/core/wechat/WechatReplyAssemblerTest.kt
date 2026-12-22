@@ -1518,4 +1518,20 @@ class WechatReplyAssemblerTest {
         assertEquals(5, WechatReplyAssembler.voiceDurationSec("字".repeat(20)))
         assertEquals(60, WechatReplyAssembler.voiceDurationSec("字".repeat(400)))
     }
+
+    @Test fun `a voice line stores its inner thought apart and times only the spoken words`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")))
+        val spoken = "(轻笑，语速快，尾音扬)看清楚没？就倒了这么小半杯。"
+        val lines = WechatReplyParser.parseBlock(
+            WechatReplyParser.extractReplyBlock(
+                block("江棠", "私聊", "[21:00] [语音]江棠: $spoken[内心]刚才心跳那么快")
+            )
+        )
+        val out = WechatReplyAssembler.messagesFromLines(singleChat("c1", "p1"), d, lines, clock = at(2026, 12, 4, 21, 1))
+        val msg = out.single()
+        assertEquals(WX_MSG_VOICE, msg.type)
+        assertEquals(spoken, msg.text)
+        assertEquals("刚才心跳那么快", msg.inner)
+        assertEquals(WechatReplyAssembler.voiceDurationSec(spoken), msg.durationSec)
+    }
 }

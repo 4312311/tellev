@@ -182,6 +182,8 @@ wx_preset_mode_import_ok	已导入「%1$s」，聊天回复将走该预设
 wx_preset_mode_import_fail	预设文件解析失败：%1$s
 wx_prompt_tier_section	内容版本
 wx_prompt_tier_hint	一键把单聊、群聊、正文、朋友圈一起换成这一版（正在用的自定义提示词会被换下、不会被删除）；也可以在下面每格的选择框里单独选。
+wx_prompt_media_section	历史图片 / 视频提示词
+wx_prompt_media_hint	聊天记录和朋友圈里，最近这么多条图片 / 视频的提示词全文进上下文，更早的只保留开头一小段（提示词动辄上千字，全文全带很耗 token）；填 0 = 不截断、全部全文进上下文（与正文一致）。默认 3，图片和视频一起算。
 wx_prompt_tier_text	文字版
 wx_prompt_tier_text_note	不配图不配视频
 wx_prompt_tier_image	生图版
@@ -606,7 +608,7 @@ wx_call_act_heart_multi	（连发了 %1$d 个爱心）
 wx_call_fx_poked	戳了戳
 wx_call_act_chip_count	%1$s ×%2$d
 wx_call_act_editor_title	通话动作
-wx_call_act_editor_hint	动作会把句子作为你的消息发进通话，下一轮 AI 会看到；可增删改、排序，恢复默认回内置四条。
+wx_call_act_editor_hint	动作会把句子作为你的消息发进通话，下一轮 AI 会看到；句子不用输入括号，保存时自动补上。可增删改、排序，恢复默认回内置动作。
 wx_call_act_add	添加动作
 wx_call_act_restore	恢复默认
 wx_call_act_field_label	名称
@@ -632,7 +634,7 @@ wx_call_summary_lines	%1$d 句对话
 wx_menu_tts_voice_params	语音参数
 wx_call_act_mic_off	（%1$s关掉了麦克风——你听不见%1$s说话了，只能看到画面和动作）
 wx_call_act_mic_on	（%1$s重新打开了麦克风，现在能听见%1$s说话了）
-wx_call_act_cam_rear	（%1$s切换到了后置摄像头，对准：%2$s）
+wx_call_act_cam_rear	（%1$s切换到了后置摄像头，然后镜头对准：%2$s）
 wx_call_act_cam_rear_default	周围的环境
 wx_call_act_cam_front	（%1$s把摄像头转了回来，重新对着自己）
 wx_call_act_screenshot	（%1$s截屏了你当前的画面）
@@ -644,19 +646,19 @@ wx_call_tool_rear	切后置镜头
 wx_call_tool_shot	截屏
 wx_call_tool_cover	遮挡镜头
 wx_call_tool_lens	透视放大镜
-wx_call_rear_title	后置摄像头对准什么？
+wx_call_rear_title	切换后置摄像头对准什么？
 wx_call_rear_hint	留空按「周围的环境」处理
 wx_call_rear_confirm	切到后置
 wx_call_rear_back	切回前置
 wx_call_lens_exit	退出透视
 wx_call_lens_empty	这一帧没有透视画面
 wx_call_menu_xray	透视画面
-wx_call_xray_once_desc	本轮透视
+wx_call_xray_once_desc	透视开关
 wx_call_prop_title	道具
 wx_call_prop_hammer	大锤
 wx_call_prop_splash	水枪
 wx_call_prop_lips	口红印
 wx_call_menu_eye	透视按钮
-wx_call_xray_on_hint	本轮透视已点亮——下一轮 AI 必出一张透视画面，发送后自动熄灭
-wx_call_xray_off_hint	本轮透视已关
+wx_call_xray_on_hint	透视已开启——之后每轮 AI 都会出一张透视画面，再点一下关闭
+wx_call_xray_off_hint	透视已关
 wx_call_act_heart_label	爱心

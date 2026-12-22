@@ -330,8 +330,8 @@ class WechatComms(
         val lastFramePrompt: String? = null,
         /** 上一帧的透视提示词（2026-12-21 通话三期）；兜底续帧沿用它再出一张透视图。 */
         val lastXrayPrompt: String? = null,
-        /** 「本轮一次性透视」开关（输入框内，随本轮请求消耗）：强制画面行 + 透视提示词。 */
-        val xrayOnce: Boolean = false,
+        /** 透视开关（输入框内，常开直到用户手动关掉）：开着时每轮强制画面行 + 透视提示词。 */
+        val xrayOn: Boolean = false,
     )
 
     /** 一轮通话回复的结果：通话页据此推进帧链与挂断。 */
@@ -435,7 +435,7 @@ class WechatComms(
                     buildPresetModeMessages(
                         sessionId, settings, data, chat, clock, config.providerType, preset, engine,
                         callRound, retryNote, topicCardsOn, hasActHistory,
-                        xrayOnce = callRound?.xrayOnce == true,
+                        xrayOn = callRound?.xrayOn == true,
                     )
                 }
                 when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
@@ -448,7 +448,7 @@ class WechatComms(
                 // Same line format as the history block, then the format reminder (last thing read);
                 // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
                 val baseTurn = if (callRound == null) {
-                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText)
+                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText, mediaFullCount = settings.mediaPromptFullCount)
                 } else {
                     WechatPromptKit.chatCallUserTurn(
                         data, chat, clock, tier, peerGroupText,
@@ -460,7 +460,7 @@ class WechatComms(
                         settings = settings,
                         topicCards = topicCardsOn,
                         hasActHistory = hasActHistory,
-                        xrayOnce = callRound.xrayOnce,
+                        xrayOn = callRound.xrayOn,
                     )
                 }
                 val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
@@ -531,9 +531,9 @@ class WechatComms(
                 ?.let { WechatReplyParser.parseMedia(it.text, WX_MSG_IMAGE) }
                 ?.takeIf { it.type == WX_MSG_IMAGE && it.prompt.isNotBlank() }
             val hangup = parsed.any { it.action == WX_ACTION_HANG_UP }
-            // 透视（2026-12-21 修正轮）：只有「本轮一次性透视」点亮才要求 [image_xray]；
+            // 透视（2026-12-21 修正轮）：透视开关开着就要求 [image_xray]；
             // 兜底续帧沿用上一帧的透视提示词（AI 没接住强制画面规则时不至于整个透视落空）。
-            val xrayEnabled = callRound.xrayOnce
+            val xrayEnabled = callRound.xrayOn
             when {
                 declared != null -> {
                     framePrompt = declared.prompt
@@ -549,9 +549,10 @@ class WechatComms(
             if (framePrompt != null) {
                 val prompt = framePrompt ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
                 // 透视兜底（2026-12-21）：本轮点亮透视但 AI 没写合法的 [image_xray]（或解析没接住）
-                // 时，取本轮主帧提示词套固定全裸包装；主帧本身用兜底续帧时同样适用。
+                // 时，取本轮主帧提示词作为透视原文；全裸前后缀包装统一在生成时套（[generateCallFrame]），
+                // 这里保留未包装的原文，历史回灌给模型不会越套越长。
                 val xrayPrompt = if (xrayEnabled && frameXrayPrompt.isNullOrBlank()) {
-                    WechatPromptKit.fallbackXrayPrompt(prompt)
+                    prompt
                 } else {
                     frameXrayPrompt
                 }
@@ -628,6 +629,7 @@ class WechatComms(
             mediaTier = slotTier(WechatPromptSlot.GROUP),
             days = peerGroupHistoryDays,
             hours = peerGroupHistoryHours,
+            mediaFullCount = mediaPromptFullCount,
         )
 
     /**
@@ -641,6 +643,7 @@ class WechatComms(
             mediaTier = slotTier(chatPromptSlot(chat)),
             days = groupMemberPrivateDays,
             hours = groupMemberPrivateHours,
+            mediaFullCount = mediaPromptFullCount,
         )
 
     /** Prompt assembly kept internal so tests can inspect it without calling the provider. */
@@ -724,12 +727,12 @@ class WechatComms(
         topicCards: Boolean = false,
         /** 历史里有动作消息（§8.8）：开着时通话尾注追加动作说明。 */
         hasActHistory: Boolean = false,
-        /** 本轮一次性透视（2026-12-21 修正轮）：开着时通话尾注追加透视规则。 */
-        xrayOnce: Boolean = false,
+        /** 透视开关（常开直到用户手动关掉）：开着时通话尾注追加透视规则。 */
+        xrayOn: Boolean = false,
     ): List<PromptMessage> {
         val latest = WechatPromptKit.latestUserMessages(chat)
         val tier = settings.slotTier(chatPromptSlot(chat))
-        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier)
+        val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.mediaPromptFullCount)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
         val tail = if (callRound == null) {
             WechatPromptKit.presetModeTail(
@@ -745,7 +748,7 @@ class WechatComms(
                 retryNote = retryNote,
                 topicCards = topicCards,
                 hasActHistory = hasActHistory,
-                xrayOnce = xrayOnce,
+                xrayOn = xrayOn,
             )
         }
         val out = engine.build(
@@ -850,6 +853,7 @@ class WechatComms(
             chat.copy(messages = historyMessages.takeLast(settings.windowHistoryLimit(chat))),
             settings.windowHistoryLimit(chat),
             tier,
+            settings.mediaPromptFullCount,
         )
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
         // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
@@ -1167,7 +1171,7 @@ class WechatComms(
             val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
             val background = storyBackground(sessionId, data.userInfo.nickname)
             val worldText = buildWorldText(sessionId, settings, background)
-            val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat))
+            val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat), mediaFullCount = settings.mediaPromptFullCount)
             val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
                 settings = settings,
                 data = data,
@@ -1500,6 +1504,7 @@ class WechatComms(
                 settings.momentsHistoryDays, settings.momentsHistoryHours,
                 settings.momentsHistoryMaxPerChat,
                 settings.slotTier(WechatPromptSlot.MOMENTS),
+                settings.mediaPromptFullCount,
             ),
             expandNames = background::expand,
         )
@@ -1750,7 +1755,10 @@ class WechatComms(
         if (mainPath != null && xray.isNotEmpty() && enabled()) {
             onXrayStarted()
             try {
-                val xrayModified = MediaPromptPipeline.injectCharacterTags(xray, mediaSettings.characterTags).modifiedPrompt
+                // AI 成功写出 [image_xray] 也照样套统一前后缀（2026-12-22）：AI 写的透视提示词
+                // 有时漏掉服装替换或写得偏离，兜底保证生成的始终是全裸透视画面。
+                val guardedXray = WechatPromptKit.wrapXrayPrompt(xray)
+                val xrayModified = MediaPromptPipeline.injectCharacterTags(guardedXray, mediaSettings.characterTags).modifiedPrompt
                 val xrayOutput = mediaRunner.generate(xrayModified, MEDIA_TYPE_IMAGE)
                 if (enabled()) {
                     store.update(sessionId) { current ->
@@ -1917,10 +1925,11 @@ class WechatComms(
             WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
         )
         val chatText = chat?.let {
-            WechatPromptKit.formatHistory(data, it, settings.relChatLimit, settings.slotTier(chatPromptSlot(it)))
+            WechatPromptKit.formatHistory(data, it, settings.relChatLimit, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.mediaPromptFullCount)
         }.orEmpty()
         val groupText = WechatRelationshipOps.groupChatsText(
             data, contactId, settings.relGroupLimit, settings.slotTier(WechatPromptSlot.GROUP),
+            settings.mediaPromptFullCount,
         )
         val momentsText = WechatRelationshipOps.momentsText(data, contactId, settings.relMomentsLimit)
         val background = storyBackground(sessionId, data.userInfo.nickname)
@@ -2074,10 +2083,11 @@ class WechatComms(
                 material = WechatRelationshipOps.BatchContactMaterial(
                     contact = contact,
                     chatText = chat?.let {
-                        WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)))
+                        WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.mediaPromptFullCount)
                     }.orEmpty(),
                     groupText = WechatRelationshipOps.groupChatsText(
                         data, contact.id, WechatRelationshipOps.BATCH_GROUP_LIMIT, settings.slotTier(WechatPromptSlot.GROUP),
+                        settings.mediaPromptFullCount,
                     ),
                     momentsText = WechatRelationshipOps.momentsText(data, contact.id, settings.relMomentsLimit),
                     knownMilestonesText = if (incremental) {

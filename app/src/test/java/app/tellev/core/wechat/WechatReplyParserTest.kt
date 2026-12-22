@@ -664,16 +664,29 @@ class WechatReplyParserTest {
         assertEquals("", parsed[2].inner)
     }
 
-    @Test fun `voice and quote lines keep an inner marker as written`() {
+    @Test fun `voice lines split an inner thought while quote lines keep it as written`() {
         val parsed = WechatReplyParser.parseLines(
-            "[语音]林雨: 今晚吃啥[内心]想吃火锅\n[引用]林雨: 甲: 在吗|在的[内心]不想理你"
+            "[语音]林雨: (轻笑，语速快)今晚吃啥[内心]想吃火锅\n[引用]林雨: 甲: 在吗|在的[内心]不想理你"
         )
         assertEquals(WX_MSG_VOICE, parsed[0].type)
-        assertEquals("今晚吃啥[内心]想吃火锅", parsed[0].text)
-        assertEquals("", parsed[0].inner)
+        assertEquals("(轻笑，语速快)今晚吃啥", parsed[0].text)
+        assertEquals("想吃火锅", parsed[0].inner)
         assertEquals(WX_MSG_QUOTE, parsed[1].type)
         assertEquals("在的[内心]不想理你", parsed[1].text)
         assertEquals("", parsed[1].inner)
+    }
+
+    @Test fun `voice lines share the inner cap and take a following standalone thought line`() {
+        val parsed = WechatReplyParser.parseLines(
+            "[语音]A: 一[内心]甲\n[语音]A: 二[内心]乙\n[内心]补一句\n[语音]A: 三[内心]丙"
+        )
+        assertEquals(3, parsed.size)
+        assertEquals("甲", parsed[0].inner)
+        // A standalone thought line continues the previous voice message of the same speaker;
+        // the per-reply cap counts voice thoughts too, so the third one is dropped.
+        assertEquals("乙\n补一句", parsed[1].inner)
+        assertEquals("三", parsed[2].text)
+        assertEquals("", parsed[2].inner)
     }
 
     @Test fun `splitInnerThought leaves a text without any marker untouched`() {

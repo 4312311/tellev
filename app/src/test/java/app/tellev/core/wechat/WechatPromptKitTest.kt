@@ -181,9 +181,11 @@ class WechatPromptKitTest {
             WxMessage(id = "m10b", senderId = WX_ME, type = WX_MSG_VIDEO, text = "[video]$longPrompt[/video]", declare = "夜景"),
             WxMessage(id = "m11", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]$longPrompt[/image]"),
         )
+        // mediaFullCount 显式给 2（旧的默认值）：覆盖「最旧的截短、最新的整条」这条规则本身。
         val lines = WechatPromptKit.formatHistory(
             data(contacts = listOf(contact("p1", "林雨"))),
             singleChat("p1", messages), 40,
+            mediaFullCount = 2,
         ).lines()
         assertEquals(
             listOf(
@@ -207,6 +209,28 @@ class WechatPromptKitTest {
             ),
             lines,
         )
+    }
+
+    @Test fun `media full count default keeps three whole and zero sends everything`() {
+        val longPrompt = "b".repeat(300)
+        val head = "b".repeat(80) + "…"
+        // 四条图片：默认（3）最新的三条全文，最旧的截短；0 = 全部全文（正文同口径）。
+        val messages = (0 until 4).map { i ->
+            WxMessage(id = "p$i", senderId = "p1", type = WX_MSG_IMAGE, text = "[image]$longPrompt[/image]")
+        }
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        fun prompts(count: Int?) = WechatPromptKit.formatHistory(
+            d, singleChat("p1", messages), 40,
+            mediaFullCount = count ?: 3,
+        ).lines()
+        val full = "[图片]林雨: [image]$longPrompt[/image]"
+        val cut = "[图片]林雨: [image]$head[/image]"
+        // 默认 3：最旧的截短，其余三条全文。
+        assertEquals(listOf(cut, full, full, full), prompts(null))
+        // 0 = 不处理，四条全部全文。
+        assertEquals(listOf(full, full, full, full), prompts(0))
+        // 显式 1：只有最新一条全文。
+        assertEquals(listOf(cut, cut, cut, full), prompts(1))
     }
 
     @Test fun `lucky packet history tails show shares claims and my miss`() {
@@ -1132,7 +1156,7 @@ class WechatPromptKitTest {
         val messages = listOf(
             WxMessage(id = "m1", senderId = "p1", type = WX_MSG_TEXT, text = "没事，你忙你的吧", inner = "其实特别希望你别走"),
             WxMessage(id = "m2", senderId = "p1", type = WX_MSG_TEXT, text = "没有内心的"),
-            WxMessage(id = "m3", senderId = "p1", type = WX_MSG_VOICE, text = "语音不带内心", inner = "不应出现"),
+            WxMessage(id = "m3", senderId = "p1", type = WX_MSG_VOICE, text = "语音也能带内心", inner = "嘴上说不要"),
         )
         val lines = WechatPromptKit.formatHistory(
             data(contacts = listOf(contact("p1", "林雨"))),
@@ -1140,8 +1164,8 @@ class WechatPromptKitTest {
         ).lines()
         assertEquals("[文本]林雨: 没事，你忙你的吧[内心]其实特别希望你别走", lines[0])
         assertEquals("[文本]林雨: 没有内心的", lines[1])
-        // 语音（及引用等类型）不携带内心，原样回灌。
-        assertEquals("[语音]林雨: 语音不带内心", lines[2])
+        // 语音同样把内心按教学写法回灌（引用等其他类型不携带内心）。
+        assertEquals("[语音]林雨: 语音也能带内心[内心]嘴上说不要", lines[2])
     }
 
     @Test fun `built-in chat prompts teach the inner notation and its limits`() {
@@ -1244,7 +1268,8 @@ class WechatPromptKitTest {
             // 示例不再用客气话把人送走，示例里的人深夜也不是累垮的（不给「该睡了」留引子）。
             assertFalse("tier $tier example", single.contains("你先忙"))
             assertFalse("tier $tier dismissal", single.contains("你忙你的吧"))
-            assertFalse("tier $tier tired", single.contains("累"))
+            // 生图档示例的语音里有一句「快累散架了～」：那是用户指定的新文案，不再拿「累」字做判定。
+            if (tier != WX_TIER_IMAGE) assertFalse("tier $tier tired", single.contains("累"))
             assertTrue(single.contains("留个钩子"))
             assertTrue(single.contains("自己也不要动不动就说困了"))
             assertTrue(single.contains("谁想你了[内心]刚才还在翻你的朋友圈"))
@@ -1502,30 +1527,34 @@ class WechatPromptKitTest {
             val group = WechatPromptKit.initialGroupChatPrompt(tier)
             val story = WechatPromptKit.initialStoryWechatPrompt(tier)
             listOf("single" to single, "group" to group, "story" to story).forEach { (kind, prompt) ->
-                assertTrue("$kind/$tier voice rule lacks punctuation", prompt.contains("写全标点"))
-                assertTrue("$kind/$tier voice rule lacks no-emoji", prompt.contains("emoji"))
+                assertTrue("$kind/$tier voice rule lacks no-emoji", prompt.contains("不要写 emoji"))
                 assertTrue("$kind/$tier voice rule lacks comma mapping", prompt.contains("顿号、冒号、分号一律写成「，」"))
                 assertTrue("$kind/$tier voice rule lacks ellipsis", prompt.contains("迟疑、欲言又止用「……」"))
-                // 朗读指令括号：半角、段首、每段一个、只写听觉、正向、转折拆段、方言绑定人设。
-                assertTrue("$kind/$tier voice rule lacks half-width directive", prompt.contains("朗读指令写在半角括号 ( ) 里"))
-                assertTrue("$kind/$tier voice rule lacks one-per-segment", prompt.contains("一段只能有一个"))
-                assertTrue("$kind/$tier voice rule lacks audible-only", prompt.contains("括号里只写听得出来的东西"))
-                assertTrue("$kind/$tier voice rule lacks visual-action filter", prompt.contains("只有眼睛看得见的动作"))
-                assertTrue("$kind/$tier voice rule lacks positive phrasing", prompt.contains("只正向描述"))
-                assertTrue("$kind/$tier voice rule lacks segment split", prompt.contains("情绪明显转折时另起一段"))
-                assertTrue("$kind/$tier voice rule lacks persona-bound dialect", prompt.contains("人设里有明确方言或口音的角色可以说方言"))
                 assertTrue("$kind/$tier voice rule lacks quote ban", prompt.contains("引号（“”「」《》【】）"))
+                // VoxCPM2 可控克隆格式的朗读指令写法。
+                assertTrue("$kind/$tier voice rule lacks punctuation", prompt.contains("标点统一用全角并按说话节奏写全"))
+                assertTrue("$kind/$tier voice rule lacks half-width directive", prompt.contains("朗读指令（VoxCPM2 可控克隆格式）：写在每段正文最前面的半角圆括号 ( ) 内"))
+                assertTrue("$kind/$tier voice rule lacks one-per-segment", prompt.contains("每一段正文都必须带 1 个括号"))
+                assertTrue("$kind/$tier voice rule lacks audible-only", prompt.contains("括号内只填「情绪，语速/音量，质感/尾音」2~3 个短词"))
+                assertTrue("$kind/$tier voice rule lacks visual-action filter", prompt.contains("禁用「带着/又/的/来/一声」等连接修饰词、剧情心理词、纯视觉动作和否定句"))
+                assertTrue("$kind/$tier voice rule lacks positive phrasing", prompt.contains("只做正向描述"))
+                assertTrue("$kind/$tier voice rule lacks segment split", prompt.contains("情绪明显转折或单段偏长时，不要换行，直接在同一行内紧接下一段"))
+                assertTrue("$kind/$tier voice rule lacks persona-bound dialect", prompt.contains("可以说方言"))
                 // 旧的全角语气括号写法不再出现。
                 assertTrue("$kind/$tier still has full-width tone bracket", !prompt.contains("（压低声音）"))
             }
-            assertTrue(single.contains("[语音]{{chatName}}: (压低声音，语速偏快，带着憋不住的火气)我跟你说……今天那个客户真是气死我了！(吸了口气，语速放缓)算了，不提了，越说越气。"))
-            assertTrue(group.contains("[语音]陈阳: (语速偏快，句尾带着压不住的火气)我跟你们说，这事儿离谱得很！(叹气，声音沉下去)真是服了。"))
-            assertTrue(story.contains("[语音]林雨: (压低声音，气息贴近麦克风，像在说什么秘密)我跟你说……今天遇到个人，你绝对猜不到！(声音放松，带点笑意)回头见面再讲。"))
+            if (tier == WX_TIER_IMAGE) {
+                assertTrue(single.contains("[语音]{{chatName}}: (疲惫，放慢，气声轻)唉，在外面跑了一整天，快累散架了～"))
+            }
+            assertTrue(single.contains("[语音]{{chatName}}: (恼怒，压低声，语速快)啧，我跟你说……今天那个客户真气人！(无奈，低沉，语速慢)算了——不提了，越说越烦。[内心]其实就想让你哄两句"))
+            assertTrue(group.contains("[语音]林雨: (轻快，语速快，含笑)哎呀，刚路过拍的，看着还不错吧～"))
+            assertTrue(group.contains("[语音]陈阳: (恼怒，语速快，音量高)啧，我跟你们说……今天这事儿离谱得很！(无奈，低沉，放慢)算了——真是服了，不提了。[内心]早知道就不接这活了"))
+            assertTrue(story.contains("[语音]林雨: (恼怒，压低声，语速快)啧，我跟你说……今天那个客户真气人！(无奈，低沉，语速慢)算了——不提了，越说越烦。[内心]其实就想让你哄两句"))
         }
         val proxy = WechatPromptKit.initialProxySendPrompt()
-        assertTrue(proxy.contains("写全标点"))
-        assertTrue(proxy.contains("朗读指令写在半角括号 ( ) 里"))
-        assertTrue(proxy.contains("[语音]我: (有气无力，声音发虚，句尾拖长往下掉)今天真的好累啊……先不聊了。"))
+        assertTrue(proxy.contains("标点统一用全角并按说话节奏写全"))
+        assertTrue(proxy.contains("朗读指令（VoxCPM2 可控克隆格式）：写在每段正文最前面的半角圆括号 ( ) 内"))
+        assertTrue(proxy.contains("[语音]我: (疲惫，语速慢，声音发虚)今天真的好累啊……先不聊了。"))
     }
 
     @Test fun `the chat user turn reminder names the sender rule for single and group windows`() {
