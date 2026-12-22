@@ -2298,6 +2298,26 @@ wx_map_issue_overlap	Too close to another place	他の場所と近すぎます	�
 wx_map_issue_too_many	More than 16 local places	ローカル地点が16件を超えています	로컬 장소가 16개를 초과합니다
 wx_nearby_title	People Nearby	近くの人	근처의 사람들
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침
+wx_hi_subtitle	Stranger · temporary chat	陌生人 · 臨時会話	낯선 사람 · 임시 대화
+wx_hi_add_friend	Add friend	加好友	친구 추가
+wx_hi_add_friend_text	They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.	由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语	상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다
+wx_hi_add_friend_confirm	Send request	发送申请	신청 보내기
+wx_hi_verify_hint	Greeting line (optional)	验证语（可空）	인사말(선택)
+wx_hi_openers_button	AI openers	AI 想开场白	AI 오프너
+wx_hi_openers_loading	Openers will show up here…	开场白想好后会出现在这里…	오프너가 준비되면 여기에 표시됩니다…
+wx_hi_input_hint	Say something…	说点什么…	메시지를 입력하세요…
+wx_hi_input_disabled	You cannot send here right now	这里暂时不能发消息	지금은 여기에 보낼 수 없습니다
+wx_hi_voice	Voice	语音	음성
+wx_hi_image	[Picture]	[图片]	[사진]
+wx_hi_ended_note	They ended this chat; you can still read it	对方结束了这次聊天，只能回看记录	상대가 대화를 종료했습니다. 기록만 볼 수 있어요
+wx_hi_rejected_note	They turned you down; requests are on hold	对方拒绝了你，暂时不能继续申请	상대가 거절했습니다. 당분간 신청할 수 없어요
+wx_hi_reject_cool_note	Just refused — try again next time slot	刚被拒绝过，等下一个时段再申请	방금 거절당했습니다. 다음 시간대에 다시 시도하세요
+wx_hi_reject_max_note	Refused 3 times; they will not accept again	已被拒 3 次，对方不会再接受申请	세 번 거절당해 더 이상 수락하지 않아요
+wx_hi_promoted_title	Friend added	已加为好友	친구로 등록됨
+wx_hi_promoted_text	They agreed: %1$s\nThe chat has moved into a regular private chat	对方同意了：%1$s\n聊天记录已迁入正式私聊	수락했습니다: %1$s\n대화는 일반 채팅으로 옮겨졌습니다
+wx_hi_promoted_text_no_reason	They agreed. The chat has moved into a regular private chat	对方同意了你的好友申请，聊天记录已迁入正式私聊	친구 신청이 수락되었습니다. 대화는 일반 채팅으로 옮겨졌습니다
+wx_hi_promoted_note	Already friends; the chat moved into a regular private chat	已是好友，会话已迁入正式私聊	이미 친구입니다. 대화는 일반 채팅으로 옮겨졌습니다
+wx_hi_empty_hint	No messages yet — say hi	这里还没有消息，打个招呼吧	아직 메시지가 없습니다. 인사를 건네보세요
 wx_discover_map_entry	Map	地図	지도
 wx_discover_nearby_entry	People Nearby	近くの人	근처의 사람들
 wx_hi_title	Say Hi	打个招呼	인사하기

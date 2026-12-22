@@ -2300,7 +2300,6 @@
     <string name="wx_discover_map_entry">지도</string>
     <string name="wx_discover_nearby_entry">근처의 사람들</string>
     <string name="wx_hi_title">인사하기</string>
-    <string name="wx_hi_pending">인사 기능 준비 중</string>
     <string name="wx_feed_pending">근처 피드 기능 준비 중</string>
     <string name="wx_nearby_location_time">현재 위치: %1$s · %2$s</string>
     <string name="wx_nearby_tab_people">근처의 사람</string>
@@ -2340,4 +2339,24 @@
     <string name="wx_nearby_error_no_session">아직 본문 세션이 연결되지 않았어요</string>
     <string name="wx_nearby_error_no_map">지도가 아직 초기화되지 않았어요: 먼저 \'지도\' 페이지에서 한 번 생성하세요</string>
     <string name="wx_nearby_error_parse">이 배치를 생성하지 못했어요. 다시 시도해 주세요</string>
+    <string name="wx_hi_subtitle">낯선 사람 · 임시 대화</string>
+    <string name="wx_hi_add_friend">친구 추가</string>
+    <string name="wx_hi_add_friend_text">상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다</string>
+    <string name="wx_hi_add_friend_confirm">신청 보내기</string>
+    <string name="wx_hi_verify_hint">인사말(선택)</string>
+    <string name="wx_hi_openers_button">AI 오프너</string>
+    <string name="wx_hi_openers_loading">오프너가 준비되면 여기에 표시됩니다…</string>
+    <string name="wx_hi_input_hint">메시지를 입력하세요…</string>
+    <string name="wx_hi_input_disabled">지금은 여기에 보낼 수 없습니다</string>
+    <string name="wx_hi_voice">음성</string>
+    <string name="wx_hi_image">[사진]</string>
+    <string name="wx_hi_ended_note">상대가 대화를 종료했습니다. 기록만 볼 수 있어요</string>
+    <string name="wx_hi_rejected_note">상대가 거절했습니다. 당분간 신청할 수 없어요</string>
+    <string name="wx_hi_reject_cool_note">방금 거절당했습니다. 다음 시간대에 다시 시도하세요</string>
+    <string name="wx_hi_reject_max_note">세 번 거절당해 더 이상 수락하지 않아요</string>
+    <string name="wx_hi_promoted_title">친구로 등록됨</string>
+    <string name="wx_hi_promoted_text">수락했습니다: %1$s\n대화는 일반 채팅으로 옮겨졌습니다</string>
+    <string name="wx_hi_promoted_text_no_reason">친구 신청이 수락되었습니다. 대화는 일반 채팅으로 옮겨졌습니다</string>
+    <string name="wx_hi_promoted_note">이미 친구입니다. 대화는 일반 채팅으로 옮겨졌습니다</string>
+    <string name="wx_hi_empty_hint">아직 메시지가 없습니다. 인사를 건네보세요</string>
 </resources>

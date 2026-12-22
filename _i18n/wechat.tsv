@@ -713,7 +713,6 @@ wx_nearby_refresh_batch	换一批
 wx_discover_map_entry	地图
 wx_discover_nearby_entry	附近的人
 wx_hi_title	打招呼
-wx_hi_pending	打招呼功能建设中
 wx_feed_pending	附近动态建设中
 wx_nearby_location_time	当前位置：%1$s · %2$s
 wx_nearby_tab_people	附近的人
@@ -753,3 +752,23 @@ wx_nearby_error_time	时间未同步：先在正文或聊天里推进时间，�
 wx_nearby_error_no_session	还没有绑定正文会话
 wx_nearby_error_no_map	地图还没初始化：先去「地图」页生成一次
 wx_nearby_error_parse	这一批没有生成出来，再试一次
+wx_hi_subtitle	陌生人 · 临时会话
+wx_hi_add_friend	加好友
+wx_hi_add_friend_text	由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语
+wx_hi_add_friend_confirm	发送申请
+wx_hi_verify_hint	验证语（可空）
+wx_hi_openers_button	AI 想开场白
+wx_hi_openers_loading	开场白想好后会出现在这里…
+wx_hi_input_hint	说点什么…
+wx_hi_input_disabled	这里暂时不能发消息
+wx_hi_voice	语音
+wx_hi_image	[图片]
+wx_hi_ended_note	对方结束了这次聊天，只能回看记录
+wx_hi_rejected_note	对方拒绝了你，暂时不能继续申请
+wx_hi_reject_cool_note	刚被拒绝过，等下一个时段再申请
+wx_hi_reject_max_note	已被拒 3 次，对方不会再接受申请
+wx_hi_promoted_title	已加为好友
+wx_hi_promoted_text	对方同意了：%1$s\n聊天记录已迁入正式私聊
+wx_hi_promoted_text_no_reason	对方同意了你的好友申请，聊天记录已迁入正式私聊
+wx_hi_promoted_note	已是好友，会话已迁入正式私聊
+wx_hi_empty_hint	这里还没有消息，打个招呼吧
