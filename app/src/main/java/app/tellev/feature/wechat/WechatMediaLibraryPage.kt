@@ -66,9 +66,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,8 +95,8 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * 发现 · 媒体库：当前正文会话的聊天 / 视频通话 / 朋友圈图片视频，加上「该角色卡所有
- * 会话」的头像，一处浏览、删除、设为头像。
+ * 发现 · 媒体库：当前正文会话的聊天 / 视频通话 / 朋友圈图片视频与正文生成的图片视频，
+ * 加上「该角色卡所有会话」的头像，一处浏览、删除、设为头像。
  *
  * 页面结构与朋友圈一致：一个 LazyColumn，封面（最新 6 张磨砂拼图）→ 吸顶分类胶囊 →
  * 网格；顶栏是浮层，滚过封面后转实底。多选是长按或右上「选择」进入，底部浮一条
@@ -102,6 +104,7 @@ import java.util.Locale
  * 可设为任一联系人的头像或「我」的头像。
  */
 private const val ML_TAB_ALL = "all"
+private const val ML_TAB_STORY = "story"
 private const val ML_TAB_AVATAR = "avatar"
 private const val ML_TAB_SINGLE = "single"
 private const val ML_TAB_GROUP = "group"
@@ -118,10 +121,20 @@ internal fun WechatMediaLibraryPage(
     val context = LocalContext.current
     val sessionId by viewModel.sessionId.collectAsState()
     val album by viewModel.mediaAvatars.collectAsState()
-    LaunchedEffect(Unit) { viewModel.refreshMediaAvatars() }
+    val storyAlbum by viewModel.mediaStory.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    LaunchedEffect(Unit) {
+        viewModel.refreshMediaAvatars()
+        viewModel.refreshStoryMedia()
+    }
 
-    val media = remember(data, sessionId) {
+    val storyFloors = storyAlbum.floors
+    val storyEntries = remember(storyFloors) { storyFloors.flatMap { it.entries } }
+    val wechatMedia = remember(data, sessionId) {
         WechatMediaLibrary.collectSession(data, sessionId.orEmpty(), "")
+    }
+    val media = remember(wechatMedia, storyEntries) {
+        (wechatMedia + storyEntries).distinctBy { it.path }
     }
     val avatars = album.entries
     val entriesByPath = remember(media, avatars) { (media + avatars).associateBy { it.path } }
@@ -166,9 +179,10 @@ internal fun WechatMediaLibraryPage(
             .mapNotNull { (postId, entries) -> data.momentPost(postId)?.let { it to entries } }
             .sortedByDescending { (post, _) -> post.no }
     }
-    val tabCounts = remember(media, avatars, singleChats, groupChats, mediaMoments) {
+    val tabCounts = remember(media, storyEntries, avatars, singleChats, groupChats, mediaMoments) {
         mapOf(
             ML_TAB_ALL to media.size,
+            ML_TAB_STORY to storyEntries.size,
             ML_TAB_AVATAR to avatars.size,
             ML_TAB_SINGLE to singleChats.sumOf { chat -> media.count { it.chatId == chat.id } },
             ML_TAB_GROUP to groupChats.sumOf { chat -> media.count { it.chatId == chat.id } },
@@ -179,10 +193,16 @@ internal fun WechatMediaLibraryPage(
 
     val currentEntries: List<WechatMediaLibrary.WxMediaEntry> = when (tab) {
         ML_TAB_ALL -> media
+        ML_TAB_STORY -> storyEntries
         ML_TAB_AVATAR -> avatars
         ML_TAB_SINGLE -> activeSingle?.let { chat -> media.filter { it.chatId == chat.id } }.orEmpty()
         ML_TAB_GROUP -> activeGroup?.let { chat -> media.filter { it.chatId == chat.id } }.orEmpty()
         else -> mediaMoments
+    }
+
+    // 切到「正文」分类时重读一次当前会话的媒体记录，避免打开相册后才生成的新图没出现。
+    LaunchedEffect(tab) {
+        if (tab == ML_TAB_STORY) viewModel.refreshStoryMedia()
     }
 
     val listState = rememberLazyListState()
@@ -238,6 +258,34 @@ internal fun WechatMediaLibraryPage(
                 )
             }
             when (tab) {
+                ML_TAB_STORY -> {
+                    if (storyFloors.isEmpty()) {
+                        item(key = "ml-empty-story") {
+                            MediaLibraryEmpty(stringResource(R.string.wx_media_library_empty))
+                        }
+                    } else {
+                        storyFloors.forEach { floor ->
+                            item(key = "ml-story-floor-${floor.messageId}") {
+                                MediaSectionTitle(
+                                    stringResource(R.string.mediagen_preview_floor, floor.index.toString()),
+                                )
+                            }
+                            mediaGrid(
+                                entries = floor.entries,
+                                dataRoot = dataRoot,
+                                selecting = selecting,
+                                selection = selection,
+                                keyPrefix = "ml-story-${floor.messageId}",
+                                onOpen = { openGallery(storyEntries, it) },
+                                onLong = { actionPath = it.path },
+                                onToggle = { entry ->
+                                    selection = if (entry.path in selection) selection - entry.path else selection + entry.path
+                                },
+                            )
+                        }
+                    }
+                }
+
                 ML_TAB_AVATAR -> {
                     val currentSessionId = sessionId.orEmpty()
                     val mine = avatars.filter { it.sessionId.isBlank() || it.sessionId == currentSessionId }
@@ -316,24 +364,14 @@ internal fun WechatMediaLibraryPage(
                         val chat = activeSingle
                         if (chat != null) {
                             val entries = media.filter { it.chatId == chat.id }
-                            // 普通聊天图与每一场视频通话分开：通话按 callId 成组，用通话开始
-                            // 时间排序；滑动查看按同一显示顺序拼接。
-                            val plain = entries.filter { it.callId.isBlank() }
-                                .sortedByDescending { it.createdAtMillis }
-                            val calls = entries.filter { it.callId.isNotBlank() }
-                                .groupBy { it.callId }
-                                .map { (callId, list) ->
-                                    val start = data.videoCalls.firstOrNull { it.id == callId }
-                                        ?.startedAtMillis
-                                        ?: list.maxOf { it.createdAtMillis }
-                                    MediaCallGroup(
-                                        callId = callId,
-                                        startMillis = start,
-                                        entries = list.sortedByDescending { it.createdAtMillis },
-                                    )
-                                }
-                                .sortedByDescending { it.startMillis }
-                            val displayEntries = plain + calls.flatMap { it.entries }
+                            // 私聊时间轴：视频通话把普通聊天图片切成前后各段，所有段整体按
+                            // 时间倒序排列（通话段用开始时间，普通段用段内最新一张的时间）；
+                            // 没有媒体的通话段只参与切分、不显示。滑动查看按同一顺序拼接。
+                            val segments = WechatMediaLibrary.privateChatSegments(
+                                entries = entries,
+                                calls = data.videoCalls.filter { it.contactId == chat.contactId },
+                            )
+                            val displayEntries = segments.flatMap { it.entries }
                             item(key = "ml-single-header-${chat.id}") {
                                 MediaSectionTitle(
                                     buildString {
@@ -345,38 +383,25 @@ internal fun WechatMediaLibraryPage(
                                     },
                                 )
                             }
-                            if (plain.isNotEmpty()) {
-                                item(key = "ml-single-chat-header-${chat.id}") {
-                                    MediaSectionTitle(stringResource(R.string.wx_media_library_chat_media))
-                                }
-                                mediaGrid(
-                                    entries = plain,
-                                    dataRoot = dataRoot,
-                                    selecting = selecting,
-                                    selection = selection,
-                                    keyPrefix = "ml-single-${chat.id}-chat",
-                                    onOpen = { openGallery(displayEntries, it) },
-                                    onLong = { actionPath = it.path },
-                                    onToggle = { entry ->
-                                        selection = if (entry.path in selection) selection - entry.path else selection + entry.path
-                                    },
-                                )
-                            }
-                            calls.forEach { group ->
-                                item(key = "ml-single-call-${group.callId}") {
+                            segments.forEachIndexed { index, segment ->
+                                item(key = "ml-single-seg-${chat.id}-$index") {
                                     MediaSectionTitle(
-                                        stringResource(
-                                            R.string.wx_media_library_call_group,
-                                            mediaCompactTime(group.startMillis),
-                                        ),
+                                        if (segment.callId != null) {
+                                            stringResource(
+                                                R.string.wx_media_library_call_group,
+                                                mediaCompactTime(segment.startMillis),
+                                            )
+                                        } else {
+                                            stringResource(R.string.wx_media_library_chat_media)
+                                        },
                                     )
                                 }
                                 mediaGrid(
-                                    entries = group.entries,
+                                    entries = segment.entries,
                                     dataRoot = dataRoot,
                                     selecting = selecting,
                                     selection = selection,
-                                    keyPrefix = "ml-single-call-${group.callId}",
+                                    keyPrefix = "ml-single-${chat.id}-seg-$index",
                                     onOpen = { openGallery(displayEntries, it) },
                                     onLong = { actionPath = it.path },
                                     onToggle = { entry ->
@@ -653,6 +678,15 @@ internal fun WechatMediaLibraryPage(
                         cropJob = AvatarCropJob(uri, null, originalSource = entry.path)
                     }
                 },
+                onCopyPrompt = {
+                    actionPath = null
+                    clipboard.setText(AnnotatedString(entry.prompt))
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.mediagen_copied_raw),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
                 onSelectMode = {
                     actionPath = null
                     selecting = true
@@ -757,13 +791,6 @@ private data class AvatarCropJob(
     val uri: android.net.Uri,
     val contactId: String?,
     val originalSource: String = "",
-)
-
-/** 一次视频通话在私聊里的分组：通话 id、开始时间、本次通话的全部画面。 */
-private data class MediaCallGroup(
-    val callId: String,
-    val startMillis: Long,
-    val entries: List<WechatMediaLibrary.WxMediaEntry>,
 )
 
 // ----------------------------------------------------------------------
@@ -886,6 +913,7 @@ private fun MediaLibraryTabs(
 ) {
     val tabs = listOf(
         ML_TAB_ALL to R.string.wx_media_library_tab_all,
+        ML_TAB_STORY to R.string.wx_media_library_tab_story,
         ML_TAB_AVATAR to R.string.wx_media_library_tab_avatars,
         ML_TAB_SINGLE to R.string.wx_media_library_tab_private,
         ML_TAB_GROUP to R.string.wx_media_library_tab_groups,
@@ -1528,12 +1556,16 @@ private fun EntryActionSheet(
     onPreview: () -> Unit,
     onSetContact: () -> Unit,
     onSetMe: () -> Unit,
+    onCopyPrompt: () -> Unit,
     onSelectMode: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    // 条目与动作成对构建：图片多出两个「设为头像」，视频没有。
+    // 条目与动作成对构建：图片多出两个「设为头像」，视频没有；有原提示词的才给复制。
     val actions = buildList {
         add(stringResource(R.string.wx_media_library_view) to onPreview)
+        if (entry.prompt.isNotBlank()) {
+            add(stringResource(R.string.mediagen_copy_prompt) to onCopyPrompt)
+        }
         if (!entry.isVideo) {
             add(stringResource(R.string.wx_media_library_set_contact_avatar) to onSetContact)
             add(stringResource(R.string.wx_media_library_set_me_avatar) to onSetMe)

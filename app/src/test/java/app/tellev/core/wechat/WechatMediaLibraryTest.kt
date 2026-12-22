@@ -1,5 +1,11 @@
 package app.tellev.core.wechat
 
+import app.tellev.core.media.MEDIA_TYPE_IMAGE
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
+import app.tellev.core.media.MediaGenStatus
+import app.tellev.core.media.MediaRecord
+import app.tellev.core.model.ChatMessage
+import app.tellev.core.model.MessageRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -261,5 +267,119 @@ class WechatMediaLibraryTest {
             WechatMediaLibrary.collectSession(data).filter { it.path == "user/images/a.png" },
         )
         assertFalse("删除后不再被引用", WechatMediaLibrary.references(next, "user/images/a.png"))
+    }
+
+    private fun chatMsg(id: String) = ChatMessage(
+        id = id,
+        role = MessageRole.Assistant,
+        name = "角色",
+        content = "",
+        createdAtMillis = 100L,
+    )
+
+    private fun storyRecord(
+        id: String,
+        messageId: String,
+        status: MediaGenStatus = MediaGenStatus.DONE,
+        path: String = "user/images/$id.png",
+        at: Long = 1_000L,
+        mediaType: String = MEDIA_TYPE_IMAGE,
+        prompt: String = "prompt-$id",
+    ) = MediaRecord(
+        id = id,
+        sessionId = "sess-1",
+        messageId = messageId,
+        occurrence = 0,
+        promptHash = "",
+        rawPrompt = prompt,
+        status = status,
+        relativePath = path,
+        mediaType = mediaType,
+        posterPath = if (mediaType == MEDIA_TYPE_VIDEO) "user/images/$id-poster.jpg" else null,
+        createdAtMillis = at,
+    )
+
+    @Test
+    fun collectStoryFloorsGroupsNewestFloorFirstAndInFloorAscending() {
+        val messages = listOf(chatMsg("m0"), chatMsg("m1"), chatMsg("m2"))
+        val records = listOf(
+            storyRecord("r-m1-late", "m1", at = 300L),
+            storyRecord("r-m1-early", "m1", at = 200L),
+            storyRecord("r-m2-video", "m2", at = 400L, mediaType = MEDIA_TYPE_VIDEO),
+            storyRecord("r-m2-pending", "m2", status = MediaGenStatus.GENERATING, path = ""),
+            storyRecord("r-orphan", "gone", at = 500L),
+            storyRecord("r-m0", "m0", at = 100L),
+        )
+        val floors = WechatMediaLibrary.collectStoryFloors(records, messages, "sess-1", "会话")
+        assertEquals("楼层从新到旧且丢弃孤儿/空楼层", listOf("m2", "m1", "m0"), floors.map { it.messageId })
+        assertEquals(listOf(2, 1, 0), floors.map { it.index })
+        assertEquals("层内按时间正序（旧→新）", listOf("r-m1-early", "r-m1-late"), floors[1].entries.map { it.recordId })
+        val video = floors[0].entries.single()
+        assertEquals(WechatMediaLibrary.SRC_STORY, video.source)
+        assertEquals(WX_MSG_VIDEO, video.kind)
+        assertEquals("user/images/r-m2-video.png", video.path)
+        assertEquals("user/images/r-m2-video-poster.jpg", video.posterPath)
+        assertEquals("r-m2-video", video.recordId)
+        assertEquals("prompt-r-m2-video", video.prompt)
+        assertEquals("m2", video.messageId)
+        assertEquals("sess-1", video.sessionId)
+        assertEquals("会话", video.sessionTitle)
+    }
+
+    private fun mediaEntry(path: String, callId: String = "", at: Long = 1_000L) = WechatMediaLibrary.WxMediaEntry(
+        path = path,
+        createdAtMillis = at,
+        callId = callId,
+    )
+
+    @Test
+    fun privateChatSegmentsInterleaveCallsInReverseTimelineAndSkipEmptyCalls() {
+        val entries = listOf(
+            mediaEntry("plain1-old", at = 100L),
+            mediaEntry("plain1-new", at = 200L),
+            mediaEntry("call1-a", callId = "c1", at = 1_100L),
+            mediaEntry("call1-b", callId = "c1", at = 1_200L),
+            mediaEntry("plain2-old", at = 2_100L),
+            mediaEntry("plain2-new", at = 2_300L),
+            mediaEntry("call2-a", callId = "c2", at = 3_100L),
+        )
+        val calls = listOf(
+            WxVideoCall("c1", "alice", WX_CALL_DIRECTION_OUT, 1_000L, 1_500L, 5),
+            WxVideoCall("c2", "alice", WX_CALL_DIRECTION_OUT, 3_000L, 3_500L, 5),
+            WxVideoCall("c3", "alice", WX_CALL_DIRECTION_OUT, 4_000L, 4_500L, 5),
+        )
+        val segments = WechatMediaLibrary.privateChatSegments(entries, calls)
+        assertEquals(
+            "整体时间倒序：通话2 → 普通段2 → 通话1 → 普通段1，没有媒体的通话3不显示",
+            listOf("c2", null, "c1", null),
+            segments.map { it.callId },
+        )
+        assertEquals("c2", segments[0].callId)
+        assertEquals(3_000L, segments[0].startMillis)
+        assertEquals("普通段用段内最新一张的时间排序", 2_300L, segments[1].startMillis)
+        assertEquals("段内时间倒序", listOf("plain2-new", "plain2-old"), segments[1].entries.map { it.path })
+        assertEquals(listOf("call1-b", "call1-a"), segments[2].entries.map { it.path })
+        assertEquals(listOf("plain1-new", "plain1-old"), segments[3].entries.map { it.path })
+    }
+
+    @Test
+    fun privateChatSegmentsSplitPlainMessagesAfterEmptyCallAndFallBackWithoutCallRecord() {
+        val entries = listOf(
+            mediaEntry("before", at = 100L),
+            mediaEntry("call1", callId = "c1", at = 1_100L),
+            mediaEntry("after", at = 2_100L),
+            mediaEntry("orphan-call", callId = "c-missing", at = 5_000L),
+        )
+        val calls = listOf(
+            WxVideoCall("c1", "alice", WX_CALL_DIRECTION_IN, 900L, 1_500L, 6),
+        )
+        val segments = WechatMediaLibrary.privateChatSegments(entries, calls)
+        assertEquals(
+            listOf("c-missing", null, "c1", null),
+            segments.map { it.callId },
+        )
+        assertEquals("缺失通话记录时用帧的最新时间兜底", 5_000L, segments[0].startMillis)
+        assertEquals(listOf("after"), segments[1].entries.map { it.path })
+        assertEquals(listOf("before"), segments[3].entries.map { it.path })
     }
 }

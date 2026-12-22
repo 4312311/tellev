@@ -2137,6 +2137,7 @@
     <string name="wx_media_library_entry_desc">%1$d photos · %2$d videos</string>
     <string name="wx_media_library_stats">%1$d photos · %2$d videos · %3$d avatars</string>
     <string name="wx_media_library_tab_all">All</string>
+    <string name="wx_media_library_tab_story">Story</string>
     <string name="wx_media_library_tab_avatars">Avatars</string>
     <string name="wx_media_library_tab_private">DMs</string>
     <string name="wx_media_library_tab_groups">Groups</string>

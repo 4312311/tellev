@@ -1,14 +1,20 @@
 package app.tellev.core.wechat
 
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
+import app.tellev.core.media.MediaGenStatus
+import app.tellev.core.media.MediaRecord
+import app.tellev.core.model.ChatMessage
+
 /**
  * 微信「媒体库」的只读汇总与删除变换。
  *
  * 媒体库不是新的存储：它把一份手机文档里散落在四处的文件指针收成同一种条目——
- * [WxMediaEntry]（一个相对数据根的文件路径 + 来源定位信息）。四个来源：
+ * [WxMediaEntry]（一个相对数据根的文件路径 + 来源定位信息）。五个来源：
  *  - 聊天消息 [WxMessage.mediaPath]（群聊/私聊，`callId` 非空的是视频通话帧）；
  *  - 视频通话兜底续帧（只在 [WxVideoCall.framePaths] / [WxVideoCall.lastFramePath]，
  *    没有对应消息）；
  *  - 朋友圈图槽 [WxMomentImage.path]；
+ *  - 当前正文会话的媒体记录 [MediaRecord]（[SRC_STORY]，按楼层分组见 [collectStoryFloors]）；
  *  - 头像文件（联系人 [WxContact.avatarPath] / AI 原图 [WxContact.avatarOriginalPath] /
  *    「我」[WxUserInfo.avatarPath]）。
  *
@@ -29,6 +35,9 @@ object WechatMediaLibrary {
 
     /** 条目来源：朋友圈配图。 */
     const val SRC_MOMENT = "moment"
+
+    /** 条目来源：当前正文会话生成/保存的图片与视频。 */
+    const val SRC_STORY = "story"
 
     /** 条目来源：联系人当前头像。 */
     const val SRC_AVATAR = "avatar"
@@ -70,6 +79,8 @@ object WechatMediaLibrary {
         val contactId: String = "",
         /** 聊天消息 id（删除时把该消息标成已删除）。 */
         val messageId: String = "",
+        /** 正文 [MediaRecord.id]（[SRC_STORY] 删除时定位记录）。 */
+        val recordId: String = "",
         /** 视频通话 id（帧消息与兜底帧都有）。 */
         val callId: String = "",
         /** 朋友圈动态 id。 */
@@ -185,6 +196,117 @@ object WechatMediaLibrary {
         }
 
         return out.values.toList()
+    }
+
+    /** 正文「正文」分类的一个楼层：楼层号 = 消息在会话 messages 里的 0-based 下标。 */
+    data class WxStoryFloor(
+        val messageId: String,
+        val index: Int,
+        /** 本楼层已生成的图片/视频，按生成时间正序（旧→新）。 */
+        val entries: List<WxMediaEntry>,
+    )
+
+    /** 私聊媒体时间轴里的一段：callId 非空 = 一场视频通话；空 = 两次通话之间的普通聊天图片。 */
+    data class WxMediaSegment(
+        val callId: String?,
+        /** 排序键：通话段用通话开始时间，普通聊天段用段内最新一张的时间。 */
+        val startMillis: Long,
+        /** 段内按时间倒序（新→旧）。 */
+        val entries: List<WxMediaEntry>,
+    )
+
+    /**
+     * 当前正文会话的媒体，按楼层分组：只收完成态且带文件路径的记录，按楼层从新到旧，
+     * 楼层内按生成时间正序（旧→新）。已删除楼层的孤儿记录丢弃。
+     */
+    fun collectStoryFloors(
+        records: List<MediaRecord>,
+        messages: List<ChatMessage>,
+        sessionId: String = "",
+        sessionTitle: String = "",
+    ): List<WxStoryFloor> {
+        val byMessage = records
+            .filter { it.status == MediaGenStatus.DONE && !it.relativePath.isNullOrBlank() }
+            .groupBy { it.messageId }
+        val floors = mutableListOf<WxStoryFloor>()
+        for ((index, message) in messages.withIndex()) {
+            val entries = byMessage[message.id].orEmpty()
+                .sortedBy { it.createdAtMillis }
+                .map { record ->
+                    WxMediaEntry(
+                        path = record.relativePath.orEmpty(),
+                        kind = if (record.mediaType == MEDIA_TYPE_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE,
+                        posterPath = record.posterPath.orEmpty(),
+                        createdAtMillis = record.createdAtMillis,
+                        source = SRC_STORY,
+                        sessionId = sessionId,
+                        sessionTitle = sessionTitle,
+                        messageId = message.id,
+                        recordId = record.id,
+                        declare = record.declare.orEmpty(),
+                        prompt = record.rawPrompt,
+                    )
+                }
+            if (entries.isNotEmpty()) floors += WxStoryFloor(message.id, index, entries)
+        }
+        return floors.asReversed()
+    }
+
+    /**
+     * 私聊媒体时间轴（相册·私聊）：视频通话是切分点，通话前/后与两场通话之间的普通聊天图片
+     * 各成一段；所有段整体按时间倒序排列，没有媒体的通话段只参与切分不显示。
+     * 普通聊天图片按通话结束时间归入所在段；通话段用通话开始时间排序，普通段用段内最新
+     * 一张的时间排序；段内统一按时间倒序。
+     */
+    fun privateChatSegments(
+        entries: List<WxMediaEntry>,
+        calls: List<WxVideoCall>,
+    ): List<WxMediaSegment> {
+        if (entries.isEmpty()) return emptyList()
+        val plain = entries.filter { it.callId.isBlank() }
+        val framesByCall = entries
+            .filter { it.callId.isNotBlank() }
+            .groupBy { it.callId }
+            .mapValues { (_, list) -> list.sortedByDescending { it.createdAtMillis } }
+        val starts = LinkedHashMap<String, Long>()
+        val ends = HashMap<String, Long>()
+        for (call in calls) {
+            if (call.id.isBlank()) continue
+            starts[call.id] = call.startedAtMillis
+            ends[call.id] = if (call.endedAtMillis >= call.startedAtMillis) {
+                call.endedAtMillis
+            } else {
+                call.startedAtMillis
+            }
+        }
+        for ((callId, list) in framesByCall) {
+            if (callId !in starts) {
+                val fallback = list.maxOf { it.createdAtMillis }
+                starts[callId] = fallback
+                ends[callId] = fallback
+            }
+        }
+        val orderedCalls = starts.entries
+            .map { (id, start) -> Triple(id, start, ends[id] ?: start) }
+            .sortedBy { it.second }
+        val buckets = Array(orderedCalls.size + 1) { mutableListOf<WxMediaEntry>() }
+        for (entry in plain) {
+            val k = orderedCalls.count { it.third <= entry.createdAtMillis }
+            buckets[k] += entry
+        }
+        val ascending = mutableListOf<WxMediaSegment>()
+        fun addPlain(bucket: List<WxMediaEntry>) {
+            if (bucket.isEmpty()) return
+            val sorted = bucket.sortedByDescending { it.createdAtMillis }
+            ascending += WxMediaSegment(null, sorted.first().createdAtMillis, sorted)
+        }
+        orderedCalls.forEachIndexed { index, (callId, start, _) ->
+            addPlain(buckets[index])
+            val frames = framesByCall[callId].orEmpty()
+            if (frames.isNotEmpty()) ascending += WxMediaSegment(callId, start, frames)
+        }
+        addPlain(buckets[orderedCalls.size])
+        return ascending.sortedByDescending { it.startMillis }
     }
 
     /**

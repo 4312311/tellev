@@ -347,6 +347,8 @@ fun TellevRoot() {
         wechatViewModel.storyFloorRewriter = { sessionId, messageId, content ->
             chatViewModel.rewriteFloorText(sessionId, messageId, content)
         }
+        // 微信相册里删正文媒体：让正文聊天页的内存媒体列表同步移除，不留旧图。
+        wechatViewModel.storyMediaDeleter = { records -> chatViewModel.deleteMediaRecords(records) }
     }
     var showExitConfirmation by rememberSaveable { mutableStateOf(false) }
     // 长按底栏「聊天」弹出的选角网格布局设置层。

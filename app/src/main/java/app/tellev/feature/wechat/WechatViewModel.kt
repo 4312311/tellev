@@ -11,6 +11,8 @@ import app.tellev.core.tts.TtsRuntime
 import app.tellev.core.tts.TtsTextCleaner
 import app.tellev.core.storage.StDataStore
 import app.tellev.core.model.ChatMessage
+import app.tellev.core.media.MediaGenerationStore
+import app.tellev.core.media.MediaRecord
 import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactInherit
@@ -501,6 +503,7 @@ class WechatViewModel(
                     _sessionId.value = null
                     _sessionInfo.value = null
                     _data.value = WechatData()
+                    _mediaStory.value = MediaStoryAlbum()
                     storyBridge?.sessionId = null
                     lastSession = null
                 }
@@ -527,6 +530,7 @@ class WechatViewModel(
                 )
                 abandonCallState()
                 _sessionId.value = targetId
+                _mediaStory.value = MediaStoryAlbum()
                 // 进程在通话中被杀的兜底（§1.5 视频通话设计文档）：挂断回执没写过、通话内容
                 // 在私聊列表被过滤——读档时把从未正常结束的通话收尾落「通话时长」记录行，
                 // 快照入口由此恢复（红点背后的话也就点得进去了）。
@@ -2785,7 +2789,40 @@ class WechatViewModel(
     private val _mediaAvatars = MutableStateFlow(MediaAvatarAlbum())
     val mediaAvatars: StateFlow<MediaAvatarAlbum> = _mediaAvatars
 
+    /** 正文「正文」分类：当前正文会话按楼层分组的媒体。 */
+    data class MediaStoryAlbum(
+        val floors: List<WechatMediaLibrary.WxStoryFloor> = emptyList(),
+    )
+
+    private val _mediaStory = MutableStateFlow(MediaStoryAlbum())
+    val mediaStory: StateFlow<MediaStoryAlbum> = _mediaStory
+
+    private val mediaStoryStore by lazy { MediaGenerationStore(dataStore.layout) }
+
+    /**
+     * 正文媒体删除通道：接线到 ChatViewModel.deleteMediaRecords，删除后正文聊天页内存
+     * 里的媒体列表也同步刷新（WechatViewModel 自己负责先把记录和文件删掉）。
+     */
+    var storyMediaDeleter: ((List<MediaRecord>) -> Unit)? = null
+
     private var mediaAvatarJob: Job? = null
+    private var mediaStoryJob: Job? = null
+
+    /** 重新读取当前正文会话的楼层消息与媒体记录，生成「正文」分类的楼层分组。 */
+    fun refreshStoryMedia() {
+        val sessionId = _sessionId.value ?: return
+        val sessionTitle = _sessionInfo.value?.title.orEmpty()
+        mediaStoryJob?.cancel()
+        mediaStoryJob = viewModelScope.launch {
+            val floors = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val session = runCatching { dataStore.readChatSession(sessionId) }.getOrNull()
+                    ?: return@withContext null
+                val records = runCatching { mediaStoryStore.read(sessionId) }.getOrDefault(emptyList())
+                WechatMediaLibrary.collectStoryFloors(records, session.messages, sessionId, sessionTitle)
+            } ?: return@launch
+            if (_sessionId.value == sessionId) _mediaStory.value = MediaStoryAlbum(floors)
+        }
+    }
 
     /**
      * 汇总「该角色卡所有会话」的头像：手机文档按正文会话各存一份，头像文件在继承时
@@ -2841,7 +2878,11 @@ class WechatViewModel(
         val boundId = _sessionId.value ?: return
         if (entries.isEmpty()) return
         viewModelScope.launch {
-            val bySession = entries.groupBy { it.sessionId.ifBlank { boundId } }
+            val storyEntries = entries.filter {
+                it.source == WechatMediaLibrary.SRC_STORY && it.recordId.isNotBlank()
+            }
+            val wechatEntries = entries.filter { it.source != WechatMediaLibrary.SRC_STORY }
+            val bySession = wechatEntries.groupBy { it.sessionId.ifBlank { boundId } }
             val docs = LinkedHashMap<String, WechatData>()
             var failed = false
             for ((sessionId, list) in bySession) {
@@ -2861,19 +2902,45 @@ class WechatViewModel(
                 }
             }
             if (failed) return@launch
-            val paths = entries.asSequence()
+            val paths = wechatEntries.asSequence()
                 .flatMap { sequenceOf(it.path, it.posterPath) }
                 .filter { it.isNotBlank() && !it.startsWith("builtin:") }
                 .distinct()
                 .toList()
+            val storyBySession = storyEntries.groupBy { it.sessionId.ifBlank { boundId } }
+            val removedStory = mutableListOf<MediaRecord>()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val root = dataStore.layout.root.toFile()
                 for (path in paths) {
                     if (docs.values.any { WechatMediaLibrary.references(it, path) }) continue
                     runCatching { java.io.File(root, path).delete() }
                 }
+                for ((sessionId, list) in storyBySession) {
+                    val ids = list.map { it.recordId }.toSet()
+                    val targets = runCatching {
+                        mediaStoryStore.read(sessionId).filter { it.id in ids }
+                    }.getOrDefault(emptyList())
+                    if (targets.isEmpty()) continue
+                    runCatching {
+                        mediaStoryStore.mutateSession(sessionId) { current ->
+                            current.filterNot { it.id in ids }
+                        }
+                    }.onFailure {
+                        failed = true
+                        reportError(UiStrings.get(S.wx_error_data_unreadable))
+                    }
+                    if (failed) return@withContext
+                    for (record in targets) {
+                        sequenceOf(record.relativePath, record.posterPath)
+                            .filter { !it.isNullOrBlank() }
+                            .forEach { rel -> runCatching { java.io.File(root, rel!!).delete() } }
+                    }
+                    removedStory += targets
+                }
             }
+            if (removedStory.isNotEmpty()) storyMediaDeleter?.invoke(removedStory)
             refreshMediaAvatars()
+            refreshStoryMedia()
         }
     }
 

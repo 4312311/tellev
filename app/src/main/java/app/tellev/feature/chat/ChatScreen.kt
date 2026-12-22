@@ -260,8 +260,7 @@ private fun ChatContentScreen(
     var editTextField by remember { mutableStateOf("") }
     var pendingAttachments by rememberSaveable(stateSaver = ChatAttachmentStateSaver) { mutableStateOf(listOf<Attachment>()) }
     var showMediaPreview by remember { mutableStateOf(false) }
-    // 全屏媒体预览的状态在重开之间保持（tab / 过滤态）；模型由数据变化触发后台重建。
-    var mediaPreviewTab by remember { mutableStateOf(0) }
+    // 全屏媒体预览的状态在重开之间保持（过滤态）；模型由数据变化触发后台重建。
     var mediaPreviewPendingOnly by remember { mutableStateOf(false) }
     var mediaPreviewModel by remember { mutableStateOf<MediaPreviewModel?>(null) }
     val mediaPreviewSnackbar = remember { SnackbarHostState() }
@@ -1226,8 +1225,6 @@ private fun ChatContentScreen(
         if (showMediaPreview) {
             MediaPreviewScreen(
                 model = mediaPreviewModel,
-                tab = mediaPreviewTab,
-                onTabChange = { mediaPreviewTab = it },
                 pendingOnly = mediaPreviewPendingOnly,
                 onPendingOnlyChange = { mediaPreviewPendingOnly = it },
                 dataRoot = dataRoot,
@@ -1265,8 +1262,6 @@ private fun ChatContentScreen(
                         }
                     }
                 },
-                sessionMedia = mediaRecords,
-                onDeleteMedia = { viewModel.deleteMediaRecords(it) },
                 onClose = { showMediaPreview = false },
             )
         }

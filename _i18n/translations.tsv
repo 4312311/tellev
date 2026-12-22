@@ -2063,6 +2063,7 @@ wx_media_library_title	Media Library	メディアライブラリ	미디어 라�
 wx_media_library_entry_desc	%1$d photos · %2$d videos	%1$d枚の写真 · %2$d本の動画	사진 %1$d장 · 동영상 %2$d개
 wx_media_library_stats	%1$d photos · %2$d videos · %3$d avatars	%1$d枚の写真 · %2$d本の動画 · %3$d枚のアバター	사진 %1$d장 · 동영상 %2$d개 · 아바타 %3$d개
 wx_media_library_tab_all	All	すべて	전체
+wx_media_library_tab_story	Story	本文	본문
 wx_media_library_tab_avatars	Avatars	アバター	아바타
 wx_media_library_tab_private	DMs	個別チャット	개인 채팅
 wx_media_library_tab_groups	Groups	グループ	그룹

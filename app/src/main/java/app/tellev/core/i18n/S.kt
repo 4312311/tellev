@@ -2140,6 +2140,7 @@ object S {
     const val wx_media_library_entry_desc = "wx_media_library_entry_desc"
     const val wx_media_library_stats = "wx_media_library_stats"
     const val wx_media_library_tab_all = "wx_media_library_tab_all"
+    const val wx_media_library_tab_story = "wx_media_library_tab_story"
     const val wx_media_library_tab_avatars = "wx_media_library_tab_avatars"
     const val wx_media_library_tab_private = "wx_media_library_tab_private"
     const val wx_media_library_tab_groups = "wx_media_library_tab_groups"
@@ -2272,7 +2273,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2260).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2261).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4432,6 +4433,7 @@ object S {
         "wx_media_library_entry_desc" to R.string.wx_media_library_entry_desc,
         "wx_media_library_stats" to R.string.wx_media_library_stats,
         "wx_media_library_tab_all" to R.string.wx_media_library_tab_all,
+        "wx_media_library_tab_story" to R.string.wx_media_library_tab_story,
         "wx_media_library_tab_avatars" to R.string.wx_media_library_tab_avatars,
         "wx_media_library_tab_private" to R.string.wx_media_library_tab_private,
         "wx_media_library_tab_groups" to R.string.wx_media_library_tab_groups,
@@ -4559,7 +4561,7 @@ object S {
         "wx_call_tier_image_note" to R.string.wx_call_tier_image_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2260).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2261).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -6719,6 +6721,7 @@ object S {
         "wx_media_library_entry_desc" to "%1\$d 张图片 · %2\$d 个视频",
         "wx_media_library_stats" to "%1\$d 张图片 · %2\$d 个视频 · %3\$d 张头像",
         "wx_media_library_tab_all" to "全部",
+        "wx_media_library_tab_story" to "正文",
         "wx_media_library_tab_avatars" to "头像",
         "wx_media_library_tab_private" to "私聊",
         "wx_media_library_tab_groups" to "群聊",

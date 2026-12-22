@@ -2137,6 +2137,7 @@
     <string name="wx_media_library_entry_desc">사진 %1$d장 · 동영상 %2$d개</string>
     <string name="wx_media_library_stats">사진 %1$d장 · 동영상 %2$d개 · 아바타 %3$d개</string>
     <string name="wx_media_library_tab_all">전체</string>
+    <string name="wx_media_library_tab_story">본문</string>
     <string name="wx_media_library_tab_avatars">아바타</string>
     <string name="wx_media_library_tab_private">개인 채팅</string>
     <string name="wx_media_library_tab_groups">그룹</string>

@@ -555,6 +555,7 @@ wx_media_library_title	媒体库
 wx_media_library_entry_desc	%1$d 张图片 · %2$d 个视频
 wx_media_library_stats	%1$d 张图片 · %2$d 个视频 · %3$d 张头像
 wx_media_library_tab_all	全部
+wx_media_library_tab_story	正文
 wx_media_library_tab_avatars	头像
 wx_media_library_tab_private	私聊
 wx_media_library_tab_groups	群聊
