@@ -2535,6 +2535,26 @@ object S {
     const val wx_intent_seek_help = "wx_intent_seek_help"
     const val wx_intent_network = "wx_intent_network"
     const val wx_intent_curiosity = "wx_intent_curiosity"
+    const val wx_nearby_menu_moments = "wx_nearby_menu_moments"
+    const val wx_nearby_menu_tag = "wx_nearby_menu_tag"
+    const val wx_nearby_menu_block = "wx_nearby_menu_block"
+    const val wx_nearby_tag_dialog_title = "wx_nearby_tag_dialog_title"
+    const val wx_nearby_tag_hint = "wx_nearby_tag_hint"
+    const val wx_nearby_tag_add = "wx_nearby_tag_add"
+    const val wx_nearby_block_title = "wx_nearby_block_title"
+    const val wx_nearby_block_text = "wx_nearby_block_text"
+    const val wx_nearby_block_confirm = "wx_nearby_block_confirm"
+    const val wx_nearby_refresh_confirm_title = "wx_nearby_refresh_confirm_title"
+    const val wx_nearby_refresh_drop_header = "wx_nearby_refresh_drop_header"
+    const val wx_nearby_refresh_keep_header = "wx_nearby_refresh_keep_header"
+    const val wx_nearby_refresh_keep_all = "wx_nearby_refresh_keep_all"
+    const val wx_nearby_refresh_confirm = "wx_nearby_refresh_confirm"
+    const val wx_nearby_never_chatted = "wx_nearby_never_chatted"
+    const val wx_nearby_chatted_lines = "wx_nearby_chatted_lines"
+    const val wx_person_moments_title = "wx_person_moments_title"
+    const val wx_person_moments_count = "wx_person_moments_count"
+    const val wx_nearby_tag_stranger = "wx_nearby_tag_stranger"
+    const val wx_profile_entry_moments = "wx_profile_entry_moments"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2542,7 +2562,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2530).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2550).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5100,9 +5120,29 @@ object S {
         "wx_intent_seek_help" to R.string.wx_intent_seek_help,
         "wx_intent_network" to R.string.wx_intent_network,
         "wx_intent_curiosity" to R.string.wx_intent_curiosity,
+        "wx_nearby_menu_moments" to R.string.wx_nearby_menu_moments,
+        "wx_nearby_menu_tag" to R.string.wx_nearby_menu_tag,
+        "wx_nearby_menu_block" to R.string.wx_nearby_menu_block,
+        "wx_nearby_tag_dialog_title" to R.string.wx_nearby_tag_dialog_title,
+        "wx_nearby_tag_hint" to R.string.wx_nearby_tag_hint,
+        "wx_nearby_tag_add" to R.string.wx_nearby_tag_add,
+        "wx_nearby_block_title" to R.string.wx_nearby_block_title,
+        "wx_nearby_block_text" to R.string.wx_nearby_block_text,
+        "wx_nearby_block_confirm" to R.string.wx_nearby_block_confirm,
+        "wx_nearby_refresh_confirm_title" to R.string.wx_nearby_refresh_confirm_title,
+        "wx_nearby_refresh_drop_header" to R.string.wx_nearby_refresh_drop_header,
+        "wx_nearby_refresh_keep_header" to R.string.wx_nearby_refresh_keep_header,
+        "wx_nearby_refresh_keep_all" to R.string.wx_nearby_refresh_keep_all,
+        "wx_nearby_refresh_confirm" to R.string.wx_nearby_refresh_confirm,
+        "wx_nearby_never_chatted" to R.string.wx_nearby_never_chatted,
+        "wx_nearby_chatted_lines" to R.string.wx_nearby_chatted_lines,
+        "wx_person_moments_title" to R.string.wx_person_moments_title,
+        "wx_person_moments_count" to R.string.wx_person_moments_count,
+        "wx_nearby_tag_stranger" to R.string.wx_nearby_tag_stranger,
+        "wx_profile_entry_moments" to R.string.wx_profile_entry_moments,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2530).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2550).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7660,5 +7700,25 @@ object S {
         "wx_intent_seek_help" to "求助",
         "wx_intent_network" to "拓展人脉",
         "wx_intent_curiosity" to "随便看看",
+        "wx_nearby_menu_moments" to "看朋友圈",
+        "wx_nearby_menu_tag" to "打标签",
+        "wx_nearby_menu_block" to "拉黑",
+        "wx_nearby_tag_dialog_title" to "给 %1\$s 打标签",
+        "wx_nearby_tag_hint" to "新标签",
+        "wx_nearby_tag_add" to "添加",
+        "wx_nearby_block_title" to "拉黑",
+        "wx_nearby_block_text" to "拉黑后「%1\$s」会从附近的人里删除（连同聊天记录），之后不会再生成同名的人。",
+        "wx_nearby_block_confirm" to "拉黑",
+        "wx_nearby_refresh_confirm_title" to "换一批",
+        "wx_nearby_refresh_drop_header" to "将刷掉（%1\$d）",
+        "wx_nearby_refresh_keep_header" to "保留（%1\$d）",
+        "wx_nearby_refresh_keep_all" to "全部保留",
+        "wx_nearby_refresh_confirm" to "确认换一批",
+        "wx_nearby_never_chatted" to "没聊过",
+        "wx_nearby_chatted_lines" to "聊过 %1\$d 条",
+        "wx_person_moments_title" to "TA 的朋友圈",
+        "wx_person_moments_count" to "%1\$d 条动态",
+        "wx_nearby_tag_stranger" to "陌生人",
+        "wx_profile_entry_moments" to "TA 的朋友圈",
     )
 }

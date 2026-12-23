@@ -177,6 +177,15 @@ internal fun WxNearbyPersonCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // 我的标签 chips（V2 §9.2）。
+                if (person.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                        person.tags.take(3).forEach { tag ->
+                            NearbyTag(text = tag, color = Wx.brand)
+                        }
+                    }
+                }
             }
         }
         if (mood != null && mood.mood.isNotBlank()) {

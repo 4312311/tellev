@@ -772,6 +772,8 @@ internal object WechatGreetingOps {
      * source 仍是 "ai"、nearbySource 记来源）、打招呼消息迁进正式私聊窗口（对方的行带上
      * 发送人名），打招呼会话从 [WechatData.greetingChats] 移除、person 保留并记
      * [WxNearbyPerson.promotedContactId]。已在档（重跑、或已转正）原样返回。
+     * V2 §7.1：TA 的陌生人朋友圈迁入 [WechatData.moments]（contactId 改成新联系人、按主流
+     * 规则重新编号），此后正常出现在信息流与注入里。
      */
     fun promoteToContact(data: WechatData, personId: String, nowMillis: Long = 0L): WechatData {
         val person = data.nearbyPeople.firstOrNull { it.id == personId } ?: return data
@@ -794,6 +796,11 @@ internal object WechatGreetingOps {
         val moved = chat?.messages.orEmpty().map { message ->
             if (message.senderId == personId) message.copy(senderName = person.name) else message
         }
+        // 陌生人朋友圈迁入主流：重新编号（从 nextNo 起，转正时序号只增不减），id 换新的。
+        var no = WechatMomentsOps.nextNo(data)
+        val migratedMoments = person.moments.map { post ->
+            post.copy(id = "wxp-promoted-" + java.util.UUID.randomUUID().toString().take(8), no = no++, contactId = contactId)
+        }
         return data.copy(
             contacts = data.contacts + contact,
             chats = data.chats + WxChat(
@@ -802,9 +809,11 @@ internal object WechatGreetingOps {
                 contactId = contactId,
                 messages = moved,
             ),
+            moments = data.moments + migratedMoments,
             greetingChats = data.greetingChats.filterNot { it.personId == personId },
             nearbyPeople = data.nearbyPeople.map {
-                if (it.id != personId) it else it.copy(interacted = true, persisted = true, promotedContactId = contactId)
+                if (it.id != personId) it
+                else it.copy(interacted = true, persisted = true, promotedContactId = contactId, moments = emptyList())
             },
         )
     }

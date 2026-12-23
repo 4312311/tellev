@@ -2532,4 +2532,24 @@
     <string name="wx_intent_seek_help">도움을 구하는 중</string>
     <string name="wx_intent_network">인맥 확장</string>
     <string name="wx_intent_curiosity">그냥 구경 중</string>
+    <string name="wx_nearby_menu_moments">모먼트 보기</string>
+    <string name="wx_nearby_menu_tag">태그 달기</string>
+    <string name="wx_nearby_menu_block">차단</string>
+    <string name="wx_nearby_tag_dialog_title">%1$s에게 태그 달기</string>
+    <string name="wx_nearby_tag_hint">새 태그</string>
+    <string name="wx_nearby_tag_add">추가</string>
+    <string name="wx_nearby_block_title">차단</string>
+    <string name="wx_nearby_block_text">차단하면 %1$s(이)가 근처의 사람에서 삭제되고(채팅 기록 포함) 같은 이름의 사람은 다시 생성되지 않습니다.</string>
+    <string name="wx_nearby_block_confirm">차단</string>
+    <string name="wx_nearby_refresh_confirm_title">새로고침</string>
+    <string name="wx_nearby_refresh_drop_header">삭제할 사람(%1$d)</string>
+    <string name="wx_nearby_refresh_keep_header">유지(%1$d)</string>
+    <string name="wx_nearby_refresh_keep_all">모두 유지</string>
+    <string name="wx_nearby_refresh_confirm">새로고침 확정</string>
+    <string name="wx_nearby_never_chatted">대화 없음</string>
+    <string name="wx_nearby_chatted_lines">%1$d개 대화</string>
+    <string name="wx_person_moments_title">상대의 모먼트</string>
+    <string name="wx_person_moments_count">게시물 %1$d개</string>
+    <string name="wx_nearby_tag_stranger">낯선 사람</string>
+    <string name="wx_profile_entry_moments">상대의 모먼트</string>
 </resources>

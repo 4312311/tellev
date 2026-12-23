@@ -133,6 +133,9 @@ internal object WechatLocalFeedOps {
         }
         appendLine("【要求】")
         appendLine("* 生成 $count 条动态，作者互不相同、内容互不重复。")
+        // V2 §10.9：带招揽来意的人夜里会发招揽帖。
+        appendLine("* 带招揽来意（sales / recruit）的人夜里会发招揽帖，帖子要像那个人会发的（明面身份为主、")
+        appendLine("  露一点钩子），不要群发广告腔。")
         if (inputs.myIdentity.isNotBlank()) {
             appendLine("* 不要替用户（${inputs.myIdentity.take(12)}）发帖，用户自己会发。")
         }

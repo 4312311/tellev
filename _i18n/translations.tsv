@@ -2525,3 +2525,23 @@ wx_intent_recruit	Recruiting people into a scheme	人を勧誘して引き入れ
 wx_intent_seek_help	Looking for help	助けを求めている	도움을 구하는 중
 wx_intent_network	Expanding their network	人脈を広げたい	인맥 확장
 wx_intent_curiosity	Just browsing around	なんとなく見て回っている	그냥 구경 중
+wx_nearby_menu_moments	View Moments	モーメントを見る	모먼트 보기
+wx_nearby_menu_tag	Add tag	タグを付ける	태그 달기
+wx_nearby_menu_block	Block	ブロック	차단
+wx_nearby_tag_dialog_title	Tag %1$s	%1$s にタグを付ける	%1$s에게 태그 달기
+wx_nearby_tag_hint	New tag	新しいタグ	새 태그
+wx_nearby_tag_add	Add	追加	추가
+wx_nearby_block_title	Block	ブロック	차단
+wx_nearby_block_text	Blocking removes %1$s from People Nearby (along with the chat history); no one with this name will be generated again.	ブロックすると %1$s は「近くの人」から削除され（チャット履歴も一緒）、同名の人は今後生成されません。	차단하면 %1$s(이)가 근처의 사람에서 삭제되고(채팅 기록 포함) 같은 이름의 사람은 다시 생성되지 않습니다.
+wx_nearby_block_confirm	Block	ブロック	차단
+wx_nearby_refresh_confirm_title	Refresh batch	一括更新	새로고침
+wx_nearby_refresh_drop_header	Will remove (%1$d)	削除対象（%1$d）	삭제할 사람(%1$d)
+wx_nearby_refresh_keep_header	Keep (%1$d)	保持（%1$d）	유지(%1$d)
+wx_nearby_refresh_keep_all	Keep all	すべて保持	모두 유지
+wx_nearby_refresh_confirm	Confirm refresh	更新を確認	새로고침 확정
+wx_nearby_never_chatted	Never chatted	未チャット	대화 없음
+wx_nearby_chatted_lines	%1$d messages	%1$d 件のやり取り	%1$d개 대화
+wx_person_moments_title	Their Moments	TA のモーメント	상대의 모먼트
+wx_person_moments_count	%1$d posts	%1$d 件の投稿	게시물 %1$d개
+wx_nearby_tag_stranger	Stranger	他人	낯선 사람
+wx_profile_entry_moments	Their Moments	TA のモーメント	상대의 모먼트

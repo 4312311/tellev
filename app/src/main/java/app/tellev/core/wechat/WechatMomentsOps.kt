@@ -392,6 +392,21 @@ object WechatMomentsOps {
     )
 
     /**
+     * The user's like on a **stranger's** moments post (V2 §7: posts live in
+     * [WxNearbyPerson.moments], not the main feed) toggled. The like feeds back into the
+     * archive — a liked stranger scores +4 on the next knock round.
+     */
+    fun toggleMyStrangerLike(data: WechatData, postId: String): WechatData = data.copy(
+        nearbyPeople = data.nearbyPeople.map { person ->
+            if (person.moments.none { it.id == postId }) person
+            else person.copy(moments = person.moments.map { post ->
+                if (post.id != postId) post
+                else post.copy(likes = if (WX_ME in post.likes) post.likes - WX_ME else post.likes + WX_ME)
+            })
+        },
+    )
+
+    /**
      * The user comments (or replies to [replyToId]) under [postId]. Under a contact's post the
      * comment starts a 待回复 obligation; under the user's own post none arises.
      */
@@ -565,6 +580,8 @@ object WechatMomentsOps {
             if (index > 0) sb.append('\n')
             sb.append("#").append(post.no).append(' ').append(data.momentPromptName(post.contactId)).append(' ')
                 .append(formatFull(post.createdAtMillis)).append("：").append(post.text)
+            // 定位（V2 §7.4）：发帖时带的地点名，故事与模块都读得到。
+            post.location?.takeIf { it.isNotBlank() }?.let { sb.append("（定位：").append(it).append("）") }
             post.images.forEach { image ->
                 sb.append(' ').append(
                     WechatPromptKit.mediaHistoryText(image.type, image.prompt, image.declare, (post.id to image.id) in full, mediaTier),

@@ -209,6 +209,9 @@ private fun WechatScreenContent(
     // 联系人资料页：屏幕级推入层（通讯录点头像 / 长按、聊天窗口 ⋯、顶栏「＋」新建），盖住 tab 与聊天窗口。
     var profileContactId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastProfileContactId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 联系人的「TA 的朋友圈」（V2 §7.3 / §13.5）：资料页 cell 推的根层状态位。
+    var contactMomentsId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastContactMomentsId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
 
@@ -592,8 +595,22 @@ private fun WechatScreenContent(
                     onBack = { profileContactId = null },
                     onOpenChat = { openChatId = it },
                     onOpenRelationship = { crushContactId = it },
+                    onOpenMoments = { contactMomentsId = it },
                     // 攻略各层盖在资料页上时，back 先给它们（根层的 BackHandler 组合在更早，资料页的会抢）。
                     backEnabled = crushContactId == null && !crushPreview && !crushSettings,
+                )
+            }
+        }
+        // 联系人的「TA 的朋友圈」：盖在资料页上（照资料页的推层模式；退场动画用最后一次 id 撑住）。
+        if (contactMomentsId != null) lastContactMomentsId = contactMomentsId
+        WxSlideOver(visible = contactMomentsId != null) {
+            val shownMomentsId = contactMomentsId ?: lastContactMomentsId
+            if (shownMomentsId != null) {
+                WechatMomentsPage(
+                    viewModel = viewModel,
+                    data = data,
+                    onBack = { contactMomentsId = null },
+                    filterContactId = shownMomentsId,
                 )
             }
         }

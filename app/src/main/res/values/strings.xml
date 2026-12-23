@@ -2532,4 +2532,24 @@
     <string name="wx_intent_seek_help">求助</string>
     <string name="wx_intent_network">拓展人脉</string>
     <string name="wx_intent_curiosity">随便看看</string>
+    <string name="wx_nearby_menu_moments">看朋友圈</string>
+    <string name="wx_nearby_menu_tag">打标签</string>
+    <string name="wx_nearby_menu_block">拉黑</string>
+    <string name="wx_nearby_tag_dialog_title">给 %1$s 打标签</string>
+    <string name="wx_nearby_tag_hint">新标签</string>
+    <string name="wx_nearby_tag_add">添加</string>
+    <string name="wx_nearby_block_title">拉黑</string>
+    <string name="wx_nearby_block_text">拉黑后「%1$s」会从附近的人里删除（连同聊天记录），之后不会再生成同名的人。</string>
+    <string name="wx_nearby_block_confirm">拉黑</string>
+    <string name="wx_nearby_refresh_confirm_title">换一批</string>
+    <string name="wx_nearby_refresh_drop_header">将刷掉（%1$d）</string>
+    <string name="wx_nearby_refresh_keep_header">保留（%1$d）</string>
+    <string name="wx_nearby_refresh_keep_all">全部保留</string>
+    <string name="wx_nearby_refresh_confirm">确认换一批</string>
+    <string name="wx_nearby_never_chatted">没聊过</string>
+    <string name="wx_nearby_chatted_lines">聊过 %1$d 条</string>
+    <string name="wx_person_moments_title">TA 的朋友圈</string>
+    <string name="wx_person_moments_count">%1$d 条动态</string>
+    <string name="wx_nearby_tag_stranger">陌生人</string>
+    <string name="wx_profile_entry_moments">TA 的朋友圈</string>
 </resources>

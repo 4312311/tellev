@@ -90,6 +90,8 @@ internal fun WechatContactProfilePage(
     onOpenChat: (String) -> Unit,
     /** 攻略进度页（屏幕级推入层，盖在本页上）。 */
     onOpenRelationship: (String) -> Unit,
+    /** 「TA 的朋友圈」（V2 §7.3 / §13.5：放在攻略进度旁边，屏幕级推入层）。 */
+    onOpenMoments: (String) -> Unit = {},
     /** 盖在本页上的层（攻略页）开着时为 false：back 让给它们，不然会被本页的 BackHandler 抢走。 */
     backEnabled: Boolean = true,
 ) {
@@ -602,7 +604,7 @@ internal fun WechatContactProfilePage(
                 }
             }
 
-            // ── 攻略进度（放在头像下面：自带「攻略进度」四个字，不再加节标题） ──
+            // ── 攻略进度 + TA 的朋友圈（放在头像下面：攻略进度自带「攻略进度」四个字，不加节标题） ──
             if (!isNew) {
                 WxCellsGroup {
                     Row(
@@ -624,6 +626,30 @@ internal fun WechatContactProfilePage(
                             if (relationship != null) "${relationship.overall}%" else stringResource(R.string.wx_rel_unanalyzed),
                             fontSize = 13.sp,
                             color = if (relationship != null) Wx.heart else Wx.fg2,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = Wx.fg2,
+                            modifier = Modifier.size(width = 12.dp, height = 24.dp),
+                        )
+                    }
+                    // TA 的朋友圈（V2 §13.5：完整互动，与主朋友圈一致）。
+                    ProfileDivider()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenMoments(contactId) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        WxIconChip(WxIcCamera, Wx.brand, size = 24.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            stringResource(R.string.wx_profile_entry_moments),
+                            fontSize = 15.sp,
+                            color = Wx.fg0,
+                            modifier = Modifier.weight(1f),
                         )
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
