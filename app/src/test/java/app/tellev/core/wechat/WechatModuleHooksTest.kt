@@ -3,6 +3,7 @@ package app.tellev.core.wechat
 import app.tellev.core.prompt.WorldInfoPosition
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -131,7 +132,9 @@ class WechatModuleHooksTest {
         assertEquals("wx-nearby-archive-n2", entry.id)
         assertEquals(listOf("陈默"), entry.keys)
         assertTrue(entry.content.contains("身份：赶稿画师"))
-        assertTrue(entry.content.contains("背景：住在江边"))
+        // V2 §5.3：正文档案条目只写明面与性格——背景（隐藏层）与来意 / 秘密不进正文。
+        assertFalse(entry.content.contains("背景"))
+        assertFalse(entry.content.contains("来意"))
         assertTrue(entry.content.contains("心情：平静（闲着）"))
         assertTrue(entry.content.contains("最近：看江"))
         assertTrue(entry.constant)
