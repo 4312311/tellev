@@ -136,8 +136,11 @@ internal fun WechatMapPage(
         data.greetingChats.filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
     }
     // 心情快照对比：变了的人播光环，所有新心情都写回存档（重启后照样能比）。
+    // 附近的人 / 打招呼 / 档案面板盖在地图上时先不对比——否则刷新后的动画在遮挡下播完，
+    // 用户回到地图就看不到了；关掉遮罩时再对比一次。
     var animatedMoodKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(data.nearbyPeople) {
+    LaunchedEffect(data.nearbyPeople, showNearby, greetingPersonId, nearbyProfileId) {
+        if (showNearby || greetingPersonId != null || nearbyProfileId != null) return@LaunchedEffect
         val updates = LinkedHashMap<String, String>()
         val animate = HashSet<String>()
         for (p in data.nearbyPeople) {
