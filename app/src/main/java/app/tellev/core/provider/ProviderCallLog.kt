@@ -49,7 +49,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 拦截器范围（TellevGraph）：对话/文本模型适配器（OpenAI 兼容、Anthropic、
  * Gemini、Ollama、Kobold、NAI 文本等）记 [Kind.API]；ComfyUI 适配器记
- * [Kind.COMFYUI]（/history 尚未完成的空轮询不逐条记录，避免刷屏）；本地 TTS
+ * [Kind.COMFYUI]（只记 POST /prompt 提交；/history 轮询、/view 下载、object_info
+ * 等成功时整条不记，失败才落一条便于排障）；本地 TTS
  * 客户端（IndexTTS）记 [Kind.TTS]。其他媒体请求（SD、NAI 图、OpenAI 图/语音、
  * 谷歌翻译）不记录。图片/音频等二进制响应只记录类型与字节数，不抄正文。
  *
@@ -89,9 +90,6 @@ object ProviderCallLog {
 
     /** 日志文件上限，超过后保留后半段。 */
     private const val FILE_MAX_BYTES = 512L * 1024
-
-    /** ComfyUI 轮询判定时最多窥探的响应体字节数。 */
-    private const val COMFY_PEEK_LIMIT = 1024L * 1024
 
     private const val LOG_TAG = "tellev-provider"
     private const val PREFS_DETAIL = "detail_enabled"
@@ -240,11 +238,10 @@ object ProviderCallLog {
         val detail = if (detailEnabled) Detail().also { it.request = requestBodyText(request) } else null
         val startAt = System.currentTimeMillis()
         val url = sanitizeUrl(request.url.toString())
-        // ComfyUI 的 /history 轮询在响应为空时整条丢弃，不先建占位条目；
-        // 其余请求在发出瞬间就先进缓冲，入参立即可见，响应到达后再回填状态与耗时。
-        val comfyPoll = kind == Kind.COMFYUI && request.method == "GET" &&
-            request.url.encodedPath.contains("/history/")
-        val entry = if (comfyPoll) {
+        // ComfyUI 只记 POST /prompt 提交（含工作流入参），其余 GET（/history、/view、
+        // object_info 等）不建占位条目；它们成功时整条不记，失败才补一条便于排障。
+        val comfyPromptPost = kind == Kind.COMFYUI && request.method == "POST"
+        val entry = if (!comfyPromptPost && kind == Kind.COMFYUI) {
             null
         } else {
             Entry(
@@ -262,8 +259,8 @@ object ProviderCallLog {
         }
         try {
             val response = chain.proceed(request)
-            // ComfyUI 每 500ms 轮询一次 /history，尚未完成的空响应不记录，避免刷满日志。
-            if (kind == Kind.COMFYUI && isComfyPendingPoll(request, response)) {
+            // ComfyUI 非 /prompt 请求（/history、/view、object_info 等）成功时整条不记，避免刷满日志。
+            if (kind == Kind.COMFYUI && !comfyPromptPost && response.isSuccessful) {
                 detail?.complete = true
                 return@Interceptor response
             }
@@ -281,7 +278,7 @@ object ProviderCallLog {
                 finishEntry(entry, cancelled = false)
                 entry
             } else {
-                // 仅 ComfyUI /history 完成或报错的那一次：此时才落一条记录。
+                // 仅 ComfyUI 非 /prompt 请求失败的那一次：此时才落一条记录。
                 Entry(
                     timeMs = startAt,
                     method = request.method,
@@ -313,47 +310,27 @@ object ProviderCallLog {
                 }
                 finishEntry(entry, cancelled)
             } else {
-                record(
-                    Entry(
-                        timeMs = startAt,
-                        method = request.method,
-                        url = url,
-                        code = null,
-                        durationMs = duration,
-                        bodySample = sample,
-                        seq = sequence.incrementAndGet(),
-                        detail = detail,
-                        kind = kind,
-                        cancelled = cancelled,
-                    ),
-                    isCancelled = cancelled,
-                )
+                // ComfyUI 非 /prompt 请求的取消不记账（成功也不记，保持日志只有提交与失败）。
+                if (!(kind == Kind.COMFYUI && cancelled)) {
+                    record(
+                        Entry(
+                            timeMs = startAt,
+                            method = request.method,
+                            url = url,
+                            code = null,
+                            durationMs = duration,
+                            bodySample = sample,
+                            seq = sequence.incrementAndGet(),
+                            detail = detail,
+                            kind = kind,
+                            cancelled = cancelled,
+                        ),
+                        isCancelled = cancelled,
+                    )
+                }
             }
             throw failure
         }
-    }
-
-    /**
-     * ComfyUI GET /history/{prompt_id} 在任务未完成时返回空对象或缺少完成状态；
-     * 这类轮询响应不逐条记日志，只在完成、报错或 HTTP 失败时留一条。
-     */
-    private fun isComfyPendingPoll(request: Request, response: Response): Boolean {
-        if (request.method != "GET" || !response.isSuccessful) return false
-        val path = request.url.encodedPath
-        if (!path.contains("/history/")) return false
-        val promptId = path.substringAfterLast('/')
-        if (promptId.isBlank()) return false
-        val raw = runCatching { response.peekBody(COMFY_PEEK_LIMIT).string() }.getOrNull() ?: return false
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || trimmed == "{}") return true
-        val root = runCatching { lenientJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull() ?: return false
-        val entry = root[promptId] as? JsonObject ?: return true
-        val status = entry["status"] as? JsonObject
-        val statusStr = (status?.get("status_str") as? JsonPrimitive)?.contentOrNull
-        if (statusStr == "error") return false
-        val outputs = entry["outputs"] as? JsonObject
-        if (!outputs.isNullOrEmpty()) return false
-        return (status?.get("completed") as? JsonPrimitive)?.contentOrNull != "true"
     }
 
     private fun isTextualResponse(response: Response): Boolean =

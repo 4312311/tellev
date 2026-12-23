@@ -413,19 +413,15 @@ class ProviderCallLogTest {
     }
 
     @Test
-    fun `comfyui history polling is coalesced until the job finishes`() = runBlocking {
+    fun `comfyui log keeps only prompt posts plus failed auxiliary requests`() = runBlocking {
         ProviderCallLog.install(null, null, null)
         ProviderCallLog.clear()
         try {
-            var historyCalls = 0
             val client = typedClient(ProviderCallLog.Kind.COMFYUI) { chain ->
                 val request = chain.request()
                 val body = when {
-                    request.url.encodedPath.endsWith("/history/pid-1") -> {
-                        historyCalls++
-                        if (historyCalls < 3) "{}"
-                        else """{"pid-1":{"status":{"status_str":"success","completed":true},"outputs":{"9":{"images":[{"filename":"a.png","subfolder":"","type":"output"}]}}}}"""
-                    }
+                    request.url.encodedPath.endsWith("/history/pid-1") ->
+                        """{"pid-1":{"status":{"status_str":"success","completed":true},"outputs":{"9":{"images":[{"filename":"a.png","subfolder":"","type":"output"}]}}}}"""
                     else -> """{"prompt_id":"pid-1"}"""
                 }
                 Response.Builder()
@@ -436,6 +432,7 @@ class ProviderCallLogTest {
                     .body(body.toResponseBody("application/json".toMediaType()))
                     .build()
             }
+            // 一次生成的完整请求链：提交 → 轮询（含完成那次）→ 下载，只有提交留日志。
             client.newCall(
                 Request.Builder().url("http://comfy.test/prompt").post("{}".toRequestBody("application/json".toMediaType())).build(),
             ).execute().use { it.body!!.string() }
@@ -443,11 +440,32 @@ class ProviderCallLogTest {
                 client.newCall(Request.Builder().url("http://comfy.test/history/pid-1").get().build())
                     .execute().use { it.body!!.string() }
             }
+            client.newCall(Request.Builder().url("http://comfy.test/view?filename=a.png").get().build())
+                .execute().use { it.body!!.string() }
+            client.newCall(Request.Builder().url("http://comfy.test/object_info/KSampler").get().build())
+                .execute().use { it.body!!.string() }
 
             val entries = ProviderCallLog.recent()
-            assertEquals("only submit + final history should be logged", 2, entries.size)
-            assertTrue(entries.all { it.kind == ProviderCallLog.Kind.COMFYUI })
-            assertTrue(entries.last().url.endsWith("/history/pid-1"))
+            assertEquals("successful GETs must not be logged", 1, entries.size)
+            assertEquals(ProviderCallLog.Kind.COMFYUI, entries.first().kind)
+            assertTrue(entries.first().url.endsWith("/prompt"))
+
+            // 辅助请求失败仍要留一条排障记录。
+            val failing = typedClient(ProviderCallLog.Kind.COMFYUI) { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(404)
+                    .message("Not Found")
+                    .body("missing".toResponseBody("text/plain".toMediaType()))
+                    .build()
+            }
+            failing.newCall(Request.Builder().url("http://comfy.test/view?filename=a.png").get().build())
+                .execute().use { assertEquals(404, it.code) }
+            val failure = ProviderCallLog.lastFailure()
+            assertNotNull("failed auxiliary request must be logged", failure)
+            assertTrue(failure!!.url.contains("/view"))
+            assertEquals(2, ProviderCallLog.recent().size)
         } finally {
             ProviderCallLog.install(null, null, null)
         }
