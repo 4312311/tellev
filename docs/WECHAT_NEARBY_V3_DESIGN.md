@@ -1,6 +1,6 @@
 # 微信「地图 / 附近的人」三期设计（交互重构 / 扫描改造 / 朋友圈统一）
 
-状态：**设计定稿（2026-12-23 与用户逐条对齐），待用户说「开搞」**。
+状态：**已实装（2026-12-23，提交 `3c7c7d0` / `99a071c`，交付 `tellev-1.7.1.16-8.apk` 待真机验证），实装纪事见 §11**。
 前两期纪要：`WECHAT_MAP_NEARBY_DESIGN.md` §19（一期）、`WECHAT_NEARBY_V2_DESIGN.md` §14（二期）。
 本文自包含，动手以本文为准；与二期冲突处本文覆盖。
 
@@ -258,3 +258,35 @@ G 收尾      i18n 四语言 + 全量单测 + 打包（模拟器验证用户自�
 - 现有测试同步改：`WechatNearbyScanTest`（协议）、`WechatNearbyGeneratorTest`（knocks/declare）、`WechatStrangerMomentsTest`（declare）、`WechatGreetingOpsTest`（stalePeople 排除转正者）
 
 实施顺序 A→G；A 与 C/D/E/F 文件可并行（A 动 WxNearbyModule/WechatNearbyPage，C 动 Scan+落档，D 动页面/统计，E 动朋友圈，F 动档案面板——注意 A 与 D 都碰 WechatNearbyPage，让同一会话做或串行）。
+
+## 11. 实装纪事（2026-12-23）
+
+提交链（4312311/master）：`3c7c7d0` 功能 + 四语言文案，`99a071c` 单测。交付
+`tellev-1.7.1.16-8.apk`（版本号未动；全量 `./gradlew test` 唯一失败为已知 flaky
+`ChatSessionManagementTest`，单跑通过）。场景验证由用户自理。
+
+落点：
+
+- `WxNearbyModule`：`openNearby` 零请求（仅整理 + `worldbookDirty` 指纹比对）、`firstBatch`、
+  `refreshRandom`（心情 force → 生成 → 成功才删/加）、`refreshWorldbooks`（finally 清闪烁）、
+  `scanWorldBooks`（upsert + removed + 跨书同名去重 + 排除名单）。
+- `WechatComms.worldBookView`：视野判定从 `buildWorldText` 抽出共享，扫描与聊天同源。
+- `WechatNearbyScan`：`fingerprint`、更新+新增协议提示词、`ScanResult`（characters 带完整 Draft + removed）。
+- `WechatNearbyGenerator`：`draftFromJson` 抽出（批量/扫描共用）、`buildBatchPrompt` 增加 occupants/knocks/declare、
+  `stalePeople` 排除转正者、`applyMoodRefresh` 的 post 落 declare。
+- `WxPersonMomentsPage`：personId / contactId 双模式；`WxSlideOver` 新增可选 `swipeBack`；
+  `WechatMomentsPage.filterContactId` 删除；`WxMediaSlot` 角标条件 = declare 或 prompt 非空。
+- i18n：`wx_nearby_refresh_random` / `wx_nearby_refresh_worldbook` / `wx_nearby_empty_guide` /
+  `wx_nearby_delete_is_contact`，走 `_i18n/*.tsv` + `i18n_consolidate.py`。
+
+实现取舍 / 边界：
+
+1. 扫描排除名单对「挂 `worldBookRef` 的联系人」例外——否则世界书角色一转正，其条目每次扫描都被当重名丢掉，无法 upsert。
+2. 同名去重从「本书内」扩到「跨书」：已有另一条目的世界书角色同名，不再建第二个。
+3. 扫描改走 `runModuleTask(BOOK_SCAN)`（V2 §2.2 既有要求：扫描也跟随强力破限），原实现用 `runModuleGeneration`。
+4. 新人敲门落档复用 `applyKnockEvents`、`maxPerSegment=2`：本段老人已敲的名额仍会扣减。
+5. 档案面板不再实时读世界书条目兜底；旧档世界书角色（档案空）在点一次「刷新世界书陌生人」前显示「未知」。
+6. §10 列出的时序类单测（生成失败不删人 / 心情失败整轮中止）未补：模块无既有测试宿主；纯函数（指纹、
+   协议解析、knocks 绑定、declare、转正排除、同名/排除/removed）已覆盖。
+
+遗留：真机场景验证；旧档世界书角色首次需手动重扫补 v2 档案；如真机反馈时序问题优先查 `refreshRandom` 串行段。
