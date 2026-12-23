@@ -767,3 +767,25 @@ A → B → C → D → E → F → G → H。C 与 D–G 文件不重叠，可�
 4. **陌生人朋友圈**每人 4~6 条起、上限 30 条、心情刷新时三成概率追加一条。
 5. **联系人也因此有了「TA 的朋友圈」**，入口放资料页「攻略进度」旁边。
 6. **黑名单只记名字**。AI 生成同名的人会被丢弃；换个相近的名字仍可能出现。够用。
+
+## 14. 实装纪事（2026-12-23，后续会话从这里接手）
+
+A→H 全部完成，交付 `tellev-1.7.1.16-7.apk`（版本号未动、未发 Release），全量 `./gradlew test` 通过，模拟器场景验证由用户自己做。
+
+### 14.1 提交链（4312311/master）
+
+| commit | 内容 |
+|---|---|
+| f69be44 | A 契约：名称即 ID（`WxPlace.name` 唯一标识、renamedByUser/planned）、`WechatMapMigrator` 幂等迁移（接进 `WechatStore.decodeDocument`）、`WechatMapOps.renamePlaceCascade` 级联、设置字段（nearbyGenderMode/nearbyEdgePeople/mapContext）。**A 阶段实际包含全库机械改名**——模型字段改名波及所有引用点，不收口编译就没法单独提交 |
+| 8f5b450 | B 调用层：`WechatComms.runModuleTask`（普通/预设两路径、预设失败回退必提示）、`collectModuleContext`（§2.4 九类材料，`WechatModuleTask.kt` 有调用 × 材料表）、「地图与附近的人」设置页 + 黑名单管理 |
+| 8652556 + 9b236de | C 地图：§10.2/10.3/10.4 提示词新稿、`applyFullMapReplace` / `applyIncrementalChanges` 纯函数、⋯ 菜单 4 项、规划新地点（N）、删地点确认、待规划徽章 |
+| 671c11c | D+E：§10.5 批量生成新稿（`batchComposition` 算 A/B 配比）、shade/intent 归一、敲门 `knockScore` 打分 + knocks JSON 协议、打招呼会话预设路径 `runPresetGreeting`（`buildPresetModeGreetingMessages`）、裁决/开场白走 runModuleTask |
+| 57995ce | F+G：陌生人朋友圈（`person.moments`、`WxPersonMomentsPage`、转正迁入重编号）、MomentPostCard 抽取 + 定位、标签/换一批确认层/拉黑/先生成后删 |
+| 0e6b985 | 测试跟随档案 v2 |
+
+### 14.2 遗留 / 边界（验机时留意）
+
+- 换一批确认层 → 生成失败应什么都不动：只过了纯函数单测，真实 AI 失败路径建议真机试一次。
+- 陌生人朋友圈的赞名单只有「我」（AI 不写别人的赞）；要多人赞需扩协议。
+- 增量 update 无法把 road/region/description 清空为空串（§10.4 协议可省字段语义如此）；坐标对需 x/y 同时给出才生效。
+- 发版门禁照旧（AGENTS.md）：四语言 `guide/update/*.md` + `:app:verifyUpdateGuides`。
