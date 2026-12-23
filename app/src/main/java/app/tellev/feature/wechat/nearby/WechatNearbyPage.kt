@@ -211,7 +211,7 @@ internal fun WechatNearbyPage(
         if (person != null) {
             WxNearbyProfileSheet(
                 person = person,
-                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                placeName = person.placeName,
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null
@@ -320,7 +320,7 @@ private fun PersonRow(
 ) {
     WxNearbyPersonCard(
         person = person,
-        placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+        placeName = person.placeName,
         greetedMe = person.greetedMe,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
@@ -337,7 +337,7 @@ private fun NearbyHeroHeader(
     people: List<WxNearbyPerson>,
 ) {
     val map = data.map
-    val place = map?.places?.firstOrNull { it.id == map.myPlaceId }
+    val place = map?.places?.firstOrNull { it.name == map.myPlace }
     val where = place?.displayName
         ?: map?.myFogRegion?.takeIf { it.isNotBlank() }
         ?: map?.worldName?.takeIf { it.isNotBlank() }

@@ -41,13 +41,13 @@ class WechatActivityOpsTest {
     )
 
     private fun userActivity(maxPeople: Int = 6, startMillis: Long = now + hour) = WxActivity(
-        id = "a1", title = "夜市逛吃", description = "集合后一起吃", placeId = "p1",
+        id = "a1", title = "夜市逛吃", description = "集合后一起吃", placeName = "滨江夜市",
         startMillis = startMillis, organizerId = WX_ME, organizerKind = WechatActivityOps.ORGANIZER_ME,
         maxPeople = maxPeople, status = WechatActivityOps.STATUS_OPEN,
     )
 
     private fun aiActivity(maxPeople: Int = 6, organizerId: String = "n1", startMillis: Long = now + hour) = WxActivity(
-        id = "a2", title = "江边夜跑", placeId = "p2",
+        id = "a2", title = "江边夜跑", placeName = "滨江路",
         startMillis = startMillis, organizerId = organizerId, organizerKind = WechatLocalFeedOps.KIND_NEARBY,
         maxPeople = maxPeople, status = WechatActivityOps.STATUS_OPEN,
     )
@@ -72,7 +72,7 @@ class WechatActivityOpsTest {
     @Test fun `user activity lands with me as organizer and clamped quota`() {
         val updated = WechatActivityOps.withUserActivity(
             dataWith(), title = "  夜市逛吃  ", description = "集合后一起吃",
-            placeId = "p1", startMillis = now + hour, maxPeople = 99, nowMillis = now,
+            placeName = "滨江夜市", startMillis = now + hour, maxPeople = 99, nowMillis = now,
         )
         with(updated.activities.single()) {
             assertEquals("夜市逛吃", title)
@@ -91,21 +91,21 @@ class WechatActivityOpsTest {
         val drafts = WechatActivityOps.parseActivityDrafts(
             reply = """
                 {"activities":[
-                  {"authorId":"n1","title":"江边夜跑","description":"带上水","placeId":"p2","inHours":3,"maxPeople":20},
+                  {"authorId":"n1","title":"江边夜跑","description":"带上水","placeName":"滨江路","inHours":3,"maxPeople":20},
                   {"authorId":"路人","title":"不该出现","inHours":1},
                   {"authorId":"阿澄","title":"坏时间","inHours":99},
                   {"authorId":"n1","title":"  ","inHours":1}
                 ]}
             """.trimIndent(),
             authors = authors,
-            validPlaceIds = setOf("p2"),
+            validPlaceNames = setOf("滨江路"),
             nowMillis = now,
         )
         assertEquals(1, drafts.size)
         with(drafts.single()) {
             assertEquals("n1", organizerId)
             assertEquals(WechatLocalFeedOps.KIND_NEARBY, organizerKind)
-            assertEquals("p2", placeId)
+            assertEquals("滨江路", placeName)
             assertEquals(now + 3 * hour, startMillis)
             assertEquals(WechatActivityOps.MAX_PEOPLE, maxPeople)
         }

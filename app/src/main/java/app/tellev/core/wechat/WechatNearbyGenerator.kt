@@ -79,7 +79,7 @@ internal object WechatNearbyGenerator {
     data class Draft(
         val name: String = "",
         val gender: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
         val region: String = "",
         val profile: WxNearbyProfile = WxNearbyProfile(),
         val avatarPrompt: String = "",
@@ -118,7 +118,7 @@ internal object WechatNearbyGenerator {
             appendLine(inputs.storySummary)
         }
         if (inputs.placeDigest.isNotBlank()) {
-            appendLine("【地点词典】placeId 必须从下面的 id 里选：")
+            appendLine("【地点词典】placeName 只能从下面的地名里选：")
             appendLine(inputs.placeDigest)
         }
         if (inputs.myIdentity.isNotBlank()) {
@@ -138,12 +138,12 @@ internal object WechatNearbyGenerator {
         appendLine("* 性别比例默认女多男少：女性约占三分之二（至少一半以上），男性约占三分之一（约 1~2 人）；")
         appendLine("  除非【用户点题】明确指定了性别，否则保持女多男少，不要全男或男女各半。")
         if (placeNames.isNotEmpty()) {
-            appendLine("* placeId 只能是【地点词典】里的本地地点 id（${placeNames.entries.take(12).joinToString("、") { "${it.key}=${it.value}" }} 等）。")
+            appendLine("* placeName 只能是【地点词典】里的本地地点名（${placeNames.entries.take(12).joinToString("、") { "${it.key}=${it.value}" }} 等）。")
         }
         if (existingNames.isNotEmpty()) {
             appendLine("* 名字不能与这些重名：${existingNames.take(40).joinToString("、")}。")
         }
-        appendLine("* 每人字段：name（中文名）、gender（男|女 之一）、placeId、")
+        appendLine("* 每人字段：name（中文名）、gender（男|女 之一）、placeName（地点名）、")
         appendLine("  profile{identity 身份职业, appearance 样貌（脸型五官、发型发色、妆容、穿搭与配饰，写具体）, ")
         appendLine("  figure 身材（身高、体型、身材曲线与体态，写具体）, personality 性格, speechStyle 说话方式, ")
         appendLine("  relations 与世界/其他角色的关系, bio 背景}、")
@@ -155,13 +155,13 @@ internal object WechatNearbyGenerator {
 
     /**
      * 解析批量生成的回复。去重规则：名字（trim 后）与 [existingNames] 或本批已收的重名 → 丢弃；
-     * placeId 不在 [validPlaceIds] 里 → 置空（人保留，页面显示「未知地点」）；
+     * placeName 不在 [validPlaceNames] 里 → 置空（人保留，页面显示「未知地点」）；
      * [allowRegion] 时才收远方区域名（仅第 3 类用户创建；且须在 [validRegions] 里，否则置空）。
      */
     fun parsePeople(
         reply: String,
         existingNames: Set<String> = emptySet(),
-        validPlaceIds: Set<String> = emptySet(),
+        validPlaceNames: Set<String> = emptySet(),
         validRegions: Set<String> = emptySet(),
         allowRegion: Boolean = false,
     ): ParsedBatch {
@@ -192,7 +192,7 @@ internal object WechatNearbyGenerator {
             people += Draft(
                 name = name,
                 gender = normalizeGender(dto.gender),
-                placeId = dto.placeId.trim().takeIf { it in validPlaceIds } ?: "",
+                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
                 region = (if (allowRegion) dto.region.trim() else "").takeIf { it in validRegions } ?: "",
                 profile = profile,
                 avatarPrompt = dto.avatarPrompt.trim(),
@@ -295,22 +295,22 @@ internal object WechatNearbyGenerator {
         appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
         appendLine("  statusText（此刻在干什么一句话）、recentNotes（最近 1~2 条小动态）。")
         appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
-        appendLine("  placeId 从【地点词典】选；没有合适的可给空数组。")
+        appendLine("  placeName 从【地点词典】选地名；没有合适的可给空数组。")
         if (extraSections.isNotBlank()) {
             appendLine(extraSections)
         }
-        appendLine("只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\"}],\"localEvents\":[{\"text\",\"placeId\"}]}")
+        appendLine("只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\"}],\"localEvents\":[{\"text\",\"placeName\"}]}")
     }
 
     /**
      * 解析懒刷新回复：人员按 id 收（不在 [personIds] 里的丢弃）、心情归一到五档；
-     * 氛围事件整体替换旧的事件（segment 标注），placeId 不在 [validPlaceIds] 里则置空。
+     * 氛围事件整体替换旧的事件（segment 标注），placeName 不在 [validPlaceNames] 里则置空。
      * 敲门事件不走这里（`WechatNearbyKnock.parseEvents`）。
      */
     fun parseMoodRefresh(
         reply: String,
         personIds: Set<String>,
-        validPlaceIds: Set<String> = emptySet(),
+        validPlaceNames: Set<String> = emptySet(),
         segment: String = "",
     ): MoodRefresh {
         val obj = replyJsonObject(reply) ?: return MoodRefresh()
@@ -333,7 +333,7 @@ internal object WechatNearbyGenerator {
             if (text.isEmpty()) return@forEach
             events += WxLocalEvent(
                 text = text,
-                placeId = dto.placeId.trim().takeIf { it in validPlaceIds } ?: "",
+                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
                 segment = segment,
             )
         }
@@ -420,7 +420,7 @@ internal object WechatNearbyGenerator {
     private data class DraftDto(
         val name: String = "",
         val gender: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
         val region: String = "",
         val profile: ProfileDto = ProfileDto(),
         // 也接受扁平字段（模型偶尔不套 profile）。
@@ -448,7 +448,7 @@ internal object WechatNearbyGenerator {
     )
 
     @Serializable
-    private data class EventDto(val text: String = "", val placeId: String = "")
+    private data class EventDto(val text: String = "", val placeName: String = "")
 
     /** 从回复里抠出 JSON 对象：剥代码栅栏，取首个 `{` 到最后一个 `}`。坏 JSON 返回 null。 */
     internal fun replyJsonObject(reply: String): JsonObject? {

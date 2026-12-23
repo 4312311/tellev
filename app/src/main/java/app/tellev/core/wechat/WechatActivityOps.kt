@@ -71,7 +71,7 @@ internal object WechatActivityOps {
         data: WechatData,
         title: String,
         description: String,
-        placeId: String,
+        placeName: String,
         startMillis: Long,
         maxPeople: Int,
         nowMillis: Long,
@@ -82,7 +82,7 @@ internal object WechatActivityOps {
             id = newId(),
             title = trimmed,
             description = description.trim(),
-            placeId = placeId,
+            placeName = placeName,
             startMillis = startMillis,
             organizerId = WX_ME,
             organizerKind = ORGANIZER_ME,
@@ -99,7 +99,7 @@ internal object WechatActivityOps {
         val organizerKind: String = WechatLocalFeedOps.KIND_NEARBY,
         val title: String = "",
         val description: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
         val startMillis: Long = 0L,
         val maxPeople: Int = DEFAULT_PEOPLE,
     )
@@ -109,19 +109,19 @@ internal object WechatActivityOps {
         val authorId: String = "",
         val title: String = "",
         val description: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
         val inHours: Double = Double.NaN,
         val maxPeople: Int = DEFAULT_PEOPLE,
     )
 
     /**
      * 解析动态刷新回复里 AI 发起的活动：发起人须在 [authors]（id → 作者）里、标题非空，
-     * inHours 收 0.5~48（坏值丢弃整条），placeId 不在 [validPlaceIds] 里则置空。
+     * inHours 收 0.5~48（坏值丢弃整条），placeName 不在 [validPlaceNames] 里则置空。
      */
     fun parseActivityDrafts(
         reply: String,
         authors: Map<String, WechatLocalFeedOps.FeedAuthor>,
-        validPlaceIds: Set<String> = emptySet(),
+        validPlaceNames: Set<String> = emptySet(),
         nowMillis: Long,
     ): List<ActivityDraft> {
         val obj = WechatLocalFeedOps.replyJsonObject(reply) ?: return emptyList()
@@ -138,7 +138,7 @@ internal object WechatActivityOps {
                 organizerKind = author.kind,
                 title = title.take(24),
                 description = dto.description.trim().take(120),
-                placeId = dto.placeId.trim().takeIf { it in validPlaceIds } ?: "",
+                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
                 startMillis = nowMillis + (dto.inHours * 3600_000L).toLong(),
                 maxPeople = dto.maxPeople.coerceIn(MIN_PEOPLE, MAX_PEOPLE),
             )
@@ -155,7 +155,7 @@ internal object WechatActivityOps {
                 id = newId(),
                 title = draft.title,
                 description = draft.description,
-                placeId = draft.placeId,
+                placeName = draft.placeName,
                 startMillis = draft.startMillis,
                 organizerId = draft.organizerId,
                 organizerKind = draft.organizerKind,

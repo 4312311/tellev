@@ -17,7 +17,7 @@ class WechatGreetingOpsTest {
         id = "n1",
         name = "林夏",
         source = "generated",
-        placeId = "p1",
+        placeName = "猫咖啡",
         profile = WxNearbyProfile(
             identity = "猫咖啡的店员", appearance = "短发", personality = "外冷内热",
             speechStyle = "话少", relations = "和老板熟", bio = "喜欢晚班的安静",
@@ -310,7 +310,7 @@ class WechatGreetingOpsTest {
         assertEquals("nearby-generated", contact.nearbySource)
         assertTrue(contact.persona.contains("猫咖啡的店员"))
         assertEquals("和老板熟", contact.relation)
-        assertEquals("p1", contact.placeId)
+        assertEquals("猫咖啡", contact.placeName)
 
         val chat = after.chats.single()
         assertEquals(WX_CHAT_SINGLE, chat.type)

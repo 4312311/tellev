@@ -38,7 +38,8 @@ data class WxMapLayout(
 
 /** 一个图钉的最终位置（归一化 0..1）。 */
 data class WxPlacedPin(
-    val placeId: String,
+    /** 地点名（名称即 ID）。 */
+    val placeName: String,
     val x: Float,
     val y: Float,
     val road: String,
@@ -142,8 +143,8 @@ class WxMapEngineStub : WxMapEngine {
     override fun validate(map: WxMapData): WxMapValidation = WxMapValidation()
 
     override fun layout(map: WxMapData): WxMapLayout = WxMapLayout(
-        places = map.places.filter { it.region.isEmpty() && it.x >= 0f && it.y >= 0f }
-            .map { WxPlacedPin(it.id, it.x, it.y, it.road) },
+        places = map.places.filter { it.region.isEmpty() && it.planned && it.x >= 0f && it.y >= 0f }
+            .map { WxPlacedPin(it.name, it.x, it.y, it.road) },
         roads = emptyList(),
         river = null,
         parks = emptyList(),
@@ -168,7 +169,8 @@ class WxMapEngineReal : WxMapEngine {
     // ------------------------------------------------------------------
 
     override fun validate(map: WxMapData): WxMapValidation {
-        val local = map.places.filter { it.region.isEmpty() }
+        // 待规划地点（V2 §4.2：只有名字）不参与校验与布局。
+        val local = map.places.filter { it.region.isEmpty() && it.planned }
         val issues = mutableListOf<WxMapIssue>()
         if (local.size > WxMapRules.MAX_LOCAL_PLACES) {
             issues += WxMapIssue(
@@ -183,11 +185,11 @@ class WxMapEngineReal : WxMapEngine {
             when {
                 missing -> {
                     illegal++
-                    issues += WxMapIssue(placeId = place.id, code = CODE_MISSING_COORD, message = "缺少坐标")
+                    issues += WxMapIssue(placeName = place.name, code = CODE_MISSING_COORD, message = "缺少坐标")
                 }
                 outOfBounds -> {
                     illegal++
-                    issues += WxMapIssue(placeId = place.id, code = CODE_OUT_OF_BOUNDS, message = "坐标越出画布")
+                    issues += WxMapIssue(placeName = place.name, code = CODE_OUT_OF_BOUNDS, message = "坐标越出画布")
                 }
             }
         }
@@ -198,7 +200,7 @@ class WxMapEngineReal : WxMapEngine {
                 val pb = placed[b].value
                 if (WxMapLayoutMath.dist(pa.x, pa.y, pb.x, pb.y) < WxMapRules.OVERLAP) {
                     // 报其中一侧（后者），避免同一个问题刷两条。
-                    issues += WxMapIssue(placeId = pb.id, code = CODE_OVERLAP, message = "与「${pa.displayName}」距离过近")
+                    issues += WxMapIssue(placeName = pb.name, code = CODE_OVERLAP, message = "与「${pa.displayName}」距离过近")
                 }
             }
         }
@@ -212,7 +214,7 @@ class WxMapEngineReal : WxMapEngine {
     // ------------------------------------------------------------------
 
     override fun layout(map: WxMapData): WxMapLayout {
-        val local = map.places.filter { it.region.isEmpty() }
+        val local = map.places.filter { it.region.isEmpty() && it.planned }
         val validation = validate(map)
         var corrected = false
         var wholeFallback = false
@@ -285,7 +287,7 @@ class WxMapEngineReal : WxMapEngine {
             corrected = fixed.any { it }
         }
 
-        val placedPins = local.mapIndexed { i, p -> WxPlacedPin(p.id, pins[i].x, pins[i].y, p.road) }
+        val placedPins = local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) }
 
         // ② 同名成路（主路）：road 字段分组，≥2 个地点按主方向排序后 Catmull-Rom 过点。
         val roads = mutableListOf<WxRoadPath>()
@@ -420,7 +422,7 @@ class WxMapEngineReal : WxMapEngine {
             val districtRnd = Random(wxMapSeed(map.id, FEATURE_DISTRICT))
             for (district in map.districts) {
                 if (district.name.isBlank()) continue
-                val idxs = district.placeIds.mapNotNull { id -> local.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                val idxs = district.places.mapNotNull { name -> local.indexOfFirst { it.name == name }.takeIf { it >= 0 } }
                 val center = if (idxs.isEmpty()) {
                     WxMapLayoutMath.findFreeSpot(pins, districtRnd, WxMapRules.PLACE_BUFFER)
                 } else {
@@ -477,13 +479,13 @@ class WxMapEngineReal : WxMapEngine {
     }
 
     /**
-     * 雾团锚点：从「我」（myPlaceId 图钉，无则画布中心）按索引均分角度向外打射线，
+     * 雾团锚点：从「我」（myPlace 图钉，无则画布中心）按索引均分角度向外打射线，
      * 命中画布边缘带内框（§13：雾团分散在「我」周围、贴着地图边缘）。
      * 原点先钳到 [FOG_ORIGIN_MARGIN, 1-...]，避免「我」贴边时射线落点挤成一点。
      */
     private fun fogAnchors(map: WxMapData, pins: List<WxPoint>, local: List<WxPlace>): List<WxFogAnchor> {
         if (map.fogRegions.isEmpty()) return emptyList()
-        val meIdx = local.indexOfFirst { it.id == map.myPlaceId }
+        val meIdx = local.indexOfFirst { it.name == map.myPlace }
         val raw = if (meIdx >= 0) pins[meIdx] else WxPoint(0.5f, 0.5f)
         val me = WxPoint(
             raw.x.coerceIn(WxMapRules.FOG_ORIGIN_MARGIN, 1f - WxMapRules.FOG_ORIGIN_MARGIN),

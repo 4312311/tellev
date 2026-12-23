@@ -21,8 +21,8 @@ class WxMapEngineTest {
         places: List<WxPlace> = emptyList(),
         districts: List<WxDistrict> = emptyList(),
         fogRegions: List<WxFogRegion> = emptyList(),
-        myPlaceId: String = "",
-    ) = WxMapData(id = id, worldName = "滨江市", places = places, districts = districts, fogRegions = fogRegions, myPlaceId = myPlaceId)
+        myPlace: String = "",
+    ) = WxMapData(id = id, worldName = "滨江市", places = places, districts = districts, fogRegions = fogRegions, myPlace = myPlace)
 
     private fun place(id: String, name: String, x: Float, y: Float, road: String = "", region: String = "") =
         WxPlace(id = id, name = name, type = "other", x = x, y = y, road = road, region = region)
@@ -40,9 +40,9 @@ class WxMapEngineTest {
                 place("p4", "书店", 0.8f, 0.62f, road = "梧桐街"),
                 place("p5", "便利店", 0.5f, 0.5f),
             ),
-            districts = listOf(WxDistrict(name = "老城区", placeIds = listOf("p1", "p3"))),
+            districts = listOf(WxDistrict(name = "老城区", places = listOf("家", "咖啡店"))),
             fogRegions = listOf(WxFogRegion(name = "青云宗"), WxFogRegion(name = "樱岛")),
-            myPlaceId = "p1",
+            myPlace = "家",
         )
         val a = engine.layout(world)
         val b = WxMapEngineReal().layout(world)
@@ -63,15 +63,15 @@ class WxMapEngineTest {
             ),
         )
         val validation = engine.validate(world)
-        assertTrue(validation.errors.any { it.code == WxMapEngineReal.CODE_OVERLAP && it.placeId == "p2" })
+        assertTrue(validation.errors.any { it.code == WxMapEngineReal.CODE_OVERLAP && it.placeName == "公司" })
         val layout = engine.layout(world)
         assertTrue(layout.corrected)
         assertFalse(layout.wholeFallback)
-        val byId = layout.places.associateBy { it.placeId }
-        val d = WxMapLayoutMath.dist(byId.getValue("p1").x, byId.getValue("p1").y, byId.getValue("p2").x, byId.getValue("p2").y)
+        val byName = layout.places.associateBy { it.placeName }
+        val d = WxMapLayoutMath.dist(byName.getValue("家").x, byName.getValue("家").y, byName.getValue("公司").x, byName.getValue("公司").y)
         assertTrue("actual distance $d", d >= WxMapRules.OVERLAP - 1e-3f)
         // 未涉事的地点不动。
-        assertEquals(0.7f, byId.getValue("p3").x, 1e-5f)
+        assertEquals(0.7f, byName.getValue("咖啡店").x, 1e-5f)
     }
 
     @Test fun `out of bounds pins are clamped into the canvas margins`() {
@@ -93,16 +93,16 @@ class WxMapEngineTest {
             ),
         )
         val validation = engine.validate(world)
-        assertTrue(validation.errors.any { it.code == WxMapEngineReal.CODE_MISSING_COORD && it.placeId == "p3" })
+        assertTrue(validation.errors.any { it.code == WxMapEngineReal.CODE_MISSING_COORD && it.placeName == "咖啡店" })
         assertFalse(validation.severe)
         val layout = engine.layout(world)
         assertTrue(layout.corrected)
         assertFalse(layout.wholeFallback)
         assertEquals(3, layout.places.size)
-        val filled = layout.places.first { it.placeId == "p3" }
+        val filled = layout.places.first { it.placeName == "咖啡店" }
         assertTrue(filled.x >= 0f && filled.x <= 1f && filled.y >= 0f && filled.y <= 1f)
         // 补位点不与已有图钉重叠。
-        val others = layout.places.filter { it.placeId != "p3" }
+        val others = layout.places.filter { it.placeName != "咖啡店" }
         assertTrue(
             others.all { WxMapLayoutMath.dist(filled.x, filled.y, it.x, it.y) >= WxMapRules.OVERLAP - 1e-3f },
         )
@@ -148,7 +148,7 @@ class WxMapEngineTest {
             fogRegions = listOf(WxFogRegion(name = "樱岛")),
         )
         val layout = engine.layout(world)
-        assertEquals(listOf("p1"), layout.places.map { it.placeId })
+        assertEquals(listOf("家"), layout.places.map { it.placeName })
         assertEquals(1, layout.fogAnchors.size)
         assertEquals("樱岛", layout.fogAnchors.first().region)
     }
@@ -253,7 +253,7 @@ class WxMapEngineTest {
             assertTrue(river.width >= WxMapRules.RIVER_WIDTH_MIN && river.width <= WxMapRules.RIVER_WIDTH_MAX)
             for (pin in layout.places) {
                 val d = WxMapLayoutMath.polylineDist(pin.x, pin.y, river.points)
-                assertTrue("river too close to ${pin.placeId}: $d", d >= WxMapRules.RIVER_PLACE_BUFFER - 1e-3f)
+                assertTrue("river too close to ${pin.placeName}: $d", d >= WxMapRules.RIVER_PLACE_BUFFER - 1e-3f)
             }
         }
     }
@@ -275,8 +275,8 @@ class WxMapEngineTest {
         val world = map(
             places = listOf(place("p1", "家", 0.3f, 0.3f), place("p2", "公司", 0.4f, 0.4f)),
             districts = listOf(
-                WxDistrict(name = "老城区", placeIds = listOf("p1", "p2"), side = "城市中心"),
-                WxDistrict(name = "", placeIds = listOf("p1")),
+                WxDistrict(name = "老城区", places = listOf("家", "公司"), side = "城市中心"),
+                WxDistrict(name = "", places = listOf("家")),
             ),
         )
         val layout = engine.layout(world)
@@ -291,7 +291,7 @@ class WxMapEngineTest {
         val world = map(
             places = listOf(place("p1", "家", 0.3f, 0.3f)),
             fogRegions = listOf(WxFogRegion(name = "青云宗"), WxFogRegion(name = "魔都"), WxFogRegion(name = "樱岛"), WxFogRegion(name = "海外")),
-            myPlaceId = "p1",
+            myPlace = "家",
         )
         val layout = engine.layout(world)
         assertEquals(4, layout.fogAnchors.size)
@@ -313,7 +313,7 @@ class WxMapEngineTest {
         val world = map(
             places = listOf(place("p1", "家", 0.5f, 0.5f)),
             fogRegions = listOf(WxFogRegion(name = "青云宗"), WxFogRegion(name = "魔都"), WxFogRegion(name = "樱岛"), WxFogRegion(name = "海外")),
-            myPlaceId = "p1",
+            myPlace = "家",
         )
         val layout = engine.layout(world)
         // 旧实现半径 0.42 会让锚点落在 (0.08..0.92) 的中部；现在每个锚点都必须贴边。
@@ -326,7 +326,7 @@ class WxMapEngineTest {
         val world = map(
             places = listOf(place("p1", "家", 0.02f, 0.5f)),
             fogRegions = listOf(WxFogRegion(name = "甲"), WxFogRegion(name = "乙"), WxFogRegion(name = "丙"), WxFogRegion(name = "丁")),
-            myPlaceId = "p1",
+            myPlace = "家",
         )
         val layout = engine.layout(world)
         assertEquals(4, layout.fogAnchors.size)

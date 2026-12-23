@@ -623,7 +623,7 @@ internal object WechatGreetingOps {
             avatarPath = person.avatarPath.orEmpty(),
             avatarPrompt = person.avatarPrompt,
             source = "ai",
-            placeId = person.placeId.takeIf { it.isNotBlank() },
+            placeName = person.placeName.takeIf { it.isNotBlank() },
             placeRegion = person.region,
             worldBookRef = person.worldBookRef,
             nearbySource = "nearby-" + person.source,

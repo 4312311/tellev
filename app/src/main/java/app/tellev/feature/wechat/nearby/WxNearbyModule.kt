@@ -141,7 +141,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             inputs = inputs,
             count = range.random(),
             existingNames = existingNames.toSet(),
-            placeNames = localPlaces(map).associate { it.id to it.displayName },
+            placeNames = localPlaces(map).associate { it.name to it.displayName },
             directive = directive,
         )
         val reply = host.comms.runModuleGeneration(prompt, WechatNearbyGenerator.USER_TURN)
@@ -152,7 +152,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = reply.text,
             existingNames = existingNames.toSet(),
-            validPlaceIds = localPlaces(map).map { it.id }.toSet(),
+            validPlaceNames = localPlaces(map).map { it.name }.toSet(),
             validRegions = map.fogRegions.map { it.name }.toSet(),
             // 只有第 3 类可以指定进远方雾团（第 1 类只出在本地主城，§3）。
             allowRegion = persisted,
@@ -169,7 +169,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 gender = draft.gender,
                 source = if (persisted) "user" else "generated",
                 region = draft.region,
-                placeId = draft.placeId,
+                placeName = draft.placeName,
                 profile = draft.profile,
                 avatarPrompt = draft.avatarPrompt,
                 mood = draft.mood,
@@ -316,7 +316,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     id = person.id,
                     name = person.name,
                     persona = WechatNearbyGenerator.personaText(person, worldEntryContent(person.worldBookRef, shared)),
-                    placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                    placeName = person.placeName,
                     interacted = person.interacted,
                 )
             },
@@ -331,7 +331,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val parsed = WechatNearbyGenerator.parseMoodRefresh(
             reply = reply.text,
             personIds = stale.map { it.id }.toSet(),
-            validPlaceIds = map?.places.orEmpty().map { it.id }.toSet(),
+            validPlaceNames = map?.places.orEmpty().map { it.name }.toSet(),
             segment = segment,
         )
         val knockEvents = WechatNearbyKnock.parseEvents(reply.text, host.data.value)
@@ -380,14 +380,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             runCatching { host.comms.sharedContext(it, data) }.getOrNull()
         } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
 
-        val myPlace = map?.places?.firstOrNull { it.id == map.myPlaceId }
+        val myPlace = map?.places?.firstOrNull { it.name == map.myPlace }
         return WechatNearbyGenerator.Inputs(
             worldBackground = shared.characterContext.trim(),
             worldBookText = shared.worldText.trim(),
             storySummary = shared.storyContext.trim(),
             placeDigest = localPlaces(map).joinToString("\n") { place ->
                 val desc = place.description.takeIf { it.isNotBlank() }?.let { " ${it.take(40)}" }.orEmpty()
-                "- ${place.id}：${place.displayName}（${place.type}）$desc"
+                "- ${place.name}：${place.displayName}（${place.type}）$desc"
             },
             myIdentity = buildString {
                 if (data.userInfo.nickname.isNotBlank()) append(data.userInfo.nickname)

@@ -7,6 +7,7 @@ import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocalFeedOps
 import app.tellev.core.wechat.WechatNearbyGenerator
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxActivity
@@ -84,12 +85,12 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     }
 
     /** 用户发帖（authorKind="me"，直接落档不调 AI）。 */
-    fun userPost(text: String, placeId: String) {
+    fun userPost(text: String, placeName: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         host.scope.launch {
             host.updatePhone {
-                WechatLocalFeedOps.withUserPost(it, trimmed, placeId, it.nowMillis)
+                WechatLocalFeedOps.withUserPost(it, trimmed, placeName, it.nowMillis)
             }
         }
     }
@@ -125,7 +126,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     post = updatedPost,
                     author = author,
                     commentText = trimmed,
-                    placeName = placeNameOf(current, updatedPost.placeId),
+                    placeName = placeNameOf(current, updatedPost.placeName),
                     myName = current.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(current.nowMillis)),
                 )
@@ -158,7 +159,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // ------------------------------------------------------------------
 
     /** 用户发布活动（发起人 = 我；时间档位在 core 的 [WechatActivityOps.resolveStartMillis] 解）。 */
-    fun publishActivity(title: String, description: String, placeId: String, timeBucket: String, maxPeople: Int) {
+    fun publishActivity(title: String, description: String, placeName: String, timeBucket: String, maxPeople: Int) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {
             host.reportError(UiStrings.get(S.wx_activity_need_title))
@@ -170,7 +171,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     data = current,
                     title = trimmed,
                     description = description,
-                    placeId = placeId,
+                    placeName = placeName,
                     startMillis = WechatActivityOps.resolveStartMillis(current.nowMillis, timeBucket),
                     maxPeople = maxPeople,
                     nowMillis = current.nowMillis,
@@ -196,7 +197,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     .coerceAtLeast(1)
                 val prompt = WechatActivityOps.buildRecruitPrompt(
                     activity = activity,
-                    placeName = placeNameOf(snapshot, activity.placeId),
+                    placeName = placeNameOf(snapshot, activity.placeName),
                     candidates = candidates,
                     needed = needed,
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
@@ -247,7 +248,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 }
                 val prompt = WechatActivityOps.buildGroupOpeningPrompt(
                     activity = activity,
-                    placeName = placeNameOf(snapshot, activity.placeId),
+                    placeName = placeNameOf(snapshot, activity.placeName),
                     participants = participantPeople.map { it.candidate },
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
@@ -280,7 +281,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 val people = participantsOf(snapshot, activity)
                 val prompt = WechatActivityOps.buildEncounterPrompt(
                     activity = activity,
-                    placeName = placeNameOf(snapshot, activity.placeId),
+                    placeName = placeNameOf(snapshot, activity.placeName),
                     participants = people.map { it.candidate },
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     myPlaceName = myPlaceNameOf(snapshot),
@@ -322,13 +323,13 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
 
         val segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
-        val myPlace = map?.places?.firstOrNull { it.id == map.myPlaceId }
+        val myPlace = map?.places?.firstOrNull { it.name == map.myPlace }
         return WechatLocalFeedOps.FeedInputs(
             worldBackground = shared.characterContext.trim(),
             worldBookText = shared.worldText.trim(),
             storySummary = shared.storyContext.trim(),
             placeDigest = localPlaces(map).joinToString("\n") { place ->
-                "- ${place.id}：${place.displayName}（${place.type}）"
+                "- ${place.name}：${place.displayName}（${place.type}）"
             },
             authorsDigest = feedAuthors(data)
                 .joinToString("\n") { author ->
@@ -359,7 +360,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 name = person.name,
                 kind = WechatLocalFeedOps.KIND_NEARBY,
                 persona = WechatGreetingProfile.personaOf(person, host),
-                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                placeName = person.placeName,
                 statusText = person.statusText,
             )
         }
@@ -369,7 +370,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 name = contact.displayName(),
                 kind = WechatLocalFeedOps.KIND_CONTACT,
                 persona = contact.persona.ifBlank { contact.relation }.take(120),
-                placeName = map?.places?.firstOrNull { it.id == contact.placeId }?.displayName.orEmpty(),
+                placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
                 statusText = "",
             )
         }
@@ -408,7 +409,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 id = person.id,
                 name = person.name,
                 persona = WechatGreetingProfile.personaOf(person, host).take(120),
-                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                placeName = person.placeName,
                 mood = person.mood?.mood.orEmpty(),
             )
         }
@@ -418,7 +419,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 id = contact.id,
                 name = contact.displayName(),
                 persona = contact.persona.ifBlank { contact.relation }.take(120),
-                placeName = map?.places?.firstOrNull { it.id == contact.placeId }?.displayName.orEmpty(),
+                placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
             )
         }
         return out
@@ -441,7 +442,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         id = person.id,
                         name = person.name,
                         persona = WechatGreetingProfile.personaOf(person, host).take(160),
-                        placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                        placeName = person.placeName,
                     ),
                 )
                 continue
@@ -455,7 +456,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         id = contact.id,
                         name = contact.displayName(),
                         persona = contact.persona.ifBlank { contact.relation }.take(160),
-                        placeName = map?.places?.firstOrNull { it.id == contact.placeId }?.displayName.orEmpty(),
+                        placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
                     ),
                 )
             }
@@ -496,12 +497,12 @@ internal class WxFeedModule(private val host: WxModuleHost) {
             host.reportError(reply.error)
             return
         }
-        val validPlaceIds = localPlaces(map).map { it.id }.toSet()
-        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, authors, validPlaceIds)
+        val validPlaceNames = localPlaces(map).map { it.name }.toSet()
+        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, authors, validPlaceNames)
         val activityDrafts = WechatActivityOps.parseActivityDrafts(
             reply = reply.text,
             authors = authors,
-            validPlaceIds = validPlaceIds,
+            validPlaceNames = validPlaceNames,
             nowMillis = data.nowMillis,
         )
         if (drafts.isEmpty() && activityDrafts.isEmpty()) {
@@ -553,13 +554,13 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     }
 
     /** 地点显示名（用户改名优先）。 */
-    private fun placeNameOf(data: WechatData, placeId: String): String =
-        data.map?.places?.firstOrNull { it.id == placeId }?.displayName.orEmpty()
+    private fun placeNameOf(data: WechatData, placeName: String): String =
+        data.map?.places?.firstOrNull { it.name == placeName }?.displayName.orEmpty()
 
     /** 「我」此刻所在地点名（偶遇开场交代来处用）。 */
     private fun myPlaceNameOf(data: WechatData): String {
         val map = data.map ?: return ""
-        return map.places.firstOrNull { it.id == map.myPlaceId }?.displayName
+        return map.places.firstOrNull { it.name == map.myPlace }?.displayName
             ?.ifBlank { map.myFogRegion } ?: map.myFogRegion
     }
 

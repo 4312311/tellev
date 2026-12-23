@@ -118,7 +118,7 @@ internal fun WxLocalFeedTab(
                         WxTextButton(
                             text = stringResource(R.string.wx_feed_publish),
                             onClick = {
-                                module.userPost(postDraft, placeId = "")
+                                module.userPost(postDraft, placeName = "")
                                 postDraft = ""
                             },
                         )
@@ -147,7 +147,7 @@ internal fun WxLocalFeedTab(
                     WxActivityCard(
                         data = data,
                         activity = activity,
-                        placeName = map?.places?.firstOrNull { it.id == activity.placeId }?.displayName.orEmpty(),
+                        placeName = activity.placeName,
                         timeText = activityTimeText(data, activity),
                         organizerName = organizerLabel(data, activity),
                         onRecruit = { module.recruit(activity.id) },
@@ -175,7 +175,7 @@ internal fun WxLocalFeedTab(
                         data = data,
                         post = post,
                         authorName = feedAuthorLabel(data, post),
-                        placeName = map?.places?.firstOrNull { it.id == post.placeId }?.displayName.orEmpty(),
+                        placeName = post.placeName,
                         timeText = feedTimeText(data, post.createdAtMillis),
                         canGreet = WechatLocalFeedOps.canGreetAuthor(data, post),
                         expanded = expandedPostId == post.id,
@@ -233,8 +233,8 @@ internal fun WxLocalFeedTab(
         ActivityPublishDialog(
             data = data,
             onDismiss = { publishDialog = false },
-            onPublish = { title, description, placeId, bucket, maxPeople ->
-                module.publishActivity(title, description, placeId, bucket, maxPeople)
+            onPublish = { title, description, placeName, bucket, maxPeople ->
+                module.publishActivity(title, description, placeName, bucket, maxPeople)
                 publishDialog = false
             },
         )
@@ -301,11 +301,11 @@ private fun organizerLabel(data: WechatData, activity: WxActivity): String =
 private fun ActivityPublishDialog(
     data: WechatData,
     onDismiss: () -> Unit,
-    onPublish: (title: String, description: String, placeId: String, bucket: String, maxPeople: Int) -> Unit,
+    onPublish: (title: String, description: String, placeName: String, bucket: String, maxPeople: Int) -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
-    var placeId by rememberSaveable { mutableStateOf("") }
+    var placeName by rememberSaveable { mutableStateOf("") }
     var placeSheet by rememberSaveable { mutableStateOf(false) }
     var bucket by rememberSaveable { mutableStateOf(WechatActivityOps.BUCKET_SOON) }
     var maxPeople by rememberSaveable { mutableStateOf(WechatActivityOps.DEFAULT_PEOPLE) }
@@ -335,7 +335,7 @@ private fun ActivityPublishDialog(
                 )
                 DialogFieldLabel(stringResource(R.string.wx_activity_place_label))
                 Text(
-                    text = places.firstOrNull { it.id == placeId }?.displayName
+                    text = places.firstOrNull { it.name == placeName }?.displayName
                         ?: stringResource(R.string.wx_activity_place_none),
                     fontSize = 15.sp,
                     color = Wx.brand,
@@ -373,7 +373,7 @@ private fun ActivityPublishDialog(
         confirmText = stringResource(R.string.wx_activity_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
         confirmEnabled = title.isNotBlank(),
-        onConfirm = { onPublish(title.trim(), description.trim(), placeId, bucket, maxPeople) },
+        onConfirm = { onPublish(title.trim(), description.trim(), placeName, bucket, maxPeople) },
     )
 
     if (placeSheet) {
@@ -387,7 +387,7 @@ private fun ActivityPublishDialog(
             },
             cancelText = stringResource(R.string.wx_nearby_cancel),
             onSelectItem = { index ->
-                placeId = if (index == 0) "" else places.getOrNull(index - 1)?.id ?: ""
+                placeName = if (index == 0) "" else places.getOrNull(index - 1)?.name ?: ""
                 placeSheet = false
             },
         )

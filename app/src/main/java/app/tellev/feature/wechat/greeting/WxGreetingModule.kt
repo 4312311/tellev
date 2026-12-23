@@ -264,5 +264,5 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
 
     /** 对方此刻所在地点的显示名（用户改名优先；没有位置时为空）。 */
     private fun placeNameOf(data: WechatData, person: app.tellev.core.wechat.WxNearbyPerson): String =
-        data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
+        person.placeName
 }

@@ -2,6 +2,7 @@ package app.tellev.core.wechat
 
 import app.tellev.core.storage.JournaledFileWriter
 import app.tellev.core.storage.StDirectoryLayout
+import app.tellev.core.wechat.map.WechatMapMigrator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,10 +50,12 @@ class WechatStore(private val layout: StDirectoryLayout) {
         }.getOrDefault(WechatData())
     }
 
-    /** Decode one stored phone and apply the idempotent legacy repairs (bad AI replies). */
+    /** Decode one stored phone and apply the idempotent legacy repairs (bad AI replies) + map schema migration. */
     private fun decodeDocument(text: String): WechatData =
         WechatReplyAssembler.normalizeLegacy(
-            WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), text)),
+            WechatMapMigrator.migrate(
+                WechatMomentsOps.withCommentNos(json.decodeFromString(WechatData.serializer(), text)),
+            )
         )
 
     suspend fun write(sessionId: String, data: WechatData) {

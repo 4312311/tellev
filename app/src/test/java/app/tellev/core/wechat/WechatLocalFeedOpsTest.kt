@@ -14,7 +14,7 @@ class WechatLocalFeedOpsTest {
 
     private val now = 1_763_600_000_000L
 
-    private val person = WxNearbyPerson(id = "n1", name = "林夏", source = "generated", placeId = "p1")
+    private val person = WxNearbyPerson(id = "n1", name = "林夏", source = "generated", placeName = "猫咖啡")
     private val contact = WxContact(id = "阿澄", nickname = "阿澄", persona = "青梅竹马，话多")
 
     private fun dataWith(
@@ -46,7 +46,7 @@ class WechatLocalFeedOpsTest {
                 worldBackground = "滨江市，现代都市",
                 authorsDigest = "* n1｜林夏｜猫咖啡的店员",
                 localEvents = "- 今晚广场有夜市",
-                placeDigest = "- p1：猫咖啡（cafe）",
+                placeDigest = "- 猫咖啡（cafe）",
                 myIdentity = "江棠",
                 dayPart = "晚上",
             ),
@@ -62,19 +62,19 @@ class WechatLocalFeedOpsTest {
     @Test fun `parse keeps only known authors with valid places`() {
         val drafts = WechatLocalFeedOps.parseFeedDrafts(
             reply = reply(
-                """{"authorId":"n1","text":"新豆子到了","imagePrompt":"coffee beans","placeId":"p1"}""",
+                """{"authorId":"n1","text":"新豆子到了","imagePrompt":"coffee beans","placeName":"猫咖啡"}""",
                 """{"authorId":"路人","text":"不认识的人"}""",
                 """{"authorId":"n1","text":"   "}""",
-                """{"authorId":"阿澄","text":"来猫咖啡？","placeId":"不存在"}""",
+                """{"authorId":"阿澄","text":"来猫咖啡？","placeName":"不存在"}""",
             ),
             authors = authors,
-            validPlaceIds = setOf("p1"),
+            validPlaceNames = setOf("猫咖啡"),
         )
         assertEquals(2, drafts.size)
         assertEquals(WechatLocalFeedOps.KIND_NEARBY, drafts[0].authorKind)
-        assertEquals("p1", drafts[0].placeId)
+        assertEquals("猫咖啡", drafts[0].placeName)
         assertEquals(WechatLocalFeedOps.KIND_CONTACT, drafts[1].authorKind)
-        assertEquals("", drafts[1].placeId)
+        assertEquals("", drafts[1].placeName)
     }
 
     @Test fun `parse drops duplicate author with same text`() {
@@ -166,7 +166,7 @@ class WechatLocalFeedOpsTest {
         val updated = WechatLocalFeedOps.withUserPost(
             dataWith(posts = listOf(WxFeedPost(id = "p0", authorId = "n1", text = "AI帖"))),
             text = "  谁知道今晚夜市几点开  ",
-            placeId = "p1",
+            placeName = "猫咖啡",
             nowMillis = now,
         )
         val posts = updated.localFeed!!.posts
@@ -175,7 +175,7 @@ class WechatLocalFeedOpsTest {
         assertEquals(WX_ME, mine.authorId)
         assertEquals(WechatLocalFeedOps.KIND_ME, mine.authorKind)
         assertEquals("谁知道今晚夜市几点开", mine.text)
-        assertEquals("p1", mine.placeId)
+        assertEquals("猫咖啡", mine.placeName)
         assertFalse(mine.fromAi)
     }
 

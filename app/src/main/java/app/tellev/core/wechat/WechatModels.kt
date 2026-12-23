@@ -220,13 +220,15 @@ data class WxContact(
      * ⋯ 菜单上传或恢复默认，按联系人各存一张。
      */
     val callBackgroundPath: String = "",
-    // ---- 地图 / 附近的人（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md）----
+    // ---- 地图 / 附近的人（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md，二期名称即 ID）----
     /**
-     * 当前所在地点：[WxMapData.places] 的 id（位置协议标签 / 定位消息 / 作息表回落写这里）。
+     * 当前所在地点：地点名（位置协议标签 / 定位消息 / 作息表回落写这里）。
      * null = 还没定过位（地图未初始化或从无声明）。
      */
+    val placeName: String? = null,
+    /** 旧档迁移前存的地点 id；迁移器换算进 [placeName] 后不再读写。 */
     val placeId: String? = null,
-    /** 所在远方区域名；"" = 本地主城（与 [placeId] 二选一：远方联系人只挂 region）。 */
+    /** 所在远方区域名；"" = 本地主城（与 [placeName] 二选一：远方联系人只挂 region）。 */
     val placeRegion: String = "",
     /** 位置的来源 ∈ story|wechat|routine|manual（标签 / 消息 / 作息表 / 手动），过期回落判断用。 */
     val placeSource: String = "",
@@ -752,6 +754,8 @@ data class WechatData(
     val activities: List<WxActivity> = emptyList(),
     /** 世界书角色扫描结果（bookId → 扫描）；条目数变化时重扫。 */
     val worldBookScans: Map<String, WxWorldBookScan> = emptyMap(),
+    /** 附近的人黑名单（只记名字，V2 §9.5）：生成同名即丢、永不进敲门候选。 */
+    val nearbyBlocklist: List<String> = emptyList(),
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

@@ -2,7 +2,6 @@ package app.tellev.core.wechat
 
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.MessageReasoning
-import java.util.UUID
 
 /**
  * 位置标签协议的解析与落档（M2；设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §2 / §18.5）。
@@ -30,9 +29,6 @@ internal object WechatLocationOps {
     /** 地点名的远方区域后缀（`地点@区域`）。 */
     private val REGION_MARKS = charArrayOf('@', '＠')
 
-    private fun newId(prefix: String): String =
-        "$prefix-${System.currentTimeMillis()}-${UUID.randomUUID().toString().substring(0, 6)}"
-
     /**
      * 正文楼层同步时的位置解析钩子。逐层剥掉内嵌思考块（与抽块同一套 [MessageReasoning.block]），
      * 再扫所有 `<location>` 块：块内每行 `角色=地点`（可带 `地点@区域` 标注远方区域）。
@@ -56,17 +52,18 @@ internal object WechatLocationOps {
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
         val contactUpdates = HashMap<String, ContactPlace>()
-        var myPlaceId: String? = null
+        var myPlace: String? = null
         var myFogRegion: String? = null
         for (setting in settings) {
             val existing = byName[setting.place]
             val place = existing ?: run {
                 val added = WxPlace(
-                    id = newId("wxp"),
                     name = setting.place,
                     type = "other",
                     region = setting.region,
                     source = "ai",
+                    // 正文自动追加的生地名：只有名字，待规划（不画图、不占名额，V2 §4.2）。
+                    planned = false,
                 )
                 byName[setting.place] = added
                 places = places + added
@@ -74,25 +71,25 @@ internal object WechatLocationOps {
             }
             when (val who = setting.who) {
                 is StoryWho.Me ->
-                    // 「我」：本地挂地点 id，远方只挂区域（二选一，另一个清空）。
+                    // 「我」：本地挂地点名，远方只挂区域（二选一，另一个清空）。
                     if (setting.region.isEmpty()) {
-                        myPlaceId = place.id
+                        myPlace = place.name
                         myFogRegion = ""
                     } else {
-                        myPlaceId = ""
+                        myPlace = ""
                         myFogRegion = setting.region
                     }
                 is StoryWho.Contact -> contactUpdates[who.contact.id] = ContactPlace(
-                    // 远方角色不挂本地地点 id：placeId 置空、只挂区域。
-                    placeId = if (setting.region.isEmpty()) place.id else null,
+                    // 远方角色不挂本地地点：placeName 置空、只挂区域。
+                    placeName = if (setting.region.isEmpty()) place.name else null,
                     region = setting.region,
                 )
             }
         }
-        if (contactUpdates.isEmpty() && myPlaceId == null && myFogRegion == null && places == map.places) return data
+        if (contactUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) return data
         val newMap = map.copy(
             places = places,
-            myPlaceId = myPlaceId ?: map.myPlaceId,
+            myPlace = myPlace ?: map.myPlace,
             myFogRegion = myFogRegion ?: map.myFogRegion,
         )
         return data.copy(
@@ -100,7 +97,7 @@ internal object WechatLocationOps {
             contacts = data.contacts.map {
                 contactUpdates[it.id]?.let { p ->
                     it.copy(
-                        placeId = p.placeId,
+                        placeName = p.placeName,
                         placeRegion = p.region,
                         placeSource = SOURCE_STORY,
                         placeSetAtMillis = data.nowMillis,
@@ -124,27 +121,28 @@ internal object WechatLocationOps {
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
-        var placeId: String? = null
+        var placeName: String? = null
         for (line in lines) {
             if (line.type != WX_MSG_LOCATION) continue
             val name = line.targetName.trim()
             if (name.isEmpty()) continue
             val existing = byName[name]
             val place = existing ?: run {
-                val added = WxPlace(id = newId("wxp"), name = name, type = "other", source = "ai")
+                // 微信 [定位] 自动追加的生地名：只有名字，待规划（V2 §4.2）。
+                val added = WxPlace(name = name, type = "other", source = "ai", planned = false)
                 byName[name] = added
                 places = places + added
                 added
             }
-            placeId = place.id
+            placeName = place.name
         }
-        if (placeId == null && places == map.places) return data
+        if (placeName == null && places == map.places) return data
         return data.copy(
             map = map.copy(places = places),
             contacts = data.contacts.map {
-                if (it.id == contactId && placeId != null) {
+                if (it.id == contactId && placeName != null) {
                     it.copy(
-                        placeId = placeId,
+                        placeName = placeName,
                         placeRegion = "",
                         placeSource = SOURCE_WECHAT,
                         placeSetAtMillis = data.nowMillis,
@@ -167,8 +165,8 @@ internal object WechatLocationOps {
         object Me : StoryWho()
     }
 
-    /** 一条声明落到联系人身上要写的字段（远方只挂区域，[placeId] 置空）。 */
-    private data class ContactPlace(val placeId: String?, val region: String)
+    /** 一条声明落到联系人身上要写的字段（远方只挂区域，[placeName] 置空）。 */
+    private data class ContactPlace(val placeName: String?, val region: String)
 
     /**
      * 一行声明文本 → [StorySetting]；格式错、角色名 / 地点名为空、角色匹配不上任何人时

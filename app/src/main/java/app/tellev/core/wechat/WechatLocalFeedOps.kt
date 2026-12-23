@@ -57,7 +57,7 @@ internal object WechatLocalFeedOps {
         val worldBookText: String = "",
         /** 最近剧情摘要。 */
         val storySummary: String = "",
-        /** 地点词典摘要（placeId 供模型选）。 */
+        /** 地点词典摘要（地点名供模型选）。 */
         val placeDigest: String = "",
         /** 可发帖的人的摘要（id｜名字｜人设一句话｜地点｜近况），一段多行文本。 */
         val authorsDigest: String = "",
@@ -110,7 +110,7 @@ internal object WechatLocalFeedOps {
             appendLine(inputs.storySummary)
         }
         if (inputs.placeDigest.isNotBlank()) {
-            appendLine("【地点词典】placeId 必须从下面的 id 里选：")
+            appendLine("【地点词典】placeName 只能从下面的地名里选：")
             appendLine(inputs.placeDigest)
         }
         if (inputs.authorsDigest.isNotBlank()) {
@@ -136,9 +136,9 @@ internal object WechatLocalFeedOps {
         if (inputs.myIdentity.isNotBlank()) {
             appendLine("* 不要替用户（${inputs.myIdentity.take(12)}）发帖，用户自己会发。")
         }
-        appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeId（从地点词典选；没有合适的给空串）。")
-        appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：authorId、title、description、placeId、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
-        appendLine("只输出 JSON：{\"posts\":[{\"authorId\",\"text\",\"imagePrompt\",\"placeId\"}],\"activities\":[{\"authorId\",\"title\",\"description\",\"placeId\",\"inHours\",\"maxPeople\"}]}")
+        appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+        appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：authorId、title、description、placeName、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
+        appendLine("只输出 JSON：{\"posts\":[{\"authorId\",\"text\",\"imagePrompt\",\"placeName\"}],\"activities\":[{\"authorId\",\"title\",\"description\",\"placeName\",\"inHours\",\"maxPeople\"}]}")
     }
 
     /** 一条解析出的动态草稿（模块转成 [WxFeedPost] 落档）。 */
@@ -148,7 +148,7 @@ internal object WechatLocalFeedOps {
         val authorKind: String = KIND_NEARBY,
         val text: String = "",
         val imagePrompt: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
     )
 
     @Serializable
@@ -156,17 +156,17 @@ internal object WechatLocalFeedOps {
         val authorId: String = "",
         val text: String = "",
         val imagePrompt: String = "",
-        val placeId: String = "",
+        val placeName: String = "",
     )
 
     /**
      * 解析动态刷新回复。校验（§7）：authorId 不在 [authors]（id → 作者）里的整条丢弃；
-     * text 为空的丢弃；同一作者同文本去重；placeId 不在 [validPlaceIds] 里则置空。
+     * text 为空的丢弃；同一作者同文本去重；placeName 不在 [validPlaceNames] 里则置空。
      */
     fun parseFeedDrafts(
         reply: String,
         authors: Map<String, FeedAuthor>,
-        validPlaceIds: Set<String> = emptySet(),
+        validPlaceNames: Set<String> = emptySet(),
     ): List<FeedDraft> {
         val obj = replyJsonObject(reply) ?: return emptyList()
         val array = runCatching { obj["posts"]?.jsonArray }.getOrNull() ?: return emptyList()
@@ -185,7 +185,7 @@ internal object WechatLocalFeedOps {
                 authorKind = author.kind,
                 text = text,
                 imagePrompt = dto.imagePrompt.trim(),
-                placeId = dto.placeId.trim().takeIf { it in validPlaceIds } ?: "",
+                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
             )
         }
         return out
@@ -205,7 +205,7 @@ internal object WechatLocalFeedOps {
                 text = draft.text,
                 imagePrompt = draft.imagePrompt,
                 createdAtMillis = nowMillis + index,
-                placeId = draft.placeId,
+                placeName = draft.placeName,
                 fromAi = true,
             )
         }
@@ -218,7 +218,7 @@ internal object WechatLocalFeedOps {
     // ----------------------------------------------------------------------
 
     /** 用户发帖：authorKind="me"，插到最前；空文本原样返回。 */
-    fun withUserPost(data: WechatData, text: String, placeId: String, nowMillis: Long): WechatData {
+    fun withUserPost(data: WechatData, text: String, placeName: String, nowMillis: Long): WechatData {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return data
         val post = WxFeedPost(
@@ -227,7 +227,7 @@ internal object WechatLocalFeedOps {
             authorKind = KIND_ME,
             text = trimmed,
             createdAtMillis = nowMillis,
-            placeId = placeId.takeIf { it.isNotBlank() } ?: "",
+            placeName = placeName.takeIf { it.isNotBlank() } ?: "",
         )
         val posts = (listOf(post) + data.localFeed?.posts.orEmpty()).take(MAX_POSTS)
         return data.copy(localFeed = WxLocalFeed(posts = posts))
@@ -294,7 +294,7 @@ internal object WechatLocalFeedOps {
         if (placeName.isNotBlank()) appendLine("【你此刻的位置】$placeName")
         if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
         appendLine("【你发的动态】${post.text}")
-        if (post.placeId.isNotBlank() && placeName.isNotBlank()) appendLine("（配图定位：$placeName）")
+        if (post.placeName.isNotBlank() && placeName.isNotBlank()) appendLine("（配图定位：$placeName）")
         appendLine("【用户（$myName）的评论】${commentText.trim()}")
         appendLine("【输出要求】只输出 JSON：{\"comments\":[{\"text\":\"…\"}]}，1~2 条，每条不超过 $REPLY_MAX_CHARS 字，不要解释。")
     }

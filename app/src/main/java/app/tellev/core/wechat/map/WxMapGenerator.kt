@@ -1,5 +1,6 @@
 package app.tellev.core.wechat.map
 
+import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxFogRegion
@@ -120,23 +121,27 @@ internal object WxMapGenerator {
         appendLine("   不要为每位联系人单独造一个家。myPlaceId 必须是某个本地地点的 id。")
     }
 
-    /** 解析初始化回复；JSON 无法解析返回 null（调用方落保底模板）。 */
+    /** 解析初始化回复；JSON 无法解析返回 null（调用方落保底模板）。名称即 ID：districts / myPlace 里的旧 id 引用统一换算成地点名。 */
     fun parseInitReply(text: String, mapId: String, nowMillis: Long = 0L): WxMapData? {
         val root = parseJsonBody(text) ?: return null
         val places = parsePlaces(root["places"] as? JsonArray)
+        // 旧协议里 districts 用 placeIds、myPlace 用 id 引用地点：按「id → 地点名」换算成名字。
+        val idToName = places.mapNotNull { p -> p.id.takeIf { it.isNotBlank() } to p.name }.toMap()
+        val ref: (String) -> String = { old -> idToName[old] ?: old }
         val fogRegions = parseFogRegions(root["fogRegions"] as? JsonArray)
         return WxMapData(
             id = mapId,
             worldName = root.str("worldName"),
             style = root.str("style"),
             places = places,
-            districts = parseDistricts(root["districts"] as? JsonArray),
+            districts = parseDistricts(root["districts"] as? JsonArray, ref),
             fogRegions = fogRegions,
             contactDefaults = parseContactDefaults(root["contactDefaults"]),
-            myPlaceId = root.str("myPlaceId"),
+            myPlace = ref(root.str("myPlaceId").ifEmpty { root.str("myPlace") }),
             myFogRegion = root.str("myFogRegion"),
             createdAtMillis = nowMillis,
             updatedAtMillis = nowMillis,
+            mapSchema = WX_MAP_SCHEMA_V2,
         )
     }
 
@@ -185,17 +190,19 @@ internal object WxMapGenerator {
         appendLine("4. 地点 id 尽量沿用原 JSON 的 id；用户没提到的地点名一字不改。")
     }
 
-    /** 解析反馈重生成回复：把旧的 manualName（用户改名）迁移到新地点（优先按 id，其次按名字）。 */
+    /**
+     * 解析反馈重生成回复：用户改过名的地点（renamedByUser）在新结果里若同名，保住改名标记
+     * （全量替换 / 后续级联以它为准）。
+     */
     fun parseFeedbackReply(text: String, current: WxMapData, nowMillis: Long = 0L): WxMapData? {
         val parsed = parseInitReply(text, current.id, nowMillis) ?: return null
-        val manualById = current.places.mapNotNull { p -> p.manualName?.let { p.id to it } }.toMap()
-        val manualByName = current.places.mapNotNull { p -> p.manualName?.let { p.name.trim() to it } }.toMap()
+        val renamedNames = current.places.filter { it.renamedByUser }.mapTo(HashSet()) { it.name.trim() }
         val merged = parsed.copy(
             id = current.id,
             worldName = parsed.worldName.ifBlank { current.worldName },
             style = parsed.style.ifBlank { current.style },
             places = parsed.places.map { place ->
-                place.copy(manualName = manualById[place.id] ?: manualByName[place.name.trim()])
+                if (place.name.trim() in renamedNames) place.copy(renamedByUser = true) else place
             },
         )
         return merged
@@ -213,14 +220,15 @@ internal object WxMapGenerator {
         worldName = "现代都市",
         style = "现代都市：写字楼、地铁与街角咖啡",
         places = listOf(
-            WxPlace(id = "p-home", name = "家", type = "home", x = 0.28f, y = 0.34f, road = "人民路", description = "我住的地方", source = "fallback"),
-            WxPlace(id = "p-work", name = "公司", type = "work", x = 0.66f, y = 0.28f, road = "人民路", description = "上班的写字楼", source = "fallback"),
-            WxPlace(id = "p-cafe", name = "咖啡店", type = "cafe", x = 0.45f, y = 0.64f, road = "梧桐街", description = "街角的咖啡店", source = "fallback"),
-            WxPlace(id = "p-park", name = "街心公园", type = "park", x = 0.76f, y = 0.68f, road = "", description = "散步的好地方", source = "fallback"),
+            WxPlace(name = "家", type = "home", x = 0.28f, y = 0.34f, road = "人民路", description = "我住的地方", source = "fallback"),
+            WxPlace(name = "公司", type = "work", x = 0.66f, y = 0.28f, road = "人民路", description = "上班的写字楼", source = "fallback"),
+            WxPlace(name = "咖啡店", type = "cafe", x = 0.45f, y = 0.64f, road = "梧桐街", description = "街角的咖啡店", source = "fallback"),
+            WxPlace(name = "街心公园", type = "park", x = 0.76f, y = 0.68f, road = "", description = "散步的好地方", source = "fallback"),
         ),
-        myPlaceId = "p-home",
+        myPlace = "家",
         createdAtMillis = nowMillis,
         updatedAtMillis = nowMillis,
+        mapSchema = WX_MAP_SCHEMA_V2,
     )
 
     // ------------------------------------------------------------------
@@ -243,14 +251,15 @@ internal object WxMapGenerator {
         if (array == null) return emptyList()
         val out = mutableListOf<WxPlace>()
         val seenNames = HashSet<String>()
-        for ((index, element) in array.withIndex()) {
+        for (element in array) {
             val obj = element as? JsonObject ?: continue
             val name = obj.str("name").trim()
             if (name.isEmpty() || !seenNames.add(name)) continue
             // 最小单位是独立建筑 / 场所：模型偶尔仍会吐出走廊、房间这类室内子空间，直接丢弃。
             if (INDOOR_SUBSPACE.containsMatchIn(name)) continue
             out += WxPlace(
-                id = obj.str("id").trim().ifBlank { "p${index + 1}" },
+                // 名称即 ID：id 字段只为兼容旧协议读取（引用换算用），不再参与身份。
+                id = obj.str("id").trim(),
                 name = name,
                 type = normalizeType(obj.str("type")),
                 x = obj.coord("x"),
@@ -259,23 +268,27 @@ internal object WxMapGenerator {
                 region = obj.str("region").trim(),
                 description = obj.str("description").trim(),
                 source = "ai",
+                planned = true,
             )
         }
         return out
     }
 
-    private fun parseDistricts(array: JsonArray?): List<WxDistrict> {
+    /** 片区引用：新协议 places 存地点名；旧协议 placeIds 存 id，由 [ref] 换算成名字。 */
+    private fun parseDistricts(array: JsonArray?, ref: (String) -> String): List<WxDistrict> {
         if (array == null) return emptyList()
         val out = mutableListOf<WxDistrict>()
         for (element in array) {
             val obj = element as? JsonObject ?: continue
             val name = obj.str("name").trim()
             if (name.isEmpty()) continue
+            val refs = (obj["places"] as? JsonArray) ?: (obj["placeIds"] as? JsonArray)
             out += WxDistrict(
                 name = name,
-                placeIds = (obj["placeIds"] as? JsonArray)
+                places = refs
                     ?.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
                     ?.filter { it.isNotEmpty() }
+                    ?.map(ref)
                     .orEmpty(),
                 side = obj.str("side").trim(),
             )

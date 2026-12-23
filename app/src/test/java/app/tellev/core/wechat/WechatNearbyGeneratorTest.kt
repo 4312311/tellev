@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class WechatNearbyGeneratorTest {
 
-    private val places = setOf("p1", "p2")
+    private val places = setOf("猫咖啡", "梧桐街书店")
     private val regions = setOf("青云宗")
 
     private fun batchReply(vararg people: String) =
@@ -55,18 +55,18 @@ class WechatNearbyGeneratorTest {
     @Test fun `parse people keeps nested profile and valid places`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"林夏","gender":"女","placeId":"p1","avatarPrompt":"a young woman, cafe",
+                """{"name":"林夏","gender":"女","placeName":"猫咖啡","avatarPrompt":"a young woman, cafe",
                     "profile":{"identity":"咖啡店主理人","appearance":"短发","figure":"身高 168，纤细匀称","personality":"温和","speechStyle":"慢条斯理","relations":"认识阿澈","bio":"经营猫咖啡"},
                     "mood":"愉悦","moodReason":"新豆子到了","statusText":"在店里等人","recentNotes":["  进了一批新豆子 ","   "]}
                 """,
             ),
-            validPlaceIds = places,
+            validPlaceNames = places,
         )
         assertEquals(1, parsed.people.size)
         val person = parsed.people.first()
         assertEquals("林夏", person.name)
         assertEquals("女", person.gender)
-        assertEquals("p1", person.placeId)
+        assertEquals("猫咖啡", person.placeName)
         assertEquals("咖啡店主理人", person.profile.identity)
         assertEquals("身高 168，纤细匀称", person.profile.figure)
         assertEquals("经营猫咖啡", person.profile.bio)
@@ -81,10 +81,10 @@ class WechatNearbyGeneratorTest {
     @Test fun `parse people cleans entry-style names and normalizes gender`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"林芝夏/深度","gender":"female","placeId":"p1","figure":"高挑"}""",
-                """{"name":"陈默","gender":"未知","placeId":"p1"}""",
+                """{"name":"林芝夏/深度","gender":"female","placeName":"猫咖啡","figure":"高挑"}""",
+                """{"name":"陈默","gender":"未知","placeName":"猫咖啡"}""",
             ),
-            validPlaceIds = places,
+            validPlaceNames = places,
         )
         assertEquals("林芝夏", parsed.people[0].name)
         assertEquals("女", parsed.people[0].gender)
@@ -94,8 +94,8 @@ class WechatNearbyGeneratorTest {
 
     @Test fun `parse people falls back to flat profile fields`() {
         val parsed = WechatNearbyGenerator.parsePeople(
-            reply = batchReply("""{"name":"陈默","placeId":"p1","identity":"赶稿的画师","mood":"平静","statusText":"赶稿"}"""),
-            validPlaceIds = places,
+            reply = batchReply("""{"name":"陈默","placeName":"猫咖啡","identity":"赶稿的画师","mood":"平静","statusText":"赶稿"}"""),
+            validPlaceNames = places,
         )
         assertEquals("赶稿的画师", parsed.people.first().profile.identity)
         assertEquals("平静", parsed.people.first().mood?.mood)
@@ -104,13 +104,13 @@ class WechatNearbyGeneratorTest {
     @Test fun `parse people drops duplicates against existing names and inside the batch`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"林夏","placeId":"p1"}""",
-                """{"name":"陈默","placeId":"p1"}""",
-                """{"name":" 陈默 ","placeId":"p1"}""",
-                """{"name":"","placeId":"p1"}""",
+                """{"name":"林夏","placeName":"猫咖啡"}""",
+                """{"name":"陈默","placeName":"猫咖啡"}""",
+                """{"name":" 陈默 ","placeName":"猫咖啡"}""",
+                """{"name":"","placeName":"猫咖啡"}""",
             ),
             existingNames = setOf("林夏"),
-            validPlaceIds = places,
+            validPlaceNames = places,
         )
         assertEquals(listOf("陈默"), parsed.people.map { it.name })
         assertEquals(listOf("林夏", "陈默"), parsed.droppedNames)
@@ -119,23 +119,23 @@ class WechatNearbyGeneratorTest {
     @Test fun `parse people blanks unknown places and ignores regions unless allowed`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"苏清","placeId":"nope","region":"青云宗"}""",
+                """{"name":"苏清","placeName":"不存在","region":"青云宗"}""",
             ),
-            validPlaceIds = places,
+            validPlaceNames = places,
         )
-        assertEquals("", parsed.people.first().placeId)
+        assertEquals("", parsed.people.first().placeName)
         assertEquals("", parsed.people.first().region)
 
         val allowed = WechatNearbyGenerator.parsePeople(
-            reply = batchReply("""{"name":"苏清","placeId":"p1","region":"青云宗"}"""),
-            validPlaceIds = places,
+            reply = batchReply("""{"name":"苏清","placeName":"猫咖啡","region":"青云宗"}"""),
+            validPlaceNames = places,
             validRegions = regions,
             allowRegion = true,
         )
         assertEquals("青云宗", allowed.people.first().region)
         val unknownRegion = WechatNearbyGenerator.parsePeople(
-            reply = batchReply("""{"name":"苏清","placeId":"p1","region":"魔都"}"""),
-            validPlaceIds = places,
+            reply = batchReply("""{"name":"苏清","placeName":"猫咖啡","region":"魔都"}"""),
+            validPlaceNames = places,
             validRegions = regions,
             allowRegion = true,
         )
@@ -144,8 +144,8 @@ class WechatNearbyGeneratorTest {
 
     @Test fun `parse people drops unknown mood grades and survives fences`() {
         val parsed = WechatNearbyGenerator.parsePeople(
-            reply = "```json\n" + batchReply("""{"name":"阿岚","placeId":"p1","mood":"暴怒","moodReason":"被吵醒"}""") + "\n```",
-            validPlaceIds = places,
+            reply = "```json\n" + batchReply("""{"name":"阿岚","placeName":"猫咖啡","mood":"暴怒","moodReason":"被吵醒"}""") + "\n```",
+            validPlaceNames = places,
         )
         assertEquals("阿岚", parsed.people.first().name)
         assertNull(parsed.people.first().mood)
@@ -177,20 +177,20 @@ class WechatNearbyGeneratorTest {
             {"people":[{"id":"n1","mood":"烦躁","moodReason":"被吵醒","statusText":"补觉","recentNotes":["关掉了手机"]},
                        {"id":"ghost","mood":"愉悦","moodReason":"x","statusText":"y"},
                        {"id":"n2","mood":"狂喜","moodReason":"","statusText":""}],
-             "localEvents":[{"text":"今晚广场有夜市","placeId":"p1"},{"text":"地铁停运","placeId":"gone"},{}]}
+             "localEvents":[{"text":"今晚广场有夜市","placeName":"猫咖啡"},{"text":"地铁停运","placeName":"不存在"},{}]}
         """.trimIndent()
-        val parsed = WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1", "n2"), setOf("p1"), "20261222#evening")
+        val parsed = WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1", "n2"), setOf("猫咖啡"), "20261222#evening")
         assertEquals(setOf("n1", "n2"), parsed.updates.keys)
         assertEquals("烦躁", parsed.updates["n1"]?.mood)
         assertEquals(listOf("关掉了手机"), parsed.updates["n1"]?.recentNotes)
         assertEquals("", parsed.updates["n2"]?.mood)
         assertEquals(2, parsed.events.size)
         assertEquals("今晚广场有夜市", parsed.events.first().text)
-        assertEquals("p1", parsed.events.first().placeId)
+        assertEquals("猫咖啡", parsed.events.first().placeName)
         assertEquals("20261222#evening", parsed.events.first().segment)
-        // 地点不在词典：事件保留、placeId 置空（页面显示「未知地点」）。
+        // 地点不在词典：事件保留、placeName 置空（页面显示「未知地点」）。
         assertEquals("地铁停运", parsed.events[1].text)
-        assertEquals("", parsed.events[1].placeId)
+        assertEquals("", parsed.events[1].placeName)
     }
 
     @Test fun `apply mood refresh updates the mood layer only`() {
@@ -211,12 +211,12 @@ class WechatNearbyGeneratorTest {
                     recentNotes = listOf("盘点库存"),
                 ),
             ),
-            localEvents = listOf(WxLocalEvent(text = "昨天的夜市", placeId = "p1", segment = "20261222#afternoon")),
+            localEvents = listOf(WxLocalEvent(text = "昨天的夜市", placeName = "猫咖啡", segment = "20261222#afternoon")),
         )
         val updated = WechatNearbyGenerator.applyMoodRefresh(
             data = data,
             updates = mapOf("n1" to WechatNearbyGenerator.MoodUpdate(mood = "低落", reason = "下雨没客人", statusText = "看雨")),
-            events = listOf(WxLocalEvent(text = "今晚广场有夜市", placeId = "p1", segment = segment)),
+            events = listOf(WxLocalEvent(text = "今晚广场有夜市", placeName = "猫咖啡", segment = segment)),
             segment = segment,
         )
         val person = updated.nearbyPeople.single()

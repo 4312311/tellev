@@ -20,14 +20,14 @@ class WechatMapModelsTest {
                 id = "map-1",
                 worldName = "滨江市",
                 places = listOf(WxPlace(id = "p1", name = "猫咖啡", type = "cafe", x = 0.3f, y = 0.5f, road = "滨江路")),
-                districts = listOf(WxDistrict(name = "江畔区", placeIds = listOf("p1"))),
+                districts = listOf(WxDistrict(name = "江畔区", places = listOf("猫咖啡"))),
                 fogRegions = listOf(WxFogRegion(name = "青云宗", description = "千里之外的仙门")),
-                contactDefaults = mapOf("c1" to WxContactPlaces(home = "p1")),
-                myPlaceId = "p1",
+                contactDefaults = mapOf("c1" to WxContactPlaces(home = "猫咖啡")),
+                myPlace = "猫咖啡",
             ),
             nearbyPeople = listOf(
                 WxNearbyPerson(
-                    id = "n1", name = "林夏", source = "generated", placeId = "p1",
+                    id = "n1", name = "林夏", source = "generated", placeName = "猫咖啡", shade = WX_SHADE_GRAY, tags = listOf("技师"),
                     mood = WxMoodState(mood = "愉悦", reason = "刚喝了新到的豆子"),
                     worldBookRef = null, interacted = true, persisted = true,
                 ),
@@ -39,7 +39,7 @@ class WechatMapModelsTest {
             greetingChats = listOf(WxGreetingChat(personId = "n1")),
             nearbyUnread = 2,
             nearbyRefreshedSegment = "20261222#afternoon",
-            localEvents = listOf(WxLocalEvent(text = "今晚广场有夜市", placeId = "p1", segment = "20261222#evening")),
+            localEvents = listOf(WxLocalEvent(text = "今晚广场有夜市", placeName = "猫咖啡", segment = "20261222#evening")),
             localFeed = WxLocalFeed(posts = listOf(WxFeedPost(id = "f1", authorId = "n1", text = "今天天气不错"))),
             activities = listOf(WxActivity(id = "a1", title = "周末桌游", maxPeople = 6, participantIds = listOf("n1"))),
             worldBookScans = mapOf("b1" to WxWorldBookScan(bookId = "b1", entryCount = 12)),
@@ -49,6 +49,10 @@ class WechatMapModelsTest {
         assertEquals("猫咖啡", restored.map!!.places.first().displayName)
         assertEquals("青云宗", restored.nearbyPeople[1].region)
         assertEquals(6, restored.activities.first().maxPeople)
+        // 二期新字段的 round-trip：shade / tags / moments（陌生人朋友圈，V2 §5 / §7）。
+        assertEquals(WX_SHADE_GRAY, restored.nearbyPeople[0].shade)
+        assertEquals(listOf("技师"), restored.nearbyPeople[0].tags)
+        assertTrue(restored.nearbyBlocklist.isEmpty())
     }
 
     @Test fun `old document without map fields decodes with defaults`() {
@@ -64,12 +68,12 @@ class WechatMapModelsTest {
         assertNull(restored.localFeed)
         assertTrue(restored.activities.isEmpty())
         assertTrue(restored.worldBookScans.isEmpty())
-        assertNull(restored.contacts.firstOrNull()?.placeId)
+        assertNull(restored.contacts.firstOrNull()?.placeName)
     }
 
     @Test fun `contact and moment location fields default empty`() {
         val contact = WxContact(id = "c1", nickname = "林夏")
-        assertNull(contact.placeId)
+        assertNull(contact.placeName)
         assertEquals("", contact.placeRegion)
         assertEquals("", contact.placeSource)
         assertEquals(0L, contact.placeSetAtMillis)
@@ -94,14 +98,14 @@ class WechatMapModelsTest {
         val layout2 = engine.layout(map)
         // Real 引擎：远方地点不进主图；缺坐标地点由引擎补位；同图两次一致。
         assertEquals(layout1, layout2)
-        assertEquals(listOf("p1", "p3"), layout1.places.map { it.placeId })
-        val filled = layout1.places.first { it.placeId == "p3" }
+        assertEquals(listOf("家", "缺坐标的店"), layout1.places.map { it.placeName })
+        val filled = layout1.places.first { it.placeName == "缺坐标的店" }
         assertTrue(filled.x >= 0f && filled.y >= 0f)
         assertEquals(1, layout1.fogAnchors.size)
         assertEquals("樱岛", layout1.fogAnchors.first().region)
         // 校验只挑错：缺坐标的地点被报出来；只有 1 个本地地点且它缺坐标时非法比例 = 1 → 整图兜底。
         val validation = engine.validate(map)
-        assertTrue(validation.errors.any { it.code == "missingCoord" && it.placeId == "p3" })
+        assertTrue(validation.errors.any { it.code == "missingCoord" && it.placeName == "缺坐标的店" })
         assertTrue(validation.severe)
     }
 }

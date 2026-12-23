@@ -59,8 +59,8 @@ class WechatLocationOpsTest {
             "<game>正文写……<location>\n林雨=猫咖啡\n周姐=林雨的家\n</location>正文继续……</game>",
         )
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        assertEquals("p-cafe", out.contact("c1")?.placeId)
-        assertEquals("p-home", out.contact("c2")?.placeId)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
+        assertEquals("林雨的家", out.contact("c2")?.placeName)
         assertEquals("story", out.contact("c1")?.placeSource)
         assertEquals(1000L, out.contact("c1")?.placeSetAtMillis)
         assertEquals("", out.contact("c1")?.placeRegion)
@@ -72,7 +72,7 @@ class WechatLocationOpsTest {
             "<think>林雨=猫咖啡</think>林雨=猫咖啡\n<location>林雨 = 猫咖啡</location>",
         )
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        assertEquals("p-cafe", out.contact("c1")?.placeId)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
         assertEquals(3, out.map?.places?.size)
     }
 
@@ -85,16 +85,16 @@ class WechatLocationOpsTest {
         assertTrue(added.x < 0 && added.y < 0)
         assertEquals("ai", added.source)
         assertEquals(4, out.map?.places?.size)
-        assertEquals(added.id, out.contact("c1")?.placeId)
+        assertEquals("江畔公园", out.contact("c1")?.placeName)
     }
 
     @Test fun `exact name match trims spaces and never fuzzy-matches`() {
         val floor = floor("f1", "<location>林雨=  猫咖啡  \n小周=猫咖</location>")
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        assertEquals("p-cafe", out.contact("c1")?.placeId)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
         // 「猫咖」≠「猫咖啡」：不是词典更新，而是增量追加一个新地点。
         assertEquals(4, out.map?.places?.size)
-        assertEquals("猫咖", out.contact("c2")?.let { out.map?.places?.firstOrNull { p -> p.id == it.placeId }?.name })
+        assertEquals("猫咖", out.contact("c2")?.placeName)
     }
 
     @Test fun `malformed lines are dropped silently`() {
@@ -103,7 +103,7 @@ class WechatLocationOpsTest {
             "<location>\n=猫咖啡\n林雨=\n林雨= \n没人=猫咖啡\n林雨 猫咖啡\n===\n林雨=猫咖啡\n</location>",
         )
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        assertEquals("p-cafe", out.contact("c1")?.placeId)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
         assertEquals(3, out.map?.places?.size)
     }
 
@@ -113,19 +113,19 @@ class WechatLocationOpsTest {
         assertEquals(data(), out)
     }
 
-    @Test fun `me updates myPlaceId by name and by user nickname`() {
+    @Test fun `me updates myPlace by name and by user nickname`() {
         val byMe = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>我=猫咖啡</location>")))
-        assertEquals("p-cafe", byMe.map?.myPlaceId)
+        assertEquals("猫咖啡", byMe.map?.myPlace)
         assertEquals("", byMe.map?.myFogRegion)
         val byNickname = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f2", "<location>阿测=猫咖啡</location>")))
-        assertEquals("p-cafe", byNickname.map?.myPlaceId)
+        assertEquals("猫咖啡", byNickname.map?.myPlace)
     }
 
     @Test fun `region suffix puts a contact into the fog region`() {
         val floor = floor("f1", "<location>林雨=老宅@江城</location>")
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        // 远方联系人：placeId 置空、只挂区域。
-        assertNull(out.contact("c1")?.placeId)
+        // 远方联系人：placeName 置空、只挂区域。
+        assertNull(out.contact("c1")?.placeName)
         assertEquals("江城", out.contact("c1")?.placeRegion)
         assertEquals("story", out.contact("c1")?.placeSource)
         // 词典里已有同名地点：不重复追加。
@@ -137,14 +137,14 @@ class WechatLocationOpsTest {
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
         val added = place(out, "青云观") ?: return assertTrue(false)
         assertEquals("青云宗", added.region)
-        assertNull(out.contact("c1")?.placeId)
+        assertNull(out.contact("c1")?.placeName)
         assertEquals("青云宗", out.contact("c1")?.placeRegion)
     }
 
     @Test fun `me with a region goes into the fog region instead of a place`() {
         val floor = floor("f1", "<location>我=老宅@江城</location>")
         val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor))
-        assertEquals("", out.map?.myPlaceId)
+        assertEquals("", out.map?.myPlace)
         assertEquals("江城", out.map?.myFogRegion)
     }
 
@@ -169,7 +169,7 @@ class WechatLocationOpsTest {
             WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = "滨江路 12 号"),
         )
         val out = WechatLocationOps.applyReplyLocations(data(chatId = "ch1"), "ch1", lines)
-        assertEquals("p-cafe", out.contact("c1")?.placeId)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
         assertEquals("wechat", out.contact("c1")?.placeSource)
         assertEquals(1000L, out.contact("c1")?.placeSetAtMillis)
         assertEquals(3, out.map?.places?.size)
@@ -181,7 +181,7 @@ class WechatLocationOpsTest {
         )
         val out = WechatLocationOps.applyReplyLocations(data(chatId = "ch1"), "ch1", lines)
         val added = place(out, "江畔公园") ?: return assertTrue(false)
-        assertEquals(added.id, out.contact("c1")?.placeId)
+        assertEquals("江畔公园", out.contact("c1")?.placeName)
         assertEquals(4, out.map?.places?.size)
     }
 

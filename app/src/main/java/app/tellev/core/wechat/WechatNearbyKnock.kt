@@ -28,7 +28,7 @@ internal object WechatNearbyKnock {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         if (people.size == 1) {
             val person = people.first()
-            val place = data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
+            val place = person.placeName
             return knockSectionText(
                 person = person,
                 profileText = WechatGreetingOps.profileText(person),
@@ -47,7 +47,7 @@ internal object WechatNearbyKnock {
             append(myName)
             append("）发一条打招呼开场，替他们每人写一条：\n")
             people.forEachIndexed { index, person ->
-                val place = data.map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty()
+                val place = person.placeName
                 append("【第 ").append(index + 1).append(" 人】").append(person.name).append("\n")
                 append("【他的档案】").append(
                     WechatGreetingOps.profileText(person).ifBlank { "（世界观里的普通路人，按名字贴合普通人）" },

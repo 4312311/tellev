@@ -204,17 +204,18 @@ class WxMapUiTest {
     @Test
     fun `dense cluster yields pairwise non-overlapping label rects`() {
         val pins = listOf(
-            WxPlacedPin("p1", 0.20f, 0.30f, ""),
-            WxPlacedPin("p2", 0.30f, 0.32f, ""),
-            WxPlacedPin("p3", 0.25f, 0.42f, ""),
-            WxPlacedPin("p4", 0.50f, 0.30f, ""),
-            WxPlacedPin("p5", 0.65f, 0.35f, ""),
+            WxPlacedPin("林芝夏家", 0.20f, 0.30f, ""),
+            WxPlacedPin("江棠家", 0.30f, 0.32f, ""),
+            WxPlacedPin("公共楼道", 0.25f, 0.42f, ""),
+            WxPlacedPin("星河街角公园", 0.50f, 0.30f, ""),
+            WxPlacedPin("星河便利店", 0.65f, 0.35f, ""),
         )
         val labels = mapOf(
-            "p1" to "林芝夏家", "p2" to "江棠家", "p3" to "公共楼道", "p4" to "星河街角公园", "p5" to "星河便利店",
+            "林芝夏家" to "林芝夏家", "江棠家" to "江棠家", "公共楼道" to "公共楼道",
+            "星河街角公园" to "星河街角公园", "星河便利店" to "星河便利店",
         )
         val offsets = wxMapPlaceLabelOffsets(pins, { labels.getValue(it) }, 1080f, 2140f, pxPerDp = 2.75f)
-        val rects = pins.map { labelRect(it, offsets.getValue(it.placeId), labels.getValue(it.placeId), 1080f / 2.75f, 2140f / 2.75f) }
+        val rects = pins.map { labelRect(it, offsets.getValue(it.placeName), labels.getValue(it.placeName), 1080f / 2.75f, 2140f / 2.75f) }
         for (i in rects.indices) {
             for (j in i + 1 until rects.size) {
                 assertEquals("labels $i/$j overlap", 0f, rects[i].overlapArea(rects[j]), 1e-3f)
@@ -233,9 +234,9 @@ class WxMapUiTest {
 
     @Test
     fun `district label moves off a place label sitting on the centroid`() {
-        val pins = listOf(WxPlacedPin("p1", 0.5f, 0.5f, ""))
-        val labels = mapOf("p1" to "江棠家")
-        val placeOffsets = mapOf("p1" to WX_MAP_LABEL_DEFAULT_CENTER)
+        val pins = listOf(WxPlacedPin("江棠家", 0.5f, 0.5f, ""))
+        val labels = mapOf("江棠家" to "江棠家")
+        val placeOffsets = mapOf("江棠家" to WX_MAP_LABEL_DEFAULT_CENTER)
         // 正方形片区质心在 (0.5, 0.5)；图钉 + 地点标签正压在那里。
         val polygon = listOf(WxPoint(0.4f, 0.4f), WxPoint(0.6f, 0.4f), WxPoint(0.6f, 0.6f), WxPoint(0.4f, 0.6f))
         val centers = wxMapDistrictLabelCenters(
@@ -286,34 +287,34 @@ class WxMapUiTest {
     private fun place(id: String, name: String = id) = WxPlace(id = id, name = name, x = 0.5f, y = 0.5f)
 
     @Test
-    fun `resolve people reads placeId first then placeRegion`() {
+    fun `resolve people reads placeName first then placeRegion`() {
         val root = tmp.newFolder()
         val mapData = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f)))
         val data = WechatData(
             map = mapData,
             nowMillis = 1_000L,
             contacts = listOf(
-                WxContact(id = "c1", nickname = "林夏", placeId = "p1"),
-                WxContact(id = "c2", nickname = "陈默", placeId = null, placeRegion = "青云宗"),
+                WxContact(id = "c1", nickname = "林夏", placeName = "家"),
+                WxContact(id = "c2", nickname = "陈默", placeName = null, placeRegion = "青云宗"),
                 // 都没有 → 不上图。
                 WxContact(id = "c3", nickname = "路人"),
             ),
             nearbyPeople = listOf(
-                WxNearbyPerson(id = "n1", name = "苏清", placeId = "p1", mood = WxMoodState(mood = "愉悦"), statusText = "巡视宗门"),
+                WxNearbyPerson(id = "n1", name = "苏清", placeName = "家", mood = WxMoodState(mood = "愉悦"), statusText = "巡视宗门"),
                 WxNearbyPerson(id = "n2", name = "阿远", region = "樱岛"),
                 WxNearbyPerson(id = "n3", name = "漂着"),
             ),
         )
         val people = wxMapResolvePeople(data, root)
         assertEquals(4, people.size)
-        // 联系人：placeId 非空用 placeId，否则 placeRegion；永远是好友（实线）。
+        // 联系人：placeName 非空用 placeName，否则 placeRegion；永远是好友（实线）。
         assertEquals("contact:c1", people[0].key)
-        assertEquals("p1", people[0].placeId)
+        assertEquals("家", people[0].placeName)
         assertTrue(people[0].friend)
         assertEquals("青云宗", people[1].region)
-        assertEquals("", people[1].placeId)
+        assertEquals("", people[1].placeName)
         // 附近的人：未互动虚线，心情与近况直读。
-        assertEquals("p1", people[2].placeId)
+        assertEquals("家", people[2].placeName)
         assertFalse(people[2].friend)
         assertEquals("愉悦", people[2].mood)
         assertEquals("巡视宗门", people[2].statusText)
@@ -327,15 +328,15 @@ class WxMapUiTest {
             map = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f))),
             nowMillis = 1_000L,
             nearbyPeople = listOf(
-                WxNearbyPerson(id = "n1", name = "a", placeId = "p1"),
-                WxNearbyPerson(id = "n2", name = "b", placeId = "p1"),
+                WxNearbyPerson(id = "n1", name = "a", placeName = "家"),
+                WxNearbyPerson(id = "n2", name = "b", placeName = "家"),
                 WxNearbyPerson(id = "n3", name = "c", region = "雾都"),
             ),
         )
         val people = wxMapResolvePeople(data, root)
-        assertEquals(2, wxMapPeopleAtPlace(people, "p1").size)
+        assertEquals(2, wxMapPeopleAtPlace(people, "家").size)
         assertEquals(1, wxMapPeopleInRegion(people, "雾都").size)
-        assertTrue(wxMapPeopleAtPlace(people, "p404").isEmpty())
+        assertTrue(wxMapPeopleAtPlace(people, "不存在").isEmpty())
     }
 
     @Test

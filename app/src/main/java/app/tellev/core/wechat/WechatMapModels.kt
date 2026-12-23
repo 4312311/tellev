@@ -3,12 +3,20 @@ package app.tellev.core.wechat
 import kotlinx.serialization.Serializable
 
 /**
- * 微信「地图 / 附近的人」的全部持久化模型（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §18.3）。
+ * 微信「地图 / 附近的人」的全部持久化模型（设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §18.3，
+ * 二期 docs/WECHAT_NEARBY_V2_DESIGN.md）。
  * 全部 [Serializable] 且字段带默认值：旧存档缺字段自动补默认，新档多字段向后兼容。
+ *
+ * 二期起「名称即 ID」（V2 §3）：[WxPlace.name] 是地点唯一标识，所有引用存地点名；
+ * 各数据类里旧 `placeId`/`myPlaceId`/`placeIds` 字段保留（默认空 / null），只为反序列化
+ * 旧档，由 [app.tellev.core.wechat.map.WechatMapMigrator] 迁移成名字后不再读写。
  */
 // ---------------------------------------------------------------------------
 // 地图
 // ---------------------------------------------------------------------------
+
+/** 当前 [WxMapData.mapSchema]：旧 id 引用 → 地点名迁移已完成的标记。 */
+const val WX_MAP_SCHEMA_V2 = 1
 
 /** 一张地图（按微信会话各存一份）。[id] 同时是底图随机种子来源（同图稳定）。 */
 @Serializable
@@ -23,21 +31,30 @@ data class WxMapData(
     val districts: List<WxDistrict> = emptyList(),
     /** 远方区域（雾团），一区域一条描述。 */
     val fogRegions: List<WxFogRegion> = emptyList(),
-    /** contactId → 默认地点表（保底作息模拟用）。 */
+    /** contactId → 默认地点表（保底作息模拟用；home / work / hangouts 存地点名）。 */
     val contactDefaults: Map<String, WxContactPlaces> = emptyMap(),
-    /** 「我」的默认位置：本地地点 id，或远方区域名（二选一，另一个为空）。 */
+    /** 「我」的默认位置：本地地点名，或远方区域名（二选一，另一个为空）。 */
+    val myPlace: String = "",
+    /** 旧档迁移前存的地点 id；迁移器换算进 [myPlace] 后不再读写。 */
     val myPlaceId: String = "",
     val myFogRegion: String = "",
     /** 最近一次坐标校验结果（「重新生成」弹层展示用）。 */
     val lastValidation: WxMapValidation? = null,
     val createdAtMillis: Long = 0L,
     val updatedAtMillis: Long = 0L,
+    /**
+     * 存档结构版本（[WX_MAP_SCHEMA_V2] 起）：低于当前值的文档由迁移器换算（旧 id 引用 →
+     * 地点名、manualName 并入 name），迁移幂等。
+     */
+    val mapSchema: Int = 0,
 )
 
 /** 一个地点。坐标归一化 0..1；[x]/[y] < 0 表示 AI 没给坐标。 */
 @Serializable
 data class WxPlace(
+    /** 旧档迁移前 AI 起的地点 id；名称即 ID 后不再读写，只为反序列化旧档保留。 */
     val id: String = "",
+    /** 地点名：地点的唯一标识，全图唯一（重名解析时后者并入前者）。 */
     val name: String = "",
     /** 类型 ∈ home|work|school|cafe|park|hospital|shop|road|other，决定图钉图标与配色。 */
     val type: String = "other",
@@ -48,21 +65,31 @@ data class WxPlace(
     /** "" = 本地主城；否则为远方区域名（进雾团）。 */
     val region: String = "",
     val description: String = "",
-    /** 用户手动改过的名字（显示优先于 [name]，AI 重生成不覆盖）。 */
+    /** 旧档迁移前用户手动改过的名字；迁移器并入 [name] 后不再读写。 */
     val manualName: String? = null,
     /** ai | fallback（保底模板）。 */
     val source: String = "ai",
     /** 坐标被兜底修正过（校验弹层提示用）。 */
     val fixed: Boolean = false,
+    /** 用户亲手改过名（[manualName] 迁移并入时置位）：全量替换时新地图必须沿用这个名字。 */
+    val renamedByUser: Boolean = false,
+    /**
+     * 已规划 = 有坐标和描述。false = 待规划：只有名字（正文 / 微信自动追加的新地名），
+     * 不画在地图上、不占名额、不进路网，由「规划新地点」的增量请求补齐。
+     */
+    val planned: Boolean = true,
 ) {
-    /** 图钉 / 标签上显示的名字：用户改名优先。 */
-    val displayName: String get() = manualName ?: name
+    /** 图钉 / 标签上显示的名字：即 [name]（旧档 manualName 由迁移器并入）。 */
+    val displayName: String get() = name
 }
 
 /** 一个片区（AI 给的名字 + 大致方位 / 覆盖哪些本地地点）。 */
 @Serializable
 data class WxDistrict(
     val name: String = "",
+    /** 覆盖的本地地点名。 */
+    val places: List<String> = emptyList(),
+    /** 旧档迁移前存的地点 id 列表；迁移器换算进 [places] 后不再读写。 */
     val placeIds: List<String> = emptyList(),
     /** 方位一句话（如「城市南侧」），布局落位参考。 */
     val side: String = "",
@@ -95,7 +122,8 @@ data class WxMapValidation(
 /** 一条校验问题。code ∈ overlap|outOfBounds|missingCoord|tooMany|badRegion|badRoad。 */
 @Serializable
 data class WxMapIssue(
-    val placeId: String = "",
+    /** 出问题的地点名。 */
+    val placeName: String = "",
     val code: String = "",
     val message: String = "",
 )
@@ -120,7 +148,9 @@ data class WxNearbyPerson(
     val worldBookRef: WxWorldBookRef? = null,
     /** "" = 本地（主城附近）；否则远方区域名（进雾团、不算附近列表）。 */
     val region: String = "",
-    /** 当前地点（本地为 WxPlace.id；远方可为空）。 */
+    /** 当前地点（本地为地点名；远方可为空）。 */
+    val placeName: String = "",
+    /** 旧档迁移前存的地点 id；迁移器换算进 [placeName] 后不再读写。 */
     val placeId: String = "",
     /** 第 1 / 3 类的结构化档案；第 2 类留空（实时读世界书条目）。 */
     val profile: WxNearbyProfile = WxNearbyProfile(),
@@ -151,20 +181,97 @@ data class WxNearbyPerson(
     /** 转正后的正式联系人 id；null = 还没转正。 */
     val promotedContactId: String? = null,
     val createdAtMillis: Long = 0L,
+    // ---- 二期（docs/WECHAT_NEARBY_V2_DESIGN.md §5–§7 / §9.2）----
+    /** 人群深浅：none 普通｜gray 灰色行业｜dark 违法。 */
+    val shade: String = WX_SHADE_NONE,
+    /** 用户打的标签：有标签的人换一批不刷。 */
+    val tags: List<String> = emptyList(),
+    /** TA 的陌生人朋友圈（转正前不进主流、不占全局编号；转正时迁入 [WechatData.moments]）。 */
+    val moments: List<WxMomentPost> = emptyList(),
+) {
+    /** 明着招揽 / 拉人入局（敲门几乎随时会来、开场即业务话术）。 */
+    val isSoliciting: Boolean get() = shade != WX_SHADE_NONE ||
+        profile.hidden.intent == WX_INTENT_SALES || profile.hidden.intent == WX_INTENT_RECRUIT
+}
+
+/** [WxNearbyPerson.shade] / [WxNearbyProfile.hidden] 的取值。 */
+const val WX_SHADE_NONE = "none"
+const val WX_SHADE_GRAY = "gray"
+const val WX_SHADE_DARK = "dark"
+
+/** 来意 intent 取值（V2 §6）。 */
+const val WX_INTENT_CHAT = "chat"
+const val WX_INTENT_DATING = "dating"
+const val WX_INTENT_SALES = "sales"
+const val WX_INTENT_RECRUIT = "recruit"
+const val WX_INTENT_SEEK_HELP = "seekHelp"
+const val WX_INTENT_NETWORK = "network"
+const val WX_INTENT_CURIOSITY = "curiosity"
+
+/** 全部合法来意；归一时不在此清单的按 [WX_INTENT_CHAT] 兜底。 */
+val WX_INTENTS: Set<String> = setOf(
+    WX_INTENT_CHAT, WX_INTENT_DATING, WX_INTENT_SALES, WX_INTENT_RECRUIT,
+    WX_INTENT_SEEK_HELP, WX_INTENT_NETWORK, WX_INTENT_CURIOSITY,
 )
 
-/** 第 1 / 3 类的结构化档案：只生成一次，之后所有上下文都从这里读。 */
+/**
+ * 第 1 / 3 类的结构化档案：只生成一次，之后所有上下文都从这里读。
+ * V2 §5：明面与说话习惯字段直接可见；[hidden]（真实职业、经济、来意、秘密等）只进提示词，
+ * 加好友后才在个人卡显示。[personality] / [relations] / [bio] 字段留在顶层（旧档兼容），
+ * 展示与注入归隐藏层（加好友后才见）。
+ */
 @Serializable
 data class WxNearbyProfile(
+    // ---- 明面 ----
+    /** 个性签名（列表卡片摘要优先显示它）。 */
+    val signature: String = "",
+    /** 年龄段。 */
+    val ageBand: String = "",
+    /** **对外**表白的身份职业。 */
     val identity: String = "",
     val appearance: String = "",
     /** 身材：身高、体型、身材曲线与体态（具体描写）。 */
     val figure: String = "",
-    val personality: String = "",
+    // ---- 说话习惯 ----
+    /** 说话方式总述。 */
     val speechStyle: String = "",
+    /** 口头禅、惯用语。 */
+    val catchphrase: String = "",
+    /** 对陌生人的称呼习惯。 */
+    val addressing: String = "",
+    /** 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）。 */
+    val replyRhythm: String = "",
+    /** 标点、表情、语音习惯。 */
+    val textHabit: String = "",
+    // ---- 归隐藏层展示（字段留顶层，旧档兼容）----
+    val personality: String = "",
     /** 和世界 / 其他角色的关系（自由文本）。 */
     val relations: String = "",
     val bio: String = "",
+    // ---- 隐藏层 ----
+    val hidden: WxNearbyHidden = WxNearbyHidden(),
+)
+
+/** 陌生人档案的隐藏层（V2 §5.1）：加好友前只进提示词，不显示。 */
+@Serializable
+data class WxNearbyHidden(
+    /** 真实职业（与对外身份不同才有）。 */
+    val jobReal: String = "",
+    /** 经济状况（收入、消费、住处档次）。 */
+    val economy: String = "",
+    val hobbies: String = "",
+    /** 感情状态。 */
+    val loveStatus: String = "",
+    /** 作息（早起型 / 夜猫子，几点在忙）。 */
+    val schedule: String = "",
+    /** 社会阶层 ∈ 底层|中产|富裕|公众人物。 */
+    val socialClass: String = "",
+    /** 来意（[WX_INTENTS] 之一；归一后落这里）。 */
+    val intent: String = WX_INTENT_CHAT,
+    /** 来意的具体说明（想拉客去哪家店、在推销什么）。 */
+    val intentDetail: String = "",
+    /** 秘密（不愿让陌生人知道的事）。 */
+    val secret: String = "",
 )
 
 /** 心情（档次 + 一句原因）。档次中文直接存：愉悦 / 平静 / 低落 / 烦躁 / 戒备。 */
@@ -193,6 +300,8 @@ data class WxGreetingChat(
     val lastActiveSegment: String = "",
     /** 对方明确结束了（聊几轮没兴趣）；结束后还能回看但不能继续发。 */
     val ended: Boolean = false,
+    /** 最近一次 TA 主动敲门的原因（V2 §8：加好友后在个人卡显示；进打招呼提示词）。 */
+    val knockReason: String = "",
 )
 
 /** 一次世界书全量扫描的结果（找第 2 类角色）。 */
@@ -227,7 +336,9 @@ data class WxFeedPost(
     val imagePrompt: String = "",
     val imagePath: String? = null,
     val createdAtMillis: Long = 0L,
-    /** 发帖所在地点（可空）。 */
+    /** 发帖所在地点名（可空）。 */
+    val placeName: String = "",
+    /** 旧档迁移前存的地点 id；迁移器换算进 [placeName] 后不再读写。 */
     val placeId: String = "",
     /** 点赞人 id 列表（"me" = 我）。 */
     val likes: List<String> = emptyList(),
@@ -252,6 +363,9 @@ data class WxActivity(
     val id: String = "",
     val title: String = "",
     val description: String = "",
+    /** 活动所在地点名。 */
+    val placeName: String = "",
+    /** 旧档迁移前存的地点 id；迁移器换算进 [placeName] 后不再读写。 */
     val placeId: String = "",
     val startMillis: Long = 0L,
     /** 发起人 id 与类型（nearby | contact | me）。 */
@@ -270,6 +384,9 @@ data class WxActivity(
 @Serializable
 data class WxLocalEvent(
     val text: String = "",
+    /** 事件所在地点名。 */
+    val placeName: String = "",
+    /** 旧档迁移前存的地点 id；迁移器换算进 [placeName] 后不再读写。 */
     val placeId: String = "",
     /** 生效的刷新段 key。 */
     val segment: String = "",

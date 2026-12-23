@@ -8,6 +8,7 @@ import app.tellev.core.wechat.WxMapValidation
 import app.tellev.core.wechat.map.WxMapEngine
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.core.wechat.map.WxMapGenerator
+import app.tellev.core.wechat.map.WechatMapOps
 import app.tellev.feature.wechat.WxModuleHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,7 +108,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                 }
                 val validation = current.lastValidation ?: engine.validate(current)
                 val errorsText = validation.errors.joinToString("\n") { issue ->
-                    val place = current.places.firstOrNull { it.id == issue.placeId }?.displayName
+                    val place = current.places.firstOrNull { it.name == issue.placeName }?.displayName
                     val codeLabel = when (issue.code) {
                         WxMapEngineReal.CODE_MISSING_COORD -> UiStrings.get(S.wx_map_issue_missing_coord)
                         WxMapEngineReal.CODE_OUT_OF_BOUNDS -> UiStrings.get(S.wx_map_issue_out_of_bounds)
@@ -179,20 +180,13 @@ internal class WxMapModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 改地点名：写 [WxPlace.manualName]，AI 重生成不覆盖。 */
-    fun renamePlace(placeId: String, name: String) {
+    /** 改地点名：名称即 ID，改的是 [WxPlace.name]，同一次落盘里全部引用级联换名（V2 §3.3）。 */
+    fun renamePlace(placeName: String, name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         host.scope.launch {
             host.updatePhone { data ->
-                val map = data.map ?: return@updatePhone data
-                data.copy(
-                    map = map.copy(
-                        places = map.places.map { place ->
-                            if (place.id == placeId) place.copy(manualName = trimmed) else place
-                        },
-                    ),
-                )
+                WechatMapOps.renamePlaceCascade(data, placeName, trimmed) ?: data
             }
         }
     }
@@ -212,7 +206,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
             null
         } else {
             validation.errors.joinToString("\n") { issue ->
-                val place = map.places.firstOrNull { it.id == issue.placeId }?.displayName
+                val place = map.places.firstOrNull { it.name == issue.placeName }?.displayName
                 val label = when (issue.code) {
                     WxMapEngineReal.CODE_MISSING_COORD -> UiStrings.get(S.wx_map_issue_missing_coord)
                     WxMapEngineReal.CODE_OUT_OF_BOUNDS -> UiStrings.get(S.wx_map_issue_out_of_bounds)

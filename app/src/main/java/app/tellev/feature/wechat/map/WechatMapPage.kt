@@ -249,7 +249,7 @@ internal fun WechatMapPage(
     // 底部卡片：地点 / 雾团 / 个人卡。
     selection?.let { current ->
         val here = when (current) {
-            is WxMapSelection.Place -> wxMapPeopleAtPlace(people, current.place.id)
+            is WxMapSelection.Place -> wxMapPeopleAtPlace(people, current.place.name)
             is WxMapSelection.Fog -> wxMapPeopleInRegion(people, current.region.name)
             is WxMapSelection.Person -> emptyList()
         }
@@ -274,7 +274,7 @@ internal fun WechatMapPage(
             WxMapEncounterSheet(
                 map = currentMap,
                 place = place,
-                people = wxMapPeopleAtPlace(people, place.id),
+                people = wxMapPeopleAtPlace(people, place.name),
                 nowMillis = data.nowMillis,
                 busy = encounterBusy,
                 onDismiss = { encounterPlace = null },
@@ -326,7 +326,7 @@ internal fun WechatMapPage(
             initial = place.displayName,
             onDismiss = { renamingPlace = null },
             onConfirm = {
-                viewModel.mapModule.renamePlace(place.id, it)
+                viewModel.mapModule.renamePlace(place.name, it)
                 renamingPlace = null
             },
         )
@@ -356,7 +356,7 @@ internal fun WechatMapPage(
         if (person != null) {
             WxNearbyProfileSheet(
                 person = person,
-                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                placeName = map?.places?.firstOrNull { it.name == person.placeName }?.displayName.orEmpty(),
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null

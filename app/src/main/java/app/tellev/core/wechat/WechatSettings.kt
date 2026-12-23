@@ -76,6 +76,59 @@ val WX_CALL_DAYNIGHTS: List<String> = listOf(WX_CALL_DAYNIGHT_AUTO, WX_CALL_DAYN
 fun normalizeCallDayNight(value: String?): String =
     if (value in WX_CALL_DAYNIGHTS) value!! else WX_CALL_DAYNIGHT_AUTO
 
+// ---- 附近的人设置（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §1 / §6）----
+
+/** 附近的人性别：仅女性（默认）。 */
+const val WX_NEARBY_GENDER_FEMALE_ONLY = "femaleOnly"
+/** 附近的人性别：女多男少（女性约三分之二）。 */
+const val WX_NEARBY_GENDER_FEMALE_LEAN = "femaleLean"
+/** 附近的人性别：不限。 */
+const val WX_NEARBY_GENDER_ANY = "any"
+
+/** 全部附近的人性别选项，按设置菜单里的顺序。 */
+val WX_NEARBY_GENDER_MODES: List<String> =
+    listOf(WX_NEARBY_GENDER_FEMALE_ONLY, WX_NEARBY_GENDER_FEMALE_LEAN, WX_NEARBY_GENDER_ANY)
+
+/** [mode] when it is one of [WX_NEARBY_GENDER_MODES]; anything else（旧/损坏的设置）is femaleOnly. */
+fun normalizeNearbyGenderMode(mode: String?): String =
+    if (mode in WX_NEARBY_GENDER_MODES) mode!! else WX_NEARBY_GENDER_FEMALE_ONLY
+
+/**
+ * 地图 / 附近的人模块 AI 调用的材料配置（V2 §2.4）：总开关一组，各调用只取自己用得上的
+ * 材料（§2.5）。世界书的「哪几本 / 全量还是关键词 / 字数上限」沿用微信世界书设置，不重复配置。
+ */
+@Serializable
+data class WxModuleContextSettings(
+    /** 角色卡背景。 */
+    val character: Boolean = true,
+    /** 世界书。 */
+    val worldBook: Boolean = true,
+    /** 正文最近剧情。 */
+    val story: Boolean = true,
+    /** 正文取最近几层。 */
+    val storyFloors: Int = 12,
+    /** 微信聊天记录。 */
+    val chats: Boolean = true,
+    /** 每个会话取最近几条。 */
+    val chatLimit: Int = 20,
+    /** 只取几天内（微信时间）；-1 = 不限。 */
+    val chatDays: Int = 3,
+    /** 联系人档案（名字、关系、身份）。 */
+    val contacts: Boolean = true,
+    /** 联系人朋友圈。 */
+    val moments: Boolean = true,
+    /** 朋友圈取最近几条。 */
+    val momentsLimit: Int = 20,
+    /** 已互动的附近的人档案。 */
+    val nearby: Boolean = true,
+    /** 同城动态。 */
+    val feed: Boolean = true,
+    /** 同城动态取最近几条。 */
+    val feedLimit: Int = 30,
+    /** 「我」的身份。 */
+    val me: Boolean = true,
+)
+
 /**
  * Global WeChat module settings (app-wide, not per session), persisted in the extension settings
  * JSON under the `wechat` extension id. The prompt slots keep only the user's own prompts
@@ -294,6 +347,22 @@ data class WechatSettings(
      * （上下渐变加深、深色半透明气泡、对话区限高 40% + 顶部渐隐）。
      */
     val callDarkUi: Boolean = false,
+    // ---- 地图 / 附近的人（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §1）----
+    /**
+     * 附近的人性别（[WX_NEARBY_GENDER_MODES] 之一）：批量生成的性别要求 + 敲门候选过滤
+     * （仅女性模式下的男性不进候选）。世界书角色不受影响，仅女性模式下不进敲门候选。
+     */
+    val nearbyGenderMode: String = WX_NEARBY_GENDER_FEMALE_ONLY,
+    /**
+     * 灰色人群总开关：开（默认）= 批量生成可带 gray / dark 的人；关 = 提示词不教灰色来意，
+     * 解析到 shade ≠ none 或 intent ∈ sales/recruit 的人整条丢。
+     */
+    val nearbyEdgePeople: Boolean = true,
+    /**
+     * 地图 / 附近的人所有 AI 调用的材料配置（[WxModuleContextSettings]）：单独一组，
+     * 放「地图与附近的人」设置页。
+     */
+    val mapContext: WxModuleContextSettings = WxModuleContextSettings(),
 ) {
     /**
      * 请求组装用的有效条数：开关关着 = 0（不截断、全部全文）。

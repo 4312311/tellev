@@ -42,7 +42,7 @@ internal object WechatRoutine {
     }
 
     /**
-     * 联系人在 [nowMillis] 的作息地点 id（本地主城地点）：按时段读 [WxContactPlaces]
+     * 联系人在 [nowMillis] 的作息地点名（本地主城地点）：按时段读 [WxContactPlaces]
      * （凌晨 home / 上午下午 work，没有 work 用 hangouts / 晚上 hangouts 或 home），
      * 在候选里按确定性随机挑一个。地点不存在于词典、或它本身是远方地点（region 非空）
      * 时返回 null（作息只兜本地位置，远方归雾团、由标签协议管）。
@@ -59,12 +59,12 @@ internal object WechatRoutine {
         }.filter { it.isNotBlank() }
         if (candidates.isEmpty()) return null
         val picked = candidates[Random(contactId.hashCode() * 31 + slot).nextInt(candidates.size)]
-        val place = map.places.firstOrNull { it.id == picked } ?: return null
-        return if (place.region.isEmpty()) place.id else null
+        val place = map.places.firstOrNull { it.name == picked } ?: return null
+        return if (place.region.isEmpty()) place.name else null
     }
 
     /**
-     * 联系人在 [nowMillis] 实际所在的位置：`(placeId, region)` 二选一（另一个为空串）。
+     * 联系人在 [nowMillis] 实际所在的位置：`(地点名, region)` 二选一（另一个为空串）。
      * 覆盖顺序：剧情 / 微信标签未跨刷新段（[WechatTimeFormat.nearbySegmentKey]）时用它，
      * 跨了段即过期、回落作息；manual 永不回落（位置无效时返回 null，不给它编一个）；
      * 没有任何标签时就是作息。地图未初始化返回 null。
@@ -77,11 +77,11 @@ internal object WechatRoutine {
         val expired = (source == WechatLocationOps.SOURCE_STORY || source == WechatLocationOps.SOURCE_WECHAT) &&
             WechatTimeFormat.nearbySegmentKey(contact.placeSetAtMillis) != WechatTimeFormat.nearbySegmentKey(nowMillis)
         if (!expired) {
-            val placeId = contact.placeId.orEmpty()
-            if (placeId.isNotEmpty()) {
-                val place = map.places.firstOrNull { it.id == placeId }
+            val placeName = contact.placeName.orEmpty()
+            if (placeName.isNotEmpty()) {
+                val place = map.places.firstOrNull { it.name == placeName }
                 // 地点还在词典且确是本地地点才认（被删 / 被改归远方 → 不可用）。
-                if (place != null && place.region.isEmpty()) return placeId to ""
+                if (place != null && place.region.isEmpty()) return placeName to ""
             } else if (contact.placeRegion.isNotEmpty()) {
                 return "" to contact.placeRegion
             }

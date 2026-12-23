@@ -233,7 +233,7 @@ internal fun wxMapPlaceLabelOffsets(
     val out = LinkedHashMap<String, Offset>()
     if (places.isEmpty()) return out
     if (widthPx <= 0f || heightPx <= 0f || pxPerDp <= 0f) {
-        for (p in places) out[p.placeId] = WX_MAP_LABEL_DEFAULT_CENTER
+        for (p in places) out[p.placeName] = WX_MAP_LABEL_DEFAULT_CENTER
         return out
     }
     val wDp = widthPx / pxPerDp
@@ -251,7 +251,7 @@ internal fun wxMapPlaceLabelOffsets(
         )
     }
     for ((i, pin) in places.withIndex()) {
-        val label = labelOf(pin.placeId)
+        val label = labelOf(pin.placeName)
         val halfW = wxMapLabelWidthDp(label) / 2f
         val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
         val rx = WX_MAP_PIN_RADIUS_DP + WX_MAP_LABEL_GAP_DP + halfW
@@ -285,7 +285,7 @@ internal fun wxMapPlaceLabelOffsets(
             }
             if (bestScore <= 1e-4f) break
         }
-        out[pin.placeId] = best
+        out[pin.placeName] = best
         val cx = a.x + best.x
         val cy = a.y + best.y
         obstacles += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
@@ -329,10 +329,10 @@ internal fun wxMapDistrictLabelCenters(
         )
     }
     for ((i, pin) in places.withIndex()) {
-        val off = placeOffsets[pin.placeId] ?: WX_MAP_LABEL_DEFAULT_CENTER
+        val off = placeOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER
         val cx = anchors[i].x + off.x
         val cy = anchors[i].y + off.y
-        val halfW = wxMapLabelWidthDp(placeLabelOf(pin.placeId)) / 2f
+        val halfW = wxMapLabelWidthDp(placeLabelOf(pin.placeName)) / 2f
         val halfH = WX_MAP_LABEL_HEIGHT_DP / 2f
         obstacles += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
     }
@@ -377,7 +377,7 @@ internal fun wxMapDistrictLabelCenters(
 
 /**
  * 地图上的一个人。[key] 同时是命中 key：`contact:<id>` / `nearby:<id>`；
- * [placeId] 非空 = 在本地主城该地点；否则 [region] 非空 = 在远方雾团；两者都空 = 不上图。
+ * [placeName] 非空 = 在本地主城该地点；否则 [region] 非空 = 在远方雾团；两者都空 = 不上图。
  */
 internal data class WxMapPerson(
     val key: String,
@@ -389,7 +389,7 @@ internal data class WxMapPerson(
     /** 心情档次（愉悦 / 平静 / 低落 / 烦躁 / 戒备）；null = 没有心情数据。 */
     val mood: String?,
     val statusText: String,
-    val placeId: String,
+    val placeName: String,
     val region: String,
     /** 正式好友实线描边；未互动附近的人虚线。 */
     val friend: Boolean,
@@ -411,7 +411,7 @@ internal data class WxMapPerson(
 /**
  * 把存档里的联系人 + 附近的人解析成地图上的人：联系人经 [WechatRoutine.effectivePlace]
  * 解析（剧情 / 微信标签新鲜用标签，过期或没有回落作息表）；附近的人直读字段
- * （placeId 非空用 placeId，否则 region）。
+ * （placeName 非空用 placeName，否则 region）。
  */
 internal fun wxMapResolvePeople(
     data: WechatData,
@@ -419,9 +419,9 @@ internal fun wxMapResolvePeople(
 ): List<WxMapPerson> = buildList {
     for (c in data.contacts) {
         val resolved = WechatRoutine.effectivePlace(data, c, data.nowMillis)
-        val placeId = resolved?.first.orEmpty()
-        val region = if (placeId.isEmpty()) resolved?.second.orEmpty().trim() else ""
-        if (placeId.isEmpty() && region.isEmpty()) continue
+        val placeName = resolved?.first.orEmpty()
+        val region = if (placeName.isEmpty()) resolved?.second.orEmpty().trim() else ""
+        if (placeName.isEmpty() && region.isEmpty()) continue
         add(
             WxMapPerson(
                 key = "contact:${c.id}",
@@ -431,7 +431,7 @@ internal fun wxMapResolvePeople(
                 avatarFile = wxMapAvatarFile(c.avatarPath, c.characterId, root),
                 mood = null,
                 statusText = "",
-                placeId = placeId,
+                placeName = placeName,
                 region = region,
                 friend = true,
                 profile = c.relation,
@@ -448,9 +448,9 @@ internal fun wxMapResolvePeople(
         )
     }
     for (p in data.nearbyPeople) {
-        val placeId = p.placeId.trim()
-        val region = if (placeId.isEmpty()) p.region.trim() else ""
-        if (placeId.isEmpty() && region.isEmpty()) continue
+        val placeName = p.placeName.trim()
+        val region = if (placeName.isEmpty()) p.region.trim() else ""
+        if (placeName.isEmpty() && region.isEmpty()) continue
         add(
             WxMapPerson(
                 key = "nearby:${p.id}",
@@ -461,7 +461,7 @@ internal fun wxMapResolvePeople(
                     ?.let { File(root, it).takeIf { f -> f.isFile } },
                 mood = p.mood?.mood?.takeIf { it.isNotBlank() },
                 statusText = p.statusText,
-                placeId = placeId,
+                placeName = placeName,
                 region = region,
                 friend = p.interacted || p.promotedContactId != null,
                 profile = p.profile.identity.ifBlank { p.profile.bio }.ifBlank { p.profile.personality },
@@ -495,9 +495,9 @@ internal fun wxMapAvatarFile(avatarPath: String, characterId: String, root: File
     return null
 }
 
-/** 图钉上人物堆的归属：本地按 placeId 分组，远方按区域名分组。 */
-internal fun wxMapPeopleAtPlace(people: List<WxMapPerson>, placeId: String): List<WxMapPerson> =
-    people.filter { it.placeId == placeId }
+/** 图钉上人物堆的归属：本地按地点名分组，远方按区域名分组。 */
+internal fun wxMapPeopleAtPlace(people: List<WxMapPerson>, placeName: String): List<WxMapPerson> =
+    people.filter { it.placeName == placeName }
 
 internal fun wxMapPeopleInRegion(people: List<WxMapPerson>, region: String): List<WxMapPerson> =
     people.filter { it.region == region }
@@ -560,23 +560,23 @@ internal fun WxMapCanvas(
     var view by remember { mutableStateOf(WxMapViewState()) }
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
 
-    val placesById = remember(map) { map.places.associateBy { it.id } }
+    val placesByName = remember(map) { map.places.associateBy { it.name } }
     // 地点标签避让：同一张底图 + 画布尺寸下偏移固定，只在布局/尺寸变化时重算。
-    val labelOffsets = remember(layout, placesById, canvasPx, density) {
+    val labelOffsets = remember(layout, placesByName, canvasPx, density) {
         wxMapPlaceLabelOffsets(
             places = layout.places,
-            labelOf = { id -> placesById[id]?.displayName.orEmpty() },
+            labelOf = { name -> placesByName[name]?.displayName.orEmpty() },
             widthPx = canvasPx.x.toFloat(),
             heightPx = canvasPx.y.toFloat(),
             pxPerDp = density.density,
         )
     }
     // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
-    val districtCenters = remember(layout, labelOffsets, placesById, canvasPx, density) {
+    val districtCenters = remember(layout, labelOffsets, placesByName, canvasPx, density) {
         wxMapDistrictLabelCenters(
             districts = layout.districts,
             places = layout.places,
-            placeLabelOf = { id -> placesById[id]?.displayName.orEmpty() },
+            placeLabelOf = { name -> placesByName[name]?.displayName.orEmpty() },
             placeOffsets = labelOffsets,
             widthPx = canvasPx.x.toFloat(),
             heightPx = canvasPx.y.toFloat(),
@@ -598,8 +598,8 @@ internal fun WxMapCanvas(
                 val personR = with(density) { WX_MAP_HIT_PERSON.toPx() }
                 val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
                 for (pin in layout.places) {
-                    add(WxMapHitTarget(wxMapHitKey("place", pin.placeId), pin.x * w, pin.y * h, placeR))
-                    for ((i, person) in wxMapPeopleAtPlace(people, pin.placeId).withIndex()) {
+                    add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
+                    for ((i, person) in wxMapPeopleAtPlace(people, pin.placeName).withIndex()) {
                         val off = wxMapStackOffsetDp(i)
                         add(
                             WxMapHitTarget(
@@ -653,7 +653,7 @@ internal fun WxMapCanvas(
                             return@detectTapGestures
                         }
                         when (wxMapHitKind(hit.key)) {
-                            "place" -> placesById[wxMapHitId(hit.key)]?.let(onPlaceTap) ?: onBlankTap()
+                            "place" -> placesByName[wxMapHitId(hit.key)]?.let(onPlaceTap) ?: onBlankTap()
                             "fog" -> onFogTap(wxMapHitId(hit.key))
                             "person" -> people.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onPersonTap)
                                 ?: onBlankTap()
@@ -694,20 +694,20 @@ internal fun WxMapCanvas(
             }
             // 地点图钉（含人物头像堆）。
             layout.places.forEach { pin ->
-                val place = placesById[pin.placeId] ?: return@forEach
+                val place = placesByName[pin.placeName] ?: return@forEach
                 WxMapPin(
                     place = place,
-                    people = wxMapPeopleAtPlace(people, pin.placeId),
+                    people = wxMapPeopleAtPlace(people, pin.placeName),
                     mc = mc,
-                    labelCenter = labelOffsets[pin.placeId] ?: WX_MAP_LABEL_DEFAULT_CENTER,
+                    labelCenter = labelOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER,
                     modifier = Modifier.offset {
                         IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
                     },
                 )
             }
             // 「我」标记：本地地点图上，远方贴雾团（雾团药丸里已画 meHere 点）。
-            if (map.myPlaceId.isNotBlank()) {
-                layout.places.firstOrNull { it.placeId == map.myPlaceId }?.let { pin ->
+            if (map.myPlace.isNotBlank()) {
+                layout.places.firstOrNull { it.placeName == map.myPlace }?.let { pin ->
                     WxMapMeMarker(
                         mc = mc,
                         modifier = Modifier.offset {
@@ -723,7 +723,7 @@ internal fun WxMapCanvas(
                 WxMapFogPill(
                     region = anchor.region,
                     people = wxMapPeopleInRegion(people, anchor.region),
-                    meHere = map.myPlaceId.isBlank() && map.myFogRegion == anchor.region,
+                    meHere = map.myPlace.isBlank() && map.myFogRegion == anchor.region,
                     mc = mc,
                     anchorNormX = anchor.cx,
                     anchorNormY = anchor.cy,

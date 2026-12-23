@@ -1,6 +1,8 @@
 package app.tellev.core.wechat.map
 
+import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,18 +44,19 @@ class WxMapGeneratorTest {
         assertEquals(0.2f, map.places[0].x, 1e-6f)
         assertEquals("home", map.places[0].type)
         assertEquals("ai", map.places[0].source)
-        // 缺 id 自动补；远方地点 region 原样保留。
-        assertEquals("p2", map.places[1].id)
+        // 名称即 ID：id 不再自动补；远方地点 region 原样保留。
+        assertEquals("", map.places[1].id)
         assertEquals("樱岛", map.places[1].region)
         // 非法坐标（非数字 / 越界）置 -1。
         assertEquals(-1f, map.places[2].x, 1e-6f)
         assertEquals(-1f, map.places[2].y, 1e-6f)
         assertEquals("cafe", map.places[2].type)
         assertEquals(1, map.districts.size)
-        assertEquals(listOf("p1"), map.districts[0].placeIds)
+        // 旧协议 placeIds 里的 id 引用按「id → 地点名」换算成名字。
+        assertEquals(listOf("家"), map.districts[0].places)
         assertEquals("樱岛", map.fogRegions.single().name)
         assertEquals("家", map.contactDefaults.getValue("c1").home)
-        assertEquals("p1", map.myPlaceId)
+        assertEquals("家", map.myPlace)
     }
 
     @Test fun `parse init reply without fences or with prose still finds the json object`() {
@@ -121,31 +124,31 @@ class WxMapGeneratorTest {
     // 反馈重生成
     // ------------------------------------------------------------------
 
-    @Test fun `feedback reply migrates manual names by place name`() {
+    @Test fun `feedback reply keeps the renamed marker on places the user renamed`() {
         val current = WxMapGenerator.parseInitReply(
             """
             {"worldName":"滨江市","places":[
-              {"id":"p1","name":"家","x":0.2,"y":0.3},
+              {"id":"p1","name":"小窝","x":0.2,"y":0.3},
               {"id":"p2","name":"公司","x":0.7,"y":0.3}]}
             """.trimIndent(),
             "s4",
         )!!.let {
-            // 用户把「家」改名为「小窝」。
-            it.copy(places = it.places.map { p -> if (p.id == "p1") p.copy(manualName = "小窝") else p })
+            // 用户把「家」改名为「小窝」（名称即 ID：改的就是 name，标 renamedByUser）。
+            it.copy(places = it.places.map { p -> if (p.name == "小窝") p.copy(renamedByUser = true) else p })
         }
         val reply = """
             ```json
             {"worldName":"滨江市","places":[
-              {"id":"p1","name":"家","x":0.25,"y":0.35},
+              {"id":"p1","name":"小窝","x":0.25,"y":0.35},
               {"id":"p2","name":"公司","x":0.7,"y":0.3},
               {"id":"p3","name":"医院","x":0.5,"y":0.8}]}
             ```
         """.trimIndent()
         val regenerated = WxMapGenerator.parseFeedbackReply(reply, current, 999L)!!
         assertEquals(3, regenerated.places.size)
-        assertEquals("小窝", regenerated.places.first { it.id == "p1" }.manualName)
-        assertNull(regenerated.places.first { it.id == "p2" }.manualName)
-        assertEquals(0.25f, regenerated.places.first { it.id == "p1" }.x, 1e-6f)
+        assertTrue(regenerated.places.first { it.name == "小窝" }.renamedByUser)
+        assertFalse(regenerated.places.first { it.name == "公司" }.renamedByUser)
+        assertEquals(0.25f, regenerated.places.first { it.name == "小窝" }.x, 1e-6f)
         assertEquals("s4", regenerated.id)
     }
 
@@ -165,14 +168,15 @@ class WxMapGeneratorTest {
         assertTrue(prompt.contains("最近剧情正文"))
     }
 
-    @Test fun `feedback reply migrates manual name by id even when the name changed`() {
-        val current = WxMapGenerator.parseInitReply(
-            """{"worldName":"滨江市","places":[{"id":"p1","name":"家","x":0.2,"y":0.3}]}""",
+    @Test fun `new init replies are born on the v2 map schema`() {
+        val map = WxMapGenerator.parseInitReply(
+            """{"worldName":"滨江市","places":[{"name":"家","x":0.2,"y":0.3}],"districts":[{"name":"老城区","places":["家"]}],"myPlace":"家"}""",
             "s",
-        )!!.let { it.copy(places = it.places.map { p -> p.copy(manualName = "小窝") }) }
-        val reply = """{"worldName":"滨江市","places":[{"id":"p1","name":"星河公寓","x":0.3,"y":0.4}]}"""
-        val regenerated = WxMapGenerator.parseFeedbackReply(reply, current, 1L)!!
-        assertEquals("小窝", regenerated.places.single().manualName)
+        )!!
+        // schema 已是 v2：迁移器不会再动它。
+        assertEquals(WX_MAP_SCHEMA_V2, map.mapSchema)
+        assertEquals("家", map.districts.single().places.single())
+        assertEquals("家", map.myPlace)
     }
 
     // ------------------------------------------------------------------
@@ -196,7 +200,7 @@ class WxMapGeneratorTest {
             }
         }
         assertTrue(map.places.all { it.x in 0f..1f && it.y in 0f..1f })
-        assertEquals("p-home", map.myPlaceId)
+        assertEquals("家", map.myPlace)
         // 保底模板直接过得了校验。
         assertTrue(WxMapEngineReal().validate(map).ok)
     }
