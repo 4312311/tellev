@@ -494,18 +494,78 @@ class WechatNearbyGeneratorTest {
         assertEquals("", WechatNearbyGenerator.archiveEntryContent(WxNearbyPerson(id = "n1", name = "林夏")))
     }
 
-    @Test fun `persona text prefers the world book entry`() {
-        val person = WxNearbyPerson(id = "n1", name = "林夏", profile = WxNearbyProfile(identity = "店长"))
-        assertEquals("条目正文", WechatNearbyGenerator.personaText(person, "条目正文"))
-        assertEquals("身份：店长", WechatNearbyGenerator.personaText(person, "  "))
-        assertEquals("身份：店长", WechatNearbyGenerator.personaText(person, null))
-    }
-
+    
     @Test fun `day part labels map the four segments`() {
         assertEquals("凌晨", WechatNearbyGenerator.dayPartLabel("20261222#dawn"))
         assertEquals("上午", WechatNearbyGenerator.dayPartLabel("20261222#morning"))
         assertEquals("下午", WechatNearbyGenerator.dayPartLabel("20261222#afternoon"))
         assertEquals("晚上", WechatNearbyGenerator.dayPartLabel("20261222#evening"))
         assertEquals("", WechatNearbyGenerator.dayPartLabel(""))
+    }
+
+    @Test fun `batch prompt carries knocks declare and the occupants section`() {
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(userName = "阿澈"),
+            count = 5,
+            existingNames = emptySet(),
+            occupants = mapOf("猫咖啡" to listOf("林夏", "小美")),
+        )
+        // V3 §2.2① knocks 顶层协议。
+        assertTrue(prompt.contains("\"knocks\":[{\"name\",\"reason\",\"text\"}]"))
+        assertTrue(prompt.contains("会主动向用户（阿澈）打招呼"))
+        assertTrue(prompt.contains("最多 2 人"))
+        // V3 §2.2② declare 可选字段。
+        assertTrue(prompt.contains("\"declare\"（这张配图的中文一句话图注"))
+        // V3 §2.2③ 同一地点已有谁（无人地点不列）。
+        assertTrue(prompt.contains("【同一地点已有谁】"))
+        assertTrue(prompt.contains("- 猫咖啡：林夏、小美"))
+        assertTrue(prompt.contains("- （无人的地点不列）"))
+    }
+
+    @Test fun `parse people carries the moments declare`() {
+        val parsed = WechatNearbyGenerator.parsePeople(
+            """{"people":[{"name":"林夏","moments":[{"text":"开业","imagePrompt":"p","declare":"今日小店"}]}]}""",
+        )
+        assertEquals("今日小店", parsed.people.single().moments.single().declare)
+    }
+
+    @Test fun `batch knocks bind to the new people and cap at two`() {
+        val people = listOf(
+            WxNearbyPerson(id = "n1", name = "林夏"),
+            WxNearbyPerson(id = "n2", name = "小美"),
+            WxNearbyPerson(id = "n3", name = "陈默"),
+        )
+        val reply = """
+            {"people":[],"knocks":[
+              {"name":"林夏","reason":"推销","text":"嗨"},
+              {"name":"小美","reason":"无聊","text":"你好呀"},
+              {"name":"陈默","reason":"看看","text":"在吗"},
+              {"name":"不存在的人","reason":"x","text":"在吗"}]}
+        """.trimIndent()
+        val bound = WechatNearbyKnock.bindBatchKnocks(WechatNearbyKnock.parseKnockEvents(reply), people)
+        assertEquals(listOf("n1", "n2"), bound.map { it.personId })
+        assertEquals("推销", bound.first().reason)
+    }
+
+    @Test fun `mood refresh post carries the declare`() {
+        val reply = """
+            {"people":[{"id":"n1","mood":"平静","post":{"text":"江边散步","hoursAgo":1,"imagePrompt":"river","declare":"江风"}}]}
+        """.trimIndent()
+        val parsed = WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1"), segment = "20261222#evening")
+        val now = 1_700_000_000_000L
+        val data = WechatData(nowMillis = now, nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")))
+        val applied = WechatNearbyGenerator.applyMoodRefresh(
+            data, parsed.updates, emptyList(), "20261222#evening", nowMillis = now,
+        )
+        assertEquals("江风", applied.nearbyPeople.first().moments.single().images.single().declare)
+    }
+
+    @Test fun `stale people exclude promoted people`() {
+        val segment = "20261222#evening"
+        val people = listOf(
+            WxNearbyPerson(id = "n1", name = "林夏", moodSegment = "x", mood = WxMoodState("平静", "")),
+            WxNearbyPerson(id = "n2", name = "陈默", moodSegment = "x", mood = WxMoodState("平静", ""), promotedContactId = "c1"),
+        )
+        assertEquals(listOf("n1"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
     }
 }

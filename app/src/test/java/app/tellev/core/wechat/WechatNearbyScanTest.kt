@@ -3,10 +3,11 @@ package app.tellev.core.wechat
 import app.tellev.core.model.WorldBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 世界书全量扫描（找第 2 类角色）：重建判断、提示词与解析。 */
+/** 世界书扫描（V3 §3）：视野指纹、提示词（更新已有 + 新增新增）与解析（去重 / 排除 / removed）。 */
 class WechatNearbyScanTest {
 
     private fun book(entryCount: Int, name: String = "云梦泽设定集"): WorldBook = WorldBook(
@@ -22,20 +23,10 @@ class WechatNearbyScanTest {
         },
     )
 
-    private fun scan(entryCount: Int, refs: Int = 1) = WxWorldBookScan(
-        bookId = "b1",
-        entryCount = entryCount,
-        characterRefs = (1..refs).map { WxWorldBookRef("b1", "e$it") },
-        scannedAtMillis = 1L,
-    )
-
-    @Test fun `rescan needed when missing or entry count changed`() {
-        val book = book(3)
-        assertTrue(WechatNearbyScan.needsRescan(null, book))
-        assertTrue(WechatNearbyScan.needsRescan(scan(4), book))
-        assertFalse(WechatNearbyScan.needsRescan(scan(3), book))
-        // 扫过但一个角色都没找到：条目没变就不必再扫。
-        assertFalse(WechatNearbyScan.needsRescan(scan(3, refs = 0), book))
+    @Test fun `fingerprint is stable ordered and changes with the view`() {
+        assertEquals(WechatNearbyScan.fingerprint(listOf("a", "b")), WechatNearbyScan.fingerprint(listOf("b", "a")))
+        assertNotEquals(WechatNearbyScan.fingerprint(listOf("a", "b")), WechatNearbyScan.fingerprint(listOf("a", "c")))
+        assertEquals("", WechatNearbyScan.fingerprint(emptyList()))
     }
 
     @Test fun `prompt lists entries with ids, names and truncated content`() {
@@ -50,6 +41,21 @@ class WechatNearbyScanTest {
         assertTrue(prompt.contains("e1 ｜ 林夏 ｜"))
         assertTrue(prompt.contains("e2 ｜ 条目2 ｜"))
         assertTrue(prompt.contains("第 2 条的正文内容"))
+        // V3 §3.3：排除句 + 完整 v2 输出协议。
+        assertTrue(prompt.contains("用户/主角的设定条目不是附近的人，不要选"))
+        assertTrue(prompt.contains("\"removed\""))
+        assertTrue(prompt.contains("\"moments\""))
+        assertTrue(prompt.contains("\"hidden\""))
+    }
+
+    @Test fun `prompt carries the known world book characters for upsert`() {
+        val prompt = WechatNearbyScan.buildPrompt(
+            bookName = "书",
+            entries = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文")),
+            known = listOf(WechatNearbyScan.KnownCharacter("e2", "陈默")),
+        )
+        assertTrue(prompt.contains("【已有的世界书角色】"))
+        assertTrue(prompt.contains("- e2｜陈默"))
     }
 
     @Test fun `prompt truncates long entries and caps the entry count`() {
@@ -71,10 +77,40 @@ class WechatNearbyScanTest {
                           {"entryId":"e2","name":"重复条目"},
                           {"entryId":"gone","name":"不在书里"},
                           {"entryId":"e3","name":""},
-                          {"name":"缺 entryId"}]}
+                          {"name":"缺 entryId"}],
+             "removed":["e4","gone"]}
         """.trimIndent()
-        val parsed = WechatNearbyScan.parseReply(reply, setOf("e1", "e2", "e3"))
-        assertEquals(listOf("e1" to "林夏", "e2" to "陈默"), parsed.map { it.entryId to it.name })
+        val parsed = WechatNearbyScan.parseReply(reply, setOf("e1", "e2", "e3", "e4"))
+        assertEquals(listOf("e1" to "林夏", "e2" to "陈默"), parsed.characters.map { it.entryId to it.name })
+        assertEquals(listOf("e4"), parsed.removed)
+    }
+
+    @Test fun `parse reply carries the full v2 draft and moments`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏","gender":"女","avatarPrompt":"a girl",
+              "profile":{"signature":"晚安","identity":"咖啡师","hidden":{"jobReal":"老板","intent":"sales"}},
+              "moments":[{"text":"开业啦","hoursAgo":3,"imagePrompt":"store","declare":"今日小店","location":"猫咖啡"}]}],
+             "removed":[]}
+        """.trimIndent()
+        val draft = WechatNearbyScan.parseReply(reply, setOf("e1")).characters.single().draft
+        assertEquals("女", draft.gender)
+        assertEquals("咖啡师", draft.profile.identity)
+        assertEquals("老板", draft.profile.hidden.jobReal)
+        assertEquals("sales", draft.profile.hidden.intent)
+        assertEquals("今日小店", draft.moments.single().declare)
+    }
+
+    @Test fun `parse reply dedupes same names and drops the excluded list`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏"},
+                          {"entryId":"e2","name":"林夏"},
+                          {"entryId":"e3","name":"阿澈"},
+                          {"entryId":"e4","name":"陈默"}],
+             "removed":[]}
+        """.trimIndent()
+        val parsed = WechatNearbyScan.parseReply(reply, setOf("e1", "e2", "e3", "e4"), excludedNames = setOf("阿澈"))
+        // 同名只留首个 entryId；用户 / 主角名整条丢弃。
+        assertEquals(listOf("e1" to "林夏", "e4" to "陈默"), parsed.characters.map { it.entryId to it.name })
     }
 
     @Test fun `parse reply survives fences and accepts a bare array`() {
@@ -82,9 +118,9 @@ class WechatNearbyScanTest {
             "```json\n[{\"entryId\":\"e1\",\"name\":\"林夏\"}]\n```",
             setOf("e1"),
         )
-        assertEquals("林夏", parsed.single().name)
-        assertTrue(WechatNearbyScan.parseReply("我找不到角色。", setOf("e1")).isEmpty())
-        assertTrue(WechatNearbyScan.parseReply("", setOf("e1")).isEmpty())
+        assertEquals("林夏", parsed.characters.single().name)
+        assertTrue(WechatNearbyScan.parseReply("我找不到角色。", setOf("e1")).characters.isEmpty())
+        assertTrue(WechatNearbyScan.parseReply("", setOf("e1")).characters.isEmpty())
     }
 
     @Test fun `macro placeholder entries are not characters`() {
@@ -96,7 +132,7 @@ class WechatNearbyScanTest {
         """.trimIndent()
         val parsed = WechatNearbyScan.parseReply(reply, setOf("e1", "e2", "e3", "e4"))
         // e1/e2 是宏占位整条丢弃；e4 的花括号被空格隔开、不是宏，照常保留。
-        assertEquals(listOf("e3" to "林夏", "e4" to "自述{ {user} }的我"), parsed.map { it.entryId to it.name })
+        assertEquals(listOf("e3" to "林夏", "e4" to "自述{ {user} }的我"), parsed.characters.map { it.entryId to it.name })
     }
 
     @Test fun `entry title tags are stripped from character names`() {
@@ -106,9 +142,9 @@ class WechatNearbyScanTest {
         assertEquals("林芝夏", WechatNearbyScan.cleanCharacterName("【林芝夏】（附注）"))
         assertEquals("艾米莉·王", WechatNearbyScan.cleanCharacterName("艾米莉·王"))
         val parsed = WechatNearbyScan.parseReply(
-            """{"characters":[{"entryId":"e1","name":"林芝夏/深度"}]}""",
+            """{"characters":[{"entryId":"e1","name":"林芝夏/深度"}],"removed":[]}""",
             setOf("e1"),
         )
-        assertEquals("林芝夏", parsed.single().name)
+        assertEquals("林芝夏", parsed.characters.single().name)
     }
 }
