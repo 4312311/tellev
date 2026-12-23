@@ -2512,4 +2512,24 @@
     <string name="wx_map_menu_remove">장소 삭제</string>
     <string name="wx_map_remove_confirm_text">\"%1$s\"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?</string>
     <string name="wx_map_remove_confirm_ok">삭제</string>
+    <string name="wx_person_field_signature">서명</string>
+    <string name="wx_person_field_age_band">연령대</string>
+    <string name="wx_person_hidden_title">숨겨진 층(낯선 사람에게 알려주고 싶지 않은 것)</string>
+    <string name="wx_person_field_job_real">실제 직업</string>
+    <string name="wx_person_field_economy">경제 상황</string>
+    <string name="wx_person_field_hobbies">취미</string>
+    <string name="wx_person_field_love_status">연애 상태</string>
+    <string name="wx_person_field_schedule">생활 리듬</string>
+    <string name="wx_person_field_social_class">사회 계층</string>
+    <string name="wx_person_field_intent">내의</string>
+    <string name="wx_person_field_secret">비밀</string>
+    <string name="wx_person_field_knock_reason">상대가 먼저 다가온 이유</string>
+    <string name="wx_person_moments_entry">상대의 모먼트 보기</string>
+    <string name="wx_intent_chat">심심해서 대화 상대를 찾는 중</string>
+    <string name="wx_intent_dating">누군가와 알고 지내고 싶음 / 연애 목적</string>
+    <string name="wx_intent_sales">판매 / 홍보</string>
+    <string name="wx_intent_recruit">사기를 위한 유인</string>
+    <string name="wx_intent_seek_help">도움을 구하는 중</string>
+    <string name="wx_intent_network">인맥 확장</string>
+    <string name="wx_intent_curiosity">그냥 구경 중</string>
 </resources>

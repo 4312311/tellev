@@ -2515,6 +2515,26 @@ object S {
     const val wx_map_menu_remove = "wx_map_menu_remove"
     const val wx_map_remove_confirm_text = "wx_map_remove_confirm_text"
     const val wx_map_remove_confirm_ok = "wx_map_remove_confirm_ok"
+    const val wx_person_field_signature = "wx_person_field_signature"
+    const val wx_person_field_age_band = "wx_person_field_age_band"
+    const val wx_person_hidden_title = "wx_person_hidden_title"
+    const val wx_person_field_job_real = "wx_person_field_job_real"
+    const val wx_person_field_economy = "wx_person_field_economy"
+    const val wx_person_field_hobbies = "wx_person_field_hobbies"
+    const val wx_person_field_love_status = "wx_person_field_love_status"
+    const val wx_person_field_schedule = "wx_person_field_schedule"
+    const val wx_person_field_social_class = "wx_person_field_social_class"
+    const val wx_person_field_intent = "wx_person_field_intent"
+    const val wx_person_field_secret = "wx_person_field_secret"
+    const val wx_person_field_knock_reason = "wx_person_field_knock_reason"
+    const val wx_person_moments_entry = "wx_person_moments_entry"
+    const val wx_intent_chat = "wx_intent_chat"
+    const val wx_intent_dating = "wx_intent_dating"
+    const val wx_intent_sales = "wx_intent_sales"
+    const val wx_intent_recruit = "wx_intent_recruit"
+    const val wx_intent_seek_help = "wx_intent_seek_help"
+    const val wx_intent_network = "wx_intent_network"
+    const val wx_intent_curiosity = "wx_intent_curiosity"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2522,7 +2542,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2510).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2530).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5060,9 +5080,29 @@ object S {
         "wx_map_menu_remove" to R.string.wx_map_menu_remove,
         "wx_map_remove_confirm_text" to R.string.wx_map_remove_confirm_text,
         "wx_map_remove_confirm_ok" to R.string.wx_map_remove_confirm_ok,
+        "wx_person_field_signature" to R.string.wx_person_field_signature,
+        "wx_person_field_age_band" to R.string.wx_person_field_age_band,
+        "wx_person_hidden_title" to R.string.wx_person_hidden_title,
+        "wx_person_field_job_real" to R.string.wx_person_field_job_real,
+        "wx_person_field_economy" to R.string.wx_person_field_economy,
+        "wx_person_field_hobbies" to R.string.wx_person_field_hobbies,
+        "wx_person_field_love_status" to R.string.wx_person_field_love_status,
+        "wx_person_field_schedule" to R.string.wx_person_field_schedule,
+        "wx_person_field_social_class" to R.string.wx_person_field_social_class,
+        "wx_person_field_intent" to R.string.wx_person_field_intent,
+        "wx_person_field_secret" to R.string.wx_person_field_secret,
+        "wx_person_field_knock_reason" to R.string.wx_person_field_knock_reason,
+        "wx_person_moments_entry" to R.string.wx_person_moments_entry,
+        "wx_intent_chat" to R.string.wx_intent_chat,
+        "wx_intent_dating" to R.string.wx_intent_dating,
+        "wx_intent_sales" to R.string.wx_intent_sales,
+        "wx_intent_recruit" to R.string.wx_intent_recruit,
+        "wx_intent_seek_help" to R.string.wx_intent_seek_help,
+        "wx_intent_network" to R.string.wx_intent_network,
+        "wx_intent_curiosity" to R.string.wx_intent_curiosity,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2510).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2530).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7600,5 +7640,25 @@ object S {
         "wx_map_menu_remove" to "删除地点",
         "wx_map_remove_confirm_text" to "「%1\$s」还有人在住或常去，仍要删除？",
         "wx_map_remove_confirm_ok" to "删除",
+        "wx_person_field_signature" to "签名",
+        "wx_person_field_age_band" to "年龄段",
+        "wx_person_hidden_title" to "隐藏层（TA 不想让陌生人知道的）",
+        "wx_person_field_job_real" to "真实职业",
+        "wx_person_field_economy" to "经济状况",
+        "wx_person_field_hobbies" to "爱好",
+        "wx_person_field_love_status" to "感情状态",
+        "wx_person_field_schedule" to "作息",
+        "wx_person_field_social_class" to "社会阶层",
+        "wx_person_field_intent" to "来意",
+        "wx_person_field_secret" to "秘密",
+        "wx_person_field_knock_reason" to "TA 当时主动找你的原因",
+        "wx_person_moments_entry" to "看 TA 的朋友圈",
+        "wx_intent_chat" to "无聊想找人聊",
+        "wx_intent_dating" to "想认识人、找对象",
+        "wx_intent_sales" to "推销、揽客",
+        "wx_intent_recruit" to "拉人入局",
+        "wx_intent_seek_help" to "求助",
+        "wx_intent_network" to "拓展人脉",
+        "wx_intent_curiosity" to "随便看看",
     )
 }

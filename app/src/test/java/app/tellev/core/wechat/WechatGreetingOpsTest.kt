@@ -195,13 +195,16 @@ class WechatGreetingOpsTest {
     // 敲门资格
     // ----------------------------------------------------------------------
 
-    @Test fun `knock eligibility follows mood rejects and per segment cap`() {
+    @Test fun `knock eligibility follows rejects ended sessions and per segment cap`() {
         val segment = "20261222#evening"
         assertTrue(WechatGreetingOps.knockEligible(person, segment))
-        assertFalse(WechatGreetingOps.knockEligible(person.copy(mood = WxMoodState(mood = "戒备")), segment))
-        assertFalse(WechatGreetingOps.knockEligible(person.copy(mood = WxMoodState(mood = "烦躁")), segment))
+        // V2 §8.2：心情不再挡资格（戒备 −5 / 烦躁 −3 在打分表里自己沉底，低于 3 分不敲）。
+        assertTrue(WechatGreetingOps.knockEligible(person.copy(mood = WxMoodState(mood = "戒备")), segment))
+        assertTrue(WechatGreetingOps.knockEligible(person.copy(mood = WxMoodState(mood = "烦躁")), segment))
         assertFalse(WechatGreetingOps.knockEligible(person.copy(rejectedCount = WechatGreetingOps.MAX_REJECTS), segment))
         assertFalse(WechatGreetingOps.knockEligible(person.copy(promotedContactId = "林夏"), segment))
+        // ended 的会话不再敲门。
+        assertFalse(WechatGreetingOps.knockEligible(person, segment, WxGreetingChat(personId = person.id, ended = true)))
         // 本段敲过（greetedMe 且会话停留在该段）不再敲。
         val chat = WxGreetingChat(personId = person.id, lastActiveSegment = segment)
         assertFalse(WechatGreetingOps.knockEligible(person.copy(greetedMe = true), segment, chat))

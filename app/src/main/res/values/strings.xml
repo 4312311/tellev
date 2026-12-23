@@ -2512,4 +2512,24 @@
     <string name="wx_map_menu_remove">删除地点</string>
     <string name="wx_map_remove_confirm_text">「%1$s」还有人在住或常去，仍要删除？</string>
     <string name="wx_map_remove_confirm_ok">删除</string>
+    <string name="wx_person_field_signature">签名</string>
+    <string name="wx_person_field_age_band">年龄段</string>
+    <string name="wx_person_hidden_title">隐藏层（TA 不想让陌生人知道的）</string>
+    <string name="wx_person_field_job_real">真实职业</string>
+    <string name="wx_person_field_economy">经济状况</string>
+    <string name="wx_person_field_hobbies">爱好</string>
+    <string name="wx_person_field_love_status">感情状态</string>
+    <string name="wx_person_field_schedule">作息</string>
+    <string name="wx_person_field_social_class">社会阶层</string>
+    <string name="wx_person_field_intent">来意</string>
+    <string name="wx_person_field_secret">秘密</string>
+    <string name="wx_person_field_knock_reason">TA 当时主动找你的原因</string>
+    <string name="wx_person_moments_entry">看 TA 的朋友圈</string>
+    <string name="wx_intent_chat">无聊想找人聊</string>
+    <string name="wx_intent_dating">想认识人、找对象</string>
+    <string name="wx_intent_sales">推销、揽客</string>
+    <string name="wx_intent_recruit">拉人入局</string>
+    <string name="wx_intent_seek_help">求助</string>
+    <string name="wx_intent_network">拓展人脉</string>
+    <string name="wx_intent_curiosity">随便看看</string>
 </resources>

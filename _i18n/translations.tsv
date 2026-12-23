@@ -2505,3 +2505,23 @@ wx_map_planned_tag	Unplanned	未計画	미계획
 wx_map_menu_remove	Delete place	地点を削除	장소 삭제
 wx_map_remove_confirm_text	Someone lives at or frequents "%1$s". Delete anyway?	「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？	"%1$s"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?
 wx_map_remove_confirm_ok	Delete	削除	삭제
+wx_person_field_signature	Signature	署名	서명
+wx_person_field_age_band	Age range	年齢層	연령대
+wx_person_hidden_title	Hidden layer (what they won't tell strangers)	隠し層（他人には知られたくないこと）	숨겨진 층(낯선 사람에게 알려주고 싶지 않은 것)
+wx_person_field_job_real	Real occupation	本当の職業	실제 직업
+wx_person_field_economy	Financial situation	経済状況	경제 상황
+wx_person_field_hobbies	Hobbies	趣味	취미
+wx_person_field_love_status	Relationship status	恋愛状況	연애 상태
+wx_person_field_schedule	Daily rhythm	生活リズム	생활 리듬
+wx_person_field_social_class	Social class	社会階層	사회 계층
+wx_person_field_intent	Intent	来意	내의
+wx_person_field_secret	Secret	秘密	비밀
+wx_person_field_knock_reason	Why they reached out to you	TA があなたに接触した理由	상대가 먼저 다가온 이유
+wx_person_moments_entry	View their Moments	TA のモーメントを見る	상대의 모먼트 보기
+wx_intent_chat	Bored and looking for someone to chat with	暇つぶしに話し相手を探している	심심해서 대화 상대를 찾는 중
+wx_intent_dating	Wants to meet someone / looking for a date	人と知り合いたい・恋愛対象を探している	누군가와 알고 지내고 싶음 / 연애 목적
+wx_intent_sales	Selling / soliciting customers	宣伝・客引き	판매 / 홍보
+wx_intent_recruit	Recruiting people into a scheme	人を勧誘して引き入れようとしている	사기를 위한 유인
+wx_intent_seek_help	Looking for help	助けを求めている	도움을 구하는 중
+wx_intent_network	Expanding their network	人脈を広げたい	인맥 확장
+wx_intent_curiosity	Just browsing around	なんとなく見て回っている	그냥 구경 중

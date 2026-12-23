@@ -212,6 +212,7 @@ internal fun WechatNearbyPage(
             WxNearbyProfileSheet(
                 person = person,
                 placeName = person.placeName,
+                knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null

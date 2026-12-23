@@ -228,9 +228,10 @@ internal object WechatGreetingOps {
         person.rejectedSegment != segmentKey && person.rejectedCount < MAX_REJECTS
 
     /**
-     * 一个人现在能不能来敲门（§8）：心情非「戒备 / 烦躁」（还没刷新过 = 无法判断，放行）、
-     * 未被拒满 [MAX_REJECTS] 次、本刷新段还没敲过（敲过门的人 [WxNearbyPerson.greetedMe] 且
-     * 其打招呼会话停留在该段）、没转正。本段已敲的人数与每段上限由调用方传入。
+     * 一个人现在能不能来敲门（V2 §8.2 硬过滤）：没转正、未被拒满 [MAX_REJECTS] 次、
+     * 本刷新段还没敲过（敲过门的人 [WxNearbyPerson.greetedMe] 且其打招呼会话停留在该段）、
+     * 会话没有 ended。心情不再拦人（打分表里戒备 −5 / 烦躁 −3 自己会沉底）。
+     * 本段已敲的人数与每段上限由调用方传入。
      */
     fun knockEligible(
         person: WxNearbyPerson,
@@ -243,8 +244,7 @@ internal object WechatGreetingOps {
         if (person.promotedContactId != null) return false
         if (person.rejectedCount >= MAX_REJECTS) return false
         if (person.greetedMe && chat?.lastActiveSegment == segmentKey) return false
-        val mood = person.mood?.mood.orEmpty()
-        return !(mood.contains("戒备") || mood.contains("烦躁"))
+        return chat?.ended != true
     }
 
     /** 本刷新段已经敲过门的人数（敲门落进打招呼会话的 [WxGreetingChat.lastActiveSegment]）。 */
@@ -253,22 +253,77 @@ internal object WechatGreetingOps {
             person.greetedMe && data.greetingChats.any { it.personId == person.id && it.lastActiveSegment == segmentKey }
         }
 
-    /** 心情的排序权重：较好者优先（愉悦 > 平静 > 低落，戒备 / 烦躁已被资格筛掉）。 */
-    private fun moodRank(person: WxNearbyPerson): Int = when {
-        person.mood?.mood?.contains("愉悦") == true -> 0
-        person.mood?.mood?.contains("平静") == true -> 1
-        else -> 2
+    /** 敲门打分的门槛（V2 §8.2）：低于这个分不敲。 */
+    const val KNOCK_MIN_SCORE = 3
+
+    /** 我在同城动态里和 TA 互动过 / 我给 TA 的帖子点过赞时的加分。 */
+    const val KNOCK_SCORE_MY_LIKE = 4
+    const val KNOCK_SCORE_FEED_CONTACT = 2
+    const val KNOCK_SCORE_SAME_PLACE = 1
+
+    /**
+     * 敲门候选打分（V2 §8.2，纯函数）：来意（sales / recruit +5、seekHelp +4、dating +3、
+     * 其余 +2）+ 阶层（公众人物 −4）+ 心情（愉悦 / 平静 / 低落 / 烦躁 / 戒备 = +2 / 0 / −1 / −3 / −5）
+     * + 我给 TA 朋友圈点过赞 +4 + 同城动态互动过 +2 + 同在一地点 +1。
+     */
+    fun knockScore(person: WxNearbyPerson, myPlaceName: String, data: WechatData): Int {
+        var score = 0
+        when (person.profile.hidden.intent) {
+            WX_INTENT_SALES, WX_INTENT_RECRUIT -> score += 5
+            WX_INTENT_SEEK_HELP -> score += 4
+            WX_INTENT_DATING -> score += 3
+            else -> score += 2
+        }
+        if (person.profile.hidden.socialClass.contains("公众人物")) score -= 4
+        val mood = person.mood?.mood.orEmpty()
+        score += when {
+            mood.contains("愉悦") -> 2
+            mood.contains("平静") -> 0
+            mood.contains("低落") -> -1
+            mood.contains("烦躁") -> -3
+            mood.contains("戒备") -> -5
+            else -> 0
+        }
+        // 我给 TA 朋友圈点过赞（V2 §7：陌生人 moments 的 likes 含 WX_MOMENT_ME）。
+        if (person.moments.any { WX_MOMENT_ME in it.likes }) score += KNOCK_SCORE_MY_LIKE
+        // 我在同城动态和 TA 互动过：TA 的帖子我赞过 / 评论过，或我对 TA 的帖子…（同一条规则的两侧）。
+        val interacted = data.localFeed?.posts.orEmpty().any { post ->
+            post.authorId == person.id &&
+                (WX_ME in post.likes || post.comments.any { it.authorId == WX_ME })
+        }
+        if (interacted) score += KNOCK_SCORE_FEED_CONTACT
+        // TA 此刻和我同在一个地点。
+        if (myPlaceName.isNotBlank() && person.placeName == myPlaceName) score += KNOCK_SCORE_SAME_PLACE
+        return score
     }
 
-    /** 敲门候选：本地（雾团里的人不算附近列表）、未转正、资格通过的，心情较好在前。 */
-    fun knockCandidates(data: WechatData, segmentKey: String, maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT): List<WxNearbyPerson> {
+    /**
+     * 敲门候选（V2 §8.2）：硬过滤（雾团、已转正、拉黑、本段敲过、被拒满 3 次、ended 会话、
+     * 性别不符设置——仅女性模式下的男性；世界书角色性别不受生成影响但也不进候选）后按
+     * [knockScore] 降序取前 [maxPerSegment] 人，低于 [KNOCK_MIN_SCORE] 分不敲。
+     * [genderMode] 是设置里的性别档（[WechatSettings.nearbyGenderMode]）。
+     */
+    fun knockCandidates(
+        data: WechatData,
+        segmentKey: String,
+        maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT,
+        genderMode: String = WX_NEARBY_GENDER_ANY,
+        myPlaceName: String = "",
+    ): List<WxNearbyPerson> {
         val chatOf = data.greetingChats.associateBy { it.personId }
         val knocked = knocksThisSegment(data, segmentKey)
+        val blocked = data.nearbyBlocklist.map { it.trim() }.toSet()
+        val femaleOnly = normalizeNearbyGenderMode(genderMode) == WX_NEARBY_GENDER_FEMALE_ONLY
         return data.nearbyPeople.asSequence()
             .filter { it.region.isBlank() && it.promotedContactId == null }
+            .filter { it.name.trim() !in blocked }
+            .filter { !(femaleOnly && it.gender == "男") }
             .filter { knockEligible(it, segmentKey, chatOf[it.id], knocked, maxPerSegment) }
-            .sortedBy { moodRank(it) }
+            .map { it to knockScore(it, myPlaceName, data) }
+            .filter { (_, score) -> score >= KNOCK_MIN_SCORE }
+            .sortedByDescending { (_, score) -> score }
             .take(maxPerSegment.coerceAtLeast(0))
+            .map { (person, _) -> person }
             .toList()
     }
 
@@ -305,16 +360,19 @@ internal object WechatGreetingOps {
             val message = greetingMessage(
                 event.personId, senderIsMe = false, text = event.text, nowMillis = nowMillis,
             ).copy(senderName = person.name, fromAi = true)
+            // V2 §8.1：reason 落 knockReason（空 reason 不覆盖旧值），加好友后个人卡可见、进后续提示词。
+            val reason = event.reason.trim().ifBlank { existing?.knockReason.orEmpty() }
             chats = if (existing == null) {
                 chats + WxGreetingChat(
                     personId = event.personId,
                     messages = listOf(message),
                     lastActiveSegment = segmentKey,
+                    knockReason = reason,
                 )
             } else {
                 chats.map {
                     if (it.personId != event.personId) it
-                    else it.copy(messages = it.messages + message, lastActiveSegment = segmentKey)
+                    else it.copy(messages = it.messages + message, lastActiveSegment = segmentKey, knockReason = reason)
                 }
             }
             knocked += event.personId
@@ -334,15 +392,62 @@ internal object WechatGreetingOps {
     // 提示词
     // ----------------------------------------------------------------------
 
-    /** 第 1 / 3 类结构化档案压成一段（世界书角色的档案实时读条目，不走这里）。 */
-    fun profileText(person: WxNearbyPerson): String {
+    /**
+     * 第 1 / 3 类结构化档案压成一段（世界书角色的档案实时读条目，不走这里）。
+     * V2 §5.3：明面 + 说话习惯 + 隐藏层（真实职业 / 经济 / 来意 / 秘密等），隐藏层整段
+     * 标注「仅你知道」——只进提示词，加好友前不在 UI 显示。
+     * [annotateHidden] = false 时不加标注（[contactPersonaText] 用：转正写进联系人
+     * persona，档案里不该有提示词口吻的话）。
+     */
+    fun profileText(person: WxNearbyPerson, annotateHidden: Boolean = true): String {
         val p = person.profile
-        val parts = listOf(
-            "性别" to person.gender, "身份" to p.identity, "外貌" to p.appearance, "身材" to p.figure,
-            "性格" to p.personality, "说话方式" to p.speechStyle, "关系" to p.relations, "简介" to p.bio,
+        val h = p.hidden
+        val open = listOf(
+            "性别" to person.gender, "签名" to p.signature, "年龄段" to p.ageBand,
+            "身份" to p.identity, "外貌" to p.appearance, "身材" to p.figure,
         ).filter { it.second.isNotBlank() }
-        if (parts.isEmpty()) return ""
-        return parts.joinToString("；") { "${it.first}：${it.second}" }
+        val speech = listOf(
+            "说话方式" to p.speechStyle, "口头禅" to p.catchphrase, "称呼习惯" to p.addressing,
+            "回复节奏" to p.replyRhythm, "文字习惯" to p.textHabit,
+        ).filter { it.second.isNotBlank() }
+        val hidden = listOf(
+            "真实职业" to h.jobReal, "经济" to h.economy, "爱好" to h.hobbies,
+            "感情状态" to h.loveStatus, "作息" to h.schedule, "阶层" to h.socialClass,
+            "来意" to (if (h.intentDetail.isNotBlank() || h.intent != WX_INTENT_CHAT) intentLabel(h.intent, h.intentDetail) else ""),
+            "秘密" to h.secret,
+            "性格" to p.personality, "关系" to p.relations, "背景" to p.bio,
+        ).filter { it.second.isNotBlank() }
+        val text = open.joinToString("；") { "${it.first}：${it.second}" }
+        if (text.isEmpty() && speech.isEmpty() && hidden.isEmpty()) return ""
+        return buildString {
+            append(text)
+            if (speech.isNotEmpty()) {
+                if (isNotEmpty()) append("；")
+                append(speech.joinToString("；") { "${it.first}：${it.second}" })
+            }
+            if (hidden.isNotEmpty()) {
+                if (annotateHidden) append("。（以下仅你知道）") else if (isNotEmpty()) append("；")
+                append(hidden.joinToString("；") { "${it.first}：${it.second}" })
+            }
+        }
+    }
+
+    /** 转正时写进联系人 persona 的完整档案（含隐藏层，V2 §5.3；不带「仅你知道」标注）。 */
+    fun contactPersonaText(person: WxNearbyPerson): String = profileText(person, annotateHidden = false)
+
+    /** [WxNearbyHidden.intent] 的可读写法：带具体说明时拼成「来意（说明）」。 */
+    private fun intentLabel(intent: String, detail: String): String {
+        val base = when (intent) {
+            WX_INTENT_CHAT -> "无聊想找人聊"
+            WX_INTENT_DATING -> "想认识人、找对象"
+            WX_INTENT_SALES -> "推销、揽客"
+            WX_INTENT_RECRUIT -> "拉人入局"
+            WX_INTENT_SEEK_HELP -> "求助"
+            WX_INTENT_NETWORK -> "拓展人脉"
+            WX_INTENT_CURIOSITY -> "随便看看"
+            else -> intent
+        }
+        return if (detail.isBlank()) base else "$base（$detail）"
     }
 
     /** `HH:mm`（打招呼历史与回复协议都用短时间，纪要 §5）。 */
@@ -373,9 +478,9 @@ internal object WechatGreetingOps {
 
     /**
      * 打招呼临时会话的系统提示词（§5）：底 = 微信私聊槽位文本（复用微信档位），叠加
-     * 「陌生人 / 半临时会话」框架（可冷淡警惕、不透露隐私、不秒回、可结束），再拼对方档案
-     * （[profileText]：世界书角色为条目正文，其余为结构化档案）、心情近况、位置、印象、
-     * 打招呼历史与行协议。回复行协议与私聊一致，只输出该窗口的行。
+     * [greetingFrameText] 出的「陌生人 / 半临时会话」框架（可冷淡警惕、不透露隐私、不秒回、
+     * 可结束，含 V2 §10.8 的隐藏层 / 说话习惯 / 我做过的事），再拼打招呼历史与行协议。
+     * 回复行协议与私聊一致，只输出该窗口的行。
      */
     fun buildGreetingPrompt(
         settingsSingleText: String,
@@ -385,54 +490,97 @@ internal object WechatGreetingOps {
         data: WechatData,
         nowMillis: Long,
         chat: WxGreetingChat? = null,
+        /** 最近一次 TA 主动敲门的原因（V2 §8.3；进提示词让对方前后说法一致）。 */
+        knockReason: String = "",
     ): String {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         val vars = greetingMacros(data, nowMillis, myName)
+        val history = greetingHistoryText(data, chat)
         val parts = mutableListOf<String>()
         parts += WechatPromptKit.expandMacros(settingsSingleText, vars)
-        parts += buildString {
-            append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
-            append(person.name)
-            append("还不是用户的好友，聊完不一定加）：你扮演 ")
-            append(person.name)
-            append(" 本人。")
-            append("这是陌生人之间的搭话，你可以保持冷淡、警惕，可以不透露隐私、不秒回；")
-            append("对方聊得让你没兴趣时，直接输出一行 [结束] 结束这次聊天。\n")
-            append("【对方（用户）】")
-            append(myName)
-            if (data.userInfo.description.isNotBlank()) {
-                append("，")
-                append(WechatPromptKit.expandStoryNames(data.userInfo.description, myName, person.name))
-            }
-            append("\n【你的档案】")
-            append(profileText.ifBlank { "（世界观里的普通路人，按名字自行贴合一个普通人的样子，不虚构超出设定的身份）" })
-            person.mood?.let { mood ->
-                append("\n【此刻心情】")
-                append(mood.mood)
-                if (mood.reason.isNotBlank()) append("（${mood.reason}）")
-            }
-            if (person.statusText.isNotBlank()) append("\n【你最近在干啥】").append(person.statusText)
-            if (person.recentNotes.isNotEmpty()) {
-                append("\n【你最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
-            }
-            if (placeName.isNotBlank()) append("\n【你此刻的位置】").append(placeName)
-            if (person.impressions.isNotEmpty()) {
-                append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
-            }
-        }
-        val history = greetingHistoryText(data, chat)
+        parts += greetingFrameText(person, profileText, placeName, data, nowMillis, knockReason)
         if (history.isNotBlank()) {
             parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$history"
         }
-        parts += buildString {
-            append("【输出要求】每行一条消息，格式：[HH:mm] [文本|语音|图片]")
-            append(person.name)
-            append(": 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写用户说的话。")
-            append("图片行把画面描述写在内容里（中文一句话即可），语音行写说出来的一句话。")
-            append("想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选）。")
-            append("想结束这次聊天时，在最后另起一行输出 [结束]。")
-        }
         return parts.joinToString("\n\n")
+    }
+
+    /**
+     * 打招呼临时会话的框架（不含槽位文本）：预设模式（V2 §2.2 打招呼会话走聊天预设路径）
+     * 把这段垫在尾注里，普通模式与槽位文本拼成 system。V2 §10.8：加【对方档案 · 仅你知道】
+     * 【对方的说话习惯】【我做过的事】与规则行（逐字）。
+     */
+    fun greetingFrameText(
+        person: WxNearbyPerson,
+        profileText: String,
+        placeName: String,
+        data: WechatData,
+        nowMillis: Long,
+        knockReason: String = "",
+    ): String = buildString {
+        val myName = data.userInfo.nickname.ifBlank { "User" }
+        append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
+        append(person.name)
+        append("还不是用户的好友，聊完不一定加）：你扮演 ")
+        append(person.name)
+        append(" 本人。")
+        append("这是与陌生人的临时会话，你可以保持冷淡、警惕，可以不透露隐私、不秒回；")
+        append("对方聊得让你没兴趣时，直接输出一行 [结束] 结束这次聊天。\n")
+        append("【对方（用户）】")
+        append(myName)
+        if (data.userInfo.description.isNotBlank()) {
+            append("，")
+            append(WechatPromptKit.expandStoryNames(data.userInfo.description, myName, person.name))
+        }
+        append("\n【你的档案】")
+        append(profileText.ifBlank { "（世界观里的普通路人，按名字自行贴合一个普通人的样子，不虚构超出设定的身份）" })
+        person.mood?.let { mood ->
+            append("\n【此刻心情】")
+            append(mood.mood)
+            if (mood.reason.isNotBlank()) append("（${mood.reason}）")
+        }
+        if (person.statusText.isNotBlank()) append("\n【你最近在干啥】").append(person.statusText)
+        if (person.recentNotes.isNotEmpty()) {
+            append("\n【你最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
+        }
+        if (placeName.isNotBlank()) append("\n【你此刻的位置】").append(placeName)
+        // V2 §10.8：隐藏层 + 敲门原因 + 规则行（结构化档案才有；世界书角色的档案实时读条目）。
+        if (person.worldBookRef == null) {
+            val h = person.profile.hidden
+            val hidden = listOf(
+                "真实职业" to h.jobReal, "经济" to h.economy,
+                "来意" to (if (h.intentDetail.isNotBlank() || h.intent != WX_INTENT_CHAT) intentLabel(h.intent, h.intentDetail) else ""),
+                "秘密" to h.secret, "作息" to h.schedule,
+            ).filter { it.second.isNotBlank() }
+            if (hidden.isNotEmpty() || knockReason.isNotBlank()) {
+                append("\n【对方档案 · 仅你知道】")
+                append(hidden.joinToString("｜") { "${it.first}：${it.second}" })
+                if (knockReason.isNotBlank()) append("\n（她主动找你的原因：").append(knockReason.trim()).append("）")
+                append("\n规则：对方按真实动机行事，但不会主动说破；话题碰到时可以承认、回避或撒谎，取决于性格。")
+                append("有招揽来意的人会把对话往她的目的引（来店里、换个联系方式、去某个地方），被拒绝时的反应贴性格。")
+            }
+            val p = person.profile
+            val speech = listOf(
+                "口头禅" to p.catchphrase, "称呼习惯" to p.addressing, "回复节奏" to p.replyRhythm, "文字习惯" to p.textHabit,
+            ).filter { it.second.isNotBlank() }
+            if (speech.isNotEmpty()) {
+                append("\n【对方的说话习惯】").append(speech.joinToString(" / ") { "${it.first}：${it.second}" }).append("——全程保持。")
+            }
+            val likedNos = person.moments.filter { WX_MOMENT_ME in it.likes }.map { it.no }
+            if (likedNos.isNotEmpty()) {
+                append("\n【我做过的事】")
+                append(likedNos.joinToString("、") { "给 TA 朋友圈的第 $it 条点过赞" }).append("。")
+            }
+        }
+        if (person.impressions.isNotEmpty()) {
+            append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
+        }
+        append("\n【输出要求】每行一条消息，格式：[HH:mm] [文本|语音|图片]")
+        append(person.name)
+        append(": 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写用户说的话。")
+        append("图片行把画面描述写在内容里（中文一句话即可），语音行写说出来的一句话。")
+        append("想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选）。")
+        append("想结束这次聊天时，在最后另起一行输出 [结束]。")
     }
 
     /** 打招呼一轮的用户侧输入（新消息 + 提醒只扮演对方）。 */
@@ -475,6 +623,9 @@ internal object WechatGreetingOps {
             }
             if (person.statusText.isNotBlank()) append("\n【你最近在干啥】").append(person.statusText)
             if (placeName.isNotBlank()) append("\n【你此刻的位置】").append(placeName)
+            // V2 §10.8：来意影响结果（逐字）。
+            append("\n来意影响结果：sales 把加好友当客源，容易同意；dark 巴不得快点头；公众人物、戒备中的人很难；")
+            append("普通人看聊天表现和此刻心情。")
             if (person.impressions.isNotEmpty()) {
                 append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
             }
@@ -507,8 +658,9 @@ internal object WechatGreetingOps {
     }
 
     /**
-     * 「AI 帮我想开场白」（§8）：读对方档案 / 心情 / 近况 / 地点，出 2~3 条不同风格的开场白，
-     * 每行一条、不带引号不带编号——UI 做成 chip 点选填进输入框。
+     * 「AI 帮我想开场白」（§8；V2 §10.8 输入加对方最近 3 条朋友圈）：读对方档案 / 心情 /
+     * 近况 / 地点 / 朋友圈，出 2~3 条不同风格的开场白，每行一条、不带引号不带编号——
+     * UI 做成 chip 点选填进输入框。
      */
     fun buildOpenerPrompt(
         person: WxNearbyPerson,
@@ -525,7 +677,8 @@ internal object WechatGreetingOps {
             append(" 打第一次招呼，请替用户（")
             append(myName)
             append("）想 3 条不同风格的开场白（比如一条自然的、一条带点幽默的、一条直接一点但有分寸的）。")
-            append("每条都要符合用户的身份、贴合对方档案和此刻时段，避免冒犯，单条不超过 40 字。\n")
+            append("每条都要符合用户的身份、贴合对方档案和此刻时段，避免冒犯，单条不超过 40 字，")
+            append("可以自然提到她发过的内容。\n")
             append("【对方档案】").append(profileText.ifBlank { "（世界观里的普通路人，按名字贴合普通人）" })
             person.mood?.let { append("\n【对方此刻心情】").append(it.mood) }
             if (person.statusText.isNotBlank()) append("\n【对方最近在干啥】").append(person.statusText)
@@ -533,6 +686,15 @@ internal object WechatGreetingOps {
                 append("\n【对方最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
             }
             if (placeName.isNotBlank()) append("\n【对方此刻的位置】").append(placeName)
+            // V2 §10.8：对方最近 3 条朋友圈。
+            val moments = person.moments.sortedByDescending { it.createdAtMillis }.take(3)
+            if (moments.isNotEmpty()) {
+                append("\n【对方最近的朋友圈】")
+                moments.forEach { post ->
+                    append("\n- ").append(post.text.take(60))
+                    post.location?.takeIf { it.isNotBlank() }?.let { append("（在$it）") }
+                }
+            }
         }
         parts += "【输出要求】每条一行，一行一条开场白，共 3 行；不要编号、不要引号、不要解释。"
         return parts.joinToString("\n\n")
@@ -599,9 +761,9 @@ internal object WechatGreetingOps {
         return "$base-$index"
     }
 
-    /** 第 1 / 3 类档案压成联系人 persona（世界书角色档案挂引用，persona 留简述即可）。 */
+    /** 第 1 / 3 类档案压成联系人 persona（V2 §5.3：含隐藏层；世界书角色档案挂引用，persona 留简述即可）。 */
     private fun personaSummary(person: WxNearbyPerson): String {
-        val text = profileText(person)
+        val text = contactPersonaText(person)
         return text.ifBlank { "在「附近的人」认识的 ${person.name}（档案来自世界书条目）" }
     }
 

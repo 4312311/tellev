@@ -68,6 +68,22 @@ internal fun nearbyMoodLabel(mood: String): String = when (mood) {
     else -> mood
 }
 
+/** [WxNearbyHidden.intent]（英文存档值）→ 本地化来意名；带具体说明时拼在后面。 */
+@Composable
+internal fun nearbyIntentLabel(intent: String, detail: String): String {
+    val base = when (intent) {
+        app.tellev.core.wechat.WX_INTENT_CHAT -> stringResource(R.string.wx_intent_chat)
+        app.tellev.core.wechat.WX_INTENT_DATING -> stringResource(R.string.wx_intent_dating)
+        app.tellev.core.wechat.WX_INTENT_SALES -> stringResource(R.string.wx_intent_sales)
+        app.tellev.core.wechat.WX_INTENT_RECRUIT -> stringResource(R.string.wx_intent_recruit)
+        app.tellev.core.wechat.WX_INTENT_SEEK_HELP -> stringResource(R.string.wx_intent_seek_help)
+        app.tellev.core.wechat.WX_INTENT_NETWORK -> stringResource(R.string.wx_intent_network)
+        app.tellev.core.wechat.WX_INTENT_CURIOSITY -> stringResource(R.string.wx_intent_curiosity)
+        else -> intent
+    }
+    return if (detail.isBlank()) base else "$base（$detail）"
+}
+
 /** 头像文件：档案里存的是数据目录相对路径（转正沿用，不重生成）。 */
 @Composable
 internal fun rememberNearbyAvatarFile(person: WxNearbyPerson): File? {
@@ -96,11 +112,11 @@ internal fun WxNearbyPersonCard(
 ) {
     val mood = person.mood
     val promoted = person.promotedContactId != null
-    val excerpt = listOf(
-        person.profile.identity,
-        person.profile.appearance,
-        person.profile.figure,
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+    // 卡片摘要：签名优先（V2 §5.2），没有再用身份。
+    val excerpt = when {
+        person.profile.signature.isNotBlank() -> person.profile.signature
+        else -> person.profile.identity
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -223,9 +239,9 @@ internal fun WxNearbyGreetedHeader(count: Int) {
     )
 }
 
-/** 名字旁边的灰 / 彩色小标记（聊过、好友、世界书）。 */
+/** 名字旁边的灰 / 彩色小标记（聊过、好友、世界书、我的标签）。 */
 @Composable
-private fun NearbyTag(text: String, color: Color) {
+internal fun NearbyTag(text: String, color: Color) {
     Spacer(Modifier.width(6.dp))
     Text(
         text,

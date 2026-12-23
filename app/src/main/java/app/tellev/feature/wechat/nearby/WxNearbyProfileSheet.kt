@@ -54,6 +54,9 @@ internal fun WxNearbyProfileSheet(
     onDismiss: () -> Unit,
     onGreet: () -> Unit,
     onOpenChat: (() -> Unit)? = null,
+    /** TA 当时主动找你的原因（敲门的 reason；转正后显示）。 */
+    knockReason: String = "",
+    onOpenMoments: (() -> Unit)? = null,
 ) {
     val promoted = person.promotedContactId != null
     val profile = person.profile
@@ -138,15 +141,13 @@ internal fun WxNearbyProfileSheet(
                         NearbyMoodChip(mood = mood.mood, reason = mood.reason)
                     }
                 }
-                // 档案字段。
+                // 档案字段（V2 §5.2）：加好友前 = 明面（签名 / 年龄段 / 身份 / 外貌 / 身材）+
+                // 印象标签 + 我的标签；加好友后 = + 隐藏层全部字段 + 「TA 当时主动找你的原因」。
                 val identity = profile.identity
                 val appearance = profile.appearance
                 val figure = profile.figure
-                val personality = profile.personality
-                val speech = profile.speechStyle
-                val relations = profile.relations
-                val bio = profile.bio
-                val hasProfile = listOf(identity, appearance, figure, personality, speech, relations, bio).any { it.isNotBlank() }
+                val hasSurface = listOf(profile.signature, profile.ageBand, identity, appearance, figure)
+                    .any { it.isNotBlank() }
                 Column(Modifier.padding(top = 12.dp)) {
                     Text(
                         stringResource(R.string.wx_person_profile_title),
@@ -155,7 +156,7 @@ internal fun WxNearbyProfileSheet(
                         color = Wx.fg1,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
-                    if (!hasProfile) {
+                    if (!hasSurface) {
                         if (worldEntryText.isNotBlank()) {
                             Text(
                                 stringResource(R.string.wx_person_worldbook_profile),
@@ -179,13 +180,75 @@ internal fun WxNearbyProfileSheet(
                             )
                         }
                     }
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), profile.signature)
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_age_band), profile.ageBand)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), identity)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), appearance)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), figure)
-                    WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), personality)
-                    WxProfileFieldRow(stringResource(R.string.wx_person_field_speech), speech)
-                    WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), relations)
-                    WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), bio)
+                    // 说话风格不做栏（V2 §5.2：靠聊）。
+                }
+                // 隐藏层（仅转正后可见）。
+                val hidden = profile.hidden
+                val hasHidden = promoted && listOf(
+                    hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
+                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
+                    profile.personality, profile.relations, profile.bio,
+                ).any { it.isNotBlank() }
+                if (hasHidden) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(
+                            stringResource(R.string.wx_person_hidden_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_job_real), hidden.jobReal)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_economy), hidden.economy)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_hobbies), hidden.hobbies)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_love_status), hidden.loveStatus)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_schedule), hidden.schedule)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_social_class), hidden.socialClass)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_intent), nearbyIntentLabel(hidden.intent, hidden.intentDetail))
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), hidden.secret)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), profile.personality)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), profile.relations)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), profile.bio)
+                    }
+                }
+                // TA 当时主动找你的原因（敲门 reason；V2 §8.3）。
+                if (promoted && knockReason.isNotBlank()) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(
+                            stringResource(R.string.wx_person_field_knock_reason),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Text(
+                            knockReason,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp,
+                            color = Wx.fg0,
+                        )
+                    }
+                }
+                // 我的标签。
+                if (person.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        person.tags.forEach { tag -> NearbyTag(text = tag, color = Wx.brand) }
+                    }
+                }
+                // 「看朋友圈」入口（V2 §7.3）。
+                if (onOpenMoments != null && person.moments.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    WxTextButton(
+                        text = stringResource(R.string.wx_person_moments_entry),
+                        onClick = { onOpenMoments?.invoke() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 if (person.recentNotes.isNotEmpty()) {
                     Text(

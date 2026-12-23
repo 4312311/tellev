@@ -1,133 +1,150 @@
 package app.tellev.core.wechat
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
 /**
- * 主动敲门（设计纪要 §8）的契约缝：懒刷新一次调用做三件事（心情近况 + 氛围事件 + 敲门），
- * 请求在 M4 的懒刷新处拼装，敲门的一节由这里出；解析出的 [KnockEvent] 由
- * [WechatGreetingOps.applyKnockEvents] 落进打招呼会话（M4 调）。频率上限（每刷新段最多 1 人，
- * 可配 0~3）与资格判断都在 [WechatGreetingOps.knockEligible] / [WechatGreetingOps.knockCandidates]。
+ * 主动敲门（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §8 / §10.6）：候选资格与打分在
+ * [WechatGreetingOps.knockCandidates] / [knockScore]，这里出懒刷新请求里的敲门一节
+ * （§10.6 新稿，多人与单人一种写法），并解析心情刷新 JSON 里的 `knocks` 字段。
+ * `reason` 落 [WxGreetingChat.knockReason]，`text` 照旧作为对方第一条消息。
  */
 internal object WechatNearbyKnock {
 
     /** 一个敲门事件：某人主动给用户发了临时会话打招呼。 */
-    data class KnockEvent(val personId: String, val text: String, val name: String = "")
+    data class KnockEvent(
+        val personId: String,
+        val text: String,
+        val name: String = "",
+        /** 她为什么主动找用户（真实动机；V2 §8.1 落 [WxGreetingChat.knockReason]）。 */
+        val reason: String = "",
+    )
 
     /**
-     * 懒刷新请求里「主动敲门」的一节：资格 = 心情非「戒备 / 烦躁」、未被拒满 3 次、
-     * 本刷新段还没敲过；人数按 [maxPerSegment]（设置项 `WechatSettings.knockMaxPerSegment`，
-     * 0~3，默认 [WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT]；0 = 关闭）。
-     * 没有合格的人返回空串（这节整段不进请求，不教 AI 写敲门行）。
+     * 懒刷新请求里「主动敲门」的一节（V2 §10.6 新稿，逐字；多人与单人合并成一种写法）：
+     * 资格与人数（前 [maxPerSegment] 人、低于 [WechatGreetingOps.KNOCK_MIN_SCORE] 分不敲）
+     * 都在 [WechatGreetingOps.knockCandidates]。没有合格的人返回空串（这节整段不进请求）。
      */
     fun promptSection(
         data: WechatData,
         segmentKey: String,
         nowMillis: Long,
         maxPerSegment: Int = WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT,
+        /** 性别设置（[WechatSettings.nearbyGenderMode]）：仅女性模式下的男性不进候选。 */
+        genderMode: String = WX_NEARBY_GENDER_ANY,
+        /** 我此刻的地点名（同地点 +1 分）。 */
+        myPlaceName: String = "",
     ): String {
-        val people = WechatGreetingOps.knockCandidates(data, segmentKey, maxPerSegment)
+        val people = WechatGreetingOps.knockCandidates(data, segmentKey, maxPerSegment, genderMode, myPlaceName)
         if (people.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        if (people.size == 1) {
-            val person = people.first()
-            val place = person.placeName
-            return knockSectionText(
-                person = person,
-                profileText = WechatGreetingOps.profileText(person),
-                placeName = place,
-                myName = myName,
-                nowMillis = nowMillis,
-                segmentKey = segmentKey,
-            )
-        }
         return buildString {
-            append("【主动敲门】这个刷新段（")
-            append(segmentKey)
-            append("）里，下面 ")
-            append(people.size)
-            append(" 人会各自主动给用户（")
+            append("【主动敲门】本时段下列人有资格主动给用户（")
             append(myName)
-            append("）发一条打招呼开场，替他们每人写一条：\n")
+            append("）发第一条打招呼。替他们每人写一条。\n")
+            append("动机是否成立，看人：\n")
+            append("* 带招揽来意（sales / recruit）的人：本来就在找人搭话，几乎随时会敲。开场是她的业务话术，\n")
+            append("  但要有个人味，不要像群发广告。\n")
+            append("* 普通人（chat / dating / curiosity / seekHelp / network）：需要一个此刻成立的理由——\n")
+            append("  心情、正在做的事、地点、用户的身份或最近的动作（见【我最近的动作】）。\n")
+            append("* 公众人物：几乎不会主动找陌生人，除非有很强的理由（比如用户先点了她的赞）。\n\n")
+            val actions = myRecentActions(data)
+            if (actions.isNotEmpty()) {
+                append("【我最近的动作】\n")
+                actions.forEach { append("- ").append(it).append('\n') }
+                append('\n')
+            }
             people.forEachIndexed { index, person ->
-                val place = person.placeName
-                append("【第 ").append(index + 1).append(" 人】").append(person.name).append("\n")
-                append("【他的档案】").append(
+                append("【第 ").append(index + 1).append(" 人】").append(person.name).append('\n')
+                append("【档案】").append(
                     WechatGreetingOps.profileText(person).ifBlank { "（世界观里的普通路人，按名字贴合普通人）" },
                 )
                 person.mood?.let { mood ->
-                    append("\n【他此刻心情】").append(mood.mood)
+                    append("\n【心情】").append(mood.mood)
                     if (mood.reason.isNotBlank()) append("（${mood.reason}）")
                 }
-                if (person.statusText.isNotBlank()) append("\n【他最近在干啥】").append(person.statusText)
-                if (person.recentNotes.isNotEmpty()) {
-                    append("\n【他最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
-                }
-                if (place.isNotBlank()) append("\n【他此刻的位置】").append(place)
-                append("\n")
+                if (person.statusText.isNotBlank()) append("\n【最近在干啥】").append(person.statusText)
+                if (person.placeName.isNotBlank()) append("\n【位置】").append(person.placeName)
+                val trigger = knockTrigger(person, data)
+                if (trigger.isNotBlank()) append("\n【触发点】").append(trigger)
+                append('\n')
             }
-            append("【输出要求】每条开场要贴合各自的身份、人设、时段和地点（陌生人第一次搭话的分寸），")
-            append("只写下面这些人的敲门行，一人一行：\n")
-            people.forEach { person ->
-                append("[敲门]").append(person.name).append(": 内容\n")
-            }
-            append("名单外的人不要写，已经写过的人不要重复，不要多写。")
+            append("【输出】每人在 knocks 里给一个对象：\n")
+            append("reason = 她为什么主动找用户（一句话，贴来意、性格、心情、触发点。这是真实动机，可以和她说出口的话不一样）\n")
+            append("text = 她发出的第一条消息，用她的说话习惯（口头禅、称呼、句长、标点）。\n")
+            append("不要把真实动机直接说破，除非她的来意本身就是明着招揽。\n")
+            append("只写名单里的人，一人一个，不要多写。")
         }
-    }
-
-    /** 敲门一节的正文（[promptSection] 组装、单测直接打这里）。 */
-    internal fun knockSectionText(
-        person: WxNearbyPerson,
-        profileText: String,
-        placeName: String,
-        myName: String,
-        nowMillis: Long,
-        segmentKey: String,
-    ): String = buildString {
-        append("【主动敲门】这个刷新段（")
-        append(segmentKey)
-        append("）里，")
-        append(person.name)
-        append(" 会主动给用户（")
-        append(myName)
-        append("）发一条打招呼开场，替他写这一条：\n")
-        append("【他的档案】").append(profileText.ifBlank { "（世界观里的普通路人，按名字贴合普通人）" })
-        person.mood?.let { mood ->
-            append("\n【他此刻心情】").append(mood.mood)
-            if (mood.reason.isNotBlank()) append("（${mood.reason}）")
-        }
-        if (person.statusText.isNotBlank()) append("\n【他最近在干啥】").append(person.statusText)
-        if (person.recentNotes.isNotEmpty()) {
-            append("\n【他最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
-        }
-        if (placeName.isNotBlank()) append("\n【他此刻的位置】").append(placeName)
-        append("\n【输出要求】开场要贴合他的身份、人设、时段和地点（陌生人第一次搭话的分寸），只输出一行：\n")
-        append("[敲门]")
-        append(person.name)
-        append(": 内容\n")
-        append("没有别的人在这一段主动打招呼，不要多写、不要写别人的敲门行。")
     }
 
     /**
-     * 解析懒刷新回复里的敲门行：`[敲门]人物名: 内容`，一行一个。给了 [data] 时按名字
-     * （昵称精确匹配，其次包含）对回 [WechatNearbyPerson.id]，匹配不到的整行丢弃；
-     * 没给 data 只解析出行（调用方自行对 id）。[WechatGreetingOps.MARK_KNOCK] 全角 / 半角
-     * 括号都认。
+     * 我最近的动作（V2 §10.6 / §10.7，敲门与心情刷新共用）：最近点赞过谁的朋友圈、
+     * 我自己发过的朋友圈（从主流取最近几条自己的帖子）。
      */
-    fun parseEvents(reply: String, data: WechatData? = null): List<KnockEvent> {
-        val regex = Regex("""[【\[]\s*${WechatGreetingOps.MARK_KNOCK}\s*[】\]]\s*([^\s:：\n]{1,24})\s*[:：]\s*(.+)""")
+    fun myRecentActions(data: WechatData, limit: Int = 4): List<String> {
+        val actions = mutableListOf<String>()
+        for (post in data.moments.sortedByDescending { it.createdAtMillis }) {
+            if (WX_ME in post.likes && post.contactId != WX_ME) {
+                val author = data.momentAuthorName(post.contactId)
+                actions += "给 $author 朋友圈的帖子点了赞"
+            }
+            if (post.contactId == WX_ME && post.text.isNotBlank()) {
+                val hours = ((data.nowMillis - post.createdAtMillis).coerceAtLeast(0L)) / 3_600_000L
+                actions += if (hours > 0) "$hours 小时前发了一条朋友圈：${post.text.take(40)}" else "刚发了一条朋友圈：${post.text.take(40)}"
+            }
+            if (actions.size >= limit) break
+        }
+        return actions
+    }
+
+    /** 一个人的敲门触发点（提示词里给 AI 的线索）：我赞过她朋友圈 / 同城互动过 / 同一地点。 */
+    private fun knockTrigger(person: WxNearbyPerson, data: WechatData): String = buildList {
+        if (person.moments.any { WX_MOMENT_ME in it.likes }) add("用户给她的朋友圈点过赞")
+        if (data.localFeed?.posts.orEmpty().any {
+                it.authorId == person.id && (WX_ME in it.likes || it.comments.any { c -> c.authorId == WX_ME })
+            }
+        ) {
+            add("用户在同城动态里和 TA 互动过")
+        }
+        // 同地点由打分体现，触发点里只在有别的线索时才不是它单独成立——这里照实给。
+    }.joinToString("；")
+
+    // ----------------------------------------------------------------------
+    // JSON 协议（V2 §8.1：knocks 进心情刷新的 JSON，不再用「JSON 里夹 [敲门] 行」）
+    // ----------------------------------------------------------------------
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    @Serializable
+    private data class KnockDto(
+        val name: String = "",
+        val reason: String = "",
+        val text: String = "",
+    )
+
+    /**
+     * 解析心情刷新回复里的 `knocks` 字段：按名字（精确，其次包含）对回 [WxNearbyPerson.id]，
+     * 匹配不到的整条丢弃；没给 [data] 只解析（调用方自行对 id）。
+     */
+    fun parseKnockEvents(reply: String, data: WechatData? = null): List<KnockEvent> {
+        val obj = WechatNearbyGenerator.replyJsonObject(reply) ?: return emptyList()
+        val array = runCatching { obj["knocks"]?.jsonArray }.getOrNull() ?: return emptyList()
         val events = mutableListOf<KnockEvent>()
-        for (raw in reply.lines()) {
-            val line = raw.trim().trim('*', '`', '"', '“', '”').trim()
-            val match = regex.find(line) ?: continue
-            val name = match.groupValues[1].trim()
-            val text = match.groupValues[2].trim()
+        for (element in array) {
+            val dto = runCatching { json.decodeFromJsonElement(KnockDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
+            val name = dto.name.trim()
+            val text = dto.text.trim()
             if (name.isEmpty() || text.isEmpty()) continue
             if (data == null) {
-                events += KnockEvent(personId = "", text = text, name = name)
+                events += KnockEvent(personId = "", text = text, name = name, reason = dto.reason.trim())
                 continue
             }
             val person = data.nearbyPeople.firstOrNull { it.name == name }
                 ?: data.nearbyPeople.firstOrNull { it.name.contains(name) || name.contains(it.name) }
                 ?: continue
-            events += KnockEvent(personId = person.id, text = text, name = name)
+            events += KnockEvent(personId = person.id, text = text, name = name, reason = dto.reason.trim())
         }
         return events
     }

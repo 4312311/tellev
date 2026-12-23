@@ -833,6 +833,104 @@ class WechatComms(
     }
 
     /**
+     * 打招呼临时会话的预设模式消息列表（V2 §2.2 打招呼会话特殊：它本来就是对对话，走聊天
+     * 预设路径同款构造）——character = 陌生人档案（明面 + 隐藏 + 说话习惯），persona = 我，
+     * 楼层 = 打招呼记录（一个楼层装整段行文本，预设的 @深度注入照常可挂），user = 这句话，
+     * 尾注 = SINGLE 槽文本 + 陌生人临时会话框架（[tailText]，压轴）。回复解析仍走
+     * [WechatReplyParser]（模块侧不变）。assistant 预填保留——它是对方回复的开场，与聊天回复同款。
+     */
+    suspend fun buildPresetModeGreetingMessages(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        person: WxNearbyPerson,
+        nowMillis: Long,
+        providerType: String,
+        preset: GenerationPreset,
+        engine: PromptEngine,
+        /** 陌生人档案文本（明面 + 隐藏 + 说话习惯；[WechatGreetingOps.profileText] 出）。 */
+        characterText: String,
+        /** 打招呼记录（[WechatGreetingOps.greetingHistoryText] 出的行文本；空 = 还没聊过）。 */
+        historyText: String,
+        /** 这轮的 user 输入（新消息 + 提醒只扮演对方）。 */
+        userTurn: String,
+        /** 尾注：SINGLE 槽文本（宏已展开）+ [WechatGreetingOps.greetingFrameText] 的陌生人框架。 */
+        tailText: String,
+    ): List<PromptMessage> {
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
+        val floors = if (historyText.isBlank()) emptyList() else listOf(
+            ChatMessage(
+                id = "wxg-history",
+                role = MessageRole.Assistant,
+                name = person.name,
+                content = historyText,
+                createdAtMillis = 0L,
+            ),
+        )
+        val macroFloors = floors + ChatMessage(
+            id = "wxg-input",
+            role = MessageRole.User,
+            name = data.userInfo.nickname.ifBlank { "User" },
+            content = userTurn,
+            createdAtMillis = nowMillis,
+        )
+        val out = engine.build(
+            PromptBuildRequest(
+                character = WechatPromptKit.presetModeCharacter(person.name, characterText, ""),
+                persona = WechatPromptKit.presetModePersona(
+                    data.userInfo.nickname,
+                    background.expand(data.userInfo.description),
+                ),
+                messages = floors,
+                worldBooks = worldBooks,
+                preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
+                userInput = userTurn,
+                providerType = providerType,
+                metadata = buildJsonObject { put("continuousChatHistory", JsonPrimitive(true)) },
+                macroMessages = macroFloors,
+            ),
+        ).messages
+        return WechatPromptKit.withPresetModeTail(out, tailText)
+    }
+
+    /**
+     * 打招呼临时会话的预设路径完整入口（V2 §2.2）：内部解析预设 / 引擎并跑一次生成；
+     * 失败返回 [WxModuleGeneration]（ok=false）。与 [runModuleTask] 平行的专用出口——
+     * 打招呼会话不是后台任务，不回退普通路径（模块自己决定普通路径兜底）。
+     */
+    suspend fun runPresetGreeting(
+        sessionId: String,
+        data: WechatData,
+        person: WxNearbyPerson,
+        nowMillis: Long,
+        characterText: String,
+        historyText: String,
+        userTurn: String,
+        tailText: String,
+    ): WxModuleGeneration {
+        if (!enabled()) return WxModuleGeneration(false, error = disabledError)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_no_provider))
+        val engine = promptEngine ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
+        val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
+        // 引擎的模板求值禁止主线程（同聊天回复分支）。
+        val messages = withContext(Dispatchers.Default) {
+            buildPresetModeGreetingMessages(
+                sessionId, settings, data, person, nowMillis, config.providerType,
+                preset, engine, characterText, historyText, userTurn, tailText,
+            )
+        }
+        return when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+            is Generated.Text -> WxModuleGeneration(true, text = generated.value)
+            Generated.Empty -> WxModuleGeneration(false, error = UiStrings.get(S.wx_error_empty_reply))
+            is Generated.Failed -> WxModuleGeneration(false, error = generated.message)
+        }
+    }
+
+    /**
      * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（头部
      * 说明 + 「TA 参加的群聊记录」垫在最前）、手机世界书、「历史保持连续」metadata、宏
      * 上下文（含本轮输入楼层）。回复剔除待回复消息后发 [historyMessages]；代发传全量。
@@ -1883,7 +1981,7 @@ class WechatComms(
     ) {
         if (!enabled()) return
         val data = readPhone(sessionId)
-        val post = data.momentPost(postId) ?: return
+        val post = data.momentPost(postId) ?: data.nearbyMomentPost(postId) ?: return
         val image = post.images.firstOrNull { it.id == imageId } ?: return
         if (image.prompt.isBlank()) return
         val mediaSettings = mediaSettingsStore.load()
@@ -1906,13 +2004,31 @@ class WechatComms(
         }
     }
 
+    /** 陌生人的朋友圈帖（V2 §7：存 [WxNearbyPerson.moments]，不进主流）。查不到返回 null。 */
+    private fun WechatData.nearbyMomentPost(postId: String): WxMomentPost? =
+        nearbyPeople.firstOrNull { person -> person.moments.any { it.id == postId } }
+            ?.moments?.firstOrNull { it.id == postId }
+
     private suspend fun patchMomentImage(sessionId: String, postId: String, imageId: String, transform: (WxMomentImage) -> WxMomentImage) {
         store.update(sessionId) { current ->
-            current.copy(moments = current.moments.map { post ->
-                if (post.id != postId) post else post.copy(images = post.images.map {
-                    if (it.id == imageId) transform(it) else it
+            val inFeed = current.moments.any { it.id == postId }
+            if (inFeed) {
+                current.copy(moments = current.moments.map { post ->
+                    if (post.id != postId) post else post.copy(images = post.images.map {
+                        if (it.id == imageId) transform(it) else it
+                    })
                 })
-            })
+            } else {
+                // 陌生人的朋友圈帖（V2 §7）：存 WxNearbyPerson.moments，同一配图管线落到这里。
+                current.copy(nearbyPeople = current.nearbyPeople.map { person ->
+                    if (person.moments.none { it.id == postId }) person
+                    else person.copy(moments = person.moments.map { post ->
+                        if (post.id != postId) post else post.copy(images = post.images.map {
+                            if (it.id == imageId) transform(it) else it
+                        })
+                    })
+                })
+            }
         }
     }
 

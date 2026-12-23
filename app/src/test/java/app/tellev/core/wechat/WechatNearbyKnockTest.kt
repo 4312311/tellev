@@ -6,7 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 主动敲门（M5 填的缝）：懒刷新请求里的敲门一节、回复解析、落地。
+ * 主动敲门 v2（V2 §8 / §10.6）：候选打分与硬过滤、敲门一节（§10.6 新稿）、
+ * 心情刷新 JSON 里的 knocks 解析（V2 §8.1，旧的「[敲门] 行」机制已移除）。
  */
 class WechatNearbyKnockTest {
 
@@ -16,64 +17,98 @@ class WechatNearbyKnockTest {
     private fun person(
         id: String = "n1",
         name: String = "林夏",
+        gender: String = "女",
         mood: String = "平静",
         region: String = "",
         promotedContactId: String? = null,
+        intent: String = WX_INTENT_CHAT,
+        socialClass: String = "",
+        placeName: String = "",
+        shade: String = WX_SHADE_NONE,
     ): WxNearbyPerson = WxNearbyPerson(
-        id = id, name = name, mood = WxMoodState(mood = mood),
+        id = id, name = name, gender = gender, mood = WxMoodState(mood = mood),
         statusText = "在店里", region = region, promotedContactId = promotedContactId,
+        placeName = placeName, shade = shade,
+        profile = WxNearbyProfile(hidden = WxNearbyHidden(intent = intent, socialClass = socialClass)),
     )
 
-    private fun data(people: List<WxNearbyPerson>, chats: List<WxGreetingChat> = emptyList()) = WechatData(
+    private fun data(
+        people: List<WxNearbyPerson>,
+        chats: List<WxGreetingChat> = emptyList(),
+        blocklist: List<String> = emptyList(),
+        genderMode: String = WX_NEARBY_GENDER_ANY,
+    ): WechatData = WechatData(
         userInfo = WxUserInfo(nickname = "江棠"),
         nearbyPeople = people,
         greetingChats = chats,
+        nearbyBlocklist = blocklist,
         nowMillis = now,
     )
 
     // ----------------------------------------------------------------------
-    // 敲门一节
+    // 候选打分（V2 §8.2）
     // ----------------------------------------------------------------------
 
-    @Test fun `prompt section teaches the one eligible person`() {
-        val section = WechatNearbyKnock.promptSection(data(listOf(person())), segment, now)
-        assertTrue(section.contains("[敲门]林夏"))
-        assertTrue(section.contains("江棠"))
-        assertTrue(section.contains("在店里"))
-        assertTrue(section.contains(segment))
+    @Test fun `scores follow the intent mood trigger table`() {
+        val base = person()
+        val empty = WechatData(nowMillis = now)
+        // 直接对照基准：chat + 心情平静 = 2 + 0 = 2。
+        assertEquals(2, WechatGreetingOps.knockScore(base, "", empty))
+        // 来意：sales/recruit +5、seekHelp +4、dating +3、其余 +2。
+        assertEquals(5, WechatGreetingOps.knockScore(person(intent = WX_INTENT_SALES), "", empty))
+        assertEquals(5, WechatGreetingOps.knockScore(person(intent = WX_INTENT_RECRUIT), "", empty))
+        assertEquals(4, WechatGreetingOps.knockScore(person(intent = WX_INTENT_SEEK_HELP), "", empty))
+        assertEquals(3, WechatGreetingOps.knockScore(person(intent = WX_INTENT_DATING), "", empty))
+        assertEquals(2, WechatGreetingOps.knockScore(person(intent = WX_INTENT_NETWORK), "", empty))
+        // 公众人物 −4。
+        assertEquals(-2, WechatGreetingOps.knockScore(person(socialClass = "公众人物"), "", empty))
+        // 心情：愉悦 +2 / 低落 −1 / 烦躁 −3 / 戒备 −5。
+        assertEquals(4, WechatGreetingOps.knockScore(person(mood = "愉悦"), "", empty))
+        assertEquals(1, WechatGreetingOps.knockScore(person(mood = "低落"), "", empty))
+        assertEquals(-1, WechatGreetingOps.knockScore(person(mood = "烦躁"), "", empty))
+        assertEquals(-3, WechatGreetingOps.knockScore(person(mood = "戒备"), "", empty))
     }
 
-    @Test fun `prompt section teaches multiple people up to the configured cap`() {
-        val three = data(
-            listOf(
-                person(id = "n1", name = "林夏"),
-                person(id = "n2", name = "阿澈", mood = "愉悦"),
-                person(id = "n3", name = "陈默", mood = "低落"),
-            ),
+    @Test fun `score bonuses for my like feed contact and same place`() {
+        val empty = WechatData(nowMillis = now)
+        // 我给 TA 朋友圈点过赞 +4。
+        val liked = person().copy(moments = listOf(WxMomentPost(id = "m1", no = 1, contactId = "", text = "晚安", likes = listOf(WX_MOMENT_ME))))
+        assertEquals(6, WechatGreetingOps.knockScore(liked, "", empty))
+        // 我在同城动态和 TA 互动过 +2。
+        val feed = WechatData(
+            nowMillis = now,
+            localFeed = WxLocalFeed(posts = listOf(
+                WxFeedPost(id = "f1", authorId = "n1", authorKind = "nearby", text = "夜宵", likes = listOf(WX_ME)),
+            )),
         )
-        val section = WechatNearbyKnock.promptSection(three, segment, now, maxPerSegment = 2)
-        // 愉悦优先再平静，取前 2 人；第三人不在名单里。
-        assertTrue(section.contains("[敲门]阿澈"))
-        assertTrue(section.contains("[敲门]林夏"))
-        assertFalse(section.contains("陈默"))
-        // 0 = 关闭主动敲门。
-        assertEquals("", WechatNearbyKnock.promptSection(three, segment, now, maxPerSegment = 0))
+        assertEquals(4, WechatGreetingOps.knockScore(person(), "", feed))
+        // TA 此刻和我同在一个地点 +1。
+        assertEquals(3, WechatGreetingOps.knockScore(person(placeName = "猫咖啡"), "猫咖啡", empty))
     }
 
-    @Test fun `prompt section is empty when nobody qualifies`() {
-        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(mood = "戒备"))), segment, now))
-        assertEquals("", WechatNearbyKnock.promptSection(data(emptyList()), segment, now))
+    @Test fun `below the threshold nobody knocks`() {
+        // 普通人 + 心情戒备 = 2 − 5 = −3 → 不敲；心情低落 = 2 − 1 = 1 → 不敲。
+        val low = WechatNearbyKnock.promptSection(data(listOf(person(mood = "低落"))), segment, now)
+        assertEquals("", low)
+        // 心情愉悦 = 4 → 敲。
+        assertTrue(WechatNearbyKnock.promptSection(data(listOf(person(mood = "愉悦"))), segment, now).contains("林夏"))
+    }
+
+    @Test fun `hard filters drop fog promoted blocked and male candidates`() {
         assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(region = "青云宗"))), segment, now))
-        assertEquals(
-            "",
-            WechatNearbyKnock.promptSection(
-                data(listOf(person(promotedContactId = "林夏"))), segment, now,
-            ),
-        )
+        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(promotedContactId = "林夏"))), segment, now))
+        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person()), blocklist = listOf("林夏")), segment, now))
+        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(mood = "戒备"), person(name = "阿澈", mood = "愉悦", intent = WX_INTENT_SALES))), segment, now, maxPerSegment = 0))
+        // 仅女性模式下的男性不进候选（世界书男性角色同理）。
+        val mixed = data(listOf(person(name = "阿澈", gender = "男", intent = WX_INTENT_SALES, mood = "愉悦")))
+        assertEquals("", WechatNearbyKnock.promptSection(mixed, segment, now, genderMode = WX_NEARBY_GENDER_FEMALE_ONLY))
+        assertTrue(WechatNearbyKnock.promptSection(mixed, segment, now, genderMode = WX_NEARBY_GENDER_ANY).contains("阿澈"))
     }
 
-    @Test fun `prompt section skips people who knocked this segment`() {
-        val knocked = person().copy(greetedMe = true)
+    @Test fun `rejected max and ended sessions and same segment knocks are filtered`() {
+        val rejected = person().copy(rejectedCount = 3, mood = WxMoodState("愉悦", ""))
+        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(rejected)), segment, now))
+        val knocked = person(mood = "愉悦").copy(greetedMe = true)
         assertEquals(
             "",
             WechatNearbyKnock.promptSection(
@@ -81,42 +116,98 @@ class WechatNearbyKnockTest {
                 segment, now,
             ),
         )
+        // ended 的会话不再敲门。
+        val ended = person(mood = "愉悦").copy(greetedByMe = true)
+        assertEquals(
+            "",
+            WechatNearbyKnock.promptSection(
+                data(listOf(ended), listOf(WxGreetingChat(personId = "n1", ended = true))),
+                segment, now,
+            ),
+        )
+    }
+
+    @Test fun `candidates are ranked by score and capped`() {
+        val people = listOf(
+            person(id = "n1", name = "林夏", mood = "愉悦", intent = WX_INTENT_SALES), // 5+2=7
+            person(id = "n2", name = "阿岚", mood = "平静", intent = WX_INTENT_DATING), // 3
+            person(id = "n3", name = "陈默", mood = "愉悦", intent = WX_INTENT_CHAT), // 4
+            person(id = "n4", name = "苏清", mood = "愉悦", intent = WX_INTENT_SEEK_HELP), // 6
+        )
+        val section = WechatNearbyKnock.promptSection(data(people), segment, now, maxPerSegment = 2)
+        assertTrue(section.contains("林夏"))
+        assertTrue(section.contains("苏清"))
+        assertFalse(section.contains("陈默"))
+        assertFalse(section.contains("阿岚"))
     }
 
     // ----------------------------------------------------------------------
-    // 敲门行解析
+    // 敲门一节（§10.6 新稿）与 knocks JSON 协议（§8.1）
     // ----------------------------------------------------------------------
 
-    @Test fun `knock lines parse to matched persons and drop unknown names`() {
+    @Test fun `prompt section teaches the new protocol`() {
+        val section = WechatNearbyKnock.promptSection(data(listOf(person(mood = "愉悦"))), segment, now)
+        assertTrue(section.contains("【主动敲门】"))
+        assertTrue(section.contains("带招揽来意（sales / recruit）的人"))
+        assertTrue(section.contains("公众人物：几乎不会主动找陌生人"))
+        assertTrue(section.contains("【输出】每人在 knocks 里给一个对象"))
+        assertTrue(section.contains("reason = 她为什么主动找用户"))
+        assertTrue(section.contains("text = 她发出的第一条消息"))
+        assertTrue(section.contains("江棠"))
+        assertTrue(section.contains("在店里"))
+        // 旧的「[敲门] 行」协议不再出现。
+        assertFalse(section.contains("[敲门]"))
+    }
+
+    @Test fun `prompt section carries my recent actions and the trigger`() {
+        val data = WechatData(
+            userInfo = WxUserInfo(nickname = "江棠"),
+            nowMillis = now,
+            nearbyPeople = listOf(
+                person(mood = "愉悦").copy(moments = listOf(WxMomentPost(id = "m1", no = 1, contactId = "", text = "晚安", likes = listOf(WX_MOMENT_ME)))),
+            ),
+            moments = listOf(
+                WxMomentPost(id = "p1", no = 1, contactId = WX_ME, text = "加班到深夜", createdAtMillis = now - 3 * 3_600_000L),
+            ),
+        )
+        val section = WechatNearbyKnock.promptSection(data, segment, now)
+        assertTrue(section.contains("【我最近的动作】"))
+        assertTrue(section.contains("加班到深夜"))
+        assertTrue(section.contains("【触发点】用户给她的朋友圈点过赞"))
+    }
+
+    @Test fun `knock objects parse to matched persons with reason`() {
         val reply = """
-            [敲门]林夏: 你家猫是不是又溜出来了
-            前言一句
-            [敲门]路人甲: 你好呀
+            {"people":[],"localEvents":[],
+             "knocks":[{"name":"林夏","reason":"看到了用户点的赞想道谢","text":"谢谢你的赞呀"},
+                       {"name":"路人甲","reason":"x","text":"你好"}]}
         """.trimIndent()
-        val events = WechatNearbyKnock.parseEvents(
+        val events = WechatNearbyKnock.parseKnockEvents(
             reply,
             data(listOf(person(), person(id = "n9", name = "阿澈"))),
         )
         assertEquals(1, events.size)
         assertEquals("n1", events[0].personId)
-        assertEquals("你家猫是不是又溜出来了", events[0].text)
-        assertEquals("林夏", events[0].name)
-        // 没给存档：只解析出行，id 留空由调用方对。
-        val bare = WechatNearbyKnock.parseEvents("[敲门]林夏: 你好", null)
-        assertEquals(1, bare.size)
+        assertEquals("谢谢你的赞呀", events[0].text)
+        assertEquals("看到了用户点的赞想道谢", events[0].reason)
+        // 没给存档：只解析出事件，id 留空由调用方对。
+        val bare = WechatNearbyKnock.parseKnockEvents(reply, null)
+        assertEquals(2, bare.size)
         assertEquals("", bare[0].personId)
-        assertEquals("林夏", bare[0].name)
-        // 全角括号 / 全角冒号也认。
-        val wide = WechatNearbyKnock.parseEvents("【敲门】林夏：晚班的咖啡好香", data(listOf(person())))
-        assertEquals(1, wide.size)
-        assertEquals("晚班的咖啡好香", wide[0].text)
+        // 坏 JSON / 缺 knocks 返回空。
+        assertTrue(WechatNearbyKnock.parseKnockEvents("好的，我来生成。", null).isEmpty())
+        assertTrue(WechatNearbyKnock.parseKnockEvents("""{"people":[]}""", null).isEmpty())
     }
 
-    @Test fun `malformed knock lines are dropped`() {
-        val events = WechatNearbyKnock.parseEvents(
-            "[敲门]林夏（没写内容）\n[敲门]: 空名字\n普通一行\n",
-            data(listOf(person())),
+    @Test fun `knock reason lands on the greeting chat`() {
+        val data = WechatData(nowMillis = 5_000L, nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")))
+        val updated = WechatGreetingOps.applyKnockEvents(
+            data = data,
+            events = listOf(WechatNearbyKnock.KnockEvent("n1", "谢谢你的赞呀", "林夏", "看到了用户点的赞想道谢")),
+            segmentKey = segment,
+            nowMillis = 5_000L,
         )
-        assertTrue(events.isEmpty())
+        assertEquals("看到了用户点的赞想道谢", updated.greetingChats.single().knockReason)
+        assertTrue(updated.nearbyPeople.first { it.id == "n1" }.greetedMe)
     }
 }

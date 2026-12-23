@@ -2512,4 +2512,24 @@
     <string name="wx_map_menu_remove">地点を削除</string>
     <string name="wx_map_remove_confirm_text">「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？</string>
     <string name="wx_map_remove_confirm_ok">削除</string>
+    <string name="wx_person_field_signature">署名</string>
+    <string name="wx_person_field_age_band">年齢層</string>
+    <string name="wx_person_hidden_title">隠し層（他人には知られたくないこと）</string>
+    <string name="wx_person_field_job_real">本当の職業</string>
+    <string name="wx_person_field_economy">経済状況</string>
+    <string name="wx_person_field_hobbies">趣味</string>
+    <string name="wx_person_field_love_status">恋愛状況</string>
+    <string name="wx_person_field_schedule">生活リズム</string>
+    <string name="wx_person_field_social_class">社会階層</string>
+    <string name="wx_person_field_intent">来意</string>
+    <string name="wx_person_field_secret">秘密</string>
+    <string name="wx_person_field_knock_reason">TA があなたに接触した理由</string>
+    <string name="wx_person_moments_entry">TA のモーメントを見る</string>
+    <string name="wx_intent_chat">暇つぶしに話し相手を探している</string>
+    <string name="wx_intent_dating">人と知り合いたい・恋愛対象を探している</string>
+    <string name="wx_intent_sales">宣伝・客引き</string>
+    <string name="wx_intent_recruit">人を勧誘して引き入れようとしている</string>
+    <string name="wx_intent_seek_help">助けを求めている</string>
+    <string name="wx_intent_network">人脈を広げたい</string>
+    <string name="wx_intent_curiosity">なんとなく見て回っている</string>
 </resources>

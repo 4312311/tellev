@@ -38,18 +38,57 @@ class WechatNearbyGeneratorTest {
             placeNames = mapOf("p1" to "猫咖啡"),
             directive = "来几个书店的常客",
         )
-        assertTrue(prompt.contains("生成 6 个人"))
+        // V2 §10.5 新稿的关键句。
+        assertTrue(prompt.contains("共 6 人"))
         assertTrue(prompt.contains("林夏"))
-        assertTrue(prompt.contains("p1"))
         assertTrue(prompt.contains("书店的常客"))
         assertTrue(prompt.contains("晚上"))
         assertTrue(prompt.contains("猫咖啡"))
         assertTrue(prompt.contains("【世界书设定】"))
         assertTrue(prompt.contains("世界书里的人物设定"))
-        assertTrue(prompt.contains("女多男少"))
-        assertTrue(prompt.contains("gender"))
-        assertTrue(prompt.contains("figure"))
-        assertTrue(prompt.contains("身材"))
+        assertTrue(prompt.contains("【用户点题】明确指定了性别的照点题来"))
+        assertTrue(prompt.contains("名字不能与这些人重名"))
+        assertTrue(prompt.contains("公众人物"))
+        assertTrue(prompt.contains("shade"))
+        assertTrue(prompt.contains("intent"))
+        assertTrue(prompt.contains("hoursAgo"))
+        assertTrue(prompt.contains("moments 这个人的朋友圈 4~6 条"))
+        assertTrue(prompt.contains("replyRhythm"))
+        assertTrue(prompt.contains("textHabit"))
+        assertTrue(prompt.contains("catchphrase"))
+        assertTrue(prompt.contains("secret"))
+        // 女多男少档的性别句；来意分布按晚上 1/3 向上取整（6 → B=2、A=4）。
+        assertTrue(prompt.contains("女性约占三分之二，男性 1~2 人"))
+        assertTrue(prompt.contains("普通人（chat / dating / curiosity）约 4 人"))
+        assertTrue(prompt.contains("约 2 人"))
+        // 地点词典只给名字（V2 §3）。
+        assertFalse(prompt.contains("p1="))
+    }
+
+    @Test fun `batch prompt gender line and edge switch follow the settings`() {
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val only = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "femaleOnly")
+        assertTrue(only.contains("性别：全部女性。"))
+        val any = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "any")
+        assertTrue(any.contains("性别：不限。"))
+        // 灰色人群总开关关：shade 一节换成禁令句。
+        val off = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = false)
+        assertTrue(off.contains("不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。"))
+        assertFalse(off.contains("灰色、违法的人也是立体的人"))
+        val on = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = true)
+        assertTrue(on.contains("灰色、违法的人也是立体的人"))
+    }
+
+    @Test fun `batch composition follows the time of day ratios`() {
+        // 晚上 18–24：约 1/3，向上取整，且至少留 1 个普通人（6 → B=2、A=4）。
+        assertEquals(2, WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening").soliciting)
+        assertEquals(4, WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening").normal)
+        // 凌晨 0–6：约 1/2（6 → B=3、A=3）。
+        assertEquals(3, WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn").soliciting)
+        assertEquals(3, WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn").normal)
+        // 其余时段 0~1 人（N≥3 给 1）。
+        assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning").soliciting)
+        assertEquals(0, WechatNearbyGenerator.batchComposition(1, "any", "20261222#morning").soliciting)
     }
 
     @Test fun `parse people keeps nested profile and valid places`() {
@@ -116,14 +155,15 @@ class WechatNearbyGeneratorTest {
         assertEquals(listOf("林夏", "陈默"), parsed.droppedNames)
     }
 
-    @Test fun `parse people blanks unknown places and ignores regions unless allowed`() {
+    @Test fun `parse people keeps unknown place text and ignores regions unless allowed`() {
+        // V2 §10.5 末段：location 非词典名保留原文（人保留，页面兜底「未知地点」）。
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
                 """{"name":"苏清","placeName":"不存在","region":"青云宗"}""",
             ),
             validPlaceNames = places,
         )
-        assertEquals("", parsed.people.first().placeName)
+        assertEquals("不存在", parsed.people.first().placeName)
         assertEquals("", parsed.people.first().region)
 
         val allowed = WechatNearbyGenerator.parsePeople(
@@ -140,6 +180,78 @@ class WechatNearbyGeneratorTest {
             allowRegion = true,
         )
         assertEquals("", unknownRegion.people.first().region)
+    }
+
+    @Test fun `parse people normalizes shade and intent and carries the v2 fields`() {
+        val parsed = WechatNearbyGenerator.parsePeople(
+            reply = batchReply(
+                """{"name":"苏曼","gender":"女","signature":"夜里才有灵感","ageBand":"20 代","identity":"美容顾问","jobReal":"会所技师",
+                    "economy":"月光","hobbies":"购物","loveStatus":"未婚","schedule":"夜猫子","socialClass":"底层",
+                    "intent":"sales","intentDetail":"拉客去临江会所","secret":"欠着网贷","catchphrase":"哥","addressing":"叫哥",
+                    "replyRhythm":"秒回","textHabit":"爱发语音","shade":"gray","location":"滨江会所",
+                    "moments":[{"text":"今晚班","hoursAgo":2},{"text":"发圈","hoursAgo":5},{"text":"三","hoursAgo":8},
+                               {"text":"四","hoursAgo":11},{"text":"五","hoursAgo":14},{"text":"六","hoursAgo":17},{"text":"七","hoursAgo":20}]}
+                """,
+                """{"name":"陈默","gender":"女","shade":"离谱","intent":"不认识","hidden":{"intent":"recruit","secret":"盘主"}}""",
+            ),
+        )
+        assertEquals(2, parsed.people.size)
+        val first = parsed.people[0]
+        assertEquals("gray", first.shade)
+        assertEquals("sales", first.profile.hidden.intent)
+        assertEquals("拉客去临江会所", first.profile.hidden.intentDetail)
+        assertEquals("会所技师", first.profile.hidden.jobReal)
+        assertEquals("夜里才有灵感", first.profile.signature)
+        assertEquals("20 代", first.profile.ageBand)
+        assertEquals("秒回", first.profile.replyRhythm)
+        assertEquals("滨江会所", first.placeName)
+        // moments 截 6 条（V2 §10.5）。
+        assertEquals(6, first.moments.size)
+        assertEquals(2.0, first.moments.first().hoursAgo, 0.001)
+        // shade / intent 归一：非法值落 none / chat；嵌套 hidden 对象也读。
+        val second = parsed.people[1]
+        assertEquals("none", second.shade)
+        assertEquals("recruit", second.profile.hidden.intent)
+        assertEquals("盘主", second.profile.hidden.secret)
+        // intent 不在清单 → chat。
+        val plain = WechatNearbyGenerator.parsePeople(batchReply("""{"name":"阿岚","intent":"买买买"}"""))
+        assertEquals("chat", plain.people.first().profile.hidden.intent)
+    }
+
+    @Test fun `parse people drops males in female only mode without backfilling`() {
+        val reply = batchReply(
+            """{"name":"林夏","gender":"女"}""",
+            """{"name":"阿澈","gender":"男"}""",
+            """{"name":"小宇","gender":"male"}""",
+        )
+        val parsed = WechatNearbyGenerator.parsePeople(reply, genderMode = "femaleOnly")
+        assertEquals(listOf("林夏"), parsed.people.map { it.name })
+        assertEquals(listOf("阿澈", "小宇"), parsed.droppedNames)
+        // 其他档不丢。
+        assertEquals(3, WechatNearbyGenerator.parsePeople(reply, genderMode = "femaleLean").people.size)
+    }
+
+    @Test fun `parse people drops gray and soliciting people when the edge switch is off`() {
+        val reply = batchReply(
+            """{"name":"苏曼","gender":"女","shade":"gray","intent":"sales"}""",
+            """{"name":"老六","gender":"男","shade":"dark","intent":"recruit"}""",
+            """{"name":"林夏","gender":"女","intent":"chat"}""",
+            """{"name":"阿岚","gender":"女","intent":"seekHelp"}""",
+        )
+        val parsed = WechatNearbyGenerator.parsePeople(reply, edgePeople = false)
+        assertEquals(listOf("林夏", "阿岚"), parsed.people.map { it.name })
+        assertEquals(listOf("苏曼", "老六"), parsed.droppedNames)
+        // 开着时全收。
+        assertEquals(4, WechatNearbyGenerator.parsePeople(reply, edgePeople = true).people.size)
+    }
+
+    @Test fun `parse people drops blocklist names`() {
+        val parsed = WechatNearbyGenerator.parsePeople(
+            batchReply("""{"name":"苏曼","gender":"女"}""", """{"name":"林夏","gender":"女"}"""),
+            blockedNames = setOf("苏曼"),
+        )
+        assertEquals(listOf("林夏"), parsed.people.map { it.name })
+        assertEquals(listOf("苏曼"), parsed.droppedNames)
     }
 
     @Test fun `parse people drops unknown mood grades and survives fences`() {
@@ -314,26 +426,68 @@ class WechatNearbyGeneratorTest {
     // 档案合成与时段
     // ------------------------------------------------------------------
 
-    @Test fun `archive entry content composes profile and mood layer`() {
+    @Test fun `archive entry content composes the surface and mood layer only`() {
         val person = WxNearbyPerson(
             id = "n1",
             name = "林夏",
             gender = "女",
-            profile = WxNearbyProfile(identity = "咖啡店主理人", appearance = "短发", figure = "身材高挑", personality = "温和", speechStyle = "慢条斯理"),
+            profile = WxNearbyProfile(
+                signature = "豆子与猫",
+                identity = "咖啡店主理人",
+                appearance = "短发",
+                figure = "身材高挑",
+                personality = "温和",
+                speechStyle = "慢条斯理",
+                hidden = WxNearbyHidden(intent = "dating", secret = "其实不喜欢咖啡"),
+            ),
             mood = WxMoodState("愉悦", "新豆子到了"),
             statusText = "在店里等人",
             recentNotes = listOf("进了新豆子", "换了菜单"),
         )
         val content = WechatNearbyGenerator.archiveEntryContent(person)
         assertTrue(content.contains("性别：女"))
+        assertTrue(content.contains("签名：豆子与猫"))
         assertTrue(content.contains("外貌：短发"))
         assertTrue(content.contains("身材：身材高挑"))
         assertTrue(content.contains("身份：咖啡店主理人"))
         assertTrue(content.contains("性格：温和"))
-        assertTrue(content.contains("说话方式：慢条斯理"))
         assertTrue(content.contains("心情：愉悦（新豆子到了）"))
         assertTrue(content.contains("最近：在店里等人"))
         assertTrue(content.contains("近况：换了菜单"))
+        // V2 §5.3：来意和秘密不进正文条目；说话风格与隐藏字段也不写。
+        assertFalse(content.contains("秘密"))
+        assertFalse(content.contains("来意"))
+        assertFalse(content.contains("说话方式"))
+        assertFalse(content.contains("真实职业"))
+    }
+
+    @Test fun `profile text carries the hidden layer annotated for me only`() {
+        val person = WxNearbyPerson(
+            id = "n1",
+            name = "苏曼",
+            gender = "女",
+            profile = WxNearbyProfile(
+                identity = "美容顾问",
+                speechStyle = "热络",
+                catchphrase = "哥",
+                replyRhythm = "秒回",
+                hidden = WxNearbyHidden(
+                    jobReal = "会所技师", economy = "月光", intent = "sales", intentDetail = "拉客去临江会所", secret = "欠网贷",
+                ),
+            ),
+        )
+        val text = WechatGreetingOps.profileText(person)
+        assertTrue(text.contains("身份：美容顾问"))
+        assertTrue(text.contains("口头禅：哥"))
+        assertTrue(text.contains("回复节奏：秒回"))
+        assertTrue(text.contains("（以下仅你知道）"))
+        assertTrue(text.contains("真实职业：会所技师"))
+        assertTrue(text.contains("来意：推销、揽客（拉客去临江会所）"))
+        assertTrue(text.contains("秘密：欠网贷"))
+        // 转正 persona：完整档案但没有「仅你知道」标注（V2 §5.3）。
+        val persona = WechatGreetingOps.contactPersonaText(person)
+        assertTrue(persona.contains("秘密：欠网贷"))
+        assertFalse(persona.contains("仅你知道"))
     }
 
     @Test fun `archive entry content is empty without any profile`() {

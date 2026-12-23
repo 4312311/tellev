@@ -7,6 +7,11 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.WxModuleGeneration
+import app.tellev.core.wechat.WxModuleTask
+import app.tellev.core.wechat.WxModuleTaskKinds
+import app.tellev.core.wechat.WxNearbyPerson
+import app.tellev.core.wechat.moduleTaskMaterials
 import app.tellev.core.wechat.promptText
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WX_MSG_TEXT
@@ -69,19 +74,28 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 _friendDenied.value = null
                 val current = host.data.value
                 val chat = current.greetingChats.firstOrNull { it.personId == personId }
-                val prompt = WechatGreetingOps.buildGreetingPrompt(
-                    settingsSingleText = host.settingsStore.load().promptText(WechatPromptSlot.SINGLE),
-                    person = person,
-                    profileText = profileTextOf(current, person),
-                    placeName = placeNameOf(current, person),
-                    data = current,
-                    nowMillis = now,
-                    chat = chat,
-                )
-                val generated = host.comms.runModuleGeneration(
-                    prompt,
-                    WechatGreetingOps.greetingUserTurn(text, current.userInfo.nickname.ifBlank { "User" }, person.name),
-                )
+                val sessionId = host.sessionId.value
+                val settings = host.settingsStore.load()
+                val profileText = profileTextOf(current, person)
+                val history = WechatGreetingOps.greetingHistoryText(current, chat)
+                val userTurn = WechatGreetingOps.greetingUserTurn(text, current.userInfo.nickname.ifBlank { "User" }, person.name)
+                // 预设模式走聊天预设路径同款构造（V2 §2.2：character=档案、persona=我、楼层=打招呼记录、
+                // 尾注=SINGLE 槽文本 + 陌生人框架）；普通模式走 buildGreetingPrompt 拼接。
+                val generated = if (sessionId != null && settings.presetMode) {
+                    runPresetGreeting(sessionId, settings, current, person, now, profileText, history, userTurn)
+                } else {
+                    val prompt = WechatGreetingOps.buildGreetingPrompt(
+                        settingsSingleText = settings.promptText(WechatPromptSlot.SINGLE),
+                        person = person,
+                        profileText = profileText,
+                        placeName = placeNameOf(current, person),
+                        data = current,
+                        nowMillis = now,
+                        chat = chat,
+                        knockReason = chat?.knockReason.orEmpty(),
+                    )
+                    host.comms.runModuleGeneration(prompt, userTurn)
+                }
                 if (!generated.ok) {
                     host.reportError(generated.error)
                     return@launch
@@ -96,6 +110,47 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 _busy.value = false
             }
         }
+    }
+
+    /** 打招呼临时会话的预设路径（V2 §2.2）：尾注 = SINGLE 槽文本 + 陌生人框架。 */
+    private suspend fun runPresetGreeting(
+        sessionId: String,
+        settings: app.tellev.core.wechat.WechatSettings,
+        data: WechatData,
+        person: WxNearbyPerson,
+        nowMillis: Long,
+        profileText: String,
+        historyText: String,
+        userTurn: String,
+    ): WxModuleGeneration {
+        val tail = WechatGreetingOps.greetingFrameText(
+            person = person,
+            profileText = WechatGreetingOps.profileText(person),
+            placeName = placeNameOf(data, person),
+            data = data,
+            nowMillis = nowMillis,
+            knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
+        ).let { frame ->
+            val slot = app.tellev.core.wechat.WechatPromptKit.expandMacros(
+                settings.promptText(WechatPromptSlot.SINGLE),
+                mapOf(
+                    "user" to data.userInfo.nickname.ifBlank { "User" },
+                    "chatName" to person.name,
+                    "chatType" to "私聊",
+                ),
+            )
+            listOf(slot, frame).filter { it.isNotBlank() }.joinToString("\n\n")
+        }
+        return host.comms.runPresetGreeting(
+            sessionId = sessionId,
+            data = data,
+            person = person,
+            nowMillis = nowMillis,
+            characterText = profileText,
+            historyText = historyText,
+            userTurn = userTurn,
+            tailText = tail,
+        )
     }
 
     // ----------------------------------------------------------------------
@@ -127,6 +182,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     return@launch
                 }
                 val chat = snapshot.greetingChats.firstOrNull { it.personId == personId }
+                val sessionId = host.sessionId.value
                 val prompt = WechatGreetingOps.buildFriendRequestPrompt(
                     person = person,
                     profileText = profileTextOf(snapshot, person),
@@ -140,10 +196,27 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 val userTurn = WechatGreetingOps.friendRequestUserTurn(
                     verifyText, snapshot.userInfo.nickname.ifBlank { "User" }, person.name,
                 )
+                // V2 §2.2：裁决走通用 runModuleTask（kind=verdict，跟随强力破限开关）。
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.VERDICT))
+                    }.getOrNull()
+                } ?: app.tellev.core.wechat.WxModuleContext()
+                val task = WxModuleTask(
+                    kind = WxModuleTaskKinds.VERDICT,
+                    instruction = prompt,
+                    userTurn = userTurn,
+                    context = ctx,
+                    validate = { WechatGreetingOps.parseFriendVerdict(it) != null },
+                )
                 var lastReply = ""
                 val outcome = WechatGreetingOps.friendVerdictWithRetry { attempt ->
                     // 原样重发同一请求（纪要 §16）。
-                    val generated = host.comms.runModuleGeneration(prompt, userTurn)
+                    val generated = if (sessionId != null) {
+                        host.comms.runModuleTask(sessionId, snapshot, task)
+                    } else {
+                        host.comms.runModuleGeneration(prompt, userTurn)
+                    }
                     if (generated.ok) lastReply = generated.text
                     WechatGreetingOps.VerdictAttempt(
                         if (generated.ok) generated.text else null,
@@ -229,7 +302,27 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     data = snapshot,
                     nowMillis = snapshot.nowMillis,
                 )
-                val generated = host.comms.runModuleGeneration(prompt, WechatGreetingOps.OPENER_USER_TURN)
+                // V2 §2.2：开场白走通用 runModuleTask（kind=opener，跟随强力破限开关）。
+                val sessionId = host.sessionId.value
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.OPENER))
+                    }.getOrNull()
+                } ?: app.tellev.core.wechat.WxModuleContext()
+                val generated = if (sessionId != null) {
+                    host.comms.runModuleTask(
+                        sessionId, snapshot,
+                        WxModuleTask(
+                            kind = WxModuleTaskKinds.OPENER,
+                            instruction = prompt,
+                            userTurn = WechatGreetingOps.OPENER_USER_TURN,
+                            context = ctx,
+                            validate = { WechatGreetingOps.parseOpeners(it).isNotEmpty() },
+                        ),
+                    )
+                } else {
+                    host.comms.runModuleGeneration(prompt, WechatGreetingOps.OPENER_USER_TURN)
+                }
                 if (!generated.ok) {
                     host.reportError(generated.error)
                     onLoaded(emptyList())

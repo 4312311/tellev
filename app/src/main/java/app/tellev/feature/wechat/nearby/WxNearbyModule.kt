@@ -9,6 +9,10 @@ import app.tellev.core.wechat.WechatNearbyScan
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.WxModuleMaterials
+import app.tellev.core.wechat.WxModuleTask
+import app.tellev.core.wechat.WxModuleTaskKinds
+import app.tellev.core.wechat.moduleTaskMaterials
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxWorldBookRef
 import app.tellev.core.wechat.WxWorldBookScan
@@ -124,7 +128,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // ------------------------------------------------------------------
 
     /**
-     * 生成一批附近的人并落盘，随后按需补头像。
+     * 生成一批附近的人并落盘（V2 §10.5 协议：走 [WechatComms.runModuleTask]，跟随强力破限），
+     * 随后按需补头像与朋友圈配图。
      * [range] 随机取人数；[persisted] = 第 3 类（创建即持久，换一批不刷）；
      * [directive] = 用户点题（仅第 3 类）。
      */
@@ -134,17 +139,40 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_nearby_error_no_map))
             return
         }
-        val inputs = collectInputs()
+        val sessionId = host.sessionId.value ?: return
+        val settings = host.settingsStore.load()
+        val ctx = runCatching {
+            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.NEARBY_BATCH))
+        }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
+        val inputs = collectInputs(ctx)
         val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         val existingNames = data.contacts.map { it.displayName() } + data.nearbyPeople.map { it.name }
+        val count = range.random()
         val prompt = WechatNearbyGenerator.buildBatchPrompt(
             inputs = inputs,
-            count = range.random(),
-            existingNames = existingNames.toSet(),
+            count = count,
+            existingNames = existingNames.toSet() + data.nearbyBlocklist.toSet(),
             placeNames = localPlaces(map).associate { it.name to it.displayName },
             directive = directive,
+            genderMode = settings.nearbyGenderMode,
+            edgePeople = settings.nearbyEdgePeople,
+            materials = ctx.toText(
+                listOf(
+                    WxModuleMaterials.CHATS, WxModuleMaterials.CONTACTS, WxModuleMaterials.MOMENTS,
+                    WxModuleMaterials.NEARBY, WxModuleMaterials.FEED,
+                ),
+            ),
         )
-        val reply = host.comms.runModuleGeneration(prompt, WechatNearbyGenerator.USER_TURN)
+        val reply = host.comms.runModuleTask(
+            sessionId, data,
+            WxModuleTask(
+                kind = WxModuleTaskKinds.NEARBY_BATCH,
+                instruction = prompt,
+                userTurn = WechatNearbyGenerator.USER_TURN,
+                context = ctx,
+                validate = { WechatNearbyGenerator.hasPeoplePayload(it) },
+            ),
+        )
         if (!reply.ok) {
             host.reportError(reply.error)
             return
@@ -152,10 +180,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = reply.text,
             existingNames = existingNames.toSet(),
-            validPlaceNames = localPlaces(map).map { it.name }.toSet(),
             validRegions = map.fogRegions.map { it.name }.toSet(),
             // 只有第 3 类可以指定进远方雾团（第 1 类只出在本地主城，§3）。
             allowRegion = persisted,
+            genderMode = settings.nearbyGenderMode,
+            edgePeople = settings.nearbyEdgePeople,
+            blockedNames = data.nearbyBlocklist.toSet(),
         )
         if (parsed.people.isEmpty()) {
             host.reportError(UiStrings.get(S.wx_nearby_error_parse))
@@ -171,10 +201,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 region = draft.region,
                 placeName = draft.placeName,
                 profile = draft.profile,
+                shade = draft.shade,
                 avatarPrompt = draft.avatarPrompt,
                 mood = draft.mood,
                 statusText = draft.statusText,
                 recentNotes = draft.recentNotes,
+                moments = personMoments(draft, now),
                 persisted = persisted,
                 moodSegment = segment,
                 createdAtMillis = now,
@@ -182,6 +214,45 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         host.updatePhone { it.copy(nearbyPeople = it.nearbyPeople + people) }
         generateAvatars(people)
+        generateMomentMediaFor(people)
+    }
+
+    /** 解析草稿 → 陌生人的朋友圈帖（V2 §7：contactId 留空、no 本地序号、时间按微信时间往前推）。 */
+    private fun personMoments(draft: WechatNearbyGenerator.Draft, now: Long): List<app.tellev.core.wechat.WxMomentPost> =
+        draft.moments.mapIndexed { index, m ->
+            app.tellev.core.wechat.WxMomentPost(
+                id = "wxnp-" + UUID.randomUUID().toString().take(8),
+                no = index + 1,
+                contactId = "",
+                text = m.text,
+                images = if (m.imagePrompt.isBlank()) {
+                    emptyList()
+                } else {
+                    listOf(app.tellev.core.wechat.WxMomentImage(id = "wxni-" + UUID.randomUUID().toString().take(8), prompt = m.imagePrompt))
+                },
+                createdAtMillis = (now - (m.hoursAgo.coerceAtLeast(0.0) * 3_600_000.0).toLong()).coerceAtMost(now),
+                fromAi = true,
+                location = m.location.takeIf { it.isNotBlank() },
+            )
+        }
+
+    /** 朋友圈配图走现有管线（[WechatComms.generateMomentMedia]，不裁方）；没配生图就纯文字。 */
+    private suspend fun generateMomentMediaFor(people: List<WxNearbyPerson>) {
+        if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) return
+        val sessionId = host.sessionId.value ?: return
+        var started = false
+        for (person in people) {
+            for (post in person.moments) {
+                for (image in post.images) {
+                    if (image.prompt.isBlank()) continue
+                    runCatching {
+                        host.comms.generateMomentMedia(sessionId, post.id, image.id) { started = true }
+                    }
+                }
+            }
+        }
+        // generateMomentMedia 直接写文档不走 updatePhone：图开跑 / 落定后刷一次屏幕数据。
+        if (started) host.updatePhone { it }
     }
 
     /** 附近池是否为空：没有「未互动且不持久」的本地人（都是熟面孔 / 已转正就再生成一批）。 */
@@ -297,33 +368,55 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
 
     private suspend fun refreshMoods() {
         val data = host.data.value
+        val sessionId = host.sessionId.value ?: return
         if (!data.timeSynced) {
             host.reportError(UiStrings.get(S.wx_nearby_error_time))
             return
         }
         val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         if (segment.isBlank() || data.nearbyRefreshedSegment == segment) return
+        val settings = host.settingsStore.load()
         // 主动敲门频率来自设置（0~3，0 = 关闭）；读时钳进合法范围。
-        val knockMax = WechatGreetingOps.clampKnocksPerSegment(host.settingsStore.load().knockMaxPerSegment)
+        val knockMax = WechatGreetingOps.clampKnocksPerSegment(settings.knockMaxPerSegment)
         val stale = WechatNearbyGenerator.stalePeople(data.nearbyPeople, segment)
         val map = data.map
-        val inputs = collectInputs()
+        val ctx = runCatching {
+            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.MOOD_REFRESH))
+        }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
+        val inputs = collectInputs(ctx)
         val shared = host.sessionId.value?.let { runCatching { host.comms.sharedContext(it, data) }.getOrNull() }
+        // V2 §10.7：persona 改用 v2 档案文本（含隐藏层）；地点为空的人也进刷新名单。
         val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(
             inputs = inputs,
             stale = stale.map { person ->
                 WechatNearbyGenerator.StalePerson(
                     id = person.id,
                     name = person.name,
-                    persona = WechatNearbyGenerator.personaText(person, worldEntryContent(person.worldBookRef, shared)),
+                    persona = WechatGreetingOps.profileText(
+                        person,
+                    ).ifBlank { WechatNearbyGenerator.personaText(person, worldEntryContent(person.worldBookRef, shared)) },
                     placeName = person.placeName,
                     interacted = person.interacted,
                 )
             },
-            // 敲门一节（M5 填；桩返回空串照常拼接——一次调用做三件事的第三件）。
-            extraSections = WechatNearbyKnock.promptSection(data, segment, data.nowMillis, knockMax),
+            // 敲门一节（V2 §10.6 新稿；没有合格的人返回空串照常拼接）。
+            extraSections = WechatNearbyKnock.promptSection(
+                data, segment, data.nowMillis, knockMax,
+                genderMode = settings.nearbyGenderMode,
+                myPlaceName = inputs.myPlaceName,
+            ),
+            recentActions = WechatNearbyKnock.myRecentActions(data),
         )
-        val reply = host.comms.runModuleGeneration(prompt, WechatNearbyGenerator.USER_TURN)
+        val reply = host.comms.runModuleTask(
+            sessionId, data,
+            WxModuleTask(
+                kind = WxModuleTaskKinds.MOOD_REFRESH,
+                instruction = prompt,
+                userTurn = WechatNearbyGenerator.USER_TURN,
+                context = ctx,
+                validate = { WechatNearbyGenerator.hasMoodPayload(it) },
+            ),
+        )
         if (!reply.ok) {
             host.reportError(reply.error)
             return
@@ -334,12 +427,17 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             validPlaceNames = map?.places.orEmpty().map { it.name }.toSet(),
             segment = segment,
         )
-        val knockEvents = WechatNearbyKnock.parseEvents(reply.text, host.data.value)
+        // V2 §8.1：knocks 进心情刷新的 JSON（旧的「JSON 里夹 [敲门] 行」机制已移除）。
+        val knockEvents = WechatNearbyKnock.parseKnockEvents(reply.text, host.data.value)
         host.updatePhone { current ->
-            var updated = WechatNearbyGenerator.applyMoodRefresh(current, parsed.updates, parsed.events, segment)
+            var updated = WechatNearbyGenerator.applyMoodRefresh(
+                current, parsed.updates, parsed.events, segment, nowMillis = current.nowMillis,
+            )
             updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, current.nowMillis, knockMax)
             updated
         }
+        // 追加的朋友圈可能带配图提示词：补图走现有管线。
+        generateMomentMediaFor(host.data.value.nearbyPeople)
     }
 
     // ------------------------------------------------------------------
@@ -371,28 +469,21 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // 输入材料收集
     // ------------------------------------------------------------------
 
-    /** 生成 / 刷新共用的背景材料：走聊天同源的共享上下文（会话世界书设置 / 宏展开 / 正文过滤）。 */
-    private suspend fun collectInputs(): WechatNearbyGenerator.Inputs {
+    /** 生成 / 刷新共用的背景材料：走 runModuleTask 采到的模块材料（会话世界书设置 / 宏展开 / 正文过滤同聊天）。 */
+    private suspend fun collectInputs(ctx: app.tellev.core.wechat.WxModuleContext): WechatNearbyGenerator.Inputs {
         val data = host.data.value
-        val sessionId = host.sessionId.value
         val map = data.map
-        val shared = sessionId?.let {
-            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
-        } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
-
         val myPlace = map?.places?.firstOrNull { it.name == map.myPlace }
         return WechatNearbyGenerator.Inputs(
-            worldBackground = shared.characterContext.trim(),
-            worldBookText = shared.worldText.trim(),
-            storySummary = shared.storyContext.trim(),
-            placeDigest = localPlaces(map).joinToString("\n") { place ->
-                val desc = place.description.takeIf { it.isNotBlank() }?.let { " ${it.take(40)}" }.orEmpty()
-                "- ${place.name}：${place.displayName}（${place.type}）$desc"
-            },
+            worldBackground = ctx.character.trim(),
+            worldBookText = ctx.worldBook.trim(),
+            storySummary = ctx.story.trim(),
+            placeDigest = localPlaces(map).joinToString("\n") { it.name },
             myIdentity = buildString {
-                if (data.userInfo.nickname.isNotBlank()) append(data.userInfo.nickname)
-                if (data.userInfo.description.isNotBlank()) append("\n").append(shared.expand(data.userInfo.description))
-            }.trim(),
+                if (ctx.me.isNotBlank()) append(ctx.me)
+            }.trim().ifBlank {
+                data.userInfo.nickname
+            },
             myPlaceName = myPlace?.displayName.orEmpty().ifBlank { map?.myFogRegion.orEmpty() },
             segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis),
         )

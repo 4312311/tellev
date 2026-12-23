@@ -2512,4 +2512,24 @@
     <string name="wx_map_menu_remove">Delete place</string>
     <string name="wx_map_remove_confirm_text">Someone lives at or frequents \"%1$s\". Delete anyway?</string>
     <string name="wx_map_remove_confirm_ok">Delete</string>
+    <string name="wx_person_field_signature">Signature</string>
+    <string name="wx_person_field_age_band">Age range</string>
+    <string name="wx_person_hidden_title">Hidden layer (what they won\'t tell strangers)</string>
+    <string name="wx_person_field_job_real">Real occupation</string>
+    <string name="wx_person_field_economy">Financial situation</string>
+    <string name="wx_person_field_hobbies">Hobbies</string>
+    <string name="wx_person_field_love_status">Relationship status</string>
+    <string name="wx_person_field_schedule">Daily rhythm</string>
+    <string name="wx_person_field_social_class">Social class</string>
+    <string name="wx_person_field_intent">Intent</string>
+    <string name="wx_person_field_secret">Secret</string>
+    <string name="wx_person_field_knock_reason">Why they reached out to you</string>
+    <string name="wx_person_moments_entry">View their Moments</string>
+    <string name="wx_intent_chat">Bored and looking for someone to chat with</string>
+    <string name="wx_intent_dating">Wants to meet someone / looking for a date</string>
+    <string name="wx_intent_sales">Selling / soliciting customers</string>
+    <string name="wx_intent_recruit">Recruiting people into a scheme</string>
+    <string name="wx_intent_seek_help">Looking for help</string>
+    <string name="wx_intent_network">Expanding their network</string>
+    <string name="wx_intent_curiosity">Just browsing around</string>
 </resources>
