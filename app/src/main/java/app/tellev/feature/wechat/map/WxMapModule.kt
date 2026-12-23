@@ -2,9 +2,14 @@ package app.tellev.feature.wechat.map
 
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
-import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WxModuleContext
+import app.tellev.core.wechat.WxModuleGeneration
+import app.tellev.core.wechat.WxModuleTask
+import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapValidation
+import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.moduleTaskMaterials
 import app.tellev.core.wechat.map.WxMapEngine
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.core.wechat.map.WxMapGenerator
@@ -15,17 +20,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 地图模块状态与动作宿主（M1 实现体；设计纪要 §1 / §14 / §17.2）。
- * 负责：首次初始化（AI）、反馈重生成的 prompt 与解析、坐标校验调度、改名（编辑模型只留改名）。
- * 引擎只经 [WxMapEngine] 接口调用（M3 不感知实现）；AI 调用一律走 [WxModuleHost.comms] 的
- * `runModuleGeneration`。地图 id = sessionId（底图随机种子来源，同会话同图稳定）。
+ * 地图模块状态与动作宿主（M1 实现体；V2 docs/WECHAT_NEARBY_V2_DESIGN.md §4）。
+ * 负责：初始化（mapInit）、全量替换（mapFull，§4.3：先生成成功再删）、增量（mapInc，§4.4：
+ * 「告诉 AI 哪里有问题」/ 校验错误清单 / 规划新地点都走它）、删地点（级联置空引用）、
+ * 改名（级联）。AI 调用一律走 [WxModuleHost.comms] 的 `runModuleTask`（跟随强力破限开关）。
+ * 地图 id = sessionId（底图随机种子来源，同会话同图稳定）。
  */
 internal class WxMapModule(private val host: WxModuleHost) {
 
     /** 地图引擎（UI 经此取用，不自己 new）。 */
     internal val engine: WxMapEngine = WxMapEngineReal()
 
-    /** 初始化中 / 重生成中的 busy 态（驱动地图页 loading 与按钮禁用）。 */
+    /** 初始化中 / 全量 / 增量生成中的 busy 态（驱动地图页 loading 与按钮禁用）。 */
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
@@ -33,8 +39,15 @@ internal class WxMapModule(private val host: WxModuleHost) {
     private val _lastValidationText = MutableStateFlow<String?>(null)
     val lastValidationText: StateFlow<String?> = _lastValidationText
 
+    /** 待确认的删除：涉及这些地点名的合并结果等用户确认后再落盘（§4.4 规则 3）。 */
+    private val _pendingRemoveNames = MutableStateFlow<List<String>?>(null)
+    val pendingRemoveNames: StateFlow<List<String>?> = _pendingRemoveNames
+
+    /** 与 [_pendingRemoveNames] 配对的增量结果（确认后带 allowRemove=true 重跑合并）。 */
+    private var pendingInc: WxMapGenerator.WxMapIncResult? = null
+
     // ------------------------------------------------------------------
-    // 初始化
+    // 初始化（mapInit）
     // ------------------------------------------------------------------
 
     /** 首次初始化：data.map == null 时调一次 AI 生成世界 / 地点词典并落档；失败回落保底模板。 */
@@ -50,10 +63,21 @@ internal class WxMapModule(private val host: WxModuleHost) {
         _busy.value = true
         host.scope.launch {
             try {
-                val input = collectInitInput(sessionId, snapshot)
-                val result = host.comms.runModuleGeneration(
-                    WxMapGenerator.SYSTEM_PROMPT,
-                    WxMapGenerator.buildInitPrompt(input),
+                val context = collectContext(WxModuleTaskKinds.MAP_INIT, sessionId, snapshot)
+                val input = WxMapGenerator.WxMapInitInput(
+                    context = context,
+                    existingFogRegions = fogRegionsOf(snapshot),
+                )
+                val result = runTask(
+                    sessionId = sessionId,
+                    snapshot = snapshot,
+                    context = context,
+                    kind = WxModuleTaskKinds.MAP_INIT,
+                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildInitPrompt(input),
+                    userTurn = "请生成地图 JSON。",
+                    validate = { text ->
+                        WxMapGenerator.parseInitReply(text, sessionId, 0L)?.places?.isEmpty() == false
+                    },
                 )
                 val parsed = if (result.ok) {
                     WxMapGenerator.parseInitReply(result.text, sessionId, snapshot.nowMillis)
@@ -61,7 +85,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     null
                 }
                 if (parsed == null || parsed.places.isEmpty()) {
-                    // 无 provider / 解析失败 / AI 失败 → 报错 + 保底模板（§14.2：兜底只作保底）。
+                    // 无 provider / 解析失败 / AI 失败 → 报错 + 保底模板（兜底只作保底）。
                     host.reportError(
                         UiStrings.get(
                             S.wx_map_init_failed,
@@ -71,11 +95,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     saveFallbackMap(sessionId, snapshot.nowMillis)
                     return@launch
                 }
-                val validation = engine.validate(parsed)
-                val saved = host.updatePhone {
-                    it.copy(map = parsed.copy(id = sessionId, lastValidation = validation))
-                }
-                if (saved) publishValidation(parsed, validation)
+                saveMap(parsed)
             } finally {
                 _busy.value = false
             }
@@ -83,67 +103,46 @@ internal class WxMapModule(private val host: WxModuleHost) {
     }
 
     // ------------------------------------------------------------------
-    // 反馈重生成
+    // 全量替换（mapFull，§4.3）
     // ------------------------------------------------------------------
 
     /**
-     * 反馈重生成（空串 = 按当前校验错误清单重试 / 无错误时重算 AI 产出布局）。
-     * 重新生成时重新采集共享上下文（角色卡 + 会话世界书 + 正文），避免只拿旧地图 JSON 盲改；
-     * 用户改过的 manualName 保留。
+     * 重新生成地图（⋯ 菜单确认后）：上下文重出整图；先生成成功（validate 过、解析出非空
+     * places）才 [WechatMapOps.applyFullMapReplace] 落盘——未互动的附近的人一并删掉
+     * （连打招呼记录），失败一个不动。成功提示 wx_map_full_done。
      */
-    fun regenerateWithFeedback(userText: String) {
+    fun regenerateFull() {
         if (_busy.value) return
+        val sessionId = host.sessionId.value
         val snapshot = host.data.value
         val current = snapshot.map
         if (current == null) {
             initializeMap()
             return
         }
-        val sessionId = host.sessionId.value
+        if (sessionId == null) return
         _busy.value = true
         host.scope.launch {
             try {
-                val shared = sessionId?.let {
-                    runCatching { host.comms.sharedContext(it, snapshot) }.getOrNull()
-                }
-                val validation = current.lastValidation ?: engine.validate(current)
-                val errorsText = validation.errors.joinToString("\n") { issue ->
-                    val place = current.places.firstOrNull { it.name == issue.placeName }?.displayName
-                    val codeLabel = when (issue.code) {
-                        WxMapEngineReal.CODE_MISSING_COORD -> UiStrings.get(S.wx_map_issue_missing_coord)
-                        WxMapEngineReal.CODE_OUT_OF_BOUNDS -> UiStrings.get(S.wx_map_issue_out_of_bounds)
-                        WxMapEngineReal.CODE_OVERLAP -> UiStrings.get(S.wx_map_issue_overlap)
-                        WxMapEngineReal.CODE_TOO_MANY -> UiStrings.get(S.wx_map_issue_too_many)
-                        else -> issue.message
-                    }
-                    buildString {
-                        if (!place.isNullOrBlank()) append(place).append("：")
-                        append(codeLabel)
-                    }
-                }
-                val effective = userText.trim().ifBlank {
-                    if (errorsText.isNotBlank()) {
-                        "上一次生成没通过校验，请修正下面这些问题后重新输出完整地图：\n$errorsText"
-                    } else {
-                        "请基于世界观材料重新规划这张地图的坐标、道路、片区与环境布局，让结构更合理；" +
-                            "检查并清理旧地图：去掉走廊、房间等建筑内部空间；同一栋公寓 / 小区里的多位住户合并为一个公寓地点" +
-                            "（如「XX公寓」），相关 contactDefaults.home 指向同一个公寓地点，不要把邻居各建成「XX家」；" +
-                            "材料里明确写到的地方和已有地点名保持一致，本地地点少于 8 个时按世界观合理扩展片区与日常场所；" +
-                            "用户改过的名字保留。"
-                    }
-                }
-                val result = host.comms.runModuleGeneration(
-                    WxMapGenerator.SYSTEM_PROMPT,
-                    WxMapGenerator.buildFeedbackPrompt(
-                        currentMapJson = WxMapGenerator.mapToJson(current),
-                        userText = effective,
-                        characterBackground = shared?.characterContext.orEmpty(),
-                        worldBookText = shared?.worldText.orEmpty(),
-                        storyContext = shared?.storyContext.orEmpty(),
-                    ),
+                val context = collectContext(WxModuleTaskKinds.MAP_FULL, sessionId, snapshot)
+                val input = WxMapGenerator.WxMapInitInput(
+                    context = context,
+                    existingPlaces = current.places,
+                    existingFogRegions = fogRegionsOf(snapshot),
+                )
+                val result = runTask(
+                    sessionId = sessionId,
+                    snapshot = snapshot,
+                    context = context,
+                    kind = WxModuleTaskKinds.MAP_FULL,
+                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildFullPrompt(input),
+                    userTurn = "请生成地图 JSON。",
+                    validate = { text ->
+                        WxMapGenerator.parseInitReply(text, sessionId, 0L)?.places?.isEmpty() == false
+                    },
                 )
                 val parsed = if (result.ok) {
-                    WxMapGenerator.parseFeedbackReply(result.text, current, snapshot.nowMillis)
+                    WxMapGenerator.parseInitReply(result.text, current.id, snapshot.nowMillis)
                 } else {
                     null
                 }
@@ -156,9 +155,10 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     )
                     return@launch
                 }
-                val nextValidation = engine.validate(parsed)
-                val saved = host.updatePhone { it.copy(map = parsed.copy(lastValidation = nextValidation)) }
-                if (saved) publishValidation(parsed, nextValidation)
+                // 先生成成功再删：合并（删未互动的人）+ 落盘一步完成。
+                val merged = WechatMapOps.applyFullMapReplace(current, parsed, host.data.value)
+                saveMap(merged.map!!, merged)
+                host.reportError(UiStrings.get(S.wx_map_full_done))
             } finally {
                 _busy.value = false
             }
@@ -166,7 +166,125 @@ internal class WxMapModule(private val host: WxModuleHost) {
     }
 
     // ------------------------------------------------------------------
-    // 改名（编辑模型只留改名，其余问题走 regenerateWithFeedback）
+    // 增量（mapInc，§4.4）
+    // ------------------------------------------------------------------
+
+    /**
+     * 增量修改：「告诉 AI 哪里有问题」、校验弹层的错误清单、规划新地点都走这里。
+     * [userText] 为空 → 用默认指令（[WxMapGenerator.DEFAULT_INC_FEEDBACK]，规划待规划地名 +
+     * 结构检查）；非空本身即「用户说了话」，AI 给出的 newName（改名）被接受并级联。
+     */
+    fun feedbackIncremental(userText: String) {
+        if (_busy.value) return
+        val snapshot = host.data.value
+        val current = snapshot.map
+        if (current == null) {
+            initializeMap()
+            return
+        }
+        val sessionId = host.sessionId.value
+        if (sessionId == null) return
+        _busy.value = true
+        host.scope.launch {
+            try {
+                val effective = userText.trim().ifBlank { WxMapGenerator.DEFAULT_INC_FEEDBACK }
+                val context = collectContext(WxModuleTaskKinds.MAP_INC, sessionId, snapshot)
+                val result = runTask(
+                    sessionId = sessionId,
+                    snapshot = snapshot,
+                    context = context,
+                    kind = WxModuleTaskKinds.MAP_INC,
+                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildIncrementalPrompt(
+                        context = context,
+                        placesTable = WxMapGenerator.placeTableRows(current),
+                        userFeedback = effective,
+                    ),
+                    userTurn = "请输出增量修改 JSON。",
+                    validate = { text -> WxMapGenerator.parseIncrementReply(text) != null },
+                )
+                val parsed = if (result.ok) WxMapGenerator.parseIncrementReply(result.text) else null
+                if (parsed == null) {
+                    host.reportError(
+                        UiStrings.get(
+                            S.wx_map_regen_failed,
+                            result.error ?: UiStrings.get(S.wx_map_feedback_invalid),
+                        ),
+                    )
+                    return@launch
+                }
+                applyInc(parsed, allowRename = userText.isNotBlank())
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /** 「规划新地点（N）」：把所有待规划地名一次补齐——就是空反馈的默认增量指令（§4.2）。 */
+    fun planNewPlaces() {
+        feedbackIncremental("")
+    }
+
+    /** 删地点：有人住 / 常去 → 先弹确认（[pendingRemoveNames]）；没人引用直接删 + 引用置空。 */
+    fun removePlace(placeName: String) {
+        if (_busy.value) return
+        val snapshot = host.data.value
+        val current = snapshot.map ?: return
+        val result = WxMapGenerator.WxMapIncResult(remove = listOf(placeName))
+        val outcome = WechatMapOps.applyIncrementalChanges(current, snapshot, result, allowRemove = false)
+        if (outcome.blockedRemovals.isNotEmpty()) {
+            pendingInc = result
+            _pendingRemoveNames.value = outcome.blockedRemovals
+            return
+        }
+        outcome.data?.let { merged ->
+            host.scope.launch { saveMap(merged.map!!, merged) }
+        }
+    }
+
+    /** 确认删除：带 allowRemove=true 重跑合并（纯本地，不再调 AI）。 */
+    fun confirmRemove() {
+        val inc = pendingInc ?: run {
+            _pendingRemoveNames.value = null
+            return
+        }
+        pendingInc = null
+        _pendingRemoveNames.value = null
+        val snapshot = host.data.value
+        val current = snapshot.map ?: return
+        val outcome = WechatMapOps.applyIncrementalChanges(current, snapshot, inc, allowRemove = true)
+        outcome.data?.let { merged ->
+            host.scope.launch {
+                saveMap(merged.map!!, merged)
+                host.reportError(UiStrings.get(S.wx_map_inc_done, outcome.note.ifBlank { "…" }))
+            }
+        }
+    }
+
+    /** 取消删除确认。 */
+    fun cancelRemove() {
+        pendingInc = null
+        _pendingRemoveNames.value = null
+    }
+
+    /** 合并 + 落盘；被引用的删除拦下来转确认弹层。 */
+    private suspend fun applyInc(parsed: WxMapGenerator.WxMapIncResult, allowRename: Boolean) {
+        val current = host.data.value.map ?: return
+        val outcome = WechatMapOps.applyIncrementalChanges(
+            current, host.data.value, parsed, allowRemove = false, allowRename = allowRename,
+        )
+        if (outcome.blockedRemovals.isNotEmpty()) {
+            pendingInc = parsed
+            _pendingRemoveNames.value = outcome.blockedRemovals
+            return
+        }
+        outcome.data?.let {
+            saveMap(it.map!!, it)
+            host.reportError(UiStrings.get(S.wx_map_inc_done, outcome.note.ifBlank { "…" }))
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 改名（编辑模型只留改名，其余问题走增量）
     // ------------------------------------------------------------------
 
     /** 改地图名（写 worldName；地图没有单独的 manualName 字段）。 */
@@ -194,6 +312,21 @@ internal class WxMapModule(private val host: WxModuleHost) {
     // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
+
+    /** 落盘一张图（[saveMap]）：校验结果落档并透传给 UI。 */
+    private suspend fun saveMap(map: WxMapData, replaceData: WechatData? = null) {
+        val validation = engine.validate(map)
+        val next = map.copy(lastValidation = validation)
+        val saved = host.updatePhone { latest ->
+            if (replaceData != null) {
+                // 全量替换 / 增量合并的整份数据（含删人 / 引用置空）以合并结果为准，校验与时间戳补最新。
+                replaceData.copy(map = next.copy(updatedAtMillis = latest.nowMillis))
+            } else {
+                latest.copy(map = next.copy(updatedAtMillis = latest.nowMillis))
+            }
+        }
+        if (saved) publishValidation(next, validation)
+    }
 
     private suspend fun saveFallbackMap(sessionId: String, nowMillis: Long) {
         val fallback = WxMapGenerator.fallbackMap(sessionId, nowMillis)
@@ -226,39 +359,31 @@ internal class WxMapModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 采集初始化输入：全部走聊天同源的共享上下文（会话世界书设置 / 宏展开 / 正文过滤），只额外补联系人、定位与身份。 */
-    private suspend fun collectInitInput(sessionId: String, snapshot: WechatData): WxMapGenerator.WxMapInitInput {
-        val shared = runCatching { host.comms.sharedContext(sessionId, snapshot) }
-            .getOrElse { app.tellev.core.wechat.WxSharedContext(userName = snapshot.userInfo.nickname.ifBlank { "User" }) }
-        return WxMapGenerator.WxMapInitInput(
-            characterBackground = shared.characterContext,
-            worldBookText = shared.worldText,
-            storyContext = shared.storyContext,
-            contacts = snapshot.contacts.take(MAX_CONTACTS).map { contact ->
-                buildString {
-                    append(contact.id).append("｜").append(contact.displayName())
-                    if (contact.relation.isNotBlank()) append("｜关系：").append(shared.expand(contact.relation).take(80))
-                    if (contact.persona.isNotBlank()) append("｜").append(shared.expand(contact.persona).take(160))
-                }
-            },
-            momentLocations = snapshot.moments.mapNotNull { it.location?.takeIf { loc -> loc.isNotBlank() } }
-                .distinct()
-                .take(MAX_MOMENT_LOCATIONS),
-            userInfo = buildString {
-                append(snapshot.userInfo.nickname)
-                if (snapshot.userInfo.description.isNotBlank()) {
-                    append("：").append(shared.expand(snapshot.userInfo.description).take(160))
-                }
-            },
-            existingFogRegions = buildList {
-                addAll(snapshot.map?.fogRegions?.map { it.name }.orEmpty())
-                addAll(snapshot.nearbyPeople.map { it.region }.filter { it.isNotBlank() })
-            }.distinct(),
-        )
+    /** 采集模块材料：走 `collectModuleContext`（§2.4 总开关 × §2.5 各调用取交集），失败回落空材料。 */
+    private suspend fun collectContext(kind: String, sessionId: String, snapshot: WechatData): WxModuleContext {
+        return runCatching {
+            host.comms.collectModuleContext(sessionId, snapshot, moduleTaskMaterials(kind))
+        }.getOrElse {
+            WxModuleContext(me = snapshot.userInfo.nickname.ifBlank { "User" })
+        }
     }
 
-    private companion object {
-        const val MAX_CONTACTS = 20
-        const val MAX_MOMENT_LOCATIONS = 20
-    }
+    private suspend fun runTask(
+        sessionId: String,
+        snapshot: WechatData,
+        context: WxModuleContext,
+        kind: String,
+        instruction: String,
+        userTurn: String,
+        validate: (String) -> Boolean,
+    ): WxModuleGeneration = host.comms.runModuleTask(
+        sessionId,
+        snapshot,
+        WxModuleTask(kind = kind, instruction = instruction, userTurn = userTurn, context = context, validate = validate),
+    )
+
+    private fun fogRegionsOf(snapshot: WechatData): List<String> = buildList {
+        addAll(snapshot.map?.fogRegions?.map { it.name }.orEmpty())
+        addAll(snapshot.nearbyPeople.map { it.region }.filter { it.isNotBlank() })
+    }.distinct()
 }

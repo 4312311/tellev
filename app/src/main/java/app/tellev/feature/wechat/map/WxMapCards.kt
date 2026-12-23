@@ -68,7 +68,8 @@ internal fun wxMapTypeLabelRes(type: String): Int = when (type) {
 
 /**
  * 点图钉 / 雾团 / 头像弹出的底部卡片：scrim 吃掉点击关卡片，卡片圆角浮在底部、
- * 内容超出滚动。地点卡有「去这里·偶遇」与「改名」；个人卡有「看档案」「发消息」。
+ * 内容超出滚动。地点卡有「去这里·偶遇」「改名」「删除地点」（有人住 / 常去会先弹确认）；
+ * 个人卡有「看档案」「发消息」。
  */
 @Composable
 internal fun WxMapBottomCard(
@@ -78,6 +79,7 @@ internal fun WxMapBottomCard(
     onPersonTap: (WxMapPerson) -> Unit,
     onEncounter: (WxPlace) -> Unit,
     onRenamePlace: (WxPlace) -> Unit,
+    onRemovePlace: (WxPlace) -> Unit,
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
     modifier: Modifier = Modifier,
@@ -115,7 +117,7 @@ internal fun WxMapBottomCard(
             }
             when (selection) {
                 is WxMapSelection.Place -> PlaceCard(
-                    selection.place, peopleHere, onPersonTap, onEncounter, onRenamePlace, onOpenProfile, onMessage,
+                    selection.place, peopleHere, onPersonTap, onEncounter, onRenamePlace, onRemovePlace, onOpenProfile, onMessage,
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
                 is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
@@ -158,7 +160,7 @@ private fun CardTitle(
     }
 }
 
-/** 本地地点卡：名 / 类型 / 描述 / 谁在这里 / 看档案 · 发消息（单人时） · 偶遇。 */
+/** 本地地点卡：名（待规划地名带徽章）/ 类型 / 描述 / 谁在这里 / 看档案 · 发消息（单人时） · 偶遇 · 删除。 */
 @Composable
 private fun PlaceCard(
     place: WxPlace,
@@ -166,6 +168,7 @@ private fun PlaceCard(
     onPersonTap: (WxMapPerson) -> Unit,
     onEncounter: (WxPlace) -> Unit,
     onRenamePlace: (WxPlace) -> Unit,
+    onRemovePlace: (WxPlace) -> Unit,
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
 ) {
@@ -173,13 +176,24 @@ private fun PlaceCard(
     Column(Modifier.fillMaxWidth()) {
         CardTitle(
             name = place.displayName,
-            tag = stringResource(wxMapTypeLabelRes(place.type)),
+            tag = if (!place.planned) {
+                stringResource(R.string.wx_map_planned_tag) + " · " + stringResource(wxMapTypeLabelRes(place.type))
+            } else {
+                stringResource(wxMapTypeLabelRes(place.type))
+            },
             trailing = {
-                WxTextButton(
-                    text = stringResource(R.string.wx_map_rename),
-                    onClick = { onRenamePlace(place) },
-                    modifier = Modifier.height(36.dp),
-                )
+                Row {
+                    WxTextButton(
+                        text = stringResource(R.string.wx_map_rename),
+                        onClick = { onRenamePlace(place) },
+                        modifier = Modifier.height(36.dp),
+                    )
+                    WxTextButton(
+                        text = stringResource(R.string.wx_map_menu_remove),
+                        onClick = { onRemovePlace(place) },
+                        modifier = Modifier.height(36.dp),
+                    )
+                }
             },
         )
         if (place.description.isNotBlank()) {

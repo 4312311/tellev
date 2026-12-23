@@ -3,6 +3,8 @@ package app.tellev.feature.wechat.map
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +49,7 @@ import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
@@ -86,6 +89,7 @@ internal fun WechatMapPage(
     var showMenu by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
     var showValidation by remember { mutableStateOf(false) }
+    var showRegenConfirm by remember { mutableStateOf(false) }
     var renamingMap by remember { mutableStateOf(false) }
     var renamingPlace by remember { mutableStateOf<WxPlace?>(null) }
     var encounterPlace by remember { mutableStateOf<WxPlace?>(null) }
@@ -93,6 +97,8 @@ internal fun WechatMapPage(
     var showNearby by remember { mutableStateOf(false) }
     var nearbyProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingRemoveNames by viewModel.mapModule.pendingRemoveNames.collectAsState()
+    val ctx = LocalContext.current
 
     BackHandler(enabled = nearbyProfileId != null) { nearbyProfileId = null }
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
@@ -122,6 +128,8 @@ internal fun WechatMapPage(
     }
     // 底图几何：同图缓存，AI 重生成 / 坐标变化才重算（设计纪要 §14.5）。
     val layout = remember(map) { map?.let { viewModel.mapModule.engine.layout(it) } }
+    // 待规划地点：不画在地图上（引擎已滤掉），只在下方列表里展示，点击进地点卡（V2 §4.2）。
+    val plannedPlaces = remember(map) { map?.places?.filter { !it.planned && it.region.isBlank() }.orEmpty() }
     // 校验没过就自动弹层（用户关掉后不再自动弹，菜单里可再开）。
     LaunchedEffect(map?.lastValidation) {
         if (map?.lastValidation?.ok == false) showValidation = true
@@ -168,19 +176,37 @@ internal fun WechatMapPage(
                     )
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.wx_map_regen)) },
-                            enabled = !busy && map != null,
-                            onClick = {
-                                showMenu = false
-                                viewModel.mapModule.regenerateWithFeedback("")
-                            },
-                        )
-                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.wx_map_menu_feedback)) },
                             enabled = !busy && map != null,
                             onClick = {
                                 showMenu = false
                                 showFeedback = true
+                            },
+                        )
+                        // 规划新地点（N）：N = 待规划地名数；为 0 置灰（§4.1 / §4.2）。
+                        val plannedCount = map?.places?.count { !it.planned && it.region.isBlank() } ?: 0
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (plannedCount > 0) {
+                                        stringResource(R.string.wx_map_menu_plan_count, plannedCount)
+                                    } else {
+                                        stringResource(R.string.wx_map_menu_plan)
+                                    },
+                                )
+                            },
+                            enabled = !busy && map != null && plannedCount > 0,
+                            onClick = {
+                                showMenu = false
+                                viewModel.mapModule.planNewPlaces()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_map_regen)) },
+                            enabled = !busy && map != null,
+                            onClick = {
+                                showMenu = false
+                                showRegenConfirm = true
                             },
                         )
                         DropdownMenuItem(
@@ -229,19 +255,48 @@ internal fun WechatMapPage(
                     }
                 }
             } else {
-                WxMapCanvas(
-                    map = map,
-                    layout = layout,
-                    people = people,
-                    onPlaceTap = { selection = WxMapSelection.Place(it) },
-                    onFogTap = { region ->
-                        map.fogRegions.firstOrNull { it.name == region }?.let {
-                            selection = WxMapSelection.Fog(it)
+                Box(Modifier.fillMaxSize()) {
+                    WxMapCanvas(
+                        map = map,
+                        layout = layout,
+                        people = people,
+                        onPlaceTap = { selection = WxMapSelection.Place(it) },
+                        onFogTap = { region ->
+                            map.fogRegions.firstOrNull { it.name == region }?.let {
+                                selection = WxMapSelection.Fog(it)
+                            }
+                        },
+                        onPersonTap = { selection = WxMapSelection.Person(it) },
+                        onBlankTap = { selection = null },
+                    )
+                    if (plannedPlaces.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            plannedPlaces.forEach { place ->
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(Wx.bg2.copy(alpha = 0.92f))
+                                        .clickable { selection = WxMapSelection.Place(place) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        place.name + " · " + stringResource(R.string.wx_map_planned_tag),
+                                        fontSize = 12.sp,
+                                        color = Wx.fg1,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
-                    },
-                    onPersonTap = { selection = WxMapSelection.Person(it) },
-                    onBlankTap = { selection = null },
-                )
+                    }
+                }
             }
         }
     }
@@ -263,6 +318,10 @@ internal fun WechatMapPage(
                 encounterPlace = place
             },
             onRenamePlace = { renamingPlace = it },
+            onRemovePlace = {
+                selection = null
+                viewModel.mapModule.removePlace(it.name)
+            },
             onOpenProfile = { openPersonProfile(it) },
             onMessage = { messagePerson(it) },
         )
@@ -284,27 +343,70 @@ internal fun WechatMapPage(
         }
     }
 
-    // 校验未通过：列错误 + 重新生成 / 告诉 AI 哪里有问题。
+    // 校验未通过：列错误 + 重新生成（错误清单当反馈走增量）/ 告诉 AI 哪里有问题（§4.1）。
     if (showValidation && map != null && map.lastValidation?.ok == false) {
         WxMapValidationSheet(
             issues = map.lastValidation.errors,
             moduleText = validationText,
             busy = busy,
             onDismiss = { showValidation = false },
-            onRegenerate = { viewModel.mapModule.regenerateWithFeedback("") },
-            onFeedback = { text -> viewModel.mapModule.regenerateWithFeedback(text) },
+            onRegenerate = {
+                val errorsText = map.lastValidation.errors.joinToString("\n") { issue ->
+                    val label = when (issue.code) {
+                        WxMapEngineReal.CODE_MISSING_COORD -> ctx.getString(R.string.wx_map_issue_missing_coord)
+                        WxMapEngineReal.CODE_OUT_OF_BOUNDS -> ctx.getString(R.string.wx_map_issue_out_of_bounds)
+                        WxMapEngineReal.CODE_OVERLAP -> ctx.getString(R.string.wx_map_issue_overlap)
+                        WxMapEngineReal.CODE_TOO_MANY -> ctx.getString(R.string.wx_map_issue_too_many)
+                        else -> issue.message
+                    }
+                    buildString {
+                        if (issue.placeName.isNotBlank()) append(issue.placeName).append("：")
+                        append(label)
+                    }
+                }
+                viewModel.mapModule.feedbackIncremental(errorsText)
+            },
+            onFeedback = { text -> viewModel.mapModule.feedbackIncremental(text) },
         )
     }
 
-    // 「告诉 AI 哪里有问题」对话框（菜单入口）。
+    // 「告诉 AI 哪里有问题」对话框（菜单入口）：走增量（§4.1）。
     if (showFeedback) {
         WxMapFeedbackDialog(
             busy = busy,
             onDismiss = { showFeedback = false },
             onSubmit = { text ->
                 showFeedback = false
-                viewModel.mapModule.regenerateWithFeedback(text)
+                viewModel.mapModule.feedbackIncremental(text)
             },
+        )
+    }
+
+    // 重新生成地图确认层（§4.1）：全量替换，未互动的附近的人会一并换掉。
+    if (showRegenConfirm) {
+        WxDialog(
+            onDismiss = { showRegenConfirm = false },
+            title = stringResource(R.string.wx_map_regen),
+            text = stringResource(R.string.wx_map_regen_confirm_text),
+            confirmText = stringResource(R.string.wx_map_regen_confirm_ok),
+            onConfirm = {
+                showRegenConfirm = false
+                viewModel.mapModule.regenerateFull()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+
+    // 删地点确认层：有人住 / 常去的地点要先确认（§4.4 规则 3）。
+    pendingRemoveNames?.let { names ->
+        WxDialog(
+            onDismiss = { viewModel.mapModule.cancelRemove() },
+            title = stringResource(R.string.wx_map_menu_remove),
+            text = stringResource(R.string.wx_map_remove_confirm_text, names.joinToString("、")),
+            confirmText = stringResource(R.string.wx_map_remove_confirm_ok),
+            onConfirm = { viewModel.mapModule.confirmRemove() },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
         )
     }
 
