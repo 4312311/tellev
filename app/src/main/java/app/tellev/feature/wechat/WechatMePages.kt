@@ -367,7 +367,11 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             title = stringResource(R.string.wx_settings_story),
                             onClick = { page = "story" },
                             leading = { WxIconChip(WxIcTime, Wx.coral) },
-                            // 「附近的人」设置入口随功能屏蔽暂时隐藏（nearby 子页保留，恢复时加回）。
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_nearby),
+                            onClick = { page = "nearby" },
+                            leading = { WxIconChip(WxIcNearby, Wx.brand) },
                             showDivider = false,
                         )
                     }
