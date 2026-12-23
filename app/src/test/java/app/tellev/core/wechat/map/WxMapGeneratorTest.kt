@@ -1,6 +1,9 @@
 package app.tellev.core.wechat.map
 
 import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
+import app.tellev.core.wechat.WxDistrict
+import app.tellev.core.wechat.WxMapData
+import app.tellev.core.wechat.WxPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 地图生成器（M1）：初始化 / 反馈重生成的 prompt 与 JSON 解析、保底模板（设计纪要 §1 / §14）。
+ * 地图生成器（V2 §10.2–§10.4 / §4.4）：初始化 / 全量 / 增量的 prompt 与 JSON 解析、保底模板。
  */
 class WxMapGeneratorTest {
 
@@ -81,31 +84,53 @@ class WxMapGeneratorTest {
         assertNull(WxMapGenerator.parseInitReply("", "s3"))
     }
 
-    @Test fun `init prompt carries shared context and expansion and min-unit rules`() {
+    @Test fun `init prompt carries the v2 protocol sections and name-is-id rules`() {
         val prompt = WxMapGenerator.buildInitPrompt(
             WxMapGenerator.WxMapInitInput(
-                characterBackground = "角色卡：林夏\n现代都市的插画师",
-                worldBookText = "滨江市：虚构的沿海城市",
-                storyContext = "第1层：阿澈走进咖啡店",
-                contacts = listOf("c1｜林夏｜关系：青梅竹马"),
-                momentLocations = listOf("滨江市·滨江路"),
-                userInfo = "阿澈",
+                context = app.tellev.core.wechat.WxModuleContext(
+                    character = "角色卡：林夏\n现代都市的插画师",
+                    worldBook = "滨江市：虚构的沿海城市",
+                    story = "第1层：阿澈走进咖啡店",
+                    chats = "与林夏的聊天记录：……",
+                    contacts = "- 林夏，关系：青梅竹马，身份：插画师",
+                    moments = "- 林夏：今天在店里（定位：滨江路）",
+                    nearby = "- 苏清，女｜身份：店主｜常在地点：猫咖啡",
+                    feed = "- 陈默：夜市好吵（在夜市）",
+                    me = "阿澈",
+                ),
+                existingFogRegions = listOf("樱岛"),
             ),
         )
+        // §10.2 关键句。
+        assertTrue(prompt.contains("地点名就是地点的唯一标识，全图不能重名"))
         assertTrue(prompt.contains("6~16 个"))
-        assertTrue(prompt.contains("合理扩展"))
-        assertTrue(prompt.contains("最小单位"))
-        assertTrue(prompt.contains("不要为每位住户单独建"))
-        assertTrue(prompt.contains("走廊"))
-        assertTrue(prompt.contains("远方区域单独列"))
-        assertTrue(prompt.contains("0..1"))
-        assertTrue(prompt.contains("两两点距"))
+        assertTrue(prompt.contains("两两点距 ≥ 0.05"))
+        assertTrue(prompt.contains("地点名全图唯一"))
+        assertTrue(prompt.contains("禁止建筑内部空间"))
+        assertTrue(prompt.contains("【世界观（角色卡）】"))
+        assertTrue(prompt.contains("现代都市的插画师"))
         assertTrue(prompt.contains("【世界书设定】"))
-        assertTrue(prompt.contains("滨江市：虚构的沿海城市"))
         assertTrue(prompt.contains("【最近剧情（正文）】"))
-        assertTrue(prompt.contains("阿澈走进咖啡店"))
-        assertTrue(prompt.contains("c1｜林夏"))
-        assertTrue(prompt.contains("myPlaceId"))
+        assertTrue(prompt.contains("【微信聊天记录】"))
+        assertTrue(prompt.contains("【微信联系人】（home / work / hangouts 用地点名）"))
+        assertTrue(prompt.contains("【联系人朋友圈】"))
+        assertTrue(prompt.contains("【已互动的附近的人】"))
+        assertTrue(prompt.contains("常在地点：猫咖啡"))
+        assertTrue(prompt.contains("【同城动态】"))
+        assertTrue(prompt.contains("【我的身份】阿澈"))
+        assertTrue(prompt.contains("【已有远方区域（沿用，不另起名）】樱岛"))
+        // 输出协议：没有 id，districts 用 places、myPlace 用地点名。
+        assertFalse(prompt.contains("\"id\":"))
+        assertTrue(prompt.contains("\"places\": [{\"name\":\"地点名\""))
+        assertTrue(prompt.contains("\"myPlace\": \"我默认所在本地地点的名字\""))
+        assertFalse(prompt.contains("\"myPlaceId\""))
+    }
+
+    @Test fun `init prompt skips empty sections and the existing-place list`() {
+        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput())
+        assertFalse(prompt.contains("【微信聊天记录】"))
+        assertFalse(prompt.contains("【材料里出现过的地名】"))
+        assertFalse(prompt.contains("【已互动的附近的人】"))
     }
 
     @Test fun `parse init reply drops indoor subspace places`() {
@@ -121,51 +146,137 @@ class WxMapGeneratorTest {
     }
 
     // ------------------------------------------------------------------
-    // 反馈重生成
+    // 全量替换 prompt（§10.3）
     // ------------------------------------------------------------------
 
-    @Test fun `feedback reply keeps the renamed marker on places the user renamed`() {
-        val current = WxMapGenerator.parseInitReply(
-            """
-            {"worldName":"滨江市","places":[
-              {"id":"p1","name":"小窝","x":0.2,"y":0.3},
-              {"id":"p2","name":"公司","x":0.7,"y":0.3}]}
-            """.trimIndent(),
-            "s4",
-        )!!.let {
-            // 用户把「家」改名为「小窝」（名称即 ID：改的就是 name，标 renamedByUser）。
-            it.copy(places = it.places.map { p -> if (p.name == "小窝") p.copy(renamedByUser = true) else p })
-        }
-        val reply = """
-            ```json
-            {"worldName":"滨江市","places":[
-              {"id":"p1","name":"小窝","x":0.25,"y":0.35},
-              {"id":"p2","name":"公司","x":0.7,"y":0.3},
-              {"id":"p3","name":"医院","x":0.5,"y":0.8}]}
-            ```
-        """.trimIndent()
-        val regenerated = WxMapGenerator.parseFeedbackReply(reply, current, 999L)!!
-        assertEquals(3, regenerated.places.size)
-        assertTrue(regenerated.places.first { it.name == "小窝" }.renamedByUser)
-        assertFalse(regenerated.places.first { it.name == "公司" }.renamedByUser)
-        assertEquals(0.25f, regenerated.places.first { it.name == "小窝" }.x, 1e-6f)
-        assertEquals("s4", regenerated.id)
+    @Test fun `full prompt carries the star list the nearby note and rule 8`() {
+        val existing = listOf(
+            WxPlace(name = "小窝", renamedByUser = true),
+            WxPlace(name = "滨江路咖啡店"),
+            WxPlace(name = "待规划的店", planned = false),
+        )
+        val prompt = WxMapGenerator.buildFullPrompt(
+            WxMapGenerator.WxMapInitInput(
+                context = app.tellev.core.wechat.WxModuleContext(nearby = "- 苏清｜常在地点：猫咖啡"),
+                existingPlaces = existing,
+            ),
+        )
+        assertTrue(prompt.contains("【任务】用户要求重新规划微信地图"))
+        assertTrue(prompt.contains("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）"))
+        assertTrue(prompt.contains("★小窝"))
+        assertTrue(prompt.contains("滨江路咖啡店"))
+        // §10.3 硬性规则 8 原文。
+        assertTrue(prompt.contains("8. 材料里明确出现的地名、★ 标记的名字必须保留。"))
+        // 「已互动的附近的人」段加常在地点仅供参考。
+        assertTrue(prompt.contains("【已互动的附近的人】（他们现在的常在地点仅供参考）"))
+        assertTrue(prompt.contains("【材料里出现过的地名】"))
     }
 
-    @Test fun `feedback prompt carries the current map and only-fix instruction`() {
-        val prompt = WxMapGenerator.buildFeedbackPrompt(
-            """{"worldName":"滨江市"}""",
-            "家和公司挨太近了",
-            characterBackground = "角色卡：林夏",
-            worldBookText = "世界书正文",
-            storyContext = "最近剧情正文",
+    // ------------------------------------------------------------------
+    // 增量 prompt 与解析（§10.4）
+    // ------------------------------------------------------------------
+
+    @Test fun `incremental prompt carries the delta protocol and rules verbatim`() {
+        val prompt = WxMapGenerator.buildIncrementalPrompt(
+            context = app.tellev.core.wechat.WxModuleContext(
+                character = "角色卡：林夏",
+                worldBook = "世界书正文",
+                story = "最近剧情正文",
+                contacts = "- 林夏，关系：青梅竹马",
+            ),
+            placesTable = listOf("★小窝｜home｜人民路｜江畔区｜0.20, 0.30｜我住的地方", "○新地名｜other｜｜｜无坐标｜"),
+            userFeedback = "家和公司挨太近了",
         )
-        assertTrue(prompt.contains("\"worldName\":\"滨江市\""))
-        assertTrue(prompt.contains("家和公司挨太近了"))
-        assertTrue(prompt.contains("只改与反馈相关的字段"))
+        assertTrue(prompt.contains("其余地点一个字都不要动"))
+        assertTrue(prompt.contains("【世界观（角色卡）】"))
         assertTrue(prompt.contains("角色卡：林夏"))
-        assertTrue(prompt.contains("世界书正文"))
-        assertTrue(prompt.contains("最近剧情正文"))
+        assertTrue(prompt.contains("【世界书设定】"))
+        assertTrue(prompt.contains("【最近剧情（正文）】"))
+        assertTrue(prompt.contains("【微信联系人】（home / work / hangouts 用地点名）"))
+        assertTrue(prompt.contains("【现有地点】每行：名字｜类型｜道路｜片区｜坐标｜描述（★ = 用户改过名；○ = 待规划，没有坐标）"))
+        assertTrue(prompt.contains("★小窝｜home｜人民路｜江畔区｜0.20, 0.30｜我住的地方"))
+        assertTrue(prompt.contains("○新地名｜other｜｜｜无坐标｜"))
+        assertTrue(prompt.contains("【用户反馈】"))
+        assertTrue(prompt.contains("家和公司挨太近了"))
+        // 输出协议键。
+        assertTrue(prompt.contains("\"add\""))
+        assertTrue(prompt.contains("\"update\""))
+        assertTrue(prompt.contains("\"newName?\""))
+        assertTrue(prompt.contains("\"remove\""))
+        assertTrue(prompt.contains("\"districts\""))
+        assertTrue(prompt.contains("\"note\""))
+        // 规则 1–7 关键句。
+        assertTrue(prompt.contains("1. 没被反馈点名的地点，不要出现在 add / update / remove 里。"))
+        assertTrue(prompt.contains("★ 地点的名字不能被改，除非用户明确要求。"))
+        assertTrue(prompt.contains("○ 待规划地名：走 update 补 x / y / road / description"))
+        assertTrue(prompt.contains("本地地点总数（含新增）不超过 16"))
+        assertTrue(prompt.contains("【微信联系人】里有人住 / 工作的地点不要删"))
+        assertTrue(prompt.contains("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名。"))
+        assertTrue(prompt.contains("7. 远方地点走 add，region 填区域名、坐标 -1。"))
+    }
+
+    @Test fun `default incremental feedback is the design verbatim`() {
+        assertEquals(
+            "规划所有待规划地名，并检查结构（道路是否成路、片区是否合理）；没有问题就只输出空数组和 note。",
+            WxMapGenerator.DEFAULT_INC_FEEDBACK,
+        )
+    }
+
+    @Test fun `place table rows mark renamed and unplanned places`() {
+        val map = WxMapData(
+            places = listOf(
+                WxPlace(name = "小窝", type = "home", x = 0.2f, y = 0.3f, road = "人民路", renamedByUser = true),
+                WxPlace(name = "新地名", planned = false),
+                WxPlace(name = "咖啡店", type = "cafe", x = 0.5f, y = 0.5f),
+            ),
+            districts = listOf(WxDistrict(name = "江畔区", places = listOf("小窝"))),
+        )
+        val rows = WxMapGenerator.placeTableRows(map)
+        assertEquals(3, rows.size)
+        assertTrue(rows[0].startsWith("★小窝｜home｜人民路｜江畔区｜0.20, 0.30"))
+        assertTrue(rows[1].startsWith("○新地名"))
+        assertTrue(rows[1].contains("无坐标"))
+        assertTrue(rows[2].startsWith("咖啡店｜cafe"))
+    }
+
+    @Test fun `parse increment reply reads add update remove districts and note`() {
+        val text = """
+            好的：
+            ```json
+            {
+              "add": [{"name":"新公园","type":"park","x":0.8,"y":0.2,"road":"","region":"","description":"散步"}],
+              "update": [{"name":"小窝","y":0.35,"description":"装修过了"},
+                         {"name":"咖啡店","newName":"梧桐街咖啡店","type":"cafe"}],
+              "remove": ["网吧"],
+              "districts": [{"name":"江畔区","side":"南侧","places":["小窝","新公园"]}],
+              "note": "挪了小窝，删了网吧"
+            }
+            ```
+        """.trimIndent()
+        val result = WxMapGenerator.parseIncrementReply(text)!!
+        assertEquals(1, result.add.size)
+        assertEquals("新公园", result.add[0].name)
+        assertEquals(0.8f, result.add[0].x, 1e-6f)
+        assertEquals(2, result.update.size)
+        // update 只收给出来的字段；坐标非法 / 缺省按 null 处理。
+        assertNull(result.update[0].x)
+        assertEquals(0.35f, result.update[0].y!!, 1e-6f)
+        assertEquals("装修过了", result.update[0].description)
+        assertNull(result.update[0].newName)
+        assertEquals("梧桐街咖啡店", result.update[1].newName)
+        assertEquals("cafe", result.update[1].type)
+        assertEquals(listOf("网吧"), result.remove)
+        assertEquals("小窝", result.districts.single().places.first())
+        assertEquals("挪了小窝，删了网吧", result.note)
+    }
+
+    @Test fun `parse increment reply returns null on garbage and tolerates missing keys`() {
+        assertNull(WxMapGenerator.parseIncrementReply("不是 JSON"))
+        val bare = WxMapGenerator.parseIncrementReply("""{"note":"没动"}""")!!
+        assertEquals(0, bare.add.size)
+        assertEquals(0, bare.update.size)
+        assertEquals(0, bare.remove.size)
+        assertEquals("没动", bare.note)
     }
 
     @Test fun `new init replies are born on the v2 map schema`() {

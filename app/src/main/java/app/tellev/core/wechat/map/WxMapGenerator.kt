@@ -5,6 +5,7 @@ import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
+import app.tellev.core.wechat.WxModuleContext
 import app.tellev.core.wechat.WxPlace
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -15,23 +16,20 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
 /**
- * 地图初始化 / 反馈重生成的 prompt 构建与回复解析（设计纪要 §1 / §14 / §18.7）。
- * 纯函数 + JVM 可测：输入是采集好的文本快照（[WxMapInitInput]），AI 调用由模块侧走
- * `runModuleGeneration`。解析宽容：字段缺省给默认、坐标非法置 -1（视为缺坐标，交给引擎补位）。
+ * 地图初始化 / 全量替换 / 增量修改的 prompt 构建与回复解析
+ * （V2 docs/WECHAT_NEARBY_V2_DESIGN.md §10.2 / §10.3 / §10.4 / §4.4）。
+ * 纯函数 + JVM 可测：输入是采集好的材料快照（[WxModuleContext] + 少量档案字段），
+ * AI 调用由模块侧走 `runModuleTask`。解析宽容：字段缺省给默认、坐标非法置 -1。
  */
 internal object WxMapGenerator {
 
-    /** 初始化输入快照（模块侧采集；生成器只吃字符串，不碰宿主）。 */
+    /** 初始化 / 全量替换的输入快照（材料走 [WxModuleContext]，生成器只吃数据，不碰宿主）。 */
     data class WxMapInitInput(
-        /** 角色卡背景（【剧情背景】，宏已展开）。 */
-        val characterBackground: String = "",
-        /** 会话世界书设定全文（与聊天同源：会话勾选 / 排除 / 关键词模式 / 字数预算都生效，宏已展开）。 */
-        val worldBookText: String = "",
-        /** 正文最近剧情（与聊天同源：会话的楼层数 / 过滤规则生效）。 */
-        val storyContext: String = "",
-        val contacts: List<String> = emptyList(),
-        val momentLocations: List<String> = emptyList(),
-        val userInfo: String = "",
+        /** 按 §2.4 配置裁好的材料（角色卡 / 世界书 / 正文 / 聊天 / 联系人 / 朋友圈 / 附近的人 / 同城动态 / 我）。 */
+        val context: WxModuleContext = WxModuleContext(),
+        /** 现有地点词典（初始化 = 空；全量替换时带上，★ = 用户改过名）。 */
+        val existingPlaces: List<WxPlace> = emptyList(),
+        /** 已有远方区域名（沿用，不另起名）。 */
         val existingFogRegions: List<String> = emptyList(),
     )
 
@@ -45,83 +43,115 @@ internal object WxMapGenerator {
             "但不得与既有设定冲突，也不要引入世界观之外的东西。只输出一个 JSON 对象，不要输出解释、" +
             "markdown 之外的任何文字。"
 
+    /** 增量的空反馈默认指令（V2 §4.4 末尾原文）。 */
+    const val DEFAULT_INC_FEEDBACK =
+        "规划所有待规划地名，并检查结构（道路是否成路、片区是否合理）；没有问题就只输出空数组和 note。"
+
     // ------------------------------------------------------------------
-    // 初始化
+    // 初始化（§10.2）
     // ------------------------------------------------------------------
 
-    /** 组装初始化 prompt：世界观 + 世界书全文 + 正文最近剧情 + 联系人 + 已有信息 → JSON 要求。 */
+    /** 组装初始化 prompt：世界观材料 + 现有地名 → JSON 要求（§10.2 新稿，一字不改）。 */
     fun buildInitPrompt(input: WxMapInitInput): String = buildString {
         appendLine("【任务】为微信地图初始化「世界 / 城市名 + 地点词典」。地点词典是程序自绘底图的数据真相：")
-        appendLine("本地地点要给归一化坐标，同名道路的地点要写同一个 road 名，片区名必须基于世界观。")
+        appendLine("本地地点要给归一化坐标，同一条路上的地点写同一个 road 名，片区名必须基于世界观。")
+        appendLine("地点名就是地点的唯一标识，全图不能重名。")
         appendLine()
-        if (input.characterBackground.isNotBlank()) {
-            appendLine("【世界观（角色卡）】")
-            appendLine(input.characterBackground)
+        appendMaterialSections(input)
+        appendInitOutput()
+        appendInitRules()
+    }
+
+    /** 全量替换 prompt（§10.3）：初始化提示词基础上改任务段、加 ★ 地点名清单与规则 8。 */
+    fun buildFullPrompt(input: WxMapInitInput): String = buildString {
+        appendLine("【任务】用户要求重新规划微信地图。请把它当作一次全新的规划：可以增删、搬迁、改名地点，")
+        appendLine("重新划分片区与远方区域。输出与初始化完全相同结构的 JSON。")
+        appendLine()
+        appendMaterialSections(input, nearbyNote = true)
+        appendLine("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）")
+        appendLine(input.existingPlaces.joinToString("、") { p -> (if (p.renamedByUser) "★" else "") + p.name })
+        appendLine()
+        appendInitOutput()
+        appendInitRules()
+        appendLine("【硬性规则】在初始化规则之上追加：")
+        appendLine("8. 材料里明确出现的地名、★ 标记的名字必须保留。")
+    }
+
+    /** 初始化 / 全量共用的材料段（§10.2 的段顺序；空材料跳过）。 */
+    private fun StringBuilder.appendMaterialSections(input: WxMapInitInput, nearbyNote: Boolean = false) {
+        val ctx = input.context
+        fun section(header: String, body: String) {
+            if (body.isBlank()) return
+            appendLine(header)
+            appendLine(body)
             appendLine()
         }
-        if (input.worldBookText.isNotBlank()) {
-            appendLine("【世界书设定】")
-            appendLine(input.worldBookText)
+        section("【世界观（角色卡）】", ctx.character)
+        section("【世界书设定】", ctx.worldBook)
+        section("【最近剧情（正文）】", ctx.story)
+        section("【微信聊天记录】", ctx.chats)
+        if (ctx.contacts.isNotBlank()) {
+            appendLine("【微信联系人】（home / work / hangouts 用地点名）")
+            appendLine(ctx.contacts)
             appendLine()
         }
-        if (input.storyContext.isNotBlank()) {
-            appendLine("【最近剧情（正文）】")
-            appendLine(input.storyContext)
+        section("【联系人朋友圈】", ctx.moments)
+        if (ctx.nearby.isNotBlank()) {
+            appendLine(if (nearbyNote) "【已互动的附近的人】（他们现在的常在地点仅供参考）" else "【已互动的附近的人】")
+            appendLine(ctx.nearby)
             appendLine()
         }
-        if (input.contacts.isNotEmpty()) {
-            appendLine("【微信联系人（含 id，contactDefaults 用这里的 id）】")
-            input.contacts.forEach { appendLine("- $it") }
+        section("【同城动态】", ctx.feed)
+        if (input.existingPlaces.isNotEmpty()) {
+            appendLine("【材料里出现过的地名】（必须收录；带坐标的沿用）")
+            appendLine(input.existingPlaces.joinToString("、") { it.name })
             appendLine()
         }
-        if (input.momentLocations.isNotEmpty()) {
-            appendLine("【朋友圈出现过的定位】${input.momentLocations.joinToString("、")}")
-            appendLine()
-        }
-        if (input.userInfo.isNotBlank()) {
-            appendLine("【我的身份】${input.userInfo}")
+        if (ctx.me.isNotBlank()) {
+            appendLine("【我的身份】${ctx.me}")
             appendLine()
         }
         if (input.existingFogRegions.isNotEmpty()) {
             appendLine("【已有远方区域（沿用，不另起名）】${input.existingFogRegions.joinToString("、")}")
             appendLine()
         }
-        appendLine("【输出】只输出一个 JSON 对象：")
-        appendLine("""{
-  "worldName": "世界/城市名",
-  "style": "一句话风格",
-  "places": [
-    {"id":"p1","name":"地点名","type":"home|work|school|cafe|park|hospital|shop|road|other","x":0.2,"y":0.7,"road":"所在道路名，可为空串","region":"","description":"一句话描述"}
-  ],
-  "districts": [
-    {"name":"片区名（基于世界观）","side":"方位一句话，如「城市南侧」","placeIds":["p1"]}
-  ],
-  "fogRegions": [
-    {"name":"远方区域名（别的城市/仙城/秘境）","description":"一句话描述"}
-  ],
-  "contactDefaults": [
-    {"contactId":"联系人 id","home":"家地点名","work":"工作/学校地点名","hangouts":["常去地点名"]}
-  ],
-  "myPlaceId": "我默认所在本地地点的 id",
-  "myFogRegion": "我在远方时的区域名，通常留空串"
-}""")
-        appendLine()
-        appendLine("【硬性规则】")
-        appendLine("1. 本地地点（region 为空串）6~16 个（材料里明确写到的本地地点必须全部收录；")
-        appendLine("   如果材料里的本地地点少于 8 个，请在世界观框架内合理扩展出道路、片区和若干日常场所")
-        appendLine("   ——住处、工作或学校、咖啡店 / 商店、公园 / 医院等——补足城市结构，但不要与既有设定矛盾）；")
-        appendLine("   每个本地地点必须给 x/y ∈ 0..1 的归一化坐标，不同地点两两点距 ≥ 0.05，不许重叠、不许越界、不许缺坐标。")
-        appendLine("2. 地点最小单位是「一座独立建筑或一个独立场所」（如「XX公寓」「XX咖啡店」「XX医院」）：")
-        appendLine("   禁止生成建筑内部的空间（走廊、楼道、楼梯、电梯、大厅、房间、卧室、客厅、卫生间、阳台、门口等）；")
-        appendLine("   同一栋公寓 / 小区里的多户共用同一个地点，不要为每位住户单独建一个「XX家」；地点名用建筑 / 场所名。")
-        appendLine("3. 远方区域单独列在 fogRegions；远方地点的 region 填对应区域名、坐标可填 -1，不占 16 个名额、不进主图。")
-        appendLine("4. 同一条道路上的地点写同一个 road 名（如「滨江路」），每条路至少 2 个地点才连得成路。")
-        appendLine("5. districts 基于世界观给 1~4 个片区（材料少时也要给扩展后的街区命名），placeIds 引用本地地点 id，每个片区至少 1 个地点，不要留空数组。")
-        appendLine("6. contactDefaults 的 home/work/hangouts 引用地点名；同一栋公寓里的多位联系人 / 角色，home 指向同一个公寓地点；")
-        appendLine("   不要为每位联系人单独造一个家。myPlaceId 必须是某个本地地点的 id。")
     }
 
-    /** 解析初始化回复；JSON 无法解析返回 null（调用方落保底模板）。名称即 ID：districts / myPlace 里的旧 id 引用统一换算成地点名。 */
+    /** 初始化 / 全量共用的输出协议（§10.2 原文）。 */
+    private fun StringBuilder.appendInitOutput() {
+        appendLine("【输出】只输出一个 JSON 对象：")
+        appendLine(
+            """{
+  "worldName": "世界/城市名",
+  "style": "一句话风格",
+  "places": [{"name":"地点名","type":"home|work|school|cafe|park|hospital|shop|road|other",
+              "x":0.2,"y":0.7,"road":"所在道路名，可为空串","region":"","description":"一句话描述"}],
+  "districts": [{"name":"片区名（基于世界观）","side":"方位一句话","places":["地点名"]}],
+  "fogRegions": [{"name":"远方区域名","description":"一句话描述"}],
+  "contactDefaults": [{"contactId":"联系人 id","home":"地点名","work":"地点名","hangouts":["地点名"]}],
+  "myPlace": "我默认所在本地地点的名字",
+  "myFogRegion": "我在远方时的区域名，通常留空串"
+}""",
+        )
+        appendLine()
+    }
+
+    /** 初始化 / 全量共用的硬性规则 1–7（§10.2 原文）。 */
+    private fun StringBuilder.appendInitRules() {
+        appendLine("【硬性规则】")
+        appendLine("1. 本地地点（region 为空串）6~16 个。材料里明确写到的本地地点必须全部收录；少于 8 个时在世界观")
+        appendLine("   框架内合理扩展道路、片区和日常场所，不要与既有设定矛盾。每个本地地点给 x/y ∈ 0..1，")
+        appendLine("   两两点距 ≥ 0.05，不许重叠、越界、缺坐标。")
+        appendLine("2. 地点最小单位是「一座独立建筑或一个独立场所」。禁止建筑内部空间（走廊、房间、大厅等）；")
+        appendLine("   同一栋公寓的多户共用同一个地点。地点名用建筑 / 场所名。")
+        appendLine("3. 地点名全图唯一。同类场所用「道路或片区 + 类型」区分（梧桐街咖啡店 / 滨江路咖啡店）。")
+        appendLine("4. 远方地点的 region 填对应区域名、坐标填 -1，不占名额、不进主图。")
+        appendLine("5. 同一条道路上的地点写同一个 road 名，每条路至少 2 个地点。")
+        appendLine("6. districts 给 1~4 个片区，places 引用本地地点名。")
+        appendLine("7. contactDefaults 引用地点名；同楼住户 home 指向同一个公寓地点。myPlace 必须是某个本地地点名。")
+    }
+
+    /** 解析初始化 / 全量替换回复；JSON 无法解析返回 null（调用方报错）。名称即 ID：districts / myPlace 里的旧 id 引用统一换算成地点名。 */
     fun parseInitReply(text: String, mapId: String, nowMillis: Long = 0L): WxMapData? {
         val root = parseJsonBody(text) ?: return null
         val places = parsePlaces(root["places"] as? JsonArray)
@@ -146,69 +176,117 @@ internal object WxMapGenerator {
     }
 
     // ------------------------------------------------------------------
-    // 反馈重生成
+    // 增量（§10.4）
     // ------------------------------------------------------------------
 
-    /** 组装反馈重生成 prompt：只重生成用户指出有问题的部分，其余原样保留，返回完整 JSON。 */
-    fun buildFeedbackPrompt(
-        currentMapJson: String,
-        userText: String,
-        characterBackground: String = "",
-        worldBookText: String = "",
-        storyContext: String = "",
-    ): String = buildString {
-        appendLine("【任务】用户对现有微信地图反馈了问题，请只修正被指出的问题，重新输出完整地图 JSON。")
-        if (characterBackground.isNotBlank()) {
-            appendLine()
-            appendLine("【世界观（角色卡）】")
-            appendLine(characterBackground)
-        }
-        if (worldBookText.isNotBlank()) {
-            appendLine()
-            appendLine("【世界书设定】")
-            appendLine(worldBookText)
-        }
-        if (storyContext.isNotBlank()) {
-            appendLine()
-            appendLine("【最近剧情（正文）】")
-            appendLine(storyContext)
-        }
-        appendLine()
-        appendLine("【当前地图 JSON】")
-        appendLine(currentMapJson)
-        appendLine()
-        appendLine("【用户反馈】")
-        appendLine(userText.trim())
-        appendLine()
-        appendLine("【要求】")
-        appendLine("1. 只改与反馈相关的字段（地点坐标 / 增删地点 / 道路 / 片区 / 远方区域）；其余地点与片区原样保留。")
-        appendLine("2. 修坐标时同样遵守：本地地点 6~16 个、坐标 0..1、不同地点两两距 ≥ 0.05、不许越界；")
-        appendLine("   地点最小单位仍是独立建筑 / 场所，不要生成走廊、房间等室内空间，不要为同楼住户各建一个地点；")
-        appendLine("   材料里的本地地点少于 8 个时按世界观合理扩展片区与日常场所。")
-        appendLine("3. 输出和初始化完全相同结构的完整 JSON（places / districts / fogRegions / contactDefaults / myPlaceId / myFogRegion / worldName / style），")
-        appendLine("   不要输出 diff、不要输出解释。")
-        appendLine("4. 地点 id 尽量沿用原 JSON 的 id；用户没提到的地点名一字不改。")
-    }
+    /** 一条增量 update：null = AI 没给这个字段（合并时按缺省处理，只改给出来的字段）。 */
+    data class WxMapIncUpdate(
+        val name: String,
+        val newName: String? = null,
+        val type: String? = null,
+        val x: Float? = null,
+        val y: Float? = null,
+        val road: String? = null,
+        val region: String? = null,
+        val description: String? = null,
+    )
+
+    /** 一次增量回复的解析结果（add / update / remove / districts / note，V2 §4.4）。 */
+    data class WxMapIncResult(
+        val add: List<WxPlace> = emptyList(),
+        val update: List<WxMapIncUpdate> = emptyList(),
+        val remove: List<String> = emptyList(),
+        val districts: List<WxDistrict> = emptyList(),
+        val note: String = "",
+    )
 
     /**
-     * 解析反馈重生成回复：用户改过名的地点（renamedByUser）在新结果里若同名，保住改名标记
-     * （全量替换 / 后续级联以它为准）。
+     * 组装增量 prompt（§10.4 新稿，替换旧 buildFeedbackPrompt）：只处理用户反馈与待规划地名，
+     * 输出 add / update / remove / districts / note。空反馈由调用方传 [DEFAULT_INC_FEEDBACK]。
      */
-    fun parseFeedbackReply(text: String, current: WxMapData, nowMillis: Long = 0L): WxMapData? {
-        val parsed = parseInitReply(text, current.id, nowMillis) ?: return null
-        val renamedNames = current.places.filter { it.renamedByUser }.mapTo(HashSet()) { it.name.trim() }
-        val merged = parsed.copy(
-            id = current.id,
-            worldName = parsed.worldName.ifBlank { current.worldName },
-            style = parsed.style.ifBlank { current.style },
-            places = parsed.places.map { place ->
-                if (place.name.trim() in renamedNames) place.copy(renamedByUser = true) else place
-            },
+    fun buildIncrementalPrompt(
+        context: WxModuleContext,
+        placesTable: List<String>,
+        userFeedback: String,
+    ): String = buildString {
+        appendLine("【任务】对现有微信地图做增量修改。只处理【用户反馈】和待规划地名涉及的内容，")
+        appendLine("其余地点一个字都不要动。")
+        appendLine()
+        fun section(header: String, body: String) {
+            if (body.isBlank()) return
+            appendLine(header)
+            appendLine(body)
+            appendLine()
+        }
+        section("【世界观（角色卡）】", context.character)
+        section("【世界书设定】", context.worldBook)
+        section("【最近剧情（正文）】", context.story)
+        if (context.contacts.isNotBlank()) {
+            appendLine("【微信联系人】（home / work / hangouts 用地点名）")
+            appendLine(context.contacts)
+            appendLine()
+        }
+        appendLine("【现有地点】每行：名字｜类型｜道路｜片区｜坐标｜描述（★ = 用户改过名；○ = 待规划，没有坐标）")
+        placesTable.forEach { appendLine(it) }
+        appendLine()
+        appendLine("【用户反馈】")
+        appendLine(userFeedback.trim())
+        appendLine()
+        appendLine("【输出】只输出一个 JSON 对象：")
+        appendLine(
+            """{
+  "add":    [{"name","type","x","y","road","region","description"}],
+  "update": [{"name","newName?","type?","x?","y?","road?","region?","description?"}],
+  "remove": ["地点名"],
+  "districts": [{"name","side","places":["地点名"]}],
+  "note": "一句话说明做了什么"
+}""",
         )
-        return merged
+        appendLine()
+        appendLine("【规则】")
+        appendLine("1. 没被反馈点名的地点，不要出现在 add / update / remove 里。")
+        appendLine("2. add、update 的 name 必须与【现有地点】逐字一致。newName 仅当用户要求改名时才给。")
+        appendLine("   ★ 地点的名字不能被改，除非用户明确要求。")
+        appendLine("3. ○ 待规划地名：走 update 补 x / y / road / description，type 按名字和世界观判断。不要给它们改名。")
+        appendLine("4. 坐标 0..1，与所有现有本地地点两两距 ≥ 0.05。本地地点总数（含新增）不超过 16；")
+        appendLine("   超出就不要新增，在 note 里说明。")
+        appendLine("5. remove 只能是用户点名要删的地点；【微信联系人】里有人住 / 工作的地点不要删。")
+        appendLine("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名。")
+        appendLine("7. 远方地点走 add，region 填区域名、坐标 -1。")
     }
 
-    /** 当前地图序列化成 JSON（反馈 prompt 的输入）。 */
+    /** 【现有地点】的行文本：★ / ○ 标记 + 名字｜类型｜道路｜片区｜坐标｜描述。 */
+    fun placeTableRows(map: WxMapData): List<String> = map.places.map { p ->
+        val marker = when {
+            p.renamedByUser -> "★"
+            !p.planned -> "○"
+            else -> ""
+        }
+        val district = map.districts.filter { p.name in it.places }.joinToString("/") { it.name }
+        val coord = if (p.x >= 0f && p.y >= 0f) {
+            String.format(java.util.Locale.ROOT, "%.2f, %.2f", p.x, p.y)
+        } else {
+            "无坐标"
+        }
+        "$marker${p.name}｜${p.type}｜${p.road}｜$district｜$coord｜${p.description}"
+    }
+
+    /** 解析增量回复；JSON 无法解析返回 null。宽容：缺键给空清单、update 的可省字段按缺省处理。 */
+    fun parseIncrementReply(text: String): WxMapIncResult? {
+        val root = parseJsonBody(text) ?: return null
+        return WxMapIncResult(
+            add = parsePlaces(root["add"] as? JsonArray),
+            update = parseIncUpdates(root["update"] as? JsonArray),
+            remove = (root["remove"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty(),
+            districts = parseDistricts(root["districts"] as? JsonArray) { it },
+            note = root.str("note"),
+        )
+    }
+
+    /** 当前地图序列化成 JSON（调试 / 导出用）。 */
     fun mapToJson(map: WxMapData): String = json.encodeToString(WxMapData.serializer(), map)
 
     // ------------------------------------------------------------------
@@ -341,6 +419,28 @@ internal object WxMapGenerator {
         return out
     }
 
+    /** 增量 update：只有出现且合法的字段才算「给了」。 */
+    private fun parseIncUpdates(array: JsonArray?): List<WxMapIncUpdate> {
+        if (array == null) return emptyList()
+        val out = mutableListOf<WxMapIncUpdate>()
+        for (element in array) {
+            val obj = element as? JsonObject ?: continue
+            val name = obj.str("name").trim()
+            if (name.isEmpty()) continue
+            out += WxMapIncUpdate(
+                name = name,
+                newName = obj.str("newName").ifEmpty { null },
+                type = obj.str("type").ifEmpty { null },
+                x = obj.optCoord("x"),
+                y = obj.optCoord("y"),
+                road = obj.str("road").ifEmpty { null },
+                region = obj.str("region").ifEmpty { null },
+                description = obj.str("description").ifEmpty { null },
+            )
+        }
+        return out
+    }
+
     /** 建筑内部空间的名字片段：不是地图上的独立地点，解析时丢弃。 */
     private val INDOOR_SUBSPACE = Regex(
         "走廊|楼道|楼梯间?|电梯间?|门厅|玄关|房间|卧室|客厅|卫生间|浴室|厨房|阳台|门口",
@@ -358,5 +458,12 @@ internal object WxMapGenerator {
         val primitive = this[key] as? JsonPrimitive ?: return -1f
         val value = primitive.content.toFloatOrNull() ?: return -1f
         return if (value >= 0f && value <= 1f) value else -1f
+    }
+
+    /** 增量 update 的坐标：只有给到合法 0..1 才收（null = 没给 / 不合法）。 */
+    private fun JsonObject.optCoord(key: String): Float? {
+        val primitive = this[key] as? JsonPrimitive ?: return null
+        val value = primitive.content.toFloatOrNull() ?: return null
+        return if (value >= 0f && value <= 1f) value else null
     }
 }
