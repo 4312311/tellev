@@ -2454,4 +2454,21 @@
     <string name="wx_activity_group_done">イベントのグループができました。チャット一覧を見てください</string>
     <string name="wx_activity_no_candidates">まだ集められる人がいません</string>
     <string name="wx_activity_need_title">まずイベントのタイトルを書いてください</string>
+    <string name="wx_person_profile_title">プロフィール</string>
+    <string name="wx_person_field_identity">身分</string>
+    <string name="wx_person_field_appearance">外見</string>
+    <string name="wx_person_field_figure">体型</string>
+    <string name="wx_person_field_personality">性格</string>
+    <string name="wx_person_field_speech">話し方</string>
+    <string name="wx_person_field_relations">関係</string>
+    <string name="wx_person_field_bio">背景</string>
+    <string name="wx_person_field_status">近況</string>
+    <string name="wx_person_field_notes">最近の投稿</string>
+    <string name="wx_person_unknown">プロフィール未登録</string>
+    <string name="wx_nearby_stats">近くに %1$d 人 · 女性 %2$d · 男性 %3$d</string>
+    <string name="wx_nearby_view_profile">プロフィールを見る</string>
+    <string name="wx_nearby_profile_hint">カードをタップしてプロフィールを表示</string>
+    <string name="wx_nearby_menu_view">プロフィールを見る</string>
+    <string name="wx_nearby_stats_plain">近くに %1$d 人</string>
+    <string name="wx_person_worldbook_profile">世界観設定アーカイブ</string>
 </resources>

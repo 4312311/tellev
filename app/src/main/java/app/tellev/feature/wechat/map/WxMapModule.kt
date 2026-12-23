@@ -2,8 +2,6 @@ package app.tellev.feature.wechat.map
 
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
-import app.tellev.core.model.ChatMessage
-import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapValidation
@@ -87,22 +85,61 @@ internal class WxMapModule(private val host: WxModuleHost) {
     // 反馈重生成
     // ------------------------------------------------------------------
 
-    /** 反馈重生成：把用户描述的问题交给 AI 重生成对应部分；用户改过的 manualName 保留。 */
+    /**
+     * 反馈重生成（空串 = 按当前校验错误清单重试 / 无错误时重算 AI 产出布局）。
+     * 重新生成时重新采集共享上下文（角色卡 + 会话世界书 + 正文），避免只拿旧地图 JSON 盲改；
+     * 用户改过的 manualName 保留。
+     */
     fun regenerateWithFeedback(userText: String) {
         if (_busy.value) return
-        if (userText.isBlank()) return
         val snapshot = host.data.value
         val current = snapshot.map
         if (current == null) {
             initializeMap()
             return
         }
+        val sessionId = host.sessionId.value
         _busy.value = true
         host.scope.launch {
             try {
+                val shared = sessionId?.let {
+                    runCatching { host.comms.sharedContext(it, snapshot) }.getOrNull()
+                }
+                val validation = current.lastValidation ?: engine.validate(current)
+                val errorsText = validation.errors.joinToString("\n") { issue ->
+                    val place = current.places.firstOrNull { it.id == issue.placeId }?.displayName
+                    val codeLabel = when (issue.code) {
+                        WxMapEngineReal.CODE_MISSING_COORD -> UiStrings.get(S.wx_map_issue_missing_coord)
+                        WxMapEngineReal.CODE_OUT_OF_BOUNDS -> UiStrings.get(S.wx_map_issue_out_of_bounds)
+                        WxMapEngineReal.CODE_OVERLAP -> UiStrings.get(S.wx_map_issue_overlap)
+                        WxMapEngineReal.CODE_TOO_MANY -> UiStrings.get(S.wx_map_issue_too_many)
+                        else -> issue.message
+                    }
+                    buildString {
+                        if (!place.isNullOrBlank()) append(place).append("：")
+                        append(codeLabel)
+                    }
+                }
+                val effective = userText.trim().ifBlank {
+                    if (errorsText.isNotBlank()) {
+                        "上一次生成没通过校验，请修正下面这些问题后重新输出完整地图：\n$errorsText"
+                    } else {
+                        "请基于世界观材料重新规划这张地图的坐标、道路、片区与环境布局，让结构更合理；" +
+                            "检查并清理旧地图：去掉走廊、房间等建筑内部空间；同一栋公寓 / 小区里的多位住户合并为一个公寓地点" +
+                            "（如「XX公寓」），相关 contactDefaults.home 指向同一个公寓地点，不要把邻居各建成「XX家」；" +
+                            "材料里明确写到的地方和已有地点名保持一致，本地地点少于 8 个时按世界观合理扩展片区与日常场所；" +
+                            "用户改过的名字保留。"
+                    }
+                }
                 val result = host.comms.runModuleGeneration(
                     WxMapGenerator.SYSTEM_PROMPT,
-                    WxMapGenerator.buildFeedbackPrompt(WxMapGenerator.mapToJson(current), userText),
+                    WxMapGenerator.buildFeedbackPrompt(
+                        currentMapJson = WxMapGenerator.mapToJson(current),
+                        userText = effective,
+                        characterBackground = shared?.characterContext.orEmpty(),
+                        worldBookText = shared?.worldText.orEmpty(),
+                        storyContext = shared?.storyContext.orEmpty(),
+                    ),
                 )
                 val parsed = if (result.ok) {
                     WxMapGenerator.parseFeedbackReply(result.text, current, snapshot.nowMillis)
@@ -118,9 +155,9 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     )
                     return@launch
                 }
-                val validation = engine.validate(parsed)
-                val saved = host.updatePhone { it.copy(map = parsed.copy(lastValidation = validation)) }
-                if (saved) publishValidation(parsed, validation)
+                val nextValidation = engine.validate(parsed)
+                val saved = host.updatePhone { it.copy(map = parsed.copy(lastValidation = nextValidation)) }
+                if (saved) publishValidation(parsed, nextValidation)
             } finally {
                 _busy.value = false
             }
@@ -195,35 +232,19 @@ internal class WxMapModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 采集初始化输入（角色卡 / 世界书 / 正文采样 / 联系人 / 朋友圈定位 / 我 / 已有远方区域）。 */
+    /** 采集初始化输入：全部走聊天同源的共享上下文（会话世界书设置 / 宏展开 / 正文过滤），只额外补联系人、定位与身份。 */
     private suspend fun collectInitInput(sessionId: String, snapshot: WechatData): WxMapGenerator.WxMapInitInput {
-        val settings = runCatching { host.settingsStore.load() }.getOrNull()
-        // 世界书：会话勾选 + 应用级旧设置合并（§1：两者共用同一份地点词典来源）。
-        val bookIds = (snapshot.sessionSettings?.worldBookIds ?: emptyList()) + settings?.worldBookIds.orEmpty()
-        val placeEntries = bookIds.distinct()
-            .mapNotNull { id -> runCatching { host.dataStore.readWorldBook(id) }.getOrNull() }
-            .flatMap { book -> book.entries.filter { it.enabled && looksLikePlaceEntry(it) } }
-            .distinctBy { it.id }
-            .take(MAX_PLACE_ENTRIES)
-        val session = runCatching { host.dataStore.readChatSession(sessionId) }.getOrNull()
-        val card = session?.characterId
-            ?.let { id -> runCatching { host.dataStore.readCharacter(id) }.getOrNull() }
-        val background = buildString {
-            if (card != null) {
-                append("主角设定角色：${card.name}")
-                if (card.description.isNotBlank()) appendLine().append(card.description.take(600))
-                if (card.scenario.isNotBlank()) appendLine().append("场景：").append(card.scenario.take(300))
-            }
-        }
+        val shared = runCatching { host.comms.sharedContext(sessionId, snapshot) }
+            .getOrElse { app.tellev.core.wechat.WxSharedContext(userName = snapshot.userInfo.nickname.ifBlank { "User" }) }
         return WxMapGenerator.WxMapInitInput(
-            characterBackground = background,
-            worldBookEntries = placeEntries.map { entry -> placeEntryText(entry) },
-            storySample = buildStorySample(session?.messages ?: emptyList(), placeEntries),
+            characterBackground = shared.characterContext,
+            worldBookText = shared.worldText,
+            storyContext = shared.storyContext,
             contacts = snapshot.contacts.take(MAX_CONTACTS).map { contact ->
                 buildString {
                     append(contact.id).append("｜").append(contact.displayName())
-                    if (contact.relation.isNotBlank()) append("｜关系：").append(contact.relation.take(80))
-                    if (contact.persona.isNotBlank()) append("｜").append(contact.persona.take(160))
+                    if (contact.relation.isNotBlank()) append("｜关系：").append(shared.expand(contact.relation).take(80))
+                    if (contact.persona.isNotBlank()) append("｜").append(shared.expand(contact.persona).take(160))
                 }
             },
             momentLocations = snapshot.moments.mapNotNull { it.location?.takeIf { loc -> loc.isNotBlank() } }
@@ -232,7 +253,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
             userInfo = buildString {
                 append(snapshot.userInfo.nickname)
                 if (snapshot.userInfo.description.isNotBlank()) {
-                    append("：").append(snapshot.userInfo.description.take(160))
+                    append("：").append(shared.expand(snapshot.userInfo.description).take(160))
                 }
             },
             existingFogRegions = buildList {
@@ -242,57 +263,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
         )
     }
 
-    /** 正文采样（§1）：开场白 1 层 + 最近 12 层 + 世界书地名词命中层（首尾各带 1 层）。 */
-    private fun buildStorySample(messages: List<ChatMessage>, placeEntries: List<WorldBookEntry>): String {
-        if (messages.isEmpty()) return ""
-        val indexes = sortedSetOf<Int>()
-        indexes.add(0)
-        for (i in (messages.size - STORY_RECENT_FLOORS).coerceAtLeast(0) until messages.size) indexes.add(i)
-        val keywords = placeEntries.flatMap { it.keys + it.secondaryKeys }
-            .map { it.trim() }
-            .filter { it.length >= 2 }
-            .distinct()
-            .take(MAX_KEYWORDS)
-        if (keywords.isNotEmpty()) {
-            for (i in messages.indices) {
-                val text = messages[i].content
-                if (keywords.any { text.contains(it) }) {
-                    for (hit in (i - 1).coerceAtLeast(0)..(i + 1).coerceAtMost(messages.size - 1)) indexes.add(hit)
-                }
-            }
-        }
-        return indexes.sorted().joinToString("\n") { i ->
-            "第${i + 1}层：${messages[i].content.take(STORY_FLOOR_CHARS)}"
-        }
-    }
-
-    private fun placeEntryText(entry: WorldBookEntry): String = buildString {
-        append(entry.comment.ifBlank { entry.keys.joinToString("、") }.ifBlank { "条目 ${entry.id}" })
-        append("：")
-        append(entry.content.take(PLACE_ENTRY_CHARS))
-    }
-
-    /** 地名 / 场所类条目的启发式判定（keys / 标题 / 正文开头命中任一提示词）。 */
-    private fun looksLikePlaceEntry(entry: WorldBookEntry): Boolean {
-        val text = entry.keys.joinToString(" ") + " " + entry.secondaryKeys.joinToString(" ") + " " +
-            entry.comment + " " + entry.content.take(200)
-        return placeHints.any { text.contains(it, ignoreCase = true) }
-    }
-
-    private val placeHints = listOf(
-        "地点", "位置", "场所", "场景", "地图",
-        "城", "镇", "村", "街", "路", "区", "广场", "车站",
-        "学校", "学院", "大学", "公司", "店", "咖啡", "餐馆", "医院", "公园", "公寓", "家",
-        "山", "河", "湖", "海", "岛", "森林", "塔", "楼", "馆", "宗", "门", "派", "秘境",
-        "office", "school", "cafe", "park", "city", "town", "street", "shop", "location", "place",
-    )
-
     private companion object {
-        const val STORY_RECENT_FLOORS = 12
-        const val STORY_FLOOR_CHARS = 400
-        const val MAX_PLACE_ENTRIES = 24
-        const val PLACE_ENTRY_CHARS = 240
-        const val MAX_KEYWORDS = 40
         const val MAX_CONTACTS = 20
         const val MAX_MOMENT_LOCATIONS = 20
     }

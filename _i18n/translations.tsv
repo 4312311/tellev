@@ -2447,3 +2447,20 @@ wx_activity_end	End	終了する	종료
 wx_activity_group_done	Activity group created — check your chat list	イベントのグループができました。チャット一覧を見てください	활동 그룹이 만들어졌어요. 채팅 목록을 확인하세요
 wx_activity_no_candidates	No one nearby to recruit yet	まだ集められる人がいません	아직 모집할 사람이 없어요
 wx_activity_need_title	Give the activity a title first	まずイベントのタイトルを書いてください	먼저 활동 제목을 입력하세요
+wx_person_profile_title	Profile	プロフィール	프로필
+wx_person_field_identity	Identity	身分	신분
+wx_person_field_appearance	Looks	外見	외모
+wx_person_field_figure	Figure	体型	체형
+wx_person_field_personality	Personality	性格	성격
+wx_person_field_speech	Speech style	話し方	말투
+wx_person_field_relations	Relations	関係	관계
+wx_person_field_bio	Background	背景	배경
+wx_person_field_status	Recently	近況	근황
+wx_person_field_notes	Recent posts	最近の投稿	최근 소식
+wx_person_unknown	No profile yet	プロフィール未登録	프로필 미등록
+wx_nearby_stats	%1$d people nearby · %2$d women · %3$d men	近くに %1$d 人 · 女性 %2$d · 男性 %3$d	근처 %1$d명 · 여성 %2$d · 남성 %3$d
+wx_nearby_view_profile	Profile	プロフィールを見る	프로필 보기
+wx_nearby_profile_hint	Tap a card to see the full profile	カードをタップしてプロフィールを表示	카드를 눌러 전체 프로필 보기
+wx_nearby_menu_view	View profile	プロフィールを見る	프로필 보기
+wx_nearby_stats_plain	%1$d people nearby	近くに %1$d 人	근처 %1$d명
+wx_person_worldbook_profile	World book profile	世界観設定アーカイブ	세계관 설정 프로필

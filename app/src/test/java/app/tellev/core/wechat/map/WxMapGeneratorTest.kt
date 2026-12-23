@@ -78,23 +78,43 @@ class WxMapGeneratorTest {
         assertNull(WxMapGenerator.parseInitReply("", "s3"))
     }
 
-    @Test fun `init prompt declares the hard limits and remote separation`() {
+    @Test fun `init prompt carries shared context and expansion and min-unit rules`() {
         val prompt = WxMapGenerator.buildInitPrompt(
             WxMapGenerator.WxMapInitInput(
                 characterBackground = "角色卡：林夏\n现代都市的插画师",
-                worldBookEntries = listOf("滨江市：虚构的沿海城市"),
+                worldBookText = "滨江市：虚构的沿海城市",
+                storyContext = "第1层：阿澈走进咖啡店",
                 contacts = listOf("c1｜林夏｜关系：青梅竹马"),
                 momentLocations = listOf("滨江市·滨江路"),
                 userInfo = "阿澈",
             ),
         )
-        assertTrue(prompt.contains("最多 16 个"))
+        assertTrue(prompt.contains("6~16 个"))
+        assertTrue(prompt.contains("合理扩展"))
+        assertTrue(prompt.contains("最小单位"))
+        assertTrue(prompt.contains("不要为每位住户单独建"))
+        assertTrue(prompt.contains("走廊"))
         assertTrue(prompt.contains("远方区域单独列"))
         assertTrue(prompt.contains("0..1"))
-        assertTrue(prompt.contains("两两点距 ≥ 0.05"))
+        assertTrue(prompt.contains("两两点距"))
+        assertTrue(prompt.contains("【世界书设定】"))
         assertTrue(prompt.contains("滨江市：虚构的沿海城市"))
+        assertTrue(prompt.contains("【最近剧情（正文）】"))
+        assertTrue(prompt.contains("阿澈走进咖啡店"))
         assertTrue(prompt.contains("c1｜林夏"))
         assertTrue(prompt.contains("myPlaceId"))
+    }
+
+    @Test fun `parse init reply drops indoor subspace places`() {
+        val text = """
+            {"worldName":"滨江市","places":[
+              {"id":"p1","name":"星河公寓","type":"home","x":0.2,"y":0.3},
+              {"id":"p2","name":"星河公寓走廊","type":"other","x":0.2,"y":0.31},
+              {"id":"p3","name":"林夏的房间","type":"home","x":0.3,"y":0.3},
+              {"id":"p4","name":"猫咖啡","type":"cafe","x":0.6,"y":0.6}]}
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        assertEquals(listOf("星河公寓", "猫咖啡"), map.places.map { it.name })
     }
 
     // ------------------------------------------------------------------
@@ -130,10 +150,29 @@ class WxMapGeneratorTest {
     }
 
     @Test fun `feedback prompt carries the current map and only-fix instruction`() {
-        val prompt = WxMapGenerator.buildFeedbackPrompt("""{"worldName":"滨江市"}""", "家和公司挨太近了")
+        val prompt = WxMapGenerator.buildFeedbackPrompt(
+            """{"worldName":"滨江市"}""",
+            "家和公司挨太近了",
+            characterBackground = "角色卡：林夏",
+            worldBookText = "世界书正文",
+            storyContext = "最近剧情正文",
+        )
         assertTrue(prompt.contains("\"worldName\":\"滨江市\""))
         assertTrue(prompt.contains("家和公司挨太近了"))
         assertTrue(prompt.contains("只改与反馈相关的字段"))
+        assertTrue(prompt.contains("角色卡：林夏"))
+        assertTrue(prompt.contains("世界书正文"))
+        assertTrue(prompt.contains("最近剧情正文"))
+    }
+
+    @Test fun `feedback reply migrates manual name by id even when the name changed`() {
+        val current = WxMapGenerator.parseInitReply(
+            """{"worldName":"滨江市","places":[{"id":"p1","name":"家","x":0.2,"y":0.3}]}""",
+            "s",
+        )!!.let { it.copy(places = it.places.map { p -> p.copy(manualName = "小窝") }) }
+        val reply = """{"worldName":"滨江市","places":[{"id":"p1","name":"星河公寓","x":0.3,"y":0.4}]}"""
+        val regenerated = WxMapGenerator.parseFeedbackReply(reply, current, 1L)!!
+        assertEquals("小窝", regenerated.places.single().manualName)
     }
 
     // ------------------------------------------------------------------

@@ -338,8 +338,8 @@ internal object WechatGreetingOps {
     fun profileText(person: WxNearbyPerson): String {
         val p = person.profile
         val parts = listOf(
-            "身份" to p.identity, "外貌" to p.appearance, "性格" to p.personality,
-            "说话方式" to p.speechStyle, "关系" to p.relations, "简介" to p.bio,
+            "性别" to person.gender, "身份" to p.identity, "外貌" to p.appearance, "身材" to p.figure,
+            "性格" to p.personality, "说话方式" to p.speechStyle, "关系" to p.relations, "简介" to p.bio,
         ).filter { it.second.isNotBlank() }
         if (parts.isEmpty()) return ""
         return parts.joinToString("；") { "${it.first}：${it.second}" }

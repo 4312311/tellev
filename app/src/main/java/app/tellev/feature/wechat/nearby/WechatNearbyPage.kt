@@ -3,8 +3,10 @@ package app.tellev.feature.wechat.nearby
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,15 +26,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxActionSheet
@@ -47,14 +53,12 @@ import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.feed.WxLocalFeedTab
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
-import app.tellev.core.wechat.WechatTimeFormat
 
 /**
  * 附近的人页（M4；设计纪要 §15.4 / §16）：
- * 顶栏「换一批」；头部 = 当前位置 + 微信时段；两段 tab（附近的人 | 附近动态，第二段是 M6 桩）；
- * 「给你打过招呼」置顶区；人员卡列表（雾团里的人不进列表）；「＋ 想让附近有谁？」创建入口与
- * 「重新扫描世界书」。打招呼按钮推 WxGreetingWindow（M5 的层内 SlideOver）。
- * 进页 LaunchedEffect：openNearby()（空池生成首批 + 懒刷新）+ markNearbySeen()。
+ * 顶栏「换一批」；头部 = 当前位置 / 微信时段 / 人数统计；两段 tab（附近的人 | 附近动态）；
+ * 「给你打过招呼」置顶区；圆角档案卡列表 + 点卡片看完整档案；创建入口与重新扫描世界书。
+ * 打招呼推 WxGreetingWindow；档案面板 WxNearbyProfileSheet；转正后「发消息」进正式私聊。
  */
 @Composable
 internal fun WechatNearbyPage(
@@ -71,12 +75,14 @@ internal fun WechatNearbyPage(
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var profilePersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var createDialog by rememberSaveable { mutableStateOf(false) }
     var menuPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletePersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var renamePersonId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // 打招呼层开着时返回键先关它（页面在 WechatScreen 的 SlideOver 里组合得更晚，BackHandler 优先）。
+    // 层叠返回：档案面板在上、打招呼层在下；内层先关。
+    BackHandler(enabled = profilePersonId != null) { profilePersonId = null }
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
 
     // 进页：生成首批（池空时）/ 懒刷新过期者心情，并把发现页的红点清掉。
@@ -90,6 +96,11 @@ internal fun WechatNearbyPage(
     val restPeople = localPeople.filterNot { it.greetedMe && !it.greetedByMe }
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
     val map = data.map
+
+    fun openChatFor(person: WxNearbyPerson) {
+        val contactId = person.promotedContactId ?: return
+        viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+    }
 
     Box(Modifier.fillMaxSize().background(Wx.bg0)) {
         Column(Modifier.fillMaxSize()) {
@@ -107,7 +118,7 @@ internal fun WechatNearbyPage(
                     trackColor = Wx.bg1,
                 )
             }
-            NearbyHeaderLine(data = data, segmentKey = segment)
+            NearbyHeroHeader(data = data, segmentKey = segment, people = localPeople)
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
                 WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
@@ -122,31 +133,64 @@ internal fun WechatNearbyPage(
                     )
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    item(key = "hint") {
+                        Text(
+                            stringResource(R.string.wx_nearby_profile_hint),
+                            fontSize = 11.sp,
+                            color = Wx.fg2,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                     if (greetedMePeople.isNotEmpty()) {
                         item(key = "greeted-header") { WxNearbyGreetedHeader(greetedMePeople.size) }
                         items(greetedMePeople, key = { "greeted-" + it.id }) { person ->
-                            PersonRow(person, map, greetingPersonId = { greetingPersonId = it }, menuPersonId = { menuPersonId = it })
+                            PersonRow(
+                                person = person,
+                                map = map,
+                                onOpenProfile = { profilePersonId = person.id },
+                                greetingPersonId = { greetingPersonId = it },
+                                onOpenChat = { openChatFor(person) },
+                                menuPersonId = { menuPersonId = it },
+                            )
                         }
                     }
                     items(restPeople, key = { it.id }) { person ->
-                        PersonRow(person, map, greetingPersonId = { greetingPersonId = it }, menuPersonId = { menuPersonId = it })
+                        PersonRow(
+                            person = person,
+                            map = map,
+                            onOpenProfile = { profilePersonId = person.id },
+                            greetingPersonId = { greetingPersonId = it },
+                            onOpenChat = { openChatFor(person) },
+                            menuPersonId = { menuPersonId = it },
+                        )
                     }
                     item(key = "entries") {
-                        Spacer(Modifier.height(8.dp))
-                        WxCellsGroup {
-                            WxCell(
-                                title = stringResource(R.string.wx_nearby_create_entry),
-                                onClick = { createDialog = true },
-                                showDivider = true,
-                            )
-                            WxCell(
-                                title = stringResource(R.string.wx_nearby_rescan),
-                                onClick = module::rescanWorldBooks,
-                                showDivider = false,
-                            )
+                        Spacer(Modifier.height(4.dp))
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(Wx.bg2, RoundedCornerShape(14.dp))
+                                .padding(vertical = 4.dp),
+                        ) {
+                            WxCellsGroup {
+                                WxCell(
+                                    title = stringResource(R.string.wx_nearby_create_entry),
+                                    onClick = { createDialog = true },
+                                    showDivider = true,
+                                )
+                                WxCell(
+                                    title = stringResource(R.string.wx_nearby_rescan),
+                                    onClick = module::rescanWorldBooks,
+                                    showDivider = false,
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
@@ -161,10 +205,37 @@ internal fun WechatNearbyPage(
         }
     }
 
+    // 完整档案面板（盖在附近页 / 打招呼层之上）。
+    profilePersonId?.let { personId ->
+        val person = data.nearbyPeople.firstOrNull { it.id == personId }
+        if (person != null) {
+            WxNearbyProfileSheet(
+                person = person,
+                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                onDismiss = { profilePersonId = null },
+                onGreet = {
+                    profilePersonId = null
+                    greetingPersonId = person.id
+                },
+                onOpenChat = if (person.promotedContactId != null) {
+                    {
+                        profilePersonId = null
+                        openChatFor(person)
+                    }
+                } else {
+                    null
+                },
+            )
+        } else {
+            LaunchedEffect(personId) { profilePersonId = null }
+        }
+    }
+
     if (menuPersonId != null) {
         WxActionSheet(
             onDismiss = { menuPersonId = null },
             items = listOf(
+                WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_view)),
                 WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_rename)),
                 WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_delete)),
             ),
@@ -174,8 +245,9 @@ internal fun WechatNearbyPage(
                 menuPersonId = null
                 if (id != null) {
                     when (index) {
-                        0 -> renamePersonId = id
-                        1 -> deletePersonId = id
+                        0 -> profilePersonId = id
+                        1 -> renamePersonId = id
+                        2 -> deletePersonId = id
                     }
                 }
             },
@@ -236,73 +308,129 @@ internal fun WechatNearbyPage(
     }
 }
 
-/** 单行卡片的薄封装：地点名解析 + 两个回调。 */
+/** 卡片回调胶水：地点名解析 + 回调上抛。 */
 @Composable
 private fun PersonRow(
     person: WxNearbyPerson,
     map: app.tellev.core.wechat.WxMapData?,
+    onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
+    onOpenChat: () -> Unit,
     menuPersonId: (String) -> Unit,
 ) {
     WxNearbyPersonCard(
         person = person,
         placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
         greetedMe = person.greetedMe,
+        onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },
+        onOpenChat = onOpenChat,
     )
 }
 
-/** 头部一行：当前位置（我的地点名 / 雾团区域名 / 世界名）+ 微信时段。 */
+/** 头部：当前位置（我的地点名 / 雾团区域名 / 世界名）+ 微信时段 + 人数 / 性别统计。 */
 @Composable
-private fun NearbyHeaderLine(data: app.tellev.core.wechat.WechatData, segmentKey: String) {
+private fun NearbyHeroHeader(
+    data: app.tellev.core.wechat.WechatData,
+    segmentKey: String,
+    people: List<WxNearbyPerson>,
+) {
     val map = data.map
     val place = map?.places?.firstOrNull { it.id == map.myPlaceId }
     val where = place?.displayName
         ?: map?.myFogRegion?.takeIf { it.isNotBlank() }
         ?: map?.worldName?.takeIf { it.isNotBlank() }
     val part = nearbyPartLabel(segmentKey)
-    if (where == null && part.isEmpty()) return
-    Text(
-        text = stringResource(R.string.wx_nearby_location_time, where.orEmpty(), part),
-        fontSize = 13.sp,
-        color = Wx.fg1,
-        modifier = Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 6.dp),
-    )
+    val female = people.count { it.gender == "女" }
+    val male = people.count { it.gender == "男" }
+    val brand = Wx.brand
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(
+                Brush.linearGradient(
+                    listOf(brand.copy(alpha = 0.18f), brand.copy(alpha = 0.05f)),
+                ),
+                RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.wx_nearby_title),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Wx.fg0,
+            )
+            if (part.isNotBlank()) {
+                Text(
+                    " · $part",
+                    fontSize = 13.sp,
+                    color = Wx.fg1,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (where != null) {
+                Text(
+                    where,
+                    fontSize = 12.sp,
+                    color = Wx.fg1,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (female + male > 0) {
+                stringResource(R.string.wx_nearby_stats, people.size, female, male)
+            } else {
+                stringResource(R.string.wx_nearby_stats_plain, people.size)
+            },
+            fontSize = 13.sp,
+            color = Wx.fg1,
+        )
+    }
 }
 
-/** 两段 tab：附近的人 | 附近动态（第二段是 M6 的桩）。 */
+/** 两段 tab：分段药丸式切换（附近的人 | 附近动态）。 */
 @Composable
 private fun NearbyTabs(selected: Int, onSelect: (Int) -> Unit) {
     val labels = listOf(
         stringResource(R.string.wx_nearby_tab_people),
         stringResource(R.string.wx_nearby_tab_feed),
     )
-    Row(Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .background(Wx.bg1, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+    ) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
-            // 选中的 tab 画一个浅品牌底药丸；Wx.brand 是 @Composable 取色，须在组合里算。
-            val chip = if (active) {
-                Modifier.background(
-                    Wx.brand.copy(alpha = 0.10f),
-                    androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                )
-            } else {
-                Modifier
-            }
-            Text(
-                text = label,
-                fontSize = 15.sp,
-                color = if (active) Wx.fg0 else Wx.fg2,
+            Box(
                 modifier = Modifier
-                    .then(chip)
+                    .weight(1f)
+                    .background(
+                        if (active) Wx.bg2 else Wx.bg1,
+                        RoundedCornerShape(9.dp),
+                    )
                     .clickable { onSelect(index) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            if (index == 0) Spacer(Modifier.width(16.dp))
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 14.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) Wx.brand else Wx.fg2,
+                )
+            }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.line))
+    Spacer(Modifier.height(2.dp))
 }
 
 /** 「＋ 想让附近有谁？」弹层：提示词 + 人数（1~5）→ createNearby（第 3 类，创建即持久）。 */

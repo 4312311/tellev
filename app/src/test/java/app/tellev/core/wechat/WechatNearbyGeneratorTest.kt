@@ -26,6 +26,7 @@ class WechatNearbyGeneratorTest {
         val prompt = WechatNearbyGenerator.buildBatchPrompt(
             inputs = WechatNearbyGenerator.Inputs(
                 worldBackground = "滨江市，现代都市",
+                worldBookText = "世界书里的人物设定",
                 storySummary = "阿澄: 我走到江边",
                 placeDigest = "- p1：猫咖啡（cafe）",
                 myIdentity = "阿澈",
@@ -43,13 +44,19 @@ class WechatNearbyGeneratorTest {
         assertTrue(prompt.contains("书店的常客"))
         assertTrue(prompt.contains("晚上"))
         assertTrue(prompt.contains("猫咖啡"))
+        assertTrue(prompt.contains("【世界书设定】"))
+        assertTrue(prompt.contains("世界书里的人物设定"))
+        assertTrue(prompt.contains("女多男少"))
+        assertTrue(prompt.contains("gender"))
+        assertTrue(prompt.contains("figure"))
+        assertTrue(prompt.contains("身材"))
     }
 
     @Test fun `parse people keeps nested profile and valid places`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"林夏","placeId":"p1","avatarPrompt":"a young woman, cafe",
-                    "profile":{"identity":"咖啡店主理人","appearance":"短发","personality":"温和","speechStyle":"慢条斯理","relations":"认识阿澈","bio":"经营猫咖啡"},
+                """{"name":"林夏","gender":"女","placeId":"p1","avatarPrompt":"a young woman, cafe",
+                    "profile":{"identity":"咖啡店主理人","appearance":"短发","figure":"身高 168，纤细匀称","personality":"温和","speechStyle":"慢条斯理","relations":"认识阿澈","bio":"经营猫咖啡"},
                     "mood":"愉悦","moodReason":"新豆子到了","statusText":"在店里等人","recentNotes":["  进了一批新豆子 ","   "]}
                 """,
             ),
@@ -58,8 +65,10 @@ class WechatNearbyGeneratorTest {
         assertEquals(1, parsed.people.size)
         val person = parsed.people.first()
         assertEquals("林夏", person.name)
+        assertEquals("女", person.gender)
         assertEquals("p1", person.placeId)
         assertEquals("咖啡店主理人", person.profile.identity)
+        assertEquals("身高 168，纤细匀称", person.profile.figure)
         assertEquals("经营猫咖啡", person.profile.bio)
         assertEquals("a young woman, cafe", person.avatarPrompt)
         assertEquals("愉悦", person.mood?.mood)
@@ -67,6 +76,20 @@ class WechatNearbyGeneratorTest {
         assertEquals("在店里等人", person.statusText)
         assertEquals(listOf("进了一批新豆子"), person.recentNotes)
         assertTrue(parsed.droppedNames.isEmpty())
+    }
+
+    @Test fun `parse people cleans entry-style names and normalizes gender`() {
+        val parsed = WechatNearbyGenerator.parsePeople(
+            reply = batchReply(
+                """{"name":"林芝夏/深度","gender":"female","placeId":"p1","figure":"高挑"}""",
+                """{"name":"陈默","gender":"未知","placeId":"p1"}""",
+            ),
+            validPlaceIds = places,
+        )
+        assertEquals("林芝夏", parsed.people[0].name)
+        assertEquals("女", parsed.people[0].gender)
+        assertEquals("高挑", parsed.people[0].profile.figure)
+        assertEquals("", parsed.people[1].gender)
     }
 
     @Test fun `parse people falls back to flat profile fields`() {
@@ -295,12 +318,16 @@ class WechatNearbyGeneratorTest {
         val person = WxNearbyPerson(
             id = "n1",
             name = "林夏",
-            profile = WxNearbyProfile(identity = "咖啡店主理人", personality = "温和", speechStyle = "慢条斯理"),
+            gender = "女",
+            profile = WxNearbyProfile(identity = "咖啡店主理人", appearance = "短发", figure = "身材高挑", personality = "温和", speechStyle = "慢条斯理"),
             mood = WxMoodState("愉悦", "新豆子到了"),
             statusText = "在店里等人",
             recentNotes = listOf("进了新豆子", "换了菜单"),
         )
         val content = WechatNearbyGenerator.archiveEntryContent(person)
+        assertTrue(content.contains("性别：女"))
+        assertTrue(content.contains("外貌：短发"))
+        assertTrue(content.contains("身材：身材高挑"))
         assertTrue(content.contains("身份：咖啡店主理人"))
         assertTrue(content.contains("性格：温和"))
         assertTrue(content.contains("说话方式：慢条斯理"))

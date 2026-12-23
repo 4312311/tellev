@@ -518,6 +518,7 @@ private fun WechatScreenContent(
                 onBack = { showMap = false },
                 onEncounterOpening = onStoryInput,
                 onOpenChat = openChatFromModule,
+                onOpenProfile = { profileContactId = it },
             )
         }
         WxSlideOver(visible = showNearby) {

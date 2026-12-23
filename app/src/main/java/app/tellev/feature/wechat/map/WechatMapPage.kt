@@ -1,5 +1,6 @@
 package app.tellev.feature.wechat.map
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +57,9 @@ import app.tellev.feature.wechat.WxSlideOver
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
+import app.tellev.feature.wechat.greeting.WxGreetingWindow
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
+import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +74,8 @@ internal fun WechatMapPage(
     onBack: () -> Unit,
     onEncounterOpening: (String) -> Unit = {},
     onOpenChat: (String) -> Unit = {},
+    /** 点联系人「看档案」：交给宿主打开正式联系人资料页（盖在地图层之上）。 */
+    onOpenProfile: (String) -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
     val busy by viewModel.mapModule.busy.collectAsState()
@@ -85,6 +91,29 @@ internal fun WechatMapPage(
     var encounterPlace by remember { mutableStateOf<WxPlace?>(null) }
     var encounterBusy by remember { mutableStateOf(false) }
     var showNearby by remember { mutableStateOf(false) }
+    var nearbyProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+    var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = nearbyProfileId != null) { nearbyProfileId = null }
+    BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
+    BackHandler(enabled = showNearby) { showNearby = false }
+
+    // 地图上的「发消息」：已是联系人 / 已转正 → 正式私聊；未转正附近的人 → 打招呼临时会话。
+    fun messagePerson(person: WxMapPerson) {
+        val contactId = person.contactId
+        if (contactId != null) {
+            viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+        } else {
+            person.nearbyId?.let { greetingPersonId = it }
+        }
+        selection = null
+    }
+
+    // 地图上的「看档案」：附近的人 → 完整档案面板；正式联系人 → 联系人资料页。
+    fun openPersonProfile(person: WxMapPerson) {
+        val nearbyId = person.nearbyId
+        if (nearbyId != null) nearbyProfileId = nearbyId else person.contactId?.let(onOpenProfile)
+    }
 
     val graph = LocalTellevGraph.current
     // 地图上的人：联系人经作息回落（WechatRoutine.effectivePlace）解析；附近的人直读字段。
@@ -234,6 +263,8 @@ internal fun WechatMapPage(
                 encounterPlace = place
             },
             onRenamePlace = { renamingPlace = it },
+            onOpenProfile = { openPersonProfile(it) },
+            onMessage = { messagePerson(it) },
         )
     }
 
@@ -303,7 +334,48 @@ internal fun WechatMapPage(
 
     // 附近的人：全屏推入层盖在地图上（模块层内自推，不碰 WechatScreen）。
     WxSlideOver(visible = showNearby) {
-        WechatNearbyPage(viewModel, onBack = { showNearby = false }, onOpenChat = onOpenChat)
+        WechatNearbyPage(
+            viewModel,
+            onBack = { showNearby = false },
+            onStoryInput = onEncounterOpening,
+            onOpenChat = onOpenChat,
+        )
+    }
+
+    // 附近的人的打招呼临时会话：地图个人卡「发消息」直接进来。
+    WxSlideOver(visible = greetingPersonId != null) {
+        val personId = greetingPersonId
+        if (personId != null) {
+            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+        }
+    }
+
+    // 附近的人的完整档案面板（地图个人卡「看档案」）。
+    nearbyProfileId?.let { personId ->
+        val person = data.nearbyPeople.firstOrNull { it.id == personId }
+        if (person != null) {
+            WxNearbyProfileSheet(
+                person = person,
+                placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
+                onDismiss = { nearbyProfileId = null },
+                onGreet = {
+                    nearbyProfileId = null
+                    greetingPersonId = person.id
+                },
+                onOpenChat = if (person.promotedContactId != null) {
+                    {
+                        nearbyProfileId = null
+                        person.promotedContactId?.let { contactId ->
+                            viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        } else {
+            LaunchedEffect(personId) { nearbyProfileId = null }
+        }
     }
 }
 

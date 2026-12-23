@@ -312,56 +312,21 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // 输入材料收集
     // ------------------------------------------------------------------
 
-    /** 动态刷新：世界观 + 附近的人与联系人档案 + 最近剧情 + 本段氛围事件 + 微信时间。 */
+    /** 动态刷新：共享上下文（角色卡 / 会话世界书 / 正文）+ 附近的人与联系人档案 + 氛围事件 + 微信时间。 */
     private suspend fun collectInputs(): WechatLocalFeedOps.FeedInputs {
         val data = host.data.value
         val sessionId = host.sessionId.value
         val map = data.map
-
-        // 角色卡背景（与附近模块同口径）。
-        var world = ""
-        runCatching {
-            val session = sessionId?.let { host.dataStore.readChatSession(it) }
-            val card = session?.characterId?.let { id -> runCatching { host.dataStore.readCharacter(id) }.getOrNull() }
-            if (card != null) {
-                world += "主角设定角色：${card.name}\n"
-                if (card.description.isNotBlank()) world += card.description.take(400) + "\n"
-                if (card.scenario.isNotBlank()) world += "场景：" + card.scenario.take(150) + "\n"
-            }
-        }
-
-        // 勾选世界书的条目背景（截断）。
-        var budget = 2500
-        for (bookId in selectedWorldBookIds(data).take(4)) {
-            val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
-            for (entry in book.entries) {
-                if (budget <= 0) break
-                if (entry.content.isBlank()) continue
-                world += "- " + entry.content.take(160) + "\n"
-                budget -= 160
-            }
-            if (budget <= 0) break
-        }
-
-        // 最近剧情摘要。
-        val story = sessionId?.let { id ->
-            runCatching {
-                val settings = host.settingsStore.load()
-                val session = host.dataStore.readChatSession(id)
-                WechatPromptKit.storyLines(
-                    session.messages,
-                    settings.storyContextFloors,
-                    settings.storyContextFilter,
-                    WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
-                ).joinToString("\n")
-            }.getOrDefault("")
-        }.orEmpty()
+        val shared = sessionId?.let {
+            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
+        } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
 
         val segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         val myPlace = map?.places?.firstOrNull { it.id == map.myPlaceId }
         return WechatLocalFeedOps.FeedInputs(
-            worldBackground = world.trim(),
-            storySummary = story.take(2000),
+            worldBackground = shared.characterContext.trim(),
+            worldBookText = shared.worldText.trim(),
+            storySummary = shared.storyContext.trim(),
             placeDigest = localPlaces(map).joinToString("\n") { place ->
                 "- ${place.id}：${place.displayName}（${place.type}）"
             },
@@ -371,13 +336,13 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         append("* ${author.id}｜${author.name}")
                         if (author.placeName.isNotBlank()) append("，此刻在 ${author.placeName}")
                         if (author.statusText.isNotBlank()) append("｜近况：${author.statusText}")
-                        if (author.persona.isNotBlank()) append("｜${author.persona.take(120)}")
+                        if (author.persona.isNotBlank()) append("｜${shared.expand(author.persona).take(120)}")
                     }
                 },
             localEvents = data.localEvents.joinToString("\n") { "- ${it.text}" },
             myIdentity = buildString {
                 if (data.userInfo.nickname.isNotBlank()) append(data.userInfo.nickname)
-                if (data.userInfo.description.isNotBlank()) append("\n").append(data.userInfo.description)
+                if (data.userInfo.description.isNotBlank()) append("\n").append(shared.expand(data.userInfo.description))
             }.trim(),
             myPlaceName = myPlace?.displayName.orEmpty().ifBlank { map?.myFogRegion.orEmpty() },
             dayPart = WechatNearbyGenerator.dayPartLabel(segmentKey),
@@ -600,9 +565,9 @@ internal class WxFeedModule(private val host: WxModuleHost) {
 
     private fun localPlaces(map: WxMapData?) = map?.places.orEmpty().filter { it.region.isBlank() }
 
-    /** 全局勾选与会话覆盖的世界书 id 合并去重（附近模块同口径）。 */
+    /** 当前会话选中的世界书：有会话级设置就用它（与聊天 `forSession` 同口径），否则回落全局设置。 */
     private suspend fun selectedWorldBookIds(data: WechatData): List<String> =
-        (host.settingsStore.load().worldBookIds + (data.sessionSettings?.worldBookIds ?: emptyList())).distinct()
+        data.sessionSettings?.worldBookIds ?: host.settingsStore.load().worldBookIds
 
     private fun requireSession(): Boolean {
         if (host.sessionId.value.isNullOrBlank()) {
@@ -634,14 +599,20 @@ internal class WxFeedModule(private val host: WxModuleHost) {
  */
 private object WechatGreetingProfile {
 
-    /** 人设文本：世界书条目正文优先（实时读，条目被改跟着变；截断够用即可），否则结构化档案。 */
+    /** 人设文本：世界书条目正文优先（实时读，条目被改跟着变；宏已展开），否则结构化档案。 */
     suspend fun personaOf(person: WxNearbyPerson, host: WxModuleHost): String {
         val ref = person.worldBookRef
         if (person.source == "worldbook" && ref != null) {
             val entry = runCatching {
                 host.dataStore.readWorldBook(ref.bookId).entries.firstOrNull { it.id == ref.entryId }
             }.getOrNull()
-            if (entry != null && entry.content.isNotBlank()) return entry.content.take(200)
+            if (entry != null && entry.content.isNotBlank()) {
+                val shared = host.sessionId.value?.let {
+                    runCatching { host.comms.sharedContext(it, host.data.value) }.getOrNull()
+                }
+                val content = shared?.expand(entry.content) ?: entry.content
+                return content.take(1200)
+            }
         }
         return WechatGreetingOps.profileText(person)
     }

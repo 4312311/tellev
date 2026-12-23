@@ -2454,4 +2454,21 @@
     <string name="wx_activity_group_done">活动群建好了，去聊天列表看看</string>
     <string name="wx_activity_no_candidates">附近还没有可以召集的人</string>
     <string name="wx_activity_need_title">先写一个活动主题</string>
+    <string name="wx_person_profile_title">个人档案</string>
+    <string name="wx_person_field_identity">身份</string>
+    <string name="wx_person_field_appearance">外貌</string>
+    <string name="wx_person_field_figure">身材</string>
+    <string name="wx_person_field_personality">性格</string>
+    <string name="wx_person_field_speech">说话方式</string>
+    <string name="wx_person_field_relations">关系</string>
+    <string name="wx_person_field_bio">背景</string>
+    <string name="wx_person_field_status">近况</string>
+    <string name="wx_person_field_notes">最近动态</string>
+    <string name="wx_person_unknown">资料待补充</string>
+    <string name="wx_nearby_stats">附近 %1$d 人 · 女 %2$d · 男 %3$d</string>
+    <string name="wx_nearby_view_profile">看档案</string>
+    <string name="wx_nearby_profile_hint">点卡片查看完整档案</string>
+    <string name="wx_nearby_menu_view">看档案</string>
+    <string name="wx_nearby_stats_plain">附近 %1$d 人</string>
+    <string name="wx_person_worldbook_profile">世界书档案</string>
 </resources>

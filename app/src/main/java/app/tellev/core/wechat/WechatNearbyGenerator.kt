@@ -46,8 +46,10 @@ internal object WechatNearbyGenerator {
 
     /** 一次生成 / 刷新请求共用的背景材料（模块侧收集，见 [WxNearbyModule]）。 */
     data class Inputs(
-        /** 角色卡 + 世界书背景（世界观内的人从这里来）。 */
+        /** 角色卡背景（共享上下文的【剧情背景】，宏已展开）。 */
         val worldBackground: String = "",
+        /** 世界书设定全文（共享上下文的【世界设定】：会话设置、关键词模式、预算与宏展开与聊天同源）。 */
+        val worldBookText: String = "",
         /** 最近剧情摘要（正文楼层，`名字: 内容` 逐行）。 */
         val storySummary: String = "",
         /** 地点词典摘要（本地地点，`id：名字（类型） 描述`）。 */
@@ -76,6 +78,7 @@ internal object WechatNearbyGenerator {
     /** 生成一个附近的人的档案草稿（解析产出，模块再转成 [WxNearbyPerson]）。 */
     data class Draft(
         val name: String = "",
+        val gender: String = "",
         val placeId: String = "",
         val region: String = "",
         val profile: WxNearbyProfile = WxNearbyProfile(),
@@ -106,6 +109,10 @@ internal object WechatNearbyGenerator {
             appendLine("【世界观背景】")
             appendLine(inputs.worldBackground)
         }
+        if (inputs.worldBookText.isNotBlank()) {
+            appendLine("【世界书设定】")
+            appendLine(inputs.worldBookText)
+        }
         if (inputs.storySummary.isNotBlank()) {
             appendLine("【最近剧情】（不要让这些人参与主线剧情，他们只是身在同城的陌生人）")
             appendLine(inputs.storySummary)
@@ -128,15 +135,21 @@ internal object WechatNearbyGenerator {
         }
         appendLine("【要求】")
         appendLine("* 生成 $count 个人，互不相同、彼此之间可以有合理关系（relations 里写清）。")
+        appendLine("* 性别比例默认女多男少：女性约占三分之二（至少一半以上），男性约占三分之一（约 1~2 人）；")
+        appendLine("  除非【用户点题】明确指定了性别，否则保持女多男少，不要全男或男女各半。")
         if (placeNames.isNotEmpty()) {
             appendLine("* placeId 只能是【地点词典】里的本地地点 id（${placeNames.entries.take(12).joinToString("、") { "${it.key}=${it.value}" }} 等）。")
         }
         if (existingNames.isNotEmpty()) {
             appendLine("* 名字不能与这些重名：${existingNames.take(40).joinToString("、")}。")
         }
-        appendLine("* 每人字段：name（中文名）、placeId、profile{identity 身份, appearance 外貌, personality 性格, speechStyle 说话方式, relations 与世界/其他角色的关系, bio 背景}、")
+        appendLine("* 每人字段：name（中文名）、gender（男|女 之一）、placeId、")
+        appendLine("  profile{identity 身份职业, appearance 样貌（脸型五官、发型发色、妆容、穿搭与配饰，写具体）, ")
+        appendLine("  figure 身材（身高、体型、身材曲线与体态，写具体）, personality 性格, speechStyle 说话方式, ")
+        appendLine("  relations 与世界/其他角色的关系, bio 背景}、")
         appendLine("  avatarPrompt（英文生图提示词，外貌特写、光线、风格）、mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因）、")
         appendLine("  statusText（此刻在干什么，一句话）、recentNotes（最近 1~2 条小动态）。")
+        appendLine("  样貌与身材必须具体完整（陌生人第一眼能看到/感受到的特征），不要只写「漂亮」「普通」这类空词。")
         appendLine("只输出 JSON：{\"people\":[{...}]}")
     }
 
@@ -159,7 +172,7 @@ internal object WechatNearbyGenerator {
         val people = mutableListOf<Draft>()
         for (element in array) {
             val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val name = dto.name.trim()
+            val name = WechatNearbyScan.cleanCharacterName(dto.name)
             // 宏占位名（{{user}} 等）不是人，丢弃（与世界书扫描同一守卫）。
             if (!WechatNearbyScan.isPersonName(name)) continue
             if (normalizeName(name) in existingNames.map(::normalizeName) || normalizeName(name) in taken) {
@@ -170,6 +183,7 @@ internal object WechatNearbyGenerator {
             val profile = WxNearbyProfile(
                 identity = dto.profile.identity.ifBlank { dto.identity.trim() },
                 appearance = dto.profile.appearance.ifBlank { dto.appearance.trim() },
+                figure = dto.profile.figure.ifBlank { dto.figure.trim() },
                 personality = dto.profile.personality.ifBlank { dto.personality.trim() },
                 speechStyle = dto.profile.speechStyle.ifBlank { dto.speechStyle.trim() },
                 relations = dto.profile.relations.ifBlank { dto.relations.trim() },
@@ -177,6 +191,7 @@ internal object WechatNearbyGenerator {
             )
             people += Draft(
                 name = name,
+                gender = normalizeGender(dto.gender),
                 placeId = dto.placeId.trim().takeIf { it in validPlaceIds } ?: "",
                 region = (if (allowRegion) dto.region.trim() else "").takeIf { it in validRegions } ?: "",
                 profile = profile,
@@ -191,6 +206,13 @@ internal object WechatNearbyGenerator {
 
     /** 心情档次归一：不在五档里的取值按非法丢弃（不武断改成「平静」）。 */
     private fun normalizeMood(raw: String): String? = raw.trim().takeIf { it in MOODS }
+
+    /** 性别归一：只收 男 / 女；其它写法（含空）一律留空，不猜。 */
+    internal fun normalizeGender(raw: String): String = when (raw.trim().lowercase()) {
+        "男", "male", "m", "boy", "男性", "男生" -> "男"
+        "女", "female", "f", "girl", "女性", "女生" -> "女"
+        else -> ""
+    }
 
     private fun normalizeName(name: String): String = name.trim().replace(Regex("\\s+"), "")
 
@@ -245,6 +267,10 @@ internal object WechatNearbyGenerator {
             appendLine("【世界观背景】")
             appendLine(inputs.worldBackground)
         }
+        if (inputs.worldBookText.isNotBlank()) {
+            appendLine("【世界书设定】")
+            appendLine(inputs.worldBookText)
+        }
         if (inputs.storySummary.isNotBlank()) {
             appendLine("【最近剧情】")
             appendLine(inputs.storySummary)
@@ -262,7 +288,7 @@ internal object WechatNearbyGenerator {
             for (person in stale) {
                 val place = person.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" } ?: ""
                 val known = if (person.interacted) "（用户已认识）" else ""
-                appendLine("* id=${person.id}｜${person.name}$known$place｜人设：${person.persona.take(600).ifBlank { "（无档案，按世界观编）" }}")
+                appendLine("* id=${person.id}｜${person.name}$known$place｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
             }
         }
         appendLine("【输出要求】")
@@ -356,8 +382,10 @@ internal object WechatNearbyGenerator {
     fun archiveEntryContent(person: WxNearbyPerson): String {
         val profile = person.profile
         val lines = buildList {
+            if (person.gender.isNotBlank()) add("性别：${person.gender}")
             if (profile.identity.isNotBlank()) add("身份：${profile.identity}")
             if (profile.appearance.isNotBlank()) add("外貌：${profile.appearance}")
+            if (profile.figure.isNotBlank()) add("身材：${profile.figure}")
             if (profile.personality.isNotBlank()) add("性格：${profile.personality}")
             if (profile.speechStyle.isNotBlank()) add("说话方式：${profile.speechStyle}")
             if (profile.relations.isNotBlank()) add("关系：${profile.relations}")
@@ -381,6 +409,7 @@ internal object WechatNearbyGenerator {
     private data class ProfileDto(
         val identity: String = "",
         val appearance: String = "",
+        val figure: String = "",
         val personality: String = "",
         val speechStyle: String = "",
         val relations: String = "",
@@ -390,12 +419,14 @@ internal object WechatNearbyGenerator {
     @Serializable
     private data class DraftDto(
         val name: String = "",
+        val gender: String = "",
         val placeId: String = "",
         val region: String = "",
         val profile: ProfileDto = ProfileDto(),
         // 也接受扁平字段（模型偶尔不套 profile）。
         val identity: String = "",
         val appearance: String = "",
+        val figure: String = "",
         val personality: String = "",
         val speechStyle: String = "",
         val relations: String = "",

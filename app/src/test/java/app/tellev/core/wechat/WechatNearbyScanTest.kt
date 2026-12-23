@@ -98,4 +98,17 @@ class WechatNearbyScanTest {
         // e1/e2 是宏占位整条丢弃；e4 的花括号被空格隔开、不是宏，照常保留。
         assertEquals(listOf("e3" to "林夏", "e4" to "自述{ {user} }的我"), parsed.map { it.entryId to it.name })
     }
+
+    @Test fun `entry title tags are stripped from character names`() {
+        assertEquals("林芝夏", WechatNearbyScan.cleanCharacterName("林芝夏/深度"))
+        assertEquals("林芝夏", WechatNearbyScan.cleanCharacterName("林芝夏/深度4"))
+        assertEquals("林芝夏", WechatNearbyScan.cleanCharacterName("林芝夏｜关键词"))
+        assertEquals("林芝夏", WechatNearbyScan.cleanCharacterName("【林芝夏】（附注）"))
+        assertEquals("艾米莉·王", WechatNearbyScan.cleanCharacterName("艾米莉·王"))
+        val parsed = WechatNearbyScan.parseReply(
+            """{"characters":[{"entryId":"e1","name":"林芝夏/深度"}]}""",
+            setOf("e1"),
+        )
+        assertEquals("林芝夏", parsed.single().name)
+    }
 }

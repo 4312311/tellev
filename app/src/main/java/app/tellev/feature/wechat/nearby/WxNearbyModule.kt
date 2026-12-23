@@ -43,6 +43,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_nearby_error_time))
             return@launchBusy
         }
+        normalizeWorldBookNames()
         rescanWorldBooks(force = false)
         if (localPoolEmpty()) {
             generateBatch(WechatNearbyGenerator.FIRST_BATCH_MIN..WechatNearbyGenerator.FIRST_BATCH_MAX)
@@ -165,6 +166,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             WxNearbyPerson(
                 id = newId(),
                 name = draft.name,
+                gender = draft.gender,
                 source = if (persisted) "user" else "generated",
                 region = draft.region,
                 placeId = draft.placeId,
@@ -214,6 +216,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val data = host.data.value
         val bookIds = selectedWorldBookIds(data)
         if (bookIds.isEmpty()) return
+        val shared = host.sessionId.value?.let {
+            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
+        }
         for (bookId in bookIds) {
             val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
             if (!force && !WechatNearbyScan.needsRescan(data.worldBookScans[bookId], book)) continue
@@ -231,7 +236,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     WechatNearbyScan.ScanEntry(
                         entryId = entry.id,
                         name = entry.comment.ifBlank { entry.keys.firstOrNull().orEmpty() },
-                        content = entry.content,
+                        content = shared?.expand(entry.content) ?: entry.content,
                     )
                 },
             )
@@ -269,9 +274,22 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 全局勾选与会话覆盖的世界书 id 合并去重（勾选 UI 的两处来源）。 */
+    /** 旧存档里带「/深度」等世界书条目注释的名字（如「林芝夏/深度」）顺手恢复成人物本名。 */
+    private suspend fun normalizeWorldBookNames() {
+        val current = host.data.value
+        val fixed = current.nearbyPeople.map { person ->
+            if (person.worldBookRef == null) return@map person
+            val cleaned = WechatNearbyScan.cleanCharacterName(person.name)
+            if (cleaned.isNotBlank() && cleaned != person.name) person.copy(name = cleaned) else person
+        }
+        if (fixed != current.nearbyPeople) {
+            host.updatePhone { it.copy(nearbyPeople = fixed) }
+        }
+    }
+
+    /** 当前会话选中的世界书：有会话级设置就用它（与聊天 `forSession` 同口径），否则回落全局设置。 */
     private suspend fun selectedWorldBookIds(data: WechatData): List<String> =
-        (host.settingsStore.load().worldBookIds + (data.sessionSettings?.worldBookIds ?: emptyList())).distinct()
+        data.sessionSettings?.worldBookIds ?: host.settingsStore.load().worldBookIds
 
     // ------------------------------------------------------------------
     // 心情懒刷新（§4：4 段固定，一次调用全量不分批）
@@ -290,13 +308,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val stale = WechatNearbyGenerator.stalePeople(data.nearbyPeople, segment)
         val map = data.map
         val inputs = collectInputs()
+        val shared = host.sessionId.value?.let { runCatching { host.comms.sharedContext(it, data) }.getOrNull() }
         val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(
             inputs = inputs,
             stale = stale.map { person ->
                 WechatNearbyGenerator.StalePerson(
                     id = person.id,
                     name = person.name,
-                    persona = WechatNearbyGenerator.personaText(person, worldEntryContent(person.worldBookRef)),
+                    persona = WechatNearbyGenerator.personaText(person, worldEntryContent(person.worldBookRef, shared)),
                     placeName = map?.places?.firstOrNull { it.id == person.placeId }?.displayName.orEmpty(),
                     interacted = person.interacted,
                 )
@@ -352,62 +371,27 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // 输入材料收集
     // ------------------------------------------------------------------
 
-    /** 生成 / 刷新共用的背景材料：角色卡 + 勾选世界书、最近剧情、地点词典、我的身份。 */
+    /** 生成 / 刷新共用的背景材料：走聊天同源的共享上下文（会话世界书设置 / 宏展开 / 正文过滤）。 */
     private suspend fun collectInputs(): WechatNearbyGenerator.Inputs {
         val data = host.data.value
         val sessionId = host.sessionId.value
         val map = data.map
-
-        // 角色卡背景（贴合故事的那张卡）。
-        var world = ""
-        runCatching {
-            val session = sessionId?.let { host.dataStore.readChatSession(it) }
-            val card = session?.characterId?.let { id -> runCatching { host.dataStore.readCharacter(id) }.getOrNull() }
-            if (card != null) {
-                world += "主角设定角色：${card.name}\n"
-                if (card.description.isNotBlank()) world += card.description.take(600) + "\n"
-                if (card.scenario.isNotBlank()) world += "场景：" + card.scenario.take(200) + "\n"
-            }
-        }
-
-        // 勾选世界书的条目背景（截断，识别「世界观里有什么人」够用）。
-        var budget = 4000
-        for (bookId in selectedWorldBookIds(data).take(4)) {
-            val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
-            for (entry in book.entries) {
-                if (budget <= 0) break
-                if (entry.content.isBlank()) continue
-                world += "- " + entry.content.take(WechatNearbyGenerator.WORLD_ENTRY_CHARS) + "\n"
-                budget -= WechatNearbyGenerator.WORLD_ENTRY_CHARS
-            }
-            if (budget <= 0) break
-        }
-
-        // 最近剧情摘要（正文楼层；预设 squash 时这层内容也已折好，读到的就是现成正文）。
-        val story = sessionId?.let { id ->
-            runCatching {
-                val settings = host.settingsStore.load()
-                val session = host.dataStore.readChatSession(id)
-                WechatPromptKit.storyLines(
-                    session.messages,
-                    settings.storyContextFloors,
-                    settings.storyContextFilter,
-                    WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
-                ).joinToString("\n")
-            }.getOrDefault("")
-        }.orEmpty()
+        val shared = sessionId?.let {
+            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
+        } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
 
         val myPlace = map?.places?.firstOrNull { it.id == map.myPlaceId }
         return WechatNearbyGenerator.Inputs(
-            worldBackground = world.trim(),
-            storySummary = story.take(WechatNearbyGenerator.STORY_CHARS),
+            worldBackground = shared.characterContext.trim(),
+            worldBookText = shared.worldText.trim(),
+            storySummary = shared.storyContext.trim(),
             placeDigest = localPlaces(map).joinToString("\n") { place ->
                 val desc = place.description.takeIf { it.isNotBlank() }?.let { " ${it.take(40)}" }.orEmpty()
                 "- ${place.id}：${place.displayName}（${place.type}）$desc"
             },
             myIdentity = buildString {
                 if (data.userInfo.nickname.isNotBlank()) append(data.userInfo.nickname)
-                if (data.userInfo.description.isNotBlank()) append("\n").append(data.userInfo.description)
+                if (data.userInfo.description.isNotBlank()) append("\n").append(shared.expand(data.userInfo.description))
             }.trim(),
             myPlaceName = myPlace?.displayName.orEmpty().ifBlank { map?.myFogRegion.orEmpty() },
             segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis),
@@ -417,11 +401,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     private fun localPlaces(map: app.tellev.core.wechat.WxMapData?) =
         map?.places.orEmpty().filter { it.region.isBlank() }
 
-    private suspend fun worldEntryContent(ref: WxWorldBookRef?): String? {
+    private suspend fun worldEntryContent(ref: WxWorldBookRef?, shared: app.tellev.core.wechat.WxSharedContext?): String? {
         if (ref == null || ref.bookId.isBlank() || ref.entryId.isBlank()) return null
         return runCatching {
             host.dataStore.readWorldBook(ref.bookId).entries.firstOrNull { it.id == ref.entryId }?.content
-        }.getOrNull()
+        }.getOrNull()?.let { content -> shared?.expand(content) ?: content }
     }
 
     // ------------------------------------------------------------------

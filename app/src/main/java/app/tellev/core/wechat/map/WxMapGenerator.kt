@@ -22,9 +22,12 @@ internal object WxMapGenerator {
 
     /** 初始化输入快照（模块侧采集；生成器只吃字符串，不碰宿主）。 */
     data class WxMapInitInput(
+        /** 角色卡背景（【剧情背景】，宏已展开）。 */
         val characterBackground: String = "",
-        val worldBookEntries: List<String> = emptyList(),
-        val storySample: String = "",
+        /** 会话世界书设定全文（与聊天同源：会话勾选 / 排除 / 关键词模式 / 字数预算都生效，宏已展开）。 */
+        val worldBookText: String = "",
+        /** 正文最近剧情（与聊天同源：会话的楼层数 / 过滤规则生效）。 */
+        val storyContext: String = "",
         val contacts: List<String> = emptyList(),
         val momentLocations: List<String> = emptyList(),
         val userInfo: String = "",
@@ -35,15 +38,17 @@ internal object WxMapGenerator {
 
     /** 模块请求的系统提示词（一次声明角色与输出纪律；user turn 携带全部输入与 schema）。 */
     const val SYSTEM_PROMPT =
-        "你是微信「地图」功能的世界观地理编辑。你的任务是把用户给到的世界观材料整理成一份结构化的" +
-            "地点词典 JSON，供程序在画布上自绘平面示意图。只输出一个 JSON 对象，不要输出解释、" +
-            "markdown 之外的任何文字，不要编造材料里不存在的世界观设定。"
+        "你是微信「地图」功能的世界观地理编辑。你的任务是根据用户给到的世界观材料与正文剧情，" +
+            "整理并合理扩展出一份结构化的地点词典 JSON，供程序在画布上自绘平面示意图。" +
+            "材料里明确写到的地方必须收录；材料里提到的地点较少时，要在世界观框架内合理扩展出街区、道路与日常场所，" +
+            "但不得与既有设定冲突，也不要引入世界观之外的东西。只输出一个 JSON 对象，不要输出解释、" +
+            "markdown 之外的任何文字。"
 
     // ------------------------------------------------------------------
     // 初始化
     // ------------------------------------------------------------------
 
-    /** 组装初始化 prompt：世界观 + 世界书地名条目 + 正文采样 + 联系人 + 已有信息 → JSON 要求。 */
+    /** 组装初始化 prompt：世界观 + 世界书全文 + 正文最近剧情 + 联系人 + 已有信息 → JSON 要求。 */
     fun buildInitPrompt(input: WxMapInitInput): String = buildString {
         appendLine("【任务】为微信地图初始化「世界 / 城市名 + 地点词典」。地点词典是程序自绘底图的数据真相：")
         appendLine("本地地点要给归一化坐标，同名道路的地点要写同一个 road 名，片区名必须基于世界观。")
@@ -53,14 +58,14 @@ internal object WxMapGenerator {
             appendLine(input.characterBackground)
             appendLine()
         }
-        if (input.worldBookEntries.isNotEmpty()) {
-            appendLine("【世界书里的地名 / 场所条目】")
-            input.worldBookEntries.forEach { appendLine("- $it") }
+        if (input.worldBookText.isNotBlank()) {
+            appendLine("【世界书设定】")
+            appendLine(input.worldBookText)
             appendLine()
         }
-        if (input.storySample.isNotBlank()) {
-            appendLine("【正文采样（开场 + 最近楼层 + 地名命中层）】")
-            appendLine(input.storySample)
+        if (input.storyContext.isNotBlank()) {
+            appendLine("【最近剧情（正文）】")
+            appendLine(input.storyContext)
             appendLine()
         }
         if (input.contacts.isNotEmpty()) {
@@ -101,12 +106,18 @@ internal object WxMapGenerator {
 }""")
         appendLine()
         appendLine("【硬性规则】")
-        appendLine("1. 本地地点（region 为空串）最多 16 个；每个本地地点必须给 x/y ∈ 0..1 的归一化坐标，")
-        appendLine("   两两点距 ≥ 0.05，不许重叠、不许越界、不许缺坐标；家/公司/咖啡店这类日常地点分散排布。")
-        appendLine("2. 远方区域单独列在 fogRegions；远方地点的 region 填对应区域名、坐标可填 -1，不占 16 个名额、不进主图。")
-        appendLine("3. 同一条道路上的地点写同一个 road 名（如「滨江路」），每条路至少 2 个地点才连得成路。")
-        appendLine("4. districts 的 placeIds 引用本地地点 id；AI 给不出片区名就给空数组，不要通用名兜底。")
-        appendLine("5. contactDefaults 的 home/work/hangouts 引用地点名；myPlaceId 必须是某个本地地点的 id。")
+        appendLine("1. 本地地点（region 为空串）6~16 个（材料里明确写到的本地地点必须全部收录；")
+        appendLine("   如果材料里的本地地点少于 8 个，请在世界观框架内合理扩展出道路、片区和若干日常场所")
+        appendLine("   ——住处、工作或学校、咖啡店 / 商店、公园 / 医院等——补足城市结构，但不要与既有设定矛盾）；")
+        appendLine("   每个本地地点必须给 x/y ∈ 0..1 的归一化坐标，不同地点两两点距 ≥ 0.05，不许重叠、不许越界、不许缺坐标。")
+        appendLine("2. 地点最小单位是「一座独立建筑或一个独立场所」（如「XX公寓」「XX咖啡店」「XX医院」）：")
+        appendLine("   禁止生成建筑内部的空间（走廊、楼道、楼梯、电梯、大厅、房间、卧室、客厅、卫生间、阳台、门口等）；")
+        appendLine("   同一栋公寓 / 小区里的多户共用同一个地点，不要为每位住户单独建一个「XX家」；地点名用建筑 / 场所名。")
+        appendLine("3. 远方区域单独列在 fogRegions；远方地点的 region 填对应区域名、坐标可填 -1，不占 16 个名额、不进主图。")
+        appendLine("4. 同一条道路上的地点写同一个 road 名（如「滨江路」），每条路至少 2 个地点才连得成路。")
+        appendLine("5. districts 基于世界观给 1~4 个片区（材料少时也要给扩展后的街区命名），placeIds 引用本地地点 id，每个片区至少 1 个地点，不要留空数组。")
+        appendLine("6. contactDefaults 的 home/work/hangouts 引用地点名；同一栋公寓里的多位联系人 / 角色，home 指向同一个公寓地点；")
+        appendLine("   不要为每位联系人单独造一个家。myPlaceId 必须是某个本地地点的 id。")
     }
 
     /** 解析初始化回复；JSON 无法解析返回 null（调用方落保底模板）。 */
@@ -134,8 +145,29 @@ internal object WxMapGenerator {
     // ------------------------------------------------------------------
 
     /** 组装反馈重生成 prompt：只重生成用户指出有问题的部分，其余原样保留，返回完整 JSON。 */
-    fun buildFeedbackPrompt(currentMapJson: String, userText: String): String = buildString {
+    fun buildFeedbackPrompt(
+        currentMapJson: String,
+        userText: String,
+        characterBackground: String = "",
+        worldBookText: String = "",
+        storyContext: String = "",
+    ): String = buildString {
         appendLine("【任务】用户对现有微信地图反馈了问题，请只修正被指出的问题，重新输出完整地图 JSON。")
+        if (characterBackground.isNotBlank()) {
+            appendLine()
+            appendLine("【世界观（角色卡）】")
+            appendLine(characterBackground)
+        }
+        if (worldBookText.isNotBlank()) {
+            appendLine()
+            appendLine("【世界书设定】")
+            appendLine(worldBookText)
+        }
+        if (storyContext.isNotBlank()) {
+            appendLine()
+            appendLine("【最近剧情（正文）】")
+            appendLine(storyContext)
+        }
         appendLine()
         appendLine("【当前地图 JSON】")
         appendLine(currentMapJson)
@@ -145,21 +177,26 @@ internal object WxMapGenerator {
         appendLine()
         appendLine("【要求】")
         appendLine("1. 只改与反馈相关的字段（地点坐标 / 增删地点 / 道路 / 片区 / 远方区域）；其余地点与片区原样保留。")
-        appendLine("2. 修坐标时同样遵守：本地地点 ≤ 16 个、坐标 0..1、两两点距 ≥ 0.05、不许越界。")
+        appendLine("2. 修坐标时同样遵守：本地地点 6~16 个、坐标 0..1、不同地点两两距 ≥ 0.05、不许越界；")
+        appendLine("   地点最小单位仍是独立建筑 / 场所，不要生成走廊、房间等室内空间，不要为同楼住户各建一个地点；")
+        appendLine("   材料里的本地地点少于 8 个时按世界观合理扩展片区与日常场所。")
         appendLine("3. 输出和初始化完全相同结构的完整 JSON（places / districts / fogRegions / contactDefaults / myPlaceId / myFogRegion / worldName / style），")
         appendLine("   不要输出 diff、不要输出解释。")
         appendLine("4. 地点 id 尽量沿用原 JSON 的 id；用户没提到的地点名一字不改。")
     }
 
-    /** 解析反馈重生成回复：按名字把旧的 manualName（用户改名）迁移到新地点。 */
+    /** 解析反馈重生成回复：把旧的 manualName（用户改名）迁移到新地点（优先按 id，其次按名字）。 */
     fun parseFeedbackReply(text: String, current: WxMapData, nowMillis: Long = 0L): WxMapData? {
         val parsed = parseInitReply(text, current.id, nowMillis) ?: return null
+        val manualById = current.places.mapNotNull { p -> p.manualName?.let { p.id to it } }.toMap()
         val manualByName = current.places.mapNotNull { p -> p.manualName?.let { p.name.trim() to it } }.toMap()
         val merged = parsed.copy(
             id = current.id,
             worldName = parsed.worldName.ifBlank { current.worldName },
             style = parsed.style.ifBlank { current.style },
-            places = parsed.places.map { place -> place.copy(manualName = manualByName[place.name.trim()]) },
+            places = parsed.places.map { place ->
+                place.copy(manualName = manualById[place.id] ?: manualByName[place.name.trim()])
+            },
         )
         return merged
     }
@@ -210,6 +247,8 @@ internal object WxMapGenerator {
             val obj = element as? JsonObject ?: continue
             val name = obj.str("name").trim()
             if (name.isEmpty() || !seenNames.add(name)) continue
+            // 最小单位是独立建筑 / 场所：模型偶尔仍会吐出走廊、房间这类室内子空间，直接丢弃。
+            if (INDOOR_SUBSPACE.containsMatchIn(name)) continue
             out += WxPlace(
                 id = obj.str("id").trim().ifBlank { "p${index + 1}" },
                 name = name,
@@ -288,6 +327,11 @@ internal object WxMapGenerator {
         }
         return out
     }
+
+    /** 建筑内部空间的名字片段：不是地图上的独立地点，解析时丢弃。 */
+    private val INDOOR_SUBSPACE = Regex(
+        "走廊|楼道|楼梯间?|电梯间?|门厅|玄关|房间|卧室|客厅|卫生间|浴室|厨房|阳台|门口",
+    )
 
     private fun normalizeType(raw: String): String = when (raw.trim().lowercase()) {
         "home", "work", "school", "cafe", "park", "hospital", "shop", "road" -> raw.trim().lowercase()

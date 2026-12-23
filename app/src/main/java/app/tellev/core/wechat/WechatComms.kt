@@ -942,6 +942,28 @@ class WechatComms(
     }
 
     /**
+     * Shared context for the WeChat feature modules (地图 / 附近的人 / 同城动态): the very same
+     * card, world-book and story-floor blocks chat requests get — session settings applied
+     * ([forSession]), entries selected and budgeted like chat ([buildWorldText]), macros expanded
+     * ([StoryBackground.expand]) and the conversation's story filter honored ([buildStoryContext]).
+     * Modules append their own task rules around this instead of collecting their own, truncated
+     * copies of the world book / story.
+     */
+    suspend fun sharedContext(sessionId: String, data: WechatData): WxSharedContext {
+        val settings = settingsStore.load().forSession(data)
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        val worldText = buildWorldText(sessionId, settings, background)
+        val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
+        return WxSharedContext(
+            characterContext = background.characterContext,
+            worldText = worldText,
+            storyContext = story,
+            userName = data.userInfo.nickname.ifBlank { "User" },
+            characterName = background.characterName,
+        )
+    }
+
+    /**
      * Recent story floors of the owning session, oldest first, each reduced to the part the
      * story filter keeps ([WechatPromptKit.filterStoryFloor]); not truncated by length.
      */

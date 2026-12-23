@@ -112,6 +112,8 @@ data class WxMapIssue(
 data class WxNearbyPerson(
     val id: String = "",
     val name: String = "",
+    /** 性别：男 / 女；空 = 未知（世界书角色未扫描出性别时留空）。 */
+    val gender: String = "",
     /** 来源 ∈ worldbook|generated|user（第 2 / 1 / 3 类）。 */
     val source: String = "generated",
     /** 第 2 类的世界书引用：档案实时读条目内容，条目被改跟着变。 */
@@ -156,6 +158,8 @@ data class WxNearbyPerson(
 data class WxNearbyProfile(
     val identity: String = "",
     val appearance: String = "",
+    /** 身材：身高、体型、身材曲线与体态（具体描写）。 */
+    val figure: String = "",
     val personality: String = "",
     val speechStyle: String = "",
     /** 和世界 / 其他角色的关系（自由文本）。 */

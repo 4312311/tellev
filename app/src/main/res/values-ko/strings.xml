@@ -2454,4 +2454,21 @@
     <string name="wx_activity_group_done">활동 그룹이 만들어졌어요. 채팅 목록을 확인하세요</string>
     <string name="wx_activity_no_candidates">아직 모집할 사람이 없어요</string>
     <string name="wx_activity_need_title">먼저 활동 제목을 입력하세요</string>
+    <string name="wx_person_profile_title">프로필</string>
+    <string name="wx_person_field_identity">신분</string>
+    <string name="wx_person_field_appearance">외모</string>
+    <string name="wx_person_field_figure">체형</string>
+    <string name="wx_person_field_personality">성격</string>
+    <string name="wx_person_field_speech">말투</string>
+    <string name="wx_person_field_relations">관계</string>
+    <string name="wx_person_field_bio">배경</string>
+    <string name="wx_person_field_status">근황</string>
+    <string name="wx_person_field_notes">최근 소식</string>
+    <string name="wx_person_unknown">프로필 미등록</string>
+    <string name="wx_nearby_stats">근처 %1$d명 · 여성 %2$d · 남성 %3$d</string>
+    <string name="wx_nearby_view_profile">프로필 보기</string>
+    <string name="wx_nearby_profile_hint">카드를 눌러 전체 프로필 보기</string>
+    <string name="wx_nearby_menu_view">프로필 보기</string>
+    <string name="wx_nearby_stats_plain">근처 %1$d명</string>
+    <string name="wx_person_worldbook_profile">세계관 설정 프로필</string>
 </resources>

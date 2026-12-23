@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatRoutine
+import app.tellev.core.wechat.WX_GENDER_FEMALE
+import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
@@ -394,6 +397,15 @@ internal data class WxMapPerson(
     val profile: String,
     /** 最近小动态（附近的人）。 */
     val recentNotes: List<String>,
+    /** 性别（男 / 女 / 空 = 未知）。 */
+    val gender: String = "",
+    val identity: String = "",
+    val appearance: String = "",
+    val figure: String = "",
+    val personality: String = "",
+    val speechStyle: String = "",
+    val relations: String = "",
+    val bio: String = "",
 )
 
 /**
@@ -424,6 +436,14 @@ internal fun wxMapResolvePeople(
                 friend = true,
                 profile = c.relation,
                 recentNotes = emptyList(),
+                gender = when (c.gender) {
+                    WX_GENDER_MALE -> "男"
+                    WX_GENDER_FEMALE -> "女"
+                    else -> ""
+                },
+                identity = "",
+                relations = c.relation,
+                bio = c.persona,
             ),
         )
     }
@@ -446,6 +466,14 @@ internal fun wxMapResolvePeople(
                 friend = p.interacted || p.promotedContactId != null,
                 profile = p.profile.identity.ifBlank { p.profile.bio }.ifBlank { p.profile.personality },
                 recentNotes = p.recentNotes,
+                gender = p.gender,
+                identity = p.profile.identity,
+                appearance = p.profile.appearance,
+                figure = p.profile.figure,
+                personality = p.profile.personality,
+                speechStyle = p.profile.speechStyle,
+                relations = p.profile.relations,
+                bio = p.profile.bio,
             ),
         )
     }
@@ -721,6 +749,35 @@ internal fun WxMapCanvas(
             contentAlignment = Alignment.Center,
         ) {
             WxIcon(WxIcNearby, contentDescription = stringResource(R.string.wx_map_recenter), tint = Wx.fg1, modifier = Modifier.size(20.dp))
+        }
+        // 左下角小图例：四类常见地点的图钉配色。
+        if (layout.places.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 16.dp)
+                    .background(Wx.bg2.copy(alpha = 0.90f), RoundedCornerShape(10.dp))
+                    .border(1.dp, Wx.line, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                for (type in listOf("home", "work", "cafe", "park")) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .background(wxMapPinColor(type, mc), CircleShape),
+                        )
+                        Text(
+                            stringResource(wxMapTypeLabelRes(type)),
+                            fontSize = 10.sp,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(start = 3.dp),
+                        )
+                    }
+                }
+            }
         }
         if (layout.corrected || layout.wholeFallback) {
             WxFloatingLabel(

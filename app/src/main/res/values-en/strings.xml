@@ -2454,4 +2454,21 @@
     <string name="wx_activity_group_done">Activity group created — check your chat list</string>
     <string name="wx_activity_no_candidates">No one nearby to recruit yet</string>
     <string name="wx_activity_need_title">Give the activity a title first</string>
+    <string name="wx_person_profile_title">Profile</string>
+    <string name="wx_person_field_identity">Identity</string>
+    <string name="wx_person_field_appearance">Looks</string>
+    <string name="wx_person_field_figure">Figure</string>
+    <string name="wx_person_field_personality">Personality</string>
+    <string name="wx_person_field_speech">Speech style</string>
+    <string name="wx_person_field_relations">Relations</string>
+    <string name="wx_person_field_bio">Background</string>
+    <string name="wx_person_field_status">Recently</string>
+    <string name="wx_person_field_notes">Recent posts</string>
+    <string name="wx_person_unknown">No profile yet</string>
+    <string name="wx_nearby_stats">%1$d people nearby · %2$d women · %3$d men</string>
+    <string name="wx_nearby_view_profile">Profile</string>
+    <string name="wx_nearby_profile_hint">Tap a card to see the full profile</string>
+    <string name="wx_nearby_menu_view">View profile</string>
+    <string name="wx_nearby_stats_plain">%1$d people nearby</string>
+    <string name="wx_person_worldbook_profile">World book profile</string>
 </resources>

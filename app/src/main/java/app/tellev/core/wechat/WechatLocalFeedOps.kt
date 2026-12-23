@@ -51,8 +51,10 @@ internal object WechatLocalFeedOps {
 
     /** 一次动态生成请求共用的背景材料（模块侧收集）。 */
     data class FeedInputs(
-        /** 角色卡 + 世界书背景。 */
+        /** 角色卡背景（共享上下文的【剧情背景】，宏已展开）。 */
         val worldBackground: String = "",
+        /** 世界书设定全文（共享上下文的【世界设定】，会话设置与宏展开同聊天）。 */
+        val worldBookText: String = "",
         /** 最近剧情摘要。 */
         val storySummary: String = "",
         /** 地点词典摘要（placeId 供模型选）。 */
@@ -98,6 +100,10 @@ internal object WechatLocalFeedOps {
         if (inputs.worldBackground.isNotBlank()) {
             appendLine("【世界观背景】")
             appendLine(inputs.worldBackground)
+        }
+        if (inputs.worldBookText.isNotBlank()) {
+            appendLine("【世界书设定】")
+            appendLine(inputs.worldBookText)
         }
         if (inputs.storySummary.isNotBlank()) {
             appendLine("【最近剧情】（动态不参与主线剧情，只反映同城日常）")

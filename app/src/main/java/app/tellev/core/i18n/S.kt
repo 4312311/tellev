@@ -2457,6 +2457,23 @@ object S {
     const val wx_activity_group_done = "wx_activity_group_done"
     const val wx_activity_no_candidates = "wx_activity_no_candidates"
     const val wx_activity_need_title = "wx_activity_need_title"
+    const val wx_person_profile_title = "wx_person_profile_title"
+    const val wx_person_field_identity = "wx_person_field_identity"
+    const val wx_person_field_appearance = "wx_person_field_appearance"
+    const val wx_person_field_figure = "wx_person_field_figure"
+    const val wx_person_field_personality = "wx_person_field_personality"
+    const val wx_person_field_speech = "wx_person_field_speech"
+    const val wx_person_field_relations = "wx_person_field_relations"
+    const val wx_person_field_bio = "wx_person_field_bio"
+    const val wx_person_field_status = "wx_person_field_status"
+    const val wx_person_field_notes = "wx_person_field_notes"
+    const val wx_person_unknown = "wx_person_unknown"
+    const val wx_nearby_stats = "wx_nearby_stats"
+    const val wx_nearby_view_profile = "wx_nearby_view_profile"
+    const val wx_nearby_profile_hint = "wx_nearby_profile_hint"
+    const val wx_nearby_menu_view = "wx_nearby_menu_view"
+    const val wx_nearby_stats_plain = "wx_nearby_stats_plain"
+    const val wx_person_worldbook_profile = "wx_person_worldbook_profile"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2464,7 +2481,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2452).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2469).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4944,9 +4961,26 @@ object S {
         "wx_activity_group_done" to R.string.wx_activity_group_done,
         "wx_activity_no_candidates" to R.string.wx_activity_no_candidates,
         "wx_activity_need_title" to R.string.wx_activity_need_title,
+        "wx_person_profile_title" to R.string.wx_person_profile_title,
+        "wx_person_field_identity" to R.string.wx_person_field_identity,
+        "wx_person_field_appearance" to R.string.wx_person_field_appearance,
+        "wx_person_field_figure" to R.string.wx_person_field_figure,
+        "wx_person_field_personality" to R.string.wx_person_field_personality,
+        "wx_person_field_speech" to R.string.wx_person_field_speech,
+        "wx_person_field_relations" to R.string.wx_person_field_relations,
+        "wx_person_field_bio" to R.string.wx_person_field_bio,
+        "wx_person_field_status" to R.string.wx_person_field_status,
+        "wx_person_field_notes" to R.string.wx_person_field_notes,
+        "wx_person_unknown" to R.string.wx_person_unknown,
+        "wx_nearby_stats" to R.string.wx_nearby_stats,
+        "wx_nearby_view_profile" to R.string.wx_nearby_view_profile,
+        "wx_nearby_profile_hint" to R.string.wx_nearby_profile_hint,
+        "wx_nearby_menu_view" to R.string.wx_nearby_menu_view,
+        "wx_nearby_stats_plain" to R.string.wx_nearby_stats_plain,
+        "wx_person_worldbook_profile" to R.string.wx_person_worldbook_profile,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2452).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2469).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7426,5 +7460,22 @@ object S {
         "wx_activity_group_done" to "活动群建好了，去聊天列表看看",
         "wx_activity_no_candidates" to "附近还没有可以召集的人",
         "wx_activity_need_title" to "先写一个活动主题",
+        "wx_person_profile_title" to "个人档案",
+        "wx_person_field_identity" to "身份",
+        "wx_person_field_appearance" to "外貌",
+        "wx_person_field_figure" to "身材",
+        "wx_person_field_personality" to "性格",
+        "wx_person_field_speech" to "说话方式",
+        "wx_person_field_relations" to "关系",
+        "wx_person_field_bio" to "背景",
+        "wx_person_field_status" to "近况",
+        "wx_person_field_notes" to "最近动态",
+        "wx_person_unknown" to "资料待补充",
+        "wx_nearby_stats" to "附近 %1\$d 人 · 女 %2\$d · 男 %3\$d",
+        "wx_nearby_view_profile" to "看档案",
+        "wx_nearby_profile_hint" to "点卡片查看完整档案",
+        "wx_nearby_menu_view" to "看档案",
+        "wx_nearby_stats_plain" to "附近 %1\$d 人",
+        "wx_person_worldbook_profile" to "世界书档案",
     )
 }
