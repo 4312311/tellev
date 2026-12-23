@@ -2471,4 +2471,5 @@
     <string name="wx_nearby_menu_view">프로필 보기</string>
     <string name="wx_nearby_stats_plain">근처 %1$d명</string>
     <string name="wx_person_worldbook_profile">세계관 설정 프로필</string>
+    <string name="wx_coming_soon">이 기능은 아직 사용할 수 없습니다</string>
 </resources>

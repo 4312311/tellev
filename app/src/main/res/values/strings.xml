@@ -2471,4 +2471,5 @@
     <string name="wx_nearby_menu_view">看档案</string>
     <string name="wx_nearby_stats_plain">附近 %1$d 人</string>
     <string name="wx_person_worldbook_profile">世界书档案</string>
+    <string name="wx_coming_soon">该功能暂未开放</string>
 </resources>

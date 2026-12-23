@@ -2471,4 +2471,5 @@
     <string name="wx_nearby_menu_view">プロフィールを見る</string>
     <string name="wx_nearby_stats_plain">近くに %1$d 人</string>
     <string name="wx_person_worldbook_profile">世界観設定アーカイブ</string>
+    <string name="wx_coming_soon">この機能はまだ利用できません</string>
 </resources>

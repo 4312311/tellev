@@ -2474,6 +2474,7 @@ object S {
     const val wx_nearby_menu_view = "wx_nearby_menu_view"
     const val wx_nearby_stats_plain = "wx_nearby_stats_plain"
     const val wx_person_worldbook_profile = "wx_person_worldbook_profile"
+    const val wx_coming_soon = "wx_coming_soon"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2481,7 +2482,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2469).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2470).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4978,9 +4979,10 @@ object S {
         "wx_nearby_menu_view" to R.string.wx_nearby_menu_view,
         "wx_nearby_stats_plain" to R.string.wx_nearby_stats_plain,
         "wx_person_worldbook_profile" to R.string.wx_person_worldbook_profile,
+        "wx_coming_soon" to R.string.wx_coming_soon,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2469).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2470).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7477,5 +7479,6 @@ object S {
         "wx_nearby_menu_view" to "看档案",
         "wx_nearby_stats_plain" to "附近 %1\$d 人",
         "wx_person_worldbook_profile" to "世界书档案",
+        "wx_coming_soon" to "该功能暂未开放",
     )
 }

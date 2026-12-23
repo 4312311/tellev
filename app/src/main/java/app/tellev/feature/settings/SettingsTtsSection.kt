@@ -226,7 +226,6 @@ private fun TtsDetailsContent(
                 label = { Text(stringResource(R.string.tts_provider_soon), maxLines = 1) },
             )
         }
-        TtsInstallPromptCard(provider = settings.provider, onNotify = onNotify)
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
@@ -493,6 +492,10 @@ private fun TtsDetailsContent(
                 }
             }
         }
+
+        // ── 部署本机服务：放页尾，常用配置在上、安装提示词垫底 ──
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        TtsInstallPromptCard(provider = settings.provider, onNotify = onNotify)
     }
 }
 

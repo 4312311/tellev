@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -398,6 +399,7 @@ private fun WechatScreenContent(
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
+            val context = LocalContext.current
             // 左右滑动切换 tab（正版微信没有、这里按需求加）：pager 与 tab 双向同步。
             val pagerState = androidx.compose.foundation.pager.rememberPagerState(
                 initialPage = tab,
@@ -433,8 +435,9 @@ private fun WechatScreenContent(
                         viewModel,
                         onOpenMoments = { showMoments = true },
                         onOpenMediaLibrary = { showMediaLibrary = true },
-                        onOpenMap = { showMap = true },
-                        onOpenNearby = { showNearby = true },
+                        // 地图 / 附近的人暂时屏蔽：入口保留，点击只提示（恢复时改回 showMap/showNearby）。
+                        onOpenMap = { toastComingSoon(context) },
+                        onOpenNearby = { toastComingSoon(context) },
                     )
                     else -> WechatMePage(viewModel, meSubPage)
                 }
@@ -1189,6 +1192,11 @@ private fun localMillis(dateMillis: Long, hour: Int, minute: Int): Long {
 // ----------------------------------------------------------------------
 // Shared avatar resolution
 // ----------------------------------------------------------------------
+
+/** 地图 / 附近的人暂未开放的提示 toast（入口保留、功能屏蔽期间的统一出口）。 */
+internal fun toastComingSoon(context: android.content.Context) {
+    android.widget.Toast.makeText(context, context.getString(R.string.wx_coming_soon), android.widget.Toast.LENGTH_SHORT).show()
+}
 
 /** Group avatar: the member grid; single: peer avatar. */
 @Composable

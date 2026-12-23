@@ -2471,4 +2471,5 @@
     <string name="wx_nearby_menu_view">View profile</string>
     <string name="wx_nearby_stats_plain">%1$d people nearby</string>
     <string name="wx_person_worldbook_profile">World book profile</string>
+    <string name="wx_coming_soon">This feature is not available yet</string>
 </resources>
