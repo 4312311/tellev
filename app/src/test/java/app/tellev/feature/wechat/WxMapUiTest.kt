@@ -110,6 +110,24 @@ class WxMapUiTest {
     // ----------------------------------------------------------------------
 
     @Test
+    fun `avatar stack center is offset by half the avatar`() {
+        val center = app.tellev.feature.wechat.map.wxMapStackCenterDp(0)
+        assertEquals(14f + 12f, center.x)
+        assertEquals(-14f + 12f, center.y)
+        val second = app.tellev.feature.wechat.map.wxMapStackCenterDp(1)
+        assertEquals(center.x + 15f, second.x)
+    }
+
+    @Test
+    fun `person target wins over a nearer place target`() {
+        val view = WxMapViewState()
+        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
+        val person = WxMapHitTarget("person:nearby:a", contentX = 210f, contentY = 300f, radiusPx = 18f)
+        // 点 (202,300)：离 place 更近，但人物在半径内 → 人物优先（否则图钉会抢走头像的点击）。
+        assertEquals("person:nearby:a", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+    }
+
+    @Test
     fun `pick returns the nearest target inside its radius`() {
         val view = WxMapViewState() // scale 1, offset 0 → 内容坐标即视口坐标
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
@@ -357,9 +375,12 @@ class WxMapUiTest {
     @Test
     fun `pin and mood colors map by type and mood`() {
         val c = fakeMapColors()
-        assertEquals(c.pinHome, wxMapPinColor("home", c))
+        assertEquals(c.pinHome, wxMapPinColor("house", c))
+        assertEquals(c.pinHome, wxMapPinColor("cave", c))
         assertEquals(c.pinCafe, wxMapPinColor("cafe", c))
-        assertEquals(c.pinOther, wxMapPinColor("shop", c))
+        assertEquals(c.pinCafe, wxMapPinColor("inn", c))
+        assertEquals(c.pinShop, wxMapPinColor("shop", c))
+        assertEquals(c.pinLife, wxMapPinColor("sect", c))
         assertEquals(c.pinOther, wxMapPinColor("", c))
         assertEquals(c.moodJoy, wxMapMoodColor("愉悦", c))
         assertEquals(c.moodGuard, wxMapMoodColor("戒备", c))
@@ -475,5 +496,7 @@ private fun fakeMapColors(): app.tellev.feature.wechat.WxMapColors = app.tellev.
     pinSchool = fakeColor(23),
     pinPark = fakeColor(24),
     pinHospital = fakeColor(25),
+    pinShop = fakeColor(27),
+    pinLife = fakeColor(28),
     pinOther = fakeColor(26),
 )

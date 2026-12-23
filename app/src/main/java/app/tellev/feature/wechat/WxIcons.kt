@@ -4,7 +4,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -48,6 +52,8 @@ class WxIconData(
     pathStrings: List<String>,
     private val translationX: Float = 0f,
     private val fillType: PathFillType = PathFillType.EvenOdd,
+    /** > 0 = 线框图标（按该宽度描边，不填充）；0 = 实心填充（WeUI 惯例）。 */
+    private val strokeWidth: Float = 0f,
 ) {
     private val paths: List<Path> = pathStrings.map { str ->
         Path().apply {
@@ -56,13 +62,20 @@ class WxIconData(
         }
     }
 
+    /** 描边样式（线框图标）或填充；构造期算好，绘制热路径不再新建对象。 */
+    private val style = if (strokeWidth > 0f) {
+        Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    } else {
+        Fill
+    }
+
     /** 在任意 DrawScope 里按 24×24 视口坐标画出图标（调用方先 scale 到目标尺寸）。 */
     fun draw(scope: DrawScope, color: Color) {
         paths.forEach { path ->
             if (translationX != 0f) {
-                scope.translate(translationX, 0f) { scope.drawPath(path, color) }
+                scope.translate(translationX, 0f) { scope.drawPath(path, color, style = style) }
             } else {
-                scope.drawPath(path, color)
+                scope.drawPath(path, color, style = style)
             }
         }
     }

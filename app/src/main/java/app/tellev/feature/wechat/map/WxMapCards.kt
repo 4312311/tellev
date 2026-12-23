@@ -53,15 +53,41 @@ internal sealed interface WxMapSelection {
     data class Person(val person: WxMapPerson) : WxMapSelection
 }
 
-/** 地点类型 → 名称（type ∈ home|work|school|cafe|park|hospital|shop|road|other）。 */
+/**
+ * 地点类型 → 名称。取值见 [app.tellev.core.wechat.map.WxMapPlaceTypes]；
+ * home / road 只为反序列化未迁移的老档保留。
+ */
 internal fun wxMapTypeLabelRes(type: String): Int = when (type) {
-    "home" -> R.string.wx_map_type_home
+    "house" -> R.string.wx_map_type_house
+    "apartment" -> R.string.wx_map_type_apartment
     "work" -> R.string.wx_map_type_work
     "school" -> R.string.wx_map_type_school
     "cafe" -> R.string.wx_map_type_cafe
+    "restaurant" -> R.string.wx_map_type_restaurant
+    "bar" -> R.string.wx_map_type_bar
+    "shop" -> R.string.wx_map_type_shop
     "park" -> R.string.wx_map_type_park
     "hospital" -> R.string.wx_map_type_hospital
-    "shop" -> R.string.wx_map_type_shop
+    "cinema" -> R.string.wx_map_type_cinema
+    "gym" -> R.string.wx_map_type_gym
+    "station" -> R.string.wx_map_type_station
+    "hotel" -> R.string.wx_map_type_hotel
+    "square" -> R.string.wx_map_type_square
+    "market" -> R.string.wx_map_type_market
+    "courtyard" -> R.string.wx_map_type_courtyard
+    "inn" -> R.string.wx_map_type_inn
+    "teahouse" -> R.string.wx_map_type_teahouse
+    "yamen" -> R.string.wx_map_type_yamen
+    "temple" -> R.string.wx_map_type_temple
+    "clinic" -> R.string.wx_map_type_clinic
+    "stage" -> R.string.wx_map_type_stage
+    "sect" -> R.string.wx_map_type_sect
+    "cave" -> R.string.wx_map_type_cave
+    "alchemy" -> R.string.wx_map_type_alchemy
+    "arena" -> R.string.wx_map_type_arena
+    "pavilion" -> R.string.wx_map_type_pavilion
+    "spring" -> R.string.wx_map_type_spring
+    "home" -> R.string.wx_map_type_home
     "road" -> R.string.wx_map_type_road
     else -> R.string.wx_map_type_other
 }
@@ -75,6 +101,8 @@ internal fun wxMapTypeLabelRes(type: String): Int = when (type) {
 internal fun WxMapBottomCard(
     selection: WxMapSelection,
     peopleHere: List<WxMapPerson>,
+    /** 地点卡的住客行（我 + 把 home 指向这里联系人的显示名）；其它卡片忽略。 */
+    residents: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onPersonTap: (WxMapPerson) -> Unit,
     onEncounter: (WxPlace) -> Unit,
@@ -117,7 +145,7 @@ internal fun WxMapBottomCard(
             }
             when (selection) {
                 is WxMapSelection.Place -> PlaceCard(
-                    selection.place, peopleHere, onPersonTap, onEncounter, onRenamePlace, onRemovePlace, onOpenProfile, onMessage,
+                    selection.place, peopleHere, residents, onPersonTap, onEncounter, onRenamePlace, onRemovePlace, onOpenProfile, onMessage,
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
                 is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
@@ -165,6 +193,7 @@ private fun CardTitle(
 private fun PlaceCard(
     place: WxPlace,
     people: List<WxMapPerson>,
+    residents: List<String>,
     onPersonTap: (WxMapPerson) -> Unit,
     onEncounter: (WxPlace) -> Unit,
     onRenamePlace: (WxPlace) -> Unit,
@@ -203,6 +232,14 @@ private fun PlaceCard(
                 lineHeight = 22.sp,
                 color = Wx.fg1,
                 modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        if (residents.isNotEmpty()) {
+            Text(
+                stringResource(R.string.wx_map_residents, residents.joinToString("、")),
+                fontSize = 12.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
         WxMapPeopleList(people, onPersonTap, modifier = Modifier.padding(top = 8.dp))

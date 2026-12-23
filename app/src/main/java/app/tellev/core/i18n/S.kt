@@ -2420,6 +2420,30 @@ object S {
     const val wx_map_type_shop = "wx_map_type_shop"
     const val wx_map_type_road = "wx_map_type_road"
     const val wx_map_type_other = "wx_map_type_other"
+    const val wx_map_type_apartment = "wx_map_type_apartment"
+    const val wx_map_type_house = "wx_map_type_house"
+    const val wx_map_type_courtyard = "wx_map_type_courtyard"
+    const val wx_map_type_cave = "wx_map_type_cave"
+    const val wx_map_type_inn = "wx_map_type_inn"
+    const val wx_map_type_teahouse = "wx_map_type_teahouse"
+    const val wx_map_type_yamen = "wx_map_type_yamen"
+    const val wx_map_type_temple = "wx_map_type_temple"
+    const val wx_map_type_clinic = "wx_map_type_clinic"
+    const val wx_map_type_stage = "wx_map_type_stage"
+    const val wx_map_type_sect = "wx_map_type_sect"
+    const val wx_map_type_alchemy = "wx_map_type_alchemy"
+    const val wx_map_type_arena = "wx_map_type_arena"
+    const val wx_map_type_pavilion = "wx_map_type_pavilion"
+    const val wx_map_type_spring = "wx_map_type_spring"
+    const val wx_map_type_restaurant = "wx_map_type_restaurant"
+    const val wx_map_type_bar = "wx_map_type_bar"
+    const val wx_map_type_hotel = "wx_map_type_hotel"
+    const val wx_map_type_cinema = "wx_map_type_cinema"
+    const val wx_map_type_gym = "wx_map_type_gym"
+    const val wx_map_type_station = "wx_map_type_station"
+    const val wx_map_type_square = "wx_map_type_square"
+    const val wx_map_type_market = "wx_map_type_market"
+    const val wx_map_residents = "wx_map_residents"
     const val wx_feed_compose_hint = "wx_feed_compose_hint"
     const val wx_feed_publish = "wx_feed_publish"
     const val wx_feed_refresh = "wx_feed_refresh"
@@ -2566,7 +2590,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2554).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2578).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5009,6 +5033,30 @@ object S {
         "wx_map_type_shop" to R.string.wx_map_type_shop,
         "wx_map_type_road" to R.string.wx_map_type_road,
         "wx_map_type_other" to R.string.wx_map_type_other,
+        "wx_map_type_apartment" to R.string.wx_map_type_apartment,
+        "wx_map_type_house" to R.string.wx_map_type_house,
+        "wx_map_type_courtyard" to R.string.wx_map_type_courtyard,
+        "wx_map_type_cave" to R.string.wx_map_type_cave,
+        "wx_map_type_inn" to R.string.wx_map_type_inn,
+        "wx_map_type_teahouse" to R.string.wx_map_type_teahouse,
+        "wx_map_type_yamen" to R.string.wx_map_type_yamen,
+        "wx_map_type_temple" to R.string.wx_map_type_temple,
+        "wx_map_type_clinic" to R.string.wx_map_type_clinic,
+        "wx_map_type_stage" to R.string.wx_map_type_stage,
+        "wx_map_type_sect" to R.string.wx_map_type_sect,
+        "wx_map_type_alchemy" to R.string.wx_map_type_alchemy,
+        "wx_map_type_arena" to R.string.wx_map_type_arena,
+        "wx_map_type_pavilion" to R.string.wx_map_type_pavilion,
+        "wx_map_type_spring" to R.string.wx_map_type_spring,
+        "wx_map_type_restaurant" to R.string.wx_map_type_restaurant,
+        "wx_map_type_bar" to R.string.wx_map_type_bar,
+        "wx_map_type_hotel" to R.string.wx_map_type_hotel,
+        "wx_map_type_cinema" to R.string.wx_map_type_cinema,
+        "wx_map_type_gym" to R.string.wx_map_type_gym,
+        "wx_map_type_station" to R.string.wx_map_type_station,
+        "wx_map_type_square" to R.string.wx_map_type_square,
+        "wx_map_type_market" to R.string.wx_map_type_market,
+        "wx_map_residents" to R.string.wx_map_residents,
         "wx_feed_compose_hint" to R.string.wx_feed_compose_hint,
         "wx_feed_publish" to R.string.wx_feed_publish,
         "wx_feed_refresh" to R.string.wx_feed_refresh,
@@ -5150,7 +5198,7 @@ object S {
         "wx_profile_entry_moments" to R.string.wx_profile_entry_moments,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2554).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2578).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7593,6 +7641,30 @@ object S {
         "wx_map_type_shop" to "商店",
         "wx_map_type_road" to "路口",
         "wx_map_type_other" to "其他",
+        "wx_map_type_apartment" to "公寓",
+        "wx_map_type_house" to "住宅",
+        "wx_map_type_courtyard" to "宅院",
+        "wx_map_type_cave" to "洞府",
+        "wx_map_type_inn" to "客栈",
+        "wx_map_type_teahouse" to "茶楼",
+        "wx_map_type_yamen" to "衙门",
+        "wx_map_type_temple" to "寺庙",
+        "wx_map_type_clinic" to "医馆",
+        "wx_map_type_stage" to "戏台",
+        "wx_map_type_sect" to "宗门",
+        "wx_map_type_alchemy" to "丹房",
+        "wx_map_type_arena" to "演武场",
+        "wx_map_type_pavilion" to "楼阁",
+        "wx_map_type_spring" to "灵泉",
+        "wx_map_type_restaurant" to "餐厅",
+        "wx_map_type_bar" to "酒吧",
+        "wx_map_type_hotel" to "酒店",
+        "wx_map_type_cinema" to "影院",
+        "wx_map_type_gym" to "健身房",
+        "wx_map_type_station" to "车站",
+        "wx_map_type_square" to "广场",
+        "wx_map_type_market" to "集市",
+        "wx_map_residents" to "住着：%1\$s",
         "wx_feed_compose_hint" to "说点什么…",
         "wx_feed_publish" to "发布",
         "wx_feed_refresh" to "刷新",

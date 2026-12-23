@@ -2410,6 +2410,30 @@ wx_map_type_hospital	Hospital	病院	병원
 wx_map_type_shop	Shop	ショップ	상점
 wx_map_type_road	Road	道路	길
 wx_map_type_other	Other	その他	기타
+wx_map_type_apartment	Apartment	アパート	아파트
+wx_map_type_house	House	住宅	주택
+wx_map_type_courtyard	Courtyard	邸宅	저택
+wx_map_type_cave	Cave	洞府	동부
+wx_map_type_inn	Inn	宿	객잔
+wx_map_type_teahouse	Teahouse	茶館	찻집
+wx_map_type_yamen	Yamen	役所	관아
+wx_map_type_temple	Temple	寺	사찰
+wx_map_type_clinic	Clinic	医館	의원
+wx_map_type_stage	Stage	舞台	무대
+wx_map_type_sect	Sect	宗門	종문
+wx_map_type_alchemy	Alchemy hall	丹房	연단실
+wx_map_type_arena	Arena	演武場	연무장
+wx_map_type_pavilion	Pavilion	楼閣	누각
+wx_map_type_spring	Spirit spring	霊泉	영천
+wx_map_type_restaurant	Restaurant	レストラン	식당
+wx_map_type_bar	Bar	バー	바
+wx_map_type_hotel	Hotel	ホテル	호텔
+wx_map_type_cinema	Cinema	映画館	영화관
+wx_map_type_gym	Gym	ジム	헬스장
+wx_map_type_station	Station	駅	정류장
+wx_map_type_square	Square	広場	광장
+wx_map_type_market	Market	市場	시장
+wx_map_residents	Lives here: %1$s	住人：%1$s	거주: %1$s
 wx_feed_compose_hint	What's on your mind…	何かつぶやこう…	무슨 생각을 하고 있나요…
 wx_feed_publish	Post	投稿	게시
 wx_feed_refresh	Refresh	更新	새로고침

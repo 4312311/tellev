@@ -69,6 +69,8 @@ internal fun WxGreetingWindow(
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.scrollToItem(messages.size - 1)
     }
+    // 进了会话 = 敲门已被看到：地图头像上的徽章熄灭（只亮一次）。
+    LaunchedEffect(personId) { viewModel.greetingModule.markKnockSeen(personId) }
 
     Column(Modifier.fillMaxSize().background(Wx.bg0)) {
         WxTopBar(

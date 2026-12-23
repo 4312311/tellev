@@ -44,6 +44,24 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     /** 用户点掉一次性提示。 */
     fun clearNotice() { _notice.value = null }
 
+    /**
+     * 用户在地图上点开（或从任何入口进入）这个人的打招呼会话 → 敲门徽章熄灭。
+     * 只改 [app.tellev.core.wechat.WxGreetingChat.knockSeen]，不碰消息记录。
+     */
+    fun markKnockSeen(personId: String) {
+        val chat = host.data.value.greetingChats.firstOrNull { it.personId == personId } ?: return
+        if (chat.knockSeen) return
+        host.scope.launch {
+            host.updatePhone { data ->
+                data.copy(
+                    greetingChats = data.greetingChats.map {
+                        if (it.personId == personId && !it.knockSeen) it.copy(knockSeen = true) else it
+                    },
+                )
+            }
+        }
+    }
+
     // ----------------------------------------------------------------------
     // 临时会话
     // ----------------------------------------------------------------------

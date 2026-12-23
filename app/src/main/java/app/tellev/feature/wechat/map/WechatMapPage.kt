@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.LocalTellevGraph
 import app.tellev.R
+import app.tellev.core.i18n.S
+import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
@@ -63,6 +65,7 @@ import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -128,6 +131,42 @@ internal fun WechatMapPage(
     }
     // 底图几何：同图缓存，AI 重生成 / 坐标变化才重算（设计纪要 §14.5）。
     val layout = remember(map) { map?.let { viewModel.mapModule.engine.layout(it) } }
+    // 有未读敲门的人（头像挂徽章；点它直接进打招呼会话）。
+    val knockKeys = remember(data.greetingChats) {
+        data.greetingChats.filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
+    }
+    // 心情快照对比：变了的人播光环，所有新心情都写回存档（重启后照样能比）。
+    var animatedMoodKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(data.nearbyPeople) {
+        val updates = LinkedHashMap<String, String>()
+        val animate = HashSet<String>()
+        for (p in data.nearbyPeople) {
+            val mood = p.mood?.mood?.takeIf { it.isNotBlank() } ?: continue
+            if (p.moodSeen == mood) continue
+            updates[p.id] = mood
+            // 第一次在地图上见到这个人（没有旧值）不播动画，只记快照。
+            if (p.moodSeen.isNotBlank()) animate += wxMapNearbyPersonKey(p.id)
+        }
+        if (updates.isNotEmpty()) viewModel.mapModule.markMoodsSeen(updates)
+        if (animate.isNotEmpty()) animatedMoodKeys = animate
+    }
+    LaunchedEffect(animatedMoodKeys) {
+        if (animatedMoodKeys.isNotEmpty()) {
+            delay(WX_MAP_MOOD_WAVE_MS + 200L)
+            animatedMoodKeys = emptySet()
+        }
+    }
+
+    // 地点卡的住客行：我（myHomes 命中）+ 保底作息 home 指向这里的联系人。
+    fun residentsOf(placeName: String): List<String> {
+        val m = map ?: return emptyList()
+        return buildList {
+            if (placeName in m.myHomes) add(UiStrings.get(S.wx_me_default_nickname))
+            for (c in data.contacts) {
+                if (m.contactDefaults[c.id]?.home == placeName) add(c.displayName())
+            }
+        }
+    }
     // 待规划地点：不画在地图上（引擎已滤掉），只在下方列表里展示，点击进地点卡（V2 §4.2）。
     val plannedPlaces = remember(map) { map?.places?.filter { !it.planned && it.region.isBlank() }.orEmpty() }
     // 校验没过就自动弹层（用户关掉后不再自动弹，菜单里可再开）。
@@ -260,13 +299,23 @@ internal fun WechatMapPage(
                         map = map,
                         layout = layout,
                         people = people,
+                        animatedMoodKeys = animatedMoodKeys,
+                        knockKeys = knockKeys,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {
                                 selection = WxMapSelection.Fog(it)
                             }
                         },
-                        onPersonTap = { selection = WxMapSelection.Person(it) },
+                        onPersonTap = { person ->
+                            // 带敲门徽章的人：点一下直接进打招呼会话（会话打开即标记已看，徽章熄灭）。
+                            if (person.key in knockKeys) {
+                                person.nearbyId?.let { greetingPersonId = it }
+                                selection = null
+                            } else {
+                                selection = WxMapSelection.Person(person)
+                            }
+                        },
                         onBlankTap = { selection = null },
                     )
                     if (plannedPlaces.isNotEmpty()) {
@@ -308,9 +357,11 @@ internal fun WechatMapPage(
             is WxMapSelection.Fog -> wxMapPeopleInRegion(people, current.region.name)
             is WxMapSelection.Person -> emptyList()
         }
+        val residents = if (current is WxMapSelection.Place) residentsOf(current.place.name) else emptyList()
         WxMapBottomCard(
             selection = current,
             peopleHere = here,
+            residents = residents,
             onDismiss = { selection = null },
             onPersonTap = { selection = WxMapSelection.Person(it) },
             onEncounter = { place ->

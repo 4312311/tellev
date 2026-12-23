@@ -310,6 +310,27 @@ internal class WxMapModule(private val host: WxModuleHost) {
     }
 
     // ------------------------------------------------------------------
+    // 地图上的「已看到」快照
+    // ------------------------------------------------------------------
+
+    /**
+     * 地图上看到的心情写回 [app.tellev.core.wechat.WxNearbyPerson.moodSeen]：下一次对比的旧值。
+     * 一批一次落盘；空表直接跳过（避免无意义写盘）。
+     */
+    fun markMoodsSeen(seen: Map<String, String>) {
+        if (seen.isEmpty()) return
+        host.scope.launch {
+            host.updatePhone { data ->
+                data.copy(
+                    nearbyPeople = data.nearbyPeople.map { p ->
+                        seen[p.id]?.let { mood -> p.copy(moodSeen = mood) } ?: p
+                    },
+                )
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
 

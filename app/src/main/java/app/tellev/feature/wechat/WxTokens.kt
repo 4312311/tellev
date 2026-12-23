@@ -290,13 +290,15 @@ data class WxMapColors(
     val moodLow: Color,
     val moodAnnoy: Color,
     val moodGuard: Color,
-    /** 图钉类别色：家 / 公司 / 咖啡 / 学校 / 公园 / 医院 / 其它。 */
+    /** 图钉类别色：居住 / 工作 / 餐饮 / 学习 / 公园 / 医疗 / 商业 / 生活娱乐 / 其它。 */
     val pinHome: Color,
     val pinWork: Color,
     val pinCafe: Color,
     val pinSchool: Color,
     val pinPark: Color,
     val pinHospital: Color,
+    val pinShop: Color,
+    val pinLife: Color,
     val pinOther: Color,
 )
 
@@ -327,6 +329,8 @@ val WxMapLight = WxMapColors(
     pinSchool = Color(0xFF3F7DD5),
     pinPark = Color(0xFF3CC51F),
     pinHospital = Color(0xFFFA5151),
+    pinShop = Color(0xFFD99A2B),
+    pinLife = Color(0xFF9C6ADE),
     pinOther = Color(0xFF6467F0),
 )
 
@@ -357,6 +361,8 @@ val WxMapDark = WxMapColors(
     pinSchool = Color(0xFF5B8FD9),
     pinPark = Color(0xFF3CC51F),
     pinHospital = Color(0xFFFA5151),
+    pinShop = Color(0xFFD9A93F),
+    pinLife = Color(0xFFA97FE0),
     pinOther = Color(0xFF8286F5),
 )
 
