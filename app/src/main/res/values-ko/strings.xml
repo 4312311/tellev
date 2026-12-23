@@ -2502,4 +2502,14 @@
     <string name="wx_nearby_blocklist_remove">해제</string>
     <string name="wx_module_fallback_notice">강력 해제 경로에서 유효한 결과가 없어 일반 모드로 재시도했습니다</string>
     <string name="wx_module_empty_hint">；강력 해제 모드를 켜고 다시 시도할 수 있습니다</string>
+    <string name="wx_map_menu_plan_count">새 장소 계획(%1$d)</string>
+    <string name="wx_map_menu_plan">새 장소 계획</string>
+    <string name="wx_map_regen_confirm_text">지도는 세계서·본문·WeChat 내용을 바탕으로 다시 계획됩니다. 교류한 적 없는 근처 사람은 교체됩니다. 내가 바꾼 이름은 유지됩니다</string>
+    <string name="wx_map_regen_confirm_ok">다시 생성</string>
+    <string name="wx_map_inc_done">지도가 업데이트되었습니다: %1$s</string>
+    <string name="wx_map_full_done">지도를 다시 계획했습니다</string>
+    <string name="wx_map_planned_tag">미계획</string>
+    <string name="wx_map_menu_remove">장소 삭제</string>
+    <string name="wx_map_remove_confirm_text">\"%1$s\"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?</string>
+    <string name="wx_map_remove_confirm_ok">삭제</string>
 </resources>

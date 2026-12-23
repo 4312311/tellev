@@ -2495,3 +2495,13 @@ wx_nearby_blocklist_empty	Blocklist is empty	ブロックリストは空です	�
 wx_nearby_blocklist_remove	Remove	解除	해제
 wx_module_fallback_notice	The jailbreak-preset path returned no valid result; retried in normal mode	強力解除パスから有効な結果が得られず、通常モードで再試行しました	강력 해제 경로에서 유효한 결과가 없어 일반 모드로 재시도했습니다
 wx_module_empty_hint	; You can enable jailbreak-preset mode and retry	；強力解除モードを有効にして再試行できます	；강력 해제 모드를 켜고 다시 시도할 수 있습니다
+wx_map_menu_plan_count	Plan new places (%1$d)	新しい地点を計画（%1$d）	새 장소 계획(%1$d)
+wx_map_menu_plan	Plan new places	新しい地点を計画	새 장소 계획
+wx_map_regen_confirm_text	The map will be re-planned from the world book, story and WeChat content; people nearby you have not interacted with will be replaced. Names you renamed are kept	マップは世界書・本文・WeChat の内容から再計画されます。交流していない近くの人は入れ替わります。改名した地点名は保持されます	지도는 세계서·본문·WeChat 내용을 바탕으로 다시 계획됩니다. 교류한 적 없는 근처 사람은 교체됩니다. 내가 바꾼 이름은 유지됩니다
+wx_map_regen_confirm_ok	Regenerate	再生成	다시 생성
+wx_map_inc_done	Map updated: %1$s	マップを更新しました：%1$s	지도가 업데이트되었습니다: %1$s
+wx_map_full_done	Map re-planned	マップを再計画しました	지도를 다시 계획했습니다
+wx_map_planned_tag	Unplanned	未計画	미계획
+wx_map_menu_remove	Delete place	地点を削除	장소 삭제
+wx_map_remove_confirm_text	Someone lives at or frequents "%1$s". Delete anyway?	「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？	"%1$s"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?
+wx_map_remove_confirm_ok	Delete	削除	삭제

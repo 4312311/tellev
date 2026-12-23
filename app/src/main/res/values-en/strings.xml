@@ -2502,4 +2502,14 @@
     <string name="wx_nearby_blocklist_remove">Remove</string>
     <string name="wx_module_fallback_notice">The jailbreak-preset path returned no valid result; retried in normal mode</string>
     <string name="wx_module_empty_hint">; You can enable jailbreak-preset mode and retry</string>
+    <string name="wx_map_menu_plan_count">Plan new places (%1$d)</string>
+    <string name="wx_map_menu_plan">Plan new places</string>
+    <string name="wx_map_regen_confirm_text">The map will be re-planned from the world book, story and WeChat content; people nearby you have not interacted with will be replaced. Names you renamed are kept</string>
+    <string name="wx_map_regen_confirm_ok">Regenerate</string>
+    <string name="wx_map_inc_done">Map updated: %1$s</string>
+    <string name="wx_map_full_done">Map re-planned</string>
+    <string name="wx_map_planned_tag">Unplanned</string>
+    <string name="wx_map_menu_remove">Delete place</string>
+    <string name="wx_map_remove_confirm_text">Someone lives at or frequents \"%1$s\". Delete anyway?</string>
+    <string name="wx_map_remove_confirm_ok">Delete</string>
 </resources>

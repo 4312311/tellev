@@ -909,3 +909,13 @@ wx_nearby_blocklist_empty	黑名单是空的
 wx_nearby_blocklist_remove	移出
 wx_module_fallback_notice	强力破限路径没有返回有效结果，已改用普通模式重试
 wx_module_empty_hint	；可开启强力破限模式后重试
+wx_map_menu_plan_count	规划新地点（%1$d）
+wx_map_menu_plan	规划新地点
+wx_map_regen_confirm_text	地图会按世界书、正文和微信里的内容重新规划，没互动过的附近的人会一并换掉；你改过的地点名会保留
+wx_map_regen_confirm_ok	重新生成
+wx_map_inc_done	地图已更新：%1$s
+wx_map_full_done	地图已重新规划
+wx_map_planned_tag	待规划
+wx_map_menu_remove	删除地点
+wx_map_remove_confirm_text	「%1$s」还有人在住或常去，仍要删除？
+wx_map_remove_confirm_ok	删除

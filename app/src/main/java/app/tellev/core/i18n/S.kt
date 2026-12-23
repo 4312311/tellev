@@ -2505,6 +2505,16 @@ object S {
     const val wx_nearby_blocklist_remove = "wx_nearby_blocklist_remove"
     const val wx_module_fallback_notice = "wx_module_fallback_notice"
     const val wx_module_empty_hint = "wx_module_empty_hint"
+    const val wx_map_menu_plan_count = "wx_map_menu_plan_count"
+    const val wx_map_menu_plan = "wx_map_menu_plan"
+    const val wx_map_regen_confirm_text = "wx_map_regen_confirm_text"
+    const val wx_map_regen_confirm_ok = "wx_map_regen_confirm_ok"
+    const val wx_map_inc_done = "wx_map_inc_done"
+    const val wx_map_full_done = "wx_map_full_done"
+    const val wx_map_planned_tag = "wx_map_planned_tag"
+    const val wx_map_menu_remove = "wx_map_menu_remove"
+    const val wx_map_remove_confirm_text = "wx_map_remove_confirm_text"
+    const val wx_map_remove_confirm_ok = "wx_map_remove_confirm_ok"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2512,7 +2522,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2500).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2510).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5040,9 +5050,19 @@ object S {
         "wx_nearby_blocklist_remove" to R.string.wx_nearby_blocklist_remove,
         "wx_module_fallback_notice" to R.string.wx_module_fallback_notice,
         "wx_module_empty_hint" to R.string.wx_module_empty_hint,
+        "wx_map_menu_plan_count" to R.string.wx_map_menu_plan_count,
+        "wx_map_menu_plan" to R.string.wx_map_menu_plan,
+        "wx_map_regen_confirm_text" to R.string.wx_map_regen_confirm_text,
+        "wx_map_regen_confirm_ok" to R.string.wx_map_regen_confirm_ok,
+        "wx_map_inc_done" to R.string.wx_map_inc_done,
+        "wx_map_full_done" to R.string.wx_map_full_done,
+        "wx_map_planned_tag" to R.string.wx_map_planned_tag,
+        "wx_map_menu_remove" to R.string.wx_map_menu_remove,
+        "wx_map_remove_confirm_text" to R.string.wx_map_remove_confirm_text,
+        "wx_map_remove_confirm_ok" to R.string.wx_map_remove_confirm_ok,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2500).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2510).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7570,5 +7590,15 @@ object S {
         "wx_nearby_blocklist_remove" to "移出",
         "wx_module_fallback_notice" to "强力破限路径没有返回有效结果，已改用普通模式重试",
         "wx_module_empty_hint" to "；可开启强力破限模式后重试",
+        "wx_map_menu_plan_count" to "规划新地点（%1\$d）",
+        "wx_map_menu_plan" to "规划新地点",
+        "wx_map_regen_confirm_text" to "地图会按世界书、正文和微信里的内容重新规划，没互动过的附近的人会一并换掉；你改过的地点名会保留",
+        "wx_map_regen_confirm_ok" to "重新生成",
+        "wx_map_inc_done" to "地图已更新：%1\$s",
+        "wx_map_full_done" to "地图已重新规划",
+        "wx_map_planned_tag" to "待规划",
+        "wx_map_menu_remove" to "删除地点",
+        "wx_map_remove_confirm_text" to "「%1\$s」还有人在住或常去，仍要删除？",
+        "wx_map_remove_confirm_ok" to "删除",
     )
 }

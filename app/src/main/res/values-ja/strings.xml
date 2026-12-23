@@ -2502,4 +2502,14 @@
     <string name="wx_nearby_blocklist_remove">解除</string>
     <string name="wx_module_fallback_notice">強力解除パスから有効な結果が得られず、通常モードで再試行しました</string>
     <string name="wx_module_empty_hint">；強力解除モードを有効にして再試行できます</string>
+    <string name="wx_map_menu_plan_count">新しい地点を計画（%1$d）</string>
+    <string name="wx_map_menu_plan">新しい地点を計画</string>
+    <string name="wx_map_regen_confirm_text">マップは世界書・本文・WeChat の内容から再計画されます。交流していない近くの人は入れ替わります。改名した地点名は保持されます</string>
+    <string name="wx_map_regen_confirm_ok">再生成</string>
+    <string name="wx_map_inc_done">マップを更新しました：%1$s</string>
+    <string name="wx_map_full_done">マップを再計画しました</string>
+    <string name="wx_map_planned_tag">未計画</string>
+    <string name="wx_map_menu_remove">地点を削除</string>
+    <string name="wx_map_remove_confirm_text">「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？</string>
+    <string name="wx_map_remove_confirm_ok">削除</string>
 </resources>
