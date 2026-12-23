@@ -112,3 +112,12 @@ What is still open:
 - [ ] **全量单测**：2026-12-23 收尾时只跑了目标测试（map / UI / feed / greeting / knock 全绿），
       全量 `:app:testMvuValidationUnitTest` 被打断未重跑；下次改码前建议先跑一遍（记得已知 flaky：
       `CreationViewModelPersistenceTest` / `ChatSessionManagementTest` 单跑即绿）。
+
+### 7.2 地图 / 附近的人 二期（2026-12-23 实装完毕）遗留
+
+A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），交付 `tellev-1.7.1.16-7.apk` 待真机验证。
+
+- [ ] 换一批确认层 → 生成失败「什么都不动」的端到端验证（真实 AI 失败路径只过了纯函数单测）。
+- [ ] 陌生人朋友圈赞名单只有「我」；要 AI 写多人赞需扩 §10.5 协议。
+- [ ] 地图增量 update 无法把 road/region/description 清空为空串（协议可省字段语义）；如需表达「清空」要扩协议。
+- [ ] Release gate（同 §7.1）：四语言更新指引描述二期功能 + `:app:verifyUpdateGuides`。
