@@ -22,6 +22,23 @@ internal object WechatNearbyKnock {
         val reason: String = "",
     )
 
+    /** 批量生成里新人敲门的上限（V3 §2.2①：最多 2 人，无打分门槛）。 */
+    const val MAX_BATCH_KNOCKS = 2
+
+    /**
+     * 把批量生成 `knocks` 里只带名字的事件对回本批新人（V3 §2.2①：按 name 匹配、上限 2），
+     * 得到可直接交给 [WechatGreetingOps.applyKnockEvents] 的 personId 事件。
+     */
+    fun bindBatchKnocks(events: List<KnockEvent>, people: List<WxNearbyPerson>): List<KnockEvent> =
+        events.mapNotNull { event ->
+            val name = event.name.trim()
+            if (name.isEmpty() || event.text.isBlank()) return@mapNotNull null
+            val person = people.firstOrNull { it.name == name }
+                ?: people.firstOrNull { it.name.contains(name) || name.contains(it.name) }
+                ?: return@mapNotNull null
+            KnockEvent(personId = person.id, text = event.text, name = person.name, reason = event.reason)
+        }.distinctBy { it.personId }.take(MAX_BATCH_KNOCKS)
+
     /**
      * 懒刷新请求里「主动敲门」的一节（V2 §10.6 新稿，逐字；多人与单人合并成一种写法）：
      * 资格与人数（前 [maxPerSegment] 人、低于 [WechatGreetingOps.KNOCK_MIN_SCORE] 分不敲）

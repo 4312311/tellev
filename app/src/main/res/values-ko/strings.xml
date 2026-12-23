@@ -2303,6 +2303,10 @@
     <string name="wx_map_issue_too_many">로컬 장소가 16개를 초과합니다</string>
     <string name="wx_nearby_title">근처의 사람들</string>
     <string name="wx_nearby_refresh_batch">새로고침</string>
+    <string name="wx_nearby_refresh_random">무작위 낯선 사람 새로고침</string>
+    <string name="wx_nearby_refresh_worldbook">월드북 낯선 사람 새로고침</string>
+    <string name="wx_nearby_empty_guide">위 버튼을 눌러 근처 사람을 생성하세요</string>
+    <string name="wx_nearby_delete_is_contact">이미 친구입니다. 주소록에서 삭제하세요</string>
     <string name="wx_discover_map_entry">지도</string>
     <string name="wx_discover_nearby_entry">근처의 사람들</string>
     <string name="wx_hi_title">인사하기</string>

@@ -57,6 +57,8 @@ internal object WechatNearbyGenerator {
         val placeDigest: String = "",
         /** 我是谁（微信身份昵称 + 描述）。 */
         val myIdentity: String = "",
+        /** 我的昵称（敲门协议里「主动向用户（{{user}}）打招呼」的实际名字）。 */
+        val userName: String = "",
         /** 我此刻的地点名。 */
         val myPlaceName: String = "",
         /** 当前微信时间的刷新段 key（取时段中文用）。 */
@@ -112,6 +114,8 @@ internal object WechatNearbyGenerator {
         genderMode: String = WX_NEARBY_GENDER_FEMALE_LEAN,
         edgePeople: Boolean = true,
         materials: String = "",
+        /** 同一地点已有的人（地点名 → 人名词表），让新人不要扎堆（V3 §2.2③）。 */
+        occupants: Map<String, List<String>> = emptyMap(),
     ): String = buildString {
         val composition = batchComposition(count, genderMode, inputs.segmentKey)
         appendLine("你在为微信「附近的人」生成用户周围的一批陌生人。他们是世界观内的人，贴合角色卡与世界书，")
@@ -141,6 +145,14 @@ internal object WechatNearbyGenerator {
         }
         if (inputs.myPlaceName.isNotBlank()) {
             appendLine("【我现在在哪】${inputs.myPlaceName}")
+        }
+        // V3 §2.2③：同一地点已有谁（无人地点不列）。
+        if (occupants.isNotEmpty()) {
+            appendLine("【同一地点已有谁】（新人不要扎堆：每个地点已有的人如下）")
+            occupants.forEach { (place, names) ->
+                appendLine("- $place：${names.joinToString("、")}")
+            }
+            appendLine("- （无人的地点不列）")
         }
         dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
         if (directive.isNotBlank()) {
@@ -184,14 +196,18 @@ internal object WechatNearbyGenerator {
         appendLine("avatarPrompt 英文生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
         appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
         appendLine("moments 这个人的朋友圈 4~6 条，按时间倒序：")
-        appendLine("  {\"text\",\"hoursAgo\",\"imagePrompt\"（可空）,\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+        appendLine("  {\"text\",\"hoursAgo\",\"imagePrompt\"（可空）,\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空）,\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
         appendLine("【朋友圈要像这个人真会发的】贴合职业、阶层、性格、作息。可以让明面身份与真实身份之间露出一点缝隙")
         appendLine("（说自己是美容顾问，深夜定位却在会所；微商刷屏；富二代晒车；学生党吐槽早八）。")
         appendLine("不要把 secret 直接写出来。")
         appendLine("【一致性】明面（identity / signature / moments）与隐藏（jobReal / intent / secret）可以不一致，")
         appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
         appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
-        appendLine("只输出 JSON：{\"people\":[{…}]}")
+        appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}]}")
+        // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
+        val userLabel = inputs.userName.ifBlank { "用户" }
+        appendLine("knocks：这批新人里会主动向用户（$userLabel）打招呼的人。按来意挑：sales / recruit 的人")
+        appendLine("最可能、公众人物几乎不会；最多 2 人；reason 是真实动机（不直接说破），text 用她的说话习惯写。")
     }
 
     /**
@@ -243,81 +259,99 @@ internal object WechatNearbyGenerator {
         val dropped = mutableListOf<String>()
         val people = mutableListOf<Draft>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val name = WechatNearbyScan.cleanCharacterName(dto.name)
-            // 宏占位名（{{user}} 等）不是人，丢弃（与世界书扫描同一守卫）。
-            if (!WechatNearbyScan.isPersonName(name)) continue
+            val draft = draftFromJson(element) ?: continue
+            val name = draft.name
             if (normalizeName(name) in existing || normalizeName(name) in taken) {
                 dropped += name
                 continue
             }
-            val gender = normalizeGender(dto.gender)
             // 性别兜底（V2 §6）：仅女性模式下生成的男性丢弃，不补批。
-            if (femaleOnly && gender == "男") {
+            if (femaleOnly && draft.gender == "男") {
                 dropped += name
                 continue
             }
-            // 归一（V2 §10.5 末段）：shade 不在清单 → none；intent 不在清单 → chat。
-            val shade = when (dto.shade.trim().lowercase()) {
-                WX_SHADE_GRAY -> WX_SHADE_GRAY
-                WX_SHADE_DARK -> WX_SHADE_DARK
-                else -> WX_SHADE_NONE
-            }
-            val intent = dto.hiddenField({ it.intent }, dto.intent).trim().takeIf { it in WX_INTENTS } ?: WX_INTENT_CHAT
             // 灰色人群总开关关：gray / dark 或 sales / recruit 的人整条丢。
-            if (!edgePeople && (shade != WX_SHADE_NONE || intent == WX_INTENT_SALES || intent == WX_INTENT_RECRUIT)) {
+            if (!edgePeople && (
+                    draft.shade != WX_SHADE_NONE ||
+                        draft.profile.hidden.intent == WX_INTENT_SALES ||
+                        draft.profile.hidden.intent == WX_INTENT_RECRUIT
+                    )
+            ) {
                 dropped += name
                 continue
             }
             taken += normalizeName(name)
-            val profile = WxNearbyProfile(
-                signature = dto.signature.trim(),
-                ageBand = dto.ageBand.trim(),
-                identity = dto.profile.identity.ifBlank { dto.identity.trim() },
-                appearance = dto.profile.appearance.ifBlank { dto.appearance.trim() },
-                figure = dto.profile.figure.ifBlank { dto.figure.trim() },
-                speechStyle = dto.profile.speechStyle.ifBlank { dto.speechStyle.trim() },
-                catchphrase = dto.catchphrase.trim(),
-                addressing = dto.addressing.trim(),
-                replyRhythm = dto.replyRhythm.trim(),
-                textHabit = dto.textHabit.trim(),
-                personality = dto.profile.personality.ifBlank { dto.personality.trim() },
-                relations = dto.profile.relations.ifBlank { dto.relations.trim() },
-                bio = dto.profile.bio.ifBlank { dto.bio.trim() },
-                hidden = WxNearbyHidden(
-                    jobReal = dto.hiddenField({ it.jobReal }, dto.jobReal),
-                    economy = dto.hiddenField({ it.economy }, dto.economy),
-                    hobbies = dto.hiddenField({ it.hobbies }, dto.hobbies),
-                    loveStatus = dto.hiddenField({ it.loveStatus }, dto.loveStatus),
-                    schedule = dto.hiddenField({ it.schedule }, dto.schedule),
-                    socialClass = dto.hiddenField({ it.socialClass }, dto.socialClass),
-                    intent = intent,
-                    intentDetail = dto.hiddenField({ it.intentDetail }, dto.intentDetail),
-                    secret = dto.hiddenField({ it.secret }, dto.secret),
-                ),
-            )
-            people += Draft(
-                name = name,
-                gender = gender,
-                placeName = dto.location.trim().ifBlank { dto.placeName.trim() },
-                region = (if (allowRegion) dto.region.trim() else "").takeIf { it in validRegions } ?: "",
-                profile = profile,
-                shade = shade,
-                avatarPrompt = dto.avatarPrompt.trim(),
-                mood = normalizeMood(dto.mood)?.let { WxMoodState(it, dto.moodReason.trim()) },
-                statusText = dto.statusText.trim(),
-                recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
-                moments = dto.moments.map {
-                    MomentDraft(
-                        text = it.text.trim(),
-                        hoursAgo = it.hoursAgo,
-                        imagePrompt = it.imagePrompt.trim(),
-                        location = it.location.trim(),
-                    )
-                }.filter { it.text.isNotBlank() }.take(PERSON_MOMENTS_PER_BATCH),
+            people += draft.copy(
+                region = (if (allowRegion) draft.region else "").takeIf { it in validRegions } ?: "",
             )
         }
         return ParsedBatch(people, dropped)
+    }
+
+    /**
+     * 解析一个「人」的 JSON 对象 → [Draft]（批量生成与世界书扫描共用同一套字段映射；
+     * 解析不到或名字不合格返回 null）。shade / intent / mood 在这里归一。
+     */
+    internal fun draftFromJson(element: kotlinx.serialization.json.JsonElement): Draft? {
+        val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), element.jsonObject) }.getOrNull()
+            ?: return null
+        val name = WechatNearbyScan.cleanCharacterName(dto.name)
+        // 宏占位名（{{user}} 等）不是人，丢弃（与世界书扫描同一守卫）。
+        if (!WechatNearbyScan.isPersonName(name)) return null
+        // 归一（V2 §10.5 末段）：shade 不在清单 → none；intent 不在清单 → chat。
+        val shade = when (dto.shade.trim().lowercase()) {
+            WX_SHADE_GRAY -> WX_SHADE_GRAY
+            WX_SHADE_DARK -> WX_SHADE_DARK
+            else -> WX_SHADE_NONE
+        }
+        val intent = dto.hiddenField({ it.intent }, dto.intent).trim().takeIf { it in WX_INTENTS } ?: WX_INTENT_CHAT
+        val profile = WxNearbyProfile(
+            signature = dto.signature.trim(),
+            ageBand = dto.ageBand.trim(),
+            identity = dto.profile.identity.ifBlank { dto.identity.trim() },
+            appearance = dto.profile.appearance.ifBlank { dto.appearance.trim() },
+            figure = dto.profile.figure.ifBlank { dto.figure.trim() },
+            speechStyle = dto.profile.speechStyle.ifBlank { dto.speechStyle.trim() },
+            catchphrase = dto.catchphrase.trim(),
+            addressing = dto.addressing.trim(),
+            replyRhythm = dto.replyRhythm.trim(),
+            textHabit = dto.textHabit.trim(),
+            personality = dto.profile.personality.ifBlank { dto.personality.trim() },
+            relations = dto.profile.relations.ifBlank { dto.relations.trim() },
+            bio = dto.profile.bio.ifBlank { dto.bio.trim() },
+            hidden = WxNearbyHidden(
+                jobReal = dto.hiddenField({ it.jobReal }, dto.jobReal),
+                economy = dto.hiddenField({ it.economy }, dto.economy),
+                hobbies = dto.hiddenField({ it.hobbies }, dto.hobbies),
+                loveStatus = dto.hiddenField({ it.loveStatus }, dto.loveStatus),
+                schedule = dto.hiddenField({ it.schedule }, dto.schedule),
+                socialClass = dto.hiddenField({ it.socialClass }, dto.socialClass),
+                intent = intent,
+                intentDetail = dto.hiddenField({ it.intentDetail }, dto.intentDetail),
+                secret = dto.hiddenField({ it.secret }, dto.secret),
+            ),
+        )
+        return Draft(
+            name = name,
+            gender = normalizeGender(dto.gender),
+            placeName = dto.location.trim().ifBlank { dto.placeName.trim() },
+            region = dto.region.trim(),
+            profile = profile,
+            shade = shade,
+            avatarPrompt = dto.avatarPrompt.trim(),
+            mood = normalizeMood(dto.mood)?.let { WxMoodState(it, dto.moodReason.trim()) },
+            statusText = dto.statusText.trim(),
+            recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
+            moments = dto.moments.map {
+                MomentDraft(
+                    text = it.text.trim(),
+                    hoursAgo = it.hoursAgo,
+                    imagePrompt = it.imagePrompt.trim(),
+                    declare = it.declare.trim(),
+                    location = it.location.trim(),
+                )
+            }.filter { it.text.isNotBlank() }.take(PERSON_MOMENTS_PER_BATCH),
+        )
     }
 
     /** 一次批量生成给每个陌生人出的朋友圈上限（V2 §10.5：4~6 条，解析截 6）。 */
@@ -329,6 +363,8 @@ internal object WechatNearbyGenerator {
         /** 距微信当前时间几小时前（可带小数）。 */
         val hoursAgo: Double = 0.0,
         val imagePrompt: String = "",
+        /** 配图的中文一句话图注（V3 §2.2②；可空）。 */
+        val declare: String = "",
         val location: String = "",
     )
 
@@ -382,7 +418,10 @@ internal object WechatNearbyGenerator {
 
     /** 哪些人过期了（本地主城的人；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
     fun stalePeople(people: List<WxNearbyPerson>, segment: String): List<WxNearbyPerson> =
-        people.filter { it.region.isBlank() && (it.moodSegment != segment || it.mood == null) }
+        people.filter {
+            it.region.isBlank() && it.promotedContactId == null &&
+                (it.moodSegment != segment || it.mood == null)
+        }
 
     /**
      * 懒刷新的提示词：一次调用做三件事（§4 / §16）——过期者的心情近况、当天同城氛围事件、
@@ -434,7 +473,7 @@ internal object WechatNearbyGenerator {
         appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
         appendLine("  statusText（此刻在干什么一句话）、recentNotes（最近 1~2 条小动态）。")
         appendLine("* place：地点为空的人，从【地点词典】给 TA 选一个常在地点。")
-        appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\",\"imagePrompt\",\"location\"}，")
+        appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}，")
         appendLine("  贴合本时段的心情与近况。")
         appendLine("* knocks：见【主动敲门】一节。")
         appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
@@ -468,6 +507,7 @@ internal object WechatNearbyGenerator {
                     text = text,
                     hoursAgo = it.hoursAgo,
                     imagePrompt = it.imagePrompt.trim(),
+                    declare = it.declare.trim(),
                     location = it.location.trim(),
                 )
             }
@@ -545,6 +585,7 @@ internal object WechatNearbyGenerator {
                                             id = "wxni-refresh-" + (nowMillis.toString() + person.id + newPost.text.hashCode())
                                                 .hashCode().toString(16),
                                             prompt = newPost.imagePrompt,
+                                            declare = newPost.declare,
                                         ),
                                     )
                                 },
@@ -597,10 +638,6 @@ internal object WechatNearbyGenerator {
         return lines.joinToString("\n")
     }
 
-    /** 送进请求的人设文本：第 2 类用世界书条目内容（调用方读），其余用结构化档案拼接。 */
-    fun personaText(person: WxNearbyPerson, worldEntryContent: String?): String =
-        worldEntryContent?.takeIf { it.isNotBlank() } ?: archiveEntryContent(person)
-
     // ----------------------------------------------------------------------
     // JSON 协议（内部 DTO，不入存档）
     // ----------------------------------------------------------------------
@@ -614,6 +651,8 @@ internal object WechatNearbyGenerator {
         val speechStyle: String = "",
         val relations: String = "",
         val bio: String = "",
+        /** 世界书扫描协议把隐藏层写在 profile 里（V3 §3.3）；批量生成协议也接受。 */
+        val hidden: HiddenDto = HiddenDto(),
     )
 
     @Serializable
@@ -621,6 +660,8 @@ internal object WechatNearbyGenerator {
         val text: String = "",
         val hoursAgo: Double = 0.0,
         val imagePrompt: String = "",
+        /** 配图的中文一句话图注（V3 §2.2②；可空）。 */
+        val declare: String = "",
         val location: String = "",
     )
 
@@ -665,9 +706,9 @@ internal object WechatNearbyGenerator {
         val recentNotes: List<String> = emptyList(),
         val moments: List<MomentDto> = emptyList(),
     ) {
-        /** 隐藏层字段：嵌套对象优先，缺的字段落扁平字段。 */
+        /** 隐藏层字段：profile.hidden 优先，其次顶层 hidden 对象，缺的字段落扁平字段。 */
         fun hiddenField(pick: (HiddenDto) -> String, flat: String): String =
-            pick(hidden).ifBlank { flat.trim() }
+            pick(profile.hidden).ifBlank { pick(hidden) }.ifBlank { flat.trim() }
     }
 
     @Serializable
@@ -705,6 +746,16 @@ internal object WechatNearbyGenerator {
         val obj = replyJsonObject(reply) ?: return false
         val array = runCatching { obj["people"]?.jsonArray }.getOrNull() ?: return false
         return array.isNotEmpty()
+    }
+
+    /**
+     * 回复是不是一份可用的扫描 JSON（[WxModuleTask.validate] 用）：能抠出带 characters 或
+     * removed 数组的 JSON 对象才算数（两个都能给空数组 = 这本书没有角色）。
+     */
+    fun hasScanPayload(reply: String): Boolean {
+        val obj = replyJsonObject(reply) ?: return false
+        return runCatching { obj["characters"]?.jsonArray }.getOrNull() != null ||
+            runCatching { obj["removed"]?.jsonArray }.getOrNull() != null
     }
 
     /**

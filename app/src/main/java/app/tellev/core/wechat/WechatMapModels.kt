@@ -311,6 +311,8 @@ data class WxWorldBookScan(
     val entryCount: Int = 0,
     val characterRefs: List<WxWorldBookRef> = emptyList(),
     val scannedAtMillis: Long = 0L,
+    /** 扫描时视野条目 id 集合的稳定哈希（V3 §3.2；旧档为空 = 未记录，视为需要提醒）。 */
+    val fingerprint: String = "",
 )
 
 // ---------------------------------------------------------------------------

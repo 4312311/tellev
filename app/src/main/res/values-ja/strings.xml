@@ -2303,6 +2303,10 @@
     <string name="wx_map_issue_too_many">ローカル地点が16件を超えています</string>
     <string name="wx_nearby_title">近くの人</string>
     <string name="wx_nearby_refresh_batch">入れ替える</string>
+    <string name="wx_nearby_refresh_random">ランダムな見知らぬ人を更新</string>
+    <string name="wx_nearby_refresh_worldbook">世界書の見知らぬ人を更新</string>
+    <string name="wx_nearby_empty_guide">上のボタンを押して近くの人を生成</string>
+    <string name="wx_nearby_delete_is_contact">すでに友達です。連絡先から削除してください</string>
     <string name="wx_discover_map_entry">地図</string>
     <string name="wx_discover_nearby_entry">近くの人</string>
     <string name="wx_hi_title">打个招呼</string>

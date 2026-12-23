@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1360,6 +1361,8 @@ private val WxPushSpec = tween<IntOffset>(durationMillis = 280, easing = FastOut
 internal fun WxSlideOver(
     visible: Boolean,
     modifier: Modifier = Modifier,
+    /** 右滑返回（V3 §5.1：朋友圈个人页要能滑返；其它层不传即为原行为）。 */
+    swipeBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(
@@ -1371,15 +1374,27 @@ internal fun WxSlideOver(
         // 根容器要吃掉空白处的点击：背景不参与事件消费，推入层自身没接到点击时会
         // 漏给底下 Scaffold 同位置的控件（实测：攻略页右上角空白点出了联系人页的「+」菜单）。
         // 子控件自己的点击不受影响（命中测试先走更深的子节点）。
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Wx.bg0)
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null,
-                ) {},
-        ) { content() }
+        var base = Modifier
+            .fillMaxSize()
+            .background(Wx.bg0)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+            ) {}
+        if (swipeBack != null) {
+            base = base.pointerInput(visible) {
+                var dragged = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragged = 0f },
+                    onHorizontalDrag = { _, delta -> if (delta > 0f) dragged += delta },
+                    onDragEnd = {
+                        // 拖过屏幕两成宽就算返回（内容不含横向滚动，不会互相抢手势）。
+                        if (dragged > size.width * 0.2f) swipeBack()
+                    },
+                )
+            }
+        }
+        Box(base) { content() }
     }
 }
 
@@ -2014,7 +2029,9 @@ internal fun WxMediaSlot(
                     .verticalScroll(rememberScrollState())
                     .padding(10.dp),
             ) {
-                Text(declare, color = Wx.fg0, fontSize = 13.sp, lineHeight = 19.sp)
+                if (declare.isNotBlank()) {
+                    Text(declare, color = Wx.fg0, fontSize = 13.sp, lineHeight = 19.sp)
+                }
                 if (promptText.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.lineStrong))
@@ -2025,7 +2042,9 @@ internal fun WxMediaSlot(
         } else {
             content()
         }
-        if (declare.isNotBlank() && interactive) {
+        // V3 §5.3：有 declare 或至少有提示词就显示「简述」角标（陌生人配图原来只有提示词，
+        // 角标因此永不出现）；板里 declare 空就只显示提示词段。
+        if ((declare.isNotBlank() || promptText.isNotBlank()) && interactive) {
             WxDeclareChip(active = showDeclare, modifier = Modifier.align(Alignment.BottomEnd)) {
                 showDeclare = !showDeclare
             }

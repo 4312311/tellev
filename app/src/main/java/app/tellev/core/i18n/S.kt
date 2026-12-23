@@ -2306,6 +2306,10 @@ object S {
     const val wx_map_issue_too_many = "wx_map_issue_too_many"
     const val wx_nearby_title = "wx_nearby_title"
     const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
+    const val wx_nearby_refresh_random = "wx_nearby_refresh_random"
+    const val wx_nearby_refresh_worldbook = "wx_nearby_refresh_worldbook"
+    const val wx_nearby_empty_guide = "wx_nearby_empty_guide"
+    const val wx_nearby_delete_is_contact = "wx_nearby_delete_is_contact"
     const val wx_discover_map_entry = "wx_discover_map_entry"
     const val wx_discover_nearby_entry = "wx_discover_nearby_entry"
     const val wx_hi_title = "wx_hi_title"
@@ -2562,7 +2566,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2550).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2554).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4889,6 +4893,10 @@ object S {
         "wx_map_issue_too_many" to R.string.wx_map_issue_too_many,
         "wx_nearby_title" to R.string.wx_nearby_title,
         "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
+        "wx_nearby_refresh_random" to R.string.wx_nearby_refresh_random,
+        "wx_nearby_refresh_worldbook" to R.string.wx_nearby_refresh_worldbook,
+        "wx_nearby_empty_guide" to R.string.wx_nearby_empty_guide,
+        "wx_nearby_delete_is_contact" to R.string.wx_nearby_delete_is_contact,
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
         "wx_discover_nearby_entry" to R.string.wx_discover_nearby_entry,
         "wx_hi_title" to R.string.wx_hi_title,
@@ -4984,12 +4992,12 @@ object S {
         "wx_map_enc_ai" to R.string.wx_map_enc_ai,
         "wx_map_enc_ai_desc" to R.string.wx_map_enc_ai_desc,
         "wx_map_enc_hint" to R.string.wx_map_enc_hint,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_enc_hint_desc" to R.string.wx_map_enc_hint_desc,
         "wx_map_enc_hint_ph" to R.string.wx_map_enc_hint_ph,
         "wx_map_enc_generate" to R.string.wx_map_enc_generate,
         "wx_map_enc_generating" to R.string.wx_map_enc_generating,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_enc_regen" to R.string.wx_map_enc_regen,
         "wx_map_enc_use" to R.string.wx_map_enc_use,
         "wx_map_type_home" to R.string.wx_map_type_home,
@@ -5142,7 +5150,7 @@ object S {
         "wx_profile_entry_moments" to R.string.wx_profile_entry_moments,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2550).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2554).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7469,6 +7477,10 @@ object S {
         "wx_map_issue_too_many" to "本地地点超过 16 个上限",
         "wx_nearby_title" to "附近的人",
         "wx_nearby_refresh_batch" to "换一批",
+        "wx_nearby_refresh_random" to "刷新随机陌生人",
+        "wx_nearby_refresh_worldbook" to "刷新世界书陌生人",
+        "wx_nearby_empty_guide" to "点上方按钮，生成附近的人",
+        "wx_nearby_delete_is_contact" to "已是好友，请到通讯录删除",
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
         "wx_hi_title" to "打招呼",
@@ -7564,12 +7576,12 @@ object S {
         "wx_map_enc_ai" to "AI 设计",
         "wx_map_enc_ai_desc" to "结合世界观与对方档案写一句你的动作",
         "wx_map_enc_hint" to "我来点题",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_enc_hint_desc" to "用一句话说明你想怎么遇见",
         "wx_map_enc_hint_ph" to "例如「假装巧合地撞见 TA」…",
         "wx_map_enc_generate" to "生成开场",
         "wx_map_enc_generating" to "正在构思偶遇开场…",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_enc_regen" to "重新生成",
         "wx_map_enc_use" to "写进正文",
         "wx_map_type_home" to "家",

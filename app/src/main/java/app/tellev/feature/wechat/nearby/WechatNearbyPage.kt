@@ -1,6 +1,11 @@
 package app.tellev.feature.wechat.nearby
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -75,11 +81,14 @@ internal fun WechatNearbyPage(
     val module = viewModel.nearbyModule
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
+    val worldbookDirty by module.worldbookDirty.collectAsState()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var profilePersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 统一朋友圈个人页：陌生人读 person.moments；转正者读主流（contactId 模式）。
     var momentsPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var momentsContactId by rememberSaveable { mutableStateOf<String?>(null) }
     var createDialog by rememberSaveable { mutableStateOf(false) }
     var menuPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletePersonId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,11 +100,14 @@ internal fun WechatNearbyPage(
     var selectedTag by rememberSaveable { mutableStateOf("") }
 
     // 层叠返回：TA 的朋友圈在最上、档案面板在上、打招呼层在下；内层先关。
-    BackHandler(enabled = momentsPersonId != null) { momentsPersonId = null }
+    BackHandler(enabled = momentsPersonId != null || momentsContactId != null) {
+        momentsPersonId = null
+        momentsContactId = null
+    }
     BackHandler(enabled = profilePersonId != null) { profilePersonId = null }
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
 
-    // 进页：生成首批（池空时）/ 懒刷新过期者心情，并把发现页的红点清掉。
+    // 进页（V3 §1.1）：只做本地整理 + 世界书指纹比对（按钮闪烁提示），不自动发任何请求。
     LaunchedEffect(Unit) {
         module.openNearby()
         module.markNearbySeen()
@@ -119,10 +131,6 @@ internal fun WechatNearbyPage(
             WxTopBar(
                 title = stringResource(R.string.wx_nearby_title),
                 onBack = onBack,
-                actions = {
-                    // 换一批先弹确认层（V2 §9.3）。
-                    WxTextButton(text = stringResource(R.string.wx_nearby_refresh_batch), onClick = { refreshConfirm = true })
-                },
             )
             if (busy) {
                 LinearProgressIndicator(
@@ -131,14 +139,34 @@ internal fun WechatNearbyPage(
                     trackColor = Wx.bg1,
                 )
             }
-            NearbyHeroHeader(data = data, segmentKey = segment, people = localPeople)
+            // 人数 / 性别统计剔除转正者（V3 §4）。
+            NearbyHeroHeader(
+                data = data,
+                segmentKey = segment,
+                people = localPeople.filter { it.promotedContactId == null },
+            )
+            // 两个手动刷新按钮（V3 §1.2 / §1.3）：busy 共用、生成中均禁点；世界书视野变了按钮②闪烁。
+            NearbyRefreshButtons(
+                busy = busy,
+                worldbookDirty = worldbookDirty,
+                onRefreshRandom = {
+                    if (busy) return@NearbyRefreshButtons
+                    // 空池 = 没有未转正的本地面孔：不弹确认层，直接发一次生成请求（V3 §1.4）。
+                    if (localPeople.none { it.promotedContactId == null }) {
+                        module.firstBatch()
+                    } else {
+                        refreshConfirm = true
+                    }
+                },
+                onRefreshWorldbook = { if (!busy) module.refreshWorldbooks() },
+            )
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
                 WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(R.string.wx_nearby_empty),
+                        text = stringResource(R.string.wx_nearby_empty_guide),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Wx.fg1,
                         textAlign = TextAlign.Center,
@@ -205,11 +233,6 @@ internal fun WechatNearbyPage(
                                 WxCell(
                                     title = stringResource(R.string.wx_nearby_create_entry),
                                     onClick = { createDialog = true },
-                                    showDivider = true,
-                                )
-                                WxCell(
-                                    title = stringResource(R.string.wx_nearby_rescan),
-                                    onClick = module::rescanWorldBooks,
                                     showDivider = false,
                                 )
                             }
@@ -229,14 +252,27 @@ internal fun WechatNearbyPage(
         }
     }
 
-    // TA 的朋友圈（V2 §7.3 陌生人版：可点赞不可评论；照打招呼窗口推页内 SlideOver）。
-    WxSlideOver(visible = momentsPersonId != null) {
-        val shownId = momentsPersonId
-        val person = shownId?.let { id -> data.nearbyPeople.firstOrNull { it.id == id } }
-        if (person != null) {
-            WxPersonMomentsPage(viewModel, data, person, onBack = { momentsPersonId = null })
-        } else if (shownId != null) {
-            LaunchedEffect(shownId) { momentsPersonId = null }
+    // TA 的朋友圈（V3 §5.1 统一个人页：陌生人与转正者 / 联系人都开它，带滑返手势）。
+    WxSlideOver(
+        visible = momentsPersonId != null || momentsContactId != null,
+        swipeBack = {
+            momentsPersonId = null
+            momentsContactId = null
+        },
+    ) {
+        val shownPersonId = momentsPersonId
+        val shownContactId = momentsContactId
+        if (shownPersonId != null || shownContactId != null) {
+            WxPersonMomentsPage(
+                viewModel = viewModel,
+                data = data,
+                personId = shownPersonId,
+                contactId = shownContactId,
+                onBack = {
+                    momentsPersonId = null
+                    momentsContactId = null
+                },
+            )
         }
     }
 
@@ -261,13 +297,21 @@ internal fun WechatNearbyPage(
                 } else {
                     null
                 },
-                onOpenMoments = if (person.moments.isNotEmpty()) {
-                    {
-                        profilePersonId = null
-                        momentsPersonId = person.id
+                // 转正者入口读主流（V3 §4 / §5.1）；陌生人读 TA 的 moments。
+                onOpenMoments = when {
+                    person.promotedContactId != null -> {
+                        {
+                            profilePersonId = null
+                            momentsContactId = person.promotedContactId
+                        }
                     }
-                } else {
-                    null
+                    person.moments.isNotEmpty() -> {
+                        {
+                            profilePersonId = null
+                            momentsPersonId = person.id
+                        }
+                    }
+                    else -> null
                 },
             )
         } else {
@@ -277,48 +321,60 @@ internal fun WechatNearbyPage(
 
     if (menuPersonId != null) {
         val menuPerson = data.nearbyPeople.firstOrNull { it.id == menuPersonId }
+        val promoted = menuPerson?.promotedContactId != null
+        // 菜单按人动态拼（V3 §4）：转正者主入口「发消息」、隐藏拉黑与改名；其余保持 V2 菜单。
+        val actions = buildList<Pair<String, () -> Unit>> {
+            val id = menuPerson?.id.orEmpty()
+            if (promoted) {
+                add(stringResource(R.string.wx_map_send_message) to {
+                    menuPerson?.let { openChatFor(it) }
+                })
+            }
+            add(stringResource(R.string.wx_nearby_menu_view) to { profilePersonId = id })
+            // 「看朋友圈」：陌生人（有帖子）读 TA 的 moments；转正者读主流（V3 §4 / §5.1）。
+            if (promoted) {
+                add(stringResource(R.string.wx_nearby_menu_moments) to { momentsContactId = menuPerson?.promotedContactId })
+            } else if (menuPerson?.moments?.isNotEmpty() == true) {
+                add(stringResource(R.string.wx_nearby_menu_moments) to { momentsPersonId = id })
+            }
+            if (!promoted) {
+                add(stringResource(R.string.wx_nearby_menu_tag) to { tagPersonId = id })
+                add(stringResource(R.string.wx_nearby_menu_rename) to { renamePersonId = id })
+                add(stringResource(R.string.wx_nearby_menu_block) to { blockPersonId = id })
+            }
+            add(stringResource(R.string.wx_nearby_menu_delete) to { deletePersonId = id })
+        }
         WxActionSheet(
             onDismiss = { menuPersonId = null },
-            items = buildList {
-                add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_view)))
-                // 「看朋友圈」（V2 §7.3：个人卡之外的第二处入口；没有帖子不显示）。
-                if (menuPerson?.moments?.isNotEmpty() == true) {
-                    add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_moments)))
-                }
-                add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_tag)))
-                add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_rename)))
-                add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_block)))
-                add(WxActionSheetItem(label = stringResource(R.string.wx_nearby_menu_delete)))
-            },
+            items = actions.map { WxActionSheetItem(label = it.first) },
             cancelText = stringResource(R.string.wx_nearby_cancel),
             onSelectItem = { index ->
-                val id = menuPersonId
+                val action = actions.getOrNull(index)?.second
                 menuPersonId = null
-                if (id != null) {
-                    when (index) {
-                        0 -> profilePersonId = id
-                        1 -> momentsPersonId = id
-                        2 -> tagPersonId = id
-                        3 -> renamePersonId = id
-                        4 -> blockPersonId = id
-                        5 -> deletePersonId = id
-                    }
-                }
+                action?.invoke()
             },
         )
     }
 
     if (deletePersonId != null) {
         val person = data.nearbyPeople.firstOrNull { it.id == deletePersonId }
+        // 转正者已是联系人：不在这里删，提示去通讯录（V3 §4）。
+        val promoted = person?.promotedContactId != null
         WxDialog(
             onDismiss = { deletePersonId = null },
             title = stringResource(R.string.wx_nearby_delete_title),
-            text = person?.let { stringResource(R.string.wx_nearby_delete_text, it.name) },
-            confirmText = stringResource(R.string.wx_nearby_delete_confirm),
-            destructive = true,
-            dismissText = stringResource(R.string.wx_nearby_cancel),
+            text = person?.let {
+                if (promoted) {
+                    stringResource(R.string.wx_nearby_delete_is_contact)
+                } else {
+                    stringResource(R.string.wx_nearby_delete_text, it.name)
+                }
+            },
+            confirmText = stringResource(if (promoted) R.string.wx_close else R.string.wx_nearby_delete_confirm),
+            destructive = !promoted,
+            dismissText = if (promoted) null else stringResource(R.string.wx_nearby_cancel),
             onConfirm = {
-                deletePersonId?.let(module::deleteNearbyPerson)
+                if (!promoted) deletePersonId?.let(module::deleteNearbyPerson)
                 deletePersonId = null
             },
         )
@@ -390,7 +446,7 @@ internal fun WechatNearbyPage(
             data = data,
             onDismiss = { refreshConfirm = false },
             onConfirm = { dropIds, autoTagIds ->
-                module.refreshBatch(dropIds, autoTagIds)
+                module.refreshRandom(dropIds, autoTagIds)
                 refreshConfirm = false
             },
         )
@@ -425,6 +481,66 @@ private fun PersonRow(
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },
         onOpenChat = onOpenChat,
+    )
+}
+
+/**
+ * 两个手动刷新按钮（V3 §1.2 / §1.3）：繁忙时都变淡且不可点；世界书视野变了时按钮②无限呼吸闪烁
+ * （点过之后无论结果如何都停）。
+ */
+@Composable
+private fun NearbyRefreshButtons(
+    busy: Boolean,
+    worldbookDirty: Boolean,
+    onRefreshRandom: () -> Unit,
+    onRefreshWorldbook: () -> Unit,
+) {
+    val transition = rememberInfiniteTransition(label = "nearby-worldbook-blink")
+    val blink by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.4f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "nearby-worldbook-alpha",
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NearbyRefreshButton(
+            text = stringResource(R.string.wx_nearby_refresh_random),
+            enabled = !busy,
+            onClick = onRefreshRandom,
+            modifier = Modifier.weight(1f),
+        )
+        NearbyRefreshButton(
+            text = stringResource(R.string.wx_nearby_refresh_worldbook),
+            enabled = !busy,
+            onClick = onRefreshWorldbook,
+            alpha = if (worldbookDirty) blink else 1f,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun NearbyRefreshButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+) {
+    Text(
+        text = text,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (enabled) Wx.brand else Wx.fg2,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .alpha(if (enabled) alpha else 0.5f)
+            .background(Wx.brand.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp),
     )
 }
 

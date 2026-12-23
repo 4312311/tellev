@@ -13,6 +13,7 @@ import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
+import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.prompt.PromptBuildRequest
 import app.tellev.core.prompt.PromptBuildResult
 import app.tellev.core.prompt.PromptDiagnostics
@@ -1014,6 +1015,23 @@ class WechatComms(
      */
     private suspend fun buildWorldText(sessionId: String, settings: WechatSettings, background: StoryBackground): String {
         if (settings.worldBookIds.isEmpty()) return ""
+        val chunks = worldBookView(sessionId, settings).values.flatMap { active ->
+            active.map { background.expand(it.content.trim()) }
+        }
+        return WechatPromptKit.fitCharBudget(chunks, settings.worldBookCharLimit).joinToString("\n\n")
+    }
+
+    /**
+     * 当前请求视野内的世界书条目（V3 §3.1 / §3.2）：全量注入 = 全部非空条目；关键词模式 =
+     * 与聊天请求 [buildWorldText] 同一套判定（[WechatPromptKit.keyedWorldEntries]、同一份正文
+     * 楼层、同一个 `worldInfoSettings.scanDepth`），微信侧手动勾选/排除条目一并计入。
+     * 世界书扫描与指纹比对都读这一份，保证「看到的」与「聊天注入的」一致。
+     */
+    suspend fun worldBookView(sessionId: String, data: WechatData): Map<String, List<WorldBookEntry>> =
+        worldBookView(sessionId, settingsStore.load().forSession(data))
+
+    private suspend fun worldBookView(sessionId: String, settings: WechatSettings): Map<String, List<WorldBookEntry>> {
+        if (settings.worldBookIds.isEmpty()) return emptyMap()
         val keyed = !settings.worldBookAlwaysInject
         // 关键词模式的扫描材料：正文楼层全文（逐条留好，各条目的扫描深度从末尾往前取）。
         val storyMessages = if (keyed) readStoryMessages(sessionId) else emptyList()
@@ -1021,22 +1039,21 @@ class WechatComms(
             runCatching { dataStore.readWorldInfoSettings().scanDepth }.getOrDefault(12)
         } else 0
         val scanTextOf = WechatPromptKit.depthScanText(storyMessages, scanDepth)
-        val chunks = mutableListOf<String>()
         // 转正的附近的人（第 2 类世界书角色 / 1、3 类档案）要强制注入的条目 id（WechatModuleHooks）。
         val hookPhone = readPhone(sessionId)
+        val views = LinkedHashMap<String, List<WorldBookEntry>>()
         for (id in settings.worldBookIds) {
             val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: continue
             val excluded = settings.worldBookExcludedEntries[id]?.toSet().orEmpty()
             val extra = settings.worldBookExtraEntries[id]?.toSet().orEmpty() +
                 WechatModuleHooks.forcedWorldEntries(sessionId, id, hookPhone)
-            val active = if (keyed) {
+            views[id] = if (keyed) {
                 WechatPromptKit.keyedWorldEntries(book.entries, excluded, extra, entrySearchText = scanTextOf)
             } else {
                 WechatPromptKit.activeWorldEntries(book.entries, excluded, extra)
             }
-            chunks += active.map { background.expand(it.content.trim()) }
         }
-        return WechatPromptKit.fitCharBudget(chunks, settings.worldBookCharLimit).joinToString("\n\n")
+        return views
     }
 
     /**

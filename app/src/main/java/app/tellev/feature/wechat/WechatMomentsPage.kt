@@ -88,9 +88,7 @@ import java.util.Locale
  * post cards with likes, comments and replies. Long presses edit / delete posts and comments —
  * the user's own and the AI's alike. Before the clock is synced (S0) the page is read-only,
  * with the same banner as the chat list.
- *
- * [filterContactId] 非 null（V2 §7.3 联系人资料页的「TA 的朋友圈」）：只列这个联系人的帖子，
- * 没有封面与发布入口，其余互动（点赞 / 评论 / 长按编辑删除）与主朋友圈一致。
+ * 单个联系人的「TA 的朋友圈」不再走本页（V3 §5.1 统一到 WxPersonMomentsPage）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,13 +96,12 @@ internal fun WechatMomentsPage(
     viewModel: WechatViewModel,
     data: WechatData,
     onBack: () -> Unit,
-    filterContactId: String? = null,
 ) {
     val timeSync by viewModel.timeSync.collectAsState()
     val busy by viewModel.busyMoments.collectAsState()
     val aiTimeBusy by viewModel.aiTimeBusy.collectAsState()
     // Entering the page (and any feed change while it is open) clears the unseen count.
-    LaunchedEffect(data.moments.size) { if (filterContactId == null) viewModel.markMomentsSeen() }
+    LaunchedEffect(data.moments.size) { viewModel.markMomentsSeen() }
 
     // Whatever a long-press or a button started.
     var showPublish by rememberSaveable { mutableStateOf(false) }
@@ -122,8 +119,6 @@ internal fun WechatMomentsPage(
     BackHandler(enabled = commentTarget != null) { commentTarget = null }
 
     val readOnly = timeSync.state == WechatViewModel.TimeSyncState.UNSYNCED
-    // 过滤模式（V2 §7.3 联系人「TA 的朋友圈」）的顶栏标题。
-    val filterTitle = filterContactId?.let { id -> data.contact(id)?.displayName().orEmpty() }.orEmpty()
     val listState = rememberLazyListState()
     // 顶栏是浮层：滚过封面后从透明白图标切成 bg0 实底 + 居中标题 + 深色图标。
     val density = LocalDensity.current
@@ -168,16 +163,13 @@ internal fun WechatMomentsPage(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val posts = data.moments
-                    .filter { filterContactId == null || it.contactId == filterContactId }
                     .sortedByDescending { it.no }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    if (filterContactId == null) {
-                        item(key = "moments-header") { MomentsCover(viewModel, data) }
-                    }
+                    item(key = "moments-header") { MomentsCover(viewModel, data) }
                     if (posts.isEmpty()) {
                         item(key = "moments-empty") {
                             Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
@@ -206,17 +198,12 @@ internal fun WechatMomentsPage(
 
         // 浮层顶栏：透明盖在封面渐变上，滚过封面后变实底；过滤模式（TA 的朋友圈）始终实底带标题。
         WxTopBar(
-            title = when {
-                filterContactId != null -> filterTitle
-                scrolledAny -> stringResource(R.string.wx_moments_title)
-                else -> ""
-            },
+            title = if (scrolledAny) stringResource(R.string.wx_moments_title) else "",
             onBack = onBack,
-            overlay = filterContactId == null && !scrolledAny,
+            overlay = !scrolledAny,
             actions = {
                 // The camera opens the publish dialog; unsynced (S0) it stays dark.
-                // 过滤模式（TA 的朋友圈）不给发布入口。
-                if (filterContactId == null) IconButton(onClick = { showPublish = true }, enabled = !readOnly) {
+                IconButton(onClick = { showPublish = true }, enabled = !readOnly) {
                     WxIcon(
                         WxIcCamera,
                         contentDescription = stringResource(R.string.wx_moments_publish),
@@ -226,7 +213,7 @@ internal fun WechatMomentsPage(
                     )
                 }
             },
-            modifier = if (filterContactId != null || scrolledAny) Modifier.background(Wx.bg0) else Modifier,
+            modifier = if (scrolledAny) Modifier.background(Wx.bg0) else Modifier,
         )
 
         // The inline comment input: pinned to the bottom, naming who is being answered.
@@ -724,7 +711,7 @@ internal fun MomentImageGrid(
 
 /** The inline comment input pinned to the page bottom (with its 回复 hint). */
 @Composable
-private fun CommentInputBar(
+internal fun CommentInputBar(
     modifier: Modifier = Modifier,
     replyToName: String?,
     onSend: (String) -> Unit,

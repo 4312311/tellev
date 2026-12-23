@@ -2,6 +2,7 @@ package app.tellev.feature.wechat
 
 import app.tellev.feature.wechat.map.WechatMapPage
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
+import app.tellev.feature.wechat.nearby.WxPersonMomentsPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -602,15 +603,16 @@ private fun WechatScreenContent(
             }
         }
         // 联系人的「TA 的朋友圈」：盖在资料页上（照资料页的推层模式；退场动画用最后一次 id 撑住）。
+        // V3 §5.1：与附近的人共用同一个个人页（contactId 模式读主流），带滑返手势。
         if (contactMomentsId != null) lastContactMomentsId = contactMomentsId
-        WxSlideOver(visible = contactMomentsId != null) {
+        WxSlideOver(visible = contactMomentsId != null, swipeBack = { contactMomentsId = null }) {
             val shownMomentsId = contactMomentsId ?: lastContactMomentsId
             if (shownMomentsId != null) {
-                WechatMomentsPage(
+                WxPersonMomentsPage(
                     viewModel = viewModel,
                     data = data,
+                    contactId = shownMomentsId,
                     onBack = { contactMomentsId = null },
-                    filterContactId = shownMomentsId,
                 )
             }
         }

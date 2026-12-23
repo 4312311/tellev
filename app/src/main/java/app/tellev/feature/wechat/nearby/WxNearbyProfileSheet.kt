@@ -96,7 +96,6 @@ internal fun WxNearbyProfileSheet(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp),
             ) {
-                val worldEntryText = rememberWorldEntryText(person)
                 // 头部：大头像 + 姓名 / 性别 / 地点 / 状态。
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     WxAvatar(file = rememberNearbyAvatarFile(person), name = person.name, size = 64.dp, corner = 12.dp)
@@ -157,28 +156,11 @@ internal fun WxNearbyProfileSheet(
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                     if (!hasSurface) {
-                        if (worldEntryText.isNotBlank()) {
-                            Text(
-                                stringResource(R.string.wx_person_worldbook_profile),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Wx.fg2,
-                                modifier = Modifier.padding(bottom = 4.dp),
-                            )
-                            Text(
-                                worldEntryText,
-                                fontSize = 13.sp,
-                                lineHeight = 20.sp,
-                                color = Wx.fg0,
-                                modifier = Modifier.padding(bottom = 6.dp),
-                            )
-                        } else {
-                            Text(
-                                stringResource(R.string.wx_person_unknown),
-                                fontSize = 13.sp,
-                                color = Wx.fg2,
-                            )
-                        }
+                        Text(
+                            stringResource(R.string.wx_person_unknown),
+                            fontSize = 13.sp,
+                            color = Wx.fg2,
+                        )
                     }
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), profile.signature)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_age_band), profile.ageBand)
@@ -187,9 +169,9 @@ internal fun WxNearbyProfileSheet(
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), figure)
                     // 说话风格不做栏（V2 §5.2：靠聊）。
                 }
-                // 隐藏层（仅转正后可见）。
+                // 隐藏层（V3 §6：调试期长期放开，不做加好友门槛）。
                 val hidden = profile.hidden
-                val hasHidden = promoted && listOf(
+                val hasHidden = listOf(
                     hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
                     hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
                     profile.personality, profile.relations, profile.bio,
@@ -216,8 +198,8 @@ internal fun WxNearbyProfileSheet(
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), profile.bio)
                     }
                 }
-                // TA 当时主动找你的原因（敲门 reason；V2 §8.3）。
-                if (promoted && knockReason.isNotBlank()) {
+                // TA 当时主动找你的原因（敲门 reason；V2 §8.3 / V3 §6：非空即显示，含未加好友）。
+                if (knockReason.isNotBlank()) {
                     Column(Modifier.padding(top = 12.dp)) {
                         Text(
                             stringResource(R.string.wx_person_field_knock_reason),
@@ -250,24 +232,8 @@ internal fun WxNearbyProfileSheet(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (person.recentNotes.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.wx_person_field_notes),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Wx.fg1,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                    )
-                    person.recentNotes.take(4).forEach { note ->
-                        Text(
-                            "· $note",
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
-                            color = Wx.fg0,
-                            modifier = Modifier.padding(vertical = 1.dp),
-                        )
-                    }
-                }
+                // V3 §6：档案面板不再展示最近小动态（数据保留，心情刷新 / 敲门提示词仍用）；
+                // 列表卡片的 statusText（此刻在干什么）保留不动。
                 if (person.impressions.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -310,20 +276,3 @@ internal fun WxNearbyProfileSheet(
     }
 }
 
-/** 世界书角色（第 2 类）实时读条目正文当档案（条目被改跟着变）。 */
-@Composable
-private fun rememberWorldEntryText(person: WxNearbyPerson): String {
-    val ref = person.worldBookRef
-    val graph = LocalTellevGraph.current
-    var text by remember(ref?.bookId, ref?.entryId) { mutableStateOf("") }
-    LaunchedEffect(ref?.bookId, ref?.entryId) {
-        if (ref == null || ref.bookId.isBlank() || ref.entryId.isBlank()) {
-            text = ""
-            return@LaunchedEffect
-        }
-        text = runCatching {
-            graph.dataStore.readWorldBook(ref.bookId).entries.firstOrNull { it.id == ref.entryId }?.content.orEmpty()
-        }.getOrDefault("").trim()
-    }
-    return text
-}

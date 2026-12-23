@@ -2303,6 +2303,10 @@
     <string name="wx_map_issue_too_many">More than 16 local places</string>
     <string name="wx_nearby_title">People Nearby</string>
     <string name="wx_nearby_refresh_batch">Refresh</string>
+    <string name="wx_nearby_refresh_random">Refresh random strangers</string>
+    <string name="wx_nearby_refresh_worldbook">Refresh world book strangers</string>
+    <string name="wx_nearby_empty_guide">Tap the buttons above to generate people nearby</string>
+    <string name="wx_nearby_delete_is_contact">Already a friend — delete them from Contacts</string>
     <string name="wx_discover_map_entry">Map</string>
     <string name="wx_discover_nearby_entry">People Nearby</string>
     <string name="wx_hi_title">Say Hi</string>

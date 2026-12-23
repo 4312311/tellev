@@ -459,6 +459,7 @@ internal fun WechatMapPage(
             WxNearbyProfileSheet(
                 person = person,
                 placeName = map?.places?.firstOrNull { it.name == person.placeName }?.displayName.orEmpty(),
+                knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null

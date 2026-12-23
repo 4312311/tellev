@@ -3025,6 +3025,8 @@ object WechatPromptKit {
         val sb = StringBuilder()
         sb.append(jailbreak).append("\n\n")
         sb.append(rules).append("\n\n")
+        // V3 §5.5：定位在槽位里是「可选」，槽位文本老用户已固化——改在请求组装处追加一行。
+        sb.append("动态请尽量带上 location 定位属性（多数动态都有定位），从「微信联系人」的常在地点或动态语境里选地名。\n\n")
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")

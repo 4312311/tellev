@@ -2295,6 +2295,10 @@ wx_map_issue_overlap	Too close to another place	他の場所と近すぎます	�
 wx_map_issue_too_many	More than 16 local places	ローカル地点が16件を超えています	로컬 장소가 16개를 초과합니다
 wx_nearby_title	People Nearby	近くの人	근처의 사람들
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침
+wx_nearby_refresh_random	Refresh random strangers	ランダムな見知らぬ人を更新	무작위 낯선 사람 새로고침
+wx_nearby_refresh_worldbook	Refresh world book strangers	世界書の見知らぬ人を更新	월드북 낯선 사람 새로고침
+wx_nearby_empty_guide	Tap the buttons above to generate people nearby	上のボタンを押して近くの人を生成	위 버튼을 눌러 근처 사람을 생성하세요
+wx_nearby_delete_is_contact	Already a friend — delete them from Contacts	すでに友達です。連絡先から削除してください	이미 친구입니다. 주소록에서 삭제하세요
 wx_hi_subtitle	Stranger · temporary chat	陌生人 · 臨時会話	낯선 사람 · 임시 대화
 wx_hi_add_friend	Add friend	加好友	친구 추가
 wx_hi_add_friend_text	They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.	由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语	상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다

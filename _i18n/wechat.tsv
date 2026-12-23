@@ -710,6 +710,10 @@ wx_map_issue_overlap	与其他地点距离过近
 wx_map_issue_too_many	本地地点超过 16 个上限
 wx_nearby_title	附近的人
 wx_nearby_refresh_batch	换一批
+wx_nearby_refresh_random	刷新随机陌生人
+wx_nearby_refresh_worldbook	刷新世界书陌生人
+wx_nearby_empty_guide	点上方按钮，生成附近的人
+wx_nearby_delete_is_contact	已是好友，请到通讯录删除
 wx_discover_map_entry	地图
 wx_discover_nearby_entry	附近的人
 wx_hi_title	打招呼
