@@ -1095,6 +1095,237 @@ class WechatComms(
         }
     }
 
+    // ----------------------------------------------------------------------
+    // 模块任务统一出口（V2 §2.2：跟随强力破限 + 预设路径 + 回退提示）
+    // ----------------------------------------------------------------------
+
+    /**
+     * 模块任务的统一 AI 出口（V2）：按 [WechatSettings.presetMode] 分两条路径——
+     *  - **普通路径**：与旧 [runModuleGeneration] 同构（system = instruction，user = userTurn），
+     *    唯一差别是设置改读 [forSession]（会话级世界书勾选生效）；开关关着且产出为空时
+     *    报错文案带「可开启强力破限模式后重试」（灰色内容普通路径常被拒）。
+     *  - **预设路径**：复用聊天预设路径的构造骨架（合成任务卡 / persona / 正文楼层 +
+     *    微信聊天记录垫前 / 手机世界书 / 连续历史 metadata），尾注是模块任务声明；产出为空
+     *    或 [WxModuleTask.validate] 判无效时**回退普通路径重试一次并给一条轻提示**（不静默）。
+     */
+    suspend fun runModuleTask(sessionId: String, data: WechatData, task: WxModuleTask): WxModuleGeneration {
+        if (!enabled()) return WxModuleGeneration(false, error = disabledError)
+        val settings = settingsStore.load().forSession(data)
+        val config = resolveProviderConfig(settings)
+            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_no_provider))
+        if (!settings.presetMode) return runModuleTaskNormal(config, settings, task)
+        val engine = promptEngine ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
+        val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
+        // 引擎的模板求值禁止主线程（同聊天回复分支）。
+        val messages = withContext(Dispatchers.Default) {
+            buildPresetModeModuleMessages(sessionId, settings, data, data.nowMillis, config.providerType, preset, engine, task)
+        }
+        val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))
+        val text = (generated as? Generated.Text)?.value
+        val valid = text != null && text.isNotBlank() && (task.validate?.invoke(text) ?: true)
+        if (valid) return WxModuleGeneration(true, text = text!!)
+        // 回退（必须提示，不静默）：轻提示照 reportError / notice 条走。
+        reportModuleFallbackNotice()
+        return runModuleTaskNormal(config, settings, task)
+    }
+
+    /** 模块任务的普通路径：产出为空且开关关着 → 报错文案带「可开启强力破限模式后重试」。 */
+    private suspend fun runModuleTaskNormal(config: ProviderConfig, settings: WechatSettings, task: WxModuleTask): WxModuleGeneration {
+        return when (val generated = runGeneration(config, task.instruction, task.userTurn, settings)) {
+            is Generated.Text -> WxModuleGeneration(true, text = generated.value)
+            Generated.Empty -> WxModuleGeneration(
+                false,
+                error = UiStrings.get(S.wx_error_empty_reply) + UiStrings.get(S.wx_module_empty_hint),
+            )
+            is Generated.Failed -> WxModuleGeneration(false, error = generated.message)
+        }
+    }
+
+    /** 回退轻提示（调用方注入）：模块侧宿主把 [WxModuleCommsNotice] 接到 snackbar 通道。 */
+    private fun reportModuleFallbackNotice() {
+        fallbackNotice?.invoke(UiStrings.get(S.wx_module_fallback_notice))
+    }
+
+    /** 模块回退轻提示的出口（WechatViewModel 注入；null = 没人接，静默但不影响回退本身）。 */
+    internal var fallbackNotice: ((String) -> Unit)? = null
+
+    /**
+     * 模块预设路径的消息列表（Exposed for tests）：合成任务卡（description = 任务说明，
+     * scenario = 联系人 / 附近的人 / 朋友圈 / 同城动态材料）+ persona = 我 + 正文最近楼层
+     * （聊天记录垫在最前，system 楼层不计 depth）+ 手机世界书 + 「历史保持连续」metadata；
+     * 尾注 = 模块任务声明（压轴）。代发同款：摘掉预设的 assistant 预填——那是对方台词的
+     * 开场，垫在后台任务前面只会把人带偏。
+     */
+    suspend fun buildPresetModeModuleMessages(
+        sessionId: String,
+        settings: WechatSettings,
+        data: WechatData,
+        nowMillis: Long,
+        providerType: String,
+        preset: GenerationPreset,
+        engine: PromptEngine,
+        task: WxModuleTask,
+    ): List<PromptMessage> {
+        val ctx = task.context
+        val scenario = listOf(
+            ctx.contacts.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.CONTACTS)}】\n$it" },
+            ctx.nearby.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.NEARBY)}】\n$it" },
+            ctx.moments.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.MOMENTS)}】\n$it" },
+            ctx.feed.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.FEED)}】\n$it" },
+        ).filterNotNull().joinToString("\n\n")
+        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
+        // 材料楼层（system，垫在最前）：微信聊天记录 + 正文最近剧情。
+        val floors = mutableListOf<ChatMessage>()
+        if (ctx.chats.isNotBlank()) {
+            floors += ChatMessage(
+                id = "wxm-chats",
+                role = MessageRole.System,
+                name = "",
+                content = "【微信聊天记录】以下是用户最近的微信聊天记录（节选）：\n${ctx.chats}",
+                createdAtMillis = 0L,
+            )
+        }
+        if (ctx.story.isNotBlank()) {
+            floors += ChatMessage(
+                id = "wxm-story",
+                role = MessageRole.System,
+                name = "",
+                content = "【${WxModuleContext.headerOf(WxModuleMaterials.STORY)}】\n${ctx.story}",
+                createdAtMillis = 0L,
+            )
+        }
+        val userInput = task.userTurn
+        val macroFloors = floors + ChatMessage(
+            id = "wxm-input",
+            role = MessageRole.User,
+            name = data.userInfo.nickname.ifBlank { "User" },
+            content = userInput,
+            createdAtMillis = nowMillis,
+        )
+        val out = engine.build(
+            PromptBuildRequest(
+                character = WechatPromptKit.presetModeCharacter("地图与附近的人", task.instruction, scenario),
+                persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, ctx.me),
+                messages = floors,
+                worldBooks = worldBooks,
+                preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
+                userInput = userInput,
+                providerType = providerType,
+                metadata = buildJsonObject { put("continuousChatHistory", JsonPrimitive(true)) },
+                macroMessages = macroFloors,
+            ),
+        ).messages
+        return WechatPromptKit.withPresetModeTail(out, WX_MODULE_TASK_TAIL)
+    }
+
+    // ----------------------------------------------------------------------
+    // 模块材料采集（V2 §2.4 / §2.5）
+    // ----------------------------------------------------------------------
+
+    /**
+     * 按 [kinds]（[moduleTaskMaterials] 的产出）采集模块材料；总开关是
+     * [WxModuleContextSettings]（settings.mapContext），两边取交集——配置关掉的材料
+     * 即使调用要也不采。全部与聊天请求同源（会话设置 [forSession]、宏展开、世界书预算）。
+     */
+    suspend fun collectModuleContext(sessionId: String, data: WechatData, kinds: Set<String>): WxModuleContext {
+        val settings = settingsStore.load().forSession(data)
+        val cfg = settings.mapContext
+        val background = storyBackground(sessionId, data.userInfo.nickname)
+        fun want(key: String) = key in kinds
+        return WxModuleContext(
+            character = if (want(WxModuleMaterials.CHARACTER) && cfg.character) background.characterContext else "",
+            worldBook = if (want(WxModuleMaterials.WORLD_BOOK) && cfg.worldBook) buildWorldText(sessionId, settings, background) else "",
+            story = if (want(WxModuleMaterials.STORY) && cfg.story && settings.includeStoryContext) {
+                WechatPromptKit.storyLines(
+                    readStoryMessages(sessionId), cfg.storyFloors, settings.storyContextFilter,
+                    WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
+                ).joinToString("\n")
+            } else "",
+            chats = if (want(WxModuleMaterials.CHATS) && cfg.chats) moduleChatsText(data, settings, cfg) else "",
+            contacts = if (want(WxModuleMaterials.CONTACTS) && cfg.contacts) moduleContactsText(data, background) else "",
+            moments = if (want(WxModuleMaterials.MOMENTS) && cfg.moments) moduleMomentsText(data, cfg) else "",
+            nearby = if (want(WxModuleMaterials.NEARBY) && cfg.nearby) moduleNearbyText(data) else "",
+            feed = if (want(WxModuleMaterials.FEED) && cfg.feed) moduleFeedText(data, cfg) else "",
+            me = if (want(WxModuleMaterials.ME) && cfg.me) {
+                buildString {
+                    append(data.userInfo.nickname)
+                    if (data.userInfo.description.isNotBlank()) {
+                        append("：").append(background.expand(data.userInfo.description).take(200))
+                    }
+                }
+            } else "",
+        )
+    }
+
+    /** 微信聊天记录（节选）：每个会话取最近 [WxModuleContextSettings.chatLimit] 条、只取 [WxModuleContextSettings.chatDays] 天内（微信时间；-1 = 不限）。 */
+    private fun moduleChatsText(data: WechatData, settings: WechatSettings, cfg: WxModuleContextSettings): String {
+        if (data.chats.isEmpty()) return ""
+        val floor = if (cfg.chatDays < 0) 0L else data.nowMillis - cfg.chatDays * 24L * 60 * 60 * 1000
+        val blocks = data.chats.mapNotNull { chat ->
+            val recent = chat.messages.filter { it.createdAtMillis >= floor }.takeLast(cfg.chatLimit.coerceAtLeast(1))
+            if (recent.isEmpty()) return@mapNotNull null
+            val name = data.chatDisplayName(chat)
+            val body = WechatPromptKit.formatHistory(data, chat.copy(messages = recent), recent.size, mediaTier = settings.slotTier(WechatPromptSlot.SINGLE))
+            "与「$name」的聊天记录：\n$body"
+        }
+        return blocks.take(12).joinToString("\n\n")
+    }
+
+    /** 联系人档案（名字、关系、身份；V2 §10.2 的行格式）。 */
+    private fun moduleContactsText(data: WechatData, background: StoryBackground): String =
+        data.contacts.take(20).joinToString("\n") { c ->
+            buildString {
+                append("- ").append(contactPromptName(c))
+                if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
+                if (c.relation.isNotBlank()) append("，关系：").append(background.expand(c.relation).take(80))
+                if (c.persona.isNotBlank()) append("，身份：").append(background.expand(c.persona).take(160))
+            }
+        }
+
+    /** 联系人朋友圈（最近 [WxModuleContextSettings.momentsLimit] 条；带定位）。 */
+    private fun moduleMomentsText(data: WechatData, cfg: WxModuleContextSettings): String {
+        val posts = data.moments.take(cfg.momentsLimit.coerceAtLeast(1))
+        if (posts.isEmpty()) return ""
+        return posts.joinToString("\n") { post ->
+            val author = data.momentAuthorName(post.contactId.ifBlank { WX_ME })
+            val loc = post.location?.takeIf { it.isNotBlank() }?.let { "（定位：$it）" }.orEmpty()
+            "- $author：${post.text.take(120)}$loc"
+        }
+    }
+
+    /** 已互动的附近的人档案（名字｜身份｜常在地点；§10.2 行格式）。 */
+    private fun moduleNearbyText(data: WechatData): String {
+        val people = data.nearbyPeople.filter { it.interacted || it.promotedContactId != null }
+        if (people.isEmpty()) return ""
+        return people.joinToString("\n") { p ->
+            buildString {
+                append("- ").append(p.name)
+                if (p.gender.isNotBlank()) append("，").append(p.gender)
+                p.profile.identity.takeIf { it.isNotBlank() }?.let { append("｜身份：").append(it) }
+                p.placeName.takeIf { it.isNotBlank() }?.let { append("｜常在地点：").append(it) }
+                p.profile.hidden.intent.takeIf { it.isNotBlank() && it != WX_INTENT_CHAT }?.let { append("｜来意：").append(it) }
+                p.mood?.mood?.takeIf { it.isNotBlank() }?.let { append("｜心情：").append(it) }
+                p.statusText.takeIf { it.isNotBlank() }?.let { append("｜").append(it.take(60)) }
+            }
+        }
+    }
+
+    /** 同城动态（最近 [WxModuleContextSettings.feedLimit] 条）。 */
+    private fun moduleFeedText(data: WechatData, cfg: WxModuleContextSettings): String {
+        val posts = data.localFeed?.posts.orEmpty().take(cfg.feedLimit.coerceAtLeast(1))
+        if (posts.isEmpty()) return ""
+        return posts.joinToString("\n") { post ->
+            val author = when (post.authorKind) {
+                WX_ME, WechatLocalFeedOps.KIND_ME -> data.userInfo.nickname
+                WechatLocalFeedOps.KIND_CONTACT -> data.contact(post.authorId)?.displayName() ?: post.authorId
+                else -> data.nearbyPeople.firstOrNull { it.id == post.authorId }?.name ?: post.authorId
+            }
+            val loc = post.placeName.takeIf { it.isNotBlank() }?.let { "（在$it）" }.orEmpty()
+            "- $author：${post.text.take(120)}$loc"
+        }
+    }
+
     /**
      * Parse [reply] into messages of their own types and append them to the window. Exposed for
      * tests.

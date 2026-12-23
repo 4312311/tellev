@@ -72,7 +72,13 @@ import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WX_API_CUSTOM
 import app.tellev.core.wechat.WX_API_MAIN
+import app.tellev.core.wechat.WX_NEARBY_GENDER_ANY
+import app.tellev.core.wechat.WX_NEARBY_GENDER_FEMALE_LEAN
+import app.tellev.core.wechat.WX_NEARBY_GENDER_FEMALE_ONLY
 import app.tellev.core.wechat.WxCustomApiProfile
+import app.tellev.core.wechat.WxModuleContextSettings
+import app.tellev.core.wechat.WxModuleMaterials
+import app.tellev.core.wechat.normalizeNearbyGenderMode
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_EN
 import app.tellev.core.wechat.WX_AVATAR_FORMAT_TAGS
@@ -105,6 +111,7 @@ import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.chat.ChatSessionAssets
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.serialization.builtins.ListSerializer
@@ -369,7 +376,7 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             leading = { WxIconChip(WxIcTime, Wx.coral) },
                         )
                         WxCell(
-                            title = stringResource(R.string.wx_settings_nearby),
+                            title = stringResource(R.string.wx_settings_map_nearby),
                             onClick = { page = "nearby" },
                             leading = { WxIconChip(WxIcNearby, Wx.brand) },
                             showDivider = false,
@@ -411,7 +418,7 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
         WechatStorySettingsPage(viewModel, settings, data, onBack = { page = "" })
     }
     WxSlideOver(visible = page == "nearby") {
-        WechatNearbySettingsPage(viewModel, settings, onBack = { page = "" })
+        WechatNearbySettingsPage(viewModel, settings, data, onBack = { page = "" })
     }
 
     // 资料编辑层与头像弹层：必须留在上面这个 Box 里——Pager 页内容只摆放第一个
@@ -988,49 +995,266 @@ private fun WechatAppearanceSettingsPage(
 }
 
 /**
- * 「附近的人」设置：主动敲门频率（每个刷新段最多几人来敲门，0~3 可选，0 = 关闭）。
- * 选择立即存进 [WechatSettings.knockMaxPerSegment]，下次懒刷新生效。
+ * 「地图与附近的人」设置（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §1）：附近的人性别、灰色人群
+ * 总开关、每段主动敲门人数、模块上下文注入（[WxModuleContextSettings]）与黑名单管理。
+ * 全部存 [WechatSettings]（全局），选择立即落盘。
  */
 @Composable
 private fun WechatNearbySettingsPage(
     viewModel: WechatViewModel,
     settings: WechatSettings,
+    data: WechatData,
     onBack: () -> Unit,
 ) {
     val toast = rememberSavedToast()
-    val current = WechatGreetingOps.clampKnocksPerSegment(settings.knockMaxPerSegment)
-    WechatSubPage(stringResource(R.string.wx_settings_nearby), onBack) {
+    fun save(transform: (WechatSettings) -> WechatSettings) {
+        viewModel.saveSettings(transform(viewModel.settings.value))
+        toast()
+    }
+    WechatSubPage(stringResource(R.string.wx_settings_map_nearby), onBack) {
         Column(Modifier.padding(16.dp)) {
-            WxSectionTitle(stringResource(R.string.wx_nearby_knock_setting))
+            // 性别（V2 §1 / §6）：作用于批量生成与敲门候选。
+            WxSectionTitle(stringResource(R.string.wx_nearby_gender_setting))
             WxCellsGroup {
-                (0..WechatGreetingOps.KNOCK_SETTING_MAX).forEachIndexed { index, value ->
-                    Column(
-                        Modifier
+                val modes: List<Pair<String, String>> = listOf(
+                    WX_NEARBY_GENDER_FEMALE_ONLY to stringResource(R.string.wx_nearby_gender_female_only),
+                    WX_NEARBY_GENDER_FEMALE_LEAN to stringResource(R.string.wx_nearby_gender_female_lean),
+                    WX_NEARBY_GENDER_ANY to stringResource(R.string.wx_nearby_gender_any),
+                )
+                val currentMode = normalizeNearbyGenderMode(settings.nearbyGenderMode)
+                modes.forEachIndexed { index, (value, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                viewModel.saveSettings(viewModel.settings.value.copy(knockMaxPerSegment = value))
-                                toast()
+                                save { it.copy(nearbyGenderMode = value) }
                             }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(
-                                selected = current == value,
-                                onClick = {
-                                    viewModel.saveSettings(viewModel.settings.value.copy(knockMaxPerSegment = value))
-                                    toast()
-                                },
-                            )
+                        RadioButton(selected = currentMode == value, onClick = { save { it.copy(nearbyGenderMode = value) } })
+                        Text(label, fontSize = 17.sp, color = Wx.fg0)
+                    }
+                    if (index < modes.lastIndex) {
+                        Box(
+                            Modifier
+                                .padding(start = 40.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Wx.line),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.wx_nearby_gender_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
+            )
+            Spacer(Modifier.height(16.dp))
+            // 灰色人群总开关（V2 §6）：关 = 提示词不教灰色来意、解析到的一律丢弃。
+            WxCellsGroup {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wx_nearby_edge_setting), fontSize = 17.sp, color = Wx.fg0)
+                        Text(
+                            stringResource(R.string.wx_nearby_edge_hint),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Wx.fg1,
+                        )
+                    }
+                    Switch(
+                        checked = settings.nearbyEdgePeople,
+                        onCheckedChange = { save { s -> s.copy(nearbyEdgePeople = it) } },
+                    )
+                }
+            }
+            // 敲门频率（沿用既有设置项）。
+            Spacer(Modifier.height(16.dp))
+            WxSectionTitle(stringResource(R.string.wx_nearby_knock_setting))
+            WxCellsGroup {
+                val current = WechatGreetingOps.clampKnocksPerSegment(settings.knockMaxPerSegment)
+                (0..WechatGreetingOps.KNOCK_SETTING_MAX).forEachIndexed { index, value ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { save { it.copy(knockMaxPerSegment = value) } }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        RadioButton(
+                            selected = current == value,
+                            onClick = { save { it.copy(knockMaxPerSegment = value) } },
+                        )
+                        Text(
+                            stringResource(R.string.wx_nearby_knock_option, value),
+                            fontSize = 17.sp,
+                            color = Wx.fg0,
+                        )
+                    }
+                    if (index < WechatGreetingOps.KNOCK_SETTING_MAX) {
+                        Box(
+                            Modifier
+                                .padding(start = 40.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Wx.line),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.wx_nearby_knock_setting_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
+            )
+            // 模块上下文注入（V2 §2.4）：开关一组 + 数量五项。
+            Spacer(Modifier.height(16.dp))
+            WxSectionTitle(stringResource(R.string.wx_nearby_ctx_setting))
+            WxCellsGroup {
+                val ctx = settings.mapContext
+                val switches = listOf(
+                    WxModuleMaterials.CHARACTER to R.string.wx_ctx_character,
+                    WxModuleMaterials.WORLD_BOOK to R.string.wx_ctx_world_book,
+                    WxModuleMaterials.STORY to R.string.wx_ctx_story,
+                    WxModuleMaterials.CHATS to R.string.wx_ctx_chats,
+                    WxModuleMaterials.CONTACTS to R.string.wx_ctx_contacts,
+                    WxModuleMaterials.MOMENTS to R.string.wx_ctx_moments,
+                    WxModuleMaterials.NEARBY to R.string.wx_ctx_nearby,
+                    WxModuleMaterials.FEED to R.string.wx_ctx_feed,
+                    WxModuleMaterials.ME to R.string.wx_ctx_me,
+                )
+                switches.forEachIndexed { index, (key, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = ctx.section(key),
+                            onCheckedChange = { on ->
+                                save { s ->
+                                    s.copy(mapContext = with(s.mapContext) { setSection(key, on) })
+                                }
+                            },
+                        )
+                    }
+                    if (index < switches.lastIndex) {
+                        Box(
+                            Modifier
+                                .padding(start = 16.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Wx.line),
+                        )
+                    }
+                }
+            }
+            WxCellsGroup(Modifier.padding(top = 8.dp)) {
+                val ctx = settings.mapContext
+                val numbers = listOf(
+                    WxContextNumber.STORY_FLOORS to R.string.wx_ctx_story_floors,
+                    WxContextNumber.CHAT_LIMIT to R.string.wx_ctx_chat_limit,
+                    WxContextNumber.CHAT_DAYS to R.string.wx_ctx_chat_days,
+                    WxContextNumber.MOMENTS_LIMIT to R.string.wx_ctx_moments_limit,
+                    WxContextNumber.FEED_LIMIT to R.string.wx_ctx_feed_limit,
+                )
+                numbers.forEachIndexed { index, (key, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                        Text("${ctx.number(key)}", fontSize = 16.sp, color = Wx.fg1, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text(
+                            "−",
+                            fontSize = 20.sp,
+                            color = Wx.brand,
+                            modifier = Modifier
+                                .clickable {
+                                    save { s ->
+                                        s.copy(mapContext = s.mapContext.setNumber(key, s.mapContext.number(key) - 1))
+                                    }
+                                }
+                                .padding(horizontal = 10.dp),
+                        )
+                        Text(
+                            "+",
+                            fontSize = 18.sp,
+                            color = Wx.brand,
+                            modifier = Modifier
+                                .clickable {
+                                    save { s ->
+                                        s.copy(mapContext = s.mapContext.setNumber(key, s.mapContext.number(key) + 1))
+                                    }
+                                }
+                                .padding(horizontal = 10.dp),
+                        )
+                    }
+                    if (index < numbers.lastIndex) {
+                        Box(
+                            Modifier
+                                .padding(start = 16.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Wx.line),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.wx_nearby_ctx_hint),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = Wx.fg1,
+            )
+            // 黑名单（V2 §9.5）：只记名字，可移出。
+            Spacer(Modifier.height(16.dp))
+            WxSectionTitle(stringResource(R.string.wx_nearby_blocklist_setting))
+            WxCellsGroup {
+                if (data.nearbyBlocklist.isEmpty()) {
+                    Text(
+                        stringResource(R.string.wx_nearby_blocklist_empty),
+                        fontSize = 15.sp,
+                        color = Wx.fg2,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                } else {
+                    data.nearbyBlocklist.forEachIndexed { index, name ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(name, fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
                             Text(
-                                stringResource(R.string.wx_nearby_knock_option, value),
-                                fontSize = 17.sp,
-                                color = Wx.fg0,
+                                stringResource(R.string.wx_nearby_blocklist_remove),
+                                fontSize = 15.sp,
+                                color = Wx.brand,
+                                modifier = Modifier
+                                    .clickable {
+                                        viewModel.scope.launch {
+                                            viewModel.updatePhone {
+                                                it.copy(nearbyBlocklist = it.nearbyBlocklist - name)
+                                            }
+                                            toast()
+                                        }
+                                    }
+                                    .padding(horizontal = 8.dp),
                             )
                         }
-                        if (index < WechatGreetingOps.KNOCK_SETTING_MAX) {
+                        if (index < data.nearbyBlocklist.lastIndex) {
                             Box(
                                 Modifier
-                                    .padding(start = 40.dp)
+                                    .padding(start = 16.dp)
                                     .fillMaxWidth()
                                     .height(1.dp)
                                     .background(Wx.line),
@@ -1039,15 +1263,69 @@ private fun WechatNearbySettingsPage(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                stringResource(R.string.wx_nearby_knock_setting_hint),
+                stringResource(R.string.wx_nearby_blocklist_hint),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = Wx.fg1,
             )
         }
     }
+}
+
+/** 模块上下文配置的布尔项键（设置页开关用）。 */
+private fun WxModuleContextSettings.section(key: String): Boolean = when (key) {
+    WxModuleMaterials.CHARACTER -> character
+    WxModuleMaterials.WORLD_BOOK -> worldBook
+    WxModuleMaterials.STORY -> story
+    WxModuleMaterials.CHATS -> chats
+    WxModuleMaterials.CONTACTS -> contacts
+    WxModuleMaterials.MOMENTS -> moments
+    WxModuleMaterials.NEARBY -> nearby
+    WxModuleMaterials.FEED -> feed
+    WxModuleMaterials.ME -> me
+    else -> false
+}
+
+private fun WxModuleContextSettings.setSection(key: String, value: Boolean): WxModuleContextSettings = when (key) {
+    WxModuleMaterials.CHARACTER -> copy(character = value)
+    WxModuleMaterials.WORLD_BOOK -> copy(worldBook = value)
+    WxModuleMaterials.STORY -> copy(story = value)
+    WxModuleMaterials.CHATS -> copy(chats = value)
+    WxModuleMaterials.CONTACTS -> copy(contacts = value)
+    WxModuleMaterials.MOMENTS -> copy(moments = value)
+    WxModuleMaterials.NEARBY -> copy(nearby = value)
+    WxModuleMaterials.FEED -> copy(feed = value)
+    WxModuleMaterials.ME -> copy(me = value)
+    else -> this
+}
+
+/** 模块上下文配置的数量项键与取值范围。 */
+private object WxContextNumber {
+    const val STORY_FLOORS = "storyFloors"
+    const val CHAT_LIMIT = "chatLimit"
+    const val CHAT_DAYS = "chatDays"
+    const val MOMENTS_LIMIT = "momentsLimit"
+    const val FEED_LIMIT = "feedLimit"
+}
+
+private fun WxModuleContextSettings.number(key: String): Int = when (key) {
+    WxContextNumber.STORY_FLOORS -> storyFloors
+    WxContextNumber.CHAT_LIMIT -> chatLimit
+    WxContextNumber.CHAT_DAYS -> chatDays
+    WxContextNumber.MOMENTS_LIMIT -> momentsLimit
+    WxContextNumber.FEED_LIMIT -> feedLimit
+    else -> 0
+}
+
+private fun WxModuleContextSettings.setNumber(key: String, value: Int): WxModuleContextSettings = when (key) {
+    WxContextNumber.STORY_FLOORS -> copy(storyFloors = value.coerceIn(0, 100))
+    WxContextNumber.CHAT_LIMIT -> copy(chatLimit = value.coerceIn(1, 200))
+    WxContextNumber.CHAT_DAYS -> copy(chatDays = value.coerceIn(-1, 30))
+    WxContextNumber.MOMENTS_LIMIT -> copy(momentsLimit = value.coerceIn(1, 100))
+    WxContextNumber.FEED_LIMIT -> copy(feedLimit = value.coerceIn(1, 100))
+    else -> this
 }
 
 @Composable

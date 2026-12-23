@@ -2475,6 +2475,36 @@ object S {
     const val wx_nearby_stats_plain = "wx_nearby_stats_plain"
     const val wx_person_worldbook_profile = "wx_person_worldbook_profile"
     const val wx_coming_soon = "wx_coming_soon"
+    const val wx_settings_map_nearby = "wx_settings_map_nearby"
+    const val wx_nearby_gender_setting = "wx_nearby_gender_setting"
+    const val wx_nearby_gender_female_only = "wx_nearby_gender_female_only"
+    const val wx_nearby_gender_female_lean = "wx_nearby_gender_female_lean"
+    const val wx_nearby_gender_any = "wx_nearby_gender_any"
+    const val wx_nearby_gender_hint = "wx_nearby_gender_hint"
+    const val wx_nearby_edge_setting = "wx_nearby_edge_setting"
+    const val wx_nearby_edge_hint = "wx_nearby_edge_hint"
+    const val wx_nearby_ctx_setting = "wx_nearby_ctx_setting"
+    const val wx_nearby_ctx_hint = "wx_nearby_ctx_hint"
+    const val wx_ctx_character = "wx_ctx_character"
+    const val wx_ctx_world_book = "wx_ctx_world_book"
+    const val wx_ctx_story = "wx_ctx_story"
+    const val wx_ctx_chats = "wx_ctx_chats"
+    const val wx_ctx_contacts = "wx_ctx_contacts"
+    const val wx_ctx_moments = "wx_ctx_moments"
+    const val wx_ctx_nearby = "wx_ctx_nearby"
+    const val wx_ctx_feed = "wx_ctx_feed"
+    const val wx_ctx_me = "wx_ctx_me"
+    const val wx_ctx_story_floors = "wx_ctx_story_floors"
+    const val wx_ctx_chat_limit = "wx_ctx_chat_limit"
+    const val wx_ctx_chat_days = "wx_ctx_chat_days"
+    const val wx_ctx_moments_limit = "wx_ctx_moments_limit"
+    const val wx_ctx_feed_limit = "wx_ctx_feed_limit"
+    const val wx_nearby_blocklist_setting = "wx_nearby_blocklist_setting"
+    const val wx_nearby_blocklist_hint = "wx_nearby_blocklist_hint"
+    const val wx_nearby_blocklist_empty = "wx_nearby_blocklist_empty"
+    const val wx_nearby_blocklist_remove = "wx_nearby_blocklist_remove"
+    const val wx_module_fallback_notice = "wx_module_fallback_notice"
+    const val wx_module_empty_hint = "wx_module_empty_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2482,7 +2512,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2470).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2500).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4980,9 +5010,39 @@ object S {
         "wx_nearby_stats_plain" to R.string.wx_nearby_stats_plain,
         "wx_person_worldbook_profile" to R.string.wx_person_worldbook_profile,
         "wx_coming_soon" to R.string.wx_coming_soon,
+        "wx_settings_map_nearby" to R.string.wx_settings_map_nearby,
+        "wx_nearby_gender_setting" to R.string.wx_nearby_gender_setting,
+        "wx_nearby_gender_female_only" to R.string.wx_nearby_gender_female_only,
+        "wx_nearby_gender_female_lean" to R.string.wx_nearby_gender_female_lean,
+        "wx_nearby_gender_any" to R.string.wx_nearby_gender_any,
+        "wx_nearby_gender_hint" to R.string.wx_nearby_gender_hint,
+        "wx_nearby_edge_setting" to R.string.wx_nearby_edge_setting,
+        "wx_nearby_edge_hint" to R.string.wx_nearby_edge_hint,
+        "wx_nearby_ctx_setting" to R.string.wx_nearby_ctx_setting,
+        "wx_nearby_ctx_hint" to R.string.wx_nearby_ctx_hint,
+        "wx_ctx_character" to R.string.wx_ctx_character,
+        "wx_ctx_world_book" to R.string.wx_ctx_world_book,
+        "wx_ctx_story" to R.string.wx_ctx_story,
+        "wx_ctx_chats" to R.string.wx_ctx_chats,
+        "wx_ctx_contacts" to R.string.wx_ctx_contacts,
+        "wx_ctx_moments" to R.string.wx_ctx_moments,
+        "wx_ctx_nearby" to R.string.wx_ctx_nearby,
+        "wx_ctx_feed" to R.string.wx_ctx_feed,
+        "wx_ctx_me" to R.string.wx_ctx_me,
+        "wx_ctx_story_floors" to R.string.wx_ctx_story_floors,
+        "wx_ctx_chat_limit" to R.string.wx_ctx_chat_limit,
+        "wx_ctx_chat_days" to R.string.wx_ctx_chat_days,
+        "wx_ctx_moments_limit" to R.string.wx_ctx_moments_limit,
+        "wx_ctx_feed_limit" to R.string.wx_ctx_feed_limit,
+        "wx_nearby_blocklist_setting" to R.string.wx_nearby_blocklist_setting,
+        "wx_nearby_blocklist_hint" to R.string.wx_nearby_blocklist_hint,
+        "wx_nearby_blocklist_empty" to R.string.wx_nearby_blocklist_empty,
+        "wx_nearby_blocklist_remove" to R.string.wx_nearby_blocklist_remove,
+        "wx_module_fallback_notice" to R.string.wx_module_fallback_notice,
+        "wx_module_empty_hint" to R.string.wx_module_empty_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2470).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2500).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7480,5 +7540,35 @@ object S {
         "wx_nearby_stats_plain" to "附近 %1\$d 人",
         "wx_person_worldbook_profile" to "世界书档案",
         "wx_coming_soon" to "该功能暂未开放",
+        "wx_settings_map_nearby" to "地图与附近的人",
+        "wx_nearby_gender_setting" to "附近的人性别",
+        "wx_nearby_gender_female_only" to "仅女性",
+        "wx_nearby_gender_female_lean" to "女多男少",
+        "wx_nearby_gender_any" to "不限",
+        "wx_nearby_gender_hint" to "作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响",
+        "wx_nearby_edge_setting" to "灰色人群",
+        "wx_nearby_edge_hint" to "关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃",
+        "wx_nearby_ctx_setting" to "模块上下文注入",
+        "wx_nearby_ctx_hint" to "地图 / 附近的人的 AI 调用能看到的材料",
+        "wx_ctx_character" to "角色卡背景",
+        "wx_ctx_world_book" to "世界书",
+        "wx_ctx_story" to "正文剧情",
+        "wx_ctx_chats" to "微信聊天记录",
+        "wx_ctx_contacts" to "联系人档案",
+        "wx_ctx_moments" to "联系人朋友圈",
+        "wx_ctx_nearby" to "已互动的附近的人",
+        "wx_ctx_feed" to "同城动态",
+        "wx_ctx_me" to "我的身份",
+        "wx_ctx_story_floors" to "正文层数",
+        "wx_ctx_chat_limit" to "每会话条数",
+        "wx_ctx_chat_days" to "聊天天数",
+        "wx_ctx_moments_limit" to "朋友圈条数",
+        "wx_ctx_feed_limit" to "动态条数",
+        "wx_nearby_blocklist_setting" to "黑名单",
+        "wx_nearby_blocklist_hint" to "只记名字：AI 生成同名的人会被直接丢弃",
+        "wx_nearby_blocklist_empty" to "黑名单是空的",
+        "wx_nearby_blocklist_remove" to "移出",
+        "wx_module_fallback_notice" to "强力破限路径没有返回有效结果，已改用普通模式重试",
+        "wx_module_empty_hint" to "；可开启强力破限模式后重试",
     )
 }

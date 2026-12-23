@@ -133,6 +133,11 @@ class WechatViewModel(
     private val _data = MutableStateFlow(WechatData())
     override val data: StateFlow<WechatData> = _data
 
+    init {
+        // 模块预设路径回退普通路径时的轻提示（V2 §2.2：不静默）走 error snackbar 通道。
+        comms.fallbackNotice = { message -> _error.value = message }
+    }
+
     /** 扩展模块的宿主接线（地图 / 附近的人 / 打招呼 / 同城动态；设计纪要 §18.2）。 */
     override val scope: CoroutineScope get() = viewModelScope
     internal val mapModule by lazy { WxMapModule(this) }

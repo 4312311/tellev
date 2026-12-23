@@ -2465,3 +2465,33 @@ wx_nearby_menu_view	View profile	プロフィールを見る	프로필 보기
 wx_nearby_stats_plain	%1$d people nearby	近くに %1$d 人	근처 %1$d명
 wx_person_worldbook_profile	World book profile	世界観設定アーカイブ	세계관 설정 프로필
 wx_coming_soon	This feature is not available yet	この機能はまだ利用できません	이 기능은 아직 사용할 수 없습니다
+wx_settings_map_nearby	Map & People Nearby	マップと近くの人	지도 & 근처 사람
+wx_nearby_gender_setting	People nearby gender	近くの人の性別	근처 사람 성별
+wx_nearby_gender_female_only	Female only	女性のみ	여성만
+wx_nearby_gender_female_lean	Mostly female	女性多め	여성 위주
+wx_nearby_gender_any	Any	指定なし	제한 없음
+wx_nearby_gender_hint	Applies to batch generation and knock candidates (men never knock in female-only mode); world book characters are unaffected	一括生成の性別指定と訪問候補に適用されます（女性のみでは男性は訪ねてきません）。世界書のキャラクターは影響を受けません	일괄 생성 성별과 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다
+wx_nearby_edge_setting	Gray-area people	グレー層の人々	그레이 인물
+wx_nearby_edge_hint	When off, no gray / illegal-intent people are generated; parsed ones are always dropped	オフにするとグレー / 違法な意図を持つ人物は生成されず、解釈されたものは破棄されます	끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다
+wx_nearby_ctx_setting	Module context injection	モジュール文脈注入	모듈 컨텍스트 주입
+wx_nearby_ctx_hint	Materials the Map / People Nearby AI calls can see	マップ / 近くの人の AI 呼び出しが参照できる素材	지도 / 근처 사람 AI 호출이 볼 수 있는 자료
+wx_ctx_character	Character card background	キャラカード背景	캐릭터 카드 배경
+wx_ctx_world_book	World book	世界書	세계서
+wx_ctx_story	Story floors	本文プロット	본문 스토리
+wx_ctx_chats	WeChat chat history	WeChat チャット履歴	WeChat 채팅 기록
+wx_ctx_contacts	Contact profiles	連絡先プロフィール	연락처 프로필
+wx_ctx_moments	Contact Moments	連絡先のモーメンツ	연락처 모먼트
+wx_ctx_nearby	Interacted people nearby	交流した近くの人	교류한 근처 사람
+wx_ctx_feed	Local feed	ローカルフィード	로컬 피드
+wx_ctx_me	My identity	私の身分	내 신분
+wx_ctx_story_floors	Story floors	本文の層数	본문 층수
+wx_ctx_chat_limit	Messages per chat	各履歴の件数	채팅당 건수
+wx_ctx_chat_days	Chat days	チャット日数	채팅 일수
+wx_ctx_moments_limit	Moments count	モーメンツ件数	모먼트 건수
+wx_ctx_feed_limit	Feed count	フィード件数	피드 건수
+wx_nearby_blocklist_setting	Blocklist	ブロックリスト	차단 목록
+wx_nearby_blocklist_hint	Names only: AI-generated people with the same name are dropped	名前のみを記録：同名の生成結果は破棄されます	이름만 기록: 같은 이름의 생성물은 바로 버려집니다
+wx_nearby_blocklist_empty	Blocklist is empty	ブロックリストは空です	차단 목록이 비어 있습니다
+wx_nearby_blocklist_remove	Remove	解除	해제
+wx_module_fallback_notice	The jailbreak-preset path returned no valid result; retried in normal mode	強力解除パスから有効な結果が得られず、通常モードで再試行しました	강력 해제 경로에서 유효한 결과가 없어 일반 모드로 재시도했습니다
+wx_module_empty_hint	; You can enable jailbreak-preset mode and retry	；強力解除モードを有効にして再試行できます	；강력 해제 모드를 켜고 다시 시도할 수 있습니다
