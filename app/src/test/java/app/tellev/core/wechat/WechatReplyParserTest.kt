@@ -937,6 +937,21 @@ class WechatReplyParserTest {
         assertEquals("[愣了下](轻快)我[image]标签只是字", speech.text)
     }
 
+    @Test fun `interleaved action brackets do not break inner thoughts or segment parsing`() {
+        val parsed = WechatReplyParser.parseLines(
+            "[21:22] [视频通话·语音]江棠: [吓了一跳[内心]往后缩](惊魂未定，语速快)你干嘛！[凑近镜头皱着眉](疑惑，语速慢)怎么了？[内心]真吓到了",
+        ).single()
+        assertEquals(WX_MSG_TEXT, parsed.type)
+        assertEquals(
+            "[吓了一跳[内心]往后缩](惊魂未定，语速快)你干嘛！[凑近镜头皱着眉](疑惑，语速慢)怎么了？",
+            parsed.text,
+        )
+        assertEquals("真吓到了", parsed.inner)
+        // 多个动作段夹在语气段之间：有台词就不是纯动作行；只有动作段 + 语气括号没台词才算。
+        assertFalse(WechatReplyParser.isActionOnlySpeech("[往后一缩](惊魂未定)你干嘛！[凑近镜头](疑惑)"))
+        assertTrue(WechatReplyParser.isActionOnlySpeech("[往后一缩][凑近镜头](疑惑)"))
+    }
+
     @Test fun `action-only call lines merge into the adjacent speech line`() {
         val lines = WechatReplyParser.parseLines(
             "[21:22] [视频通话]江棠: （屏幕一晃，画面切过来）\n" +

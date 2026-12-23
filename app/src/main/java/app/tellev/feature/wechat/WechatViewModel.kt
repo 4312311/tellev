@@ -2159,12 +2159,18 @@ class WechatViewModel(
         // 「通话时长 mm:ss」里的数字仍是真实秒数，作为独立参数传下去。
         val text = UiStrings.get(S.wx_call_duration, WechatPromptKit.callClock(elapsed))
         val realSec = (elapsed / 1000L).toInt()
+        val transform: (WechatData) -> WechatData = { current ->
+            val endedAt = maxOf(current.nowMillis, session.startedAtMillis)
+            val updated = WechatReplyAssembler.withEndedCall(current, session.callId, endedAt, text, realSec)
+            if (updated === current) current else updated.copy(nowMillis = endedAt)
+        }
+        // 先乐观更新内存态：挂断瞬间聊天列表/聊天窗就能看到「通话时长」记录，不用等下面
+        // 整份 JSON 读改写落盘（JournaledFileWriter 备份 + fsync 可能慢上百毫秒到数秒）。
+        val optimistic = transform(_data.value)
+        if (optimistic !== _data.value) _data.value = optimistic
         viewModelScope.launch {
-            updatePhone { current ->
-                val endedAt = maxOf(current.nowMillis, session.startedAtMillis)
-                val updated = WechatReplyAssembler.withEndedCall(current, session.callId, endedAt, text, realSec)
-                if (updated === current) current else updated.copy(nowMillis = endedAt)
-            }
+            // 落盘 transform 幂等（withEndedCall 见已有记录不再追加）：乐观态还没落盘时补写。
+            updatePhone(transform)
         }
     }
 

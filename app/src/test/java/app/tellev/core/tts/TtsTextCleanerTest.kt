@@ -51,6 +51,20 @@ class TtsTextCleanerTest {
     }
 
     @Test
+    fun cleanDropsMultipleSquareBracketActionsInOneLine() {
+        // 一行多段 `[动作](语气)台词[动作](语气)台词`：所有 [ ] 都剥，语气括号按 provider 语义保留/剥除。
+        val line = "[往后一缩](惊魂未定，语速快)你干嘛突然砸屏幕！[凑近镜头皱着眉](又气又好笑，压低声)吓死我了……"
+        assertEquals(
+            "(惊魂未定，语速快)你干嘛突然砸屏幕！ (又气又好笑，压低声)吓死我了……",
+            TtsTextCleaner.clean(line),
+        )
+        assertEquals(
+            "你干嘛突然砸屏幕！ 吓死我了……",
+            TtsTextCleaner.clean(line, stripParentheses = true),
+        )
+    }
+
+    @Test
     fun cleanKeepsParenthesesContentUnlessRequested() {
         assertEquals("（笑）哈哈 好", TtsTextCleaner.clean("（笑）哈哈\n好"))
         assertEquals("哈哈 好", TtsTextCleaner.clean("（笑）哈哈\n好", stripParentheses = true))

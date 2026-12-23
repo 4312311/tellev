@@ -1122,13 +1122,16 @@ class WechatComms(
         if (fresh.isEmpty() && actions.isEmpty()) return emptyList()
         // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
         if (!enabled()) return emptyList()
+        // 未读只数私聊列表里看得见的消息：通话内容消息（带 callId 且非 system）会被私聊列表
+        // 过滤掉，计进 unread 会让未读红点虚高、进窗的逐条揭示把新落地的话通记录也一起压住。
+        val visibleNew = fresh.count { it.callId == null || it.type == WX_MSG_SYSTEM }
         val written = runCatching {
             store.update(sessionId) { current ->
                 val updated = if (current.chat(chatId) == null) current else current.copy(
                     chats = current.chats.map {
                         if (it.id != chatId) it else it.copy(
                             messages = it.messages + fresh,
-                            unread = if (markUnread) it.unread + fresh.size else 0,
+                            unread = if (markUnread) it.unread + visibleNew else 0,
                         )
                     },
                 )

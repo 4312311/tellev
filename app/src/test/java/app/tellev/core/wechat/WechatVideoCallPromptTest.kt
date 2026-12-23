@@ -54,7 +54,11 @@ class WechatVideoCallPromptTest {
         assertTrue(turn.contains("朗读指令采用 VoxCPM2 可控克隆格式，写在对应片段最前面的半角圆括号 ( ) 内"))
         assertTrue(turn.contains("小括号必须用英文半角"))
         assertTrue(turn.contains("每段必须带 1 个括号"))
-        assertTrue(turn.contains("动作中括号 [ ]（可选）"))
+        assertTrue(turn.contains("动作中括号 [ ]（可选，按段挂）"))
+        assertTrue(turn.contains("一行可以有多个 [ ]"))
+        assertTrue(turn.contains("每个 [ ] 必须紧跟一段带台词的小括号"))
+        assertTrue(turn.contains("什么时候写：动作、姿态、表情、视线、镜头状态有新变化的那一段"))
+        assertTrue(turn.contains("什么时候不写：紧接上一条的补句、连发短句、追问、改口"))
         assertTrue(turn.contains("[偏过脸躲开镜头，手指无意识绞着衣角](压低声，气声重，语速慢)"))
         assertTrue(turn.contains("中括号只供显示、不会送进语音"))
         assertTrue(turn.contains("方言角色需同步替换正文词汇与语序"))
@@ -71,9 +75,10 @@ class WechatVideoCallPromptTest {
         assertTrue(prompt.contains("禁止只有括号没有正文，也不要输出无括号的台词"))
         assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: [把手机凑近了些，屏幕里还映着刚睡醒的乱发](急促，语速快，音量高)欸？看得到我吗？"))
         assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: [偏过脸躲开镜头，手指无意识绞着衣角](压低声，气声重，语速慢)啧，别乱晃手机……(撒娇，尾音扬)哎呀，你到底在不在听我说话～"))
-        assertTrue(prompt.contains("[23:17] [视频通话·语音]{{chatName}}: [眼眶泛红，咬着下唇别过头，抬手把额前碎发拨到耳后](恼怒，语速快，音量高)"))
+        assertTrue(prompt.contains("[23:17] [视频通话·语音]{{chatName}}: [被这破网气到别过头，抬手把手机往桌上磕了一下](恼怒，语速快，音量高)哈？这破网怎么又卡！[随即又凑近镜头，挑了挑眉](戏谑，语速慢，带笑意)"))
         // 动作写中括号放台词最前，语气用小括号；示例里保留一条不带动作的台词示可省略。
-        assertTrue(prompt.contains("动作中括号 [ ]（可选）"))
+        assertTrue(prompt.contains("动作中括号 [ ]（可选，按段挂）"))
+        assertTrue(prompt.contains("一行可以有多个 [ ]"))
         assertTrue(prompt.contains("[23:15] [视频通话·语音]{{chatName}}: (平缓，语速稳，气声轻)嗯，信号刚晃了下，这会儿稳了。"))
         // 示例里没有只剩括号的段，也没有旧版全角动作括号混进台词。
         assertTrue(!prompt.contains("（把手机举高了些"))
@@ -137,9 +142,11 @@ class WechatVideoCallPromptTest {
         assertTrue(text.contains("条数节奏沿用第 12 条"))
         assertTrue(text.contains("这个版本没有画面"))
         // 文字版与生图版同一套台词格式：动作中括号放最前、英文半角小括号写语气。
-        assertTrue(text.contains("动作中括号 [ ]（可选）"))
+        assertTrue(text.contains("动作中括号 [ ]（可选，按段挂）"))
+        assertTrue(text.contains("一行可以有多个 [ ]"))
         assertTrue(text.contains("小括号必须用英文半角"))
         assertTrue(text.contains("[23:15] [视频通话·语音]{{chatName}}: [把手机凑近了些，屏幕里还映着刚睡醒的乱发](急促，语速快，音量高)欸？听得到我说话吗？"))
+        assertTrue(text.contains("[23:17] [视频通话·语音]{{chatName}}: [被这破网气到别过头，抬手把手机往桌上磕了一下](恼怒，语速快，音量高)哈？这破网怎么又卡！[随即又凑近镜头，挑了挑眉](戏谑，语速慢，带笑意)"))
         assertTrue(!text.contains("（凑近镜头）你再说一遍"))
         // 图像帧相关的东西整套不在文字版默认文案里。
         assertTrue(!text.contains("[视频通话·画面]{{chatName}}"))
@@ -318,6 +325,24 @@ class WechatVideoCallPromptTest {
         val silent = WechatReplyAssembler.withCallLastFrame(failed, "call-1", "user/images/call-1-f2.png")
         assertEquals(failed.chat("p1")!!.messages.size, silent.chat("p1")!!.messages.size)
         assertEquals("user/images/call-1-f2.png", silent.videoCalls.first { it.id == "call-1" }.lastFramePath)
+    }
+
+    @Test fun `ending a call twice keeps a single duration record`() {
+        val d0 = WechatReplyAssembler.withNewCall(
+            data(contact("p1", "林雨")).copy(nowMillis = 0L),
+            WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
+        )
+        val once = WechatReplyAssembler.withEndedCall(
+            d0, "call-1", endedAtMillis = 106_000L, durationText = "通话时长 01:45", durationSec = 105,
+        )
+        // 挂断先做内存乐观更新、随后异步落盘会再跑一次 transform：幂等，不能落两条记录。
+        val twice = WechatReplyAssembler.withEndedCall(
+            once, "call-1", endedAtMillis = 106_000L, durationText = "通话时长 01:45", durationSec = 105,
+        )
+        val records = twice.chat("p1")!!.messages.filter { it.callId == "call-1" && it.type == WX_MSG_SYSTEM }
+        assertEquals(1, records.size)
+        assertEquals("通话时长 01:45", records.single().text)
+        assertEquals(105, twice.videoCalls.first { it.id == "call-1" }.durationSec)
     }
 
     @Test fun `ending a call writes the duration record with the call id`() {

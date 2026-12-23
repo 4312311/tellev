@@ -243,9 +243,27 @@ object WechatReplyParser {
      * the text then comes back untouched.
      */
     fun splitInnerThought(text: String): Pair<String, String> {
-        // 动作中括号在台词最前——[内心] 从它之后开始找，动作文字里的方括号不参与判定。
-        val searchFrom = leadingActionEnd(text).let { if (it > 0) it else 0 }
-        val mark = INNER_OPEN.find(text, searchFrom) ?: return text to ""
+        // [内心]/[心声]/[os] 标记只在方括号动作段之外认（2026-12-22 一行可有多个 [动作] 段）：
+        // 动作文字里写到这些字样不算内心标记，按方括号嵌套深度跳过。
+        var depth = 0
+        var cursor = 0
+        var mark: MatchResult? = null
+        val matches = INNER_OPEN.findAll(text).iterator()
+        while (matches.hasNext()) {
+            val m = matches.next()
+            while (cursor < m.range.first) {
+                when (text[cursor]) {
+                    '[' -> depth++
+                    ']' -> if (depth > 0) depth--
+                }
+                cursor++
+            }
+            if (depth == 0) {
+                mark = m
+                break
+            }
+        }
+        if (mark == null) return text to ""
         val spoken = text.substring(0, mark.range.first).trim()
         var inner = text.substring(mark.range.last + 1).trim()
         if (inner.isNotEmpty()) {
@@ -1117,10 +1135,14 @@ object WechatReplyParser {
 
     /** Whether [content] opens with a media declare or prompt tag (a frame line, not speech). */
     private fun looksLikeMediaContent(content: String): Boolean {
-        // 跳过台词最前面的动作中括号 [动作/神态]（2026-12-22）：它只是显示内容，
-        // 不该因为它后面的文字/标签被当成画面行。
-        val actionEnd = leadingActionEnd(content)
-        val body = if (actionEnd > 0) content.substring(actionEnd).trimStart() else content
+        // 跳过台词前面的一个或多个动作中括号 [动作/神态]（2026-12-22）：它们只是显示内容，
+        // 不该因为其后的文字/标签被当成画面行。
+        var body = content
+        while (true) {
+            val actionEnd = leadingActionEnd(body)
+            if (actionEnd <= 0) break
+            body = body.substring(actionEnd).trimStart()
+        }
         val (declare, rest) = MediaTagScanner.takeLeadingDeclare(body)
         return declare != null || MEDIA_HEAD.containsMatchIn(rest.trimStart())
     }

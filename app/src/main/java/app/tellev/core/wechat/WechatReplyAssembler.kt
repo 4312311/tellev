@@ -1134,6 +1134,12 @@ object WechatReplyAssembler {
         durationSec: Int,
     ): WechatData {
         val call = data.videoCalls.firstOrNull { it.id == callId } ?: return data
+        // 幂等：该通话已有「通话时长」系统记录就不重复追加（挂断时内存先乐观落一条、
+        // 随后异步落盘可能对同一场通话再跑一次 transform——2026-12-22）。
+        val hasRecord = data.chats.any { chat ->
+            chat.type == WX_CHAT_SINGLE && chat.contactId == call.contactId &&
+                chat.messages.any { it.callId == callId && it.type == WX_MSG_SYSTEM }
+        }
         val record = WxMessage(
             id = newId(), senderId = "", type = WX_MSG_SYSTEM, text = durationText,
             createdAtMillis = maxOf(endedAtMillis, call.startedAtMillis), callId = callId,
@@ -1142,7 +1148,7 @@ object WechatReplyAssembler {
             videoCalls = data.videoCalls.map {
                 if (it.id != callId) it else it.copy(endedAtMillis = endedAtMillis, durationSec = durationSec)
             },
-            chats = data.chats.map {
+            chats = if (hasRecord) data.chats else data.chats.map {
                 if (it.type == WX_CHAT_SINGLE && it.contactId == call.contactId) {
                     it.copy(messages = it.messages + record)
                 } else {
@@ -1187,16 +1193,52 @@ object WechatReplyAssembler {
         data class Tag(val originalTag: String, val isVideo: Boolean, val declare: String) : MediaSegment()
     }
 
+    /** 画面/declare 结构方括号标签：不算动作段（媒体扫描照常处理）。 */
+    private val STRUCTURAL_SQUARE_TAG =
+        Regex("""^\[/?(?:image|img|video|img_Declare|video_Declare|pic_Declare)]$""", RegexOption.IGNORE_CASE)
+
     /**
-     * 台词最前面的动作中括号 `[动作/神态]`（通话新格式 `[动作](语气)台词`）：动作文字里的
-     * 方括号不是媒体标签，扫描媒体标签时跳过这一段（2026-12-22）。
+     * 台词里的动作中括号段 `[动作/神态]`（通话新格式，一行可有多个、夹在语气段之间）：
+     * 按方括号配对找出所有非结构标签区间（包住嵌套，如 `[想发[image]又算了]` 整体算一个
+     * 动作段）；媒体标签扫描跳过这些区间，动作文字里的方括号不会被当成媒体标签（2026-12-22）。
      */
+    private fun actionBracketSpans(text: String): List<IntRange> {
+        val spans = mutableListOf<IntRange>()
+        var i = 0
+        while (i < text.length) {
+            if (text[i] != '[') {
+                i++
+                continue
+            }
+            var depth = 0
+            var j = i
+            while (j < text.length) {
+                when (text[j]) {
+                    '[' -> depth++
+                    ']' -> {
+                        depth--
+                        if (depth == 0) break
+                    }
+                }
+                j++
+            }
+            if (j >= text.length) {
+                i++
+                continue
+            }
+            val bracket = text.substring(i, j + 1)
+            if (!STRUCTURAL_SQUARE_TAG.matches(bracket)) spans += i..j
+            i = j + 1
+        }
+        return spans
+    }
+
     private fun splitMediaSegments(text: String): List<MediaSegment> {
-        val actionEnd = WechatReplyParser.leadingActionEnd(text)
+        val actionSpans = actionBracketSpans(text)
         val tags = MediaTagScanner.scanMediaTagsMulti(
             text,
             listOf(DEFAULT_MEDIA_TAG_REGEX, DEFAULT_MEDIA_VIDEO_TAG_REGEX),
-        ).filter { it.matchIndex >= actionEnd }.sortedBy { it.matchIndex }
+        ).filter { tag -> actionSpans.none { tag.matchIndex in it } }.sortedBy { it.matchIndex }
         if (tags.isEmpty()) {
             return if (text.isBlank()) emptyList() else listOf(MediaSegment.Text(text.trim()))
         }
