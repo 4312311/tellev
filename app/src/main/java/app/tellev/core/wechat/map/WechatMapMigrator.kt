@@ -1,6 +1,7 @@
 package app.tellev.core.wechat.map
 
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxMapData
@@ -24,7 +25,26 @@ object WechatMapMigrator {
     /** A→H 契约：入口只有这一个；调用方不需要知道细节。 */
     fun migrate(data: WechatData): WechatData {
         val map = data.map ?: return data
-        if (map.mapSchema >= WX_MAP_SCHEMA_V2) return data
+        if (map.mapSchema >= WX_MAP_SCHEMA_CURRENT) return data
+        // V2 之前：旧 id 引用换算成地点名；已是 V2 档（schema == 1）的直接跳到类型归一。
+        val base = if (map.mapSchema < WX_MAP_SCHEMA_V2) migrateNames(data) else data
+        return migrateTypes(base)
+    }
+
+    /** 类型体系 v3：home → house（建筑形态），road / 未知类型 → other。 */
+    private fun migrateTypes(data: WechatData): WechatData {
+        val map = data.map ?: return data
+        return data.copy(
+            map = map.copy(
+                places = map.places.map { it.copy(type = WxMapPlaceTypes.normalize(it.type)) },
+                mapSchema = WX_MAP_SCHEMA_CURRENT,
+            ),
+        )
+    }
+
+    /** V2：旧 id 引用 → 地点名。 */
+    private fun migrateNames(data: WechatData): WechatData {
+        val map = data.map ?: return data
         // 旧 id → 最终地点名。manualName 优先（用户改过名）；重名时首个地点赢（与解析去重口径一致）。
         val idToName = LinkedHashMap<String, String>()
         val places = map.places.map { place ->

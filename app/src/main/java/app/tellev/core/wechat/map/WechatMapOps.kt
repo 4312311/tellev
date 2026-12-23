@@ -1,7 +1,7 @@
 package app.tellev.core.wechat.map
 
 import app.tellev.core.wechat.WechatData
-import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
+import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
@@ -32,6 +32,7 @@ object WechatMapOps {
                     hangouts = v.hangouts.map { it.ref(oldName, newName) },
                 ) },
                 myPlace = map.myPlace.ref(oldName, newName),
+                myHomes = map.myHomes.map { it.ref(oldName, newName) },
             ),
             contacts = data.contacts.map { c ->
                 if (c.placeName == oldName) c.copy(placeName = newName) else c
@@ -68,11 +69,14 @@ object WechatMapOps {
             places = places,
             createdAtMillis = current.createdAtMillis,
             lastValidation = null,
-            mapSchema = WX_MAP_SCHEMA_V2,
+            mapSchema = WX_MAP_SCHEMA_CURRENT,
         )
         val names = preMap.places.mapTo(HashSet()) { it.name.trim() }
-        // contactDefaults 引用了新图没有的名字 → 置空（V2 §4.3）。
-        val nextMap = preMap.copy(contactDefaults = preMap.contactDefaults.mapValues { (_, v) -> v.blankUnknown(names) })
+        // contactDefaults / myHomes 引用了新图没有的名字 → 置空（V2 §4.3）。
+        val nextMap = preMap.copy(
+            contactDefaults = preMap.contactDefaults.mapValues { (_, v) -> v.blankUnknown(names) },
+            myHomes = preMap.myHomes.map { it.trim() }.filter { it.isNotEmpty() && it in names }.distinct(),
+        )
         val retained = data.nearbyPeople.filter { keepThroughFullReplace(it) }
         val removedIds = data.nearbyPeople.filterNot { keepThroughFullReplace(it) }.mapTo(HashSet()) { it.id }
         return data.copy(
@@ -217,7 +221,7 @@ object WechatMapOps {
     /** 只改给出来的字段；○（planned=false）补齐 x/y 后转已规划。 */
     private fun applyUpdate(place: WxPlace, update: WxMapGenerator.WxMapIncUpdate): WxPlace {
         var p = place
-        update.type?.let { p = p.copy(type = it.trim().lowercase()) }
+        update.type?.let { p = p.copy(type = WxMapPlaceTypes.normalize(it)) }
         if (update.x != null && update.y != null) {
             p = p.copy(x = update.x, y = update.y)
             if (!p.planned && p.region.isBlank()) p = p.copy(planned = true)
@@ -291,7 +295,7 @@ object WechatMapOps {
 
     /**
      * 「X 住在这里 / Y 在这里」：删地点前要确认的依据——保底作息表（contactDefaults）、
-     * 联系人或附近的人的 placeName 指向它。返回 true = 有人住 / 常去，需要确认。
+     * 我的住处（myHomes）、联系人或附近的人的 placeName 指向它。返回 true = 有人住 / 常去，需要确认。
      */
     fun hasInhabitants(data: WechatData, placeName: String): Boolean {
         val name = placeName.trim()
@@ -302,6 +306,7 @@ object WechatMapOps {
         ) {
             return true
         }
+        if (data.map?.myHomes?.contains(name) == true) return true
         if (data.contacts.any { it.placeName == name }) return true
         if (data.nearbyPeople.any { it.placeName == name }) return true
         return false
@@ -331,6 +336,7 @@ object WechatMapOps {
                     hangouts = v.hangouts.filterNot { it == name },
                 ) },
                 myPlace = map.myPlace.takeIf { it != name }.orEmpty(),
+                myHomes = map.myHomes.filterNot { it == name },
             ),
             contacts = data.contacts.map { c -> if (c.placeName == name) c.copy(placeName = null) else c },
             nearbyPeople = data.nearbyPeople.map { p -> if (p.placeName == name) p.copy(placeName = "") else p },

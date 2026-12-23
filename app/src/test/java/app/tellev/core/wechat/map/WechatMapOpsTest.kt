@@ -286,4 +286,38 @@ class WechatMapOpsTest {
         assertEquals("梧桐街咖啡店", out.contacts.single().placeName)
         assertTrue(out.map!!.places.first { it.name == "梧桐街咖啡店" }.renamedByUser)
     }
+
+    // ------------------------------------------------------------------
+    // 「家」是属性（myHomes），跟着地点改名 / 删除 / 全量替换走
+    // ------------------------------------------------------------------
+
+    private fun homesData() = WechatData(
+        map = WxMapData(
+            id = "m",
+            places = listOf(
+                WxPlace(name = "小窝", type = "house", x = 0.2f, y = 0.2f),
+                WxPlace(name = "老家", type = "house", x = 0.8f, y = 0.8f),
+            ),
+            myHomes = listOf("小窝", "老家"),
+        ),
+    )
+
+    @Test fun `my homes follow rename delete and full replace`() {
+        val data = homesData()
+        // 住客属性：算「有人住」，删地点要先确认。
+        assertTrue(WechatMapOps.hasInhabitants(data, "老家"))
+        // 改名级联。
+        val renamed = WechatMapOps.renamePlaceCascade(data, "小窝", "新窝")!!
+        assertEquals(listOf("新窝", "老家"), renamed.map!!.myHomes)
+        // 删除级联。
+        val removed = WechatMapOps.removePlaceCascade(data, "老家")!!
+        assertEquals(listOf("小窝"), removed.map!!.myHomes)
+        // 全量替换：新图没有的家剔除。
+        val parsed = data.map!!.copy(
+            places = listOf(WxPlace(name = "小窝", type = "house", x = 0.25f, y = 0.25f)),
+            myHomes = listOf("小窝", "老家"),
+        )
+        val full = WechatMapOps.applyFullMapReplace(data.map!!, parsed, data)
+        assertEquals(listOf("小窝"), full.map!!.myHomes)
+    }
 }

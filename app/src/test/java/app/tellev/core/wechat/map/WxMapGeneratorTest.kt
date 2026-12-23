@@ -1,6 +1,6 @@
 package app.tellev.core.wechat.map
 
-import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
+import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxPlace
@@ -45,7 +45,7 @@ class WxMapGeneratorTest {
         assertEquals(3, map.places.size)
         // 合法坐标收下。
         assertEquals(0.2f, map.places[0].x, 1e-6f)
-        assertEquals("home", map.places[0].type)
+        assertEquals("house", map.places[0].type)
         assertEquals("ai", map.places[0].source)
         // 名称即 ID：id 不再自动补；远方地点 region 原样保留。
         assertEquals("", map.places[1].id)
@@ -103,7 +103,7 @@ class WxMapGeneratorTest {
         )
         // §10.2 关键句。
         assertTrue(prompt.contains("地点名就是地点的唯一标识，全图不能重名"))
-        assertTrue(prompt.contains("6~16 个"))
+        assertTrue(prompt.contains("10~16 个"))
         assertTrue(prompt.contains("两两点距 ≥ 0.05"))
         assertTrue(prompt.contains("地点名全图唯一"))
         assertTrue(prompt.contains("禁止建筑内部空间"))
@@ -285,7 +285,7 @@ class WxMapGeneratorTest {
             "s",
         )!!
         // schema 已是 v2：迁移器不会再动它。
-        assertEquals(WX_MAP_SCHEMA_V2, map.mapSchema)
+        assertEquals(WX_MAP_SCHEMA_CURRENT, map.mapSchema)
         assertEquals("家", map.districts.single().places.single())
         assertEquals("家", map.myPlace)
     }
@@ -312,7 +312,39 @@ class WxMapGeneratorTest {
         }
         assertTrue(map.places.all { it.x in 0f..1f && it.y in 0f..1f })
         assertEquals("家", map.myPlace)
+        assertEquals(listOf("家"), map.myHomes)
         // 保底模板直接过得了校验。
         assertTrue(WxMapEngineReal().validate(map).ok)
+    }
+
+    // ------------------------------------------------------------------
+    // 类型体系 v3：建筑形态（home 退出枚举）+ 我的住处（属性）
+    // ------------------------------------------------------------------
+
+    @Test fun `types normalize to building forms with legacy mapping`() {
+        val text = """
+            {"worldName":"x","places":[
+              {"name":"家","type":"home","x":0.2,"y":0.2},
+              {"name":"路口","type":"road","x":0.4,"y":0.4},
+              {"name":"健身房","type":"gym","x":0.6,"y":0.6},
+              {"name":"城堡","type":"castle","x":0.8,"y":0.8}
+            ]}
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        assertEquals(
+            listOf("house", "other", "gym", "other"),
+            map.places.map { it.type },
+        )
+    }
+
+    @Test fun `my homes keep known place names and drop unknown ones`() {
+        val text = """
+            {"worldName":"x","places":[
+              {"name":"小窝","type":"house","x":0.2,"y":0.2},
+              {"name":"老家","type":"house","x":0.8,"y":0.8}
+            ],"myHomes":["小窝","老家","不存在"]}
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        assertEquals(listOf("小窝", "老家"), map.myHomes)
     }
 }

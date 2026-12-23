@@ -209,5 +209,7 @@ class WechatNearbyKnockTest {
         )
         assertEquals("看到了用户点的赞想道谢", updated.greetingChats.single().knockReason)
         assertTrue(updated.nearbyPeople.first { it.id == "n1" }.greetedMe)
+        // 新敲门在地图上还没被看到 → 徽章亮着（knockSeen=false）。
+        assertFalse(updated.greetingChats.single().knockSeen)
     }
 }

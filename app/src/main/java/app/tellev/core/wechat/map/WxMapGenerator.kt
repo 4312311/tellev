@@ -1,6 +1,6 @@
 package app.tellev.core.wechat.map
 
-import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
+import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxFogRegion
@@ -59,6 +59,7 @@ internal object WxMapGenerator {
         appendLine()
         appendMaterialSections(input)
         appendInitOutput()
+        appendTypeSection()
         appendInitRules()
     }
 
@@ -72,6 +73,7 @@ internal object WxMapGenerator {
         appendLine(input.existingPlaces.joinToString("、") { p -> (if (p.renamedByUser) "★" else "") + p.name })
         appendLine()
         appendInitOutput()
+        appendTypeSection()
         appendInitRules()
         appendLine("【硬性规则】在初始化规则之上追加：")
         appendLine("8. 材料里明确出现的地名、★ 标记的名字必须保留。")
@@ -124,23 +126,42 @@ internal object WxMapGenerator {
             """{
   "worldName": "世界/城市名",
   "style": "一句话风格",
-  "places": [{"name":"地点名","type":"home|work|school|cafe|park|hospital|shop|road|other",
+  "places": [{"name":"地点名","type":"见【地点类型】",
               "x":0.2,"y":0.7,"road":"所在道路名，可为空串","region":"","description":"一句话描述"}],
   "districts": [{"name":"片区名（基于世界观）","side":"方位一句话","places":["地点名"]}],
   "fogRegions": [{"name":"远方区域名","description":"一句话描述"}],
   "contactDefaults": [{"contactId":"联系人 id","home":"地点名","work":"地点名","hangouts":["地点名"]}],
   "myPlace": "我默认所在本地地点的名字",
+  "myHomes": ["我的住处地点名（可多个，没有就给空数组）"],
   "myFogRegion": "我在远方时的区域名，通常留空串"
 }""",
         )
         appendLine()
     }
 
-    /** 初始化 / 全量共用的硬性规则 1–7（§10.2 原文）。 */
+    /** 初始化 / 全量 / 增量共用的类型清单（type 只描述建筑形态，AI 按世界观选组）。 */
+    internal fun StringBuilder.appendTypeSection() {
+        appendLine("【地点类型】type 只描述【建筑形态】，不描述「谁的什么」；按世界观选组，混搭世界观可并用：")
+        appendLine("* 通用：park 公园、square 广场、market 商场·集市·坊市、school 学校·书院、")
+        appendLine("  restaurant 餐厅·酒楼、shop 商店·铺子、temple 寺庙·道观")
+        appendLine("* 现代：apartment 公寓楼、house 住宅·民居、work 写字楼·公司、cafe 咖啡店、bar 酒吧、")
+        appendLine("  hospital 医院、cinema 影院、gym 健身房、station 车站、hotel 酒店")
+        appendLine("* 古代：courtyard 宅院、inn 客栈、teahouse 茶楼、yamen 衙门、clinic 医馆、stage 戏台")
+        appendLine("* 修仙：sect 宗门、cave 洞府、alchemy 丹房、arena 演武场、pavilion 楼阁、spring 灵泉")
+        appendLine("* 以上都不像：other")
+        appendLine("「家 / 住处」不是类型：某人住哪由 contactDefaults.home 指向地点名表达，")
+        appendLine("多户同住一栋公寓时各自 home 指向同一个 apartment 地点；我自己的住处写进 myHomes。")
+        appendLine()
+    }
+
+    /** 初始化 / 全量共用的硬性规则 1–8（§10.2 原文，V3 扩公共地标与类型规则）。 */
     private fun StringBuilder.appendInitRules() {
         appendLine("【硬性规则】")
-        appendLine("1. 本地地点（region 为空串）6~16 个。材料里明确写到的本地地点必须全部收录；少于 8 个时在世界观")
-        appendLine("   框架内合理扩展道路、片区和日常场所，不要与既有设定矛盾。每个本地地点给 x/y ∈ 0..1，")
+        appendLine("1. 本地地点（region 为空串）10~16 个，不超过 16。材料里明确写到的本地地点必须全部收录；")
+        appendLine("   除材料地名外，无论材料多少，都要补齐该世界观下的公共地标与日常场所——")
+        appendLine("   现代城市参考：医院、公园、商场 / 超市、写字楼、酒吧、车站；古代城镇参考：衙门、客栈、集市、")
+        appendLine("   寺庙、书院、医馆；修仙门派参考：宗门、坊市、丹房、演武场、灵泉。按城市规模与世界观取用，")
+        appendLine("   没有世界观依据的不要硬塞，也不要与既有设定矛盾。每个本地地点给 x/y ∈ 0..1，")
         appendLine("   两两点距 ≥ 0.05，不许重叠、越界、缺坐标。")
         appendLine("2. 地点最小单位是「一座独立建筑或一个独立场所」。禁止建筑内部空间（走廊、房间、大厅等）；")
         appendLine("   同一栋公寓的多户共用同一个地点。地点名用建筑 / 场所名。")
@@ -149,6 +170,7 @@ internal object WxMapGenerator {
         appendLine("5. 同一条道路上的地点写同一个 road 名，每条路至少 2 个地点。")
         appendLine("6. districts 给 1~4 个片区，places 引用本地地点名。")
         appendLine("7. contactDefaults 引用地点名；同楼住户 home 指向同一个公寓地点。myPlace 必须是某个本地地点名。")
+        appendLine("8. type 只能取【地点类型】列出的值，不要自造类型；拿不准就用 other。")
     }
 
     /** 解析初始化 / 全量替换回复；JSON 无法解析返回 null（调用方报错）。名称即 ID：districts / myPlace 里的旧 id 引用统一换算成地点名。 */
@@ -159,6 +181,13 @@ internal object WxMapGenerator {
         val idToName = places.mapNotNull { p -> p.id.takeIf { it.isNotBlank() } to p.name }.toMap()
         val ref: (String) -> String = { old -> idToName[old] ?: old }
         val fogRegions = parseFogRegions(root["fogRegions"] as? JsonArray)
+        val placeNames = places.mapTo(HashSet()) { it.name }
+        val myHomes = (root["myHomes"] as? JsonArray)
+            ?.map { ref(((it as? JsonPrimitive)?.content ?: "").trim()) }
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() && it in placeNames }
+            ?.distinct()
+            .orEmpty()
         return WxMapData(
             id = mapId,
             worldName = root.str("worldName"),
@@ -168,10 +197,11 @@ internal object WxMapGenerator {
             fogRegions = fogRegions,
             contactDefaults = parseContactDefaults(root["contactDefaults"]),
             myPlace = ref(root.str("myPlaceId").ifEmpty { root.str("myPlace") }),
+            myHomes = myHomes,
             myFogRegion = root.str("myFogRegion"),
             createdAtMillis = nowMillis,
             updatedAtMillis = nowMillis,
-            mapSchema = WX_MAP_SCHEMA_V2,
+            mapSchema = WX_MAP_SCHEMA_CURRENT,
         )
     }
 
@@ -232,6 +262,7 @@ internal object WxMapGenerator {
         appendLine("【用户反馈】")
         appendLine(userFeedback.trim())
         appendLine()
+        appendTypeSection()
         appendLine("【输出】只输出一个 JSON 对象：")
         appendLine(
             """{
@@ -298,15 +329,18 @@ internal object WxMapGenerator {
         worldName = "现代都市",
         style = "现代都市：写字楼、地铁与街角咖啡",
         places = listOf(
-            WxPlace(name = "家", type = "home", x = 0.28f, y = 0.34f, road = "人民路", description = "我住的地方", source = "fallback"),
+            WxPlace(name = "家", type = "house", x = 0.28f, y = 0.34f, road = "人民路", description = "我住的地方", source = "fallback"),
             WxPlace(name = "公司", type = "work", x = 0.66f, y = 0.28f, road = "人民路", description = "上班的写字楼", source = "fallback"),
             WxPlace(name = "咖啡店", type = "cafe", x = 0.45f, y = 0.64f, road = "梧桐街", description = "街角的咖啡店", source = "fallback"),
             WxPlace(name = "街心公园", type = "park", x = 0.76f, y = 0.68f, road = "", description = "散步的好地方", source = "fallback"),
+            WxPlace(name = "市立医院", type = "hospital", x = 0.52f, y = 0.42f, road = "梧桐街", description = "看病的地方", source = "fallback"),
+            WxPlace(name = "市民广场", type = "square", x = 0.34f, y = 0.72f, road = "", description = "晚上有人跳广场舞", source = "fallback"),
         ),
         myPlace = "家",
+        myHomes = listOf("家"),
         createdAtMillis = nowMillis,
         updatedAtMillis = nowMillis,
-        mapSchema = WX_MAP_SCHEMA_V2,
+        mapSchema = WX_MAP_SCHEMA_CURRENT,
     )
 
     // ------------------------------------------------------------------
@@ -339,7 +373,7 @@ internal object WxMapGenerator {
                 // 名称即 ID：id 字段只为兼容旧协议读取（引用换算用），不再参与身份。
                 id = obj.str("id").trim(),
                 name = name,
-                type = normalizeType(obj.str("type")),
+                type = WxMapPlaceTypes.normalize(obj.str("type")),
                 x = obj.coord("x"),
                 y = obj.coord("y"),
                 road = obj.str("road").trim(),
@@ -446,11 +480,7 @@ internal object WxMapGenerator {
         "走廊|楼道|楼梯间?|电梯间?|门厅|玄关|房间|卧室|客厅|卫生间|浴室|厨房|阳台|门口",
     )
 
-    private fun normalizeType(raw: String): String = when (raw.trim().lowercase()) {
-        "home", "work", "school", "cafe", "park", "hospital", "shop", "road" -> raw.trim().lowercase()
-        else -> "other"
-    }
-
+    
     private fun JsonObject.str(key: String): String = (this[key] as? JsonPrimitive)?.content?.trim().orEmpty()
 
     /** 坐标宽容解析：数字且在 0..1 才收，否则 -1（= 缺坐标，交引擎补位）。 */

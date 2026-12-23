@@ -368,11 +368,17 @@ internal object WechatGreetingOps {
                     messages = listOf(message),
                     lastActiveSegment = segmentKey,
                     knockReason = reason,
+                    knockSeen = false,
                 )
             } else {
                 chats.map {
                     if (it.personId != event.personId) it
-                    else it.copy(messages = it.messages + message, lastActiveSegment = segmentKey, knockReason = reason)
+                    else it.copy(
+                        messages = it.messages + message,
+                        lastActiveSegment = segmentKey,
+                        knockReason = reason,
+                        knockSeen = false,
+                    )
                 }
             }
             knocked += event.personId

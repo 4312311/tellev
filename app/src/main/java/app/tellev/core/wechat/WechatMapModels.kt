@@ -15,8 +15,14 @@ import kotlinx.serialization.Serializable
 // 地图
 // ---------------------------------------------------------------------------
 
-/** 当前 [WxMapData.mapSchema]：旧 id 引用 → 地点名迁移已完成的标记。 */
+/** 旧 id 引用 → 地点名迁移已完成的标记（V2 档）。 */
 const val WX_MAP_SCHEMA_V2 = 1
+
+/**
+ * 当前 [WxMapData.mapSchema]：V2 名称即 ID + 地点类型体系 v3（home / road 退出枚举，
+ * 建筑类型只描述形态，住客关系走 [WxMapData.myHomes] / contactDefaults）。
+ */
+const val WX_MAP_SCHEMA_CURRENT = 2
 
 /** 一张地图（按微信会话各存一份）。[id] 同时是底图随机种子来源（同图稳定）。 */
 @Serializable
@@ -35,6 +41,8 @@ data class WxMapData(
     val contactDefaults: Map<String, WxContactPlaces> = emptyMap(),
     /** 「我」的默认位置：本地地点名，或远方区域名（二选一，另一个为空）。 */
     val myPlace: String = "",
+    /** 「我」的住处（可多个：自己的公寓、老家、对象家……），全是本地地点名。 */
+    val myHomes: List<String> = emptyList(),
     /** 旧档迁移前存的地点 id；迁移器换算进 [myPlace] 后不再读写。 */
     val myPlaceId: String = "",
     val myFogRegion: String = "",
@@ -56,7 +64,13 @@ data class WxPlace(
     val id: String = "",
     /** 地点名：地点的唯一标识，全图唯一（重名解析时后者并入前者）。 */
     val name: String = "",
-    /** 类型 ∈ home|work|school|cafe|park|hospital|shop|road|other，决定图钉图标与配色。 */
+    /**
+     * 建筑形态（决定图钉图标与配色；不代表「谁住这」——住客关系走 contactDefaults.home /
+     * [WxMapData.myHomes]）。取值见 [app.tellev.core.wechat.map.WxMapPlaceTypes]：
+     * 通用 park/square/market/school/restaurant/shop/temple + 现代 apartment/house/work/cafe/
+     * bar/hospital/cinema/gym/station/hotel + 古代 courtyard/inn/teahouse/yamen/clinic/stage +
+     * 修仙 sect/cave/alchemy/arena/pavilion/spring；未知一律 other。
+     */
     val type: String = "other",
     val x: Float = -1f,
     val y: Float = -1f,
@@ -158,6 +172,11 @@ data class WxNearbyPerson(
     val avatarPath: String? = null,
     /** 当前心情；null = 还没刷新过。 */
     val mood: WxMoodState? = null,
+    /**
+     * 用户在地图上最后看到过的心情档（快照，随存档保留）：地图页拿 [mood] 与它对比，
+     * 变了就播一次动画并把新值写回这里。空 = 还没在地图上见过。
+     */
+    val moodSeen: String = "",
     /** 最近在干啥（一句话近况）。 */
     val statusText: String = "",
     /** 最近小动态（新的在前）。 */
@@ -302,6 +321,11 @@ data class WxGreetingChat(
     val ended: Boolean = false,
     /** 最近一次 TA 主动敲门的原因（V2 §8：加好友后在个人卡显示；进打招呼提示词）。 */
     val knockReason: String = "",
+    /**
+     * 最近一次敲门是否已在地图上被用户看到：false = 地图头像挂徽章；点开会话即置 true。
+     * 默认 true 让老档不追溯亮徽章；新敲门落地时显式置 false（[WechatGreetingOps.applyKnockEvents]）。
+     */
+    val knockSeen: Boolean = true,
 )
 
 /** 一次世界书全量扫描的结果（找第 2 类角色）。 */

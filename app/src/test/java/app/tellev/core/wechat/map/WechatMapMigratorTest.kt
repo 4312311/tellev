@@ -1,6 +1,6 @@
 package app.tellev.core.wechat.map
 
-import app.tellev.core.wechat.WX_MAP_SCHEMA_V2
+import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxDistrict
@@ -72,7 +72,9 @@ class WechatMapMigratorTest {
         assertEquals("家", map.contactDefaults.getValue("c1").home)
         assertEquals("猫咖啡", map.contactDefaults.getValue("c1").work)
         // 迁移后 schema 标记到位、旧字段清空、校验结果清掉。
-        assertEquals(WX_MAP_SCHEMA_V2, map.mapSchema)
+        assertEquals(WX_MAP_SCHEMA_CURRENT, map.mapSchema)
+        // 类型体系 v3：旧 home → house（建筑形态），road / 未知 → other。
+        assertEquals("house", map.places[0].type)
         assertNull(map.places.first().let { it.manualName })
         assertNull(map.lastValidation)
     }

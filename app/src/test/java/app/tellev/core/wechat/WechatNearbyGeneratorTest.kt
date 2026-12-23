@@ -318,6 +318,7 @@ class WechatNearbyGeneratorTest {
                     impressions = listOf("诚恳"),
                     profile = WxNearbyProfile(identity = "店长", appearance = "短发", bio = "经营猫咖啡"),
                     mood = WxMoodState("平静", "闲着"),
+                    moodSeen = "平静",
                     moodSegment = "20261222#afternoon",
                     statusText = "擦杯子",
                     recentNotes = listOf("盘点库存"),
@@ -337,6 +338,8 @@ class WechatNearbyGeneratorTest {
         assertEquals("下雨没客人", person.mood?.reason)
         assertEquals(segment, person.moodSegment)
         assertEquals("看雨", person.statusText)
+        // 地图快照（moodSeen）保持用户上次看到的值，地图页才能对比出「心情变了」。
+        assertEquals("平静", person.moodSeen)
         // ……档案与互动史原样。
         assertEquals("店长", person.profile.identity)
         assertEquals("经营猫咖啡", person.profile.bio)
