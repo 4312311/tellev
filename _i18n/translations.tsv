@@ -2361,6 +2361,8 @@ wx_nearby_error_time	Time not synced: move time forward in the story or chat bef
 wx_nearby_error_no_session	No story session is bound yet	まだ本文セッションが紐づいていません	아직 본문 세션이 연결되지 않았어요
 wx_nearby_error_no_map	The map is not initialized yet: generate it once on the Map page first	地図がまだ初期化されていません。先に「地図」ページで一度生成してください	지도가 아직 초기화되지 않았어요: 먼저 '지도' 페이지에서 한 번 생성하세요
 wx_nearby_error_parse	This batch did not come through, please try again	この一枚は生成できませんでした。もう一度お試しください	이 배치를 생성하지 못했어요. 다시 시도해 주세요
+wx_nearby_error_no_worlds	No world books attached: pick one in World book settings first	世界書が未選択です。先に「世界書設定」で選んでください	월드북이 선택되지 않았습니다. 먼저 '월드북 설정'에서 선택하세요
+wx_nearby_scan_empty	No usable character entries found in this scan	今回のスキャンでは使えるキャラクター項目が見つかりませんでした	이번 스캔에서 사용할 수 있는 캐릭터 항목을 찾지 못했습니다
 wx_nearby_knock_setting	Knocks per refresh segment	更新ごとの訪問人数	갱신 구간당 방문 인원
 wx_nearby_knock_setting_hint	How many people may knock on you per refresh segment; 0 disables knocking (existing knocks are kept)	1更新あたり最大で何人まで挨拶に来るか。0 で自発的な訪問をオフにします（済んだ訪問はそのまま）	갱신 구간당 먼저 인사할 수 있는 최대 인원입니다. 0이면 먼저 다가오지 않으며(이미 온 인사는 유지)
 wx_nearby_knock_option	%1$d people	%1$d 人	%1$d명

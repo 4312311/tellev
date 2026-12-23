@@ -2351,6 +2351,8 @@ object S {
     const val wx_nearby_error_no_session = "wx_nearby_error_no_session"
     const val wx_nearby_error_no_map = "wx_nearby_error_no_map"
     const val wx_nearby_error_parse = "wx_nearby_error_parse"
+    const val wx_nearby_error_no_worlds = "wx_nearby_error_no_worlds"
+    const val wx_nearby_scan_empty = "wx_nearby_scan_empty"
     const val wx_nearby_knock_setting = "wx_nearby_knock_setting"
     const val wx_nearby_knock_setting_hint = "wx_nearby_knock_setting_hint"
     const val wx_nearby_knock_option = "wx_nearby_knock_option"
@@ -2590,7 +2592,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2578).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2580).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4962,6 +4964,8 @@ object S {
         "wx_nearby_error_no_session" to R.string.wx_nearby_error_no_session,
         "wx_nearby_error_no_map" to R.string.wx_nearby_error_no_map,
         "wx_nearby_error_parse" to R.string.wx_nearby_error_parse,
+        "wx_nearby_error_no_worlds" to R.string.wx_nearby_error_no_worlds,
+        "wx_nearby_scan_empty" to R.string.wx_nearby_scan_empty,
         "wx_nearby_knock_setting" to R.string.wx_nearby_knock_setting,
         "wx_nearby_knock_setting_hint" to R.string.wx_nearby_knock_setting_hint,
         "wx_nearby_knock_option" to R.string.wx_nearby_knock_option,
@@ -5014,10 +5018,10 @@ object S {
         "wx_map_enc_local" to R.string.wx_map_enc_local,
         "wx_map_enc_local_desc" to R.string.wx_map_enc_local_desc,
         "wx_map_enc_ai" to R.string.wx_map_enc_ai,
-        "wx_map_enc_ai_desc" to R.string.wx_map_enc_ai_desc,
-        "wx_map_enc_hint" to R.string.wx_map_enc_hint,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_enc_ai_desc" to R.string.wx_map_enc_ai_desc,
+        "wx_map_enc_hint" to R.string.wx_map_enc_hint,
         "wx_map_enc_hint_desc" to R.string.wx_map_enc_hint_desc,
         "wx_map_enc_hint_ph" to R.string.wx_map_enc_hint_ph,
         "wx_map_enc_generate" to R.string.wx_map_enc_generate,
@@ -5198,7 +5202,7 @@ object S {
         "wx_profile_entry_moments" to R.string.wx_profile_entry_moments,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2578).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2580).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7570,6 +7574,8 @@ object S {
         "wx_nearby_error_no_session" to "还没有绑定正文会话",
         "wx_nearby_error_no_map" to "地图还没初始化：先去「地图」页生成一次",
         "wx_nearby_error_parse" to "这一批没有生成出来，再试一次",
+        "wx_nearby_error_no_worlds" to "还没有勾选世界书：先到「世界书设置」里选一本再来扫描",
+        "wx_nearby_scan_empty" to "这次扫描没有发现可用的角色条目",
         "wx_nearby_knock_setting" to "每段主动敲门人数",
         "wx_nearby_knock_setting_hint" to "每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。",
         "wx_nearby_knock_option" to "%1\$d 人",
@@ -7622,10 +7628,10 @@ object S {
         "wx_map_enc_local" to "本地模板",
         "wx_map_enc_local_desc" to "不调用 AI，按地点直接出一句开场",
         "wx_map_enc_ai" to "AI 设计",
-        "wx_map_enc_ai_desc" to "结合世界观与对方档案写一句你的动作",
-        "wx_map_enc_hint" to "我来点题",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_enc_ai_desc" to "结合世界观与对方档案写一句你的动作",
+        "wx_map_enc_hint" to "我来点题",
         "wx_map_enc_hint_desc" to "用一句话说明你想怎么遇见",
         "wx_map_enc_hint_ph" to "例如「假装巧合地撞见 TA」…",
         "wx_map_enc_generate" to "生成开场",

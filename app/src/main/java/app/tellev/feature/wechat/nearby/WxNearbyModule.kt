@@ -107,6 +107,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_nearby_error_time))
             return@launchBusy
         }
+        // 地图没初始化就不必先花一次心情刷新调用：直接报错（生成阶段本来也缺地图）。
+        if (data.map == null) {
+            host.reportError(UiStrings.get(S.wx_nearby_error_no_map))
+            return@launchBusy
+        }
         val moodOk = refreshMoods(force = true)
         if (!moodOk) return@launchBusy
         val segment = WechatTimeFormat.nearbySegmentKey(host.data.value.nowMillis)
@@ -462,9 +467,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     private suspend fun scanWorldBooks() {
         val data = host.data.value
         val sessionId = host.sessionId.value ?: return
-        val views = runCatching { host.comms.worldBookView(sessionId, data) }.getOrDefault(emptyMap())
-        if (views.isEmpty()) return
+        val views = runCatching { host.comms.worldBookView(sessionId, data) }.getOrNull()
+        if (views.isNullOrEmpty()) {
+            host.reportError(UiStrings.get(S.wx_nearby_error_no_worlds))
+            return
+        }
         val shared = runCatching { host.comms.sharedContext(sessionId, data) }.getOrNull()
+        // 本轮实际落档的变更数（新增 / 更新 / 删除）；全程为零就提示「没发现角色」。
+        var changed = 0
         val excluded = excludedNames(data, shared?.characterName.orEmpty())
         for ((bookId, entries) in views) {
             val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
@@ -534,6 +544,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                             moments = personMoments(scan.draft, now),
                         )
                         refreshed += updated
+                        changed++
                         list = list.map { if (it.id == old.id) updated else it }
                     } else {
                         val person = WxNearbyPerson(
@@ -552,6 +563,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                             createdAtMillis = now,
                         )
                         created += person
+                        changed++
                         list = list + person
                     }
                 }
@@ -561,6 +573,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     .map { it.id }
                     .toSet()
                 if (removedIds.isNotEmpty()) {
+                    changed += removedIds.size
                     list = list.filterNot { it.id in removedIds }
                 }
                 current.copy(
@@ -580,6 +593,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             generateAvatars(refreshed.filter { it.avatarPath == null && it.avatarPrompt.isNotBlank() } + created)
             generateMomentMediaFor(created)
         }
+        // 视野里有条目但一个角色都没扫出来：给一条反馈（此前是完全静默，用户以为按钮没反应）。
+        if (changed == 0) host.reportError(UiStrings.get(S.wx_nearby_scan_empty))
     }
 
     /** 旧存档里带「/深度」等世界书条目注释的名字（如「林芝夏/深度」）顺手恢复成人物本名。 */

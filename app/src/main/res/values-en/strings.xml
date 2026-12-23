@@ -2348,6 +2348,8 @@
     <string name="wx_nearby_error_no_session">No story session is bound yet</string>
     <string name="wx_nearby_error_no_map">The map is not initialized yet: generate it once on the Map page first</string>
     <string name="wx_nearby_error_parse">This batch did not come through, please try again</string>
+    <string name="wx_nearby_error_no_worlds">No world books attached: pick one in World book settings first</string>
+    <string name="wx_nearby_scan_empty">No usable character entries found in this scan</string>
     <string name="wx_nearby_knock_setting">Knocks per refresh segment</string>
     <string name="wx_nearby_knock_setting_hint">How many people may knock on you per refresh segment; 0 disables knocking (existing knocks are kept)</string>
     <string name="wx_nearby_knock_option">%1$d people</string>

@@ -755,6 +755,8 @@ wx_nearby_error_time	时间未同步：先在正文或聊天里推进时间，�
 wx_nearby_error_no_session	还没有绑定正文会话
 wx_nearby_error_no_map	地图还没初始化：先去「地图」页生成一次
 wx_nearby_error_parse	这一批没有生成出来，再试一次
+wx_nearby_error_no_worlds	还没有勾选世界书：先到「世界书设置」里选一本再来扫描
+wx_nearby_scan_empty	这次扫描没有发现可用的角色条目
 wx_nearby_knock_setting	每段主动敲门人数
 wx_nearby_knock_setting_hint	每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。
 wx_nearby_knock_option	%1$d 人

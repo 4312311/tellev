@@ -221,9 +221,10 @@ private fun WechatScreenContent(
     // 聊天窗口开着时这里的 snackbar 会被窗口推入层盖住：错误交给窗口层的 SnackbarHost
     // 显示并消费（WechatChatWindow），此处直接让路——两边抢同一个错误流，先消费方会把
     // 另一方还没显示的协程取消掉，表现就是「报错时有时无」。
-    LaunchedEffect(error, openChatId) {
+    LaunchedEffect(error, openChatId, showNearby) {
         error?.let {
-            if (openChatId != null) return@LaunchedEffect
+            // 全屏模块页（聊天窗口 / 附近的人）有自己的错误条：这里让路，否则 snackbar 被推入层盖住。
+            if (openChatId != null || showNearby) return@LaunchedEffect
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(it)
             viewModel.consumeError()

@@ -2348,6 +2348,8 @@
     <string name="wx_nearby_error_no_session">まだ本文セッションが紐づいていません</string>
     <string name="wx_nearby_error_no_map">地図がまだ初期化されていません。先に「地図」ページで一度生成してください</string>
     <string name="wx_nearby_error_parse">この一枚は生成できませんでした。もう一度お試しください</string>
+    <string name="wx_nearby_error_no_worlds">世界書が未選択です。先に「世界書設定」で選んでください</string>
+    <string name="wx_nearby_scan_empty">今回のスキャンでは使えるキャラクター項目が見つかりませんでした</string>
     <string name="wx_nearby_knock_setting">更新ごとの訪問人数</string>
     <string name="wx_nearby_knock_setting_hint">1更新あたり最大で何人まで挨拶に来るか。0 で自発的な訪問をオフにします（済んだ訪問はそのまま）</string>
     <string name="wx_nearby_knock_option">%1$d 人</string>

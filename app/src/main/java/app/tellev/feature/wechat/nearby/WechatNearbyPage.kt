@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +84,9 @@ internal fun WechatNearbyPage(
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
     val worldbookDirty by module.worldbookDirty.collectAsState()
+    // 本页是全屏推入层：主界面的 snackbar 会被它盖住，错误在这里自己接（V3 反馈实测）。
+    val error by viewModel.error.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -111,6 +116,15 @@ internal fun WechatNearbyPage(
     LaunchedEffect(Unit) {
         module.openNearby()
         module.markNearbySeen()
+    }
+
+    // 页面开着时由本页消费错误流（WechatScreen 那边已让路）。
+    LaunchedEffect(error) {
+        error?.let {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(it)
+            viewModel.consumeError()
+        }
     }
 
     val localPeople = data.nearbyPeople.filter { it.region.isBlank() }
@@ -460,6 +474,11 @@ internal fun WechatNearbyPage(
                 createDialog = false
             },
         )
+    }
+
+    // 错误条放在所有页内推入层之后（打招呼 / 档案 / 朋友圈之上），任何一层的报错都看得见。
+    Box(Modifier.fillMaxSize()) {
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }
 
