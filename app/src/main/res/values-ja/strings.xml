@@ -1767,6 +1767,8 @@
     <string name="wx_prompt_jailbreak_label">破限プロンプ트</string>
     <string name="wx_prompt_single_label">個人チャットプロンプト</string>
     <string name="wx_prompt_call_label">ビデオ通話プロンプト</string>
+    <string name="wx_prompt_nearby_label">陌生人提示词</string>
+    <string name="wx_prompt_friend_request_label">好友申请提示词</string>
     <string name="wx_prompt_group_label">グループチャットプロンプト</string>
     <string name="wx_prompt_moments_label">モーメンツプロンプト</string>
     <string name="wx_prompt_ai_contacts_label">AI連絡先プロンプト</string>

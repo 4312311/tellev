@@ -1767,6 +1767,8 @@
     <string name="wx_prompt_jailbreak_label">Jailbreak prompt</string>
     <string name="wx_prompt_single_label">Single chat prompt</string>
     <string name="wx_prompt_call_label">Video call prompt</string>
+    <string name="wx_prompt_nearby_label">Stranger prompt</string>
+    <string name="wx_prompt_friend_request_label">Friend request prompt</string>
     <string name="wx_prompt_group_label">Group chat prompt</string>
     <string name="wx_prompt_moments_label">Moments prompt</string>
     <string name="wx_prompt_ai_contacts_label">AI contact prompt</string>

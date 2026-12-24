@@ -590,6 +590,8 @@ internal object WechatGreetingOps {
      */
     fun buildGreetingPrompt(
         settingsSingleText: String,
+        /** 「陌生人提示词」槽位文本（[WechatPromptSlot.NEARBY]，清空已由 promptText 回内置）。 */
+        settingsNearbyText: String,
         person: WxNearbyPerson,
         profileText: String,
         placeName: String,
@@ -605,10 +607,12 @@ internal object WechatGreetingOps {
         topicCards: Boolean = false,
     ): String {
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        val vars = greetingMacros(data, nowMillis, myName)
+        val vars = greetingMacros(data, nowMillis, myName) + ("chatName" to person.name)
         val parts = mutableListOf<String>()
         parts += WechatPromptKit.expandMacros(settingsSingleText, vars)
-        parts += greetingFrameText(person, profileText, placeName, data, nowMillis, knockReason, mediaTier)
+        parts += greetingFrameText(
+            settingsNearbyText, person, profileText, placeName, data, nowMillis, knockReason, mediaTier,
+        )
         if (historyText.isNotBlank()) {
             parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$historyText"
         }
@@ -619,11 +623,14 @@ internal object WechatGreetingOps {
     }
 
     /**
-     * 打招呼临时会话的框架（不含槽位文本）：预设模式（V2 §2.2 打招呼会话走聊天预设路径）
-     * 把这段垫在尾注里，普通模式与槽位文本拼成 system。V2 §10.8：加【对方档案 · 仅你知道】
-     * 【对方的说话习惯】【我做过的事】与规则行（逐字）。
+     * 打招呼临时会话的框架：场景行 + 「陌生人提示词」槽位文本 + 数据块 + （仅文字聊天）行协议。
+     * [settingsNearbyText] 是 [WechatPromptSlot.NEARBY] 的当前文本（清空已回内置）；预设模式
+     * （V2 §2.2 打招呼会话走聊天预设路径）把整段垫在尾注里，普通模式与 SINGLE 槽文本拼成
+     * system。[callScene] = 视频通话场景：身份行换成通话措辞，不带文字聊天的行协议（通话的
+     * 输出协议由 CALL 槽位给）。
      */
     fun greetingFrameText(
+        settingsNearbyText: String,
         person: WxNearbyPerson,
         profileText: String,
         placeName: String,
@@ -631,16 +638,27 @@ internal object WechatGreetingOps {
         nowMillis: Long,
         knockReason: String = "",
         mediaTier: String? = null,
+        callScene: Boolean = false,
     ): String = buildString {
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
-        append(person.name)
-        append("还不是用户的好友，聊完不一定加）：你扮演 ")
-        append(person.name)
-        append(" 本人。")
-        append("这是与陌生人的临时会话，你可以保持冷淡、警惕，可以不透露隐私、不秒回；")
-        append("对方聊得让你没兴趣时，直接输出一行 [结束] 结束这次聊天。\n")
-        append("【对方（用户）】")
+        if (callScene) {
+            append("【本次会话】现在是微信「附近的人」里与陌生人 ")
+            append(person.name)
+            append(" 的视频通话（还不是用户的好友）：你扮演 ")
+            append(person.name)
+            append(" 本人。\n")
+        } else {
+            append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
+            append(person.name)
+            append(" 还不是用户的好友，聊完不一定加）：你扮演 ")
+            append(person.name)
+            append(" 本人。\n")
+        }
+        append(WechatPromptKit.expandMacros(
+            settingsNearbyText.ifBlank { WechatPromptSlot.NEARBY.defaultText() },
+            mapOf("user" to myName, "chatName" to person.name),
+        ))
+        append("\n【对方（用户）】")
         append(myName)
         if (data.userInfo.description.isNotBlank()) {
             append("，")
@@ -689,6 +707,7 @@ internal object WechatGreetingOps {
         if (person.impressions.isNotEmpty()) {
             append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
         }
+        if (callScene) return@buildString
         // 允许的消息类型由 SINGLE 槽的内容档位决定（与正式聊天同一份语义，§7.3）：
         // 文本档只有文本 / 语音；生图档加图片；视频档加视频。不支持的类型不要教模型写。
         val showImage = mediaTier == null || tierShows(mediaTier, WX_MSG_IMAGE)
@@ -739,27 +758,25 @@ internal object WechatGreetingOps {
         historyText: String = "",
         /** 全局破限槽位文本（私聊请求同款垫在最前；空 = 未设置）。 */
         jailbreakText: String = "",
+        /** 「好友申请提示词」槽位文本（[WechatPromptSlot.FRIEND_REQUEST]；空 = 用内置默认）。 */
+        settingsFriendRequestText: String = "",
     ): String {
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        val vars = greetingMacros(data, nowMillis, myName)
+        val vars = greetingMacros(data, nowMillis, myName) + ("chatName" to person.name)
         val parts = mutableListOf<String>()
         if (jailbreakText.isNotBlank()) parts += WechatPromptKit.expandMacros(jailbreakText, vars)
+        parts += WechatPromptKit.expandMacros(
+            settingsFriendRequestText.ifBlank { WechatPromptSlot.FRIEND_REQUEST.defaultText() },
+            vars,
+        )
         parts += buildString {
-            append("你扮演微信「附近的人」里的陌生人 ")
-            append(person.name)
-            append("（还不是用户的好友），现在对方给你发来了加好友申请，由你根据人设、世界观状态、")
-            append("刚才聊天的表现、当前心情和对对方的印象裁决：同意 / 婉拒（还想再接触但不急着加）/ 拒绝。\n")
             append("【你的档案】").append(profileText.ifBlank { "（世界观里的普通路人，贴合一个普通人的样子）" })
             person.mood?.let { mood ->
                 append("\n【此刻心情】").append(mood.mood)
                 if (mood.reason.isNotBlank()) append("（${mood.reason}）")
-                append("——心情差时同意的概率明显更低，拒绝的理由要贴合心情和近况。")
             }
             if (person.statusText.isNotBlank()) append("\n【你最近在干啥】").append(person.statusText)
             if (placeName.isNotBlank()) append("\n【你此刻的位置】").append(placeName)
-            // V2 §10.8：来意影响结果（逐字）。
-            append("\n来意影响结果：sales 把加好友当客源，容易同意；dark 巴不得快点头；公众人物、戒备中的人很难；")
-            append("普通人看聊天表现和此刻心情。")
             if (person.impressions.isNotEmpty()) {
                 append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
             }

@@ -43,6 +43,10 @@ enum class WechatPromptSlot(val id: String) {
     SINGLE("single"),
     /** Output rules of a video call turn (appended after the regular chat reminder). */
     CALL("call"),
+    /** How a nearby stranger behaves (attitude / persona rules; shared by greeting chats and calls). */
+    NEARBY("nearby"),
+    /** How a stranger weighs a friend request (verdict framing; the verdict protocol stays app-side). */
+    FRIEND_REQUEST("friendRequest"),
     /** Output rules of a group window. */
     GROUP("group"),
     /** The rules the story chat gets for the WeChat inside it (injected as a world book entry). */
@@ -93,6 +97,8 @@ enum class WechatPromptSlot(val id: String) {
         JAILBREAK -> WechatPromptKit.INITIAL_JAILBREAK_PROMPT
         SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier), worldBookImageRules)
         CALL -> WechatPromptKit.initialCallPrompt(normalizeTier(tier))
+        NEARBY -> WechatPromptKit.initialNearbyPrompt()
+        FRIEND_REQUEST -> WechatPromptKit.initialFriendRequestPrompt()
         GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier), worldBookImageRules)
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier), worldBookImageRules)
         AI_CONTACTS -> WechatPromptKit.initialContactPrompt()

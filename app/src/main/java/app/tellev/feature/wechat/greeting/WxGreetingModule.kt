@@ -203,6 +203,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                         settings.historyMessageLimit, mediaTier, settings.effectiveMediaPromptFullCount,
                     ),
                     jailbreakText = settings.promptText(WechatPromptSlot.JAILBREAK),
+                    settingsFriendRequestText = settings.promptText(WechatPromptSlot.FRIEND_REQUEST),
                 )
                 val userTurn = WechatGreetingOps.friendRequestUserTurn(
                     verifyText, snapshot.userInfo.nickname.ifBlank { "User" }, person.name,

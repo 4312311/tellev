@@ -173,6 +173,7 @@ class WechatGreetingOpsTest {
     @Test fun `greeting prompt carries topic cards when enabled`() {
         val prompt = WechatGreetingOps.buildGreetingPrompt(
             settingsSingleText = "槽位文本",
+            settingsNearbyText = "",
             person = person,
             profileText = WechatGreetingOps.profileText(person),
             placeName = "猫咖啡",
@@ -589,6 +590,7 @@ class WechatGreetingOpsTest {
         ))))
         val prompt = WechatGreetingOps.buildGreetingPrompt(
             settingsSingleText = "你是{{user}}的手机私聊窗口，对方是{{chatName}}。",
+            settingsNearbyText = "",
             person = person,
             profileText = WechatGreetingOps.profileText(person),
             placeName = "猫咖啡",
@@ -609,6 +611,40 @@ class WechatGreetingOpsTest {
         assertTrue(prompt.contains("[结束]"))
         // 历史行的协议与输出一致。
         assertTrue(prompt.contains("[文本]江棠: 你好"))
+    }
+
+    @Test fun `stranger call frame swaps scene line and drops the chat protocol`() {
+        val frame = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "",
+            person = person,
+            profileText = WechatGreetingOps.profileText(person),
+            placeName = "猫咖啡",
+            data = dataWith(),
+            nowMillis = now,
+            callScene = true,
+        )
+        // 场景行是通话措辞；态度槽位（内置默认）与数据块照带。
+        assertTrue(frame.contains("的视频通话"))
+        assertTrue(frame.contains("【你的态度】"))
+        assertTrue(frame.contains("猫咖啡的店员"))
+        assertTrue(frame.contains("【此刻心情】"))
+        // 文字聊天的行协议不进通话框架（输出协议由 CALL 槽位给）。
+        assertFalse(frame.contains("[HH:mm] [文本|语音"))
+        assertFalse(frame.contains("[结束]"))
+        assertFalse(frame.contains("[加好友]"))
+    }
+
+    @Test fun `nearby slot text replaces the built-in attitude and carries macros`() {
+        val frame = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "【你的态度】{{chatName}} 对 {{user}} 爱答不理。",
+            person = person,
+            profileText = "",
+            placeName = "",
+            data = dataWith(),
+            nowMillis = now,
+        )
+        assertTrue(frame.contains("林夏 对 江棠 爱答不理"))
+        assertFalse(frame.contains("【你的态度】{{chatName}} 是「附近的人」里的陌生人"))
     }
 
     @Test fun `friend request prompt carries verdict protocol and impressions`() {

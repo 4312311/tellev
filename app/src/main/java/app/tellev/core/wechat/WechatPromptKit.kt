@@ -1608,6 +1608,26 @@ object WechatPromptKit {
     fun initialCallPrompt(tier: String? = WX_TIER_IMAGE): String =
         if (normalizeTier(tier) == WX_TIER_TEXT) INITIAL_CALL_TEXT_PROMPT else INITIAL_CALL_PROMPT
 
+    /** 「陌生人提示词」槽位的内置默认（[WechatPromptSlot.NEARBY]）。 */
+    fun initialNearbyPrompt(): String = INITIAL_NEARBY_PROMPT
+
+    /** 「好友申请提示词」槽位的内置默认（[WechatPromptSlot.FRIEND_REQUEST]）。 */
+    fun initialFriendRequestPrompt(): String = INITIAL_FRIEND_REQUEST_PROMPT
+
+    /**
+     * 「陌生人提示词」槽位的内置默认（附近的人专用）：只写态度与做人规则，身份场景行、
+     * 档案 / 心情等数据块和行协议都由 app 拼（[WechatGreetingOps]），文字聊天与视频通话
+     * 共用这一份。清空即回内置。
+     */
+    const val INITIAL_NEARBY_PROMPT: String = """【你的态度】{{chatName}} 是「附近的人」里的陌生人，和 {{user}} 不熟，聊完不一定加好友。你可以保持冷淡、警惕，可以不透露隐私、不秒回；对方聊得让你没兴趣时，可以敷衍应付、冷场、不接话，不用刻意捧场。你的言行始终贴合下面给你的档案、此刻心情和说话习惯；对方这轮的态度（诚意、死缠烂打、尊重与否）会真实影响你的耐心和好感。"""
+
+    /**
+     * 「好友申请提示词」槽位的内置默认：裁决的身份与尺度（含来意影响），申请记录 / 验证语
+     * 等数据块和 [好友申请] 裁决行协议都由 app 拼（[WechatGreetingOps]），不进槽位。
+     */
+    const val INITIAL_FRIEND_REQUEST_PROMPT: String = """你扮演微信「附近的人」里的陌生人 {{chatName}}（还不是用户的好友），现在对方给你发来了加好友申请，由你根据人设、世界观状态、刚才聊天的表现、当前心情和对对方的印象裁决：同意 / 婉拒（还想再接触但不急着加）/ 拒绝。心情差时同意的概率明显更低，拒绝的理由要贴合心情和近况。
+来意影响结果：sales 把加好友当客源，容易同意；dark 巴不得快点头；公众人物、戒备中的人很难；普通人看聊天表现和此刻心情。"""
+
     /**
      * 通话回复规则（§4.1）：读「视频通话提示词」槽位，追加在常规格式尾注之后（非预设路径）
      * 或格式尾注与优先级声明之间（预设路径，[presetModeCallTail]——优先级声明仍在最后压轴）。
@@ -1677,6 +1697,9 @@ object WechatPromptKit {
         historyText: String = "",
         peerGroupText: String = "",
         memberPrivateText: String = "",
+        /** 陌生人的视频通话框架（[WechatGreetingOps.greetingFrameText] callScene 出）：
+         *  非空时替换下面的简版临时 persona——通话里的陌生人带完整档案 / 心情 / 隐藏层 / 态度。 */
+        nearbyCallText: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1715,7 +1738,13 @@ object WechatPromptKit {
         // Persona block for the peer(s) of this window. 临时会话（附近人）没有联系人记录，
         // 用档案补上——视频通话 / AI 代发等正式提示词路径也读得到对端是谁。
         val tempPeer = data.temporaryPeer(chat)
-        val personas = if (tempPeer != null) {
+        if (nearbyCallText.isNotBlank()) {
+            // 陌生人的视频通话：整块框架（场景行 + 态度槽位 + 完整档案 / 心情 / 隐藏层）替换简版 persona。
+            sb.append("\n").append(nearbyCallText).append("\n")
+        }
+        val personas = if (nearbyCallText.isNotBlank()) {
+            ""
+        } else if (tempPeer != null) {
             buildString {
                 append("- ").append(tempPeer.name)
                 if (tempPeer.gender.isNotBlank()) append("，性别：").append(tempPeer.gender)
@@ -2306,6 +2335,8 @@ object WechatPromptKit {
         topicCards: Boolean = false,
         hasActHistory: Boolean = false,
         xrayOn: Boolean = false,
+        /** 陌生人的视频通话框架（临时会话轮）：插在 SINGLE 槽文本之后、通话规则之前。 */
+        headNote: String = "",
     ): String =
         expandMacros(
             settings.promptText(
@@ -2313,7 +2344,8 @@ object WechatPromptKit {
                 worldBookImageRules,
             ),
             vars,
-        ) + "\n\n" + chatCallReminder(settings, vars) +
+        ) +
+            (if (headNote.isBlank()) "" else "\n\n" + headNote) + "\n\n" + chatCallReminder(settings, vars) +
             (if (hasActHistory) "\n\n" + expandMacros(CALL_ACT_NOTE, vars) else "") +
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
             (if (xrayOn) "\n\n" + expandMacros(CALL_XRAY_RULE, vars) else "") +

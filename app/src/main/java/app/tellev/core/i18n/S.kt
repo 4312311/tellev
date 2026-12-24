@@ -1770,6 +1770,8 @@ object S {
     const val wx_prompt_jailbreak_label = "wx_prompt_jailbreak_label"
     const val wx_prompt_single_label = "wx_prompt_single_label"
     const val wx_prompt_call_label = "wx_prompt_call_label"
+    const val wx_prompt_nearby_label = "wx_prompt_nearby_label"
+    const val wx_prompt_friend_request_label = "wx_prompt_friend_request_label"
     const val wx_prompt_group_label = "wx_prompt_group_label"
     const val wx_prompt_moments_label = "wx_prompt_moments_label"
     const val wx_prompt_ai_contacts_label = "wx_prompt_ai_contacts_label"
@@ -2614,7 +2616,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2602).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2604).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4401,6 +4403,8 @@ object S {
         "wx_prompt_jailbreak_label" to R.string.wx_prompt_jailbreak_label,
         "wx_prompt_single_label" to R.string.wx_prompt_single_label,
         "wx_prompt_call_label" to R.string.wx_prompt_call_label,
+        "wx_prompt_nearby_label" to R.string.wx_prompt_nearby_label,
+        "wx_prompt_friend_request_label" to R.string.wx_prompt_friend_request_label,
         "wx_prompt_group_label" to R.string.wx_prompt_group_label,
         "wx_prompt_moments_label" to R.string.wx_prompt_moments_label,
         "wx_prompt_ai_contacts_label" to R.string.wx_prompt_ai_contacts_label,
@@ -4434,10 +4438,10 @@ object S {
         "wx_prompt_preset_copy" to R.string.wx_prompt_preset_copy,
         "wx_prompt_preset_name" to R.string.wx_prompt_preset_name,
         "wx_prompt_preset_new_name" to R.string.wx_prompt_preset_new_name,
-        "wx_prompt_preset_copy_name" to R.string.wx_prompt_preset_copy_name,
-        "wx_prompt_preset_untitled" to R.string.wx_prompt_preset_untitled,
     )
     private fun idByNameChunk6(): Map<String, Int> = mapOf(
+        "wx_prompt_preset_copy_name" to R.string.wx_prompt_preset_copy_name,
+        "wx_prompt_preset_untitled" to R.string.wx_prompt_preset_untitled,
         "wx_prompt_preset_blank" to R.string.wx_prompt_preset_blank,
         "wx_prompt_preset_readonly" to R.string.wx_prompt_preset_readonly,
         "wx_prompt_preset_delete_title" to R.string.wx_prompt_preset_delete_title,
@@ -4736,10 +4740,10 @@ object S {
         "wx_inject_single_section" to R.string.wx_inject_single_section,
         "wx_inject_single_window" to R.string.wx_inject_single_window,
         "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
-        "wx_inject_group_section" to R.string.wx_inject_group_section,
-        "wx_inject_group_window" to R.string.wx_inject_group_window,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_group_section" to R.string.wx_inject_group_section,
+        "wx_inject_group_window" to R.string.wx_inject_group_window,
         "wx_inject_group_window_hint" to R.string.wx_inject_group_window_hint,
         "wx_inject_moments_window" to R.string.wx_inject_moments_window,
         "wx_inject_moments_window_hint" to R.string.wx_inject_moments_window_hint,
@@ -5038,10 +5042,10 @@ object S {
         "wx_map_far_tag" to R.string.wx_map_far_tag,
         "wx_map_status_none" to R.string.wx_map_status_none,
         "wx_map_greet" to R.string.wx_map_greet,
-        "wx_map_enc_title" to R.string.wx_map_enc_title,
-        "wx_map_enc_pick" to R.string.wx_map_enc_pick,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_enc_title" to R.string.wx_map_enc_title,
+        "wx_map_enc_pick" to R.string.wx_map_enc_pick,
         "wx_map_enc_local" to R.string.wx_map_enc_local,
         "wx_map_enc_local_desc" to R.string.wx_map_enc_local_desc,
         "wx_map_enc_ai" to R.string.wx_map_enc_ai,
@@ -5246,7 +5250,7 @@ object S {
         "wx_hi_incoming_declined_note" to R.string.wx_hi_incoming_declined_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2602).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2604).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7033,6 +7037,8 @@ object S {
         "wx_prompt_jailbreak_label" to "破限提示词",
         "wx_prompt_single_label" to "单聊提示词",
         "wx_prompt_call_label" to "视频通话提示词",
+        "wx_prompt_nearby_label" to "陌生人提示词",
+        "wx_prompt_friend_request_label" to "好友申请提示词",
         "wx_prompt_group_label" to "群聊提示词",
         "wx_prompt_moments_label" to "朋友圈提示词",
         "wx_prompt_ai_contacts_label" to "AI 联系人生成提示词",
@@ -7066,10 +7072,10 @@ object S {
         "wx_prompt_preset_copy" to "复制",
         "wx_prompt_preset_name" to "标题（下拉框里显示的名字）",
         "wx_prompt_preset_new_name" to "新建提示词",
-        "wx_prompt_preset_copy_name" to "%1\$s - 副本",
-        "wx_prompt_preset_untitled" to "未命名",
     )
     private fun fallbackZhChunk6(): Map<String, String> = mapOf(
+        "wx_prompt_preset_copy_name" to "%1\$s - 副本",
+        "wx_prompt_preset_untitled" to "未命名",
         "wx_prompt_preset_blank" to "留空则使用内置默认",
         "wx_prompt_preset_readonly" to "内置文本，只读",
         "wx_prompt_preset_delete_title" to "删除「%1\$s」？",
@@ -7368,10 +7374,10 @@ object S {
         "wx_inject_single_section" to "私聊",
         "wx_inject_single_window" to "私聊聊天窗口",
         "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
-        "wx_inject_group_section" to "群聊",
-        "wx_inject_group_window" to "群聊聊天窗口",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_group_section" to "群聊",
+        "wx_inject_group_window" to "群聊聊天窗口",
         "wx_inject_group_window_hint" to "群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_moments_window" to "朋友圈记录时间范围",
         "wx_inject_moments_window_hint" to "朋友圈刷新和互动会带上各窗口距微信当前时间这个范围内的聊天记录：先按时间过滤，再按每窗口条数截断。",
@@ -7670,10 +7676,10 @@ object S {
         "wx_map_far_tag" to "远方",
         "wx_map_status_none" to "还没有近况",
         "wx_map_greet" to "打招呼",
-        "wx_map_enc_title" to "偶遇",
-        "wx_map_enc_pick" to "先选一位偶遇对象",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_enc_title" to "偶遇",
+        "wx_map_enc_pick" to "先选一位偶遇对象",
         "wx_map_enc_local" to "本地模板",
         "wx_map_enc_local_desc" to "不调用 AI，按地点直接出一句开场",
         "wx_map_enc_ai" to "AI 设计",

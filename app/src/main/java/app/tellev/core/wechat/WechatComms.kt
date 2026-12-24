@@ -723,6 +723,7 @@ class WechatComms(
                 val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
                     ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_preset_mode_unreadable))
                 val tail = WechatGreetingOps.greetingFrameText(
+                    settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
                     person = person,
                     profileText = WechatGreetingOps.profileText(person),
                     placeName = person.placeName,
@@ -761,6 +762,7 @@ class WechatComms(
             } else {
                 val prompt = WechatGreetingOps.buildGreetingPrompt(
                     settingsSingleText = settings.promptText(WechatPromptSlot.SINGLE),
+                    settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
                     person = person,
                     profileText = profileText,
                     placeName = person.placeName,
@@ -903,6 +905,22 @@ class WechatComms(
             mediaFullCount = settings.effectiveMediaPromptFullCount,
         )
         val worldText = buildWorldText(sessionId, settings, background)
+        // 陌生人的视频通话（临时会话 + 通话轮）：简版 persona 换成完整陌生人框架（场景行 +
+        // 「陌生人提示词」槽位 + 档案 / 心情 / 隐藏层），与文字聊天同一份做人规则；文字聊天轮
+        // 不走这里（NearbyRoundStrategy），AI 代发等无通话场景不受影响。
+        val nearbyCallText = callRound?.let {
+            data.temporaryPeer(chat)?.let { person ->
+                WechatGreetingOps.greetingFrameText(
+                    settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
+                    person = person,
+                    profileText = WechatGreetingOps.profileText(person),
+                    placeName = person.placeName,
+                    data = data,
+                    nowMillis = nowMillis,
+                    callScene = true,
+                )
+            }
+        }.orEmpty()
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
@@ -914,6 +932,7 @@ class WechatComms(
             historyText = historyText,
             peerGroupText = peerGroupText,
             memberPrivateText = settings.memberPrivateText(data, chat),
+            nearbyCallText = nearbyCallText,
             expandNames = background::expand,
         )
     }
@@ -991,6 +1010,17 @@ class WechatComms(
                 topicCards = topicCards,
                 hasActHistory = hasActHistory,
                 xrayOn = xrayOn && tierCallHasFrames(tier),
+                headNote = data.temporaryPeer(chat)?.let { person ->
+                    WechatGreetingOps.greetingFrameText(
+                        settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
+                        person = person,
+                        profileText = WechatGreetingOps.profileText(person),
+                        placeName = person.placeName,
+                        data = data,
+                        nowMillis = nowMillis,
+                        callScene = true,
+                    )
+                }.orEmpty(),
             )
         }
         val out = engine.build(

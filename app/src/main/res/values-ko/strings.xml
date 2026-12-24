@@ -1767,6 +1767,8 @@
     <string name="wx_prompt_jailbreak_label">제한 해제 프롬프트</string>
     <string name="wx_prompt_single_label">개인 채팅 프롬프트</string>
     <string name="wx_prompt_call_label">영상통화 프롬프트</string>
+    <string name="wx_prompt_nearby_label">낯선 사람 프롬프트</string>
+    <string name="wx_prompt_friend_request_label">친구 신청 프롬프트</string>
     <string name="wx_prompt_group_label">단체 채팅 프롬프트</string>
     <string name="wx_prompt_moments_label">모멘츠 프롬프트</string>
     <string name="wx_prompt_ai_contacts_label">AI 연락처 프롬프트</string>

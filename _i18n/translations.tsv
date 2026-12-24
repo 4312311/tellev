@@ -1599,6 +1599,8 @@ wx_gen_top_p_hint	Nucleus sampling range (0–1). Leave empty to omit top_p and 
 wx_prompt_jailbreak_label	Jailbreak prompt	破限プロンプ트	제한 해제 프롬프트
 wx_prompt_single_label	Single chat prompt	個人チャットプロンプト	개인 채팅 프롬프트
 wx_prompt_call_label	Video call prompt	ビデオ通話プロンプト	영상통화 프롬프트
+wx_prompt_nearby_label	Stranger prompt	陌生人提示词	낯선 사람 프롬프트
+wx_prompt_friend_request_label	Friend request prompt	好友申请提示词	친구 신청 프롬프트
 wx_prompt_group_label	Group chat prompt	グループチャットプロンプト	단체 채팅 프롬프트
 wx_prompt_moments_label	Moments prompt	モーメンツプロンプト	모멘츠 프롬프트
 wx_prompt_ai_contacts_label	AI contact prompt	AI連絡先プロンプト	AI 연락처 프롬프트
