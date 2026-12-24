@@ -794,6 +794,11 @@ data class WechatData(
     val nearbyHint: Boolean = false,
     /** 心情 / 近况懒刷新所属段 key（WechatTimeFormat.nearbySegmentKey）；空 = 从没刷过。 */
     val nearbyRefreshedSegment: String = "",
+    /**
+     * 上次附近的人心情刷新完成时的微信时间（算「距上次过去多久」用，V4 §1.2）；0 = 从没刷过。
+     * 旧档默认 0：提示词退化成只给「现在时刻」，不给「时间推进」段。
+     */
+    val nearbyRefreshedAtMillis: Long = 0L,
     /** 当天同城氛围事件（懒刷新时 AI 生成，影响心情 / 动态 / 话题 / 偶遇开场）。 */
     val localEvents: List<WxLocalEvent> = emptyList(),
     /** 同城动态墙；null = 从没刷过。 */

@@ -147,6 +147,24 @@ data class WxMapIssue(
 // ---------------------------------------------------------------------------
 
 /**
+ * 三档作息（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §2.1）：地点全是**地图地点名引用**
+ * （白名单校验，非法整档置空）；文案贴人设与时代。旧档 null = 无回落，行为同现状。
+ */
+@Serializable
+data class WxNearbyRoutine(
+    /** 家（深夜/凌晨回落）。 */
+    val home: String = "",
+    /** 工作地（白天回落；可空）。 */
+    val work: String = "",
+    /** 常去（傍晚/夜间回落；可空）。 */
+    val hangouts: List<String> = emptyList(),
+    /** 三档回落时卡片显示的状态短句（与档位一一对应；空则退回通用文案）。 */
+    val homeStatus: String = "",
+    val workStatus: String = "",
+    val hangoutStatus: String = "",
+)
+
+/**
  * 一个附近的人。转正前不是联系人（存 [WechatData.nearbyPeople]）；
  * 转正后 [promotedContactId] 指向正式联系人，档案照旧留在这里。
  */
@@ -209,6 +227,8 @@ data class WxNearbyPerson(
     val tags: List<String> = emptyList(),
     /** TA 的陌生人朋友圈（转正前不进主流、不占全局编号；转正时迁入 [WechatData.moments]）。 */
     val moments: List<WxMomentPost> = emptyList(),
+    /** 三档作息（家/工作/常去，全是地图地点名引用）；null = 旧档没分配过，无回落。 */
+    val routine: WxNearbyRoutine? = null,
 ) {
     /** 明着招揽 / 拉人入局（敲门几乎随时会来、开场即业务话术）。 */
     val isSoliciting: Boolean get() = shade != WX_SHADE_NONE ||
