@@ -65,6 +65,7 @@ import app.tellev.core.wechat.WxMapIssue
 import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.feature.wechat.Wx
+import app.tellev.feature.wechat.WxBadge
 import app.tellev.feature.wechat.WxModuleContextEditor
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
@@ -282,6 +283,10 @@ internal fun WechatMapPage(
                         color = Wx.brand,
                     )
                 }
+                // 规划新地点（N）：N = 待规划地名数；为 0 置灰（§4.1 / §4.2）。
+                // N > 0 时 ⋮ 图标与菜单项都挂红点：正文 / 微信 <location> 声明新增的
+                // 生地名在等规划，提醒进来办（2026-12-24）。
+                val plannedCount = map?.places?.count { !it.planned && it.region.isBlank() } ?: 0
                 Box {
                     WxIcon(
                         WxIcMore,
@@ -292,6 +297,9 @@ internal fun WechatMapPage(
                             .clickable { showMenu = true }
                             .padding(12.dp),
                     )
+                    if (plannedCount > 0) {
+                        WxBadge(1, dot = true, modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp))
+                    }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.wx_map_menu_feedback)) },
@@ -309,8 +317,6 @@ internal fun WechatMapPage(
                                 showContextSettings = true
                             },
                         )
-                        // 规划新地点（N）：N = 待规划地名数；为 0 置灰（§4.1 / §4.2）。
-                        val plannedCount = map?.places?.count { !it.planned && it.region.isBlank() } ?: 0
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -320,6 +326,9 @@ internal fun WechatMapPage(
                                         stringResource(R.string.wx_map_menu_plan)
                                     },
                                 )
+                            },
+                            trailingIcon = {
+                                if (plannedCount > 0) WxBadge(1, dot = true)
                             },
                             enabled = !busy && map != null && plannedCount > 0,
                             onClick = {

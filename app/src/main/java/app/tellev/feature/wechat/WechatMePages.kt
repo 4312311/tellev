@@ -161,9 +161,11 @@ internal fun WechatDiscoverPage(
                 )
             }
         }
-        // 地图 / 附近的人（设计纪要 §15）：同层入口；两行共用同一套提醒状态——
-        // 有新人（没看过档案）/ 未看敲门 / 打招呼会话有未读时都亮红点，消费完才灭。
+        // 地图 / 附近的人（设计纪要 §15）：同层入口；附近行的红点 = 有新人（没看过档案）/
+        // 未看敲门 / 打招呼会话有未读；地图行在附近提醒之外还管自己的事——有待规划地名
+        // （正文 / 微信 <location> 声明新增的生地名）时也亮，提醒去「规划新地点」。
         val nearbyHasNews = WechatGreetingOps.nearbyReminders(data)
+        val mapHasPlan = data.map?.places?.any { !it.planned && it.region.isBlank() } == true
         item(key = "map_nearby") {
             WxCellsGroup {
                 WxCell(
@@ -171,7 +173,7 @@ internal fun WechatDiscoverPage(
                     onClick = onOpenMap,
                     leading = { WxIconChip(WxIcMap, Wx.blue) },
                     trailing = {
-                        if (nearbyHasNews) WxBadge(1, dot = true)
+                        if (nearbyHasNews || mapHasPlan) WxBadge(1, dot = true)
                     },
                 )
                 WxCell(
@@ -3099,6 +3101,7 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
     val own = data.sessionSettings ?: WechatSessionSettings()
     val toast = rememberSavedToast()
     var include by rememberSaveable { mutableStateOf(settings.includeStoryContext) }
+    var tailInject by rememberSaveable { mutableStateOf(settings.storyTailInject) }
     var floors by rememberSaveable { mutableStateOf(own.storyContextFloors.toString()) }
     var filter by rememberSaveable { mutableStateOf(own.storyContextFilter) }
     var filterTags by rememberSaveable { mutableStateOf(own.storyContextFilterTags) }
@@ -3144,9 +3147,24 @@ private fun WechatStorySettingsPage(viewModel: WechatViewModel, settings: Wechat
                         toast()
                     })
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.wx_story_tail_inject), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                    Switch(checked = tailInject, onCheckedChange = {
+                        tailInject = it
+                        viewModel.saveSettings(viewModel.settings.value.copy(storyTailInject = it))
+                        toast()
+                    })
+                }
             }
             Text(
                 stringResource(R.string.wx_story_include_desc), fontSize = 14.sp, color = Wx.fg1,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Text(
+                stringResource(R.string.wx_story_tail_inject_desc), fontSize = 14.sp, color = Wx.fg1,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(stringResource(R.string.wx_session_settings_note), fontSize = 14.sp, color = Wx.fg1)
