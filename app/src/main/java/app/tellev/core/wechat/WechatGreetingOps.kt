@@ -623,11 +623,11 @@ internal object WechatGreetingOps {
     }
 
     /**
-     * 打招呼临时会话的框架：场景行 + 「陌生人提示词」槽位文本 + 数据块 + （仅文字聊天）行协议。
-     * [settingsNearbyText] 是 [WechatPromptSlot.NEARBY] 的当前文本（清空已回内置）；预设模式
-     * （V2 §2.2 打招呼会话走聊天预设路径）把整段垫在尾注里，普通模式与 SINGLE 槽文本拼成
-     * system。[callScene] = 视频通话场景：身份行换成通话措辞，不带文字聊天的行协议（通话的
-     * 输出协议由 CALL 槽位给）。
+     * 打招呼临时会话的框架：场景行 + 「陌生人提示词」槽位全文（身份 / 态度 / 行协议都在
+     * 槽位里，按内容版本分三档）+ 数据块。行协议不再 app 拼——与私聊 / 通话槽位同待遇；
+     * app 只保留三样动态内容：通话场景的场景行与护栏句、数据块（含隐藏层人称修正）、
+     * [加好友] 已处理后的抑制行。预设模式（V2 §2.2）把整段垫在尾注里，普通模式与 SINGLE
+     * 槽文本拼成 system；[callScene] = 视频通话场景（槽位里的文字聊天标记由护栏句压住）。
      */
     fun greetingFrameText(
         settingsNearbyText: String,
@@ -646,16 +646,14 @@ internal object WechatGreetingOps {
             append(person.name)
             append(" 的视频通话（还不是用户的好友）：你扮演 ")
             append(person.name)
-            append(" 本人。\n")
-        } else {
-            append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
-            append(person.name)
-            append(" 还不是用户的好友，聊完不一定加）：你扮演 ")
-            append(person.name)
-            append(" 本人。\n")
+            append(" 本人。")
+            append("下面陌生人规则里的 [结束]、[加好友] 是文字聊天的标记，通话中不要输出；")
+            append("要结束通话时按通话规则单独输出一行 [挂断]。\n")
         }
         append(WechatPromptKit.expandMacros(
-            settingsNearbyText.ifBlank { WechatPromptSlot.NEARBY.defaultText() },
+            settingsNearbyText.ifBlank {
+                WechatPromptSlot.NEARBY.defaultText(normalizeTier(mediaTier))
+            },
             mapOf("user" to myName, "chatName" to person.name),
         ))
         append("\n【对方（用户）】")
@@ -677,6 +675,7 @@ internal object WechatGreetingOps {
         }
         if (placeName.isNotBlank()) append("\n【你此刻的位置】").append(placeName)
         // V2 §10.8：隐藏层 + 敲门原因 + 规则行（结构化档案才有；世界书角色的档案实时读条目）。
+        // 人称统一对 AI：你 = 陌生人本人，「对方（用户）」才是用户。
         if (person.worldBookRef == null) {
             val h = person.profile.hidden
             val hidden = listOf(
@@ -685,18 +684,18 @@ internal object WechatGreetingOps {
                 "秘密" to h.secret, "作息" to h.schedule,
             ).filter { it.second.isNotBlank() }
             if (hidden.isNotEmpty() || knockReason.isNotBlank()) {
-                append("\n【对方档案 · 仅你知道】")
+                append("\n【你的隐藏档案 · 仅你自己知道】")
                 append(hidden.joinToString("｜") { "${it.first}：${it.second}" })
-                if (knockReason.isNotBlank()) append("\n（她主动找你的原因：").append(knockReason.trim()).append("）")
-                append("\n规则：对方按真实动机行事，但不会主动说破；话题碰到时可以承认、回避或撒谎，取决于性格。")
-                append("有招揽来意的人会把对话往她的目的引（来店里、换个联系方式、去某个地方），被拒绝时的反应贴性格。")
+                if (knockReason.isNotBlank()) append("\n（你主动来找对方的原因：").append(knockReason.trim()).append("）")
+                append("\n规则：你按真实动机行事，但不会主动说破；话题碰到时可以承认、回避或撒谎，取决于性格。")
+                append("带着招揽来意时会把对话往你的目的引（来店里、换个联系方式、去某个地方），被拒绝时的反应贴性格。")
             }
             val p = person.profile
             val speech = listOf(
                 "口头禅" to p.catchphrase, "称呼习惯" to p.addressing, "回复节奏" to p.replyRhythm, "文字习惯" to p.textHabit,
             ).filter { it.second.isNotBlank() }
             if (speech.isNotEmpty()) {
-                append("\n【对方的说话习惯】").append(speech.joinToString(" / ") { "${it.first}：${it.second}" }).append("——全程保持。")
+                append("\n【你的说话习惯】").append(speech.joinToString(" / ") { "${it.first}：${it.second}" }).append("——全程保持。")
             }
             val likedNos = person.moments.filter { WX_MOMENT_ME in it.likes }.map { it.no }
             if (likedNos.isNotEmpty()) {
@@ -707,30 +706,11 @@ internal object WechatGreetingOps {
         if (person.impressions.isNotEmpty()) {
             append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
         }
-        if (callScene) return@buildString
-        // 允许的消息类型由 SINGLE 槽的内容档位决定（与正式聊天同一份语义，§7.3）：
-        // 文本档只有文本 / 语音；生图档加图片；视频档加视频。不支持的类型不要教模型写。
-        val showImage = mediaTier == null || tierShows(mediaTier, WX_MSG_IMAGE)
-        val showVideo = mediaTier != null && tierShows(mediaTier, WX_MSG_VIDEO)
-        val kinds = buildString {
-            append("文本|语音")
-            if (showImage) append("|图片")
-            if (showVideo) append("|视频")
-        }
-        append("\n【输出要求】每行一条消息，格式：[HH:mm] [$kinds]")
-        append(person.name)
-        append(": 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写用户说的话。")
-        if (showImage) append("图片行把画面描述写在内容里（中文一句话即可）。")
-        if (showVideo) append("视频行把画面描述写在内容里（中文一句话即可）。")
-        append("语音行写说出来的一句话。")
-        append("想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选）。")
-        append("想结束这次聊天时，在最后另起一行输出 [结束]。")
-        // 角色主动加用户好友：还没提过、没被处理过才允许。
+        // [加好友] 教学句在槽位里常驻；还没提过且没被处理过才真的允许，处理过就压一句抑制。
         val canAskFriend = person.promotedContactId == null &&
             NearbyChatStore.view(data, person.id)?.friendRequestSettled != true
-        if (canAskFriend) {
-            append("如果聊得投机、你确实想加对方好友，可以在最后另起一行输出 [加好友]理由（理由一句话；")
-            append("只能提一次，对方婉拒后不要再提）。")
+        if (!canAskFriend) {
+            append("\n输出要求里的 [加好友] 你已经提过且有了结果，不要再提。")
         }
     }
 

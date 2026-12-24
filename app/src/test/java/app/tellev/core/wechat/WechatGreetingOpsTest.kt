@@ -62,6 +62,7 @@ class WechatGreetingOpsTest {
             lastActiveSegment = chat.lastActiveSegment,
             knockReason = chat.knockReason,
             knockSeen = chat.knockSeen,
+            friendRequestSettled = chat.friendRequestSettled,
             readMessageCount = chat.readMessageCount,
         ),
         messages = chat.messages,
@@ -606,14 +607,30 @@ class WechatGreetingOpsTest {
         assertTrue(prompt.contains("平静"))
         assertTrue(prompt.contains("在擦吧台"))
         assertTrue(prompt.contains("猫咖啡"))
-        assertTrue(prompt.contains("[HH:mm] [文本|语音|图片]林夏: 内容"))
-        assertTrue(prompt.contains("[印象]"))
-        assertTrue(prompt.contains("[结束]"))
+        // 行协议来自槽位内置默认（未传档位 = 文字版）。
+        assertTrue(prompt.contains("[HH:mm] [文本|语音]林夏: 内容"))
+        assertTrue(prompt.contains("[印象]有礼貌、聊得来"))
+        assertTrue(prompt.contains("[加好友]聊得很开心，交个朋友吧"))
+        // 隐藏层人称统一对 AI（你 = 陌生人本人）。
+        val hiddenPerson = person.copy(profile = person.profile.copy(
+            hidden = person.profile.hidden.copy(jobReal = "兼职学生"),
+        ))
+        val hiddenPrompt = WechatGreetingOps.buildGreetingPrompt(
+            settingsSingleText = "",
+            settingsNearbyText = "",
+            person = hiddenPerson,
+            profileText = "",
+            placeName = "",
+            data = chatData,
+            nowMillis = now,
+        )
+        assertTrue(hiddenPrompt.contains("【你的隐藏档案 · 仅你自己知道】"))
+        assertTrue(hiddenPrompt.contains("你按真实动机行事"))
         // 历史行的协议与输出一致。
         assertTrue(prompt.contains("[文本]江棠: 你好"))
     }
 
-    @Test fun `stranger call frame swaps scene line and drops the chat protocol`() {
+    @Test fun `stranger call frame carries the guard line over the slot text`() {
         val frame = WechatGreetingOps.greetingFrameText(
             settingsNearbyText = "",
             person = person,
@@ -623,18 +640,42 @@ class WechatGreetingOpsTest {
             nowMillis = now,
             callScene = true,
         )
-        // 场景行是通话措辞；态度槽位（内置默认）与数据块照带。
+        // 场景行是通话措辞，并压住槽位里的文字聊天标记（[结束] / [加好友] / [挂断] 指引）。
         assertTrue(frame.contains("的视频通话"))
-        assertTrue(frame.contains("【你的态度】"))
+        assertTrue(frame.contains("通话中不要输出"))
+        assertTrue(frame.contains("单独输出一行 [挂断]"))
+        // 槽位全文（含行协议）照进，CALL 规则压轴覆盖；数据块照带。
+        assertTrue(frame.contains("【输出要求】"))
         assertTrue(frame.contains("猫咖啡的店员"))
         assertTrue(frame.contains("【此刻心情】"))
-        // 文字聊天的行协议不进通话框架（输出协议由 CALL 槽位给）。
-        assertFalse(frame.contains("[HH:mm] [文本|语音"))
-        assertFalse(frame.contains("[结束]"))
-        assertFalse(frame.contains("[加好友]"))
     }
 
-    @Test fun `nearby slot text replaces the built-in attitude and carries macros`() {
+    @Test fun `settled friend request gets a suppression line`() {
+        val chatData = dataWith(chats = listOf(
+            WxGreetingChat(personId = person.id, friendRequestSettled = true),
+        ))
+        val frame = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "",
+            person = person,
+            profileText = "",
+            placeName = "",
+            data = chatData,
+            nowMillis = now,
+        )
+        assertTrue(frame.contains("你已经提过且有了结果"))
+        // 没处理过：不带抑制行（教学句常驻在槽位里）。
+        val fresh = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "",
+            person = person,
+            profileText = "",
+            placeName = "",
+            data = dataWith(),
+            nowMillis = now,
+        )
+        assertFalse(fresh.contains("你已经提过且有了结果"))
+    }
+
+    @Test fun `nearby slot text replaces the built-in frame and carries macros`() {
         val frame = WechatGreetingOps.greetingFrameText(
             settingsNearbyText = "【你的态度】{{chatName}} 对 {{user}} 爱答不理。",
             person = person,
@@ -644,7 +685,7 @@ class WechatGreetingOpsTest {
             nowMillis = now,
         )
         assertTrue(frame.contains("林夏 对 江棠 爱答不理"))
-        assertFalse(frame.contains("【你的态度】{{chatName}} 是「附近的人」里的陌生人"))
+        assertFalse(frame.contains("【本次会话】这是微信「附近的人」里的陌生人临时会话（{{chatName}}"))
     }
 
     @Test fun `friend request prompt carries verdict protocol and impressions`() {

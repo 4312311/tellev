@@ -1608,18 +1608,50 @@ object WechatPromptKit {
     fun initialCallPrompt(tier: String? = WX_TIER_IMAGE): String =
         if (normalizeTier(tier) == WX_TIER_TEXT) INITIAL_CALL_TEXT_PROMPT else INITIAL_CALL_PROMPT
 
-    /** 「陌生人提示词」槽位的内置默认（[WechatPromptSlot.NEARBY]）。 */
-    fun initialNearbyPrompt(): String = INITIAL_NEARBY_PROMPT
+    /** 「陌生人提示词」槽位的内置默认（[WechatPromptSlot.NEARBY]，按内容版本取）。 */
+    fun initialNearbyPrompt(tier: String? = WX_TIER_TEXT, worldBookImageRules: Boolean = false): String =
+        when (normalizeTier(tier)) {
+            WX_TIER_IMAGE -> initialNearbyMediaPrompt(WX_MSG_IMAGE, worldBookImageRules)
+            WX_TIER_VIDEO -> initialNearbyMediaPrompt(WX_MSG_VIDEO, worldBookImageRules)
+            else -> INITIAL_NEARBY_TEXT_PROMPT
+        }
 
     /** 「好友申请提示词」槽位的内置默认（[WechatPromptSlot.FRIEND_REQUEST]）。 */
     fun initialFriendRequestPrompt(): String = INITIAL_FRIEND_REQUEST_PROMPT
 
     /**
-     * 「陌生人提示词」槽位的内置默认（附近的人专用）：只写态度与做人规则，身份场景行、
-     * 档案 / 心情等数据块和行协议都由 app 拼（[WechatGreetingOps]），文字聊天与视频通话
-     * 共用这一份。清空即回内置。
+     * 「陌生人提示词」槽位的内置默认（附近的人专用，按内容版本分三档）：身份、态度与
+     * 行协议都在槽位里（与私聊 / 通话同待遇，含 [印象] / [结束] / [加好友] 示例）；档案 /
+     * 心情等数据块由 app 拼（[WechatGreetingOps]），通话场景追加护栏行。清空即回内置。
      */
-    const val INITIAL_NEARBY_PROMPT: String = """【你的态度】{{chatName}} 是「附近的人」里的陌生人，和 {{user}} 不熟，聊完不一定加好友。你可以保持冷淡、警惕，可以不透露隐私、不秒回；对方聊得让你没兴趣时，可以敷衍应付、冷场、不接话，不用刻意捧场。你的言行始终贴合下面给你的档案、此刻心情和说话习惯；对方这轮的态度（诚意、死缠烂打、尊重与否）会真实影响你的耐心和好感。"""
+    const val INITIAL_NEARBY_TEXT_PROMPT: String = """【本次会话】这是微信「附近的人」里的陌生人临时会话（{{chatName}} 还不是 {{user}} 的好友，聊完不一定加）：你扮演 {{chatName}} 本人。你可以保持冷淡、警惕，可以不透露隐私、不秒回；对方聊得让你没兴趣时，可以敷衍应付、冷场、不接话，不用刻意捧场；想结束这次聊天时，在最后另起一行输出 [结束]。你的言行始终贴合下面给你的档案、此刻心情和说话习惯；对方这轮的态度（诚意、死缠烂打、尊重与否）会真实影响你的耐心和好感。
+【输出要求】每行一条消息，格式：[HH:mm] [文本|语音]{{chatName}}: 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写 {{user}} 说的话；语音行写说出来的一句话，这个版本不能发图片和视频。聊天记录里如有以前的图片、视频行，只当背景，不要模仿。想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选），如「[印象]有礼貌、聊得来」。如果聊得投机、你确实想加对方好友，可在最后另起一行输出 [加好友]理由（理由一句话；只能提一次，对方婉拒后不要再提），如「[加好友]聊得很开心，交个朋友吧」。"""
+
+    /**
+     * 陌生人媒体档的输出要求：身份 / 态度段与文字档共用（[INITIAL_NEARBY_TEXT_PROMPT]），
+     * 图片 / 视频行走全 app 统一的占位符标签协议（[mediaTagRule]），世界书有自己的生图
+     * 规则时加「一律按它」的强句。
+     */
+    private fun initialNearbyMediaPrompt(kind: String, worldBookRules: Boolean): String {
+        val image = kind == WX_MSG_IMAGE
+        val tier = if (image) WX_TIER_IMAGE else WX_TIER_VIDEO
+        return buildString {
+            append(INITIAL_NEARBY_TEXT_PROMPT.substringBefore("\n【输出要求】"))
+            append("\n【输出要求】每行一条消息，格式：[HH:mm] [")
+            append(if (image) "文本|语音|图片" else "文本|语音|视频")
+            append("]{{chatName}}: 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写 {{user}} 说的话；")
+            append("语音行写说出来的一句话。\n")
+            append(chatMediaRules(tier, worldBookRules).joinToString("\n"))
+            append("\n").append(chatNoMediaRule(tier, single = true))
+            append("想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选），如「[印象]有礼貌、聊得来」。")
+            append("如果聊得投机、你确实想加对方好友，可在最后另起一行输出 [加好友]理由（理由一句话；只能提一次，对方婉拒后不要再提），如「[加好友]聊得很开心，交个朋友吧」。")
+            append("\n输出格式示例（").append(placeholderNote()).append("实际按这一轮的内容取舍）：\n")
+            append("[23:15] [文本]{{chatName}}: 呐，客人？\n")
+            append("[23:16] [语音]{{chatName}}: (平淡，语速慢，气声轻)嗯，要喝点什么吗？\n")
+            append("[23:17] [").append(if (image) "图片" else "视频").append("]{{chatName}}: ")
+            append(if (image) IMAGE_TAG_FORMAT else VIDEO_TAG_FORMAT)
+        }
+    }
 
     /**
      * 「好友申请提示词」槽位的内置默认：裁决的身份与尺度（含来意影响），申请记录 / 验证语

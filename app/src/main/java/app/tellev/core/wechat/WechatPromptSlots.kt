@@ -79,7 +79,7 @@ enum class WechatPromptSlot(val id: String) {
     /** The content tiers this slot's built-in text comes in ([WX_TIERS], or [WX_CALL_TIERS] for CALL). */
     val tierChoices: List<String>
         get() = when (this) {
-            SINGLE, GROUP, STORY, MOMENTS -> WX_TIERS
+            SINGLE, GROUP, STORY, MOMENTS, NEARBY -> WX_TIERS
             CALL -> WX_CALL_TIERS
             else -> emptyList()
         }
@@ -97,7 +97,7 @@ enum class WechatPromptSlot(val id: String) {
         JAILBREAK -> WechatPromptKit.INITIAL_JAILBREAK_PROMPT
         SINGLE -> WechatPromptKit.initialSingleChatPrompt(normalizeTier(tier), worldBookImageRules)
         CALL -> WechatPromptKit.initialCallPrompt(normalizeTier(tier))
-        NEARBY -> WechatPromptKit.initialNearbyPrompt()
+        NEARBY -> WechatPromptKit.initialNearbyPrompt(normalizeTier(tier), worldBookImageRules)
         FRIEND_REQUEST -> WechatPromptKit.initialFriendRequestPrompt()
         GROUP -> WechatPromptKit.initialGroupChatPrompt(normalizeTier(tier), worldBookImageRules)
         STORY -> WechatPromptKit.initialStoryWechatPrompt(normalizeTier(tier), worldBookImageRules)
