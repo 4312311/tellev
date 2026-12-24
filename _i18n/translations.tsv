@@ -2510,8 +2510,8 @@ wx_nearby_gender_any	Any	指定なし	제한 없음
 wx_nearby_gender_hint	Applies to batch generation and knock candidates (men never knock in female-only mode); world book characters are unaffected	一括生成の性別指定と訪問候補に適用されます（女性のみでは男性は訪ねてきません）。世界書のキャラクターは影響を受けません	일괄 생성 성별과 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다
 wx_nearby_edge_setting	Gray-area people	グレー層の人々	그레이 인물
 wx_nearby_edge_hint	When off, no gray / illegal-intent people are generated; parsed ones are always dropped	オフにするとグレー / 違法な意図を持つ人物は生成されず、解釈されたものは破棄されます	끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다
-wx_nearby_ctx_setting	Module context injection	モジュール文脈注入	모듈 컨텍스트 주입
-wx_nearby_ctx_hint	Materials the Map / People Nearby AI calls can see	マップ / 近くの人の AI 呼び出しが参照できる素材	지도 / 근처 사람 AI 호출이 볼 수 있는 자료
+wx_nearby_ctx_setting	People Nearby context injection	近くの人コンテキスト注入	근처 사람 컨텍스트 주입
+wx_nearby_ctx_hint	Materials the People Nearby AI calls (batch generation / mood refresh / knock verdict) can see; the map has its own settings in the map page menu	近くの人の AI 呼び出し（一括生成 / 気分更新 / ノック判定）が参照できる素材。マップ側はマップページのメニューで別途設定	근처 사람 AI 호출(일괄 생성 / 기분 새로고침 / 노크 판정)이 볼 수 있는 자료. 지도는 지도 페이지 메뉴에서 별도 설정
 wx_ctx_character	Character card background	キャラカード背景	캐릭터 카드 배경
 wx_ctx_world_book	World book	世界書	세계서
 wx_ctx_story	Story floors	本文プロット	본문 스토리
@@ -2603,3 +2603,6 @@ wx_nearby_elapsed_label	How much time passed	どれだけ経過したか	얼마�
 wx_nearby_elapsed_value	%1$d h %2$d min	%1$d時間%2$d分	%1$d시간 %2$d분
 wx_nearby_worldbook_text	Scan the world book view for characters that have not appeared yet, and refresh everyone's mood and status. Pick how much time passed to fast-forward the world.	ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。	월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. '경과 시간'을 선택하면 세계가 그만큼 빨리 감깁니다.
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
+wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
+wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
+wx_map_ctx_hint	These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings; chat history is off by default	これらの素材はマップ初期化・全量再生成・差分修正の際に AI へ送られます。オフにするとマップはその内容を見ません。本文の階数はストーリーコンテキスト設定に従い、チャット履歴は既定でオフ	이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며 채팅 기록은 기본적으로 꺼져 있습니다

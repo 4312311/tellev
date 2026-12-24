@@ -2,6 +2,7 @@ package app.tellev.core.wechat
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -340,6 +341,57 @@ class WechatReplyParserTest {
     @Test fun `unknown gender falls back`() {
         val rows = WechatReplyParser.parseContacts("神秘人||其他||")
         assertEquals(WX_GENDER_UNKNOWN, rows[0].gender)
+    }
+
+    @Test fun `json contacts protocol parses structured profile`() {
+        val reply = """
+            好的，以下是本次生成的联系人。
+            ```json
+            {"contacts":[{"name":"林夏","remark":"小夏","gender":"女","age":26,"signature":"猫奴","identity":"咖啡店店员","relationToMe":"常客与店员","bio":"话不多但记性好","avatarPrompt":"1girl, cafe","hidden":{"secret":"怕黑"}}]}
+            ```
+        """.trimIndent()
+        val rows = WechatReplyParser.parseContacts(reply)
+        assertEquals(1, rows.size)
+        val c = rows[0]
+        assertEquals("林夏", c.nickname)
+        assertEquals("小夏", c.remark)
+        assertEquals(WX_GENDER_FEMALE, c.gender)
+        assertNotNull(c.profile)
+        assertEquals("咖啡店店员", c.profile?.identity)
+        assertEquals(26, c.profile?.age)
+        assertEquals("怕黑", c.profile?.hidden?.secret)
+        assertEquals("1girl, cafe", c.avatarPrompt)
+        assertEquals("常客与店员", c.relation)
+        assertEquals("话不多但记性好", c.persona)
+    }
+
+    @Test fun `json contacts protocol also accepts people key`() {
+        val reply = "```json\n{\"people\":[{\"name\":\"林夏\",\"remark\":\"小夏\",\"gender\":\"女\",\"identity\":\"咖啡店店员\"}]}\n```"
+        val rows = WechatReplyParser.parseContacts(reply)
+        assertEquals(1, rows.size)
+        assertEquals("林夏", rows[0].nickname)
+        assertEquals("小夏", rows[0].remark)
+        assertEquals(WX_GENDER_FEMALE, rows[0].gender)
+        assertEquals("咖啡店店员", rows[0].profile?.identity)
+    }
+
+    @Test fun `invalid json entries drop or fall back to line format`() {
+        // 缺 name 的条目被丢弃，合法的那条照常出。
+        val mixed = "```json\n{\"contacts\":[{\"remark\":\"无名\",\"gender\":\"女\"},{\"name\":\"陈默\",\"gender\":\"男\",\"identity\":\"程序员\"}]}\n```"
+        val rows = WechatReplyParser.parseContacts(mixed)
+        assertEquals(1, rows.size)
+        assertEquals("陈默", rows[0].nickname)
+        assertNotNull(rows[0].profile)
+        assertEquals(WX_GENDER_MALE, rows[0].gender)
+
+        // 全部非法 → 回落旧 5 列行格式解析。
+        val fallback = "```json\n{\"contacts\":[{\"remark\":\"无名\"}]}\n```\n林雨|小雨|女|大学同学|安静内敛"
+        val lines = WechatReplyParser.parseContacts(fallback)
+        assertEquals(1, lines.size)
+        assertEquals("林雨", lines[0].nickname)
+        assertEquals(WX_GENDER_FEMALE, lines[0].gender)
+        assertNull(lines[0].profile)
+        assertEquals("大学同学", lines[0].relation)
     }
 
     // ----------------------------------------------------------------------

@@ -239,7 +239,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 // V2 §2.2：裁决走通用 runModuleTask（kind=verdict，跟随强力破限开关）。
                 val ctx = sessionId?.let {
                     runCatching {
-                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.VERDICT))
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.VERDICT), WxModuleTaskKinds.VERDICT)
                     }.getOrNull()
                 } ?: app.tellev.core.wechat.WxModuleContext()
                 val task = WxModuleTask(

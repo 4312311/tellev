@@ -387,7 +387,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
     /** 采集模块材料：走 `collectModuleContext`（§2.4 总开关 × §2.5 各调用取交集），失败回落空材料。 */
     private suspend fun collectContext(kind: String, sessionId: String, snapshot: WechatData): WxModuleContext {
         return runCatching {
-            host.comms.collectModuleContext(sessionId, snapshot, moduleTaskMaterials(kind))
+            host.comms.collectModuleContext(sessionId, snapshot, moduleTaskMaterials(kind), kind)
         }.getOrElse {
             WxModuleContext(me = snapshot.userInfo.nickname.ifBlank { "User" })
         }

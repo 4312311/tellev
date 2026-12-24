@@ -302,8 +302,10 @@ object WechatRelationshipOps {
         sb.append("\n\n【TA 的资料】\n")
         sb.append("名字：").append(contact.displayName())
         if (contact.remark.isNotBlank()) sb.append("\n备注：").append(contact.remark)
-        if (contact.relation.isNotBlank()) sb.append("\n关系：").append(expandNames(contact.relation))
-        if (contact.persona.isNotBlank()) sb.append("\n人设：").append(expandNames(contact.persona).take(600))
+        val relation = contact.profile.relationToMe.ifBlank { contact.relation }
+        if (relation.isNotBlank()) sb.append("\n关系：").append(expandNames(relation))
+        val persona = contact.profile.bio.ifBlank { contact.persona }
+        if (persona.isNotBlank()) sb.append("\n人设：").append(expandNames(persona).take(600))
         sb.append("\n\n【我】\n").append(me)
         if (userInfo.description.isNotBlank()) sb.append("\n").append(expandNames(userInfo.description).take(400))
         if (chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(chatText)
@@ -365,8 +367,10 @@ object WechatRelationshipOps {
             sb.append("【TA 的资料】\n")
             sb.append("名字：").append(m.contact.displayName())
             if (m.contact.remark.isNotBlank()) sb.append("\n备注：").append(m.contact.remark)
-            if (m.contact.relation.isNotBlank()) sb.append("\n关系：").append(expandNames(m.contact.relation))
-            if (m.contact.persona.isNotBlank()) sb.append("\n人设：").append(expandNames(m.contact.persona).take(600))
+            val relation = m.contact.profile.relationToMe.ifBlank { m.contact.relation }
+            if (relation.isNotBlank()) sb.append("\n关系：").append(expandNames(relation))
+            val persona = m.contact.profile.bio.ifBlank { m.contact.persona }
+            if (persona.isNotBlank()) sb.append("\n人设：").append(expandNames(persona).take(600))
             if (m.chatText.isNotBlank()) sb.append("\n\n【聊天记录】\n").append(m.chatText)
             if (m.groupText.isNotBlank()) sb.append("\n\n【群聊】\n").append(m.groupText)
             if (m.momentsText.isNotBlank()) sb.append("\n\n【").append(nick).append("的朋友圈】\n").append(m.momentsText)

@@ -241,6 +241,11 @@ data class WxContact(
     val worldBookRef: WxWorldBookRef? = null,
     /** 转正来源 ∈ nearby-worldbook|nearby-generated|nearby-user；null = 不是附近的人转正的。 */
     val nearbySource: String? = null,
+    /**
+     * 结构化档案（与附近的人同一套 [WxNearbyProfile]）：AI 生成的联系人直接落这套；
+     * 转正的联系人原样挂附近的人的档案。空档案 = 手动添加或旧档，回落读 relation / persona。
+     */
+    val profile: WxNearbyProfile = WxNearbyProfile(),
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }

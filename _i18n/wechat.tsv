@@ -924,8 +924,8 @@ wx_nearby_gender_any	不限
 wx_nearby_gender_hint	作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响
 wx_nearby_edge_setting	灰色人群
 wx_nearby_edge_hint	关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃
-wx_nearby_ctx_setting	模块上下文注入
-wx_nearby_ctx_hint	地图 / 附近的人的 AI 调用能看到的材料
+wx_nearby_ctx_setting	附近的人上下文注入
+wx_nearby_ctx_hint	附近的人的 AI 调用（批量生成 / 心情刷新 / 敲门裁决）能看到的材料；地图的在地图页 ⋯ 菜单里单独设置
 wx_ctx_character	角色卡背景
 wx_ctx_world_book	世界书
 wx_ctx_story	正文剧情
@@ -1017,3 +1017,6 @@ wx_nearby_elapsed_label	过去了多久
 wx_nearby_elapsed_value	%1$d 小时 %2$d 分
 wx_nearby_worldbook_text	按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。
 wx_nearby_worldbook_confirm	开始刷新
+wx_map_menu_context	地图上下文注入
+wx_map_ctx_title	地图上下文注入
+wx_map_ctx_hint	这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关

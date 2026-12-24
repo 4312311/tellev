@@ -1121,100 +1121,14 @@ private fun WechatNearbySettingsPage(
                 lineHeight = 20.sp,
                 color = Wx.fg1,
             )
-            // 模块上下文注入（V2 §2.4）：开关一组 + 数量五项。
+            // 模块上下文注入（V2 §2.4）：2026-12-24 拆分后这里编辑的是 nearbyContext（附近的人
+            // 类调用），地图类的另在地图页 ⋯ 菜单「上下文注入设置」里编辑 mapContext。
             Spacer(Modifier.height(16.dp))
             WxSectionTitle(stringResource(R.string.wx_nearby_ctx_setting))
-            WxCellsGroup {
-                val ctx = settings.mapContext
-                val switches = listOf(
-                    WxModuleMaterials.CHARACTER to R.string.wx_ctx_character,
-                    WxModuleMaterials.WORLD_BOOK to R.string.wx_ctx_world_book,
-                    WxModuleMaterials.STORY to R.string.wx_ctx_story,
-                    WxModuleMaterials.CHATS to R.string.wx_ctx_chats,
-                    WxModuleMaterials.CONTACTS to R.string.wx_ctx_contacts,
-                    WxModuleMaterials.MOMENTS to R.string.wx_ctx_moments,
-                    WxModuleMaterials.NEARBY to R.string.wx_ctx_nearby,
-                    WxModuleMaterials.FEED to R.string.wx_ctx_feed,
-                    WxModuleMaterials.ME to R.string.wx_ctx_me,
-                )
-                switches.forEachIndexed { index, (key, label) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = ctx.section(key),
-                            onCheckedChange = { on ->
-                                save { s ->
-                                    s.copy(mapContext = with(s.mapContext) { setSection(key, on) })
-                                }
-                            },
-                        )
-                    }
-                    if (index < switches.lastIndex) {
-                        Box(
-                            Modifier
-                                .padding(start = 16.dp)
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Wx.line),
-                        )
-                    }
-                }
-            }
-            WxCellsGroup(Modifier.padding(top = 8.dp)) {
-                val ctx = settings.mapContext
-                val numbers = listOf(
-                    WxContextNumber.STORY_FLOORS to R.string.wx_ctx_story_floors,
-                    WxContextNumber.CHAT_LIMIT to R.string.wx_ctx_chat_limit,
-                    WxContextNumber.CHAT_DAYS to R.string.wx_ctx_chat_days,
-                    WxContextNumber.MOMENTS_LIMIT to R.string.wx_ctx_moments_limit,
-                    WxContextNumber.FEED_LIMIT to R.string.wx_ctx_feed_limit,
-                )
-                numbers.forEachIndexed { index, (key, label) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
-                        Text("${ctx.number(key)}", fontSize = 16.sp, color = Wx.fg1, modifier = Modifier.padding(horizontal = 12.dp))
-                        Text(
-                            "−",
-                            fontSize = 20.sp,
-                            color = Wx.brand,
-                            modifier = Modifier
-                                .clickable {
-                                    save { s ->
-                                        s.copy(mapContext = s.mapContext.setNumber(key, s.mapContext.number(key) - 1))
-                                    }
-                                }
-                                .padding(horizontal = 10.dp),
-                        )
-                        Text(
-                            "+",
-                            fontSize = 18.sp,
-                            color = Wx.brand,
-                            modifier = Modifier
-                                .clickable {
-                                    save { s ->
-                                        s.copy(mapContext = s.mapContext.setNumber(key, s.mapContext.number(key) + 1))
-                                    }
-                                }
-                                .padding(horizontal = 10.dp),
-                        )
-                    }
-                    if (index < numbers.lastIndex) {
-                        Box(
-                            Modifier
-                                .padding(start = 16.dp)
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Wx.line),
-                        )
-                    }
-                }
-            }
+            WxModuleContextEditor(
+                ctx = settings.nearbyContext,
+                onContext = { next -> save { s -> s.copy(nearbyContext = next) } },
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.wx_nearby_ctx_hint),
@@ -1306,9 +1220,96 @@ private fun WxModuleContextSettings.setSection(key: String, value: Boolean): WxM
     else -> this
 }
 
+/**
+ * 模块上下文注入编辑器（2026-12-24 拆分后两处共用）：九个材料开关 + 四个数量项。
+ * [ctx] 是当前配置，[onContext] 落盘新的 [WxModuleContextSettings]——地图设置页传
+ * mapContext，「地图与附近的人」设置页传 nearbyContext。正文层数已并入剧情上下文设置。
+ */
+@Composable
+internal fun WxModuleContextEditor(
+    ctx: WxModuleContextSettings,
+    onContext: (WxModuleContextSettings) -> Unit,
+) {
+    WxCellsGroup {
+        val switches = listOf(
+            WxModuleMaterials.CHARACTER to R.string.wx_ctx_character,
+            WxModuleMaterials.WORLD_BOOK to R.string.wx_ctx_world_book,
+            WxModuleMaterials.STORY to R.string.wx_ctx_story,
+            WxModuleMaterials.CHATS to R.string.wx_ctx_chats,
+            WxModuleMaterials.CONTACTS to R.string.wx_ctx_contacts,
+            WxModuleMaterials.MOMENTS to R.string.wx_ctx_moments,
+            WxModuleMaterials.NEARBY to R.string.wx_ctx_nearby,
+            WxModuleMaterials.FEED to R.string.wx_ctx_feed,
+            WxModuleMaterials.ME to R.string.wx_ctx_me,
+        )
+        switches.forEachIndexed { index, (key, label) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = ctx.section(key),
+                    onCheckedChange = { on -> onContext(with(ctx) { setSection(key, on) }) },
+                )
+            }
+            if (index < switches.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(start = 16.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Wx.line),
+                )
+            }
+        }
+    }
+    WxCellsGroup(Modifier.padding(top = 8.dp)) {
+        val numbers = listOf(
+            WxContextNumber.CHAT_LIMIT to R.string.wx_ctx_chat_limit,
+            WxContextNumber.CHAT_DAYS to R.string.wx_ctx_chat_days,
+            WxContextNumber.MOMENTS_LIMIT to R.string.wx_ctx_moments_limit,
+            WxContextNumber.FEED_LIMIT to R.string.wx_ctx_feed_limit,
+        )
+        numbers.forEachIndexed { index, (key, label) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text(stringResource(label), fontSize = 16.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                Text("${ctx.number(key)}", fontSize = 16.sp, color = Wx.fg1, modifier = Modifier.padding(horizontal = 12.dp))
+                Text(
+                    "−",
+                    fontSize = 20.sp,
+                    color = Wx.brand,
+                    modifier = Modifier
+                        .clickable { onContext(ctx.setNumber(key, ctx.number(key) - 1)) }
+                        .padding(horizontal = 10.dp),
+                )
+                Text(
+                    "+",
+                    fontSize = 18.sp,
+                    color = Wx.brand,
+                    modifier = Modifier
+                        .clickable { onContext(ctx.setNumber(key, ctx.number(key) + 1)) }
+                        .padding(horizontal = 10.dp),
+                )
+            }
+            if (index < numbers.lastIndex) {
+                Box(
+                    Modifier
+                        .padding(start = 16.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Wx.line),
+                )
+            }
+        }
+    }
+}
+
 /** 模块上下文配置的数量项键与取值范围。 */
 private object WxContextNumber {
-    const val STORY_FLOORS = "storyFloors"
     const val CHAT_LIMIT = "chatLimit"
     const val CHAT_DAYS = "chatDays"
     const val MOMENTS_LIMIT = "momentsLimit"
@@ -1316,7 +1317,6 @@ private object WxContextNumber {
 }
 
 private fun WxModuleContextSettings.number(key: String): Int = when (key) {
-    WxContextNumber.STORY_FLOORS -> storyFloors
     WxContextNumber.CHAT_LIMIT -> chatLimit
     WxContextNumber.CHAT_DAYS -> chatDays
     WxContextNumber.MOMENTS_LIMIT -> momentsLimit
@@ -1325,7 +1325,6 @@ private fun WxModuleContextSettings.number(key: String): Int = when (key) {
 }
 
 private fun WxModuleContextSettings.setNumber(key: String, value: Int): WxModuleContextSettings = when (key) {
-    WxContextNumber.STORY_FLOORS -> copy(storyFloors = value.coerceIn(0, 100))
     WxContextNumber.CHAT_LIMIT -> copy(chatLimit = value.coerceIn(1, 200))
     WxContextNumber.CHAT_DAYS -> copy(chatDays = value.coerceIn(-1, 30))
     WxContextNumber.MOMENTS_LIMIT -> copy(momentsLimit = value.coerceIn(1, 100))

@@ -500,11 +500,22 @@ internal object WechatGreetingOps {
      * [annotateHidden] = false 时不加标注（[contactPersonaText] 用：转正写进联系人
      * persona，档案里不该有提示词口吻的话）。
      */
-    fun profileText(person: WxNearbyPerson, annotateHidden: Boolean = true): String {
-        val p = person.profile
+    fun profileText(person: WxNearbyPerson, annotateHidden: Boolean = true): String =
+        profileTextOf(person.profile, person.gender, annotateHidden)
+
+    /** [profileText] 的档案本体：联系人（[WxContact.profile]）与附近的人共用这一套渲染。 */
+    fun profileTextOf(profile: WxNearbyProfile, gender: String, annotateHidden: Boolean = true): String {
+        val p = profile
         val h = p.hidden
+        // 性别两套口径：附近的人存「男 / 女」，联系人存 WX_GENDER_* 常量——归一后再渲染，
+        // 未知 / unknown 不进档案文本（空档案判断不把性别算进去）。
+        val genderText = when (gender.trim()) {
+            WX_GENDER_MALE, "男" -> "男"
+            WX_GENDER_FEMALE, "女" -> "女"
+            else -> ""
+        }
         val open = listOf(
-            "性别" to person.gender, "签名" to p.signature,
+            "性别" to genderText, "签名" to p.signature,
             "年龄" to (if (p.age > 0) "${p.age}" else p.ageBand),
             "身份" to p.identity, "与我的关系" to p.relationToMe,
             "外貌" to p.appearance, "身材" to p.figure,
@@ -542,20 +553,32 @@ internal object WechatGreetingOps {
     fun linkedNearbyPerson(data: WechatData, contact: WxContact): WxNearbyPerson? =
         data.nearbyPeople.firstOrNull { it.promotedContactId == contact.id }
 
-    /** 联系人的「与我的关系」：有链接档案读档案的 relationToMe，否则用联系人自身的 relation。 */
+    /**
+     * 联系人生效的结构化档案（统一档案 2026-12-24）：优先链接的附近档案（转正者，编辑入口
+     * 在那边），其次联系人自带的 [WxContact.profile]（AI 直接生成的）。都没有 = 空档案。
+     */
+    fun contactProfile(data: WechatData, contact: WxContact): WxNearbyProfile =
+        linkedNearbyPerson(data, contact)?.profile?.takeIf { it.hasContent() } ?: contact.profile
+
+    /** 联系人的「与我的关系」：档案 relationToMe 优先，空档回落联系人自身的 relation。 */
     fun contactRelationText(data: WechatData, contact: WxContact): String =
-        linkedNearbyPerson(data, contact)?.profile?.relationToMe?.takeIf { it.isNotBlank() } ?: contact.relation
+        contactProfile(data, contact).relationToMe.ifBlank { contact.relation }
 
-    /** 联系人的完整人设文本：有链接档案用详细档案渲染（含隐藏层、不标「仅你知道」），否则用联系人的 persona。 */
-    fun contactPersonaText(data: WechatData, contact: WxContact): String =
-        linkedNearbyPerson(data, contact)?.let { contactPersonaText(it) } ?: contact.persona
+    /** 联系人的完整人设文本：档案渲染（含隐藏层、不标「仅你知道」）优先，空档回落联系人的 persona。 */
+    fun contactPersonaText(data: WechatData, contact: WxContact): String {
+        val person = linkedNearbyPerson(data, contact)
+        if (person != null) return contactPersonaText(person)
+        return profileTextOf(contact.profile, contact.gender, annotateHidden = false)
+            .ifBlank { contact.persona }
+    }
 
-    /** 读上下文用的联系人副本：有链接档案时把 relation / persona 换成详细档案渲染（无档案原样返回）。 */
+    /** 读上下文用的联系人副本：把 relation / persona 换成档案渲染（无档案原样返回）。 */
     fun resolvedContact(data: WechatData, contact: WxContact): WxContact {
-        val person = linkedNearbyPerson(data, contact) ?: return contact
+        val profile = contactProfile(data, contact)
+        if (!profile.hasContent()) return contact
         return contact.copy(
-            relation = person.profile.relationToMe.ifBlank { contact.relation },
-            persona = contactPersonaText(person),
+            relation = profile.relationToMe.ifBlank { contact.relation },
+            persona = contactPersonaText(data, contact),
         )
     }
 
@@ -852,8 +875,11 @@ internal object WechatGreetingOps {
         val contact = WxContact(
             id = contactId,
             nickname = person.name,
+            // 统一档案：结构化档案原样挂到联系人（不再 personaSummary 压缩，零信息损失）。
+            // relation / persona 仍写快照，兼容直接读这两个字段的旁路（关系分析 / 头像提示词）。
             persona = personaSummary(person),
             relation = person.profile.relationToMe.ifBlank { person.profile.relations },
+            profile = person.profile,
             avatarPath = person.avatarPath.orEmpty(),
             avatarPrompt = person.avatarPrompt,
             source = "ai",

@@ -416,7 +416,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val settings = host.settingsStore.load()
         val now = targetTime.takeIf { it > 0L } ?: data.nowMillis
         val ctx = runCatching {
-            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.NEARBY_BATCH))
+            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.NEARBY_BATCH), WxModuleTaskKinds.NEARBY_BATCH)
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
         val inputs = collectInputs(ctx, now)
         val segment = WechatTimeFormat.nearbySegmentKey(now)
@@ -823,7 +823,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val knockMin = WechatGreetingOps.clampKnocksPerSegment(settings.knockMinPerSegment)
         val map = data.map
         val ctx = runCatching {
-            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.MOOD_REFRESH))
+            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.MOOD_REFRESH), WxModuleTaskKinds.MOOD_REFRESH)
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
         val inputs = collectInputs(ctx, now)
         // V3 §3.4：世界书角色不再实时读条目做 persona，统一走结构化档案（与随机生成同一路径）。

@@ -65,6 +65,7 @@ import app.tellev.core.wechat.WxMapIssue
 import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.feature.wechat.Wx
+import app.tellev.feature.wechat.WxModuleContextEditor
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
 import app.tellev.feature.wechat.WxIcon
@@ -105,6 +106,9 @@ internal fun WechatMapPage(
     var selection by remember { mutableStateOf<WxMapSelection?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showFeedback by remember { mutableStateOf(false) }
+    // 地图上下文注入设置（2026-12-24）：⋯ 菜单进入，编辑 mapContext（附近的人的那份在
+    // 「地图与附近的人」设置页）。
+    var showContextSettings by remember { mutableStateOf(false) }
     var showValidation by remember { mutableStateOf(false) }
     var showRegenConfirm by remember { mutableStateOf(false) }
     var renamingMap by remember { mutableStateOf(false) }
@@ -294,6 +298,14 @@ internal fun WechatMapPage(
                             onClick = {
                                 showMenu = false
                                 showFeedback = true
+                            },
+                        )
+                        // 地图上下文注入设置：与附近的人的那份拆开（2026-12-24）。
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_map_menu_context)) },
+                            onClick = {
+                                showMenu = false
+                                showContextSettings = true
                             },
                         )
                         // 规划新地点（N）：N = 待规划地名数；为 0 置灰（§4.1 / §4.2）。
@@ -518,6 +530,35 @@ internal fun WechatMapPage(
                 viewModel.mapModule.feedbackIncremental(text)
             },
         )
+    }
+
+    // 地图上下文注入设置页：编辑 mapContext（附近的人的 nearbyContext 在「地图与附近的人」
+    // 设置页；正文层数跟剧情上下文走，这里不再有独立层数）。
+    if (showContextSettings) {
+        val mapSettings by viewModel.settings.collectAsState()
+        Box(Modifier.fillMaxSize().background(Wx.bg0)) {
+            Column(Modifier.fillMaxSize()) {
+                WxTopBar(title = stringResource(R.string.wx_map_ctx_title), onBack = { showContextSettings = false })
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    WxModuleContextEditor(
+                        ctx = mapSettings.mapContext,
+                        onContext = { next -> viewModel.saveSettings(mapSettings.copy(mapContext = next)) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.wx_map_ctx_hint),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.fg1,
+                    )
+                }
+            }
+        }
     }
 
     // 重新生成地图确认层（§4.1）：全量替换，未互动的附近的人会一并换掉。

@@ -2,6 +2,9 @@ package app.tellev.core.wechat
 
 import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.MessageReasoning
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Calendar
 
 /**
@@ -1343,6 +1346,10 @@ object WechatReplyParser {
         val gender: String,
         val relation: String,
         val persona: String,
+        /** JSON 协议解析出的结构化档案（旧 5 列文本行 = null，调用方回落 relationToMe/bio）。 */
+        val profile: WxNearbyProfile? = null,
+        /** JSON 协议附带的头像生图提示词（旧文本行没有）。 */
+        val avatarPrompt: String = "",
     )
 
     data class ParsedAvatarPrompt(val nickname: String, val prompt: String)
@@ -1369,11 +1376,37 @@ object WechatReplyParser {
     }
 
     /**
-     * Parse the AI contact generation reply: one `昵称|备注|性别|关系|人设` row per line
-     * (full-width ｜ also accepted; missing trailing fields default to empty). Rows without a
-     * nickname are dropped.
+     * Parse the AI contact generation reply. Two protocols:
+     *  - JSON（统一档案新协议）：`{"contacts":[{…}]}`（也接受 `people` 键），每人复用附近的人
+     *    的字段映射（[WechatNearbyGenerator.draftFromJson]），额外接受 `remark` 备注；
+     *  - 旧文本行：每行一个 `昵称|备注|性别|关系|人设`（全角 ｜ 也收；缺尾字段按空）。老用户
+     *    的提示词槽位文本已固化，两套必须同时可解析；行格式没有昵称的丢弃。
      */
     fun parseContacts(reply: String): List<ParsedContact> {
+        WechatNearbyGenerator.replyJsonObject(reply)?.let { obj ->
+            val array = runCatching { obj["contacts"]?.jsonArray }.getOrNull()
+                ?: runCatching { obj["people"]?.jsonArray }.getOrNull()
+            if (array != null && array.isNotEmpty()) {
+                val parsed = mutableListOf<ParsedContact>()
+                for (element in array) {
+                    val draft = WechatNearbyGenerator.draftFromJson(element) ?: continue
+                    val remark = runCatching {
+                        (element as? JsonObject)?.get("remark")?.jsonPrimitive?.content?.trim().orEmpty()
+                    }.getOrDefault("").removeOptionalMarker()
+                    parsed += ParsedContact(
+                        nickname = draft.name,
+                        remark = remark,
+                        // Draft.gender 是「男 / 女」中文；联系人档收 WX_GENDER_* 常量，转一次。
+                        gender = normalizeGender(draft.gender),
+                        relation = draft.profile.relationToMe,
+                        persona = draft.profile.bio,
+                        profile = draft.profile,
+                        avatarPrompt = draft.avatarPrompt,
+                    )
+                }
+                if (parsed.isNotEmpty()) return parsed.distinctBy { it.nickname }
+            }
+        }
         val out = mutableListOf<ParsedContact>()
         for (raw in reply.lines()) {
             val line = raw.trim().trim('*', '`').trim()

@@ -773,4 +773,53 @@ class WechatGreetingOpsTest {
         assertEquals("旧关系", WechatGreetingOps.contactRelationText(WechatData(), contact))
         assertEquals("旧人设", WechatGreetingOps.contactPersonaText(WechatData(), contact))
     }
+
+    @Test fun `ai generated contact reads its own embedded profile`() {
+        val contact = WxContact(
+            id = "c2",
+            nickname = "苏青",
+            gender = WX_GENDER_FEMALE,
+            relation = "旧关系",
+            persona = "旧人设",
+            profile = WxNearbyProfile(
+                identity = "咖啡店店员",
+                relationToMe = "常客与店员",
+                bio = "记性好",
+                hidden = WxNearbyHidden(secret = "怕黑"),
+            ),
+        )
+        val data = WechatData(contacts = listOf(contact))
+        // 关系与人设直接读自带档案。
+        assertEquals("常客与店员", WechatGreetingOps.contactRelationText(data, contact))
+        val persona = WechatGreetingOps.contactPersonaText(data, contact)
+        assertTrue(persona.contains("身份：咖啡店店员"))
+        assertTrue(persona.contains("秘密：怕黑"))
+        // 联系人渲染不带「仅你知道」标注。
+        assertFalse(persona.contains("仅你知道"))
+        // resolvedContact 的 relation / persona 被档案渲染替换。
+        val resolved = WechatGreetingOps.resolvedContact(data, contact)
+        assertEquals("常客与店员", resolved.relation)
+        assertEquals(persona, resolved.persona)
+    }
+
+    @Test fun `empty profile falls back to legacy fields without unknown gender`() {
+        val contact = WxContact(
+            id = "c3", nickname = "老周", gender = WX_GENDER_UNKNOWN,
+            relation = "旧关系", persona = "旧人设",
+        )
+        assertEquals("旧关系", WechatGreetingOps.contactRelationText(WechatData(), contact))
+        assertEquals("旧人设", WechatGreetingOps.contactPersonaText(WechatData(), contact))
+        // unknown 性别不进档案文本。
+        assertFalse(WechatGreetingOps.contactPersonaText(WechatData(), contact).contains("unknown"))
+        // relation / persona / 档案全空 = 空串，不渲染「性别：unknown」。
+        assertEquals("", WechatGreetingOps.contactPersonaText(WechatData(), WxContact(id = "c4", nickname = "空档案")))
+    }
+
+    @Test fun `resolved contact returns the contact untouched without a profile`() {
+        val contact = WxContact(
+            id = "c5", nickname = "路人", gender = WX_GENDER_UNKNOWN,
+            relation = "旧关系", persona = "旧人设",
+        )
+        assertEquals(contact, WechatGreetingOps.resolvedContact(WechatData(), contact))
+    }
 }

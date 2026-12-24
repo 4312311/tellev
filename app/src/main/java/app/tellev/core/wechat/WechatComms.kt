@@ -1580,20 +1580,27 @@ class WechatComms(
 
     /**
      * 按 [kinds]（[moduleTaskMaterials] 的产出）采集模块材料；总开关是
-     * [WxModuleContextSettings]（settings.mapContext），两边取交集——配置关掉的材料
-     * 即使调用要也不采。全部与聊天请求同源（会话设置 [forSession]、宏展开、世界书预算）。
+     * [WxModuleContextSettings]（按 [kind] 取 [moduleContextSettings]：地图类读 mapContext、
+     * 附近人类读 nearbyContext），两边取交集——配置关掉的材料即使调用要也不采。
+     * 全部与聊天请求同源（会话设置 [forSession]、宏展开、世界书预算）。
      */
-    suspend fun collectModuleContext(sessionId: String, data: WechatData, kinds: Set<String>): WxModuleContext {
+    suspend fun collectModuleContext(
+        sessionId: String,
+        data: WechatData,
+        kinds: Set<String>,
+        kind: String = "",
+    ): WxModuleContext {
         val settings = settingsStore.load().forSession(data)
-        val cfg = settings.mapContext
+        val cfg = moduleContextSettings(kind, settings)
         val background = storyBackground(sessionId, data.userInfo.nickname)
         fun want(key: String) = key in kinds
         return WxModuleContext(
             character = if (want(WxModuleMaterials.CHARACTER) && cfg.character) background.characterContext else "",
             worldBook = if (want(WxModuleMaterials.WORLD_BOOK) && cfg.worldBook) buildWorldText(sessionId, settings, background) else "",
             story = if (want(WxModuleMaterials.STORY) && cfg.story && settings.includeStoryContext) {
+                // 正文层数统一跟剧情上下文设置走（storyContextFloors）；不再有独立的模块层数。
                 WechatPromptKit.storyLines(
-                    readStoryMessages(sessionId), cfg.storyFloors, settings.storyContextFilter,
+                    readStoryMessages(sessionId), settings.storyContextFloors, settings.storyContextFilter,
                     WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
                 ).joinToString("\n")
             } else "",
@@ -1643,7 +1650,11 @@ class WechatComms(
         return blocks.take(12).joinToString("\n\n")
     }
 
-    /** 联系人档案（名字、关系、身份；V2 §10.2 的行格式）。 */
+    /**
+     * 联系人档案（名字、关系、身份、住处；V2 §10.2 的行格式 + 住处段）。住处来自地图的
+     * contactDefaults（家 / 工作 / 常去）：地图全量重生成要靠它重排保底作息——剧情里搬家了
+     * AI 会跟着改，但得先知道现在住哪（统一档案后联系人段是转正者位置线索的唯一来源）。
+     */
     private fun moduleContactsText(data: WechatData, background: StoryBackground): String =
         data.contacts.take(20).joinToString("\n") { c ->
             buildString {
@@ -1653,6 +1664,15 @@ class WechatComms(
                 if (relation.isNotBlank()) append("，关系：").append(background.expand(relation).take(80))
                 val persona = WechatGreetingOps.contactPersonaText(data, c)
                 if (persona.isNotBlank()) append("，身份：").append(background.expand(persona).take(160))
+                data.map?.contactDefaults?.get(c.id)?.let { places ->
+                    val parts = buildList {
+                        places.home?.takeIf { it.isNotBlank() }?.let { add("家：$it") }
+                        places.work?.takeIf { it.isNotBlank() }?.let { add("工作：$it") }
+                        places.hangouts.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
+                            ?.let { add("常去：${it.joinToString("、")}") }
+                    }
+                    if (parts.isNotEmpty()) append("，").append(parts.joinToString("；"))
+                }
             }
         }
 
@@ -1667,9 +1687,12 @@ class WechatComms(
         }
     }
 
-    /** 已互动的附近的人档案（名字｜身份｜常在地点；§10.2 行格式）。 */
+    /**
+     * 已互动的附近的人档案（名字｜身份｜常在地点；§10.2 行格式）。已转正的不进这段——
+     * 他们的档案（含住处）走联系人段（moduleContactsText），避免同一人注入两遍。
+     */
     private fun moduleNearbyText(data: WechatData): String {
-        val people = data.nearbyPeople.filter { it.interacted || it.promotedContactId != null }
+        val people = data.nearbyPeople.filter { it.interacted && it.promotedContactId == null }
         if (people.isEmpty()) return ""
         return people.joinToString("\n") { p ->
             buildString {
@@ -2515,6 +2538,9 @@ class WechatComms(
         val parsed = WechatReplyParser.parseContacts(reply)
         if (parsed.isEmpty()) return ContactsResult(emptyList(), UiStrings.get(S.wx_error_contact_parse))
         return ContactsResult(parsed.map { p ->
+            // 统一档案：JSON 协议带完整 WxNearbyProfile；旧 5 列文本行回落把关系/人设拼进档案，
+            // 让所有 AI 联系人都有结构化档案可挂（relation / persona 字段同时写，兼容直读方）。
+            val profile = p.profile ?: WxNearbyProfile(relationToMe = p.relation, bio = p.persona)
             WxContact(
                 // The name is the id: regenerating the same character keeps its chats and
                 // group memberships instead of producing a second, orphaned contact.
@@ -2524,6 +2550,8 @@ class WechatComms(
                 gender = p.gender,
                 relation = p.relation,
                 persona = p.persona,
+                profile = profile,
+                avatarPrompt = p.avatarPrompt,
                 source = "ai",
             )
         })

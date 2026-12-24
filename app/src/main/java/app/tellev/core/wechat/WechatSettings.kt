@@ -105,8 +105,6 @@ data class WxModuleContextSettings(
     val worldBook: Boolean = true,
     /** 正文最近剧情。 */
     val story: Boolean = true,
-    /** 正文取最近几层。 */
-    val storyFloors: Int = 12,
     /** 微信聊天记录。 */
     val chats: Boolean = true,
     /** 每个会话取最近几条。 */
@@ -362,10 +360,16 @@ data class WechatSettings(
      */
     val nearbyEdgePeople: Boolean = true,
     /**
-     * 地图 / 附近的人所有 AI 调用的材料配置（[WxModuleContextSettings]）：单独一组，
-     * 放「地图与附近的人」设置页。
+     * 地图类 AI 调用（初始化 / 全量重生成 / 增量）的材料配置（[WxModuleContextSettings]）：
+     * 地图页 ⋯ 菜单「上下文注入设置」编辑。聊天记录默认关——地图初始化时手机上基本没有
+     * 聊天内容，全量重生成的地名线索主要在正文与档案里（旧存档已存的 true 保持不变）。
      */
-    val mapContext: WxModuleContextSettings = WxModuleContextSettings(),
+    val mapContext: WxModuleContextSettings = WxModuleContextSettings(chats = false),
+    /**
+     * 附近的人类 AI 调用（批量生成 / 心情刷新 / 敲门裁决）的材料配置：单独一组，
+     * 放「地图与附近的人」设置页。与地图拆开各管各的（2026-12-24）。
+     */
+    val nearbyContext: WxModuleContextSettings = WxModuleContextSettings(),
 ) {
     /**
      * 请求组装用的有效条数：开关关着 = 0（不截断、全部全文）。

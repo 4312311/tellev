@@ -3024,7 +3024,32 @@ object WechatPromptKit {
                 .append(known.joinToString("、"))
                 .append("\n除非剧情明确这些人已经离开或退场，否则本次结果要继续包含他们（资料有变化就一并更新）。")
         }
+        // 统一档案（2026-12-24）：输出格式收口成 JSON，联系人档案与附近的人同一套结构。
+        // 槽位里的旧行格式说明老用户已固化、改默认无效，所以在这里显式覆盖（全体生效）。
+        sb.append("\n\n").append(contactJsonOutputRule(userName.ifBlank { "User" }))
         return sb.toString()
+    }
+
+    /**
+     * 联系人生成的 JSON 输出协议（统一档案）：字段名与附近的人批量生成完全一致
+     * （[WechatNearbyGenerator.draftFromJson] 一套解析），额外带 `remark` 备注。
+     * intent（来意）对联系人允许留空——联系人是已认识的人，多数没有「主动找你」的来意。
+     */
+    fun contactJsonOutputRule(user: String): String = buildString {
+        appendLine("【输出格式】上文提到的行格式说明作废，本次输出以下面的 JSON 为准。")
+        appendLine("只输出一个 JSON 对象：{\"contacts\":[{…}]}，每人一个对象，字段如下：")
+        appendLine("remark 备注（$user 对TA的称呼，没有专门称呼就与名字相同）、gender 男|女、")
+        appendLine("age 具体年龄（阿拉伯数字）、signature 个性签名（像真人会写的一句）、")
+        appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
+        appendLine("economy 经济状况、appearance 外貌、figure 身材（都写具体）、")
+        appendLine("personality 性格、hobbies 爱好、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
+        appendLine("socialClass 底层|中产|富裕|公众人物、")
+        appendLine("intent 来意（TA 当初为什么会出现在 $user 的微信里；没有特别原因就留空字符串）、intentDetail 来意的具体说明（可空）、")
+        appendLine("relations 与世界 / 其他角色的关系、relationToMe 与 $user 的关系（一句话，只写设定里稳定的初始状态，不写会随剧情变化的内容）、")
+        appendLine("bio 背景简介（60 字以内：性格、身份、说话风格、与 $user 的相处方式）、")
+        appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对 $user 的称呼习惯、")
+        appendLine("replyRhythm 回复节奏、textHabit 标点、表情、语音习惯、avatarPrompt 英文生图提示词（照头像提示词的既有规则写）。")
+        append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。")
     }
 
     /**
@@ -3057,8 +3082,11 @@ object WechatPromptKit {
                 sb.append("\n- ").append(c.displayName())
                 if (c.gender != WX_GENDER_UNKNOWN) sb.append("；性别 ").append(if (c.gender == WX_GENDER_MALE) "男" else "女")
                 if (c.remark.isNotBlank() && c.remark.trim() != c.nickname.trim()) sb.append("；备注 ").append(c.remark)
-                if (c.relation.isNotBlank()) sb.append("；与 ").append(user).append(" 的关系：").append(c.relation)
-                if (c.persona.isNotBlank()) sb.append("；人设：").append(c.persona)
+                if (c.profile.identity.isNotBlank()) sb.append("；身份 ").append(c.profile.identity)
+                val relationText = c.profile.relationToMe.ifBlank { c.relation }
+                if (relationText.isNotBlank()) sb.append("；与 ").append(user).append(" 的关系：").append(relationText)
+                val personaText = c.profile.bio.ifBlank { c.persona }
+                if (personaText.isNotBlank()) sb.append("；人设：").append(personaText)
                 cardDescriptions[c.id]?.let {
                     sb.append("；角色卡描述：").append(it.take(AVATAR_CARD_DESCRIPTION_CHARS))
                 }

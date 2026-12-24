@@ -2613,6 +2613,9 @@ object S {
     const val wx_nearby_elapsed_value = "wx_nearby_elapsed_value"
     const val wx_nearby_worldbook_text = "wx_nearby_worldbook_text"
     const val wx_nearby_worldbook_confirm = "wx_nearby_worldbook_confirm"
+    const val wx_map_menu_context = "wx_map_menu_context"
+    const val wx_map_ctx_title = "wx_map_ctx_title"
+    const val wx_map_ctx_hint = "wx_map_ctx_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2620,7 +2623,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2608).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2611).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5256,9 +5259,12 @@ object S {
         "wx_nearby_elapsed_value" to R.string.wx_nearby_elapsed_value,
         "wx_nearby_worldbook_text" to R.string.wx_nearby_worldbook_text,
         "wx_nearby_worldbook_confirm" to R.string.wx_nearby_worldbook_confirm,
+        "wx_map_menu_context" to R.string.wx_map_menu_context,
+        "wx_map_ctx_title" to R.string.wx_map_ctx_title,
+        "wx_map_ctx_hint" to R.string.wx_map_ctx_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2608).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2611).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7801,8 +7807,8 @@ object S {
         "wx_nearby_gender_hint" to "作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响",
         "wx_nearby_edge_setting" to "灰色人群",
         "wx_nearby_edge_hint" to "关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃",
-        "wx_nearby_ctx_setting" to "模块上下文注入",
-        "wx_nearby_ctx_hint" to "地图 / 附近的人的 AI 调用能看到的材料",
+        "wx_nearby_ctx_setting" to "附近的人上下文注入",
+        "wx_nearby_ctx_hint" to "附近的人的 AI 调用（批量生成 / 心情刷新 / 敲门裁决）能看到的材料；地图的在地图页 ⋯ 菜单里单独设置",
         "wx_ctx_character" to "角色卡背景",
         "wx_ctx_world_book" to "世界书",
         "wx_ctx_story" to "正文剧情",
@@ -7894,5 +7900,8 @@ object S {
         "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
         "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。",
         "wx_nearby_worldbook_confirm" to "开始刷新",
+        "wx_map_menu_context" to "地图上下文注入",
+        "wx_map_ctx_title" to "地图上下文注入",
+        "wx_map_ctx_hint" to "这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关",
     )
 }

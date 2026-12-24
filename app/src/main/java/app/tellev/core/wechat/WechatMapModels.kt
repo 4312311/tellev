@@ -295,7 +295,17 @@ data class WxNearbyProfile(
     val bio: String = "",
     // ---- 隐藏层 ----
     val hidden: WxNearbyHidden = WxNearbyHidden(),
-)
+) {
+    /** 档案是否写有内容（全空 = 手动添加 / 旧档，调用方回落别的来源）。 */
+    fun hasContent(): Boolean = signature.isNotBlank() || age > 0 || ageBand.isNotBlank() ||
+        identity.isNotBlank() || appearance.isNotBlank() || figure.isNotBlank() ||
+        speechStyle.isNotBlank() || catchphrase.isNotBlank() || addressing.isNotBlank() ||
+        replyRhythm.isNotBlank() || textHabit.isNotBlank() || personality.isNotBlank() ||
+        relations.isNotBlank() || relationToMe.isNotBlank() || bio.isNotBlank() ||
+        hidden.jobReal.isNotBlank() || hidden.economy.isNotBlank() || hidden.hobbies.isNotBlank() ||
+        hidden.loveStatus.isNotBlank() || hidden.schedule.isNotBlank() || hidden.socialClass.isNotBlank() ||
+        hidden.intent != WX_INTENT_CHAT || hidden.intentDetail.isNotBlank() || hidden.secret.isNotBlank()
+}
 
 /** 陌生人档案的隐藏层（V2 §5.1）：加好友前只进提示词，不显示。 */
 @Serializable

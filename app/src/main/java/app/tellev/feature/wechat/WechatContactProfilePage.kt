@@ -112,8 +112,10 @@ internal fun WechatContactProfilePage(
 
     var nickname by remember(contactId) { mutableStateOf(initial.nickname) }
     var remark by remember(contactId) { mutableStateOf(initial.remark) }
-    var relation by remember(contactId) { mutableStateOf(initial.relation) }
-    var persona by remember(contactId) { mutableStateOf(initial.persona) }
+    // 统一档案：关系 / 人设编辑框读写 profile.relationToMe / profile.bio；旧档联系人的
+    // relation / persona 文本回落显示（编辑后写进档案，旧字段同步保留）。
+    var relation by remember(contactId) { mutableStateOf(initial.profile.relationToMe.ifBlank { initial.relation }) }
+    var persona by remember(contactId) { mutableStateOf(initial.profile.bio.ifBlank { initial.persona }) }
     var gender by remember(contactId) { mutableStateOf(initial.gender) }
     var avatarPath by remember(contactId) { mutableStateOf(initial.avatarPath) }
     var avatarPrompt by remember(contactId) { mutableStateOf(initial.avatarPrompt) }
@@ -153,9 +155,14 @@ internal fun WechatContactProfilePage(
     fun draft(base: WxContact) = base.copy(
         nickname = nickname.trim(),
         remark = remark.trim(),
-        // 有详细档案的联系人：关系 / 人设 / 性别展示走档案，不在这里改（保留存档原值）。
+        // 有详细档案的联系人（转正者）：关系 / 人设 / 性别展示走链接档案，不在这里改（保留存档原值）。
+        // 其余联系人：编辑框写进自带档案的 relationToMe / bio，旧字段同步（兼容直读方）。
         relation = if (linkedProfile != null) base.relation else relation.trim(),
         persona = if (linkedProfile != null) base.persona else persona.trim(),
+        profile = if (linkedProfile != null) base.profile else base.profile.copy(
+            relationToMe = relation.trim(),
+            bio = persona.trim(),
+        ),
         gender = if (linkedProfile != null) base.gender else gender,
         avatarPath = avatarPath,
         avatarOriginalPath = originalPath,
@@ -173,7 +180,8 @@ internal fun WechatContactProfilePage(
     // 不一样，或者选图 / 裁剪换了头像（选图不即时落档，AI 生成的落了——所以头像路径以存档
     // 最新值为底比）。昵称为空没有可保存的。
     val dirty = nickname.trim() != initial.nickname || remark.trim() != initial.remark ||
-        relation.trim() != initial.relation || persona.trim() != initial.persona ||
+        relation.trim() != initial.profile.relationToMe.ifBlank { initial.relation } ||
+        persona.trim() != initial.profile.bio.ifBlank { initial.persona } ||
         gender != initial.gender || avatarPrompt.trim() != initial.avatarPrompt ||
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
         ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||

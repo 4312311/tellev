@@ -2517,8 +2517,8 @@
     <string name="wx_nearby_gender_hint">일괄 생성 성별과 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다</string>
     <string name="wx_nearby_edge_setting">그레이 인물</string>
     <string name="wx_nearby_edge_hint">끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다</string>
-    <string name="wx_nearby_ctx_setting">모듈 컨텍스트 주입</string>
-    <string name="wx_nearby_ctx_hint">지도 / 근처 사람 AI 호출이 볼 수 있는 자료</string>
+    <string name="wx_nearby_ctx_setting">근처 사람 컨텍스트 주입</string>
+    <string name="wx_nearby_ctx_hint">근처 사람 AI 호출(일괄 생성 / 기분 새로고침 / 노크 판정)이 볼 수 있는 자료. 지도는 지도 페이지 메뉴에서 별도 설정</string>
     <string name="wx_ctx_character">캐릭터 카드 배경</string>
     <string name="wx_ctx_world_book">세계서</string>
     <string name="wx_ctx_story">본문 스토리</string>
@@ -2610,4 +2610,7 @@
     <string name="wx_nearby_elapsed_value">%1$d시간 %2$d분</string>
     <string name="wx_nearby_worldbook_text">월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. \'경과 시간\'을 선택하면 세계가 그만큼 빨리 감깁니다.</string>
     <string name="wx_nearby_worldbook_confirm">새로고침 시작</string>
+    <string name="wx_map_menu_context">지도 컨텍스트 주입</string>
+    <string name="wx_map_ctx_title">지도 컨텍스트 주입</string>
+    <string name="wx_map_ctx_hint">이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며 채팅 기록은 기본적으로 꺼져 있습니다</string>
 </resources>

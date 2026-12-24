@@ -65,6 +65,8 @@ object WechatContactMerge {
                         gender = fresh.gender,
                         relation = fresh.relation,
                         persona = fresh.persona,
+                        // 统一档案：结构化档案随重生成刷新；avatarPrompt 是用户可改字段，保留。
+                        profile = fresh.profile,
                     )
                 } ?: old
             }

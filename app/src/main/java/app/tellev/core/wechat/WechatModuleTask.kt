@@ -69,6 +69,17 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
     else -> emptySet()
 }
 
+/**
+ * 每种调用读哪份材料配置（2026-12-24 拆分）：地图类读 [WechatSettings.mapContext]（地图页
+ * ⋯ 菜单的「上下文注入设置」），附近的人类读 [WechatSettings.nearbyContext]（「地图与附近
+ * 的人」设置页）。未知 kind 回落地图配置（与拆分前行为一致）。
+ */
+fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleContextSettings = when (kind) {
+    WxModuleTaskKinds.MAP_INIT, WxModuleTaskKinds.MAP_FULL, WxModuleTaskKinds.MAP_INC -> settings.mapContext
+    WxModuleTaskKinds.NEARBY_BATCH, WxModuleTaskKinds.MOOD_REFRESH, WxModuleTaskKinds.VERDICT -> settings.nearbyContext
+    else -> settings.mapContext
+}
+
 // ---------------------------------------------------------------------------
 // 采集结果与任务
 // ---------------------------------------------------------------------------
