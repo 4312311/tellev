@@ -447,9 +447,12 @@ private fun MeCard(
     val mc = wxMapColors()
     val name = me?.userInfo?.nickname?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.wx_me_default_nickname)
+    // 身份描述是正文人设的拷贝，写的是 {{user}}：展示时展开成微信昵称（{{char}} 不属于
+    // 「我」的描述，保留原文不吞）。
     val identity = me?.userInfo?.description.orEmpty()
         .takeIf { it.isNotBlank() && it != app.tellev.core.storage.repository.PersonaRepository.DEFAULT_DESCRIPTION }
         .orEmpty()
+        .replace(Regex("""\{\{\s*user\s*\}\}""", RegexOption.IGNORE_CASE), name)
     Column(Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
