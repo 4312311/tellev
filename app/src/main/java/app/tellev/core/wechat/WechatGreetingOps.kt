@@ -460,6 +460,18 @@ internal object WechatGreetingOps {
     }
 
     /**
+     * 附近的人侧还有没有没消费的提醒：新人（isNew）没看过档案 / 敲门没看 / 打招呼会话
+     * 有未读的对方消息。发现页「地图」「附近的人」两行的红点用同一口径。
+     */
+    fun nearbyReminders(data: WechatData): Boolean {
+        if (data.nearbyPeople.any { it.isNew }) return true
+        val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
+        return NearbyChatStore.views(data).any {
+            it.personId in known && (!it.knockSeen || unreadGreetingCount(data, it.personId) > 0)
+        }
+    }
+
+    /**
      * 打招呼会话里还没看过的对方消息条数（「回复」按钮的数字角标）：
      * [WxGreetingChat.readMessageCount] 之后、对方发的消息；自己发的不算。
      */

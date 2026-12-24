@@ -1,5 +1,11 @@
 package app.tellev.feature.wechat.nearby
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,10 +26,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +132,8 @@ internal fun WxNearbyPersonCard(
     greetedMe: Boolean,
     /** 打招呼会话里还没看过的对方消息条数 → 「回复」按钮上的数字角标（0 = 不显示）。 */
     unreadMessages: Int = 0,
+    /** 敲门还没看过（打开会话即算已读）→ 与未读消息一起点亮「回复」按钮的呼吸光圈。 */
+    knockUnseen: Boolean = false,
     /** 会话里已有消息（用户先开口的也算）→ 按钮文案用「回复」而不是「打招呼」。 */
     hasConversation: Boolean = false,
     onOpenProfile: () -> Unit,
@@ -144,20 +156,35 @@ internal fun WxNearbyPersonCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // 新人（本批新刷出来、还没看过档案 / 会话）：头像外围红色原地呼吸描边环——
+            // 贴头像缩放 + 明暗闪烁，点过档案 / 进过会话即停。未读消息的数字角标在「回复」按钮上，两者分开。
+            val newPulse by rememberInfiniteTransition(label = "nearby-new-ring").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
+                label = "nearby-new-frac",
+            )
             Box(contentAlignment = Alignment.TopEnd) {
-                WxAvatar(file = rememberNearbyAvatarFile(person), name = person.name, size = 56.dp, corner = 10.dp)
-                // 新人红点（本批新刷出来、还没看过档案）：外圈用卡片底色描边，内圈实心红。
-                // 未读消息的数字角标在「回复」按钮上，两者分开。（心情色点已去掉，心情仍由文字 chip 展示。）
-                if (person.isNew) {
-                    Box(
-                        modifier = Modifier
-                            .padding(1.dp)
-                            .size(12.dp)
-                            .background(Wx.bg2, CircleShape)
-                            .padding(2.dp)
-                            .background(Wx.red, CircleShape),
-                    )
-                }
+                // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
+                val newRingRed = Wx.red
+                WxAvatar(
+                    file = rememberNearbyAvatarFile(person),
+                    name = person.name,
+                    size = 56.dp,
+                    corner = 10.dp,
+                    modifier = if (person.isNew) {
+                        Modifier.drawBehind {
+                            drawCircle(
+                                newRingRed,
+                                radius = size.minDimension / 2f + 4.dp.toPx() * newPulse,
+                                alpha = 0.85f - 0.55f * newPulse,
+                                style = Stroke(2.dp.toPx()),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,21 +273,47 @@ internal fun WxNearbyPersonCard(
                     modifier = Modifier.height(34.dp),
                 )
             } else if (!promoted) {
-                Box {
-                    WxCardActionButton(
-                        text = stringResource(
-                            if (greetedMe || hasConversation || unreadMessages > 0) {
-                                R.string.wx_nearby_reply
-                            } else {
-                                R.string.wx_nearby_greet
-                            },
-                        ),
-                        primary = true,
-                        onClick = onGreet,
-                        modifier = Modifier.height(34.dp),
-                    )
-                    if (unreadMessages > 0) {
-                        WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
+                // 有未读回复 / 没看过的敲门：整个按钮外围红色呼吸光圈，进会话即灭。
+                val hasNews = unreadMessages > 0 || (greetedMe && knockUnseen)
+                val glowPulse by rememberInfiniteTransition(label = "nearby-glow").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                    label = "nearby-glow-frac",
+                )
+                Box(Modifier.padding(3.dp)) {
+                    // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
+                    val glowRed = Wx.red
+                    Box {
+                        if (hasNews) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .drawBehind {
+                                        drawRoundRect(
+                                            color = glowRed,
+                                            cornerRadius = CornerRadius(10.dp.toPx()),
+                                            alpha = 0.3f + 0.5f * glowPulse,
+                                            style = Stroke(2.dp.toPx()),
+                                        )
+                                    },
+                            )
+                        }
+                        WxCardActionButton(
+                            text = stringResource(
+                                if (greetedMe || hasConversation || unreadMessages > 0) {
+                                    R.string.wx_nearby_reply
+                                } else {
+                                    R.string.wx_nearby_greet
+                                },
+                            ),
+                            primary = true,
+                            onClick = onGreet,
+                            modifier = Modifier.height(34.dp),
+                        )
+                        if (unreadMessages > 0) {
+                            WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
+                        }
                     }
                 }
             }
@@ -269,19 +322,19 @@ internal fun WxNearbyPersonCard(
 }
 
 /**
- * 「回复」按钮右上角的微信式数字角标：红底白字，外圈用卡片底色描边，
- * 位置微微溢出按钮边缘（WeChat 未读角标同款）。
+ * 「回复」按钮右上角的微信式数字角标：红底白字的横向药丸（宽度随位数自适应，
+ * "99+" 也不挤），外圈用卡片底色描边，位置微微溢出按钮边缘（WeChat 未读角标同款）。
  */
 @Composable
 private fun WxUnreadCountBadge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .offset(x = 7.dp, y = (-7).dp)
-            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-            .background(Wx.bg2, CircleShape)
+            .offset(x = 8.dp, y = (-6).dp)
+            .background(Wx.bg2, RoundedCornerShape(9.dp))
             .padding(1.dp)
-            .background(Wx.red, CircleShape)
-            .padding(horizontal = 4.dp, vertical = 1.dp),
+            .background(Wx.red, RoundedCornerShape(8.dp))
+            .defaultMinSize(minWidth = 17.dp)
+            .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

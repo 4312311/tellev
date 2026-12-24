@@ -96,6 +96,8 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     return@launch
                 }
                 saveMap(parsed)
+                // 首次生成成功：点亮「发现」红点 + 地图右上角胶囊闪烁引导（进附近页清除）。
+                host.updatePhone { it.copy(discoverDot = true, nearbyHint = true) }
             } finally {
                 _busy.value = false
             }
@@ -158,6 +160,8 @@ internal class WxMapModule(private val host: WxModuleHost) {
                 // 先生成成功再删：合并（删未互动的人）+ 落盘一步完成。
                 val merged = WechatMapOps.applyFullMapReplace(current, parsed, host.data.value)
                 saveMap(merged.map!!, merged)
+                // 完全重新生成成功：同样点亮「发现」红点与右上角胶囊闪烁引导。
+                host.updatePhone { it.copy(discoverDot = true, nearbyHint = true) }
                 host.reportError(UiStrings.get(S.wx_map_full_done))
             } finally {
                 _busy.value = false

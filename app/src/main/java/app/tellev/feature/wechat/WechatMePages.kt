@@ -161,20 +161,25 @@ internal fun WechatDiscoverPage(
                 )
             }
         }
-        // 地图 / 附近的人（设计纪要 §15）：同层入口；附近的人带未读红点（主动敲门等）。
+        // 地图 / 附近的人（设计纪要 §15）：同层入口；两行共用同一套提醒状态——
+        // 有新人（没看过档案）/ 未看敲门 / 打招呼会话有未读时都亮红点，消费完才灭。
+        val nearbyHasNews = WechatGreetingOps.nearbyReminders(data)
         item(key = "map_nearby") {
             WxCellsGroup {
                 WxCell(
                     title = stringResource(R.string.wx_discover_map_entry),
                     onClick = onOpenMap,
                     leading = { WxIconChip(WxIcMap, Wx.blue) },
+                    trailing = {
+                        if (nearbyHasNews) WxBadge(1, dot = true)
+                    },
                 )
                 WxCell(
                     title = stringResource(R.string.wx_discover_nearby_entry),
                     onClick = onOpenNearby,
                     leading = { WxIconChip(WxIcNearby, Wx.brand) },
                     trailing = {
-                        WxBadge(data.nearbyUnread, dot = true)
+                        if (nearbyHasNews) WxBadge(1, dot = true)
                     },
                     showDivider = false,
                 )

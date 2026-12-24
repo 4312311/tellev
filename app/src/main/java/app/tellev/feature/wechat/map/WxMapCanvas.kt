@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -660,6 +661,10 @@ internal fun WxMapCanvas(
     animatedMoodKeys: Set<String> = emptySet(),
     /** 有未读消息 / 未看敲门的人（同 key 口径）：头像播呼吸圈。 */
     unreadKeys: Set<String> = emptySet(),
+    /** 本批新刷出来、还没看过档案 / 会话的附近的人（`nearby:<id>`）：心情色扩散水波。 */
+    newKeys: Set<String> = emptySet(),
+    /** 有新回复 / 未看敲门的附近的人（同 key 口径）：心情色原地呼吸描边环。 */
+    replyKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
     onPlaceTap: (WxPlace) -> Unit = {},
     onFogTap: (String) -> Unit = {},
@@ -878,6 +883,8 @@ internal fun WxMapCanvas(
                     mc = mc,
                     animatedMoodKeys = animatedMoodKeys,
                     unreadKeys = unreadKeys,
+                    newKeys = newKeys,
+                    replyKeys = replyKeys,
                     labelCenter = labelOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER,
                     modifier = Modifier.offset {
                         IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
@@ -914,6 +921,8 @@ internal fun WxMapCanvas(
                     canvasHeightPx = canvasPx.y.toFloat(),
                     animatedMoodKeys = animatedMoodKeys,
                     unreadKeys = unreadKeys,
+                    newKeys = newKeys,
+                    replyKeys = replyKeys,
                     onSize = { fogPillSizes[anchor.region] = it },
                     modifier = Modifier.offset {
                         IntOffset((anchor.cx * canvasPx.x).roundToInt(), (anchor.cy * canvasPx.y).roundToInt())
@@ -1151,6 +1160,8 @@ private fun WxMapPin(
     mc: WxMapColors,
     animatedMoodKeys: Set<String> = emptySet(),
     unreadKeys: Set<String> = emptySet(),
+    newKeys: Set<String> = emptySet(),
+    replyKeys: Set<String> = emptySet(),
     labelCenter: Offset = WX_MAP_LABEL_DEFAULT_CENTER,
     modifier: Modifier = Modifier,
 ) {
@@ -1194,6 +1205,8 @@ private fun WxMapPin(
                 mc = mc,
                 moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
                 unread = person.key in unreadKeys,
+                isNew = person.key in newKeys,
+                newReply = person.key in replyKeys,
                 modifier = Modifier.offset { IntOffset(off.x.dp.roundToPx(), off.y.dp.roundToPx()) },
             )
         }
@@ -1202,8 +1215,11 @@ private fun WxMapPin(
 
 /**
  * 24dp 圆头像 + 心情色描边环（未互动附近的人虚线；颜色即心情档，底部图例对照）。
- * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s）；[unread] = 有未读消息 / 未看敲门：
- * 琥珀色呼吸圈持续向外扩散。
+ * 动态层从内到外各归各的形态：
+ * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s）；
+ * [newReply] = 有新回复 / 未看敲门（附近的人）：心情色原地呼吸描边环（贴头像缩放 + 明暗闪烁，不外扩）；
+ * [isNew] = 本批新人：心情色扩散水波（无限循环，与心情闪光同形、靠「不停」区分）；
+ * [unread] = 正式联系人私聊未读：琥珀色呼吸圈持续向外扩散（保留现状）。
  */
 @Composable
 private fun WxMapPersonAvatar(
@@ -1211,6 +1227,8 @@ private fun WxMapPersonAvatar(
     mc: WxMapColors,
     moodChanged: Boolean = false,
     unread: Boolean = false,
+    isNew: Boolean = false,
+    newReply: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val moodColor = wxMapMoodColor(person.mood, mc)
@@ -1261,7 +1279,48 @@ private fun WxMapPersonAvatar(
                     },
             )
         }
-        // 未读呼吸圈：琥珀色描边一圈圈向外扩散，持续循环。
+        // 新回复 / 未看敲门（附近的人）：心情色描边环贴头像原地呼吸（缩放 + 明暗），不外扩。
+        if (newReply) {
+            val pulse by rememberInfiniteTransition(label = "wx-map-reply").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                label = "wx-map-reply-frac",
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        drawCircle(
+                            moodColor,
+                            radius = size.minDimension / 2f + 3.dp.toPx() * pulse,
+                            alpha = 0.9f - 0.6f * pulse,
+                            style = Stroke(2.dp.toPx()),
+                        )
+                    },
+            )
+        }
+        // 本批新人：心情色扩散水波，无限循环（点过档案 / 进过会话即熄）。
+        if (isNew) {
+            val pulse by rememberInfiniteTransition(label = "wx-map-new").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+                label = "wx-map-new-frac",
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        drawCircle(
+                            moodColor,
+                            radius = size.minDimension / 2f + 12.dp.toPx() * pulse,
+                            alpha = (1f - pulse) * 0.75f,
+                        )
+                    },
+            )
+        }
+        // 联系人私聊未读：琥珀色描边一圈圈向外扩散，持续循环（保留现状）。
         if (unread) {
             val pulse by rememberInfiniteTransition(label = "wx-map-unread").animateFloat(
                 initialValue = 0f,
@@ -1362,6 +1421,8 @@ private fun WxMapFogPill(
     canvasHeightPx: Float,
     animatedMoodKeys: Set<String> = emptySet(),
     unreadKeys: Set<String> = emptySet(),
+    newKeys: Set<String> = emptySet(),
+    replyKeys: Set<String> = emptySet(),
     onSize: (IntSize) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1425,6 +1486,8 @@ private fun WxMapFogPill(
                 mc = mc,
                 moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
                 unread = person.key in unreadKeys,
+                isNew = person.key in newKeys,
+                newReply = person.key in replyKeys,
                 modifier = Modifier.graphicsLayer {
                     translationX = clampedCenterX - anchorX + with(density) { center.x.dp.toPx() } - size.width / 2f
                     translationY = clampedCenterY - anchorY + with(density) { center.y.dp.toPx() } - size.height / 2f

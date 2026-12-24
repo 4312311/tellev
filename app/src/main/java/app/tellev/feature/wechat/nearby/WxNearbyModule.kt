@@ -75,12 +75,34 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     /**
      * 进附近的人页（V3 §1.1）：只做本地数据整理（名字清洗、世界书指纹比对），
      * **不**自动重扫 / 自动首批 / 自动心情刷新——一切由用户点按钮触发。
+     * 顺带清掉地图右上角「附近的人」胶囊的闪烁引导（引导使命完成）。
      */
     fun openNearby() {
         host.scope.launch {
+            if (host.data.value.nearbyHint) {
+                host.updatePhone { it.copy(nearbyHint = false) }
+            }
             if (host.sessionId.value.isNullOrBlank()) return@launch
             runCatching { normalizeWorldBookNames() }
             refreshWorldbookDirty()
+        }
+    }
+
+    /** 底部「发现」tab 红点：附近页任一刷新请求得到响应后点亮（点开发现 tab 清除）。 */
+    private fun markDiscoverActivity() {
+        host.scope.launch {
+            if (!host.data.value.discoverDot) {
+                host.updatePhone { it.copy(discoverDot = true) }
+            }
+        }
+    }
+
+    /** 点开「发现」tab：红点清除（照 markNearbySeen 的规格）。 */
+    fun markDiscoverSeen() {
+        host.scope.launch {
+            if (host.data.value.discoverDot) {
+                host.updatePhone { it.copy(discoverDot = false) }
+            }
         }
     }
 
@@ -102,6 +124,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         appendPeople(generated.people)
         applyNewKnocks(generated.knocks)
         ensureMinKnocks()
+        markDiscoverActivity()
     }
 
     /**
@@ -157,6 +180,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         applyNewKnocks(generated.knocks, segment)
         ensureMinKnocks()
+        markDiscoverActivity()
         // 头像 / 配图后台生成，不等生图完才放 busy（图槽自己转圈）。
         launchMediaWork {
             generateAvatars(generated.people)
@@ -184,6 +208,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         // 刚创建的人是空转（moodSegment 已落段），不再单独调用。
         applyNewKnocks(generated.knocks)
         ensureMinKnocks()
+        markDiscoverActivity()
     }
 
     /**
@@ -219,6 +244,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 scan.await()
             }
             ensureMinKnocks()
+            markDiscoverActivity()
         } finally {
             _worldbookDirty.value = false
         }

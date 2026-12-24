@@ -141,15 +141,15 @@ internal fun WechatNearbyPage(
     }
 
     val localPeople = data.nearbyPeople.filter { it.region.isBlank() }
-    // 主动敲门、还没回复的人置顶（打过招呼的从置顶区落回普通列表）。
-    val greetedMePeople = localPeople.filter { it.greetedMe && !it.greetedByMe }
-    val restPeople = localPeople.filterNot { it.greetedMe && !it.greetedByMe }
-    // 两种红点分开：头像右上角 = 本批新人（isNew）；「回复」按钮上的数字角标 = 还没看过的对方消息。
+    // 两种红点分开：头像呼吸环 = 本批新人（isNew）；「回复」按钮上的数字角标 = 还没看过的对方消息。
     val unreadByPerson = localPeople.associate { it.id to WechatGreetingOps.unreadGreetingCount(data, it.id) }
     val conversationIds = NearbyChatStore.views(data)
         .filter { it.messages.isNotEmpty() }
         .mapTo(HashSet()) { it.personId }
     val unreadKnocks = WechatGreetingOps.unreadKnockCount(data)
+    // 谁在打招呼会话里还有没看过的敲门（打开会话即算已读）→「回复」按钮的呼吸光圈。
+    fun knockUnseen(person: WxNearbyPerson): Boolean =
+        NearbyChatStore.view(data, person.id)?.knockSeen == false
     fun lastChatAt(person: WxNearbyPerson): Long {
         val greeting = NearbyChatStore.view(data, person.id)
             ?.messages?.lastOrNull()?.createdAtMillis ?: 0L
@@ -159,13 +159,13 @@ internal fun WechatNearbyPage(
         } ?: 0L
         return maxOf(greeting, formal)
     }
-    // 最近聊过天的排前面；没聊过的按创建时间（新人先）。
+    // 一条时间线：最近有消息的（含我发的）排最前；没聊过的按创建时间（新人先）。
+    // 「给你打过招呼」不再无条件置顶，与所有人一起吃时间排序。
     fun recentFirst(a: WxNearbyPerson, b: WxNearbyPerson): Int {
         val byChat = lastChatAt(b).compareTo(lastChatAt(a))
         return if (byChat != 0) byChat else b.createdAtMillis.compareTo(a.createdAtMillis)
     }
-    val sortedGreeted = greetedMePeople.sortedWith(::recentFirst)
-    val sortedRest = restPeople.sortedWith(::recentFirst)
+    val sortedPeople = localPeople.sortedWith(::recentFirst)
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
     val map = data.map
     // 已有标签（筛选 chips 的来源，V2 §9.2）。
@@ -246,31 +246,19 @@ internal fun WechatNearbyPage(
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
-                    val shownGreeted = sortedGreeted.filter { selectedTag.isBlank() || selectedTag in it.tags }
-                    val shownRest = sortedRest.filter { selectedTag.isBlank() || selectedTag in it.tags }
-                    // 顶栏只在有未读敲门时出现；点一下全部标已读（未回复的人仍置顶、红点仍在）。
+                    val shownPeople = sortedPeople.filter { selectedTag.isBlank() || selectedTag in it.tags }
+                    // 提示条只在有未读敲门时出现；点一下全部标已读（红点按最后一条消息实时算）。
                     if (unreadKnocks > 0) {
                         item(key = "greeted-header") {
                             WxNearbyGreetedHeader(count = unreadKnocks, onClick = module::dismissKnockBanner)
                         }
                     }
-                    items(shownGreeted, key = { "greeted-" + it.id }) { person ->
+                    items(shownPeople, key = { it.id }) { person ->
                         PersonRow(
                             person = person,
                             map = map,
                             unreadMessages = unreadByPerson[person.id] ?: 0,
-                            hasConversation = person.id in conversationIds,
-                            onOpenProfile = { profilePersonId = person.id },
-                            greetingPersonId = { greetingPersonId = it },
-                            onOpenChat = { openChatFor(person) },
-                            menuPersonId = { menuPersonId = it },
-                        )
-                    }
-                    items(shownRest, key = { it.id }) { person ->
-                        PersonRow(
-                            person = person,
-                            map = map,
-                            unreadMessages = unreadByPerson[person.id] ?: 0,
+                            knockUnseen = knockUnseen(person),
                             hasConversation = person.id in conversationIds,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
@@ -533,6 +521,7 @@ private fun PersonRow(
     person: WxNearbyPerson,
     map: app.tellev.core.wechat.WxMapData?,
     unreadMessages: Int,
+    knockUnseen: Boolean,
     hasConversation: Boolean,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
@@ -544,6 +533,7 @@ private fun PersonRow(
         placeName = person.placeName,
         greetedMe = person.greetedMe,
         unreadMessages = unreadMessages,
+        knockUnseen = knockUnseen,
         hasConversation = hasConversation,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },

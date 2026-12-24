@@ -398,7 +398,8 @@ private fun WechatScreenContent(
                 badge = { index ->
                     when (index) {
                         0 -> data.mainChats.sumOf { it.unread }
-                        2 -> data.momentsUnread
+                        // 发现：动态未读数；附近刷新等点亮的无数字红点并成同一颗。
+                        2 -> maxOf(data.momentsUnread, if (data.discoverDot) 1 else 0)
                         else -> 0
                     }
                 },
@@ -420,6 +421,10 @@ private fun WechatScreenContent(
                 androidx.compose.runtime.snapshotFlow { pagerState.settledPage }.collect { page ->
                     if (page != tab) tab = page
                 }
+            }
+            // 点开「发现」tab（含滑页切过去）：底部红点清除，仿真实微信。
+            LaunchedEffect(tab) {
+                if (tab == 2) viewModel.nearbyModule.markDiscoverSeen()
             }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,

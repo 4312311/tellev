@@ -782,6 +782,16 @@ data class WechatData(
     // 旧打招呼记录按拍板丢弃；会话统一存在 [chats]。
     /** 发现页「附近的人」入口红点数（主动敲门事件等），照 momentsUnread 规格；进页清零。 */
     val nearbyUnread: Int = 0,
+    /**
+     * 底部「发现」tab 的红点（无数字，仿真实微信）：地图刷新完成 / 附近页任何刷新请求
+     * （刷陌生人 / 刷世界书 / 附近动态）得到响应时点亮；点开「发现」tab 清除。
+     */
+    val discoverDot: Boolean = false,
+    /**
+     * 地图右上角「附近的人」胶囊的闪烁引导：首次生成 / 完全重新生成地图成功后点亮，
+     * 引导用户进附近的人页刷新；进附近页（openNearby）清除。
+     */
+    val nearbyHint: Boolean = false,
     /** 心情 / 近况懒刷新所属段 key（WechatTimeFormat.nearbySegmentKey）；空 = 从没刷过。 */
     val nearbyRefreshedSegment: String = "",
     /** 当天同城氛围事件（懒刷新时 AI 生成，影响心情 / 动态 / 话题 / 偶遇开场）。 */

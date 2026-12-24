@@ -1,7 +1,13 @@
 package app.tellev.feature.wechat.map
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -60,6 +68,7 @@ import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
 import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxIcMore
+import app.tellev.feature.wechat.WxIcNearby
 import app.tellev.feature.wechat.WxPrimaryButton
 import app.tellev.feature.wechat.WxSlideOver
 import app.tellev.feature.wechat.WxTextButton
@@ -111,6 +120,14 @@ internal fun WechatMapPage(
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
     BackHandler(enabled = showNearby) { showNearby = false }
 
+    // 在地图上看过档案 / 打开打招呼会话：清该人的「新人」状态，附近列表 / 发现页红点同步熄灭（同一套状态源）。
+    LaunchedEffect(nearbyProfileId) {
+        nearbyProfileId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+    }
+    LaunchedEffect(greetingPersonId) {
+        greetingPersonId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+    }
+
     // 地图上的「发消息」：已是联系人 / 已转正 → 正式私聊；未转正附近的人 → 打招呼临时会话。
     fun messagePerson(person: WxMapPerson) {
         val contactId = person.contactId
@@ -144,20 +161,21 @@ internal fun WechatMapPage(
     val knockKeys = remember(data.chats) {
         NearbyChatStore.views(data).filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
     }
-    // 未读呼吸：联系人私聊有未读 / 打招呼会话有没看过的对方消息或未看敲门 → 头像持续播呼吸圈。
+    // 联系人私聊有未读 → 琥珀扩散圈（保留现状口径）。
     val unreadKeys = remember(data.chats) {
-        buildSet {
-            for (chat in data.chats) {
-                if (chat.type == WX_CHAT_SINGLE && chat.nearbyPersonId.isBlank() && chat.unread > 0) {
-                    add(wxMapHitKey("contact", chat.contactId))
-                }
-            }
-            for (view in NearbyChatStore.views(data)) {
-                if (!view.knockSeen || WechatGreetingOps.unreadGreetingCount(data, view.personId) > 0) {
-                    add(wxMapNearbyPersonKey(view.personId))
-                }
-            }
-        }
+        data.chats
+            .filter { it.type == WX_CHAT_SINGLE && it.nearbyPersonId.isBlank() && it.unread > 0 }
+            .mapTo(HashSet()) { wxMapHitKey("contact", it.contactId) }
+    }
+    // 附近的人有新回复 / 未看敲门 → 心情色原地呼吸描边环（与附近列表同一套状态）。
+    val replyKeys = remember(data.chats) {
+        NearbyChatStore.views(data)
+            .filter { !it.knockSeen || WechatGreetingOps.unreadGreetingCount(data, it.personId) > 0 }
+            .mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
+    }
+    // 本批新刷出来、还没看过的人 → 心情色扩散水波（看过档案 / 进过会话即熄，落盘重启仍在）。
+    val newKeys = remember(data.nearbyPeople) {
+        data.nearbyPeople.filter { it.isNew }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.id) }
     }
     // 心情快照对比：变了的人播光环，所有新心情都写回存档（重启后照样能比）。
     // 附近的人 / 打招呼 / 档案面板盖在地图上时先不对比——否则刷新后的动画在遮挡下播完，
@@ -229,7 +247,31 @@ internal fun WechatMapPage(
             onSubtitleClick = onRenameSubtitle,
             onBack = onBack,
             actions = {
-                WxTextButton(text = stringResource(R.string.wx_discover_nearby_entry), onClick = { showNearby = true })
+                // 右上角「附近的人」胶囊：圆角描边 + 小图标；首次 / 完全重新生成地图成功后
+                // 持续闪烁引导进附近页（openNearby 清除 nearbyHint）。
+                val hintBlink by rememberInfiniteTransition(label = "wx-map-hint").animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.35f,
+                    animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+                    label = "wx-map-hint-alpha",
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .alpha(if (data.nearbyHint) hintBlink else 1f)
+                        .border(1.dp, Wx.brand.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .clickable { showNearby = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    WxIcon(WxIcNearby, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        stringResource(R.string.wx_discover_nearby_entry),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Wx.brand,
+                    )
+                }
                 Box {
                     WxIcon(
                         WxIcMore,
@@ -331,6 +373,8 @@ internal fun WechatMapPage(
                         mePlaceName = mePlaceName,
                         animatedMoodKeys = animatedMoodKeys,
                         unreadKeys = unreadKeys,
+                        newKeys = newKeys,
+                        replyKeys = replyKeys,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {
