@@ -16,6 +16,28 @@ package app.tellev.core.wechat
 object WechatContactMerge {
 
     /**
+     * 转正衔接（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §2.4）：把已转正陌生人的三档作息
+     * （[WxNearbyPerson.routine]）写进联系人的保底作息表（[WxMapData.contactDefaults]），
+     * **已有表则不覆盖**（尊重联系人已有的保底作息）。homeStatus 等三句状态文案是陌生人档案
+     * 私有，不迁移（联系人状态另有体系）。幂等：没有可写入的返回原数据。
+     */
+    fun withNearbyRoutineDefaults(data: WechatData): WechatData {
+        val map = data.map ?: return data
+        val toAdd = data.nearbyPeople.mapNotNull { person ->
+            val routine = person.routine ?: return@mapNotNull null
+            val contactId = person.promotedContactId ?: return@mapNotNull null
+            if (map.contactDefaults.containsKey(contactId)) return@mapNotNull null
+            contactId to WxContactPlaces(
+                home = routine.home.takeIf { it.isNotBlank() },
+                work = routine.work.takeIf { it.isNotBlank() },
+                hangouts = routine.hangouts.filter { it.isNotBlank() }.distinct(),
+            )
+        }
+        if (toAdd.isEmpty()) return data
+        return data.copy(map = map.copy(contactDefaults = map.contactDefaults + toAdd))
+    }
+
+    /**
      * Id of an AI-generated contact: its nickname. The model only ever names contacts, so the
      * name is the identity and a regenerated character is the same contact. `me` is the user's
      * own sender id and stays reserved.
@@ -161,11 +183,13 @@ object WechatContactMerge {
                 if (contact.worldBookRef != null) contact else contact.copy(worldBookRef = ref)
             }
         }
-        return data.copy(
-            nearbyPeople = nearby,
-            contacts = contacts,
-            chats = chats,
-            moments = if (migrated.isEmpty()) data.moments else data.moments + migrated,
+        return withNearbyRoutineDefaults(
+            data.copy(
+                nearbyPeople = nearby,
+                contacts = contacts,
+                chats = chats,
+                moments = if (migrated.isEmpty()) data.moments else data.moments + migrated,
+            ),
         )
     }
 }

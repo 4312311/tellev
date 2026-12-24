@@ -869,17 +869,19 @@ internal object WechatGreetingOps {
         val migratedMoments = person.moments.map { post ->
             post.copy(id = "wxp-promoted-" + java.util.UUID.randomUUID().toString().take(8), no = no++, contactId = contactId)
         }
-        return data.copy(
-            contacts = data.contacts + contact,
-            chats = if (nearbyChat == null) data.chats else data.chats.map {
-                if (it.id != nearbyChat.id) it
-                else it.copy(contactId = contactId, nearbyPersonId = "", nearbyMeta = null)
-            },
-            moments = data.moments + migratedMoments,
-            nearbyPeople = data.nearbyPeople.map {
-                if (it.id != personId) it
-                else it.copy(interacted = true, persisted = true, promotedContactId = contactId, moments = emptyList())
-            },
+        return WechatContactMerge.withNearbyRoutineDefaults(
+            data.copy(
+                contacts = data.contacts + contact,
+                chats = if (nearbyChat == null) data.chats else data.chats.map {
+                    if (it.id != nearbyChat.id) it
+                    else it.copy(contactId = contactId, nearbyPersonId = "", nearbyMeta = null)
+                },
+                moments = data.moments + migratedMoments,
+                nearbyPeople = data.nearbyPeople.map {
+                    if (it.id != personId) it
+                    else it.copy(interacted = true, persisted = true, promotedContactId = contactId, moments = emptyList())
+                },
+            ),
         )
     }
 
