@@ -228,8 +228,9 @@ internal object WechatGreetingOps {
 
     /**
      * 加好友裁决的请求节奏（纪要 §16）：解析失败重试一次（原样重发请求），仍失败不硬编
-     * 结果——调用方按婉拒处理（计数与冷却照记）并把 [FriendRequestOutcome.lastError] /
-     * 解析失败提示给用户。请求与解析通过 [request] 注入，模块与测试共用同一套规则。
+     * 结果——调用方兜底：请求本身失败（两次 [VerdictAttempt.text] 都为 null，[FriendRequestOutcome.lastError]
+     * 有值）只报错不算被拒；有文本但解析不出才按婉拒处理（计数与冷却照记）。请求与解析通过
+     * [request] 注入，模块与测试共用同一套规则。
      */
     suspend inline fun friendVerdictWithRetry(crossinline request: suspend (attempt: Int) -> VerdictAttempt): FriendRequestOutcome {
         val first = request(1)
@@ -242,15 +243,8 @@ internal object WechatGreetingOps {
     }
 
     // ----------------------------------------------------------------------
-    // 被拒冷却 / 敲门资格
+    // 敲门资格
     // ----------------------------------------------------------------------
-
-    /**
-     * 还能不能申请加好友：被拒后同一人冷 1 个刷新段（[WxNearbyPerson.rejectedSegment] 不是
-     * 当前段），且累计被拒 < [MAX_REJECTS]。
-     */
-    fun canRequestAgain(person: WxNearbyPerson, segmentKey: String): Boolean =
-        person.rejectedSegment != segmentKey && person.rejectedCount < MAX_REJECTS
 
     /**
      * 一个人现在能不能来敲门（V2 §8.2 硬过滤）：没转正、未被拒满 [MAX_REJECTS] 次、
@@ -770,6 +764,11 @@ internal object WechatGreetingOps {
                 append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
             }
             append("\n【对方（申请人）】").append(myName)
+            if (person.rejectedCount > 0) {
+                append("\n【申请历史】对方此前已向你申请过 ").append(person.rejectedCount)
+                append(" 次好友，都被你拒绝了（拒绝理由见聊天记录）；这次按验证语和聊天表现重新判断——")
+                append("还是死缠烂打就继续拒，态度确实不一样了也可以松口。")
+            }
             if (verifyText.isNotBlank()) append("\n【验证语】").append(verifyText.trim())
         }
         val history = historyText

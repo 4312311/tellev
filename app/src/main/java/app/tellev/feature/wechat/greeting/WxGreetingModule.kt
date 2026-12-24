@@ -188,16 +188,6 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 val person = snapshot.nearbyPeople.firstOrNull { it.id == personId }
                 if (person == null || person.promotedContactId != null) return@launch
                 val segmentKey = WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)
-                if (!WechatGreetingOps.canRequestAgain(person, segmentKey)) {
-                    host.reportError(
-                        if (person.rejectedCount >= WechatGreetingOps.MAX_REJECTS) {
-                            UiStrings.get(S.wx_hi_reject_max_note)
-                        } else {
-                            UiStrings.get(S.wx_hi_reject_cool_note)
-                        },
-                    )
-                    return@launch
-                }
                 val sessionId = host.sessionId.value
                 val settings = host.settingsStore.load()
                 val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
@@ -245,7 +235,12 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     )
                 }
                 if (outcome.verdict == null) {
-                    // 仍失败：按婉拒兜底并提示，不吞掉。
+                    if (lastReply.isBlank()) {
+                        // 两次都是请求本身失败（接口异常）：不算被拒、不落冷却，报错后可立即重试。
+                        host.reportError(outcome.lastError ?: UiStrings.get(S.wx_error_parse_failed))
+                        return@launch
+                    }
+                    // AI 有回话但解析不出协议：按婉拒兜底并提示，不吞掉。
                     host.updatePhone {
                         WechatGreetingOps.withFriendReject(it, personId, segmentKey)
                     }

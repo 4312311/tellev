@@ -2364,9 +2364,7 @@
     <string name="wx_hi_voice">음성</string>
     <string name="wx_hi_image">[사진]</string>
     <string name="wx_hi_ended_note">상대가 대화를 종료했습니다. 기록만 볼 수 있어요</string>
-    <string name="wx_hi_rejected_note">상대가 거절했습니다. 당분간 신청할 수 없어요</string>
-    <string name="wx_hi_reject_cool_note">방금 거절당했습니다. 다음 시간대에 다시 시도하세요</string>
-    <string name="wx_hi_reject_max_note">세 번 거절당해 더 이상 수락하지 않아요</string>
+    <string name="wx_hi_rejected_note">상대가 거절했어요</string>
     <string name="wx_hi_promoted_title">친구로 등록됨</string>
     <string name="wx_hi_promoted_text">수락했습니다: %1$s\n대화는 일반 채팅으로 옮겨졌습니다</string>
     <string name="wx_hi_promoted_text_no_reason">친구 신청이 수락되었습니다. 대화는 일반 채팅으로 옮겨졌습니다</string>

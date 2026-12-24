@@ -244,14 +244,20 @@ class WechatGreetingOpsTest {
         assertEquals("网络错误", failed.lastError)
     }
 
-    @Test fun `cooling period gates friend requests`() {
-        val segment = "20261222#afternoon"
-        assertTrue(WechatGreetingOps.canRequestAgain(person, segment))
-        val cooled = person.copy(rejectedCount = 1, rejectedSegment = segment)
-        assertFalse(WechatGreetingOps.canRequestAgain(cooled, segment))
-        assertTrue(WechatGreetingOps.canRequestAgain(cooled, "20261222#evening"))
-        val exhausted = person.copy(rejectedCount = WechatGreetingOps.MAX_REJECTS, rejectedSegment = "20261222#morning")
-        assertFalse(WechatGreetingOps.canRequestAgain(exhausted, segment))
+    @Test fun `friend request prompt tells the verdict history after rejects`() {
+        // 没被拒过：提示词里没有申请历史段。
+        val first = WechatGreetingOps.buildFriendRequestPrompt(
+            person = person, profileText = "", verifyText = "在吗", placeName = "",
+            data = dataWith(), nowMillis = now,
+        )
+        assertFalse(first.contains("申请历史"))
+        // 被拒过：这次申请明确带出被拒次数，AI 自己权衡松不松口。
+        val rejected = WechatGreetingOps.buildFriendRequestPrompt(
+            person = person.copy(rejectedCount = 2), profileText = "", verifyText = "再给我一次机会",
+            placeName = "", data = dataWith(), nowMillis = now,
+        )
+        assertTrue(rejected.contains("已向你申请过 2 次好友"))
+        assertTrue(rejected.contains("都被你拒绝了"))
     }
 
     // ----------------------------------------------------------------------

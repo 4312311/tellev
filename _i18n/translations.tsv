@@ -2309,9 +2309,7 @@ wx_hi_input_disabled	You cannot send here right now	这里暂时不能发消息	
 wx_hi_voice	Voice	语音	음성
 wx_hi_image	[Picture]	[图片]	[사진]
 wx_hi_ended_note	They ended this chat; you can still read it	对方结束了这次聊天，只能回看记录	상대가 대화를 종료했습니다. 기록만 볼 수 있어요
-wx_hi_rejected_note	They turned you down; requests are on hold	对方拒绝了你，暂时不能继续申请	상대가 거절했습니다. 당분간 신청할 수 없어요
-wx_hi_reject_cool_note	Just refused — try again next time slot	刚被拒绝过，等下一个时段再申请	방금 거절당했습니다. 다음 시간대에 다시 시도하세요
-wx_hi_reject_max_note	Refused 3 times; they will not accept again	已被拒 3 次，对方不会再接受申请	세 번 거절당해 더 이상 수락하지 않아요
+wx_hi_rejected_note	They turned you down	对方拒绝了你	상대가 거절했어요
 wx_hi_promoted_title	Friend added	已加为好友	친구로 등록됨
 wx_hi_promoted_text	They agreed: %1$s\nThe chat has moved into a regular private chat	对方同意了：%1$s\n聊天记录已迁入正式私聊	수락했습니다: %1$s\n대화는 일반 채팅으로 옮겨졌습니다
 wx_hi_promoted_text_no_reason	They agreed. The chat has moved into a regular private chat	对方同意了你的好友申请，聊天记录已迁入正式私聊	친구 신청이 수락되었습니다. 대화는 일반 채팅으로 옮겨졌습니다

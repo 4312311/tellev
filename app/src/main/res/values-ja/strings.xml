@@ -2364,9 +2364,7 @@
     <string name="wx_hi_voice">语音</string>
     <string name="wx_hi_image">[图片]</string>
     <string name="wx_hi_ended_note">对方结束了这次聊天，只能回看记录</string>
-    <string name="wx_hi_rejected_note">对方拒绝了你，暂时不能继续申请</string>
-    <string name="wx_hi_reject_cool_note">刚被拒绝过，等下一个时段再申请</string>
-    <string name="wx_hi_reject_max_note">已被拒 3 次，对方不会再接受申请</string>
+    <string name="wx_hi_rejected_note">对方拒绝了你</string>
     <string name="wx_hi_promoted_title">已加为好友</string>
     <string name="wx_hi_promoted_text">对方同意了：%1$s\n聊天记录已迁入正式私聊</string>
     <string name="wx_hi_promoted_text_no_reason">对方同意了你的好友申请，聊天记录已迁入正式私聊</string>
