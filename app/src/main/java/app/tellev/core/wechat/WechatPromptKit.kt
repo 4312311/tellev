@@ -3048,8 +3048,8 @@ object WechatPromptKit {
         appendLine("relations 与世界 / 其他角色的关系、relationToMe 与 $user 的关系（一句话，只写设定里稳定的初始状态，不写会随剧情变化的内容）、")
         appendLine("bio 背景简介（60 字以内：性格、身份、说话风格、与 $user 的相处方式）、")
         appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对 $user 的称呼习惯、")
-        appendLine("replyRhythm 回复节奏、textHabit 标点、表情、语音习惯、avatarPrompt 英文生图提示词（照头像提示词的既有规则写）。")
-        append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。")
+        appendLine("replyRhythm 回复节奏、textHabit 标点、表情、语音习惯。")
+        append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。不要输出 avatarPrompt（头像的生图提示词另有专门的生成入口，这里不负责）。")
     }
 
     /**

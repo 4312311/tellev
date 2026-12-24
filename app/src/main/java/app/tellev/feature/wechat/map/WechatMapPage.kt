@@ -109,6 +109,7 @@ internal fun WechatMapPage(
     // 地图上下文注入设置（2026-12-24）：⋯ 菜单进入，编辑 mapContext（附近的人的那份在
     // 「地图与附近的人」设置页）。
     var showContextSettings by remember { mutableStateOf(false) }
+    BackHandler(enabled = showContextSettings) { showContextSettings = false }
     var showValidation by remember { mutableStateOf(false) }
     var showRegenConfirm by remember { mutableStateOf(false) }
     var renamingMap by remember { mutableStateOf(false) }
@@ -547,7 +548,10 @@ internal fun WechatMapPage(
                 ) {
                     WxModuleContextEditor(
                         ctx = mapSettings.mapContext,
-                        onContext = { next -> viewModel.saveSettings(mapSettings.copy(mapContext = next)) },
+                        // 点击时读最新值再改：连按 −/+ 不丢改动（capture 的 mapSettings 会过期）。
+                        onContext = { next ->
+                            viewModel.saveSettings(viewModel.settings.value.copy(mapContext = next))
+                        },
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(

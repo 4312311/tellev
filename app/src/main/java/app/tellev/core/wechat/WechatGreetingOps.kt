@@ -875,8 +875,8 @@ internal object WechatGreetingOps {
         val contact = WxContact(
             id = contactId,
             nickname = person.name,
-            // 统一档案：结构化档案原样挂到联系人（不再 personaSummary 压缩，零信息损失）。
-            // relation / persona 仍写快照，兼容直接读这两个字段的旁路（关系分析 / 头像提示词）。
+            // 统一档案：结构化档案原样挂到联系人（档案不再只以 personaSummary 压缩文本的
+            // 形态存在，信息零损失）。relation / persona 仍写快照，兼容直接读这两个字段的旁路。
             persona = personaSummary(person),
             relation = person.profile.relationToMe.ifBlank { person.profile.relations },
             profile = person.profile,
