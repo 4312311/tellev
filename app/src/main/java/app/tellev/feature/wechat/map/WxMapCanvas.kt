@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -466,6 +465,8 @@ internal data class WxMapPerson(
     val bio: String = "",
     /** 人群深浅（none / gray / dark；联系人取其关联的附近档案）。 */
     val shade: String = "",
+    /** 心情动画的命中 key（`nearby:<id>`）：联系人没有自己的心情层，跟关联的附近档案对齐；空 = 用 [key]。 */
+    val moodAnimKey: String = "",
 )
 
 /**
@@ -491,7 +492,8 @@ internal fun wxMapResolvePeople(
                 nearbyId = null,
                 name = c.displayName(),
                 avatarFile = wxMapAvatarFile(c.avatarPath, c.characterId, root),
-                mood = null,
+                // 转正联系人的心情存在关联的附近档案上（懒刷新统一维护）。
+                mood = linked?.mood?.mood?.takeIf { it.isNotBlank() },
                 statusText = "",
                 placeName = placeName,
                 region = region,
@@ -512,6 +514,7 @@ internal fun wxMapResolvePeople(
                 relationToMe = WechatGreetingOps.contactRelationText(data, c),
                 bio = WechatGreetingOps.contactPersonaText(data, c),
                 shade = linked?.shade.orEmpty(),
+                moodAnimKey = linked?.let { wxMapNearbyPersonKey(it.id) }.orEmpty(),
             ),
         )
     }
@@ -655,8 +658,8 @@ internal fun WxMapCanvas(
     mePlaceName: String = "",
     /** 心情刚变、正在播光环动画的人（`nearby:<id>` / `contact:<id>`）。 */
     animatedMoodKeys: Set<String> = emptySet(),
-    /** 有未读敲门的人（同 key 口径）：头像挂徽章。 */
-    knockKeys: Set<String> = emptySet(),
+    /** 有未读消息 / 未看敲门的人（同 key 口径）：头像播呼吸圈。 */
+    unreadKeys: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
     onPlaceTap: (WxPlace) -> Unit = {},
     onFogTap: (String) -> Unit = {},
@@ -710,18 +713,18 @@ internal fun WxMapCanvas(
         val extra = ArrayList<WxMapLabelRect>()
         val pxPerDp = density.density
         if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
-            // 「我」的头像 40dp + 下方「我」名牌：占位略放大，免得地点名压上来。
+            // 「我」的头像（28dp）+ 呼吸圈：占位略放大，免得地点名压上来。
             if (mePlaceName.isNotBlank()) {
                 layout.places.firstOrNull { it.placeName == mePlaceName }?.let { mePin ->
                     val ax = mePin.x * canvasPx.x / pxPerDp
                     val ay = mePin.y * canvasPx.y / pxPerDp
-                    extra += WxMapLabelRect(ax - 22f, ay - 22f, ax + 22f, ay + 35f)
+                    extra += WxMapLabelRect(ax - 18f, ay - 18f, ax + 18f, ay + 24f)
                 }
             }
-            // 每个地点右上角的人物头像堆也别让名字压上去（最多露 2 个）。
+            // 每个地点右上角的人物头像堆（全员露出，含折行）也别让名字压上去。
             val half = WX_MAP_AVATAR_SIZE_DP / 2f
             for (pin in visiblePins) {
-                val n = wxMapPeopleAtPlace(people, pin.placeName).size.coerceAtMost(WX_MAP_VISIBLE_PEOPLE)
+                val n = wxMapPeopleAtPlace(people, pin.placeName).size
                 for (i in 0 until n) {
                     val c = wxMapStackCenterDp(i)
                     val ax = pin.x * canvasPx.x / pxPerDp + c.x
@@ -767,8 +770,7 @@ internal fun WxMapCanvas(
                 val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
                 for (pin in visiblePins) {
                     add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
-                    for ((i, person) in wxMapPeopleAtPlace(people, pin.placeName)
-                        .take(WX_MAP_VISIBLE_PEOPLE).withIndex()) {
+                    for ((i, person) in wxMapPeopleAtPlace(people, pin.placeName).withIndex()) {
                         val center = wxMapStackCenterDp(i)
                         add(
                             WxMapHitTarget(
@@ -791,8 +793,7 @@ internal fun WxMapCanvas(
                     val cx = wxMapFogPillCenterPx(anchor.cx * w, w, size?.width?.toFloat() ?: 0f)
                     val cy = wxMapFogPillCenterPx(anchor.cy * h, h, size?.height?.toFloat() ?: 0f)
                     add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
-                    for ((i, person) in wxMapPeopleInRegion(people, anchor.region)
-                        .take(WX_MAP_VISIBLE_PEOPLE).withIndex()) {
+                    for ((i, person) in wxMapPeopleInRegion(people, anchor.region).withIndex()) {
                         val center = wxMapStackCenterDp(i)
                         add(
                             WxMapHitTarget(
@@ -876,7 +877,7 @@ internal fun WxMapCanvas(
                     people = wxMapPeopleAtPlace(people, pin.placeName),
                     mc = mc,
                     animatedMoodKeys = animatedMoodKeys,
-                    knockKeys = knockKeys,
+                    unreadKeys = unreadKeys,
                     labelCenter = labelOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER,
                     modifier = Modifier.offset {
                         IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
@@ -912,7 +913,7 @@ internal fun WxMapCanvas(
                     canvasWidthPx = canvasPx.x.toFloat(),
                     canvasHeightPx = canvasPx.y.toFloat(),
                     animatedMoodKeys = animatedMoodKeys,
-                    knockKeys = knockKeys,
+                    unreadKeys = unreadKeys,
                     onSize = { fogPillSizes[anchor.region] = it },
                     modifier = Modifier.offset {
                         IntOffset((anchor.cx * canvasPx.x).roundToInt(), (anchor.cy * canvasPx.y).roundToInt())
@@ -1000,6 +1001,13 @@ internal fun WxMapCanvas(
                     .padding(12.dp),
             )
         }
+        // 底部心情图例：圈圈颜色 ↔ 心情档次（左下角；与右下回位按钮错开）。
+        WxMapMoodLegend(
+            mc = mc,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, bottom = 14.dp),
+        )
     }
 }
 
@@ -1103,9 +1111,17 @@ internal fun wxMapPolygonCentroid(points: List<WxPoint>): Offset {
 
 /**
  * 人物头像堆第 i 个头像**左上角**相对锚点（图钉 / 雾团锚点）的偏移（dp 值，正 y 向下）：
- * 贴右上角一排，往右排开。
+ * 贴右上角一排、允许相邻头像小部分重叠；超过 [WX_MAP_STACK_PER_ROW] 个折到下一行
+ * （行高 14dp，第二行贴第一行下方），全员露出、每个都可点。
  */
-internal fun wxMapStackOffsetDp(index: Int): Offset = Offset(14f + index * 15f, -14f)
+internal fun wxMapStackOffsetDp(index: Int): Offset {
+    val row = index / WX_MAP_STACK_PER_ROW
+    val col = index % WX_MAP_STACK_PER_ROW
+    return Offset(14f + col * 15f, -14f + row * 14f)
+}
+
+/** 头像堆每行个数：多出来的折下一行。 */
+internal const val WX_MAP_STACK_PER_ROW = 5
 
 /** 头像直径（dp）：命中中心 = 左上角偏移 + 半径，渲染与命中必须共用这一份几何。 */
 internal const val WX_MAP_AVATAR_SIZE_DP = 24f
@@ -1117,8 +1133,8 @@ internal fun wxMapStackCenterDp(index: Int): Offset {
     return Offset(off.x + half, off.y + half)
 }
 
-/** 人物堆最多露 / 可点的头像数；多出来的进「+N」，点击落到地点 / 雾团卡。 */
-internal const val WX_MAP_VISIBLE_PEOPLE = 2
+/** 心情动画的命中 key：联系人跟关联附近档案的 key 对齐，其余用自身 key。 */
+internal fun wxMapMoodAnimKey(person: WxMapPerson): String = person.moodAnimKey.ifBlank { person.key }
 
 // ----------------------------------------------------------------------
 // 图钉三层（Compose 件，画在变换层里）
@@ -1134,7 +1150,7 @@ private fun WxMapPin(
     people: List<WxMapPerson>,
     mc: WxMapColors,
     animatedMoodKeys: Set<String> = emptySet(),
-    knockKeys: Set<String> = emptySet(),
+    unreadKeys: Set<String> = emptySet(),
     labelCenter: Offset = WX_MAP_LABEL_DEFAULT_CENTER,
     modifier: Modifier = Modifier,
 ) {
@@ -1170,23 +1186,14 @@ private fun WxMapPin(
                 translationY = labelCenter.y.dp.toPx() - size.height / 2f
             },
         )
-        // 人物头像堆：最多露 2 个，多的进 +N；每个头像 = 环描边（好友实线 / 未互动虚线）+ 心情点。
-        people.take(WX_MAP_VISIBLE_PEOPLE).forEachIndexed { i, person ->
+        // 人物头像堆：全员露出（超出一行折行），每个头像独立可点。
+        people.forEachIndexed { i, person ->
             val off = wxMapStackOffsetDp(i)
             WxMapPersonAvatar(
                 person = person,
                 mc = mc,
-                moodChanged = person.key in animatedMoodKeys,
-                knock = person.key in knockKeys,
-                modifier = Modifier.offset { IntOffset(off.x.dp.roundToPx(), off.y.dp.roundToPx()) },
-            )
-        }
-        if (people.size > WX_MAP_VISIBLE_PEOPLE) {
-            val off = wxMapStackOffsetDp(WX_MAP_VISIBLE_PEOPLE)
-            WxFloatingLabel(
-                text = stringResource(R.string.wx_map_more_people, people.size - WX_MAP_VISIBLE_PEOPLE),
-                bg = mc.labelBg,
-                fg = mc.labelFg,
+                moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
+                unread = person.key in unreadKeys,
                 modifier = Modifier.offset { IntOffset(off.x.dp.roundToPx(), off.y.dp.roundToPx()) },
             )
         }
@@ -1194,18 +1201,19 @@ private fun WxMapPin(
 }
 
 /**
- * 24dp 圆头像 + 关系描边环 + 右下心情色点。
- * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s）；[knock] = 有未读敲门：左上角琥珀徽章持续轻闪。
+ * 24dp 圆头像 + 心情色描边环（未互动附近的人虚线；颜色即心情档，底部图例对照）。
+ * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s）；[unread] = 有未读消息 / 未看敲门：
+ * 琥珀色呼吸圈持续向外扩散。
  */
 @Composable
 private fun WxMapPersonAvatar(
     person: WxMapPerson,
     mc: WxMapColors,
     moodChanged: Boolean = false,
-    knock: Boolean = false,
+    unread: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val ring = if (person.friend) mc.pinWork else mc.labelFg
+    val moodColor = wxMapMoodColor(person.mood, mc)
     Box(modifier.size(WX_MAP_AVATAR_SIZE_DP.dp)) {
         WxAvatar(
             file = person.avatarFile,
@@ -1217,11 +1225,11 @@ private fun WxMapPersonAvatar(
                 .drawBehind {
                     val stroke = 1.5.dp.toPx()
                     drawCircle(
-                        ring,
+                        moodColor,
                         radius = size.minDimension / 2f - stroke / 2f,
                         style = Stroke(
                             width = stroke,
-                            // 未互动的附近的人虚线描边；正式好友实线。
+                            // 未互动的附近的人虚线描边；其余实线。
                             pathEffect = if (person.friend) {
                                 null
                             } else {
@@ -1235,7 +1243,7 @@ private fun WxMapPersonAvatar(
         if (moodChanged) {
             val wave = remember { Animatable(0f) }
             // key 带心情值：窗口内再次变化（A→B→C）也会重新播。
-            LaunchedEffect(person.key, person.mood) {
+            LaunchedEffect(wxMapMoodAnimKey(person), person.mood) {
                 wave.snapTo(0f)
                 wave.animateTo(1f, tween(WX_MAP_MOOD_WAVE_MS, easing = LinearEasing))
             }
@@ -1246,48 +1254,43 @@ private fun WxMapPersonAvatar(
                         if (wave.value >= 1f) return@drawBehind
                         val frac = (wave.value * 2f) % 1f
                         drawCircle(
-                            wxMapMoodColor(person.mood, mc),
+                            moodColor,
                             radius = size.minDimension / 2f + 12.dp.toPx() * frac,
                             alpha = (1f - frac) * 0.75f,
                         )
                     },
             )
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .size(8.dp)
-                .background(wxMapMoodColor(person.mood, mc), CircleShape),
-        )
-        // 未读敲门徽章（左上角，轻闪）：点这个头像会直接进打招呼会话，徽章只亮一次。
-        if (knock) {
-            val glow by rememberInfiniteTransition(label = "wx-map-knock").animateFloat(
-                initialValue = 0.55f,
+        // 未读呼吸圈：琥珀色描边一圈圈向外扩散，持续循环。
+        if (unread) {
+            val pulse by rememberInfiniteTransition(label = "wx-map-unread").animateFloat(
+                initialValue = 0f,
                 targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
-                label = "wx-map-knock-alpha",
+                animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+                label = "wx-map-unread-frac",
             )
             Box(
                 Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = (-4).dp, y = (-4).dp)
-                    .size(11.dp)
-                    .graphicsLayer { alpha = glow }
-                    .background(mc.pinCafe, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(3.dp).background(mc.pinBg, CircleShape))
-            }
+                    .matchParentSize()
+                    .drawBehind {
+                        drawCircle(
+                            mc.pinCafe,
+                            radius = size.minDimension / 2f + 9.dp.toPx() * pulse,
+                            alpha = (1f - pulse) * 0.85f,
+                            style = Stroke(2.dp.toPx()),
+                        )
+                    },
+            )
         }
     }
 }
 
-/** 「我」的头像直径（dp）；标记与命中 / 名牌几何共用。 */
-internal const val WX_MAP_ME_AVATAR_DP = 40f
+/** 「我」的头像直径（dp）；标记与命中几何共用。 */
+internal const val WX_MAP_ME_AVATAR_DP = 28f
 
 /**
- * 「我」的位置：微信「我」的头像（内置 / 上传 / 角色卡 / 首字兜底）+ 品牌色描边 + 呼吸光环，
- * 头像下方挂「我」名牌——不再是一个认不出来的蓝点。
+ * 「我」的位置：微信「我」的头像（内置 / 上传 / 角色卡 / 首字兜底）+ 红色描边 +
+ * 持续循环的红圈呼吸（一圈圈向外扩散，明显可辨）。锚点是头像圆心。
  */
 @Composable
 private fun WxMapMeMarker(
@@ -1296,28 +1299,32 @@ private fun WxMapMeMarker(
     mc: WxMapColors,
     modifier: Modifier = Modifier,
 ) {
-    val breath by rememberInfiniteTransition(label = "wx-map-me").animateFloat(
-        initialValue = 0.10f,
-        targetValue = 0.42f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "wx-map-me-alpha",
+    val pulse by rememberInfiniteTransition(label = "wx-map-me").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+        label = "wx-map-me-frac",
     )
-    // 红色主题（不引新色：直接用地图像钉的医院红），红圈 + 右上凸角 + 「我」名牌同色。
+    // 红色主题（不引新色：直接用地图像钉的医院红）。
     val red = mc.pinHospital
     val avatar = WX_MAP_ME_AVATAR_DP.dp
     Box(
         modifier.graphicsLayer {
-            // 锚点是头像圆心；名牌挂在头像下方，不参与中心偏移。
             translationX = -avatar.toPx() / 2f
             translationY = -avatar.toPx() / 2f
         },
     ) {
-        // 呼吸光环。
+        // 持续呼吸：红圈一圈圈向外扩散，波与波相接不断。
         Box(
             Modifier
                 .size(avatar)
                 .drawBehind {
-                    drawCircle(red.copy(alpha = breath), radius = size.minDimension / 2f + 6.dp.toPx())
+                    drawCircle(
+                        red,
+                        radius = size.minDimension / 2f + 12.dp.toPx() * pulse,
+                        alpha = (1f - pulse) * 0.7f,
+                        style = Stroke(2.5.dp.toPx()),
+                    )
                 },
         )
         // 头像裁成圆形 + 红色描边，和地图上其它人的头像同一形态。
@@ -1333,43 +1340,11 @@ private fun WxMapMeMarker(
                 Box(Modifier.fillMaxSize().background(red, CircleShape))
             }
         }
-        // 右上角凸起的小三角（同红色），让「我」一眼像地图定位标记。
-        Canvas(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 5.dp, y = (-3).dp)
-                .size(13.dp),
-        ) {
-            val path = Path().apply {
-                moveTo(0f, size.height)
-                lineTo(size.width, 0f)
-                lineTo(size.width, size.height)
-                close()
-            }
-            drawPath(path, red)
-            drawPath(path, Color.White, style = Stroke(1.2.dp.toPx()))
-        }
-        // 名牌：点开是「我」的资料卡。
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 15.dp)
-                .background(red, RoundedCornerShape(7.dp))
-                .border(1.5.dp, Color.White, RoundedCornerShape(7.dp))
-                .padding(horizontal = 6.dp, vertical = 1.dp),
-        ) {
-            Text(
-                stringResource(R.string.wx_map_me_label),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
-        }
     }
 }
 
 /**
- * 雾团药丸：☁ 云记号 + 区域名 + 「我」的点 + 余下人数；人物头像按**绝对定位**画在药丸
+ * 雾团药丸：☁ 云记号 + 区域名 + 「我」的点；人物头像按**绝对定位**画在药丸
  * 钳位后的中心旁（与命中检测同一份几何：中心 = 钳位中心 + [wxMapStackCenterDp]），
  * 这样缩放 / 贴边时头像的视觉位置和可点位置始终重合。
  */
@@ -1386,7 +1361,7 @@ private fun WxMapFogPill(
     canvasWidthPx: Float,
     canvasHeightPx: Float,
     animatedMoodKeys: Set<String> = emptySet(),
-    knockKeys: Set<String> = emptySet(),
+    unreadKeys: Set<String> = emptySet(),
     onSize: (IntSize) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1439,26 +1414,17 @@ private fun WxMapFogPill(
                     }
                 }
             }
-            // +N 留在药丸里（不可点；点它落到雾团卡，看「谁在这里」的完整名单）。
-            if (people.size > WX_MAP_VISIBLE_PEOPLE) {
-                Text(
-                    stringResource(R.string.wx_map_more_people, people.size - WX_MAP_VISIBLE_PEOPLE),
-                    fontSize = 11.sp,
-                    color = mc.labelFg,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
         }
-        // 头像堆：绝对定位在钳位后的药丸中心旁，最多露 2 个。
+        // 头像堆：全员露出（折行），绝对定位在钳位后的药丸中心旁。
         val clampedCenterX = wxMapFogPillCenterPx(anchorX, canvasWidthPx, pillSize.width.toFloat())
         val clampedCenterY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, pillSize.height.toFloat())
-        people.take(WX_MAP_VISIBLE_PEOPLE).forEachIndexed { i, person ->
+        people.forEachIndexed { i, person ->
             val center = wxMapStackCenterDp(i)
             WxMapPersonAvatar(
                 person = person,
                 mc = mc,
-                moodChanged = person.key in animatedMoodKeys,
-                knock = person.key in knockKeys,
+                moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
+                unread = person.key in unreadKeys,
                 modifier = Modifier.graphicsLayer {
                     translationX = clampedCenterX - anchorX + with(density) { center.x.dp.toPx() } - size.width / 2f
                     translationY = clampedCenterY - anchorY + with(density) { center.y.dp.toPx() } - size.height / 2f
@@ -1578,5 +1544,42 @@ private fun WxMapTypeChip(
             color = Wx.fg1,
             modifier = Modifier.padding(start = 4.dp),
         )
+    }
+}
+
+/** 心情图例的五个档次（顺序与颜色 key 对齐 wxMapMoodColor）。 */
+private val WX_MAP_LEGEND_MOODS = listOf("愉悦", "平静", "低落", "烦躁", "戒备")
+
+/** 心情档次 → 图例文案（复用附近的人的心情词条）。 */
+internal fun wxMapMoodLabelRes(mood: String): Int = when (mood) {
+    "愉悦" -> R.string.wx_nearby_mood_joy
+    "低落" -> R.string.wx_nearby_mood_low
+    "烦躁" -> R.string.wx_nearby_mood_annoy
+    "戒备" -> R.string.wx_nearby_mood_guard
+    else -> R.string.wx_nearby_mood_calm
+}
+
+/** 地图左下角的心情图例：颜色点 + 心情名，解释头像外圈颜色。 */
+@Composable
+private fun WxMapMoodLegend(mc: WxMapColors, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = modifier
+            .background(Wx.bg2.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+            .border(1.dp, Wx.line, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        for (mood in WX_MAP_LEGEND_MOODS) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(wxMapMoodColor(mood, mc), CircleShape))
+                Text(
+                    stringResource(wxMapMoodLabelRes(mood)),
+                    fontSize = 9.sp,
+                    color = Wx.fg2,
+                    modifier = Modifier.padding(start = 2.dp),
+                )
+            }
+        }
     }
 }

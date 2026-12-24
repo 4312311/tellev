@@ -48,6 +48,8 @@ import app.tellev.R
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
@@ -138,9 +140,24 @@ internal fun WechatMapPage(
         if (map != null && layout != null) wxMapMePlaceName(map, layout) else ""
     }
     val meDisplayName = data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) }
-    // 有未读敲门的人（头像挂徽章；点它直接进打招呼会话）。
+    // 有未读敲门的人：点头像直接进打招呼会话（徽章已由呼吸圈取代，跳转行为保留）。
     val knockKeys = remember(data.chats) {
         NearbyChatStore.views(data).filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
+    }
+    // 未读呼吸：联系人私聊有未读 / 打招呼会话有没看过的对方消息或未看敲门 → 头像持续播呼吸圈。
+    val unreadKeys = remember(data.chats) {
+        buildSet {
+            for (chat in data.chats) {
+                if (chat.type == WX_CHAT_SINGLE && chat.nearbyPersonId.isBlank() && chat.unread > 0) {
+                    add(wxMapHitKey("contact", chat.contactId))
+                }
+            }
+            for (view in NearbyChatStore.views(data)) {
+                if (!view.knockSeen || WechatGreetingOps.unreadGreetingCount(data, view.personId) > 0) {
+                    add(wxMapNearbyPersonKey(view.personId))
+                }
+            }
+        }
     }
     // 心情快照对比：变了的人播光环，所有新心情都写回存档（重启后照样能比）。
     // 附近的人 / 打招呼 / 档案面板盖在地图上时先不对比——否则刷新后的动画在遮挡下播完，
@@ -313,7 +330,7 @@ internal fun WechatMapPage(
                         meCharacterId = sessionInfo?.characterId,
                         mePlaceName = mePlaceName,
                         animatedMoodKeys = animatedMoodKeys,
-                        knockKeys = knockKeys,
+                        unreadKeys = unreadKeys,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {
@@ -343,7 +360,7 @@ internal fun WechatMapPage(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(start = 16.dp, end = 16.dp, bottom = 46.dp),
                         ) {
                             plannedPlaces.forEach { place ->
                                 Box(

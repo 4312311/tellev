@@ -150,6 +150,15 @@ class WxMapUiTest {
     }
 
     @Test
+    fun `avatar stack wraps to a second row past the per-row cap`() {
+        val first = app.tellev.feature.wechat.map.wxMapStackCenterDp(0)
+        val rowStart = app.tellev.feature.wechat.map.wxMapStackCenterDp(app.tellev.feature.wechat.map.WX_MAP_STACK_PER_ROW)
+        // 折行：下一行行首回到最左列，行高 14dp。
+        assertEquals(14f + 12f, rowStart.x)
+        assertEquals(first.y + 14f, rowStart.y)
+    }
+
+    @Test
     fun `person target wins over a nearer place target`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
@@ -429,13 +438,16 @@ class WxMapUiTest {
             map = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f))),
             contacts = listOf(WxContact(id = "陈默", nickname = "陈默", placeName = "家")),
             nearbyPeople = listOf(
-                WxNearbyPerson(id = "n1", name = "陈默", placeName = "家", promotedContactId = "陈默"),
+                WxNearbyPerson(id = "n1", name = "陈默", placeName = "家", promotedContactId = "陈默", mood = WxMoodState(mood = "低落")),
                 WxNearbyPerson(id = "n2", name = "周野", placeName = "家"),
             ),
             nowMillis = 1_000L,
         )
         val people = wxMapResolvePeople(data, root)
         assertEquals(listOf("contact:陈默", "nearby:n2"), people.map { it.key })
+        // 转正联系人的心情与心情动画 key 跟关联的附近档案对齐。
+        assertEquals("低落", people[0].mood)
+        assertEquals("nearby:n1", people[0].moodAnimKey)
     }
 
     @Test
