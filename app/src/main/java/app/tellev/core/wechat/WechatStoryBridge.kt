@@ -58,6 +58,7 @@ class WechatStoryBridge(
             settings.slotTier(WechatPromptSlot.STORY), settings.storyInjectMaxGroupMessages,
             settings.effectiveMediaPromptFullCount,
             settings.storyInjectDays, settings.storyInjectHours,
+            contactChars = settings.storyContactChars,
         ) ?: return null
         val storyContent = content
         // 位置声明（2026-12-24 改版）：不再追加进条目（条目离生成点太远正文常忽略），

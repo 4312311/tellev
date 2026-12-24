@@ -2618,6 +2618,9 @@ object S {
     const val wx_map_menu_context = "wx_map_menu_context"
     const val wx_map_ctx_title = "wx_map_ctx_title"
     const val wx_map_ctx_hint = "wx_map_ctx_hint"
+    const val wx_inject_contact_chars = "wx_inject_contact_chars"
+    const val wx_inject_contact_chars_hint = "wx_inject_contact_chars_hint"
+    const val wx_ctx_inject_chars = "wx_ctx_inject_chars"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2625,7 +2628,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2613).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2616).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5266,9 +5269,12 @@ object S {
         "wx_map_menu_context" to R.string.wx_map_menu_context,
         "wx_map_ctx_title" to R.string.wx_map_ctx_title,
         "wx_map_ctx_hint" to R.string.wx_map_ctx_hint,
+        "wx_inject_contact_chars" to R.string.wx_inject_contact_chars,
+        "wx_inject_contact_chars_hint" to R.string.wx_inject_contact_chars_hint,
+        "wx_ctx_inject_chars" to R.string.wx_ctx_inject_chars,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2613).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2616).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7909,5 +7915,8 @@ object S {
         "wx_map_menu_context" to "地图上下文注入",
         "wx_map_ctx_title" to "地图上下文注入",
         "wx_map_ctx_hint" to "这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关",
+        "wx_inject_contact_chars" to "联系人行截断",
+        "wx_inject_contact_chars_hint" to "微信→正文注入的联系人名单，每行超过这个字数就截断；0 = 不截。默认 200 能完整放下压缩后的档案",
+        "wx_ctx_inject_chars" to "注入行截断",
     )
 }

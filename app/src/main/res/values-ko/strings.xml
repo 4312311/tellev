@@ -2615,4 +2615,7 @@
     <string name="wx_map_menu_context">지도 컨텍스트 주입</string>
     <string name="wx_map_ctx_title">지도 컨텍스트 주입</string>
     <string name="wx_map_ctx_hint">이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며 채팅 기록은 기본적으로 꺼져 있습니다</string>
+    <string name="wx_inject_contact_chars">연락처 줄 자르기</string>
+    <string name="wx_inject_contact_chars_hint">스토리에 주입되는 연락처 줄은 이 글자 수에서 잘립니다. 0 = 제한 없음. 기본 200이면 압축 프로필이 들어갑니다</string>
+    <string name="wx_ctx_inject_chars">주입 줄 자르기</string>
 </resources>

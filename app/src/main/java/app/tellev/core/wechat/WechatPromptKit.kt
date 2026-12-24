@@ -927,9 +927,6 @@ object WechatPromptKit {
     /** The story variables of 「正文微信提示词」; see [expandStoryMacros] for what each holds. */
     private val STORY_MACROS = listOf("wxStatus", "wxMe", "wxContacts", "wxGroups", "wxChats", "wxMoments")
 
-    /** Persona characters per contact the story is given (the full text goes to the phone). */
-    private const val STORY_PERSONA_CHARS = 120
-
     /**
      * The text the story is given for the phone: the user's rules with the story variables
      * replaced by the phone's facts. A rules text that uses none of them is left alone and gets
@@ -949,15 +946,16 @@ object WechatPromptKit {
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
         days: Int = -1,
         hours: Int = 0,
+        contactChars: Int = 0,
     ): String? {
         // A phone with nobody on it is not something to tell the story about.
         if (data.contacts.none { !it.blocked } && data.chats.none { it.type == WX_CHAT_GROUP } &&
             data.moments.isEmpty()
         ) return null
-        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours)
+        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars)
         val text = rules.trim()
         if (!hasStoryVariable(text)) return listOf(text, status).filter { it.isNotBlank() }.joinToString("\n\n")
-        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours)
+        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars)
     }
 
     /**
@@ -983,11 +981,12 @@ object WechatPromptKit {
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
         days: Int = -1,
         hours: Int = 0,
+        contactChars: Int = 0,
     ): String {
         val values = mapOf(
-            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours),
+            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars),
             "wxMe" to (data.userInfo.nickname.ifBlank { "User" }),
-            "wxContacts" to storyContacts(data),
+            "wxContacts" to storyContacts(data, contactChars),
             "wxGroups" to storyGroups(data),
             "wxChats" to storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours),
             "wxMoments" to momentsStoryBlock(data, maxMoments, mediaTier, mediaFullCount, days, hours),
@@ -1012,11 +1011,12 @@ object WechatPromptKit {
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
         days: Int = -1,
         hours: Int = 0,
+        contactChars: Int = 0,
     ): String =
         listOf(
             "【微信当前状态】",
             storyMeLine(data),
-            storyContacts(data),
+            storyContacts(data, contactChars),
             storyGroups(data),
             storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours),
             momentsStoryBlock(data, maxMoments, mediaTier, mediaFullCount, days, hours),
@@ -1040,21 +1040,33 @@ object WechatPromptKit {
         return "$myName 在微信里的昵称：$myName"
     }
 
-    /** The contacts the story may name, one per line, with relation and persona. */
-    fun storyContacts(data: WechatData): String {
+    /**
+     * The contacts the story may name, one per line. 统一档案压缩协议：有档案的联系人走
+     * [WechatGreetingOps.contactPromptLine]（叙述流，无 key 堆砌），无档案的回落旧的
+     * 关系 + persona 文本。[contactChars] 截每行总长（<=0 = 不截；{{wxContacts}} 传
+     * settings.storyContactChars，朋友圈宏不限）。
+     */
+    fun storyContacts(data: WechatData, contactChars: Int = 0): String {
         val contacts = data.contacts.filter { !it.blocked }
         if (contacts.isEmpty()) return ""
         return buildString {
             append("联系人（只能使用这些名字）：\n")
             contacts.forEach { c ->
                 append("- ").append(contactPromptName(c))
-                val relation = WechatGreetingOps.contactRelationText(data, c)
-                if (relation.isNotBlank()) append("，关系：").append(relation)
-                val persona = WechatGreetingOps.contactPersonaText(data, c)
-                if (persona.isNotBlank()) append("，人设：").append(persona.take(STORY_PERSONA_CHARS))
+                val line = WechatGreetingOps.contactPromptLine(data, c)
+                if (line != null) {
+                    append(line)
+                } else {
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：").append(relation)
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：").append(persona)
+                }
                 append('\n')
             }
-        }.trimEnd('\n')
+        }.trimEnd('\n').let { full ->
+            if (contactChars <= 0) full else full.lines().joinToString("\n") { it.take(contactChars) }
+        }
     }
 
     /** The groups the story may name, with the members it may name inside them. */
@@ -1787,13 +1799,18 @@ object WechatPromptKit {
         } else chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
-                buildString {
-                    append("- ").append(contactPromptName(c))
-                    if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                    val relation = WechatGreetingOps.contactRelationText(data, c)
-                    if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
-                    val persona = WechatGreetingOps.contactPersonaText(data, c)
-                    if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                val line = WechatGreetingOps.contactPromptLine(data, c)
+                if (line != null) {
+                    "- " + contactPromptName(c) + expandNames(line)
+                } else {
+                    buildString {
+                        append("- ").append(contactPromptName(c))
+                        if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
+                        val relation = WechatGreetingOps.contactRelationText(data, c)
+                        if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                        val persona = WechatGreetingOps.contactPersonaText(data, c)
+                        if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                    }
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
@@ -1863,12 +1880,17 @@ object WechatPromptKit {
         } else chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
-                buildString {
-                    append("- ").append(contactPromptName(c))
-                    val relation = WechatGreetingOps.contactRelationText(data, c)
-                    if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
-                    val persona = WechatGreetingOps.contactPersonaText(data, c)
-                    if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                val line = WechatGreetingOps.contactPromptLine(data, c)
+                if (line != null) {
+                    "- " + contactPromptName(c) + expandNames(line)
+                } else {
+                    buildString {
+                        append("- ").append(contactPromptName(c))
+                        val relation = WechatGreetingOps.contactRelationText(data, c)
+                        if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                        val persona = WechatGreetingOps.contactPersonaText(data, c)
+                        if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                    }
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【聊天对象】\n$personas\n")
@@ -3177,16 +3199,21 @@ object WechatPromptKit {
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前时间：${vars.getValue("now")}\n")
         sb.append("上次刷新朋友圈：${vars.getValue("lastRefresh")}\n")
-        // Full personas here (the story's {{wxContacts}} cuts them to a headline): the moments
-        // are written in these voices, so the model needs the whole of each.
+        // Full personas here (the story's {{wxContacts}} is a headline): the moments are written
+        // in these voices, so the model needs the whole of each. 统一档案压缩行已是紧凑全量。
         val personas = data.contacts.filter { !it.blocked }.joinToString("\n") { c ->
-            buildString {
-                append("- ").append(contactPromptName(c))
-                if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                val relation = WechatGreetingOps.contactRelationText(data, c)
-                if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
-                val persona = WechatGreetingOps.contactPersonaText(data, c)
-                if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+            val line = WechatGreetingOps.contactPromptLine(data, c)
+            if (line != null) {
+                "- " + contactPromptName(c) + expandNames(line)
+            } else {
+                buildString {
+                    append("- ").append(contactPromptName(c))
+                    if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                }
             }
         }
         if (personas.isNotBlank()) sb.append("\n【联系人】\n$personas\n")

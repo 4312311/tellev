@@ -2615,4 +2615,7 @@
     <string name="wx_map_menu_context">地图上下文注入</string>
     <string name="wx_map_ctx_title">地图上下文注入</string>
     <string name="wx_map_ctx_hint">这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关</string>
+    <string name="wx_inject_contact_chars">联系人行截断</string>
+    <string name="wx_inject_contact_chars_hint">微信→正文注入的联系人名单，每行超过这个字数就截断；0 = 不截。默认 200 能完整放下压缩后的档案</string>
+    <string name="wx_ctx_inject_chars">注入行截断</string>
 </resources>

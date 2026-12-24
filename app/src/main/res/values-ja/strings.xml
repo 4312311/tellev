@@ -2615,4 +2615,7 @@
     <string name="wx_map_menu_context">マップコンテキスト注入</string>
     <string name="wx_map_ctx_title">マップコンテキスト注入</string>
     <string name="wx_map_ctx_hint">これらの素材はマップ初期化・全量再生成・差分修正の際に AI へ送られます。オフにするとマップはその内容を見ません。本文の階数はストーリーコンテキスト設定に従い、チャット履歴は既定でオフ</string>
+    <string name="wx_inject_contact_chars">連絡人行の切り詰め</string>
+    <string name="wx_inject_contact_chars_hint">本文へ注入する連絡先行はこの文字数で切り詰め。0 = 無制限。既定 200 で圧縮プロフィールが収まる</string>
+    <string name="wx_ctx_inject_chars">注入行の切り詰め</string>
 </resources>

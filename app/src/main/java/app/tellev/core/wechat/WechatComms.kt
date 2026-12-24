@@ -1196,13 +1196,18 @@ class WechatComms(
         val personaText = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
-                buildString {
-                    append("- ").append(contactPromptName(c))
-                    if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                    val relation = WechatGreetingOps.contactRelationText(data, c)
-                    if (relation.isNotBlank()) append("，关系：${background.expand(relation)}")
-                    val persona = WechatGreetingOps.contactPersonaText(data, c)
-                    if (persona.isNotBlank()) append("，人设：${background.expand(persona)}")
+                val line = WechatGreetingOps.contactPromptLine(data, c)
+                if (line != null) {
+                    "- " + contactPromptName(c) + background.expand(line)
+                } else {
+                    buildString {
+                        append("- ").append(contactPromptName(c))
+                        if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
+                        val relation = WechatGreetingOps.contactRelationText(data, c)
+                        if (relation.isNotBlank()) append("，关系：${background.expand(relation)}")
+                        val persona = WechatGreetingOps.contactPersonaText(data, c)
+                        if (persona.isNotBlank()) append("，人设：${background.expand(persona)}")
+                    }
                 }
             }
         val floors = WechatPromptKit.presetModeFloors(
@@ -1605,9 +1610,9 @@ class WechatComms(
                 ).joinToString("\n")
             } else "",
             chats = if (want(WxModuleMaterials.CHATS) && cfg.chats) moduleChatsText(data, settings, cfg) else "",
-            contacts = if (want(WxModuleMaterials.CONTACTS) && cfg.contacts) moduleContactsText(data, background) else "",
+            contacts = if (want(WxModuleMaterials.CONTACTS) && cfg.contacts) moduleContactsText(data, background, cfg.injectChars) else "",
             moments = if (want(WxModuleMaterials.MOMENTS) && cfg.moments) moduleMomentsText(data, cfg) else "",
-            nearby = if (want(WxModuleMaterials.NEARBY) && cfg.nearby) moduleNearbyText(data) else "",
+            nearby = if (want(WxModuleMaterials.NEARBY) && cfg.nearby) moduleNearbyText(data, cfg.injectChars) else "",
             feed = if (want(WxModuleMaterials.FEED) && cfg.feed) moduleFeedText(data, cfg) else "",
             me = if (want(WxModuleMaterials.ME) && cfg.me) moduleMeText(data, background) else "",
         )
@@ -1651,19 +1656,24 @@ class WechatComms(
     }
 
     /**
-     * 联系人档案（名字、关系、身份、住处；V2 §10.2 的行格式 + 住处段）。住处来自地图的
-     * contactDefaults（家 / 工作 / 常去）：地图全量重生成要靠它重排保底作息——剧情里搬家了
-     * AI 会跟着改，但得先知道现在住哪（统一档案后联系人段是转正者位置线索的唯一来源）。
+     * 联系人档案（统一档案压缩行 + 住处段）。住处来自地图的 contactDefaults（家 / 工作 /
+     * 常去）：地图全量重生成要靠它重排保底作息——剧情里搬家了 AI 会跟着改，但得先知道
+     * 现在住哪（统一档案后联系人段是转正者位置线索的唯一来源）。[maxChars] 截压缩行
+     * 总长（0 = 不截；[WxModuleContextSettings.injectChars]，与附近段共用）。
      */
-    private fun moduleContactsText(data: WechatData, background: StoryBackground): String =
+    private fun moduleContactsText(data: WechatData, background: StoryBackground, maxChars: Int): String =
         data.contacts.take(20).joinToString("\n") { c ->
             buildString {
                 append("- ").append(contactPromptName(c))
-                if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                val relation = WechatGreetingOps.contactRelationText(data, c)
-                if (relation.isNotBlank()) append("，关系：").append(background.expand(relation).take(80))
-                val persona = WechatGreetingOps.contactPersonaText(data, c)
-                if (persona.isNotBlank()) append("，身份：").append(background.expand(persona).take(160))
+                val line = WechatGreetingOps.contactPromptLine(data, c)
+                if (line != null) {
+                    append(background.expand(line).let { if (maxChars > 0) it.take(maxChars) else it })
+                } else {
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：").append(background.expand(relation).take(80))
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：").append(background.expand(persona).take(maxChars.takeIf { it > 0 } ?: 160))
+                }
                 data.map?.contactDefaults?.get(c.id)?.let { places ->
                     val parts = buildList {
                         places.home?.takeIf { it.isNotBlank() }?.let { add("家：$it") }
@@ -1691,7 +1701,7 @@ class WechatComms(
      * 已互动的附近的人档案（名字｜身份｜常在地点；§10.2 行格式）。已转正的不进这段——
      * 他们的档案（含住处）走联系人段（moduleContactsText），避免同一人注入两遍。
      */
-    private fun moduleNearbyText(data: WechatData): String {
+    private fun moduleNearbyText(data: WechatData, maxChars: Int): String {
         val people = data.nearbyPeople.filter { it.interacted && it.promotedContactId == null }
         if (people.isEmpty()) return ""
         return people.joinToString("\n") { p ->
@@ -1703,7 +1713,7 @@ class WechatComms(
                 p.profile.hidden.intent.takeIf { it.isNotBlank() && it != WX_INTENT_CHAT }?.let { append("｜来意：").append(it) }
                 p.mood?.mood?.takeIf { it.isNotBlank() }?.let { append("｜心情：").append(it) }
                 p.statusText.takeIf { it.isNotBlank() }?.let { append("｜").append(it.take(60)) }
-            }
+            }.let { if (maxChars > 0) it.take(maxChars) else it }
         }
     }
 

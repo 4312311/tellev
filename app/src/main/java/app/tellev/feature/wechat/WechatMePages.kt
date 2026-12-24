@@ -1272,6 +1272,7 @@ internal fun WxModuleContextEditor(
             WxContextNumber.CHAT_DAYS to R.string.wx_ctx_chat_days,
             WxContextNumber.MOMENTS_LIMIT to R.string.wx_ctx_moments_limit,
             WxContextNumber.FEED_LIMIT to R.string.wx_ctx_feed_limit,
+            WxContextNumber.INJECT_CHARS to R.string.wx_ctx_inject_chars,
         )
         numbers.forEachIndexed { index, (key, label) ->
             Row(
@@ -1316,6 +1317,7 @@ private object WxContextNumber {
     const val CHAT_DAYS = "chatDays"
     const val MOMENTS_LIMIT = "momentsLimit"
     const val FEED_LIMIT = "feedLimit"
+    const val INJECT_CHARS = "injectChars"
 }
 
 private fun WxModuleContextSettings.number(key: String): Int = when (key) {
@@ -1323,6 +1325,7 @@ private fun WxModuleContextSettings.number(key: String): Int = when (key) {
     WxContextNumber.CHAT_DAYS -> chatDays
     WxContextNumber.MOMENTS_LIMIT -> momentsLimit
     WxContextNumber.FEED_LIMIT -> feedLimit
+    WxContextNumber.INJECT_CHARS -> injectChars
     else -> 0
 }
 
@@ -1331,6 +1334,7 @@ private fun WxModuleContextSettings.setNumber(key: String, value: Int): WxModule
     WxContextNumber.CHAT_DAYS -> copy(chatDays = value.coerceIn(-1, 30))
     WxContextNumber.MOMENTS_LIMIT -> copy(momentsLimit = value.coerceIn(1, 100))
     WxContextNumber.FEED_LIMIT -> copy(feedLimit = value.coerceIn(1, 100))
+    WxContextNumber.INJECT_CHARS -> copy(injectChars = value.coerceIn(0, 1000))
     else -> this
 }
 
@@ -2204,6 +2208,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var injectMax by rememberSaveable { mutableStateOf(settings.storyInjectMaxMessages.toString()) }
     var injectMaxGroup by rememberSaveable { mutableStateOf(settings.storyInjectMaxGroupMessages.toString()) }
     var injectMaxMoments by rememberSaveable { mutableStateOf(settings.storyInjectMaxMoments.toString()) }
+    var contactChars by rememberSaveable { mutableStateOf(settings.storyContactChars.toString()) }
     var momentsLimit by rememberSaveable { mutableStateOf(settings.momentsHistoryMaxPerChat.toString()) }
     var peerLimit by rememberSaveable { mutableStateOf(settings.peerGroupHistoryLimit.toString()) }
     var peerChats by rememberSaveable { mutableStateOf(settings.peerGroupHistoryMaxChats.toString()) }
@@ -2216,7 +2221,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
     var showMemberWheel by rememberSaveable { mutableStateOf(false) }
     var showStoryWheel by rememberSaveable { mutableStateOf(false) }
     DebouncedAutoSaveEffect(
-        values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit, mediaEnabled, mediaFull) },
+        values = { listOf(singleWindow, groupWindow, injectMax, injectMaxGroup, injectMaxMoments, contactChars, momentsLimit, peerLimit, peerChats, peerBudget, memberLimit, mediaEnabled, mediaFull) },
         save = {
             val latest = viewModel.settings.value
             viewModel.saveSettings(
@@ -2226,6 +2231,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     storyInjectMaxMessages = injectMax.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxMessages,
                     storyInjectMaxGroupMessages = injectMaxGroup.toIntOrNull()?.coerceIn(1, 5000) ?: latest.storyInjectMaxGroupMessages,
                     storyInjectMaxMoments = injectMaxMoments.toIntOrNull()?.coerceIn(1, 200) ?: latest.storyInjectMaxMoments,
+                    storyContactChars = contactChars.toIntOrNull()?.coerceIn(0, 1000) ?: latest.storyContactChars,
                     momentsHistoryMaxPerChat = momentsLimit.toIntOrNull()?.coerceIn(1, 2000) ?: latest.momentsHistoryMaxPerChat,
                     peerGroupHistoryLimit = peerLimit.toIntOrNull()?.coerceIn(0, 2000) ?: latest.peerGroupHistoryLimit,
                     peerGroupHistoryMaxChats = peerChats.toIntOrNull()?.coerceIn(1, 100) ?: latest.peerGroupHistoryMaxChats,
@@ -2423,6 +2429,17 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                 color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             Spacer(Modifier.height(12.dp))
+            WxSectionTitle(stringResource(R.string.wx_inject_contact_chars))
+            WxTextField(
+                contactChars, { contactChars = it.filter(Char::isDigit).take(4) },
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                singleLine = true,
+            )
+            Text(
+                stringResource(R.string.wx_inject_contact_chars_hint), fontSize = 14.sp, lineHeight = 20.sp,
+                color = Wx.fg1, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(Modifier.height(12.dp))
             WxSectionTitle(stringResource(R.string.wx_prompt_inject_max))
             WxTextField(
                 injectMax, { injectMax = it.filter(Char::isDigit).take(4) },
@@ -2458,6 +2475,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
                     mediaFullCount = settings.effectiveMediaPromptFullCount,
                     days = settings.storyInjectDays,
                     hours = settings.storyInjectHours,
+                    contactChars = settings.storyContactChars,
                 )?.let { TokenBudget.estimateTokens(it) } ?: 0
             }
             val budget = viewModel.storyWorldInfoBudget()

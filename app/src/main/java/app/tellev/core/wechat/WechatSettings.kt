@@ -123,6 +123,11 @@ data class WxModuleContextSettings(
     val feed: Boolean = true,
     /** 同城动态取最近几条。 */
     val feedLimit: Int = 30,
+    /**
+     * 注入行截断长度（字符数；0 = 不截）：【微信联系人】与【已互动的附近的人】两段**共用**
+     * 这一个值，每行超长即截。统一档案压缩行一般 130~180 字，默认 240 能完整放下。
+     */
+    val injectChars: Int = 240,
     /** 「我」的身份。 */
     val me: Boolean = true,
 )
@@ -286,6 +291,11 @@ data class WechatSettings(
     val storyInjectDays: Int = 3,
     /** 时间窗口的小时部分（0–23），配合 [storyInjectDays]。 */
     val storyInjectHours: Int = 0,
+    /**
+     * 微信 → 正文 注入的联系人行截断长度（{{wxContacts}} 每行总长，字符数；0 = 不截）。
+     * 统一档案压缩行一般 130~180 字，默认 200 能完整放下；调小 = 标题式头衔。
+     */
+    val storyContactChars: Int = 200,
     /**
      * 「微信内容贴近回复注入」（默认关）：关 = 微信内容走世界书条目（现状不变）；开 =
      * 条目不再渲染，聊天记录 / 朋友圈大块改作独立 system 消息贴在请求末尾（时间标签之前），

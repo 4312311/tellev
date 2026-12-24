@@ -564,6 +564,64 @@ internal object WechatGreetingOps {
     fun contactRelationText(data: WechatData, contact: WxContact): String =
         contactProfile(data, contact).relationToMe.ifBlank { contact.relation }
 
+    /**
+     * 联系人注入行（2026-12-24 压缩协议，三规则）。返回**不含名字**的行尾（带前导「，」）：
+     *  - 随机生成 / 转正的联系人（自带档案）：压缩叙述流——排除作息 / 经济 / 爱好 / 签名，
+     *    其余全注；key 只留三处语义必需的（与 user 的关系 / 秘密 / 来意），其余裸值裸排；
+     *  - 世界书联系人（worldBookRef 非空）：详细设定由世界书条目自己的注入管线带，这里只注
+     *    「身份 + 与 user 的关系」骨架，不与条目重复；
+     *  - 无档案（手动 / 旧档）：返回 null，调用方回落旧的 关系 + persona 文本。
+     * 不做宏展开（{{user}} 等由调用方的 expandNames / background.expand 处理）。
+     */
+    fun contactPromptLine(data: WechatData, contact: WxContact): String? {
+        val profile = contactProfile(data, contact)
+        if (!profile.hasContent()) return null
+        val user = data.userInfo.nickname.ifBlank { "User" }
+        // 世界书联系人：骨架行。
+        if (contact.worldBookRef != null) {
+            val identity = profile.identity.takeIf { it.isNotBlank() } ?: ""
+            return buildString {
+                append("，").append(identity)
+                append("。与 ").append(user).append(" 的关系：")
+                append(profile.relationToMe.ifBlank { contact.relation })
+            }
+        }
+        // 随机生成 / 转正：压缩叙述流。
+        val genderText = when (contact.gender.trim()) {
+            WX_GENDER_MALE, "男" -> "男"
+            WX_GENDER_FEMALE, "女" -> "女"
+            else -> ""
+        }
+        val ageText = if (profile.age > 0) "${profile.age}岁" else profile.ageBand
+        val head = listOf(genderText, ageText, profile.identity).filter { it.isNotBlank() }
+        val h = profile.hidden
+        val speech = listOf(
+            profile.speechStyle.takeIf { it.isNotBlank() }?.let { "说话$it" },
+            profile.catchphrase.takeIf { it.isNotBlank() }?.let { "口头禅「$it」" },
+            profile.addressing.takeIf { it.isNotBlank() },
+            profile.replyRhythm.takeIf { it.isNotBlank() },
+            profile.textHabit.takeIf { it.isNotBlank() },
+        ).filterNotNull()
+        val inner = listOf(
+            profile.personality, profile.relations, h.loveStatus, h.socialClass,
+        ).filter { it.isNotBlank() }
+        return buildString {
+            append("，").append(head.joinToString("，"))
+            if (h.jobReal.isNotBlank()) append("，实际上是").append(h.jobReal)
+            val looks = listOf(profile.appearance, profile.figure).filter { it.isNotBlank() }
+            if (looks.isNotEmpty()) append("，").append(looks.joinToString("、"))
+            if (speech.isNotEmpty()) append("；").append(speech.joinToString("、"))
+            if (inner.isNotEmpty()) append("；").append(inner.joinToString("，"))
+            if (h.secret.isNotBlank()) append("；秘密：").append(h.secret)
+            if (h.intent != WX_INTENT_CHAT || h.intentDetail.isNotBlank()) {
+                append("；来意：").append(intentLabel(h.intent, h.intentDetail))
+            }
+            append("。与 ").append(user).append(" 的关系：")
+            append(profile.relationToMe.ifBlank { contact.relation })
+            if (profile.bio.isNotBlank()) append("——").append(profile.bio)
+        }
+    }
+
     /** 联系人的完整人设文本：档案渲染（含隐藏层、不标「仅你知道」）优先，空档回落联系人的 persona。 */
     fun contactPersonaText(data: WechatData, contact: WxContact): String {
         val person = linkedNearbyPerson(data, contact)

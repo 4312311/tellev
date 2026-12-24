@@ -2615,4 +2615,7 @@
     <string name="wx_map_menu_context">Map context injection</string>
     <string name="wx_map_ctx_title">Map context injection</string>
     <string name="wx_map_ctx_hint">These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings; chat history is off by default</string>
+    <string name="wx_inject_contact_chars">Contact line truncation</string>
+    <string name="wx_inject_contact_chars_hint">Contacts injected into the story are truncated at this length per line; 0 = no limit. Default 200 fits the compressed profile</string>
+    <string name="wx_ctx_inject_chars">Inject line truncation</string>
 </resources>

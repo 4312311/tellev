@@ -2608,3 +2608,6 @@ wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
 wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_hint	These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings; chat history is off by default	これらの素材はマップ初期化・全量再生成・差分修正の際に AI へ送られます。オフにするとマップはその内容を見ません。本文の階数はストーリーコンテキスト設定に従い、チャット履歴は既定でオフ	이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며 채팅 기록은 기본적으로 꺼져 있습니다
+wx_inject_contact_chars	Contact line truncation	連絡人行の切り詰め	연락처 줄 자르기
+wx_inject_contact_chars_hint	Contacts injected into the story are truncated at this length per line; 0 = no limit. Default 200 fits the compressed profile	本文へ注入する連絡先行はこの文字数で切り詰め。0 = 無制限。既定 200 で圧縮プロフィールが収まる	스토리에 주입되는 연락처 줄은 이 글자 수에서 잘립니다. 0 = 제한 없음. 기본 200이면 압축 프로필이 들어갑니다
+wx_ctx_inject_chars	Inject line truncation	注入行の切り詰め	주입 줄 자르기
