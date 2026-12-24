@@ -584,4 +584,165 @@ class WechatNearbyGeneratorTest {
         )
         assertEquals(listOf("n1", "n2"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
     }
+
+    // ------------------------------------------------------------------
+    // V4：时间快进与三档作息
+    // ------------------------------------------------------------------
+
+    private fun atMillis(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+        java.util.Calendar.getInstance().run {
+            clear()
+            set(year, month - 1, day, hour, minute, 0)
+            timeInMillis
+        }
+
+    @Test fun `now anchor formats full date clock and part`() {
+        val now = atMillis(2026, 12, 24, 20, 30)
+        assertEquals("12月24日 20:30（晚上）", WechatNearbyGenerator.nowAnchor(now))
+        // 未同步：空串（调用方退化旧行）。
+        assertEquals("", WechatNearbyGenerator.nowAnchor(0L))
+    }
+
+    @Test fun `elapsed anchor formats span and last refresh time`() {
+        val now = atMillis(2026, 12, 24, 20, 30)
+        val last = atMillis(2026, 12, 24, 19, 10)
+        assertEquals("距上次刷新过去了 1 小时 20 分（上次：19:10）", WechatNearbyGenerator.elapsedAnchor(now, last))
+        val halfHourAgo = atMillis(2026, 12, 24, 20, 0)
+        assertEquals("距上次刷新过去了 30 分钟（上次：20:00）", WechatNearbyGenerator.elapsedAnchor(now, halfHourAgo))
+        assertEquals("距上次刷新过去了 2 小时（上次：18:30）", WechatNearbyGenerator.elapsedAnchor(now, atMillis(2026, 12, 24, 18, 30)))
+        // 从没刷过 / 锚点在未来：空串。
+        assertEquals("", WechatNearbyGenerator.elapsedAnchor(now, 0L))
+        assertEquals("", WechatNearbyGenerator.elapsedAnchor(now, now + 1))
+    }
+
+    @Test fun `batch prompt carries full time anchor routine fields and current datetime`() {
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(
+                segmentKey = "20261222#evening",
+                nowMillis = atMillis(2026, 12, 24, 20, 30),
+            ),
+            count = 5,
+            existingNames = emptySet(),
+        )
+        // V4 §1.4：完整时刻替换旧的时段词单行。
+        assertTrue(prompt.contains("【现在是】12月24日 20:30（晚上）"))
+        // V4 §2.2：routine 字段进【每人字段】与分配规则。
+        assertTrue(prompt.contains("home 家（必填"))
+        assertTrue(prompt.contains("homeStatus"))
+        assertTrue(prompt.contains("hangouts"))
+        assertTrue(prompt.contains("同一处住多人是常态"))
+        assertTrue(prompt.contains("词典里没有更高档的就选最接近的"))
+        // V4 §1.3：顶层 currentDatetime 进输出协议。
+        assertTrue(prompt.contains("\"currentDatetime\":\"yyyy-MM-dd HH:mm\""))
+        // 没带 nowMillis：退化成旧的时段词行。
+        val fallback = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening"),
+            count = 5,
+            existingNames = emptySet(),
+        )
+        assertTrue(fallback.contains("【现在是】晚上"))
+    }
+
+    @Test fun `mood refresh prompt carries dual anchors routine line and place overwrite rules`() {
+        val now = atMillis(2026, 12, 24, 20, 30)
+        val last = atMillis(2026, 12, 24, 19, 10)
+        val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(
+            inputs = WechatNearbyGenerator.Inputs(
+                segmentKey = "20261222#evening",
+                nowMillis = now,
+                refreshedAtMillis = last,
+            ),
+            stale = listOf(
+                WechatNearbyGenerator.StalePerson(
+                    id = "n1", name = "林夏",
+                    routine = WxNearbyRoutine(home = "猫咖啡公寓", work = "工作室", hangouts = listOf("酒吧"), homeStatus = "在家休息"),
+                ),
+            ),
+        )
+        assertTrue(prompt.contains("【现在是】12月24日 20:30（晚上）"))
+        assertTrue(prompt.contains("【时间推进】距上次刷新过去了 1 小时 20 分（上次：19:10）"))
+        assertTrue(prompt.contains("心情不必每轮都变"))
+        // 档案行追加家 / 工作 / 常去。
+        assertTrue(prompt.contains("家：猫咖啡公寓 / 工作：工作室 / 常去：酒吧"))
+        // V4 §3：place 全员覆写 + 作息补齐规则。
+        assertTrue(prompt.contains("place 每个人都要给"))
+        assertTrue(prompt.contains("作息补齐"))
+        assertTrue(prompt.contains("\"currentDatetime\":\"yyyy-MM-dd HH:mm\""))
+        // 从没刷过：省去【时间推进】段。
+        val firstRun = WechatNearbyGenerator.buildMoodRefreshPrompt(
+            inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening", nowMillis = now),
+            stale = emptyList(),
+        )
+        assertFalse(firstRun.contains("【时间推进】"))
+    }
+
+    @Test fun `parse people carries routine and blanks invalid place refs`() {
+        val reply = batchReply(
+            """{"name":"林夏","home":"猫咖啡","work":"梧桐街书店","hangouts":["梧桐街书店"],"homeStatus":"在家撸猫","workStatus":"看店"}""",
+            """{"name":"陈默","home":"不存在","homeStatus":"在家"}""",
+            """{"name":"阿岚","home":"猫咖啡","hangouts":["不存在"]}""",
+            """{"name":"苏清"}""",
+        )
+        val parsed = WechatNearbyGenerator.parsePeople(reply, validPlaceNames = places)
+        // 合法档保留。
+        val ok = parsed.people.first { it.name == "林夏" }.routine!!
+        assertEquals("猫咖啡", ok.home)
+        assertEquals("梧桐街书店", ok.work)
+        assertEquals(listOf("梧桐街书店"), ok.hangouts)
+        assertEquals("在家撸猫", ok.homeStatus)
+        // 非法整档置空：home 或 hangouts 有词典外的名字 → 整档 null（V4 §2.1）。
+        assertNull(parsed.people.first { it.name == "陈默" }.routine)
+        assertNull(parsed.people.first { it.name == "阿岚" }.routine)
+        // 没给作息的人落 null。
+        assertNull(parsed.people.first { it.name == "苏清" }.routine)
+        // currentDatetime 解析。
+        val withTime = WechatNearbyGenerator.parsePeople(
+            """{"people":[{"name":"林夏"}],"currentDatetime":"2026-12-24 20:30"}""",
+        )
+        assertEquals(atMillis(2026, 12, 24, 20, 30), withTime.currentDatetimeMillis)
+        assertEquals(0L, WechatNearbyGenerator.parsePeople("""{"people":[{"name":"林夏"}]}""").currentDatetimeMillis)
+        assertEquals(0L, WechatNearbyGenerator.parsePeople(
+            """{"people":[{"name":"林夏"}],"currentDatetime":"不是时间"}""",
+        ).currentDatetimeMillis)
+    }
+
+    @Test fun `parse mood refresh carries routine and current datetime`() {
+        val reply = """
+            {"people":[{"id":"n1","mood":"平静","place":"猫咖啡","home":"猫咖啡","hangouts":["不存在"],"homeStatus":"在家"},
+                       {"id":"n2","mood":"愉悦","place":"不存在","home":"猫咖啡","work":"梧桐街书店"}],
+             "currentDatetime":"2026-12-24 22:00"}
+        """.trimIndent()
+        val parsed = WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1", "n2"), setOf("猫咖啡", "梧桐街书店"), "20261224#evening")
+        assertEquals(atMillis(2026, 12, 24, 22, 0), parsed.currentDatetimeMillis)
+        // n1 的 hangouts 有词典外地名 → 整档置 null（保留旧值）。
+        assertNull(parsed.updates["n1"]?.routine)
+        // n2 的 place 非法置空，routine 合法保留。
+        assertEquals("", parsed.updates["n2"]?.placeName)
+        assertEquals("猫咖啡", parsed.updates["n2"]?.routine?.home)
+        assertEquals("梧桐街书店", parsed.updates["n2"]?.routine?.work)
+    }
+
+    @Test fun `apply mood refresh overwrites valid place and fills routine`() {
+        val segment = "20261224#evening"
+        val data = WechatData(
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "林夏", placeName = "梧桐街书店"),
+                WxNearbyPerson(id = "n2", name = "陈默"),
+            ),
+        )
+        val updated = WechatNearbyGenerator.applyMoodRefresh(
+            data = data,
+            updates = mapOf(
+                // V4 §3：合法即覆写（原来是只填空）。
+                "n1" to WechatNearbyGenerator.MoodUpdate(placeName = "猫咖啡"),
+                "n2" to WechatNearbyGenerator.MoodUpdate(routine = WxNearbyRoutine(home = "猫咖啡")),
+            ),
+            events = emptyList(),
+            segment = segment,
+        )
+        assertEquals("猫咖啡", updated.nearbyPeople.first { it.id == "n1" }.placeName)
+        assertEquals("猫咖啡", updated.nearbyPeople.first { it.id == "n2" }.routine?.home)
+        // 没给合法 routine 的人保留旧值。
+        assertNull(updated.nearbyPeople.first { it.id == "n1" }.routine)
+    }
 }

@@ -26,6 +26,12 @@ object WxMapPlaceTypes {
 
     const val OTHER = "other"
 
+    /**
+     * 「住宅类」白名单（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §4）：陌生人三档作息的家从这些
+     * 形态里选；hotel 兜底（客栈/旅馆也算住处）。type 只描述形态，住客关系仍由引用表达。
+     */
+    val RESIDENTIAL: Set<String> = setOf("apartment", "house", "courtyard", "inn", "sect", "cave", "hotel")
+
     /** 归一化：合法类型原样（小写）；home 兼容成 house（建筑形态）、road 归 other；其余未知一律 other。 */
     fun normalize(raw: String): String {
         val t = raw.trim().lowercase()

@@ -158,4 +158,73 @@ class WechatRoutineTest {
         val raw = WechatData(contacts = listOf(contact("c1")))
         assertNull(WechatRoutine.effectivePlace(raw, contact("c1"), afternoon))
     }
+
+    // ----------------------------------------------------------------------
+    // effectiveNearby（V4 §2.3：陌生人的作息回落）
+    // ----------------------------------------------------------------------
+
+    private fun person(
+        id: String,
+        routine: WxNearbyRoutine?,
+        moodSegment: String = "",
+    ) = WxNearbyPerson(id = id, name = id, moodSegment = moodSegment, routine = routine)
+
+    private val dawn = at(2026, 12, 23, 3)
+
+    @Test fun `nearby dawn falls home with home status`() {
+        val d = data()
+        val p = person("n1", WxNearbyRoutine(home = "林雨的家", work = "工作室", hangouts = listOf("猫咖啡"), homeStatus = "在家休息"))
+        assertEquals("林雨的家" to "在家休息", WechatRoutine.effectiveNearby(d, p, dawn))
+    }
+
+    @Test fun `nearby day prefers work and evening prefers hangouts`() {
+        val d = data()
+        val p = person("n1", WxNearbyRoutine(home = "林雨的家", work = "工作室", hangouts = listOf("猫咖啡"), workStatus = "在当值", hangoutStatus = "出来喝一杯"))
+        assertEquals("工作室" to "在当值", WechatRoutine.effectiveNearby(d, p, morning))
+        assertEquals("工作室" to "在当值", WechatRoutine.effectiveNearby(d, p, afternoon))
+        val eveningPick = WechatRoutine.effectiveNearby(d, p, at(2026, 12, 22, 21))!!.first
+        assertTrue(eveningPick == "猫咖啡" || eveningPick == "林雨的家")
+        // 晚上：没常去地点才落家。
+        val homeOnly = person("n2", WxNearbyRoutine(home = "林雨的家"))
+        assertEquals("林雨的家", WechatRoutine.effectiveNearby(d, homeOnly, at(2026, 12, 22, 21))!!.first)
+    }
+
+    @Test fun `nearby evening hangout pick is deterministic within a slot`() {
+        val d = data()
+        val p = person("n1", WxNearbyRoutine(home = "林雨的家", hangouts = listOf("猫咖啡", "酒吧")))
+        val evening = at(2026, 12, 22, 21)
+        val first = WechatRoutine.effectiveNearby(d, p, evening)
+        repeat(5) { assertEquals(first, WechatRoutine.effectiveNearby(d, p, evening)) }
+    }
+
+    @Test fun `nearby fresh mood segment keeps archived place`() {
+        val d = data()
+        val p = person("n1", WxNearbyRoutine(home = "林雨的家"), moodSegment = "20261222#evening")
+        // moodSegment 与当前段相同（状态新鲜）→ 不回落。
+        assertNull(WechatRoutine.effectiveNearby(d, p, at(2026, 12, 22, 20)))
+        // 跨了段（次日凌晨）→ 回落家。
+        assertEquals("林雨的家", WechatRoutine.effectiveNearby(d, p, dawn)!!.first)
+    }
+
+    @Test fun `nearby no routine returns null`() {
+        val d = data()
+        assertNull(WechatRoutine.effectiveNearby(d, person("n1", null), dawn))
+        assertNull(WechatRoutine.effectiveNearby(d, person("n1", WxNearbyRoutine()), dawn))
+    }
+
+    @Test fun `nearby unknown or remote place degrades tier by tier`() {
+        // 上午：work 指向不存在的店 → 降级到常去；常去也空 → 家。
+        val d = data()
+        val badWork = person("n1", WxNearbyRoutine(home = "林雨的家", work = "不存在的店", hangouts = listOf("猫咖啡")))
+        assertEquals("猫咖啡", WechatRoutine.effectiveNearby(d, badWork, morning)!!.first)
+        val badBoth = person("n2", WxNearbyRoutine(home = "林雨的家", work = "不存在的店"))
+        assertEquals("林雨的家", WechatRoutine.effectiveNearby(d, badBoth, morning)!!.first)
+        // 远方地点不可用：晚上 hangouts 是远方 → 逐档降级回家。
+        val remoteHangout = person("n3", WxNearbyRoutine(home = "林雨的家", hangouts = listOf("老宅")))
+        assertEquals("林雨的家", WechatRoutine.effectiveNearby(d, remoteHangout, at(2026, 12, 22, 21))!!.first)
+        // 全空 / 全非法 → null（维持现状）。
+        assertNull(WechatRoutine.effectiveNearby(d, person("n4", WxNearbyRoutine(home = "不存在的店")), dawn))
+        // 地图都没画：无处可落。
+        assertNull(WechatRoutine.effectiveNearby(WechatData(), person("n5", WxNearbyRoutine(home = "林雨的家")), dawn))
+    }
 }

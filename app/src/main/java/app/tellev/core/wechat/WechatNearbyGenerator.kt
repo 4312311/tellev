@@ -63,6 +63,13 @@ internal object WechatNearbyGenerator {
         val myPlaceName: String = "",
         /** 当前微信时间的刷新段 key（取时段中文用）。 */
         val segmentKey: String = "",
+        /**
+         * 本轮请求的「现在」——手动刷新时是 targetTime（弹窗确认的快进终点），不是当前钟点
+         * （V4 §1.4 双锚点）。<=0 退化成旧的单行时段词。
+         */
+        val nowMillis: Long = 0L,
+        /** 上次刷新完成时刻（[WechatData.nearbyRefreshedAtMillis]）；0 = 从没刷过，省去【时间推进】段。 */
+        val refreshedAtMillis: Long = 0L,
     )
 
     /** [Inputs.segmentKey] 的段部分 → 中文时段名（凌晨 / 上午 / 下午 / 晚上；空 key 落空串）。 */
@@ -72,6 +79,40 @@ internal object WechatNearbyGenerator {
         "afternoon" -> "下午"
         "evening" -> "晚上"
         else -> ""
+    }
+
+    /**
+     * 提示词的【现在是】锚点（V4 §1.4）：完整日期 + 钟点 + 时段，如「12月24日 20:30（晚上）」。
+     * [millis] 未同步（<=0）返回空串（调用方退化成旧行）。
+     */
+    fun nowAnchor(millis: Long): String {
+        if (millis <= 0L) return ""
+        val zoned = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
+        val part = dayPartLabel(WechatTimeFormat.nearbySegmentKey(millis))
+        val clock = "%02d:%02d".format(java.util.Locale.ROOT, zoned.hour, zoned.minute)
+        return "${zoned.monthValue}月${zoned.dayOfMonth}日 $clock（$part）"
+    }
+
+    /**
+     * 提示词的【时间推进】锚点（V4 §1.4）：「距上次刷新过去了 1 小时 20 分（上次：19:10）」。
+     * [refreshedAtMillis] = 0（从没刷过）或晚于 [nowMillis] 时返回空串。
+     */
+    fun elapsedAnchor(nowMillis: Long, refreshedAtMillis: Long): String {
+        if (refreshedAtMillis <= 0L || refreshedAtMillis >= nowMillis) return ""
+        val minutes = ((nowMillis - refreshedAtMillis) / 60_000L).coerceAtLeast(1L)
+        val hours = minutes / 60
+        val rest = minutes % 60
+        val span = when {
+            hours > 0 && rest > 0 -> "$hours 小时 $rest 分"
+            hours > 0 -> "$hours 小时"
+            else -> "$rest 分钟"
+        }
+        val last = "%02d:%02d".format(
+            java.util.Locale.ROOT,
+            java.time.Instant.ofEpochMilli(refreshedAtMillis).atZone(java.time.ZoneId.systemDefault()).hour,
+            java.time.Instant.ofEpochMilli(refreshedAtMillis).atZone(java.time.ZoneId.systemDefault()).minute,
+        )
+        return "距上次刷新过去了 $span（上次：$last）"
     }
 
     // ----------------------------------------------------------------------
@@ -92,10 +133,17 @@ internal object WechatNearbyGenerator {
         val recentNotes: List<String> = emptyList(),
         /** TA 的陌生人朋友圈（V2 §7：模块换算成 WxMomentPost 存 [WxNearbyPerson.moments]）。 */
         val moments: List<MomentDraft> = emptyList(),
+        /** 三档作息（V4 §2.2：parsePeople 过地点白名单，非法整档置空）。 */
+        val routine: WxNearbyRoutine? = null,
     )
 
     /** 一次批量解析的结果；[droppedNames] 是因重名被丢弃的（附近页可忽略）。 */
-    data class ParsedBatch(val people: List<Draft> = emptyList(), val droppedNames: List<String> = emptyList())
+    data class ParsedBatch(
+        val people: List<Draft> = emptyList(),
+        val droppedNames: List<String> = emptyList(),
+        /** 回复顶层 currentDatetime 解出的微信时间（V4 §1.3）；AI 没给或格式坏为 0。 */
+        val currentDatetimeMillis: Long = 0L,
+    )
 
     /**
      * 批量生成的提示词（V2 §10.5 新稿，逐字；第 1 类首推 / 换一批 / 第 3 类用户创建共用，
@@ -154,7 +202,9 @@ internal object WechatNearbyGenerator {
             }
             appendLine("- （无人的地点不列）")
         }
-        dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+        // V4 §1.4：完整时刻锚点（新人初见即知道现在是几点）；没带时间退化成旧行时段词。
+        nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+            ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
         if (directive.isNotBlank()) {
             appendLine("【用户点题】${directive}")
             appendLine("其余仍须贴合世界观。")
@@ -168,6 +218,14 @@ internal object WechatNearbyGenerator {
         }
         appendLine("* 阶层要拉开：至少覆盖 3 个阶层（底层 / 中产 / 富裕或公众人物），不能个个都是普通白领或学生。")
         appendLine("  公众人物（明星、模特、网红、世家子弟，或世界观里的对应身份）最多 1 人。")
+        // V4 §2.2：三档作息的分配规则（按地图 era 措辞交给 AI）。
+        appendLine("* 住处（home）从地点词典的住宅类地点里选：按阶层分配——超高收入（公众人物）")
+        appendLine("  → 高档住宅（大平层/江景公寓/府邸/洞府，全城就一处，最多一两户）；")
+        appendLine("  中产 → 小区/普通宅院/宗门弟子居所；普通与低收入 → 公寓/老小区/城中村/客栈/坊市陋巷。")
+        appendLine("  词典里没有更高档的就选最接近的。")
+        appendLine("* 同一处住多人是常态（大平层、小区、宗门都是），别一户一人，也别全城挤一处；")
+        appendLine("  独栋（别墅/府邸/洞府）只给极少数人或一家人合住。")
+        appendLine("* work / hangouts 同样只能用地点词典的地名；文案（三句状态）贴人设与时代口吻。")
         appendLine("* 每人都有一个来意 intent：")
         appendLine("  chat 无聊想找人聊｜dating 想认识人、找对象｜sales 推销、揽客｜recruit 拉人入局｜")
         appendLine("  seekHelp 求助｜network 拓展人脉｜curiosity 随便看看。")
@@ -195,6 +253,8 @@ internal object WechatNearbyGenerator {
         appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
         appendLine("avatarPrompt 英文生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
         appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
+        appendLine("home 家（必填，地点词典里的住宅类地点）、work 工作地（可空）、hangouts 常去地点（可多个）、")
+        appendLine("homeStatus 深夜在家时的状态短句、workStatus 工作时的状态短句、hangoutStatus 出来玩时的状态短句、")
         appendLine("moments 这个人的朋友圈 4~6 条，按时间倒序：")
         appendLine("  {\"text\",\"hoursAgo\",\"imagePrompt\"（可空）,\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空）,\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
         appendLine("【朋友圈要像这个人真会发的】贴合职业、阶层、性格、作息。可以让明面身份与真实身份之间露出一点缝隙")
@@ -203,7 +263,7 @@ internal object WechatNearbyGenerator {
         appendLine("【一致性】明面（identity / signature / moments）与隐藏（jobReal / intent / secret）可以不一致，")
         appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
         appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
-        appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}]}")
+        appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
         // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
         val userLabel = inputs.userName.ifBlank { "用户" }
         appendLine("knocks：这批新人里会主动向用户（$userLabel）打招呼的人。按来意挑：sales / recruit 的人")
@@ -283,9 +343,11 @@ internal object WechatNearbyGenerator {
             taken += normalizeName(name)
             people += draft.copy(
                 region = (if (allowRegion) draft.region else "").takeIf { it in validRegions } ?: "",
+                // V4 §2.2：routine 的地点过白名单——非法整档置空（落 null = 无回落）。
+                routine = draft.routine.sanitize(validPlaceNames),
             )
         }
-        return ParsedBatch(people, dropped)
+        return ParsedBatch(people, dropped, parseCurrentDatetime(obj))
     }
 
     /**
@@ -359,6 +421,10 @@ internal object WechatNearbyGenerator {
                     location = it.location.trim(),
                 )
             }.filter { it.text.isNotBlank() }.take(PERSON_MOMENTS_PER_BATCH),
+            routine = routineFromFields(
+                dto.home, dto.work, dto.hangouts,
+                dto.homeStatus, dto.workStatus, dto.hangoutStatus,
+            ),
         )
     }
 
@@ -378,6 +444,40 @@ internal object WechatNearbyGenerator {
 
     /** 心情档次归一：不在五档里的取值按非法丢弃（不武断改成「平静」）。 */
     private fun normalizeMood(raw: String): String? = raw.trim().takeIf { it in MOODS }
+
+    /** 三档作息的原始装配：全空返回 null（AI 没给）；只 trim，不过白名单。 */
+    private fun routineFromFields(
+        home: String,
+        work: String,
+        hangouts: List<String>,
+        homeStatus: String,
+        workStatus: String,
+        hangoutStatus: String,
+    ): WxNearbyRoutine? {
+        val cleanHangouts = hangouts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val routine = WxNearbyRoutine(
+            home = home.trim(),
+            work = work.trim(),
+            hangouts = cleanHangouts,
+            homeStatus = homeStatus.trim(),
+            workStatus = workStatus.trim(),
+            hangoutStatus = hangoutStatus.trim(),
+        )
+        return routine.takeIf {
+            it.home.isNotEmpty() || it.work.isNotEmpty() || it.hangouts.isNotEmpty()
+        }
+    }
+
+    /**
+     * 地点白名单校验（V4 §2.1「非法整档置空」）：home / work / hangouts 里任何非空地名不在
+     * [validPlaceNames] 里 → 整档置 null（落档后无回落）。空名单 = 没有词典可校验 → 置 null。
+     */
+    internal fun WxNearbyRoutine?.sanitize(validPlaceNames: Set<String>): WxNearbyRoutine? {
+        val routine = this ?: return null
+        if (validPlaceNames.isEmpty()) return null
+        val refs = sequenceOf(routine.home, routine.work).filter { it.isNotEmpty() } + routine.hangouts.asSequence()
+        return if (refs.all { it in validPlaceNames }) routine else null
+    }
 
     /** 性别归一：只收 男 / 女；其它写法（含空）一律留空，不猜。 */
     internal fun normalizeGender(raw: String): String = when (raw.trim().lowercase()) {
@@ -402,6 +502,8 @@ internal object WechatNearbyGenerator {
         val placeName: String = "",
         /** 是否已互动（提示里不写互动史，但让模型知道这人是熟面孔）。 */
         val interacted: Boolean = false,
+        /** 三档作息（V4 §1.4：档案行追加「家 / 工作 / 常去」，深夜 AI 自会让人回家）。 */
+        val routine: WxNearbyRoutine? = null,
     )
 
     /** 一个人刷新后的心情层（profile / 互动史不在这里，永远不重写）。 */
@@ -410,18 +512,25 @@ internal object WechatNearbyGenerator {
         val reason: String = "",
         val statusText: String = "",
         val recentNotes: List<String> = emptyList(),
-        /** 新分配的常在地点（V2 §10.7 的 place 字段；只给地点为空的人用）。 */
+        /** 此刻地点（V4 §3：place 每个人都要给，合法即覆写）。 */
         val placeName: String = "",
+        /** 补齐的三档作息（V4 §2.2：只对 routine 为空的人给；非法整档置 null = 保留旧值）。 */
+        val routine: WxNearbyRoutine? = null,
         /** 追加的一条朋友圈（V2 §10.7 的 post 字段，约三成的人有）。 */
         val post: MomentDraft? = null,
     ) {
         val hasMood: Boolean get() = mood.isNotBlank()
     }
 
-    /** 一次懒刷新的解析结果（人员心情层 + 同城氛围事件）。 */
+    /** 一次懒刷新的解析结果（人员心情层 + 同城氛围事件 + AI 回报的当前时刻）。 */
     data class MoodRefresh(
         val updates: Map<String, MoodUpdate> = emptyMap(),
         val events: List<WxLocalEvent> = emptyList(),
+        /**
+         * 回复顶层 `"currentDatetime": "yyyy-MM-dd HH:mm"` 解出的微信时间（V4 §1.3）：
+         * 调用方取 max 回写全局时钟；AI 没给或格式坏为 0。
+         */
+        val currentDatetimeMillis: Long = 0L,
     )
 
     /** 哪些人过期了（本地主城的人，转正联系人也一起刷；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
@@ -462,24 +571,52 @@ internal object WechatNearbyGenerator {
         if (inputs.myPlaceName.isNotBlank()) {
             appendLine("【用户现在在哪】${inputs.myPlaceName}")
         }
-        dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+        // V4 §1.4：双锚点（完整时刻 + 时间推进）；从没刷过（refreshedAt = 0）只留【现在是】。
+        nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+            ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+        elapsedAnchor(inputs.nowMillis, inputs.refreshedAtMillis).takeIf { it.isNotBlank() }?.let {
+            appendLine("【时间推进】$it。把他们当成这段时间里真实生活过来的：心情、近况、位置都要体现流逝，按人设推演，不是重新编一轮。")
+            appendLine("* 过了几小时就是几小时后的世界：上班的下班了、饭点在外就餐、深夜已入睡、约了人的在赴约路上；")
+            appendLine("* 跨度小（半小时上下）则多半延续刚才的事，只是细节往前走；")
+            appendLine("* 心情不必每轮都变：没发生什么事的人 mood 原样写回即可，别全员剧变；")
+            appendLine("* 每个人变化幅度不同，有人这段时间什么都没发生也正常。")
+        }
         // V2 §10.7：我最近的动作（心情刷新与敲门共用一份材料）。
         if (recentActions.isNotEmpty()) {
             appendLine("【我最近的动作】")
             recentActions.forEach { appendLine("- $it") }
         }
         if (stale.isNotEmpty()) {
-            appendLine("【要刷新的人】（persona 是他们的人设或世界书条目；place 是此刻地点，空 = 待分配）")
+            appendLine("【要刷新的人】（persona 是他们的人设或世界书条目；place 是此刻地点，空 = 待分配；")
+            appendLine("作息给出家 / 工作 / 常去，供推演此刻位置参考）")
             for (person in stale) {
                 val place = person.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" } ?: ""
                 val known = if (person.interacted) "（用户已认识）" else ""
-                appendLine("* id=${person.id}｜${person.name}$known$place｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
+                val routine = person.routine
+                val routineText = routine?.let {
+                    val parts = buildList {
+                        if (it.home.isNotBlank()) add("家：${it.home}")
+                        if (it.work.isNotBlank()) add("工作：${it.work}")
+                        if (it.hangouts.isNotEmpty()) add("常去：${it.hangouts.joinToString("、")}")
+                    }
+                    if (parts.isEmpty()) "" else "｜${parts.joinToString(" / ")}"
+                }.orEmpty()
+                appendLine("* id=${person.id}｜${person.name}$known$place$routineText｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
             }
         }
         appendLine("【输出要求】")
         appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
         appendLine("  statusText（此刻在干什么一句话）、recentNotes（最近 1~2 条小动态）。")
-        appendLine("* place：地点为空的人，从【地点词典】给 TA 选一个常在地点。")
+        // V4 §3：place 全员覆写（合法即覆写，多数人小幅变动或不动）。
+        appendLine("* place 每个人都要给：按时间与作息推演此刻在哪（下班回家、外出就餐、深夜在家……），")
+        appendLine("  从【地点词典】选；多数人每轮小幅变动或不动，全员大挪移不对。")
+        // V4 §2.2：没有作息表的人这次补上。
+        appendLine("* 作息补齐：作息行里没有「家」的人（routine 为空），这次顺带分配一张作息表：")
+        appendLine("  home（必填，从【地点词典】的住宅类地点里按阶层选——公众人物住高档住宅（府邸/大平层/洞府），")
+        appendLine("  中产住小区/普通宅院/宗门居所，普通与低收入住公寓/城中村/客栈/坊市陋巷；词典里没有更高档的就选最接近的；")
+        appendLine("  同一处住多人是常态，独栋只给极少数人）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
+        appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
+        appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
         appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}，")
         appendLine("  贴合本时段的心情与近况。")
         appendLine("* knocks：见【主动敲门】一节。")
@@ -488,12 +625,18 @@ internal object WechatNearbyGenerator {
         if (extraSections.isNotBlank()) {
             appendLine(extraSections)
         }
-        appendLine("只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\",\"place\",\"post\"}],\"localEvents\":[{\"text\",\"placeName\"}],\"knocks\":[{\"name\",\"reason\",\"text\"}]}")
+        appendLine(
+            "只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\",\"place\"," +
+                "\"home\",\"work\",\"hangouts\",\"homeStatus\",\"workStatus\",\"hangoutStatus\",\"post\"}]," +
+                "\"localEvents\":[{\"text\",\"placeName\"}],\"knocks\":[{\"name\",\"reason\",\"text\"}]," +
+                "\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}",
+        )
     }
 
     /**
      * 解析懒刷新回复：人员按 id 收（不在 [personIds] 里的丢弃）、心情归一到五档；
-     * 氛围事件整体替换旧的事件（segment 标注），placeName 不在 [validPlaceNames] 里则置空。
+     * 氛围事件整体替换旧的事件（segment 标注），placeName 不在 [validPlaceNames] 里则置空；
+     * place / routine 过白名单（V4 §2.2 / §3），顶层 currentDatetime 解出微信时间（解不出为 0）。
      * 敲门事件不走这里（`WechatNearbyKnock.parseEvents`）。
      */
     fun parseMoodRefresh(
@@ -524,6 +667,10 @@ internal object WechatNearbyGenerator {
                 statusText = dto.statusText.trim(),
                 recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
                 placeName = dto.place.trim().takeIf { it in validPlaceNames } ?: "",
+                routine = routineFromFields(
+                    dto.home, dto.work, dto.hangouts,
+                    dto.homeStatus, dto.workStatus, dto.hangoutStatus,
+                ).sanitize(validPlaceNames),
                 post = post,
             )
         }
@@ -538,7 +685,17 @@ internal object WechatNearbyGenerator {
                 segment = segment,
             )
         }
-        return MoodRefresh(updates, events)
+        return MoodRefresh(updates, events, parseCurrentDatetime(obj))
+    }
+
+    /** 顶层 `"currentDatetime": "yyyy-MM-dd HH:mm"` → 毫秒（V4 §1.3；解不出 / 非法为 0）。 */
+    internal fun parseCurrentDatetime(obj: JsonObject): Long {
+        val raw = (obj["currentDatetime"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
+        if (raw.isEmpty()) return 0L
+        return runCatching {
+            java.time.LocalDateTime.parse(raw, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrDefault(0L)
     }
 
     /** 陌生人朋友圈的条数上限（V2 §13.4：每人 30 条，超出丢最旧的）。 */
@@ -547,8 +704,10 @@ internal object WechatNearbyGenerator {
     /**
      * 把一次懒刷新的结果落进存档（纯函数）：人员只更新心情层（mood / moodSegment /
      * statusText / recentNotes）——**已互动者的档案与互动史不重写**，这里根本碰不到那些字段；
-     * 另有 V2 §10.7 的两个可选层：place（只填地点为空的人的常在地点）与 post（追加一条朋友圈，
-     * 每人上限 [PERSON_MOMENTS_CAP] 条）。同城氛围事件整体替换；最后写 [segment]（下次进页就不重复刷）。
+     * 另有三个可选层（V2 §10.7 + V4）：place（**合法即覆写**——AI 给的地名在词典里就写入，
+     * 空/非法保留旧值，词典外的名字永远进不了档）、routine（补齐三档作息，AI 没给合法档保留旧值）
+     * 与 post（追加一条朋友圈，每人上限 [PERSON_MOMENTS_CAP] 条）。同城氛围事件整体替换；
+     * 最后写 [segment]（下次进页就不重复刷）。
      */
     fun applyMoodRefresh(
         data: WechatData,
@@ -569,9 +728,13 @@ internal object WechatNearbyGenerator {
                     statusText = update.statusText.ifBlank { person.statusText },
                     recentNotes = if (update.recentNotes.isEmpty()) person.recentNotes else update.recentNotes,
                 )
-                // place：地点为空的人由 AI 从词典选一个（§4.3 置空后由刷新重新分配）。
-                if (updated.placeName.isBlank() && update.placeName.isNotBlank()) {
+                // place：合法即覆写（V4 §3）——update.placeName 已在解析时过了白名单，空 = 非法/没给。
+                if (update.placeName.isNotBlank()) {
                     updated = updated.copy(placeName = update.placeName)
+                }
+                // routine：AI 补齐的三档作息（已过白名单），没给合法档保留旧值。
+                if (update.routine != null) {
+                    updated = updated.copy(routine = update.routine)
                 }
                 // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
                 val newPost = update.post
@@ -714,6 +877,13 @@ internal object WechatNearbyGenerator {
         val statusText: String = "",
         val recentNotes: List<String> = emptyList(),
         val moments: List<MomentDto> = emptyList(),
+        // ---- V4 三档作息（批量生成协议；解析后还要过地点白名单）----
+        val home: String = "",
+        val work: String = "",
+        val hangouts: List<String> = emptyList(),
+        val homeStatus: String = "",
+        val workStatus: String = "",
+        val hangoutStatus: String = "",
     ) {
         /** 隐藏层字段：profile.hidden 优先，其次顶层 hidden 对象，缺的字段落扁平字段。 */
         fun hiddenField(pick: (HiddenDto) -> String, flat: String): String =
@@ -742,6 +912,13 @@ internal object WechatNearbyGenerator {
         val recentNotes: List<String> = emptyList(),
         val place: String = "",
         val post: MomentDto? = null,
+        // ---- V4 作息补齐（只对 routine 为空的人给；空缺全默认）----
+        val home: String = "",
+        val work: String = "",
+        val hangouts: List<String> = emptyList(),
+        val homeStatus: String = "",
+        val workStatus: String = "",
+        val hangoutStatus: String = "",
     )
 
     @Serializable

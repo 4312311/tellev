@@ -89,4 +89,55 @@ internal object WechatRoutine {
         if (source == SOURCE_MANUAL) return null
         return routinePlace(data, contact.id, nowMillis)?.let { it to "" }
     }
+
+    /**
+     * 陌生人在 [nowMillis] 的作息回落（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §2.3）：
+     * `(地点名, 状态文案)`。触发条件与联系人同口径——心情档过期（[WxNearbyPerson.moodSegment]
+     * != 当前刷新段）且 [WxNearbyPerson.routine] 非空；新鲜或没有作息表返回 null（维持现状，
+     * 显示旧地点旧状态）。按时段选档：凌晨→home（homeStatus）、上午/下午→work 优先否则
+     * hangouts（workStatus）、晚上→hangouts 优先否则 home（hangoutStatus）；hangouts 多个时
+     * 按确定性随机挑（种子 = personId.hashCode() * 31 + 时段序号，与联系人同法）。档位地点
+     * 不在词典 / 是远方地点 → 逐档降级（如 hangouts→home→null），全空返回 null。位置与状态
+     * 文案一起换：杜绝「人在家、状态在加班」的错位。状态文案为空时退回通用短句。
+     */
+    fun effectiveNearby(data: WechatData, person: WxNearbyPerson, nowMillis: Long): Pair<String, String>? {
+        val routine = person.routine ?: return null
+        if (WechatTimeFormat.nearbySegmentKey(nowMillis) == person.moodSegment) return null
+        val map = data.map ?: return null
+        val slot = slotOf(nowMillis) ?: return null
+        // 候选按档位优先级排：地点在词典且是本地地点才算可用；状态跟档位走。
+        val candidates = when (slot) {
+            SLOT_DAWN -> listOf(
+                NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
+            )
+            SLOT_MORNING, SLOT_AFTERNOON -> listOf(
+                NearbyCandidate(routine.work, routine.workStatus, "在忙"),
+                NearbyCandidate(routine.hangouts.randomPick(person.id, slot), routine.hangoutStatus, "在外面"),
+                NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
+            )
+            else -> listOf(
+                NearbyCandidate(routine.hangouts.randomPick(person.id, slot), routine.hangoutStatus, "在外面"),
+                NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
+            )
+        }
+        for (candidate in candidates) {
+            val name = candidate.place?.trim().orEmpty()
+            if (name.isEmpty()) continue
+            val place = map.places.firstOrNull { it.name == name } ?: continue
+            if (place.region.isNotEmpty()) continue
+            val status = candidate.status.ifBlank { candidate.fallback }
+            return place.name to status
+        }
+        return null
+    }
+
+    /** hangouts 里按确定性随机挑一个（空表返回 null）；同一人同一时段稳定。 */
+    private fun List<String>.randomPick(personId: String, slot: Int): String? {
+        val items = map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (items.isEmpty()) return null
+        return items[Random(personId.hashCode() * 31 + slot).nextInt(items.size)]
+    }
+
+    /** 作息回落的一个档位候选：地点名（可空）+ 档位状态文案 + 文案为空时的通用短句。 */
+    private data class NearbyCandidate(val place: String?, val status: String, val fallback: String)
 }
