@@ -742,9 +742,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         if (segment.isBlank()) return false
         if (!force && data.nearbyRefreshedSegment == segment) return true
-        // 转正者退出心情刷新（V3 §4）；强制重刷 = 全量本地人，不只看刷新段。
+        // 强制重刷 = 全量本地人（转正联系人也刷），不只看刷新段。
         val stale = if (force) {
-            data.nearbyPeople.filter { it.region.isBlank() && it.promotedContactId == null }
+            data.nearbyPeople.filter { it.region.isBlank() }
         } else {
             WechatNearbyGenerator.stalePeople(data.nearbyPeople, segment)
         }

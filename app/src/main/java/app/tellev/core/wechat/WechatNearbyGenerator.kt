@@ -424,11 +424,10 @@ internal object WechatNearbyGenerator {
         val events: List<WxLocalEvent> = emptyList(),
     )
 
-    /** 哪些人过期了（本地主城的人；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
+    /** 哪些人过期了（本地主城的人，转正联系人也一起刷；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
     fun stalePeople(people: List<WxNearbyPerson>, segment: String): List<WxNearbyPerson> =
         people.filter {
-            it.region.isBlank() && it.promotedContactId == null &&
-                (it.moodSegment != segment || it.mood == null)
+            it.region.isBlank() && (it.moodSegment != segment || it.mood == null)
         }
 
     /**

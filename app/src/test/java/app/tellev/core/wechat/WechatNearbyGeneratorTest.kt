@@ -576,12 +576,12 @@ class WechatNearbyGeneratorTest {
         assertEquals("江风", applied.nearbyPeople.first().moments.single().images.single().declare)
     }
 
-    @Test fun `stale people exclude promoted people`() {
+    @Test fun `stale people include promoted people`() {
         val segment = "20261222#evening"
         val people = listOf(
             WxNearbyPerson(id = "n1", name = "林夏", moodSegment = "x", mood = WxMoodState("平静", "")),
             WxNearbyPerson(id = "n2", name = "陈默", moodSegment = "x", mood = WxMoodState("平静", ""), promotedContactId = "c1"),
         )
-        assertEquals(listOf("n1"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
+        assertEquals(listOf("n1", "n2"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
     }
 }
