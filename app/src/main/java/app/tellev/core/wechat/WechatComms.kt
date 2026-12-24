@@ -1750,7 +1750,10 @@ class WechatComms(
         val chat = data.chat(chatId) ?: return emptyList()
         // The window's content tier decides what the reply's picture / video lines become.
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
-        val parsedLines = WechatReplyParser.parseLines(reply)
+        // <location> 块是给 app 读的（2026-12-24）：先从回复里剥掉再解析消息行，
+        // 原文另交 applyChatReplyLocations 落位置与词典（同一落盘事务）。
+        val bodyText = WechatLocationOps.stripLocationBlocks(reply)
+        val parsedLines = WechatReplyParser.parseLines(bodyText)
         // 通话回复里只有括号动作、没有台词的台词行并进相邻台词（整轮只剩动作时为空，按解析失败处理）。
         val lines = if (callId == null) parsedLines else WechatReplyParser.mergeActionOnlyCallLines(parsedLines)
         // 动作行（领取 / 收退转账 / 抢红包 / 挂断 / 视频来电）不产生消息，只由调用方处置。
@@ -1784,9 +1787,13 @@ class WechatComms(
                         )
                     },
                 )
-                // 回复里的 [定位] 行更新联系人位置（设计纪要 §2；同一落盘事务）。
+                // 回复里的 [定位] 行与 <location> 块都更新位置（设计纪要 §2；同一落盘事务）。
                 WechatLocationOps.applyReplyLocations(
-                    WechatReplyAssembler.applyActions(updated, chatId, actions), chatId, lines,
+                    WechatLocationOps.applyChatReplyLocations(
+                        WechatReplyAssembler.applyActions(updated, chatId, actions),
+                        reply,
+                    ),
+                    chatId, lines,
                 )
             }
         }.getOrNull() ?: return emptyList()

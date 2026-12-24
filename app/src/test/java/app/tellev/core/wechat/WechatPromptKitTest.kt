@@ -57,6 +57,41 @@ class WechatPromptKitTest {
         assertFalse(prompt.contains("群成员名单："))
     }
 
+    @Test fun `private chat prompt ends with the per-turn location declaration`() {
+        val contact = contact("p1", "林雨")
+        val mapped = data(contacts = listOf(contact)).copy(
+            map = WxMapData(id = "m", worldName = "滨江市", places = listOf(WxPlace(id = "p", name = "猫咖啡", type = "cafe"))),
+        )
+        val prompt = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = mapped,
+            chat = singleChat("p1"),
+            worldText = "", storyContext = "", characterContext = "",
+            nowMillis = 1L,
+        )
+        // 贴在系统提示词最末尾，教每轮必带；地点词典给出可照抄的名字。
+        assertTrue(prompt.trimEnd().endsWith("本地：猫咖啡"))
+        assertTrue(prompt.contains("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内一行写「林雨=地点」"))
+        // 群聊没有单一联系人可更新，不教。
+        val group = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = mapped,
+            chat = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "测试群", memberIds = listOf("p1")),
+            worldText = "", storyContext = "", characterContext = "",
+            nowMillis = 1L,
+        )
+        assertFalse(group.contains("位置声明"))
+        // 没有地图（没有地点词典）不教。
+        val noMap = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = data(contacts = listOf(contact)),
+            chat = singleChat("p1"),
+            worldText = "", storyContext = "", characterContext = "",
+            nowMillis = 1L,
+        )
+        assertFalse(noMap.contains("位置声明"))
+    }
+
     @Test fun `group prompt lists members`() {
         val chat = WxChat(
             id = "g1", type = WX_CHAT_GROUP, groupName = "测试群",

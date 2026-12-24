@@ -789,7 +789,8 @@ data class WechatData(
     val nearbyUnread: Int = 0,
     /**
      * 底部「发现」tab 的红点（无数字，仿真实微信）：地图刷新完成 / 附近页任何刷新请求
-     * （刷陌生人 / 刷世界书 / 附近动态）得到响应时点亮；点开「发现」tab 清除。
+     * （刷陌生人 / 刷世界书 / 附近动态）得到响应时点亮；正文 / 微信回复的 `<location>`
+     * 声明新增待规划生地名时也点亮（提醒去地图「规划新地点」）；点开「发现」tab 清除。
      */
     val discoverDot: Boolean = false,
     /**

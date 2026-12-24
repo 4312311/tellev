@@ -1675,6 +1675,8 @@ wx_worlds_budget_label	World book character limit	世界書の文字数上限	�
 wx_worlds_budget_hint	Every checked entry rides along on every request — entries the book itself disables can be checked too. Past the limit, entries are kept by priority, highest first. 0 = unlimited	チェックした項目は毎回送信されます（世界書で無効化されている項目もチェックできます）。上限を超えた分は優先度の高い順に残します。0で無制限	체크한 항목은 매 요청마다 포함됩니다(월드북에서 비활성화된 항목도 체크할 수 있습니다). 한도를 넘으면 우선순위가 높은 항목부터 남깁니다. 0은 무제한
 wx_story_include	Include story context	ストーリー文脈を含める	스토리 맥락 포함
 wx_story_include_desc	Phone requests carry recent floors as background	電話リクエストに最近の階層を背景として添付	휴대폰 요청에 최근 층을 배경으로 첨부
+wx_story_tail_inject	Inject WeChat content next to the reply	本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり	본문이 위챗 내용을 자주 무시할 때 켜세요: 채팅 기록과 모먼트를 답변 생성 지점 바로 앞에 주입하여 모델이 반드시 읽도록 합니다. 끄면 기존 방식 유지
+wx_story_tail_inject_desc	Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = unchanged	本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり	본문이 위챗 내용을 자주 무시할 때 켜세요: 채팅 기록과 모먼트를 답변 생성 지점 바로 앞에 주입하여 모델이 반드시 읽도록 합니다. 끄면 기존 방식 유지
 wx_story_floors	Recent floor count	直近の階層数	최근 층 수
 wx_story_filter_label	Floor content filter	階層内容のフィルター	층 내용 필터
 wx_story_filter_all	Whole floor as written	階層の全文	층 전체 원문

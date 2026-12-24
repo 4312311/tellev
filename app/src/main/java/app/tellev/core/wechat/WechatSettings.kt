@@ -287,6 +287,12 @@ data class WechatSettings(
     /** 时间窗口的小时部分（0–23），配合 [storyInjectDays]。 */
     val storyInjectHours: Int = 0,
     /**
+     * 「微信内容贴近回复注入」（默认关）：关 = 微信内容走世界书条目（现状不变）；开 =
+     * 条目不再渲染，聊天记录 / 朋友圈大块改作独立 system 消息贴在请求末尾（时间标签之前），
+     * squash 折叠折不到，正文必然读到——正文总不看微信内容时打开这个。
+     */
+    val storyTailInject: Boolean = false,
+    /**
      * True once the legacy app-wide world books / story filter have been handed to the first
      * conversation that needed them, so they do not leak into other characters' phones.
      */

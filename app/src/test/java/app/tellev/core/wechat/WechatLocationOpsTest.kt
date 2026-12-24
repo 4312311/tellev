@@ -202,4 +202,34 @@ class WechatLocationOpsTest {
         val noMap = data(mapData = null, chatId = "ch1")
         assertEquals(noMap, WechatLocationOps.applyReplyLocations(noMap, "ch1", lines))
     }
+
+    // ----------------------------------------------------------------------
+    // applyChatReplyLocations / stripLocationBlocks（2026-12-24 私聊每轮 <location>）
+    // ----------------------------------------------------------------------
+
+    @Test fun `chat reply tag updates the contact and the text strips cleanly`() {
+        val reply = "[22:00] [文本]林雨: 我到猫咖啡了\n<location>林雨=猫咖啡</location>"
+        val out = WechatLocationOps.applyChatReplyLocations(data(chatId = "ch1"), reply)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
+        assertEquals("story", out.contact("c1")?.placeSource)
+        // 剥块后的回复体：消息行解析端不再见到标签。
+        val body = WechatLocationOps.stripLocationBlocks(reply)
+        assertFalse(body.contains("<location>"))
+        assertTrue(body.contains("我到猫咖啡了"))
+    }
+
+    @Test fun `a newly declared place lights the discover dot, a known one does not`() {
+        val added = WechatLocationOps.applyChatReplyLocations(data(chatId = "ch1"), "<location>林雨=江畔公园</location>")
+        assertEquals("江畔公园", added.contact("c1")?.placeName)
+        assertTrue(added.discoverDot)
+        val known = WechatLocationOps.applyChatReplyLocations(data(chatId = "ch1"), "<location>林雨=猫咖啡</location>")
+        assertFalse(known.discoverDot)
+        // 正文同样新增生地名时也点亮。
+        assertTrue(WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=江畔公园</location>"))).discoverDot)
+    }
+
+    @Test fun `chat reply without a map is a no-op`() {
+        val raw = data(mapData = null, chatId = "ch1")
+        assertEquals(raw, WechatLocationOps.applyChatReplyLocations(raw, "<location>林雨=猫咖啡</location>"))
+    }
 }

@@ -1840,6 +1840,8 @@
     <string name="wx_worlds_budget_hint">Every checked entry rides along on every request — entries the book itself disables can be checked too. Past the limit, entries are kept by priority, highest first. 0 = unlimited</string>
     <string name="wx_story_include">Include story context</string>
     <string name="wx_story_include_desc">Phone requests carry recent floors as background</string>
+    <string name="wx_story_tail_inject">Inject WeChat content next to the reply</string>
+    <string name="wx_story_tail_inject_desc">Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = unchanged</string>
     <string name="wx_story_floors">Recent floor count</string>
     <string name="wx_story_filter_label">Floor content filter</string>
     <string name="wx_story_filter_all">Whole floor as written</string>

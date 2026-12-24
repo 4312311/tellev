@@ -2,24 +2,71 @@ package app.tellev.core.wechat
 
 /**
  * 位置标签协议的提示词侧（M2；设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §2 / §18.6 / §18.7）。
- * 正文侧教 AI 输出 `<location>角色=地点</location>`（可多行，换地点时输出；允许嵌在
- * `<game>` 等外层包裹里）。规则追加在 STORY 条目内容末尾而不是只改槽位默认文案——
- * 老用户存了槽位文本也收得到新规则。措辞只此一份：[STORY_RULE_BODY] 同时被
- * [WechatPromptKit.initialStoryWechatPrompt] 的规则行引用，两处永远一致。
+ *
+ * 2026-12-24 改版：规则段从「正文里的微信」世界书条目末尾 / STORY 槽位默认文本里撤出
+ * （老用户存了槽位文本收不到、条目又离生成点太远正文常忽略），改为**请求组装时拼接**
+ * 的尾部段落——与时间标签同一注入点（ChatCompletionEvents.withTailPrompt，所有脚本之后、
+ * 全请求最末），全体用户生效。措辞只此一份：[storyTailSection] 给正文尾部，
+ * [singleChatTailSection] 给微信私聊系统提示词末尾，两处共用 [placeDictionary]。
  */
 internal object WechatLocationPrompt {
 
-    /** `<location>` 规则正文（不含编号 / 标题头，各入口自己拼）。 */
-    internal const val STORY_RULE_BODY =
-        "剧情里有人换了所在地点时，可以在这次回复里另写一个 <location>…</location> 块" +
-            "（它不是微信块，与 <wechat> / <moments> 平级，放在正文里；嵌在 <game> 等外层包裹标签里也照常有效）：" +
-            "块内每行写「角色=地点」，可写多行。角色用联系人名单里的昵称，{{user}} 自己写「{{wxMe}}」或「我」；" +
-            "地点写地点名，人物去了远处别的城市时写成「地点@区域」（如 老家@江城），app 会把 TA 归进那个远方区域。" +
-            "只在有人换地点时写，不必每轮都写；这一轮没有人换地点，就不要写这个块。"
+    /** 新地名的口径（两处共用）：照抄词典优先，真新地点才允许起新名，且写法要稳定。 */
+    private const val NEW_PLACE_RULE =
+        "人物去了词典里没有的新地方时可以写一个新地名——新名要具体（带主体，如「江棠家」而不是「家」），" +
+            "此后每轮沿用同一写法，app 会把它记进地图的待规划列表。"
 
-    /** 追加在「正文里的微信」规则条目内容末尾的整段（可选项：不带也不影响其它规则）。 */
-    internal val STORY_RULE: String = "\n【位置声明（可选）】$STORY_RULE_BODY"
+    /**
+     * 地点词典（【地点词典】段）。名字全部来自已解析的 [WxMapData]：本城地点 + 各远方区域
+     * 及其下辖地点；待规划的生地名也列（正是 AI 自己起过的名字，给出来才能保持写法一致）。
+     * 一场空（既无地点也无区域）返回 null——没有词典就不教位置声明。
+     */
+    fun placeDictionary(map: WxMapData): String? {
+        val local = map.places.filter { it.region.isBlank() && it.name.isNotBlank() }.map { it.name }
+        val regionLines = map.fogRegions.mapNotNull { region ->
+            val names = map.places.filter { it.region == region.name && it.name.isNotBlank() }.map { it.name }
+            if (names.isEmpty()) null else "远方区域「${region.name}」：${names.joinToString("、")}"
+        }
+        if (local.isEmpty() && regionLines.isEmpty()) return null
+        return buildString {
+            append("【地点词典】地点必须一字不差照抄下面的名字，不要换说法（「江棠家」不要写成「XX 的公寓」）。")
+            append(NEW_PLACE_RULE)
+            append('\n')
+            if (local.isNotEmpty()) append("本地：${local.joinToString("、")}\n")
+            regionLines.forEach { append(it).append('\n') }
+        }.trimEnd()
+    }
 
-    /** 在「正文里的微信」规则条目内容末尾追加 `<location>` 规则段。 */
-    fun withStoryRule(content: String): String = content + STORY_RULE
+    /**
+     * 正文侧尾部位置声明段（WechatStoryBridge 拼进尾部）。[map] 为 null 或词典为空返回
+     * null：正文不教 `<location>`（微信聊天侧与解析端照常工作，只是不主动教）。
+     */
+    fun storyTailSection(map: WxMapData?): String? {
+        val dictionary = map?.let { placeDictionary(it) } ?: return null
+        return buildString {
+            appendLine("【位置声明】剧情里有人换了所在地点的那轮，回复里必须写一个 <location>…</location> 块" +
+                "（它不是微信块，与 <wechat> / <moments> 平级，放在正文里；嵌在 <game> 等外层包裹标签里也照常有效），" +
+                "没有换地点就不写：")
+            appendLine("块内每行「角色=地点」，可写多行，只写换了地点的人。角色用联系人名单里的昵称，" +
+                "用户本人写「我」；人物去了远处别的城市写成「地点@区域」（如 老家@江城），app 会把 TA 归进那个远方区域。")
+            append(dictionary)
+        }.trimEnd()
+    }
+
+    /**
+     * 微信私聊系统提示词末尾的位置声明段（buildChatSystemPrompt 追加，每轮必带）。
+     * [peerName] 是窗口对方的显示名；[map] 为 null 或词典为空返回 null（不教）。
+     * 群聊不教（没有单一联系人可更新）；临时会话（附近陌生人）也不教（落档按 contactId，
+     * 陌生人没有联系人记录，写了也落不了）。
+     */
+    fun singleChatTailSection(peerName: String, map: WxMapData?): String? {
+        val dictionary = map?.let { placeDictionary(it) } ?: return null
+        if (peerName.isBlank()) return null
+        return buildString {
+            appendLine("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内一行写「$peerName=地点」，" +
+                "地点就是对方此刻所在的地方。app 用它更新对方在地图上的位置；这个块是给 app 读的，不会显示成聊天消息，" +
+                "写在所有 <wechat> 块的后面。")
+            append(dictionary)
+        }.trimEnd()
+    }
 }

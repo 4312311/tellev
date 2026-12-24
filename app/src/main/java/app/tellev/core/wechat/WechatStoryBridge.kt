@@ -15,7 +15,12 @@ import app.tellev.core.prompt.WorldInfoPosition
  *    ([WechatComms.syncWithStory]);
  *  - the time tag, said once more as the very last line of the request
  *    ([WorldBook.tailPrompt]; the user-editable text of [WechatPromptSlot.TIME_TAG],
- *    falling back to [TIME_TAG_REMINDER]).
+ *    falling back to [TIME_TAG_REMINDER]) — since 2026-12-24 the `<location>` rule
+ *    ([WechatLocationPrompt.storyTailSection], with the place dictionary) rides ahead of it
+ *    in the same tail message;
+ *  - with the 「微信内容贴近回复注入」 switch ([WechatSettings.storyTailInject]) the rules
+ *    entry is not rendered at all: its content moves to [WorldBook.tailContextPrompt], a
+ *    system message the request tail inserts right before the time tag.
  */
 class WechatStoryBridge(
     private val store: WechatStore,
@@ -54,31 +59,38 @@ class WechatStoryBridge(
             settings.effectiveMediaPromptFullCount,
             settings.storyInjectDays, settings.storyInjectHours,
         ) ?: return null
-        // 位置标签 <location> 的规则行追加在内容末尾（M2 填实现；设计纪要 §18.6）。
-        val storyContent = WechatLocationPrompt.withStoryRule(content)
+        val storyContent = content
+        // 位置声明（2026-12-24 改版）：不再追加进条目（条目离生成点太远正文常忽略），
+        // 改拼进尾部消息——位置规则在前、时间标签文本在后，时间标签仍是最后一句。
+        val locationTail = WechatLocationPrompt.storyTailSection(data.map)
+        val timeTag = settings.promptText(WechatPromptSlot.TIME_TAG)
+        val tail = listOfNotNull(locationTail, timeTag.takeIf { it.isNotBlank() })
+            .joinToString("\n\n").takeIf { it.isNotBlank() }
+        // 「微信内容贴近回复注入」开关（storyTailInject，默认关）：开 = 聊天记录 / 朋友圈大块
+        // 不再渲染进世界书，改作独立 system 消息贴在请求末尾（位置声明 + 时间标签之前），
+        // squash 折叠折不到，正文必然读到。
+        val entry = WorldBookEntry(
+            id = STORY_ENTRY_ID,
+            keys = emptyList(),
+            content = storyContent,
+            enabled = !settings.storyTailInject,
+            constant = true,
+            insertionOrder = STORY_INSERTION_ORDER,
+            // ↓Char (after the character definitions): cards keep personas at ↑Char
+            // and their deeper lore at ↓Char, and a position bucket always renders
+            // before any ↓Char entry — this must join the card's deeper lore for the
+            // big order below to put it last (verified with the 熟女双人的夜恋 card).
+            position = WorldInfoPosition.AFTER.value,
+            // The user asked for this injection; the world-info budget must not drop it.
+            ignoreBudget = true,
+            comment = "正文里的微信",
+        )
         return WorldBook(
             id = STORY_BOOK_ID,
             name = STORY_BOOK_NAME,
             // 规则条目之外追加：转正世界书角色的条目 + 第 1/3 类档案条目（WechatModuleHooks，
             // 设计纪要 §5；不写用户的世界书数据本身）。没有附近的人时为空列表。
-            entries = listOf(
-                WorldBookEntry(
-                    id = STORY_ENTRY_ID,
-                    keys = emptyList(),
-                    content = storyContent,
-                    enabled = true,
-                    constant = true,
-                    insertionOrder = STORY_INSERTION_ORDER,
-                    // ↓Char (after the character definitions): cards keep personas at ↑Char
-                    // and their deeper lore at ↓Char, and a position bucket always renders
-                    // before any ↓Char entry — this must join the card's deeper lore for the
-                    // big order below to put it last (verified with the 熟女双人的夜恋 card).
-                    position = WorldInfoPosition.AFTER.value,
-                    // The user asked for this injection; the world-info budget must not drop it.
-                    ignoreBudget = true,
-                    comment = "正文里的微信",
-                ),
-            ) + WechatModuleHooks.storyArchiveEntries(data) { ref ->
+            entries = listOf(entry) + WechatModuleHooks.storyArchiveEntries(data) { ref ->
                 // 第 2 类角色实时读条目正文（条目被改跟着变）；读不到 = 不注入该条。
                 stDataStore?.let { store ->
                     runCatching { store.readWorldBook(ref.bookId) }.getOrNull()
@@ -86,7 +98,12 @@ class WechatStoryBridge(
                         ?.takeIf { it.content.isNotBlank() }?.content
                 }
             },
-            tailPrompt = settings.promptText(WechatPromptSlot.TIME_TAG),
+            tailPrompt = tail,
+            tailContextPrompt = if (settings.storyTailInject) {
+                listOfNotNull(storyContent, locationTail).joinToString("\n\n").takeIf { it.isNotBlank() }
+            } else {
+                null
+            },
         )
     }
 
@@ -130,18 +147,18 @@ class WechatStoryBridge(
          * depth 0. It rides whatever text the story slot uses, the user's own included. It
          * is a reminder, not the rule: the format and the reasoning stay in the rules entry.
          *
-         * The examples only show the order. A whole `<wechat>` block written out here, as
-         * the last thing read, invited the model to copy one into a floor that had no
-         * WeChat in it.
+         * 2026-12-24 改版：位置声明段（[WechatLocationPrompt.storyTailSection]）拼在它前面、
+         * 同一条尾部消息里；微信大块（storyTailInject 开关）在其前的另一条 system 消息。
+         * 本段收掉顺序示例、补了「怎么用微信内容」（近新远旧）与格式示例。
          */
         const val TIME_TAG_REMINDER =
             "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>，" +
-                "表示这段正文结束时的时间。只写正文、没有任何微信内容时也必须写，一次都不能漏。\n" +
-                "它放在这次回复里所有微信块的后面。微信块指 <wechat>…</wechat>（聊天记录块）和 " +
-                "<moments>…</moments>（朋友圈块）。顺序示例：\n" +
-                "- 这一轮写了微信内容：正文 → <wechat>…</wechat>、<moments>…</moments> → " +
-                "<CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
-                "- 这一轮没有微信块、只写正文：正文 → <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>\n" +
-                "时间按剧情自己的时间线写，不能早于微信聊天记录里最晚一条消息的时间。示例里的时间只是示意。"
+                "表示这段正文结束时的时间（如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>）。" +
+                "它放在回复里所有微信块（<wechat>…</wechat>、<moments>…</moments>）的后面；" +
+                "这一轮没有微信块就放在正文后面。一次都不能漏，只写正文时也必须写。\n" +
+                "【怎么用微信内容】正文要接住微信里的事：越新的聊天与朋友圈越要跟进——人物在剧情里提起、" +
+                "延续它的情绪或后果；越久远的微信内容参考价值越低，几天前的旧消息和旧动态只当背景，" +
+                "不强行呼应，也别当成正在发生的事。\n" +
+                "【时间线】时间按剧情自己的时间线写，不能早于微信聊天记录里最晚一条消息的时间。"
     }
 }

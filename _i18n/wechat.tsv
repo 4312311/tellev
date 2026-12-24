@@ -247,6 +247,8 @@ wx_worlds_budget_label	世界书字数上限
 wx_worlds_budget_hint	「条目全部注入」开着时勾选的条目每次请求都带上，世界书里停用的条目也可勾选；关掉后常驻条目仍每次带上，关键词条目要正文命中才带上。超出上限时按条目优先级从高到低保留。填 0 表示不限制
 wx_story_include	携带剧情上下文
 wx_story_include_desc	手机聊天请求会附带最近楼层作为背景
+wx_story_tail_inject	微信内容贴近回复注入
+wx_story_tail_inject_desc	正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 原样不变
 wx_story_floors	最近楼层数量
 wx_story_filter_label	楼层内容过滤
 wx_story_filter_all	整层原文

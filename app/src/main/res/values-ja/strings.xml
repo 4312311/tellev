@@ -1840,6 +1840,8 @@
     <string name="wx_worlds_budget_hint">チェックした項目は毎回送信されます（世界書で無効化されている項目もチェックできます）。上限を超えた分は優先度の高い順に残します。0で無制限</string>
     <string name="wx_story_include">ストーリー文脈を含める</string>
     <string name="wx_story_include_desc">電話リクエストに最近の階層を背景として添付</string>
+    <string name="wx_story_tail_inject">本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり</string>
+    <string name="wx_story_tail_inject_desc">本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり</string>
     <string name="wx_story_floors">直近の階層数</string>
     <string name="wx_story_filter_label">階層内容のフィルター</string>
     <string name="wx_story_filter_all">階層の全文</string>

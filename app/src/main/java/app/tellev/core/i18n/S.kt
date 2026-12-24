@@ -1843,6 +1843,8 @@ object S {
     const val wx_worlds_budget_hint = "wx_worlds_budget_hint"
     const val wx_story_include = "wx_story_include"
     const val wx_story_include_desc = "wx_story_include_desc"
+    const val wx_story_tail_inject = "wx_story_tail_inject"
+    const val wx_story_tail_inject_desc = "wx_story_tail_inject_desc"
     const val wx_story_floors = "wx_story_floors"
     const val wx_story_filter_label = "wx_story_filter_label"
     const val wx_story_filter_all = "wx_story_filter_all"
@@ -2623,7 +2625,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2611).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2613).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4485,6 +4487,8 @@ object S {
         "wx_worlds_budget_hint" to R.string.wx_worlds_budget_hint,
         "wx_story_include" to R.string.wx_story_include,
         "wx_story_include_desc" to R.string.wx_story_include_desc,
+        "wx_story_tail_inject" to R.string.wx_story_tail_inject,
+        "wx_story_tail_inject_desc" to R.string.wx_story_tail_inject_desc,
         "wx_story_floors" to R.string.wx_story_floors,
         "wx_story_filter_label" to R.string.wx_story_filter_label,
         "wx_story_filter_all" to R.string.wx_story_filter_all,
@@ -4745,10 +4749,10 @@ object S {
         "wx_inject_chat_limit" to R.string.wx_inject_chat_limit,
         "wx_inject_moments_section" to R.string.wx_inject_moments_section,
         "wx_inject_single_section" to R.string.wx_inject_single_section,
-        "wx_inject_single_window" to R.string.wx_inject_single_window,
-        "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
     )
     private fun idByNameChunk7(): Map<String, Int> = mapOf(
+        "wx_inject_single_window" to R.string.wx_inject_single_window,
+        "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
         "wx_inject_group_section" to R.string.wx_inject_group_section,
         "wx_inject_group_window" to R.string.wx_inject_group_window,
         "wx_inject_group_window_hint" to R.string.wx_inject_group_window_hint,
@@ -5047,10 +5051,10 @@ object S {
         "wx_map_rename" to R.string.wx_map_rename,
         "wx_map_rename_hint" to R.string.wx_map_rename_hint,
         "wx_map_far_tag" to R.string.wx_map_far_tag,
-        "wx_map_status_none" to R.string.wx_map_status_none,
-        "wx_map_greet" to R.string.wx_map_greet,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_status_none" to R.string.wx_map_status_none,
+        "wx_map_greet" to R.string.wx_map_greet,
         "wx_map_enc_title" to R.string.wx_map_enc_title,
         "wx_map_enc_pick" to R.string.wx_map_enc_pick,
         "wx_map_enc_local" to R.string.wx_map_enc_local,
@@ -5264,7 +5268,7 @@ object S {
         "wx_map_ctx_hint" to R.string.wx_map_ctx_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2611).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2613).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7126,6 +7130,8 @@ object S {
         "wx_worlds_budget_hint" to "「条目全部注入」开着时勾选的条目每次请求都带上，世界书里停用的条目也可勾选；关掉后常驻条目仍每次带上，关键词条目要正文命中才带上。超出上限时按条目优先级从高到低保留。填 0 表示不限制",
         "wx_story_include" to "携带剧情上下文",
         "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
+        "wx_story_tail_inject" to "微信内容贴近回复注入",
+        "wx_story_tail_inject_desc" to "正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 原样不变",
         "wx_story_floors" to "最近楼层数量",
         "wx_story_filter_label" to "楼层内容过滤",
         "wx_story_filter_all" to "整层原文",
@@ -7386,10 +7392,10 @@ object S {
         "wx_inject_chat_limit" to "聊天窗口注入条数",
         "wx_inject_moments_section" to "朋友圈",
         "wx_inject_single_section" to "私聊",
-        "wx_inject_single_window" to "私聊聊天窗口",
-        "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
     )
     private fun fallbackZhChunk7(): Map<String, String> = mapOf(
+        "wx_inject_single_window" to "私聊聊天窗口",
+        "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_group_section" to "群聊",
         "wx_inject_group_window" to "群聊聊天窗口",
         "wx_inject_group_window_hint" to "群聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
@@ -7688,10 +7694,10 @@ object S {
         "wx_map_rename" to "改名",
         "wx_map_rename_hint" to "输入新的名字",
         "wx_map_far_tag" to "远方",
-        "wx_map_status_none" to "还没有近况",
-        "wx_map_greet" to "打招呼",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_status_none" to "还没有近况",
+        "wx_map_greet" to "打招呼",
         "wx_map_enc_title" to "偶遇",
         "wx_map_enc_pick" to "先选一位偶遇对象",
         "wx_map_enc_local" to "本地模板",

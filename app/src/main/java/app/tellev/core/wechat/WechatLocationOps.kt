@@ -5,12 +5,15 @@ import app.tellev.core.model.MessageReasoning
 
 /**
  * 位置标签协议的解析与落档（M2；设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §2 / §18.5）。
- * 两条入口都被契约预埋进 WechatComms：
+ * 三条入口都被契约预埋进 WechatComms：
  *  - [applyStoryLocations]：正文楼层同步（syncWithStory）时，扫楼层文本里的
  *    `<location>角色=地点</location>`（可嵌在 `<game>` 等包裹标签内），更新角色与「我」的位置、
  *    把生地名增量追加进地点词典（AI 只按名字精确匹配，没有就增量追加）。
+ *  - [applyChatReplyLocations]：微信回复落地后，扫回复文本里的 `<location>` 块（2026-12-24
+ *    新协议：私聊每轮必带，标签从回复里剥掉不进气泡），更新联系人位置与词典。
  *  - [applyReplyLocations]：微信回复落地后，从回复的 `[定位]` 行更新该窗口联系人的位置。
  * 解析严格校验：烂格式丢弃，不污染词典；没声明就保持原位置或按作息表（[WechatRoutine]）回落。
+ * 三条入口新增生地名时都会点亮「发现」红点（discoverDot），提醒去地图规划。
  */
 internal object WechatLocationOps {
 
@@ -30,20 +33,40 @@ internal object WechatLocationOps {
     private val REGION_MARKS = charArrayOf('@', '＠')
 
     /**
+     * 把回复文本里的 `<location>` 块整块剥掉（替换成一个空格）：标签是给 app 读的，
+     * 不能漏进消息行解析（WechatReplyParser）变成气泡或乱行。
+     */
+    fun stripLocationBlocks(text: String): String = LOCATION_BLOCK.replace(text, " ")
+
+    /**
      * 正文楼层同步时的位置解析钩子。逐层剥掉内嵌思考块（与抽块同一套 [MessageReasoning.block]），
      * 再扫所有 `<location>` 块：块内每行 `角色=地点`（可带 `地点@区域` 标注远方区域）。
      * [data.map] 为 null（地图未初始化）时原样返回，不解析也不建词典。
      */
     fun applyStoryLocations(data: WechatData, messages: List<ChatMessage>): WechatData {
+        if (data.map == null) return data
+        val text = messages.joinToString("\n") { MessageReasoning.block.replace(it.content, " ") }
+        return applyLocationText(data, text)
+    }
+
+    /**
+     * 微信回复落地时的位置解析钩子（`<location>` 标签协议，2026-12-24）：传**原始**回复
+     * 文本（块还在里面），这里扫块落位置与词典。消息行走的是剥过块的文本（调用方先用
+     * [stripLocationBlocks] 剥再 parseLines），两不干扰。[data.map] 为 null 时原样返回。
+     */
+    fun applyChatReplyLocations(data: WechatData, reply: String): WechatData {
+        if (data.map == null) return data
+        return applyLocationText(data, reply)
+    }
+
+    /** 扫一段文本里的所有 `<location>` 行并落档（调用方保证 [data.map] 非 null）。 */
+    private fun applyLocationText(data: WechatData, text: String): WechatData {
         val map = data.map ?: return data
-        // ① 收集全部有效声明（按楼层顺序，同一人后面写的覆盖前面写的）。
+        // ① 收集全部有效声明（按出现顺序，同一人后面写的覆盖前面写的）。
         val settings = mutableListOf<StorySetting>()
-        for (message in messages) {
-            val text = MessageReasoning.block.replace(message.content, " ")
-            for (block in LOCATION_BLOCK.findAll(text)) {
-                for (line in block.groupValues[1].lines()) {
-                    parseSetting(line, data)?.let { settings += it }
-                }
+        for (block in LOCATION_BLOCK.findAll(text)) {
+            for (line in block.groupValues[1].lines()) {
+                parseSetting(line, data)?.let { settings += it }
             }
         }
         if (settings.isEmpty()) return data
@@ -54,6 +77,7 @@ internal object WechatLocationOps {
         val contactUpdates = HashMap<String, ContactPlace>()
         var myPlace: String? = null
         var myFogRegion: String? = null
+        var addedNewPlace = false
         for (setting in settings) {
             val existing = byName[setting.place]
             val place = existing ?: run {
@@ -62,11 +86,12 @@ internal object WechatLocationOps {
                     type = "other",
                     region = setting.region,
                     source = "ai",
-                    // 正文自动追加的生地名：只有名字，待规划（不画图、不占名额，V2 §4.2）。
+                    // 自动追加的生地名：只有名字，待规划（不画图、不占名额，V2 §4.2）。
                     planned = false,
                 )
                 byName[setting.place] = added
                 places = places + added
+                addedNewPlace = true
                 added
             }
             when (val who = setting.who) {
@@ -87,12 +112,14 @@ internal object WechatLocationOps {
             }
         }
         if (contactUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) return data
+        // 新增了生地名：点亮「发现」红点，提醒去地图「规划新地点」（无数字，与刷新完成同一点）。
         val newMap = map.copy(
             places = places,
             myPlace = myPlace ?: map.myPlace,
             myFogRegion = myFogRegion ?: map.myFogRegion,
         )
         return data.copy(
+            discoverDot = data.discoverDot || addedNewPlace,
             map = newMap,
             contacts = data.contacts.map {
                 contactUpdates[it.id]?.let { p ->
