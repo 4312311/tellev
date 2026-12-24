@@ -2359,8 +2359,6 @@
     <string name="wx_hi_add_friend_text">상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다</string>
     <string name="wx_hi_add_friend_confirm">신청 보내기</string>
     <string name="wx_hi_verify_hint">인사말(선택)</string>
-    <string name="wx_hi_openers_button">AI 오프너</string>
-    <string name="wx_hi_openers_loading">오프너가 준비되면 여기에 표시됩니다…</string>
     <string name="wx_hi_input_hint">메시지를 입력하세요…</string>
     <string name="wx_hi_input_disabled">지금은 여기에 보낼 수 없습니다</string>
     <string name="wx_hi_voice">음성</string>

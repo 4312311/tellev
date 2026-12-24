@@ -2,17 +2,13 @@ package app.tellev.feature.wechat.greeting
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -188,38 +184,6 @@ private fun WxNoteLine(text: String) {
 private fun WxEmptyHint() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(stringResource(R.string.wx_hi_empty_hint), fontSize = 14.sp, color = Wx.fg1)
-    }
-}
-
-/** 「AI 帮我想开场白」的 chip 行：点选回填输入框，「×」清掉。 */
-@Composable
-private fun WxOpenerChips(openers: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().background(Wx.bg0),
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
-            Box(
-                modifier = Modifier
-                    .background(Wx.bg1, RoundedCornerShape(6.dp))
-                    .clickable(onClick = onClear)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            ) {
-                Text("×", fontSize = 14.sp, color = Wx.fg1)
-            }
-        }
-        items(openers.size) { index ->
-            Box(
-                modifier = Modifier
-                    .background(Wx.bg1, RoundedCornerShape(6.dp))
-                    .clickable(onClick = { onPick(openers[index]) })
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .widthIn(max = 260.dp),
-            ) {
-                Text(openers[index], fontSize = 13.sp, lineHeight = 18.sp, color = Wx.fg0)
-            }
-        }
     }
 }
 

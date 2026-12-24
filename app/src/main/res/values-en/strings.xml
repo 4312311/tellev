@@ -2359,8 +2359,6 @@
     <string name="wx_hi_add_friend_text">They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.</string>
     <string name="wx_hi_add_friend_confirm">Send request</string>
     <string name="wx_hi_verify_hint">Greeting line (optional)</string>
-    <string name="wx_hi_openers_button">AI openers</string>
-    <string name="wx_hi_openers_loading">Openers will show up here…</string>
     <string name="wx_hi_input_hint">Say something…</string>
     <string name="wx_hi_input_disabled">You cannot send here right now</string>
     <string name="wx_hi_voice">Voice</string>

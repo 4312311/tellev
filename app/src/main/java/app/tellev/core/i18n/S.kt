@@ -2362,8 +2362,6 @@ object S {
     const val wx_hi_add_friend_text = "wx_hi_add_friend_text"
     const val wx_hi_add_friend_confirm = "wx_hi_add_friend_confirm"
     const val wx_hi_verify_hint = "wx_hi_verify_hint"
-    const val wx_hi_openers_button = "wx_hi_openers_button"
-    const val wx_hi_openers_loading = "wx_hi_openers_loading"
     const val wx_hi_input_hint = "wx_hi_input_hint"
     const val wx_hi_input_disabled = "wx_hi_input_disabled"
     const val wx_hi_voice = "wx_hi_voice"
@@ -2618,7 +2616,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2606).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2604).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5001,8 +4999,6 @@ object S {
         "wx_hi_add_friend_text" to R.string.wx_hi_add_friend_text,
         "wx_hi_add_friend_confirm" to R.string.wx_hi_add_friend_confirm,
         "wx_hi_verify_hint" to R.string.wx_hi_verify_hint,
-        "wx_hi_openers_button" to R.string.wx_hi_openers_button,
-        "wx_hi_openers_loading" to R.string.wx_hi_openers_loading,
         "wx_hi_input_hint" to R.string.wx_hi_input_hint,
         "wx_hi_input_disabled" to R.string.wx_hi_input_disabled,
         "wx_hi_voice" to R.string.wx_hi_voice,
@@ -5044,10 +5040,10 @@ object S {
         "wx_map_rename" to R.string.wx_map_rename,
         "wx_map_rename_hint" to R.string.wx_map_rename_hint,
         "wx_map_far_tag" to R.string.wx_map_far_tag,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_status_none" to R.string.wx_map_status_none,
         "wx_map_greet" to R.string.wx_map_greet,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_enc_title" to R.string.wx_map_enc_title,
         "wx_map_enc_pick" to R.string.wx_map_enc_pick,
         "wx_map_enc_local" to R.string.wx_map_enc_local,
@@ -5254,7 +5250,7 @@ object S {
         "wx_hi_incoming_declined_note" to R.string.wx_hi_incoming_declined_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2606).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2604).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7637,8 +7633,6 @@ object S {
         "wx_hi_add_friend_text" to "由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语",
         "wx_hi_add_friend_confirm" to "发送申请",
         "wx_hi_verify_hint" to "验证语（可空）",
-        "wx_hi_openers_button" to "AI 想开场白",
-        "wx_hi_openers_loading" to "开场白想好后会出现在这里…",
         "wx_hi_input_hint" to "说点什么…",
         "wx_hi_input_disabled" to "这里暂时不能发消息",
         "wx_hi_voice" to "语音",
@@ -7680,10 +7674,10 @@ object S {
         "wx_map_rename" to "改名",
         "wx_map_rename_hint" to "输入新的名字",
         "wx_map_far_tag" to "远方",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_status_none" to "还没有近况",
         "wx_map_greet" to "打招呼",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_enc_title" to "偶遇",
         "wx_map_enc_pick" to "先选一位偶遇对象",
         "wx_map_enc_local" to "本地模板",

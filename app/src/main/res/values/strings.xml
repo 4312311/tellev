@@ -2359,8 +2359,6 @@
     <string name="wx_hi_add_friend_text">由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语</string>
     <string name="wx_hi_add_friend_confirm">发送申请</string>
     <string name="wx_hi_verify_hint">验证语（可空）</string>
-    <string name="wx_hi_openers_button">AI 想开场白</string>
-    <string name="wx_hi_openers_loading">开场白想好后会出现在这里…</string>
     <string name="wx_hi_input_hint">说点什么…</string>
     <string name="wx_hi_input_disabled">这里暂时不能发消息</string>
     <string name="wx_hi_voice">语音</string>

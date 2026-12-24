@@ -27,7 +27,10 @@ internal data class ChatExtras(
     val autoReply: Boolean = false,
     /** ＋ 面板：红包 / 转账 / 视频通话 / AI 代发（陌生人默认也开）。 */
     val plusPanel: Boolean = true,
-    /** ＋ 面板里的「重新生成」：临时会话走打招呼提示词，默认关。 */
+    /**
+     * ＋ 面板里的「重新生成」：默认开（正式聊天）；临时会话走打招呼提示词，没有对应的
+     * 重新生成语义——WxGreetingWindow 显式传 false 关掉。
+     */
     val regenerate: Boolean = true,
     /** 「生成回复」按钮的动作覆盖（陌生人 → 打招呼模块按现有记录续一轮）。 */
     val generateReply: (() -> Unit)? = null,

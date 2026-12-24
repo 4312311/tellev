@@ -36,9 +36,6 @@ internal object WechatGreetingOps {
     /** 一轮回复最多收几条印象标签（模型写成流水账时截断，不让档案膨胀）。 */
     private const val MAX_IMPRESSIONS = 8
 
-    /** 开场白一条最多多少字：超长截断（模型偶尔写半段自白进来）。 */
-    private const val OPENER_MAX_CHARS = 80
-
     // ----------------------------------------------------------------------
     // 消息构造
     // ----------------------------------------------------------------------
@@ -733,11 +730,7 @@ internal object WechatGreetingOps {
             "块内每行「[HH:mm] [消息类型]发送人: 消息内容」，发送人一律写「$personName」；\n" +
             "最后一条消息写完后另起一行写 </wechat>，不能省略。"
 
-    /** 开场白请求的用户侧输入（系统提示词已带全部上下文，这里只要结果）。 */
-    const val OPENER_USER_TURN = "请按上面的要求输出 3 条开场白，每条一行。"
-
-    /**
-     * 好友申请裁决的系统提示词（§5）：由 AI 按人设、世界观状态、聊天表现、当前心情、历史印象
+    /** 好友申请裁决的系统提示词（§5）：由 AI 按人设、世界观状态、聊天表现、当前心情、历史印象
      * 裁决同意 / 婉拒 / 拒绝。心情差成功率明显低、拒绝理由贴心情；输出协议是「可选的一条
      * 回复消息行 + 恰好一行 [好友申请]裁决：理由 + 可选 [印象]」。
      */
@@ -804,73 +797,6 @@ internal object WechatGreetingOps {
         return "$head\n请以 $personName 的身份裁决并按上面的格式输出。"
     }
 
-    /**
-     * 「AI 帮我想开场白」（§8；V2 §10.8 输入加对方最近 3 条朋友圈）：读对方档案 / 心情 /
-     * 近况 / 地点 / 朋友圈，出 2~3 条不同风格的开场白，每行一条、不带引号不带编号——
-     * UI 做成 chip 点选填进输入框。
-     */
-    fun buildOpenerPrompt(
-        person: WxNearbyPerson,
-        profileText: String,
-        placeName: String,
-        data: WechatData,
-        nowMillis: Long,
-    ): String {
-        val myName = data.userInfo.nickname.ifBlank { "User" }
-        val parts = mutableListOf<String>()
-        parts += buildString {
-            append("用户要在微信「附近的人」里向陌生人 ")
-            append(person.name)
-            append(" 打第一次招呼，请替用户（")
-            append(myName)
-            append("）想 3 条不同风格的开场白（比如一条自然的、一条带点幽默的、一条直接一点但有分寸的）。")
-            append("每条都要符合用户的身份、贴合对方档案和此刻时段，避免冒犯，单条不超过 40 字，")
-            append("可以自然提到她发过的内容。\n")
-            append("【对方档案】").append(profileText.ifBlank { "（世界观里的普通路人，按名字贴合普通人）" })
-            person.mood?.let { append("\n【对方此刻心情】").append(it.mood) }
-            if (person.statusText.isNotBlank()) append("\n【对方最近在干啥】").append(person.statusText)
-            if (person.recentNotes.isNotEmpty()) {
-                append("\n【对方最近的小动态】").append(person.recentNotes.take(3).joinToString("；"))
-            }
-            if (placeName.isNotBlank()) append("\n【对方此刻的位置】").append(placeName)
-            // V2 §10.8：对方最近 3 条朋友圈。
-            val moments = person.moments.sortedByDescending { it.createdAtMillis }.take(3)
-            if (moments.isNotEmpty()) {
-                append("\n【对方最近的朋友圈】")
-                moments.forEach { post ->
-                    append("\n- ").append(post.text.take(60))
-                    post.location?.takeIf { it.isNotBlank() }?.let { append("（在$it）") }
-                }
-            }
-        }
-        parts += "【输出要求】每条一行，一行一条开场白，共 3 行；不要编号、不要引号、不要解释。"
-        return parts.joinToString("\n\n")
-    }
-
-    /** 开场白回复解析：逐行剥列表记号与引号，非空的收，最多 3 条、单条截断。 */
-    fun parseOpeners(reply: String): List<String> {
-        val BULLET = Regex("""^(?:[-•*]|\d+[.、)])\s*""")
-        val lines = reply.lines().mapNotNull { raw ->
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return@mapNotNull null
-            // 先记下有没有编号 / 项目符号（* 号两端剥掉后就看不出标记了），再剥记号。
-            val marked = BULLET.containsMatchIn(trimmed)
-            val line = BULLET.replace(
-                trimmed.trim('*', '`', '"', '“', '”', '「', '」', '『', '』').trim(),
-                "",
-            ).trim().trim('"', '“', '”', '`', '*', '`', '「', '」', '『', '』').take(OPENER_MAX_CHARS)
-            if (line.isEmpty()) null else line to marked
-        }
-        // 模型爱先来一句前言：有编号 / 项目符号的行占多数时，前言行（无记号）整批丢掉。
-        val marked = lines.filter { it.second }.map { it.first }
-        val picked = if (marked.size >= 2 && lines.size > marked.size) marked else lines.map { it.first }
-        val out = mutableListOf<String>()
-        for (line in picked) {
-            if (out.none { it == line }) out += line
-            if (out.size >= 3) return out
-        }
-        return out
-    }
 
     /** 提示词里的宏（私聊同款：{{user}} / {{chatName}} / {{date}} / {{time}}…）。 */
     private fun greetingMacros(data: WechatData, nowMillis: Long, myName: String): Map<String, String> {

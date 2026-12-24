@@ -20,7 +20,6 @@ object WxModuleTaskKinds {
     const val MOOD_REFRESH = "moodRefresh"
     const val BOOK_SCAN = "bookScan"
     const val FEED = "feed"
-    const val OPENER = "opener"
     const val VERDICT = "verdict"
 }
 
@@ -65,7 +64,7 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
     WxModuleTaskKinds.FEED ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
             WxModuleMaterials.CONTACTS, WxModuleMaterials.NEARBY, WxModuleMaterials.FEED, WxModuleMaterials.ME)
-    WxModuleTaskKinds.OPENER, WxModuleTaskKinds.VERDICT ->
+    WxModuleTaskKinds.VERDICT ->
         setOf(WxModuleMaterials.ME)
     else -> emptySet()
 }

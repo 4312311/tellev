@@ -658,23 +658,6 @@ class WechatGreetingOpsTest {
         assertTrue(history.contains("嘴上答应[内心]心里不想去"))
     }
 
-    @Test fun `opener prompt and parsing give three plain lines`() {
-        val prompt = WechatGreetingOps.buildOpenerPrompt(person, WechatGreetingOps.profileText(person), "猫咖啡", dataWith(), now)
-        assertTrue(prompt.contains("林夏"))
-        assertTrue(prompt.contains("3 条不同风格"))
-        val parsed = WechatGreetingOps.parseOpeners(
-            """
-            前言
-            1. 你家的猫是不是又溜出来了
-            - 「老板今天也在吗？」
-            * 晚班的咖啡好香，是你冲的吗
-        """.trimIndent(),
-        )
-        assertEquals(3, parsed.size)
-        assertEquals("你家的猫是不是又溜出来了", parsed[0])
-        assertEquals("老板今天也在吗？", parsed[1])
-    }
-
     @Test fun `profile text flattens the structured profile`() {
         val text = WechatGreetingOps.profileText(person)
         assertTrue(text.contains("身份：猫咖啡的店员"))
