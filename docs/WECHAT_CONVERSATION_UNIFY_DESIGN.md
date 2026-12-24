@@ -1,14 +1,15 @@
 # 微信会话统一（正式聊天 / 陌生人）详细设计
 
-状态：**设计中（2026-12-23 复核修订二），未开工**。本文自包含，动手以本文为准。
+状态：**已实装（阶段 0-5 全部完毕，2026-12-24 收口）**。本文自包含，动手以本文为准。
 修订二（2026-12-23）：确立身份不变式——一人一 id、`chat.contactId` 恒为对端 id、转正不改 id；`nearbyPersonId` 作显式临时状态位；不合并 `WxContact` / `WxNearbyPerson`；assembler 对端注入缩为名字注入；目标「同一功能只在一处维护」，阶段 3 为必做。
 
 实装进度（2026-12-24）：
 - 阶段 0 ✅：`ChatPeer` / `PeerVoiceSettings` / status、assembler 名字注入（`peerName`）、语音气泡改吃 `PeerVoiceSettings?`、头像 / `chatDisplayName` 走 peer。
 - 阶段 1 ✅：`chats` 统一（`nearbyPersonId` + `nearbyMeta` 含 `readMessageCount`）、`NearbyChatStore`（视图 ↔ chats）、`mainChats` / `storyChats` / `mediaChats`、转正保 id（含世界书自动关联路径）、旧档解码、全部 `greetingChats` 读写已收口。
-- 阶段 2 ✅（务实版）：陌生人复用宿主的忙态 / 计时 / 停止 / Job；行解析改走 `messagesFromLines`（注入 `person.name`）；媒体档位在框架文本 / 解析 / 生图三处同源；语音 / 视频行按档位收。**未做**：`runChatRound(chat, strategy)` 的显式策略抽取——行为已统一，编排函数仍是两处，列为后续待办（不阻塞阶段 3）。
-- 阶段 3 ✅（务实版）：陌生人窗口改为实例化同一套 `WechatChatWindow`，差异全部走 `ChatExtras`（subtitle / topActions / aboveInput / emptyState / sendText / sendVoice / autoReply / contactFeatures / inputEnabled）；`WxGreetingWindow` 只剩外壳 + 对话层。未做：把 2182 行窗口拆成独立 `ConversationScaffold` 文件（当前用参数化分支代替，行为已统一；后续拆分是纯重构）。
+- 阶段 2 ✅（务实版）：陌生人复用宿主的忙态 / 计时 / 停止 / Job；行解析改走 `messagesFromLines`（注入 `person.name`）；媒体档位在框架文本 / 解析 / 生图三处同源；语音 / 视频行按档位收。（原遗留的编排函数两处问题已由阶段 5 B1/B2 收口。）
+- 阶段 3 ✅（务实版）：陌生人窗口改为实例化同一套 `WechatChatWindow`，差异全部走 `ChatExtras`（subtitle / topActions / aboveInput / emptyState / sendText / sendVoice / autoReply / contactFeatures / inputEnabled）；`WxGreetingWindow` 只剩外壳 + 对话层。未做（用户 2026-12-24 拍板暂缓，记入 `docs/AI_TASKS.md` §8）：把 2278 行窗口拆成独立文件（纯重构，无行为影响）。
 - 阶段 4 ✅：删除 `WechatData.greetingChats`（旧 key 静默忽略）、`WxGreetingBubbles.kt`、`promotionContactId`；`WxGreetingChat` 降级为不落盘的运行时视图；模块文档同步。
+- 阶段 5 ✅（收口，§17；2026-12-24 实装）：A 历史统一走 `formatHistory`（`bc27d56`）、B1 抽 `ChatRoundStrategy` + `runRound` 骨架（`24e65ff`）、B2 临时会话并入统一编排 `replyToNearbyChat`、删 `runGreetingRound` / `runPresetGreeting`（`4b98bfa`）、C 死代码清理（`d871599`，含「AI 开场白」整体移除与 i18n 词条下线）。手工回归路径（§17.6）待模拟器 / 真机验证。
 关联纪要：`WECHAT_MAP_NEARBY_DESIGN.md`、`WECHAT_NEARBY_V2_DESIGN.md`、`WECHAT_NEARBY_V3_DESIGN.md`、`WECHAT_VIDEO_CALL_DESIGN.md`。
 涉及代码：`core/wechat/*`、`feature/wechat/*`，约 6 处核心文件族（见 §16 落点索引）。
 
@@ -537,3 +538,144 @@ runChatRound(chat, strategy)                   ← 唯一一轮
 | 音色字段 | `WechatChatWindow.kt:1794-1806`、`WechatViewModel.kt:1408-1426` |
 | 敲门徽章默认 | `WechatMapModels.kt:326-330`（`knockSeen` 默认 true） |
 | 正式会话 id | `WechatViewModel.kt:962-977`（`openSingleChat` 保留 existing.id） |
+
+## 17. 阶段 5：收口（2026-12-24 设计并实装完毕，提交 bc27d56 / 24e65ff / 4b98bfa / d871599）
+
+### 17.1 背景
+
+阶段 0-4 已让行为统一，但复核（2026-12-24）留下两处结构债：
+
+1. **历史行两份**：临时会话自拼 `WechatGreetingOps.greetingHistoryText`（`WechatGreetingOps.kt:579`，
+   `[HH:mm][类型]名字: 内容`，写死 30 条）；正式聊天用 `WechatPromptKit.formatHistory`
+   （`WechatPromptKit.kt:2045`，含红包/转账领取状态、引用、定位、媒体提示词、内心，条数
+   `settings.historyMessageLimit`，默认 200）。
+2. **编排三处**：`WechatComms.runChatRound`（`WechatComms.kt:391`，正式 + 通话）、
+   `WechatComms.runPresetGreeting`（`:918`，临时会话预设出口）、
+   `WxGreetingModule.runGreetingRound`（`WxGreetingModule.kt:134`，临时会话普通路径）。
+
+目标：行格式只有一处；一轮编排只有一处。除 §17.2 明示的历史口径变化外，用户可见行为零变化。
+**不碰**窗口 / UI（`WechatChatWindow` 不拆）、地图与附近生成请求、版本号与打包。
+
+### 17.2 任务 A：历史行统一（独立提交，先做）
+
+**A1** `WechatPromptKit.formatHistory` 加可选 `peerName: String? = null`
+（语义同 `WechatReplyAssembler.messagesFromLines` 的 `peerName`）：
+
+- 发送人名解析（`:2064-2068`）：`contact(senderId)?.let(::contactPromptName)`
+  `?: if (senderId == chat.contactId && peerName != null) peerName else senderName.ifBlank { senderId }`；
+- 引用发送人（`:2085-2089`）与红包/转账领取状态解析（`:2080-2082` 的 resolver）用同一个
+  “contact → peerName → 存名” 的解析顺序（临时会话本身不产生红包/引用行，但旧数据、导入数据可能带）。
+
+**A2** 新 helper（放 `WechatGreetingOps`）：
+
+```
+fun nearbyHistoryText(
+    data: WechatData, chat: WxChat?, peerName: String,
+    limit: Int, mediaTier: String?, mediaFullCount: Int,
+): String = if (chat == null) "" else WechatPromptKit.formatHistory(
+    data, chat, limit, mediaTier, shortTime = true, peerName = peerName, mediaFullCount = mediaFullCount,
+)
+```
+
+**A3** 纯函数改收历史文本，不再自算：
+
+- `buildGreetingPrompt`（`:614`）、`buildFriendRequestPrompt`（`:758`）各加参数
+  `historyText: String = ""`，内部删掉 `greetingHistoryText` 调用；`【打招呼记录】` 表头保留，
+  但格式说明改为与正式聊天一致（“格式：[HH:mm] [消息类型]昵称: 内容”）。
+- `buildOpenerPrompt`（`:825`）若活到本期结束（见 §17.5），同改；否则随死代码删。
+
+**A4** 调用点接上：
+
+| 调用点 | 变更 |
+|---|---|
+| `WxGreetingModule.kt:160`（普通路径 history） | 改用 `nearbyHistoryText(current, NearbyChatStore.chat(...), person.name, settings.historyMessageLimit, mediaTier, settings.effectiveMediaPromptFullCount)` |
+| `WxGreetingModule.runPresetGreeting` 的 `historyText` 入参（`:236-241` 一带） | 同上（预设路径的历史 floor 文本同源） |
+| 裁决提示词调用点（`buildFriendRequestPrompt`，历史=裁决前记录） | 同上 |
+
+**A5** 删除 `greetingHistoryText`（`:579-606`）。
+
+**有意行为变化（仅此一处）**：临时会话历史 30 条 → `historyMessageLimit`（默认 200）；媒体占位符
+与正式聊天一致（最新 `effectiveMediaPromptFullCount` 张带完整提示词）；红包/转账行带领取状态；
+时间戳仍是 `[HH:mm]`。提示词 token 消耗变大——按“体验优先于 token”原则接受。
+
+测试：更新 `WechatGreetingOpsTest` 涉及历史行的 fixture；新增用例：`nearbyHistoryText` 渲染对端名 /
+`[视频]` 标签 / 红包 payload / `[HH:mm]` 短时间戳；预设路径 floor 文本与 helper 输出一致。
+
+### 17.3 任务 B：编排统一（同一目标下拆两个提交）
+
+**B1（行为零变化的抽象）**
+
+- 新文件 `core/wechat/ChatRoundStrategy.kt`（`internal`）：策略接口 + 结果类型。
+  建议形状（以实现时编译为准）：
+
+```
+internal interface ChatRoundStrategy {
+    val chatId: String
+    fun latestMessages(chat: WxChat): List<WxMessage>
+    suspend fun build(sessionId, settings, data, chat, config, clock, topicCardsOn): BuildOutcome
+    suspend fun apply(/* reply, clock, markUnread, mediaScope, onMediaSettled */): ApplyOutcome
+    val advanceClock: Boolean          // CONTACT=true（现状）；NEARBY=false（现状）
+    val marksUnread: Boolean           // CONTACT = !windowOpen；NEARBY 恒 false
+}
+```
+
+- `runChatRound` 改造成 `runRound(strategy, ...)`：保留共享骨架（`enabled`/provider/时间门禁、
+  latest、`runGeneration`、落库、媒体、话题卡），把普通分支、预设分支、通话分支收进
+  `ContactRoundStrategy`（WechatComms 私有内部类）。`callRound` 的帧 / 透视 / 来电 / 道具 /
+  重试逻辑全部留在 Contact 执行体，不进接口。
+- `replyToChat` / `replyToCall`（`:303` / `:389`）签名不变，内部构造 Contact 策略。
+- 验收：wechat 全量单测绿；视频通话手工回归（来电、透视、道具、停止、预设）。
+
+**B2（临时会话切过来）**
+
+- 新增 public `WechatComms.replyToNearbyChat(sessionId, personId, ...)`，内部 `NearbyRoundStrategy`：
+  - `build`：普通 = `buildGreetingPrompt`（历史走 A2）+ `runModuleGeneration`；预设 =
+    `buildPresetModeGreetingMessages`（现行 `runPresetGreeting` 的组装原样搬入）；
+  - `apply`：`NearbyChatStore` 视图 → `parseGreetingTurn`（peerName 注入已有）→
+    `applyGreetingTurn`（段 key 在此应用）；媒体走现有 `startMedia`；
+  - `marksUnread=false`、`advanceClock=false`（保持现状）。
+- `WxGreetingModule.runGreetingRound` / 其内部 `runPresetGreeting` 包装删除；
+  `WechatComms.runPresetGreeting` 出口删除（模块不再需要）。
+  `sendGreetingMessage` / `generateGreetingReply` 改为：`beginReplyRound` →
+  `replyToNearbyChat`（用户消息落库/段 key 逻辑保持现状）→ `publishChatTopics` →
+  `endReplyRound` + `reportError`；忙态、计时、停止语义不变。
+- **决策（默认，不阻塞）**：临时会话回复**不**推进微信共享时钟（保持现状）；若要推进，把
+  `advanceClock` 设 true 并补时间推进测试——本期先 false。
+- 风险与缓解：通话/预设回归（B1 前后各跑一遍；`WechatProxySendTest`、`WechatPresetModeTest`、
+  视频通话系列必过）；落库语义（markUnread / 段 key / 已读游标）由 `WechatGreetingOpsTest`、
+  `NearbyChatStoreTest`、`ChatVisibilityTest` 覆盖。
+
+### 17.4 提交拆分
+
+| 提交 | 文件 | 信息 |
+|---|---|---|
+| A | `WechatPromptKit.kt`、`WechatGreetingOps.kt`、`WxGreetingModule.kt` + 测试 | `refactor(wechat): 临时会话历史统一走 formatHistory（shortTime）` |
+| B1 | `WechatComms.kt`、新 `core/wechat/ChatRoundStrategy.kt` + 测试 | `refactor(wechat): 抽一轮编排策略（正式聊天行为不变）` |
+| B2 | `WechatComms.kt`、`WxGreetingModule.kt` + 测试 | `refactor(wechat): 临时会话并入统一编排，删除模块内 runGreetingRound` |
+
+### 17.5 C：顺手清理（可选，不计入本期验收）——已随 `d871599` 完成
+
+- 死代码：`WxGreetingModule.aiOpeners`（`WxGreetingModule.kt:448`，无调用方）、
+  `WxGreetingWindow.WxOpenerChips`（`WxGreetingWindow.kt:196`）、
+  `WechatGreetingOps.buildOpenerPrompt/parseOpeners`（`:825/:864`）、`OPENER` module task kind、
+  i18n key `wx_hi_openers_*`。删代码即可；i18n key 未用无害，要删须改 `_i18n/wechat.tsv`
+  再跑 `python3 tools/i18n_consolidate.py`（单独 chore 提交）。
+- `ChatExtras.regenerate` 默认值 true 与临时窗口显式传 false 不一致：把默认改 false 或在注释
+  写明“临时会话关”（择一；纯默认值/注释，无行为影响）。
+
+### 17.6 验收
+
+```
+JAVA_HOME=~/tools/jdk17/Contents/Home ./gradlew :app:testDebugUnitTest --tests 'app.tellev.core.wechat.*'
+```
+
+手工路径（模拟器 / 真机）：
+
+1. 陌生人：发消息 → 自动回复（计时/停止正常）→ 停止后重发；历史里红包/转账/视频行显示正确。
+2. 预设模式陌生人：回复格式与统一前一致（尾注、预填、话题卡）。
+3. 正式聊天：普通 / 预设 / 视频通话（来电、透视、道具、帧）回归。
+4. 加好友转正：同一会话、历史完整、继续聊正常。
+5. 主列表 / 未读 / 横幅不受影响（`ChatVisibilityTest`）。
+
+已知 flaky：`CreationViewModelPersistenceTest`、`ChatSessionManagementTest` 单跑即绿，不当失败。
+不升版本、不打包、不发版。
