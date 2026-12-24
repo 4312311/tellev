@@ -308,7 +308,7 @@ class WechatComms(
         mediaScope: CoroutineScope? = null,
         onMediaSettled: suspend () -> Unit = {},
     ): SendResult {
-        val result = runChatRound(sessionId, chatId, windowOpen, mediaScope, onMediaSettled, callRound = null)
+        val result = runRound(sessionId, ContactRoundStrategy(sessionId, chatId, null, mediaScope, onMediaSettled), windowOpen)
         return if (result.ok) {
             SendResult(true, incomingCall = result.incomingCall, topicCards = result.topicCards)
         } else {
@@ -386,219 +386,67 @@ class WechatComms(
         /** 透视图开始 / 结束生成（2026-12-21 修正轮）：顶部转圈在主帧落地后还要继续转。 */
         onXrayStarted: suspend () -> Unit = {},
         onXraySettled: suspend () -> Unit = {},
-    ): CallRoundResult = runChatRound(sessionId, chatId, windowOpen, mediaScope, onFrameSettled, callRound, onXrayStarted, onXraySettled)
+    ): CallRoundResult = runRound(
+        sessionId,
+        ContactRoundStrategy(sessionId, chatId, callRound, mediaScope, onFrameSettled, onXrayStarted, onXraySettled),
+        windowOpen,
+    )
 
-    private suspend fun runChatRound(
+    /**
+     * 一轮回复的共享骨架（§17.3 编排统一）：provider / 时间门禁、待回复判定、生成、落库校验、
+     * 话题卡与时钟推进都在这里，会话差异收在 [ChatRoundStrategy]（正式聊天 / 通话 =
+     * [ContactRoundStrategy]，陌生人临时会话 = NearbyRoundStrategy）。
+     */
+    private suspend fun runRound(
         sessionId: String,
-        chatId: String,
+        strategy: ChatRoundStrategy,
         windowOpen: () -> Boolean,
-        mediaScope: CoroutineScope?,
-        onMediaSettled: suspend () -> Unit,
-        callRound: VideoCallRound?,
-        onXrayStarted: suspend () -> Unit = {},
-        onXraySettled: suspend () -> Unit = {},
     ): CallRoundResult {
         if (!enabled()) return CallRoundResult.fail(disabledError)
         val data = readPhone(sessionId)
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
             ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_no_provider))
-        val chat = data.chat(chatId) ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_chat_missing))
+        val chat = data.chat(strategy.chatId) ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_chat_missing))
         // Without a synced clock nothing on the phone may be dated: refuse rather than stamp
         // the real wall-clock time into a story that lives on its own timeline.
         if (!data.timeSynced) return CallRoundResult.fail(UiStrings.get(S.wx_error_time_not_synced))
-        val latest = if (callRound == null) {
-            WechatPromptKit.latestPrivateUserMessages(chat)
-        } else {
-            WechatPromptKit.latestUserMessages(chat)
-        }
+        val latest = strategy.latestMessages(chat)
         // 通话首轮（接通后对方先开口）没有新的用户消息：触发语境由 callRound 携带（§4.3）。
-        if (latest.isEmpty() && callRound?.opening != true) {
+        if (latest.isEmpty() && !strategy.allowEmptyLatest) {
             return CallRoundResult.fail(UiStrings.get(S.wx_error_no_new_message))
         }
-        // 通话互动增强（§8.6/§8.8）：话题卡开关决定是否追加规则与解析 <topics> 块；
-        // 历史里有动作消息（act 非空）才追加「动作句不是台词」的说明。
-        // 通话与聊天窗口各一个开关；临时会话也走同一套。
-        val topicCardsOn = if (callRound != null) settings.callTopicCards else settings.chatTopicCards
-        val hasActHistory = callRound != null && chat.messages.any { it.act != null }
-
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
-        val peerGroupText = settings.peerGroupText(data, chat)
-        val tier = settings.slotTier(chatPromptSlot(chat))
-
-        // 通话回复整轮只有括号动作、没有说出口的台词时重试一次（接通首轮常见）：
-        // 重试说明追加在通话规则之后（预设模式追加在优先级声明之前）。
-        var retryNote = ""
-        var attempt = 0
-        var reply = ""
-        while (true) {
-            reply = if (settings.presetMode) {
-                // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
-                // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
-                val engine = promptEngine
-                    ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
-                val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
-                    ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_preset_mode_unreadable))
-                // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
-                val messages = withContext(Dispatchers.Default) {
-                    buildPresetModeMessages(
-                        sessionId, settings, data, chat, clock, config.providerType, preset, engine,
-                        callRound, retryNote, topicCardsOn, hasActHistory,
-                        xrayOn = callRound?.xrayOn == true && tierCallHasFrames(tier),
-                    )
-                }
-                when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
-                    is Generated.Text -> generated.value
-                    Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                    is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
-                }
-            } else {
-                val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText, callRound)
-                // Same line format as the history block, then the format reminder (last thing read);
-                // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
-                val baseTurn = if (callRound == null) {
-                    WechatPromptKit.chatUserTurn(
-                        data, chat, clock, tier, peerGroupText,
-                        mediaFullCount = settings.effectiveMediaPromptFullCount,
-                        topicCards = settings.chatTopicCards,
-                    )
-                } else {
-                    WechatPromptKit.chatCallUserTurn(
-                        data, chat, clock, tier, peerGroupText,
-                        opening = callRound.opening,
-                        outgoing = callRound.outgoing,
-                        userOpened = callRound.userOpened,
-                        elapsedMillis = callRound.elapsedMillis,
-                        lastFramePrompt = callRound.lastFramePrompt,
-                        settings = settings,
-                        topicCards = topicCardsOn,
-                        hasActHistory = hasActHistory,
-                        xrayOn = callRound.xrayOn && tierCallHasFrames(tier),
-                    )
-                }
-                val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
-                when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
-                    is Generated.Text -> generated.value
-                    // The call went through but carried no text: tell the user why instead of
-                    // blaming the API configuration.
-                    Generated.Empty -> return CallRoundResult.fail(UiStrings.get(S.wx_error_empty_reply))
-                    is Generated.Failed -> return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
-                }
-            }
-            if (attempt == 0 && callRound != null &&
-                WechatReplyParser.isCallReplyWithoutSpeech(WechatReplyParser.parseLines(reply))
-            ) {
-                attempt++
-                retryNote = WechatPromptKit.CALL_SPEECH_RETRY_NOTE
-                continue
-            }
-            break
+        val topicCardsOn = strategy.topicCardsOn(settings)
+        val reply = when (val generated = strategy.generate(data, settings, chat, clock, config, topicCardsOn)) {
+            is RoundGeneration.Reply -> generated.text
+            is RoundGeneration.Failed -> return CallRoundResult.fail(generated.error)
         }
-
-        // The read/unread call happens now, not when the request was made: between tap and
-        // landing the user may have left the window.
-        val added = appendReply(
-            sessionId, chatId, data, reply, clock,
-            markUnread = !windowOpen(), mediaScope, onMediaSettled,
-            callId = callRound?.callId,
-        )
-        // 纯动作的回复（只写 [领取红包] / [挂断] 等，没有消息行）也是成功的一轮：状态已回写。
         val parsed = WechatReplyParser.parseLines(reply)
-        val actedOnly = parsed.any { it.action.isNotEmpty() }
-        if (added.isEmpty() && !actedOnly) {
+        val outcome = strategy.apply(data, settings, chat, clock, reply, parsed, windowOpen)
+        // 纯动作的回复（只写 [领取红包] / [挂断] 等，没有消息行）也是成功的一轮：状态已回写。
+        if (outcome.added.isEmpty() && !outcome.actedOnly) {
             return CallRoundResult.fail(UiStrings.get(S.wx_error_parse_failed))
         }
-        // 私聊回复里的 [视频来电]：置待处理来电（仅生图档单聊；群聊与通话轮次忽略）。
-        // 只写这一行的回复算成功的一轮，交给 app 级来电覆盖层（§1.4/§4.2 视频通话设计文档）。
-        var incomingCall = false
-        if (callRound == null &&
-            WechatReplyAssembler.acceptsIncomingCall(
-                chat, settings.slotTier(WechatPromptSlot.SINGLE), parsed,
-            )
-        ) {
-            incomingCall = true
-            val pending = WxPendingCall(
-                id = "call-in-${java.util.UUID.randomUUID()}",
-                contactId = chat.contactId,
-                createdAtMillis = clock,
-            )
-            runCatching {
-                store.update(sessionId) { current ->
-                    WechatReplyAssembler.withIncomingCall(
-                        current, pending, missedText = UiStrings.get(S.wx_call_missed),
-                    )
-                }
-            }
-        }
-        // 通话场景的帧改道（§3.3）：显式声明的 [图片] 行是帧；AI 没声明时兜底续帧
-        // （沿用上一帧提示词静默续帧，不落消息）；挂断的回复不再续帧。首帧未声明不出图。
-        // 文字版通话不生图：这个块整段跳过，帧提示词保持空（[视频通话·画面] 行已被 appendReply 滤掉）。
-        var framePrompt: String? = null
-        var frameXrayPrompt: String? = null
-        var frameDeclare = ""
-        var frameFallback = false
-        if (callRound != null && tierCallHasFrames(tier)) {
-            // 声明帧的解析结果直接取自行上的透传字段（xrayPrompt）——不要再对重建过的
-            // `[image]` 标签二次 parseMedia：重建标签里没有 xray 段，会把透视提示词丢掉。
-            val declaredLine = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
-            val declared = declaredLine
-                ?.let { WechatReplyParser.parseMedia(it.text, WX_MSG_IMAGE) }
-                ?.takeIf { it.type == WX_MSG_IMAGE && it.prompt.isNotBlank() }
-            val hangup = parsed.any { it.action == WX_ACTION_HANG_UP }
-            // 透视（2026-12-21 修正轮）：透视开关开着就要求 [image_xray]；
-            // 兜底续帧沿用上一帧的透视提示词（AI 没接住强制画面规则时不至于整个透视落空）。
-            val xrayEnabled = callRound.xrayOn
-            when {
-                declared != null -> {
-                    framePrompt = declared.prompt
-                    frameXrayPrompt = declaredLine?.xrayPrompt
-                    frameDeclare = declared.declare
-                }
-                !hangup && callRound.lastFramePrompt != null -> {
-                    framePrompt = callRound.lastFramePrompt
-                    frameXrayPrompt = callRound.lastXrayPrompt
-                    frameFallback = true
-                }
-            }
-            if (framePrompt != null) {
-                val prompt = framePrompt ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_generation_failed))
-                // 透视兜底（2026-12-21）：本轮点亮透视但 AI 没写合法的 [image_xray]（或解析没接住）
-                // 时，取本轮主帧提示词作为透视原文；全裸前后缀包装统一在生成时套（[generateCallFrame]），
-                // 这里保留未包装的原文，历史回灌给模型不会越套越长。
-                val xrayPrompt = if (xrayEnabled && frameXrayPrompt.isNullOrBlank()) {
-                    prompt
-                } else {
-                    frameXrayPrompt
-                }
-                frameXrayPrompt = xrayPrompt
-                val job: suspend () -> Unit = {
-                    generateCallFrame(
-                        sessionId, chatId, callRound.callId, prompt, frameDeclare, frameFallback,
-                        xrayPrompt = if (xrayEnabled) xrayPrompt else null,
-                        onMediaSettled,
-                        onXrayStarted = onXrayStarted,
-                        onXraySettled = onXraySettled,
-                    )
-                }
-                if (mediaScope != null) mediaScope.launch { job() } else job()
-            }
-        }
         // The shared clock moves to where the reply says this round ended — never behind its
-        // last message, and never backwards. 纯动作轮没有新消息，时间只跟模型声明走。
-        val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
-        val end = if (added.isEmpty()) stated else maxOf(stated, added.maxOf { it.createdAtMillis })
-        if (end > data.nowMillis) {
-            store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
+        // last message, and never backwards. 纯动作轮没有新消息，时间只跟模型声明走；
+        // 临时会话不推进（advanceClock=false，保持现状）。
+        if (strategy.advanceClock) {
+            val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
+            val end = if (outcome.added.isEmpty()) stated else maxOf(stated, outcome.added.maxOf { it.createdAtMillis })
+            if (end > data.nowMillis) {
+                store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
+            }
         }
         return CallRoundResult(
             ok = true,
-            hangup = parsed.any { it.action == WX_ACTION_HANG_UP },
-            framePrompt = framePrompt,
-            frameXrayPrompt = frameXrayPrompt,
-            frameDeclare = frameDeclare,
-            frameFallback = frameFallback,
-            incomingCall = incomingCall,
+            hangup = outcome.hangup,
+            framePrompt = outcome.framePrompt,
+            frameXrayPrompt = outcome.frameXrayPrompt,
+            frameDeclare = outcome.frameDeclare,
+            frameFallback = outcome.frameFallback,
+            incomingCall = outcome.incomingCall,
             topicCards = if (topicCardsOn) WechatReplyParser.extractTopicCards(reply) else emptyList(),
             // AI 用的道具（按出现顺序带次数）：调用方排队播特效。
             props = parsed.mapNotNull { line ->
@@ -606,6 +454,220 @@ class WechatComms(
                 prop?.takeIf { line.sender != WX_ME }?.let { it to count }
             },
         )
+    }
+
+    /**
+     * 正式聊天 / 视频通话的策略（§17.3 B1）：普通分支、预设分支与通话分支（触发语境、
+     * 整轮无台词重试）收在 [generate]；落库、[视频来电]、帧改道与兜底续帧收在 [apply]。
+     */
+    private inner class ContactRoundStrategy(
+        private val sessionId: String,
+        override val chatId: String,
+        /** null = 普通聊天轮；非 null = 通话轮（§3.2 视频通话设计文档）。 */
+        private val callRound: VideoCallRound?,
+        private val mediaScope: CoroutineScope?,
+        private val onMediaSettled: suspend () -> Unit,
+        private val onXrayStarted: suspend () -> Unit = {},
+        private val onXraySettled: suspend () -> Unit = {},
+    ) : ChatRoundStrategy {
+
+        override val allowEmptyLatest: Boolean get() = callRound?.opening == true
+
+        // 私聊普通轮只剔除普通待回复消息（视频通话消息全不计）；通话轮次沿用原口径。
+        override fun latestMessages(chat: WxChat): List<WxMessage> =
+            if (callRound == null) {
+                WechatPromptKit.latestPrivateUserMessages(chat)
+            } else {
+                WechatPromptKit.latestUserMessages(chat)
+            }
+
+        // 通话互动增强（§8.6/§8.8）：通话与聊天窗口各一个话题卡开关。
+        override fun topicCardsOn(settings: WechatSettings): Boolean =
+            if (callRound == null) settings.chatTopicCards else settings.callTopicCards
+
+        override suspend fun generate(
+            data: WechatData,
+            settings: WechatSettings,
+            chat: WxChat,
+            clock: Long,
+            config: ProviderConfig,
+            topicCardsOn: Boolean,
+        ): RoundGeneration {
+            val peerGroupText = settings.peerGroupText(data, chat)
+            val tier = settings.slotTier(chatPromptSlot(chat))
+            // 历史里有动作消息（act 非空）才追加「动作句不是台词」的说明（§8.8）。
+            val hasActHistory = callRound != null && chat.messages.any { it.act != null }
+            // 通话回复整轮只有括号动作、没有说出口的台词时重试一次（接通首轮常见）：
+            // 重试说明追加在通话规则之后（预设模式追加在优先级声明之前）。
+            var retryNote = ""
+            var attempt = 0
+            while (true) {
+                val reply = if (settings.presetMode) {
+                    // 预设模式：聊天回复走正文同款引擎管线，由导入的预设驱动（docs/WECHAT_PRESET_MODE_DESIGN.md）。
+                    // 预设读不出不静默回退旧路径——用户以为在用预设，回退会给出误导性的结果，直接报错。
+                    val engine = promptEngine
+                        ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                    val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+                        ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                    // 引擎的模板求值禁止主线程（正文在后台线程调 build），组装整段放 Default。
+                    val messages = withContext(Dispatchers.Default) {
+                        buildPresetModeMessages(
+                            sessionId, settings, data, chat, clock, config.providerType, preset, engine,
+                            callRound, retryNote, topicCardsOn, hasActHistory,
+                            xrayOn = callRound?.xrayOn == true && tierCallHasFrames(tier),
+                        )
+                    }
+                    when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+                        is Generated.Text -> generated.value
+                        Generated.Empty -> return RoundGeneration.Failed(UiStrings.get(S.wx_error_empty_reply))
+                        is Generated.Failed -> return RoundGeneration.Failed(UiStrings.get(S.wx_error_generation_failed))
+                    }
+                } else {
+                    val systemPrompt = buildChatPrompt(sessionId, settings, data, chat, clock, peerGroupText, callRound)
+                    // Same line format as the history block, then the format reminder (last thing read);
+                    // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
+                    val baseTurn = if (callRound == null) {
+                        WechatPromptKit.chatUserTurn(
+                            data, chat, clock, tier, peerGroupText,
+                            mediaFullCount = settings.effectiveMediaPromptFullCount,
+                            topicCards = settings.chatTopicCards,
+                        )
+                    } else {
+                        WechatPromptKit.chatCallUserTurn(
+                            data, chat, clock, tier, peerGroupText,
+                            opening = callRound.opening,
+                            outgoing = callRound.outgoing,
+                            userOpened = callRound.userOpened,
+                            elapsedMillis = callRound.elapsedMillis,
+                            lastFramePrompt = callRound.lastFramePrompt,
+                            settings = settings,
+                            topicCards = topicCardsOn,
+                            hasActHistory = hasActHistory,
+                            xrayOn = callRound.xrayOn && tierCallHasFrames(tier),
+                        )
+                    }
+                    val userTurn = if (retryNote.isBlank()) baseTurn else baseTurn + "\n\n" + retryNote
+                    when (val generated = runGeneration(config, systemPrompt, userTurn, settings)) {
+                        is Generated.Text -> generated.value
+                        // The call went through but carried no text: tell the user why instead of
+                        // blaming the API configuration.
+                        Generated.Empty -> return RoundGeneration.Failed(UiStrings.get(S.wx_error_empty_reply))
+                        is Generated.Failed -> return RoundGeneration.Failed(UiStrings.get(S.wx_error_generation_failed))
+                    }
+                }
+                if (attempt == 0 && callRound != null &&
+                    WechatReplyParser.isCallReplyWithoutSpeech(WechatReplyParser.parseLines(reply))
+                ) {
+                    attempt++
+                    retryNote = WechatPromptKit.CALL_SPEECH_RETRY_NOTE
+                    continue
+                }
+                return RoundGeneration.Reply(reply)
+            }
+        }
+
+        override suspend fun apply(
+            data: WechatData,
+            settings: WechatSettings,
+            chat: WxChat,
+            clock: Long,
+            reply: String,
+            parsed: List<WechatReplyParser.ParsedLine>,
+            windowOpen: () -> Boolean,
+        ): RoundApply {
+            val tier = settings.slotTier(chatPromptSlot(chat))
+            // The read/unread call happens now, not when the request was made: between tap and
+            // landing the user may have left the window.
+            val added = appendReply(
+                sessionId, chatId, data, reply, clock,
+                markUnread = !windowOpen(), mediaScope, onMediaSettled,
+                callId = callRound?.callId,
+            )
+            val actedOnly = parsed.any { it.action.isNotEmpty() }
+            val hangup = parsed.any { it.action == WX_ACTION_HANG_UP }
+            // 私聊回复里的 [视频来电]：置待处理来电（仅生图档单聊；群聊与通话轮次忽略）。
+            // 只写这一行的回复算成功的一轮，交给 app 级来电覆盖层（§1.4/§4.2 视频通话设计文档）。
+            var incomingCall = false
+            if (callRound == null &&
+                WechatReplyAssembler.acceptsIncomingCall(chat, settings.slotTier(WechatPromptSlot.SINGLE), parsed)
+            ) {
+                incomingCall = true
+                val pending = WxPendingCall(
+                    id = "call-in-${java.util.UUID.randomUUID()}",
+                    contactId = chat.contactId,
+                    createdAtMillis = clock,
+                )
+                runCatching {
+                    store.update(sessionId) { current ->
+                        WechatReplyAssembler.withIncomingCall(
+                            current, pending, missedText = UiStrings.get(S.wx_call_missed),
+                        )
+                    }
+                }
+            }
+            // 通话场景的帧改道（§3.3）：显式声明的 [图片] 行是帧；AI 没声明时兜底续帧
+            // （沿用上一帧提示词静默续帧，不落消息）；挂断的回复不再续帧。首帧未声明不出图。
+            // 文字版通话不生图：这个块整段跳过，帧提示词保持空（[视频通话·画面] 行已被 appendReply 滤掉）。
+            var framePrompt: String? = null
+            var frameXrayPrompt: String? = null
+            var frameDeclare = ""
+            var frameFallback = false
+            if (callRound != null && tierCallHasFrames(tier)) {
+                // 声明帧的解析结果直接取自行上的透传字段（xrayPrompt）——不要再对重建过的
+                // `[image]` 标签二次 parseMedia：重建标签里没有 xray 段，会把透视提示词丢掉。
+                val declaredLine = parsed.firstOrNull { it.type == WX_MSG_IMAGE }
+                val declared = declaredLine
+                    ?.let { WechatReplyParser.parseMedia(it.text, WX_MSG_IMAGE) }
+                    ?.takeIf { it.type == WX_MSG_IMAGE && it.prompt.isNotBlank() }
+                // 透视（2026-12-21 修正轮）：透视开关开着就要求 [image_xray]；
+                // 兜底续帧沿用上一帧的透视提示词（AI 没接住强制画面规则时不至于整个透视落空）。
+                val xrayEnabled = callRound.xrayOn
+                when {
+                    declared != null -> {
+                        framePrompt = declared.prompt
+                        frameXrayPrompt = declaredLine?.xrayPrompt
+                        frameDeclare = declared.declare
+                    }
+                    !hangup && callRound.lastFramePrompt != null -> {
+                        framePrompt = callRound.lastFramePrompt
+                        frameXrayPrompt = callRound.lastXrayPrompt
+                        frameFallback = true
+                    }
+                }
+                if (framePrompt != null) {
+                    val prompt = framePrompt ?: return RoundApply(added, actedOnly, hangup = hangup)
+                    // 透视兜底（2026-12-21）：本轮点亮透视但 AI 没写合法的 [image_xray]（或解析没接住）
+                    // 时，取本轮主帧提示词作为透视原文；全裸前后缀包装统一在生成时套（[generateCallFrame]），
+                    // 这里保留未包装的原文，历史回灌给模型不会越套越长。
+                    val xrayPrompt = if (xrayEnabled && frameXrayPrompt.isNullOrBlank()) {
+                        prompt
+                    } else {
+                        frameXrayPrompt
+                    }
+                    frameXrayPrompt = xrayPrompt
+                    val job: suspend () -> Unit = {
+                        generateCallFrame(
+                            sessionId, chatId, callRound.callId, prompt, frameDeclare, frameFallback,
+                            xrayPrompt = if (xrayEnabled) xrayPrompt else null,
+                            onMediaSettled,
+                            onXrayStarted = onXrayStarted,
+                            onXraySettled = onXraySettled,
+                        )
+                    }
+                    if (mediaScope != null) mediaScope.launch { job() } else job()
+                }
+            }
+            return RoundApply(
+                added = added,
+                actedOnly = actedOnly,
+                hangup = hangup,
+                incomingCall = incomingCall,
+                framePrompt = framePrompt,
+                frameXrayPrompt = frameXrayPrompt,
+                frameDeclare = frameDeclare,
+                frameFallback = frameFallback,
+            )
+        }
     }
 
     /** The slot whose rules one window's request is built from (see [WechatPromptKit.buildChatSystemPrompt]). */
