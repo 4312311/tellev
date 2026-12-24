@@ -7,7 +7,9 @@ import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyKnock
+import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatPromptSlot
+import app.tellev.core.wechat.WechatReplyAssembler
 import app.tellev.core.wechat.WxModuleTask
 import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.WxNearbyPerson
@@ -17,12 +19,14 @@ import app.tellev.core.wechat.slotTier
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MSG_IMAGE
+import app.tellev.core.wechat.WX_MSG_QUOTE
 import app.tellev.core.wechat.WX_MSG_REDPACKET
 import app.tellev.core.wechat.WX_MSG_TEXT
 import app.tellev.core.wechat.WX_MSG_TRANSFER
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.core.wechat.WxChat
+import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.feature.wechat.WxModuleHost
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,10 +80,11 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     // ----------------------------------------------------------------------
 
     /**
-     * 在临时会话里发一条消息并取回复（文字 / 语音 / 图片 / 视频都走正式聊天同一套解析与落库）。
-     * 忙态 / 计时 / 停止复用宿主的回复管线（chat id = 临时会话 id），发送即自动回复。
+     * 在临时会话里发一条消息（文字 / 语音 / 图片 / 视频，[quote] 非空 = 引用该条发出引用消息）。
+     * 与正式聊天同口径：**只落库不调 API**——生成中也能继续发，攒够后点「生成回复」一轮取回
+     * （[generateGreetingReply]）。生成中忙态由回复轮管理，这里不占。
      */
-    fun sendGreetingMessage(personId: String, text: String, type: String = WX_MSG_TEXT) {
+    fun sendGreetingMessage(personId: String, text: String, type: String = WX_MSG_TEXT, quote: WxMessage? = null) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         val snapshot = host.data.value
@@ -90,25 +95,72 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_error_time_not_synced))
             return
         }
-        // 同一聊天仍在生成时直接放弃（与正式聊天同一条忙态）。
-        val startedAt = host.beginReplyRound(personId) ?: return
         val userMessage = WechatGreetingOps.greetingMessage(
             personId, senderIsMe = true, text = trimmed, type = type, nowMillis = snapshot.nowMillis,
-        )
+        ).let { base ->
+            // 引用名与 WechatReplyAssembler.userMessage 同口径：我的 → 昵称，陌生人 → person.name。
+            if (quote == null) base else base.copy(
+                type = WX_MSG_QUOTE,
+                quoteSenderId = quote.senderId,
+                quoteSenderName = if (quote.senderId == WX_ME) snapshot.userInfo.nickname else person.name,
+                quoteText = quote.text.trim(),
+            )
+        }
+        host.scope.launch {
+            host.updatePhone { data ->
+                val segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
+                WechatGreetingOps.withUserGreetingMessage(data, personId, userMessage, segmentKey)
+            }
+        }
+        // 用户重新开口 = 被拒说明行翻篇。
+        _friendDenied.value = null
+    }
+
+    /** 「生成回复」：把攒下的待回复消息（可能多条）作为触发语境，让陌生人接一轮。 */
+    fun generateGreetingReply(personId: String) {
+        runGreetingRound(personId) { it }
+    }
+
+    /**
+     * 「重新生成」：删掉 [staleIds]（最近一轮 AI 消息）后重新取一轮。入口由窗口按
+     * [WechatPromptKit.lastReplyIds] 口径控制——该轮之前没有「我」的消息（敲门开场）不出现。
+     */
+    fun regenerateGreetingReply(personId: String, staleIds: List<String>, chatId: String) {
+        if (staleIds.isEmpty()) return
+        runGreetingRound(personId) { data ->
+            var next = data
+            for (id in staleIds) {
+                if (next.chat(chatId)?.messages?.any { msg -> msg.id == id } == true) {
+                    next = WechatReplyAssembler.deletedMessage(next, chatId, id)
+                }
+            }
+            next
+        }
+    }
+
+    /**
+     * 临时会话的一轮回复（忙态 / 计时 / 停止复用宿主回复管线）：[mutate] 在请求前改档
+     * （重新生成 = 删掉旧一轮），触发语境 = 攒下的全部待回复消息（[pendingTurnText]）。
+     */
+    private fun runGreetingRound(personId: String, mutate: (WechatData) -> WechatData) {
+        val snapshot = host.data.value
+        val person = snapshot.nearbyPeople.firstOrNull { it.id == personId } ?: return
+        if (person.promotedContactId != null) return
+        val chat = NearbyChatStore.chat(snapshot, personId)
+        if (NearbyChatStore.view(snapshot, personId)?.ended == true) return
+        if (!snapshot.timeSynced) {
+            host.reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        val turnText = pendingTurnText(chat)
+        val startedAt = host.beginReplyRound(personId) ?: return
         _busy.value = true
         val job = host.scope.launch {
             var success = false
             try {
                 val sessionId = host.sessionId.value
-                val segmentKey = WechatTimeFormat.nearbySegmentKey(host.data.value.nowMillis)
-                if (sessionId == null ||
-                    !host.updatePhone { WechatGreetingOps.withUserGreetingMessage(it, personId, userMessage, segmentKey) }
-                ) {
-                    return@launch
-                }
-                // 用户重新开口 = 被拒说明行翻篇。
-                _friendDenied.value = null
-                val result = host.comms.replyToNearbyChat(sessionId, personId, trimmed, mediaScope = host.scope)
+                if (sessionId == null || !host.updatePhone(mutate)) return@launch
+                val result = host.comms.replyToNearbyChat(sessionId, personId, turnText, mediaScope = host.scope)
                 success = result.ok
                 if (result.ok) {
                     // 话题卡：回复顺带 3 条下一句（骨架按开关解析，关着 = 空表清空）。
@@ -125,49 +177,25 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     }
 
     /**
-     * 没有新消息的一轮：用户刚在会话里发了红包 / 转账 / 语音等（由正式窗口落地），
-     * 点「生成回复」让陌生人接一轮——历史里已有动作消息，这里只补触发语境。
+     * 待回复消息的触发语境：与正式聊天同口径（[WechatPromptKit.latestPrivateUserMessages]，即
+     * 上一轮 AI 回复之后我发的全部普通消息，视频通话行不算），一条一行——文字 / 语音带内容，
+     * 红包 / 转账等动作消息只提醒（内容已在历史里）；引用消息带上被引用内容。
+     * 空表（纯续聊）退回「（继续聊）」。
      */
-    fun generateGreetingReply(personId: String) {
-        val snapshot = host.data.value
-        val person = snapshot.nearbyPeople.firstOrNull { it.id == personId } ?: return
-        if (person.promotedContactId != null) return
-        val chat = NearbyChatStore.view(snapshot, personId)
-        if (chat?.ended == true) return
-        if (!snapshot.timeSynced) {
-            host.reportError(UiStrings.get(S.wx_error_time_not_synced))
-            return
-        }
-        val lastMine = chat?.messages?.lastOrNull { it.senderId == WX_ME }
-        val turnText = when (lastMine?.type) {
-            WX_MSG_TEXT -> lastMine.text
-            WX_MSG_VOICE -> "（我发了一条语音）"
-            WX_MSG_REDPACKET -> "（我发了一个红包）"
-            WX_MSG_TRANSFER -> "（我发了一笔转账）"
-            WX_MSG_IMAGE -> "（我发了一张图片）"
-            WX_MSG_VIDEO -> "（我发了一段视频）"
-            null -> "（继续聊）"
-            else -> "（我发了一条消息）"
-        }
-        val startedAt = host.beginReplyRound(personId) ?: return
-        _busy.value = true
-        val job = host.scope.launch {
-            var success = false
-            try {
-                val sessionId = host.sessionId.value ?: return@launch
-                val result = host.comms.replyToNearbyChat(sessionId, personId, turnText, mediaScope = host.scope)
-                success = result.ok
-                if (result.ok) {
-                    host.publishChatTopics(personId, result.topicCards)
-                } else {
-                    host.reportError(result.error)
-                }
-            } finally {
-                _busy.value = false
-                host.endReplyRound(personId, startedAt, success)
+    private fun pendingTurnText(chat: WxChat?): String {
+        val pending = chat?.let { WechatPromptKit.latestPrivateUserMessages(it) }.orEmpty()
+        if (pending.isEmpty()) return "（继续聊）"
+        return pending.joinToString("\n") { msg ->
+            when (msg.type) {
+                WX_MSG_TEXT, WX_MSG_VOICE -> msg.text
+                WX_MSG_QUOTE -> "（引用「${msg.quoteSenderName}: ${msg.quoteText}」）${msg.text}"
+                WX_MSG_REDPACKET -> "（我发了一个红包）"
+                WX_MSG_TRANSFER -> "（我发了一笔转账）"
+                WX_MSG_IMAGE -> "（我发了一张图片）"
+                WX_MSG_VIDEO -> "（我发了一段视频）"
+                else -> "（我发了一条消息）"
             }
         }
-        host.trackReplyJob(personId, job)
     }
 
     // ----------------------------------------------------------------------

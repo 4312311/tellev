@@ -43,7 +43,8 @@ import app.tellev.feature.wechat.WxTopBar
 
 /**
  * 陌生人临时会话窗口：与正式聊天**同一套** [WechatChatWindow]，差异全部走 [ChatExtras]
- * （顶栏「加好友」、输入上方说明行 / 开场白、关掉联系人功能；发送走打招呼模块、发送即回复）。
+ * （顶栏「加好友」、输入上方说明行、关掉联系人功能；发送走打招呼模块只落库，「生成回复」
+ * /「重新生成」由打招呼模块按攒下的消息取一轮——与正式聊天同节奏）。
  * 数据仍是同一条 `chats` 里的临时会话（`nearbyPersonId` 标记），转正后原地变正式私聊。
  */
 @Composable
@@ -110,17 +111,18 @@ internal fun WxGreetingWindow(
                     }
                     },
                 emptyState = { WxEmptyHint() },
-                sendText = { text -> viewModel.greetingModule.sendGreetingMessage(personId, text.trim()) },
+                // 发送只落库（生成中也能继续发）；「生成回复」按钮统一触发一轮（含引用内容）。
+                sendText = { text, quote ->
+                    viewModel.greetingModule.sendGreetingMessage(personId, text.trim(), quote = quote)
+                },
                 sendVoice = { text ->
                     viewModel.greetingModule.sendGreetingMessage(personId, text, WX_MSG_VOICE)
                 },
-                // 发送即自动回复（按钮在生成中藏起）；红包 / 转账这类由正式窗口落地的动作
-// 不会自动触发，留下「生成回复」按钮按现有记录续一轮。
                 autoReply = false,
-                regenerate = false,
                 generateReply = { viewModel.greetingModule.generateGreetingReply(personId) },
+                regenerateReply = { ids -> viewModel.greetingModule.regenerateGreetingReply(personId, ids, chat.id) },
                 contactFeatures = false,
-                inputEnabled = !ended && !promoted && !busyChats.containsKey(chat.id),
+                inputEnabled = !ended && !promoted,
             ),
         )
     }

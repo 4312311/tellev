@@ -19,21 +19,23 @@ internal data class ChatExtras(
     val aboveInput: (@Composable ColumnScope.() -> Unit)? = null,
     /** 空会话占位。 */
     val emptyState: (@Composable () -> Unit)? = null,
-    /** 发送文字：覆盖正式聊天的 sendMessage（陌生人 → 打招呼模块）。 */
-    val sendText: ((String) -> Unit)? = null,
-    /** 发送语音：覆盖 sendVoiceMessage。 */
+    /** 发送文字（quote 非空 = 引用该条消息）：覆盖正式聊天的 sendMessage（陌生人 → 打招呼模块）。 */
+    val sendText: ((text: String, quote: WxMessage?) -> Unit)? = null,
+    /** 发送语音：覆盖 sendVoiceMessage（语音不带引用）。 */
     val sendVoice: ((String) -> Unit)? = null,
     /** 发送即自动回复：true 时隐藏「生成回复」按钮（本轮还在生成）。 */
     val autoReply: Boolean = false,
     /** ＋ 面板：红包 / 转账 / 视频通话 / AI 代发（陌生人默认也开）。 */
     val plusPanel: Boolean = true,
     /**
-     * ＋ 面板里的「重新生成」：默认开（正式聊天）；临时会话走打招呼提示词，没有对应的
-     * 重新生成语义——WxGreetingWindow 显式传 false 关掉。
+     * ＋ 面板里的「重新生成」：默认开。入口本身只在「最后一轮是 AI 回复」时出现
+     * （[WechatPromptKit.lastReplyIds] 口径）——敲门开场轮之前没有「我」的消息，天然不出现。
      */
     val regenerate: Boolean = true,
     /** 「生成回复」按钮的动作覆盖（陌生人 → 打招呼模块按现有记录续一轮）。 */
     val generateReply: (() -> Unit)? = null,
+    /** ＋ 面板「重新生成」的动作覆盖（陌生人 → 删最近一轮 AI 消息后续一轮）；空 = 正式聊天。 */
+    val regenerateReply: ((staleIds: List<String>) -> Unit)? = null,
     /** 联系人专属功能：资料 / 攻略 / TTS 菜单、引用、删除会话。 */
     val contactFeatures: Boolean = true,
     /** 输入总开关（对方结束 / 已转正时为 false；未同步另由窗口自己判）。 */

@@ -568,7 +568,8 @@ internal fun WechatChatWindow(
                                 menuForId = null
                                 deletingId = msg.id
                             },
-                            quoteEnabled = extras.contactFeatures,
+                            // 引用回复两种会话都开（临时会话由打招呼发送链路落引用消息）。
+                            quoteEnabled = true,
                             selecting = selecting,
                             selected = msg.id in selectedIds,
                             onToggleSelect = {
@@ -673,8 +674,8 @@ internal fun WechatChatWindow(
             )
         }
         // Answering with a quote: the message being answered sits above the input until it is
-        // sent or dropped.
-        messageById(quotingId)?.takeIf { !selecting && extras.contactFeatures }?.let { target ->
+        // sent or dropped. 引用回复两种会话都开（临时会话不再绑联系人身份）。
+        messageById(quotingId)?.takeIf { !selecting }?.let { target ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -733,7 +734,7 @@ internal fun WechatChatWindow(
                     val quoteTarget = messageById(quotingId)
                     val send = extras.sendText
                     if (send != null) {
-                        send(input)
+                        send(input, quoteTarget)
                     } else {
                         viewModel.sendMessage(chat.id, input, quoteTarget, quoteTarget?.let { quotedExcerpt(context, it) }.orEmpty())
                     }
@@ -771,7 +772,7 @@ internal fun WechatChatWindow(
                             lastReplyIds.takeIf { it.isNotEmpty() }?.let {
                                 WxPlusItem(stringResource(R.string.wx_plus_regenerate), WxIcRefresh, Wx.fg0) {
                                     close()
-                                    viewModel.regenerateReply(chat.id, it)
+                                    extras.regenerateReply?.invoke(it) ?: viewModel.regenerateReply(chat.id, it)
                                 }
                             }
                         } else null,
