@@ -2606,4 +2606,8 @@
     <string name="wx_hi_incoming_accept">수락</string>
     <string name="wx_hi_incoming_decline">정중히 거절</string>
     <string name="wx_hi_incoming_declined_note">상대의 친구 신청을 거절했습니다.</string>
+    <string name="wx_nearby_elapsed_label">얼마나 지났는지</string>
+    <string name="wx_nearby_elapsed_value">%1$d시간 %2$d분</string>
+    <string name="wx_nearby_worldbook_text">월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. \'경과 시간\'을 선택하면 세계가 그만큼 빨리 감깁니다.</string>
+    <string name="wx_nearby_worldbook_confirm">새로고침 시작</string>
 </resources>

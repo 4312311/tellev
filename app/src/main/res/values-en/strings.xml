@@ -2606,4 +2606,8 @@
     <string name="wx_hi_incoming_accept">Accept</string>
     <string name="wx_hi_incoming_decline">Decline</string>
     <string name="wx_hi_incoming_declined_note">You declined their friend request.</string>
+    <string name="wx_nearby_elapsed_label">How much time passed</string>
+    <string name="wx_nearby_elapsed_value">%1$d h %2$d min</string>
+    <string name="wx_nearby_worldbook_text">Scan the world book view for characters that have not appeared yet, and refresh everyone\'s mood and status. Pick how much time passed to fast-forward the world.</string>
+    <string name="wx_nearby_worldbook_confirm">Start refresh</string>
 </resources>

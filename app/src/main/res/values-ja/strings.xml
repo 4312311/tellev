@@ -2606,4 +2606,8 @@
     <string name="wx_hi_incoming_accept">同意</string>
     <string name="wx_hi_incoming_decline">婉拒</string>
     <string name="wx_hi_incoming_declined_note">相手の友達申請を断りました。</string>
+    <string name="wx_nearby_elapsed_label">どれだけ経過したか</string>
+    <string name="wx_nearby_elapsed_value">%1$d時間%2$d分</string>
+    <string name="wx_nearby_worldbook_text">ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。</string>
+    <string name="wx_nearby_worldbook_confirm">更新を開始</string>
 </resources>

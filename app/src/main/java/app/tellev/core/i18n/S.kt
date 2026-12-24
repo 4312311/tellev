@@ -2609,6 +2609,10 @@ object S {
     const val wx_hi_incoming_accept = "wx_hi_incoming_accept"
     const val wx_hi_incoming_decline = "wx_hi_incoming_decline"
     const val wx_hi_incoming_declined_note = "wx_hi_incoming_declined_note"
+    const val wx_nearby_elapsed_label = "wx_nearby_elapsed_label"
+    const val wx_nearby_elapsed_value = "wx_nearby_elapsed_value"
+    const val wx_nearby_worldbook_text = "wx_nearby_worldbook_text"
+    const val wx_nearby_worldbook_confirm = "wx_nearby_worldbook_confirm"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2616,7 +2620,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2604).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2608).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5248,9 +5252,13 @@ object S {
         "wx_hi_incoming_accept" to R.string.wx_hi_incoming_accept,
         "wx_hi_incoming_decline" to R.string.wx_hi_incoming_decline,
         "wx_hi_incoming_declined_note" to R.string.wx_hi_incoming_declined_note,
+        "wx_nearby_elapsed_label" to R.string.wx_nearby_elapsed_label,
+        "wx_nearby_elapsed_value" to R.string.wx_nearby_elapsed_value,
+        "wx_nearby_worldbook_text" to R.string.wx_nearby_worldbook_text,
+        "wx_nearby_worldbook_confirm" to R.string.wx_nearby_worldbook_confirm,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2604).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2608).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7882,5 +7890,9 @@ object S {
         "wx_hi_incoming_accept" to "同意",
         "wx_hi_incoming_decline" to "婉拒",
         "wx_hi_incoming_declined_note" to "你婉拒了对方的好友申请",
+        "wx_nearby_elapsed_label" to "过去了多久",
+        "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
+        "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。",
+        "wx_nearby_worldbook_confirm" to "开始刷新",
     )
 }

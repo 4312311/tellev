@@ -1013,3 +1013,7 @@ wx_hi_incoming_text_no_reason	对方觉得和你聊得来，想加你为好友�
 wx_hi_incoming_accept	同意
 wx_hi_incoming_decline	婉拒
 wx_hi_incoming_declined_note	你婉拒了对方的好友申请
+wx_nearby_elapsed_label	过去了多久
+wx_nearby_elapsed_value	%1$d 小时 %2$d 分
+wx_nearby_worldbook_text	按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。
+wx_nearby_worldbook_confirm	开始刷新

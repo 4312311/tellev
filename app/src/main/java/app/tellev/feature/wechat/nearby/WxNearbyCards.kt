@@ -130,6 +130,11 @@ internal fun WxNearbyPersonCard(
     person: WxNearbyPerson,
     placeName: String,
     greetedMe: Boolean,
+    /**
+     * 展示用的近况行（V4 §2.3：作息回落时与地点一起换；null = 直读存档 [WxNearbyPerson.statusText]）。
+     * 提示词组装不受影响——AI 始终拿真实存档值。
+     */
+    statusText: String? = null,
     /** 打招呼会话里还没看过的对方消息条数 → 「回复」按钮上的数字角标（0 = 不显示）。 */
     unreadMessages: Int = 0,
     /** 敲门还没看过（打开会话即算已读）→ 与未读消息一起点亮「回复」按钮的呼吸光圈。 */
@@ -242,10 +247,11 @@ internal fun WxNearbyPersonCard(
             Spacer(Modifier.height(8.dp))
             NearbyMoodChip(mood = mood.mood, reason = mood.reason)
         }
-        if (person.statusText.isNotBlank()) {
+        val shownStatus = statusText ?: person.statusText
+        if (shownStatus.isNotBlank()) {
             Spacer(Modifier.height(5.dp))
             Text(
-                person.statusText,
+                shownStatus,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = Wx.fg1,

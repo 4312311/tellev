@@ -58,6 +58,7 @@ import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
@@ -202,13 +203,17 @@ internal fun WechatMapPage(
         }
     }
 
-    // 地点卡的住客行：我（当前所在地 / myHomes 命中）+ 保底作息 home 指向这里的联系人。
+    // 地点卡的住客行：我（当前所在地 / myHomes 命中）+ 保底作息 home 指向这里的联系人 + 住在这里的陌生人（V4 §2.3④）。
     fun residentsOf(placeName: String): List<String> {
         val m = map ?: return emptyList()
         return buildList {
             if (placeName == mePlaceName || placeName in m.myHomes) add(meDisplayName)
             for (c in data.contacts) {
                 if (m.contactDefaults[c.id]?.home == placeName) add(c.displayName())
+            }
+            for (p in data.nearbyPeople) {
+                if (p.promotedContactId != null) continue // 转正者由联系人那条住客行覆盖，不重复列。
+                if (p.routine?.home == placeName) add(p.name)
             }
         }
     }
@@ -589,9 +594,13 @@ internal fun WechatMapPage(
     nearbyProfileId?.let { personId ->
         val person = data.nearbyPeople.firstOrNull { it.id == personId }
         if (person != null) {
+            // V4 §2.3：作息回落只影响 UI 呈现（提示词组装直读存档值）。
+            val effective = WechatRoutine.effectiveNearby(data, person, data.nowMillis)
+            val shownPlace = effective?.first ?: person.placeName
             WxNearbyProfileSheet(
                 person = person,
-                placeName = map?.places?.firstOrNull { it.name == person.placeName }?.displayName.orEmpty(),
+                placeName = map?.places?.firstOrNull { it.name == shownPlace }?.displayName.orEmpty(),
+                statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {

@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -53,9 +55,11 @@ import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.Wx
+import app.tellev.feature.wechat.WxClockWheelDialog
 import app.tellev.feature.wechat.WxActionSheet
 import app.tellev.feature.wechat.WxActionSheetItem
 import app.tellev.feature.wechat.WxAvatar
@@ -106,6 +110,8 @@ internal fun WechatNearbyPage(
     var tagPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var blockPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var refreshConfirm by rememberSaveable { mutableStateOf(false) }
+    // 「刷新世界书陌生人」弹层（V4 §1.1：原来直接跑，现在先选「过去了多久」再确认）。
+    var worldbookDialog by rememberSaveable { mutableStateOf(false) }
     // 标签筛选（V2 §9.2：列表顶部有标签时显示筛选 chips；空 = 不筛）。
     var selectedTag by rememberSaveable { mutableStateOf("") }
 
@@ -139,6 +145,11 @@ internal fun WechatNearbyPage(
             viewModel.consumeError()
         }
     }
+
+    // V4 §2.3：作息回落只影响 UI 呈现——列表卡 / 档案面板显示回落后的地点与状态，
+    // 提示词组装仍直读存档值（AI 推演要用真实存档）。null = 状态新鲜或没作息表，直读存档。
+    fun effectiveOf(person: WxNearbyPerson): Pair<String, String>? =
+        WechatRoutine.effectiveNearby(data, person, data.nowMillis)
 
     val localPeople = data.nearbyPeople.filter { it.region.isBlank() }
     // 两种红点分开：头像呼吸环 = 本批新人（isNew）；「回复」按钮上的数字角标 = 还没看过的对方消息。
@@ -208,7 +219,7 @@ internal fun WechatNearbyPage(
                         refreshConfirm = true
                     }
                 },
-                onRefreshWorldbook = { if (!busy) module.refreshWorldbooks() },
+                onRefreshWorldbook = { if (!busy) worldbookDialog = true },
             )
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
@@ -254,9 +265,11 @@ internal fun WechatNearbyPage(
                         }
                     }
                     items(shownPeople, key = { it.id }) { person ->
+                        val effective = effectiveOf(person)
                         PersonRow(
                             person = person,
-                            map = map,
+                            placeName = effective?.first ?: person.placeName,
+                            statusText = effective?.second,
                             unreadMessages = unreadByPerson[person.id] ?: 0,
                             knockUnseen = knockUnseen(person),
                             hasConversation = person.id in conversationIds,
@@ -325,9 +338,11 @@ internal fun WechatNearbyPage(
     profilePersonId?.let { personId ->
         val person = data.nearbyPeople.firstOrNull { it.id == personId }
         if (person != null) {
+            val effective = effectiveOf(person)
             WxNearbyProfileSheet(
                 person = person,
-                placeName = person.placeName,
+                placeName = effective?.first ?: person.placeName,
+                statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 onDismiss = { profilePersonId = null },
                 onGreet = {
@@ -490,11 +505,21 @@ internal fun WechatNearbyPage(
         NearbyRefreshConfirmDialog(
             data = data,
             onDismiss = { refreshConfirm = false },
-            onConfirm = { keptIds ->
+            onConfirm = { keptIds, elapsedMinutes ->
                 val candidates = nearbyRefreshCandidates(data)
                 val dropIds = candidates.filterNot { it.id in keptIds }.mapTo(HashSet()) { it.id }
-                module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds))
+                module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds), elapsedMinutes)
                 refreshConfirm = false
+            },
+        )
+    }
+
+    if (worldbookDialog) {
+        NearbyWorldbookDialog(
+            onDismiss = { worldbookDialog = false },
+            onConfirm = { elapsedMinutes ->
+                module.refreshWorldbooks(elapsedMinutes)
+                worldbookDialog = false
             },
         )
     }
@@ -502,8 +527,8 @@ internal fun WechatNearbyPage(
     if (createDialog) {
         NearbyCreateDialog(
             onDismiss = { createDialog = false },
-            onCreate = { prompt, count ->
-                module.createNearby(prompt, count)
+            onCreate = { prompt, count, elapsedMinutes ->
+                module.createNearby(prompt, count, elapsedMinutes)
                 createDialog = false
             },
         )
@@ -515,11 +540,12 @@ internal fun WechatNearbyPage(
     }
 }
 
-/** 卡片回调胶水：地点名解析 + 回调上抛。 */
+/** 卡片回调胶水：地点名 / 近况（作息回落后的展示值）解析 + 回调上抛。 */
 @Composable
 private fun PersonRow(
     person: WxNearbyPerson,
-    map: app.tellev.core.wechat.WxMapData?,
+    placeName: String,
+    statusText: String?,
     unreadMessages: Int,
     knockUnseen: Boolean,
     hasConversation: Boolean,
@@ -530,7 +556,8 @@ private fun PersonRow(
 ) {
     WxNearbyPersonCard(
         person = person,
-        placeName = person.placeName,
+        placeName = placeName,
+        statusText = statusText,
         greetedMe = person.greetedMe,
         unreadMessages = unreadMessages,
         knockUnseen = knockUnseen,
@@ -706,11 +733,15 @@ private fun NearbyTabs(selected: Int, onSelect: (Int) -> Unit) {
     Spacer(Modifier.height(2.dp))
 }
 
-/** 「＋ 想让附近有谁？」弹层：提示词 + 人数（1~5）→ createNearby（第 3 类，创建即持久）。 */
+/**
+ * 「＋ 想让附近有谁？」弹层：提示词 + 人数（1~5）+ 时间快进（V4 §1.1）→ createNearby
+ * （第 3 类，创建即持久）。
+ */
 @Composable
-private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
+private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int, Long) -> Unit) {
     var prompt by rememberSaveable { mutableStateOf("") }
     var count by rememberSaveable { mutableIntStateOf(2) }
+    var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_create_entry),
@@ -734,17 +765,82 @@ private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int) ->
                     Text("$count", fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.padding(horizontal = 8.dp))
                     WxTextButton(text = "＋", onClick = { if (count < NEARBY_CREATE_MAX) count += 1 })
                 }
+                NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
             }
         },
         confirmText = stringResource(R.string.wx_nearby_create_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
         confirmEnabled = prompt.isNotBlank(),
-        onConfirm = { onCreate(prompt.trim(), count) },
+        onConfirm = { onCreate(prompt.trim(), count, elapsedMinutes) },
     )
 }
 
 /** 用户一次最多创建的附近人数（表单 1~5；与 core 常量一致）。 */
 private const val NEARBY_CREATE_MAX = 5
+
+/**
+ * 「刷新世界书陌生人」弹层（V4 §1.1）：原来点按钮直接跑，现在先一句说明 + 时间快进 + 确认。
+ */
+@Composable
+private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
+    var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_nearby_refresh_worldbook),
+        content = {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(R.string.wx_nearby_worldbook_text),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = Wx.fg1,
+                )
+                NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+            }
+        },
+        confirmText = stringResource(R.string.wx_nearby_worldbook_confirm),
+        dismissText = stringResource(R.string.wx_nearby_cancel),
+        onConfirm = { onConfirm(elapsedMinutes) },
+    )
+}
+
+/**
+ * 「过去了多久」一行（V4 §1.1）：标签 + 当前值，点开复用 [WxClockWheelDialog] 的双列滚轮
+ * （时 0–23 / 分 0–59，默认 1:00）。控件表达的是「过去了多久」（时长），不是钟点。
+ */
+@Composable
+private fun NearbyElapsedRow(elapsedMinutes: Long, onChange: (Long) -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.wx_nearby_elapsed_label),
+            fontSize = 15.sp,
+            color = Wx.fg1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            ctx.getString(R.string.wx_nearby_elapsed_value, elapsedMinutes / 60, elapsedMinutes % 60),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Wx.brand,
+            modifier = Modifier.clickable { picking = true },
+        )
+    }
+    if (picking) {
+        WxClockWheelDialog(
+            title = stringResource(R.string.wx_nearby_elapsed_label),
+            hour = (elapsedMinutes / 60).toInt().coerceIn(0, 23),
+            minute = (elapsedMinutes % 60).toInt().coerceIn(0, 59),
+            hourLabel = stringResource(R.string.wx_time_wheel_hour),
+            minuteLabel = stringResource(R.string.wx_time_wheel_minute),
+            done = stringResource(R.string.wx_nearby_confirm),
+            cancel = stringResource(R.string.wx_nearby_cancel),
+            onConfirm = { h, m -> onChange(h * 60L + m) },
+            onDismiss = { picking = false },
+        )
+    }
+}
 
 /** 列表顶部的标签筛选 chips（V2 §9.2）：点选中的 chip 再点一次取消。 */
 @Composable
@@ -840,12 +936,13 @@ private fun NearbyTagDialog(
  * 换一批确认层（V2 §9.3）：列出所有「可刷」的随机陌生人（排除世界书角色、用户创建、已转正），
  * 勾选语义 = **保留**；默认只勾聊过天 / 有标签的人；「全部保留」全选 / 再点全不选；
  * 确认时没勾的人刷掉，勾着的空白新人自动打「保留」标签（下次默认继续勾）。
+ * 层内加「过去了多久」时间控件（V4 §1.1），确认后世界快进对应时长。
  */
 @Composable
 private fun NearbyRefreshConfirmDialog(
     data: app.tellev.core.wechat.WechatData,
     onDismiss: () -> Unit,
-    onConfirm: (Set<String>) -> Unit,
+    onConfirm: (Set<String>, Long) -> Unit,
 ) {
     // 可刷的人：本地、非世界书角色、非用户创建、未转正（纯函数供单测，UI 直接用同一份）。
     val candidates = remember(data.nearbyPeople) { nearbyRefreshCandidates(data) }
@@ -853,12 +950,15 @@ private fun NearbyRefreshConfirmDialog(
     val kept = remember(candidates) {
         mutableStateListOf<String>().apply { addAll(nearbyRefreshDefaultKept(candidates)) }
     }
+    var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
     val allKept = candidates.isNotEmpty() && kept.size == candidates.size
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_confirm_title),
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+                Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (candidates.isEmpty()) {
@@ -902,7 +1002,7 @@ private fun NearbyRefreshConfirmDialog(
         },
         confirmText = stringResource(R.string.wx_nearby_refresh_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(kept.toSet()) },
+        onConfirm = { onConfirm(kept.toSet(), elapsedMinutes) },
     )
 }
 

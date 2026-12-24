@@ -522,7 +522,10 @@ internal fun wxMapResolvePeople(
     for (p in data.nearbyPeople) {
         // 已转正且联系人还在档：统一只画联系人那条（同一人不再重复出现两个头像）。
         if (p.promotedContactId != null && data.contact(p.promotedContactId) != null) continue
-        val placeName = p.placeName.trim()
+        // V4 §2.3：心情档过期且有作息表 → 位置与状态文案一起按作息回落（UI 呈现层，
+        // 提示词组装仍直读存档值）。
+        val effective = WechatRoutine.effectiveNearby(data, p, data.nowMillis)
+        val placeName = (effective?.first ?: p.placeName).trim()
         val region = if (placeName.isEmpty()) p.region.trim() else ""
         if (placeName.isEmpty() && region.isEmpty()) continue
         add(
@@ -534,7 +537,7 @@ internal fun wxMapResolvePeople(
                 avatarFile = p.avatarPath?.takeIf { it.isNotBlank() }
                     ?.let { File(root, it).takeIf { f -> f.isFile } },
                 mood = p.mood?.mood?.takeIf { it.isNotBlank() },
-                statusText = p.statusText,
+                statusText = effective?.second ?: p.statusText,
                 placeName = placeName,
                 region = region,
                 friend = p.interacted || p.promotedContactId != null,

@@ -57,9 +57,12 @@ internal fun WxNearbyProfileSheet(
     /** TA 当时主动找你的原因（敲门的 reason；转正后显示）。 */
     knockReason: String = "",
     onOpenMoments: (() -> Unit)? = null,
+    /** 展示用的状态行（V4 §2.3：作息回落时与地点一起换；null = 直读存档值）。 */
+    statusText: String? = null,
 ) {
     val promoted = person.promotedContactId != null
     val profile = person.profile
+    val shownStatus = statusText ?: person.statusText
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -116,9 +119,9 @@ internal fun WxNearbyProfileSheet(
                             color = Wx.fg1,
                             modifier = Modifier.padding(top = 4.dp),
                         )
-                        if (person.statusText.isNotBlank()) {
+                        if (shownStatus.isNotBlank()) {
                             Text(
-                                person.statusText,
+                                shownStatus,
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                                 color = Wx.fg1,
