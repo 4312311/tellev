@@ -2330,6 +2330,7 @@ wx_nearby_greet	Say hi	挨拶する	인사하기
 wx_nearby_reply	Reply	返信	답장
 wx_nearby_greeted_me_header	%1$d person(s) said hi to you	%1$d人があなたに挨拶しました	%1$d명이 먼저 인사했어요
 wx_nearby_tag_chatted	Chatted	会話済み	대화함
+wx_nearby_tag_new	New	新着	새로
 wx_nearby_tag_friend	Friend	友達	친구
 wx_nearby_tag_worldbook	World book	世界書	월드북
 wx_nearby_unknown_place	Unknown place	不明な場所	알 수 없는 장소
@@ -2363,8 +2364,8 @@ wx_nearby_error_no_map	The map is not initialized yet: generate it once on the M
 wx_nearby_error_parse	This batch did not come through, please try again	この一枚は生成できませんでした。もう一度お試しください	이 배치를 생성하지 못했어요. 다시 시도해 주세요
 wx_nearby_error_no_worlds	No world books attached: pick one in World book settings first	世界書が未選択です。先に「世界書設定」で選んでください	월드북이 선택되지 않았습니다. 먼저 '월드북 설정'에서 선택하세요
 wx_nearby_scan_empty	No usable character entries found in this scan	今回のスキャンでは使えるキャラクター項目が見つかりませんでした	이번 스캔에서 사용할 수 있는 캐릭터 항목을 찾지 못했습니다
-wx_nearby_knock_setting	Knocks per refresh segment	更新ごとの訪問人数	갱신 구간당 방문 인원
-wx_nearby_knock_setting_hint	How many people may knock on you per refresh segment; 0 disables knocking (existing knocks are kept)	1更新あたり最大で何人まで挨拶に来るか。0 で自発的な訪問をオフにします（済んだ訪問はそのまま）	갱신 구간당 먼저 인사할 수 있는 최대 인원입니다. 0이면 먼저 다가오지 않으며(이미 온 인사는 유지)
+wx_nearby_knock_setting	Minimum knocks per segment	1更新あたり最低訪問人数	갱신 구간당 최소 방문 인원
+wx_nearby_knock_setting_hint	How many people should knock at least per refresh segment; if the AI writes fewer, the app adds one from the profile. 0 = no guarantee	1更新あたり最低で何人に挨拶に来させるか。AI が足りない分はプロフィールから補います。0 = 保証なし	갱신 구간마다 최소 몇 명이 먼저 인사할지입니다. AI가 부족하면 프로필로 보충합니다. 0 = 보장 없음
 wx_nearby_knock_option	%1$d people	%1$d 人	%1$d명
 wx_map_empty_hint	No map yet. The world you are in will be drawn here from the story worldview, with places and people on it.	まだ地図がありません。入ると世界観からあなたのいる世界の地図が描かれ、場所と人物が載ります。	아직 지도가 없습니다. 들어가면 세계관을 바탕으로 당신의 세계 지도가 그려지고, 장소와 인물이 표시됩니다.
 wx_map_draw	Draw the map	地図を描く	지도 그리기
@@ -2376,6 +2377,12 @@ wx_map_errors_hint	Regenerate, or tell the AI what is wrong.	再生成するか�
 wx_map_feedback_hint	Describe the problem, e.g. a park out of bounds, places too crowded…	問題を説明してください。例：公園が範囲外、場所が混みすぎ…	문제를 설명해 주세요. 예: 공원이 범위를 벗어남, 장소가 너무 좁음…
 wx_map_feedback_submit	Submit	送信	제출
 wx_map_recenter	Back to my position	自分の位置へ戻る	내 위치로 돌아가기
+wx_map_me_label	Me	私	나
+wx_map_me_field_location	Now at	現在の場所	현재 위치
+wx_map_me_field_homes	Home	住まい	거처
+wx_map_me_location_unknown	Unknown	不明	알 수 없음
+wx_map_filter_all	All	すべて	전체
+wx_map_filter_people_count	People %1$d	キャラ %1$d	캐릭터 %1$d
 wx_map_fallback_whole	Coordinates fully auto-corrected	座標を全体フォールバックで修正しました	좌표 전체 자동 보정됨
 wx_map_fallback_fixed	Some coordinates corrected	一部の座標を修正しました	일부 좌표 보정됨
 wx_map_more_people	+%1$d	+%1$d	+%1$d
@@ -2442,6 +2449,7 @@ wx_feed_refresh	Refresh	更新	새로고침
 wx_feed_section_title	Nearby feed	近所の投稿	근처 동적
 wx_feed_empty	No posts yet — tap Refresh to let people nearby speak up	まだ投稿がありません。「更新」で近所の人に書いてもらいましょう	아직 동적이 없어요. '새로고침'을 눌러 근처 사람들에게 쓰게 해보세요
 wx_feed_image_placeholder	Picture pending	画像は生成待ち	이미지 생성 대기 중
+wx_feed_video_placeholder	Video pending	動画は生成待ち	동영상 생성 대기 중
 wx_feed_like	Like	いいね	좋아요
 wx_feed_comment	Comment	コメント	댓글
 wx_feed_no_comments	No comments yet	コメントはまだありません	아직 댓글이 없어요
@@ -2483,7 +2491,8 @@ wx_person_field_appearance	Looks	外見	외모
 wx_person_field_figure	Figure	体型	체형
 wx_person_field_personality	Personality	性格	성격
 wx_person_field_speech	Speech style	話し方	말투
-wx_person_field_relations	Relations	関係	관계
+wx_person_field_relations	Social relations	社会関係	사회적 관계
+wx_person_field_relation_to_me	Relationship with me	私との関係	나와의 관계
 wx_person_field_bio	Background	背景	배경
 wx_person_field_status	Recently	近況	근황
 wx_person_field_notes	Recent posts	最近の投稿	최근 소식
@@ -2536,6 +2545,8 @@ wx_map_menu_remove	Delete place	地点を削除	장소 삭제
 wx_map_remove_confirm_text	Someone lives at or frequents "%1$s". Delete anyway?	「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？	"%1$s"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?
 wx_map_remove_confirm_ok	Delete	削除	삭제
 wx_person_field_signature	Signature	署名	서명
+wx_person_field_age	Age	年齢	나이
+wx_person_age_value	%1$d years old	%1$d歳	%1$d세
 wx_person_field_age_band	Age range	年齢層	연령대
 wx_person_hidden_title	Hidden layer (what they won't tell strangers)	隠し層（他人には知られたくないこと）	숨겨진 층(낯선 사람에게 알려주고 싶지 않은 것)
 wx_person_field_job_real	Real occupation	本当の職業	실제 직업
@@ -2544,6 +2555,10 @@ wx_person_field_hobbies	Hobbies	趣味	취미
 wx_person_field_love_status	Relationship status	恋愛状況	연애 상태
 wx_person_field_schedule	Daily rhythm	生活リズム	생활 리듬
 wx_person_field_social_class	Social class	社会階層	사회 계층
+wx_person_field_shade	Crowd depth	立ち位置	층위
+wx_shade_none	Ordinary	普通	일반
+wx_shade_gray	Gray-area	グレー業種	회색 업종
+wx_shade_dark	Illegal	違法	불법
 wx_person_field_intent	Intent	来意	내의
 wx_person_field_secret	Secret	秘密	비밀
 wx_person_field_knock_reason	Why they reached out to you	TA があなたに接触した理由	상대가 먼저 다가온 이유
@@ -2568,6 +2583,8 @@ wx_nearby_refresh_confirm_title	Refresh batch	一括更新	새로고침
 wx_nearby_refresh_drop_header	Will remove (%1$d)	削除対象（%1$d）	삭제할 사람(%1$d)
 wx_nearby_refresh_keep_header	Keep (%1$d)	保持（%1$d）	유지(%1$d)
 wx_nearby_refresh_keep_all	Keep all	すべて保持	모두 유지
+wx_nearby_refresh_keep_summary	Keeping %1$d of %2$d	%1$d / %2$d 人を保持	%2$d명 중 %1$d명 유지
+wx_nearby_refresh_no_candidates	No random strangers to refresh; confirming only creates new people	更新できるランダムな人はいません。確定すると新しい人だけ生成します	새로고침할 랜덤 낯선 사람이 없습니다. 확인하면 새 사람만 생성됩니다
 wx_nearby_refresh_confirm	Confirm refresh	更新を確認	새로고침 확정
 wx_nearby_never_chatted	Never chatted	未チャット	대화 없음
 wx_nearby_chatted_lines	%1$d messages	%1$d 件のやり取り	%1$d개 대화
@@ -2575,3 +2592,12 @@ wx_person_moments_title	Their Moments	TA のモーメント	상대의 모먼트
 wx_person_moments_count	%1$d posts	%1$d 件の投稿	게시물 %1$d개
 wx_nearby_tag_stranger	Stranger	他人	낯선 사람
 wx_profile_entry_moments	Their Moments	TA のモーメント	상대의 모먼트
+wx_menu_chat_topic_cards	AI reply suggestions	AIに返信候補を考えさせる	AI가 답장 추천을 만들기
+wx_hi_friend_notice_title	Friend request	友達申請	친구 신청
+wx_hi_reject_notice	They declined your friend request: %1$s	相手はあなたの友達申請を断りました：%1$s	상대가 친구 신청을 거절했습니다: %1$s
+wx_hi_reject_notice_no_reason	They declined your friend request.	相手はあなたの友達申請を断りました。	상대가 친구 신청을 거절했습니다.
+wx_hi_incoming_title	%1$s wants to add you as a friend	%1$s が友達になりたがっています	%1$s 님이 친구가 되고 싶어 합니다
+wx_hi_incoming_text_no_reason	They enjoyed the chat and want to add you as a friend.	話が合ったようで、友達になりたいそうです。	대화가 즐거웠는지 친구가 되고 싶어 합니다.
+wx_hi_incoming_accept	Accept	同意	수락
+wx_hi_incoming_decline	Decline	婉拒	정중히 거절
+wx_hi_incoming_declined_note	You declined their friend request.	相手の友達申請を断りました。	상대의 친구 신청을 거절했습니다.

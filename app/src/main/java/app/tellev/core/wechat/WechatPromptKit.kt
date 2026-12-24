@@ -1049,8 +1049,10 @@ object WechatPromptKit {
             append("联系人（只能使用这些名字）：\n")
             contacts.forEach { c ->
                 append("- ").append(contactPromptName(c))
-                if (c.relation.isNotBlank()) append("，关系：").append(c.relation)
-                if (c.persona.isNotBlank()) append("，人设：").append(c.persona.take(STORY_PERSONA_CHARS))
+                val relation = WechatGreetingOps.contactRelationText(data, c)
+                if (relation.isNotBlank()) append("，关系：").append(relation)
+                val persona = WechatGreetingOps.contactPersonaText(data, c)
+                if (persona.isNotBlank()) append("，人设：").append(persona.take(STORY_PERSONA_CHARS))
                 append('\n')
             }
         }.trimEnd('\n')
@@ -1386,6 +1388,8 @@ object WechatPromptKit {
         peerGroupText: String = "",
         call: Boolean = false,
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
+        /** 聊天窗口话题卡开关：回复结束后附 3 条可点选的下一句话。 */
+        topicCards: Boolean = false,
     ): String {
         val latest = if (call) latestUserMessages(chat) else latestPrivateUserMessages(chat)
         val history = formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, mediaTier, mediaFullCount = mediaFullCount)
@@ -1398,7 +1402,13 @@ object WechatPromptKit {
             (if (call) "" else callHistoryGuard(data, chat, mediaTier)) +
             groupPacketReminder(chat) +
             (if (call) "" else userVoiceReminder(chat))
-        return history + "\n\n" + expandMacros(reminder, buildChatMacros(data, chat, nowMillis))
+        val macros = buildChatMacros(data, chat, nowMillis)
+        val topicRule = if (topicCards && !call) {
+            "\n\n" + expandMacros(TOPIC_CARDS_RULE, macros)
+        } else {
+            ""
+        }
+        return history + "\n\n" + expandMacros(reminder, macros) + topicRule
     }
 
     /**
@@ -1406,7 +1416,7 @@ object WechatPromptKit {
      * 「视频通话提示词」的用户永远没有话题卡。两条通话请求路径都追加、与 CALL 槽位并列；
      * `callTopicCards` 关闭时不追加、也不解析。
      */
-    private const val TOPIC_CARDS_RULE =
+    internal const val TOPIC_CARDS_RULE =
         "【话题卡】回复结束后，在 </wechat> 之后另起一个块，给出 3 条 {{user}} 接下来可能想说的话：\n" +
             "<topics>\n- …\n- …\n- …\n</topics>\n" +
             "每条 5~20 字，用 {{user}} 的口吻、对着{{chatName}}说，能直接当下一句发出去；" +
@@ -1702,15 +1712,28 @@ object WechatPromptKit {
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
 
-        // Persona block for the peer(s) of this window.
-        val personas = chatMembers(chat).mapNotNull { data.contact(it) }
+        // Persona block for the peer(s) of this window. 临时会话（附近人）没有联系人记录，
+        // 用档案补上——视频通话 / AI 代发等正式提示词路径也读得到对端是谁。
+        val tempPeer = data.temporaryPeer(chat)
+        val personas = if (tempPeer != null) {
+            buildString {
+                append("- ").append(tempPeer.name)
+                if (tempPeer.gender.isNotBlank()) append("，性别：").append(tempPeer.gender)
+                val relation = tempPeer.profile.relationToMe
+                if (relation.isNotBlank()) append("，关系：").append(expandNames(relation))
+                val persona = WechatGreetingOps.contactPersonaText(tempPeer)
+                if (persona.isNotBlank()) append("，人设：").append(expandNames(persona))
+            }
+        } else chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 buildString {
                     append("- ").append(contactPromptName(c))
                     if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                    if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
-                    if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
@@ -1759,13 +1782,25 @@ object WechatPromptKit {
         if (peerGroupText.isNotBlank()) sb.append("\n$peerGroupText\n")
         if (memberPrivateText.isNotBlank()) sb.append("\n$memberPrivateText\n")
         // The window's peers, under a name that fits "the user writes to them".
-        val personas = chatMembers(chat).mapNotNull { data.contact(it) }
+        // 临时会话用附近档案补对端（代发的目标人设）。
+        val tempPeer = data.temporaryPeer(chat)
+        val personas = if (tempPeer != null) {
+            buildString {
+                append("- ").append(tempPeer.name)
+                val relation = tempPeer.profile.relationToMe
+                if (relation.isNotBlank()) append("，关系：").append(expandNames(relation))
+                val persona = WechatGreetingOps.contactPersonaText(tempPeer)
+                if (persona.isNotBlank()) append("，人设：").append(expandNames(persona))
+            }
+        } else chatMembers(chat).mapNotNull { data.contact(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 buildString {
                     append("- ").append(contactPromptName(c))
-                    if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
-                    if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【聊天对象】\n$personas\n")
@@ -1783,7 +1818,9 @@ object WechatPromptKit {
 
     fun buildChatMacros(data: WechatData, chat: WxChat, nowMillis: Long): Map<String, String> {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis))
-        val members = chatMembers(chat).mapNotNull { data.contact(it) }
+        val tempPeer = data.temporaryPeer(chat)
+        val members = if (tempPeer != null) tempPeer.name
+        else chatMembers(chat).mapNotNull { data.contact(it) }
             .joinToString("、", transform = ::contactPromptName)
         return mapOf(
             "user" to data.userInfo.nickname.ifBlank { "User" },
@@ -3038,8 +3075,10 @@ object WechatPromptKit {
             buildString {
                 append("- ").append(contactPromptName(c))
                 if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                if (c.relation.isNotBlank()) append("，关系：${expandNames(c.relation)}")
-                if (c.persona.isNotBlank()) append("，人设：${expandNames(c.persona)}")
+                val relation = WechatGreetingOps.contactRelationText(data, c)
+                if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
+                val persona = WechatGreetingOps.contactPersonaText(data, c)
+                if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
             }
         }
         if (personas.isNotBlank()) sb.append("\n【联系人】\n$personas\n")
@@ -3080,5 +3119,12 @@ fun WechatData.momentPromptName(authorId: String): String = when {
 /** Prompt name of a window: the peer's nickname, or the group name. */
 fun WechatData.chatPromptName(chat: WxChat): String = when (chat.type) {
     WX_CHAT_GROUP -> chat.groupName
-    else -> contact(chat.contactId)?.let(::contactPromptName).orEmpty()
+    else -> contact(chat.contactId)?.let(::contactPromptName)
+        ?: nearbyPeople.firstOrNull { it.id == chat.nearbyPersonId }?.name.orEmpty()
 }
+
+/** 临时会话（附近人）的对端档案；正式联系人 / 群聊返回 null。 */
+internal fun WechatData.temporaryPeer(chat: WxChat): WxNearbyPerson? =
+    if (chat.type == WX_CHAT_SINGLE && chat.nearbyPersonId.isNotBlank()) {
+        nearbyPeople.firstOrNull { it.id == chat.nearbyPersonId }
+    } else null

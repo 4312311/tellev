@@ -254,7 +254,8 @@ object WechatWalletOps {
         .joinToString("\n") { contact ->
             buildString {
                 append("- ").append(contact.displayName())
-                if (contact.relation.isNotBlank()) append("（${contact.relation}）")
+                val relation = WechatGreetingOps.contactRelationText(data, contact)
+                if (relation.isNotBlank()) append("（${relation}）")
             }
         }
 

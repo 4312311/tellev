@@ -30,19 +30,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
+import app.tellev.feature.wechat.ChatExtras
+import app.tellev.feature.wechat.WechatChatWindow
+import app.tellev.feature.wechat.WxIcAddFriends
+import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxInputBar
+import app.tellev.feature.wechat.WxNoticeBar
+import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
 
 /**
- * 打招呼临时会话窗口（M5；设计纪要 §5 / §15.4）。由附近的人页（M4）在 WxSlideOver 里推入；
- * 半临时会话——不进主聊天列表、不挂未读角标、无朋友圈 / 红包 / 转账 / 语音视频通话 / 通讯录
- * 功能。消息类型支持 文字 / 语音（占位）/ 图片（占位）；顶栏「加好友」发申请走 AI 裁决，
- * 同意后转正成正式联系人并回退到附近页。
+ * 陌生人临时会话窗口：与正式聊天**同一套** [WechatChatWindow]，差异全部走 [ChatExtras]
+ * （顶栏「加好友」、输入上方说明行 / 开场白、关掉联系人功能；发送走打招呼模块、发送即回复）。
+ * 数据仍是同一条 `chats` 里的临时会话（`nearbyPersonId` 标记），转正后原地变正式私聊。
  */
 @Composable
 internal fun WxGreetingWindow(
@@ -51,110 +57,76 @@ internal fun WxGreetingWindow(
     onBack: () -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
-    val busy by viewModel.greetingModule.busy.collectAsState()
     val friendDenied by viewModel.greetingModule.friendDenied.collectAsState()
     val notice by viewModel.greetingModule.notice.collectAsState()
+    val busyChats by viewModel.busyChats.collectAsState()
     val person = data.nearbyPeople.firstOrNull { it.id == personId }
-    val chat = data.greetingChats.firstOrNull { it.personId == personId }
     val promoted = person?.promotedContactId != null
-
-    var draft by remember { mutableStateOf("") }
-    var openers by remember { mutableStateOf<List<String>>(emptyList()) }
+    val chat = NearbyChatStore.chat(data, personId)
+    val greeting = NearbyChatStore.view(data, personId)
+    val ended = greeting?.ended == true
+    val incomingFriendRequest = greeting?.pendingFriendRequest == true && !promoted
     var showFriendDialog by remember { mutableStateOf(false) }
 
-    // 输入禁用：对方结束了（或兜底：已转正）；被拒说明行只是提示，加好友按钮仍在顶栏。
-    val inputEnabled = !busy && chat?.ended != true && !promoted
-    val messages = chat?.messages.orEmpty()
-    val listState = rememberLazyListState()
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.scrollToItem(messages.size - 1)
+    // 空会话先建出来（窗口按 chat 渲染；发送落库 / 已读游标都依赖它）。
+    LaunchedEffect(personId) {
+        if (person != null && person.promotedContactId == null) viewModel.ensureNearbyChat(personId)
     }
-    // 进了会话 = 敲门已被看到：地图头像上的徽章熄灭（只亮一次）。
-    LaunchedEffect(personId) { viewModel.greetingModule.markKnockSeen(personId) }
+    // 进了会话 / 新消息落下 = 已读：地图徽章熄灭、回复按钮角标清零。
+    LaunchedEffect(personId, greeting?.messages?.size) { viewModel.greetingModule.markKnockSeen(personId) }
 
-    Column(Modifier.fillMaxSize().background(Wx.bg0)) {
-        WxTopBar(
-            title = person?.name.orEmpty().ifBlank { stringResource(R.string.wx_hi_title) },
-            subtitle = stringResource(R.string.wx_hi_subtitle),
+    if (chat == null) {
+        // ensureNearbyChat 是异步的：第一帧先画空壳，避免闪到别的会话。
+        Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+            WxTopBar(
+                title = person?.name.orEmpty().ifBlank { stringResource(R.string.wx_hi_title) },
+                subtitle = stringResource(R.string.wx_hi_subtitle),
+                onBack = onBack,
+            )
+            Box(Modifier.fillMaxSize().weight(1f)) { WxEmptyHint() }
+        }
+    } else {
+        WechatChatWindow(
+            viewModel = viewModel,
+            data = data,
+            chat = chat,
+            generating = busyChats.containsKey(chat.id),
             onBack = onBack,
-            actions = {
-                if (!promoted) {
-                    WxTextButton(
-                        text = stringResource(R.string.wx_hi_add_friend),
-                        onClick = { showFriendDialog = true },
-                    )
-                }
-            },
-        )
-        if (promoted) {
-            WxNoteLine(stringResource(R.string.wx_hi_promoted_note))
-        } else if (chat?.ended == true) {
-            WxNoteLine(stringResource(R.string.wx_hi_ended_note))
-        } else if (friendDenied != null) {
-            WxNoteLine(friendDenied.orEmpty())
-        }
-        Box(Modifier.fillMaxSize().weight(1f)) {
-            if (messages.isEmpty()) {
-                WxEmptyHint()
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        WxGreetingBubble(
-                            message = message,
-                            personName = person?.name.orEmpty(),
-                            myName = data.userInfo.nickname.ifBlank { "User" },
-                        )
+            extras = ChatExtras(
+                subtitle = { stringResource(R.string.wx_hi_subtitle) },
+                topActions = {
+                    if (!promoted && person != null) {
+                        // 图标式「加好友」：比文字按钮轻，和顶栏其他图标同规格。
+                        androidx.compose.material3.IconButton(onClick = { showFriendDialog = true }) {
+                            WxIcon(
+                                WxIcAddFriends,
+                                contentDescription = stringResource(R.string.wx_hi_add_friend),
+                                tint = Wx.fg0,
+                            )
+                        }
                     }
-                }
-            }
-        }
-        if (openers.isNotEmpty()) {
-            WxOpenerChips(
-                openers = openers,
-                onPick = { draft = it },
-                onClear = { openers = emptyList() },
-            )
-        }
-        WxInputBar(
-            value = draft,
-            onValueChange = { draft = it },
-            enabled = inputEnabled,
-            placeholder = stringResource(
-                if (inputEnabled) R.string.wx_hi_input_hint else R.string.wx_hi_input_disabled,
-            ),
-            sendLabel = stringResource(R.string.wx_send),
-            onSend = {
-                val text = draft.trim()
-                if (text.isEmpty()) return@WxInputBar
-                draft = ""
-                openers = emptyList()
-                viewModel.greetingModule.sendGreetingMessage(personId, text)
-            },
-            // 打招呼会话本期只收文字：收到的语音 / 图片气泡只做展示占位。
-            onVoiceTap = {},
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Wx.bg0)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            WxTextButton(
-                text = stringResource(
-                    if (busy) R.string.wx_hi_openers_loading else R.string.wx_hi_openers_button,
-                ),
-                onClick = {
-                    if (busy) return@WxTextButton
-                    viewModel.greetingModule.aiOpeners(personId) { loaded -> openers = loaded }
                 },
-            )
-        }
+                aboveInput = {
+                    when {
+                        promoted -> WxNoteLine(stringResource(R.string.wx_hi_promoted_note))
+                        ended -> WxNoteLine(stringResource(R.string.wx_hi_ended_note))
+                        friendDenied != null -> WxNoteLine(friendDenied.orEmpty())
+                    }
+                    },
+                emptyState = { WxEmptyHint() },
+                sendText = { text -> viewModel.greetingModule.sendGreetingMessage(personId, text.trim()) },
+                sendVoice = { text ->
+                    viewModel.greetingModule.sendGreetingMessage(personId, text, WX_MSG_VOICE)
+                },
+                // 发送即自动回复（按钮在生成中藏起）；红包 / 转账这类由正式窗口落地的动作
+// 不会自动触发，留下「生成回复」按钮按现有记录续一轮。
+                autoReply = false,
+                regenerate = false,
+                generateReply = { viewModel.greetingModule.generateGreetingReply(personId) },
+                contactFeatures = false,
+                inputEnabled = !ended && !promoted && !busyChats.containsKey(chat.id),
+            ),
+        )
     }
 
     if (showFriendDialog && person != null) {
@@ -167,20 +139,32 @@ internal fun WxGreetingWindow(
         )
     }
 
-    // 转正成功的一次性提示：确认后回退到附近页（那里能看到新联系人）。
-    notice?.let { text ->
+    // 对方主动加你为好友：同意 → 原地转正；婉拒 → 标记处理过，之后不再提。
+    if (incomingFriendRequest) {
         WxDialog(
-            onDismiss = {
-                viewModel.greetingModule.clearNotice()
-                onBack()
-            },
-            title = stringResource(R.string.wx_hi_promoted_title),
+            onDismiss = {},
+            title = stringResource(R.string.wx_hi_incoming_title, person?.name.orEmpty()),
+            text = greeting?.friendRequestReason.orEmpty()
+                .ifBlank { stringResource(R.string.wx_hi_incoming_text_no_reason) },
+            confirmText = stringResource(R.string.wx_hi_incoming_accept),
+            onConfirm = { viewModel.greetingModule.acceptIncomingFriendRequest(personId) },
+            dismissText = stringResource(R.string.wx_hi_incoming_decline),
+            onDismissConfirm = { viewModel.greetingModule.rejectIncomingFriendRequest(personId) },
+        )
+    }
+
+    // 好友申请结果的一次性提示（同意 / 婉拒都有）：转正后回退到附近页，婉拒留在会话里。
+    notice?.let { text ->
+        val dismissNotice = {
+            viewModel.greetingModule.clearNotice()
+            if (promoted) onBack()
+        }
+        WxDialog(
+            onDismiss = dismissNotice,
+            title = stringResource(R.string.wx_hi_friend_notice_title),
             text = text,
             confirmText = stringResource(R.string.wx_ok),
-            onConfirm = {
-                viewModel.greetingModule.clearNotice()
-                onBack()
-            },
+            onConfirm = dismissNotice,
         )
     }
 }

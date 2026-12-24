@@ -26,6 +26,22 @@ object WechatReplyAssembler {
         val contactName: String = "",
     )
 
+    /** 回复行里的名字 → 身份：只用于寻名，不落盘（不是虚拟联系人）。 */
+    private data class MemberRef(val id: String, val displayName: String, val nickname: String)
+
+    /**
+     * 寻名名册：联系人 / 群成员走 [WechatPromptKit.chatMembers] + contacts；传入 [peerName]
+     * （附近人的显示名）时给单聊补一条同名条目。陌生人的 id 不在 contacts 里，不补的话
+     * 发送人名、引用名与动作归属名都会空。正式联系人传 null，名册与原来完全一致。
+     */
+    private fun memberRefs(data: WechatData, chat: WxChat, peerName: String?): List<MemberRef> {
+        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+            .map { MemberRef(it.id, it.displayName(), it.nickname) }
+        if (chat.type == WX_CHAT_GROUP || peerName.isNullOrBlank()) return members
+        if (chat.contactId.isBlank() || members.any { it.id == chat.contactId }) return members
+        return members + MemberRef(chat.contactId, peerName, peerName)
+    }
+
     /**
      * Parsed lines as stored messages of [chat]. Stamped times resolve against [clock] and never
      * precede the window's last message; an unstamped line takes the clock. In a window that has
@@ -52,8 +68,13 @@ object WechatReplyAssembler {
          * legitimately carry `{{wxMe}}` lines, so they leave this false.
          */
         aiReply: Boolean = false,
+        /**
+         * 单聊对端是附近人时的显示名（person.name）：它的 id 不在 contacts 里，不注入的话
+         * 发送人 / 引用 / 动作归属的名字都会空。正式联系人传 null（默认，行为不变）。
+         */
+        peerName: String? = null,
     ): List<WxMessage> {
-        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+        val members = memberRefs(data, chat, peerName)
         val myName = data.userInfo.nickname.ifBlank { "User" }
         val now = clock
         val newMessages = mutableListOf<WxMessage>()
@@ -76,9 +97,9 @@ object WechatReplyAssembler {
         // chat — the peer. An unknown name in a group stays a raw label.
         fun senderOf(name: String?): Pair<String, String> {
             if (name != null && name == myName) return WX_ME to myName
-            val member = members.firstOrNull { name != null && (it.displayName() == name || it.nickname == name) }
-            if (member != null) return member.id to member.displayName()
-            if (chat.type != WX_CHAT_GROUP) return chat.contactId to ""
+            val member = members.firstOrNull { name != null && (it.displayName == name || it.nickname == name) }
+            if (member != null) return member.id to member.displayName
+            if (chat.type != WX_CHAT_GROUP) return chat.contactId to peerName.orEmpty()
             return "" to name.orEmpty()
         }
 
@@ -92,8 +113,10 @@ object WechatReplyAssembler {
             } ?: return null
             return when {
                 hit.senderId == WX_ME -> WX_ME to myName
-                hit.senderId.isNotBlank() ->
-                    hit.senderId to (data.contact(hit.senderId)?.displayName() ?: hit.senderName)
+                hit.senderId.isNotBlank() -> hit.senderId to (
+                    data.contact(hit.senderId)?.displayName()
+                        ?: hit.senderName.ifBlank { if (hit.senderId == chat.contactId) peerName.orEmpty() else "" }
+                    )
                 else -> "" to hit.senderName
             }
         }
@@ -105,7 +128,7 @@ object WechatReplyAssembler {
             // it to the peer instead of rendering it as the user's own message.
             val inverted = aiReply && chat.type != WX_CHAT_GROUP && rawSenderId == WX_ME
             val (senderId, senderName) = if (inverted) {
-                chat.contactId to data.contact(chat.contactId)?.displayName().orEmpty()
+                chat.contactId to (data.contact(chat.contactId)?.displayName() ?: peerName.orEmpty())
             } else {
                 rawSenderId to rawSenderName
             }
@@ -322,16 +345,18 @@ object WechatReplyAssembler {
         chat: WxChat,
         data: WechatData,
         lines: List<WechatReplyParser.ParsedLine>,
+        /** 同 [messagesFromLines]：单聊对端是附近人时的显示名；正式联系人传 null。 */
+        peerName: String? = null,
     ): List<ResolvedAction> {
         if (lines.none { it.action.isNotEmpty() }) return emptyList()
-        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
-        fun contactOf(name: String): WxContact? =
-            members.firstOrNull { it.displayName() == name || it.nickname == name }
+        val members = memberRefs(data, chat, peerName)
+        fun contactOf(name: String): MemberRef? =
+            members.firstOrNull { it.displayName == name || it.nickname == name }
         fun resolve(name: String?): Pair<String, String> {
             val clean = name?.trim().orEmpty()
             if (clean.isEmpty()) return "" to ""
             val contact = contactOf(clean)
-            return (contact?.id ?: "") to (contact?.displayName() ?: clean)
+            return (contact?.id ?: "") to (contact?.displayName ?: clean)
         }
         // 本回复内已认领目标的 id：领取与转账各一个池，按新到旧依次消费；群红包记已排队的
         // 名单（多行动作行加起来不能超过份额，同一成员也不重复领）。
@@ -388,7 +413,7 @@ object WechatReplyAssembler {
                             out += ResolvedAction(WX_ACTION_CLAIMED, target.id, id, shown)
                         }
                     } else {
-                        val shown = data.contact(chat.contactId)?.displayName().orEmpty()
+                        val shown = (data.contact(chat.contactId)?.displayName() ?: peerName.orEmpty())
                             .ifBlank { resolve(line.text.ifBlank { null }).second }
                         out += ResolvedAction(WX_ACTION_CLAIMED, target.id, chat.contactId, shown)
                     }
@@ -585,7 +610,8 @@ object WechatReplyAssembler {
             val created = mutableListOf<String>()
             var momentApply: WechatMomentsOps.MomentApply? = null
             for (block in WechatReplyParser.extractReplyBlocks(floor.content)) {
-                val routed = routeBlock(data, chats, block)
+                // 正文只路由到联系人 / 群聊；陌生人的临时会话即使 id 撞上也不接正文块（§5）。
+                val routed = routeBlock(data, chats.filter { it.nearbyPersonId.isBlank() }, block)
                 if (routed == null) {
                     unrouted++
                     continue

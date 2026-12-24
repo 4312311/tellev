@@ -3,18 +3,30 @@ package app.tellev.feature.wechat.greeting
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.WorldBook
+import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatPromptSlot
 import app.tellev.core.wechat.WxModuleGeneration
+import app.tellev.core.wechat.WechatReplyParser
 import app.tellev.core.wechat.WxModuleTask
 import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.moduleTaskMaterials
 import app.tellev.core.wechat.promptText
+import app.tellev.core.wechat.slotTier
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MSG_IMAGE
+import app.tellev.core.wechat.WX_MSG_REDPACKET
 import app.tellev.core.wechat.WX_MSG_TEXT
+import app.tellev.core.wechat.WX_MSG_TRANSFER
+import app.tellev.core.wechat.WX_MSG_VIDEO
+import app.tellev.core.wechat.WX_MSG_VOICE
+import app.tellev.core.wechat.WxMessage
+import app.tellev.core.wechat.WxChat
+import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.feature.wechat.WxModuleHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +34,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 打招呼闭环模块（M5；设计纪要 §5 / §8 / §16 / §17.2）。
- * 负责：半临时会话（不进 chats、不挂角标，读 SINGLE 档位文本作底）、加好友裁决
+ * 负责：临时会话（进 chats、`nearbyPersonId` 标记；不挂主列表角标，读 SINGLE 档位文本作底）、加好友裁决
  * （同意 / 婉拒 / 拒绝，解析失败重试一次仍失败按婉拒）、转正建档、印象标签、主动敲门
  * （[WechatNearbyKnock] 的实现）。AI 调用一律走 [WxModuleHost.comms] 的 `runModuleGeneration`；
  * 落库变换与解析都是 [WechatGreetingOps] 的纯函数，本类只串流程与报错。
@@ -45,18 +57,18 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     fun clearNotice() { _notice.value = null }
 
     /**
-     * 用户在地图上点开（或从任何入口进入）这个人的打招呼会话 → 敲门徽章熄灭。
-     * 只改 [app.tellev.core.wechat.WxGreetingChat.knockSeen]，不碰消息记录。
+     * 进 / 停留在某人的打招呼会话 → 敲门徽章熄灭、已有消息全部算已读（回复按钮数字角标清零）。
+     * 会话开着时每来一条新消息都会再调一次，保证生成中的回复落下时直接读掉。
      */
     fun markKnockSeen(personId: String) {
-        val chat = host.data.value.greetingChats.firstOrNull { it.personId == personId } ?: return
-        if (chat.knockSeen) return
+        val chat = NearbyChatStore.view(host.data.value, personId) ?: return
+        if (chat.knockSeen && chat.readMessageCount == chat.messages.size) return
         host.scope.launch {
             host.updatePhone { data ->
-                data.copy(
-                    greetingChats = data.greetingChats.map {
-                        if (it.personId == personId && !it.knockSeen) it.copy(knockSeen = true) else it
-                    },
+                val current = NearbyChatStore.view(data, personId) ?: return@updatePhone data
+                NearbyChatStore.put(
+                    data,
+                    current.copy(knockSeen = true, readMessageCount = current.messages.size),
                 )
             }
         }
@@ -66,41 +78,94 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     // 临时会话
     // ----------------------------------------------------------------------
 
-    /** 在临时会话里发一条消息并取回复（文字 / 语音 / 图片都转成对应的流格式）。 */
-    fun sendGreetingMessage(personId: String, text: String) {
-        if (text.isBlank() || _busy.value) return
+    /**
+     * 在临时会话里发一条消息并取回复（文字 / 语音 / 图片 / 视频都走正式聊天同一套解析与落库）。
+     * 忙态 / 计时 / 停止复用宿主的回复管线（chat id = 临时会话 id），发送即自动回复。
+     */
+    fun sendGreetingMessage(personId: String, text: String, type: String = WX_MSG_TEXT) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val snapshot = host.data.value
+        val person = snapshot.nearbyPeople.firstOrNull { it.id == personId } ?: return
+        if (person.promotedContactId != null) return
+        if (NearbyChatStore.view(snapshot, personId)?.ended == true) return
+        if (!snapshot.timeSynced) {
+            host.reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        // 同一聊天仍在生成时直接放弃（与正式聊天同一条忙态）。
+        val startedAt = host.beginReplyRound(personId) ?: return
+        val userMessage = WechatGreetingOps.greetingMessage(
+            personId, senderIsMe = true, text = trimmed, type = type, nowMillis = snapshot.nowMillis,
+        )
+        runGreetingRound(personId, startedAt, userMessage, trimmed)
+    }
+
+    /**
+     * 没有新消息的一轮：用户刚在会话里发了红包 / 转账 / 语音等（由正式窗口落地），
+     * 点「生成回复」让陌生人接一轮——历史里已有动作消息，这里只补触发语境。
+     */
+    fun generateGreetingReply(personId: String) {
+        val snapshot = host.data.value
+        val person = snapshot.nearbyPeople.firstOrNull { it.id == personId } ?: return
+        if (person.promotedContactId != null) return
+        val chat = NearbyChatStore.view(snapshot, personId)
+        if (chat?.ended == true) return
+        if (!snapshot.timeSynced) {
+            host.reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        val lastMine = chat?.messages?.lastOrNull { it.senderId == WX_ME }
+        val turnText = when (lastMine?.type) {
+            WX_MSG_TEXT -> lastMine.text
+            WX_MSG_VOICE -> "（我发了一条语音）"
+            WX_MSG_REDPACKET -> "（我发了一个红包）"
+            WX_MSG_TRANSFER -> "（我发了一笔转账）"
+            WX_MSG_IMAGE -> "（我发了一张图片）"
+            WX_MSG_VIDEO -> "（我发了一段视频）"
+            null -> "（继续聊）"
+            else -> "（我发了一条消息）"
+        }
+        val startedAt = host.beginReplyRound(personId) ?: return
+        runGreetingRound(personId, startedAt, null, turnText)
+    }
+
+    /** 跑一轮打招呼生成（可选先落一条用户消息）；忙态 / 计时 / 停止在 finally 统一收尾。 */
+    private fun runGreetingRound(
+        personId: String,
+        startedAt: Long,
+        userMessage: WxMessage?,
+        userTurnText: String,
+    ) {
         _busy.value = true
-        host.scope.launch {
+        val job = host.scope.launch {
+            var success = false
             try {
-                val snapshot = host.data.value
-                if (!snapshot.timeSynced) {
-                    host.reportError(UiStrings.get(S.wx_error_time_not_synced))
-                    return@launch
-                }
-                val person = snapshot.nearbyPeople.firstOrNull { it.id == personId }
-                if (person == null || person.promotedContactId != null) return@launch
-                if (snapshot.greetingChats.firstOrNull { it.personId == personId }?.ended == true) return@launch
-                val now = snapshot.nowMillis
+                val person = host.data.value.nearbyPeople.firstOrNull { it.id == personId } ?: return@launch
+                val now = host.data.value.nowMillis
                 val segmentKey = WechatTimeFormat.nearbySegmentKey(now)
-                val userMessage = WechatGreetingOps.greetingMessage(
-                    personId, senderIsMe = true, text = text, type = WX_MSG_TEXT, nowMillis = now,
-                )
-                if (!host.updatePhone { WechatGreetingOps.withUserGreetingMessage(it, personId, userMessage, segmentKey) }) {
-                    return@launch
+                if (userMessage != null) {
+                    if (!host.updatePhone { WechatGreetingOps.withUserGreetingMessage(it, personId, userMessage, segmentKey) }) {
+                        return@launch
+                    }
+                    // 用户重新开口 = 被拒说明行翻篇。
+                    _friendDenied.value = null
                 }
-                // 用户重新开口 = 被拒说明行翻篇。
-                _friendDenied.value = null
                 val current = host.data.value
-                val chat = current.greetingChats.firstOrNull { it.personId == personId }
+                val chat = NearbyChatStore.view(current, personId)
                 val sessionId = host.sessionId.value
                 val settings = host.settingsStore.load()
+                val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
                 val profileText = profileTextOf(current, person)
                 val history = WechatGreetingOps.greetingHistoryText(current, chat)
-                val userTurn = WechatGreetingOps.greetingUserTurn(text, current.userInfo.nickname.ifBlank { "User" }, person.name)
+                val userTurn = WechatGreetingOps.greetingUserTurn(userTurnText, current.userInfo.nickname.ifBlank { "User" }, person.name)
                 // 预设模式走聊天预设路径同款构造（V2 §2.2：character=档案、persona=我、楼层=打招呼记录、
                 // 尾注=SINGLE 槽文本 + 陌生人框架）；普通模式走 buildGreetingPrompt 拼接。
                 val generated = if (sessionId != null && settings.presetMode) {
-                    runPresetGreeting(sessionId, settings, current, person, now, profileText, history, userTurn)
+                    runPresetGreeting(
+                        sessionId, settings, current, person, now, profileText, history, userTurn,
+                        mediaTier, topicCards = settings.chatTopicCards,
+                    )
                 } else {
                     val prompt = WechatGreetingOps.buildGreetingPrompt(
                         settingsSingleText = settings.promptText(WechatPromptSlot.SINGLE),
@@ -111,6 +176,8 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                         nowMillis = now,
                         chat = chat,
                         knockReason = chat?.knockReason.orEmpty(),
+                        mediaTier = mediaTier,
+                        topicCards = settings.chatTopicCards,
                     )
                     host.comms.runModuleGeneration(prompt, userTurn)
                 }
@@ -118,16 +185,39 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     host.reportError(generated.error)
                     return@launch
                 }
-                val turn = WechatGreetingOps.parseGreetingTurn(generated.text, personId, now)
+                // 话题卡：回复顺带 3 条下一句（开关关着 = 清空）。
+                host.publishChatTopics(
+                    personId,
+                    if (settings.chatTopicCards) WechatReplyParser.extractTopicCards(generated.text) else emptyList(),
+                )
+                val turn = WechatGreetingOps.parseGreetingTurn(
+                    generated.text,
+                    chat = current.chats.firstOrNull { it.nearbyPersonId == personId }
+                        ?: WxChat(id = personId, type = WX_CHAT_SINGLE, contactId = personId, nearbyPersonId = personId),
+                    data = current,
+                    personId = personId,
+                    nowMillis = now,
+                    mediaTier = mediaTier,
+                )
                 if (turn.messages.isEmpty()) {
                     host.reportError(UiStrings.get(S.wx_error_parse_failed))
                     return@launch
                 }
                 host.updatePhone { WechatGreetingOps.applyGreetingTurn(it, personId, turn, segmentKey) }
+                // 档位允许的图片 / 视频：落地后在后台按同一条媒体管线生成（聊天统一后零新增代码）。
+                val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
+                val chatId = NearbyChatStore.chat(host.data.value, personId)?.id ?: personId
+                if (media.isNotEmpty() && sessionId != null) {
+                    // 文字先落地、图在后台填（与正式聊天同一口径）：生图不扣住这一轮的忙态 / 计时。
+                    host.scope.launch { host.comms.startMedia(sessionId, chatId, media) }
+                }
+                success = true
             } finally {
                 _busy.value = false
+                host.endReplyRound(personId, startedAt, success)
             }
         }
+        host.trackReplyJob(personId, job)
     }
 
     /** 打招呼临时会话的预设路径（V2 §2.2）：尾注 = SINGLE 槽文本 + 陌生人框架。 */
@@ -140,6 +230,8 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
         profileText: String,
         historyText: String,
         userTurn: String,
+        mediaTier: String? = null,
+        topicCards: Boolean = false,
     ): WxModuleGeneration {
         val tail = WechatGreetingOps.greetingFrameText(
             person = person,
@@ -147,7 +239,8 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
             placeName = placeNameOf(data, person),
             data = data,
             nowMillis = nowMillis,
-            knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
+            knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
+            mediaTier = mediaTier,
         ).let { frame ->
             val slot = app.tellev.core.wechat.WechatPromptKit.expandMacros(
                 settings.promptText(WechatPromptSlot.SINGLE),
@@ -157,7 +250,13 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     "chatType" to "私聊",
                 ),
             )
-            listOf(slot, frame).filter { it.isNotBlank() }.joinToString("\n\n")
+            val topicRule = if (topicCards) {
+                app.tellev.core.wechat.WechatPromptKit.expandMacros(
+                    app.tellev.core.wechat.WechatPromptKit.TOPIC_CARDS_RULE,
+                    app.tellev.core.wechat.WechatPromptKit.buildChatMacros(data, data.chats.firstOrNull { it.nearbyPersonId == person.id } ?: WxChat(id = person.id, type = WX_CHAT_SINGLE, contactId = person.id, nearbyPersonId = person.id), nowMillis),
+                )
+            } else ""
+            listOf(slot, frame, topicRule).filter { it.isNotBlank() }.joinToString("\n\n")
         }
         return host.comms.runPresetGreeting(
             sessionId = sessionId,
@@ -199,7 +298,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     )
                     return@launch
                 }
-                val chat = snapshot.greetingChats.firstOrNull { it.personId == personId }
+                val chat = NearbyChatStore.view(snapshot, personId)
                 val sessionId = host.sessionId.value
                 val prompt = WechatGreetingOps.buildFriendRequestPrompt(
                     person = person,
@@ -266,7 +365,15 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
     /** 同意：可能附带的一句回复照常解析进临时会话，然后整段转正。 */
     private suspend fun applyFriendAgree(personId: String, reply: String, reason: String) {
         val snapshot = host.data.value
-        val turn = WechatGreetingOps.parseGreetingTurn(reply, personId, snapshot.nowMillis)
+        val turn = WechatGreetingOps.parseGreetingTurn(
+            reply,
+            chat = snapshot.chats.firstOrNull { it.nearbyPersonId == personId }
+                ?: WxChat(id = personId, type = WX_CHAT_SINGLE, contactId = personId, nearbyPersonId = personId),
+            data = snapshot,
+            personId = personId,
+            nowMillis = snapshot.nowMillis,
+            mediaTier = host.settingsStore.load().slotTier(WechatPromptSlot.SINGLE),
+        )
         val segmentKey = WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)
         host.updatePhone { data ->
             val afterTurn = WechatGreetingOps.applyGreetingTurn(data, personId, turn, segmentKey)
@@ -287,6 +394,50 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
             WechatGreetingOps.withRejectMessage(counted, personId, reason, data.nowMillis)
         }
         _friendDenied.value = reason.ifBlank { UiStrings.get(S.wx_hi_rejected_note) }
+        // 「通过 / 拒绝都要有通知」：拒绝也弹一次结果层，不只留一行灰字。
+        _notice.value = if (reason.isBlank()) {
+            UiStrings.get(S.wx_hi_reject_notice_no_reason)
+        } else {
+            UiStrings.get(S.wx_hi_reject_notice, reason)
+        }
+    }
+
+    /** AI 主动加好友：用户同意 → 原地转正（与用户发起后同意同一条路径）。 */
+    fun acceptIncomingFriendRequest(personId: String) {
+        host.scope.launch {
+            val now = host.data.value.nowMillis
+            host.updatePhone { data ->
+                val chat = NearbyChatStore.view(data, personId)
+                val cleared = if (chat == null) data else NearbyChatStore.put(
+                    data,
+                    chat.copy(
+                        pendingFriendRequest = false,
+                        friendRequestReason = "",
+                        friendRequestSettled = true,
+                    ),
+                )
+                WechatGreetingOps.promoteToContact(cleared, personId, now)
+            }
+            _notice.value = UiStrings.get(S.wx_hi_promoted_text_no_reason)
+        }
+    }
+
+    /** AI 主动加好友：用户婉拒 → 清挂起并标记已处理（之后对方不再提）。 */
+    fun rejectIncomingFriendRequest(personId: String) {
+        host.scope.launch {
+            host.updatePhone { data ->
+                val chat = NearbyChatStore.view(data, personId) ?: return@updatePhone data
+                NearbyChatStore.put(
+                    data,
+                    chat.copy(
+                        pendingFriendRequest = false,
+                        friendRequestReason = "",
+                        friendRequestSettled = true,
+                    ),
+                )
+            }
+            _friendDenied.value = UiStrings.get(S.wx_hi_incoming_declined_note)
+        }
     }
 
     // ----------------------------------------------------------------------

@@ -35,9 +35,36 @@ class WechatGreetingOpsTest {
     ): WechatData = WechatData(
         userInfo = WxUserInfo(nickname = "江棠"),
         nearbyPeople = people,
-        greetingChats = chats,
+        chats = chats.map(::nearbyChat),
         contacts = contacts,
         nowMillis = nowMillis,
+    )
+
+    /** 空临时会话（解析一轮回复用：时间戳从这里起算）。 */
+    private fun chat() = WxChat(
+        id = person.id,
+        type = WX_CHAT_SINGLE,
+        contactId = person.id,
+        nearbyPersonId = person.id,
+    )
+
+    private fun parse(reply: String, mediaTier: String? = null): List<WxMessage> =
+        WechatGreetingOps.parseGreetingReply(reply, chat(), dataWith(), person.id, now, mediaTier)
+
+    /** 打招呼视图 → 临时会话行（阶段 1 后的真实存储形态：chats + nearbyMeta）。 */
+    private fun nearbyChat(chat: WxGreetingChat) = WxChat(
+        id = chat.personId,
+        type = WX_CHAT_SINGLE,
+        contactId = chat.personId,
+        nearbyPersonId = chat.personId,
+        nearbyMeta = WxNearbyChatMeta(
+            ended = chat.ended,
+            lastActiveSegment = chat.lastActiveSegment,
+            knockReason = chat.knockReason,
+            knockSeen = chat.knockSeen,
+            readMessageCount = chat.readMessageCount,
+        ),
+        messages = chat.messages,
     )
 
     // ----------------------------------------------------------------------
@@ -50,7 +77,7 @@ class WechatGreetingOpsTest {
             [19:21] [语音]林夏: 嗯，刚补完货
             [19:22] [图片]林夏: [img_Declare]新到的豆子[/img_Declare][image]coffee beans on the counter[/image]
         """.trimIndent()
-        val messages = WechatGreetingOps.parseGreetingReply(reply, person.id, now)
+        val messages = parse(reply)
         assertEquals(3, messages.size)
         assertTrue(messages.all { it.senderId == person.id && it.fromAi })
 
@@ -78,7 +105,7 @@ class WechatGreetingOpsTest {
             [结束]
             [敲门]林夏: 你好
         """.trimIndent()
-        val messages = WechatGreetingOps.parseGreetingReply(reply, person.id, now)
+        val messages = parse(reply)
         assertEquals(1, messages.size)
         assertEquals("好", messages[0].text)
         assertEquals(listOf("诚恳", "有点冒昧"), WechatGreetingOps.parseImpressions(reply))
@@ -90,7 +117,7 @@ class WechatGreetingOpsTest {
             [08:00] [文本]林夏: 早
             [07:30] [文本]林夏: （笔误）
         """.trimIndent()
-        val messages = WechatGreetingOps.parseGreetingReply(reply, person.id, now)
+        val messages = parse(reply)
         assertEquals(2, messages.size)
         assertTrue(messages[1].createdAtMillis >= messages[0].createdAtMillis)
     }
@@ -101,7 +128,7 @@ class WechatGreetingOpsTest {
             [12:01] [定位]林夏: 猫咖啡|滨江路 1 号
             [12:02] [文本]林夏: 那没事了
         """.trimIndent()
-        val messages = WechatGreetingOps.parseGreetingReply(reply, person.id, now)
+        val messages = parse(reply)
         assertEquals(1, messages.size)
         assertEquals("那没事了", messages[0].text)
     }
@@ -118,6 +145,42 @@ class WechatGreetingOpsTest {
         assertEquals(1, voice.durationSec)
         val image = WechatGreetingOps.greetingMessage(person.id, true, "a cat", WX_MSG_IMAGE, now)
         assertEquals(WechatReplyParser.mediaTag(WX_MSG_IMAGE, "a cat"), image.text)
+    }
+
+    @Test fun `friend ask line parses and never becomes a bubble`() {
+        val reply = """
+            [21:00] [文本]林夏: 今天聊得开心
+            [加好友]想继续聊
+        """.trimIndent()
+        val turn = WechatGreetingOps.parseGreetingTurn(reply, chat(), dataWith(), person.id, now)
+        assertEquals(1, turn.messages.size)
+        assertTrue(turn.friendRequest)
+        assertEquals("想继续聊", turn.friendRequestReason)
+        // 没有理由也算提了；普通句子里提到「加好友」不被当成结构行。
+        assertEquals("", WechatGreetingOps.parseFriendAsk("[加好友]"))
+        assertNull(WechatGreetingOps.parseFriendAsk("[文本]林夏: 我们能加好友吗"))
+        assertEquals(1, parse("[文本]林夏: 我们能加好友吗").size)
+    }
+
+    @Test fun `greeting user turn demands the wechat block and time tag`() {
+        val turn = WechatGreetingOps.greetingUserTurn("你好", "我", "林夏")
+        assertTrue(turn.contains("<CurrentDateTime>"))
+        assertTrue(turn.contains("<wechat"))
+        assertTrue(turn.contains("</wechat>"))
+        assertTrue(turn.contains("[HH:mm]"))
+    }
+
+    @Test fun `greeting prompt carries topic cards when enabled`() {
+        val prompt = WechatGreetingOps.buildGreetingPrompt(
+            settingsSingleText = "槽位文本",
+            person = person,
+            profileText = WechatGreetingOps.profileText(person),
+            placeName = "猫咖啡",
+            data = dataWith(),
+            nowMillis = now,
+            topicCards = true,
+        )
+        assertTrue(prompt.contains("<topics>"))
     }
 
     // ----------------------------------------------------------------------
@@ -195,7 +258,7 @@ class WechatGreetingOpsTest {
     // 敲门资格
     // ----------------------------------------------------------------------
 
-    @Test fun `knock eligibility follows rejects ended sessions and per segment cap`() {
+    @Test fun `knock eligibility follows rejects and ended sessions`() {
         val segment = "20261222#evening"
         assertTrue(WechatGreetingOps.knockEligible(person, segment))
         // V2 §8.2：心情不再挡资格（戒备 −5 / 烦躁 −3 在打分表里自己沉底，低于 3 分不敲）。
@@ -209,9 +272,6 @@ class WechatGreetingOpsTest {
         val chat = WxGreetingChat(personId = person.id, lastActiveSegment = segment)
         assertFalse(WechatGreetingOps.knockEligible(person.copy(greetedMe = true), segment, chat))
         assertTrue(WechatGreetingOps.knockEligible(person.copy(greetedMe = true), segment, chat.copy(lastActiveSegment = "20261222#morning")))
-        // 本段名额用完（每段最多 1 人）整段不再敲。
-        assertFalse(WechatGreetingOps.knockEligible(person, segment, knocksThisSegment = 1))
-        assertTrue(WechatGreetingOps.knockEligible(person, segment, knocksThisSegment = 0, maxPerSegment = 2))
     }
 
     @Test fun `knock candidates prefer better mood and stay local`() {
@@ -227,7 +287,7 @@ class WechatGreetingOpsTest {
         assertEquals(listOf("n2"), candidates.map { it.id })
     }
 
-    @Test fun `applyKnockEvents respects the per segment cap and existing knocks`() {
+    @Test fun `applyKnockEvents lands all events and skips the same segment again`() {
         val p1 = person.copy(id = "n1", name = "林夏")
         val p2 = person.copy(id = "n2", name = "阿澈")
         val data = dataWith(people = listOf(p1, p2))
@@ -236,28 +296,40 @@ class WechatGreetingOpsTest {
             WechatNearbyKnock.KnockEvent("n2", "在吗", "阿澈"),
         )
         val seg = "20261222#evening"
-        // 默认上限 1：只落第一个。
-        val capOne = WechatGreetingOps.applyKnockEvents(data, events, seg, now)
-        assertEquals(listOf("n1"), capOne.greetingChats.map { it.personId })
-        // 设成 2：两人都落。
-        val capTwo = WechatGreetingOps.applyKnockEvents(data, events, seg, now, maxPerSegment = 2)
-        assertEquals(setOf("n1", "n2"), capTwo.greetingChats.map { it.personId }.toSet())
-        // 设成 0：一个都不落。
-        assertEquals(data, WechatGreetingOps.applyKnockEvents(data, events, seg, now, maxPerSegment = 0))
-        // 本段已经敲过 1 人：上限 2 时只剩 1 个名额，已敲过的人不再占名额。
-        val already = data.copy(
-            nearbyPeople = data.nearbyPeople.map { if (it.id == "n1") it.copy(greetedMe = true) else it },
-            greetingChats = listOf(WxGreetingChat(personId = "n1", lastActiveSegment = seg)),
+        // 「至少 N 人」下不限人数：同一批事件全部落。
+        val landed = WechatGreetingOps.applyKnockEvents(data, events, seg, now)
+        assertEquals(setOf("n1", "n2"), NearbyChatStore.views(landed).map { it.personId }.toSet())
+        // 本段已经敲过的 n1 不重复追加；n2 照常落。
+        val already = NearbyChatStore.replace(
+            data.copy(nearbyPeople = data.nearbyPeople.map { if (it.id == "n1") it.copy(greetedMe = true) else it }),
+            listOf(WxGreetingChat(personId = "n1", lastActiveSegment = seg)),
         )
-        val more = WechatGreetingOps.applyKnockEvents(already, events, seg, now, maxPerSegment = 2)
-        assertEquals(listOf("n1", "n2"), more.greetingChats.map { it.personId }.sorted())
-        // 本段已敲过的 n1 不再被追加新的敲门消息；n2 占剩余名额落了一条。
-        assertTrue(more.greetingChats.first { it.personId == "n1" }.messages.isEmpty())
-        assertEquals(1, more.greetingChats.first { it.personId == "n2" }.messages.size)
+        val more = WechatGreetingOps.applyKnockEvents(already, events, seg, now)
+        assertEquals(listOf("n1", "n2"), NearbyChatStore.views(more).map { it.personId }.sorted())
+        assertTrue(NearbyChatStore.view(more, "n1")!!.messages.isEmpty())
+        assertEquals(1, NearbyChatStore.view(more, "n2")!!.messages.size)
         // 设置值钳位。
         assertEquals(0, WechatGreetingOps.clampKnocksPerSegment(-2))
         assertEquals(3, WechatGreetingOps.clampKnocksPerSegment(9))
         assertEquals(2, WechatGreetingOps.clampKnocksPerSegment(2))
+    }
+
+    @Test fun `ensure minimum knocks backfills from profiles`() {
+        val seg = "20261222#evening"
+        val second = person.copy(
+            id = "n2",
+            name = "阿澈",
+            profile = person.profile.copy(catchphrase = "哥"),
+        )
+        val data = dataWith(people = listOf(person, second))
+        val ensured = WechatGreetingOps.ensureMinimumKnocks(data, seg, 2, now)
+        assertEquals(2, NearbyChatStore.views(ensured).size)
+        assertTrue(NearbyChatStore.views(ensured).all { it.messages.single().text.isNotBlank() })
+        assertTrue(NearbyChatStore.view(ensured, "n2")!!.messages.single().text.startsWith("哥，"))
+        // 已经够数：原样返回。
+        assertEquals(ensured, WechatGreetingOps.ensureMinimumKnocks(ensured, seg, 2, now))
+        // 0 = 不保证。
+        assertEquals(data, WechatGreetingOps.ensureMinimumKnocks(data, seg, 0, now))
     }
 
     @Test fun `knock events land in greeting chats and count the badge`() {
@@ -268,7 +340,7 @@ class WechatGreetingOpsTest {
             segment,
             now,
         )
-        val chat = applied.greetingChats.single()
+        val chat = NearbyChatStore.views(applied).single()
         assertEquals(person.id, chat.personId)
         assertEquals(segment, chat.lastActiveSegment)
         assertEquals("你的猫是不是又溜出来了", chat.messages.single().text)
@@ -283,15 +355,79 @@ class WechatGreetingOpsTest {
             segment,
             now,
         )
-        assertTrue(untouched.greetingChats.isEmpty())
+        assertTrue(NearbyChatStore.views(untouched).isEmpty())
         assertEquals(0, untouched.nearbyUnread)
+    }
+
+    @Test fun `knock banner counts unread knocks and clears after being read`() {
+        val theirs = WechatGreetingOps.greetingMessage(person.id, senderIsMe = false, "在吗", nowMillis = now)
+        val unread = dataWith(
+            chats = listOf(
+                WxGreetingChat(personId = person.id, messages = listOf(theirs), knockSeen = false),
+            ),
+        )
+        assertEquals(1, WechatGreetingOps.unreadKnockCount(unread))
+        // 点过顶栏 / 打开会话 = 已读 → 顶栏与头像红点一起消失。
+        val dismissed = WechatGreetingOps.dismissKnockBanner(unread)
+        assertEquals(0, WechatGreetingOps.unreadKnockCount(dismissed))
+        assertTrue(NearbyChatStore.views(dismissed).single().knockSeen)
+        // 已读会话里的后续聊天不再算未读（只有新的敲门事件会重新置 false）。
+        // 已删除的人留下的敲门记录不计数。
+        val orphan = unread.copy(nearbyPeople = emptyList())
+        assertEquals(0, WechatGreetingOps.unreadKnockCount(orphan))
+    }
+
+    @Test fun `unread greeting count follows the read cursor`() {
+        val segment = "20261222#evening"
+        val theirs = WechatGreetingOps.greetingMessage(person.id, senderIsMe = false, "在吗", nowMillis = now)
+        val mine = WechatGreetingOps.greetingMessage(person.id, senderIsMe = true, "在", nowMillis = now)
+        // 已读游标在 2：最后一条对方的球还没读 → 1。
+        val partial = dataWith(
+            chats = listOf(
+                WxGreetingChat(
+                    personId = person.id,
+                    messages = listOf(theirs, mine, theirs.copy(id = "g-2")),
+                    knockSeen = true,
+                    readMessageCount = 2,
+                ),
+            ),
+        )
+        assertEquals(1, WechatGreetingOps.unreadGreetingCount(partial, person.id))
+        // 旧档没游标（-1）：视为全部已读，不追溯亮角标。
+        val legacy = NearbyChatStore.replace(
+            partial,
+            NearbyChatStore.views(partial).map { it.copy(readMessageCount = -1) },
+        )
+        assertEquals(0, WechatGreetingOps.unreadGreetingCount(legacy, person.id))
+        // 新敲门：旧消息先定格已读，只有这条敲门计 1 条未读。
+        val knocked = WechatGreetingOps.applyKnockEvents(
+            dataWith(
+                chats = listOf(
+                    WxGreetingChat(
+                        personId = person.id,
+                        messages = listOf(theirs, mine),
+                        knockSeen = true,
+                        readMessageCount = -1,
+                    ),
+                ),
+            ),
+            listOf(WechatNearbyKnock.KnockEvent(person.id, "还没睡呀", person.name)),
+            segment,
+            now,
+        )
+        assertEquals(1, WechatGreetingOps.unreadGreetingCount(knocked, person.id))
+        // 自己回一句 → 全部已读。
+        val replied = WechatGreetingOps.withUserGreetingMessage(
+            knocked, person.id, WechatGreetingOps.greetingMessage(person.id, senderIsMe = true, "回你了", nowMillis = now), segment,
+        )
+        assertEquals(0, WechatGreetingOps.unreadGreetingCount(replied, person.id))
     }
 
     // ----------------------------------------------------------------------
     // 转正（加好友同意）
     // ----------------------------------------------------------------------
 
-    @Test fun `promotion builds the contact and moves the chat`() {
+    @Test fun `promotion builds the contact in place and keeps the chat`() {
         val promoted = dataWith(
             chats = listOf(
                 WxGreetingChat(
@@ -307,7 +443,8 @@ class WechatGreetingOpsTest {
         val after = WechatGreetingOps.promoteToContact(promoted, person.id, now)
 
         val contact = after.contacts.single()
-        assertEquals("林夏", contact.id)
+        // 转正保 id：联系人 id 直接用 person.id（§4.4）。
+        assertEquals(person.id, contact.id)
         assertEquals("林夏", contact.nickname)
         assertEquals("ai", contact.source)
         assertEquals("nearby-generated", contact.nearbySource)
@@ -317,29 +454,37 @@ class WechatGreetingOpsTest {
 
         val chat = after.chats.single()
         assertEquals(WX_CHAT_SINGLE, chat.type)
-        assertEquals("林夏", chat.id)
-        assertEquals("林夏", chat.contactId)
+        // 同一条会话原地转正：id / contactId 不变，只清临时标记。
+        assertEquals(person.id, chat.id)
+        assertEquals(person.id, chat.contactId)
+        assertEquals("", chat.nearbyPersonId)
+        assertNull(chat.nearbyMeta)
         assertEquals(2, chat.messages.size)
-        // 对方的行带上发送人名，「我」的照旧。
-        assertEquals("林夏", chat.messages[0].senderName)
+        // 消息不搬、不改写：发送人 id 一直是 person.id，转正后由联系人记录解析名字。
+        assertEquals(person.id, chat.messages[0].senderId)
+        assertEquals("", chat.messages[0].senderName)
         assertEquals(WX_ME, chat.messages[1].senderId)
         assertEquals("", chat.messages[1].senderName)
 
-        // 打招呼会话清掉、person 保留并记转正指针。
-        assertTrue(after.greetingChats.isEmpty())
+        // 临时会话标记清掉、person 保留并记转正指针（指向自己）。
+        assertTrue(NearbyChatStore.views(after).isEmpty())
         val personAfter = after.nearbyPeople.single()
-        assertEquals("林夏", personAfter.promotedContactId)
+        assertEquals(person.id, personAfter.promotedContactId)
         assertTrue(personAfter.interacted)
         assertTrue(personAfter.persisted)
     }
 
-    @Test fun `promotion of a duplicate name gets a fresh suffixed id`() {
+    @Test fun `promotion keeps the person id even when a same name contact exists`() {
         val existing = WxContact(id = "林夏", nickname = "林夏", source = "ai")
         val after = WechatGreetingOps.promoteToContact(dataWith(contacts = listOf(existing)), person.id, now)
+        assertEquals(2, after.contacts.size)
         val added = after.contacts.last()
-        assertEquals("林夏-2", added.id)
-        assertEquals("林夏-2", after.nearbyPeople.single().promotedContactId)
-        assertEquals("林夏-2", after.chats.single().contactId)
+        // id 不再从名字推导，也不去重：同名的另一个人就是另一条联系人记录。
+        assertEquals(person.id, added.id)
+        assertEquals("林夏", added.nickname)
+        assertEquals(person.id, after.nearbyPeople.single().promotedContactId)
+        // 没有会话的转正不凭空建窗口。
+        assertTrue(after.chats.isEmpty())
     }
 
     @Test fun `promotion is idempotent and worldbook refs travel along`() {
@@ -371,14 +516,14 @@ class WechatGreetingOpsTest {
             [印象]聊得来、有点急
             [结束]
         """.trimIndent()
-        val turn = WechatGreetingOps.parseGreetingTurn(reply, person.id, now)
+        val turn = WechatGreetingOps.parseGreetingTurn(reply, chat(), dataWith(), person.id, now)
         val after = WechatGreetingOps.applyGreetingTurn(
             dataWith(chats = listOf(WxGreetingChat(personId = person.id))),
             person.id,
             turn,
             "20261222#evening",
         )
-        val chat = after.greetingChats.single()
+        val chat = NearbyChatStore.views(after).single()
         assertEquals(1, chat.messages.size)
         assertTrue(chat.ended)
         assertEquals("20261222#evening", chat.lastActiveSegment)
@@ -389,7 +534,7 @@ class WechatGreetingOpsTest {
         // 老印象保留、新印象并入去重。
         val merged = WechatGreetingOps.applyGreetingTurn(
             after, person.id,
-            WechatGreetingOps.parseGreetingTurn("[22:00] [文本]林夏: 嗯\n[印象]有点急、礼貌", person.id, now),
+            WechatGreetingOps.parseGreetingTurn("[22:00] [文本]林夏: 嗯\n[印象]有点急、礼貌", chat(), dataWith(), person.id, now),
             "20261222#evening",
         )
         assertEquals(listOf("聊得来", "有点急", "礼貌"), merged.nearbyPeople.single().impressions)
@@ -405,21 +550,27 @@ class WechatGreetingOpsTest {
         assertTrue(personAfter.interacted)
         // 理由落进打招呼会话（对方的行）。
         val withReason = WechatGreetingOps.withRejectMessage(after, person.id, "刚下班有点累", now)
-        assertEquals("刚下班有点累", withReason.greetingChats.single().messages.single().text)
+        assertEquals("刚下班有点累", NearbyChatStore.views(withReason).single().messages.single().text)
         // 空理由不落消息。
-        assertEquals(0, WechatGreetingOps.withRejectMessage(after, person.id, "", now).greetingChats.size)
+        assertEquals(0, NearbyChatStore.views(WechatGreetingOps.withRejectMessage(after, person.id, "", now)).size)
     }
 
     @Test fun `user message appends or opens the chat`() {
         val message = WechatGreetingOps.greetingMessage(person.id, true, "你好", nowMillis = now)
         val opened = WechatGreetingOps.withUserGreetingMessage(dataWith(), person.id, message, "20261222#afternoon")
-        assertEquals(1, opened.greetingChats.size)
+        assertEquals(1, NearbyChatStore.views(opened).size)
         assertTrue(opened.nearbyPeople.single().greetedByMe)
         val again = WechatGreetingOps.withUserGreetingMessage(opened, person.id, message, "20261222#afternoon")
-        assertEquals(2, again.greetingChats.single().messages.size)
+        assertEquals(2, NearbyChatStore.view(again, person.id)!!.messages.size)
         // 已结束的会话兜底不收。
-        val ended = again.copy(greetingChats = again.greetingChats.map { it.copy(ended = true) })
-        assertEquals(2, WechatGreetingOps.withUserGreetingMessage(ended, person.id, message, "20261222#afternoon").greetingChats.single().messages.size)
+        val ended = NearbyChatStore.replace(again, NearbyChatStore.views(again).map { it.copy(ended = true) })
+        assertEquals(
+            2,
+            NearbyChatStore.view(
+                WechatGreetingOps.withUserGreetingMessage(ended, person.id, message, "20261222#afternoon"),
+                person.id,
+            )!!.messages.size,
+        )
     }
 
     // ----------------------------------------------------------------------
@@ -491,5 +642,31 @@ class WechatGreetingOpsTest {
         assertTrue(text.contains("身份：猫咖啡的店员"))
         assertTrue(text.contains("说话方式：话少"))
         assertEquals("", WechatGreetingOps.profileText(person.copy(profile = WxNearbyProfile())))
+    }
+
+    @Test fun `profile text includes the relation to me`() {
+        val text = WechatGreetingOps.profileText(
+            person.copy(profile = person.profile.copy(relationToMe = "zyy 的邻居")),
+        )
+        assertTrue(text.contains("与我的关系：zyy 的邻居"))
+    }
+
+    @Test fun `linked contact reads its details from the nearby archive`() {
+        val linked = person.copy(
+            promotedContactId = "c1",
+            profile = person.profile.copy(relationToMe = "zyy 的邻居", hidden = WxNearbyHidden(secret = "怕黑")),
+        )
+        val contact = WxContact(id = "c1", nickname = "林夏", relation = "旧关系", persona = "旧人设")
+        val data = WechatData(contacts = listOf(contact), nearbyPeople = listOf(linked))
+        assertEquals("zyy 的邻居", WechatGreetingOps.contactRelationText(data, contact))
+        val persona = WechatGreetingOps.contactPersonaText(data, contact)
+        assertTrue(persona.contains("身份：猫咖啡的店员"))
+        assertTrue(persona.contains("秘密：怕黑"))
+        val resolved = WechatGreetingOps.resolvedContact(data, contact)
+        assertEquals("zyy 的邻居", resolved.relation)
+        assertEquals(persona, resolved.persona)
+        // 没有链接档案的联系人仍用自身字段。
+        assertEquals("旧关系", WechatGreetingOps.contactRelationText(WechatData(), contact))
+        assertEquals("旧人设", WechatGreetingOps.contactPersonaText(WechatData(), contact))
     }
 }

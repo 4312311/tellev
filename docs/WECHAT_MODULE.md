@@ -23,7 +23,8 @@
 | `core/wechat/WechatPromptSlots.kt` | 六个提示词槽（`WechatPromptSlot`）+ 用户的自定义提示词（`WechatPromptPreset`）+ 「槽当前用哪段文本」的统一取法（`promptText`） |
 | `core/wechat/WechatComms.kt` | 手机侧 LLM 请求（聊天/联系人/朋友圈刷新/生成互动）+ 媒体生成 + 持久化（依赖多，**JVM 单测建不出来**） |
 | `core/wechat/WechatStoryBridge.kt` | 把手机状态做成世界书（`rules` 规则条目 + 请求末尾的时间标签提醒 `tailPrompt`），供正文聊天注入 |
-| `core/wechat/WechatMapModels.kt` | 地图 / 附近的人 / 打招呼 / 动态 / 活动的全部持久化模型（`WechatData` 的 map/nearbyPeople/greetingChats/localFeed/activities 等字段都在这定义） |
+| `core/wechat/WechatMapModels.kt` | 地图 / 附近的人 / 打招呼 / 动态 / 活动的持久化模型（`WechatData` 的 map/nearbyPeople/localFeed/activities 等；陌生人的 `nearbyPersonId` / `nearbyMeta` 挂在 `WxChat` 上，旧的 `greetingChats` 已删除） |
+| `core/wechat/ChatPeer.kt` / `NearbyChatStore.kt` | 会话统一的身份/状态解析（`ChatPeer`、`peerOf(chat)`）与陌生人会话存取适配（`chats` ↔ `WxGreetingChat` 视图，不落盘） |
 | `core/wechat/WechatLocationOps.kt` / `WechatRoutine.kt` / `WechatLocationPrompt.kt` | 位置标签协议：正文 `<location>` 与 `[定位]` 解析落档、保底作息表、`<location>` 规则文案（`WechatComms` 已预埋调用） |
 | `core/wechat/map/` | 地图引擎（`WxMapEngine` validate/layout、`WxMapLayoutMath` 路网算法、`WxMapGenerator` 初始化/反馈重生成提示词与解析） |
 | `core/wechat/WechatNearbyGenerator.kt` / `WechatNearbyScan.kt` / `WechatGreetingOps.kt` / `WechatNearbyKnock.kt` / `WechatLocalFeedOps.kt` / `WechatActivityOps.kt` / `WechatModuleHooks.kt` | 附近的人与扩展模块的**纯函数层**（生成/扫描/打招呼闭环/敲门/动态墙/活动，都可 JVM 单测）；`WechatModuleHooks` 是正文/微信注入的接缝 |
@@ -34,7 +35,7 @@
 | `feature/wechat/WxIcons.kt` | 35 个微信风格图标（WeUI Icon v1.0.0 路径，MIT；「微信」tab 双气泡为原创绘制） |
 | `feature/wechat/WxKit.kt` | 原子组件：44dp 顶栏、tab 栏、白底分组单元格、搜索框、徽标、头像（含群九宫格/「我」头像）、按钮/输入框/对话框、深色长按菜单、提示条、系统栏接管、带尾巴气泡形状、聊天输入栏 |
 | `feature/wechat/WechatScreen.kt` | 根页面：四个 tab、聊天列表、新消息横幅、时钟三态、时间设置对话框 |
-| `feature/wechat/WechatChatWindow.kt` | 聊天窗口：带尾巴气泡、待回复条、深色长按菜单、引用栏、时间标签、语音/表情/＋ 输入栏、⋯ 菜单（资料/时间/删聊天） |
+| `feature/wechat/WechatChatWindow.kt` | 聊天窗口：带尾巴气泡、待回复条、深色长按菜单、引用栏、时间标签、语音/表情/＋ 输入栏、⋯ 菜单（资料/时间/删聊天）；陌生人临时会话复用同一窗口，差异走 `ChatExtras`（加好友、开场白、说明行、关掉联系人功能） |
 | `feature/wechat/WechatMomentsPage.kt` | 朋友圈页：浮层顶栏（滚过封面变实底）+发布、渐变封面头、PullToRefreshBox 下拉刷新、待互动条、动态卡片（图片网格/···♡操作条/点赞评论链）、长按编辑删除、S0 只读 |
 | `feature/wechat/WechatContactsPages.kt` | 通讯录、联系人编辑、建群 |
 | `feature/wechat/WechatMePages.kt` | 发现页（朋友圈入口+红点）、我页及全部设置子页 |

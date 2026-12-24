@@ -222,6 +222,19 @@ class WechatViewModel(
     /** 该聊天是否正在生成（窗口的「对方正在输入…」与计时秒数）。 */
     fun busySince(chatId: String): Long = _busyChats.value[chatId] ?: 0L
 
+    /** 聊天窗口话题卡（chat id → 3 条可点的下一句话）：仅存内存，新一轮回复覆盖。 */
+    private val _chatTopics = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val chatTopics: StateFlow<Map<String, List<String>>> = _chatTopics
+
+    override fun publishChatTopics(chatId: String, topics: List<String>) {
+        _chatTopics.update { if (topics.isEmpty()) it - chatId else it + (chatId to topics) }
+    }
+
+    /** 用户开始手打 / 发送：旧话题卡不再适用。 */
+    private fun clearChatTopics(chatId: String) {
+        if (_chatTopics.value.containsKey(chatId)) _chatTopics.update { it - chatId }
+    }
+
     /** 最近一轮成功回复的总耗时（chat id → 秒）：定格耗时条显示用，仅存内存、随进程消失。 */
     private val _replyDurations = MutableStateFlow<Map<String, Int>>(emptyMap())
     val replyDurations: StateFlow<Map<String, Int>> = _replyDurations
@@ -959,6 +972,23 @@ class WechatViewModel(
      * Open (creating on first use) the single chat with a contact — the entry action from the
      * contact editor's 发消息 button. [onOpened] receives the chat id on the main thread.
      */
+    /**
+     * 打开陌生人临时会话时保证空会话存在（chats 统一后窗口按 chat 渲染；不进主列表、不挂未读）。
+     * 已有会话 / 已转正时原样返回。
+     */
+    fun ensureNearbyChat(personId: String) {
+        if (personId.isBlank()) return
+        viewModelScope.launch {
+            updatePhone { data ->
+                if (app.tellev.core.wechat.NearbyChatStore.view(data, personId) != null) data
+                else app.tellev.core.wechat.NearbyChatStore.put(
+                    data,
+                    app.tellev.core.wechat.WxGreetingChat(personId = personId),
+                )
+            }
+        }
+    }
+
     fun openSingleChat(contactId: String, onOpened: (String) -> Unit) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
@@ -986,6 +1016,7 @@ class WechatViewModel(
     fun sendMessage(chatId: String, text: String, quote: WxMessage? = null, quoteText: String = quote?.text.orEmpty()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        clearChatTopics(chatId)
         // 视频通话进行中：这个联系人的私聊不能发消息，必须先在通话页挂断。
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
@@ -1016,6 +1047,7 @@ class WechatViewModel(
     fun sendVoiceMessage(chatId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        clearChatTopics(chatId)
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
             return
@@ -1078,6 +1110,30 @@ class WechatViewModel(
 
     /** 每个聊天在途回复的 Job（「停止」钮）：取消即中止请求（适配器 callGuard 随取消 cancel socket）。 */
     private val replyJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+
+    /**
+     * 模块（陌生人临时会话等）发起的一轮回复复用同一条忙态 / 计时 / 停止管线：
+     * 已在生成时返回 null。
+     */
+    override fun beginReplyRound(chatId: String): Long? {
+        if (_busyChats.value.containsKey(chatId)) return null
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        _busyChats.update { it + (chatId to startedAt) }
+        return startedAt
+    }
+
+    override fun endReplyRound(chatId: String, startedAt: Long, recordDuration: Boolean) {
+        _busyChats.update { it - chatId }
+        if (recordDuration) {
+            val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
+            _replyDurations.update { it + (chatId to sec) }
+        }
+    }
+
+    override fun trackReplyJob(chatId: String, job: kotlinx.coroutines.Job) {
+        replyJobs[chatId] = job
+        job.invokeOnCompletion { if (replyJobs[chatId] === job) replyJobs.remove(chatId) }
+    }
 
     /**
      * 「停止」：取消 [chatId] 这轮在途回复——协程取消经适配器的 callGuard 立即 cancel OkHttp
@@ -1178,6 +1234,7 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_amount_invalid))
             return
         }
+        clearChatTopics(chatId)
         // 视频通话进行中：这个联系人的私聊不能发红包/转账（同文字消息的封锁）。
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
@@ -1498,6 +1555,8 @@ class WechatViewModel(
             if (result.ok) {
                 val sec = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(1)
                 _replyDurations.update { it + (chatId to sec) }
+                // 话题卡开关开着时，回复顺带 3 条下一句（没带 = 清掉旧的）。
+                publishChatTopics(chatId, result.topicCards)
             }
             if (!result.ok) reportError(result.error)
             val data = readPhone(sessionId)

@@ -92,10 +92,19 @@ internal object WechatLocalFeedOps {
      * 动态刷新的提示词：让 AI 以附近的人与联系人的口吻发 [count] 条小动态（BBS / 微博感），
      * 贴人设、地点、时段与最近剧情；可顺带发起活动（活动协议在 [WechatActivityOps]，同一次
      * 回复里解析）。
+     *
+     * [tier] 是内容版本（[WX_TIERS]）：文字版不带任何媒体字段，生图版要 imagePrompt，
+     * 视频版要 videoPrompt —— 与单聊 / 群聊 / 朋友圈同一套约定。
      */
-    fun buildFeedPrompt(inputs: FeedInputs, count: Int): String = buildString {
+    fun buildFeedPrompt(inputs: FeedInputs, count: Int, tier: String = WX_TIER_IMAGE): String = buildString {
+        val normalized = normalizeTier(tier)
         appendLine("你在为微信「同城动态」按世界观生成一个小动态墙（BBS / 微博感）。发帖的人都是")
         appendLine("世界观里真实活在这座城市的人（附近的人与用户的好友），不是泛泛路人；")
+        when (normalized) {
+            WX_TIER_TEXT -> appendLine("这个版本不配图也不配视频：每条只写文字，不要输出媒体字段。")
+            WX_TIER_IMAGE -> appendLine("每条动态可以配一张图：imagePrompt 写英文生图提示词，画面要贴发帖人与本地场景。")
+            else -> appendLine("每条动态可以配一段短视频：videoPrompt 写英文视频提示词，描述 3~5 秒的一镜画面。")
+        }
         appendLine("每条动态都要贴发帖人的人设、此刻地点、时段和最近剧情，像随手发的。")
         if (inputs.worldBackground.isNotBlank()) {
             appendLine("【世界观背景】")
@@ -139,9 +148,18 @@ internal object WechatLocalFeedOps {
         if (inputs.myIdentity.isNotBlank()) {
             appendLine("* 不要替用户（${inputs.myIdentity.take(12)}）发帖，用户自己会发。")
         }
-        appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+        when (normalized) {
+            WX_TIER_TEXT -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、placeName（从地点词典选地名；没有合适的给空串）。")
+            WX_TIER_IMAGE -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+            else -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、videoPrompt（英文视频提示词，3~5 秒一镜的画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+        }
         appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：authorId、title、description、placeName、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
-        appendLine("只输出 JSON：{\"posts\":[{\"authorId\",\"text\",\"imagePrompt\",\"placeName\"}],\"activities\":[{\"authorId\",\"title\",\"description\",\"placeName\",\"inHours\",\"maxPeople\"}]}")
+        val mediaField = when (normalized) {
+            WX_TIER_TEXT -> ""
+            WX_TIER_IMAGE -> ",\"imagePrompt\""
+            else -> ",\"videoPrompt\""
+        }
+        appendLine("只输出 JSON：{\"posts\":[{\"authorId\",\"text\"$mediaField,\"placeName\"}],\"activities\":[{\"authorId\",\"title\",\"description\",\"placeName\",\"inHours\",\"maxPeople\"}]}")
     }
 
     /** 一条解析出的动态草稿（模块转成 [WxFeedPost] 落档）。 */
@@ -150,7 +168,10 @@ internal object WechatLocalFeedOps {
         /** [KIND_NEARBY] | [KIND_CONTACT]（按传入的作者表定）。 */
         val authorKind: String = KIND_NEARBY,
         val text: String = "",
+        /** 媒体提示词（生图版 = 生图提示词，视频版 = 视频提示词）；空 = 不带媒体。 */
         val imagePrompt: String = "",
+        /** [WX_MSG_IMAGE] | [WX_MSG_VIDEO]（按解析时的内容版本定）。 */
+        val mediaType: String = WX_MSG_IMAGE,
         val placeName: String = "",
     )
 
@@ -159,18 +180,25 @@ internal object WechatLocalFeedOps {
         val authorId: String = "",
         val text: String = "",
         val imagePrompt: String = "",
+        /** 视频版按这个字段取提示词；生图版忽略。 */
+        val videoPrompt: String = "",
         val placeName: String = "",
     )
 
     /**
      * 解析动态刷新回复。校验（§7）：authorId 不在 [authors]（id → 作者）里的整条丢弃；
      * text 为空的丢弃；同一作者同文本去重；placeName 不在 [validPlaceNames] 里则置空。
+     * [tier] 决定取哪个媒体字段、落哪种媒体：文字版忽略媒体，生图版取 imagePrompt，
+     * 视频版取 videoPrompt（模型把两者混杂时只认本版本要的那一个）。
      */
     fun parseFeedDrafts(
         reply: String,
         authors: Map<String, FeedAuthor>,
         validPlaceNames: Set<String> = emptySet(),
+        tier: String = WX_TIER_IMAGE,
     ): List<FeedDraft> {
+        val normalized = normalizeTier(tier)
+        val mediaType = if (normalized == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE
         val obj = replyJsonObject(reply) ?: return emptyList()
         val array = runCatching { obj["posts"]?.jsonArray }.getOrNull() ?: return emptyList()
         val out = mutableListOf<FeedDraft>()
@@ -183,11 +211,17 @@ internal object WechatLocalFeedOps {
             val key = "${author.id}|$text"
             if (key in seen) continue
             seen += key
+            val mediaPrompt = when (normalized) {
+                WX_TIER_TEXT -> ""
+                WX_TIER_VIDEO -> dto.videoPrompt.trim()
+                else -> dto.imagePrompt.trim()
+            }
             out += FeedDraft(
                 authorId = author.id,
                 authorKind = author.kind,
                 text = text,
-                imagePrompt = dto.imagePrompt.trim(),
+                imagePrompt = mediaPrompt,
+                mediaType = mediaType,
                 placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
             )
         }
@@ -207,6 +241,7 @@ internal object WechatLocalFeedOps {
                 authorKind = draft.authorKind,
                 text = draft.text,
                 imagePrompt = draft.imagePrompt,
+                mediaType = draft.mediaType,
                 createdAtMillis = nowMillis + index,
                 placeName = draft.placeName,
                 fromAi = true,
@@ -410,15 +445,29 @@ internal object WechatLocalFeedOps {
             it.imagePrompt.isNotBlank() && it.imagePath.isNullOrBlank() && it.id !in attempted
         }
 
-    /** 给指定动态回填配图路径（帖不在档 / 空路径 / 已有图原样返回）。 */
-    fun withPostImage(data: WechatData, postId: String, imagePath: String): WechatData {
+    /**
+     * 给指定动态回填媒体路径（帖不在档 / 空路径 / 已有媒体原样返回）。[format] / [posterPath]
+     * 由生成结果带上：视频是 mp4 + 首帧封面，图片沿用 png。
+     */
+    fun withPostImage(
+        data: WechatData,
+        postId: String,
+        imagePath: String,
+        format: String = "",
+        posterPath: String = "",
+    ): WechatData {
         if (imagePath.isBlank()) return data
         val feed = data.localFeed ?: return data
         if (feed.posts.none { it.id == postId && it.imagePath.isNullOrBlank() }) return data
         return data.copy(
             localFeed = feed.copy(
                 posts = feed.posts.map {
-                    if (it.id == postId && it.imagePath.isNullOrBlank()) it.copy(imagePath = imagePath) else it
+                    if (it.id != postId || !it.imagePath.isNullOrBlank()) it
+                    else it.copy(
+                        imagePath = imagePath,
+                        format = format.ifBlank { it.format },
+                        posterPath = posterPath,
+                    )
                 },
             ),
         )

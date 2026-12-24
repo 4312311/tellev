@@ -46,14 +46,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxActionSheet
 import app.tellev.feature.wechat.WxActionSheetItem
+import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxCell
 import app.tellev.feature.wechat.WxCellsGroup
 import app.tellev.feature.wechat.WxDialog
@@ -118,6 +123,14 @@ internal fun WechatNearbyPage(
         module.markNearbySeen()
     }
 
+    // 看过档案 / 打开打招呼会话即清「新」角标（其他新人的角标不受影响）。
+    LaunchedEffect(profilePersonId) {
+        profilePersonId?.let(module::markNearbyPersonSeen)
+    }
+    LaunchedEffect(greetingPersonId) {
+        greetingPersonId?.let(module::markNearbyPersonSeen)
+    }
+
     // 页面开着时由本页消费错误流（WechatScreen 那边已让路）。
     LaunchedEffect(error) {
         error?.let {
@@ -128,8 +141,31 @@ internal fun WechatNearbyPage(
     }
 
     val localPeople = data.nearbyPeople.filter { it.region.isBlank() }
+    // 主动敲门、还没回复的人置顶（打过招呼的从置顶区落回普通列表）。
     val greetedMePeople = localPeople.filter { it.greetedMe && !it.greetedByMe }
     val restPeople = localPeople.filterNot { it.greetedMe && !it.greetedByMe }
+    // 两种红点分开：头像右上角 = 本批新人（isNew）；「回复」按钮上的数字角标 = 还没看过的对方消息。
+    val unreadByPerson = localPeople.associate { it.id to WechatGreetingOps.unreadGreetingCount(data, it.id) }
+    val conversationIds = NearbyChatStore.views(data)
+        .filter { it.messages.isNotEmpty() }
+        .mapTo(HashSet()) { it.personId }
+    val unreadKnocks = WechatGreetingOps.unreadKnockCount(data)
+    fun lastChatAt(person: WxNearbyPerson): Long {
+        val greeting = NearbyChatStore.view(data, person.id)
+            ?.messages?.lastOrNull()?.createdAtMillis ?: 0L
+        val formal = person.promotedContactId?.let { contactId ->
+            data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
+                ?.messages?.lastOrNull()?.createdAtMillis ?: 0L
+        } ?: 0L
+        return maxOf(greeting, formal)
+    }
+    // 最近聊过天的排前面；没聊过的按创建时间（新人先）。
+    fun recentFirst(a: WxNearbyPerson, b: WxNearbyPerson): Int {
+        val byChat = lastChatAt(b).compareTo(lastChatAt(a))
+        return if (byChat != 0) byChat else b.createdAtMillis.compareTo(a.createdAtMillis)
+    }
+    val sortedGreeted = greetedMePeople.sortedWith(::recentFirst)
+    val sortedRest = restPeople.sortedWith(::recentFirst)
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
     val map = data.map
     // 已有标签（筛选 chips 的来源，V2 §9.2）。
@@ -210,25 +246,32 @@ internal fun WechatNearbyPage(
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
-                    val shownGreeted = greetedMePeople.filter { selectedTag.isBlank() || selectedTag in it.tags }
-                    val shownRest = restPeople.filter { selectedTag.isBlank() || selectedTag in it.tags }
-                    if (greetedMePeople.isNotEmpty()) {
-                        item(key = "greeted-header") { WxNearbyGreetedHeader(greetedMePeople.size) }
-                        items(shownGreeted, key = { "greeted-" + it.id }) { person ->
-                            PersonRow(
-                                person = person,
-                                map = map,
-                                onOpenProfile = { profilePersonId = person.id },
-                                greetingPersonId = { greetingPersonId = it },
-                                onOpenChat = { openChatFor(person) },
-                                menuPersonId = { menuPersonId = it },
-                            )
+                    val shownGreeted = sortedGreeted.filter { selectedTag.isBlank() || selectedTag in it.tags }
+                    val shownRest = sortedRest.filter { selectedTag.isBlank() || selectedTag in it.tags }
+                    // 顶栏只在有未读敲门时出现；点一下全部标已读（未回复的人仍置顶、红点仍在）。
+                    if (unreadKnocks > 0) {
+                        item(key = "greeted-header") {
+                            WxNearbyGreetedHeader(count = unreadKnocks, onClick = module::dismissKnockBanner)
                         }
+                    }
+                    items(shownGreeted, key = { "greeted-" + it.id }) { person ->
+                        PersonRow(
+                            person = person,
+                            map = map,
+                            unreadMessages = unreadByPerson[person.id] ?: 0,
+                            hasConversation = person.id in conversationIds,
+                            onOpenProfile = { profilePersonId = person.id },
+                            greetingPersonId = { greetingPersonId = it },
+                            onOpenChat = { openChatFor(person) },
+                            menuPersonId = { menuPersonId = it },
+                        )
                     }
                     items(shownRest, key = { it.id }) { person ->
                         PersonRow(
                             person = person,
                             map = map,
+                            unreadMessages = unreadByPerson[person.id] ?: 0,
+                            hasConversation = person.id in conversationIds,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
                             onOpenChat = { openChatFor(person) },
@@ -297,7 +340,7 @@ internal fun WechatNearbyPage(
             WxNearbyProfileSheet(
                 person = person,
                 placeName = person.placeName,
-                knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
+                knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null
@@ -459,8 +502,10 @@ internal fun WechatNearbyPage(
         NearbyRefreshConfirmDialog(
             data = data,
             onDismiss = { refreshConfirm = false },
-            onConfirm = { dropIds, autoTagIds ->
-                module.refreshRandom(dropIds, autoTagIds)
+            onConfirm = { keptIds ->
+                val candidates = nearbyRefreshCandidates(data)
+                val dropIds = candidates.filterNot { it.id in keptIds }.mapTo(HashSet()) { it.id }
+                module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds))
                 refreshConfirm = false
             },
         )
@@ -487,6 +532,8 @@ internal fun WechatNearbyPage(
 private fun PersonRow(
     person: WxNearbyPerson,
     map: app.tellev.core.wechat.WxMapData?,
+    unreadMessages: Int,
+    hasConversation: Boolean,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
     onOpenChat: () -> Unit,
@@ -496,6 +543,8 @@ private fun PersonRow(
         person = person,
         placeName = person.placeName,
         greetedMe = person.greetedMe,
+        unreadMessages = unreadMessages,
+        hasConversation = hasConversation,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },
@@ -798,73 +847,64 @@ private fun NearbyTagDialog(
 }
 
 /**
- * 换一批确认层（V2 §9.3）：列出所有「可刷」的人（排除世界书角色、用户创建、已转正），
- * 默认「没互动且没标签」的勾「刷掉」；「全部保留」= 全部取消勾选；确认后被取消勾选、
- * 原本既没互动又没标签的人自动打「保留」标签。
+ * 换一批确认层（V2 §9.3）：列出所有「可刷」的随机陌生人（排除世界书角色、用户创建、已转正），
+ * 勾选语义 = **保留**；默认只勾聊过天 / 有标签的人；「全部保留」全选 / 再点全不选；
+ * 确认时没勾的人刷掉，勾着的空白新人自动打「保留」标签（下次默认继续勾）。
  */
 @Composable
 private fun NearbyRefreshConfirmDialog(
     data: app.tellev.core.wechat.WechatData,
     onDismiss: () -> Unit,
-    onConfirm: (Set<String>, Set<String>) -> Unit,
+    onConfirm: (Set<String>) -> Unit,
 ) {
     // 可刷的人：本地、非世界书角色、非用户创建、未转正（纯函数供单测，UI 直接用同一份）。
     val candidates = remember(data.nearbyPeople) { nearbyRefreshCandidates(data) }
-    val chatOf = remember(data.greetingChats) { data.greetingChats.associateBy { it.personId } }
-    val checked = remember(candidates) {
-        mutableStateListOf<String>().apply { addAll(nearbyRefreshDefaultChecked(candidates)) }
+    val chatOf = remember(data.chats) { NearbyChatStore.views(data).associateBy { it.personId } }
+    val kept = remember(candidates) {
+        mutableStateListOf<String>().apply { addAll(nearbyRefreshDefaultKept(candidates)) }
     }
-    val fresh = candidates.filter { !it.interacted && it.tags.isEmpty() }
-    val kept = candidates.filter { it.interacted || it.tags.isNotEmpty() }
+    val allKept = candidates.isNotEmpty() && kept.size == candidates.size
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_confirm_title),
         content = {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .heightIn(max = 360.dp),
-            ) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.wx_nearby_refresh_drop_header, checked.size),
+                        if (candidates.isEmpty()) {
+                            stringResource(R.string.wx_nearby_refresh_no_candidates)
+                        } else {
+                            stringResource(R.string.wx_nearby_refresh_keep_summary, kept.size, candidates.size)
+                        },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Wx.fg1,
                         modifier = Modifier.weight(1f),
                     )
-                    WxTextButton(text = stringResource(R.string.wx_nearby_refresh_keep_all), onClick = { checked.clear() })
+                    if (candidates.isNotEmpty()) {
+                        WxTextButton(
+                            text = stringResource(R.string.wx_nearby_refresh_keep_all),
+                            onClick = {
+                                kept.clear()
+                                if (!allKept) kept.addAll(candidates.map { it.id })
+                            },
+                        )
+                    }
                 }
-                fresh.forEach { person ->
-                    NearbyRefreshRow(
-                        label = person.name,
-                        note = stringResource(R.string.wx_nearby_never_chatted),
-                        tags = person.tags,
-                        checked = person.id in checked,
-                        onToggle = { if (person.id in checked) checked.remove(person.id) else checked.add(person.id) },
-                    )
-                }
-                if (kept.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.wx_nearby_refresh_keep_header, kept.size),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Wx.fg1,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                    )
-                    kept.forEach { person ->
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                    items(candidates, key = { it.id }) { person ->
                         val lines = chatOf[person.id]?.messages?.size ?: 0
                         NearbyRefreshRow(
-                            label = person.name,
-                            note = if (person.interacted && lines > 0) {
+                            person = person,
+                            note = if (lines > 0) {
                                 stringResource(R.string.wx_nearby_chatted_lines, lines)
                             } else {
                                 stringResource(R.string.wx_nearby_never_chatted)
                             },
-                            tags = person.tags,
-                            checked = person.id in checked,
-                            onToggle = { if (person.id in checked) checked.remove(person.id) else checked.add(person.id) },
+                            kept = person.id in kept,
+                            onToggle = {
+                                if (person.id in kept) kept.remove(person.id) else kept.add(person.id)
+                            },
                         )
                     }
                 }
@@ -872,40 +912,54 @@ private fun NearbyRefreshConfirmDialog(
         },
         confirmText = stringResource(R.string.wx_nearby_refresh_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = {
-            onConfirm(checked.toSet(), nearbyRefreshAutoKeepTags(candidates, checked.toSet()))
-        },
+        onConfirm = { onConfirm(kept.toSet()) },
     )
 }
 
-/** 确认层里的一行：勾选框（勾 = 刷掉）+ 名字 + 备注 + 标签。 */
+/** 确认层里的一行：勾选框（勾 = 保留）+ 头像 + 名字 / 标签 + 聊过几条 · 签名（超出省略）。 */
 @Composable
-private fun NearbyRefreshRow(label: String, note: String, tags: List<String>, checked: Boolean, onToggle: () -> Unit) {
+private fun NearbyRefreshRow(
+    person: WxNearbyPerson,
+    note: String,
+    kept: Boolean,
+    onToggle: () -> Unit,
+) {
+    val excerpt = person.profile.signature.ifBlank { person.profile.identity }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 5.dp),
     ) {
         Text(
-            if (checked) "☑" else "☐",
-            fontSize = 16.sp,
-            color = if (checked) Wx.brand else Wx.fg2,
+            if (kept) "☑" else "☐",
+            fontSize = 17.sp,
+            color = if (kept) Wx.brand else Wx.fg2,
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, fontSize = 15.sp, color = Wx.fg0)
-        Spacer(Modifier.width(8.dp))
-        Text(note, fontSize = 12.sp, color = Wx.fg2, modifier = Modifier.weight(1f))
-        tags.forEach { tag ->
-            Spacer(Modifier.width(4.dp))
+        WxAvatar(file = rememberNearbyAvatarFile(person), name = person.name, size = 40.dp, corner = 10.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    person.name,
+                    fontSize = 15.sp,
+                    color = Wx.fg0,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                person.tags.take(2).forEach { tag ->
+                    NearbyTag(text = tag, color = Wx.brand)
+                }
+            }
             Text(
-                tag,
-                fontSize = 11.sp,
-                color = Wx.brand,
-                modifier = Modifier
-                    .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                if (excerpt.isBlank()) note else "$note · $excerpt",
+                fontSize = 12.sp,
+                color = Wx.fg2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

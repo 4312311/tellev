@@ -26,6 +26,35 @@ internal object WechatNearbyKnock {
     const val MAX_BATCH_KNOCKS = 2
 
     /**
+     * 「每段至少 N 人敲门」的本地兜底开场白（AI 没写够时用）：按来意给一句符合人设的话，
+     * 有口头禅就带在前面。不是 AI 文案，只在凑数时用；true 动机见 [fallbackReason]。
+     */
+    fun fallbackOpening(person: WxNearbyPerson): String {
+        val intent = person.profile.hidden.intent
+        val base = when (intent) {
+            WX_INTENT_SALES -> "在吗？看你也在附近，我们店最近有活动，要不要了解一下？"
+            WX_INTENT_RECRUIT -> "在吗？这边有个不错的机会，想跟你聊两句。"
+            WX_INTENT_SEEK_HELP -> "不好意思打扰一下，能请你帮个忙吗？"
+            WX_INTENT_DATING -> "刚刷到你也在附近，方便认识一下吗？"
+            WX_INTENT_NETWORK -> "看你也在附近，交个朋友？"
+            WX_INTENT_CURIOSITY -> "刷到你在附近，过来打个招呼。"
+            else -> "嗨，你也在这附近呀？"
+        }
+        val hook = person.profile.catchphrase.trim().take(12)
+        return if (hook.isBlank()) base else "$hook，$base"
+    }
+
+    /** 本地兜底开场的真实动机（落在 [WxGreetingChat.knockReason]）。 */
+    fun fallbackReason(person: WxNearbyPerson): String = when (person.profile.hidden.intent) {
+        WX_INTENT_SALES -> "想拉个客人，顺便探探你的消费能力"
+        WX_INTENT_RECRUIT -> "想发展下线 / 拉人入局"
+        WX_INTENT_SEEK_HELP -> "有事想找人帮忙"
+        WX_INTENT_DATING -> "想认识你，看看有没有机会"
+        WX_INTENT_NETWORK -> "想拓展人脉"
+        else -> "看到你在附近，想搭句话"
+    }
+
+    /**
      * 把批量生成 `knocks` 里只带名字的事件对回本批新人（V3 §2.2①：按 name 匹配、上限 2），
      * 得到可直接交给 [WechatGreetingOps.applyKnockEvents] 的 personId 事件。
      */
@@ -40,27 +69,28 @@ internal object WechatNearbyKnock {
         }.distinctBy { it.personId }.take(MAX_BATCH_KNOCKS)
 
     /**
-     * 懒刷新请求里「主动敲门」的一节（V2 §10.6 新稿，逐字；多人与单人合并成一种写法）：
-     * 资格与人数（前 [maxPerSegment] 人、低于 [WechatGreetingOps.KNOCK_MIN_SCORE] 分不敲）
-     * 都在 [WechatGreetingOps.knockCandidates]。没有合格的人返回空串（这节整段不进请求）。
+     * 懒刷新请求里「主动敲门」的一节（V2 §10.6 新稿；多人与单人合并成一种写法）：
+     * 资格与人数（还差 [minPerSegment] 人）都在 [WechatGreetingOps.knockCandidates]。
+     * 这是**最低人数**要求：名单里每人必须写一条，程序侧没写够还会本地补足。
+     * 没有合格的人返回空串（这节整段不进请求）。
      */
     fun promptSection(
         data: WechatData,
         segmentKey: String,
         nowMillis: Long,
-        maxPerSegment: Int = WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT,
+        minPerSegment: Int = WechatGreetingOps.MIN_KNOCKS_PER_SEGMENT,
         /** 性别设置（[WechatSettings.nearbyGenderMode]）：仅女性模式下的男性不进候选。 */
         genderMode: String = WX_NEARBY_GENDER_ANY,
         /** 我此刻的地点名（同地点 +1 分）。 */
         myPlaceName: String = "",
     ): String {
-        val people = WechatGreetingOps.knockCandidates(data, segmentKey, maxPerSegment, genderMode, myPlaceName)
+        val people = WechatGreetingOps.knockCandidates(data, segmentKey, minPerSegment, genderMode, myPlaceName)
         if (people.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
         return buildString {
-            append("【主动敲门】本时段下列人有资格主动给用户（")
+            append("【主动敲门】本时段下列人**都要**主动给用户（")
             append(myName)
-            append("）发第一条打招呼。替他们每人写一条。\n")
+            append("）发第一条打招呼（至少 ${people.size} 人，名单里每人写一条，不要漏）。\n")
             append("动机是否成立，看人：\n")
             append("* 带招揽来意（sales / recruit）的人：本来就在找人搭话，几乎随时会敲。开场是她的业务话术，\n")
             append("  但要有个人味，不要像群发广告。\n")

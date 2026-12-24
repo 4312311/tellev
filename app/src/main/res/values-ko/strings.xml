@@ -2317,6 +2317,7 @@
     <string name="wx_nearby_reply">답장</string>
     <string name="wx_nearby_greeted_me_header">%1$d명이 먼저 인사했어요</string>
     <string name="wx_nearby_tag_chatted">대화함</string>
+    <string name="wx_nearby_tag_new">새로</string>
     <string name="wx_nearby_tag_friend">친구</string>
     <string name="wx_nearby_tag_worldbook">월드북</string>
     <string name="wx_nearby_unknown_place">알 수 없는 장소</string>
@@ -2350,8 +2351,8 @@
     <string name="wx_nearby_error_parse">이 배치를 생성하지 못했어요. 다시 시도해 주세요</string>
     <string name="wx_nearby_error_no_worlds">월드북이 선택되지 않았습니다. 먼저 \'월드북 설정\'에서 선택하세요</string>
     <string name="wx_nearby_scan_empty">이번 스캔에서 사용할 수 있는 캐릭터 항목을 찾지 못했습니다</string>
-    <string name="wx_nearby_knock_setting">갱신 구간당 방문 인원</string>
-    <string name="wx_nearby_knock_setting_hint">갱신 구간당 먼저 인사할 수 있는 최대 인원입니다. 0이면 먼저 다가오지 않으며(이미 온 인사는 유지)</string>
+    <string name="wx_nearby_knock_setting">갱신 구간당 최소 방문 인원</string>
+    <string name="wx_nearby_knock_setting_hint">갱신 구간마다 최소 몇 명이 먼저 인사할지입니다. AI가 부족하면 프로필로 보충합니다. 0 = 보장 없음</string>
     <string name="wx_nearby_knock_option">%1$d명</string>
     <string name="wx_hi_subtitle">낯선 사람 · 임시 대화</string>
     <string name="wx_hi_add_friend">친구 추가</string>
@@ -2383,6 +2384,12 @@
     <string name="wx_map_feedback_hint">문제를 설명해 주세요. 예: 공원이 범위를 벗어남, 장소가 너무 좁음…</string>
     <string name="wx_map_feedback_submit">제출</string>
     <string name="wx_map_recenter">내 위치로 돌아가기</string>
+    <string name="wx_map_me_label">나</string>
+    <string name="wx_map_me_field_location">현재 위치</string>
+    <string name="wx_map_me_field_homes">거처</string>
+    <string name="wx_map_me_location_unknown">알 수 없음</string>
+    <string name="wx_map_filter_all">전체</string>
+    <string name="wx_map_filter_people_count">캐릭터 %1$d</string>
     <string name="wx_map_fallback_whole">좌표 전체 자동 보정됨</string>
     <string name="wx_map_fallback_fixed">일부 좌표 보정됨</string>
     <string name="wx_map_more_people">+%1$d</string>
@@ -2449,6 +2456,7 @@
     <string name="wx_feed_section_title">근처 동적</string>
     <string name="wx_feed_empty">아직 동적이 없어요. \'새로고침\'을 눌러 근처 사람들에게 쓰게 해보세요</string>
     <string name="wx_feed_image_placeholder">이미지 생성 대기 중</string>
+    <string name="wx_feed_video_placeholder">동영상 생성 대기 중</string>
     <string name="wx_feed_like">좋아요</string>
     <string name="wx_feed_comment">댓글</string>
     <string name="wx_feed_no_comments">아직 댓글이 없어요</string>
@@ -2490,7 +2498,8 @@
     <string name="wx_person_field_figure">체형</string>
     <string name="wx_person_field_personality">성격</string>
     <string name="wx_person_field_speech">말투</string>
-    <string name="wx_person_field_relations">관계</string>
+    <string name="wx_person_field_relations">사회적 관계</string>
+    <string name="wx_person_field_relation_to_me">나와의 관계</string>
     <string name="wx_person_field_bio">배경</string>
     <string name="wx_person_field_status">근황</string>
     <string name="wx_person_field_notes">최근 소식</string>
@@ -2543,6 +2552,8 @@
     <string name="wx_map_remove_confirm_text">\"%1$s\"에는 거주하거나 자주 가는 사람이 있습니다. 그래도 삭제할까요?</string>
     <string name="wx_map_remove_confirm_ok">삭제</string>
     <string name="wx_person_field_signature">서명</string>
+    <string name="wx_person_field_age">나이</string>
+    <string name="wx_person_age_value">%1$d세</string>
     <string name="wx_person_field_age_band">연령대</string>
     <string name="wx_person_hidden_title">숨겨진 층(낯선 사람에게 알려주고 싶지 않은 것)</string>
     <string name="wx_person_field_job_real">실제 직업</string>
@@ -2551,6 +2562,10 @@
     <string name="wx_person_field_love_status">연애 상태</string>
     <string name="wx_person_field_schedule">생활 리듬</string>
     <string name="wx_person_field_social_class">사회 계층</string>
+    <string name="wx_person_field_shade">층위</string>
+    <string name="wx_shade_none">일반</string>
+    <string name="wx_shade_gray">회색 업종</string>
+    <string name="wx_shade_dark">불법</string>
     <string name="wx_person_field_intent">내의</string>
     <string name="wx_person_field_secret">비밀</string>
     <string name="wx_person_field_knock_reason">상대가 먼저 다가온 이유</string>
@@ -2575,6 +2590,8 @@
     <string name="wx_nearby_refresh_drop_header">삭제할 사람(%1$d)</string>
     <string name="wx_nearby_refresh_keep_header">유지(%1$d)</string>
     <string name="wx_nearby_refresh_keep_all">모두 유지</string>
+    <string name="wx_nearby_refresh_keep_summary">%2$d명 중 %1$d명 유지</string>
+    <string name="wx_nearby_refresh_no_candidates">새로고침할 랜덤 낯선 사람이 없습니다. 확인하면 새 사람만 생성됩니다</string>
     <string name="wx_nearby_refresh_confirm">새로고침 확정</string>
     <string name="wx_nearby_never_chatted">대화 없음</string>
     <string name="wx_nearby_chatted_lines">%1$d개 대화</string>
@@ -2582,4 +2599,13 @@
     <string name="wx_person_moments_count">게시물 %1$d개</string>
     <string name="wx_nearby_tag_stranger">낯선 사람</string>
     <string name="wx_profile_entry_moments">상대의 모먼트</string>
+    <string name="wx_menu_chat_topic_cards">AI가 답장 추천을 만들기</string>
+    <string name="wx_hi_friend_notice_title">친구 신청</string>
+    <string name="wx_hi_reject_notice">상대가 친구 신청을 거절했습니다: %1$s</string>
+    <string name="wx_hi_reject_notice_no_reason">상대가 친구 신청을 거절했습니다.</string>
+    <string name="wx_hi_incoming_title">%1$s 님이 친구가 되고 싶어 합니다</string>
+    <string name="wx_hi_incoming_text_no_reason">대화가 즐거웠는지 친구가 되고 싶어 합니다.</string>
+    <string name="wx_hi_incoming_accept">수락</string>
+    <string name="wx_hi_incoming_decline">정중히 거절</string>
+    <string name="wx_hi_incoming_declined_note">상대의 친구 신청을 거절했습니다.</string>
 </resources>

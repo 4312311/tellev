@@ -2320,6 +2320,7 @@ object S {
     const val wx_nearby_reply = "wx_nearby_reply"
     const val wx_nearby_greeted_me_header = "wx_nearby_greeted_me_header"
     const val wx_nearby_tag_chatted = "wx_nearby_tag_chatted"
+    const val wx_nearby_tag_new = "wx_nearby_tag_new"
     const val wx_nearby_tag_friend = "wx_nearby_tag_friend"
     const val wx_nearby_tag_worldbook = "wx_nearby_tag_worldbook"
     const val wx_nearby_unknown_place = "wx_nearby_unknown_place"
@@ -2386,6 +2387,12 @@ object S {
     const val wx_map_feedback_hint = "wx_map_feedback_hint"
     const val wx_map_feedback_submit = "wx_map_feedback_submit"
     const val wx_map_recenter = "wx_map_recenter"
+    const val wx_map_me_label = "wx_map_me_label"
+    const val wx_map_me_field_location = "wx_map_me_field_location"
+    const val wx_map_me_field_homes = "wx_map_me_field_homes"
+    const val wx_map_me_location_unknown = "wx_map_me_location_unknown"
+    const val wx_map_filter_all = "wx_map_filter_all"
+    const val wx_map_filter_people_count = "wx_map_filter_people_count"
     const val wx_map_fallback_whole = "wx_map_fallback_whole"
     const val wx_map_fallback_fixed = "wx_map_fallback_fixed"
     const val wx_map_more_people = "wx_map_more_people"
@@ -2452,6 +2459,7 @@ object S {
     const val wx_feed_section_title = "wx_feed_section_title"
     const val wx_feed_empty = "wx_feed_empty"
     const val wx_feed_image_placeholder = "wx_feed_image_placeholder"
+    const val wx_feed_video_placeholder = "wx_feed_video_placeholder"
     const val wx_feed_like = "wx_feed_like"
     const val wx_feed_comment = "wx_feed_comment"
     const val wx_feed_no_comments = "wx_feed_no_comments"
@@ -2494,6 +2502,7 @@ object S {
     const val wx_person_field_personality = "wx_person_field_personality"
     const val wx_person_field_speech = "wx_person_field_speech"
     const val wx_person_field_relations = "wx_person_field_relations"
+    const val wx_person_field_relation_to_me = "wx_person_field_relation_to_me"
     const val wx_person_field_bio = "wx_person_field_bio"
     const val wx_person_field_status = "wx_person_field_status"
     const val wx_person_field_notes = "wx_person_field_notes"
@@ -2546,6 +2555,8 @@ object S {
     const val wx_map_remove_confirm_text = "wx_map_remove_confirm_text"
     const val wx_map_remove_confirm_ok = "wx_map_remove_confirm_ok"
     const val wx_person_field_signature = "wx_person_field_signature"
+    const val wx_person_field_age = "wx_person_field_age"
+    const val wx_person_age_value = "wx_person_age_value"
     const val wx_person_field_age_band = "wx_person_field_age_band"
     const val wx_person_hidden_title = "wx_person_hidden_title"
     const val wx_person_field_job_real = "wx_person_field_job_real"
@@ -2554,6 +2565,10 @@ object S {
     const val wx_person_field_love_status = "wx_person_field_love_status"
     const val wx_person_field_schedule = "wx_person_field_schedule"
     const val wx_person_field_social_class = "wx_person_field_social_class"
+    const val wx_person_field_shade = "wx_person_field_shade"
+    const val wx_shade_none = "wx_shade_none"
+    const val wx_shade_gray = "wx_shade_gray"
+    const val wx_shade_dark = "wx_shade_dark"
     const val wx_person_field_intent = "wx_person_field_intent"
     const val wx_person_field_secret = "wx_person_field_secret"
     const val wx_person_field_knock_reason = "wx_person_field_knock_reason"
@@ -2578,6 +2593,8 @@ object S {
     const val wx_nearby_refresh_drop_header = "wx_nearby_refresh_drop_header"
     const val wx_nearby_refresh_keep_header = "wx_nearby_refresh_keep_header"
     const val wx_nearby_refresh_keep_all = "wx_nearby_refresh_keep_all"
+    const val wx_nearby_refresh_keep_summary = "wx_nearby_refresh_keep_summary"
+    const val wx_nearby_refresh_no_candidates = "wx_nearby_refresh_no_candidates"
     const val wx_nearby_refresh_confirm = "wx_nearby_refresh_confirm"
     const val wx_nearby_never_chatted = "wx_nearby_never_chatted"
     const val wx_nearby_chatted_lines = "wx_nearby_chatted_lines"
@@ -2585,6 +2602,15 @@ object S {
     const val wx_person_moments_count = "wx_person_moments_count"
     const val wx_nearby_tag_stranger = "wx_nearby_tag_stranger"
     const val wx_profile_entry_moments = "wx_profile_entry_moments"
+    const val wx_menu_chat_topic_cards = "wx_menu_chat_topic_cards"
+    const val wx_hi_friend_notice_title = "wx_hi_friend_notice_title"
+    const val wx_hi_reject_notice = "wx_hi_reject_notice"
+    const val wx_hi_reject_notice_no_reason = "wx_hi_reject_notice_no_reason"
+    const val wx_hi_incoming_title = "wx_hi_incoming_title"
+    const val wx_hi_incoming_text_no_reason = "wx_hi_incoming_text_no_reason"
+    const val wx_hi_incoming_accept = "wx_hi_incoming_accept"
+    const val wx_hi_incoming_decline = "wx_hi_incoming_decline"
+    const val wx_hi_incoming_declined_note = "wx_hi_incoming_declined_note"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2592,7 +2618,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2580).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2606).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4933,6 +4959,7 @@ object S {
         "wx_nearby_reply" to R.string.wx_nearby_reply,
         "wx_nearby_greeted_me_header" to R.string.wx_nearby_greeted_me_header,
         "wx_nearby_tag_chatted" to R.string.wx_nearby_tag_chatted,
+        "wx_nearby_tag_new" to R.string.wx_nearby_tag_new,
         "wx_nearby_tag_friend" to R.string.wx_nearby_tag_friend,
         "wx_nearby_tag_worldbook" to R.string.wx_nearby_tag_worldbook,
         "wx_nearby_unknown_place" to R.string.wx_nearby_unknown_place,
@@ -4999,6 +5026,12 @@ object S {
         "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
         "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
         "wx_map_recenter" to R.string.wx_map_recenter,
+        "wx_map_me_label" to R.string.wx_map_me_label,
+        "wx_map_me_field_location" to R.string.wx_map_me_field_location,
+        "wx_map_me_field_homes" to R.string.wx_map_me_field_homes,
+        "wx_map_me_location_unknown" to R.string.wx_map_me_location_unknown,
+        "wx_map_filter_all" to R.string.wx_map_filter_all,
+        "wx_map_filter_people_count" to R.string.wx_map_filter_people_count,
         "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
         "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
         "wx_map_more_people" to R.string.wx_map_more_people,
@@ -5011,6 +5044,8 @@ object S {
         "wx_map_rename" to R.string.wx_map_rename,
         "wx_map_rename_hint" to R.string.wx_map_rename_hint,
         "wx_map_far_tag" to R.string.wx_map_far_tag,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_status_none" to R.string.wx_map_status_none,
         "wx_map_greet" to R.string.wx_map_greet,
         "wx_map_enc_title" to R.string.wx_map_enc_title,
@@ -5018,8 +5053,6 @@ object S {
         "wx_map_enc_local" to R.string.wx_map_enc_local,
         "wx_map_enc_local_desc" to R.string.wx_map_enc_local_desc,
         "wx_map_enc_ai" to R.string.wx_map_enc_ai,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_enc_ai_desc" to R.string.wx_map_enc_ai_desc,
         "wx_map_enc_hint" to R.string.wx_map_enc_hint,
         "wx_map_enc_hint_desc" to R.string.wx_map_enc_hint_desc,
@@ -5067,6 +5100,7 @@ object S {
         "wx_feed_section_title" to R.string.wx_feed_section_title,
         "wx_feed_empty" to R.string.wx_feed_empty,
         "wx_feed_image_placeholder" to R.string.wx_feed_image_placeholder,
+        "wx_feed_video_placeholder" to R.string.wx_feed_video_placeholder,
         "wx_feed_like" to R.string.wx_feed_like,
         "wx_feed_comment" to R.string.wx_feed_comment,
         "wx_feed_no_comments" to R.string.wx_feed_no_comments,
@@ -5109,6 +5143,7 @@ object S {
         "wx_person_field_personality" to R.string.wx_person_field_personality,
         "wx_person_field_speech" to R.string.wx_person_field_speech,
         "wx_person_field_relations" to R.string.wx_person_field_relations,
+        "wx_person_field_relation_to_me" to R.string.wx_person_field_relation_to_me,
         "wx_person_field_bio" to R.string.wx_person_field_bio,
         "wx_person_field_status" to R.string.wx_person_field_status,
         "wx_person_field_notes" to R.string.wx_person_field_notes,
@@ -5161,6 +5196,8 @@ object S {
         "wx_map_remove_confirm_text" to R.string.wx_map_remove_confirm_text,
         "wx_map_remove_confirm_ok" to R.string.wx_map_remove_confirm_ok,
         "wx_person_field_signature" to R.string.wx_person_field_signature,
+        "wx_person_field_age" to R.string.wx_person_field_age,
+        "wx_person_age_value" to R.string.wx_person_age_value,
         "wx_person_field_age_band" to R.string.wx_person_field_age_band,
         "wx_person_hidden_title" to R.string.wx_person_hidden_title,
         "wx_person_field_job_real" to R.string.wx_person_field_job_real,
@@ -5169,6 +5206,10 @@ object S {
         "wx_person_field_love_status" to R.string.wx_person_field_love_status,
         "wx_person_field_schedule" to R.string.wx_person_field_schedule,
         "wx_person_field_social_class" to R.string.wx_person_field_social_class,
+        "wx_person_field_shade" to R.string.wx_person_field_shade,
+        "wx_shade_none" to R.string.wx_shade_none,
+        "wx_shade_gray" to R.string.wx_shade_gray,
+        "wx_shade_dark" to R.string.wx_shade_dark,
         "wx_person_field_intent" to R.string.wx_person_field_intent,
         "wx_person_field_secret" to R.string.wx_person_field_secret,
         "wx_person_field_knock_reason" to R.string.wx_person_field_knock_reason,
@@ -5193,6 +5234,8 @@ object S {
         "wx_nearby_refresh_drop_header" to R.string.wx_nearby_refresh_drop_header,
         "wx_nearby_refresh_keep_header" to R.string.wx_nearby_refresh_keep_header,
         "wx_nearby_refresh_keep_all" to R.string.wx_nearby_refresh_keep_all,
+        "wx_nearby_refresh_keep_summary" to R.string.wx_nearby_refresh_keep_summary,
+        "wx_nearby_refresh_no_candidates" to R.string.wx_nearby_refresh_no_candidates,
         "wx_nearby_refresh_confirm" to R.string.wx_nearby_refresh_confirm,
         "wx_nearby_never_chatted" to R.string.wx_nearby_never_chatted,
         "wx_nearby_chatted_lines" to R.string.wx_nearby_chatted_lines,
@@ -5200,9 +5243,18 @@ object S {
         "wx_person_moments_count" to R.string.wx_person_moments_count,
         "wx_nearby_tag_stranger" to R.string.wx_nearby_tag_stranger,
         "wx_profile_entry_moments" to R.string.wx_profile_entry_moments,
+        "wx_menu_chat_topic_cards" to R.string.wx_menu_chat_topic_cards,
+        "wx_hi_friend_notice_title" to R.string.wx_hi_friend_notice_title,
+        "wx_hi_reject_notice" to R.string.wx_hi_reject_notice,
+        "wx_hi_reject_notice_no_reason" to R.string.wx_hi_reject_notice_no_reason,
+        "wx_hi_incoming_title" to R.string.wx_hi_incoming_title,
+        "wx_hi_incoming_text_no_reason" to R.string.wx_hi_incoming_text_no_reason,
+        "wx_hi_incoming_accept" to R.string.wx_hi_incoming_accept,
+        "wx_hi_incoming_decline" to R.string.wx_hi_incoming_decline,
+        "wx_hi_incoming_declined_note" to R.string.wx_hi_incoming_declined_note,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2580).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2606).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7543,6 +7595,7 @@ object S {
         "wx_nearby_reply" to "回复",
         "wx_nearby_greeted_me_header" to "%1\$d 人给你打过招呼",
         "wx_nearby_tag_chatted" to "聊过",
+        "wx_nearby_tag_new" to "新",
         "wx_nearby_tag_friend" to "好友",
         "wx_nearby_tag_worldbook" to "世界书",
         "wx_nearby_unknown_place" to "未知地点",
@@ -7576,8 +7629,8 @@ object S {
         "wx_nearby_error_parse" to "这一批没有生成出来，再试一次",
         "wx_nearby_error_no_worlds" to "还没有勾选世界书：先到「世界书设置」里选一本再来扫描",
         "wx_nearby_scan_empty" to "这次扫描没有发现可用的角色条目",
-        "wx_nearby_knock_setting" to "每段主动敲门人数",
-        "wx_nearby_knock_setting_hint" to "每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。",
+        "wx_nearby_knock_setting" to "每段至少主动敲门人数",
+        "wx_nearby_knock_setting_hint" to "每个刷新段至少有多少人主动来打招呼；AI 没写够时程序会按 TA 的档案补一条。0 = 不保证。",
         "wx_nearby_knock_option" to "%1\$d 人",
         "wx_hi_subtitle" to "陌生人 · 临时会话",
         "wx_hi_add_friend" to "加好友",
@@ -7609,6 +7662,12 @@ object S {
         "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
         "wx_map_feedback_submit" to "提交",
         "wx_map_recenter" to "回到我的位置",
+        "wx_map_me_label" to "我",
+        "wx_map_me_field_location" to "当前在",
+        "wx_map_me_field_homes" to "住处",
+        "wx_map_me_location_unknown" to "未知",
+        "wx_map_filter_all" to "全部",
+        "wx_map_filter_people_count" to "仅角色 %1\$d",
         "wx_map_fallback_whole" to "坐标已整图兜底",
         "wx_map_fallback_fixed" to "部分坐标已修正",
         "wx_map_more_people" to "+%1\$d",
@@ -7621,6 +7680,8 @@ object S {
         "wx_map_rename" to "改名",
         "wx_map_rename_hint" to "输入新的名字",
         "wx_map_far_tag" to "远方",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_status_none" to "还没有近况",
         "wx_map_greet" to "打招呼",
         "wx_map_enc_title" to "偶遇",
@@ -7628,8 +7689,6 @@ object S {
         "wx_map_enc_local" to "本地模板",
         "wx_map_enc_local_desc" to "不调用 AI，按地点直接出一句开场",
         "wx_map_enc_ai" to "AI 设计",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_enc_ai_desc" to "结合世界观与对方档案写一句你的动作",
         "wx_map_enc_hint" to "我来点题",
         "wx_map_enc_hint_desc" to "用一句话说明你想怎么遇见",
@@ -7677,6 +7736,7 @@ object S {
         "wx_feed_section_title" to "附近动态",
         "wx_feed_empty" to "还没有动态，点「刷新」让附近的人发几条",
         "wx_feed_image_placeholder" to "配图待生成",
+        "wx_feed_video_placeholder" to "视频待生成",
         "wx_feed_like" to "赞",
         "wx_feed_comment" to "评论",
         "wx_feed_no_comments" to "还没有评论",
@@ -7718,7 +7778,8 @@ object S {
         "wx_person_field_figure" to "身材",
         "wx_person_field_personality" to "性格",
         "wx_person_field_speech" to "说话方式",
-        "wx_person_field_relations" to "关系",
+        "wx_person_field_relations" to "社会关系",
+        "wx_person_field_relation_to_me" to "与我的关系",
         "wx_person_field_bio" to "背景",
         "wx_person_field_status" to "近况",
         "wx_person_field_notes" to "最近动态",
@@ -7771,6 +7832,8 @@ object S {
         "wx_map_remove_confirm_text" to "「%1\$s」还有人在住或常去，仍要删除？",
         "wx_map_remove_confirm_ok" to "删除",
         "wx_person_field_signature" to "签名",
+        "wx_person_field_age" to "年龄",
+        "wx_person_age_value" to "%1\$d 岁",
         "wx_person_field_age_band" to "年龄段",
         "wx_person_hidden_title" to "隐藏层（TA 不想让陌生人知道的）",
         "wx_person_field_job_real" to "真实职业",
@@ -7779,6 +7842,10 @@ object S {
         "wx_person_field_love_status" to "感情状态",
         "wx_person_field_schedule" to "作息",
         "wx_person_field_social_class" to "社会阶层",
+        "wx_person_field_shade" to "人群深浅",
+        "wx_shade_none" to "普通",
+        "wx_shade_gray" to "灰色行业",
+        "wx_shade_dark" to "违法",
         "wx_person_field_intent" to "来意",
         "wx_person_field_secret" to "秘密",
         "wx_person_field_knock_reason" to "TA 当时主动找你的原因",
@@ -7803,6 +7870,8 @@ object S {
         "wx_nearby_refresh_drop_header" to "将刷掉（%1\$d）",
         "wx_nearby_refresh_keep_header" to "保留（%1\$d）",
         "wx_nearby_refresh_keep_all" to "全部保留",
+        "wx_nearby_refresh_keep_summary" to "已保留 %1\$d / %2\$d 人",
+        "wx_nearby_refresh_no_candidates" to "没有可刷新的随机陌生人，确认只会生成新人",
         "wx_nearby_refresh_confirm" to "确认换一批",
         "wx_nearby_never_chatted" to "没聊过",
         "wx_nearby_chatted_lines" to "聊过 %1\$d 条",
@@ -7810,5 +7879,14 @@ object S {
         "wx_person_moments_count" to "%1\$d 条动态",
         "wx_nearby_tag_stranger" to "陌生人",
         "wx_profile_entry_moments" to "TA 的朋友圈",
+        "wx_menu_chat_topic_cards" to "AI 帮我想回复",
+        "wx_hi_friend_notice_title" to "好友申请",
+        "wx_hi_reject_notice" to "对方婉拒了你的好友申请：%1\$s",
+        "wx_hi_reject_notice_no_reason" to "对方婉拒了你的好友申请",
+        "wx_hi_incoming_title" to "%1\$s 想加你为好友",
+        "wx_hi_incoming_text_no_reason" to "对方觉得和你聊得来，想加你为好友。",
+        "wx_hi_incoming_accept" to "同意",
+        "wx_hi_incoming_decline" to "婉拒",
+        "wx_hi_incoming_declined_note" to "你婉拒了对方的好友申请",
     )
 }

@@ -1079,18 +1079,18 @@ private fun WechatNearbySettingsPage(
             Spacer(Modifier.height(16.dp))
             WxSectionTitle(stringResource(R.string.wx_nearby_knock_setting))
             WxCellsGroup {
-                val current = WechatGreetingOps.clampKnocksPerSegment(settings.knockMaxPerSegment)
+                val current = WechatGreetingOps.clampKnocksPerSegment(settings.knockMinPerSegment)
                 (0..WechatGreetingOps.KNOCK_SETTING_MAX).forEachIndexed { index, value ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { save { it.copy(knockMaxPerSegment = value) } }
+                            .clickable { save { it.copy(knockMinPerSegment = value) } }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         RadioButton(
                             selected = current == value,
-                            onClick = { save { it.copy(knockMaxPerSegment = value) } },
+                            onClick = { save { it.copy(knockMinPerSegment = value) } },
                         )
                         Text(
                             stringResource(R.string.wx_nearby_knock_option, value),

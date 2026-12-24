@@ -67,6 +67,7 @@ import androidx.compose.ui.window.Dialog
 import app.tellev.R
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatRelationshipOps
 import app.tellev.core.wechat.overall
@@ -161,7 +162,7 @@ internal fun WechatContactsPage(
                         val setProfile = stringResource(R.string.wx_contact_set_profile)
                         ContactListRow(
                             title = contact.displayName(),
-                            desc = contact.relation.ifBlank { null },
+                            desc = WechatGreetingOps.contactRelationText(data, contact).ifBlank { null },
                             avatar = { WxContactAvatar(data = data, contactId = contact.id, size = 40.dp) },
                             trailing = when {
                                 contact.blocked -> {

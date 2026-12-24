@@ -48,14 +48,33 @@ class WechatNearbyScanTest {
         assertTrue(prompt.contains("\"hidden\""))
     }
 
-    @Test fun `prompt carries the known world book characters for upsert`() {
+    @Test fun `prompt lists initialized characters and contact lists to skip or link`() {
         val prompt = WechatNearbyScan.buildPrompt(
             bookName = "书",
             entries = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文")),
-            known = listOf(WechatNearbyScan.KnownCharacter("e2", "陈默")),
+            initialized = listOf(WechatNearbyScan.KnownCharacter("e2", "陈默")),
+            skipContactNames = listOf("林夏"),
+            linkableContacts = listOf("周野"),
         )
-        assertTrue(prompt.contains("【已有的世界书角色】"))
+        assertTrue(prompt.contains("【已在附近的人里、本次不要输出的角色】"))
         assertTrue(prompt.contains("- e2｜陈默"))
+        assertTrue(prompt.contains("【已是联系人且已在附近档案中、本次不要输出的人物】"))
+        assertTrue(prompt.contains("- 林夏"))
+        assertTrue(prompt.contains("【现有联系人（尚无附近档案）】"))
+        assertTrue(prompt.contains("- 周野"))
+    }
+
+    @Test fun `parse reply drops excluded entry ids`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏"},{"entryId":"e2","name":"陈默"}],
+             "removed":[]}
+        """.trimIndent()
+        val parsed = WechatNearbyScan.parseReply(
+            reply,
+            validEntryIds = setOf("e1", "e2"),
+            excludedEntryIds = setOf("e1"),
+        )
+        assertEquals(listOf("e2" to "陈默"), parsed.characters.map { it.entryId to it.name })
     }
 
     @Test fun `prompt truncates long entries and caps the entry count`() {

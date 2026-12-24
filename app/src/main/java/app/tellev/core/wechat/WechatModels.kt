@@ -366,14 +366,51 @@ data class WxChat(
     val id: String,
     /** [WX_CHAT_SINGLE] or [WX_CHAT_GROUP]. */
     val type: String,
-    /** Single chat: the peer contact id. */
+    /**
+     * Single chat: the peer identity id —— 联系人 = contact.id；陌生人 = 附近人 person.id
+     * （同一 id 空间，转正不改；见 docs/WECHAT_CONVERSATION_UNIFY_DESIGN.md §3.1）。
+     */
     val contactId: String = "",
+    /**
+     * 非空 = 陌生人临时会话（值是附近人 id）+ 附近档案链接；转正后清空。
+     * 状态显式落在这里，不看「contact 查不到」推断（见 §3.1）。
+     */
+    val nearbyPersonId: String = "",
+    /** 陌生人临时会话的附加状态（`nearbyPersonId` 非空时才有意义）。 */
+    val nearbyMeta: WxNearbyChatMeta? = null,
     /** Group chat fields. */
     val groupName: String = "",
     val memberIds: List<String> = emptyList(),
     val unread: Int = 0,
     val pinned: Boolean = false,
     val messages: List<WxMessage> = emptyList(),
+)
+
+/**
+ * 陌生人临时会话的状态（docs/WECHAT_CONVERSATION_UNIFY_DESIGN.md §4.1）。
+ * 字段全部带默认值；旧档没有这个对象时按默认值处理（同 [WxGreetingChat]）。
+ */
+@Serializable
+data class WxNearbyChatMeta(
+    /** 对方明确结束了（聊几轮没兴趣）；结束后还能回看但不能继续发。 */
+    val ended: Boolean = false,
+    /** 最后一次活动的刷新段 key（敲门资格判断用）。 */
+    val lastActiveSegment: String = "",
+    /** 最近一次 TA 主动敲门的原因（个人卡展示 / 进打招呼提示词）。 */
+    val knockReason: String = "",
+    /** 最近一次敲门是否已在地图上被用户看到；默认 true 让老档不追溯亮徽章。 */
+    val knockSeen: Boolean = true,
+    /** 对方（AI）主动发来的加好友请求：true = 等用户处理（窗口弹层）。 */
+    val pendingFriendRequest: Boolean = false,
+    /** 对方加好友的理由（`[加好友]理由`）。 */
+    val friendRequestReason: String = "",
+    /** 对方已经提过好友申请且用户处理过（同意 / 婉拒）：之后不再提。 */
+    val friendRequestSettled: Boolean = false,
+    /**
+     * 已经看到过的消息条数（会话开头的前 N 条）：之后新来的消息算未读，回复按钮挂数字角标。
+     * -1 = 旧档没记录 → 视为全部已读；打开会话 / 自己发消息时置为当前消息条数。
+     */
+    val readMessageCount: Int = -1,
 )
 
 @Serializable
@@ -741,7 +778,8 @@ data class WechatData(
     /** 附近的人（转正前不是联系人；第 2 / 3 类与已互动者永久保留）。 */
     val nearbyPeople: List<WxNearbyPerson> = emptyList(),
     /** 打招呼临时会话（半临时，不进 [chats]、不挂未读角标），personId 对齐 [nearbyPeople]。 */
-    val greetingChats: List<WxGreetingChat> = emptyList(),
+    // 旧字段 `greetingChats` 已删除（阶段 4）：旧档里的该 key 由 ignoreUnknownKeys 静默忽略，
+    // 旧打招呼记录按拍板丢弃；会话统一存在 [chats]。
     /** 发现页「附近的人」入口红点数（主动敲门事件等），照 momentsUnread 规格；进页清零。 */
     val nearbyUnread: Int = 0,
     /** 心情 / 近况懒刷新所属段 key（WechatTimeFormat.nearbySegmentKey）；空 = 从没刷过。 */
@@ -764,6 +802,15 @@ data class WechatData(
 
     fun chat(id: String): WxChat? = chats.firstOrNull { it.id == id }
 
+    /** 主列表可见的会话：联系人 / 群聊；陌生人临时会话只进附近页（§5）。 */
+    val mainChats: List<WxChat> get() = chats.filter { it.nearbyPersonId.isBlank() }
+
+    /** 正文（`<wechat>`）可路由的会话：与主列表同一口径，陌生人天然隔离（§5）。 */
+    val storyChats: List<WxChat> get() = mainChats
+
+    /** 聊天媒体库可见的会话：默认全部（含陌生人）；按 peer 取名 / 头像（§5）。 */
+    val mediaChats: List<WxChat> get() = chats
+
     fun momentPost(id: String): WxMomentPost? = moments.firstOrNull { it.id == id }
 
     /** Author display name of a moments post / comment / like: contact, or the user's nickname. */
@@ -773,10 +820,10 @@ data class WechatData(
         else -> contact(authorId)?.displayName() ?: authorId
     }
 
-    /** Chat display name: peer remark/nickname, or the group name. */
+    /** Chat display name: peer remark/nickname (or nearby person name), or the group name. */
     fun chatDisplayName(chat: WxChat): String = when (chat.type) {
         WX_CHAT_GROUP -> chat.groupName
-        else -> contact(chat.contactId)?.displayName() ?: ""
+        else -> this.peerOf(chat)?.name ?: ""
     }
 }
 

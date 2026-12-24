@@ -1,5 +1,6 @@
 package app.tellev.core.wechat.map
 
+import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxContactPlaces
@@ -79,13 +80,12 @@ object WechatMapOps {
         )
         val retained = data.nearbyPeople.filter { keepThroughFullReplace(it) }
         val removedIds = data.nearbyPeople.filterNot { keepThroughFullReplace(it) }.mapTo(HashSet()) { it.id }
-        return data.copy(
+        return NearbyChatStore.removeAll(data, removedIds).copy(
             map = nextMap,
             nearbyPeople = retained.map { p ->
                 val place = p.placeName.trim()
                 if (place.isNotEmpty() && place !in names) p.copy(placeName = "") else p
             },
-            greetingChats = data.greetingChats.filterNot { it.personId in removedIds },
         )
     }
 

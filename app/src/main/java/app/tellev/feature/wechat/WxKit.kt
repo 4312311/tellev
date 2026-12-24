@@ -782,7 +782,9 @@ internal fun WxMeAvatar(data: WechatData, sessionCharacterId: String?, size: Dp,
     val graph = LocalTellevGraph.current
     val file = remember(sessionCharacterId) {
         sessionCharacterId?.takeIf { it.isNotBlank() }?.let {
+            // 只有带图片的卡能当头像；纯 .json 卡（没有内嵌图）交给品牌底 + 首字兜底。
             ChatSessionAssets.characterCardFile(it, graph.dataStore.layout)
+                ?.takeIf { f -> !f.name.endsWith(".json", ignoreCase = true) }
         }
     }
     if (file != null) {

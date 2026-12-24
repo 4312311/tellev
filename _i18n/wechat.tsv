@@ -724,6 +724,7 @@ wx_nearby_greet	打招呼
 wx_nearby_reply	回复
 wx_nearby_greeted_me_header	%1$d 人给你打过招呼
 wx_nearby_tag_chatted	聊过
+wx_nearby_tag_new	新
 wx_nearby_tag_friend	好友
 wx_nearby_tag_worldbook	世界书
 wx_nearby_unknown_place	未知地点
@@ -757,8 +758,8 @@ wx_nearby_error_no_map	地图还没初始化：先去「地图」页生成一次
 wx_nearby_error_parse	这一批没有生成出来，再试一次
 wx_nearby_error_no_worlds	还没有勾选世界书：先到「世界书设置」里选一本再来扫描
 wx_nearby_scan_empty	这次扫描没有发现可用的角色条目
-wx_nearby_knock_setting	每段主动敲门人数
-wx_nearby_knock_setting_hint	每个刷新段最多有几个人主动来打招呼；0 = 关闭（不会有人主动敲门，已经敲过的不受影响）。
+wx_nearby_knock_setting	每段至少主动敲门人数
+wx_nearby_knock_setting_hint	每个刷新段至少有多少人主动来打招呼；AI 没写够时程序会按 TA 的档案补一条。0 = 不保证。
 wx_nearby_knock_option	%1$d 人
 wx_hi_subtitle	陌生人 · 临时会话
 wx_hi_add_friend	加好友
@@ -790,6 +791,12 @@ wx_map_errors_hint	可以重新生成，或把问题告诉 AI。
 wx_map_feedback_hint	描述你看到的问题，例如「公园越界」「地点太挤」…
 wx_map_feedback_submit	提交
 wx_map_recenter	回到我的位置
+wx_map_me_label	我
+wx_map_me_field_location	当前在
+wx_map_me_field_homes	住处
+wx_map_me_location_unknown	未知
+wx_map_filter_all	全部
+wx_map_filter_people_count	仅角色 %1$d
 wx_map_fallback_whole	坐标已整图兜底
 wx_map_fallback_fixed	部分坐标已修正
 wx_map_more_people	+%1$d
@@ -856,6 +863,7 @@ wx_feed_refresh	刷新
 wx_feed_section_title	附近动态
 wx_feed_empty	还没有动态，点「刷新」让附近的人发几条
 wx_feed_image_placeholder	配图待生成
+wx_feed_video_placeholder	视频待生成
 wx_feed_like	赞
 wx_feed_comment	评论
 wx_feed_no_comments	还没有评论
@@ -897,7 +905,8 @@ wx_person_field_appearance	外貌
 wx_person_field_figure	身材
 wx_person_field_personality	性格
 wx_person_field_speech	说话方式
-wx_person_field_relations	关系
+wx_person_field_relations	社会关系
+wx_person_field_relation_to_me	与我的关系
 wx_person_field_bio	背景
 wx_person_field_status	近况
 wx_person_field_notes	最近动态
@@ -950,6 +959,8 @@ wx_map_menu_remove	删除地点
 wx_map_remove_confirm_text	「%1$s」还有人在住或常去，仍要删除？
 wx_map_remove_confirm_ok	删除
 wx_person_field_signature	签名
+wx_person_field_age	年龄
+wx_person_age_value	%1$d 岁
 wx_person_field_age_band	年龄段
 wx_person_hidden_title	隐藏层（TA 不想让陌生人知道的）
 wx_person_field_job_real	真实职业
@@ -958,6 +969,10 @@ wx_person_field_hobbies	爱好
 wx_person_field_love_status	感情状态
 wx_person_field_schedule	作息
 wx_person_field_social_class	社会阶层
+wx_person_field_shade	人群深浅
+wx_shade_none	普通
+wx_shade_gray	灰色行业
+wx_shade_dark	违法
 wx_person_field_intent	来意
 wx_person_field_secret	秘密
 wx_person_field_knock_reason	TA 当时主动找你的原因
@@ -982,6 +997,8 @@ wx_nearby_refresh_confirm_title	换一批
 wx_nearby_refresh_drop_header	将刷掉（%1$d）
 wx_nearby_refresh_keep_header	保留（%1$d）
 wx_nearby_refresh_keep_all	全部保留
+wx_nearby_refresh_keep_summary	已保留 %1$d / %2$d 人
+wx_nearby_refresh_no_candidates	没有可刷新的随机陌生人，确认只会生成新人
 wx_nearby_refresh_confirm	确认换一批
 wx_nearby_never_chatted	没聊过
 wx_nearby_chatted_lines	聊过 %1$d 条
@@ -989,3 +1006,12 @@ wx_person_moments_title	TA 的朋友圈
 wx_person_moments_count	%1$d 条动态
 wx_nearby_tag_stranger	陌生人
 wx_profile_entry_moments	TA 的朋友圈
+wx_menu_chat_topic_cards	AI 帮我想回复
+wx_hi_friend_notice_title	好友申请
+wx_hi_reject_notice	对方婉拒了你的好友申请：%1$s
+wx_hi_reject_notice_no_reason	对方婉拒了你的好友申请
+wx_hi_incoming_title	%1$s 想加你为好友
+wx_hi_incoming_text_no_reason	对方觉得和你聊得来，想加你为好友。
+wx_hi_incoming_accept	同意
+wx_hi_incoming_decline	婉拒
+wx_hi_incoming_declined_note	你婉拒了对方的好友申请

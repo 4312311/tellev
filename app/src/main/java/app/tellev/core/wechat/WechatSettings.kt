@@ -322,10 +322,11 @@ data class WechatSettings(
      */
     val autoHideReplyTimer: Boolean = true,
     /**
-     * 主动敲门频率：每个刷新段最多有几人来敲门（设计纪要 §8：0~3 可配，0 = 关闭）。
+     * 主动敲门频率：每个刷新段**至少**有几人来敲门（0~3 可配，0 = 不保证）。
+     * AI 没写够时由 [WechatGreetingOps.ensureMinimumKnocks] 用档案本地补一条。
      * 读取时一律经 [WechatGreetingOps.clampKnocksPerSegment] 钳进合法范围；默认 1。
      */
-    val knockMaxPerSegment: Int = WechatGreetingOps.MAX_KNOCKS_PER_SEGMENT,
+    val knockMinPerSegment: Int = WechatGreetingOps.MIN_KNOCKS_PER_SEGMENT,
     // ---- 通话互动增强（docs/WECHAT_VIDEO_CALL_DESIGN.md §8）----
     /**
      * 通话动作条的自定义动作列表（[WxCallAction]）；null = 用内置默认（[WechatCallActions.builtin]）。
@@ -334,6 +335,8 @@ data class WechatSettings(
     val callActions: List<WxCallAction>? = null,
     /** AI 话题卡开关：回复顺风车带 3 条「你接下来可以说的话」，点选填进输入框。 */
     val callTopicCards: Boolean = true,
+    /** 聊天窗口的 AI 话题卡开关（正式聊 + 陌生人临时会话共用；⋯ 菜单切换）。 */
+    val chatTopicCards: Boolean = false,
     /** 通话画面的时段（[WX_CALL_DAYNIGHTS] 之一）：auto 按微信全局时间，day / night 固定。 */
     val callDayNight: String = WX_CALL_DAYNIGHT_AUTO,
     /**

@@ -200,6 +200,8 @@ data class WxNearbyPerson(
     /** 转正后的正式联系人 id；null = 还没转正。 */
     val promotedContactId: String? = null,
     val createdAtMillis: Long = 0L,
+    /** 本批新刷出来、用户还没看过档案 / 会话 → 卡片显示「新」角标；看过即清（老档默认 false）。 */
+    val isNew: Boolean = false,
     // ---- 二期（docs/WECHAT_NEARBY_V2_DESIGN.md §5–§7 / §9.2）----
     /** 人群深浅：none 普通｜gray 灰色行业｜dark 违法。 */
     val shade: String = WX_SHADE_NONE,
@@ -244,7 +246,9 @@ data class WxNearbyProfile(
     // ---- 明面 ----
     /** 个性签名（列表卡片摘要优先显示它）。 */
     val signature: String = "",
-    /** 年龄段。 */
+    /** 具体年龄（岁）；0 = 旧档没有，UI 回落到 [ageBand]。 */
+    val age: Int = 0,
+    /** 年龄段（旧字段，只用于旧档兼容与回落显示；新生成只写 [age]）。 */
     val ageBand: String = "",
     /** **对外**表白的身份职业。 */
     val identity: String = "",
@@ -264,8 +268,10 @@ data class WxNearbyProfile(
     val textHabit: String = "",
     // ---- 归隐藏层展示（字段留顶层，旧档兼容）----
     val personality: String = "",
-    /** 和世界 / 其他角色的关系（自由文本）。 */
+    /** 社会关系：和世界 / 其他角色的关系（自由文本）。 */
     val relations: String = "",
+    /** 和「我」（{{user}}）的关系（对应旧 WxContact.relation 的语义）。 */
+    val relationToMe: String = "",
     val bio: String = "",
     // ---- 隐藏层 ----
     val hidden: WxNearbyHidden = WxNearbyHidden(),
@@ -308,10 +314,10 @@ data class WxWorldBookRef(
 )
 
 /**
- * 一个打招呼临时会话（半临时、非正式私聊）：不进 [WechatData.chats]、不挂未读角标。
- * 消息复用 [WxMessage]（文字 / 语音 / 图片都走现有解析管线）。
+ * 陌生人临时会话的**运行时视图**（不落盘）：真实存储是 [WechatData.chats] 里的
+ * [WxChat]（`nearbyPersonId` + `nearbyMeta`），本类只在 `NearbyChatStore` 的读写边界
+ * 与打招呼纯函数之间转换。消息复用 [WxMessage]。
  */
-@Serializable
 data class WxGreetingChat(
     val personId: String = "",
     val messages: List<WxMessage> = emptyList(),
@@ -326,6 +332,16 @@ data class WxGreetingChat(
      * 默认 true 让老档不追溯亮徽章；新敲门落地时显式置 false（[WechatGreetingOps.applyKnockEvents]）。
      */
     val knockSeen: Boolean = true,
+    /** 对方（AI）主动发来的加好友请求 / 理由 / 是否已处理（运行时视图，真实存储在 nearbyMeta）。 */
+    val pendingFriendRequest: Boolean = false,
+    val friendRequestReason: String = "",
+    val friendRequestSettled: Boolean = false,
+    /**
+     * 已经看到过的消息条数（会话开头的前 N 条）：之后新来的消息算未读，回复按钮挂数字角标。
+     * -1 = 旧档没记录 → 视为全部已读（不追溯亮角标）；新建会话从 0 起算；
+     * 打开会话 / 自己发消息时置为当前 [messages] 条数。
+     */
+    val readMessageCount: Int = -1,
 )
 
 /** 一次世界书全量扫描的结果（找第 2 类角色）。 */
@@ -358,9 +374,16 @@ data class WxFeedPost(
     /** nearby | contact | me。 */
     val authorKind: String = "nearby",
     val text: String = "",
-    /** AI 生图的提示词（配置了引擎才落图）。 */
+    /** AI 出的媒体提示词（生图版 = 生图提示词，视频版 = 视频提示词）；空 = 这条不带媒体。 */
     val imagePrompt: String = "",
+    /** 媒体文件路径（图片 / 视频）；null = 还没生成。字段名沿用旧档。 */
     val imagePath: String? = null,
+    /** 媒体种类：[WX_MSG_IMAGE]（默认）| [WX_MSG_VIDEO]（内容版本为视频版时）。 */
+    val mediaType: String = WX_MSG_IMAGE,
+    /** 媒体容器格式（png / mp4 …）。 */
+    val format: String = "png",
+    /** 视频封面首帧，相对数据根；图片为空。 */
+    val posterPath: String = "",
     val createdAtMillis: Long = 0L,
     /** 发帖所在地点名（可空）。 */
     val placeName: String = "",

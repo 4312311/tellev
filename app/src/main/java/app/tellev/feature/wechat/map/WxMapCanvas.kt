@@ -3,15 +3,19 @@ package app.tellev.feature.wechat.map
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -20,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -30,7 +35,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -47,15 +54,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WX_GENDER_FEMALE
 import app.tellev.core.wechat.WX_GENDER_MALE
@@ -70,7 +81,10 @@ import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxIcon
+import app.tellev.feature.wechat.WxIconData
+import app.tellev.feature.wechat.WxIcContacts
 import app.tellev.feature.wechat.WxIcNearby
+import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxMapColors
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.wxMapColors
@@ -89,12 +103,33 @@ internal data class WxMapViewState(
     val offsetY: Float = 0f,
 )
 
-/** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）。 */
+/** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（地图画大一点）。 */
 internal const val WX_MAP_MIN_SCALE = 0.6f
 internal const val WX_MAP_MAX_SCALE = 3.0f
+internal const val WX_MAP_DEFAULT_SCALE = 1.12f
 
 internal fun wxMapClampScale(scale: Float, min: Float = WX_MAP_MIN_SCALE, max: Float = WX_MAP_MAX_SCALE): Float =
     scale.coerceIn(min, max)
+
+/**
+ * 以画布上的某点（归一化坐标）为中心、按 [scale] 缩放后的视口；「回到我的位置」与首次进入共用。
+ * scale ≥ 1 时把内容边缘钳住（不许露出画布外的空白）；scale < 1 时整张图居中。
+ */
+internal fun wxMapViewCenteredOn(
+    nx: Float,
+    ny: Float,
+    width: Float,
+    height: Float,
+    scale: Float = WX_MAP_DEFAULT_SCALE,
+): WxMapViewState {
+    val s = wxMapClampScale(scale)
+    if (width <= 0f || height <= 0f) return WxMapViewState(scale = s)
+    val x = nx.coerceIn(0f, 1f)
+    val y = ny.coerceIn(0f, 1f)
+    val offsetX = (width / 2f - x * width * s).let { if (s >= 1f) it.coerceIn(width * (1f - s), 0f) else (width - width * s) / 2f }
+    val offsetY = (height / 2f - y * height * s).let { if (s >= 1f) it.coerceIn(height * (1f - s), 0f) else (height - height * s) / 2f }
+    return WxMapViewState(scale = s, offsetX = offsetX, offsetY = offsetY)
+}
 
 /**
  * 一次手势（缩放 + 拖动）落到视口上：以手势质心为锚点——先算质心下的内容点，
@@ -166,7 +201,7 @@ internal fun wxMapPickTarget(
     for (t in targets) {
         val d = hypot(cx - t.contentX, cy - t.contentY)
         if (d > t.radiusPx / s) continue
-        if (wxMapHitKind(t.key) == "person") {
+        if (wxMapHitKind(t.key) == "person" || wxMapHitKind(t.key) == "me") {
             if (d < bestPersonD) {
                 bestPersonD = d
                 bestPerson = t
@@ -211,20 +246,20 @@ internal fun wxMapFogPillCenterPx(anchorPx: Float, canvasLen: Float, pillLen: Fl
 // 地点标签避让（纯函数：图钉几何 → 每个标签的中心偏移，JVM 可测）
 // ----------------------------------------------------------------------
 
-/** 图钉圆章半径 / 标签与圆章间隙 / 标签药丸估算高度（11sp 字 + 2dp 上下内边距）。 */
-internal const val WX_MAP_PIN_RADIUS_DP = 16f
+/** 图钉圆章半径 / 浮字与圆章间隙 / 名字浮字估算高度（9sp 字，无底）。 */
+internal const val WX_MAP_PIN_RADIUS_DP = 12f
 private const val WX_MAP_LABEL_GAP_DP = 2f
-internal const val WX_MAP_LABEL_HEIGHT_DP = 20f
+internal const val WX_MAP_LABEL_HEIGHT_DP = 16f
 
 /** 默认标签中心相对图钉中心的偏移（dp）：正下方，圆章下缘 + 间隙 + 半个标签高。 */
 internal val WX_MAP_LABEL_DEFAULT_CENTER: Offset =
     Offset(0f, WX_MAP_PIN_RADIUS_DP + WX_MAP_LABEL_GAP_DP + WX_MAP_LABEL_HEIGHT_DP / 2f)
 
-/** 标签药丸估算宽度（dp）：6dp 横内边距 ×2 + 每个全角字 11dp（半角约 0.6 字宽）。 */
+/** 名字浮字估算宽度（dp）：每个全角字 9dp（半角约 0.6 字宽），无底药丸的内边距。 */
 internal fun wxMapLabelWidthDp(text: String): Float {
     var units = 0f
     for (ch in text) units += if (ch.code <= 0x7F) 0.6f else 1f
-    return 6f * 2f + 11f * units
+    return 9f * units
 }
 
 /** dp 空间矩形（避让用，闭区间语义按开区间算重叠）。 */
@@ -247,6 +282,8 @@ internal fun wxMapPlaceLabelOffsets(
     widthPx: Float,
     heightPx: Float,
     pxPerDp: Float,
+    /** 额外的不可压占位（dp 绝对坐标；「我」的头像 + 名牌、顶部筛选条等）。 */
+    extraObstacles: List<WxMapLabelRect> = emptyList(),
 ): Map<String, Offset> {
     val out = LinkedHashMap<String, Offset>()
     if (places.isEmpty()) return out
@@ -258,7 +295,8 @@ internal fun wxMapPlaceLabelOffsets(
     val hDp = heightPx / pxPerDp
     val canvasRect = WxMapLabelRect(0f, 0f, wDp, hDp)
     val anchors = places.map { Offset(it.x * wDp, it.y * hDp) }
-    val obstacles = ArrayList<WxMapLabelRect>(places.size * 2)
+    val obstacles = ArrayList<WxMapLabelRect>(places.size * 2 + extraObstacles.size)
+    obstacles += extraObstacles
     // 图钉圆章占位：任何标签都不该盖住图钉。
     for (a in anchors) {
         obstacles += WxMapLabelRect(
@@ -423,7 +461,11 @@ internal data class WxMapPerson(
     val personality: String = "",
     val speechStyle: String = "",
     val relations: String = "",
+    /** 与「我」的关系（明面字段）。 */
+    val relationToMe: String = "",
     val bio: String = "",
+    /** 人群深浅（none / gray / dark；联系人取其关联的附近档案）。 */
+    val shade: String = "",
 )
 
 /**
@@ -440,6 +482,8 @@ internal fun wxMapResolvePeople(
         val placeName = resolved?.first.orEmpty()
         val region = if (placeName.isEmpty()) resolved?.second.orEmpty().trim() else ""
         if (placeName.isEmpty() && region.isEmpty()) continue
+        val linked = WechatGreetingOps.linkedNearbyPerson(data, c)
+        val linkedProfile = linked?.profile
         add(
             WxMapPerson(
                 key = "contact:${c.id}",
@@ -452,20 +496,28 @@ internal fun wxMapResolvePeople(
                 placeName = placeName,
                 region = region,
                 friend = true,
-                profile = c.relation,
+                profile = WechatGreetingOps.contactRelationText(data, c),
                 recentNotes = emptyList(),
                 gender = when (c.gender) {
                     WX_GENDER_MALE -> "男"
                     WX_GENDER_FEMALE -> "女"
                     else -> ""
                 },
-                identity = "",
-                relations = c.relation,
-                bio = c.persona,
+                identity = linkedProfile?.identity.orEmpty(),
+                appearance = linkedProfile?.appearance.orEmpty(),
+                figure = linkedProfile?.figure.orEmpty(),
+                personality = linkedProfile?.personality.orEmpty(),
+                speechStyle = linkedProfile?.speechStyle.orEmpty(),
+                relations = linkedProfile?.relations.orEmpty(),
+                relationToMe = WechatGreetingOps.contactRelationText(data, c),
+                bio = WechatGreetingOps.contactPersonaText(data, c),
+                shade = linked?.shade.orEmpty(),
             ),
         )
     }
     for (p in data.nearbyPeople) {
+        // 已转正且联系人还在档：统一只画联系人那条（同一人不再重复出现两个头像）。
+        if (p.promotedContactId != null && data.contact(p.promotedContactId) != null) continue
         val placeName = p.placeName.trim()
         val region = if (placeName.isEmpty()) p.region.trim() else ""
         if (placeName.isEmpty() && region.isEmpty()) continue
@@ -482,7 +534,7 @@ internal fun wxMapResolvePeople(
                 placeName = placeName,
                 region = region,
                 friend = p.interacted || p.promotedContactId != null,
-                profile = p.profile.identity.ifBlank { p.profile.bio }.ifBlank { p.profile.personality },
+                profile = p.profile.identity,
                 recentNotes = p.recentNotes,
                 gender = p.gender,
                 identity = p.profile.identity,
@@ -491,7 +543,9 @@ internal fun wxMapResolvePeople(
                 personality = p.profile.personality,
                 speechStyle = p.profile.speechStyle,
                 relations = p.profile.relations,
+                relationToMe = p.profile.relationToMe,
                 bio = p.profile.bio,
+                shade = p.shade,
             ),
         )
     }
@@ -519,6 +573,22 @@ internal fun wxMapPeopleAtPlace(people: List<WxMapPerson>, placeName: String): L
 
 internal fun wxMapPeopleInRegion(people: List<WxMapPerson>, region: String): List<WxMapPerson> =
     people.filter { it.region == region }
+
+/** 住宅形态（回落到「我」的位置时优先挑这些；home 只为旧档兼容）。 */
+private val WX_MAP_HOME_TYPES = setOf("house", "apartment", "courtyard", "cave", "home")
+
+/**
+ * 「我」在画布上的地点名（已做回落）：myPlace 必须是已上图的本地地点；否则依次回落 myHomes →
+ * 第一处住宅类地点。都没有返回空串（不画「我」；老档不追溯强画）。
+ */
+internal fun wxMapMePlaceName(map: WxMapData, layout: WxMapLayout): String {
+    val painted = layout.places.mapTo(HashSet()) { it.placeName }
+    if (map.myPlace.isNotBlank() && map.myPlace in painted) return map.myPlace
+    map.myHomes.firstOrNull { it in painted }?.let { return it }
+    return map.places
+        .firstOrNull { it.planned && it.region.isEmpty() && it.name in painted && it.type in WX_MAP_HOME_TYPES }
+        ?.name.orEmpty()
+}
 
 // ----------------------------------------------------------------------
 // 配色映射（纯函数：色值都来自 WxMapColors，不出现字面量）
@@ -577,6 +647,12 @@ internal fun WxMapCanvas(
     map: WxMapData,
     layout: WxMapLayout,
     people: List<WxMapPerson>,
+    /** 微信「我」的手机资料（头像 / 资料卡）；null = 只按 myPlace 画一个品牌色圆点。 */
+    me: WechatData? = null,
+    /** 正文会话的角色卡 id（「我」没上传头像时回落角色卡图）。 */
+    meCharacterId: String? = null,
+    /** 「我」在地图上的地点名（已做回落；空 = 不上图）。 */
+    mePlaceName: String = "",
     /** 心情刚变、正在播光环动画的人（`nearby:<id>` / `contact:<id>`）。 */
     animatedMoodKeys: Set<String> = emptySet(),
     /** 有未读敲门的人（同 key 口径）：头像挂徽章。 */
@@ -585,29 +661,89 @@ internal fun WxMapCanvas(
     onPlaceTap: (WxPlace) -> Unit = {},
     onFogTap: (String) -> Unit = {},
     onPersonTap: (WxMapPerson) -> Unit = {},
+    onMeTap: () -> Unit = {},
     onBlankTap: () -> Unit = {},
 ) {
     val mc = wxMapColors()
     val density = LocalDensity.current
-    var view by remember { mutableStateOf(WxMapViewState()) }
+    var view by remember(map.id) { mutableStateOf(WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)) }
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
+    // 视口对准「我」：首次拿到画布尺寸、或「我」的地点 / 坐标变了（重新生成地图）时重新对准。
+    var centeredKey by remember(map.id) { mutableStateOf<String?>(null) }
+    // 顶部筛选：typeFilter = 类型筛选；peopleOnly = 只留当前有人的地点；两者互斥。
+    var typeFilter by rememberSaveable(map.id) { mutableStateOf<String?>(null) }
+    var peopleOnly by rememberSaveable(map.id) { mutableStateOf(false) }
 
     val placesByName = remember(map) { map.places.associateBy { it.name } }
+    // 筛选后仍要上台面的图钉：不合条件的连人带标签一起隐藏（「我」不受筛选影响）。
+    val visiblePins = remember(layout, placesByName, typeFilter, peopleOnly, people) {
+        when {
+            typeFilter != null -> layout.places.filter { placesByName[it.placeName]?.type == typeFilter }
+            peopleOnly -> layout.places.filter { wxMapPeopleAtPlace(people, it.placeName).isNotEmpty() }
+            else -> layout.places
+        }
+    }
+    // 顶部 chips 的类型清单：当前图里出现的类型，按数量降序（other 不占位）。
+    val filterTypes = remember(layout, placesByName) {
+        val counts = LinkedHashMap<String, Int>()
+        for (pin in layout.places) {
+            val type = placesByName[pin.placeName]?.type ?: continue
+            if (type == WxMapPlaceTypes.OTHER) continue
+            counts[type] = (counts[type] ?: 0) + 1
+        }
+        counts.entries.sortedByDescending { it.value }.map { it.key }
+    }
+    LaunchedEffect(canvasPx, mePlaceName, layout) {
+        if (canvasPx.x <= 0 || canvasPx.y <= 0) return@LaunchedEffect
+        val pin = layout.places.firstOrNull { it.placeName == mePlaceName }
+        val key = pin?.let { "${it.placeName}:${it.x}:${it.y}" } ?: "none"
+        if (centeredKey == key) return@LaunchedEffect
+        view = if (pin != null) {
+            wxMapViewCenteredOn(pin.x, pin.y, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE)
+        } else {
+            WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)
+        }
+        centeredKey = key
+    }
     // 地点标签避让：同一张底图 + 画布尺寸下偏移固定，只在布局/尺寸变化时重算。
-    val labelOffsets = remember(layout, placesByName, canvasPx, density) {
+    val labelOffsets = remember(visiblePins, placesByName, canvasPx, density, mePlaceName, layout, people) {
+        val extra = ArrayList<WxMapLabelRect>()
+        val pxPerDp = density.density
+        if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
+            // 「我」的头像 40dp + 下方「我」名牌：占位略放大，免得地点名压上来。
+            if (mePlaceName.isNotBlank()) {
+                layout.places.firstOrNull { it.placeName == mePlaceName }?.let { mePin ->
+                    val ax = mePin.x * canvasPx.x / pxPerDp
+                    val ay = mePin.y * canvasPx.y / pxPerDp
+                    extra += WxMapLabelRect(ax - 22f, ay - 22f, ax + 22f, ay + 35f)
+                }
+            }
+            // 每个地点右上角的人物头像堆也别让名字压上去（最多露 2 个）。
+            val half = WX_MAP_AVATAR_SIZE_DP / 2f
+            for (pin in visiblePins) {
+                val n = wxMapPeopleAtPlace(people, pin.placeName).size.coerceAtMost(WX_MAP_VISIBLE_PEOPLE)
+                for (i in 0 until n) {
+                    val c = wxMapStackCenterDp(i)
+                    val ax = pin.x * canvasPx.x / pxPerDp + c.x
+                    val ay = pin.y * canvasPx.y / pxPerDp + c.y
+                    extra += WxMapLabelRect(ax - half, ay - half, ax + half, ay + half)
+                }
+            }
+        }
         wxMapPlaceLabelOffsets(
-            places = layout.places,
+            places = visiblePins,
             labelOf = { name -> placesByName[name]?.displayName.orEmpty() },
             widthPx = canvasPx.x.toFloat(),
             heightPx = canvasPx.y.toFloat(),
             pxPerDp = density.density,
+            extraObstacles = extra,
         )
     }
     // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
-    val districtCenters = remember(layout, labelOffsets, placesByName, canvasPx, density) {
+    val districtCenters = remember(layout.districts, labelOffsets, visiblePins, placesByName, canvasPx, density) {
         wxMapDistrictLabelCenters(
             districts = layout.districts,
-            places = layout.places,
+            places = visiblePins,
             placeLabelOf = { name -> placesByName[name]?.displayName.orEmpty() },
             placeOffsets = labelOffsets,
             widthPx = canvasPx.x.toFloat(),
@@ -619,7 +755,7 @@ internal fun WxMapCanvas(
     val fogPillSizes = remember { mutableStateMapOf<String, IntSize>() }
     val fogPillSizesSnapshot = fogPillSizes.toMap()
     // 命中目标：图钉 + 每个头像 + 雾团（内容层像素 = 归一化 × 画布 + 头像堆偏移）。
-    val targets = remember(layout, people, canvasPx, density, fogPillSizesSnapshot) {
+    val targets = remember(visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot) {
         val w = canvasPx.x.toFloat()
         val h = canvasPx.y.toFloat()
         if (w <= 0f || h <= 0f) {
@@ -629,7 +765,7 @@ internal fun WxMapCanvas(
                 val placeR = with(density) { WX_MAP_HIT_PLACE.toPx() }
                 val personR = with(density) { WX_MAP_HIT_PERSON.toPx() }
                 val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
-                for (pin in layout.places) {
+                for (pin in visiblePins) {
                     add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
                     for ((i, person) in wxMapPeopleAtPlace(people, pin.placeName)
                         .take(WX_MAP_VISIBLE_PEOPLE).withIndex()) {
@@ -642,6 +778,12 @@ internal fun WxMapCanvas(
                                 personR,
                             ),
                         )
+                    }
+                }
+                // 「我」压在所属图钉上：同样的命中半径，但点击优先级高于图钉。
+                if (mePlaceName.isNotBlank()) {
+                    layout.places.firstOrNull { it.placeName == mePlaceName }?.let { pin ->
+                        add(WxMapHitTarget(wxMapHitKey("me", "me"), pin.x * w, pin.y * h, placeR))
                     }
                 }
                 for (anchor in layout.fogAnchors) {
@@ -691,6 +833,7 @@ internal fun WxMapCanvas(
                             "fog" -> onFogTap(wxMapHitId(hit.key))
                             "person" -> people.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onPersonTap)
                                 ?: onBlankTap()
+                            "me" -> onMeTap()
                             else -> onBlankTap()
                         }
                     },
@@ -713,21 +856,20 @@ internal fun WxMapCanvas(
                 ),
         ) {
             Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, mc) }
-            // 片区名（AI 给了才画；位置按避让结果落点）。
+            // 片区名（AI 给了才画；位置按避让结果落点）。淡淡的水印感，不再压一层白药丸。
             layout.districts.forEach { d ->
                 val c = districtCenters[d.name] ?: return@forEach
-                WxFloatingLabel(
+                WxMapDistrictLabel(
                     text = d.name,
-                    bg = mc.labelBg,
-                    fg = mc.labelFg,
+                    mc = mc,
                     modifier = Modifier.graphicsLayer {
                         translationX = c.x.dp.toPx() - size.width / 2f
                         translationY = c.y.dp.toPx() - size.height / 2f
                     },
                 )
             }
-            // 地点图钉（含人物头像堆）。
-            layout.places.forEach { pin ->
+            // 地点图钉（含人物头像堆）；按顶部筛选只画命中的类型。
+            visiblePins.forEach { pin ->
                 val place = placesByName[pin.placeName] ?: return@forEach
                 WxMapPin(
                     place = place,
@@ -741,10 +883,12 @@ internal fun WxMapCanvas(
                     },
                 )
             }
-            // 「我」标记：本地地点图上，远方贴雾团（雾团药丸里已画 meHere 点）。
-            if (map.myPlace.isNotBlank()) {
-                layout.places.firstOrNull { it.placeName == map.myPlace }?.let { pin ->
+            // 「我」标记：本地地点图上是头像 + 「我」名牌；在远方时贴雾团（药丸里画小头像）。
+            if (mePlaceName.isNotBlank()) {
+                layout.places.firstOrNull { it.placeName == mePlaceName }?.let { pin ->
                     WxMapMeMarker(
+                        me = me,
+                        characterId = meCharacterId,
                         mc = mc,
                         modifier = Modifier.offset {
                             IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
@@ -759,7 +903,9 @@ internal fun WxMapCanvas(
                 WxMapFogPill(
                     region = anchor.region,
                     people = wxMapPeopleInRegion(people, anchor.region),
-                    meHere = map.myPlace.isBlank() && map.myFogRegion == anchor.region,
+                    meHere = mePlaceName.isBlank() && map.myFogRegion == anchor.region,
+                    me = me,
+                    characterId = meCharacterId,
                     mc = mc,
                     anchorNormX = anchor.cx,
                     anchorNormY = anchor.cy,
@@ -775,7 +921,7 @@ internal fun WxMapCanvas(
             }
         }
 
-        // 右下悬浮钮：回到我的位置（重置视口；不在变换层里，不跟着缩放跑）。
+        // 右下悬浮钮：回到我的位置（把「我」的图钉居中到默认比例；不在变换层里，不跟着缩放跑）。
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -783,48 +929,64 @@ internal fun WxMapCanvas(
                 .size(44.dp)
                 .background(Wx.bg2, CircleShape)
                 .border(1.dp, Wx.line, CircleShape)
-                .pointerInput(Unit) { detectTapGestures { view = WxMapViewState() } },
+                .pointerInput(mePlaceName, layout.places) {
+                    detectTapGestures {
+                        val pin = layout.places.firstOrNull { it.placeName == mePlaceName }
+                        view = if (pin != null && canvasPx.x > 0 && canvasPx.y > 0) {
+                            wxMapViewCenteredOn(
+                                pin.x, pin.y, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE,
+                            )
+                        } else {
+                            WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)
+                        }
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             WxIcon(WxIcNearby, contentDescription = stringResource(R.string.wx_map_recenter), tint = Wx.fg1, modifier = Modifier.size(20.dp))
         }
-        // 左下角小图例：当前地图出现最多的 4 类（other 不占位），图标 + 名称。
-        val legendTypes = remember(layout, placesByName) {
-            val counts = LinkedHashMap<String, Int>()
-            for (pin in layout.places) {
-                val type = placesByName[pin.placeName]?.type ?: continue
-                if (type == WxMapPlaceTypes.OTHER) continue
-                counts[type] = (counts[type] ?: 0) + 1
-            }
-            counts.entries.sortedByDescending { it.value }.map { it.key }.take(4)
-        }
-        if (legendTypes.isNotEmpty()) {
+        // 顶部类型筛选 chips：全部 / 当前地图出现的类型（横滑），点选类型只留该类图钉，再点回全部。
+        if (filterTypes.size > 1 || typeFilter != null || peopleOnly) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 16.dp)
-                    .background(Wx.bg2.copy(alpha = 0.90f), RoundedCornerShape(10.dp))
-                    .border(1.dp, Wx.line, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                for (type in legendTypes) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val tint = wxMapPinColor(type, mc)
-                        val icon = wxMapTypeIcon(type)
-                        if (icon != null) {
-                            WxIcon(icon, tint = tint, modifier = Modifier.size(12.dp))
-                        } else {
-                            Box(Modifier.size(7.dp).background(tint, CircleShape))
-                        }
-                        Text(
-                            stringResource(wxMapTypeLabelRes(type)),
-                            fontSize = 10.sp,
-                            color = Wx.fg1,
-                            modifier = Modifier.padding(start = 3.dp),
-                        )
-                    }
+                WxMapTypeChip(
+                    label = stringResource(R.string.wx_map_filter_all),
+                    icon = null,
+                    tint = Wx.brand,
+                    selected = typeFilter == null && !peopleOnly,
+                    onClick = {
+                        typeFilter = null
+                        peopleOnly = false
+                    },
+                )
+                WxMapTypeChip(
+                    label = stringResource(R.string.wx_map_filter_people_count, people.size),
+                    icon = WxIcContacts,
+                    tint = Wx.brand,
+                    selected = peopleOnly,
+                    onClick = {
+                        peopleOnly = !peopleOnly
+                        if (peopleOnly) typeFilter = null
+                    },
+                )
+                for (type in filterTypes) {
+                    WxMapTypeChip(
+                        label = stringResource(wxMapTypeLabelRes(type)),
+                        icon = wxMapTypeIcon(type),
+                        tint = wxMapPinColor(type, mc),
+                        selected = typeFilter == type,
+                        onClick = {
+                            typeFilter = if (typeFilter == type) null else type
+                            peopleOnly = false
+                        },
+                    )
                 }
             }
         }
@@ -963,7 +1125,7 @@ internal const val WX_MAP_VISIBLE_PEOPLE = 2
 // ----------------------------------------------------------------------
 
 /**
- * 地点图钉：32dp 白底圆章 + 类别色点 + 名字标签药丸；人物头像堆贴右上。
+ * 地点图钉：34dp 类别色实心圆章 + 白色类型图标 + 轻阴影 + 名字标签药丸；人物头像堆贴右上。
  * [labelCenter] 是标签中心相对锚点的偏移（dp），由 [wxMapPlaceLabelOffsets] 避让算出。
  */
 @Composable
@@ -976,35 +1138,33 @@ private fun WxMapPin(
     labelCenter: Offset = WX_MAP_LABEL_DEFAULT_CENTER,
     modifier: Modifier = Modifier,
 ) {
+    val tint = wxMapPinColor(place.type, mc)
     Box(modifier) {
-        // 圆章中心落在锚点；圆章里画类型图标（other / 未知退回类别色点）。
+        // 圆章中心落在锚点；实心类别色底 + 白色图标（other / 未知退回白点）。
         Box(
             Modifier
-                .size(32.dp)
+                .size((WX_MAP_PIN_RADIUS_DP * 2f).dp)
                 .graphicsLayer {
                     translationX = -size.width / 2f
                     translationY = -size.height / 2f
                 }
-                .background(mc.pinBg, CircleShape)
-                .border(1.dp, mc.blockLine, CircleShape),
+                .shadow(1.5.dp, CircleShape)
+                .background(tint, CircleShape)
+                .border(1.5.dp, Color.White, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val icon = wxMapTypeIcon(place.type)
             if (icon != null) {
-                WxIcon(icon, tint = wxMapPinColor(place.type, mc), modifier = Modifier.size(16.dp))
+                WxIcon(icon, tint = Color.White, modifier = Modifier.size(12.dp))
             } else {
-                Box(
-                    Modifier
-                        .size(12.dp)
-                        .background(wxMapPinColor(place.type, mc), CircleShape),
-                )
+                Box(Modifier.size(8.dp).background(Color.White, CircleShape))
             }
         }
-        // 名字标签：按避让偏移落位（中心对齐）。
-        WxFloatingLabel(
+        // 名字浮字：按避让偏移落位（中心对齐）；描边 + 类型色实心字，没有白药丸底。
+        WxMapPlaceLabel(
             text = place.displayName,
-            bg = mc.labelBg,
-            fg = mc.labelFg,
+            tint = tint,
+            mc = mc,
             modifier = Modifier.graphicsLayer {
                 translationX = labelCenter.x.dp.toPx() - size.width / 2f
                 translationY = labelCenter.y.dp.toPx() - size.height / 2f
@@ -1122,29 +1282,90 @@ private fun WxMapPersonAvatar(
     }
 }
 
-/** 「我」的位置：品牌色圆点 + 描边 + 呼吸光环。 */
+/** 「我」的头像直径（dp）；标记与命中 / 名牌几何共用。 */
+internal const val WX_MAP_ME_AVATAR_DP = 40f
+
+/**
+ * 「我」的位置：微信「我」的头像（内置 / 上传 / 角色卡 / 首字兜底）+ 品牌色描边 + 呼吸光环，
+ * 头像下方挂「我」名牌——不再是一个认不出来的蓝点。
+ */
 @Composable
-private fun WxMapMeMarker(mc: WxMapColors, modifier: Modifier = Modifier) {
+private fun WxMapMeMarker(
+    me: WechatData?,
+    characterId: String?,
+    mc: WxMapColors,
+    modifier: Modifier = Modifier,
+) {
     val breath by rememberInfiniteTransition(label = "wx-map-me").animateFloat(
-        initialValue = 0.12f,
-        targetValue = 0.45f,
+        initialValue = 0.10f,
+        targetValue = 0.42f,
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
         label = "wx-map-me-alpha",
     )
+    // 红色主题（不引新色：直接用地图像钉的医院红），红圈 + 右上凸角 + 「我」名牌同色。
+    val red = mc.pinHospital
+    val avatar = WX_MAP_ME_AVATAR_DP.dp
     Box(
-        modifier
-            .size(28.dp)
-            // 锚点是圆心：整体往回挪半格。
-            .graphicsLayer {
-                translationX = -size.width / 2f
-                translationY = -size.height / 2f
+        modifier.graphicsLayer {
+            // 锚点是头像圆心；名牌挂在头像下方，不参与中心偏移。
+            translationX = -avatar.toPx() / 2f
+            translationY = -avatar.toPx() / 2f
+        },
+    ) {
+        // 呼吸光环。
+        Box(
+            Modifier
+                .size(avatar)
+                .drawBehind {
+                    drawCircle(red.copy(alpha = breath), radius = size.minDimension / 2f + 6.dp.toPx())
+                },
+        )
+        // 头像裁成圆形 + 红色描边，和地图上其它人的头像同一形态。
+        Box(
+            Modifier
+                .size(avatar)
+                .clip(CircleShape)
+                .border(2.5.dp, red, CircleShape),
+        ) {
+            if (me != null) {
+                WxMeAvatar(me, characterId, avatar)
+            } else {
+                Box(Modifier.fillMaxSize().background(red, CircleShape))
             }
-            .drawBehind {
-                drawCircle(mc.meDot.copy(alpha = breath), radius = size.minDimension / 2f)
-                drawCircle(mc.meDot, radius = 5.dp.toPx())
-                drawCircle(mc.pinBg, radius = 5.dp.toPx(), style = Stroke(2.dp.toPx()))
-            },
-    )
+        }
+        // 右上角凸起的小三角（同红色），让「我」一眼像地图定位标记。
+        Canvas(
+            Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 5.dp, y = (-3).dp)
+                .size(13.dp),
+        ) {
+            val path = Path().apply {
+                moveTo(0f, size.height)
+                lineTo(size.width, 0f)
+                lineTo(size.width, size.height)
+                close()
+            }
+            drawPath(path, red)
+            drawPath(path, Color.White, style = Stroke(1.2.dp.toPx()))
+        }
+        // 名牌：点开是「我」的资料卡。
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 15.dp)
+                .background(red, RoundedCornerShape(7.dp))
+                .border(1.5.dp, Color.White, RoundedCornerShape(7.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        ) {
+            Text(
+                stringResource(R.string.wx_map_me_label),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+        }
+    }
 }
 
 /**
@@ -1157,6 +1378,8 @@ private fun WxMapFogPill(
     region: String,
     people: List<WxMapPerson>,
     meHere: Boolean,
+    me: WechatData? = null,
+    characterId: String? = null,
     mc: WxMapColors,
     anchorNormX: Float,
     anchorNormY: Float,
@@ -1201,12 +1424,20 @@ private fun WxMapFogPill(
                 modifier = Modifier.padding(start = 4.dp),
             )
             if (meHere) {
+                // 「我」在远方：药丸里挂一张小头像，和本地标记同源。
                 Box(
                     Modifier
                         .padding(start = 6.dp)
-                        .size(8.dp)
-                        .background(mc.meDot, CircleShape),
-                )
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, mc.meDot, CircleShape),
+                ) {
+                    if (me != null) {
+                        WxMeAvatar(me, characterId, 18.dp)
+                    } else {
+                        Box(Modifier.fillMaxSize().background(mc.meDot, CircleShape))
+                    }
+                }
             }
             // +N 留在药丸里（不可点；点它落到雾团卡，看「谁在这里」的完整名单）。
             if (people.size > WX_MAP_VISIBLE_PEOPLE) {
@@ -1254,12 +1485,98 @@ private fun WxCloudGlyph(color: Color) {
 
 /** 半透明白底药丸标签（图钉名 / 片区名 / +N）。 */
 @Composable
-private fun WxFloatingLabel(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
+private fun WxFloatingLabel(
+    text: String,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 11.sp,
+    fontWeight: FontWeight = FontWeight.Normal,
+    paddingH: Dp = 6.dp,
+    paddingV: Dp = 2.dp,
+) {
     Box(
         modifier
             .background(bg, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = paddingH, vertical = paddingV),
     ) {
-        Text(text, fontSize = 11.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontSize = fontSize, fontWeight = fontWeight, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 片区名：淡字 + 同纸面色细描边（水印感），不跟地点浮字抢注意力。 */
+@Composable
+private fun WxMapDistrictLabel(text: String, mc: WxMapColors, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val halo = with(density) { 1.2.dp.toPx() }
+    val base = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.5.sp)
+    Box(modifier) {
+        Text(
+            text,
+            style = base.copy(color = mc.paper, drawStyle = Stroke(width = halo, join = StrokeJoin.Round)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text,
+            style = base.copy(color = mc.labelFg.copy(alpha = 0.50f)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 地点名浮字：类型色实心字 + 纸面色/白/夜间深底描边，像真实地图的 POI 名称。 */
+@Composable
+private fun WxMapPlaceLabel(text: String, tint: Color, mc: WxMapColors, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val halo = with(density) { 1.6.dp.toPx() }
+    val base = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+    Box(modifier) {
+        Text(
+            text,
+            style = base.copy(color = mc.pinBg, drawStyle = Stroke(width = halo, join = StrokeJoin.Round, cap = StrokeCap.Round)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text,
+            style = base.copy(color = tint),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 顶部类型筛选 chip：图标 + 名称；选中态用类型色描边 + 淡底。 */
+@Composable
+private fun WxMapTypeChip(
+    label: String,
+    icon: WxIconData?,
+    tint: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) tint.copy(alpha = 0.16f) else Wx.bg2.copy(alpha = 0.94f))
+            .border(1.dp, if (selected) tint else Wx.line, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        if (icon != null) {
+            WxIcon(icon, tint = tint, modifier = Modifier.size(13.dp))
+        } else {
+            Box(Modifier.size(7.dp).background(tint, CircleShape))
+        }
+        Text(
+            label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = Wx.fg1,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }

@@ -34,9 +34,12 @@ import app.tellev.feature.wechat.map.wxMapResolvePeople
 import app.tellev.feature.wechat.map.wxMapRoadWidthDp
 import androidx.compose.ui.geometry.Offset
 import app.tellev.core.wechat.map.WxDistrictShape
+import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.map.wxMapDistrictLabelCenters
+import app.tellev.feature.wechat.map.wxMapMePlaceName
+import app.tellev.feature.wechat.map.wxMapViewCenteredOn
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +100,34 @@ class WxMapUiTest {
     }
 
     @Test
+    fun `centered view puts the given point at the viewport center`() {
+        val view = wxMapViewCenteredOn(0.5f, 0.5f, 1000f, 2000f, 1.2f)
+        assertEquals(1.2f, view.scale, 1e-6f)
+        val px = app.tellev.feature.wechat.map.wxMapNormToPx(0.5f, 0.5f, 1000f, 2000f, view)
+        assertEquals(500f, px.x, 1e-3f)
+        assertEquals(1000f, px.y, 1e-3f)
+    }
+
+    @Test
+    fun `centered view clamps at the canvas edge instead of showing blank`() {
+        val view = wxMapViewCenteredOn(0.02f, 0.98f, 1000f, 2000f, 1.2f)
+        // 放大后内容必须铺满视口：offset ≤ 0，且不小于 画布 × (1 - scale)。
+        assertTrue(view.offsetX <= 0f)
+        assertTrue(view.offsetY <= 0f)
+        assertTrue(view.offsetX >= 1000f * (1f - 1.2f) - 1e-3f)
+        assertTrue(view.offsetY >= 2000f * (1f - 1.2f) - 1e-3f)
+    }
+
+    @Test
+    fun `centered view centers a map smaller than the viewport`() {
+        val view = wxMapViewCenteredOn(0.5f, 0.5f, 1000f, 2000f, 0.6f)
+        assertEquals(0.6f, view.scale, 1e-6f)
+        // 内容宽 600 / 高 1200 → 左右各留 200、上下各留 400。
+        assertEquals(200f, view.offsetX, 1e-3f)
+        assertEquals(400f, view.offsetY, 1e-3f)
+    }
+
+    @Test
     fun `norm to px and px to norm are inverses`() {
         val view = WxMapViewState(scale = 1.7f, offsetX = 40f, offsetY = -60f)
         val px = app.tellev.feature.wechat.map.wxMapNormToPx(0.25f, 0.8f, 800f, 600f, view)
@@ -125,6 +156,15 @@ class WxMapUiTest {
         val person = WxMapHitTarget("person:nearby:a", contentX = 210f, contentY = 300f, radiusPx = 18f)
         // 点 (202,300)：离 place 更近，但人物在半径内 → 人物优先（否则图钉会抢走头像的点击）。
         assertEquals("person:nearby:a", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+    }
+
+    @Test
+    fun `my marker wins over the place pin under it`() {
+        val view = WxMapViewState()
+        val place = WxMapHitTarget("place:家", contentX = 200f, contentY = 300f, radiusPx = 26f)
+        val me = WxMapHitTarget("me:me", contentX = 206f, contentY = 300f, radiusPx = 26f)
+        // 两颗都命中时优先「我」，否则点头像会落到地点卡。
+        assertEquals("me:me", wxMapPickTarget(203f, 300f, 1000f, 1000f, view, listOf(place, me))?.key)
     }
 
     @Test
@@ -205,9 +245,10 @@ class WxMapUiTest {
 
     @Test
     fun `adjacent pin labels are nudged apart instead of overlapping`() {
+        // 两个图钉靠得够近（0.2 / 0.25 × 400px = 20px），新字号下两个名字仍会压在一起。
         val pins = listOf(
             WxPlacedPin("p1", 0.2f, 0.5f, ""),
-            WxPlacedPin("p2", 0.3f, 0.5f, ""),
+            WxPlacedPin("p2", 0.25f, 0.5f, ""),
         )
         val labels = mapOf("p1" to "林芝夏家", "p2" to "江棠家")
         val offsets = wxMapPlaceLabelOffsets(pins, { labels.getValue(it) }, 400f, 800f, pxPerDp = 1f)
@@ -295,6 +336,48 @@ class WxMapUiTest {
     }
 
     // ----------------------------------------------------------------------
+    // 「我」的位置
+    // ----------------------------------------------------------------------
+
+    private fun layoutOf(vararg pins: WxPlacedPin): WxMapLayout = WxMapLayout(
+        places = pins.toList(),
+        roads = emptyList(),
+        river = null,
+        parks = emptyList(),
+        districts = emptyList(),
+        fogAnchors = emptyList(),
+        corrected = false,
+        wholeFallback = false,
+    )
+
+    @Test
+    fun `me place follows myPlace then homes then a home-like place`() {
+        // 远方地点不进主图：layout 里只有两个本地地点。
+        val layout = layoutOf(
+            WxPlacedPin("小窝", 0.1f, 0.1f, ""),
+            WxPlacedPin("公司", 0.5f, 0.5f, ""),
+        )
+        val map = WxMapData(
+            places = listOf(
+                WxPlace(name = "小窝", type = "house"),
+                WxPlace(name = "公司", type = "work"),
+                WxPlace(name = "远方酒店", type = "other", region = "樱岛"),
+            ),
+            myPlace = "公司",
+            myHomes = listOf("小窝"),
+        )
+        assertEquals("公司", wxMapMePlaceName(map, layout))
+        // myPlace 指向远方 / 改名后不存在 → 回落到第一个住处。
+        assertEquals("小窝", wxMapMePlaceName(map.copy(myPlace = "远方酒店"), layout))
+        // 两者都没有 → 第一处住宅类地点（house）。
+        assertEquals("小窝", wxMapMePlaceName(map.copy(myPlace = "", myHomes = emptyList()), layout))
+        // 连住宅都没有 → 空串（不画「我」）。
+        val noHomeLayout = layoutOf(WxPlacedPin("公司", 0.5f, 0.5f, ""))
+        val noHomeMap = WxMapData(places = listOf(WxPlace(name = "公司", type = "work")))
+        assertEquals("", wxMapMePlaceName(noHomeMap, noHomeLayout))
+    }
+
+    // ----------------------------------------------------------------------
     // 人形解析
     // ----------------------------------------------------------------------
 
@@ -337,6 +420,22 @@ class WxMapUiTest {
         assertEquals("愉悦", people[2].mood)
         assertEquals("巡视宗门", people[2].statusText)
         assertEquals("樱岛", people[3].region)
+    }
+
+    @Test
+    fun `promoted nearby people are drawn once through their contact`() {
+        val root = tmp.newFolder()
+        val data = WechatData(
+            map = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f))),
+            contacts = listOf(WxContact(id = "陈默", nickname = "陈默", placeName = "家")),
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "陈默", placeName = "家", promotedContactId = "陈默"),
+                WxNearbyPerson(id = "n2", name = "周野", placeName = "家"),
+            ),
+            nowMillis = 1_000L,
+        )
+        val people = wxMapResolvePeople(data, root)
+        assertEquals(listOf("contact:陈默", "nearby:n2"), people.map { it.key })
     }
 
     @Test

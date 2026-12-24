@@ -133,6 +133,39 @@ class WxMapGeneratorTest {
         assertFalse(prompt.contains("【已互动的附近的人】"))
     }
 
+    @Test fun `init prompt forces me onto the map and asks the ai to infer a missing identity`() {
+        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput())
+        // 「我」不再是可选字段：规则 9 明确 myPlace / myHomes 的产出要求。
+        assertTrue(prompt.contains("9. 必须把「我」放到地图上"))
+        assertTrue(prompt.contains("myHomes 写我的住处（本地地点名，至少 1 个"))
+        // 没有身份材料时提示 AI 从正文 / 角色卡 / 世界书推断，而不是不给就跳过。
+        assertTrue(prompt.contains("【我的身份】（材料里没有提供我的身份"))
+    }
+
+    @Test fun `my place falls back to the first local home and home list drops remote places`() {
+        val text = """
+            {"places":[
+              {"name":"小窝","type":"house","x":0.2,"y":0.2},
+              {"name":"远方酒店","type":"other","region":"樱岛","x":-1,"y":-1}
+            ],"myPlace":"远方酒店","myHomes":["小窝","远方酒店"]}
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        // 远端地点不是 myPlace 的合法落点 → 回落第一个本地住处。
+        assertEquals("小窝", map.myPlace)
+        assertEquals(listOf("小窝"), map.myHomes)
+    }
+
+    @Test fun `my fog region only keeps a declared region name`() {
+        val text = """
+            {"places":[{"name":"小窝","type":"house","x":0.2,"y":0.2}],
+             "fogRegions":[{"name":"樱岛","description":"海上的岛"}],
+             "myPlace":"小窝","myFogRegion":"不存在的地方"}
+        """.trimIndent()
+        assertEquals("", WxMapGenerator.parseInitReply(text, "s")!!.myFogRegion)
+        val valid = text.replace("不存在的地方", "樱岛")
+        assertEquals("樱岛", WxMapGenerator.parseInitReply(valid, "s")!!.myFogRegion)
+    }
+
     @Test fun `parse init reply drops indoor subspace places`() {
         val text = """
             {"worldName":"滨江市","places":[

@@ -40,4 +40,21 @@ interface WxModuleHost {
 
     /** 全局横幅报错（空串 / null 忽略）。 */
     fun reportError(message: String?)
+
+    // ---- 共享回复轮（临时会话复用正式聊天的忙态 / 计时 / 停止）----
+
+    /**
+     * 开始一轮回复：同一聊天已在生成时返回 null（调用方直接放弃）。
+     * 返回本轮开始时刻（[android.os.SystemClock.elapsedRealtime]），用于计时与定格耗时。
+     */
+    fun beginReplyRound(chatId: String): Long?
+
+    /** 一轮结束：清忙态；[recordDuration] = true 时把总耗时记进定格耗时条。 */
+    fun endReplyRound(chatId: String, startedAt: Long, recordDuration: Boolean)
+
+    /** 登记在途 Job：窗口的「停止」经 [app.tellev.feature.wechat.WechatViewModel.cancelReply] 取消它。 */
+    fun trackReplyJob(chatId: String, job: kotlinx.coroutines.Job)
+
+    /** 本轮回复带出的话题卡（聊天窗口在输入框上方展示，点选填入草稿）。 */
+    fun publishChatTopics(chatId: String, topics: List<String>)
 }

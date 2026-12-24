@@ -40,9 +40,25 @@ class WechatNearbyKnockTest {
     ): WechatData = WechatData(
         userInfo = WxUserInfo(nickname = "江棠"),
         nearbyPeople = people,
-        greetingChats = chats,
+        chats = chats.map(::nearbyChat),
         nearbyBlocklist = blocklist,
         nowMillis = now,
+    )
+
+    /** 打招呼视图 → 临时会话行（阶段 1 后的存储形态）。 */
+    private fun nearbyChat(chat: WxGreetingChat) = WxChat(
+        id = chat.personId,
+        type = WX_CHAT_SINGLE,
+        contactId = chat.personId,
+        nearbyPersonId = chat.personId,
+        nearbyMeta = WxNearbyChatMeta(
+            ended = chat.ended,
+            lastActiveSegment = chat.lastActiveSegment,
+            knockReason = chat.knockReason,
+            knockSeen = chat.knockSeen,
+            readMessageCount = chat.readMessageCount,
+        ),
+        messages = chat.messages,
     )
 
     // ----------------------------------------------------------------------
@@ -86,19 +102,22 @@ class WechatNearbyKnockTest {
         assertEquals(3, WechatGreetingOps.knockScore(person(placeName = "猫咖啡"), "猫咖啡", empty))
     }
 
-    @Test fun `below the threshold nobody knocks`() {
-        // 普通人 + 心情戒备 = 2 − 5 = −3 → 不敲；心情低落 = 2 − 1 = 1 → 不敲。
+    @Test fun `minimum guarantee falls back to lower score people`() {
+        // 心情低落 = 2 − 1 = 1，低于门槛；但「每段至少 1 人」时仍然要凑一个。
         val low = WechatNearbyKnock.promptSection(data(listOf(person(mood = "低落"))), segment, now)
-        assertEquals("", low)
-        // 心情愉悦 = 4 → 敲。
-        assertTrue(WechatNearbyKnock.promptSection(data(listOf(person(mood = "愉悦"))), segment, now).contains("林夏"))
+        assertTrue(low.contains("林夏"))
+        // 有合格的人时优先用合格的（need=1 时不拉低分的凑数）。
+        val mixed = data(listOf(person(name = "阿澈", mood = "愉悦"), person(mood = "低落")))
+        val section = WechatNearbyKnock.promptSection(mixed, segment, now)
+        assertTrue(section.contains("阿澈"))
+        assertFalse(section.contains("林夏"))
     }
 
     @Test fun `hard filters drop fog promoted blocked and male candidates`() {
         assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(region = "青云宗"))), segment, now))
         assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(promotedContactId = "林夏"))), segment, now))
         assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person()), blocklist = listOf("林夏")), segment, now))
-        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(mood = "戒备"), person(name = "阿澈", mood = "愉悦", intent = WX_INTENT_SALES))), segment, now, maxPerSegment = 0))
+        assertEquals("", WechatNearbyKnock.promptSection(data(listOf(person(mood = "戒备"), person(name = "阿澈", mood = "愉悦", intent = WX_INTENT_SALES))), segment, now, minPerSegment = 0))
         // 仅女性模式下的男性不进候选（世界书男性角色同理）。
         val mixed = data(listOf(person(name = "阿澈", gender = "男", intent = WX_INTENT_SALES, mood = "愉悦")))
         assertEquals("", WechatNearbyKnock.promptSection(mixed, segment, now, genderMode = WX_NEARBY_GENDER_FEMALE_ONLY))
@@ -127,14 +146,14 @@ class WechatNearbyKnockTest {
         )
     }
 
-    @Test fun `candidates are ranked by score and capped`() {
+    @Test fun `candidates are ranked by score to fill the minimum`() {
         val people = listOf(
             person(id = "n1", name = "林夏", mood = "愉悦", intent = WX_INTENT_SALES), // 5+2=7
             person(id = "n2", name = "阿岚", mood = "平静", intent = WX_INTENT_DATING), // 3
             person(id = "n3", name = "陈默", mood = "愉悦", intent = WX_INTENT_CHAT), // 4
             person(id = "n4", name = "苏清", mood = "愉悦", intent = WX_INTENT_SEEK_HELP), // 6
         )
-        val section = WechatNearbyKnock.promptSection(data(people), segment, now, maxPerSegment = 2)
+        val section = WechatNearbyKnock.promptSection(data(people), segment, now, minPerSegment = 2)
         assertTrue(section.contains("林夏"))
         assertTrue(section.contains("苏清"))
         assertFalse(section.contains("陈默"))
@@ -207,9 +226,9 @@ class WechatNearbyKnockTest {
             segmentKey = segment,
             nowMillis = 5_000L,
         )
-        assertEquals("看到了用户点的赞想道谢", updated.greetingChats.single().knockReason)
+        assertEquals("看到了用户点的赞想道谢", NearbyChatStore.views(updated).single().knockReason)
         assertTrue(updated.nearbyPeople.first { it.id == "n1" }.greetedMe)
         // 新敲门在地图上还没被看到 → 徽章亮着（knockSeen=false）。
-        assertFalse(updated.greetingChats.single().knockSeen)
+        assertFalse(NearbyChatStore.views(updated).single().knockSeen)
     }
 }

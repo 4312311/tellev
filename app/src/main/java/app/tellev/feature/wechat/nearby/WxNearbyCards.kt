@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +57,19 @@ internal fun nearbyMoodColor(mood: String): Color {
         "戒备" -> colors.moodGuard
         else -> colors.moodCalm
     }
+}
+
+/** 档案年龄：有具体年龄显示「X 岁」，旧档没有就回落到年龄段（不崩、不留白）。 */
+@Composable
+internal fun nearbyAgeText(profile: app.tellev.core.wechat.WxNearbyProfile): String =
+    if (profile.age > 0) stringResource(R.string.wx_person_age_value, profile.age) else profile.ageBand
+
+/** 人群深浅（存档值 none/gray/dark）→ 本地化显示（调试期在档案里直接展示）。 */
+@Composable
+internal fun nearbyShadeLabel(shade: String): String = when (shade) {
+    app.tellev.core.wechat.WX_SHADE_GRAY -> stringResource(R.string.wx_shade_gray)
+    app.tellev.core.wechat.WX_SHADE_DARK -> stringResource(R.string.wx_shade_dark)
+    else -> stringResource(R.string.wx_shade_none)
 }
 
 /** [WxNearbyPerson.mood]（中文存档值）→ 本地化的心情名（存档里的中文与界面语言解耦）。 */
@@ -105,6 +120,10 @@ internal fun WxNearbyPersonCard(
     person: WxNearbyPerson,
     placeName: String,
     greetedMe: Boolean,
+    /** 打招呼会话里还没看过的对方消息条数 → 「回复」按钮上的数字角标（0 = 不显示）。 */
+    unreadMessages: Int = 0,
+    /** 会话里已有消息（用户先开口的也算）→ 按钮文案用「回复」而不是「打招呼」。 */
+    hasConversation: Boolean = false,
     onOpenProfile: () -> Unit,
     onGreet: () -> Unit,
     onMenu: () -> Unit,
@@ -125,14 +144,18 @@ internal fun WxNearbyPersonCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(contentAlignment = Alignment.BottomEnd) {
+            Box(contentAlignment = Alignment.TopEnd) {
                 WxAvatar(file = rememberNearbyAvatarFile(person), name = person.name, size = 56.dp, corner = 10.dp)
-                if (mood != null && mood.mood.isNotBlank()) {
+                // 新人红点（本批新刷出来、还没看过档案）：外圈用卡片底色描边，内圈实心红。
+                // 未读消息的数字角标在「回复」按钮上，两者分开。（心情色点已去掉，心情仍由文字 chip 展示。）
+                if (person.isNew) {
                     Box(
                         modifier = Modifier
+                            .padding(1.dp)
+                            .size(12.dp)
+                            .background(Wx.bg2, CircleShape)
                             .padding(2.dp)
-                            .size(11.dp)
-                            .background(nearbyMoodColor(mood.mood), CircleShape),
+                            .background(Wx.red, CircleShape),
                     )
                 }
             }
@@ -223,20 +246,57 @@ internal fun WxNearbyPersonCard(
                     modifier = Modifier.height(34.dp),
                 )
             } else if (!promoted) {
-                WxCardActionButton(
-                    text = stringResource(if (greetedMe) R.string.wx_nearby_reply else R.string.wx_nearby_greet),
-                    primary = true,
-                    onClick = onGreet,
-                    modifier = Modifier.height(34.dp),
-                )
+                Box {
+                    WxCardActionButton(
+                        text = stringResource(
+                            if (greetedMe || hasConversation || unreadMessages > 0) {
+                                R.string.wx_nearby_reply
+                            } else {
+                                R.string.wx_nearby_greet
+                            },
+                        ),
+                        primary = true,
+                        onClick = onGreet,
+                        modifier = Modifier.height(34.dp),
+                    )
+                    if (unreadMessages > 0) {
+                        WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
+                    }
+                }
             }
         }
     }
 }
 
-/** 「给你打过招呼」置顶区的小标头（§15.4）。 */
+/**
+ * 「回复」按钮右上角的微信式数字角标：红底白字，外圈用卡片底色描边，
+ * 位置微微溢出按钮边缘（WeChat 未读角标同款）。
+ */
 @Composable
-internal fun WxNearbyGreetedHeader(count: Int) {
+private fun WxUnreadCountBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .offset(x = 7.dp, y = (-7).dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .background(Wx.bg2, CircleShape)
+            .padding(1.dp)
+            .background(Wx.red, CircleShape)
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else "$count",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 「给你打过招呼」置顶区的小标头（§15.4）：点一下全部标已读。 */
+@Composable
+internal fun WxNearbyGreetedHeader(count: Int, onClick: () -> Unit = {}) {
     Text(
         stringResource(R.string.wx_nearby_greeted_me_header, count),
         fontSize = 13.sp,
@@ -244,6 +304,7 @@ internal fun WxNearbyGreetedHeader(count: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Wx.orange.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }

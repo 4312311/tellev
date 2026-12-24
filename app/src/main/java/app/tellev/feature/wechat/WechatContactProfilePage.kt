@@ -58,6 +58,8 @@ import app.tellev.core.wechat.WX_GENDER_FEMALE
 import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.feature.wechat.nearby.nearbyShadeLabel
 import app.tellev.core.wechat.overall
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.tts.TtsEmotionSlider
@@ -104,6 +106,8 @@ internal fun WechatContactProfilePage(
     // （重新生成 / 批量出图落档后，头像路径等字段以落档为准）。
     val initial = remember(contactId) { stored ?: WxContact(id = contactId, nickname = "") }
     val latest = stored ?: initial
+    val linkedPerson = WechatGreetingOps.linkedNearbyPerson(data, latest)
+    val linkedProfile = linkedPerson?.profile
     val relationship = data.relationships[contactId]
 
     var nickname by remember(contactId) { mutableStateOf(initial.nickname) }
@@ -149,9 +153,10 @@ internal fun WechatContactProfilePage(
     fun draft(base: WxContact) = base.copy(
         nickname = nickname.trim(),
         remark = remark.trim(),
-        relation = relation.trim(),
-        persona = persona.trim(),
-        gender = gender,
+        // 有详细档案的联系人：关系 / 人设 / 性别展示走档案，不在这里改（保留存档原值）。
+        relation = if (linkedProfile != null) base.relation else relation.trim(),
+        persona = if (linkedProfile != null) base.persona else persona.trim(),
+        gender = if (linkedProfile != null) base.gender else gender,
         avatarPath = avatarPath,
         avatarOriginalPath = originalPath,
         avatarPrompt = avatarPrompt.trim(),
@@ -676,25 +681,69 @@ internal fun WechatContactProfilePage(
                     ProfileDivider()
                     ContactVoiceSettings()
                 }
-                ProfileDivider()
-                ProfileFieldRow(stringResource(R.string.wx_field_relation), hint = stringResource(R.string.wx_field_relation_hint)) {
-                    WxTextField(relation, { relation = it }, singleLine = true)
-                }
-                ProfileDivider()
-                ProfileFieldRow(stringResource(R.string.wx_field_gender)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        genders.forEach { (value, label) ->
-                            RadioButton(selected = gender == value, onClick = { gender = value })
-                            Text(label, fontSize = 14.sp, color = Wx.fg0)
+                if (linkedProfile == null) {
+                    ProfileDivider()
+                    ProfileFieldRow(stringResource(R.string.wx_field_relation), hint = stringResource(R.string.wx_field_relation_hint)) {
+                        WxTextField(relation, { relation = it }, singleLine = true)
+                    }
+                    ProfileDivider()
+                    ProfileFieldRow(stringResource(R.string.wx_field_gender)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            genders.forEach { (value, label) ->
+                                RadioButton(selected = gender == value, onClick = { gender = value })
+                                Text(label, fontSize = 14.sp, color = Wx.fg0)
+                            }
                         }
                     }
+                    ProfileDivider()
+                    ProfileFieldBlock(
+                        label = stringResource(R.string.wx_field_persona),
+                        hint = stringResource(R.string.wx_field_persona_hint),
+                    ) {
+                        WxTextField(persona, { persona = it }, minLines = 3, maxLines = 8)
+                    }
                 }
-                ProfileDivider()
-                ProfileFieldBlock(
-                    label = stringResource(R.string.wx_field_persona),
-                    hint = stringResource(R.string.wx_field_persona_hint),
-                ) {
-                    WxTextField(persona, { persona = it }, minLines = 3, maxLines = 8)
+            }
+
+            // ── 详细档案（来自附近的人档案，只读；已转正可看隐藏层） ──
+            if (linkedProfile != null) {
+                WxSectionTitle(stringResource(R.string.wx_person_profile_title))
+                WxCellsGroup {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), linkedProfile.signature)
+                        WxProfileFieldRow(
+                            stringResource(R.string.wx_person_field_age),
+                            if (linkedProfile.age > 0) {
+                                stringResource(R.string.wx_person_age_value, linkedProfile.age)
+                            } else {
+                                linkedProfile.ageBand
+                            },
+                        )
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), linkedProfile.identity)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_relation_to_me), linkedProfile.relationToMe)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), linkedProfile.appearance)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), linkedProfile.figure)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), linkedProfile.personality)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), linkedProfile.relations)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), linkedProfile.bio)
+                        WxProfileFieldRow(
+                            stringResource(R.string.wx_person_field_shade),
+                            linkedPerson?.let { nearbyShadeLabel(it.shade) }.orEmpty(),
+                        )
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_job_real), linkedProfile.hidden.jobReal)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_economy), linkedProfile.hidden.economy)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_hobbies), linkedProfile.hidden.hobbies)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_love_status), linkedProfile.hidden.loveStatus)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_schedule), linkedProfile.hidden.schedule)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_social_class), linkedProfile.hidden.socialClass)
+                        WxProfileFieldRow(
+                            stringResource(R.string.wx_person_field_intent),
+                            linkedProfile.hidden.intentDetail.ifBlank {
+                                if (linkedProfile.hidden.intent == app.tellev.core.wechat.WX_INTENT_CHAT) "" else linkedProfile.hidden.intent
+                            },
+                        )
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), linkedProfile.hidden.secret)
+                    }
                 }
             }
 

@@ -52,13 +52,18 @@ internal object WechatNearbyScan {
         if (entryIds.isEmpty()) "" else entryIds.sorted().joinToString("\u0001").hashCode().toString(16)
 
     /**
-     * 扫描请求的提示词（V3 §3.3）：「更新已有 + 新增新增」，输出完整 v2 档案与 moments；
-     * 附「用户/主角的设定条目不是附近的人，不要选」的排除句。
+     * 扫描请求的提示词（请求 1：只初始化还没出现过的世界书新人）：输出完整 v2 档案与 moments；
+     * 附「用户/主角的设定条目不是附近的人，不要选」的排除句，以及三组「已初始化跳过」名单：
+     *  - [initialized]：本书已有附近档案的角色（含转正者），不要再输出；
+     *  - [skipContactNames]：已是联系人且已有附近档案的人，不要再输出；
+     *  - [linkableContacts]：现有联系人但还没有附近档案，若对应条目是角色可照常输出，程序会关联。
      */
     fun buildPrompt(
         bookName: String,
         entries: List<ScanEntry>,
-        known: List<KnownCharacter> = emptyList(),
+        initialized: List<KnownCharacter> = emptyList(),
+        skipContactNames: List<String> = emptyList(),
+        linkableContacts: List<String> = emptyList(),
     ): String = buildString {
         appendLine("下面是一本世界书《$bookName》的全部条目。请找出其中「精心创建的角色条目」——")
         appendLine("作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），")
@@ -72,15 +77,24 @@ internal object WechatNearbyScan {
         appendLine("不要带上「/深度」、深 4、关键词、括号注记等内容，也不要带 / ｜ 等分隔符；")
         appendLine("找不到一个明确人名就不要列这个条目。")
         appendLine("用户/主角的设定条目不是附近的人，不要选。")
-        if (known.isNotEmpty()) {
-            appendLine("【已有的世界书角色】（这些是从本书早期版本提取的角色，请按现在的条目内容更新他们的档案；")
-            appendLine("条目已删除或不再符合角色标准的，在 removed 里列出 id）")
-            known.forEach { appendLine("- ${it.entryId}｜${it.name}") }
+        if (initialized.isNotEmpty()) {
+            appendLine("【已在附近的人里、本次不要输出的角色】（下面这些从本书早期版本提取过，已经有附近档案；")
+            appendLine("不要再列进 characters；已从世界书删除的条目仍可在 removed 里列出 id）")
+            initialized.forEach { appendLine("- ${it.entryId}｜${it.name}") }
+        }
+        if (skipContactNames.isNotEmpty()) {
+            appendLine("【已是联系人且已在附近档案中、本次不要输出的人物】")
+            skipContactNames.forEach { appendLine("- $it") }
+        }
+        if (linkableContacts.isNotEmpty()) {
+            appendLine("【现有联系人（尚无附近档案）】以下人物已是联系人但还没有附近档案；")
+            appendLine("若世界书里有对应的角色条目，照常输出完整档案，程序会把它关联到联系人：")
+            linkableContacts.forEach { appendLine("- $it") }
         }
         appendLine("【输出】只输出一个 JSON 对象：")
         appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
-        appendLine("\"profile\":{\"signature\",\"ageBand\",\"identity\",\"appearance\",\"figure\",\"personality\",")
-        appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"bio\",")
+        appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
+        appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
         appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
         appendLine("\"intent\",\"intentDetail\",\"secret\"}},")
         appendLine("\"moments\":[{\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}]}],")
@@ -89,13 +103,15 @@ internal object WechatNearbyScan {
     }
 
     /**
-     * 解析扫描回复：entryId 必须在 [validEntryIds] 里；[excludedNames]（用户昵称 / 正文主角 /
-     * 现有联系人）里的名字整条丢弃；解析后先按 name 去重（保留首个 entryId，同名条目不建两个人）。
+     * 解析扫描回复：entryId 必须在 [validEntryIds] 里且不在 [excludedEntryIds]（已初始化的世界书角色）；
+     * [excludedNames]（用户昵称 / 正文主角 / 已有联系人且已有附近档案的名字）里的名字整条丢弃；
+     * 解析后先按 name 去重（保留首个 entryId，同名条目不建两个人）。
      */
     fun parseReply(
         reply: String,
         validEntryIds: Set<String> = emptySet(),
         excludedNames: Set<String> = emptySet(),
+        excludedEntryIds: Set<String> = emptySet(),
     ): ScanResult {
         val stripped = reply.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
         val root = runCatching { Json.parseToJsonElement(stripped) }.getOrNull() ?: return ScanResult()
@@ -113,7 +129,7 @@ internal object WechatNearbyScan {
         for (element in array) {
             val obj = runCatching { element.jsonObject }.getOrNull() ?: continue
             val entryId = obj["entryId"]?.jsonPrimitive?.content?.trim().orEmpty()
-            if (entryId.isEmpty() || entryId !in validEntryIds || entryId in seenIds) continue
+            if (entryId.isEmpty() || entryId !in validEntryIds || entryId in excludedEntryIds || entryId in seenIds) continue
             val draft = WechatNearbyGenerator.draftFromJson(obj) ?: continue
             val name = normalizeName(draft.name)
             if (name in excluded || name in seenNames) continue
@@ -156,5 +172,5 @@ internal object WechatNearbyScan {
     internal fun isPersonName(name: String): Boolean =
         name.isNotBlank() && !name.contains("{{") && !name.contains("}}")
 
-    private fun normalizeName(name: String): String = name.trim().replace(Regex("\\s+"), "")
+    internal fun normalizeName(name: String): String = name.trim().replace(Regex("\\s+"), "")
 }

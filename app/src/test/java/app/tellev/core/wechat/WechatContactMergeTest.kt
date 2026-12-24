@@ -103,6 +103,32 @@ class WechatContactMergeTest {
         assertEquals(listOf("c2"), merged.chats.map { it.id })
     }
 
+    @Test fun `generated contacts link matching world book nearby archives`() {
+        val ref = WxWorldBookRef(bookId = "book1", entryId = "e3")
+        val worldBookPerson = WxNearbyPerson(
+            id = "n1",
+            name = "陈默",
+            source = "worldbook",
+            worldBookRef = ref,
+            moments = listOf(WxMomentPost(id = "m1", no = 1, contactId = "", text = "最后一场雨")),
+        )
+        val randomPerson = WxNearbyPerson(id = "n2", name = "周野", source = "generated")
+        val current = WechatData(nearbyPeople = listOf(worldBookPerson, randomPerson))
+        val merged = WechatContactMerge.mergeAiContacts(
+            current,
+            listOf(ai("陈默", "陈默"), ai("周野", "周野")),
+        )
+        val linked = merged.nearbyPeople.first { it.id == "n1" }
+        assertEquals("陈默", linked.promotedContactId)
+        assertTrue(linked.interacted)
+        assertTrue(linked.persisted)
+        assertTrue(linked.moments.isEmpty())
+        assertEquals(listOf("陈默"), merged.moments.map { it.contactId })
+        assertEquals(ref, merged.contacts.first { it.id == "陈默" }.worldBookRef)
+        // 非世界书来源的同名附近记录不自动关联。
+        assertEquals(null, merged.nearbyPeople.first { it.id == "n2" }.promotedContactId)
+    }
+
     @Test fun `append keeps every existing contact untouched and only adds unseen names`() {
         val old = ai("wxa-江棠", "江棠", persona = "旧人设").copy(avatarPath = "user/avatars/jt.png")
         val current = WechatData(contacts = listOf(old, manual("wxc-1", "林芝夏")))

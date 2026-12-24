@@ -17,10 +17,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -29,12 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.LocalTellevGraph
 import app.tellev.R
+import app.tellev.core.media.MediaGenStatus
+import app.tellev.core.media.MediaRecord
+import app.tellev.core.media.MEDIA_TYPE_VIDEO
 import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocalFeedOps
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxFeedComment
 import app.tellev.core.wechat.WxFeedPost
+import app.tellev.feature.chat.MediaLightbox
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxMeAvatar
@@ -89,6 +98,7 @@ internal fun WxFeedPostCard(
     val graph = LocalTellevGraph.current
     val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
     val liked = WX_ME in post.likes
+    var lightboxOpen by remember { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -125,7 +135,8 @@ internal fun WxFeedPostCard(
                 color = Wx.fg0,
             )
         }
-        // 配图：后台生图落定显示图片；只有 imagePrompt 还没落 imagePath 时显示占位。
+        // 配图 / 配视频（内容版本决定媒体种类）：生成落定显示媒体，视频出封面 + ▶、点开播放；
+        // 只有提示词还没落路径时显示占位。
         val imagePath = post.imagePath?.takeIf { it.isNotBlank() }
         if (imagePath != null || post.imagePrompt.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -134,23 +145,42 @@ internal fun WxFeedPostCard(
                     .fillMaxWidth()
                     .height(120.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Wx.bg1),
+                    .background(Wx.bg1)
+                    .then(if (imagePath != null) Modifier.clickable { lightboxOpen = true } else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
-                if (imagePath != null) {
-                    val file = remember(imagePath, dataRoot) { File(dataRoot, imagePath) }
-                    SubcomposeAsyncImage(
-                        model = file,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(
-                        stringResource(R.string.wx_feed_image_placeholder),
+                when {
+                    imagePath == null -> Text(
+                        stringResource(if (post.mediaType == WX_MSG_VIDEO) R.string.wx_feed_video_placeholder else R.string.wx_feed_image_placeholder),
                         fontSize = 13.sp,
                         color = Wx.fg2,
                     )
+                    post.mediaType == WX_MSG_VIDEO -> {
+                        // 同聊天气泡 / 朋友圈九宫格：封面 + ▶；没有封面时用视频底色。
+                        val poster = post.posterPath.takeIf { it.isNotBlank() }?.let { rel ->
+                            remember(post.posterPath, dataRoot) { File(dataRoot, rel) }
+                        }
+                        if (poster != null && poster.isFile) {
+                            SubcomposeAsyncImage(
+                                model = poster,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize().background(Wx.videoPosterBg))
+                        }
+                        Text("▶", color = Color.White, fontSize = 26.sp)
+                    }
+                    else -> {
+                        val file = remember(imagePath, dataRoot) { File(dataRoot, imagePath) }
+                        SubcomposeAsyncImage(
+                            model = file,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -184,6 +214,34 @@ internal fun WxFeedPostCard(
                 onDraftChange = onCommentDraftChange,
                 onSend = onSendComment,
             )
+        }
+        // 点媒体看大图 / 放视频（与聊天气泡、朋友圈同一个查看器）。
+        if (lightboxOpen) {
+            val path = post.imagePath?.takeIf { it.isNotBlank() }
+            if (path != null) {
+                val record = remember(post.id, path, post.mediaType, post.format, post.posterPath, post.imagePrompt) {
+                    MediaRecord(
+                        id = post.id,
+                        sessionId = "",
+                        messageId = post.id,
+                        occurrence = 0,
+                        promptHash = "",
+                        rawPrompt = post.imagePrompt,
+                        status = MediaGenStatus.DONE,
+                        relativePath = path,
+                        mediaType = post.mediaType,
+                        format = post.format.ifBlank { path.substringAfterLast('.', "png") },
+                        posterPath = post.posterPath.takeIf { it.isNotBlank() },
+                        declare = null,
+                    )
+                }
+                MediaLightbox(
+                    record = record,
+                    dataRoot = dataRoot,
+                    defaultSound = false,
+                    onDismiss = { lightboxOpen = false },
+                )
+            }
         }
     }
 }

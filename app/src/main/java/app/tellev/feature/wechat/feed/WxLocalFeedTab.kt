@@ -77,8 +77,12 @@ internal fun WxLocalFeedTab(
     // 打招呼层开着时返回键先关它（页面在 WechatScreen 的 SlideOver 里组合得更晚，BackHandler 优先）。
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
 
-    // 进 tab：活动状态流转 + 动态墙懒刷新（为空或跨了刷新段才调 AI）。
+    // 进 tab：只做本地活动状态流转，不发任何请求；动态墙 / 配图全部由「刷新」手动触发。
     LaunchedEffect(Unit) { module.openFeed() }
+    // 从动态卡打开某个人的打招呼会话，同样算「看过」→ 清该人的「新」角标。
+    LaunchedEffect(greetingPersonId) {
+        greetingPersonId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+    }
 
     val posts = data.localFeed?.posts.orEmpty()
     val map = data.map
@@ -87,146 +91,150 @@ internal fun WxLocalFeedTab(
             .thenBy { it.startMillis },
     )
 
-    Column(Modifier.fillMaxSize().background(Wx.bg0)) {
-        if (busy) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-                color = Wx.brand,
-                trackColor = Wx.bg1,
-            )
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
-            // 发帖入口：输入 + 发布（不带定位的简版；AI 发的带定位）。
-            item(key = "composer") {
-                Column(Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    WxTextField(
-                        value = postDraft,
-                        onValueChange = { postDraft = it },
-                        placeholder = stringResource(R.string.wx_feed_compose_hint),
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        WxTextButton(
-                            text = stringResource(R.string.wx_feed_refresh),
-                            onClick = module::refreshFeed,
-                            color = Wx.fg1,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        WxTextButton(
-                            text = stringResource(R.string.wx_feed_publish),
-                            onClick = {
-                                module.userPost(postDraft, placeName = "")
-                                postDraft = ""
-                            },
-                        )
-                    }
-                }
-            }
-
-            // 活动区。
-            item(key = "activity-header") {
-                SectionHeader(
-                    title = stringResource(R.string.wx_activity_title),
-                    trailing = {
-                        WxTextButton(
-                            text = stringResource(R.string.wx_activity_publish),
-                            onClick = { publishDialog = true },
-                        )
-                    },
+    // 根节点必须是 Box：打招呼的 SlideOver 要叠在列表之上；放在 Column 里会被 fillMaxSize
+    // 的 LazyColumn 挤成 0 高度（实测动态卡点「打招呼」毫无反应）。
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(Wx.bg0)) {
+            if (busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = Wx.brand,
+                    trackColor = Wx.bg1,
                 )
             }
-            if (activities.isEmpty()) {
-                item(key = "activity-empty") {
-                    FeedEmptyHint(stringResource(R.string.wx_activity_empty))
+            LazyColumn(Modifier.fillMaxSize()) {
+                // 发帖入口：输入 + 发布（不带定位的简版；AI 发的带定位）。
+                item(key = "composer") {
+                    Column(Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        WxTextField(
+                            value = postDraft,
+                            onValueChange = { postDraft = it },
+                            placeholder = stringResource(R.string.wx_feed_compose_hint),
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(1f))
+                            WxTextButton(
+                                text = stringResource(R.string.wx_feed_refresh),
+                                onClick = module::refreshFeed,
+                                color = Wx.fg1,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            WxTextButton(
+                                text = stringResource(R.string.wx_feed_publish),
+                                onClick = {
+                                    module.userPost(postDraft, placeName = "")
+                                    postDraft = ""
+                                },
+                            )
+                        }
+                    }
                 }
-            } else {
-                items(activities, key = { "act-" + it.id }) { activity ->
-                    WxActivityCard(
-                        data = data,
-                        activity = activity,
-                        placeName = activity.placeName,
-                        timeText = activityTimeText(data, activity),
-                        organizerName = organizerLabel(data, activity),
-                        onRecruit = { module.recruit(activity.id) },
-                        onPick = { pickActivityId = activity.id },
-                        onBuildGroup = { module.buildActivityGroup(activity.id) },
-                        onOnsite = { module.goOnsite(activity.id, onEncounterOpening) },
-                        onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
-                        onEnd = { module.endActivity(activity.id) },
-                    )
-                    SectionDivider()
-                }
-            }
 
-            // 动态墙。
-            item(key = "feed-header") {
-                SectionHeader(title = stringResource(R.string.wx_feed_section_title))
-            }
-            if (posts.isEmpty()) {
-                item(key = "feed-empty") {
-                    FeedEmptyHint(stringResource(R.string.wx_feed_empty))
-                }
-            } else {
-                items(posts, key = { it.id }) { post ->
-                    WxFeedPostCard(
-                        data = data,
-                        post = post,
-                        authorName = feedAuthorLabel(data, post),
-                        placeName = post.placeName,
-                        timeText = feedTimeText(data, post.createdAtMillis),
-                        canGreet = WechatLocalFeedOps.canGreetAuthor(data, post),
-                        expanded = expandedPostId == post.id,
-                        commentDraft = if (expandedPostId == post.id) commentDraft else "",
-                        onToggleLike = { module.toggleLike(post.id) },
-                        onToggleComments = {
-                            if (expandedPostId == post.id) {
-                                expandedPostId = null
-                                commentDraft = ""
-                            } else {
-                                expandedPostId = post.id
-                                commentDraft = ""
-                            }
-                        },
-                        onGreet = {
-                            // 附近的人（未转正）：直接推打招呼窗口；已转正 / 联系人走占位提示。
-                            if (WechatLocalFeedOps.canGreetAuthor(data, post)) greetingPersonId = post.authorId
-                            else module.requestOpenChat()
-                        },
-                        onOpenChat = {
-                            // 已是好友的作者：直达私聊（没有会话就建一条）；查不到联系人时回退提示。
-                            val contactId = WechatLocalFeedOps.chatContactIdFor(data, post)
-                            if (contactId != null) {
-                                viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
-                            } else {
-                                module.requestOpenChat()
-                            }
-                        },
-                        onCommentDraftChange = { commentDraft = it },
-                        onSendComment = {
-                            val text = commentDraft
-                            if (text.isNotBlank()) {
-                                module.sendComment(post.id, text)
-                                commentDraft = ""
-                            }
+                // 活动区。
+                item(key = "activity-header") {
+                    SectionHeader(
+                        title = stringResource(R.string.wx_activity_title),
+                        trailing = {
+                            WxTextButton(
+                                text = stringResource(R.string.wx_activity_publish),
+                                onClick = { publishDialog = true },
+                            )
                         },
                     )
-                    SectionDivider()
                 }
-            }
-            item(key = "footer") { Spacer(Modifier.height(24.dp)) }
-        }
-    }
+                if (activities.isEmpty()) {
+                    item(key = "activity-empty") {
+                        FeedEmptyHint(stringResource(R.string.wx_activity_empty))
+                    }
+                } else {
+                    items(activities, key = { "act-" + it.id }) { activity ->
+                        WxActivityCard(
+                            data = data,
+                            activity = activity,
+                            placeName = activity.placeName,
+                            timeText = activityTimeText(data, activity),
+                            organizerName = organizerLabel(data, activity),
+                            onRecruit = { module.recruit(activity.id) },
+                            onPick = { pickActivityId = activity.id },
+                            onBuildGroup = { module.buildActivityGroup(activity.id) },
+                            onOnsite = { module.goOnsite(activity.id, onEncounterOpening) },
+                            onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
+                            onEnd = { module.endActivity(activity.id) },
+                        )
+                        SectionDivider()
+                    }
+                }
 
-    // 打招呼临时会话（M5 的窗口；层内再推一层 SlideOver，不碰 WechatScreen）。
-    WxSlideOver(visible = greetingPersonId != null) {
-        val personId = greetingPersonId
-        if (personId != null) {
-            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+                // 动态墙。
+                item(key = "feed-header") {
+                    SectionHeader(title = stringResource(R.string.wx_feed_section_title))
+                }
+                if (posts.isEmpty()) {
+                    item(key = "feed-empty") {
+                        FeedEmptyHint(stringResource(R.string.wx_feed_empty))
+                    }
+                } else {
+                    items(posts, key = { it.id }) { post ->
+                        WxFeedPostCard(
+                            data = data,
+                            post = post,
+                            authorName = feedAuthorLabel(data, post),
+                            placeName = post.placeName,
+                            timeText = feedTimeText(data, post.createdAtMillis),
+                            canGreet = WechatLocalFeedOps.canGreetAuthor(data, post),
+                            expanded = expandedPostId == post.id,
+                            commentDraft = if (expandedPostId == post.id) commentDraft else "",
+                            onToggleLike = { module.toggleLike(post.id) },
+                            onToggleComments = {
+                                if (expandedPostId == post.id) {
+                                    expandedPostId = null
+                                    commentDraft = ""
+                                } else {
+                                    expandedPostId = post.id
+                                    commentDraft = ""
+                                }
+                            },
+                            onGreet = {
+                                // 附近的人（未转正）：直接推打招呼窗口；已转正 / 联系人走占位提示。
+                                if (WechatLocalFeedOps.canGreetAuthor(data, post)) greetingPersonId = post.authorId
+                                else module.requestOpenChat()
+                            },
+                            onOpenChat = {
+                                // 已是好友的作者：直达私聊（没有会话就建一条）；查不到联系人时回退提示。
+                                val contactId = WechatLocalFeedOps.chatContactIdFor(data, post)
+                                if (contactId != null) {
+                                    viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+                                } else {
+                                    module.requestOpenChat()
+                                }
+                            },
+                            onCommentDraftChange = { commentDraft = it },
+                            onSendComment = {
+                                val text = commentDraft
+                                if (text.isNotBlank()) {
+                                    module.sendComment(post.id, text)
+                                    commentDraft = ""
+                                }
+                            },
+                        )
+                        SectionDivider()
+                    }
+                }
+                item(key = "footer") { Spacer(Modifier.height(24.dp)) }
+            }
         }
-    }
+
+        // 打招呼临时会话（M5 的窗口；层内再推一层 SlideOver，不碰 WechatScreen）。
+        WxSlideOver(visible = greetingPersonId != null) {
+            val personId = greetingPersonId
+            if (personId != null) {
+                WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+            }
+        }
+}
 
     // 发布活动表单。
     if (publishDialog) {

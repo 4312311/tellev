@@ -145,7 +145,8 @@ internal fun WxNearbyProfileSheet(
                 val identity = profile.identity
                 val appearance = profile.appearance
                 val figure = profile.figure
-                val hasSurface = listOf(profile.signature, profile.ageBand, identity, appearance, figure)
+                val ageText = nearbyAgeText(profile)
+                val hasSurface = listOf(profile.signature, ageText, identity, profile.relationToMe, appearance, figure)
                     .any { it.isNotBlank() }
                 Column(Modifier.padding(top = 12.dp)) {
                     Text(
@@ -163,16 +164,18 @@ internal fun WxNearbyProfileSheet(
                         )
                     }
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), profile.signature)
-                    WxProfileFieldRow(stringResource(R.string.wx_person_field_age_band), profile.ageBand)
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_age), ageText)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), identity)
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_relation_to_me), profile.relationToMe)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), appearance)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), figure)
                     // 说话风格不做栏（V2 §5.2：靠聊）。
                 }
-                // 隐藏层（V3 §6：调试期长期放开，不做加好友门槛）。
+                // 隐藏层：调试期长期放开（不做转正门槛，V3 §6）。
                 val hidden = profile.hidden
+                val shadeText = nearbyShadeLabel(person.shade)
                 val hasHidden = listOf(
-                    hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
+                    shadeText, hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
                     hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
                     profile.personality, profile.relations, profile.bio,
                 ).any { it.isNotBlank() }
@@ -185,6 +188,7 @@ internal fun WxNearbyProfileSheet(
                             color = Wx.fg1,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_shade), shadeText)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_job_real), hidden.jobReal)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_economy), hidden.economy)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_hobbies), hidden.hobbies)

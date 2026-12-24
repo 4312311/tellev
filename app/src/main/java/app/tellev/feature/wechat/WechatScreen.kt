@@ -1,8 +1,10 @@
 package app.tellev.feature.wechat
 
 import app.tellev.feature.wechat.map.WechatMapPage
+import app.tellev.core.wechat.nearbyPersonOfChat
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import app.tellev.feature.wechat.nearby.WxPersonMomentsPage
+import app.tellev.feature.wechat.nearby.rememberNearbyAvatarFile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -338,7 +340,8 @@ private fun WechatScreenContent(
             // 「我」的子页推入时顶栏整个让位：子页自己的 WxTopBar 直接顶到状态栏下。
             if (!(tab == 3 && meSubPage.value.isNotEmpty())) {
             // 正版样式：微信页标题带全量未读数（小一号灰字），其余页只有标题。
-            val chatUnread = data.chats.sumOf { it.unread }
+            // 未读 / 红点只算主列表：陌生人临时会话不挂主列表角标（§5）。
+            val chatUnread = data.mainChats.sumOf { it.unread }
             val title = stringResource(
                 when (tab) {
                     0 -> R.string.wx_tab_chats
@@ -394,7 +397,7 @@ private fun WechatScreenContent(
                 onSelect = { tab = it },
                 badge = { index ->
                     when (index) {
-                        0 -> data.chats.sumOf { it.unread }
+                        0 -> data.mainChats.sumOf { it.unread }
                         2 -> data.momentsUnread
                         else -> 0
                     }
@@ -787,7 +790,7 @@ internal fun WechatChatListPage(
     val locale = Locale.getDefault()
     // 「现在」一律用手机的共享时钟；未同步时回退系统时间。
     val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
-    val chats = data.chats.sortedWith(
+    val chats = data.mainChats.sortedWith(
         compareByDescending<WxChat> { it.pinned }
             .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L },
     )
@@ -1210,13 +1213,18 @@ private fun localMillis(dateMillis: Long, hour: Int, minute: Int): Long {
 // Shared avatar resolution
 // ----------------------------------------------------------------------
 
-/** Group avatar: the member grid; single: peer avatar. */
+/** Group avatar: the member grid; single: peer avatar (联系人 or 附近人). */
 @Composable
 internal fun WxAvatarBox(data: WechatData, chat: WxChat, size: androidx.compose.ui.unit.Dp) {
     if (chat.type == WX_CHAT_GROUP) {
         WxGroupAvatar(data = data, chat = chat, size = size)
     } else {
-        WxContactAvatar(data = data, contactId = chat.contactId, size = size)
+        val nearbyPerson = data.nearbyPersonOfChat(chat)
+        if (nearbyPerson != null) {
+            WxAvatar(file = rememberNearbyAvatarFile(nearbyPerson), name = nearbyPerson.name, size = size)
+        } else {
+            WxContactAvatar(data = data, contactId = chat.contactId, size = size)
+        }
     }
 }
 

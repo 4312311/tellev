@@ -109,10 +109,12 @@ internal object WxMapGenerator {
             appendLine(input.existingPlaces.joinToString("、") { it.name })
             appendLine()
         }
-        if (ctx.me.isNotBlank()) {
-            appendLine("【我的身份】${ctx.me}")
-            appendLine()
-        }
+        appendLine(
+            "【我的身份】" + ctx.me.ifBlank {
+                "（材料里没有提供我的身份；请从正文 / 角色卡 / 世界书推断「我」（{{user}}）是谁、住哪，再把我放到地图上）"
+            },
+        )
+        appendLine()
         if (input.existingFogRegions.isNotEmpty()) {
             appendLine("【已有远方区域（沿用，不另起名）】${input.existingFogRegions.joinToString("、")}")
             appendLine()
@@ -154,7 +156,7 @@ internal object WxMapGenerator {
         appendLine()
     }
 
-    /** 初始化 / 全量共用的硬性规则 1–8（§10.2 原文，V3 扩公共地标与类型规则）。 */
+    /** 初始化 / 全量共用的硬性规则 1–9（§10.2 原文；V3 扩公共地标与类型规则，规则 9 定「我」的位置）。 */
     private fun StringBuilder.appendInitRules() {
         appendLine("【硬性规则】")
         appendLine("1. 本地地点（region 为空串）10~16 个，不超过 16。材料里明确写到的本地地点必须全部收录；")
@@ -171,6 +173,9 @@ internal object WxMapGenerator {
         appendLine("6. districts 给 1~4 个片区，places 引用本地地点名。")
         appendLine("7. contactDefaults 引用地点名；同楼住户 home 指向同一个公寓地点。myPlace 必须是某个本地地点名。")
         appendLine("8. type 只能取【地点类型】列出的值，不要自造类型；拿不准就用 other。")
+        appendLine("9. 必须把「我」放到地图上：myPlace 写我此刻所在的本地地点名——优先按【我的身份】与正文判断")
+        appendLine("   （在我的住处、工作地，或剧情里我正在的地方）；myHomes 写我的住处（本地地点名，至少 1 个，")
+        appendLine("   可以和 myPlace 相同）。正文没有明确说明我在远方时，myFogRegion 留空串。")
     }
 
     /** 解析初始化 / 全量替换回复；JSON 无法解析返回 null（调用方报错）。名称即 ID：districts / myPlace 里的旧 id 引用统一换算成地点名。 */
@@ -181,13 +186,19 @@ internal object WxMapGenerator {
         val idToName = places.mapNotNull { p -> p.id.takeIf { it.isNotBlank() } to p.name }.toMap()
         val ref: (String) -> String = { old -> idToName[old] ?: old }
         val fogRegions = parseFogRegions(root["fogRegions"] as? JsonArray)
-        val placeNames = places.mapTo(HashSet()) { it.name }
+        // 「我」的位置只收本地地点名（myHomes 住处必须是本地；myPlace 同理，远处由 myFogRegion 表达）。
+        val localNames = places.filter { it.region.isEmpty() }.mapTo(HashSet()) { it.name }
         val myHomes = (root["myHomes"] as? JsonArray)
             ?.map { ref(((it as? JsonPrimitive)?.content ?: "").trim()) }
             ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() && it in placeNames }
+            ?.filter { it.isNotEmpty() && it in localNames }
             ?.distinct()
             .orEmpty()
+        // myPlace 无效（空 / 指向远方 / 名字不存在）时回落到第一个住处，画布上照样有「我」。
+        val myPlace = ref(root.str("myPlaceId").ifEmpty { root.str("myPlace") })
+            .takeIf { it in localNames }
+            ?: myHomes.firstOrNull().orEmpty()
+        val myFogRegion = root.str("myFogRegion").takeIf { name -> fogRegions.any { it.name == name } }.orEmpty()
         return WxMapData(
             id = mapId,
             worldName = root.str("worldName"),
@@ -196,9 +207,9 @@ internal object WxMapGenerator {
             districts = parseDistricts(root["districts"] as? JsonArray, ref),
             fogRegions = fogRegions,
             contactDefaults = parseContactDefaults(root["contactDefaults"]),
-            myPlace = ref(root.str("myPlaceId").ifEmpty { root.str("myPlace") }),
+            myPlace = myPlace,
             myHomes = myHomes,
-            myFogRegion = root.str("myFogRegion"),
+            myFogRegion = myFogRegion,
             createdAtMillis = nowMillis,
             updatedAtMillis = nowMillis,
             mapSchema = WX_MAP_SCHEMA_CURRENT,

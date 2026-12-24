@@ -18,6 +18,8 @@ internal object WechatGreetingOps {
     const val MARK_IMPRESSION = "印象"
     const val MARK_KNOCK = "敲门"
     const val MARK_END = "结束"
+    /** 对方（AI）主动加用户好友：`[加好友]理由`，进会话弹层等用户处理。 */
+    const val MARK_FRIEND_ASK = "加好友"
 
     /** 累计被拒这么多次后不再「主动申请」（§16；用户在 UI 看得到被拒史）。 */
     const val MAX_REJECTS = 3
@@ -25,8 +27,8 @@ internal object WechatGreetingOps {
     /** 主动敲门频率的设置上限（§8：每刷新段 0~3 人可配）。 */
     const val KNOCK_SETTING_MAX = 3
 
-    /** 每个刷新段最多几人来敲门——默认值（§8：1；设置项 [WechatSettings.knockMaxPerSegment] 可调 0~3）。 */
-    const val MAX_KNOCKS_PER_SEGMENT = 1
+    /** 每个刷新段**至少**几人来敲门——默认值（设置项 [WechatSettings.knockMinPerSegment] 可调 0~3）。 */
+    const val MIN_KNOCKS_PER_SEGMENT = 1
 
     /** 把设置里的敲门频率钳进合法范围 0..[KNOCK_SETTING_MAX]。 */
     fun clampKnocksPerSegment(value: Int): Int = value.coerceIn(0, KNOCK_SETTING_MAX)
@@ -72,33 +74,35 @@ internal object WechatGreetingOps {
      * 陌生人临时会话没有的功能整行丢弃），全部算对方发的。结构化行（`[好友申请]` / `[印象]` /
      * `[敲门]` / `[结束]`）不是消息，先剥掉再看；带时间戳的行按手机时钟解析且整轮单调。
      */
-    fun parseGreetingReply(reply: String, personId: String, nowMillis: Long): List<WxMessage> {
+    fun parseGreetingReply(
+        reply: String,
+        chat: WxChat,
+        data: WechatData,
+        personId: String,
+        nowMillis: Long,
+        /** SINGLE 槽位的内容档位：档位不支持的图片 / 视频由 assembler 降级成说明文字。 */
+        mediaTier: String? = null,
+    ): List<WxMessage> {
         val body = stripStructuralLines(reply)
         if (body.isBlank()) return emptyList()
-        val lines = WechatReplyParser.parseLines(body)
-        val out = mutableListOf<WxMessage>()
-        var prev = nowMillis
-        for (line in lines) {
-            if (line.action.isNotEmpty() || line.act != null) continue
-            if (line.type != WX_MSG_TEXT && line.type != WX_MSG_VOICE && line.type != WX_MSG_IMAGE) continue
-            val at = WechatReplyParser.resolveMessageTime(line.time, nowMillis, prev)
-            prev = at
-            val message = WxMessage(
-                id = "g-" + UUID.randomUUID().toString().substring(0, 8),
-                senderId = personId,
-                type = line.type,
-                text = line.text.trim(),
-                inner = line.inner,
-                createdAtMillis = at,
-                fromAi = true,
-            )
-            out += when (line.type) {
-                WX_MSG_VOICE -> message.copy(durationSec = WechatReplyAssembler.voiceDurationSec(message.text))
-                WX_MSG_IMAGE -> message.copy(declare = line.declare)
-                else -> message
-            }
+        // 陌生人会话只收消息行（文本 / 语音 / 图片 / 视频）；红包、转账、定位、引用、动作行整行丢弃。
+        val lines = WechatReplyParser.parseLines(body).filter {
+            it.action.isEmpty() && it.act == null &&
+                (it.type == WX_MSG_TEXT || it.type == WX_MSG_VOICE ||
+                    it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO)
         }
-        return out
+        if (lines.isEmpty()) return emptyList()
+        // 与正式聊天同一套行解析：注入对端名字（发送人 / 反转归属 / 引用名），
+        // 时间戳按手机时钟、整轮单调，媒体按档位降级（§3.4 / §7.3）。
+        return WechatReplyAssembler.messagesFromLines(
+            chat = chat,
+            data = data,
+            lines = lines,
+            clock = nowMillis,
+            mediaTier = mediaTier,
+            aiReply = true,
+            peerName = data.nearbyPeople.firstOrNull { it.id == personId }?.name,
+        )
     }
 
     /**
@@ -133,14 +137,37 @@ internal object WechatGreetingOps {
         val impressions: List<String>,
         val ended: Boolean,
         val verdict: FriendVerdict?,
+        /** 对方主动加用户好友（`[加好友]` 行）：窗口弹层等用户同意 / 婉拒。 */
+        val friendRequest: Boolean = false,
+        val friendRequestReason: String = "",
     )
 
-    fun parseGreetingTurn(reply: String, personId: String, nowMillis: Long): GreetingTurn = GreetingTurn(
-        messages = parseGreetingReply(reply, personId, nowMillis),
+    fun parseGreetingTurn(
+        reply: String,
+        chat: WxChat,
+        data: WechatData,
+        personId: String,
+        nowMillis: Long,
+        mediaTier: String? = null,
+    ): GreetingTurn = GreetingTurn(
+        messages = parseGreetingReply(reply, chat, data, personId, nowMillis, mediaTier),
         impressions = parseImpressions(reply),
         ended = hasEndSignal(reply),
         verdict = parseFriendVerdict(reply),
+        friendRequest = parseFriendAsk(reply) != null,
+        friendRequestReason = parseFriendAsk(reply).orEmpty(),
     )
+
+    /** `[加好友]理由` 行：对方主动想加用户；没有返回 null（理由可空）。 */
+    fun parseFriendAsk(reply: String): String? {
+        for (raw in reply.lines()) {
+            val line = raw.trim().trim('*', '`', '"', '“', '”').trim()
+            val regex = Regex("""[【\[]\s*${MARK_FRIEND_ASK}\s*[】\]]\s*[:：]?\s*(.*)""")
+            val match = regex.find(line) ?: continue
+            return match.groupValues[1].trim().removeSuffix("。")
+        }
+        return null
+    }
 
     /** 结构化行整行剥掉（它们不是气泡），剥完再交给行解析器。 */
     private fun stripStructuralLines(reply: String): String = reply.lines()
@@ -148,8 +175,9 @@ internal object WechatGreetingOps {
             val line = raw.trim()
             line.isEmpty() || !(
                 line.contains(MARK_VERDICT) || line.contains(MARK_IMPRESSION) ||
-                    line.contains(MARK_KNOCK) || line.startsWith("[${MARK_END}]") ||
-                    line.startsWith("【${MARK_END}】")
+                    line.contains(MARK_KNOCK) ||
+                    line.contains("[${MARK_FRIEND_ASK}]") || line.contains("【${MARK_FRIEND_ASK}】") ||
+                    line.startsWith("[${MARK_END}]") || line.startsWith("【${MARK_END}】")
                 )
         }.joinToString("\n")
 
@@ -231,27 +259,25 @@ internal object WechatGreetingOps {
      * 一个人现在能不能来敲门（V2 §8.2 硬过滤）：没转正、未被拒满 [MAX_REJECTS] 次、
      * 本刷新段还没敲过（敲过门的人 [WxNearbyPerson.greetedMe] 且其打招呼会话停留在该段）、
      * 会话没有 ended。心情不再拦人（打分表里戒备 −5 / 烦躁 −3 自己会沉底）。
-     * 本段已敲的人数与每段上限由调用方传入。
      */
     fun knockEligible(
         person: WxNearbyPerson,
         segmentKey: String,
         chat: WxGreetingChat? = null,
-        knocksThisSegment: Int = 0,
-        maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT,
     ): Boolean {
-        if (knocksThisSegment >= maxPerSegment) return false
         if (person.promotedContactId != null) return false
         if (person.rejectedCount >= MAX_REJECTS) return false
         if (person.greetedMe && chat?.lastActiveSegment == segmentKey) return false
         return chat?.ended != true
     }
 
-    /** 本刷新段已经敲过门的人数（敲门落进打招呼会话的 [WxGreetingChat.lastActiveSegment]）。 */
-    fun knocksThisSegment(data: WechatData, segmentKey: String): Int =
-        data.nearbyPeople.count { person ->
-            person.greetedMe && data.greetingChats.any { it.personId == person.id && it.lastActiveSegment == segmentKey }
+    /** 本刷新段已经敲过门的人数（敲门落进临时会话的 `nearbyMeta.lastActiveSegment`）。 */
+    fun knocksThisSegment(data: WechatData, segmentKey: String): Int {
+        val views = NearbyChatStore.views(data)
+        return data.nearbyPeople.count { person ->
+            person.greetedMe && views.any { it.personId == person.id && it.lastActiveSegment == segmentKey }
         }
+    }
 
     /** 敲门打分的门槛（V2 §8.2）：低于这个分不敲。 */
     const val KNOCK_MIN_SCORE = 3
@@ -299,62 +325,101 @@ internal object WechatGreetingOps {
 
     /**
      * 敲门候选（V2 §8.2）：硬过滤（雾团、已转正、拉黑、本段敲过、被拒满 3 次、ended 会话、
-     * 性别不符设置——仅女性模式下的男性；世界书角色性别不受生成影响但也不进候选）后按
-     * [knockScore] 降序取前 [maxPerSegment] 人，低于 [KNOCK_MIN_SCORE] 分不敲。
-     * [genderMode] 是设置里的性别档（[WechatSettings.nearbyGenderMode]）。
+     * 性别不符设置——仅女性模式下的男性）后按 [knockScore] 降序取**还差的人数**；
+     * 这是「每段至少 N 人敲门」的实现：先取分数达标的，人数不够时再按分数往下补，
+     * 保证只要池子里还有合格的人就能凑够 N。本段已经够数时返回空列表（提示词整段不进）。
      */
     fun knockCandidates(
         data: WechatData,
         segmentKey: String,
-        maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT,
+        minPerSegment: Int = MIN_KNOCKS_PER_SEGMENT,
         genderMode: String = WX_NEARBY_GENDER_ANY,
         myPlaceName: String = "",
     ): List<WxNearbyPerson> {
-        val chatOf = data.greetingChats.associateBy { it.personId }
-        val knocked = knocksThisSegment(data, segmentKey)
+        val need = (clampKnocksPerSegment(minPerSegment) - knocksThisSegment(data, segmentKey))
+            .coerceAtLeast(0)
+        if (need == 0) return emptyList()
+        return orderedKnockCandidates(data, segmentKey, genderMode, myPlaceName).take(need)
+    }
+
+    /**
+     * 按敲门分数降序的合格人选（不看本段已敲人数、不看分数门槛）：[knockCandidates] 与
+     * [ensureMinimumKnocks] 共用。分数达标的排前面，低分的排在后面只用于凑够「至少 N 人」。
+     */
+    private fun orderedKnockCandidates(
+        data: WechatData,
+        segmentKey: String,
+        genderMode: String,
+        myPlaceName: String,
+    ): List<WxNearbyPerson> {
+        val chatOf = NearbyChatStore.views(data).associateBy { it.personId }
         val blocked = data.nearbyBlocklist.map { it.trim() }.toSet()
         val femaleOnly = normalizeNearbyGenderMode(genderMode) == WX_NEARBY_GENDER_FEMALE_ONLY
-        return data.nearbyPeople.asSequence()
+        val ranked = data.nearbyPeople.asSequence()
             .filter { it.region.isBlank() && it.promotedContactId == null }
             .filter { it.name.trim() !in blocked }
             .filter { !(femaleOnly && it.gender == "男") }
-            .filter { knockEligible(it, segmentKey, chatOf[it.id], knocked, maxPerSegment) }
+            .filter { knockEligible(it, segmentKey, chatOf[it.id]) }
             .map { it to knockScore(it, myPlaceName, data) }
-            .filter { (_, score) -> score >= KNOCK_MIN_SCORE }
             .sortedByDescending { (_, score) -> score }
-            .take(maxPerSegment.coerceAtLeast(0))
-            .map { (person, _) -> person }
             .toList()
+        return ranked.filter { (_, score) -> score >= KNOCK_MIN_SCORE }.map { it.first } +
+            ranked.filter { (_, score) -> score < KNOCK_MIN_SCORE }.map { it.first }
+    }
+
+    /**
+     * 保证本段敲门人数**至少** [minPerSegment]：AI 没写够（或压根没写）时，按分数顺序挑还差的
+     * 人，用 [WechatNearbyKnock.fallbackOpening] 的本地开场白补敲门。已够数原样返回；
+     * 池子里没有合格的人就尽量补、补不满也不报错。0 = 不保证。
+     */
+    fun ensureMinimumKnocks(
+        data: WechatData,
+        segmentKey: String,
+        minPerSegment: Int,
+        nowMillis: Long,
+        genderMode: String = WX_NEARBY_GENDER_ANY,
+        myPlaceName: String = "",
+    ): WechatData {
+        val min = clampKnocksPerSegment(minPerSegment)
+        if (min <= 0) return data
+        val need = (min - knocksThisSegment(data, segmentKey)).coerceAtLeast(0)
+        if (need == 0) return data
+        val people = orderedKnockCandidates(data, segmentKey, genderMode, myPlaceName).take(need)
+        if (people.isEmpty()) return data
+        val events = people.map { person ->
+            WechatNearbyKnock.KnockEvent(
+                personId = person.id,
+                text = WechatNearbyKnock.fallbackOpening(person),
+                name = person.name,
+                reason = WechatNearbyKnock.fallbackReason(person),
+            )
+        }
+        return applyKnockEvents(data, events, segmentKey, nowMillis)
     }
 
     /**
      * 敲门事件落地：每人一条打招呼开场进它的打招呼会话（没有则建），greetedMe / interacted
      * 置位、「附近的人」入口红点 +1。personId 匹配不到的（M4 的世界书人物变动等）整条丢弃。
-     * [maxPerSegment] 是设置里的每段敲门上限（0 = 关闭）：按本段剩余名额截断，本段已敲过的
-     * 人再来一条也不占名额。
+     * 数量由调用方控制（「每段至少 N 人」：候选名单只列还差的人；批量生成最多 2 人），这里
+     * 不再按每段总人数截断——本段已经敲过门的人再来一条会跳过，避免重复。
      */
     fun applyKnockEvents(
         data: WechatData,
         events: List<WechatNearbyKnock.KnockEvent>,
         segmentKey: String,
         nowMillis: Long,
-        maxPerSegment: Int = MAX_KNOCKS_PER_SEGMENT,
     ): WechatData {
         // 人不在档（解析出的名字对不回来、或已被换一批刷掉）或文本为空的整条丢弃，不开空会话。
         val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
         val events = events.filter { it.personId in known && it.text.isNotBlank() }
         if (events.isEmpty()) return data
-        val remaining = (clampKnocksPerSegment(maxPerSegment) - knocksThisSegment(data, segmentKey)).coerceAtLeast(0)
-        if (remaining == 0) return data
-        var chats = data.greetingChats
+        var chats = NearbyChatStore.views(data)
         // 同一批里同一人多条敲门只落第一条（AI 偶尔重复输出同一行）。
         val knocked = LinkedHashSet<String>()
-        var applied = 0
         for (event in events) {
             if (event.personId in knocked) continue
-            if (applied >= remaining) break
             val existing = chats.firstOrNull { it.personId == event.personId }
-            // 本段已经敲过门的人不再占名额（提示词里不会列他，模型偶尔仍会写）。
+            // 本段已经敲过门的人不再重复敲（提示词里不会列他，模型偶尔仍会写）。
             if (existing?.lastActiveSegment == segmentKey) continue
             val person = data.nearbyPeople.first { it.id == event.personId }
             val message = greetingMessage(
@@ -369,6 +434,8 @@ internal object WechatGreetingOps {
                     lastActiveSegment = segmentKey,
                     knockReason = reason,
                     knockSeen = false,
+                    // 新会话从 0 起算：这条敲门就是 1 条未读。
+                    readMessageCount = 0,
                 )
             } else {
                 chats.map {
@@ -378,20 +445,45 @@ internal object WechatGreetingOps {
                         lastActiveSegment = segmentKey,
                         knockReason = reason,
                         knockSeen = false,
+                        // 旧档 -1 视作全部已读：先把追加前的消息定格成已读，新敲门才计 1 条未读。
+                        readMessageCount = if (it.readMessageCount < 0) it.messages.size else it.readMessageCount,
                     )
                 }
             }
             knocked += event.personId
-            applied++
         }
         if (knocked.isEmpty()) return data
-        return data.copy(
-            greetingChats = chats,
-            nearbyPeople = data.nearbyPeople.map {
+        val withChats = NearbyChatStore.replace(data, chats)
+        return withChats.copy(
+            nearbyPeople = withChats.nearbyPeople.map {
                 if (it.id !in knocked) it else it.copy(greetedMe = true, interacted = true)
             },
-            nearbyUnread = data.nearbyUnread + knocked.size,
+            nearbyUnread = withChats.nearbyUnread + knocked.size,
         )
+    }
+
+    /** 还没在地图 / 附近页读过的敲门条数（顶栏「N 人给你打过招呼」用；打开会话即算已读）。 */
+    fun unreadKnockCount(data: WechatData): Int {
+        val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
+        return NearbyChatStore.views(data).count { it.personId in known && !it.knockSeen }
+    }
+
+    /**
+     * 打招呼会话里还没看过的对方消息条数（「回复」按钮的数字角标）：
+     * [WxGreetingChat.readMessageCount] 之后、对方发的消息；自己发的不算。
+     */
+    fun unreadGreetingCount(data: WechatData, personId: String): Int {
+        val chat = NearbyChatStore.view(data, personId) ?: return 0
+        val read = if (chat.readMessageCount < 0) chat.messages.size
+        else chat.readMessageCount.coerceIn(0, chat.messages.size)
+        return chat.messages.drop(read).count { it.senderId != WX_ME }
+    }
+
+    /** 顶栏提示点一下：全部敲门标已读（未回复的红点不受影响，按最后一条消息实时算）。 */
+    fun dismissKnockBanner(data: WechatData): WechatData {
+        val views = NearbyChatStore.views(data)
+        if (views.none { !it.knockSeen }) return data
+        return NearbyChatStore.replace(data, views.map { it.copy(knockSeen = true) })
     }
 
     // ----------------------------------------------------------------------
@@ -409,8 +501,10 @@ internal object WechatGreetingOps {
         val p = person.profile
         val h = p.hidden
         val open = listOf(
-            "性别" to person.gender, "签名" to p.signature, "年龄段" to p.ageBand,
-            "身份" to p.identity, "外貌" to p.appearance, "身材" to p.figure,
+            "性别" to person.gender, "签名" to p.signature,
+            "年龄" to (if (p.age > 0) "${p.age}" else p.ageBand),
+            "身份" to p.identity, "与我的关系" to p.relationToMe,
+            "外貌" to p.appearance, "身材" to p.figure,
         ).filter { it.second.isNotBlank() }
         val speech = listOf(
             "说话方式" to p.speechStyle, "口头禅" to p.catchphrase, "称呼习惯" to p.addressing,
@@ -441,6 +535,27 @@ internal object WechatGreetingOps {
     /** 转正时写进联系人 persona 的完整档案（含隐藏层，V2 §5.3；不带「仅你知道」标注）。 */
     fun contactPersonaText(person: WxNearbyPerson): String = profileText(person, annotateHidden = false)
 
+    /** 联系人对应的详细档案（derived：nearbyPeople 里 promotedContactId 指回该联系人的那条）。 */
+    fun linkedNearbyPerson(data: WechatData, contact: WxContact): WxNearbyPerson? =
+        data.nearbyPeople.firstOrNull { it.promotedContactId == contact.id }
+
+    /** 联系人的「与我的关系」：有链接档案读档案的 relationToMe，否则用联系人自身的 relation。 */
+    fun contactRelationText(data: WechatData, contact: WxContact): String =
+        linkedNearbyPerson(data, contact)?.profile?.relationToMe?.takeIf { it.isNotBlank() } ?: contact.relation
+
+    /** 联系人的完整人设文本：有链接档案用详细档案渲染（含隐藏层、不标「仅你知道」），否则用联系人的 persona。 */
+    fun contactPersonaText(data: WechatData, contact: WxContact): String =
+        linkedNearbyPerson(data, contact)?.let { contactPersonaText(it) } ?: contact.persona
+
+    /** 读上下文用的联系人副本：有链接档案时把 relation / persona 换成详细档案渲染（无档案原样返回）。 */
+    fun resolvedContact(data: WechatData, contact: WxContact): WxContact {
+        val person = linkedNearbyPerson(data, contact) ?: return contact
+        return contact.copy(
+            relation = person.profile.relationToMe.ifBlank { contact.relation },
+            persona = contactPersonaText(person),
+        )
+    }
+
     /** [WxNearbyHidden.intent] 的可读写法：带具体说明时拼成「来意（说明）」。 */
     private fun intentLabel(intent: String, detail: String): String {
         val base = when (intent) {
@@ -468,13 +583,21 @@ internal object WechatGreetingOps {
         return chat.messages.takeLast(limit).joinToString("\n") { msg ->
             val tag = when (msg.type) {
                 WX_MSG_VOICE -> "[语音]"
-                WX_MSG_IMAGE, WX_MSG_VIDEO -> "[图片]"
+                WX_MSG_IMAGE -> "[图片]"
+                WX_MSG_VIDEO -> "[视频]"
+                WX_MSG_REDPACKET -> "[红包]"
+                WX_MSG_TRANSFER -> "[转账]"
+                WX_MSG_LOCATION -> "[定位]"
+                WX_MSG_QUOTE -> "[引用]"
                 else -> "[文本]"
             }
-            val body = when {
-                msg.type == WX_MSG_VOICE -> msg.text.ifBlank { "（语音）" }
-                msg.type == WX_MSG_IMAGE || msg.type == WX_MSG_VIDEO ->
-                    msg.declare.ifBlank { "（图片）" }
+            val body = when (msg.type) {
+                WX_MSG_VOICE -> msg.text.ifBlank { "（语音）" }
+                WX_MSG_IMAGE, WX_MSG_VIDEO -> msg.declare.ifBlank { "（${if (msg.type == WX_MSG_VIDEO) "视频" else "图片"}）" }
+                WX_MSG_REDPACKET, WX_MSG_TRANSFER ->
+                    listOf(msg.amount, msg.note).filter { it.isNotBlank() }.joinToString("|").ifBlank { "（${if (msg.type == WX_MSG_REDPACKET) "红包" else "转账"}）" }
+                WX_MSG_LOCATION -> msg.targetName.ifBlank { "（定位）" }
+                WX_MSG_QUOTE -> listOf(msg.quoteText, msg.text).filter { it.isNotBlank() }.joinToString("|")
                 else -> msg.text
             }
             val spoken = if (msg.inner.isNotBlank()) "$body[内心]${msg.inner}" else body
@@ -498,15 +621,22 @@ internal object WechatGreetingOps {
         chat: WxGreetingChat? = null,
         /** 最近一次 TA 主动敲门的原因（V2 §8.3；进提示词让对方前后说法一致）。 */
         knockReason: String = "",
+        /** SINGLE 槽的内容档位：决定「输出要求」里允许的消息类型（文本 / 图片 / 视频同源）。 */
+        mediaTier: String? = null,
+        /** 聊天话题卡开关：开着时提示词尾部追加 3 条下一句的输出规则。 */
+        topicCards: Boolean = false,
     ): String {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         val vars = greetingMacros(data, nowMillis, myName)
         val history = greetingHistoryText(data, chat)
         val parts = mutableListOf<String>()
         parts += WechatPromptKit.expandMacros(settingsSingleText, vars)
-        parts += greetingFrameText(person, profileText, placeName, data, nowMillis, knockReason)
+        parts += greetingFrameText(person, profileText, placeName, data, nowMillis, knockReason, mediaTier)
         if (history.isNotBlank()) {
             parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$history"
+        }
+        if (topicCards) {
+            parts += WechatPromptKit.expandMacros(WechatPromptKit.TOPIC_CARDS_RULE, vars)
         }
         return parts.joinToString("\n\n")
     }
@@ -523,6 +653,7 @@ internal object WechatGreetingOps {
         data: WechatData,
         nowMillis: Long,
         knockReason: String = "",
+        mediaTier: String? = null,
     ): String = buildString {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         append("【本次会话】这是微信「附近的人」里的陌生人临时会话（")
@@ -581,17 +712,40 @@ internal object WechatGreetingOps {
         if (person.impressions.isNotEmpty()) {
             append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
         }
-        append("\n【输出要求】每行一条消息，格式：[HH:mm] [文本|语音|图片]")
+        // 允许的消息类型由 SINGLE 槽的内容档位决定（与正式聊天同一份语义，§7.3）：
+        // 文本档只有文本 / 语音；生图档加图片；视频档加视频。不支持的类型不要教模型写。
+        val showImage = mediaTier == null || tierShows(mediaTier, WX_MSG_IMAGE)
+        val showVideo = mediaTier != null && tierShows(mediaTier, WX_MSG_VIDEO)
+        val kinds = buildString {
+            append("文本|语音")
+            if (showImage) append("|图片")
+            if (showVideo) append("|视频")
+        }
+        append("\n【输出要求】每行一条消息，格式：[HH:mm] [$kinds]")
         append(person.name)
         append(": 内容。只输出这个临时会话的行，不要解释、不要旁白、不要写用户说的话。")
-        append("图片行把画面描述写在内容里（中文一句话即可），语音行写说出来的一句话。")
+        if (showImage) append("图片行把画面描述写在内容里（中文一句话即可）。")
+        if (showVideo) append("视频行把画面描述写在内容里（中文一句话即可）。")
+        append("语音行写说出来的一句话。")
         append("想让对方对你的印象更具体时，可在最后另起一行输出 [印象]标签1、标签2（可选）。")
         append("想结束这次聊天时，在最后另起一行输出 [结束]。")
+        // 角色主动加用户好友：还没提过、没被处理过才允许。
+        val canAskFriend = person.promotedContactId == null &&
+            NearbyChatStore.view(data, person.id)?.friendRequestSettled != true
+        if (canAskFriend) {
+            append("如果聊得投机、你确实想加对方好友，可以在最后另起一行输出 [加好友]理由（理由一句话；")
+            append("只能提一次，对方婉拒后不要再提）。")
+        }
     }
 
     /** 打招呼一轮的用户侧输入（新消息 + 提醒只扮演对方）。 */
     fun greetingUserTurn(text: String, myName: String, personName: String): String =
-        "$myName 发来消息：${text.trim()}\n请以 $personName 的身份回复（行格式见上）。"
+        "$myName 发来消息：${text.trim()}\n" +
+            "请以 $personName 的身份回复。只输出下面这些，不要裸写对话：\n" +
+            "第一行写时间标签 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>（换成当前时间）；\n" +
+            "然后写一个 <wechat date=\"yyyy-MM-dd\" chatType=\"私聊\" chatName=\"$personName\"> 块，" +
+            "块内每行「[HH:mm] [消息类型]发送人: 消息内容」，发送人一律写「$personName」；\n" +
+            "最后一条消息写完后另起一行写 </wechat>，不能省略。"
 
     /** 开场白请求的用户侧输入（系统提示词已带全部上下文，这里只要结果）。 */
     const val OPENER_USER_TURN = "请按上面的要求输出 3 条开场白，每条一行。"
@@ -755,18 +909,6 @@ internal object WechatGreetingOps {
     // 转正（加好友同意）
     // ----------------------------------------------------------------------
 
-    /**
-     * 转正后的联系人 id：沿用 AI 联系人的「名字即 id」规则（[WechatContactMerge.aiContactId]），
-     * 已有同名 id（重名老联系人）时加 `-2`、`-3`… 后缀保证是新建，不碰旧档。
-     */
-    fun promotionContactId(data: WechatData, name: String): String {
-        val base = WechatContactMerge.aiContactId(name)
-        if (data.contacts.none { it.id == base }) return base
-        var index = 2
-        while (data.contacts.any { it.id == "$base-$index" }) index++
-        return "$base-$index"
-    }
-
     /** 第 1 / 3 类档案压成联系人 persona（V2 §5.3：含隐藏层；世界书角色档案挂引用，persona 留简述即可）。 */
     private fun personaSummary(person: WxNearbyPerson): String {
         val text = contactPersonaText(person)
@@ -774,22 +916,23 @@ internal object WechatGreetingOps {
     }
 
     /**
-     * 把一个附近的人转正成正式联系人（§5 加好友同意）：建档（id 沿用 AI 联系人规则、
-     * source 仍是 "ai"、nearbySource 记来源）、打招呼消息迁进正式私聊窗口（对方的行带上
-     * 发送人名），打招呼会话从 [WechatData.greetingChats] 移除、person 保留并记
-     * [WxNearbyPerson.promotedContactId]。已在档（重跑、或已转正）原样返回。
+     * 把一个附近的人转正成正式联系人（§5 加好友同意）：建档（**id 直接沿用 person.id**，
+     * 不再走「名字即 id」规则；source 仍是 "ai"、nearbySource 记来源），同一条会话原地
+     * 变成正式私聊（清 `nearbyPersonId` / `nearbyMeta`，消息不搬、senderId 不改写），
+     * person 保留并记 [WxNearbyPerson.promotedContactId]（= 自己的 id）。已在档
+     * （重跑、或已转正）原样返回。
      * V2 §7.1：TA 的陌生人朋友圈迁入 [WechatData.moments]（contactId 改成新联系人、按主流
      * 规则重新编号），此后正常出现在信息流与注入里。
      */
     fun promoteToContact(data: WechatData, personId: String, nowMillis: Long = 0L): WechatData {
         val person = data.nearbyPeople.firstOrNull { it.id == personId } ?: return data
         if (person.promotedContactId != null) return data
-        val contactId = promotionContactId(data, person.name)
+        val contactId = person.id
         val contact = WxContact(
             id = contactId,
             nickname = person.name,
             persona = personaSummary(person),
-            relation = person.profile.relations,
+            relation = person.profile.relationToMe.ifBlank { person.profile.relations },
             avatarPath = person.avatarPath.orEmpty(),
             avatarPrompt = person.avatarPrompt,
             source = "ai",
@@ -798,10 +941,8 @@ internal object WechatGreetingOps {
             worldBookRef = person.worldBookRef,
             nearbySource = "nearby-" + person.source,
         )
-        val chat = data.greetingChats.firstOrNull { it.personId == personId }
-        val moved = chat?.messages.orEmpty().map { message ->
-            if (message.senderId == personId) message.copy(senderName = person.name) else message
-        }
+        // 同一条会话原地转正：只清临时标记，消息 / 会话 id 都不动。
+        val nearbyChat = NearbyChatStore.chat(data, personId)
         // 陌生人朋友圈迁入主流：重新编号（从 nextNo 起，转正时序号只增不减），id 换新的。
         var no = WechatMomentsOps.nextNo(data)
         val migratedMoments = person.moments.map { post ->
@@ -809,14 +950,11 @@ internal object WechatGreetingOps {
         }
         return data.copy(
             contacts = data.contacts + contact,
-            chats = data.chats + WxChat(
-                id = contactId,
-                type = WX_CHAT_SINGLE,
-                contactId = contactId,
-                messages = moved,
-            ),
+            chats = if (nearbyChat == null) data.chats else data.chats.map {
+                if (it.id != nearbyChat.id) it
+                else it.copy(contactId = contactId, nearbyPersonId = "", nearbyMeta = null)
+            },
             moments = data.moments + migratedMoments,
-            greetingChats = data.greetingChats.filterNot { it.personId == personId },
             nearbyPeople = data.nearbyPeople.map {
                 if (it.id != personId) it
                 else it.copy(interacted = true, persisted = true, promotedContactId = contactId, moments = emptyList())
@@ -825,7 +963,7 @@ internal object WechatGreetingOps {
     }
 
     /**
-     * 一轮打招呼的落库：追加对方消息、并入印象、记结束、刷新 [WxGreetingChat.lastActiveSegment]
+     * 一轮打招呼的落库：追加对方消息、并入印象、记结束、刷新 `nearbyMeta.lastActiveSegment`
      * 与 person 的互动位（greetedByMe / interacted）。[personId] 不在档时原样返回。
      */
     fun applyGreetingTurn(
@@ -834,21 +972,23 @@ internal object WechatGreetingOps {
         turn: GreetingTurn,
         segmentKey: String,
     ): WechatData {
-        val chat = data.greetingChats.firstOrNull { it.personId == personId }
-            ?: WxGreetingChat(personId = personId)
+        val chat = NearbyChatStore.view(data, personId) ?: WxGreetingChat(personId = personId)
         val impressions = (data.nearbyPeople.firstOrNull { it.id == personId }?.impressions.orEmpty() + turn.impressions)
             .distinct()
-        return data.copy(
-            greetingChats = run {
-                val updated = chat.copy(
-                    messages = chat.messages + turn.messages,
-                    lastActiveSegment = segmentKey,
-                    ended = chat.ended || turn.ended,
-                )
-                if (data.greetingChats.none { it.personId == personId }) data.greetingChats + updated
-                else data.greetingChats.map { if (it.personId == personId) updated else it }
-            },
-            nearbyPeople = data.nearbyPeople.map {
+        val ask = turn.friendRequest && !chat.friendRequestSettled
+        val updated = chat.copy(
+            messages = chat.messages + turn.messages,
+            lastActiveSegment = segmentKey,
+            ended = chat.ended || turn.ended,
+            // 旧档 -1 先把旧消息定格成已读，这轮新回复才是未读（窗口开着时 UI 会立刻标读）。
+            readMessageCount = if (chat.readMessageCount < 0) chat.messages.size else chat.readMessageCount,
+            // 对方主动加好友：挂起等用户处理；处理过后（settled）不再提。
+            pendingFriendRequest = chat.pendingFriendRequest || ask,
+            friendRequestReason = if (ask) turn.friendRequestReason else chat.friendRequestReason,
+        )
+        val withChat = NearbyChatStore.put(data, updated)
+        return withChat.copy(
+            nearbyPeople = withChat.nearbyPeople.map {
                 if (it.id != personId) it
                 else it.copy(greetedByMe = true, interacted = true, impressions = impressions)
             },
@@ -861,16 +1001,18 @@ internal object WechatGreetingOps {
      */
     fun withUserGreetingMessage(data: WechatData, personId: String, message: WxMessage, segmentKey: String): WechatData {
         if (data.nearbyPeople.none { it.id == personId }) return data
-        val existing = data.greetingChats.firstOrNull { it.personId == personId }
+        val existing = NearbyChatStore.view(data, personId)
         if (existing?.ended == true) return data
+        val messages = existing?.messages.orEmpty() + message
         val updated = (existing ?: WxGreetingChat(personId = personId)).copy(
-            messages = existing?.messages.orEmpty() + message,
+            messages = messages,
             lastActiveSegment = segmentKey,
+            // 自己发消息时用户就在会话里：之前所有对方消息一并算已读。
+            readMessageCount = messages.size,
         )
-        return data.copy(
-            greetingChats = if (existing == null) data.greetingChats + updated
-            else data.greetingChats.map { if (it.personId == personId) updated else it },
-            nearbyPeople = data.nearbyPeople.map {
+        val withChat = NearbyChatStore.put(data, updated)
+        return withChat.copy(
+            nearbyPeople = withChat.nearbyPeople.map {
                 if (it.id != personId) it else it.copy(greetedByMe = true, interacted = true)
             },
         )
@@ -880,14 +1022,17 @@ internal object WechatGreetingOps {
     fun withRejectMessage(data: WechatData, personId: String, reason: String, nowMillis: Long): WechatData {
         if (reason.isBlank()) return data
         val message = greetingMessage(personId, senderIsMe = false, text = reason, nowMillis = nowMillis)
-        val existing = data.greetingChats.firstOrNull { it.personId == personId }
+        val existing = NearbyChatStore.view(data, personId)
         val updated = (existing ?: WxGreetingChat(personId = personId)).copy(
             messages = existing?.messages.orEmpty() + message,
+            // 旧档 -1：先把旧消息定格已读，这条拒绝才算未读。
+            readMessageCount = if (existing == null || existing.readMessageCount < 0) {
+                existing?.messages?.size ?: 0
+            } else {
+                existing.readMessageCount
+            },
         )
-        return data.copy(
-            greetingChats = if (existing == null) data.greetingChats + updated
-            else data.greetingChats.map { if (it.personId == personId) updated else it },
-        )
+        return NearbyChatStore.put(data, updated)
     }
 
     /** 一次被拒的落库：计数 +1、记下被拒的刷新段（冷 1 段）、person 保留、标记已互动。 */

@@ -59,6 +59,44 @@ class WechatLocalFeedOpsTest {
         assertTrue(prompt.contains("imagePrompt"))
     }
 
+    @Test fun `feed prompt text tier omits media fields and asks for none`() {
+        val prompt = WechatLocalFeedOps.buildFeedPrompt(
+            inputs = WechatLocalFeedOps.FeedInputs(),
+            count = 4,
+            tier = WX_TIER_TEXT,
+        )
+        assertTrue(prompt.contains("不配图也不配视频"))
+        assertFalse(prompt.contains("imagePrompt"))
+        assertFalse(prompt.contains("videoPrompt"))
+    }
+
+    @Test fun `feed prompt video tier asks for videoPrompt only`() {
+        val prompt = WechatLocalFeedOps.buildFeedPrompt(
+            inputs = WechatLocalFeedOps.FeedInputs(),
+            count = 4,
+            tier = WX_TIER_VIDEO,
+        )
+        assertTrue(prompt.contains("videoPrompt"))
+        assertFalse(prompt.contains("imagePrompt"))
+    }
+
+    @Test fun `parse by tier picks the matching media field`() {
+        val raw = reply(
+            """{"authorId":"n1","text":"夜景","imagePrompt":"neon street","videoPrompt":"neon street loop"}""",
+            """{"authorId":"阿澄","text":"只有图","imagePrompt":"coffee bean"}""",
+        )
+        val text = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_TEXT)
+        assertTrue(text.all { it.imagePrompt.isBlank() && it.mediaType == WX_MSG_IMAGE })
+        val image = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_IMAGE)
+        assertEquals("neon street", image[0].imagePrompt)
+        assertEquals(WX_MSG_IMAGE, image[0].mediaType)
+        val video = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_VIDEO)
+        assertEquals("neon street loop", video[0].imagePrompt)
+        assertEquals(WX_MSG_VIDEO, video[0].mediaType)
+        // 视频版不认 imagePrompt：第二条没有视频提示词，就不带媒体。
+        assertEquals("", video[1].imagePrompt)
+    }
+
     @Test fun `parse keeps only known authors with valid places`() {
         val drafts = WechatLocalFeedOps.parseFeedDrafts(
             reply = reply(
@@ -161,6 +199,30 @@ class WechatLocalFeedOpsTest {
     // ----------------------------------------------------------------------
     // 用户动作
     // ----------------------------------------------------------------------
+
+    @Test fun `withPostImage stores video format and poster once`() {
+        val posts = listOf(
+            WxFeedPost(id = "a", authorId = "n1", text = "视频位", imagePrompt = "neon", mediaType = WX_MSG_VIDEO),
+        )
+        val base = dataWith(posts = posts)
+        val updated = WechatLocalFeedOps.withPostImage(
+            base,
+            "a",
+            imagePath = "user/images/mag-1.mp4",
+            format = "mp4",
+            posterPath = "user/images/mag-1.jpg",
+        )
+        with(updated.localFeed!!.posts.single()) {
+            assertEquals("user/images/mag-1.mp4", imagePath)
+            assertEquals("mp4", format)
+            assertEquals("user/images/mag-1.jpg", posterPath)
+        }
+        // 已落媒体：不再覆盖。
+        assertEquals(
+            updated,
+            WechatLocalFeedOps.withPostImage(updated, "a", "user/images/other.mp4", "mp4", ""),
+        )
+    }
 
     @Test fun `user post lands at front as me`() {
         val updated = WechatLocalFeedOps.withUserPost(

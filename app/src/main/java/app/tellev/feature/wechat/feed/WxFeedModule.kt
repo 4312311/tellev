@@ -3,6 +3,7 @@ package app.tellev.feature.wechat.feed
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocalFeedOps
@@ -10,7 +11,9 @@ import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WxActivity
+import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxFeedPost
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
@@ -23,7 +26,7 @@ import app.tellev.core.wechat.WechatGreetingOps
 
 /**
  * 同城动态与活动模块宿主（M6；设计纪要 §7 / §9 / §16 / §17.2）。
- * 负责：动态墙的懒刷新与刷新（AI 出 3~6 条 + 可顺带发起活动）、用户发帖 / 点赞 / 评论、
+ * 负责：动态墙的手动刷新与配图补全（AI 出 3~6 条 + 可顺带发起活动）、用户发帖 / 点赞 / 评论、
  * 作者回复评论（一次调用 1~2 条 + 互动建档）、活动的发布 / 召集 / 建群 / 到点「去现场」
  * 与状态流转。AI 调用一律走 [WxModuleHost.comms] 的 `runModuleGeneration`；提示词、解析
  * 与落库变换都在 core/wechat 的纯函数里（[WechatLocalFeedOps] / [WechatActivityOps]）。
@@ -38,10 +41,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice
 
-    /** 动态墙上次生成的刷新段 key（同段不重复生成；换段 / 强刷才再调 AI）。 */
-    private var lastFeedSegment: String = ""
-
-    /** 配图生成过一次但失败的帖 id（本次会话内不再反复重试，避免每次进 tab 都撞生图引擎）。 */
+    /** 配图生成过一次但失败的帖 id（本次会话内不再反复重试，避免每次刷新都撞生图引擎）。 */
     private val failedImagePosts = mutableSetOf<String>()
 
     /** 后台配图任务（同一时间只跑一条，新帖进来时在循环里补上）。 */
@@ -62,18 +62,13 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // 动态墙
     // ------------------------------------------------------------------
 
-    /** 进动态 tab：活动状态先流转一遍；动态墙为空或跨了一个刷新段才生成（§7 懒刷新）。 */
-    fun openFeed() = launchBusy {
-        if (!requireSession()) return@launchBusy
+    /**
+     * 进动态 tab：只做本地的活动状态流转（open→live→ended），**不发任何请求**——
+     * 不自动生成动态、不自动补配图，动态墙与配图一律由用户点「刷新」手动触发
+     * （与附近页同一约定：页面零自动请求）。
+     */
+    fun openFeed() {
         tickActivities()
-        val data = host.data.value
-        if (!data.timeSynced) return@launchBusy
-        val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
-        val stale = segment.isNotBlank() && segment != lastFeedSegment
-        if (data.localFeed?.posts.isNullOrEmpty() || stale) {
-            generateFeed()
-        }
-        ensureFeedImages()
     }
 
     /** 手动刷新（下拉 / 点「刷新」）：无条件再生成一批。 */
@@ -350,11 +345,25 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         )
     }
 
+    /** 已转正且联系人还在档的附近条目：不再作为独立的附近人参与动态作者/召集（联系人是同一人）。 */
+    private fun WxNearbyPerson.hasLinkedContact(data: WechatData): Boolean =
+        promotedContactId != null && data.contact(promotedContactId) != null
+
+    /**
+     * 此刻在远方雾区的联系人（不在本地主城）：同城动态不发他的帖、同城活动也不请他。
+     * 常驻远方区域（[WxContact.placeRegion]）或标签 / 作息解析出远方 region 都算远方；
+     * 解析不出位置（无地图数据 / manual 且地点已失效）按本地处理，与原先行为一致。
+     */
+    private fun WxContact.isAwayFromCity(data: WechatData, nowMillis: Long): Boolean {
+        if (placeRegion.isNotBlank()) return true
+        return WechatRoutine.effectivePlace(data, contact = this, nowMillis = nowMillis)?.second.orEmpty().isNotBlank()
+    }
+
     /** 可发帖的人：本地的附近的人 + 联系人（都给 id、名字、人设一句话、地点、近况）。 */
     private suspend fun feedAuthors(data: WechatData): List<WechatLocalFeedOps.FeedAuthor> {
         val authors = mutableListOf<WechatLocalFeedOps.FeedAuthor>()
         val map = data.map
-        for (person in data.nearbyPeople.filter { it.region.isBlank() }.take(24)) {
+        for (person in data.nearbyPeople.filter { it.region.isBlank() && !it.hasLinkedContact(data) }.take(24)) {
             authors += WechatLocalFeedOps.FeedAuthor(
                 id = person.id,
                 name = person.name,
@@ -364,12 +373,14 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 statusText = person.statusText,
             )
         }
-        for (contact in data.contacts.take(16)) {
+        for (contact in data.contacts.filterNot { it.isAwayFromCity(data, data.nowMillis) }.take(16)) {
             authors += WechatLocalFeedOps.FeedAuthor(
                 id = contact.id,
                 name = contact.displayName(),
                 kind = WechatLocalFeedOps.KIND_CONTACT,
-                persona = contact.persona.ifBlank { contact.relation }.take(120),
+                persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                    WechatGreetingOps.contactRelationText(data, contact)
+                }.take(120),
                 placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
                 statusText = "",
             )
@@ -385,7 +396,9 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 id = contact.id,
                 name = contact.displayName(),
                 kind = WechatLocalFeedOps.KIND_CONTACT,
-                persona = contact.persona.ifBlank { contact.relation }.take(120),
+                persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                    WechatGreetingOps.contactRelationText(data, contact)
+                }.take(120),
             )
         }
         val person = WechatLocalFeedOps.authorPerson(data, post.authorId) ?: return null
@@ -403,7 +416,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         val map = data.map
         val taken = activity.participantIds.toSet()
         val out = mutableListOf<WechatActivityOps.Candidate>()
-        for (person in data.nearbyPeople.filter { it.region.isBlank() }) {
+        for (person in data.nearbyPeople.filter { it.region.isBlank() && !it.hasLinkedContact(data) }) {
             if (person.id in taken) continue
             out += WechatActivityOps.Candidate(
                 id = person.id,
@@ -413,12 +426,14 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 mood = person.mood?.mood.orEmpty(),
             )
         }
-        for (contact in data.contacts) {
+        for (contact in data.contacts.filterNot { it.isAwayFromCity(data, data.nowMillis) }) {
             if (contact.id in taken) continue
             out += WechatActivityOps.Candidate(
                 id = contact.id,
                 name = contact.displayName(),
-                persona = contact.persona.ifBlank { contact.relation }.take(120),
+                persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                    WechatGreetingOps.contactRelationText(data, contact)
+                }.take(120),
                 placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
             )
         }
@@ -455,7 +470,9 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     candidate = WechatActivityOps.Candidate(
                         id = contact.id,
                         name = contact.displayName(),
-                        persona = contact.persona.ifBlank { contact.relation }.take(160),
+                        persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                            WechatGreetingOps.contactRelationText(data, contact)
+                        }.take(160),
                         placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
                     ),
                 )
@@ -488,9 +505,12 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
         val inputs = collectInputs()
         val authors = feedAuthors(data).associateBy { it.id }
+        // 内容版本（提示词设置顶部那一档）决定这批动态是纯文字 / 配图 / 配视频。
+        val tier = normalizeTier(host.settingsStore.load().contentTier)
         val prompt = WechatLocalFeedOps.buildFeedPrompt(
             inputs = inputs,
             count = (WechatLocalFeedOps.FEED_MIN..WechatLocalFeedOps.FEED_MAX).random(),
+            tier = tier,
         )
         val reply = host.comms.runModuleGeneration(prompt, WechatLocalFeedOps.USER_TURN)
         if (!reply.ok) {
@@ -498,7 +518,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
             return
         }
         val validPlaceNames = localPlaces(map).map { it.name }.toSet()
-        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, authors, validPlaceNames)
+        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, authors, validPlaceNames, tier)
         val activityDrafts = WechatActivityOps.parseActivityDrafts(
             reply = reply.text,
             authors = authors,
@@ -509,7 +529,6 @@ internal class WxFeedModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_error_parse_failed))
             return
         }
-        lastFeedSegment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         host.updatePhone { current ->
             val afterFeed = WechatLocalFeedOps.applyFeedRefresh(current, drafts, current.nowMillis)
             WechatActivityOps.withActivityDrafts(afterFeed, activityDrafts)
@@ -518,10 +537,11 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     }
 
     /**
-     * 动态配图（M6 遗留补齐）：文字先落档出卡片，配图在后台一张张生成再回填
-     * [app.tellev.core.wechat.WxFeedPost.imagePath]（与头像出图同一条 MediaGenerationRunner
-     * 路径 [app.tellev.core.wechat.WechatComms.generateAvatarImage]，不等生图完才刷新）。
-     * 没配引擎就什么都不做，UI 保持「配图待生成」占位。
+     * 动态媒体（M6 遗留补齐）：文字先落档出卡片，媒体在后台一条条生成再回填
+     * [app.tellev.core.wechat.WxFeedPost.imagePath]（图片走头像出图管线
+     * [app.tellev.core.wechat.WechatComms.generateAvatarImage]，视频走共享媒体管线的视频分支
+     * [app.tellev.core.wechat.WechatComms.generateFeedVideo]，都不等生成完才刷新）。
+     * 没配引擎 / 内容版本是文字版（没有媒体提示词）就什么都不做，UI 保持占位。
      */
     private fun ensureFeedImages() {
         if (imageJob?.isActive == true) return
@@ -529,19 +549,37 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         if (WechatLocalFeedOps.postsAwaitingImage(host.data.value, failedImagePosts).isEmpty()) return
         imageJob = host.scope.launch {
             if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) return@launch
-            // 循环到没有待配图的帖：期间刷新落的新帖也能接上。
+            // 循环到没有待生成的帖：期间刷新落的新帖也能接上。
             while (true) {
                 val post = WechatLocalFeedOps.postsAwaitingImage(host.data.value, failedImagePosts).firstOrNull() ?: break
-                runCatching { host.comms.generateAvatarImage(sessionId, post.id, post.imagePrompt) }
-                    .onSuccess { image ->
-                        host.updatePhone { current ->
-                            WechatLocalFeedOps.withPostImage(current, post.id, image.originalPath)
+                if (post.mediaType == WX_MSG_VIDEO) {
+                    runCatching { host.comms.generateFeedVideo(post.imagePrompt) }
+                        .onSuccess { media ->
+                            host.updatePhone { current ->
+                                WechatLocalFeedOps.withPostImage(
+                                    current,
+                                    post.id,
+                                    media.relativePath,
+                                    media.format,
+                                    media.posterPath,
+                                )
+                            }
                         }
-                    }
-                    .onFailure {
-                        // 单张失败跳过不中断整批；本次会话不再重试这张。
-                        failedImagePosts += post.id
-                    }
+                        .onFailure {
+                            // 单条失败跳过不中断整批；本次会话不再重试这条。
+                            failedImagePosts += post.id
+                        }
+                } else {
+                    runCatching { host.comms.generateAvatarImage(sessionId, post.id, post.imagePrompt) }
+                        .onSuccess { image ->
+                            host.updatePhone { current ->
+                                WechatLocalFeedOps.withPostImage(current, post.id, image.originalPath)
+                            }
+                        }
+                        .onFailure {
+                            failedImagePosts += post.id
+                        }
+                }
             }
         }
     }

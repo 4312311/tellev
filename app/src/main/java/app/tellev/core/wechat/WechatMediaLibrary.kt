@@ -125,7 +125,8 @@ object WechatMediaLibrary {
             }
         }
 
-        for (chat in data.chats) {
+        // 媒体库默认收全部会话（含陌生人临时会话）；名字 / 头像由 UI 按 peer 解析（§5）。
+        for (chat in data.mediaChats) {
             for (message in chat.messages) {
                 if (message.type != WX_MSG_IMAGE && message.type != WX_MSG_VIDEO) continue
                 if (message.mediaStatus != WX_MEDIA_DONE || message.mediaPath.isBlank()) continue

@@ -47,6 +47,7 @@ import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
+import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
@@ -84,6 +85,7 @@ internal fun WechatMapPage(
     onOpenProfile: (String) -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
+    val sessionInfo by viewModel.sessionInfo.collectAsState()
     val busy by viewModel.mapModule.busy.collectAsState()
     val validationText by viewModel.mapModule.lastValidationText.collectAsState()
     val map = data.map
@@ -131,9 +133,14 @@ internal fun WechatMapPage(
     }
     // 底图几何：同图缓存，AI 重生成 / 坐标变化才重算（设计纪要 §14.5）。
     val layout = remember(map) { map?.let { viewModel.mapModule.engine.layout(it) } }
+    // 「我」在地图上的地点（myPlace → myHomes → 住宅类地点回落）；画布标记、住客行、「我」卡共用。
+    val mePlaceName = remember(map, layout) {
+        if (map != null && layout != null) wxMapMePlaceName(map, layout) else ""
+    }
+    val meDisplayName = data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) }
     // 有未读敲门的人（头像挂徽章；点它直接进打招呼会话）。
-    val knockKeys = remember(data.greetingChats) {
-        data.greetingChats.filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
+    val knockKeys = remember(data.chats) {
+        NearbyChatStore.views(data).filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
     }
     // 心情快照对比：变了的人播光环，所有新心情都写回存档（重启后照样能比）。
     // 附近的人 / 打招呼 / 档案面板盖在地图上时先不对比——否则刷新后的动画在遮挡下播完，
@@ -160,11 +167,11 @@ internal fun WechatMapPage(
         }
     }
 
-    // 地点卡的住客行：我（myHomes 命中）+ 保底作息 home 指向这里的联系人。
+    // 地点卡的住客行：我（当前所在地 / myHomes 命中）+ 保底作息 home 指向这里的联系人。
     fun residentsOf(placeName: String): List<String> {
         val m = map ?: return emptyList()
         return buildList {
-            if (placeName in m.myHomes) add(UiStrings.get(S.wx_me_default_nickname))
+            if (placeName == mePlaceName || placeName in m.myHomes) add(meDisplayName)
             for (c in data.contacts) {
                 if (m.contactDefaults[c.id]?.home == placeName) add(c.displayName())
             }
@@ -302,6 +309,9 @@ internal fun WechatMapPage(
                         map = map,
                         layout = layout,
                         people = people,
+                        me = data,
+                        meCharacterId = sessionInfo?.characterId,
+                        mePlaceName = mePlaceName,
                         animatedMoodKeys = animatedMoodKeys,
                         knockKeys = knockKeys,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
@@ -317,6 +327,11 @@ internal fun WechatMapPage(
                                 selection = null
                             } else {
                                 selection = WxMapSelection.Person(person)
+                            }
+                        },
+                        onMeTap = {
+                            if (mePlaceName.isNotBlank() || map.myFogRegion.isNotBlank()) {
+                                selection = WxMapSelection.Me(mePlaceName.ifBlank { map.myFogRegion }, map.myHomes)
                             }
                         },
                         onBlankTap = { selection = null },
@@ -359,12 +374,15 @@ internal fun WechatMapPage(
             is WxMapSelection.Place -> wxMapPeopleAtPlace(people, current.place.name)
             is WxMapSelection.Fog -> wxMapPeopleInRegion(people, current.region.name)
             is WxMapSelection.Person -> emptyList()
+            is WxMapSelection.Me -> emptyList()
         }
         val residents = if (current is WxMapSelection.Place) residentsOf(current.place.name) else emptyList()
         WxMapBottomCard(
             selection = current,
             peopleHere = here,
             residents = residents,
+            me = data,
+            meCharacterId = sessionInfo?.characterId,
             onDismiss = { selection = null },
             onPersonTap = { selection = WxMapSelection.Person(it) },
             onEncounter = { place ->
@@ -513,7 +531,7 @@ internal fun WechatMapPage(
             WxNearbyProfileSheet(
                 person = person,
                 placeName = map?.places?.firstOrNull { it.name == person.placeName }?.displayName.orEmpty(),
-                knockReason = data.greetingChats.firstOrNull { it.personId == person.id }?.knockReason.orEmpty(),
+                knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null

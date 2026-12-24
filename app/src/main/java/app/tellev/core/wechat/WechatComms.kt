@@ -29,6 +29,7 @@ import app.tellev.core.provider.ProviderStatus
 import app.tellev.core.prompt.PromptEngine
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
+import app.tellev.core.storage.repository.PersonaRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -105,6 +106,8 @@ class WechatComms(
         val error: String? = null,
         /** 本轮回复里写了 [视频来电]：待处理来电已置（调用方据此跳过「新消息」播报）。 */
         val incomingCall: Boolean = false,
+        /** 本轮解析出的话题卡（聊天窗口话题卡开关开着时才有）。 */
+        val topicCards: List<String> = emptyList(),
     ) {
         companion object {
             val Ok = SendResult(true)
@@ -307,7 +310,7 @@ class WechatComms(
     ): SendResult {
         val result = runChatRound(sessionId, chatId, windowOpen, mediaScope, onMediaSettled, callRound = null)
         return if (result.ok) {
-            SendResult(true, incomingCall = result.incomingCall)
+            SendResult(true, incomingCall = result.incomingCall, topicCards = result.topicCards)
         } else {
             SendResult.fail(result.error ?: UiStrings.get(S.wx_error_generation_failed))
         }
@@ -353,6 +356,7 @@ class WechatComms(
         val incomingCall: Boolean = false,
         /** 本轮解析出的话题卡（§8.6，`<topics>` 块；最多 3 条）。空 = 没带话题。 */
         val topicCards: List<String> = emptyList(),
+        /** 聊天回复也带话题卡：窗口据此在输入框上方展示可点的下一句话。 */
         /**
          * 本轮 AI 用的道具（2026-12-21 修正轮）：（道具，次数）按出现顺序。调用方（VM）
          * 排队播特效——最小化时攒着，展开后按间隔逐个播。
@@ -414,7 +418,8 @@ class WechatComms(
         }
         // 通话互动增强（§8.6/§8.8）：话题卡开关决定是否追加规则与解析 <topics> 块；
         // 历史里有动作消息（act 非空）才追加「动作句不是台词」的说明。
-        val topicCardsOn = settings.callTopicCards && callRound != null
+        // 通话与聊天窗口各一个开关；临时会话也走同一套。
+        val topicCardsOn = if (callRound != null) settings.callTopicCards else settings.chatTopicCards
         val hasActHistory = callRound != null && chat.messages.any { it.act != null }
 
         // Every time in the request is dated from the phone's shared clock, not the system one.
@@ -453,7 +458,11 @@ class WechatComms(
                 // Same line format as the history block, then the format reminder (last thing read);
                 // 通话场景再追加触发语境与通话规则（追加不替换，压轴顺序照旧）。
                 val baseTurn = if (callRound == null) {
-                    WechatPromptKit.chatUserTurn(data, chat, clock, tier, peerGroupText, mediaFullCount = settings.effectiveMediaPromptFullCount)
+                    WechatPromptKit.chatUserTurn(
+                        data, chat, clock, tier, peerGroupText,
+                        mediaFullCount = settings.effectiveMediaPromptFullCount,
+                        topicCards = settings.chatTopicCards,
+                    )
                 } else {
                     WechatPromptKit.chatCallUserTurn(
                         data, chat, clock, tier, peerGroupText,
@@ -780,6 +789,12 @@ class WechatComms(
                 userInput = latestText + WechatPromptKit.expandMacros(
                     listOfNotNull(
                         if (callRound == null) WechatPromptKit.userVoiceReminder(chat).ifEmpty { null } else null,
+                        if (callRound == null && topicCards) {
+                            WechatPromptKit.expandMacros(
+                                WechatPromptKit.TOPIC_CARDS_RULE,
+                                WechatPromptKit.buildChatMacros(data, chat, nowMillis),
+                            )
+                        } else null,
                         callRound?.let {
                             WechatPromptKit.callTriggerContext(
                                 it.opening, it.outgoing, it.elapsedMillis, it.lastFramePrompt, it.userOpened,
@@ -961,8 +976,10 @@ class WechatComms(
                 buildString {
                     append("- ").append(contactPromptName(c))
                     if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                    if (c.relation.isNotBlank()) append("，关系：${background.expand(c.relation)}")
-                    if (c.persona.isNotBlank()) append("，人设：${background.expand(c.persona)}")
+                    val relation = WechatGreetingOps.contactRelationText(data, c)
+                    if (relation.isNotBlank()) append("，关系：${background.expand(relation)}")
+                    val persona = WechatGreetingOps.contactPersonaText(data, c)
+                    if (persona.isNotBlank()) append("，人设：${background.expand(persona)}")
                 }
             }
         val floors = WechatPromptKit.presetModeFloors(
@@ -1362,22 +1379,38 @@ class WechatComms(
             moments = if (want(WxModuleMaterials.MOMENTS) && cfg.moments) moduleMomentsText(data, cfg) else "",
             nearby = if (want(WxModuleMaterials.NEARBY) && cfg.nearby) moduleNearbyText(data) else "",
             feed = if (want(WxModuleMaterials.FEED) && cfg.feed) moduleFeedText(data, cfg) else "",
-            me = if (want(WxModuleMaterials.ME) && cfg.me) {
-                buildString {
-                    append(data.userInfo.nickname)
-                    if (data.userInfo.description.isNotBlank()) {
-                        append("：").append(background.expand(data.userInfo.description).take(200))
-                    }
-                }
-            } else "",
+            me = if (want(WxModuleMaterials.ME) && cfg.me) moduleMeText(data, background) else "",
         )
+    }
+
+    /**
+     * 【我的身份】材料（地图 / 附近的人生成用）：优先取正文跟随过的 persona（personaSourceId
+     * 指向资料库里的当前版本），没有则回落微信「我」的昵称 + 描述。占位的「默认用户人设。」视为
+     * 没有身份，只留昵称——地图初始化 prompt 会明确要求 AI 按正文 / 世界书推断我的住处与常在地点。
+     */
+    private suspend fun moduleMeText(data: WechatData, background: StoryBackground): String {
+        val persona = data.personaSourceId?.takeIf { it.isNotBlank() }?.let { id ->
+            runCatching { dataStore.listPersonas().firstOrNull { it.id == id } }.getOrNull()
+        }
+        val name = (persona?.name?.takeIf { it.isNotBlank() } ?: data.userInfo.nickname).trim()
+        val rawDesc = (persona?.description?.takeIf { it.isNotBlank() } ?: data.userInfo.description).trim()
+        val desc = rawDesc.takeUnless { it == PersonaRepository.DEFAULT_DESCRIPTION }.orEmpty()
+        return buildString {
+            if (name.isNotBlank()) append(name)
+            if (desc.isNotBlank()) {
+                append("：").append(background.expand(desc).take(200))
+            } else if (name.isNotBlank()) {
+                append("（没有身份描述，按正文与世界观推断）")
+            }
+        }
     }
 
     /** 微信聊天记录（节选）：每个会话取最近 [WxModuleContextSettings.chatLimit] 条、只取 [WxModuleContextSettings.chatDays] 天内（微信时间；-1 = 不限）。 */
     private fun moduleChatsText(data: WechatData, settings: WechatSettings, cfg: WxModuleContextSettings): String {
-        if (data.chats.isEmpty()) return ""
+        // 陌生人的临时会话不进别的模块的上下文（与统一前一致）。
+        if (data.mainChats.isEmpty()) return ""
         val floor = if (cfg.chatDays < 0) 0L else data.nowMillis - cfg.chatDays * 24L * 60 * 60 * 1000
-        val blocks = data.chats.mapNotNull { chat ->
+        val blocks = data.mainChats.mapNotNull { chat ->
             val recent = chat.messages.filter { it.createdAtMillis >= floor }.takeLast(cfg.chatLimit.coerceAtLeast(1))
             if (recent.isEmpty()) return@mapNotNull null
             val name = data.chatDisplayName(chat)
@@ -1393,8 +1426,10 @@ class WechatComms(
             buildString {
                 append("- ").append(contactPromptName(c))
                 if (c.gender != WX_GENDER_UNKNOWN) append("，性别：${if (c.gender == WX_GENDER_MALE) "男" else "女"}")
-                if (c.relation.isNotBlank()) append("，关系：").append(background.expand(c.relation).take(80))
-                if (c.persona.isNotBlank()) append("，身份：").append(background.expand(c.persona).take(160))
+                val relation = WechatGreetingOps.contactRelationText(data, c)
+                if (relation.isNotBlank()) append("，关系：").append(background.expand(relation).take(80))
+                val persona = WechatGreetingOps.contactPersonaText(data, c)
+                if (persona.isNotBlank()) append("，身份：").append(background.expand(persona).take(160))
             }
         }
 
@@ -1520,7 +1555,8 @@ class WechatComms(
     }
 
     /** Generate the pictures / videos among freshly added messages (status pending → done). */
-    private suspend fun startMedia(
+    /** 给刚落地的图片 / 视频消息触发生成（正式聊天与陌生人临时会话共用）。 */
+    suspend fun startMedia(
         sessionId: String,
         chatId: String,
         messages: List<WxMessage>,
@@ -2375,7 +2411,7 @@ class WechatComms(
             ""
         }
         val systemPrompt = WechatRelationshipOps.buildSystemPrompt(
-            contact = contact,
+            contact = WechatGreetingOps.resolvedContact(data, contact),
             userInfo = data.userInfo,
             chatText = chatText,
             momentsText = momentsText,
@@ -2515,7 +2551,7 @@ class WechatComms(
             val chat = data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contact.id }
             BatchBookkeeping(
                 material = WechatRelationshipOps.BatchContactMaterial(
-                    contact = contact,
+                    contact = WechatGreetingOps.resolvedContact(data, contact),
                     chatText = chat?.let {
                         WechatPromptKit.formatHistory(data, it, WechatRelationshipOps.BATCH_CHAT_LIMIT, settings.slotTier(chatPromptSlot(it)), mediaFullCount = settings.effectiveMediaPromptFullCount)
                     }.orEmpty(),
@@ -2659,7 +2695,7 @@ class WechatComms(
         val systemPrompt = WechatPromptKit.buildAvatarPromptSystemPrompt(
             settings = settings,
             userName = data.userInfo.nickname,
-            contacts = contacts,
+            contacts = contacts.map { WechatGreetingOps.resolvedContact(data, it) },
             cardDescriptions = cards,
             worldText = worldText,
             storyContext = story,
@@ -2725,6 +2761,26 @@ class WechatComms(
         val cropped = withContext(Dispatchers.IO) { avatarCropper.crop(original, File(root, avatarRel)) }
         if (!cropped) error(UiStrings.get(S.wx_avatar_crop_failed))
         return AvatarImageResult(originalPath = originalRel, avatarPath = avatarRel)
+    }
+
+    /** 一条动态视频的生成结果：相对数据根的视频路径、容器格式、封面首帧。 */
+    data class FeedVideoResult(val relativePath: String, val format: String, val posterPath: String)
+
+    /**
+     * 附近动态的视频配图（内容版本 = 视频版）：共享媒体管线出视频与封面，文件留在 runner 的
+     * 固定目录（`user/images/`），模块只把路径写进帖子。失败抛带本地化消息的异常。
+     */
+    suspend fun generateFeedVideo(prompt: String): FeedVideoResult {
+        if (!enabled()) error(disabledError)
+        if (prompt.isBlank()) error(UiStrings.get(S.wx_avatar_prompt_missing))
+        val mediaSettings = mediaSettingsStore.load()
+        val modified = MediaPromptPipeline.injectCharacterTags(prompt, mediaSettings.characterTags).modifiedPrompt
+        val output = mediaRunner.generate(modified, MEDIA_TYPE_VIDEO, consumeStyle = false)
+        return FeedVideoResult(
+            relativePath = output.relativePath,
+            format = output.format,
+            posterPath = output.posterPath.orEmpty(),
+        )
     }
 
 }

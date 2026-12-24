@@ -3,7 +3,7 @@ package app.tellev.core.wechat
 import app.tellev.feature.wechat.nearby.WX_NEARBY_KEEP_TAG
 import app.tellev.feature.wechat.nearby.nearbyRefreshAutoKeepTags
 import app.tellev.feature.wechat.nearby.nearbyRefreshCandidates
-import app.tellev.feature.wechat.nearby.nearbyRefreshDefaultChecked
+import app.tellev.feature.wechat.nearby.nearbyRefreshDefaultKept
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,30 +127,29 @@ class WechatStrangerMomentsTest {
         )
         val candidates = nearbyRefreshCandidates(WechatData(nowMillis = now, nearbyPeople = people))
         assertEquals(listOf("n1", "n6", "n7"), candidates.map { it.id })
-        // 默认勾选：没互动且没标签。
-        assertEquals(setOf("n1"), nearbyRefreshDefaultChecked(candidates))
+        // 默认勾选 = 保留：聊过 / 有标签的人。
+        assertEquals(setOf("n6", "n7"), nearbyRefreshDefaultKept(candidates))
     }
 
-    @Test fun `auto keep tags go to unchecked untouched people only`() {
+    @Test fun `auto keep tags go to kept untouched people only`() {
         val candidates = listOf(
-            person(id = "n1"),                        // 默认勾选（没互动没标签）
-            person(id = "n2"),                        // 默认勾选
-            person(id = "n3", interacted = true),     // 保留组
-            person(id = "n4", tags = listOf("技师")), // 保留组
+            person(id = "n1"),                        // 默认不勾（没互动没标签）
+            person(id = "n2"),                        // 默认不勾
+            person(id = "n3", interacted = true),     // 默认保留组
+            person(id = "n4", tags = listOf("技师")), // 默认保留组
         )
-        // 用户把 n2 取消勾选（保留），n1 勾着刷掉：自动打标签的只有 n2。
-        assertEquals(setOf("n2"), nearbyRefreshAutoKeepTags(candidates, checked = setOf("n1")))
-        // 全部保留：两个默认候选都打标签。
-        assertEquals(setOf("n1", "n2"), nearbyRefreshAutoKeepTags(candidates, checked = emptySet()))
+        // 用户额外勾了 n2 保留（n1 不勾要刷掉）：自动打标签的只有 n2。
+        assertEquals(setOf("n2"), nearbyRefreshAutoKeepTags(candidates, kept = setOf("n2", "n3", "n4")))
+        // 全部保留：两个空白候选都打标签。
+        assertEquals(setOf("n1", "n2"), nearbyRefreshAutoKeepTags(candidates, kept = setOf("n1", "n2", "n3", "n4")))
         // 保留组的人不重复打（本来就不刷）。
-        assertEquals(setOf("n2"), nearbyRefreshAutoKeepTags(candidates, checked = setOf("n1", "n3", "n4")))
+        assertEquals(emptySet<String>(), nearbyRefreshAutoKeepTags(candidates, kept = setOf("n3", "n4")))
     }
 
-    @Test fun `tags keep people off the refresh list and the blocklist records names`() {
-        // 有标签的人换一批不刷（module 落库口径：dropIds 里没有他就不删）——规则由确认层保证；
-        // 这里验证标签打上后默认勾选为空。
+    @Test fun `tags keep people off the refresh list and stay selected by default`() {
+        // 有标签的人换一批不刷；确认层默认勾着（勾 = 保留）。
         val tagged = person(tags = listOf(WX_NEARBY_KEEP_TAG))
         val candidates = nearbyRefreshCandidates(WechatData(nowMillis = now, nearbyPeople = listOf(tagged)))
-        assertTrue(nearbyRefreshDefaultChecked(candidates).isEmpty())
+        assertEquals(setOf(tagged.id), nearbyRefreshDefaultKept(candidates))
     }
 }

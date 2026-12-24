@@ -175,8 +175,8 @@ internal object WechatNearbyGenerator {
         appendLine("  seekHelp / network 合计 0~1 人。")
         if (edgePeople) {
             appendLine("* shade：none 普通｜gray 灰色行业（足浴、按摩、会所、水会的技师，独立性工作者，酒托，微商推销等）｜")
-            appendLine("  dark 违法（诈骗、杀猪盘、赌博拉人、传销、放贷）。sales / recruit 的人 shade 多为 gray 或 dark，")
-            appendLine("  其余一般 none。")
+            appendLine("  dark 违法（诈骗、杀猪盘、赌博拉人、传销、放贷）。sales / recruit 的人 shade 一律为 gray 或 dark，")
+            appendLine("  不能是 none；其余一般 none。")
             appendLine("* 世界观映射：非现代世界观里，「明星模特」对应世界观里的公众人物，「灰色行业」对应世界观里")
             appendLine("  打擦边、见不得光的营生（黑市中介、销赃、拉人入教等），不要硬套现代职业。")
             appendLine("* 灰色、违法的人也是立体的人：有自己的性格、烦恼和分寸，不是符号。")
@@ -184,12 +184,12 @@ internal object WechatNearbyGenerator {
             appendLine("* 不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。")
         }
         appendLine("【每人字段】")
-        appendLine("name 中文名、gender、ageBand 年龄段、signature 个性签名（像真人会写的一句）、")
+        appendLine("name 中文名、gender、age 具体年龄（阿拉伯数字，写准确岁数，不要写年龄段）、signature 个性签名（像真人会写的一句）、")
         appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
         appendLine("economy 经济状况（收入、消费、住处档次）、appearance 外貌、figure 身材（都写具体）、")
         appendLine("personality 性格、hobbies 爱好、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
         appendLine("socialClass 底层|中产|富裕|公众人物、intent、intentDetail 来意的具体说明（想拉客去哪家店、在推销什么）、")
-        appendLine("secret 秘密（不愿让陌生人知道的事）、relations 与世界 / 其他角色的关系、bio 背景、shade、location、")
+        appendLine("secret 秘密（不愿让陌生人知道的事）、relations 与世界 / 其他角色的关系、relationToMe 与用户的关系、bio 背景、shade、location、")
         appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
         appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
         appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
@@ -293,8 +293,14 @@ internal object WechatNearbyGenerator {
      * 解析不到或名字不合格返回 null）。shade / intent / mood 在这里归一。
      */
     internal fun draftFromJson(element: kotlinx.serialization.json.JsonElement): Draft? {
-        val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), element.jsonObject) }.getOrNull()
+        val obj = runCatching { element.jsonObject }.getOrNull() ?: return null
+        val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), obj) }.getOrNull()
             ?: return null
+        // 具体年龄：模型可能写成数字或字符串，也可能套在 profile 里；解码器对类型敏感，手动读。
+        val age = runCatching { obj["age"]?.jsonPrimitive?.content?.trim()?.toIntOrNull() }.getOrNull()
+            ?: runCatching {
+                obj["profile"]?.jsonObject?.get("age")?.jsonPrimitive?.content?.trim()?.toIntOrNull()
+            }.getOrNull()
         val name = WechatNearbyScan.cleanCharacterName(dto.name)
         // 宏占位名（{{user}} 等）不是人，丢弃（与世界书扫描同一守卫）。
         if (!WechatNearbyScan.isPersonName(name)) return null
@@ -307,6 +313,7 @@ internal object WechatNearbyGenerator {
         val intent = dto.hiddenField({ it.intent }, dto.intent).trim().takeIf { it in WX_INTENTS } ?: WX_INTENT_CHAT
         val profile = WxNearbyProfile(
             signature = dto.signature.trim(),
+            age = age?.takeIf { it in 1..120 } ?: 0,
             ageBand = dto.ageBand.trim(),
             identity = dto.profile.identity.ifBlank { dto.identity.trim() },
             appearance = dto.profile.appearance.ifBlank { dto.appearance.trim() },
@@ -318,6 +325,7 @@ internal object WechatNearbyGenerator {
             textHabit = dto.textHabit.trim(),
             personality = dto.profile.personality.ifBlank { dto.personality.trim() },
             relations = dto.profile.relations.ifBlank { dto.relations.trim() },
+            relationToMe = dto.profile.relationToMe.ifBlank { dto.relationToMe.trim() },
             bio = dto.profile.bio.ifBlank { dto.bio.trim() },
             hidden = WxNearbyHidden(
                 jobReal = dto.hiddenField({ it.jobReal }, dto.jobReal),
@@ -626,7 +634,7 @@ internal object WechatNearbyGenerator {
         val lines = buildList {
             if (person.gender.isNotBlank()) add("性别：${person.gender}")
             if (profile.signature.isNotBlank()) add("签名：${profile.signature}")
-            if (profile.ageBand.isNotBlank()) add("年龄段：${profile.ageBand}")
+            if (profile.age > 0) add("年龄：${profile.age}") else if (profile.ageBand.isNotBlank()) add("年龄：${profile.ageBand}")
             if (profile.identity.isNotBlank()) add("身份：${profile.identity}")
             if (profile.appearance.isNotBlank()) add("外貌：${profile.appearance}")
             if (profile.figure.isNotBlank()) add("身材：${profile.figure}")
@@ -650,6 +658,7 @@ internal object WechatNearbyGenerator {
         val personality: String = "",
         val speechStyle: String = "",
         val relations: String = "",
+        val relationToMe: String = "",
         val bio: String = "",
         /** 世界书扫描协议把隐藏层写在 profile 里（V3 §3.3）；批量生成协议也接受。 */
         val hidden: HiddenDto = HiddenDto(),
@@ -680,6 +689,7 @@ internal object WechatNearbyGenerator {
         val personality: String = "",
         val speechStyle: String = "",
         val relations: String = "",
+        val relationToMe: String = "",
         val bio: String = "",
         // ---- V2 明面 / 说话习惯 / 隐藏层（V2 §10.5；隐藏层也接受嵌套 hidden 对象）----
         val signature: String = "",

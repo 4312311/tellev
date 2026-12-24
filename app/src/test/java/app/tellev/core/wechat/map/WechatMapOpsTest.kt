@@ -1,11 +1,14 @@
 package app.tellev.core.wechat.map
 
+import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WxChat
 import app.tellev.core.wechat.WxContact
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxDistrict
-import app.tellev.core.wechat.WxGreetingChat
 import app.tellev.core.wechat.WxMapData
+import app.tellev.core.wechat.WxNearbyChatMeta
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxPlace
 import org.junit.Assert.assertEquals
@@ -64,9 +67,15 @@ class WechatMapOpsTest {
             // 用户创建的：保留。
             WxNearbyPerson(id = "n4", name = "老周", source = "user", placeName = "公司"),
         ),
-        greetingChats = listOf(
-            WxGreetingChat(personId = "n2", messages = emptyList()),
-            WxGreetingChat(personId = "n3"),
+        chats = listOf(
+            WxChat(
+                id = "n2", type = WX_CHAT_SINGLE, contactId = "n2",
+                nearbyPersonId = "n2", nearbyMeta = WxNearbyChatMeta(),
+            ),
+            WxChat(
+                id = "n3", type = WX_CHAT_SINGLE, contactId = "n3",
+                nearbyPersonId = "n3", nearbyMeta = WxNearbyChatMeta(),
+            ),
         ),
     )
 
@@ -89,7 +98,7 @@ class WechatMapOpsTest {
         // n2（未互动生成）删掉；n1 / n3 / n4 保留。
         assertEquals(listOf("n1", "n3", "n4"), merged.nearbyPeople.map { it.id })
         // 删的人的打招呼记录一并删；保留的人的记录还在。
-        assertEquals(listOf("n3"), merged.greetingChats.map { it.personId })
+        assertEquals(listOf("n3"), NearbyChatStore.views(merged).map { it.personId })
         // 保留的人的地点按名字对：对不上置空，对得上保留。
         assertEquals("", merged.nearbyPeople.first { it.id == "n1" }.placeName)
         assertEquals("小窝", merged.nearbyPeople.first { it.id == "n3" }.placeName)

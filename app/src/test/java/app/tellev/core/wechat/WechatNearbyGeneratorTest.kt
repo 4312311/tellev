@@ -95,7 +95,7 @@ class WechatNearbyGeneratorTest {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
                 """{"name":"林夏","gender":"女","placeName":"猫咖啡","avatarPrompt":"a young woman, cafe",
-                    "profile":{"identity":"咖啡店主理人","appearance":"短发","figure":"身高 168，纤细匀称","personality":"温和","speechStyle":"慢条斯理","relations":"认识阿澈","bio":"经营猫咖啡"},
+                    "profile":{"identity":"咖啡店主理人","appearance":"短发","figure":"身高 168，纤细匀称","personality":"温和","speechStyle":"慢条斯理","relations":"认识阿澈","relationToMe":"咖啡馆的常客","bio":"经营猫咖啡"},
                     "mood":"愉悦","moodReason":"新豆子到了","statusText":"在店里等人","recentNotes":["  进了一批新豆子 ","   "]}
                 """,
             ),
@@ -109,6 +109,7 @@ class WechatNearbyGeneratorTest {
         assertEquals("咖啡店主理人", person.profile.identity)
         assertEquals("身高 168，纤细匀称", person.profile.figure)
         assertEquals("经营猫咖啡", person.profile.bio)
+        assertEquals("咖啡馆的常客", person.profile.relationToMe)
         assertEquals("a young woman, cafe", person.avatarPrompt)
         assertEquals("愉悦", person.mood?.mood)
         assertEquals("新豆子到了", person.mood?.reason)
@@ -185,14 +186,14 @@ class WechatNearbyGeneratorTest {
     @Test fun `parse people normalizes shade and intent and carries the v2 fields`() {
         val parsed = WechatNearbyGenerator.parsePeople(
             reply = batchReply(
-                """{"name":"苏曼","gender":"女","signature":"夜里才有灵感","ageBand":"20 代","identity":"美容顾问","jobReal":"会所技师",
+                """{"name":"苏曼","gender":"女","signature":"夜里才有灵感","age":24,"ageBand":"20 代","identity":"美容顾问","jobReal":"会所技师",
                     "economy":"月光","hobbies":"购物","loveStatus":"未婚","schedule":"夜猫子","socialClass":"底层",
                     "intent":"sales","intentDetail":"拉客去临江会所","secret":"欠着网贷","catchphrase":"哥","addressing":"叫哥",
                     "replyRhythm":"秒回","textHabit":"爱发语音","shade":"gray","location":"滨江会所",
                     "moments":[{"text":"今晚班","hoursAgo":2},{"text":"发圈","hoursAgo":5},{"text":"三","hoursAgo":8},
                                {"text":"四","hoursAgo":11},{"text":"五","hoursAgo":14},{"text":"六","hoursAgo":17},{"text":"七","hoursAgo":20}]}
                 """,
-                """{"name":"陈默","gender":"女","shade":"离谱","intent":"不认识","hidden":{"intent":"recruit","secret":"盘主"}}""",
+                """{"name":"陈默","gender":"女","shade":"离谱","intent":"不认识","profile":{"age":"31"},"hidden":{"intent":"recruit","secret":"盘主"}}""",
             ),
         )
         assertEquals(2, parsed.people.size)
@@ -202,6 +203,7 @@ class WechatNearbyGeneratorTest {
         assertEquals("拉客去临江会所", first.profile.hidden.intentDetail)
         assertEquals("会所技师", first.profile.hidden.jobReal)
         assertEquals("夜里才有灵感", first.profile.signature)
+        assertEquals(24, first.profile.age)
         assertEquals("20 代", first.profile.ageBand)
         assertEquals("秒回", first.profile.replyRhythm)
         assertEquals("滨江会所", first.placeName)
@@ -213,6 +215,8 @@ class WechatNearbyGeneratorTest {
         assertEquals("none", second.shade)
         assertEquals("recruit", second.profile.hidden.intent)
         assertEquals("盘主", second.profile.hidden.secret)
+        // profile 里写成字符串的具体年龄也能读。
+        assertEquals(31, second.profile.age)
         // intent 不在清单 → chat。
         val plain = WechatNearbyGenerator.parsePeople(batchReply("""{"name":"阿岚","intent":"买买买"}"""))
         assertEquals("chat", plain.people.first().profile.hidden.intent)
@@ -391,7 +395,7 @@ class WechatNearbyGeneratorTest {
         assertTrue(updated.nearbyPeople.first { it.id == "n1" }.greetedMe)
         assertTrue(updated.nearbyPeople.first { it.id == "n1" }.interacted)
         assertFalse(updated.nearbyPeople.first { it.id == "n2" }.greetedMe)
-        val chat = updated.greetingChats.single()
+        val chat = NearbyChatStore.views(updated).single()
         assertEquals("n1", chat.personId)
         assertEquals(segment, chat.lastActiveSegment)
         val message = chat.messages.single()
@@ -407,7 +411,16 @@ class WechatNearbyGeneratorTest {
     @Test fun `knock events append to an existing greeting chat`() {
         val data = WechatData(
             nowMillis = 1L,
-            greetingChats = listOf(WxGreetingChat(personId = "n1", messages = listOf(WxMessage(id = "m0", senderId = "me", text = "你好")))),
+            chats = listOf(
+                WxChat(
+                    id = "n1",
+                    type = WX_CHAT_SINGLE,
+                    contactId = "n1",
+                    nearbyPersonId = "n1",
+                    nearbyMeta = WxNearbyChatMeta(readMessageCount = -1),
+                    messages = listOf(WxMessage(id = "m0", senderId = "me", text = "你好")),
+                ),
+            ),
             nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")),
         )
         val updated = WechatGreetingOps.applyKnockEvents(
@@ -416,8 +429,8 @@ class WechatNearbyGeneratorTest {
             "20261222#dawn",
             1L,
         )
-        assertEquals(2, updated.greetingChats.single().messages.size)
-        assertEquals("me", updated.greetingChats.single().messages.first().senderId)
+        assertEquals(2, NearbyChatStore.views(updated).single().messages.size)
+        assertEquals("me", NearbyChatStore.views(updated).single().messages.first().senderId)
     }
 
     @Test fun `empty knock events leave the archive alone`() {

@@ -2317,6 +2317,7 @@
     <string name="wx_nearby_reply">返信</string>
     <string name="wx_nearby_greeted_me_header">%1$d人があなたに挨拶しました</string>
     <string name="wx_nearby_tag_chatted">会話済み</string>
+    <string name="wx_nearby_tag_new">新着</string>
     <string name="wx_nearby_tag_friend">友達</string>
     <string name="wx_nearby_tag_worldbook">世界書</string>
     <string name="wx_nearby_unknown_place">不明な場所</string>
@@ -2350,8 +2351,8 @@
     <string name="wx_nearby_error_parse">この一枚は生成できませんでした。もう一度お試しください</string>
     <string name="wx_nearby_error_no_worlds">世界書が未選択です。先に「世界書設定」で選んでください</string>
     <string name="wx_nearby_scan_empty">今回のスキャンでは使えるキャラクター項目が見つかりませんでした</string>
-    <string name="wx_nearby_knock_setting">更新ごとの訪問人数</string>
-    <string name="wx_nearby_knock_setting_hint">1更新あたり最大で何人まで挨拶に来るか。0 で自発的な訪問をオフにします（済んだ訪問はそのまま）</string>
+    <string name="wx_nearby_knock_setting">1更新あたり最低訪問人数</string>
+    <string name="wx_nearby_knock_setting_hint">1更新あたり最低で何人に挨拶に来させるか。AI が足りない分はプロフィールから補います。0 = 保証なし</string>
     <string name="wx_nearby_knock_option">%1$d 人</string>
     <string name="wx_hi_subtitle">陌生人 · 臨時会話</string>
     <string name="wx_hi_add_friend">加好友</string>
@@ -2383,6 +2384,12 @@
     <string name="wx_map_feedback_hint">問題を説明してください。例：公園が範囲外、場所が混みすぎ…</string>
     <string name="wx_map_feedback_submit">送信</string>
     <string name="wx_map_recenter">自分の位置へ戻る</string>
+    <string name="wx_map_me_label">私</string>
+    <string name="wx_map_me_field_location">現在の場所</string>
+    <string name="wx_map_me_field_homes">住まい</string>
+    <string name="wx_map_me_location_unknown">不明</string>
+    <string name="wx_map_filter_all">すべて</string>
+    <string name="wx_map_filter_people_count">キャラ %1$d</string>
     <string name="wx_map_fallback_whole">座標を全体フォールバックで修正しました</string>
     <string name="wx_map_fallback_fixed">一部の座標を修正しました</string>
     <string name="wx_map_more_people">+%1$d</string>
@@ -2449,6 +2456,7 @@
     <string name="wx_feed_section_title">近所の投稿</string>
     <string name="wx_feed_empty">まだ投稿がありません。「更新」で近所の人に書いてもらいましょう</string>
     <string name="wx_feed_image_placeholder">画像は生成待ち</string>
+    <string name="wx_feed_video_placeholder">動画は生成待ち</string>
     <string name="wx_feed_like">いいね</string>
     <string name="wx_feed_comment">コメント</string>
     <string name="wx_feed_no_comments">コメントはまだありません</string>
@@ -2490,7 +2498,8 @@
     <string name="wx_person_field_figure">体型</string>
     <string name="wx_person_field_personality">性格</string>
     <string name="wx_person_field_speech">話し方</string>
-    <string name="wx_person_field_relations">関係</string>
+    <string name="wx_person_field_relations">社会関係</string>
+    <string name="wx_person_field_relation_to_me">私との関係</string>
     <string name="wx_person_field_bio">背景</string>
     <string name="wx_person_field_status">近況</string>
     <string name="wx_person_field_notes">最近の投稿</string>
@@ -2543,6 +2552,8 @@
     <string name="wx_map_remove_confirm_text">「%1$s」には住んでいる / よく行く人がいます。それでも削除しますか？</string>
     <string name="wx_map_remove_confirm_ok">削除</string>
     <string name="wx_person_field_signature">署名</string>
+    <string name="wx_person_field_age">年齢</string>
+    <string name="wx_person_age_value">%1$d歳</string>
     <string name="wx_person_field_age_band">年齢層</string>
     <string name="wx_person_hidden_title">隠し層（他人には知られたくないこと）</string>
     <string name="wx_person_field_job_real">本当の職業</string>
@@ -2551,6 +2562,10 @@
     <string name="wx_person_field_love_status">恋愛状況</string>
     <string name="wx_person_field_schedule">生活リズム</string>
     <string name="wx_person_field_social_class">社会階層</string>
+    <string name="wx_person_field_shade">立ち位置</string>
+    <string name="wx_shade_none">普通</string>
+    <string name="wx_shade_gray">グレー業種</string>
+    <string name="wx_shade_dark">違法</string>
     <string name="wx_person_field_intent">来意</string>
     <string name="wx_person_field_secret">秘密</string>
     <string name="wx_person_field_knock_reason">TA があなたに接触した理由</string>
@@ -2575,6 +2590,8 @@
     <string name="wx_nearby_refresh_drop_header">削除対象（%1$d）</string>
     <string name="wx_nearby_refresh_keep_header">保持（%1$d）</string>
     <string name="wx_nearby_refresh_keep_all">すべて保持</string>
+    <string name="wx_nearby_refresh_keep_summary">%1$d / %2$d 人を保持</string>
+    <string name="wx_nearby_refresh_no_candidates">更新できるランダムな人はいません。確定すると新しい人だけ生成します</string>
     <string name="wx_nearby_refresh_confirm">更新を確認</string>
     <string name="wx_nearby_never_chatted">未チャット</string>
     <string name="wx_nearby_chatted_lines">%1$d 件のやり取り</string>
@@ -2582,4 +2599,13 @@
     <string name="wx_person_moments_count">%1$d 件の投稿</string>
     <string name="wx_nearby_tag_stranger">他人</string>
     <string name="wx_profile_entry_moments">TA のモーメント</string>
+    <string name="wx_menu_chat_topic_cards">AIに返信候補を考えさせる</string>
+    <string name="wx_hi_friend_notice_title">友達申請</string>
+    <string name="wx_hi_reject_notice">相手はあなたの友達申請を断りました：%1$s</string>
+    <string name="wx_hi_reject_notice_no_reason">相手はあなたの友達申請を断りました。</string>
+    <string name="wx_hi_incoming_title">%1$s が友達になりたがっています</string>
+    <string name="wx_hi_incoming_text_no_reason">話が合ったようで、友達になりたいそうです。</string>
+    <string name="wx_hi_incoming_accept">同意</string>
+    <string name="wx_hi_incoming_decline">婉拒</string>
+    <string name="wx_hi_incoming_declined_note">相手の友達申請を断りました。</string>
 </resources>

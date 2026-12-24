@@ -36,7 +36,21 @@ class WechatMapModelsTest {
                     worldBookRef = WxWorldBookRef(bookId = "b1", entryId = "e1"), region = "青云宗",
                 ),
             ),
-            greetingChats = listOf(WxGreetingChat(personId = "n1")),
+            chats = listOf(
+                WxChat(
+                    id = "n1",
+                    type = WX_CHAT_SINGLE,
+                    contactId = "n1",
+                    nearbyPersonId = "n1",
+                    nearbyMeta = WxNearbyChatMeta(
+                        ended = false,
+                        lastActiveSegment = "20261222#afternoon",
+                        knockReason = "想认识一下",
+                        knockSeen = false,
+                        readMessageCount = 1,
+                    ),
+                ),
+            ),
             nearbyUnread = 2,
             nearbyRefreshedSegment = "20261222#afternoon",
             localEvents = listOf(WxLocalEvent(text = "今晚广场有夜市", placeName = "猫咖啡", segment = "20261222#evening")),
@@ -53,6 +67,10 @@ class WechatMapModelsTest {
         assertEquals(WX_SHADE_GRAY, restored.nearbyPeople[0].shade)
         assertEquals(listOf("技师"), restored.nearbyPeople[0].tags)
         assertTrue(restored.nearbyBlocklist.isEmpty())
+        // 阶段 1 的新字段：临时会话标记 + nearbyMeta 全字段 round-trip。
+        assertEquals("n1", restored.chats.single().nearbyPersonId)
+        assertEquals("想认识一下", restored.chats.single().nearbyMeta?.knockReason)
+        assertEquals(1, restored.chats.single().nearbyMeta?.readMessageCount)
     }
 
     @Test fun `old document without map fields decodes with defaults`() {
@@ -61,7 +79,6 @@ class WechatMapModelsTest {
         val restored = json.decodeFromString(WechatData.serializer(), legacy)
         assertNull(restored.map)
         assertTrue(restored.nearbyPeople.isEmpty())
-        assertTrue(restored.greetingChats.isEmpty())
         assertEquals(0, restored.nearbyUnread)
         assertEquals("", restored.nearbyRefreshedSegment)
         assertTrue(restored.localEvents.isEmpty())

@@ -2317,6 +2317,7 @@
     <string name="wx_nearby_reply">Reply</string>
     <string name="wx_nearby_greeted_me_header">%1$d person(s) said hi to you</string>
     <string name="wx_nearby_tag_chatted">Chatted</string>
+    <string name="wx_nearby_tag_new">New</string>
     <string name="wx_nearby_tag_friend">Friend</string>
     <string name="wx_nearby_tag_worldbook">World book</string>
     <string name="wx_nearby_unknown_place">Unknown place</string>
@@ -2350,8 +2351,8 @@
     <string name="wx_nearby_error_parse">This batch did not come through, please try again</string>
     <string name="wx_nearby_error_no_worlds">No world books attached: pick one in World book settings first</string>
     <string name="wx_nearby_scan_empty">No usable character entries found in this scan</string>
-    <string name="wx_nearby_knock_setting">Knocks per refresh segment</string>
-    <string name="wx_nearby_knock_setting_hint">How many people may knock on you per refresh segment; 0 disables knocking (existing knocks are kept)</string>
+    <string name="wx_nearby_knock_setting">Minimum knocks per segment</string>
+    <string name="wx_nearby_knock_setting_hint">How many people should knock at least per refresh segment; if the AI writes fewer, the app adds one from the profile. 0 = no guarantee</string>
     <string name="wx_nearby_knock_option">%1$d people</string>
     <string name="wx_hi_subtitle">Stranger · temporary chat</string>
     <string name="wx_hi_add_friend">Add friend</string>
@@ -2383,6 +2384,12 @@
     <string name="wx_map_feedback_hint">Describe the problem, e.g. a park out of bounds, places too crowded…</string>
     <string name="wx_map_feedback_submit">Submit</string>
     <string name="wx_map_recenter">Back to my position</string>
+    <string name="wx_map_me_label">Me</string>
+    <string name="wx_map_me_field_location">Now at</string>
+    <string name="wx_map_me_field_homes">Home</string>
+    <string name="wx_map_me_location_unknown">Unknown</string>
+    <string name="wx_map_filter_all">All</string>
+    <string name="wx_map_filter_people_count">People %1$d</string>
     <string name="wx_map_fallback_whole">Coordinates fully auto-corrected</string>
     <string name="wx_map_fallback_fixed">Some coordinates corrected</string>
     <string name="wx_map_more_people">+%1$d</string>
@@ -2449,6 +2456,7 @@
     <string name="wx_feed_section_title">Nearby feed</string>
     <string name="wx_feed_empty">No posts yet — tap Refresh to let people nearby speak up</string>
     <string name="wx_feed_image_placeholder">Picture pending</string>
+    <string name="wx_feed_video_placeholder">Video pending</string>
     <string name="wx_feed_like">Like</string>
     <string name="wx_feed_comment">Comment</string>
     <string name="wx_feed_no_comments">No comments yet</string>
@@ -2490,7 +2498,8 @@
     <string name="wx_person_field_figure">Figure</string>
     <string name="wx_person_field_personality">Personality</string>
     <string name="wx_person_field_speech">Speech style</string>
-    <string name="wx_person_field_relations">Relations</string>
+    <string name="wx_person_field_relations">Social relations</string>
+    <string name="wx_person_field_relation_to_me">Relationship with me</string>
     <string name="wx_person_field_bio">Background</string>
     <string name="wx_person_field_status">Recently</string>
     <string name="wx_person_field_notes">Recent posts</string>
@@ -2543,6 +2552,8 @@
     <string name="wx_map_remove_confirm_text">Someone lives at or frequents \"%1$s\". Delete anyway?</string>
     <string name="wx_map_remove_confirm_ok">Delete</string>
     <string name="wx_person_field_signature">Signature</string>
+    <string name="wx_person_field_age">Age</string>
+    <string name="wx_person_age_value">%1$d years old</string>
     <string name="wx_person_field_age_band">Age range</string>
     <string name="wx_person_hidden_title">Hidden layer (what they won\'t tell strangers)</string>
     <string name="wx_person_field_job_real">Real occupation</string>
@@ -2551,6 +2562,10 @@
     <string name="wx_person_field_love_status">Relationship status</string>
     <string name="wx_person_field_schedule">Daily rhythm</string>
     <string name="wx_person_field_social_class">Social class</string>
+    <string name="wx_person_field_shade">Crowd depth</string>
+    <string name="wx_shade_none">Ordinary</string>
+    <string name="wx_shade_gray">Gray-area</string>
+    <string name="wx_shade_dark">Illegal</string>
     <string name="wx_person_field_intent">Intent</string>
     <string name="wx_person_field_secret">Secret</string>
     <string name="wx_person_field_knock_reason">Why they reached out to you</string>
@@ -2575,6 +2590,8 @@
     <string name="wx_nearby_refresh_drop_header">Will remove (%1$d)</string>
     <string name="wx_nearby_refresh_keep_header">Keep (%1$d)</string>
     <string name="wx_nearby_refresh_keep_all">Keep all</string>
+    <string name="wx_nearby_refresh_keep_summary">Keeping %1$d of %2$d</string>
+    <string name="wx_nearby_refresh_no_candidates">No random strangers to refresh; confirming only creates new people</string>
     <string name="wx_nearby_refresh_confirm">Confirm refresh</string>
     <string name="wx_nearby_never_chatted">Never chatted</string>
     <string name="wx_nearby_chatted_lines">%1$d messages</string>
@@ -2582,4 +2599,13 @@
     <string name="wx_person_moments_count">%1$d posts</string>
     <string name="wx_nearby_tag_stranger">Stranger</string>
     <string name="wx_profile_entry_moments">Their Moments</string>
+    <string name="wx_menu_chat_topic_cards">AI reply suggestions</string>
+    <string name="wx_hi_friend_notice_title">Friend request</string>
+    <string name="wx_hi_reject_notice">They declined your friend request: %1$s</string>
+    <string name="wx_hi_reject_notice_no_reason">They declined your friend request.</string>
+    <string name="wx_hi_incoming_title">%1$s wants to add you as a friend</string>
+    <string name="wx_hi_incoming_text_no_reason">They enjoyed the chat and want to add you as a friend.</string>
+    <string name="wx_hi_incoming_accept">Accept</string>
+    <string name="wx_hi_incoming_decline">Decline</string>
+    <string name="wx_hi_incoming_declined_note">You declined their friend request.</string>
 </resources>

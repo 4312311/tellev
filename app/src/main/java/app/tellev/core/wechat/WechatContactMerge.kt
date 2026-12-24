@@ -48,7 +48,7 @@ object WechatContactMerge {
             }
         }
         val added = incoming.values.filter { fresh -> kept.none { it.id == fresh.id } }
-        return current.copy(contacts = kept + added)
+        return linkWorldBookNearbyArchives(current.copy(contacts = kept + added))
     }
 
     /**
@@ -71,7 +71,7 @@ object WechatContactMerge {
             fresh.displayName().trim().takeIf { it.isNotEmpty() }?.let { takenNames += it }
         }
         if (added.isEmpty()) return current
-        return current.copy(contacts = current.contacts + added)
+        return linkWorldBookNearbyArchives(current.copy(contacts = current.contacts + added))
     }
 
     /**
@@ -87,6 +87,85 @@ object WechatContactMerge {
             WechatMomentsOps.cleanupRemovedContacts(withoutChats, removed)
                 .withoutRelationshipsOf(removed)
         }
-        return cleaned.copy(contacts = generated.distinctBy { it.id })
+        return linkWorldBookNearbyArchives(cleaned.copy(contacts = generated.distinctBy { it.id }))
+    }
+
+    /**
+     * 把「已有联系人的世界书附近档案」关联起来（让先联系人后扫描 / 先扫描后联系人的终态一致）：
+     *  - 带有 [WxNearbyPerson.worldBookRef] 的附近记录若没有转正但名字对上现有联系人（规范化后
+     *    昵称或显示名相等）→ 补 `promotedContactId`，按转正口径标 interacted/persisted；
+     *  - 该档案的陌生人朋友圈迁入主流（contactId 改指向联系人、重新编号），person.moments 清空；
+     *  - 给联系人补 `worldBookRef`（仅当它为 null）。
+     * 非世界书来源的附近记录不自动关联；幂等，没有可关联的返回原数据。
+     */
+    fun linkWorldBookNearbyArchives(data: WechatData): WechatData {
+        if (data.nearbyPeople.isEmpty() || data.contacts.isEmpty()) return data
+        val contactByName = HashMap<String, WxContact>()
+        for (contact in data.contacts) {
+            WechatNearbyScan.normalizeName(contact.nickname)
+                .takeIf { it.isNotEmpty() }?.let { contactByName.putIfAbsent(it, contact) }
+            WechatNearbyScan.normalizeName(contact.displayName())
+                .takeIf { it.isNotEmpty() }?.let { contactByName.putIfAbsent(it, contact) }
+        }
+        var nextNo = WechatMomentsOps.nextNo(data)
+        val migrated = mutableListOf<WxMomentPost>()
+        val contactRefs = HashMap<String, WxWorldBookRef>()
+        var changed = false
+        var chats = data.chats
+        val nearby = data.nearbyPeople.map { person ->
+            val ref = person.worldBookRef ?: return@map person
+            val contact = person.promotedContactId?.let { id -> data.contacts.firstOrNull { it.id == id } }
+                ?: contactByName[WechatNearbyScan.normalizeName(person.name)]
+                ?: return@map person
+            if (contact.worldBookRef == null) contactRefs.putIfAbsent(contact.id, ref)
+            if (person.promotedContactId == contact.id && person.interacted && person.persisted && person.moments.isEmpty()) {
+                return@map person
+            }
+            val moved = person.moments.map { post ->
+                post.copy(
+                    id = "wxp-link-" + java.util.UUID.randomUUID().toString().take(8),
+                    no = nextNo++,
+                    contactId = contact.id,
+                )
+            }
+            migrated += moved
+            changed = true
+            // 同一人的临时会话也跟着转正：联系人 id 与 person.id 不同（自动关联命中的是
+            // 既有联系人），会话改挂 contactId、清临时标记，旧消息补发送人名（id 不重写）。
+            val nearbyChat = chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.nearbyPersonId == person.id }
+            if (nearbyChat != null) {
+                chats = chats.map { chat ->
+                    if (chat.id != nearbyChat.id) chat else chat.copy(
+                        contactId = contact.id,
+                        nearbyPersonId = "",
+                        nearbyMeta = null,
+                        messages = chat.messages.map { message ->
+                            if (message.senderId == person.id) message.copy(senderName = person.name) else message
+                        },
+                    )
+                }
+            }
+            person.copy(
+                promotedContactId = contact.id,
+                interacted = true,
+                persisted = true,
+                moments = emptyList(),
+            )
+        }
+        if (!changed && contactRefs.isEmpty()) return data
+        val contacts = if (contactRefs.isEmpty()) {
+            data.contacts
+        } else {
+            data.contacts.map { contact ->
+                val ref = contactRefs[contact.id] ?: return@map contact
+                if (contact.worldBookRef != null) contact else contact.copy(worldBookRef = ref)
+            }
+        }
+        return data.copy(
+            nearbyPeople = nearby,
+            contacts = contacts,
+            chats = chats,
+            moments = if (migrated.isEmpty()) data.moments else data.moments + migrated,
+        )
     }
 }

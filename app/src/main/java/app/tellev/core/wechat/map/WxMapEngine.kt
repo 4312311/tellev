@@ -83,8 +83,10 @@ data class WxPoint(val x: Float, val y: Float)
 
 /** §14 的可调常量（画布归一化空间的比例）。 */
 object WxMapRules {
-    /** 重叠阈值：两点距 < 5% 画布即视为重叠。 */
+    /** 重叠阈值：两点距 < 5% 画布即视为重叠（校验口径）。 */
     const val OVERLAP = 0.05f
+    /** 布局阶段的图钉最小间距（7.5%）：校验过关后仍挨太近的，画布上再推开一档。 */
+    const val PLACE_GAP = 0.075f
     /** 本地地点上限（超过整图兜底）。 */
     const val MAX_LOCAL_PLACES = 16
     /** 非法坐标比例超过 1/3 → 整图兜底。 */
@@ -245,7 +247,7 @@ class WxMapEngineReal : WxMapEngine {
                     fixed[i] = true
                 }
             }
-            // ③ 重叠：沿连线方向推开到 ≥ OVERLAP（多点迭代几轮）。
+            // ③ 拥挤：沿连线方向推开到 ≥ PLACE_GAP（比校验阈值大一档，据点太近的地图整体更松；多点迭代几轮）。
             val pushRnd = Random(wxMapSeed(map.id, FEATURE_OVERLAP_PUSH))
             var rounds = 0
             while (rounds < 12) {
@@ -255,8 +257,8 @@ class WxMapEngineReal : WxMapEngine {
                         val a = pins[i]
                         val b = pins[j]
                         val d = WxMapLayoutMath.dist(a.x, a.y, b.x, b.y)
-                        if (d >= WxMapRules.OVERLAP) continue
-                        val need = (WxMapRules.OVERLAP - d) / 2f + 0.004f
+                        if (d >= WxMapRules.PLACE_GAP) continue
+                        val need = (WxMapRules.PLACE_GAP - d) / 2f + 0.004f
                         val dirX: Float
                         val dirY: Float
                         if (d < 1e-5f) {

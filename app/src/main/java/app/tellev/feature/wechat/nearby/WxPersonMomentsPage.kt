@@ -36,6 +36,7 @@ import app.tellev.core.media.MediaRecord
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WxMomentComment
 import app.tellev.core.wechat.WxMomentImage
 import app.tellev.feature.chat.MediaLightbox
@@ -89,7 +90,8 @@ internal fun WxPersonMomentsPage(
             ?: person.profile.identity.takeIf { it.isNotBlank() }
             ?: stringResource(R.string.wx_nearby_tag_stranger)
     } else {
-        contact?.relation.orEmpty().ifBlank { stringResource(R.string.wx_nearby_tag_friend) }
+        val relation = contact?.let { WechatGreetingOps.contactRelationText(data, it) }.orEmpty()
+        relation.ifBlank { stringResource(R.string.wx_nearby_tag_friend) }
     }
     val avatar: @Composable () -> Unit = {
         if (person != null) {

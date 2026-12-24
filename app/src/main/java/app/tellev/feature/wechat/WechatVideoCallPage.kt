@@ -140,6 +140,8 @@ import app.tellev.core.wechat.WX_MEDIA_DONE
 import app.tellev.core.wechat.WxCallAction
 import app.tellev.core.wechat.WechatCallActions
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.peerDisplayName
+import app.tellev.feature.wechat.nearby.rememberNearbyAvatarFile
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatSettings
 import app.tellev.core.wechat.WechatTimeFormat
@@ -752,7 +754,7 @@ private fun CallPage(
                 val xrayOnHint = stringResource(R.string.wx_call_xray_on_hint)
                 val xrayOffHint = stringResource(R.string.wx_call_xray_off_hint)
                 if (topicCards.isNotEmpty() && input.isBlank()) {
-                    CallTopicCardsRow(
+                    ChatTopicCardsRow(
                         cards = topicCards,
                         onPick = { card ->
                             input = card
@@ -1360,7 +1362,9 @@ private fun CallHeader(
     onAvatarClick: (() -> Unit)? = null,
 ) {
     val contact = data.contact(contactId)
-    val name = contact?.displayName().orEmpty().ifBlank { "?" }
+    // 临时会话（附近人）没有联系人记录：名字 / 头像回落到附近档案。
+    val nearbyPerson = if (contact == null) data.nearbyPeople.firstOrNull { it.id == contactId } else null
+    val name = contact?.displayName().orEmpty().ifBlank { nearbyPerson?.name.orEmpty() }.ifBlank { "?" }
     val callLabel = stringResource(R.string.wx_plus_video_call)
     val shadow = if (darkUi) {
         Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 4f)
@@ -1423,7 +1427,7 @@ private fun CallHeader(
                 tint = Color.White,
             ) {
                 WxAvatar(
-                    file = rememberWxAvatarFile(contact),
+                    file = if (nearbyPerson != null) rememberNearbyAvatarFile(nearbyPerson) else rememberWxAvatarFile(contact),
                     name = name,
                     size = 36.dp,
                     corner = 18.dp,
@@ -2778,44 +2782,7 @@ private fun CallActionBar(
     }
 }
 
-/** 话题卡行（§8.6）：动作条与输入栏之间一行横向滚动 chip；点卡片 = 填进输入框并从行里移除。 */
-@Composable
-private fun CallTopicCardsRow(cards: List<String>, onPick: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        cards.forEach { card ->
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Wx.brand.copy(alpha = 0.30f))
-                    .border(1.dp, Wx.brand.copy(alpha = 0.55f), RoundedCornerShape(50))
-                    .clickable { onPick(card) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                WxIcon(
-                    WxIcSparkle,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(13.dp),
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    card,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
+/** 话题卡行（§8.6）已在 [ChatTopicCardsRow] 共享（聊天窗口与通话页同一视觉）。 */
 
 /**
  * 动作反馈动效（§8.5）：涟漪 0→56dp 450ms 淡出 + 小字上浮消失；表情从画面底部飘过；
@@ -3304,7 +3271,7 @@ private fun DialingPage(
     onAvatarClick: (() -> Unit)? = null,
 ) {
     BackHandler { onCancel() }
-    val name = data.contact(contactId)?.displayName().orEmpty().ifBlank { "?" }
+    val name = data.peerDisplayName(contactId).ifBlank { "?" }
     val pulse by rememberInfiniteTransition(label = "dialing").animateFloat(
         initialValue = 1f,
         targetValue = 1.32f,
@@ -3373,7 +3340,7 @@ private fun DialingPage(
 
 @Composable
 private fun IncomingPage(data: WechatData, contactId: String, onAccept: () -> Unit, onDecline: () -> Unit) {
-    val name = data.contact(contactId)?.displayName().orEmpty().ifBlank { "?" }
+    val name = data.peerDisplayName(contactId).ifBlank { "?" }
     Box(
         Modifier
             .fillMaxSize()

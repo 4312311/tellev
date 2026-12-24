@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -26,18 +27,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxPlace
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxCardActionButton
 import app.tellev.feature.wechat.WxGenderBadge
+import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxProfileFieldRow
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.wxMapColors
@@ -46,11 +50,13 @@ import app.tellev.feature.wechat.wxMapColors
 // 底部卡片（设计纪要 §15.2）：自制浮层（WxActionSheet 只能放动作项，展示不了富内容）
 // ----------------------------------------------------------------------
 
-/** 底部卡片当前展示的对象：地点 / 雾团 / 个人卡。 */
+/** 底部卡片当前展示的对象：地点 / 雾团 / 个人卡 / 「我」。 */
 internal sealed interface WxMapSelection {
     data class Place(val place: WxPlace) : WxMapSelection
     data class Fog(val region: WxFogRegion) : WxMapSelection
     data class Person(val person: WxMapPerson) : WxMapSelection
+    /** 「我」的资料卡：[placeName] = 当前所在地（空 = 不在本地图上），[homes] = 住处地名。 */
+    data class Me(val placeName: String, val homes: List<String> = emptyList()) : WxMapSelection
 }
 
 /**
@@ -103,6 +109,10 @@ internal fun WxMapBottomCard(
     peopleHere: List<WxMapPerson>,
     /** 地点卡的住客行（我 + 把 home 指向这里联系人的显示名）；其它卡片忽略。 */
     residents: List<String> = emptyList(),
+    /** 微信「我」的手机资料（「我」卡的头像 / 名字 / 身份）；null = 只显示地名信息。 */
+    me: WechatData? = null,
+    /** 正文会话的角色卡 id（「我」没上传头像时回落角色卡图）。 */
+    meCharacterId: String? = null,
     onDismiss: () -> Unit,
     onPersonTap: (WxMapPerson) -> Unit,
     onEncounter: (WxPlace) -> Unit,
@@ -149,6 +159,7 @@ internal fun WxMapBottomCard(
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
                 is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
+                is WxMapSelection.Me -> MeCard(me, meCharacterId, selection.placeName, selection.homes)
             }
             Spacer(Modifier.height(4.dp))
             Box(
@@ -347,21 +358,31 @@ private fun PersonCard(
                 lineHeight = 22.sp,
                 color = Wx.fg1,
             )
-            val hasProfile = listOf(
-                person.identity, person.appearance, person.figure, person.personality,
-                person.speechStyle, person.relations, person.bio,
+            val hasSurface = listOf(person.relationToMe, person.identity, person.appearance, person.figure)
+                .any { it.isNotBlank() }
+            // 隐藏层（人群深浅 / 性格 / 说话方式 / 社会关系 / 背景）：调试期长期放开（V3 §6，不做转正门槛）。
+            val shadeText = app.tellev.feature.wechat.nearby.nearbyShadeLabel(person.shade)
+            val hasHidden = listOf(
+                shadeText, person.personality, person.speechStyle, person.relations, person.bio,
             ).any { it.isNotBlank() }
-            if (hasProfile) {
+            if (hasSurface) {
                 Column(Modifier.padding(top = 8.dp)) {
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_relation_to_me), person.relationToMe)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), person.identity)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), person.appearance)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), person.figure)
+                }
+            }
+            if (hasHidden) {
+                Column(Modifier.padding(top = 8.dp)) {
+                    WxProfileFieldRow(stringResource(R.string.wx_person_field_shade), shadeText)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), person.personality)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_speech), person.speechStyle)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), person.relations)
                     WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), person.bio)
                 }
-            } else if (person.profile.isNotBlank()) {
+            }
+            if (!hasSurface && !hasHidden && person.profile.isNotBlank()) {
                 Text(
                     person.profile,
                     fontSize = 13.sp,
@@ -408,6 +429,77 @@ private fun PersonCard(
                 modifier = Modifier.height(38.dp).weight(1f),
             )
         }
+        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
+    }
+}
+
+/**
+ * 「我」的资料卡：微信「我」的头像 + 昵称 + 身份描述 + 当前在地点 / 住处。
+ * 身份还是出厂占位（「默认用户人设。」）时不显示那一行，只留名字与位置。
+ */
+@Composable
+private fun MeCard(
+    me: WechatData?,
+    characterId: String?,
+    placeName: String,
+    homes: List<String>,
+) {
+    val mc = wxMapColors()
+    val name = me?.userInfo?.nickname?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.wx_me_default_nickname)
+    val identity = me?.userInfo?.description.orEmpty()
+        .takeIf { it.isNotBlank() && it != app.tellev.core.storage.repository.PersonaRepository.DEFAULT_DESCRIPTION }
+        .orEmpty()
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            if (me != null) {
+                WxMeAvatar(me, characterId, 52.dp)
+            } else {
+                Box(Modifier.size(52.dp).clip(CircleShape).background(mc.meDot))
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Wx.fg0, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.wx_map_me_label),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .background(mc.meDot, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+                if (identity.isNotBlank()) {
+                    Text(
+                        identity,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.fg1,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            WxProfileFieldRow(
+                label = stringResource(R.string.wx_map_me_field_location),
+                value = placeName.ifBlank { stringResource(R.string.wx_map_me_location_unknown) },
+            )
+            WxProfileFieldRow(
+                label = stringResource(R.string.wx_map_me_field_homes),
+                value = homes.joinToString("、"),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
     }
 }
