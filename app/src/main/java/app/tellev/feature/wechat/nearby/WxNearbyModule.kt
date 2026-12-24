@@ -177,10 +177,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         if (prompt.isBlank()) return@launchBusy
         val clamped = count.coerceIn(1, WechatNearbyGenerator.USER_CREATE_MAX)
-        val generated = generateBatch(clamped..clamped, directive = prompt, persisted = true)
+        val generated = generateBatch(clamped..clamped, directive = prompt, persisted = true, includeKnocks = true)
             ?: return@launchBusy
         appendPeople(generated.people)
-        refreshMoods(force = false)
+        // 创建请求内嵌敲门（与随机刷新同协议：新人里按来意挑、上限 2）；心情刷新对
+        // 刚创建的人是空转（moodSegment 已落段），不再单独调用。
+        applyNewKnocks(generated.knocks)
         ensureMinKnocks()
     }
 
