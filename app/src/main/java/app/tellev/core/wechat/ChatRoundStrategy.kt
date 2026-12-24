@@ -13,6 +13,9 @@ internal interface ChatRoundStrategy {
     /** 本轮回复落在哪个会话。 */
     val chatId: String
 
+    /** 本轮读写历史的会话；null = 会话不存在（骨架报「会话不存在」）。 */
+    fun resolveChat(data: WechatData): WxChat? = data.chat(chatId)
+
     /** 本轮的待回复用户消息（触发语境与「没有新消息」判定都看它）。 */
     fun latestMessages(chat: WxChat): List<WxMessage>
 

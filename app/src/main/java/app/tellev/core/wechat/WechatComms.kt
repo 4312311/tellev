@@ -407,7 +407,7 @@ class WechatComms(
         val settings = settingsStore.load().forSession(data)
         val config = resolveProviderConfig(settings)
             ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_no_provider))
-        val chat = data.chat(strategy.chatId) ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_chat_missing))
+        val chat = strategy.resolveChat(data) ?: return CallRoundResult.fail(UiStrings.get(S.wx_error_chat_missing))
         // Without a synced clock nothing on the phone may be dated: refuse rather than stamp
         // the real wall-clock time into a story that lives on its own timeline.
         if (!data.timeSynced) return CallRoundResult.fail(UiStrings.get(S.wx_error_time_not_synced))
@@ -668,6 +668,158 @@ class WechatComms(
                 frameFallback = frameFallback,
             )
         }
+    }
+
+    /**
+     * 陌生人临时会话的策略（§17.3 B2）：普通 / 预设两条请求组装与临时会话落库都在这里。
+     * 历史行统一走 [WechatGreetingOps.nearbyHistoryText]（短时间戳，条数与正式聊天同源）。
+     */
+    private inner class NearbyRoundStrategy(
+        private val sessionId: String,
+        override val chatId: String,
+        private val userTurnText: String,
+        private val mediaScope: CoroutineScope?,
+    ) : ChatRoundStrategy {
+
+        // 「生成回复」按钮的一轮没有新的待回复消息（触发语境由 userTurnText 携带）；
+        // 会话还没落档时允许原地建（首轮回复落库时 applyGreetingTurn 建）。
+        override val allowEmptyLatest: Boolean = true
+
+        // 临时会话不推进共享时钟、不按窗口记未读（保持并入前的现状）。
+        override val advanceClock: Boolean = false
+
+        override fun resolveChat(data: WechatData): WxChat? =
+            NearbyChatStore.chat(data, chatId)
+                ?: WxChat(id = chatId, type = WX_CHAT_SINGLE, contactId = chatId, nearbyPersonId = chatId)
+
+        override fun latestMessages(chat: WxChat): List<WxMessage> = WechatPromptKit.latestUserMessages(chat)
+
+        override fun topicCardsOn(settings: WechatSettings): Boolean = settings.chatTopicCards
+
+        override suspend fun generate(
+            data: WechatData,
+            settings: WechatSettings,
+            chat: WxChat,
+            clock: Long,
+            config: ProviderConfig,
+            topicCardsOn: Boolean,
+        ): RoundGeneration {
+            val person = data.nearbyPeople.firstOrNull { it.id == chatId }
+                ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_chat_missing))
+            val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
+            val profileText = nearbyProfileText(data, person)
+            val history = WechatGreetingOps.nearbyHistoryText(
+                data, chat, person.name, settings.historyMessageLimit, mediaTier, settings.effectiveMediaPromptFullCount,
+            )
+            val userTurn = WechatGreetingOps.greetingUserTurn(
+                userTurnText, data.userInfo.nickname.ifBlank { "User" }, person.name,
+            )
+            val knockReason = NearbyChatStore.view(data, chatId)?.knockReason.orEmpty()
+            // 预设模式（V2 §2.2 打招呼会话走聊天预设路径）：尾注 = SINGLE 槽文本 + 陌生人框架；
+            // 普通模式走 buildGreetingPrompt 拼接（与旧路径一致：普通路径不垫破限槽）。
+            return if (settings.presetMode) {
+                val engine = promptEngine
+                    ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
+                    ?: return RoundGeneration.Failed(UiStrings.get(S.wx_error_preset_mode_unreadable))
+                val tail = WechatGreetingOps.greetingFrameText(
+                    person = person,
+                    profileText = WechatGreetingOps.profileText(person),
+                    placeName = person.placeName,
+                    data = data,
+                    nowMillis = clock,
+                    knockReason = knockReason,
+                    mediaTier = mediaTier,
+                ).let { frame ->
+                    val slot = WechatPromptKit.expandMacros(
+                        settings.promptText(WechatPromptSlot.SINGLE),
+                        mapOf(
+                            "user" to data.userInfo.nickname.ifBlank { "User" },
+                            "chatName" to person.name,
+                            "chatType" to "私聊",
+                        ),
+                    )
+                    val topicRule = if (topicCardsOn) {
+                        WechatPromptKit.expandMacros(
+                            WechatPromptKit.TOPIC_CARDS_RULE,
+                            WechatPromptKit.buildChatMacros(data, chat, clock),
+                        )
+                    } else ""
+                    listOf(slot, frame, topicRule).filter { it.isNotBlank() }.joinToString("\n\n")
+                }
+                val messages = withContext(Dispatchers.Default) {
+                    buildPresetModeGreetingMessages(
+                        sessionId, settings, data, person, clock, config.providerType,
+                        preset, engine, profileText, history, userTurn, tail,
+                    )
+                }
+                when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
+                    is Generated.Text -> RoundGeneration.Reply(generated.value)
+                    Generated.Empty -> RoundGeneration.Failed(UiStrings.get(S.wx_error_empty_reply))
+                    is Generated.Failed -> RoundGeneration.Failed(UiStrings.get(S.wx_error_generation_failed))
+                }
+            } else {
+                val prompt = WechatGreetingOps.buildGreetingPrompt(
+                    settingsSingleText = settings.promptText(WechatPromptSlot.SINGLE),
+                    person = person,
+                    profileText = profileText,
+                    placeName = person.placeName,
+                    data = data,
+                    nowMillis = clock,
+                    historyText = history,
+                    knockReason = knockReason,
+                    mediaTier = mediaTier,
+                    topicCards = topicCardsOn,
+                )
+                val generated = runModuleGeneration(prompt, userTurn)
+                if (generated.ok) {
+                    RoundGeneration.Reply(generated.text)
+                } else {
+                    RoundGeneration.Failed(generated.error ?: UiStrings.get(S.wx_error_generation_failed))
+                }
+            }
+        }
+
+        override suspend fun apply(
+            data: WechatData,
+            settings: WechatSettings,
+            chat: WxChat,
+            clock: Long,
+            reply: String,
+            parsed: List<WechatReplyParser.ParsedLine>,
+            windowOpen: () -> Boolean,
+        ): RoundApply {
+            val segmentKey = WechatTimeFormat.nearbySegmentKey(clock)
+            val turn = WechatGreetingOps.parseGreetingTurn(
+                reply,
+                chat = chat,
+                data = data,
+                personId = chatId,
+                nowMillis = clock,
+                mediaTier = settings.slotTier(WechatPromptSlot.SINGLE),
+            )
+            if (turn.messages.isEmpty()) return RoundApply(emptyList(), actedOnly = false)
+            store.update(sessionId) { WechatGreetingOps.applyGreetingTurn(it, chatId, turn, segmentKey) }
+            // 档位允许的图片 / 视频：落地后在后台按同一条媒体管线生成（文字先落地、图后填，
+            // 与正式聊天同一口径；生图不扣住这一轮的忙态 / 计时）。
+            val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
+            if (media.isNotEmpty()) {
+                val job: suspend () -> Unit = { startMedia(sessionId, chatId, media) }
+                if (mediaScope != null) mediaScope.launch { job() } else job()
+            }
+            return RoundApply(added = turn.messages, actedOnly = false)
+        }
+    }
+
+    /** 陌生人档案文本：世界书角色实时读条目内容，其余用生成时落好的结构化档案（模块同款）。 */
+    private suspend fun nearbyProfileText(data: WechatData, person: WxNearbyPerson): String {
+        val ref = person.worldBookRef
+        if (person.source == "worldbook" && ref != null) {
+            val book = runCatching { dataStore.readWorldBook(ref.bookId) }.getOrNull()
+            val entry = book?.entries?.firstOrNull { it.id == ref.entryId }
+            if (entry != null && entry.content.isNotBlank()) return entry.content
+        }
+        return WechatGreetingOps.profileText(person)
     }
 
     /** The slot whose rules one window's request is built from (see [WechatPromptKit.buildChatSystemPrompt]). */
@@ -973,40 +1125,19 @@ class WechatComms(
     }
 
     /**
-     * 打招呼临时会话的预设路径完整入口（V2 §2.2）：内部解析预设 / 引擎并跑一次生成；
-     * 失败返回 [WxModuleGeneration]（ok=false）。与 [runModuleTask] 平行的专用出口——
-     * 打招呼会话不是后台任务，不回退普通路径（模块自己决定普通路径兜底）。
+     * 陌生人临时会话的一轮回复（§17.3 B2 编排统一）：与正式聊天同一条 [runRound] 骨架，
+     * 请求组装（普通 = [WechatGreetingOps.buildGreetingPrompt]；预设 =
+     * [buildPresetModeGreetingMessages]）与落库（parseGreetingTurn → applyGreetingTurn）收在
+     * [NearbyRoundStrategy]。不推进共享时钟、不按窗口记未读（临时会话的已读由 markKnockSeen
+     * 管理）；媒体走现有 [startMedia]，[mediaScope] 给定时后台生成不扣忙态。
      */
-    suspend fun runPresetGreeting(
+    suspend fun replyToNearbyChat(
         sessionId: String,
-        data: WechatData,
-        person: WxNearbyPerson,
-        nowMillis: Long,
-        characterText: String,
-        historyText: String,
-        userTurn: String,
-        tailText: String,
-    ): WxModuleGeneration {
-        if (!enabled()) return WxModuleGeneration(false, error = disabledError)
-        val settings = settingsStore.load().forSession(data)
-        val config = resolveProviderConfig(settings)
-            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_no_provider))
-        val engine = promptEngine ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
-        val preset = WechatPromptKit.parseImportedPreset(settings.presetModePresetName, settings.presetModePresetJson, config.providerType)
-            ?: return WxModuleGeneration(false, error = UiStrings.get(S.wx_error_preset_mode_unreadable))
-        // 引擎的模板求值禁止主线程（同聊天回复分支）。
-        val messages = withContext(Dispatchers.Default) {
-            buildPresetModeGreetingMessages(
-                sessionId, settings, data, person, nowMillis, config.providerType,
-                preset, engine, characterText, historyText, userTurn, tailText,
-            )
-        }
-        return when (val generated = runGeneration(config, messages, settings, presetModeGenPreset(config, preset, settings))) {
-            is Generated.Text -> WxModuleGeneration(true, text = generated.value)
-            Generated.Empty -> WxModuleGeneration(false, error = UiStrings.get(S.wx_error_empty_reply))
-            is Generated.Failed -> WxModuleGeneration(false, error = generated.message)
-        }
-    }
+        personId: String,
+        /** 这轮的触发语境（新消息文本，或「我发了一个红包」式的动作提醒）。 */
+        userTurnText: String,
+        mediaScope: CoroutineScope? = null,
+    ): CallRoundResult = runRound(sessionId, NearbyRoundStrategy(sessionId, personId, userTurnText, mediaScope)) { true }
 
     /**
      * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（头部
