@@ -157,7 +157,10 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 val settings = host.settingsStore.load()
                 val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
                 val profileText = profileTextOf(current, person)
-                val history = WechatGreetingOps.greetingHistoryText(current, chat)
+                val history = WechatGreetingOps.nearbyHistoryText(
+                    current, NearbyChatStore.chat(current, personId), person.name,
+                    settings.historyMessageLimit, mediaTier, settings.effectiveMediaPromptFullCount,
+                )
                 val userTurn = WechatGreetingOps.greetingUserTurn(userTurnText, current.userInfo.nickname.ifBlank { "User" }, person.name)
                 // 预设模式走聊天预设路径同款构造（V2 §2.2：character=档案、persona=我、楼层=打招呼记录、
                 // 尾注=SINGLE 槽文本 + 陌生人框架）；普通模式走 buildGreetingPrompt 拼接。
@@ -174,7 +177,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                         placeName = placeNameOf(current, person),
                         data = current,
                         nowMillis = now,
-                        chat = chat,
+                        historyText = history,
                         knockReason = chat?.knockReason.orEmpty(),
                         mediaTier = mediaTier,
                         topicCards = settings.chatTopicCards,
@@ -298,8 +301,9 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     )
                     return@launch
                 }
-                val chat = NearbyChatStore.view(snapshot, personId)
                 val sessionId = host.sessionId.value
+                val settings = host.settingsStore.load()
+                val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
                 val prompt = WechatGreetingOps.buildFriendRequestPrompt(
                     person = person,
                     profileText = profileTextOf(snapshot, person),
@@ -307,8 +311,11 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     placeName = placeNameOf(snapshot, person),
                     data = snapshot,
                     nowMillis = snapshot.nowMillis,
-                    chat = chat,
-                    jailbreakText = host.settingsStore.load().promptText(WechatPromptSlot.JAILBREAK),
+                    historyText = WechatGreetingOps.nearbyHistoryText(
+                        snapshot, NearbyChatStore.chat(snapshot, personId), person.name,
+                        settings.historyMessageLimit, mediaTier, settings.effectiveMediaPromptFullCount,
+                    ),
+                    jailbreakText = settings.promptText(WechatPromptSlot.JAILBREAK),
                 )
                 val userTurn = WechatGreetingOps.friendRequestUserTurn(
                     verifyText, snapshot.userInfo.nickname.ifBlank { "User" }, person.name,

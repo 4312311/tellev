@@ -2049,6 +2049,8 @@ object WechatPromptKit {
         mediaTier: String? = null,
         shortTime: Boolean = false,
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
+        /** 对端（[chat.contactId]）的显示名：临时会话的联系人不在名册里，由调用方给出（nearbyHistoryText）。 */
+        peerName: String? = null,
     ): String {
         val messages = chat.messages.takeLast(limit.coerceAtLeast(1))
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -2061,10 +2063,18 @@ object WechatPromptKit {
             if (msg.type == WX_MSG_SYSTEM) return@mapIndexed "${stamp}（系统提示）${msg.text}"
             // The nickname resolves by id, so a senderName stored under an older remark still
             // shows as the one identity; the stored name only serves unlisted group senders.
+            // Temporary (nearby) chats have no contact record: the peer's name comes from
+            // [peerName] (same order as WechatReplyAssembler.messagesFromLines).
+            fun senderDisplay(senderId: String, stored: String): String =
+                data.contact(senderId)?.let(::contactPromptName)
+                    ?: if (senderId == chat.contactId && peerName != null) peerName else stored.ifBlank { senderId }
+            // 红包 / 转账领取人：联系人名册 → 对端名（临时会话）→ null（落回领取时存的名字）。
+            fun claimantName(id: String): String? =
+                data.contact(id)?.let(::contactPromptName)
+                    ?: if (id == chat.contactId && peerName != null) peerName else null
             val name = when {
                 msg.senderId == WX_ME -> myName
-                else -> data.contact(msg.senderId)?.let(::contactPromptName)
-                    ?: msg.senderName.ifBlank { msg.senderId }
+                else -> senderDisplay(msg.senderId, msg.senderName)
             }
             fun payload(vararg fields: String?) =
                 fields.mapNotNull { it?.takeIf { field -> field.isNotBlank() } }.joinToString("|")
@@ -2077,15 +2087,14 @@ object WechatPromptKit {
                 WX_MSG_REDPACKET -> payload(
                     amount,
                     msg.note,
-                    moneyStateText(msg, { id -> data.contact(id)?.let(::contactPromptName) }, myName),
+                    moneyStateText(msg, ::claimantName, myName),
                 )
-                WX_MSG_TRANSFER -> payload(msg.targetName, amount, msg.note, moneyStateText(msg, { id -> data.contact(id)?.let(::contactPromptName) }, myName))
+                WX_MSG_TRANSFER -> payload(msg.targetName, amount, msg.note, moneyStateText(msg, ::claimantName, myName))
                 WX_MSG_LOCATION -> payload(msg.targetName, msg.note)
                 WX_MSG_QUOTE -> {
                     val quoteName = when {
                         msg.quoteSenderId == WX_ME -> myName
-                        msg.quoteSenderId.isNotBlank() -> data.contact(msg.quoteSenderId)?.let(::contactPromptName)
-                            ?: msg.quoteSenderName.ifBlank { "?" }
+                        msg.quoteSenderId.isNotBlank() -> senderDisplay(msg.quoteSenderId, msg.quoteSenderName.ifBlank { "?" })
                         else -> msg.quoteSenderName.ifBlank { "?" }
                     }
                     payload("$quoteName: ${msg.quoteText}", msg.text)

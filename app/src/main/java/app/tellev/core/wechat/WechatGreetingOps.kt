@@ -571,38 +571,24 @@ internal object WechatGreetingOps {
         return if (detail.isBlank()) base else "$base（$detail）"
     }
 
-    /** `HH:mm`（打招呼历史与回复协议都用短时间，纪要 §5）。 */
-    private fun shortStamp(millis: Long): String =
-        if (millis <= 0L) "" else "[${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))}] "
-
-    /** 打招呼历史的行文本（私聊同款行协议，让对方读得懂自己的输出格式）。 */
-    fun greetingHistoryText(data: WechatData, chat: WxGreetingChat?, limit: Int = 30): String {
-        if (chat == null) return ""
-        val myName = data.userInfo.nickname.ifBlank { "User" }
-        val name = data.nearbyPeople.firstOrNull { it.id == chat.personId }?.name ?: chat.personId
-        return chat.messages.takeLast(limit).joinToString("\n") { msg ->
-            val tag = when (msg.type) {
-                WX_MSG_VOICE -> "[语音]"
-                WX_MSG_IMAGE -> "[图片]"
-                WX_MSG_VIDEO -> "[视频]"
-                WX_MSG_REDPACKET -> "[红包]"
-                WX_MSG_TRANSFER -> "[转账]"
-                WX_MSG_LOCATION -> "[定位]"
-                WX_MSG_QUOTE -> "[引用]"
-                else -> "[文本]"
-            }
-            val body = when (msg.type) {
-                WX_MSG_VOICE -> msg.text.ifBlank { "（语音）" }
-                WX_MSG_IMAGE, WX_MSG_VIDEO -> msg.declare.ifBlank { "（${if (msg.type == WX_MSG_VIDEO) "视频" else "图片"}）" }
-                WX_MSG_REDPACKET, WX_MSG_TRANSFER ->
-                    listOf(msg.amount, msg.note).filter { it.isNotBlank() }.joinToString("|").ifBlank { "（${if (msg.type == WX_MSG_REDPACKET) "红包" else "转账"}）" }
-                WX_MSG_LOCATION -> msg.targetName.ifBlank { "（定位）" }
-                WX_MSG_QUOTE -> listOf(msg.quoteText, msg.text).filter { it.isNotBlank() }.joinToString("|")
-                else -> msg.text
-            }
-            val spoken = if (msg.inner.isNotBlank()) "$body[内心]${msg.inner}" else body
-            "${shortStamp(msg.createdAtMillis)}$tag${if (msg.senderId == WX_ME) myName else name}: $spoken"
-        }
+    /**
+     * 打招呼临时会话的历史行文本：与正式聊天同一份 [WechatPromptKit.formatHistory]（短时间戳
+     * `[HH:mm]`、红包 / 转账领取状态、媒体提示词占位、[内心]），对端名由调用方给出（陌生人
+     * 不在联系人名册里）。会话不存在（还没聊过）返回空串。
+     */
+    fun nearbyHistoryText(
+        data: WechatData,
+        chat: WxChat?,
+        peerName: String,
+        limit: Int,
+        mediaTier: String?,
+        mediaFullCount: Int,
+    ): String = if (chat == null) {
+        ""
+    } else {
+        WechatPromptKit.formatHistory(
+            data, chat, limit, mediaTier, shortTime = true, peerName = peerName, mediaFullCount = mediaFullCount,
+        )
     }
 
     /**
@@ -618,7 +604,8 @@ internal object WechatGreetingOps {
         placeName: String,
         data: WechatData,
         nowMillis: Long,
-        chat: WxGreetingChat? = null,
+        /** 历史行文本（[nearbyHistoryText] 出；空 = 还没聊过，不带记录块）。 */
+        historyText: String = "",
         /** 最近一次 TA 主动敲门的原因（V2 §8.3；进提示词让对方前后说法一致）。 */
         knockReason: String = "",
         /** SINGLE 槽的内容档位：决定「输出要求」里允许的消息类型（文本 / 图片 / 视频同源）。 */
@@ -628,12 +615,11 @@ internal object WechatGreetingOps {
     ): String {
         val myName = data.userInfo.nickname.ifBlank { "User" }
         val vars = greetingMacros(data, nowMillis, myName)
-        val history = greetingHistoryText(data, chat)
         val parts = mutableListOf<String>()
         parts += WechatPromptKit.expandMacros(settingsSingleText, vars)
         parts += greetingFrameText(person, profileText, placeName, data, nowMillis, knockReason, mediaTier)
-        if (history.isNotBlank()) {
-            parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$history"
+        if (historyText.isNotBlank()) {
+            parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$historyText"
         }
         if (topicCards) {
             parts += WechatPromptKit.expandMacros(WechatPromptKit.TOPIC_CARDS_RULE, vars)
@@ -762,7 +748,8 @@ internal object WechatGreetingOps {
         placeName: String,
         data: WechatData,
         nowMillis: Long,
-        chat: WxGreetingChat? = null,
+        /** 历史行文本（[nearbyHistoryText] 出，裁决前的聊天记录；空 = 还没聊过）。 */
+        historyText: String = "",
         /** 全局破限槽位文本（私聊请求同款垫在最前；空 = 未设置）。 */
         jailbreakText: String = "",
     ): String {
@@ -792,7 +779,7 @@ internal object WechatGreetingOps {
             append("\n【对方（申请人）】").append(myName)
             if (verifyText.isNotBlank()) append("\n【验证语】").append(verifyText.trim())
         }
-        val history = greetingHistoryText(data, chat)
+        val history = historyText
         if (history.isNotBlank()) {
             parts += "【刚聊过的内容】（聊天表现按这个判断）\n$history"
         }

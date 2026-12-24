@@ -578,16 +578,19 @@ class WechatGreetingOpsTest {
     // ----------------------------------------------------------------------
 
     @Test fun `greeting prompt carries slot text stranger frame profile and protocol`() {
+        val chatData = dataWith(chats = listOf(WxGreetingChat(personId = person.id, messages = listOf(
+            WechatGreetingOps.greetingMessage(person.id, true, "你好", nowMillis = now),
+        ))))
         val prompt = WechatGreetingOps.buildGreetingPrompt(
             settingsSingleText = "你是{{user}}的手机私聊窗口，对方是{{chatName}}。",
             person = person,
             profileText = WechatGreetingOps.profileText(person),
             placeName = "猫咖啡",
-            data = dataWith(),
+            data = chatData,
             nowMillis = now,
-            chat = WxGreetingChat(personId = person.id, messages = listOf(
-                WechatGreetingOps.greetingMessage(person.id, true, "你好", nowMillis = now),
-            )),
+            historyText = WechatGreetingOps.nearbyHistoryText(
+                chatData, NearbyChatStore.chat(chatData, person.id), person.name, 30, null, 2,
+            ),
         )
         assertTrue(prompt.contains("你是江棠的手机私聊窗口"))
         assertTrue(prompt.contains("陌生人"))
@@ -610,7 +613,7 @@ class WechatGreetingOpsTest {
             placeName = "猫咖啡",
             data = dataWith(),
             nowMillis = now,
-            chat = WxGreetingChat(personId = person.id),
+            historyText = "",
         )
         assertTrue(prompt.contains("我是刚才聊猫的那位"))
         assertTrue(prompt.contains("[好友申请]同意"))
@@ -618,6 +621,41 @@ class WechatGreetingOpsTest {
         assertTrue(prompt.contains("[好友申请]拒绝"))
         assertTrue(prompt.contains("诚恳"))
         assertTrue(prompt.contains("心情差时同意的概率明显更低"))
+    }
+
+    @Test fun `nearby history renders peer name tags payload and short stamps`() {
+        val chats = listOf(
+            WxGreetingChat(personId = person.id, messages = listOf(
+                WechatGreetingOps.greetingMessage(person.id, true, "在吗", nowMillis = now),
+                WechatGreetingOps.greetingMessage(person.id, false, "刚下班", nowMillis = now + 60_000),
+                WechatGreetingOps.greetingMessage(person.id, false, "晚班片段", type = WX_MSG_VIDEO, nowMillis = now + 120_000),
+            )),
+        )
+        val data = dataWith(chats = chats)
+        val history = WechatGreetingOps.nearbyHistoryText(
+            data, NearbyChatStore.chat(data, person.id), person.name, 30, null, 2,
+        )
+        // 对端名来自调用方（陌生人不在联系人名册）；短时间戳与正式聊天行协议一致。
+        assertTrue(history.contains("[文本]江棠: 在吗"))
+        assertTrue(history.contains("[文本]林夏: 刚下班"))
+        assertTrue(history.contains("[视频]林夏:"))
+        assertTrue(Regex("""\[\d{2}:\d{2}] """).containsMatchIn(history))
+        assertFalse(history.contains("yyyy-MM-dd"))
+        // 没聊过 = 空串，请求里不带记录块。
+        assertEquals("", WechatGreetingOps.nearbyHistoryText(data, null, person.name, 30, null, 2))
+    }
+
+    @Test fun `nearby history carries red packet claim state and inner voice`() {
+        val theirs = WechatGreetingOps.greetingMessage(person.id, false, "恭喜发财", type = WX_MSG_REDPACKET, nowMillis = now)
+        val inner = WechatGreetingOps.greetingMessage(person.id, true, "嘴上答应", nowMillis = now).copy(inner = "心里不想去")
+        val data = dataWith(chats = listOf(WxGreetingChat(personId = person.id, messages = listOf(theirs, inner))))
+        val history = WechatGreetingOps.nearbyHistoryText(
+            data, NearbyChatStore.chat(data, person.id), person.name, 30, null, 2,
+        )
+        // 红包带领取状态（与正式聊天 formatHistory 同源）、文本带 [内心]。
+        assertTrue(history.contains("[红包]"))
+        assertTrue(history.contains("还没点开"))
+        assertTrue(history.contains("嘴上答应[内心]心里不想去"))
     }
 
     @Test fun `opener prompt and parsing give three plain lines`() {

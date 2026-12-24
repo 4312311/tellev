@@ -866,7 +866,7 @@ class WechatComms(
         engine: PromptEngine,
         /** 陌生人档案文本（明面 + 隐藏 + 说话习惯；[WechatGreetingOps.profileText] 出）。 */
         characterText: String,
-        /** 打招呼记录（[WechatGreetingOps.greetingHistoryText] 出的行文本；空 = 还没聊过）。 */
+        /** 打招呼记录（[WechatGreetingOps.nearbyHistoryText] 出的行文本；空 = 还没聊过）。 */
         historyText: String,
         /** 这轮的 user 输入（新消息 + 提醒只扮演对方）。 */
         userTurn: String,
