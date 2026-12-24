@@ -95,10 +95,11 @@ internal object WechatRoutine {
      * `(地点名, 状态文案)`。触发条件与联系人同口径——心情档过期（[WxNearbyPerson.moodSegment]
      * != 当前刷新段）且 [WxNearbyPerson.routine] 非空；新鲜或没有作息表返回 null（维持现状，
      * 显示旧地点旧状态）。按时段选档：凌晨→home（homeStatus）、上午/下午→work 优先否则
-     * hangouts（workStatus）、晚上→hangouts 优先否则 home（hangoutStatus）；hangouts 多个时
-     * 按确定性随机挑（种子 = personId.hashCode() * 31 + 时段序号，与联系人同法）。档位地点
-     * 不在词典 / 是远方地点 → 逐档降级（如 hangouts→home→null），全空返回 null。位置与状态
-     * 文案一起换：杜绝「人在家、状态在加班」的错位。状态文案为空时退回通用短句。
+     * hangouts（workStatus）、晚上→hangouts 与 home **一起进候选**、按确定性随机排先后
+     * （种子 = personId.hashCode() * 31 + 时段序号，与联系人同法）——晚上不是人人都回家，
+     * 有人有夜生活、有人宅家，同一人同一时段稳定。档位地点不在词典 / 是远方地点 → 逐档
+     * 降级（如 hangouts→home→null），全空返回 null。位置与状态文案一起换：杜绝「人在家、
+     * 状态在加班」的错位。状态文案为空时退回通用短句。
      */
     fun effectiveNearby(data: WechatData, person: WxNearbyPerson, nowMillis: Long): Pair<String, String>? {
         val routine = person.routine ?: return null
@@ -106,7 +107,7 @@ internal object WechatRoutine {
         val map = data.map ?: return null
         val slot = slotOf(nowMillis) ?: return null
         // 候选按档位优先级排：地点在词典且是本地地点才算可用；状态跟档位走。
-        val candidates = when (slot) {
+        var candidates = when (slot) {
             SLOT_DAWN -> listOf(
                 NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
             )
@@ -115,10 +116,13 @@ internal object WechatRoutine {
                 NearbyCandidate(routine.hangouts.randomPick(person.id, slot), routine.hangoutStatus, "在外面"),
                 NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
             )
-            else -> listOf(
-                NearbyCandidate(routine.hangouts.randomPick(person.id, slot), routine.hangoutStatus, "在外面"),
-                NearbyCandidate(routine.home, routine.homeStatus, "在休息"),
-            )
+            else -> routine.hangouts.map { NearbyCandidate(it, routine.hangoutStatus, "在外面") } +
+                listOf(NearbyCandidate(routine.home, routine.homeStatus, "在休息"))
+        }
+        // 晚上：候选（常去 + 家）按确定性随机轮转排先后——有人泡吧、有人宅家，逐档降级保留。
+        if (slot == SLOT_EVENING && candidates.size > 1) {
+            val shift = Random(person.id.hashCode() * 31 + slot).nextInt(candidates.size)
+            candidates = candidates.drop(shift) + candidates.take(shift)
         }
         for (candidate in candidates) {
             val name = candidate.place?.trim().orEmpty()

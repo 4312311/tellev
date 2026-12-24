@@ -197,6 +197,22 @@ class WechatRoutineTest {
         repeat(5) { assertEquals(first, WechatRoutine.effectiveNearby(d, p, evening)) }
     }
 
+    @Test fun `evening does not send everyone home or out`() {
+        val d = data()
+        val evening = at(2026, 12, 22, 21)
+        // 同样作息的一群人：有人泡吧、有人宅家，各自稳定且都在候选里。
+        val picks = (1..12).map { n ->
+            val p = person("n$n", WxNearbyRoutine(home = "林雨的家", hangouts = listOf("猫咖啡")))
+            val pick = WechatRoutine.effectiveNearby(d, p, evening)!!
+            assertTrue(pick.first == "猫咖啡" || pick.first == "林雨的家")
+            // 去常去时状态是 hangout 档文案，回家时是 home 档文案（位置与状态一起换）。
+            if (pick.first == "猫咖啡") assertTrue(pick.second != "在家休息")
+            assertEquals(pick, WechatRoutine.effectiveNearby(d, p, at(2026, 12, 22, 22, 30)))
+            pick.first
+        }.toSet()
+        assertTrue("整群人晚上行为一刀切：$picks", picks.size >= 2)
+    }
+
     @Test fun `nearby fresh mood segment keeps archived place`() {
         val d = data()
         val p = person("n1", WxNearbyRoutine(home = "林雨的家"), moodSegment = "20261222#evening")
