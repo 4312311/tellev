@@ -6,6 +6,7 @@ import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxContactPlaces
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
+import app.tellev.core.wechat.WxNearbyRoutine
 import app.tellev.core.wechat.WxPlace
 import kotlin.math.sqrt
 
@@ -39,7 +40,10 @@ object WechatMapOps {
                 if (c.placeName == oldName) c.copy(placeName = newName) else c
             },
             nearbyPeople = data.nearbyPeople.map { p ->
-                if (p.placeName == oldName) p.copy(placeName = newName) else p
+                // V4 §5：routine 里的地点名引用与 placeName 同待遇，一起换名（不出现断引用）。
+                val routine = p.routine?.renamed(oldName, newName)
+                if (p.placeName == oldName || routine != p.routine) p.copy(placeName = p.placeName.ref(oldName, newName), routine = routine)
+                else p
             },
             localFeed = data.localFeed?.let { f ->
                 f.copy(posts = f.posts.map { it.copy(placeName = it.placeName.ref(oldName, newName)) })
@@ -84,7 +88,14 @@ object WechatMapOps {
             map = nextMap,
             nearbyPeople = retained.map { p ->
                 val place = p.placeName.trim()
-                if (place.isNotEmpty() && place !in names) p.copy(placeName = "") else p
+                val placeBlanked = place.isNotEmpty() && place !in names
+                // V4 §5：routine 引用与新图对不上 → 置空（与 contactDefaults 同待遇）。
+                val routine = p.routine?.blankUnknownRoutine(names)
+                if (placeBlanked || routine != p.routine) {
+                    p.copy(placeName = if (placeBlanked) "" else p.placeName, routine = routine)
+                } else {
+                    p
+                }
             },
         )
     }
@@ -295,7 +306,8 @@ object WechatMapOps {
 
     /**
      * 「X 住在这里 / Y 在这里」：删地点前要确认的依据——保底作息表（contactDefaults）、
-     * 我的住处（myHomes）、联系人或附近的人的 placeName 指向它。返回 true = 有人住 / 常去，需要确认。
+     * 我的住处（myHomes）、联系人或附近的人的 placeName 指向它、或某个陌生人的三档作息
+     * （V4 §5）引用它。返回 true = 有人住 / 常去，需要确认。
      */
     fun hasInhabitants(data: WechatData, placeName: String): Boolean {
         val name = placeName.trim()
@@ -309,6 +321,12 @@ object WechatMapOps {
         if (data.map?.myHomes?.contains(name) == true) return true
         if (data.contacts.any { it.placeName == name }) return true
         if (data.nearbyPeople.any { it.placeName == name }) return true
+        if (data.nearbyPeople.any { p ->
+                p.routine?.let { it.home == name || it.work == name || name in it.hangouts } == true
+            }
+        ) {
+            return true
+        }
         return false
     }
 
@@ -339,7 +357,22 @@ object WechatMapOps {
                 myHomes = map.myHomes.filterNot { it == name },
             ),
             contacts = data.contacts.map { c -> if (c.placeName == name) c.copy(placeName = null) else c },
-            nearbyPeople = data.nearbyPeople.map { p -> if (p.placeName == name) p.copy(placeName = "") else p },
+            nearbyPeople = data.nearbyPeople.map { p ->
+                // V4 §5：routine 引用同待遇——被删地点的槽位置空（逐槽，不清整档）。
+                val routine = p.routine?.let {
+                    if (it.home == name || it.work == name || name in it.hangouts) {
+                        it.copy(
+                            home = it.home.takeIf { h -> h != name }.orEmpty(),
+                            work = it.work.takeIf { w -> w != name }.orEmpty(),
+                            hangouts = it.hangouts.filterNot { h -> h == name },
+                        )
+                    } else {
+                        it
+                    }
+                }
+                if (p.placeName == name || routine != p.routine) p.copy(placeName = p.placeName.takeIf { it != name }.orEmpty(), routine = routine)
+                else p
+            },
             localFeed = data.localFeed?.let { f ->
                 f.copy(posts = f.posts.map { it.copy(placeName = it.placeName.takeIf { n -> n != name }.orEmpty()) })
             },
@@ -354,6 +387,23 @@ object WechatMapOps {
     /** 可空版引用换名：null 原样返回。 */
     private fun String?.refOrNull(oldName: String, newName: String): String? =
         this?.let { if (it == oldName) newName else it }
+
+    /** 陌生人三档作息的引用换名（V4 §5）：三档槽位逐个过表，无变化返回原对象。 */
+    private fun WxNearbyRoutine.renamed(oldName: String, newName: String): WxNearbyRoutine {
+        val next = copy(
+            home = home.ref(oldName, newName),
+            work = work.ref(oldName, newName),
+            hangouts = hangouts.map { it.ref(oldName, newName) },
+        )
+        return if (next == this) this else next
+    }
+
+    /** 陌生人三档作息：引用不在 [names] 里的槽位 → 置空（全量替换后对不上的兜底，V4 §5）。 */
+    private fun WxNearbyRoutine.blankUnknownRoutine(names: Set<String>): WxNearbyRoutine = copy(
+        home = home.trim().takeIf { it.isNotEmpty() && it in names }.orEmpty(),
+        work = work.trim().takeIf { it.isNotEmpty() && it in names }.orEmpty(),
+        hangouts = hangouts.map { it.trim() }.filter { it.isNotEmpty() && it in names }.distinct(),
+    )
 
     /** 保底作息表：引用不在 [names] 里的地点名 → 置空（全量替换后地点对不上的兜底，V2 §4.3）。 */
     private fun WxContactPlaces.blankUnknown(names: Set<String>): WxContactPlaces = copy(

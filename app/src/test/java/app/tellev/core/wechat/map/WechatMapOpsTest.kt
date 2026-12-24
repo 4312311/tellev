@@ -329,4 +329,67 @@ class WechatMapOpsTest {
         val full = WechatMapOps.applyFullMapReplace(data.map!!, parsed, data)
         assertEquals(listOf("小窝"), full.map!!.myHomes)
     }
+
+    // ----------------------------------------------------------------------
+    // V4：陌生人三档作息的引用同步（改名 / 删除 / 全量替换 / 住客确认）
+    // ----------------------------------------------------------------------
+
+    private fun routineData() = WechatData(
+        map = WxMapData(
+            id = "m",
+            places = listOf(
+                WxPlace(name = "小窝", type = "house", x = 0.2f, y = 0.2f),
+                WxPlace(name = "老宅", type = "courtyard", x = 0.8f, y = 0.8f),
+            ),
+        ),
+        nearbyPeople = listOf(
+            app.tellev.core.wechat.WxNearbyPerson(
+                id = "n1",
+                name = "林夏",
+                placeName = "老宅",
+                interacted = true,
+                routine = app.tellev.core.wechat.WxNearbyRoutine(
+                    home = "小窝", work = "老宅", hangouts = listOf("小窝", "老宅"),
+                ),
+            ),
+        ),
+    )
+
+    @Test fun `stranger routine refs follow rename delete and full replace`() {
+        val data = routineData()
+        // 作息引用：算「有人住」，删地点要先确认。
+        assertTrue(WechatMapOps.hasInhabitants(data, "小窝"))
+        assertTrue(WechatMapOps.hasInhabitants(data, "老宅"))
+        // 改名级联：三档槽位一起换名。
+        val renamed = WechatMapOps.renamePlaceCascade(data, "小窝", "新窝")!!
+        val renamedRoutine = renamed.nearbyPeople.single().routine!!
+        assertEquals("新窝", renamedRoutine.home)
+        assertEquals("老宅", renamedRoutine.work)
+        assertEquals(listOf("新窝", "老宅"), renamedRoutine.hangouts)
+        assertEquals("老宅", renamed.nearbyPeople.single().placeName)
+        // 删除级联：被删地点的槽位置空，其余保留。
+        val removed = WechatMapOps.removePlaceCascade(data, "老宅")!!
+        val removedRoutine = removed.nearbyPeople.single().routine!!
+        assertEquals("小窝", removedRoutine.home)
+        assertEquals("", removedRoutine.work)
+        assertEquals(listOf("小窝"), removedRoutine.hangouts)
+        assertEquals("", removed.nearbyPeople.single().placeName)
+        // 全量替换：新图没有的名字逐槽置空。
+        val parsed = data.map!!.copy(places = listOf(WxPlace(name = "小窝", type = "house", x = 0.25f, y = 0.25f)))
+        val full = WechatMapOps.applyFullMapReplace(data.map!!, parsed, data)
+        val fullRoutine = full.nearbyPeople.single().routine!!
+        assertEquals("小窝", fullRoutine.home)
+        assertEquals("", fullRoutine.work)
+        assertEquals(listOf("小窝"), fullRoutine.hangouts)
+    }
+
+    @Test fun `stranger routine untouched when refs unaffected`() {
+        val data = routineData()
+        // 改名无关地点：routine 的其它槽位原样保留。
+        val renamed = WechatMapOps.renamePlaceCascade(data, "老宅", "祖宅")!!
+        val person = renamed.nearbyPeople.single()
+        assertEquals("祖宅", person.placeName)
+        assertEquals("小窝", person.routine!!.home)
+        assertEquals("祖宅", person.routine!!.work)
+    }
 }

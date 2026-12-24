@@ -227,4 +227,31 @@ class WechatRoutineTest {
         // 地图都没画：无处可落。
         assertNull(WechatRoutine.effectiveNearby(WechatData(), person("n5", WxNearbyRoutine(home = "林雨的家")), dawn))
     }
+
+    // ----------------------------------------------------------------------
+    // 转正衔接（V4 §2.4）：routine → contactDefaults（已有表不覆盖）
+    // ----------------------------------------------------------------------
+
+    @Test fun `promotion writes routine into contact defaults without overwriting`() {
+        val withMap = data()
+        // c1 / c2 已有保底表（data() 的 defaults）→ 不覆盖；cx / cy 是新联系人 → 写入；n4 没 routine 不写。
+        val people = listOf(
+            person("n1", WxNearbyRoutine(home = "林雨的家", work = "工作室", hangouts = listOf("猫咖啡"))).copy(promotedContactId = "c1"),
+            person("n2", WxNearbyRoutine(home = "猫咖啡")).copy(promotedContactId = "cx"),
+            person("n3", WxNearbyRoutine(home = "酒吧")).copy(promotedContactId = "c2"),
+            person("n4", null).copy(promotedContactId = "cy"),
+        )
+        val merged = WechatContactMerge.withNearbyRoutineDefaults(withMap.copy(nearbyPeople = people))
+        // c1 已有表：原样（林雨的家 / 工作室 / 猫咖啡+酒吧），不被 routine 覆盖。
+        assertEquals("林雨的家", merged.map!!.contactDefaults["c1"]!!.home)
+        assertEquals("工作室", merged.map!!.contactDefaults["c1"]!!.work)
+        assertEquals(listOf("猫咖啡", "酒吧"), merged.map!!.contactDefaults["c1"]!!.hangouts)
+        // cx 新联系人：n2 的 routine 写入。
+        assertEquals("猫咖啡", merged.map!!.contactDefaults["cx"]!!.home)
+        // c2 已有表：原样，n3 的「酒吧」不写进去。
+        assertEquals("林雨的家", merged.map!!.contactDefaults["c2"]!!.home)
+        assertNull(merged.map!!.contactDefaults["cy"])
+        // 幂等：再跑一次不变。
+        assertEquals(merged, WechatContactMerge.withNearbyRoutineDefaults(merged))
+    }
 }
