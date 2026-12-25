@@ -207,3 +207,15 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
       `[视频来电]` 弹来电；私聊（预设模式）请求尾注带【位置声明】并返回 `<location>`；
       地图点头像新人光环熄灭、心情环可见、横幅 4 秒消失；⋮ 复制出来的文本贴给 AI 能读懂。
 
+
+## 13. 微信右滑返回直通桌面（2026-12-25 用户报，暂缓）
+
+- [ ] **微信非根页面右滑返回，App 直接回桌面**（无「确定退出」弹窗、无提示、App 未被杀死）。
+      环境：Android 最新版本（16），targetSdk 36。代码里微信 feature 内没有任何 `finish()`，退出 App
+      必须经过 `ui/TellevRoot.kt` 的退出确认弹窗；怀疑是预测性返回在「没有 enabled BackHandler 的瞬间」
+      由系统执行 back-to-home。候选空洞：微信 180ms 淡出期间 handler 已注销；某子页面打开时
+      `WechatScreen.kt` 各层都 disabled 而子页自己没注册 BackHandler（临时聊天 `WxGreetingWindow`、
+      底部弹层 / 对话框 showing、软键盘弹出时都要逐个核）。
+      待办：列出 Activity → 微信最内层全部 BackHandler 的 enabled 条件与组合顺序，找出空洞；
+      候选修法是微信覆盖层挂一个始终 enabled 的 BackHandler 由 `WechatScreen` 按内部栈统一分发。
+      用户 2026-12-25 决定**先不查**，以后再搞。五期其余事项见 `docs/WECHAT_NEARBY_V5_DESIGN.md`。
