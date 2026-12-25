@@ -2501,6 +2501,14 @@ wx_person_field_status	Recently	近況	근황
 wx_person_field_notes	Recent posts	最近の投稿	최근 소식
 wx_person_unknown	No profile yet	プロフィール未登録	프로필 미등록
 wx_nearby_stats	%1$d people nearby · %2$d women · %3$d men	近くに %1$d 人 · 女性 %2$d · 男性 %3$d	근처 %1$d명 · 여성 %2$d · 남성 %3$d
+wx_nearby_stats_breakdown	New %1$d · Greeted %2$d · New messages %3$d	新着 %1$d · 挨拶 %2$d · 新着メッセージ %3$d	새 %1$d · 인사 %2$d · 새 메시지 %3$d
+wx_nearby_cat_all	All	全部	전체
+wx_nearby_cat_new	New	新規生成	새로 생성
+wx_nearby_cat_greeted_me	Greeted by me	自分が挨拶した	내가 인사함
+wx_nearby_cat_greeted_by	Greeted me	相手が挨拶した	상대가 인사함
+wx_nearby_cat_unread	New messages	新着メッセージ	새 메시지
+wx_nearby_cat_promoted	Promoted	転正済み	정식 등록됨
+wx_nearby_filter_empty	Nobody matches the filters	条件に合う人はいません	조건에 맞는 사람이 없습니다
 wx_nearby_view_profile	Profile	プロフィールを見る	프로필 보기
 wx_nearby_profile_hint	Tap a card to see the full profile	カードをタップしてプロフィールを表示	카드를 눌러 전체 프로필 보기
 wx_nearby_menu_view	View profile	プロフィールを見る	프로필 보기

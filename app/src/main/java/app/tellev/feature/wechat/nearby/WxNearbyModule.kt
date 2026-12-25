@@ -63,6 +63,42 @@ internal fun nearbyRefreshAutoKeepTags(candidates: List<WxNearbyPerson>, kept: S
 /** 时间快进控件的默认时长（分钟；V4 §1.1：滚轮默认停在 1:00）。 */
 internal const val WX_NEARBY_DEFAULT_ELAPSED_MINUTES = 60L
 
+// ----------------------------------------------------------------------
+// 附近页分类过滤（V5 §3.1：现算不落档，纯函数供单测）
+// ----------------------------------------------------------------------
+
+internal const val NEARBY_CAT_ALL = "all"
+internal const val NEARBY_CAT_NEW = "new"
+internal const val NEARBY_CAT_GREETED_ME = "greeted_me"
+internal const val NEARBY_CAT_GREETED_BY = "greeted_by"
+internal const val NEARBY_CAT_UNREAD = "unread"
+internal const val NEARBY_CAT_PROMOTED = "promoted"
+
+/** 分类下的人数（chips 上的角标数；按列表口径去重后统计）。 */
+internal fun nearbyCategoryCounts(data: WechatData, people: List<WxNearbyPerson>): Map<String, Int> = mapOf(
+    NEARBY_CAT_NEW to people.count { it.isNew },
+    NEARBY_CAT_GREETED_ME to people.count { it.greetedByMe },
+    NEARBY_CAT_GREETED_BY to people.count { it.greetedMe },
+    NEARBY_CAT_UNREAD to people.count { nearbyHasUnread(data, it) },
+    NEARBY_CAT_PROMOTED to people.count { it.promotedContactId != null },
+)
+
+/** 「有新消息」：打招呼会话有没看过的对方消息，或敲门还没看过。 */
+internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean =
+    WechatGreetingOps.unreadGreetingCount(data, person.id) > 0 ||
+        NearbyChatStore.view(data, person.id)?.knockSeen == false
+
+/** 人是否落在分类里（[NEARBY_CAT_ALL] 与未知值恒真）。 */
+internal fun nearbyInCategory(data: WechatData, person: WxNearbyPerson, category: String): Boolean =
+    when (category) {
+        NEARBY_CAT_NEW -> person.isNew
+        NEARBY_CAT_GREETED_ME -> person.greetedByMe
+        NEARBY_CAT_GREETED_BY -> person.greetedMe
+        NEARBY_CAT_UNREAD -> nearbyHasUnread(data, person)
+        NEARBY_CAT_PROMOTED -> person.promotedContactId != null
+        else -> true
+    }
+
 internal class WxNearbyModule(private val host: WxModuleHost) {
 
     /** 刷新 / 生成中的 busy 态（附近页两个按钮共用；生成中禁重复触发）。 */

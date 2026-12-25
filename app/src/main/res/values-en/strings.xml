@@ -2508,6 +2508,14 @@
     <string name="wx_person_field_notes">Recent posts</string>
     <string name="wx_person_unknown">No profile yet</string>
     <string name="wx_nearby_stats">%1$d people nearby · %2$d women · %3$d men</string>
+    <string name="wx_nearby_stats_breakdown">New %1$d · Greeted %2$d · New messages %3$d</string>
+    <string name="wx_nearby_cat_all">All</string>
+    <string name="wx_nearby_cat_new">New</string>
+    <string name="wx_nearby_cat_greeted_me">Greeted by me</string>
+    <string name="wx_nearby_cat_greeted_by">Greeted me</string>
+    <string name="wx_nearby_cat_unread">New messages</string>
+    <string name="wx_nearby_cat_promoted">Promoted</string>
+    <string name="wx_nearby_filter_empty">Nobody matches the filters</string>
     <string name="wx_nearby_view_profile">Profile</string>
     <string name="wx_nearby_profile_hint">Tap a card to see the full profile</string>
     <string name="wx_nearby_menu_view">View profile</string>

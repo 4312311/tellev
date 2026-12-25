@@ -2511,6 +2511,14 @@ object S {
     const val wx_person_field_notes = "wx_person_field_notes"
     const val wx_person_unknown = "wx_person_unknown"
     const val wx_nearby_stats = "wx_nearby_stats"
+    const val wx_nearby_stats_breakdown = "wx_nearby_stats_breakdown"
+    const val wx_nearby_cat_all = "wx_nearby_cat_all"
+    const val wx_nearby_cat_new = "wx_nearby_cat_new"
+    const val wx_nearby_cat_greeted_me = "wx_nearby_cat_greeted_me"
+    const val wx_nearby_cat_greeted_by = "wx_nearby_cat_greeted_by"
+    const val wx_nearby_cat_unread = "wx_nearby_cat_unread"
+    const val wx_nearby_cat_promoted = "wx_nearby_cat_promoted"
+    const val wx_nearby_filter_empty = "wx_nearby_filter_empty"
     const val wx_nearby_view_profile = "wx_nearby_view_profile"
     const val wx_nearby_profile_hint = "wx_nearby_profile_hint"
     const val wx_nearby_menu_view = "wx_nearby_menu_view"
@@ -2653,7 +2661,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2641).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2649).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5187,6 +5195,14 @@ object S {
         "wx_person_field_notes" to R.string.wx_person_field_notes,
         "wx_person_unknown" to R.string.wx_person_unknown,
         "wx_nearby_stats" to R.string.wx_nearby_stats,
+        "wx_nearby_stats_breakdown" to R.string.wx_nearby_stats_breakdown,
+        "wx_nearby_cat_all" to R.string.wx_nearby_cat_all,
+        "wx_nearby_cat_new" to R.string.wx_nearby_cat_new,
+        "wx_nearby_cat_greeted_me" to R.string.wx_nearby_cat_greeted_me,
+        "wx_nearby_cat_greeted_by" to R.string.wx_nearby_cat_greeted_by,
+        "wx_nearby_cat_unread" to R.string.wx_nearby_cat_unread,
+        "wx_nearby_cat_promoted" to R.string.wx_nearby_cat_promoted,
+        "wx_nearby_filter_empty" to R.string.wx_nearby_filter_empty,
         "wx_nearby_view_profile" to R.string.wx_nearby_view_profile,
         "wx_nearby_profile_hint" to R.string.wx_nearby_profile_hint,
         "wx_nearby_menu_view" to R.string.wx_nearby_menu_view,
@@ -5324,7 +5340,7 @@ object S {
         "wx_nearby_menu_serial" to R.string.wx_nearby_menu_serial,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2641).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2649).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7858,6 +7874,14 @@ object S {
         "wx_person_field_notes" to "最近动态",
         "wx_person_unknown" to "资料待补充",
         "wx_nearby_stats" to "附近 %1\$d 人 · 女 %2\$d · 男 %3\$d",
+        "wx_nearby_stats_breakdown" to "新 %1\$d · 打招呼 %2\$d · 有新消息 %3\$d",
+        "wx_nearby_cat_all" to "全部",
+        "wx_nearby_cat_new" to "新生成",
+        "wx_nearby_cat_greeted_me" to "我打过招呼",
+        "wx_nearby_cat_greeted_by" to "对方打过招呼",
+        "wx_nearby_cat_unread" to "有新消息",
+        "wx_nearby_cat_promoted" to "已转正",
+        "wx_nearby_filter_empty" to "没有符合条件的人",
         "wx_nearby_view_profile" to "看档案",
         "wx_nearby_profile_hint" to "点卡片查看完整档案",
         "wx_nearby_menu_view" to "看档案",

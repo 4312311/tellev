@@ -2508,6 +2508,14 @@
     <string name="wx_person_field_notes">最近の投稿</string>
     <string name="wx_person_unknown">プロフィール未登録</string>
     <string name="wx_nearby_stats">近くに %1$d 人 · 女性 %2$d · 男性 %3$d</string>
+    <string name="wx_nearby_stats_breakdown">新着 %1$d · 挨拶 %2$d · 新着メッセージ %3$d</string>
+    <string name="wx_nearby_cat_all">全部</string>
+    <string name="wx_nearby_cat_new">新規生成</string>
+    <string name="wx_nearby_cat_greeted_me">自分が挨拶した</string>
+    <string name="wx_nearby_cat_greeted_by">相手が挨拶した</string>
+    <string name="wx_nearby_cat_unread">新着メッセージ</string>
+    <string name="wx_nearby_cat_promoted">転正済み</string>
+    <string name="wx_nearby_filter_empty">条件に合う人はいません</string>
     <string name="wx_nearby_view_profile">プロフィールを見る</string>
     <string name="wx_nearby_profile_hint">カードをタップしてプロフィールを表示</string>
     <string name="wx_nearby_menu_view">プロフィールを見る</string>

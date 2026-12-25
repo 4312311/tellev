@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -127,6 +129,8 @@ internal fun WechatNearbyPage(
     var contextPage by rememberSaveable { mutableStateOf<String?>(null) }
     // 标签筛选（V2 §9.2：列表顶部有标签时显示筛选 chips；空 = 不筛）。
     var selectedTag by rememberSaveable { mutableStateOf("") }
+    // 分类过滤 chips（V5 §3.1：全部 / 新生成 / 我打过招呼 / 对方打过招呼 / 有新消息 / 已转正；与标签叠加生效）。
+    var selectedCategory by rememberSaveable { mutableStateOf(NEARBY_CAT_ALL) }
 
     // 层叠返回：TA 的朋友圈在最上、档案面板在上、打招呼层在下；内层先关。
     BackHandler(enabled = momentsPersonId != null || momentsContactId != null) {
@@ -252,11 +256,12 @@ internal fun WechatNearbyPage(
                     trackColor = Wx.bg1,
                 )
             }
-            // 人数 / 性别统计剔除转正者（V3 §4）。
+            // 人数 = 列表全部人数（含转正者，V5 §3.1）；下一行细分「新 / 打招呼 / 有新消息」。
             NearbyHeroHeader(
                 data = data,
                 segmentKey = segment,
-                people = localPeople.filter { it.promotedContactId == null },
+                people = localPeople,
+                breakdown = nearbyCategoryCounts(data, localPeople),
             )
             // 两个手动刷新按钮（V3 §1.2 / §1.3）：busy 共用、生成中均禁点；世界书视野变了按钮②闪烁。
             NearbyRefreshButtons(
@@ -292,6 +297,15 @@ internal fun WechatNearbyPage(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // 分类 chips（V5 §3.1）：默认「全部」，与标签同时生效（先分类再标签）。
+                    item(key = "category-filter") {
+                        NearbyCategoryFilterRow(
+                            data = data,
+                            people = sortedPeople,
+                            selected = selectedCategory,
+                            onSelect = { selectedCategory = if (selectedCategory == it) NEARBY_CAT_ALL else it },
+                        )
+                    }
                     if (allTags.isNotEmpty()) {
                         item(key = "tag-filter") {
                             NearbyTagFilterRow(
@@ -309,11 +323,25 @@ internal fun WechatNearbyPage(
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
-                    val shownPeople = sortedPeople.filter { selectedTag.isBlank() || selectedTag in it.tags }
+                    val shownPeople = sortedPeople.filter {
+                        nearbyInCategory(data, it, selectedCategory) &&
+                            (selectedTag.isBlank() || selectedTag in it.tags)
+                    }
                     // 提示条只在有未读敲门时出现；点一下全部标已读（红点按最后一条消息实时算）。
                     if (unreadKnocks > 0) {
                         item(key = "greeted-header") {
                             WxNearbyGreetedHeader(count = unreadKnocks, onClick = module::dismissKnockBanner)
+                        }
+                    }
+                    if (shownPeople.isEmpty()) {
+                        item(key = "filter-empty") {
+                            Text(
+                                stringResource(R.string.wx_nearby_filter_empty),
+                                fontSize = 13.sp,
+                                color = Wx.fg2,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            )
                         }
                     }
                     items(shownPeople, key = { it.id }) { person ->
@@ -710,12 +738,14 @@ private fun NearbyRefreshButton(
     )
 }
 
-/** 头部：当前位置（我的地点名 / 雾团区域名 / 世界名）+ 微信时段 + 人数 / 性别统计。 */
+/** 头部：当前位置（我的地点名 / 雾团区域名 / 世界名）+ 微信时段 + 人数 / 性别统计 + 分类细分行。 */
 @Composable
 private fun NearbyHeroHeader(
     data: app.tellev.core.wechat.WechatData,
     segmentKey: String,
     people: List<WxNearbyPerson>,
+    /** 分类计数（V5 §3.1）：细分行「新 N · 打招呼 N · 有新消息 N」。 */
+    breakdown: Map<String, Int> = emptyMap(),
 ) {
     val map = data.map
     val place = map?.places?.firstOrNull { it.name == map.myPlace }
@@ -772,6 +802,64 @@ private fun NearbyHeroHeader(
             fontSize = 13.sp,
             color = Wx.fg1,
         )
+        // 细分行（V5 §3.1）：新 / 打招呼（任一方）/ 有新消息。
+        if (breakdown.isNotEmpty()) {
+            Text(
+                stringResource(
+                    R.string.wx_nearby_stats_breakdown,
+                    breakdown[NEARBY_CAT_NEW] ?: 0,
+                    (breakdown[NEARBY_CAT_GREETED_ME] ?: 0) + (breakdown[NEARBY_CAT_GREETED_BY] ?: 0),
+                    breakdown[NEARBY_CAT_UNREAD] ?: 0,
+                ),
+                fontSize = 12.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+/** 附近页分类 chips（V5 §3.1）：全部 + 五个分类，各带当前数量；点选中的再点一次回「全部」。 */
+@Composable
+private fun NearbyCategoryFilterRow(
+    data: app.tellev.core.wechat.WechatData,
+    people: List<WxNearbyPerson>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val counts = remember(data, people) { nearbyCategoryCounts(data, people) }
+    val entries = listOf(
+        NEARBY_CAT_ALL to R.string.wx_nearby_cat_all,
+        NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
+        NEARBY_CAT_GREETED_ME to R.string.wx_nearby_cat_greeted_me,
+        NEARBY_CAT_GREETED_BY to R.string.wx_nearby_cat_greeted_by,
+        NEARBY_CAT_UNREAD to R.string.wx_nearby_cat_unread,
+        NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        entries.forEach { (cat, labelRes) ->
+            val active = cat == selected
+            val label = if (cat == NEARBY_CAT_ALL) {
+                stringResource(labelRes)
+            } else {
+                stringResource(labelRes) + " ${counts[cat] ?: 0}"
+            }
+            Text(
+                label,
+                fontSize = 12.sp,
+                color = if (active) Color.White else Wx.brand,
+                modifier = Modifier
+                    .background(if (active) Wx.brand else Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                    .clickable { onSelect(cat) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

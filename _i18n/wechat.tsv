@@ -915,6 +915,14 @@ wx_person_field_status	近况
 wx_person_field_notes	最近动态
 wx_person_unknown	资料待补充
 wx_nearby_stats	附近 %1$d 人 · 女 %2$d · 男 %3$d
+wx_nearby_stats_breakdown	新 %1$d · 打招呼 %2$d · 有新消息 %3$d
+wx_nearby_cat_all	全部
+wx_nearby_cat_new	新生成
+wx_nearby_cat_greeted_me	我打过招呼
+wx_nearby_cat_greeted_by	对方打过招呼
+wx_nearby_cat_unread	有新消息
+wx_nearby_cat_promoted	已转正
+wx_nearby_filter_empty	没有符合条件的人
 wx_nearby_view_profile	看档案
 wx_nearby_profile_hint	点卡片查看完整档案
 wx_nearby_menu_view	看档案
