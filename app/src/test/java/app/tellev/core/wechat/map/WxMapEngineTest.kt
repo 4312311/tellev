@@ -4,9 +4,11 @@ import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.WxTerrain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +24,11 @@ class WxMapEngineTest {
         districts: List<WxDistrict> = emptyList(),
         fogRegions: List<WxFogRegion> = emptyList(),
         myPlace: String = "",
-    ) = WxMapData(id = id, worldName = "滨江市", places = places, districts = districts, fogRegions = fogRegions, myPlace = myPlace)
+        terrain: List<WxTerrain> = emptyList(),
+    ) = WxMapData(
+        id = id, worldName = "滨江市", places = places, districts = districts,
+        fogRegions = fogRegions, myPlace = myPlace, terrain = terrain,
+    )
 
     private fun place(id: String, name: String, x: Float, y: Float, road: String = "", region: String = "") =
         WxPlace(id = id, name = name, type = "other", x = x, y = y, road = road, region = region)
@@ -70,8 +76,9 @@ class WxMapEngineTest {
         val byName = layout.places.associateBy { it.placeName }
         val d = WxMapLayoutMath.dist(byName.getValue("家").x, byName.getValue("家").y, byName.getValue("公司").x, byName.getValue("公司").y)
         assertTrue("actual distance $d", d >= WxMapRules.OVERLAP - 1e-3f)
-        // 未涉事的地点不动。
-        assertEquals(0.7f, byName.getValue("咖啡店").x, 1e-5f)
+        // 未涉事的地点不参与推挤：等比铺开后仍落在包围盒的一角（0.88, 0.88），没有被拉变形。
+        assertEquals(0.88f, byName.getValue("咖啡店").x, 1e-3f)
+        assertEquals(0.88f, byName.getValue("咖啡店").y, 1e-3f)
     }
 
     @Test fun `crowding push alone does not flag the map as corrected`() {
@@ -188,7 +195,7 @@ class WxMapEngineTest {
     // 路网连通性
     // ------------------------------------------------------------------
 
-    @Test fun `every pin reaches the road network through main and link roads`() {
+    @Test fun `main roads follow shared road names without spider links`() {
         val world = map(
             places = listOf(
                 place("p1", "家", 0.15f, 0.2f, road = "人民路"),
@@ -201,34 +208,12 @@ class WxMapEngineTest {
         )
         val layout = engine.layout(world)
         val mains = layout.roads.filter { it.kind == WxMapEngineReal.KIND_MAIN }
-        assertTrue(mains.any { it.name == "人民路" && it.kind == WxMapEngineReal.KIND_MAIN })
-        // 主路是平滑曲线，两端外延。
-        val mainRoad = mains.first { it.name == "人民路" }
-        assertTrue(mainRoad.points.size >= 2)
-
-        // 连通性：把每个图钉视为节点，每条路把落在其上的图钉两两连通。
-        val parent = IntArray(layout.places.size) { it }
-        fun find(x: Int): Int {
-            var root = x
-            while (parent[root] != root) root = parent[root]
-            return root
-        }
-        fun union(a: Int, b: Int) {
-            parent[find(a)] = find(b)
-        }
-        val pinIndex = { x: Float, y: Float ->
-            layout.places.withIndex()
-                .minByOrNull { (_, p) -> WxMapLayoutMath.dist(p.x, p.y, x, y) }
-                ?.let { (index, p) -> if (WxMapLayoutMath.dist(p.x, p.y, x, y) < 1e-3f) index else null }
-        }
-        for (road in layout.roads) {
-            val nodes = road.points.mapNotNull { pinIndex(it.x, it.y) }.distinct()
-            for (i in 1 until nodes.size) union(nodes[i - 1], nodes[i])
-        }
-        val roots = layout.places.indices.map { find(it) }.toSet()
-        assertEquals("pins not all reachable: ${layout.places}", 1, roots.size)
-        // 孤立地点确实需要连接路（不是全都靠同名路自然连通）。
-        assertTrue(layout.roads.any { it.kind == WxMapEngineReal.KIND_LINK })
+        assertTrue(mains.any { it.name == "人民路" })
+        assertTrue(mains.first { it.name == "人民路" }.points.size >= 2)
+        // 连通补路 / Delaunay 支路已删——不再有蜘蛛网。
+        assertTrue(layout.roads.none { it.kind == "link" || it.kind == "alley" })
+        // 没给片区 → 不画主干道。
+        assertTrue(layout.roads.none { it.kind == WxMapEngineReal.KIND_TRUNK })
     }
 
     @Test fun `single place road gets a short segment through the pin`() {
@@ -245,25 +230,82 @@ class WxMapEngineTest {
         assertEquals(0.5f, mid.y, 1e-4f)
     }
 
-    @Test fun `delaunay alleys are picked deterministically and stay short`() {
+    @Test fun `trunk roads connect district centroids at most twice`() {
         val world = map(
             places = listOf(
                 place("p1", "家", 0.2f, 0.2f),
-                place("p2", "公司", 0.5f, 0.2f),
-                place("p3", "咖啡店", 0.8f, 0.25f),
-                place("p4", "学校", 0.3f, 0.6f),
-                place("p5", "医院", 0.6f, 0.55f),
-                place("p6", "公园", 0.85f, 0.65f),
+                place("p2", "公司", 0.25f, 0.35f),
+                place("p3", "咖啡店", 0.7f, 0.65f),
+                place("p4", "书店", 0.75f, 0.8f),
+            ),
+            districts = listOf(
+                WxDistrict(name = "老城区", places = listOf("家", "公司")),
+                WxDistrict(name = "江畔区", places = listOf("咖啡店", "书店")),
             ),
         )
         val a = engine.layout(world)
-        val b = engine.layout(world)
+        val b = WxMapEngineReal().layout(world)
         assertEquals(a.roads, b.roads)
-        val alleys = a.roads.filter { it.kind == WxMapEngineReal.KIND_ALLEY }
-        assertTrue(alleys.all { road ->
-            WxMapLayoutMath.dist(road.points[0].x, road.points[0].y, road.points[1].x, road.points[1].y) < WxMapRules.ALLEY_MAX_EDGE
-        })
-        assertTrue(alleys.size <= (a.roads.size))
+        val trunks = a.roads.filter { it.kind == WxMapEngineReal.KIND_TRUNK }
+        assertTrue(trunks.isNotEmpty())
+        assertTrue(trunks.size <= WxMapRules.TRUNK_MAX_COUNT)
+        val centers = a.districts.map { WxMapLayoutMath.polygonCentroid(it.polygon) }
+        for (t in trunks) {
+            // 主干道是平滑曲线（> 2 点），两端落在两个片区质心附近（外延 ≤ 0.08）。
+            assertTrue(t.points.size > 2)
+            assertTrue(centers.any { WxMapLayoutMath.dist(t.points.first(), it) <= 0.12f })
+            assertTrue(centers.any { WxMapLayoutMath.dist(t.points.last(), it) <= 0.12f })
+        }
+    }
+
+    @Test fun `sixteen pins at the worst case gap end up PLACE_GAP apart inside the margins`() {
+        // 16 点、两两距离卡在 0.06 附近的最坏输入（现状没有这个用例，V7 §4.1 先补）。
+        val places = mutableListOf<WxPlace>()
+        var idx = 0
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                places += place("p${idx}", "地点${idx + 1}", 0.14f + col * 0.06f, 0.14f + row * 0.062f)
+                idx++
+            }
+        }
+        val layout = engine.layout(map(places = places))
+        assertEquals(16, layout.places.size)
+        for (a in layout.places.indices) {
+            for (b in a + 1 until layout.places.size) {
+                val d = WxMapLayoutMath.dist(
+                    layout.places[a].x, layout.places[a].y, layout.places[b].x, layout.places[b].y,
+                )
+                assertTrue("pins $a/$b too close: $d", d >= WxMapRules.PLACE_GAP - 1e-3f)
+            }
+        }
+        for (p in layout.places) {
+            assertTrue(p.x >= WxMapRules.MARGIN - 1e-4f && p.x <= 1f - WxMapRules.MARGIN + 1e-4f)
+            assertTrue(p.y >= WxMapRules.MARGIN - 1e-4f && p.y <= 1f - WxMapRules.MARGIN + 1e-4f)
+        }
+    }
+
+    @Test fun `uniform spread preserves relative bearings and distance ratios`() {
+        val world = map(
+            places = listOf(
+                place("p1", "甲", 0.20f, 0.20f),
+                place("p2", "乙", 0.50f, 0.30f),
+                place("p3", "丙", 0.50f, 0.70f),
+            ),
+        )
+        val layout = engine.layout(world)
+        val byName = layout.places.associateBy { it.placeName }
+        val a = byName.getValue("甲")
+        val b = byName.getValue("乙")
+        val c = byName.getValue("丙")
+        // 方位不变（等比缩放）。
+        assertEquals(kotlin.math.atan2(0.10f, 0.30f), kotlin.math.atan2(b.y - a.y, b.x - a.x), 1e-3f)
+        // 距离比例不变（不 x/y 各拉各的）。
+        val before = WxMapLayoutMath.dist(0.20f, 0.20f, 0.50f, 0.30f) / WxMapLayoutMath.dist(0.20f, 0.20f, 0.50f, 0.70f)
+        val after = WxMapLayoutMath.dist(a.x, a.y, b.x, b.y) / WxMapLayoutMath.dist(a.x, a.y, c.x, c.y)
+        assertEquals(before, after, 1e-3f)
+        // 铺开后两端贴到 0.12 / 0.88（长轴撑满）。
+        assertEquals(0.12f, listOf(a.x, a.y, b.x, b.y, c.x, c.y).minOrNull()!!, 1e-3f)
+        assertEquals(0.88f, listOf(a.x, a.y, b.x, b.y, c.x, c.y).maxOrNull()!!, 1e-3f)
     }
 
     // ------------------------------------------------------------------
@@ -371,6 +413,120 @@ class WxMapEngineTest {
         val eps = 1e-3f
         return kotlin.math.abs(anchor.cx - m) < eps || kotlin.math.abs(anchor.cx - (1f - m)) < eps ||
             kotlin.math.abs(anchor.cy - m) < eps || kotlin.math.abs(anchor.cy - (1f - m)) < eps
+    }
+
+    @Test fun `fog anchors follow the declared compass directions`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.5f, 0.5f)),
+            fogRegions = listOf(
+                WxFogRegion(name = "樱花渡", direction = "E"),
+                WxFogRegion(name = "北境", direction = "N"),
+                WxFogRegion(name = "南疆", direction = "S"),
+            ),
+            myPlace = "家",
+        )
+        val anchors = engine.layout(world).fogAnchors.associateBy { it.region }
+        val m = WxMapRules.FOG_EDGE_MARGIN
+        // E 贴右边、N 贴上边、S 贴下边（复制 rayToCanvasBorder 内框）。
+        assertEquals(1f - m, anchors.getValue("樱花渡").cx, 1e-3f)
+        assertEquals(m, anchors.getValue("北境").cy, 1e-3f)
+        assertEquals(1f - m, anchors.getValue("南疆").cy, 1e-3f)
+        assertEquals(3, anchors.values.map { it.cx to it.cy }.toSet().size)
+    }
+
+    @Test fun `missing fog direction falls back to description then spare compass points`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.5f, 0.5f)),
+            fogRegions = listOf(
+                WxFogRegion(name = "东港", description = "往东出海的港口"),
+                WxFogRegion(name = "甲"),
+                WxFogRegion(name = "乙"),
+            ),
+            myPlace = "家",
+        )
+        val anchors = engine.layout(world).fogAnchors
+        val m = WxMapRules.FOG_EDGE_MARGIN
+        // description 提取「东」→ 贴右边。
+        assertEquals(1f - m, anchors[0].cx, 1e-3f)
+        // 剩余两个按空闲方位 N / E→已被占用→S 补，互不重合。
+        assertEquals(3, anchors.size)
+        assertEquals(3, anchors.map { it.cx to it.cy }.toSet().size)
+        for (anchor in anchors) assertTrue(isOnFogEdge(anchor))
+    }
+
+    @Test fun `same direction fog regions are spread inside the band instead of overlapping`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.5f, 0.5f)),
+            fogRegions = listOf(WxFogRegion(name = "甲", direction = "N"), WxFogRegion(name = "乙", direction = "N")),
+            myPlace = "家",
+        )
+        val anchors = engine.layout(world).fogAnchors
+        assertEquals(2, anchors.size)
+        assertEquals(2, anchors.map { it.cx to it.cy }.toSet().size)
+        // 两条射线都在上边带上（±15° 只是沿上边错开）。
+        val m = WxMapRules.FOG_EDGE_MARGIN
+        for (anchor in anchors) assertEquals(m, anchor.cy, 1e-3f)
+        assertTrue(kotlin.math.abs(anchors[0].cx - anchors[1].cx) > 0.05f)
+    }
+
+    @Test fun `terrain shapes keep clear of the pins`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.5f, 0.5f)),
+            terrain = listOf(WxTerrain("sea", "E"), WxTerrain("forest", "W")),
+        )
+        val layout = engine.layout(world)
+        assertEquals(setOf("sea", "forest"), layout.terrain.map { it.type }.toSet())
+        for (shape in layout.terrain) {
+            for (pin in layout.places) {
+                val d = if (shape.type == "sea") {
+                    WxMapLayoutMath.polylineDist(pin.x, pin.y, shape.points)
+                } else {
+                    shape.points.minOf { WxMapLayoutMath.dist(pin.x, pin.y, it.x, it.y) } - shape.width
+                }
+                assertTrue("${shape.type} touches ${pin.placeName}: $d", d >= WxMapRules.TERRAIN_PLACE_BUFFER - 1e-3f)
+            }
+        }
+        // 放不下（图钉贴该边，缓冲吃满）→ 跳过这条地貌而不是报错。
+        val noRoom = WxMapLayoutMath.terrainShape(WxTerrain("sea", "E"), listOf(WxPoint(0.98f, 0.5f)), 7)
+        assertNull(noRoom)
+    }
+
+    @Test fun `footprints are sized by the table and capped by the nearest neighbour`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "滨江广场", type = "park", size = "L", x = 0.30f, y = 0.30f),
+                WxPlace(name = "滨江便利店", type = "shop", size = "S", x = 0.34f, y = 0.30f),
+                WxPlace(name = "星河公寓", type = "apartment", size = "M", x = 0.80f, y = 0.80f),
+            ),
+        )
+        val layout = engine.layout(world)
+        assertEquals(3, layout.footprints.size)
+        for (fp in layout.footprints) {
+            val center = layout.places.first { it.placeName == fp.placeName }
+            val nearest = layout.places.filter { it.placeName != fp.placeName }
+                .minOf { WxMapLayoutMath.dist(center.x, center.y, it.x, it.y) }
+            val cap = nearest * WxMapRules.FOOTPRINT_NEIGHBOR_CAP
+            assertTrue("${fp.placeName} halfW ${fp.halfW} > cap $cap", fp.halfW <= cap + 1e-3f)
+            assertTrue("${fp.placeName} halfH ${fp.halfH} > cap $cap", fp.halfH <= cap + 1e-3f)
+            assertTrue(maxOf(fp.halfW, fp.halfH) >= 0.008f)
+        }
+        // 形状：公园圆斑 / 小店方点 / 公寓院块。
+        assertEquals(WxFootprint.SHAPE_BLOB, layout.footprints.first { it.placeName == "滨江广场" }.shape)
+        assertEquals(WxFootprint.SHAPE_DOT, layout.footprints.first { it.placeName == "滨江便利店" }.shape)
+        assertEquals(WxFootprint.SHAPE_YARD, layout.footprints.first { it.placeName == "星河公寓" }.shape)
+    }
+
+    @Test fun `distance conversion follows the four scale tiers and walking speed`() {
+        val a = WxPoint(0f, 0f)
+        val b = WxPoint(0.5f, 0f)
+        assertEquals(300f, WxMapLayoutMath.normDistanceMeters(a, b, "neighborhood"), 1e-3f)
+        assertEquals(1250f, WxMapLayoutMath.normDistanceMeters(a, b, "district"), 1e-3f)
+        assertEquals(5000f, WxMapLayoutMath.normDistanceMeters(a, b, "city"), 1e-3f)
+        assertEquals(20000f, WxMapLayoutMath.normDistanceMeters(a, b, "region"), 1e-3f)
+        // 4.5 km/h = 75 米/分钟，向上取整、至少 1 分钟。
+        assertEquals(4, WxMapLayoutMath.walkingMinutes(300f))
+        assertEquals(1, WxMapLayoutMath.walkingMinutes(10f))
+        assertEquals(17, WxMapLayoutMath.walkingMinutes(1250f))
     }
 
     @Test fun `empty map lays out to a blank canvas without crashing`() {

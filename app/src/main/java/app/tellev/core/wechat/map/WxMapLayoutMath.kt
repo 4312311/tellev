@@ -1,6 +1,6 @@
 package app.tellev.core.wechat.map
 
-import kotlin.math.abs
+import app.tellev.core.wechat.WxTerrain
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -190,81 +190,6 @@ internal object WxMapLayoutMath {
     }
 
     // ------------------------------------------------------------------
-    // 支路加密：Bowyer-Watson Delaunay 三角剖分（≤16 点，不优化）
-    // ------------------------------------------------------------------
-
-    private class Tri(val a: Int, val b: Int, val c: Int) {
-        var cx = 0f
-        var cy = 0f
-        var r2 = -1f
-    }
-
-    private fun circumcircle(pts: List<WxPoint>, t: Tri) {
-        val ax = pts[t.a].x
-        val ay = pts[t.a].y
-        val bx = pts[t.b].x
-        val by = pts[t.b].y
-        val cx = pts[t.c].x
-        val cy = pts[t.c].y
-        val d = 2f * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
-        if (abs(d) < 1e-10f) {
-            t.r2 = -1f
-            return
-        }
-        val a2 = ax * ax + ay * ay
-        val b2 = bx * bx + by * by
-        val c2 = cx * cx + cy * cy
-        val ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
-        val uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
-        val dx = ax - ux
-        val dy = ay - uy
-        t.cx = ux
-        t.cy = uy
-        t.r2 = dx * dx + dy * dy
-    }
-
-    /** Delaunay 三角剖分的去重边集（点索引对）。少于 3 点退化处理。 */
-    fun delaunayEdges(points: List<WxPoint>): List<Pair<Int, Int>> {
-        if (points.size < 2) return emptyList()
-        if (points.size == 2) return listOf(0 to 1)
-        val n = points.size
-        // 覆盖整个画布的超大三角形（点集都在 0..1 内）。
-        val pts = points + listOf(WxPoint(-10f, -10f), WxPoint(30f, -10f), WxPoint(-10f, 30f))
-        val superA = n
-        val superB = n + 1
-        val superC = n + 2
-        val tris = mutableListOf(Tri(superA, superB, superC).also { circumcircle(pts, it) })
-        for (i in 0 until n) {
-            val p = pts[i]
-            val bad = tris.filter { it.r2 >= 0f && dist(p.x, p.y, it.cx, it.cy) * dist(p.x, p.y, it.cx, it.cy) <= it.r2 + 1e-6f }
-            if (bad.isEmpty()) continue
-            // 边界 = 只被一个坏三角形用到的边。
-            val count = HashMap<Pair<Int, Int>, Int>()
-            for (t in bad) {
-                for (edge in listOf(norm(t.a, t.b), norm(t.b, t.c), norm(t.c, t.a))) {
-                    count[edge] = (count[edge] ?: 0) + 1
-                }
-            }
-            tris.removeAll(bad.toSet())
-            for ((edge, times) in count) {
-                if (times == 1) {
-                    tris += Tri(edge.first, edge.second, i).also { circumcircle(pts, it) }
-                }
-            }
-        }
-        val out = LinkedHashSet<Pair<Int, Int>>()
-        for (t in tris) {
-            if (t.a >= n || t.b >= n || t.c >= n) continue
-            out += norm(t.a, t.b)
-            out += norm(t.b, t.c)
-            out += norm(t.c, t.a)
-        }
-        return out.toList()
-    }
-
-    private fun norm(a: Int, b: Int): Pair<Int, Int> = if (a < b) a to b else b to a
-
-    // ------------------------------------------------------------------
     // 兜底布局：种子网格 + 抖动 / 空白补位
     // ------------------------------------------------------------------
 
@@ -448,6 +373,221 @@ internal object WxMapLayoutMath {
         }
         return out
     }
+
+    // ------------------------------------------------------------------
+    // 等比铺开（V7 §4.1）
+    // ------------------------------------------------------------------
+
+    /**
+     * 等比铺开：把点集包围盒**按同一个比例**缩放后居中塞进 `[lo, hi]`（V7 §4.1，不变形）。
+     * 空集返回空；单点 / 零跨度 → 落到区间中心。长轴决定倍率，短轴跟随同一个倍率。
+     */
+    fun uniformSpread(
+        points: List<WxPoint>,
+        lo: Float = WxMapRules.SPREAD_MIN,
+        hi: Float = WxMapRules.SPREAD_MAX,
+    ): List<WxPoint> {
+        if (points.isEmpty()) return emptyList()
+        val minX = points.minOf { it.x }
+        val maxX = points.maxOf { it.x }
+        val minY = points.minOf { it.y }
+        val maxY = points.maxOf { it.y }
+        val span = maxOf(maxX - minX, maxY - minY)
+        val middle = (lo + hi) / 2f
+        if (span < 1e-5f) return points.map { WxPoint(middle, middle) }
+        val scale = (hi - lo) / span
+        val midX = (minX + maxX) / 2f
+        val midY = (minY + maxY) / 2f
+        return points.map { p ->
+            WxPoint(middle + (p.x - midX) * scale, middle + (p.y - midY) * scale)
+        }
+    }
+
+    /** 多边形质心（点列平均）：片区落位 / 主干道端点共用。 */
+    fun polygonCentroid(points: List<WxPoint>): WxPoint {
+        if (points.isEmpty()) return WxPoint(0.5f, 0.5f)
+        return WxPoint(points.map { it.x }.average().toFloat(), points.map { it.y }.average().toFloat())
+    }
+
+    // ------------------------------------------------------------------
+    // 地理要素：地貌（V7 §4.4）/ 占地（V7 §4.5）/ 距离（V7 §4.6）
+    // ------------------------------------------------------------------
+
+    /** 地貌靠的主轴：斜方向归到上下边（NE/NW → N，SE/SW → S）。 */
+    fun terrainAxis(side: String): String = when (WxMapDirection.normalize(side, allowCenter = false)) {
+        WxMapDirection.N, WxMapDirection.NE, WxMapDirection.NW -> WxMapDirection.N
+        WxMapDirection.S, WxMapDirection.SE, WxMapDirection.SW -> WxMapDirection.S
+        WxMapDirection.W -> WxMapDirection.W
+        else -> WxMapDirection.E
+    }
+
+    /**
+     * 地貌几何（V7 §4.4）：按 type + side 生成可直接绘制的形状；会碰到图钉包围盒（0.04 缓冲）
+     * 就返回 null（跳过这条地貌，不报错）。
+     * - sea：沿海岸带多边形（外缘贴边、内缘随种子起伏），深度目标 0.10~0.18，放不下时取可用的最浅（≥ 0.06）；
+     * - river：横穿画布的贝塞尔带中心线，宽 0.03~0.05；
+     * - mountain：靠边 3~5 个三角山脊的折线（只画线）；
+     * - forest：靠边的一小片树点阵。
+     * [width] 语义按类型：sea = 带宽，river = 河宽，forest = 树点半径，mountain = 0。
+     */
+    fun terrainShape(terrain: WxTerrain, pins: List<WxPoint>, seed: Int): WxTerrainShape? {
+        val side = terrain.side.ifBlank { defaultTerrainSide(terrain.type) }
+        val rnd = Random(seed)
+        return when (terrain.type) {
+            "sea" -> seaShape(side, pins, rnd)
+            "river" -> riverShape(side, pins, rnd)
+            "mountain" -> mountainShape(side, pins, rnd)
+            "forest" -> forestShape(side, pins, rnd)
+            else -> null
+        }
+    }
+
+    private fun defaultTerrainSide(type: String): String = when (type) {
+        "river", "mountain" -> WxMapDirection.N
+        "forest" -> WxMapDirection.W
+        else -> WxMapDirection.E
+    }
+
+    /** 该侧从画布边缘到图钉包围盒之间可用多深（已扣 0.04 缓冲）；无图钉按整条画布算。 */
+    private fun bandAvailable(axis: String, pins: List<WxPoint>): Float {
+        if (pins.isEmpty()) return 1f
+        val buffer = WxMapRules.TERRAIN_PLACE_BUFFER
+        return when (axis) {
+            WxMapDirection.N -> pins.minOf { it.y } - buffer
+            WxMapDirection.S -> 1f - pins.maxOf { it.y } - buffer
+            WxMapDirection.W -> pins.minOf { it.x } - buffer
+            else -> 1f - pins.maxOf { it.x } - buffer
+        }
+    }
+
+    private fun seaShape(side: String, pins: List<WxPoint>, rnd: Random): WxTerrainShape? {
+        val axis = terrainAxis(side)
+        val depth = minOf(0.10f + rnd.nextFloat() * 0.08f, bandAvailable(axis, pins))
+        if (depth < 0.06f) return null
+        val samples = 9
+        val inner = ArrayList<WxPoint>(samples + 1)
+        for (i in 0..samples) {
+            val t = lerp(-0.02f, 1.02f, i.toFloat() / samples)
+            val wobble = (rnd.nextFloat() - 0.5f) * 0.02f
+            inner += when (axis) {
+                WxMapDirection.N -> WxPoint(t, depth + wobble)
+                WxMapDirection.S -> WxPoint(t, 1f - depth - wobble)
+                WxMapDirection.W -> WxPoint(depth + wobble, t)
+                else -> WxPoint(1f - depth - wobble, t)
+            }
+        }
+        val corners = when (axis) {
+            WxMapDirection.N -> listOf(WxPoint(1.02f, -0.02f), WxPoint(-0.02f, -0.02f))
+            WxMapDirection.S -> listOf(WxPoint(-0.02f, 1.02f), WxPoint(1.02f, 1.02f))
+            WxMapDirection.W -> listOf(WxPoint(-0.02f, -0.02f), WxPoint(-0.02f, 1.02f))
+            else -> listOf(WxPoint(1.02f, 1.02f), WxPoint(1.02f, -0.02f))
+        }
+        return WxTerrainShape("sea", axis, inner + corners, width = depth)
+    }
+
+    private fun riverShape(side: String, pins: List<WxPoint>, rnd: Random): WxTerrainShape? {
+        val axis = terrainAxis(side)
+        val width = 0.03f + rnd.nextFloat() * 0.02f
+        val vertical = axis == WxMapDirection.N || axis == WxMapDirection.S
+        // 河道默认靠中带（0.35~0.65），被图钉挡住时再左右挪两档。
+        val lane = 0.35f + rnd.nextFloat() * 0.30f
+        val bend1 = (rnd.nextFloat() - 0.5f) * 0.22f
+        val bend2 = (rnd.nextFloat() - 0.5f) * 0.22f
+        val jitter = rnd.nextFloat() * (2f * Math.PI).toFloat()
+        for (attempt in 0 until 3) {
+            val off = if (attempt == 0) 0f else kotlin.math.cos(jitter + attempt * 2.1f) * 0.10f
+            val points = if (vertical) {
+                cubicBezier(
+                    WxPoint(lane + off, -0.06f),
+                    WxPoint(lane + off + bend1, 0.33f),
+                    WxPoint(lane + off + bend2, 0.66f),
+                    WxPoint(lane + off + (bend1 - bend2) * 0.5f, 1.06f),
+                )
+            } else {
+                cubicBezier(
+                    WxPoint(-0.06f, lane + off),
+                    WxPoint(0.33f, lane + off + bend1),
+                    WxPoint(0.66f, lane + off + bend2),
+                    WxPoint(1.06f, lane + off + (bend1 - bend2) * 0.5f),
+                )
+            }
+            val clear = pins.all {
+                polylineDist(it.x, it.y, points) >= WxMapRules.TERRAIN_PLACE_BUFFER + width / 2f
+            }
+            if (clear) return WxTerrainShape("river", axis, points, width)
+        }
+        return null
+    }
+
+    private fun mountainShape(side: String, pins: List<WxPoint>, rnd: Random): WxTerrainShape? {
+        val axis = terrainAxis(side)
+        val peaks = 3 + rnd.nextInt(3)
+        val depth = 0.02f + rnd.nextFloat() * 0.03f
+        val points = ArrayList<WxPoint>(peaks * 2 + 1)
+        for (k in 0..peaks * 2) {
+            val t = lerp(-0.02f, 1.02f, k.toFloat() / (peaks * 2))
+            val rise = if (k % 2 == 0) 0f else depth * (0.7f + rnd.nextFloat() * 0.7f)
+            val base = 0.02f
+            points += when (axis) {
+                WxMapDirection.N -> WxPoint(t, base + rise)
+                WxMapDirection.S -> WxPoint(t, 1f - base - rise)
+                WxMapDirection.W -> WxPoint(base + rise, t)
+                else -> WxPoint(1f - base - rise, t)
+            }
+        }
+        if (pins.any { polylineDist(it.x, it.y, points) < WxMapRules.TERRAIN_PLACE_BUFFER }) return null
+        return WxTerrainShape("mountain", axis, points, width = 0f)
+    }
+
+    private fun forestShape(side: String, pins: List<WxPoint>, rnd: Random): WxTerrainShape? {
+        val axis = terrainAxis(side)
+        val dots = ArrayList<WxPoint>(10)
+        for (k in 0 until 10) {
+            val t = lerp(0.05f, 0.95f, k / 9f)
+            val inset = 0.03f + rnd.nextFloat() * 0.10f
+            val dot = when (axis) {
+                WxMapDirection.N -> WxPoint(t, inset)
+                WxMapDirection.S -> WxPoint(t, 1f - inset)
+                WxMapDirection.W -> WxPoint(inset, t)
+                else -> WxPoint(1f - inset, t)
+            }
+            if (pins.all { dist(it, dot) >= WxMapRules.TERRAIN_PLACE_BUFFER + 0.01f }) dots += dot
+        }
+        if (dots.size < 3) return null
+        return WxTerrainShape("forest", axis, dots, width = 0.008f)
+    }
+
+    private val YARD_TYPES = setOf("apartment", "house", "courtyard", "inn", "hotel", "school", "temple")
+    private val BLOCK_TYPES = setOf("market", "hospital", "station", "sect", "arena", "work", "cinema", "gym", "yamen")
+
+    /** 占地几何（V7 §4.5）：size + type → 半宽半高；上限 = 最近邻图钉距离 × 0.42。 */
+    fun footprint(placeName: String, type: String, size: String, center: WxPoint, nearest: Float): WxFootprint {
+        val base = when (WxMapPlaceSizes.of(size, type)) {
+            WxMapPlaceSizes.S -> WxMapRules.FOOTPRINT_S
+            WxMapPlaceSizes.L -> WxMapRules.FOOTPRINT_L
+            else -> WxMapRules.FOOTPRINT_M
+        }
+        val cap = nearest * WxMapRules.FOOTPRINT_NEIGHBOR_CAP
+        val half = minOf(base, cap).coerceAtLeast(0.008f)
+        val normType = WxMapPlaceTypes.normalize(type)
+        val (rawW, rawH, shape) = when {
+            normType == "park" -> Triple(half, half, WxFootprint.SHAPE_BLOB)
+            normType in YARD_TYPES -> Triple(half, half * 0.82f, WxFootprint.SHAPE_YARD)
+            normType in BLOCK_TYPES -> Triple(half * 1.15f, half * 0.9f, WxFootprint.SHAPE_BLOCK)
+            else -> Triple(half * 0.72f, half * 0.72f, WxFootprint.SHAPE_DOT)
+        }
+        // 形状的横纵比例算完后统一再按上限收一次：任何一边都不许超过「最近邻 × 0.42」。
+        val maxDim = maxOf(rawW, rawH)
+        val k = if (maxDim > cap) cap / maxDim else 1f
+        return WxFootprint(placeName, center, rawW * k, rawH * k, shape)
+    }
+
+    /** 两地点的真实距离（米）：归一化欧氏距离 × scale 的米/单位（V7 §4.6，示意图）。 */
+    fun normDistanceMeters(a: WxPoint, b: WxPoint, scale: String): Float =
+        dist(a, b) * WxMapScale.metersPerUnit(scale)
+
+    /** 步行分钟（4.5 km/h = 75 米/分钟，向上取整；至少 1 分钟）。 */
+    fun walkingMinutes(meters: Float): Int = ceil(meters / 75f).toInt().coerceAtLeast(1)
 
     private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 }
