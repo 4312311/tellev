@@ -164,6 +164,10 @@ class WechatStoryBridgeTest {
         assertTrue(tail.contains("一字不差照抄"))
         assertTrue(tail.contains("新地名"))
         assertTrue(tail.indexOf("【地点词典】") < tail.indexOf("【时间标签"))
+        // M4（2026-12-25）：出场即写，没换地点也写。
+        assertTrue(tail.contains("每次回复都要带一个 <location>…</location> 块"))
+        assertTrue(tail.contains("这次回复里出场的人"))
+        assertTrue(tail.contains("没换地点也要写"))
         assertTrue(tail.trimEnd().endsWith("时间。"))
         assertNull(book.tailContextPrompt)
         // 没有地图：不教位置，尾部只有时间标签。

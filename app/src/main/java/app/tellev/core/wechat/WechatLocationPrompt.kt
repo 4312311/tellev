@@ -46,10 +46,10 @@ internal object WechatLocationPrompt {
     fun storyTailSection(map: WxMapData?, myPlace: String = ""): String? {
         val dictionary = map?.let { placeDictionary(it) } ?: return null
         return buildString {
-            appendLine("【位置声明】剧情里有人换了所在地点的那轮，回复里必须写一个 <location>…</location> 块" +
-                "（它不是微信块，与 <wechat> / <moments> 平级，放在正文里；嵌在 <game> 等外层包裹标签里也照常有效），" +
-                "没有换地点就不写：")
-            appendLine("块内每行「角色=地点」，可写多行，只写换了地点的人。角色用联系人名单里的昵称，" +
+            appendLine("【位置声明】每次回复都要带一个 <location>…</location> 块" +
+                "（它不是微信块，与 <wechat> / <moments> 平级，放在正文里；嵌在 <game> 等外层包裹标签里也照常有效）：")
+            appendLine("块内每行「角色=地点」，这次回复里出场的人（说了话、有动作、被「我」见到或提起的联系人）和「我」各写一行，" +
+                "写 TA 此刻所在的地点——没换地点也要写；没出场的人不写。角色用联系人名单里的昵称，" +
                 "用户本人写「我」；人物去了远处别的城市写成「地点@区域」（如 老家@江城），app 会把 TA 归进那个远方区域。")
             append(dictionary)
             if (myPlace.isNotBlank()) append("\n「我」此刻在：$myPlace")
