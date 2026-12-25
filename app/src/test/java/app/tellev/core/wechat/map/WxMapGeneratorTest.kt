@@ -4,6 +4,7 @@ import app.tellev.core.wechat.WX_MAP_SCHEMA_CURRENT
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.WxTerrain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,7 +104,9 @@ class WxMapGeneratorTest {
         // §10.2 关键句。
         assertTrue(prompt.contains("地点名就是地点的唯一标识，全图不能重名"))
         assertTrue(prompt.contains("10~16 个"))
-        assertTrue(prompt.contains("两两点距 ≥ 0.05"))
+        // V7 §3.4：坐标区间收紧到 0.08..0.92、点距下限提到 0.06。
+        assertTrue(prompt.contains("x/y ∈ 0.08..0.92"))
+        assertTrue(prompt.contains("两两点距 ≥ 0.06"))
         assertTrue(prompt.contains("地点名全图唯一"))
         assertTrue(prompt.contains("禁止建筑内部空间"))
         assertTrue(prompt.contains("【世界观（角色卡）】"))
@@ -121,7 +124,9 @@ class WxMapGeneratorTest {
         assertTrue(prompt.contains("【已有远方区域（沿用，不另起名）】樱岛"))
         // 输出协议：没有 id，districts 用 places、myPlace 用地点名。
         assertFalse(prompt.contains("\"id\":"))
-        assertTrue(prompt.contains("\"places\": [{\"name\":\"地点名\""))
+        // V7 §3.2 完整 JSON：places / districts / fogRegions 拆行、地点带 size 与 direction。
+        assertTrue(prompt.contains("\"theme\": \"modern_warm\""))
+        assertTrue(prompt.contains("{\"name\": \"地点名\", \"type\": \"见【地点类型】\", \"size\": \"M\","))
         assertTrue(prompt.contains("\"myPlace\": \"我默认所在本地地点的名字\""))
         assertFalse(prompt.contains("\"myPlaceId\""))
     }
@@ -135,9 +140,9 @@ class WxMapGeneratorTest {
 
     @Test fun `init prompt forces me onto the map and asks the ai to infer a missing identity`() {
         val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
-        // 「我」不再是可选字段：规则 9 明确 myPlace / myHomes 的产出要求。
-        assertTrue(prompt.contains("9. 必须把「我」放到地图上"))
-        assertTrue(prompt.contains("myHomes 写我的住处（本地地点名，至少 1 个"))
+        // 「我」不再是可选字段：规则 10 明确 myPlace / myHomes 的产出要求（V7 重排编号）。
+        assertTrue(prompt.contains("10. 必须把「我」放到地图上"))
+        assertTrue(prompt.contains("有明确住处时至少 1 个"))
         // 没有身份材料时提示 AI 从正文 / 角色卡 / 世界书推断，而不是不给就跳过。
         assertTrue(prompt.contains("【我的身份】（材料里没有提供我的身份"))
     }
@@ -198,8 +203,8 @@ class WxMapGeneratorTest {
         assertTrue(prompt.contains("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）"))
         assertTrue(prompt.contains("★小窝"))
         assertTrue(prompt.contains("滨江路咖啡店"))
-        // §10.3 硬性规则 8 原文。
-        assertTrue(prompt.contains("8. 材料里明确出现的地名、★ 标记的名字必须保留。"))
+        // V7 §3.5：全量模式追加规则 13 / 14（不再用重复的「8.」编号）。
+        assertTrue(prompt.contains("13. 材料里明确出现的地名、以及带 ★ 标记的用户自定义名称必须保留，不可删改；"))
         // 「已互动的附近的人」段加常在地点仅供参考。
         assertTrue(prompt.contains("【已互动的附近的人】（他们现在的常在地点仅供参考）"))
         assertTrue(prompt.contains("【材料里出现过的地名】"))
@@ -244,7 +249,7 @@ class WxMapGeneratorTest {
         assertTrue(prompt.contains("○ 待规划地名：走 update 补 x / y / road / description"))
         assertTrue(prompt.contains("本地地点总数（含新增）不超过 16"))
         assertTrue(prompt.contains("【微信联系人】里有人住 / 工作的地点不要删"))
-        assertTrue(prompt.contains("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名。"))
+        assertTrue(prompt.contains("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名，direction 给明确罗盘方位。"))
         assertTrue(prompt.contains("7. 远方地点走 add，region 填区域名、坐标 -1。"))
     }
 
@@ -382,12 +387,12 @@ class WxMapGeneratorTest {
     }
 
     @Test fun `init and incremental prompts carry the detached-house count rule`() {
-        // V6 §1.6：独栋数量规则——设定全出、无设定时现代 ≤1 / 古代修仙 ≤2。
+        // V6 §1.6（V7 §3.4 规则 12 沿用）：设定全出、无设定时现代 ≤1 / 古代修仙 ≤2。
         val init = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
-        assertTrue(init.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
-        assertTrue(init.contains("现代都市最多 1 处，古代 / 修仙最多 2 处"))
+        assertTrue(init.contains("独栋（府邸/别墅/宅院/洞府）的数量"))
+        assertTrue(init.contains("现代都市最多 1 处，古代/修仙最多 2 处"))
         val full = WxMapGenerator.buildFullPrompt(WxMapGenerator.WxMapInitInput()).joined()
-        assertTrue(full.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
+        assertTrue(full.contains("独栋（府邸/别墅/宅院/洞府）的数量"))
         val inc = WxMapGenerator.buildIncrementalPrompt(
             context = app.tellev.core.wechat.WxModuleContext(),
             placesTable = listOf("家｜house｜｜｜无坐标｜"),
@@ -395,5 +400,120 @@ class WxMapGeneratorTest {
         ).joined()
         assertTrue(inc.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
         assertTrue(inc.contains("现有图的独栋数已经够了就不再加"))
+    }
+
+    // ------------------------------------------------------------------
+    // V7 七期契约：theme / scale / terrain / size / direction
+    // ------------------------------------------------------------------
+
+    /** 提示词里「1. 」「2. 」这类编号行取出来（按出现顺序）。 */
+    private fun ruleNumbers(prompt: String): List<Int> =
+        Regex("(?m)^(\\d+)\\. ").findAll(prompt).map { it.groupValues[1].toInt() }.toList()
+
+    @Test fun `parse init reply reads v7 theme scale terrain size and directions`() {
+        val text = """
+            {
+              "worldName": "滨江市",
+              "theme": "ancient_ink",
+              "scale": "city",
+              "terrain": [{"type":"sea","side":"E"},{"type":"river","side":"西北"}],
+              "places": [
+                {"name":"家","type":"house","size":"l","x":0.2,"y":0.3},
+                {"name":"小店","type":"cafe","x":0.4,"y":0.5}
+              ],
+              "districts": [
+                {"name":"老城区","direction":"东南","places":["家"]},
+                {"name":"码头区","side":"城市东侧","places":["小店"]}
+              ],
+              "fogRegions": [
+                {"name":"樱岛","description":"渡海往东的岛"},
+                {"name":"北境","direction":"中","description":"极北"}
+              ],
+              "myPlace": "家"
+            }
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        assertEquals("ancient_ink", map.theme)
+        assertEquals("city", map.scale)
+        assertEquals(listOf(WxTerrain("sea", "E"), WxTerrain("river", "NW")), map.terrain)
+        assertEquals("L", map.places[0].size)
+        // 缺 size → 留空串，布局时按类型默认表补（老档同口径，不迁移）。
+        assertEquals("", map.places[1].size)
+        assertEquals("SE", map.districts[0].direction)
+        // direction 缺失 → 从 side 文字提取。
+        assertEquals("E", map.districts[1].direction)
+        // 远方区域：缺 direction 从 description 提取；C 非法 → 再从 description「极北」提取 N。
+        assertEquals("E", map.fogRegions[0].direction)
+        assertEquals("N", map.fogRegions[1].direction)
+    }
+
+    @Test fun `invalid v7 enums fall back per the tables`() {
+        val text = """
+            {"theme":"nope","scale":"galaxy",
+             "terrain":[{"type":"lava","side":"E"},{"type":"sea","side":"C"},{"type":"forest","side":"W"}],
+             "places":[{"name":"家","type":"house","size":"XL","x":0.2,"y":0.2}]}
+        """.trimIndent()
+        val map = WxMapGenerator.parseInitReply(text, "s")!!
+        assertEquals("modern_warm", map.theme)
+        assertEquals("district", map.scale)
+        // 非法类型 / 非法方位丢弃，合法项保留。
+        assertEquals(listOf(WxTerrain("forest", "W")), map.terrain)
+        assertEquals("", map.places.single().size)
+    }
+
+    @Test fun `init prompt carries the v7 sections and twelve unique rule numbers`() {
+        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
+        assertTrue(prompt.contains("【地图主题（theme 只能取以下值）】"))
+        assertTrue(prompt.contains("【地图尺度（scale 只能取以下值）】"))
+        assertTrue(prompt.contains("【自然地貌（terrain）】"))
+        assertTrue(prompt.contains("【占地规模（size）】"))
+        assertTrue(prompt.contains("\"theme\": \"modern_warm\""))
+        assertTrue(prompt.contains("\"size\": \"M\""))
+        assertTrue(prompt.contains("\"direction\": \"C\""))
+        assertTrue(prompt.contains("x/y ∈ 0.08..0.92"))
+        assertTrue(prompt.contains("两两点距 ≥ 0.06"))
+        // myHomes 表述只剩一个口径：有住处至少 1 个，仅无固定居所才可空。
+        assertTrue(prompt.contains("仅当设定明确无固定居所时才可给空数组"))
+        assertFalse(prompt.contains("myHomes 写我的住处（本地地点名，至少 1 个"))
+        // 规则编号 1..12 各出现一次。
+        assertEquals((1..12).toList(), ruleNumbers(prompt))
+    }
+
+    @Test fun `full prompt appends rules 13 and 14 instead of a duplicate 8`() {
+        val prompt = WxMapGenerator.buildFullPrompt(
+            WxMapGenerator.WxMapInitInput(existingFogRegions = listOf("樱岛")),
+        ).joined()
+        assertTrue(prompt.contains("重新划分片区；远方区域默认沿用，重大扩展才新增"))
+        assertTrue(prompt.contains("13. 材料里明确出现的地名"))
+        assertTrue(prompt.contains("14. 若材料中已给出【已有远方区域】"))
+        assertFalse(prompt.contains("8. 材料里明确出现的地名"))
+        assertEquals((1..14).toList(), ruleNumbers(prompt))
+    }
+
+    @Test fun `incremental prompt carries size direction and the 0_06 gap rule`() {
+        val prompt = WxMapGenerator.buildIncrementalPrompt(
+            context = app.tellev.core.wechat.WxModuleContext(),
+            placesTable = listOf("家｜house｜人民路｜老城区｜0.20, 0.30｜我住的地方"),
+            userFeedback = WxMapGenerator.DEFAULT_INC_FEEDBACK,
+        ).joined()
+        assertTrue(prompt.contains("\"add\":    [{\"name\",\"type\",\"size\""))
+        assertTrue(prompt.contains("\"update\": [{\"name\",\"newName?\",\"type?\",\"size?\""))
+        assertTrue(prompt.contains("\"districts\": [{\"name\",\"direction\""))
+        assertTrue(prompt.contains("两两距 ≥ 0.06"))
+        assertTrue(prompt.contains("新地点按【占地规模】给 size"))
+        assertTrue(prompt.contains("【占地规模（size）】"))
+    }
+
+    @Test fun `incremental reply parses size on add and update and drops invalid values`() {
+        val text = """
+            {"add":[{"name":"小铺","type":"shop","size":"s","x":0.6,"y":0.7}],
+             "update":[{"name":"家","size":"GIANT"},{"name":"公司","size":"l"}],
+             "districts":[{"name":"江畔区","direction":"SE","places":["家"]}]}
+        """.trimIndent()
+        val result = WxMapGenerator.parseIncrementReply(text)!!
+        assertEquals("S", result.add.single().size)
+        assertEquals(null, result.update[0].size)
+        assertEquals("L", result.update[1].size)
+        assertEquals("SE", result.districts.single().direction)
     }
 }

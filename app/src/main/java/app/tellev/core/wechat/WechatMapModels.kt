@@ -31,6 +31,15 @@ data class WxMapData(
     /** 世界 / 城市名与一句话风格（AI 初始化产出）。 */
     val worldName: String = "",
     val style: String = "",
+    /**
+     * 画风主题（V7 docs/WECHAT_MAP_V7_DESIGN.md §2.1）：modern_warm / modern_dark / ancient_ink /
+     * xianxia_scroll / fantasy_parchment；空 / 非法按 modern_warm（老图不迁移，渲染时归一）。
+     */
+    val theme: String = "",
+    /** 地图尺度（V7 §2.1 / §4.6）：neighborhood / district / city / region；空 / 非法按 district。 */
+    val scale: String = "",
+    /** 自然地貌（V7 §4.4）：0~2 个；空数组 = 不画地貌。 */
+    val terrain: List<WxTerrain> = emptyList(),
     /** 地点词典（本地 + 远方都在这里；远方地点 region 非空、不进主图布局）。 */
     val places: List<WxPlace> = emptyList(),
     /** AI 基于世界观给的片区名（不兜底通用名；没给就不画片区名）。 */
@@ -72,6 +81,11 @@ data class WxPlace(
      * 修仙 sect/cave/alchemy/arena/pavilion/spring；未知一律 other。
      */
     val type: String = "other",
+    /**
+     * 占地规模（V7 §2.3）：S / M / L；空 / 非法按 type 默认表（[app.tellev.core.wechat.map.WxMapPlaceSizes.of]）。
+     * 只影响底图占地块的大小，不影响图钉；老档空串在布局时按类型补。
+     */
+    val size: String = "",
     val x: Float = -1f,
     val y: Float = -1f,
     /** 所在道路（可空；同名地点连成同一条主路）。 */
@@ -107,6 +121,11 @@ data class WxDistrict(
     val placeIds: List<String> = emptyList(),
     /** 方位一句话（如「城市南侧」），布局落位参考。 */
     val side: String = "",
+    /**
+     * 罗盘方位（V7 §2.1）：N/NE/E/SE/S/SW/W/NW/C；空则由 side / 名字文字提取，
+     * 再不行布局时按片区质心推断。C = 主角核心活动片区（居中）。
+     */
+    val direction: String = "",
 )
 
 /** 一个远方区域（画布边缘的一个雾团）。 */
@@ -114,6 +133,19 @@ data class WxDistrict(
 data class WxFogRegion(
     val name: String = "",
     val description: String = "",
+    /** 罗盘方位（V7 §2.1 / §4.3；**禁止 C**）：空则由 description 文字提取，再不行按空闲方位补。 */
+    val direction: String = "",
+)
+
+/**
+ * 自然地貌（V7 docs/WECHAT_MAP_V7_DESIGN.md §2.1 / §4.4）：
+ * type ∈ sea（海）/ river（河）/ mountain（山）/ forest（林）；
+ * side = 地貌靠地图哪一边（罗盘方位，禁止 C）。解析时非法项丢弃，最多保留 2 个。
+ */
+@Serializable
+data class WxTerrain(
+    val type: String = "",
+    val side: String = "",
 )
 
 /** 联系人的默认地点表（保底作息：家 / 工作 / 常去）。 */

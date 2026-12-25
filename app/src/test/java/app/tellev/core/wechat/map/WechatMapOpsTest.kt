@@ -392,4 +392,25 @@ class WechatMapOpsTest {
         assertEquals("小窝", person.routine!!.home)
         assertEquals("祖宅", person.routine!!.work)
     }
+
+    // ------------------------------------------------------------------
+    // 七期增量协议（V7 §2.3）
+    // ------------------------------------------------------------------
+
+    @Test fun `incremental add and update carry size and district direction is preserved`() {
+        val base = incMap().copy(
+            districts = listOf(WxDistrict(name = "江畔区", places = listOf("小窝", "咖啡店"), direction = "SE")),
+        )
+        val result = WxMapGenerator.WxMapIncResult(
+            add = listOf(WxPlace(name = "新小铺", type = "shop", size = "S", x = 0.7f, y = 0.7f)),
+            update = listOf(WxMapGenerator.WxMapIncUpdate(name = "咖啡店", size = "L")),
+            // 增量片区回复没给 direction → 沿用既有片区的方位，不擦掉。
+            districts = listOf(WxDistrict(name = "江畔区", places = listOf("小窝"))),
+        )
+        val merged = WechatMapOps.applyIncrementalChanges(base, incData(base), result)!!
+        val map = merged.data!!.map!!
+        assertEquals("S", map.places.first { it.name == "新小铺" }.size)
+        assertEquals("L", map.places.first { it.name == "咖啡店" }.size)
+        assertEquals("SE", map.districts.single().direction)
+    }
 }

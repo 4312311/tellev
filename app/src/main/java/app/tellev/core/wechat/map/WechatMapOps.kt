@@ -162,6 +162,7 @@ object WechatMapOps {
                     WxMapGenerator.WxMapIncUpdate(
                         name = name,
                         type = add.type,
+                        size = add.size.ifBlank { null },
                         x = add.x.takeIf { it >= 0f },
                         y = add.y.takeIf { it >= 0f },
                         road = add.road.ifBlank { null },
@@ -203,11 +204,13 @@ object WechatMapOps {
         for (district in result.districts) {
             val name = district.name.trim()
             if (name.isEmpty()) continue
+            val index = districts.indexOfFirst { it.name == name }
             val upserted = district.copy(
                 name = name,
                 places = district.places.map { it.trim() }.filter { it in places },
+                // V7 §2.3：districts 增量支持 direction；新回复没给方位时沿用旧片区的。
+                direction = district.direction.ifBlank { districts.getOrNull(index)?.direction.orEmpty() },
             )
-            val index = districts.indexOfFirst { it.name == name }
             if (index >= 0) districts[index] = upserted else districts += upserted
         }
         // 顺带清掉指向已删地点的旧片区成员。
@@ -233,6 +236,8 @@ object WechatMapOps {
     private fun applyUpdate(place: WxPlace, update: WxMapGenerator.WxMapIncUpdate): WxPlace {
         var p = place
         update.type?.let { p = p.copy(type = WxMapPlaceTypes.normalize(it)) }
+        // V7 §2.3：增量 add / update 支持 size；非法值归一后为空串（布局再按类型默认表补）。
+        update.size?.let { p = p.copy(size = WxMapPlaceSizes.normalize(it)) }
         if (update.x != null && update.y != null) {
             p = p.copy(x = update.x, y = update.y)
             if (!p.planned && p.region.isBlank()) p = p.copy(planned = true)
