@@ -77,25 +77,128 @@ object WechatContactMerge {
 
     /**
      * 增量添加：现有联系人完全不动（同名的也不刷新、不覆盖），只把本次结果里
-     * 名字/ id 都不冲突的新联系人追加到末尾（结果内部也去重）。
+     * 名字（归一化）/ id 都不冲突的新联系人追加到末尾（结果内部也去重）。
+     * V5 §4.3 同名关联：附近的人 / 世界书档案里有同名且尚未关联任何联系人的——
+     * 新建的联系人也挂上它；被跳过的同名把档案挂到既有同名联系人。不生成独立的一份。
      */
-    fun appendNewContacts(current: WechatData, generated: List<WxContact>): WechatData {
+    fun appendNewContacts(current: WechatData, generated: List<WxContact>, nowMillis: Long = 0L): WechatData {
         val takenIds = current.contacts.mapTo(HashSet()) { it.id }
         val takenNames = current.contacts
-            .flatMap { listOf(it.nickname.trim(), it.displayName().trim()) }
+            .flatMap { listOf(mergeNameKey(it.nickname), mergeNameKey(it.displayName())) }
             .filter { it.isNotEmpty() }
             .toMutableSet()
         val added = mutableListOf<WxContact>()
+        // personId → contactId：本轮要建立的关联（新联系人 + 被跳过的同名既有联系人）。
+        val links = mutableListOf<Pair<String, String>>()
+        val linkedPersons = mutableSetOf<String>()
         for (fresh in generated) {
             val name = fresh.nickname.trim()
-            if (name.isEmpty() || fresh.id in takenIds || name in takenNames) continue
+            val key = mergeNameKey(name)
+            if (name.isEmpty() || fresh.id in takenIds || key.isEmpty() || key in takenNames) continue
             added += fresh
             takenIds += fresh.id
-            takenNames += name
-            fresh.displayName().trim().takeIf { it.isNotEmpty() }?.let { takenNames += it }
+            takenNames += key
+            mergeNameKey(fresh.displayName()).takeIf { it.isNotEmpty() }?.let { takenNames += it }
+            unlinkedNearbyWithName(current, key, linkedPersons)?.let { person ->
+                links += person.id to fresh.id
+                linkedPersons += person.id
+            }
         }
-        if (added.isEmpty()) return current
-        return linkWorldBookNearbyArchives(current.copy(contacts = current.contacts + added))
+        // 同名被跳过的：把未关联的同名附近档案挂到既有联系人上（头像按 V5 §4.4 覆盖）。
+        for (fresh in generated) {
+            val key = mergeNameKey(fresh.nickname)
+            if (key.isEmpty() || added.any { it.id == fresh.id }) continue
+            val existing = findSameNameContact(current, fresh.nickname) ?: continue
+            unlinkedNearbyWithName(current, key, linkedPersons)?.let { person ->
+                links += person.id to existing.id
+                linkedPersons += person.id
+            }
+        }
+        var next = current.copy(contacts = current.contacts + added)
+        for ((personId, contactId) in links) next = linkPersonToContact(next, personId, contactId, nowMillis)
+        if (next == current) return current
+        return linkWorldBookNearbyArchives(next)
+    }
+
+    /** 名字 key 归一化（trim + 去内部空白）+ 大小写折叠（英文名，V5 §4.1）：所有同名比较共用。 */
+    fun mergeNameKey(name: String): String = WechatNearbyScan.normalizeName(name).lowercase()
+
+    /**
+     * 同名联系人（V5 §4.2）：昵称或显示名归一化后与 [name] 相等；[excludeContactId] 不参与
+     * （转正场景排除自己）。找不到返回 null。
+     */
+    fun findSameNameContact(data: WechatData, name: String, excludeContactId: String? = null): WxContact? {
+        val key = mergeNameKey(name)
+        if (key.isEmpty()) return null
+        return data.contacts.firstOrNull {
+            it.id != excludeContactId &&
+                (mergeNameKey(it.nickname) == key || mergeNameKey(it.displayName()) == key)
+        }
+    }
+
+    /** 尚未关联任何联系人、名字 key 相同的附近档案（每个 person 一轮只挂一次）。 */
+    private fun unlinkedNearbyWithName(
+        data: WechatData,
+        key: String,
+        alreadyLinked: Set<String>,
+    ): WxNearbyPerson? = data.nearbyPeople.firstOrNull {
+        it.promotedContactId == null && it.id !in alreadyLinked && mergeNameKey(it.name) == key
+    }
+
+    /**
+     * 同名合并落档（V5 §4.2，与 [app.tellev.core.wechat.WechatGreetingOps.promoteToContact] 的新建路径
+     * 同一套迁移口径，只是不新建联系人）：附近档案 [personId] 挂到既有联系人 [contactId]——
+     * 保留原联系人 id / 备注 / 聊天记录；头像一律覆盖（person 没出过图则保留联系人现有头像，
+     * V5 §4.4）；临时会话原地改挂联系人（消息不搬、id 不重写）；陌生人朋友圈迁入主流；
+     * 三档作息写进联系人保底表。幂等：档案或联系人不在档返回原数据。
+     */
+    fun linkPersonToContact(data: WechatData, personId: String, contactId: String, nowMillis: Long = 0L): WechatData {
+        val person = data.nearbyPeople.firstOrNull { it.id == personId } ?: return data
+        val contact = data.contacts.firstOrNull { it.id == contactId } ?: return data
+        // 头像覆盖规则：person 为空时保留联系人现有头像（不清空）。
+        val avatarPath = person.avatarPath?.takeIf { it.isNotBlank() } ?: contact.avatarPath
+        val avatarPrompt = person.avatarPrompt.ifBlank { contact.avatarPrompt }
+        val updatedContact = contact.copy(
+            avatarPath = avatarPath,
+            avatarPrompt = avatarPrompt,
+            worldBookRef = contact.worldBookRef ?: person.worldBookRef,
+        )
+        var no = WechatMomentsOps.nextNo(data)
+        val migratedMoments = person.moments.map { post ->
+            post.copy(id = "wxp-link-" + java.util.UUID.randomUUID().toString().take(8), no = no++, contactId = contact.id)
+        }
+        val nearbyChat = NearbyChatStore.chat(data, personId)
+        return withNearbyRoutineDefaults(
+            data.copy(
+                contacts = data.contacts.map { if (it.id == contact.id) updatedContact else it },
+                chats = if (nearbyChat == null) data.chats else data.chats.map {
+                    if (it.id != nearbyChat.id) it
+                    else it.copy(contactId = contact.id, nearbyPersonId = "", nearbyMeta = null)
+                },
+                moments = data.moments + migratedMoments,
+                nearbyPeople = data.nearbyPeople.map {
+                    if (it.id != personId) it
+                    else it.copy(interacted = true, persisted = true, promotedContactId = contact.id, moments = emptyList())
+                },
+            ),
+        )
+    }
+
+    /**
+     * 附近的人出图后回写关联联系人（V5 §4.4，单向：附近 → 联系人）；
+     * [contactId] 为空或与档案的 promotedContactId 对不上时不动。
+     */
+    fun withAvatarFromNearby(
+        data: WechatData,
+        personId: String,
+        contactId: String?,
+        avatarPath: String,
+    ): WechatData {
+        if (contactId == null || avatarPath.isBlank()) return data
+        if (data.nearbyPeople.firstOrNull { it.id == personId }?.promotedContactId != contactId) return data
+        return data.copy(
+            contacts = data.contacts.map { if (it.id == contactId) it.copy(avatarPath = avatarPath) else it },
+        )
     }
 
     /**

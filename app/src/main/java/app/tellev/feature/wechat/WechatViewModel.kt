@@ -2634,7 +2634,7 @@ class WechatViewModel(
                     }.isSuccess
                 } else {
                     stored = runCatching {
-                        store.update(id) { WechatContactMerge.appendNewContacts(it, result.contacts) }
+                        store.update(id) { WechatContactMerge.appendNewContacts(it, result.contacts, it.nowMillis) }
                     }.isSuccess
                 }
                 if (stored) {

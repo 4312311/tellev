@@ -1113,10 +1113,18 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             runCatching { host.comms.generateAvatarImage(sessionId, person.id, prompt) }
                 .onSuccess { result ->
                     host.updatePhone { current ->
-                        current.copy(
-                            nearbyPeople = current.nearbyPeople.map {
-                                if (it.id == person.id) it.copy(avatarPath = result.avatarPath) else it
-                            },
+                        // 已转正的：头像同时回写关联联系人（V5 §4.4，单向：附近 → 联系人）。
+                        val contactId = current.nearbyPeople
+                            .firstOrNull { it.id == person.id }?.promotedContactId
+                        WechatContactMerge.withAvatarFromNearby(
+                            current.copy(
+                                nearbyPeople = current.nearbyPeople.map {
+                                    if (it.id == person.id) it.copy(avatarPath = result.avatarPath) else it
+                                },
+                            ),
+                            personId = person.id,
+                            contactId = contactId,
+                            avatarPath = result.avatarPath,
                         )
                     }
                 }

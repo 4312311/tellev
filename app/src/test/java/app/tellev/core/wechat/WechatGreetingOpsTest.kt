@@ -524,15 +524,15 @@ class WechatGreetingOpsTest {
         assertTrue(personAfter.persisted)
     }
 
-    @Test fun `promotion keeps the person id even when a same name contact exists`() {
-        val existing = WxContact(id = "林夏", nickname = "林夏", source = "ai")
+    @Test fun `promotion merges into a same-name contact instead of creating a second one`() {
+        // V5 §4.2（2026-12-25 拍板，取代旧的「同名另建一条」）：归一化名字撞上既有联系人
+        // → 不新建，档案挂到既有联系人（保留其 id / 备注 / 聊天记录）。
+        val existing = WxContact(id = "林夏", nickname = "林夏", source = "ai").copy(remark = "旧备注")
         val after = WechatGreetingOps.promoteToContact(dataWith(contacts = listOf(existing)), person.id, now)
-        assertEquals(2, after.contacts.size)
-        val added = after.contacts.last()
-        // id 不再从名字推导，也不去重：同名的另一个人就是另一条联系人记录。
-        assertEquals(person.id, added.id)
-        assertEquals("林夏", added.nickname)
-        assertEquals(person.id, after.nearbyPeople.single().promotedContactId)
+        assertEquals(1, after.contacts.size)
+        assertEquals("林夏", after.contacts.single().id)
+        assertEquals("旧备注", after.contacts.single().remark)
+        assertEquals("林夏", after.nearbyPeople.single().promotedContactId)
         // 没有会话的转正不凭空建窗口。
         assertTrue(after.chats.isEmpty())
     }

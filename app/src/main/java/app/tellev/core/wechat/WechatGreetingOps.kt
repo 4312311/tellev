@@ -1050,6 +1050,12 @@ internal object WechatGreetingOps {
     fun promoteToContact(data: WechatData, personId: String, nowMillis: Long = 0L): WechatData {
         val person = data.nearbyPeople.firstOrNull { it.id == personId } ?: return data
         if (person.promotedContactId != null) return data
+        // V5 §4.2：同名联系人合并——归一化名字撞上既有联系人时不新建，档案直接挂过去
+        // （保留原联系人 id / 备注 / 聊天记录，头像按 V5 §4.4 覆盖）。
+        val sameName = WechatContactMerge.findSameNameContact(data, person.name)
+        if (sameName != null) {
+            return WechatContactMerge.linkPersonToContact(data, personId, sameName.id, nowMillis)
+        }
         val contactId = person.id
         val contact = WxContact(
             id = contactId,

@@ -209,7 +209,11 @@ internal fun WechatContactProfilePage(
     // 绝不漏到底下的聊天窗口把它关了。
     BackHandler(enabled = backEnabled) { requestBack() }
 
+    // 头像兜底（V5 §4.5）：联系人头像空时读关联附近档案的（陌生人出图回写前的展示口径）。
+    val linkedAvatarPath = linkedPerson?.avatarPath?.takeIf { it.isNotBlank() }
     val avatarFile = avatarPath.takeIf { it.isNotBlank() }?.let {
+        java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
+    } ?: linkedAvatarPath?.let {
         java.io.File(graph.dataStore.layout.root.toFile(), it).takeIf { f -> f.isFile }
     } ?: rememberWxAvatarFile(initial)
     // AI 头像的原图还在：点头像直接进裁剪框重新裁，不用重新选图。
