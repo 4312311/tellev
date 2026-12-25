@@ -32,6 +32,7 @@ import app.tellev.feature.wechat.WxModuleHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 打招呼闭环模块（M5；设计纪要 §5 / §8 / §16 / §17.2）。
@@ -163,10 +164,17 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
         val startedAt = host.beginReplyRound(roundKey) ?: return
         val job = host.scope.launch {
             var success = false
+            var boundSessionId: String? = null
             try {
                 val sessionId = host.sessionId.value
+                boundSessionId = sessionId
                 if (sessionId == null || !host.updatePhone(mutate)) return@launch
-                val result = host.comms.replyToNearbyChat(sessionId, personId, turnText, mediaScope = host.scope)
+                // 配图后台生成：每张落地回刷页面数据（与正式聊天 onMediaSettled 等价，2026-12-25 五期）。
+                val result = host.comms.replyToNearbyChat(
+                    sessionId, personId, turnText,
+                    mediaScope = host.scope,
+                    onMediaSettled = { host.refreshPhoneData(sessionId) },
+                )
                 success = result.ok
                 if (result.ok) {
                     // 话题卡：回复顺带 3 条下一句（骨架按开关解析，关着 = 空表清空）。
@@ -176,6 +184,12 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 }
             } finally {
                 host.endReplyRound(roundKey, startedAt, success)
+                // 每轮结束（成功 / 失败 / 取消）都重读存档回写页面数据：落库的新消息不再
+                // 要退出重进才出现（2026-12-25 五期，同正式聊天 runReply 收尾）。
+                // 取消时协程已不在激活态，suspend 调用要挂 NonCancellable 才能跑完。
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    host.refreshPhoneData(boundSessionId)
+                }
             }
         }
         host.trackReplyJob(roundKey, job)

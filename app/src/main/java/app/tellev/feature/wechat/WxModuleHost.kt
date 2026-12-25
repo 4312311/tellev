@@ -38,6 +38,13 @@ interface WxModuleHost {
     /** 读改写存档并回写 [data]；false = 存档不可读（模块自行 reportError 或忽略）。 */
     suspend fun updatePhone(transform: (WechatData) -> WechatData): Boolean
 
+    /**
+     * 重读存档并回写 [data]（2026-12-25 五期提炼自正式聊天 runReply 的收尾）：
+     * 临时会话轮结束（成功 / 失败 / 取消）与配图落地后调用，页面数据即时刷新——
+     * 否则落库的新消息要退出重进才出现。
+     */
+    suspend fun refreshPhoneData(sessionId: String?)
+
     /** 全局横幅报错（空串 / null 忽略）。 */
     fun reportError(message: String?)
 

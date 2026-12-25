@@ -1995,10 +1995,11 @@ private fun WxVoiceBubble(
         }
         if (expanded && inner.isNotBlank()) {
             val ink = Wx.fg0.copy(alpha = 0.45f)
+            // 「内心」行占满气泡宽度、整行可点（2026-12-25 五期；文本气泡本来就是整行）。
             val toggle = if (interactive) {
-                Modifier.clickable(onClick = onToggleInner).padding(vertical = 2.dp)
+                Modifier.fillMaxWidth().clickable(onClick = onToggleInner).padding(vertical = 2.dp)
             } else {
-                Modifier.padding(vertical = 2.dp)
+                Modifier.fillMaxWidth().padding(vertical = 2.dp)
             }
             if (innerOpen) {
                 Spacer(Modifier.height(4.dp))

@@ -936,6 +936,12 @@ class WechatViewModel(
         return true
     }
 
+    /** 重读存档并回写页面数据（正式聊天 runReply 收尾那行的提炼；临时会话轮结束 / 配图落地也走它）。 */
+    override suspend fun refreshPhoneData(sessionId: String?) {
+        if (sessionId == null || _sessionId.value == null) return
+        runCatching { readPhone(sessionId) }.getOrNull()?.let { _data.value = it }
+    }
+
     // ----------------------------------------------------------------------
     // Chats
     // ----------------------------------------------------------------------

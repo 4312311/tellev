@@ -680,6 +680,8 @@ class WechatComms(
         override val chatId: String,
         private val userTurnText: String,
         private val mediaScope: CoroutineScope?,
+        /** 每张配图落地（成功 / 失败）后的回调（2026-12-25 五期：临时会话也要回刷页面数据）。 */
+        private val onMediaSettled: suspend () -> Unit = {},
     ) : ChatRoundStrategy {
 
         // 「生成回复」按钮的一轮没有新的待回复消息（触发语境由 userTurnText 携带）；
@@ -853,7 +855,7 @@ class WechatComms(
             // 与正式聊天同一口径；生图不扣住这一轮的忙态 / 计时）。
             val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
             if (media.isNotEmpty()) {
-                val job: suspend () -> Unit = { startMedia(sessionId, storeChatId, media) }
+                val job: suspend () -> Unit = { startMedia(sessionId, storeChatId, media, onMediaSettled) }
                 if (mediaScope != null) mediaScope.launch { job() } else job()
             }
             return RoundApply(
@@ -1242,7 +1244,12 @@ class WechatComms(
         /** 这轮的触发语境（新消息文本，或「我发了一个红包」式的动作提醒）。 */
         userTurnText: String,
         mediaScope: CoroutineScope? = null,
-    ): CallRoundResult = runRound(sessionId, NearbyRoundStrategy(sessionId, personId, userTurnText, mediaScope)) { true }
+        /** 每张配图落地后的回调（与正式聊天 onMediaSettled 等价；调用方回刷页面数据）。 */
+        onMediaSettled: suspend () -> Unit = {},
+    ): CallRoundResult = runRound(
+        sessionId,
+        NearbyRoundStrategy(sessionId, personId, userTurnText, mediaScope, onMediaSettled),
+    ) { true }
 
     /**
      * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（世界书
