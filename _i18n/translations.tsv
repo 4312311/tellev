@@ -2614,7 +2614,9 @@ wx_hi_incoming_text_no_reason	They enjoyed the chat and want to add you as a fri
 wx_hi_incoming_accept	Accept	同意	수락
 wx_hi_incoming_decline	Decline	婉拒	정중히 거절
 wx_hi_incoming_declined_note	You declined their friend request.	相手の友達申請を断りました。	상대의 친구 신청을 거절했습니다.
-wx_nearby_elapsed_label	How much time passed	どれだけ経過したか	얼마나 지났는지
+wx_nearby_elapsed_label	How much time will pass after this refresh	今回の更新後に時間はどれだけ経過するか	이번 새로고침 후 시간이 얼마나 지날까요
+wx_nearby_refresh_moods	只刷新心情	気分だけ更新	기분만 새로고침
+wx_nearby_refresh_moods_too	同时刷新附近人状态	近くの人の状態も一緒に更新	근처 사람 상태도 함께 새로고침
 wx_nearby_elapsed_value	%1$d h %2$d min	%1$d時間%2$d分	%1$d시간 %2$d분
 wx_nearby_worldbook_text	Scan the world book view for characters that have not appeared yet, and refresh everyone's mood and status. Pick how much time passed to fast-forward the world.	ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。	월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. '경과 시간'을 선택하면 세계가 그만큼 빨리 감깁니다.
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작

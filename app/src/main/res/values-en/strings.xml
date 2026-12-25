@@ -2312,6 +2312,8 @@
     <string name="wx_nearby_refresh_batch">Refresh</string>
     <string name="wx_nearby_refresh_random">Refresh random strangers</string>
     <string name="wx_nearby_refresh_worldbook">Refresh world book strangers</string>
+    <string name="wx_nearby_refresh_moods">只刷新心情</string>
+    <string name="wx_nearby_refresh_moods_too">同时刷新附近人状态</string>
     <string name="wx_nearby_empty_guide">Tap the buttons above to generate people nearby</string>
     <string name="wx_nearby_delete_is_contact">Already a friend — delete them from Contacts</string>
     <string name="wx_discover_map_entry">Map</string>
@@ -2639,7 +2641,7 @@
     <string name="wx_hi_incoming_accept">Accept</string>
     <string name="wx_hi_incoming_decline">Decline</string>
     <string name="wx_hi_incoming_declined_note">You declined their friend request.</string>
-    <string name="wx_nearby_elapsed_label">How much time passed</string>
+    <string name="wx_nearby_elapsed_label">How much time will pass after this refresh</string>
     <string name="wx_nearby_elapsed_value">%1$d h %2$d min</string>
     <string name="wx_nearby_worldbook_text">Scan the world book view for characters that have not appeared yet, and refresh everyone\'s mood and status. Pick how much time passed to fast-forward the world.</string>
     <string name="wx_nearby_worldbook_confirm">Start refresh</string>

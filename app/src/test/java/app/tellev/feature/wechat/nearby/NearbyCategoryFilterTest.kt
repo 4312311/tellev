@@ -83,4 +83,17 @@ class NearbyCategoryFilterTest {
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_GREETED_ME))
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_UNREAD))
     }
+
+    @Test
+    fun `mood refresh targets drop this round's new people when serial`() {
+        val old = person("old", promotedContactId = "c1")
+        val fresh = person("fresh", isNew = true)
+        val data = WechatData(nearbyPeople = listOf(old, fresh))
+        // 强制全量：本地人都在（转正者也刷），排除名单直接不进请求。
+        val forced = nearbyMoodRefreshTargets(data, force = true, segment = "seg", excludePersonIds = setOf("fresh"))
+        assertEquals(listOf("old"), forced.map { it.id })
+        // 不带排除名单（并行分支）：全量都在。
+        val all = nearbyMoodRefreshTargets(data, force = true, segment = "seg")
+        assertEquals(listOf("old", "fresh"), all.map { it.id })
+    }
 }

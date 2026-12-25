@@ -120,8 +120,10 @@ internal fun WechatNearbyPage(
     var tagPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var blockPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var refreshConfirm by rememberSaveable { mutableStateOf(false) }
-    // 「刷新世界书陌生人」弹层（V4 §1.1：原来直接跑，现在先选「过去了多久」再确认）。
+    // 「刷新世界书陌生人」弹层（V4 §1.1：原来直接跑，现在先选时间再确认）。
     var worldbookDialog by rememberSaveable { mutableStateOf(false) }
+    // 「只刷新心情」弹层（V5 §3.2：只有时间一行，可填 0）。
+    var moodOnlyDialog by rememberSaveable { mutableStateOf(false) }
     // 右上角 ⋯ 菜单 + 两页上下文设置（2026-12-25 从「我」页迁来：生成新人 nearbyContext、
     // 刷新心情 refreshContext 各一页；世界书扫描不走开关，在生成页脚注里说明）。
     // 两页互斥，用单一可空状态而不是两个布尔——不可能同时开、编辑必然落对配置。
@@ -263,7 +265,8 @@ internal fun WechatNearbyPage(
                 people = localPeople,
                 breakdown = nearbyCategoryCounts(data, localPeople),
             )
-            // 两个手动刷新按钮（V3 §1.2 / §1.3）：busy 共用、生成中均禁点；世界书视野变了按钮②闪烁。
+            // 三个手动刷新按钮（V3 §1.2 / §1.3 + V5 §3.2 只刷心情）：busy 共用、生成中均禁点；
+            // 世界书视野变了按钮②闪烁。
             NearbyRefreshButtons(
                 busy = busy,
                 worldbookDirty = worldbookDirty,
@@ -277,6 +280,7 @@ internal fun WechatNearbyPage(
                     }
                 },
                 onRefreshWorldbook = { if (!busy) worldbookDialog = true },
+                onRefreshMoodsOnly = { if (!busy) moodOnlyDialog = true },
             )
             NearbyTabs(selected = tab, onSelect = { tab = it })
             if (tab == 1) {
@@ -586,10 +590,10 @@ internal fun WechatNearbyPage(
         NearbyRefreshConfirmDialog(
             data = data,
             onDismiss = { refreshConfirm = false },
-            onConfirm = { keptIds, elapsedMinutes ->
+            onConfirm = { keptIds, elapsedMinutes, refreshMoodsToo ->
                 val candidates = nearbyRefreshCandidates(data)
                 val dropIds = candidates.filterNot { it.id in keptIds }.mapTo(HashSet()) { it.id }
-                module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds), elapsedMinutes)
+                module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds), elapsedMinutes, refreshMoodsToo)
                 refreshConfirm = false
             },
         )
@@ -598,9 +602,19 @@ internal fun WechatNearbyPage(
     if (worldbookDialog) {
         NearbyWorldbookDialog(
             onDismiss = { worldbookDialog = false },
-            onConfirm = { elapsedMinutes ->
-                module.refreshWorldbooks(elapsedMinutes)
+            onConfirm = { elapsedMinutes, refreshMoodsToo ->
+                module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo)
                 worldbookDialog = false
+            },
+        )
+    }
+
+    if (moodOnlyDialog) {
+        NearbyMoodOnlyDialog(
+            onDismiss = { moodOnlyDialog = false },
+            onConfirm = { elapsedMinutes ->
+                module.refreshMoodsOnly(elapsedMinutes)
+                moodOnlyDialog = false
             },
         )
     }
@@ -608,8 +622,8 @@ internal fun WechatNearbyPage(
     if (createDialog) {
         NearbyCreateDialog(
             onDismiss = { createDialog = false },
-            onCreate = { prompt, count, elapsedMinutes ->
-                module.createNearby(prompt, count, elapsedMinutes)
+            onCreate = { prompt, count, elapsedMinutes, refreshMoodsToo ->
+                module.createNearby(prompt, count, elapsedMinutes, refreshMoodsToo)
                 createDialog = false
             },
         )
@@ -679,8 +693,8 @@ private fun PersonRow(
 }
 
 /**
- * 两个手动刷新按钮（V3 §1.2 / §1.3）：繁忙时都变淡且不可点；世界书视野变了时按钮②无限呼吸闪烁
- * （点过之后无论结果如何都停）。
+ * 三个手动刷新按钮（V3 §1.2 / §1.3 + V5 §3.2「只刷新心情」）：繁忙时都变淡且不可点；
+ * 世界书视野变了时按钮②无限呼吸闪烁（点过之后无论结果如何都停）。
  */
 @Composable
 private fun NearbyRefreshButtons(
@@ -688,6 +702,7 @@ private fun NearbyRefreshButtons(
     worldbookDirty: Boolean,
     onRefreshRandom: () -> Unit,
     onRefreshWorldbook: () -> Unit,
+    onRefreshMoodsOnly: () -> Unit,
 ) {
     val transition = rememberInfiniteTransition(label = "nearby-worldbook-blink")
     val blink by transition.animateFloat(
@@ -711,6 +726,12 @@ private fun NearbyRefreshButtons(
             enabled = !busy,
             onClick = onRefreshWorldbook,
             alpha = if (worldbookDirty) blink else 1f,
+            modifier = Modifier.weight(1f),
+        )
+        NearbyRefreshButton(
+            text = stringResource(R.string.wx_nearby_refresh_moods),
+            enabled = !busy,
+            onClick = onRefreshMoodsOnly,
             modifier = Modifier.weight(1f),
         )
     }
@@ -903,14 +924,15 @@ private fun NearbyTabs(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 /**
- * 「＋ 想让附近有谁？」弹层：提示词 + 人数（1~5）+ 时间快进（V4 §1.1）→ createNearby
- * （第 3 类，创建即持久）。
+ * 「＋ 想让附近有谁？」弹层：提示词 + 人数（1~5）+ 时间快进（V4 §1.1）+ 复选「同时刷新附近人状态」
+ * （V5 §3.2，默认勾）→ createNearby（第 3 类，创建即持久）。
  */
 @Composable
-private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int, Long) -> Unit) {
+private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int, Long, Boolean) -> Unit) {
     var prompt by rememberSaveable { mutableStateOf("") }
     var count by rememberSaveable { mutableIntStateOf(2) }
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
+    var refreshMoodsToo by rememberSaveable { mutableStateOf(true) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_create_entry),
@@ -935,12 +957,13 @@ private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int, Lo
                     WxTextButton(text = "＋", onClick = { if (count < NEARBY_CREATE_MAX) count += 1 })
                 }
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+                NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
             }
         },
         confirmText = stringResource(R.string.wx_nearby_create_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
         confirmEnabled = prompt.isNotBlank(),
-        onConfirm = { onCreate(prompt.trim(), count, elapsedMinutes) },
+        onConfirm = { onCreate(prompt.trim(), count, elapsedMinutes, refreshMoodsToo) },
     )
 }
 
@@ -948,11 +971,12 @@ private fun NearbyCreateDialog(onDismiss: () -> Unit, onCreate: (String, Int, Lo
 private const val NEARBY_CREATE_MAX = 5
 
 /**
- * 「刷新世界书陌生人」弹层（V4 §1.1）：原来点按钮直接跑，现在先一句说明 + 时间快进 + 确认。
+ * 「刷新世界书陌生人」弹层（V4 §1.1）：原来点按钮直接跑，现在先一句说明 + 时间快进 + 复选 + 确认。
  */
 @Composable
-private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
+private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long, Boolean) -> Unit) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
+    var refreshMoodsToo by rememberSaveable { mutableStateOf(true) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_worldbook),
@@ -965,12 +989,55 @@ private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Un
                     color = Wx.fg1,
                 )
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+                NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
             }
         },
         confirmText = stringResource(R.string.wx_nearby_worldbook_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
+        onConfirm = { onConfirm(elapsedMinutes, refreshMoodsToo) },
+    )
+}
+
+/** 「只刷新心情」弹层（V5 §3.2）：只有时间一行（可填 0 = 不快进只刷），无复选框。 */
+@Composable
+private fun NearbyMoodOnlyDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
+    var elapsedMinutes by rememberSaveable { mutableLongStateOf(0L) }
+    WxDialog(
+        onDismiss = onDismiss,
+        title = stringResource(R.string.wx_nearby_refresh_moods),
+        content = {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+            }
+        },
+        confirmText = stringResource(R.string.wx_nearby_confirm),
+        dismissText = stringResource(R.string.wx_nearby_cancel),
         onConfirm = { onConfirm(elapsedMinutes) },
     )
+}
+
+/** 弹窗里的「同时刷新附近人状态」复选行（V5 §3.2，默认勾；不勾 = 只建人不刷心情）。 */
+@Composable
+private fun NearbyRefreshMoodsRow(checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 2.dp),
+    ) {
+        Text(
+            if (checked) "☑" else "☐",
+            fontSize = 17.sp,
+            color = if (checked) Wx.brand else Wx.fg2,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.wx_nearby_refresh_moods_too),
+            fontSize = 13.sp,
+            color = Wx.fg1,
+        )
+    }
 }
 
 /**
@@ -1105,13 +1172,13 @@ private fun NearbyTagDialog(
  * 换一批确认层（V2 §9.3）：列出所有「可刷」的随机陌生人（排除世界书角色、用户创建、已转正），
  * 勾选语义 = **保留**；默认只勾聊过天 / 有标签的人；「全部保留」全选 / 再点全不选；
  * 确认时没勾的人刷掉，勾着的空白新人自动打「保留」标签（下次默认继续勾）。
- * 层内加「过去了多久」时间控件（V4 §1.1），确认后世界快进对应时长。
+ * 层内加时间控件（V4 §1.1）+ 复选「同时刷新附近人状态」（V5 §3.2，默认勾），确认后世界快进对应时长。
  */
 @Composable
 private fun NearbyRefreshConfirmDialog(
     data: app.tellev.core.wechat.WechatData,
     onDismiss: () -> Unit,
-    onConfirm: (Set<String>, Long) -> Unit,
+    onConfirm: (Set<String>, Long, Boolean) -> Unit,
 ) {
     // 可刷的人：本地、非世界书角色、非用户创建、未转正（纯函数供单测，UI 直接用同一份）。
     val candidates = remember(data.nearbyPeople) { nearbyRefreshCandidates(data) }
@@ -1120,6 +1187,7 @@ private fun NearbyRefreshConfirmDialog(
         mutableStateListOf<String>().apply { addAll(nearbyRefreshDefaultKept(candidates)) }
     }
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
+    var refreshMoodsToo by rememberSaveable { mutableStateOf(true) }
     val allKept = candidates.isNotEmpty() && kept.size == candidates.size
     WxDialog(
         onDismiss = onDismiss,
@@ -1127,6 +1195,7 @@ private fun NearbyRefreshConfirmDialog(
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+                NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1171,7 +1240,7 @@ private fun NearbyRefreshConfirmDialog(
         },
         confirmText = stringResource(R.string.wx_nearby_refresh_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(kept.toSet(), elapsedMinutes) },
+        onConfirm = { onConfirm(kept.toSet(), elapsedMinutes, refreshMoodsToo) },
     )
 }
 

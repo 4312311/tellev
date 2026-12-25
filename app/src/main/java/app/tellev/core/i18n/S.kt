@@ -2315,6 +2315,8 @@ object S {
     const val wx_nearby_refresh_batch = "wx_nearby_refresh_batch"
     const val wx_nearby_refresh_random = "wx_nearby_refresh_random"
     const val wx_nearby_refresh_worldbook = "wx_nearby_refresh_worldbook"
+    const val wx_nearby_refresh_moods = "wx_nearby_refresh_moods"
+    const val wx_nearby_refresh_moods_too = "wx_nearby_refresh_moods_too"
     const val wx_nearby_empty_guide = "wx_nearby_empty_guide"
     const val wx_nearby_delete_is_contact = "wx_nearby_delete_is_contact"
     const val wx_discover_map_entry = "wx_discover_map_entry"
@@ -2661,7 +2663,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2649).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2651).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4997,6 +4999,8 @@ object S {
         "wx_nearby_refresh_batch" to R.string.wx_nearby_refresh_batch,
         "wx_nearby_refresh_random" to R.string.wx_nearby_refresh_random,
         "wx_nearby_refresh_worldbook" to R.string.wx_nearby_refresh_worldbook,
+        "wx_nearby_refresh_moods" to R.string.wx_nearby_refresh_moods,
+        "wx_nearby_refresh_moods_too" to R.string.wx_nearby_refresh_moods_too,
         "wx_nearby_empty_guide" to R.string.wx_nearby_empty_guide,
         "wx_nearby_delete_is_contact" to R.string.wx_nearby_delete_is_contact,
         "wx_discover_map_entry" to R.string.wx_discover_map_entry,
@@ -5085,10 +5089,10 @@ object S {
         "wx_map_no_one" to R.string.wx_map_no_one,
         "wx_map_view_profile" to R.string.wx_map_view_profile,
         "wx_map_send_message" to R.string.wx_map_send_message,
-        "wx_map_call" to R.string.wx_map_call,
-        "wx_map_encounter" to R.string.wx_map_encounter,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_call" to R.string.wx_map_call,
+        "wx_map_encounter" to R.string.wx_map_encounter,
         "wx_map_rename" to R.string.wx_map_rename,
         "wx_map_rename_hint" to R.string.wx_map_rename_hint,
         "wx_map_far_tag" to R.string.wx_map_far_tag,
@@ -5340,7 +5344,7 @@ object S {
         "wx_nearby_menu_serial" to R.string.wx_nearby_menu_serial,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2649).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2651).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7676,6 +7680,8 @@ object S {
         "wx_nearby_refresh_batch" to "换一批",
         "wx_nearby_refresh_random" to "刷新随机陌生人",
         "wx_nearby_refresh_worldbook" to "刷新世界书陌生人",
+        "wx_nearby_refresh_moods" to "只刷新心情",
+        "wx_nearby_refresh_moods_too" to "同时刷新附近人状态",
         "wx_nearby_empty_guide" to "点上方按钮，生成附近的人",
         "wx_nearby_delete_is_contact" to "已是好友，请到通讯录删除",
         "wx_discover_map_entry" to "地图",
@@ -7764,10 +7770,10 @@ object S {
         "wx_map_no_one" to "这里现在没有人",
         "wx_map_view_profile" to "看档案",
         "wx_map_send_message" to "发消息",
-        "wx_map_call" to "打电话",
-        "wx_map_encounter" to "去这里·偶遇",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_call" to "打电话",
+        "wx_map_encounter" to "去这里·偶遇",
         "wx_map_rename" to "改名",
         "wx_map_rename_hint" to "输入新的名字",
         "wx_map_far_tag" to "远方",
@@ -8005,7 +8011,7 @@ object S {
         "wx_hi_incoming_accept" to "同意",
         "wx_hi_incoming_decline" to "婉拒",
         "wx_hi_incoming_declined_note" to "你婉拒了对方的好友申请",
-        "wx_nearby_elapsed_label" to "过去了多久",
+        "wx_nearby_elapsed_label" to "本次刷新后时间会过去多久",
         "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
         "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。",
         "wx_nearby_worldbook_confirm" to "开始刷新",

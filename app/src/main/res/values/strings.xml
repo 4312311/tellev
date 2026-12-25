@@ -2312,6 +2312,8 @@
     <string name="wx_nearby_refresh_batch">换一批</string>
     <string name="wx_nearby_refresh_random">刷新随机陌生人</string>
     <string name="wx_nearby_refresh_worldbook">刷新世界书陌生人</string>
+    <string name="wx_nearby_refresh_moods">只刷新心情</string>
+    <string name="wx_nearby_refresh_moods_too">同时刷新附近人状态</string>
     <string name="wx_nearby_empty_guide">点上方按钮，生成附近的人</string>
     <string name="wx_nearby_delete_is_contact">已是好友，请到通讯录删除</string>
     <string name="wx_discover_map_entry">地图</string>
@@ -2639,7 +2641,7 @@
     <string name="wx_hi_incoming_accept">同意</string>
     <string name="wx_hi_incoming_decline">婉拒</string>
     <string name="wx_hi_incoming_declined_note">你婉拒了对方的好友申请</string>
-    <string name="wx_nearby_elapsed_label">过去了多久</string>
+    <string name="wx_nearby_elapsed_label">本次刷新后时间会过去多久</string>
     <string name="wx_nearby_elapsed_value">%1$d 小时 %2$d 分</string>
     <string name="wx_nearby_worldbook_text">按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。</string>
     <string name="wx_nearby_worldbook_confirm">开始刷新</string>
