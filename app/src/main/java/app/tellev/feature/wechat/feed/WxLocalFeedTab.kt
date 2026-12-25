@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -452,8 +450,9 @@ private fun ParticipantPickDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_activity_pick_manual),
         content = {
+            // WxDialog 内容区已自带滚动列，这里不能再套 verticalScroll（嵌套拿无限高约束会崩）。
             Column(
-                Modifier.fillMaxWidth().padding(top = 12.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (candidates.isEmpty()) {
