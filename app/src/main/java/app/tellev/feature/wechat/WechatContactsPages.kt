@@ -528,33 +528,82 @@ internal fun AvatarCropDialog(
 // Group dialogs (new / edit share the member picker)
 // ----------------------------------------------------------------------
 
-/** 成员选择列表：头像 + 名字 + 行尾勾选，选中的行名字变绿。 */
+/**
+ * 成员选择列表：头像 + 名字 + 行尾勾选，选中的行名字变绿。
+ * 两节（拍板 #9 群成员支持附近的人）：联系人一节 + 本地未转正的附近的人一节
+ * （雾团 / 已转正的不列——转正者就是联系人，是同一个人）。
+ */
 @Composable
 private fun WxMemberPicker(data: WechatData, selected: Set<String>, onToggle: (String) -> Unit, modifier: Modifier = Modifier) {
-    if (data.contacts.isEmpty()) {
+    val nearbyCandidates = data.nearbyPeople.filter { it.region.isBlank() && it.promotedContactId == null }
+    if (data.contacts.isEmpty() && nearbyCandidates.isEmpty()) {
         Text(stringResource(R.string.wx_empty_contacts), fontSize = 13.sp, color = Wx.fg1, modifier = modifier)
         return
     }
     LazyColumn(modifier = modifier.height(264.dp)) {
-        items(data.contacts, key = { it.id }) { c ->
-            val picked = c.id in selected
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggle(c.id) }
-                    .padding(horizontal = 4.dp, vertical = 7.dp),
-            ) {
-                WxContactAvatar(data = data, contactId = c.id, size = 36.dp)
-                Spacer(Modifier.width(12.dp))
+        if (data.contacts.isNotEmpty()) {
+            item(key = "header-contacts") {
                 Text(
-                    c.displayName(),
-                    fontSize = 15.sp,
-                    color = if (picked) Wx.brand else Wx.fg0,
-                    fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.wx_tab_contacts),
+                    fontSize = 12.sp, color = Wx.fg1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                 )
-                Checkbox(checked = picked, onCheckedChange = null)
+            }
+            items(data.contacts, key = { "c-${it.id}" }) { c ->
+                val picked = c.id in selected
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggle(c.id) }
+                        .padding(horizontal = 4.dp, vertical = 7.dp),
+                ) {
+                    WxContactAvatar(data = data, contactId = c.id, size = 36.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        c.displayName(),
+                        fontSize = 15.sp,
+                        color = if (picked) Wx.brand else Wx.fg0,
+                        fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Checkbox(checked = picked, onCheckedChange = null)
+                }
+            }
+        }
+        if (nearbyCandidates.isNotEmpty()) {
+            item(key = "header-nearby") {
+                Text(
+                    stringResource(R.string.wx_nearby_title),
+                    fontSize = 12.sp, color = Wx.fg1,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+            }
+            items(nearbyCandidates, key = { "n-${it.id}" }) { p ->
+                val picked = p.id in selected
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggle(p.id) }
+                        .padding(horizontal = 4.dp, vertical = 7.dp),
+                ) {
+                    // 附近成员头像走档案投影（与联系人同一套回退）。
+                    WxAvatar(
+                        file = rememberWxAvatarFile(data.groupMember(p.id)),
+                        name = p.name,
+                        size = 36.dp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        p.name,
+                        fontSize = 15.sp,
+                        color = if (picked) Wx.brand else Wx.fg0,
+                        fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Checkbox(checked = picked, onCheckedChange = null)
+                }
             }
         }
     }

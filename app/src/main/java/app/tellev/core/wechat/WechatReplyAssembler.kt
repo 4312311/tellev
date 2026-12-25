@@ -35,7 +35,7 @@ object WechatReplyAssembler {
      * 发送人名、引用名与动作归属名都会空。正式联系人传 null，名册与原来完全一致。
      */
     private fun memberRefs(data: WechatData, chat: WxChat, peerName: String?): List<MemberRef> {
-        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+        val members = WechatPromptKit.chatMembers(chat).mapNotNull { data.groupMember(it) }
             .map { MemberRef(it.id, it.displayName(), it.nickname) }
         if (chat.type == WX_CHAT_GROUP || peerName.isNullOrBlank()) return members
         if (chat.contactId.isBlank() || members.any { it.id == chat.contactId }) return members

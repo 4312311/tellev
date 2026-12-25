@@ -1077,7 +1077,7 @@ object WechatPromptKit {
         return buildString {
             append("群聊（只能使用这些群名，以及其中列出的成员名字）：\n")
             groups.forEach { g ->
-                val members = WechatPromptKit.chatMembers(g).mapNotNull { data.contact(it) }.map(::contactPromptName)
+                val members = WechatPromptKit.chatMembers(g).mapNotNull { data.groupMember(it) }.map(::contactPromptName)
                 append("- ").append(g.groupName.ifBlank { "（未命名群）" }).append("：成员 ").append(members.joinToString("、")).append('\n')
             }
         }.trimEnd('\n')
@@ -1753,6 +1753,9 @@ object WechatPromptKit {
         /** 陌生人的视频通话框架（[WechatGreetingOps.greetingFrameText] callScene 出）：
          *  非空时替换下面的简版临时 persona——通话里的陌生人带完整档案 / 心情 / 隐藏层 / 态度。 */
         nearbyCallText: String = "",
+        /** 活动群窗口的【活动信息】段（拍板 #10，恒注 + activityGroupContext 的动态/我节）：
+         *  非空时插在群成员名单之后。 */
+        activityInfoText: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1778,6 +1781,8 @@ object WechatPromptKit {
         sb.append("当前时间：${vars.getValue("time")}\n")
         if (chat.type == WX_CHAT_GROUP) {
             sb.append("群成员名单：${vars.getValue("members")}\n")
+            // 活动群（拍板 #10）：活动信息贴着成员名单，AI 才知道这群为什么存在。
+            if (activityInfoText.isNotBlank()) sb.append("\n【活动信息】\n$activityInfoText\n")
         }
         if (historyText.isNotBlank()) {
             // Legend so the history lines read the same way to the model as its own output.
@@ -1807,7 +1812,7 @@ object WechatPromptKit {
                 val persona = WechatGreetingOps.contactPersonaText(tempPeer)
                 if (persona.isNotBlank()) append("，人设：").append(expandNames(persona))
             }
-        } else chatMembers(chat).mapNotNull { data.contact(it) }
+        } else chatMembers(chat).mapNotNull { data.groupMember(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 val line = WechatGreetingOps.contactPromptLine(data, c)
@@ -1893,7 +1898,7 @@ object WechatPromptKit {
                 val persona = WechatGreetingOps.contactPersonaText(tempPeer)
                 if (persona.isNotBlank()) append("，人设：").append(expandNames(persona))
             }
-        } else chatMembers(chat).mapNotNull { data.contact(it) }
+        } else chatMembers(chat).mapNotNull { data.groupMember(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 val line = WechatGreetingOps.contactPromptLine(data, c)
@@ -1926,7 +1931,7 @@ object WechatPromptKit {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis))
         val tempPeer = data.temporaryPeer(chat)
         val members = if (tempPeer != null) tempPeer.name
-        else chatMembers(chat).mapNotNull { data.contact(it) }
+        else chatMembers(chat).mapNotNull { data.groupMember(it) }
             .joinToString("、", transform = ::contactPromptName)
         return mapOf(
             "user" to data.userInfo.nickname.ifBlank { "User" },
@@ -2089,13 +2094,21 @@ object WechatPromptKit {
         val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
             (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         val privates = data.chats
-            .filter { it.type == WX_CHAT_SINGLE && it.contactId in chat.memberIds }
+            // 群成员与用户的私聊（拍板 #9 群成员含附近的人）：正式私聊按 contactId、
+            // 陌生人临时会话按 nearbyPersonId，都算成员私聊。
+            .filter {
+                it.type == WX_CHAT_SINGLE && (
+                    it.contactId in chat.memberIds ||
+                        (it.nearbyPersonId.isNotBlank() && it.nearbyPersonId in chat.memberIds)
+                    )
+            }
             .map { c -> c.copy(messages = c.messages.filter { it.createdAtMillis >= cutoff }) }
             .filter { it.messages.isNotEmpty() }
             .sortedByDescending { it.messages.last().createdAtMillis }
         if (privates.isEmpty()) return ""
         val blocks = privates.map { c ->
-            val name = data.contact(c.contactId)?.let(::contactPromptName).orEmpty().ifBlank { "（未命名）" }
+            val name = data.groupMember(c.contactId.ifBlank { c.nearbyPersonId })
+                ?.let(::contactPromptName).orEmpty().ifBlank { "（未命名）" }
             "◆ 私聊「$name」\n" + formatHistory(data, c, perChatLimit, mediaTier, mediaFullCount = mediaFullCount)
         }
         return GROUP_MEMBER_PRIVATE_HEADER + "\n\n" + blocks.joinToString("\n\n")
@@ -2471,6 +2484,8 @@ object WechatPromptKit {
         worldBookImageRules: Boolean = false,
         callHistoryNote: String = "",
         locationSection: String = "",
+        /** 活动群的【活动信息】段（拍板 #10，恒注）：垫在优先级声明之后（位置声明是单聊专有，两者不重叠）。 */
+        activitySection: String = "",
     ): String =
         WECHAT_WORLD_LINE + "\n\n" +
             expandMacros(
@@ -2482,6 +2497,7 @@ object WechatPromptKit {
         ) + "\n\n" +
             (if (callHistoryNote.isBlank()) "" else callHistoryNote + "\n\n") +
             PRESET_MODE_PRIORITY +
+            (if (activitySection.isBlank()) "" else "\n\n" + activitySection) +
             (if (locationSection.isBlank()) "" else "\n\n" + locationSection)
 
     /**

@@ -1009,7 +1009,7 @@ internal fun WechatChatWindow(
         // 群聊要选收款人（单聊默认转给对方，targetName 留空）。
         val members = remember(chat.id, data) {
             if (chat.type == WX_CHAT_GROUP) {
-                chat.memberIds.mapNotNull { data.contact(it) }.filter { it.id != WX_ME }
+                chat.memberIds.mapNotNull { data.groupMember(it) }.filter { it.id != WX_ME }
             } else {
                 emptyList()
             }

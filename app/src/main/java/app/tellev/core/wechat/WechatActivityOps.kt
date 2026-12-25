@@ -198,6 +198,41 @@ internal object WechatActivityOps {
         },
     )
 
+    /** 活动状态的中文名（[STATUS_OPEN]/[STATUS_LIVE]/[STATUS_ENDED]；未知原样返回）。 */
+    fun statusLabel(status: String): String = when (status) {
+        STATUS_OPEN -> "报名中"
+        STATUS_LIVE -> "进行中"
+        STATUS_ENDED -> "已结束"
+        else -> status
+    }
+
+    /**
+     * 【活动信息】段（2026-12-25 拍板 #10，恒注）：标题 / 说明 / 地点 / 开始时间（含
+     * 「X 小时后开始 / 已开始 X 分钟」）/ 发起人 / 报名者 / 状态。群聊窗口的 `chat.id` 是
+     * 某活动的 `groupId` 时，普通路径在群成员名单之后插这段；预设路径走尾注注入。
+     * `groupId` 不对应任何活动返回空串（调用方不插）。
+     */
+    fun activityInfoText(data: WechatData, groupId: String, nowMillis: Long): String {
+        val activity = data.activities.firstOrNull { it.groupId == groupId } ?: return ""
+        return buildString {
+            appendLine("活动：${activity.title}")
+            if (activity.description.isNotBlank()) appendLine("说明：${activity.description}")
+            val place = activity.placeName.takeIf { it.isNotBlank() }
+                ?.let { name -> data.map?.places?.firstOrNull { it.name == name }?.displayName ?: name }
+            if (place != null) appendLine("地点：$place")
+            appendLine("开始时间：${WechatNearbyGenerator.nowAnchor(activity.startMillis).ifBlank { "（未定）" }}")
+            if (activity.startMillis > nowMillis) {
+                appendLine("（${((activity.startMillis - nowMillis) / 3_600_000L).coerceAtLeast(1)} 小时后开始）")
+            } else {
+                appendLine("（已开始 ${((nowMillis - activity.startMillis) / 60_000L).coerceAtLeast(0)} 分钟）")
+            }
+            appendLine("发起人：" + data.groupMember(activity.organizerId)?.displayName().orEmpty().ifBlank { "我" })
+            val participants = activity.participantIds.mapNotNull { data.groupMember(it)?.displayName() }
+            if (participants.isNotEmpty()) appendLine("报名者：${participants.joinToString("、")}")
+            append("状态：${statusLabel(statusOf(activity, nowMillis))}")
+        }.trim()
+    }
+
     // ----------------------------------------------------------------------
     // 报名（AI 挑人 / 手动勾选）
     // ----------------------------------------------------------------------
@@ -334,9 +369,11 @@ internal object WechatActivityOps {
     data class OpeningLine(val name: String, val text: String, val senderId: String = "")
 
     /**
-     * 建活动群：附近参与者先用 [WechatGreetingOps.promoteToContact] 转正（参与者是持久
-     * 角色，群聊 UI 只认联系人），然后建 [WX_CHAT_GROUP]（成员 = 参与者的联系人 id）、
-     * activity 记 groupId、把 [lines] 作为 AI 开场消息落进群。
+     * 建活动群（2026-12-25 拍板 #9：**不再把附近参与者转正成联系人**）：附近的人以原 id
+     * 直接进群（[WechatData.groupMember] 负责读侧投影，联系人与附近的人档案已是同一份），
+     * 建 [WX_CHAT_GROUP]（成员 = 参与者原 id）、activity 记 groupId、把 [lines] 作为 AI
+     * 开场消息落进群。参与者日后转正时 id 不变（promoteToContact 沿用 person.id），
+     * memberIds 不用改。
      * 已建过群 / 已结束 / 没有可用成员的活动原样返回。
      */
     fun withActivityGroup(
@@ -348,36 +385,19 @@ internal object WechatActivityOps {
         val activity = data.activities.firstOrNull { it.id == activityId } ?: return data
         if (activity.groupId.isNotBlank() || activity.status == STATUS_ENDED) return data
 
-        // 参与者里的附近的人转正（已在档的联系人原样；重跑不会重复建）。
-        // promoteToContact 会顺带建一个（可能空的）私聊窗口：建群场景下把这次新冒出来的
-        // 空私聊清掉，聊天列表只留活动群（有打招呼历史的私聊不受影响）。
-        val knownChatIds = data.chats.mapTo(HashSet()) { it.id }
-        var current = data
-        val memberIds = mutableListOf<String>()
-        for (participantId in activity.participantIds) {
-            val person = current.nearbyPeople.firstOrNull { it.id == participantId }
-            val contactId = person?.promotedContactId
-                ?: current.contacts.firstOrNull { it.id == participantId }?.id
-                ?: run {
-                    current = WechatGreetingOps.promoteToContact(current, participantId, nowMillis)
-                    current.nearbyPeople.firstOrNull { it.id == participantId }?.promotedContactId
-                }
-            if (contactId != null && current.contacts.any { it.id == contactId } && contactId !in memberIds) {
-                memberIds += contactId
-            }
-        }
+        // 成员 = 参与者原 id（附近的人 id / 联系人 id 同一 id 空间）；转正兼容见上。
+        val memberIds = activity.participantIds.filter { id ->
+            data.nearbyPeople.any { it.id == id } || data.contacts.any { it.id == id }
+        }.distinct()
         if (memberIds.isEmpty()) return data
 
         val chatId = "wxc-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6)
         val messages = lines.mapNotNull { line ->
             val text = line.text.trim()
             if (text.isEmpty()) return@mapNotNull null
-            val sender = current.contacts.firstOrNull {
-                it.displayName() == line.name.trim() || it.nickname == line.name.trim()
-            }?.id ?: memberIds.first()
             WxMessage(
                 id = "wx-" + UUID.randomUUID().toString().substring(0, 8),
-                senderId = sender,
+                senderId = line.senderId.ifBlank { memberIds.first() },
                 senderName = line.name.trim(),
                 type = WX_MSG_TEXT,
                 text = text,
@@ -392,10 +412,9 @@ internal object WechatActivityOps {
             memberIds = memberIds,
             messages = messages,
         )
-        return current.copy(
-            chats = current.chats
-                .filterNot { it.id !in knownChatIds && it.type == WX_CHAT_SINGLE && it.messages.isEmpty() } + chat,
-            activities = current.activities.map {
+        return data.copy(
+            chats = data.chats + chat,
+            activities = data.activities.map {
                 if (it.id != activityId) it
                 else it.copy(groupId = chatId, participantIds = it.participantIds)
             },

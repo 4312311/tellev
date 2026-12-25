@@ -704,7 +704,8 @@ internal fun WxGroupAvatar(data: WechatData, chat: WxChat, size: Dp) {
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     rowMembers.forEach { memberId ->
-                        val contact = data.contact(memberId)
+                        // 群成员含附近的人（拍板 #9）：读侧投影拿头像 / 名字。
+                        val contact = data.groupMember(memberId)
                         WxAvatar(
                             file = rememberWxAvatarFile(contact),
                             name = contact?.displayName().orEmpty(),

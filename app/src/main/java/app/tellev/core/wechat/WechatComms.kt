@@ -991,18 +991,36 @@ class WechatComms(
                 )
             }
         }.orEmpty()
+        // 活动群（拍板 #10）：chat.id 是某活动的 groupId 时按 activityGroupContext 裁
+        // 背景段（普通与预设同一份开关），并拼【活动信息】（恒注）+ 动态 / 我节。
+        val activity = data.activities.firstOrNull { it.groupId == chat.id }
+        val actCfg = activity?.let { settings.activityGroupContext }
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
             chat = chat,
-            worldText = worldText,
-            storyContext = story,
-            characterContext = background.characterContext,
+            worldText = if (actCfg?.worldBook == false) "" else worldText,
+            storyContext = if (actCfg?.story == false) "" else story,
+            characterContext = if (actCfg?.character == false) "" else background.characterContext,
             nowMillis = nowMillis,
             historyText = historyText,
             peerGroupText = peerGroupText,
-            memberPrivateText = settings.memberPrivateText(data, chat),
+            // 聊天记录 = 群成员与用户的私聊（含临时会话），活动群按开关裁（默认开）。
+            memberPrivateText = if (actCfg?.chats == false) "" else settings.memberPrivateText(data, chat),
             nearbyCallText = nearbyCallText,
+            activityInfoText = activity?.let {
+                buildString {
+                    append(WechatActivityOps.activityInfoText(data, chat.id, nowMillis))
+                    if (actCfg?.feed == true) {
+                        val feed = moduleFeedText(data, actCfg)
+                        if (feed.isNotBlank()) append("\n\n【同城动态】\n" + feed)
+                    }
+                    if (actCfg?.me == true) {
+                        val me = moduleMeText(data, background)
+                        if (me.isNotBlank()) append("\n\n【我是谁】\n" + me)
+                    }
+                }
+            }.orEmpty(),
             expandNames = background::expand,
         )
     }
@@ -1026,7 +1044,7 @@ class WechatComms(
     /** 联系人挂的角色卡名（预设模式合成卡的 {{char}} 优先取它，与正文同源）；没挂卡返回 null。 */
     private suspend fun contactCardName(data: WechatData, chat: WxChat): String? =
         WechatPromptKit.chatMembers(chat).firstNotNullOfOrNull { id ->
-            data.contact(id)?.characterId?.takeIf { it.isNotBlank() }?.let { cid ->
+            data.groupMember(id)?.characterId?.takeIf { it.isNotBlank() }?.let { cid ->
                 runCatching { dataStore.readCharacter(cid) }.getOrNull()?.name?.takeIf { it.isNotBlank() }
             }
         }
@@ -1277,7 +1295,7 @@ class WechatComms(
         val cardName = contactCardName(data, chat)
             ?: background.characterName.takeIf { it.isNotBlank() }
             ?: data.chatPromptName(chat).ifBlank { "Assistant" }
-        val personaText = WechatPromptKit.chatMembers(chat).mapNotNull { data.contact(it) }
+        val personaText = WechatPromptKit.chatMembers(chat).mapNotNull { data.groupMember(it) }
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 val line = WechatGreetingOps.contactPromptLine(data, c)
@@ -1302,23 +1320,44 @@ class WechatComms(
             settings.effectiveMediaPromptFullCount,
         )
         val strip = settings.worldBookStripScripts
+        // 活动群（拍板 #10）：普通与预设两种模式按同一份 activityGroupContext 裁——
+        // 上下文设置不因开破限就少管几样。
+        val actCfg = data.activities.firstOrNull { it.groupId == chat.id }?.let { settings.activityGroupContext }
+        val actWorld = actCfg?.worldBook != false
+        val actCharacter = actCfg?.character != false
         // 世界书：开 = 剥脚本文字一份（关键词扫描并入聊天记录，§8）；关 = 整本书副本进引擎。
-        val worldText = if (strip) {
+        // 活动群的世界书开关关着时：楼层不垫、这次请求也不把手机世界书交给引擎。
+        val worldText = if (strip && actWorld) {
             buildWorldText(sessionId, settings, background, extraScanText = floors.joinToString("\n") { it.content })
         } else ""
-        val worldBooks = if (strip) emptyList() else worldBooksForEngine(sessionId, settings)
+        val worldBooks = if (strip && actWorld) emptyList() else worldBooksForEngine(sessionId, settings)
         val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
         // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
         // 不影响注入落位；「历史保持连续」开着时它们紧跟在注入块之后、贴着历史第一条。
         // 历史为空时说明行本来就不插，但世界书楼层仍要垫上（开关开）。
-        val floorsWithHeader = if (floors.isEmpty()) worldFloors else
+        // 活动群的成员私聊按聊天记录开关裁（默认开）。
+        val memberPrivate = if (actCfg?.chats == false) "" else settings.memberPrivateText(data, chat)
+        val baseFloors = if (floors.isEmpty()) worldFloors else
             WechatPromptKit.presetModeHeaderFloors(
-                data, chat, settings.peerGroupText(data, chat), settings.memberPrivateText(data, chat),
+                data, chat, settings.peerGroupText(data, chat), memberPrivate,
                 worldText = worldText,
-            ) + floors
+            )
+        // 活动群的动态 / 我节按开关垫进背景楼层（wxp-bg 一族）。
+        val actFloors = if (actCfg == null) emptyList() else buildList {
+            if (actCfg.feed) {
+                val feed = moduleFeedText(data, actCfg)
+                if (feed.isNotBlank()) add(ChatMessage(id = "wxp-feed", role = MessageRole.System, name = "", content = "【同城动态】\n\n$feed", createdAtMillis = 0L))
+            }
+            if (actCfg.me) {
+                val me = moduleMeText(data, background)
+                if (me.isNotBlank()) add(ChatMessage(id = "wxp-me", role = MessageRole.System, name = "", content = "【我是谁】\n$me", createdAtMillis = 0L))
+            }
+        }
+        val bgInsertAt = (baseFloors.indexOfFirst { it.id == "wxp-bg" } + 1).takeIf { it > 0 } ?: baseFloors.size
+        val floorsWithHeader = baseFloors.subList(0, bgInsertAt) + actFloors + baseFloors.subList(bgInsertAt, baseFloors.size) + floors
         return PromptBuildRequest(
-            character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
+            character = WechatPromptKit.presetModeCharacter(cardName, personaText, if (actCharacter) background.characterContext else ""),
             persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),
             messages = floorsWithHeader,
             worldBooks = worldBooks,

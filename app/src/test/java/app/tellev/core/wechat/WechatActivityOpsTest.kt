@@ -215,39 +215,100 @@ class WechatActivityOpsTest {
     // 落地微信群
     // ----------------------------------------------------------------------
 
-    @Test fun `group creation promotes nearby participants and records groupId`() {
+    @Test fun `activity info text carries title place time organizer participants and status`() {
+        // 拍板 #10：活动群上下文的恒注节。
+        val activity = aiActivity(maxPeople = 6, startMillis = now + 2 * hour)
+            .copy(description = "带上水", participantIds = listOf("n1", "阿澄"))
+        val data = dataWith(activities = listOf(activity))
+        val text = WechatActivityOps.activityInfoText(data, "群不存在", now)
+        assertEquals("", text)
+        // groupId 对不上返回空；下面用 withActivityGroup 建出真群再取。
+        val grouped = WechatActivityOps.withActivityGroup(
+            data, "a2", listOf(WechatActivityOps.OpeningLine("林夏", "嗨", senderId = "n1")), now,
+        )
+        val groupId = grouped.activities.single().groupId
+        val block = WechatActivityOps.activityInfoText(grouped, groupId, now)
+        assertTrue(block.contains("活动：江边夜跑"))
+        assertTrue(block.contains("带上水"))
+        assertTrue(block.contains("滨江路"))
+        assertTrue(block.contains("发起人：林夏"))
+        assertTrue(block.contains("报名者：林夏、阿澄"))
+        assertTrue(block.contains("状态：报名中"))
+        assertTrue(block.contains("小时后开始"))
+        // 已开始的活动带「已开始 X 分钟」。
+        val live = WechatActivityOps.activityInfoText(grouped, groupId, activity.startMillis + 5 * 60_000L)
+        assertTrue(live.contains("已开始"))
+        assertEquals("报名中", WechatActivityOps.statusLabel(WechatActivityOps.STATUS_OPEN))
+        assertEquals("进行中", WechatActivityOps.statusLabel(WechatActivityOps.STATUS_LIVE))
+        assertEquals("已结束", WechatActivityOps.statusLabel(WechatActivityOps.STATUS_ENDED))
+    }
+
+    @Test fun `group messages append ai lines for resolvable senders only`() {
+        val recruited = WechatActivityOps.withRecruits(
+            dataWith(activities = listOf(aiActivity())), "a2", listOf("n1", "n2"),
+        )
+        val grouped = WechatActivityOps.withActivityGroup(
+            recruited, "a2", emptyList(), now,
+        )
+        val groupId = grouped.activities.single().groupId
+        val updated = WechatActivityOps.withGroupMessages(
+            grouped, groupId,
+            listOf(
+                WechatActivityOps.OpeningLine("林夏", "到啦", senderId = "n1"),
+                WechatActivityOps.OpeningLine("陌生人", "我不是成员", senderId = ""),
+            ),
+            now + 1,
+        )
+        val chat = updated.chats.single()
+        assertEquals(1, chat.messages.size)
+        assertEquals("n1", chat.messages.single().senderId)
+        assertEquals("到啦", chat.messages.single().text)
+        assertTrue(chat.messages.single().fromAi)
+        // 群不在档：原样返回。
+        assertEquals(updated, WechatActivityOps.withGroupMessages(updated, "missing", listOf(WechatActivityOps.OpeningLine("a", "b", senderId = "n1")), now))
+    }
+
+    @Test fun `group creation keeps participants as is and records groupId`() {
+        // 拍板 #9：建群不再转正，附近的人以原 id 直接进群。
         val recruited = WechatActivityOps.withRecruits(
             dataWith(activities = listOf(aiActivity())), "a2", listOf("n1", "n2"),
         )
         val lines = listOf(
-            WechatActivityOps.OpeningLine("林夏", "群里好啊，几点集合？"),
-            WechatActivityOps.OpeningLine("周叶", "带上水就行吧"),
+            WechatActivityOps.OpeningLine("林夏", "群里好啊，几点集合？", senderId = "n1"),
+            WechatActivityOps.OpeningLine("周叶", "带上水就行吧", senderId = "n2"),
         )
         val updated = WechatActivityOps.withActivityGroup(recruited, "a2", lines, now)
-        // 两个附近参与者都转正了。
-        val promoted = updated.nearbyPeople.filter { it.promotedContactId != null }
-        assertEquals(2, promoted.size)
-        // 群建好了：成员是联系人 id，群名 = 活动标题，开场消息落在群里。
+        // 没有任何人被转正。
+        assertTrue(updated.nearbyPeople.all { it.promotedContactId == null })
+        assertEquals(updated.contacts, recruited.contacts)
+        // 群建好了：成员是参与者原 id，群名 = 活动标题，开场消息落在群里且归属正确。
         val chat = updated.chats.single()
         assertEquals(WX_CHAT_GROUP, chat.type)
         assertEquals("江边夜跑", chat.groupName)
-        assertEquals(2, chat.memberIds.size)
-        assertTrue(chat.memberIds.all { updated.contact(it) != null })
+        assertEquals(listOf("n1", "n2"), chat.memberIds)
         assertEquals(2, chat.messages.size)
         assertEquals("林夏", chat.messages[0].senderName)
-        assertEquals(chat.memberIds.first(), chat.messages[0].senderId)
+        assertEquals("n1", chat.messages[0].senderId)
+        assertEquals("n2", chat.messages[1].senderId)
         assertTrue(chat.messages.all { it.fromAi })
         // activity 记下群 id。
         assertEquals(chat.id, updated.activities.single().groupId)
         // 重复建群原样返回。
         assertEquals(updated, WechatActivityOps.withActivityGroup(updated, "a2", lines, now))
+        // 没带 senderId 的行退回第一个成员（旧调用方兼容）。
+        val fallback = WechatActivityOps.withActivityGroup(
+            recruited.copy(chats = emptyList(), activities = listOf(aiActivity().copy(participantIds = listOf("n1", "n2")))), "a2",
+            listOf(WechatActivityOps.OpeningLine("周叶", "谁都没说")),
+            now,
+        )
+        assertEquals(fallback.chats.single().memberIds.first(), fallback.chats.single().messages.single().senderId)
     }
 
     @Test fun `group creation keeps existing contact participants untouched`() {
         val activity = aiActivity().copy(participantIds = listOf("阿澄"))
         val updated = WechatActivityOps.withActivityGroup(
             dataWith(activities = listOf(activity)), "a2",
-            listOf(WechatActivityOps.OpeningLine("阿澄", "来来来")), now,
+            listOf(WechatActivityOps.OpeningLine("阿澄", "来来来", senderId = "阿澄")), now,
         )
         assertEquals(listOf("阿澄"), updated.chats.single().memberIds)
         assertTrue(updated.nearbyPeople.all { it.promotedContactId == null })
@@ -257,6 +318,9 @@ class WechatActivityOpsTest {
         val activity = aiActivity().copy(participantIds = emptyList())
         val data = dataWith(activities = listOf(activity))
         assertEquals(data, WechatActivityOps.withActivityGroup(data, "a2", listOf(WechatActivityOps.OpeningLine("x", "y")), now))
+        // 参与者两边都不在档（已被删）：不建群。
+        val ghost = aiActivity().copy(participantIds = listOf("ghost"))
+        assertEquals(dataWith(activities = listOf(ghost)), WechatActivityOps.withActivityGroup(dataWith(activities = listOf(ghost)), "a2", listOf(WechatActivityOps.OpeningLine("x", "y")), now))
         // 已结束的不建群。
         val endedData = data.copy(activities = listOf(activity.copy(status = WechatActivityOps.STATUS_ENDED)))
         assertEquals(endedData, WechatActivityOps.withActivityGroup(endedData, "a2", listOf(WechatActivityOps.OpeningLine("林夏", "hi")), now))
