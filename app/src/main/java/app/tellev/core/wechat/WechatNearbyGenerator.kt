@@ -168,8 +168,15 @@ internal object WechatNearbyGenerator {
         occupants: Map<String, List<String>> = emptyMap(),
         /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
         avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
+        /**
+         * 内容版本（2026-12-25 拍板 #1：跟「内容版本」总开关 [WechatSettings.contentTier]）：
+         * 文字版协议不出现 avatarPrompt / imagePrompt / videoPrompt；生图版两者可空；
+         * 视频版 avatarPrompt 可空 + 朋友圈 videoPrompt 可空。
+         */
+        mediaTier: String = WX_TIER_IMAGE,
     ): WxModulePrompt {
         val composition = batchComposition(count, genderMode, inputs.segmentKey)
+        val tier = normalizeTier(mediaTier)
         // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
         val head = wxModulePromptHead(WxModuleTaskKinds.NEARBY_BATCH) + "\n\n" +
             "你在为微信「附近的人」生成用户周围的一批陌生人。他们是世界观内的人，贴合角色卡与世界书，" +
@@ -260,12 +267,20 @@ internal object WechatNearbyGenerator {
             appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
             appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
             appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
-            appendLine("avatarPrompt 人物头像的生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
+            if (tier == WX_TIER_TEXT) {
+                appendLine("mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
+            } else {
+                appendLine("avatarPrompt 人物头像的生图提示词（可空）、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
+            }
             appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
             appendLine("home 家（必填，地点词典里的住宅类地点）、work 工作地（可空）、hangouts 常去地点（可多个）、")
             appendLine("homeStatus 深夜在家时的状态短句、workStatus 工作时的状态短句、hangoutStatus 出来玩时的状态短句、")
             appendLine("moments 这个人的朋友圈 4~6 条，按时间倒序：")
-            appendLine("  {\"text\",\"hoursAgo\"（几小时前发的：纯数字，单位小时，如 2、28；不要写「2小时前」这种文字），\"imagePrompt\"（可空），\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空），\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+            when (tier) {
+                WX_TIER_TEXT -> appendLine("  {\"text\",\"hoursAgo\"（几小时前发的：纯数字，单位小时，如 2、28；不要写「2小时前」这种文字），\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+                WX_TIER_IMAGE -> appendLine("  {\"text\",\"hoursAgo\"（几小时前发的：纯数字，单位小时，如 2、28；不要写「2小时前」这种文字），\"imagePrompt\"（可空），\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空），\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+                else -> appendLine("  {\"text\",\"hoursAgo\"（几小时前发的：纯数字，单位小时，如 2、28；不要写「2小时前」这种文字），\"videoPrompt\"（可空的英文视频提示词，3~5 秒一镜的画面），\"declare\"（这段视频的中文一句话图注，像发帖人写的；可空），\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+            }
             appendLine("【朋友圈要像这个人真会发的】贴合职业、阶层、性格、作息。可以让明面身份与真实身份之间露出一点缝隙")
             appendLine("（说自己是美容顾问，深夜定位却在会所；微商刷屏；富二代晒车；学生党吐槽早八）。")
             appendLine("不要把 secret 直接写出来。")
@@ -273,9 +288,14 @@ internal object WechatNearbyGenerator {
             appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
             appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
             // V5 §5.1/§5.2：头像提示词跟随「生成结果写法」设置 + 世界书生图规则引导
-            // （请求组装时追加，协议默认行不再写死英文；moments 的 imagePrompt 同样吃这条引导）。
-            appendLine("avatarPrompt / moments 的 imagePrompt 都是生图提示词：" + WechatPromptKit.globalImageRuleNote("世界书"))
-            appendLine(WechatPromptKit.avatarFormatRule(avatarFormat))
+            // （请求组装时追加，协议默认行不再写死英文；moments 的媒体提示词同样吃这条引导）。
+            if (tier != WX_TIER_TEXT) {
+                appendLine(
+                    (if (tier == WX_TIER_VIDEO) "avatarPrompt / moments 的 videoPrompt 都是生视频提示词" else "avatarPrompt / moments 的 imagePrompt 都是生图提示词") +
+                        "：" + WechatPromptKit.globalImageRuleNote("世界书"),
+                )
+                appendLine(WechatPromptKit.avatarFormatRule(avatarFormat))
+            }
             appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
             // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
             val userLabel = inputs.userName.ifBlank { "用户" }
@@ -329,6 +349,8 @@ internal object WechatNearbyGenerator {
         genderMode: String = WX_NEARBY_GENDER_ANY,
         edgePeople: Boolean = true,
         blockedNames: Set<String> = emptySet(),
+        /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版把媒体字段置空，见 [draftFromJson]。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): ParsedBatch {
         val obj = replyJsonObject(reply) ?: return ParsedBatch()
         val array = runCatching { obj["people"]?.jsonArray }.getOrNull() ?: return ParsedBatch()
@@ -338,7 +360,7 @@ internal object WechatNearbyGenerator {
         val dropped = mutableListOf<String>()
         val people = mutableListOf<Draft>()
         for (element in array) {
-            val draft = draftFromJson(element) ?: continue
+            val draft = draftFromJson(element, mediaTier) ?: continue
             val name = draft.name
             if (normalizeName(name) in existing || normalizeName(name) in taken) {
                 dropped += name
@@ -374,8 +396,13 @@ internal object WechatNearbyGenerator {
     /**
      * 解析一个「人」的 JSON 对象 → [Draft]（批量生成与世界书扫描共用同一套字段映射；
      * 解析不到或名字不合格返回 null）。shade / intent / mood 在这里归一。
+     * [mediaTier] 是解析兜底（2026-12-25 拍板 #1）：文字版把 avatarPrompt / 朋友圈媒体提示词
+     * 置空（协议没要，模型多给的丢掉）；视频版只认 videoPrompt，生图版只认 imagePrompt。
      */
-    internal fun draftFromJson(element: kotlinx.serialization.json.JsonElement): Draft? {
+    internal fun draftFromJson(
+        element: kotlinx.serialization.json.JsonElement,
+        mediaTier: String = WX_TIER_IMAGE,
+    ): Draft? {
         val obj = runCatching { element.jsonObject }.getOrNull() ?: return null
         val dto = runCatching { json.decodeFromJsonElement(DraftDto.serializer(), obj) }.getOrNull()
             ?: return null
@@ -394,6 +421,22 @@ internal object WechatNearbyGenerator {
             else -> WX_SHADE_NONE
         }
         val intent = dto.hiddenField({ it.intent }, dto.intent).trim().takeIf { it in WX_INTENTS } ?: WX_INTENT_CHAT
+        // 媒体字段按档位取舍：文字版全丢；视频版只认 videoPrompt；生图版只认 imagePrompt。
+        val tier = normalizeTier(mediaTier)
+        val avatarPrompt = if (tier == WX_TIER_TEXT) "" else dto.avatarPrompt.trim()
+        val moments = dto.moments.map {
+            MomentDraft(
+                text = it.text.trim(),
+                hoursAgo = parseHoursAgo(it.hoursAgo),
+                imagePrompt = when (tier) {
+                    WX_TIER_TEXT -> ""
+                    WX_TIER_VIDEO -> it.videoPrompt.trim()
+                    else -> it.imagePrompt.trim()
+                },
+                declare = it.declare.trim(),
+                location = it.location.trim(),
+            )
+        }.filter { it.text.isNotBlank() }.take(PERSON_MOMENTS_PER_BATCH)
         val profile = WxNearbyProfile(
             signature = dto.signature.trim(),
             age = age?.takeIf { it in 1..120 } ?: 0,
@@ -429,19 +472,11 @@ internal object WechatNearbyGenerator {
             region = dto.region.trim(),
             profile = profile,
             shade = shade,
-            avatarPrompt = dto.avatarPrompt.trim(),
+            avatarPrompt = avatarPrompt,
             mood = normalizeMood(dto.mood)?.let { WxMoodState(it, dto.moodReason.trim()) },
             statusText = dto.statusText.trim(),
             recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
-            moments = dto.moments.map {
-                MomentDraft(
-                    text = it.text.trim(),
-                    hoursAgo = parseHoursAgo(it.hoursAgo),
-                    imagePrompt = it.imagePrompt.trim(),
-                    declare = it.declare.trim(),
-                    location = it.location.trim(),
-                )
-            }.filter { it.text.isNotBlank() }.take(PERSON_MOMENTS_PER_BATCH),
+            moments = moments,
             routine = routineFromFields(
                 dto.home, dto.work, dto.hangouts,
                 dto.homeStatus, dto.workStatus, dto.hangoutStatus,
@@ -625,7 +660,10 @@ internal object WechatNearbyGenerator {
          * recentNotes 的事件库。此前这两类材料采集了却没人拼进提示词——空转。
          */
         materials: String = "",
+        /** 内容版本（2026-12-25 拍板 #1，同 [buildBatchPrompt].mediaTier）：post 的媒体字段按档分。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): WxModulePrompt {
+        val tier = normalizeTier(mediaTier)
         // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
         val head = wxModulePromptHead(WxModuleTaskKinds.MOOD_REFRESH) + "\n\n" +
             "你在维护微信「附近的人」的状态。请按世界观与当前微信时间，刷新他们的心情与近况，" +
@@ -705,7 +743,11 @@ internal object WechatNearbyGenerator {
             appendLine("  同一处住多人是常态，独栋只给极少数人）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
             appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
             appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
-            appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
+            when (tier) {
+                WX_TIER_TEXT -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"location\"}，")
+                WX_TIER_IMAGE -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
+                else -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"videoPrompt\",\"declare\",\"location\"}，")
+            }
             appendLine("  贴合本时段的心情与近况。")
             appendLine("* knocks：见【主动敲门】一节。")
             appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
@@ -738,8 +780,11 @@ internal object WechatNearbyGenerator {
         personIds: Set<String>,
         validPlaceNames: Set<String> = emptySet(),
         segment: String = "",
+        /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版 post 的媒体字段置空，视频版只认 videoPrompt。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): MoodRefresh {
         val obj = replyJsonObject(reply) ?: return MoodRefresh()
+        val tier = normalizeTier(mediaTier)
         val updates = mutableMapOf<String, MoodUpdate>()
         runCatching { obj["people"]?.jsonArray }.getOrNull()?.forEach { element ->
             val dto = runCatching { json.decodeFromJsonElement(MoodDto.serializer(), element.jsonObject) }.getOrNull() ?: return@forEach
@@ -750,7 +795,11 @@ internal object WechatNearbyGenerator {
                 if (text.isEmpty()) null else MomentDraft(
                     text = text,
                     hoursAgo = parseHoursAgo(it.hoursAgo),
-                    imagePrompt = it.imagePrompt.trim(),
+                    imagePrompt = when (tier) {
+                        WX_TIER_TEXT -> ""
+                        WX_TIER_VIDEO -> it.videoPrompt.trim()
+                        else -> it.imagePrompt.trim()
+                    },
                     declare = it.declare.trim(),
                     location = it.location.trim(),
                 )
@@ -814,6 +863,8 @@ internal object WechatNearbyGenerator {
         segment: String,
         /** 微信当前时间（post 的发帖时间按它往前推；0 = 不追加朋友圈）。 */
         nowMillis: Long = 0L,
+        /** 内容版本（2026-12-25 拍板 #1）：post 配图槽位按档位落 image / video。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): WechatData {
         val people = if (updates.isEmpty()) {
             data.nearbyPeople
@@ -854,6 +905,8 @@ internal object WechatNearbyGenerator {
                                                 .hashCode().toString(16),
                                             prompt = newPost.imagePrompt,
                                             declare = newPost.declare,
+                                            // 视频版的朋友圈槽位落视频（generateMomentMedia 已支持）。
+                                            type = if (normalizeTier(mediaTier) == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE,
                                         ),
                                     )
                                 },
@@ -930,6 +983,8 @@ internal object WechatNearbyGenerator {
         /** 原文（数字也当文本收）：AI 常写成 "2小时前"，类型卡死会把整个人丢掉；换算见 [parseHoursAgo]。 */
         val hoursAgo: String = "",
         val imagePrompt: String = "",
+        /** 视频版按这个字段取媒体提示词；生图版忽略（与动态协议同一套约定）。 */
+        val videoPrompt: String = "",
         /** 配图的中文一句话图注（V3 §2.2②；可空）。 */
         val declare: String = "",
         val location: String = "",

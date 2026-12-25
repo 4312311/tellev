@@ -101,16 +101,28 @@ internal object WechatNearbyScan {
         charBudget: Int = DEFAULT_CHAR_BUDGET,
         /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
         avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
+        /** 内容版本（2026-12-25 拍板 #1，同 [WechatNearbyGenerator.buildBatchPrompt].mediaTier）。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): WxModulePrompt {
+        val tier = normalizeTier(mediaTier)
         // head：三段式定稿模板（§6.5）+ 原开头三行（含书名，文本不改，只挪位置）；
-        // 末尾追加生图规则引导（V5 §5.2：请求头部，不改默认文本）。
-        val head = wxModulePromptHead(WxModuleTaskKinds.BOOK_SCAN) + "\n\n" +
-            "下面是一本世界书《$bookName》的全部条目。请找出其中「精心创建的角色条目」——" +
-            "作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），" +
-            "而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。\n" +
-            "输出里的 avatarPrompt / moments 的 imagePrompt 都是生图提示词：" +
-            WechatPromptKit.globalImageRuleNote("书里的设定条目") + "。\n" +
-            WechatPromptKit.avatarFormatRule(avatarFormat)
+        // 末尾追加生图规则引导（V5 §5.2：请求头部，不改默认文本；文字版没有媒体字段，整段不出现）。
+        val head = buildString {
+            append(wxModulePromptHead(WxModuleTaskKinds.BOOK_SCAN))
+            append("\n\n下面是一本世界书《")
+            append(bookName)
+            append("》的全部条目。请找出其中「精心创建的角色条目」——")
+            append("作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），")
+            appendLine("而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。")
+            if (tier != WX_TIER_TEXT) {
+                append(
+                    "输出里的 avatarPrompt / moments 的 " +
+                        (if (tier == WX_TIER_VIDEO) "videoPrompt 都是生视频提示词：" else "imagePrompt 都是生图提示词：") +
+                        WechatPromptKit.globalImageRuleNote("书里的设定条目") + "。\n",
+                )
+                append(WechatPromptKit.avatarFormatRule(avatarFormat))
+            }
+        }
         val materialText = buildString {
             if (extraContext.isNotBlank()) {
                 appendLine(extraContext.trim())
@@ -144,12 +156,22 @@ internal object WechatNearbyScan {
             appendLine("找不到一个明确人名就不要列这个条目。")
             appendLine("用户/主角的设定条目不是附近的人，不要选。")
             appendLine("【输出】只输出一个 JSON 对象：")
-            appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
+            if (tier == WX_TIER_TEXT) {
+                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",")
+            } else {
+                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
+            }
             appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
             appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
             appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
             appendLine("\"intent\",\"intentDetail\",\"secret\"}},")
-            appendLine("\"moments\":[{\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}]}],")
+            appendLine(
+                when (tier) {
+                    WX_TIER_TEXT -> "\"moments\":[{\"text\",\"hoursAgo\",\"location\"}]}],"
+                    WX_TIER_VIDEO -> "\"moments\":[{\"text\",\"hoursAgo\",\"videoPrompt\",\"declare\",\"location\"}]}],"
+                    else -> "\"moments\":[{\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}]}],"
+                },
+            )
             appendLine("\"removed\":[\"entryId\"]}")
             appendLine("profile 各字段的含义与陌生人批量生成协议相同；moments 每人 4~6 条、按时间倒序。")
         }
@@ -170,6 +192,8 @@ internal object WechatNearbyScan {
         validEntryIds: Set<String> = emptySet(),
         excludedNames: Set<String> = emptySet(),
         excludedEntryIds: Set<String> = emptySet(),
+        /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版把媒体字段置空，见 draftFromJson。 */
+        mediaTier: String = WX_TIER_IMAGE,
     ): ScanResult {
         val stripped = reply.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
         val root = runCatching { Json.parseToJsonElement(stripped) }.getOrNull() ?: return ScanResult()
@@ -188,7 +212,7 @@ internal object WechatNearbyScan {
             val obj = runCatching { element.jsonObject }.getOrNull() ?: continue
             val entryId = obj["entryId"]?.jsonPrimitive?.content?.trim().orEmpty()
             if (entryId.isEmpty() || entryId !in validEntryIds || entryId in excludedEntryIds || entryId in seenIds) continue
-            val draft = WechatNearbyGenerator.draftFromJson(obj) ?: continue
+            val draft = WechatNearbyGenerator.draftFromJson(obj, mediaTier) ?: continue
             val name = normalizeName(draft.name)
             if (name in excluded || name in seenNames) continue
             seenIds += entryId

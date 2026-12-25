@@ -11,11 +11,16 @@ import app.tellev.core.wechat.WechatNearbyScan
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WX_MEDIA_PENDING
+import app.tellev.core.wechat.WX_MSG_IMAGE
+import app.tellev.core.wechat.WX_MSG_VIDEO
+import app.tellev.core.wechat.WX_TIER_IMAGE
+import app.tellev.core.wechat.WX_TIER_VIDEO
 import app.tellev.core.wechat.WxModuleMaterials
 import app.tellev.core.wechat.WxModuleTask
 import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.contactPromptName
 import app.tellev.core.wechat.moduleTaskMaterials
+import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.map.WxMapPlaceTypes
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxWorldBookRef
@@ -613,6 +618,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             edgePeople = settings.nearbyEdgePeople,
             // 头像写法跟随「生成结果写法」设置（V5 §5.1，不再固定英文）。
             avatarFormat = settings.avatarPromptFormat,
+            // 内容版本档位（2026-12-25 拍板 #1）：文字版协议不出现媒体字段。
+            mediaTier = normalizeTier(settings.contentTier),
             materials = ctx.toText(
                 listOf(
                     WxModuleMaterials.CHATS, WxModuleMaterials.CONTACTS, WxModuleMaterials.FEED,
@@ -645,6 +652,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             genderMode = settings.nearbyGenderMode,
             edgePeople = settings.nearbyEdgePeople,
             blockedNames = data.nearbyBlocklist.toSet(),
+            mediaTier = normalizeTier(settings.contentTier),
         )
         if (parsed.people.isEmpty()) {
             host.reportError(UiStrings.get(S.wx_nearby_error_parse))
@@ -664,7 +672,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 mood = draft.mood,
                 statusText = draft.statusText,
                 recentNotes = draft.recentNotes,
-                moments = personMoments(draft, now),
+                moments = personMoments(draft, now, normalizeTier(settings.contentTier)),
                 persisted = persisted,
                 moodSegment = segment,
                 createdAtMillis = now,
@@ -730,9 +738,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         )
     }
 
-    /** 解析草稿 → 陌生人的朋友圈帖（V2 §7：contactId 留空、no 本地序号、时间按微信时间往前推）。 */
-    private fun personMoments(draft: WechatNearbyGenerator.Draft, now: Long): List<app.tellev.core.wechat.WxMomentPost> =
-        draft.moments.mapIndexed { index, m ->
+    /** 解析草稿 → 陌生人的朋友圈帖（V2 §7：contactId 留空、no 本地序号、时间按微信时间往前推；媒体槽位按内容版本落 image / video）。 */
+    private fun personMoments(
+        draft: WechatNearbyGenerator.Draft,
+        now: Long,
+        mediaTier: String = WX_TIER_IMAGE,
+    ): List<app.tellev.core.wechat.WxMomentPost> {
+        val mediaType = if (normalizeTier(mediaTier) == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE
+        return draft.moments.mapIndexed { index, m ->
             app.tellev.core.wechat.WxMomentPost(
                 id = "wxnp-" + UUID.randomUUID().toString().take(8),
                 no = index + 1,
@@ -746,6 +759,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                             id = "wxni-" + UUID.randomUUID().toString().take(8),
                             prompt = m.imagePrompt,
                             declare = m.declare,
+                            type = mediaType,
                         ),
                     )
                 },
@@ -754,6 +768,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 location = m.location.takeIf { it.isNotBlank() },
             )
         }
+    }
 
     /**
      * 朋友圈配图走现有管线（[WechatComms.generateMomentMedia]，不裁方）；没配生图就纯文字。
@@ -873,6 +888,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 charBudget = scanSettings.worldBookCharLimit,
                 // 头像写法跟随「生成结果写法」设置（V5 §5.1）。
                 avatarFormat = scanSettings.avatarPromptFormat,
+                // 内容版本档位（2026-12-25 拍板 #1）：文字版协议不出现媒体字段。
+                mediaTier = normalizeTier(scanSettings.contentTier),
             )
             val reply = host.comms.runModuleTask(
                 sessionId, host.data.value,
@@ -892,6 +909,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 validEntryIds = entries.map { it.id }.toSet(),
                 excludedNames = hardExcluded + skipContactNames + initializedNames,
                 excludedEntryIds = initialized.map { it.entryId }.toSet(),
+                mediaTier = normalizeTier(scanSettings.contentTier),
             )
             // 扫出新人的建档时间戳用 targetTime（时间快进的「现在」），扫到的世界书时间线对齐。
             val now = targetTime.takeIf { it > 0L } ?: host.data.value.nowMillis
@@ -927,7 +945,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                         shade = scan.draft.shade,
                         avatarPrompt = scan.draft.avatarPrompt,
                         statusText = scan.draft.statusText,
-                        moments = personMoments(scan.draft, now),
+                        moments = personMoments(scan.draft, now, normalizeTier(scanSettings.contentTier)),
                         persisted = true,
                         promotedContactId = contact?.id,
                         moodSegment = "",
@@ -1067,6 +1085,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             // 聊天记录（转正联系人的心情跟着聊走，刷新名单会话已置顶）+ 同城动态（事件库）。
             // 世界书经 inputs.worldBookText 走（refreshContext.worldBook 开着才有）。
             materials = ctx.toText(listOf(WxModuleMaterials.CHATS, WxModuleMaterials.FEED)),
+            // 内容版本档位（2026-12-25 拍板 #1）：post 媒体字段按档分。
+            mediaTier = normalizeTier(settings.contentTier),
         )
         val reply = host.comms.runModuleTask(
             sessionId, data,
@@ -1087,12 +1107,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             personIds = stale.map { it.id }.toSet(),
             validPlaceNames = map?.places.orEmpty().map { it.name }.toSet(),
             segment = segment,
+            mediaTier = normalizeTier(settings.contentTier),
         )
         // V2 §8.1：knocks 进心情刷新的 JSON（旧的「JSON 里夹 [敲门] 行」机制已移除）。
         val knockEvents = WechatNearbyKnock.parseKnockEvents(reply.text, host.data.value)
         host.updatePhone { current ->
             var updated = WechatNearbyGenerator.applyMoodRefresh(
                 current, parsed.updates, parsed.events, segment, nowMillis = now,
+                mediaTier = normalizeTier(settings.contentTier),
             )
             updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, now)
             updated

@@ -211,5 +211,30 @@ class WechatNearbyScanTest {
         assertTrue(tags.contains("danbooru 风格标签"))
     }
 
+    @Test fun `scan prompt and parsing follow the media tier`() {
+        // 2026-12-25 拍板 #1：文字版协议不出现媒体字段，解析把多给的置空；视频版要 videoPrompt。
+        val text = WechatNearbyScan.buildPrompt("书", entries1(), mediaTier = WX_TIER_TEXT).joined()
+        assertFalse(text.contains("avatarPrompt"))
+        assertFalse(text.contains("imagePrompt"))
+        assertFalse(text.contains("videoPrompt"))
+        val video = WechatNearbyScan.buildPrompt("书", entries1(), mediaTier = WX_TIER_VIDEO).joined()
+        assertTrue(video.contains("avatarPrompt"))
+        assertTrue(video.contains("videoPrompt"))
+        assertFalse(video.contains("imagePrompt"))
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏","avatarPrompt":"1girl",
+                "moments":[{"text":"下山","hoursAgo":"3","imagePrompt":"mountain","videoPrompt":"cliff"}]}],
+             "removed":[]}
+        """.trimIndent()
+        val textParsed = WechatNearbyScan.parseReply(reply, setOf("e1"), mediaTier = WX_TIER_TEXT)
+        assertEquals("", textParsed.characters.single().draft.avatarPrompt)
+        assertTrue(textParsed.characters.single().draft.moments.all { it.imagePrompt.isEmpty() })
+        val videoParsed = WechatNearbyScan.parseReply(reply, setOf("e1"), mediaTier = WX_TIER_VIDEO)
+        assertEquals("1girl", videoParsed.characters.single().draft.avatarPrompt)
+        assertEquals("cliff", videoParsed.characters.single().draft.moments.single().imagePrompt)
+        val imageParsed = WechatNearbyScan.parseReply(reply, setOf("e1"), mediaTier = WX_TIER_IMAGE)
+        assertEquals("mountain", imageParsed.characters.single().draft.moments.single().imagePrompt)
+    }
+
     private fun entries1() = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文"))
 }

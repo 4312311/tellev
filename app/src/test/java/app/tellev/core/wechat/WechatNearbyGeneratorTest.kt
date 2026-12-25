@@ -385,6 +385,79 @@ class WechatNearbyGeneratorTest {
     }
 
     // ------------------------------------------------------------------
+    // 媒体档位（2026-12-25 拍板 #1：内容版本总开关管附近模块的媒体字段）
+    // ------------------------------------------------------------------
+
+    @Test fun `text tier prompt omits media fields and video tier asks for videoPrompt`() {
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        // 文字版：批量协议里不出现任何媒体字段名。
+        val text = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), mediaTier = WX_TIER_TEXT).joined()
+        assertFalse(text.contains("avatarPrompt"))
+        assertFalse(text.contains("imagePrompt"))
+        assertFalse(text.contains("videoPrompt"))
+        // 生图版：avatarPrompt / imagePrompt 出现且可空。
+        val image = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), mediaTier = WX_TIER_IMAGE).joined()
+        assertTrue(image.contains("avatarPrompt"))
+        assertTrue(image.contains("imagePrompt"))
+        // 视频版：avatarPrompt 可空 + 朋友圈 videoPrompt 可空，不再提 imagePrompt。
+        val video = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), mediaTier = WX_TIER_VIDEO).joined()
+        assertTrue(video.contains("avatarPrompt"))
+        assertTrue(video.contains("videoPrompt"))
+        assertFalse(video.contains("imagePrompt"))
+        // 心情刷新的 post 行同样分档。
+        val moodText = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList(), mediaTier = WX_TIER_TEXT).joined()
+        assertFalse(moodText.contains("imagePrompt"))
+        val moodVideo = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList(), mediaTier = WX_TIER_VIDEO).joined()
+        assertTrue(moodVideo.contains("videoPrompt"))
+        val moodImage = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList(), mediaTier = WX_TIER_IMAGE).joined()
+        assertTrue(moodImage.contains("imagePrompt"))
+    }
+
+    @Test fun `parsing blanks media fields on the text tier and reads the tier field only`() {
+        val reply = batchReply(
+            """{"name":"林夏","avatarPrompt":"1girl","moments":[
+                {"text":"新豆子到了","hoursAgo":"2","imagePrompt":"coffee","declare":"豆子"},
+                {"text":"下班了","hoursAgo":"5","videoPrompt":"night street"}]}""",
+        )
+        // 文字版：协议没要媒体字段，模型多给的一律丢。
+        val textParsed = WechatNearbyGenerator.parsePeople(reply, mediaTier = WX_TIER_TEXT)
+        assertEquals("", textParsed.people.single().avatarPrompt)
+        assertTrue(textParsed.people.single().moments.all { it.imagePrompt.isEmpty() })
+        // 生图版：只认 imagePrompt。
+        val imageParsed = WechatNearbyGenerator.parsePeople(reply, mediaTier = WX_TIER_IMAGE)
+        assertEquals("1girl", imageParsed.people.single().avatarPrompt)
+        assertEquals("coffee", imageParsed.people.single().moments[0].imagePrompt)
+        assertEquals("", imageParsed.people.single().moments[1].imagePrompt)
+        // 视频版：只认 videoPrompt。
+        val videoParsed = WechatNearbyGenerator.parsePeople(reply, mediaTier = WX_TIER_VIDEO)
+        assertEquals("1girl", videoParsed.people.single().avatarPrompt)
+        assertEquals("", videoParsed.people.single().moments[0].imagePrompt)
+        assertEquals("night street", videoParsed.people.single().moments[1].imagePrompt)
+    }
+
+    @Test fun `mood refresh post media follows the tier`() {
+        val reply = """
+            {"people":[{"id":"n1","post":{"text":"夜市走起","hoursAgo":"1","imagePrompt":"night market","videoPrompt":"stall"}}]}
+        """.trimIndent()
+        assertEquals("", WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1"), mediaTier = WX_TIER_TEXT).updates["n1"]?.post?.imagePrompt)
+        assertEquals("night market", WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1"), mediaTier = WX_TIER_IMAGE).updates["n1"]?.post?.imagePrompt)
+        assertEquals("stall", WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1"), mediaTier = WX_TIER_VIDEO).updates["n1"]?.post?.imagePrompt)
+    }
+
+    @Test fun `mood refresh post slot is video on the video tier`() {
+        val data = WechatData(nowMillis = 10_000L, nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")))
+        val updates = mapOf(
+            "n1" to WechatNearbyGenerator.MoodUpdate(
+                post = WechatNearbyGenerator.MomentDraft(text = "夜市", hoursAgo = 1.0, imagePrompt = "stall"),
+            ),
+        )
+        val videoUpdated = WechatNearbyGenerator.applyMoodRefresh(data, updates, emptyList(), "s", nowMillis = 10_000L, mediaTier = WX_TIER_VIDEO)
+        assertEquals(WX_MSG_VIDEO, videoUpdated.nearbyPeople.single().moments.single().images.single().type)
+        val imageUpdated = WechatNearbyGenerator.applyMoodRefresh(data, updates, emptyList(), "s", nowMillis = 10_000L, mediaTier = WX_TIER_IMAGE)
+        assertEquals(WX_MSG_IMAGE, imageUpdated.nearbyPeople.single().moments.single().images.single().type)
+    }
+
+    // ------------------------------------------------------------------
     // 主动敲门
     // ------------------------------------------------------------------
 
