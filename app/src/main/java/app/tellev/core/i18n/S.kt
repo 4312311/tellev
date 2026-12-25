@@ -2656,6 +2656,12 @@ object S {
     const val wx_map_menu_copy = "wx_map_menu_copy"
     const val wx_person_knock_fallback = "wx_person_knock_fallback"
     const val wx_nearby_menu_serial = "wx_nearby_menu_serial"
+    const val wx_nearby_menu_ctx_feed = "wx_nearby_menu_ctx_feed"
+    const val wx_nearby_menu_ctx_activity = "wx_nearby_menu_ctx_activity"
+    const val wx_nearby_ctx_feed_title = "wx_nearby_ctx_feed_title"
+    const val wx_nearby_ctx_feed_hint = "wx_nearby_ctx_feed_hint"
+    const val wx_nearby_ctx_activity_title = "wx_nearby_ctx_activity_title"
+    const val wx_nearby_ctx_activity_hint = "wx_nearby_ctx_activity_hint"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2663,7 +2669,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2651).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2657).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5342,9 +5348,15 @@ object S {
         "wx_map_menu_copy" to R.string.wx_map_menu_copy,
         "wx_person_knock_fallback" to R.string.wx_person_knock_fallback,
         "wx_nearby_menu_serial" to R.string.wx_nearby_menu_serial,
+        "wx_nearby_menu_ctx_feed" to R.string.wx_nearby_menu_ctx_feed,
+        "wx_nearby_menu_ctx_activity" to R.string.wx_nearby_menu_ctx_activity,
+        "wx_nearby_ctx_feed_title" to R.string.wx_nearby_ctx_feed_title,
+        "wx_nearby_ctx_feed_hint" to R.string.wx_nearby_ctx_feed_hint,
+        "wx_nearby_ctx_activity_title" to R.string.wx_nearby_ctx_activity_title,
+        "wx_nearby_ctx_activity_hint" to R.string.wx_nearby_ctx_activity_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2651).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2657).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8023,5 +8035,11 @@ object S {
         "wx_map_menu_copy" to "复制地图与人物信息",
         "wx_person_knock_fallback" to "本地兜底",
         "wx_nearby_menu_serial" to "刷新串行（先创建人，再刷心情）",
+        "wx_nearby_menu_ctx_feed" to "动态上下文注入",
+        "wx_nearby_menu_ctx_activity" to "活动群上下文注入",
+        "wx_nearby_ctx_feed_title" to "动态上下文注入",
+        "wx_nearby_ctx_feed_hint" to "刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制",
+        "wx_nearby_ctx_activity_title" to "活动群上下文注入",
+        "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
     )
 }

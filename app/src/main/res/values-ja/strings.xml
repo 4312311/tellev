@@ -2653,4 +2653,10 @@
     <string name="wx_map_menu_copy">地図と人物情報をコピー</string>
     <string name="wx_person_knock_fallback">ローカル補完</string>
     <string name="wx_nearby_menu_serial">直列更新（先に生成、その後気分）</string>
+    <string name="wx_nearby_menu_ctx_feed">動的コンテキスト注入</string>
+    <string name="wx_nearby_menu_ctx_activity">活動グループのコンテキスト注入</string>
+    <string name="wx_nearby_ctx_feed_title">動的コンテキスト注入</string>
+    <string name="wx_nearby_ctx_feed_hint">動的更新・活動召集・コメント返信のリクエストは、ここで有効にした材料をすべて使います。オフにすると AI はその内容を見ません。チャット履歴は既定でオフ——動的な壁は公開の場なので、私聊の内容を勝手に晒しません。投稿者のリスト（近くの人＋連絡先）、場所辞書、同城イベント、現在地と時間帯は常に注入され、ここでは制御できません</string>
+    <string name="wx_nearby_ctx_activity_title">活動グループのコンテキスト注入</string>
+    <string name="wx_nearby_ctx_activity_hint">グループ開場と現地到着のリクエストは、ここで有効にした材料を使います。通常モードとプリセットモードで同じスイッチで切り取ります。活動情報（タイトル / 説明 / 場所 / 開始時刻 / 主催者 / 参加者 / 状態）とメンバーのプロフィールは常に注入。メンチャットと同動態は既定オン、自分の身分は既定オフ——メンバーのプロフィールに必要な情報は既に含まれます</string>
 </resources>

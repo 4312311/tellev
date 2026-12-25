@@ -1060,3 +1060,9 @@ wx_inject_contact_chars_hint	微信→正文注入的联系人名单，每行超
 wx_map_menu_copy	复制地图与人物信息
 wx_person_knock_fallback	本地兜底
 wx_nearby_menu_serial	刷新串行（先创建人，再刷心情）
+wx_nearby_menu_ctx_feed	动态上下文注入
+wx_nearby_menu_ctx_activity	活动群上下文注入
+wx_nearby_ctx_feed_title	动态上下文注入
+wx_nearby_ctx_feed_hint	刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制
+wx_nearby_ctx_activity_title	活动群上下文注入
+wx_nearby_ctx_activity_hint	建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息

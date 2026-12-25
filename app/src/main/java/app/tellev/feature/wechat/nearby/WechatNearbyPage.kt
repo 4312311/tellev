@@ -239,6 +239,21 @@ internal fun WechatNearbyPage(
                                     contextPage = "refresh"
                                 },
                             )
+                            // 动态 / 活动群两组上下文（2026-12-25 拍板 #5/#10）。
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_nearby_menu_ctx_feed)) },
+                                onClick = {
+                                    showMenu = false
+                                    contextPage = "feed"
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_nearby_menu_ctx_activity)) },
+                                onClick = {
+                                    showMenu = false
+                                    contextPage = "activityGroup"
+                                },
+                            )
                             // 刷新串行开关（默认开）：先创建人再刷心情、同一时刻只跑一个请求。
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.wx_nearby_menu_serial)) },
@@ -629,30 +644,57 @@ internal fun WechatNearbyPage(
         )
     }
 
-    // 上下文注入设置 ×2（2026-12-25）：全屏推入层，共用骨架见 WxModuleContextSettingsPage。
-    // 生成新人编辑 nearbyContext（全部节）；刷新心情编辑 refreshContext（六节，无联系人 /
-    // 附近 / 截断）；世界书扫描不走开关，在生成页脚注里向用户交代它固定用什么。
+    // 上下文注入设置 ×4（2026-12-25）：全屏推入层，共用骨架见 WxModuleContextSettingsPage。
+    // 生成新人编辑 nearbyContext；刷新心情编辑 refreshContext；动态编辑 feedContext（拍板 #5）；
+    // 活动群编辑 activityGroupContext（拍板 #10）。节集一律从材料表派生（单一事实来源）。
     if (contextPage != null) {
         val settings by viewModel.settings.collectAsState()
-        val refresh = contextPage == "refresh"
+        data class CtxPageSpec(
+            val titleRes: Int,
+            val hintRes: Int,
+            val ctx: app.tellev.core.wechat.WxModuleContextSettings,
+            val keys: Set<String>,
+        )
+        val kinds = app.tellev.core.wechat.WxModuleTaskKinds
+        val spec = when (contextPage) {
+            "refresh" -> CtxPageSpec(
+                R.string.wx_nearby_ctx_refresh_title, R.string.wx_nearby_ctx_refresh_hint,
+                settings.refreshContext,
+                app.tellev.core.wechat.moduleTaskMaterials(kinds.MOOD_REFRESH),
+            )
+            "feed" -> CtxPageSpec(
+                R.string.wx_nearby_ctx_feed_title, R.string.wx_nearby_ctx_feed_hint,
+                settings.feedContext,
+                app.tellev.core.wechat.moduleTaskMaterials(kinds.FEED),
+            )
+            "activityGroup" -> CtxPageSpec(
+                R.string.wx_nearby_ctx_activity_title, R.string.wx_nearby_ctx_activity_hint,
+                settings.activityGroupContext,
+                app.tellev.core.wechat.moduleTaskMaterials(kinds.ACTIVITY_GROUP_OPENING),
+            )
+            else -> CtxPageSpec(
+                R.string.wx_nearby_ctx_gen_title, R.string.wx_nearby_ctx_gen_hint,
+                settings.nearbyContext,
+                app.tellev.core.wechat.moduleTaskMaterials(kinds.NEARBY_BATCH),
+            )
+        }
         WxModuleContextSettingsPage(
-            titleRes = if (refresh) R.string.wx_nearby_ctx_refresh_title else R.string.wx_nearby_ctx_gen_title,
-            hintRes = if (refresh) R.string.wx_nearby_ctx_refresh_hint else R.string.wx_nearby_ctx_gen_hint,
-            ctx = if (refresh) settings.refreshContext else settings.nearbyContext,
+            titleRes = spec.titleRes,
+            hintRes = spec.hintRes,
+            ctx = spec.ctx,
             onContext = { next ->
                 viewModel.saveSettings(
                     viewModel.settings.value.let { s ->
-                        if (refresh) s.copy(refreshContext = next) else s.copy(nearbyContext = next)
+                        when (contextPage) {
+                            "refresh" -> s.copy(refreshContext = next)
+                            "feed" -> s.copy(feedContext = next)
+                            "activityGroup" -> s.copy(activityGroupContext = next)
+                            else -> s.copy(nearbyContext = next)
+                        }
                     },
                 )
             },
-            includeKeys = if (refresh) {
-                // 从材料表派生（单一事实来源）：刷新心情不吃联系人 / 附近材料，这里就自动不出这两节。
-                app.tellev.core.wechat.moduleTaskMaterials(app.tellev.core.wechat.WxModuleTaskKinds.MOOD_REFRESH)
-            } else {
-                // 生成新人同理——已互动的附近的人不进这个调用，节也不会出现。
-                app.tellev.core.wechat.moduleTaskMaterials(app.tellev.core.wechat.WxModuleTaskKinds.NEARBY_BATCH)
-            },
+            includeKeys = spec.keys,
             onDismiss = { contextPage = null },
         )
     }
