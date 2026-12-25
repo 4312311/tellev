@@ -142,9 +142,9 @@
 
 - **串行开关保留**（`nearbySerialRefresh`，`WechatSettings.kt` 约 :389，默认开）：只决定「先建人再刷心情」
   还是「两者并行」。
-- 四个弹窗（刷新随机确认 `NearbyRefreshConfirmDialog` 约 :1034-1086、世界书 `NearbyWorldbookDialog`
-  约 :867-884、创建 `NearbyCreateDialog` 约 :825-855、换一批）都加复选「同时刷新附近人状态」，**默认勾**。
-  不勾 → 只建人不刷心情（串行 / 并行都一样）。
+- 三个带时间选择的弹窗（刷新随机 / 换一批确认 `NearbyRefreshConfirmDialog` 约 :1023-1086、世界书
+  `NearbyWorldbookDialog` 约 :866-884、创建 `NearbyCreateDialog` 约 :822-855）都加复选「同时刷新附近人状态」，
+  **默认勾**。不勾 → 只建人不刷心情（串行 / 并行都一样）。
 - 串行分支里 `refreshMoods` 加 `excludePersonIds = 本轮新建 / 刚扫出的人`，并把排除名单传到请求组装
   （这些人不出现在待刷新名单里，不走「刷了再丢弃」）。并行分支不排除（心情请求发出时人还没落库，天然不冲突）。
 - 新增「**只刷新心情**」按钮（按钮组第三个）：点击弹**同一个时间弹窗**（`NearbyElapsedRow`，可填 0，
@@ -173,7 +173,8 @@
 3. **AI 生成联系人落库**（`appendNewContacts`，`WechatViewModel.regenerateContacts` 约 :2609）：
    同名联系人已存在 → 跳过（现状）；附近的人 / 世界书档案里有同名且**尚未关联任何联系人**的 →
    把该 person 关联到同名联系人（有）或直接给新联系人 `nearbySource` 指向该 person（无），
-   不再生成独立的一份。REPLACE_ALL 模式（先清空再重建）维持现状，只做第 2 条的关联。
+   不再生成独立的一份。REPLACE_ALL 模式（先清空再重建，清空会连转正者一起删，现状不改）重建出的
+   联系人同样按本条与附近的人 / 世界书档案关联。
    **提示词与解析不动**（用户确认）。
 4. **头像覆盖规则**（用户拍板：覆盖）：关联建立时 `contact.avatarPath = person.avatarPath`
    （为空则清空？——**不清空**，person 为空时保留联系人现有头像）；之后 `generateAvatars`
