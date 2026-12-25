@@ -438,6 +438,8 @@ class WechatComms(
             val end = if (outcome.added.isEmpty()) stated else maxOf(stated, outcome.added.maxOf { it.createdAtMillis })
             if (end > data.nowMillis) {
                 store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
+                // M2（2026-12-25）：微信时钟往前推 → 回写正文最近 AI 楼层的时间标签。
+                clockWriteBack?.invoke(sessionId, end)
             }
         }
         return CallRoundResult(
@@ -821,18 +823,22 @@ class WechatComms(
             if (turn.messages.isEmpty() && actions.isEmpty() && !incomingCall) return RoundApply(emptyList(), actedOnly = false)
             // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
             if (!enabled()) return RoundApply(emptyList(), actedOnly = false)
+            var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
             val written = runCatching {
                 store.update(sessionId) { current ->
                     val afterTurn = WechatGreetingOps.applyGreetingTurn(current, chatId, turn, segmentKey)
                     val currentChat = NearbyChatStore.chat(current, chatId) ?: return@update current
                     // <location> 块与 [定位] 行都更新陌生人的位置（与正式聊天同一事务口径）。
-                    WechatLocationOps.applyReplyLocations(
+                    val landed = WechatLocationOps.applyReplyLocations(
                         WechatLocationOps.applyChatReplyLocations(
                             WechatReplyAssembler.applyActions(afterTurn, currentChat.id, actions),
                             reply,
                         ),
                         currentChat.id, turn.lines,
                     )
+                    // M1（2026-12-25）：陌生人自己不回写，但若声明了某个联系人的位置走同一 diff。
+                    changes = WechatLocationOps.floorLocationChanges(current, landed)
+                    landed
                 }
             }.getOrNull()
             if (incomingCall) {
@@ -851,6 +857,7 @@ class WechatComms(
                 // 会话落盘失败：只剩来电（独立事务）时算成功的一轮，否则按失败处理。
                 return RoundApply(emptyList(), actedOnly = incomingCall, incomingCall = incomingCall)
             }
+            if (changes.isNotEmpty()) locationWriteBack?.invoke(sessionId, changes)
             // 档位允许的图片 / 视频：落地后在后台按同一条媒体管线生成（文字先落地、图后填，
             // 与正式聊天同一口径；生图不扣住这一轮的忙态 / 计时）。
             val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
@@ -1692,6 +1699,18 @@ class WechatComms(
     internal var fallbackNotice: ((String) -> Unit)? = null
 
     /**
+     * 位置回写钩子（M1 2026-12-25）：微信回复落盘成功后算出位置变更集就调。
+     * ViewModel 赋值（合并去抖 Job）；null = 不回写（单测 / 未接线）。
+     */
+    internal var locationWriteBack: (suspend (sessionId: String, changes: List<WechatLocationOps.FloorLocationChange>) -> Unit)? = null
+
+    /**
+     * 时钟回写钩子（M2 2026-12-25）：微信时钟往前推之后调（M2 只跟前进）。
+     * ViewModel 赋值（合并去抖 Job）；null = 不回写。
+     */
+    internal var clockWriteBack: (suspend (sessionId: String, millis: Long) -> Unit)? = null
+
+    /**
      * 模块预设路径的消息列表（Exposed for tests），三段式落位（设计 §6.4）：
      * 第 0 条 system = head（[WechatPromptKit.withPresetModeHead]）→ 预设自己的条目
      * （开场 / persona / 世界信息位；开关关时引擎在这附近注入世界书条目）→ 「参考材料」
@@ -1996,6 +2015,7 @@ class WechatComms(
         // 未读只数私聊列表里看得见的消息：通话内容消息（带 callId 且非 system）会被私聊列表
         // 过滤掉，计进 unread 会让未读红点虚高、进窗的逐条揭示把新落地的话通记录也一起压住。
         val visibleNew = fresh.count { it.callId == null || it.type == WX_MSG_SYSTEM }
+        var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
         val written = runCatching {
             store.update(sessionId) { current ->
                 val updated = if (current.chat(chatId) == null) current else current.copy(
@@ -2007,16 +2027,20 @@ class WechatComms(
                     },
                 )
                 // 回复里的 [定位] 行与 <location> 块都更新位置（设计纪要 §2；同一落盘事务）。
-                WechatLocationOps.applyReplyLocations(
+                val landed = WechatLocationOps.applyReplyLocations(
                     WechatLocationOps.applyChatReplyLocations(
                         WechatReplyAssembler.applyActions(updated, chatId, actions),
                         reply,
                     ),
                     chatId, lines,
                 )
+                // M1（2026-12-25）：落地前 / 落地后的位置差异（正式联系人 + 「我」；陌生人 / blocked 跳过）。
+                changes = WechatLocationOps.floorLocationChanges(current, landed)
+                landed
             }
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
+        if (changes.isNotEmpty()) locationWriteBack?.invoke(sessionId, changes)
         // 文字先落地（气泡逐条揭示照常播），图在后台一张张填进来：生图不再扣住整轮回复。
         val media = fresh.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
         if (media.isNotEmpty()) {
@@ -2466,6 +2490,8 @@ class WechatComms(
                 )
             }
         }.getOrNull() ?: return MomentsResult(false, UiStrings.get(S.wx_error_data_unreadable))
+        // M2（2026-12-25）：朋友圈刷新推进了微信时钟 → 回写正文最近 AI 楼层的时间标签。
+        if (end > data.nowMillis) clockWriteBack?.invoke(sessionId, end)
         // 动态先入库（卡片先以占位出现），配图在后台一张张填进来：刷新不等 ComfyUI。
         if (apply.media.isNotEmpty()) {
             if (mediaScope != null) {

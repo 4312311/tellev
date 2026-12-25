@@ -1322,13 +1322,20 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
      */
     private suspend fun advanceClock(targetTime: Long, aiMillis: Long) {
         if (targetTime <= 0L) return
-        host.updatePhone { current ->
+        var advancedTo = 0L
+        val written = host.updatePhone { current ->
             val next = maxOf(current.nowMillis, aiMillis, targetTime)
             if (next == current.nowMillis && current.nearbyRefreshedAtMillis == next) {
                 current
             } else {
+                if (next > current.nowMillis) advancedTo = next
                 current.copy(nowMillis = next, nearbyRefreshedAtMillis = next)
             }
+        }
+        // M2（2026-12-25）：微信时钟往前推 → 回写正文最近 AI 楼层的时间标签（经宿主钩子）。
+        val sessionId = host.sessionId.value
+        if (written && advancedTo > 0L && !sessionId.isNullOrBlank()) {
+            host.comms.clockWriteBack?.invoke(sessionId, advancedTo)
         }
     }
 

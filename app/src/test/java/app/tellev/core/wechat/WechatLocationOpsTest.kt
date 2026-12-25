@@ -275,4 +275,91 @@ class WechatLocationOpsTest {
         val raw = data(mapData = null, chatId = "ch1")
         assertEquals(raw, WechatLocationOps.applyChatReplyLocations(raw, "<location>林雨=猫咖啡</location>"))
     }
+
+    // ----------------------------------------------------------------------
+    // M1 位置回写（2026-12-25）：floorLocationChanges / mergeFloorLocationBlock
+    // ----------------------------------------------------------------------
+
+    private fun change(contactId: String, line: String) = WechatLocationOps.FloorLocationChange(contactId, line)
+
+    @Test fun `floor location changes lists contacts and me but skips blocked and nearby`() {
+        val before = data(
+            contacts = listOf(
+                contact("c1", "林雨").copy(placeName = "猫咖啡"),
+                contact("c2", "小周", remark = "周姐").copy(placeName = "猫咖啡"),
+                contact("c3", "老王").copy(placeName = "猫咖啡", blocked = true),
+            ),
+        )
+        val after = before.copy(
+            contacts = before.contacts.map {
+                when (it.id) {
+                    "c1" -> it.copy(placeName = "林雨的家")
+                    "c2" -> it.copy(placeName = "猫咖啡") // 没变：不出
+                    else -> it.copy(placeName = "林雨的家") // blocked：跳过
+                }
+            },
+            map = before.map?.copy(myPlace = "公司"),
+            nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏", placeName = "江畔公园")),
+        )
+        val changes = WechatLocationOps.floorLocationChanges(before, after)
+        assertEquals(2, changes.size)
+        assertEquals("c1", changes[0].contactId)
+        assertEquals("林雨=林雨的家", changes[0].line)
+        assertEquals("", changes[1].contactId)
+        assertEquals("我=公司", changes[1].line)
+        // 附近的人一律不进变更集。
+        assertTrue(changes.none { it.contactId == "n1" })
+    }
+
+    @Test fun `floor location changes writes remote places as place at region`() {
+        val before = data(contacts = listOf(contact("c1", "林雨").copy(placeName = "猫咖啡")))
+            .copy(map = map(pHome, pCafe, pRemote).copy(myPlace = "公司"))
+        val after = before.copy(
+            contacts = listOf(before.contacts.single().copy(placeName = null, placeRegion = "江城")),
+            map = map(pHome, pCafe, pRemote).copy(myFogRegion = "江城"),
+        )
+        val changes = WechatLocationOps.floorLocationChanges(before, after)
+        assertEquals(2, changes.size)
+        assertEquals("林雨=老宅@江城", changes[0].line)
+        assertEquals("我=老宅@江城", changes[1].line)
+    }
+
+    @Test fun `mergeFloorLocationBlock replaces the hit line and keeps the others`() {
+        val content = "<game>正文……<location>\n林雨=猫咖啡\n小周=猫咖啡\n路人=猫咖啡\n</location>正文继续</game>"
+        val out = WechatLocationOps.mergeFloorLocationBlock(content, data(), listOf(change("c1", "林雨=林雨的家")))
+        assertEquals(content.replace("林雨=猫咖啡", "林雨=林雨的家"), out)
+    }
+
+    @Test fun `mergeFloorLocationBlock replaces the me line`() {
+        val content = "正文\n<location>\n我=猫咖啡\n林雨=猫咖啡\n</location>"
+        val out = WechatLocationOps.mergeFloorLocationBlock(content, data(), listOf(change("", "我=公司")))
+        assertEquals("正文\n<location>\n我=公司\n林雨=猫咖啡\n</location>", out)
+    }
+
+    @Test fun `mergeFloorLocationBlock appends a new block at the end`() {
+        val content = "只有正文。"
+        val out = WechatLocationOps.mergeFloorLocationBlock(
+            content, data(), listOf(change("c1", "林雨=猫咖啡"), change("", "我=公司")),
+        )
+        assertEquals("只有正文。\n\n<location>\n林雨=猫咖啡\n我=公司\n</location>", out)
+    }
+
+    @Test fun `mergeFloorLocationBlock inserts before a trailing time tag`() {
+        val content = "正文。\n\n<CurrentDateTime>2026-12-25 21:10</CurrentDateTime>"
+        val out = WechatLocationOps.mergeFloorLocationBlock(content, data(), listOf(change("c1", "林雨=猫咖啡")))
+        assertEquals(
+            "正文。\n\n<location>\n林雨=猫咖啡\n</location>\n\n<CurrentDateTime>2026-12-25 21:10</CurrentDateTime>",
+            out,
+        )
+    }
+
+    @Test fun `mergeFloorLocationBlock returns the content unchanged when nothing is pending`() {
+        val content = "正文 <location>林雨=猫咖啡</location>"
+        assertEquals(content, WechatLocationOps.mergeFloorLocationBlock(content, data(), emptyList()))
+    }
+
+    @Test fun `mergeFloorLocationBlock writes a remote line`() {
+        val out = WechatLocationOps.mergeFloorLocationBlock("正文。", data(), listOf(change("c1", "林雨=老宅@江城")))
+        assertTrue(out.endsWith("<location>\n林雨=老宅@江城\n</location>"))
+    }
 }

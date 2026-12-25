@@ -72,6 +72,7 @@ import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
 import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
 import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatLocationOps
 import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
 import app.tellev.core.wechat.withoutEmptyStoryFilter
@@ -136,6 +137,13 @@ class WechatViewModel(
     init {
         // 模块预设路径回退普通路径时的轻提示（V2 §2.2：不静默）走 error snackbar 通道。
         comms.fallbackNotice = { message -> _error.value = message }
+        // M1/M2（2026-12-25）：微信侧位置 / 时间变更回写正文最近 AI 楼层（共用一个去抖 Job）。
+        comms.locationWriteBack = { sessionId, changes ->
+            requestFloorWriteBack(sessionId, time = null, changes = changes)
+        }
+        comms.clockWriteBack = { sessionId, millis ->
+            requestFloorWriteBack(sessionId, time = millis, changes = emptyList())
+        }
     }
 
     /** 扩展模块的宿主接线（地图 / 附近的人 / 打招呼 / 同城动态；设计纪要 §18.2）。 */
@@ -570,6 +578,7 @@ class WechatViewModel(
                     _mediaStory.value = MediaStoryAlbum()
                     storyBridge?.sessionId = null
                     lastSession = null
+                    clearFloorWriteBack()
                 }
             }
             return
@@ -609,6 +618,7 @@ class WechatViewModel(
                 boundOnce = true
                 storyBridge?.sessionId = targetId
                 lastSession = target
+                clearFloorWriteBack()
                 initializeSessionSettings(target)
                 collectOrphanPhones()
                 syncStory(target.messages)
@@ -869,6 +879,84 @@ class WechatViewModel(
         if (updated.id == session.id) {
             onStoryChanged(updated)
         }
+    }
+
+    // ----------------------------------------------------------------------
+    // M1/M2 微信 → 正文回写（2026-12-25）：位置行 + 时间标签，800ms 去抖合并
+    // ----------------------------------------------------------------------
+
+    /** 回写防抖：800ms 内的位置 / 时间变更合并成一次楼层改写。 */
+    private val WRITE_BACK_DEBOUNCE_MILLIS = 800L
+
+    private var writeBackJob: Job? = null
+    private var writeBackSessionId: String? = null
+
+    /** 待写时间（true = 有；真正写时改读 [_data].nowMillis，更新的赢）。 */
+    private var pendingTimeWrite = false
+
+    /** 待写位置变更（contactId → 变更；同一个人后者覆盖）。 */
+    private val pendingLocationChanges = LinkedHashMap<String, WechatLocationOps.FloorLocationChange>()
+
+    /**
+     * 收下一次回写请求并重置 800ms 去抖：位置变更累加（同一个人后者覆盖），时间只记
+     * 「有」——到时读 [_data].nowMillis。会话变了先丢弃旧请求的待写内容。
+     */
+    private fun requestFloorWriteBack(
+        sessionId: String,
+        time: Long?,
+        changes: List<WechatLocationOps.FloorLocationChange>,
+    ) {
+        if (writeBackSessionId != sessionId) {
+            writeBackJob?.cancel()
+            pendingTimeWrite = false
+            pendingLocationChanges.clear()
+            writeBackSessionId = sessionId
+        }
+        if (time != null) pendingTimeWrite = true
+        for (change in changes) pendingLocationChanges[change.contactId] = change
+        if (!pendingTimeWrite && pendingLocationChanges.isEmpty()) return
+        writeBackJob?.cancel()
+        writeBackJob = viewModelScope.launch {
+            delay(WRITE_BACK_DEBOUNCE_MILLIS)
+            flushFloorWriteBack(sessionId)
+        }
+    }
+
+    /** 清掉待写态并取消去抖 Job（切会话 / 解绑时）。 */
+    private fun clearFloorWriteBack() {
+        writeBackJob?.cancel()
+        writeBackJob = null
+        writeBackSessionId = null
+        pendingTimeWrite = false
+        pendingLocationChanges.clear()
+    }
+
+    /**
+     * 去抖到期后真正改写楼层（与手动时间那两条路径不同：静默，不报错不重试）：
+     * 先换位置行（M1），再换时间标签（M2，仅当有待写时间且时钟已同步、最新楼层时间还没
+     * 等于手机时钟）；内容与目标楼层一样就不写；rewriter 返回 null（正文在生成 / 会话
+     * 不匹配）静默放弃。写回成功即 onStoryChanged（现有逻辑会再同步一次）。
+     */
+    private suspend fun flushFloorWriteBack(sessionId: String) {
+        val changes = pendingLocationChanges.values.toList()
+        val wantsTime = pendingTimeWrite
+        pendingLocationChanges.clear()
+        pendingTimeWrite = false
+        if (_sessionId.value != null && _sessionId.value != sessionId) return
+        val session = lastSession ?: return
+        val target = WechatReplyAssembler.timeTargetFloor(session.messages) ?: return
+        val rewriter = storyFloorRewriter ?: return
+        val data = _data.value
+        var content = target.content
+        if (changes.isNotEmpty()) content = WechatLocationOps.mergeFloorLocationBlock(content, data, changes)
+        if (wantsTime && data.timeSynced && data.nowMillis > 0L &&
+            WechatReplyAssembler.scanStoryTime(session.messages).latestTag != data.nowMillis
+        ) {
+            content = WechatReplyParser.floorWithTimeTag(content, data.nowMillis)
+        }
+        if (content == target.content) return
+        val updated = rewriter(session.id, target.id, content) ?: return
+        if (updated.id == session.id) onStoryChanged(updated)
     }
 
     /** Dismiss the new-message banner (it also dismisses itself after a while). */
@@ -2265,11 +2353,19 @@ class WechatViewModel(
         }
         // 先乐观更新内存态：挂断瞬间聊天列表/聊天窗就能看到「通话时长」记录，不用等下面
         // 整份 JSON 读改写落盘（JournaledFileWriter 备份 + fsync 可能慢上百毫秒到数秒）。
+        val clockBefore = _data.value.nowMillis
         val optimistic = transform(_data.value)
         if (optimistic !== _data.value) _data.value = optimistic
         viewModelScope.launch {
             // 落盘 transform 幂等（withEndedCall 见已有记录不再追加）：乐观态还没落盘时补写。
-            updatePhone(transform)
+            if (updatePhone(transform)) {
+                // M2（2026-12-25）：挂断把微信时钟往前推了 → 直接进合并 Job（不走钩子）。
+                val clockNow = _data.value.nowMillis
+                val id = _sessionId.value
+                if (id != null && clockNow > clockBefore) {
+                    requestFloorWriteBack(id, time = clockNow, changes = emptyList())
+                }
+            }
         }
     }
 

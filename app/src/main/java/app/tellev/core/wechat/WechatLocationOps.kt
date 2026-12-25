@@ -198,6 +198,123 @@ internal object WechatLocationOps {
     }
 
     // ----------------------------------------------------------------------
+    // M1 位置回写（2026-12-25）：微信侧位置变了 → 写进正文最近 AI 楼层的 <location> 块
+    // ----------------------------------------------------------------------
+
+    /** 一条要写回正文的整行位置文本（[contactId] = 联系人 id，空串 = 「我」）。 */
+    data class FloorLocationChange(val contactId: String, val line: String)
+
+    /**
+     * 落地前 [before] 与落地后 [after] 的位置差异 → 变更集：正式联系人 + 「我」；
+     * blocked 与附近的人跳过（拍板 #1）；位置与落地前相同的联系人不出。
+     */
+    fun floorLocationChanges(before: WechatData, after: WechatData): List<FloorLocationChange> {
+        val changes = mutableListOf<FloorLocationChange>()
+        val oldContacts = before.contacts.associateBy { it.id }
+        for (contact in after.contacts) {
+            if (contact.blocked) continue
+            val old = oldContacts[contact.id]
+            if (old?.placeName.orEmpty() == contact.placeName.orEmpty() &&
+                old?.placeRegion.orEmpty() == contact.placeRegion
+            ) continue
+            locationLine(contactPromptName(contact), contact.placeName, contact.placeRegion, after)
+                ?.let { changes += FloorLocationChange(contact.id, it) }
+        }
+        val oldMap = before.map
+        val newMap = after.map
+        if (newMap != null &&
+            (oldMap?.myPlace.orEmpty() != newMap.myPlace || oldMap?.myFogRegion.orEmpty() != newMap.myFogRegion)
+        ) {
+            locationLine(ME_NAME, newMap.myPlace, newMap.myFogRegion, after)
+                ?.let { changes += FloorLocationChange("", it) }
+        }
+        return changes
+    }
+
+    /**
+     * 写进楼层的整行文本「名字=地点」；远方写「名字=地点@区域」（联系人的 placeName 为空时
+     * 从地图里该区域的地点取一个名字，取不到用区域名兜底）。
+     */
+    private fun locationLine(name: String, placeName: String?, region: String, data: WechatData): String? {
+        val local = placeName.orEmpty()
+        if (region.isBlank()) {
+            if (local.isBlank()) return null
+            return "$name=$local"
+        }
+        val remote = local.ifBlank {
+            data.map?.places?.lastOrNull { it.region == region }?.name?.takeIf { it.isNotBlank() } ?: region
+        }
+        return "$name=$remote@$region"
+    }
+
+    /**
+     * 把位置变更写进楼层文本的 `<location>` 块：有块 → 命中变更集的人那一行替换成新行
+     * （其余行、块外正文一字不动）；没块 → 新块插在楼层最末，末尾有时间标签则插在标签之前
+     * （时间标签必须保持最后一行）。[changes] 为空 → 原样返回。
+     */
+    fun mergeFloorLocationBlock(content: String, data: WechatData, changes: List<FloorLocationChange>): String {
+        if (changes.isEmpty()) return content
+        val byId = changes.associateBy { it.contactId }
+        val block = LOCATION_BLOCK.findAll(content).lastOrNull()
+        if (block != null) {
+            val group = block.groups[1] ?: return content
+            var changed = false
+            val rebuilt = group.value.lines().joinToString("\n") { line ->
+                val replaced = replaceLocationLine(line, data, byId)
+                if (replaced == null) line else {
+                    changed = true
+                    replaced
+                }
+            }
+            if (!changed) return content
+            return content.replaceRange(group.range.first, group.range.last + 1, rebuilt)
+        }
+        val blockText = "<location>\n" + changes.joinToString("\n") { it.line } + "\n</location>"
+        val tagStart = WechatReplyParser.trailingTimeTagStart(content)
+        if (tagStart != null) {
+            val before = content.substring(0, tagStart).trimEnd()
+            val after = content.substring(tagStart).trimStart()
+            return if (before.isEmpty()) "$blockText\n\n$after" else "$before\n\n$blockText\n\n$after"
+        }
+        val trimmed = content.trimEnd()
+        return if (trimmed.isEmpty()) blockText else "$trimmed\n\n$blockText"
+    }
+
+    /**
+     * 块内一行 → 替换后的行；命中变更集里的人则用新行替换（一行多人时只换命中的段，
+     * 其余段原样保留）；没人命中 / 解析不了返回 null（原行保留）。
+     */
+    private fun replaceLocationLine(
+        line: String,
+        data: WechatData,
+        byId: Map<String, FloorLocationChange>,
+    ): String? {
+        val segments = line.split(*SEGMENT_BREAKS)
+        val hasEq = segments.any { seg -> seg.any { it == '=' || it == '＝' } }
+        if (!hasEq) return null
+        val out = mutableListOf<String>()
+        var matched = false
+        for (segment in segments) {
+            val change = parseSetting(segment, data)?.let { setting ->
+                when (val who = setting.who) {
+                    is StoryWho.Me -> byId[""]
+                    is StoryWho.Contact -> byId[who.contact.id]
+                    is StoryWho.Nearby -> null
+                }
+            }
+            if (change != null) {
+                matched = true
+                out += change.line
+            } else {
+                out += segment
+            }
+        }
+        if (!matched) return null
+        val indent = line.takeWhile { it.isWhitespace() }
+        return indent + out.joinToString("，").trimStart()
+    }
+
+    // ----------------------------------------------------------------------
     // `<location>` 行的解析
     // ----------------------------------------------------------------------
 

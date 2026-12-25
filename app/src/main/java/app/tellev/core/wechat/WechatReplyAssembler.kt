@@ -4,6 +4,7 @@ import app.tellev.core.media.DEFAULT_MEDIA_TAG_REGEX
 import app.tellev.core.media.DEFAULT_MEDIA_VIDEO_TAG_REGEX
 import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.ChatMessage
+import app.tellev.core.model.MessageReasoning
 import app.tellev.core.model.MessageRole
 import java.util.UUID
 
@@ -526,6 +527,17 @@ object WechatReplyAssembler {
         })
     }
 
+    /**
+     * 楼层正文的内容指纹（§4.3 2026-12-25）：去掉思考块、全部时间标签、全部 `<location>`
+     * 块，折叠空白后的 hashCode。只改时间标签 / 位置块 / 排版的编辑指纹不变；正文真改了才变。
+     */
+    fun storyFloorBodyHash(content: String): Int {
+        val stripped = WechatLocationOps.stripLocationBlocks(
+            WechatReplyParser.removeAllTimeTags(MessageReasoning.block.replace(content, " ")),
+        )
+        return stripped.replace(WHITESPACE_RUN, " ").trim().hashCode()
+    }
+
     fun mergeStory(data: WechatData, messages: List<ChatMessage>, mediaTier: String? = null): StoryMerge {
         val scan = scanStoryTime(messages)
         val storyTime = scan.latestTag ?: 0L
@@ -533,18 +545,28 @@ object WechatReplyAssembler {
         // 1. Floors read earlier whose TIME changed, or that are gone, lose what they had
         // produced. Content-only edits leave both the phone's data and the record alone
         // (方案 a：只有时间变才动); the user's WeChat-side edits on that floor survive them.
-        val valid = data.storyImports.filter { imp ->
-            if (!byId.containsKey(imp.storyMessageId)) return@filter false
+        // 2026-12-25 §4.3：时间变了但正文指纹没变（微信回写只改了时间标签 / 位置块）→ 记录保留，
+        // 只把 floorTime 刷成当前值，不撤回不重导；老记录 bodyHash=0 仍按现状重导一次。
+        val stale = data.storyImports.filter { imp ->
+            if (!byId.containsKey(imp.storyMessageId)) return@filter true
             val current = scan.floorTimes[imp.storyMessageId]
             when {
                 // 楼层还在但已无时间（标签被删）：时间变了 → 撤回；重读循环里无时间
                 // 楼层整层跳过，所以只撤不重导。
-                current == null -> imp.storyMessageId !in scan.untagged
-                // 扫描窗口内可比对：只有时间相同才算未变（内容改了不算）。
-                else -> current == imp.floorTime
+                current == null -> imp.storyMessageId in scan.untagged
+                // 扫描窗口内可比对：时间相同算未变（内容改了不算）。
+                current == imp.floorTime -> false
+                // 时间变了但正文指纹相同：保留记录（仅刷新 floorTime）。
+                imp.bodyHash != 0 && imp.bodyHash == storyFloorBodyHash(byId.getValue(imp.storyMessageId).content) -> false
+                else -> true
             }
         }
-        val stale = data.storyImports.filterNot { it in valid }
+        val valid = data.storyImports
+            .filterNot { imp -> stale.any { it.storyMessageId == imp.storyMessageId } }
+            .map { imp ->
+                val current = scan.floorTimes[imp.storyMessageId]
+                if (current != null && current != imp.floorTime) imp.copy(floorTime = current) else imp
+            }
         var chats = data.chats
         var moments = data.moments
         if (stale.isNotEmpty()) {
@@ -712,6 +734,7 @@ object WechatReplyAssembler {
                 momentPostIds = momentApply?.createdPosts?.map { it.id } ?: emptyList(),
                 momentCommentIds = momentApply?.createdComments?.map { "${it.first}:${it.second.id}" } ?: emptyList(),
                 momentLikes = momentApply?.createdLikes?.map { "${it.first}:${it.second}" } ?: emptyList(),
+                bodyHash = storyFloorBodyHash(floor.content),
             )
         }
         // The clock rules: migrate once, then follow the story's time whenever it moves —
@@ -727,7 +750,7 @@ object WechatReplyAssembler {
         // Whatever the floors built up to stands; the intermediate states fed the next floor only.
         val finalMoments = feedMoments
         val momentsUnread = data.momentsUnread + addedMomentPosts
-        val changed = stale.isNotEmpty() || addedPerChat.isNotEmpty() || actionsApplied || imports.size != data.storyImports.size ||
+        val changed = stale.isNotEmpty() || addedPerChat.isNotEmpty() || actionsApplied || imports != data.storyImports ||
             nowMillis != data.nowMillis || clockMigrated != data.clockMigrated || storyTime != data.storyTimeMillis ||
             finalMoments != data.moments || momentsUnread != data.momentsUnread || incomingCall != null
         val merged = data.copy(

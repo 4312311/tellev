@@ -718,6 +718,12 @@ data class WxStoryImport(
     val momentCommentIds: List<String> = emptyList(),
     /** Likes this floor created, as `postId:likerId` (withdrawn by removing the liker). */
     val momentLikes: List<String> = emptyList(),
+    /**
+     * 楼层正文的内容指纹（§4.3 M2 重导抑制，2026-12-25）：去掉思考块、全部时间标签、
+     * 全部 `<location>` 块并折叠空白后的 hashCode。0 = 老记录（未写指纹，时间变时按现状
+     * 重导一次）；指纹相同则只刷新 [floorTime]，不撤回不重导。
+     */
+    val bodyHash: Int = 0,
 )
 
 /** One session's whole phone state. */

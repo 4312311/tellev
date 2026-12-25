@@ -356,7 +356,11 @@ class WechatReplyAssemblerTest {
         assertEquals(2, chat.unread)
         assertEquals(2, merge.addedPerChat["c1"])
         assertTrue(merge.media.isEmpty())
-        assertEquals(listOf(WxStoryImport("f1", at(2026, 12, 4, 21, 10), chat.messages.map { it.id })), merge.data.storyImports)
+        val record = merge.data.storyImports.single()
+        assertEquals("f1", record.storyMessageId)
+        assertEquals(at(2026, 12, 4, 21, 10), record.floorTime)
+        assertEquals(chat.messages.map { it.id }, record.messageIds)
+        assertTrue(record.bodyHash != 0)
         // The clock takes the story's latest time (the first sync also migrates it).
         assertEquals(at(2026, 12, 4, 21, 10), merge.data.nowMillis)
         assertEquals(at(2026, 12, 4, 21, 10), merge.data.storyTimeMillis)
@@ -621,7 +625,7 @@ class WechatReplyAssemblerTest {
         )
     }
 
-    @Test fun `editing only the time tag keeps the picture the floor had`() {
+    @Test fun `editing only the time tag keeps the record and the phone as they are`() {
         val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
         val body = block("江棠", "私聊", pictureLine, "[21:06] [文本]江棠: 到了")
         val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", body)))
@@ -629,22 +633,56 @@ class WechatReplyAssemblerTest {
         val generated = first.data.withPictures(WX_MEDIA_DONE) { "user/generated/$it.webp" }
         val oldPicture = generated.chat("c1")!!.messages.first()
 
-        // The same floor with its time tag moved: a re-read, but the picture line is the same.
+        // 2026-12-25 §4.3：只改时间标签（正文指纹没变）→ 记录保留、floorTime 刷新、不撤回不重导。
         val second = WechatReplyAssembler.mergeStory(
             generated, listOf(taggedFloor("f1", body, time = "2026-12-04 22:30:00")),
         )
         assertTrue(second.changed)
         assertEquals(at(2026, 12, 4, 22, 30), second.data.nowMillis)
         assertEquals(emptyList<Pair<String, String>>(), second.media)
+        assertTrue(second.addedPerChat.isEmpty())
         val messages = second.data.chat("c1")!!.messages
         assertEquals(2, messages.size)
-        // Re-read: a new message carrying the finished picture, not a pending one.
-        assertTrue(messages.none { it.id == oldPicture.id })
+        assertEquals(oldPicture.id, messages[0].id)
         assertEquals(WX_MEDIA_DONE, messages[0].mediaStatus)
         assertEquals(oldPicture.mediaPath, messages[0].mediaPath)
-        assertEquals("webp", messages[0].mediaFormat)
-        // The line keeps its own stamp, read on the floor's (new) day.
-        assertEquals(at(2026, 12, 4, 21, 5), messages[0].createdAtMillis)
+        val record = second.data.storyImports.single()
+        assertEquals(at(2026, 12, 4, 22, 30), record.floorTime)
+        assertEquals(first.data.storyImports.single().messageIds, record.messageIds)
+        assertEquals(first.data.storyImports.single().bodyHash, record.bodyHash)
+    }
+
+    @Test fun `editing the time tag and the location block still counts as the same body`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val body = block("江棠", "私聊", "[21:05] [文本]江棠: 你好")
+        val withBlock = "$body\n<location>\n江棠=猫咖啡\n</location>"
+        val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", withBlock)))
+        val oldIds = first.data.chat("c1")!!.messages.map { it.id }
+        // 时间标签 + 位置块都改（M1/M2 回写就会这么改）：正文指纹不变 → 记录保留、无撤回无新增。
+        val second = WechatReplyAssembler.mergeStory(
+            first.data,
+            listOf(taggedFloor("f1", withBlock.replace("猫咖啡", "公司"), time = "2026-12-04 22:30:00")),
+        )
+        assertTrue(second.changed)
+        assertTrue(second.addedPerChat.isEmpty())
+        assertEquals(oldIds, second.data.chat("c1")!!.messages.map { it.id })
+        assertEquals(at(2026, 12, 4, 22, 30), second.data.storyImports.single().floorTime)
+    }
+
+    @Test fun `an old record without a body hash re-imports once when its time moves`() {
+        val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
+        val floor = taggedFloor("f1", block("江棠", "私聊", "[21:05] [文本]江棠: 你好"))
+        val first = WechatReplyAssembler.mergeStory(d, listOf(floor))
+        val legacy = first.data.copy(
+            storyImports = first.data.storyImports.map { it.copy(bodyHash = 0) },
+        )
+        // bodyHash = 0 的老记录：时间变了仍按现状重导一次，新记录写上指纹。
+        val second = WechatReplyAssembler.mergeStory(
+            legacy, listOf(taggedFloor("f1", block("江棠", "私聊", "[21:05] [文本]江棠: 你好"), time = "2026-12-04 22:30:00")),
+        )
+        assertTrue(second.changed)
+        assertEquals(1, second.addedPerChat["c1"])
+        assertTrue(second.data.storyImports.single().bodyHash != 0)
     }
 
     @Test fun `a picture whose prompt changed is generated again`() {
@@ -664,11 +702,13 @@ class WechatReplyAssemblerTest {
         val d = data(contacts = listOf(contact("p1", "江棠")), chats = listOf(singleChat("c1", "p1")))
         val first = WechatReplyAssembler.mergeStory(d, listOf(taggedFloor("f1", block("江棠", "私聊", pictureLine))))
         val unfinished = first.data.withPictures(WX_MEDIA_GENERATING) { "" }
+        // 正文也变了才触发重读（只改时间标签会按 §4.3 保留记录、不重读）。
+        val bodyChanged = block("江棠", "私聊", pictureLine, "[21:06] [文本]江棠: 补一句")
         val second = WechatReplyAssembler.mergeStory(
-            unfinished, listOf(taggedFloor("f1", block("江棠", "私聊", pictureLine), time = "2026-12-04 22:30:00")),
+            unfinished, listOf(taggedFloor("f1", bodyChanged, time = "2026-12-04 22:30:00")),
         )
         assertEquals(1, second.media.size)
-        assertEquals(WX_MEDIA_PENDING, second.data.chat("c1")!!.messages.single().mediaStatus)
+        assertEquals(WX_MEDIA_PENDING, second.data.chat("c1")!!.messages.first().mediaStatus)
     }
 
     @Test fun `two equal picture lines keep their two pictures`() {
@@ -703,8 +743,9 @@ class WechatReplyAssemblerTest {
             },
         )
 
+        // 正文改了才触发重读（只改时间标签按 §4.3 不重读）。
         val second = WechatReplyAssembler.mergeStory(
-            generated, listOf(taggedFloor("f1", body, time = "2026-12-04 22:30:00")),
+            generated, listOf(taggedFloor("f1", body.replace("到家了", "到家啦"), time = "2026-12-04 22:30:00")),
         )
         assertTrue(second.changed)
         assertEquals(emptyList<Pair<String, String>>(), second.momentMedia)

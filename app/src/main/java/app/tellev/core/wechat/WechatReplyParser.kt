@@ -919,6 +919,16 @@ object WechatReplyParser {
         CURRENT_TIME_TAG.replace(text, "").replace(Regex("""\n{3,}"""), "\n\n").trim()
 
     /**
+     * 若楼层正文（忽略末尾空白）以时间标签收尾，返回该标签起点下标；否则 null。
+     * 位置块回写（M1 2026-12-25）新增块要插在它之前，保证时间标签仍是最后一行。
+     */
+    fun trailingTimeTagStart(content: String): Int? {
+        val trimmed = content.trimEnd()
+        val last = CURRENT_TIME_TAG.findAll(trimmed).lastOrNull() ?: return null
+        return if (last.range.last == trimmed.lastIndex) last.range.first else null
+    }
+
+    /**
      * The tag the phone reads ([CURRENT_TIME_TAG] / [extractCurrentTime]), in epoch millis on
      * the phone's calendar, as one line of text — the canonical form the app writes back.
      */
