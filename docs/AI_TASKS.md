@@ -219,3 +219,35 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
       待办：列出 Activity → 微信最内层全部 BackHandler 的 enabled 条件与组合顺序，找出空洞；
       候选修法是微信覆盖层挂一个始终 enabled 的 BackHandler 由 `WechatScreen` 按内部栈统一分发。
       用户 2026-12-25 决定**先不查**，以后再搞。五期其余事项见 `docs/WECHAT_NEARBY_V5_DESIGN.md`。
+
+## 14. 微信五期实装纪事（2026-12-25，docs/WECHAT_NEARBY_V5_DESIGN.md 全 6 块落地）
+
+提交：43f8f93（地图）→ 3191b1d（临时聊天回写）→ 6698593（附近页 chips）→ baa1fb1（刷新编排）
+→ db94a08（同名合并）→ 0dd77b8（头像提示词）。全量 `./gradlew test` 过；实机验收按 §7 清单
+交给用户。以下是实现时自行拍板的点，待复核：
+
+- [ ] **细分行「打招呼」= 我打过 + 对方打过之和**（设计只说「新 / 打招呼 / 有新消息」没定义口径）；
+      chips 上两类分开各带数量。
+- [ ] **分类 chips 行无条件显示**（不再以「列表有标签」为前提），chips 与标签同时生效；
+      chips 带各类数量，「全部」不带。
+- [ ] **「创建」弹窗勾「同时刷新附近人状态」时补一轮心情刷新**（此前 createNearby 只建人不刷
+      心情）：勾选语义=建人+刷老人心情（排除本轮新人），不勾=旧行为。默认勾意味着创建多一次
+      AI 请求，不想要就取消勾选。
+- [ ] **「只刷新心情」也带地图门禁**（map == null 报错不跑），与另外两个刷新按钮一致。
+- [ ] **scanWorldBooks 返回值改为 ScanOutcome(ok, createdIds)**：串行刷心情的排除名单跨本书
+      汇总；并行分支不排除（心情请求发出时人未落库）。
+- [ ] **appendNewContacts 的同名去重改为归一化 + 大小写折叠**（旧逻辑 trim 后全等）：行为变宽，
+      "lin" 与 "Lin" 现在算同名；REPLACE_ALL 不走这里（维持现状，靠 linkWorldBookNearbyArchives）。
+- [ ] **转正合并时联系人的 worldBookRef 为空则补 person 的**（与 linkWorldBookNearbyArchives
+      同口径）；person 的 persona / profile 不覆盖联系人已有值（只迁头像 / 作息 / 朋友圈 / 会话）。
+- [ ] **新人扩散波颜色**：地图画布用主题色 Wx.brand（设计「与『我』的波同画法、颜色不同」），
+      附近列表卡沿用原光圈的 Wx.red；未读弹跳两处同参（500ms 跳 4dp + 1.2s 停）。
+- [ ] **临时聊天回写**提炼为 `WxModuleHost.refreshPhoneData(sessionId)`：成功 / 失败 / 取消都回写
+      （取消路径包 NonCancellable）；配图回刷经 replyToNearbyChat 新增的 onMediaSettled。
+      这条链路没有 JVM 单测（接线层），靠真机验收。
+- [ ] **命中并列容差 1e-4**（归一化距离），并列时 person / me 优先；「我」命中圈 18.4dp、
+      人物 20.7dp、地点 29.9dp（scale 1）。
+- [ ] **弹窗复选按用户修正只加三个**（换一批确认 / 世界书 / 创建——带时间选择的弹窗）；
+      未选复选时「换一批」并行分支也跳过心情请求（只发批量生成）。
+- [ ] **旧测试改口径**：`promotion keeps the person id even when a same name contact exists`
+      改名并断言合并行为（五期 §0#13 明确推翻「同名另建一条」）。
