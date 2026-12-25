@@ -1,9 +1,11 @@
 package app.tellev.feature.wechat.nearby
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,8 +47,6 @@ import app.tellev.R
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
-import app.tellev.feature.wechat.WxAvatarGlow
-import app.tellev.feature.wechat.WxAvatarRing
 import app.tellev.feature.wechat.WxCardActionButton
 import app.tellev.feature.wechat.WxGenderBadge
 import app.tellev.feature.wechat.WxTextButton
@@ -163,17 +164,55 @@ internal fun WxNearbyPersonCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 新人（本批新刷出来、还没看过档案 / 会话）：头像贴边红色柔光环呼吸，点过档案 / 进过会话即停。
-            // 未读消息的数字角标在「回复」按钮上，两者分开。
+            // 新人（本批新刷出来、还没看过档案 / 会话）：常驻循环扩散波（与地图画布同款），
+            // 点过档案 / 进过会话即停。未读消息 / 未看敲门：QQ 式头像弹跳，弹跳优先、新人波暂停
+            // （未读数字角标仍在「回复」按钮上，两者分开）。
+            val unreadNow = unreadMessages > 0 || knockUnseen
+            val red = Wx.red
             Box(contentAlignment = Alignment.TopEnd) {
-                // 新人光环与语音播放同款（WxAvatarRing.Speaking）：贴边柔光环呼吸 + 整体微放大，
-                // 像整个头像被光圈包裹——2026-12-25 之前是往外跑的红色描边环，观感割裂。
-                WxAvatarRing(
-                    glow = if (person.isNew) WxAvatarGlow.Speaking else WxAvatarGlow.None,
-                    size = 56.dp,
-                    corner = 10.dp,
-                    tint = Wx.red,
-                ) {
+                if (person.isNew && !unreadNow) {
+                    val wave by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+                        label = "wx-nearby-new-frac",
+                    )
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .drawBehind {
+                                drawCircle(
+                                    red,
+                                    radius = size.minDimension / 2f + 12.dp.toPx() * wave,
+                                    alpha = (1f - wave) * 0.6f,
+                                    style = Stroke(2.dp.toPx()),
+                                )
+                            },
+                    )
+                }
+                if (unreadNow) {
+                    // 弹跳：500ms 上跳 4dp 再落回，停 1.2s 再跳，循环。
+                    val bounce by rememberInfiniteTransition(label = "wx-nearby-bounce").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 0f,
+                        animationSpec = infiniteRepeatable(
+                            keyframes {
+                                durationMillis = 1700
+                                0f at 0
+                                -1f at 250 using FastOutSlowInEasing
+                                0f at 500
+                            },
+                        ),
+                        label = "wx-nearby-bounce-frac",
+                    )
+                    WxAvatar(
+                        file = rememberNearbyAvatarFile(person),
+                        name = person.name,
+                        size = 56.dp,
+                        corner = 10.dp,
+                        modifier = Modifier.graphicsLayer { translationY = 4.dp.toPx() * bounce },
+                    )
+                } else {
                     WxAvatar(
                         file = rememberNearbyAvatarFile(person),
                         name = person.name,

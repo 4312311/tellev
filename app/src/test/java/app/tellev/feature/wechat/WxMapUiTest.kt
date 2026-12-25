@@ -159,21 +159,35 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `person target wins over a nearer place target`() {
+    fun `hit picks the smallest normalized distance across buildings and people`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
         val person = WxMapHitTarget("person:nearby:a", contentX = 210f, contentY = 300f, radiusPx = 18f)
-        // 点 (202,300)：离 place 更近，但人物在半径内 → 人物优先（否则图钉会抢走头像的点击）。
-        assertEquals("person:nearby:a", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+        // 五期：建筑与人物同权，按各自半径归一化后的距离取最近。
+        // 点 (202,300)：place 归一化距离 2/26 < 人物 8/18 → 选建筑。
+        assertEquals("place:p1", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+        // 点 (208,300)：人物 2/18 < 建筑 8/26 → 选人物。
+        assertEquals("person:nearby:a", wxMapPickTarget(208f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
     }
 
     @Test
-    fun `my marker wins over the place pin under it`() {
+    fun `person wins on a normalized-distance tie`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:家", contentX = 200f, contentY = 300f, radiusPx = 26f)
         val me = WxMapHitTarget("me:me", contentX = 206f, contentY = 300f, radiusPx = 26f)
-        // 两颗都命中时优先「我」，否则点头像会落到地点卡。
+        // 点 (203,300)：两颗归一化距离同为 3/26，并列时「我」优先，否则点头像会落到地点卡。
         assertEquals("me:me", wxMapPickTarget(203f, 300f, 1000f, 1000f, view, listOf(place, me))?.key)
+    }
+
+    @Test
+    fun `fog is only picked when nothing else is in reach`() {
+        val view = WxMapViewState()
+        val fog = WxMapHitTarget("fog:南郊", contentX = 200f, contentY = 400f, radiusPx = 30f)
+        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 340f, radiusPx = 26f)
+        // 两者都在触达半径内（place 距 28 < 26×1.15、fog 距 32 < 30×1.15）：雾团让位给地点。
+        assertEquals("place:p1", wxMapPickTarget(200f, 368f, 1000f, 1000f, view, listOf(fog, place))?.key)
+        // 地点够不着（距 35 > 26×1.15≈29.9）：只剩雾团可选（距 25 < 30×1.15）。
+        assertEquals("fog:南郊", wxMapPickTarget(200f, 375f, 1000f, 1000f, view, listOf(fog, place))?.key)
     }
 
     @Test

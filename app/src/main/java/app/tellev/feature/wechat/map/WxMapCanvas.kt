@@ -27,10 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
@@ -44,7 +45,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -81,8 +81,6 @@ import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.WxAvatar
-import app.tellev.feature.wechat.WxAvatarGlow
-import app.tellev.feature.wechat.WxAvatarRing
 import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxIconData
 import app.tellev.feature.wechat.WxIcContacts
@@ -180,12 +178,15 @@ internal data class WxMapHitTarget(
     val radiusPx: Float,
 )
 
+/** 触达半径的手指余量系数（2026-12-25 五期：1.4 → 1.15，「我」的命中圈不再盖住整圈扩散波）。 */
+internal const val WX_MAP_HIT_MARGIN = 1.15f
+
 /**
- * 命中检测：视口坐标转回内容坐标后，半径内找最近目标；没有就 null（空白 → 关卡片）。
- * 人物优先于地点 / 雾团：头像常常压在图钉旁，按纯距离图钉半径更大、会抢走头像的点击。
+ * 命中检测：视口坐标转回内容坐标后，触达半径内的候选里按**归一化距离**（d / radiusPx）取最近者。
+ * 建筑与人物同等权限（2026-12-25 五期）：各自图标大小归一化后比距离，不再「人物恒优先」——
+ * 否则挨着的建筑点不中；分数并列时 person / me 优先。雾团只有在没有任何其它候选时才被选中。
  * [WxMapHitTarget.radiusPx] 定义在视口像素；放大时目标本身在屏幕上也跟着变大，所以触达半径
- * 取 max(半径, 半径×缩放) 再加四成触摸余量（2026-12-25 之前只按半径/scale 比，放大 3 倍后
- * 容差比画出来的头像还小，点头像边缘必然落空）。
+ * 取 max(半径, 半径×缩放) 再乘 [WX_MAP_HIT_MARGIN] 手指余量。
  */
 internal fun wxMapPickTarget(
     x: Float,
@@ -199,26 +200,37 @@ internal fun wxMapPickTarget(
     val cx = norm.x * width
     val cy = norm.y * height
     val s = if (view.scale <= 0f) 1f else view.scale
-    var best: WxMapHitTarget? = null
-    var bestD = Float.MAX_VALUE
+    var bestPlace: WxMapHitTarget? = null
+    var bestPlaceScore = Float.MAX_VALUE
     var bestPerson: WxMapHitTarget? = null
-    var bestPersonD = Float.MAX_VALUE
+    var bestPersonScore = Float.MAX_VALUE
+    var fog: WxMapHitTarget? = null
     for (t in targets) {
         val d = hypot(cx - t.contentX, cy - t.contentY)
-        // 视口触达半径（px）：至少原半径，放大跟着放大，再加 40% 手指余量；换回内容空间比较。
-        val reachPx = t.radiusPx * kotlin.math.max(1f, s) * 1.4f
+        // 视口触达半径（px）：至少原半径，放大跟着放大，再加手指余量；换回内容空间比较。
+        val reachPx = t.radiusPx * kotlin.math.max(1f, s) * WX_MAP_HIT_MARGIN
         if (d > reachPx / s) continue
-        if (wxMapHitKind(t.key) == "person" || wxMapHitKind(t.key) == "me") {
-            if (d < bestPersonD) {
-                bestPersonD = d
-                bestPerson = t
+        when (wxMapHitKind(t.key)) {
+            "fog" -> if (fog == null) fog = t
+            "person", "me" -> {
+                val score = d / t.radiusPx
+                if (score < bestPersonScore) {
+                    bestPersonScore = score
+                    bestPerson = t
+                }
             }
-        } else if (d < bestD) {
-            bestD = d
-            best = t
+            else -> {
+                val score = d / t.radiusPx
+                if (score < bestPlaceScore) {
+                    bestPlaceScore = score
+                    bestPlace = t
+                }
+            }
         }
     }
-    return bestPerson ?: best
+    if (bestPerson == null && bestPlace == null) return fog
+    // 分数几乎并列（±1e-4）时 person / me 优先。
+    return if (bestPerson != null && bestPersonScore <= bestPlaceScore + 1e-4f) bestPerson else bestPlace
 }
 
 /** hit key 的拼装与拆解：`place:<id>` / `fog:<region>` / `person:<key>`。 */
@@ -1247,11 +1259,13 @@ private fun WxMapPin(
 }
 
 /**
- * 24dp 圆头像 + 心情色描边环（画在头像外侧；未互动附近的人虚线；颜色即心情档，底部图例对照）。
- * 动态层从内到外各归各的形态：
- * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s）；
- * [newReply] = 有新回复 / 未看敲门（附近的人）：心情色原地呼吸描边环（贴头像缩放 + 明暗闪烁，不外扩）；
- * [isNew] = 本批新人：贴边柔光环呼吸（[WxAvatarRing] 的 Speaking 形态，与附近列表同款；点头像即熄）；
+ * 24dp 圆头像 + 心情色描边环（画在头像外侧实线；颜色即心情档，底部图例对照）。
+ * 动态层从内到外各归各的形态（2026-12-25 五期重排）：
+ * [newReply] = 有新回复 / 未看敲门（附近的人）：**QQ 式弹跳**——头像整体上跳 4dp 再落回（约 500ms），
+ * 停 1.2s 再跳，循环；心情环画在头像 drawBehind 里，随头像一起位移不错位；弹跳优先，新人波暂停；
+ * [isNew] = 本批新人：**常驻循环扩散波**（从头像边缘外扩 12dp、alpha 0.6 渐隐，周期 1800ms，主题色，
+ * 与「我」的红圈同画法颜色不同）；点头像即熄；
+ * [moodChanged] = 心情刚变：播两次心情色光环（约 2.4s，不动）；
  * [unread] = 正式联系人私聊未读：琥珀色呼吸圈持续向外扩散（保留现状）。
  */
 @Composable
@@ -1265,41 +1279,72 @@ private fun WxMapPersonAvatar(
     modifier: Modifier = Modifier,
 ) {
     val moodColor = wxMapMoodColor(person.mood, mc)
-    Box(modifier.size(WX_MAP_AVATAR_SIZE_DP.dp)) {
-        // 新人：与附近列表 / 语音播放同款的贴边柔光环（WxAvatarRing.Speaking，心情色），
-        // 点一下头像即熄。2026-12-25 之前是 12dp 外扩水波（范围大、与列表不一致）。
-        WxAvatarRing(
-            glow = if (isNew) WxAvatarGlow.Speaking else WxAvatarGlow.None,
+    // 取色必须在 Composable 作用域（Wx 色板是 Composable 取色，别在 drawBehind 里直接点）。
+    val brand = Wx.brand
+    // 头像本体 + 心情环：弹跳时整体位移，环不能和头像错位。
+    val avatar: @Composable (Modifier) -> Unit = { base ->
+        WxAvatar(
+            file = person.avatarFile,
+            name = person.name,
             size = 22.dp,
             corner = 11.dp,
-            tint = moodColor,
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            WxAvatar(
-                file = person.avatarFile,
-                name = person.name,
-                size = 22.dp,
-                corner = 11.dp,
-                modifier = Modifier
+            modifier = base
+                .drawBehind {
+                    // 心情色描边环画在头像**外侧**（半径 = 头像半径 + 环宽）：此前画在内侧，
+                    // 被不透明头像整个盖住，地图上的头像看起来全是灰色（2026-12-25）。
+                    val stroke = 1.5.dp.toPx()
+                    drawCircle(
+                        moodColor,
+                        radius = size.minDimension / 2f + stroke / 2f + 0.5.dp.toPx(),
+                        style = Stroke(width = stroke),
+                    )
+                },
+        )
+    }
+    Box(modifier.size(WX_MAP_AVATAR_SIZE_DP.dp)) {
+        // 新人：常驻循环扩散波；有未读弹跳时让位（弹跳优先）。
+        if (isNew && !newReply) {
+            val wave by rememberInfiniteTransition(label = "wx-map-new").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+                label = "wx-map-new-frac",
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
                     .drawBehind {
-                        // 心情色描边环画在头像**外侧**（半径 = 头像半径 + 环宽）：此前画在内侧，
-                        // 被不透明头像整个盖住，地图上的头像看起来全是灰色（2026-12-25）。
-                        val stroke = 1.5.dp.toPx()
                         drawCircle(
-                            moodColor,
-                            radius = size.minDimension / 2f + stroke / 2f + 0.5.dp.toPx(),
-                            style = Stroke(
-                                width = stroke,
-                                // 未互动的附近的人虚线描边；其余实线。
-                                pathEffect = if (person.friend) {
-                                    null
-                                } else {
-                                    PathEffect.dashPathEffect(floatArrayOf(4f, 3f))
-                                },
-                            ),
+                            brand,
+                            radius = size.minDimension / 2f + 12.dp.toPx() * wave,
+                            alpha = (1f - wave) * 0.6f,
+                            style = Stroke(2.dp.toPx()),
                         )
                     },
             )
+        }
+        if (newReply) {
+            // QQ 式弹跳：500ms 上跳 4dp 再落回，停 1.2s 再跳，循环。
+            val bounce by rememberInfiniteTransition(label = "wx-map-bounce").animateFloat(
+                initialValue = 0f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    keyframes {
+                        durationMillis = 1700
+                        0f at 0
+                        -1f at 250 using FastOutSlowInEasing
+                        0f at 500
+                    },
+                ),
+                label = "wx-map-bounce-frac",
+            )
+            Box(Modifier.align(Alignment.Center).graphicsLayer { translationY = 4.dp.toPx() * bounce }) {
+                avatar(Modifier)
+            }
+        } else {
+            Box(Modifier.align(Alignment.Center)) {
+                avatar(Modifier)
+            }
         }
         // 心情变化光环：两波向外扩散后淡出。
         if (moodChanged) {
@@ -1319,27 +1364,6 @@ private fun WxMapPersonAvatar(
                             moodColor,
                             radius = size.minDimension / 2f + 12.dp.toPx() * frac,
                             alpha = (1f - frac) * 0.75f,
-                        )
-                    },
-            )
-        }
-        // 新回复 / 未看敲门（附近的人）：心情色描边环贴头像原地呼吸（缩放 + 明暗），不外扩。
-        if (newReply) {
-            val pulse by rememberInfiniteTransition(label = "wx-map-reply").animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
-                label = "wx-map-reply-frac",
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .drawBehind {
-                        drawCircle(
-                            moodColor,
-                            radius = size.minDimension / 2f + 3.dp.toPx() * pulse,
-                            alpha = 0.9f - 0.6f * pulse,
-                            style = Stroke(2.dp.toPx()),
                         )
                     },
             )
