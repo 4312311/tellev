@@ -331,4 +331,86 @@ class WechatLocalFeedOpsTest {
             ),
         )
     }
+
+    // ----------------------------------------------------------------------
+    // 可发帖名单（2026-12-25 拍板 #7/#8）
+    // ----------------------------------------------------------------------
+
+    @Test fun `roster is local unpromoted nearby plus non fog contacts`() {
+        val data = WechatData(
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "林夏"),
+                // 已转正：联系人是同一人，只留联系人。
+                WxNearbyPerson(id = "n2", name = "陈默", promotedContactId = "阿澄"),
+                // 雾团里的人不算附近。
+                WxNearbyPerson(id = "n3", name = "雾隐", region = "青云宗"),
+                // 未转正但名字撞联系人（视为同一人）：留联系人。
+                WxNearbyPerson(id = "n4", name = "阿澄"),
+            ),
+            contacts = listOf(
+                WxContact(id = "阿澄", nickname = "阿澄", persona = "青梅竹马"),
+                // 远方雾区联系人不发帖不召集。
+                WxContact(id = "c2", nickname = "宗门师兄", persona = "外门执事", placeRegion = "青云宗"),
+                // 同名联系人：只留档案更全的一个。
+                WxContact(id = "c3", nickname = "苏清", persona = ""),
+                WxContact(id = "c4", nickname = "苏清", remark = "小苏", persona = "同事，爱喝手冲"),
+            ),
+        )
+        val roster = WechatLocalFeedOps.roster(data)
+        // 附近在前、联系人在后；n2/n3/n4、雾区联系人、重复的苏清都不在名单。
+        assertEquals(
+            listOf(
+                "n1" to WechatLocalFeedOps.KIND_NEARBY,
+                "阿澄" to WechatLocalFeedOps.KIND_CONTACT,
+                "c4" to WechatLocalFeedOps.KIND_CONTACT,
+            ),
+            roster.map { it.id to it.kind },
+        )
+        // 显示名 = displayName()（备注优先）。
+        assertEquals("小苏", roster.last().name)
+    }
+
+    @Test fun `roster resolves names exactly then by unique containment`() {
+        val data = WechatData(
+            nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")),
+            contacts = listOf(WxContact(id = "c1", nickname = "陈默", remark = "老陈")),
+        )
+        val roster = WechatLocalFeedOps.roster(data)
+        // 精确命中（含备注形态）。
+        assertEquals("n1", WechatLocalFeedOps.resolveRosterName(roster, " 林夏 ")?.id)
+        assertEquals("c1", WechatLocalFeedOps.resolveRosterName(roster, "老陈")?.id)
+        // 唯一包含匹配（AI 只写了名字的一部分，或带了括号注记）。
+        assertEquals("n1", WechatLocalFeedOps.resolveRosterName(roster, "林")?.id)
+        assertEquals("c1", WechatLocalFeedOps.resolveRosterName(roster, "老陈（咖啡店老板）")?.id)
+        // 命中多个 / 都不中：null（调用方丢弃）。
+        assertNull(WechatLocalFeedOps.resolveRosterName(roster, ""))
+        assertNull(WechatLocalFeedOps.resolveRosterName(roster, "不存在的人"))
+        val ambiguous = WechatLocalFeedOps.roster(
+            WechatData(nearbyPeople = listOf(WxNearbyPerson(id = "a", name = "小林"), WxNearbyPerson(id = "b", name = "大林"))),
+        )
+        assertNull(WechatLocalFeedOps.resolveRosterName(ambiguous, "林"))
+    }
+
+    @Test fun `group member falls back to the nearby projection`() {
+        val data = WechatData(
+            nearbyPeople = listOf(
+                WxNearbyPerson(
+                    id = "n1", name = "林夏", placeName = "猫咖啡",
+                    profile = WxNearbyProfile(identity = "咖啡店主理人", relationToMe = "常客与店主"),
+                ),
+            ),
+            contacts = listOf(WxContact(id = "c1", nickname = "阿澄", persona = "青梅竹马")),
+        )
+        // 联系人优先。
+        assertEquals("阿澄", data.groupMember("c1")?.nickname)
+        // 附近成员走投影：id 沿用 person.id、档案字段与联系人同一套。
+        val projected = data.groupMember("n1")!!
+        assertEquals("n1", projected.id)
+        assertEquals("林夏", projected.nickname)
+        assertEquals("咖啡店主理人", projected.profile.identity)
+        assertEquals("常客与店主", projected.relation)
+        assertEquals("猫咖啡", projected.placeName)
+        // 两边都不在档：null（与联系人被删同口径）。
+        assertNull(data.groupMember("ghost"))
+    }
 }

@@ -820,6 +820,15 @@ data class WechatData(
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 
+    /**
+     * 群成员（2026-12-25 拍板 #9：活动群不再把附近参与者转正，附近的人以原 id 进群）：
+     * 联系人优先；否则查附近档案投影成读侧联系人（[WechatGreetingOps.personAsContact]，
+     * 只用于读与提示词）。两边都不在档返回 null——与「联系人被删」同口径：历史消息带
+     * `senderName` 照常显示。所有「群成员 → 联系人」的解析点一律走这里。
+     */
+    fun groupMember(id: String): WxContact? =
+        contact(id) ?: nearbyPeople.firstOrNull { it.id == id }?.let { WechatGreetingOps.personAsContact(it) }
+
     /** False until the clock has a time to stand on (S0 — the phone is read-only then). */
     val timeSynced: Boolean get() = nowMillis > 0L
 

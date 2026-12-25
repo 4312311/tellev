@@ -1039,6 +1039,29 @@ internal object WechatGreetingOps {
     }
 
     /**
+     * 附近档案 → 读侧联系人投影（2026-12-25 拍板 #9）：id 沿用 person.id（转正建档也是这个
+     * id，附近成员日后转正，群成员引用不用改）。**只用于读与提示词，不落盘**——落盘走
+     * [promoteToContact]（它还会迁移会话 / 朋友圈 / 作息）。活动群的附近成员经
+     * [WechatData.groupMember] 用它拿到与联系人同一套档案行。
+     */
+    fun personAsContact(person: WxNearbyPerson): WxContact = WxContact(
+        id = person.id,
+        nickname = person.name,
+        // 统一档案：结构化档案原样挂到联系人（档案不再只以 personaSummary 压缩文本的
+        // 形态存在，信息零损失）。relation / persona 仍写快照，兼容直接读这两个字段的旁路。
+        persona = personaSummary(person),
+        relation = person.profile.relationToMe.ifBlank { person.profile.relations },
+        profile = person.profile,
+        avatarPath = person.avatarPath.orEmpty(),
+        avatarPrompt = person.avatarPrompt,
+        source = "ai",
+        placeName = person.placeName.takeIf { it.isNotBlank() },
+        placeRegion = person.region,
+        worldBookRef = person.worldBookRef,
+        nearbySource = "nearby-" + person.source,
+    )
+
+    /**
      * 把一个附近的人转正成正式联系人（§5 加好友同意）：建档（**id 直接沿用 person.id**，
      * 不再走「名字即 id」规则；source 仍是 "ai"、nearbySource 记来源），同一条会话原地
      * 变成正式私聊（清 `nearbyPersonId` / `nearbyMeta`，消息不搬、senderId 不改写），
@@ -1057,22 +1080,7 @@ internal object WechatGreetingOps {
             return WechatContactMerge.linkPersonToContact(data, personId, sameName.id, nowMillis)
         }
         val contactId = person.id
-        val contact = WxContact(
-            id = contactId,
-            nickname = person.name,
-            // 统一档案：结构化档案原样挂到联系人（档案不再只以 personaSummary 压缩文本的
-            // 形态存在，信息零损失）。relation / persona 仍写快照，兼容直接读这两个字段的旁路。
-            persona = personaSummary(person),
-            relation = person.profile.relationToMe.ifBlank { person.profile.relations },
-            profile = person.profile,
-            avatarPath = person.avatarPath.orEmpty(),
-            avatarPrompt = person.avatarPrompt,
-            source = "ai",
-            placeName = person.placeName.takeIf { it.isNotBlank() },
-            placeRegion = person.region,
-            worldBookRef = person.worldBookRef,
-            nearbySource = "nearby-" + person.source,
-        )
+        val contact = personAsContact(person)
         // 同一条会话原地转正：只清临时标记，消息 / 会话 id 都不动。
         val nearbyChat = NearbyChatStore.chat(data, personId)
         // 陌生人朋友圈迁入主流：重新编号（从 nextNo 起，转正时序号只增不减），id 换新的。

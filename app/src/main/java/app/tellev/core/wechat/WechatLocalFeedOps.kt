@@ -84,6 +84,77 @@ internal object WechatLocalFeedOps {
         val statusText: String = "",
     )
 
+    /** 可发帖 / 可召集名单里的一项（拍板 #6：AI 抄名字，app 按名字对回人）。 */
+    data class RosterEntry(
+        /** 附近的人 id 或联系人 id。 */
+        val id: String,
+        /** 显示名（联系人备注优先；名单行与解析都用它）。 */
+        val name: String,
+        /** [KIND_NEARBY] | [KIND_CONTACT]。 */
+        val kind: String,
+    )
+
+    /**
+     * 可发帖 / 可召集名单（2026-12-25 拍板 #7：= 本地的附近的人 + 联系人，不引入别的陌生人；
+     * 刷新动态 / 召集 / 手动选人弹层三处共用）。规则（拍板 #8）：
+     *  1. 本地附近的人（`region` 为空），跳过已转正的（`promotedContactId` 非空——联系人是同一人）；
+     *  2. 跳过「未转正但名字与某联系人相同」的附近条目（昵称 / 备注都认，[WechatContactMerge.mergeNameKey]）；
+     *  3. 联系人（远方雾区的不发帖不召集——`placeRegion` 非空跳过）；
+     *  4. 按显示名去重，同名联系人只留档案更全的一个；
+     *  5. 显示名 = `displayName()`（备注优先，UI 上动态作者也显示备注）。
+     */
+    fun roster(data: WechatData): List<RosterEntry> {
+        val contactNameKeys = data.contacts
+            .flatMap { listOf(WechatContactMerge.mergeNameKey(it.nickname), WechatContactMerge.mergeNameKey(it.displayName())) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val nearbyEntries = data.nearbyPeople
+            .filter { it.region.isBlank() && it.promotedContactId == null }
+            .filter { it.name.isNotBlank() && WechatContactMerge.mergeNameKey(it.name) !in contactNameKeys }
+            .map { RosterEntry(it.id, it.name, KIND_NEARBY) }
+        // 同名联系人只留档案更全的一个（昵称 / 备注任一键撞上都算同名；取巧但稳定的丰富度：
+        // persona + relation + 档案关键字段总长）。先按丰富度选胜者，再按原联系人顺序输出。
+        val keptIds = mutableSetOf<String>()
+        val takenKeys = mutableSetOf<String>()
+        for (contact in data.contacts.filter { it.placeRegion.isBlank() }.sortedByDescending { contactRichness(it) }) {
+            val keys = listOf(
+                WechatContactMerge.mergeNameKey(contact.nickname),
+                WechatContactMerge.mergeNameKey(contact.displayName()),
+            ).filter { it.isNotEmpty() }
+            if (keys.any { it in takenKeys }) continue
+            keptIds += contact.id
+            takenKeys += keys
+        }
+        val contactEntries = data.contacts
+            .filter { it.placeRegion.isBlank() && it.id in keptIds }
+            .map { RosterEntry(it.id, it.displayName(), KIND_CONTACT) }
+        // 整体再按显示名去重（附近先来先留，防两条同名）。
+        val seen = mutableSetOf<String>()
+        return (nearbyEntries + contactEntries).filter {
+            WechatContactMerge.mergeNameKey(it.name).takeIf { key -> key.isNotEmpty() && seen.add(key) } != null
+        }
+    }
+
+    /** 联系人档案丰富度（同名去重留谁用）：persona / 关系 / 档案明面字段的字符总量。 */
+    private fun contactRichness(contact: WxContact): Int =
+        contact.persona.length + contact.relation.length +
+            with(contact.profile) { identity.length + appearance.length + bio.length + personality.length }
+
+    /**
+     * 名字 → 名单项（拍板 #6：AI 写名字照抄名单，app 按名字对回人）。精确命中（trim + 归一化
+     * + 大小写折叠）优先；否则唯一包含匹配（AI 写的名字是某项的子串或反过来，且只命中一个）；
+     * 都不中或命中多个返回 null（调用方丢弃——旧帖作者解析失败静默跳过，拍板 #12）。
+     */
+    fun resolveRosterName(roster: List<RosterEntry>, raw: String): RosterEntry? {
+        val key = WechatContactMerge.mergeNameKey(raw)
+        if (key.isEmpty()) return null
+        roster.firstOrNull { WechatContactMerge.mergeNameKey(it.name) == key }?.let { return it }
+        return roster.filter {
+            val name = WechatContactMerge.mergeNameKey(it.name)
+            name.isNotEmpty() && (name.contains(key) || key.contains(name))
+        }.singleOrNull()
+    }
+
     // ----------------------------------------------------------------------
     // 生成协议
     // ----------------------------------------------------------------------
