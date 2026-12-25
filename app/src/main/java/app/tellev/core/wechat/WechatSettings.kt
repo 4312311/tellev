@@ -406,6 +406,20 @@ data class WechatSettings(
      */
     val refreshContext: WxModuleContextSettings = WxModuleContextSettings(chats = true, worldBook = false),
     /**
+     * 同城动态类调用（刷新动态 / 活动召集 / 评论回复，2026-12-25 拍板 #5）的材料配置：
+     * 默认 聊天记录关——动态是公开墙，不默认把私密聊天外泄上去（转正联系人发帖想呼应聊天
+     * 由用户自己开）。联系人名单 / 附近名单两节不在这个调用的材料里（可发帖的人名单是
+     * 任务输入恒注），设置页不显示。入口在附近的人页右上角 ⋯ 菜单。
+     */
+    val feedContext: WxModuleContextSettings = WxModuleContextSettings(),
+    /**
+     * 活动群类调用（建群开场 / 去现场偶遇开场，2026-12-25 拍板 #10）的材料配置：
+     * 聊天记录（群成员与用户的私聊）开、同城动态开（活动出自哪条帖）、我关——
+     * 【基本信息】已有昵称与描述，开了额外带正文 persona。活动信息 / 群成员档案两节
+     * 恒注、不走配置。入口同在附近的人页 ⋯ 菜单。
+     */
+    val activityGroupContext: WxModuleContextSettings = WxModuleContextSettings(chats = true, me = false),
+    /**
      * 一次性迁移标记（2026-12-24 复核）：附近通道首版默认值全开（含聊天记录）且随设置落盘，
      * 数据类默认值改了也救不回已存档的 true——首读时把 nearbyContext.chats 纠回 false。
      */

@@ -355,7 +355,8 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 | `nearbyBatch` | 生成新陌生人（第 1 类首推/换一批与第 3 类用户点题**共用**，差异只在 count/点题/是否进雾团） | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 动态 / 我；**无附近的人材料**——防扎堆 / 防撞身份由「同一地点已有谁」（名字+身份，本地构建）承担 | `nearbyContext`（附近的人页 ⋯ 菜单「生成新人的材料」） | `WxNearbyModule.generateBatch`（避重名 = 全部联系人名 + 附近人名 + 黑名单） |
 | `moodRefresh` | **全部本地 nearbyPeople，含已转正联系人**（转正者只从附近页列表与敲门候选隐藏，刷新照刷；联系人的详细档案 derived 自这条记录） | 角色 / 世界书（可开，默认关，走世界书设置渠道）/ 正文 / **聊天（刷新名单对应会话排最前，名额≥优先数）** / 动态 / 我——全部经 `buildMoodRefreshPrompt` 的 materials 段进请求（2026-12-25 修复此前采集后空转）；**无联系人名单段**（转正者在刷新名单里自带 `profileTextSlim` 瘦身档案；说话方式由敲门节另给全量） | `refreshContext`（附近的人页 ⋯ 菜单「刷新心情的材料」；聊天记录默认开 / 世界书默认关；无联系人 / 附近 / 截断节，节集从 `moduleTaskMaterials` 派生） | `WechatNearbyGenerator.stalePeople`（只滤 `region`）/ `applyMoodRefresh`（不过滤转正）/ `WechatGreetingOps.knockEligible`（第一行滤转正——**只限敲门**） |
 | `bookScan` | 世界书条目识别 + 转档为附近档案（条目列表本身就是世界书，视野走世界书设置渠道） | 条目全文 + 角色 / 正文 / 我（`relationToMe` 与排除用户条目都靠「我」）；**不走任何开关**，正文不受全局「携带正文上下文」闸门牵连；条目行装载走微信世界书设置的 `worldBookCharLimit` 预算（`withinBudget` 整条跳过不留半条；旧的 1500 字/条与 120 条上限已删）；指纹只记实际装载的条目，被预算挤掉的记 `WxWorldBookScan.pendingIds`（红点保持亮、下轮再扫） | 无（`collectModuleContext` 对 BOOK_SCAN 跳过裁剪） | `WechatNearbyScan.buildPrompt`（三个跳过名单 + 解析侧 excluded） |
-| `feed` | 同城动态生成 | 角色 / 世界书 / 正文 / 联系人 / 附近 / 动态 / 我 | `mapContext`（else 分支回落，待拆归 nearbyContext） | `WxNearbyModule` feed 分支 |
+| `feed` / `recruit` / `commentReply` | 同城动态刷新（帖子+活动）/ 活动召集挑人 / 评论回复（2026-12-25 拍板 #4：迁 `runModuleTask`，此前 feed 走普通路径、后两者是裸请求） | 角色 / 世界书 / 正文 / 聊天 / 动态 / 我——**无联系人 / 附近材料段**（可发帖的人名单 = 附近+联系人，名字行由任务输入恒注，拍板 #7） | `feedContext`（附近的人页 ⋯ 菜单「动态上下文注入」；聊天记录默认关——公开墙不外泄私聊） | `WxFeedModule`（名单 `WechatLocalFeedOps.roster`） |
+| `activityGroupOpening` / `activityEncounter` | 活动群建群开场 / 去现场偶遇开场（非 JSON 输出：`名字: 内容` 行，`wxModuleTaskTail(jsonOnly = false)`） | 角色 / 世界书 / 正文 / 我 | `activityGroupContext`（同菜单「活动群上下文注入」；聊天记录开 / 我关） | `WechatActivityOps`（开场行按名字解析） |
 | `verdict` | 打招呼裁决（单人） | 我 | `nearbyContext` | `WxGreetingModule` |
 
 配套约定：
@@ -371,6 +372,11 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
   附近 / 截断，聊天记录默认开 / 世界书默认关，入口同菜单「刷新心情的材料」）。刷新范围含
   转正联系人，聊天记录开关在两份配置里结论相反，所以必须分开。世界书扫描（bookScan）不占
   设置：条目 + 角色卡 + 正文 + 我 恒注，条目装载走 `worldBookCharLimit` 预算。
+- **动态 / 活动群再拆两份配置**（2026-12-25 拍板 #5/#10）：`feedContext`（刷新动态 / 召集 /
+  评论回复，聊天记录默认关——动态是公开墙，不默认把私密聊天外泄上去）与
+  `activityGroupContext`（建群开场 / 偶遇开场，聊天记录开 / 我关；活动信息与群成员档案两节
+  恒注不走配置）。入口都在附近的人页 ⋯ 菜单。普通与预设两种模式按同一份开关裁，口径一致
+  （拍板：上下文设置不因开破限就少管几样）。
 - **模块路径联系人段走瘦身行**（`contactPromptLine(slim = true)`）：性别/年龄/身份/实际职业/
   作息/来意/关系 + 住处；外貌、身材、说话方式、性格、秘密、bio 是正文塑造字段。正文
   `{{wxContacts}}` 等其他注入点保持全量压缩行。

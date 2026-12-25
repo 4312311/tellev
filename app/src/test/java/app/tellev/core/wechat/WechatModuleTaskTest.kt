@@ -82,6 +82,55 @@ class WechatModuleTaskTest {
         assertEquals(true, defaults.nearbyContext.feed)
     }
 
+    @Test fun `feed family materials drop contacts and nearby lines`() {
+        // 2026-12-25 拍板 #7：可发帖的人 = 附近的人 + 联系人，名单行是任务输入恒注，
+        // 不再注通用的联系人 / 附近材料段；刷新动态带聊天记录（feedContext.chats 管总开关）。
+        for (kind in listOf(WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT)) {
+            val m = moduleTaskMaterials(kind)
+            assertTrue(kind, WxModuleMaterials.CHATS in m)
+            assertTrue(kind, WxModuleMaterials.FEED in m)
+            assertFalse(kind, WxModuleMaterials.CONTACTS in m)
+            assertFalse(kind, WxModuleMaterials.NEARBY in m)
+        }
+        // 开场类只带背景四件套；评论回复不带「我」。
+        for (kind in listOf(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER)) {
+            assertEquals(
+                kind,
+                setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY, WxModuleMaterials.ME),
+                moduleTaskMaterials(kind),
+            )
+        }
+        assertEquals(
+            setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY),
+            moduleTaskMaterials(WxModuleTaskKinds.COMMENT_REPLY),
+        )
+    }
+
+    @Test fun `feed and activity group calls read their own context configs`() {
+        val settings = WechatSettings()
+        // 动态族（刷新 / 召集 / 评论回复）读 feedContext：聊天记录默认关（公开墙不外泄私聊）。
+        for (kind in listOf(WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY)) {
+            assertEquals(kind, settings.feedContext, moduleContextSettings(kind, settings))
+        }
+        // 活动群族（建群开场 / 去现场偶遇）读 activityGroupContext：聊天记录开、我关。
+        for (kind in listOf(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER)) {
+            assertEquals(kind, settings.activityGroupContext, moduleContextSettings(kind, settings))
+        }
+        assertEquals(false, settings.feedContext.chats)
+        assertEquals(true, settings.activityGroupContext.chats)
+        assertEquals(false, settings.activityGroupContext.me)
+    }
+
+    @Test fun `task tail has a non json variant for the opening calls`() {
+        // 2026-12-25 拍板 #4：开场类不是 JSON 输出，末条不带「只输出一个 JSON 对象」。
+        val tail = wxModuleTaskTail("【输出要求】名字: 内容", jsonOnly = false)
+        assertTrue(tail.contains("【输出要求】名字: 内容"))
+        assertFalse(tail.contains("只输出一个 JSON 对象"))
+        assertTrue(tail.endsWith("按上面规定的格式直接输出，前后不要任何其他文字。"))
+        // 默认（JSON 任务）仍是原收口句。
+        assertTrue(wxModuleTaskTail("规则").endsWith("只输出一个 JSON 对象，前后不要任何其他文字。"))
+    }
+
     @Test fun `context toText skips empty sections and uses the section headers`() {
         val ctx = WxModuleContext(character = "角色卡正文", contacts = "- 林夏，身份：店员")
         val text = ctx.toText(WxModuleMaterials.ALL)

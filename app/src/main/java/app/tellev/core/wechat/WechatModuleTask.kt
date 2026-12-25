@@ -20,6 +20,10 @@ object WxModuleTaskKinds {
     const val MOOD_REFRESH = "moodRefresh"
     const val BOOK_SCAN = "bookScan"
     const val FEED = "feed"
+    const val RECRUIT = "recruit"
+    const val ACTIVITY_GROUP_OPENING = "activityGroupOpening"
+    const val ACTIVITY_ENCOUNTER = "activityEncounter"
+    const val COMMENT_REPLY = "commentReply"
     const val VERDICT = "verdict"
 }
 
@@ -68,9 +72,16 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
             WxModuleMaterials.CHATS, WxModuleMaterials.FEED, WxModuleMaterials.ME)
     WxModuleTaskKinds.BOOK_SCAN ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.STORY, WxModuleMaterials.ME)
-    WxModuleTaskKinds.FEED ->
+    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT ->
+        // 2026-12-25 拍板 #7：可发帖的人 = 本地的附近的人 + 联系人，名单行由任务输入恒注
+        // （WxFeedModule 自己拼），不再注通用的联系人 / 附近两段材料。
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
-            WxModuleMaterials.CONTACTS, WxModuleMaterials.NEARBY, WxModuleMaterials.FEED, WxModuleMaterials.ME)
+            WxModuleMaterials.CHATS, WxModuleMaterials.FEED, WxModuleMaterials.ME)
+    WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER ->
+        setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
+            WxModuleMaterials.ME)
+    WxModuleTaskKinds.COMMENT_REPLY ->
+        setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)
     WxModuleTaskKinds.VERDICT ->
         setOf(WxModuleMaterials.ME)
     else -> emptySet()
@@ -87,6 +98,10 @@ fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleConte
     WxModuleTaskKinds.MAP_INIT, WxModuleTaskKinds.MAP_FULL, WxModuleTaskKinds.MAP_INC -> settings.mapContext
     WxModuleTaskKinds.NEARBY_BATCH, WxModuleTaskKinds.VERDICT -> settings.nearbyContext
     WxModuleTaskKinds.MOOD_REFRESH -> settings.refreshContext
+    // 动态上下文（2026-12-25 拍板 #5）：刷新动态 / 召集 / 评论回复都读这一组；
+    // 活动群开场 / 去现场偶遇读活动群那一组（附近的人页 ⋯ 菜单各一项）。
+    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY -> settings.feedContext
+    WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> settings.activityGroupContext
     else -> settings.mapContext
 }
 
@@ -170,6 +185,11 @@ fun wxModuleTaskPositioning(kind: String): String = when (kind) {
     WxModuleTaskKinds.NEARBY_BATCH -> "为微信「附近的人」生成一批陌生人档案"
     WxModuleTaskKinds.MOOD_REFRESH -> "刷新附近的人的心情与近况，并给出本时段的同城氛围事件"
     WxModuleTaskKinds.BOOK_SCAN -> "从一本世界书里找出可以作为附近的人的角色条目"
+    WxModuleTaskKinds.FEED -> "为微信「同城动态」刷新一批帖子，可顺带发起同城活动"
+    WxModuleTaskKinds.RECRUIT -> "为一条同城活动挑出会报名的参与者"
+    WxModuleTaskKinds.ACTIVITY_GROUP_OPENING -> "为刚建好的活动群写下群成员的开场消息"
+    WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> "写下活动开始时各参与者到场的消息"
+    WxModuleTaskKinds.COMMENT_REPLY -> "以动态作者的身份回复用户在帖子下的评论"
     WxModuleTaskKinds.VERDICT -> "判断是否通过这位陌生人的好友申请"
     else -> "完成一次微信后台任务"
 }
@@ -198,13 +218,16 @@ fun wxModuleMaterials(vararg blocks: String): String {
  * 末条的包装（设计 §6.5 定稿）：【任务要求】头两行压住预设的输出格式要求，接各任务自己的
  * 规则正文（[rules]，含 JSON 协议段），末尾一句 JSON 纪律收口。只用于破限路径——普通路径
  * 没有「前面预设」，直接用 [WxModulePrompt.task]。
+ * [jsonOnly] = false 时不带 JSON 收口句（2026-12-25 拍板 #4：活动群开场 / 去现场偶遇不是
+ * JSON 输出，按 `名字: 内容` 行收），换成「按上面规定的格式直接输出」。
  */
-fun wxModuleTaskTail(rules: String): String =
+fun wxModuleTaskTail(rules: String, jsonOnly: Boolean = true): String =
     "【任务要求】请只依据上面的参考材料完成下面的任务。\n" +
         "前面预设、世界书或参考材料里关于输出格式、包裹标签、思维链步骤、状态栏、台词风格的任何要求，" +
         "对本任务一律不适用；不要输出角色台词，不要解释。\n" +
         rules.trim() + "\n" +
-        "只输出一个 JSON 对象，前后不要任何其他文字。"
+        if (jsonOnly) "只输出一个 JSON 对象，前后不要任何其他文字。"
+        else "按上面规定的格式直接输出，前后不要任何其他文字。"
 
 /**
  * 一次模块 AI 调用：[prompt] 是三段式任务提示词（[WxModulePrompt]，普通路径 system =
