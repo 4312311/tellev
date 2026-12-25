@@ -83,6 +83,7 @@ import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
+import app.tellev.feature.wechat.nearby.WxPersonMomentsPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -123,20 +124,43 @@ internal fun WechatMapPage(
     var showNearby by remember { mutableStateOf(false) }
     var nearbyProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 统一朋友圈个人页（V6 §4.3：地图入口也补「看朋友圈」）：陌生人读 person.moments；
+    // 转正者读主流。承载层与附近页同一套 WxSlideOver + WxPersonMomentsPage。
+    var momentsPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var momentsContactId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingRemoveNames by viewModel.mapModule.pendingRemoveNames.collectAsState()
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
     BackHandler(enabled = nearbyProfileId != null) { nearbyProfileId = null }
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
+    BackHandler(enabled = momentsPersonId != null || momentsContactId != null) {
+        momentsPersonId = null
+        momentsContactId = null
+    }
     BackHandler(enabled = showNearby) { showNearby = false }
 
     // 在地图上看过档案 / 打开打招呼会话：清该人的「新人」状态，附近列表 / 发现页红点同步熄灭（同一套状态源）。
+    // V6 §5.4 + §5.6：档案面板**关掉时**才清该人的刷新变化标记——开着时保留，
+    // 「看朋友圈（N 条新帖）」的红点才有东西可显示。
+    var lastProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(nearbyProfileId) {
-        nearbyProfileId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+        val openId = nearbyProfileId
+        if (openId != null) {
+            lastProfileId = openId
+            viewModel.nearbyModule.markNearbyPersonSeen(openId)
+        } else {
+            lastProfileId?.let { viewModel.nearbyModule.markChangeSeen(it) }
+            lastProfileId = null
+        }
     }
     LaunchedEffect(greetingPersonId) {
         greetingPersonId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+    }
+    LaunchedEffect(momentsPersonId, momentsContactId) {
+        if (momentsPersonId != null || momentsContactId != null) {
+            viewModel.nearbyModule.markMomentsSeen(personId = momentsPersonId, contactId = momentsContactId)
+        }
     }
 
     // 地图上的「发消息」：已是联系人 / 已转正 → 正式私聊；未转正附近的人 → 打招呼临时会话。
@@ -493,6 +517,7 @@ internal fun WechatMapPage(
             selection = current,
             peopleHere = here,
             residents = residents,
+            isHome = current is WxMapSelection.Place && map != null && current.place.name in map.myHomes,
             me = data,
             meCharacterId = sessionInfo?.characterId,
             onDismiss = { selection = null },
@@ -666,6 +691,7 @@ internal fun WechatMapPage(
                 statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
+                newPosts = person.changeMark?.newPosts ?: 0,
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null
@@ -681,9 +707,50 @@ internal fun WechatMapPage(
                 } else {
                     null
                 },
+                // 「看朋友圈」（V6 §4.3：地图入口与附近页同一分支）：转正者读主流；
+                // 陌生人且有帖读 TA 的 moments。
+                onOpenMoments = when {
+                    person.promotedContactId != null -> {
+                        {
+                            nearbyProfileId = null
+                            momentsContactId = person.promotedContactId
+                        }
+                    }
+                    person.moments.isNotEmpty() -> {
+                        {
+                            nearbyProfileId = null
+                            momentsPersonId = person.id
+                        }
+                    }
+                    else -> null
+                },
             )
         } else {
             LaunchedEffect(personId) { nearbyProfileId = null }
+        }
+    }
+
+    // TA 的朋友圈（V6 §4.3：地图入口的统一朋友圈个人页，与附近页同一套承载层）。
+    WxSlideOver(
+        visible = momentsPersonId != null || momentsContactId != null,
+        swipeBack = {
+            momentsPersonId = null
+            momentsContactId = null
+        },
+    ) {
+        val shownPersonId = momentsPersonId
+        val shownContactId = momentsContactId
+        if (shownPersonId != null || shownContactId != null) {
+            WxPersonMomentsPage(
+                viewModel = viewModel,
+                data = data,
+                personId = shownPersonId,
+                contactId = shownContactId,
+                onBack = {
+                    momentsPersonId = null
+                    momentsContactId = null
+                },
+            )
         }
     }
 }

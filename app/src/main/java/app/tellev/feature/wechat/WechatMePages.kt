@@ -75,6 +75,7 @@ import app.tellev.core.wechat.WX_API_MAIN
 import app.tellev.core.wechat.WX_NEARBY_GENDER_ANY
 import app.tellev.core.wechat.WX_NEARBY_GENDER_FEMALE_LEAN
 import app.tellev.core.wechat.WX_NEARBY_GENDER_FEMALE_ONLY
+import app.tellev.core.wechat.WX_NEARBY_GENDER_MALE_LEAN
 import app.tellev.core.wechat.WxCustomApiProfile
 import app.tellev.core.wechat.WxModuleContextSettings
 import app.tellev.core.wechat.WxModuleMaterials
@@ -1026,6 +1027,7 @@ private fun WechatNearbySettingsPage(
                 val modes: List<Pair<String, String>> = listOf(
                     WX_NEARBY_GENDER_FEMALE_ONLY to stringResource(R.string.wx_nearby_gender_female_only),
                     WX_NEARBY_GENDER_FEMALE_LEAN to stringResource(R.string.wx_nearby_gender_female_lean),
+                    WX_NEARBY_GENDER_MALE_LEAN to stringResource(R.string.wx_nearby_gender_male_lean),
                     WX_NEARBY_GENDER_ANY to stringResource(R.string.wx_nearby_gender_any),
                 )
                 val currentMode = normalizeNearbyGenderMode(settings.nearbyGenderMode)
@@ -1060,6 +1062,72 @@ private fun WechatNearbySettingsPage(
                 lineHeight = 20.sp,
                 color = Wx.fg1,
             )
+            Spacer(Modifier.height(16.dp))
+            // 年龄区间（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §3.4）：0 = 不限，只进提示词不过滤。
+            // 点行弹输入框（样式照模块上下文设置的数量项）；保存时 0..99 钳制，min > max 自动对调。
+            var editingAge by rememberSaveable { mutableStateOf<String?>(null) }
+            var ageInput by rememberSaveable { mutableStateOf("") }
+            val unlimitedLabel = stringResource(R.string.wx_nearby_age_unlimited)
+            WxSectionTitle(stringResource(R.string.wx_nearby_age_setting))
+            WxCellsGroup {
+                listOf(
+                    "min" to stringResource(R.string.wx_nearby_age_min),
+                    "max" to stringResource(R.string.wx_nearby_age_max),
+                ).forEachIndexed { index, (key, label) ->
+                    val value = if (key == "min") settings.nearbyAgeMin else settings.nearbyAgeMax
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                editingAge = key
+                                ageInput = value.takeIf { it > 0 }?.toString().orEmpty()
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Text(label, fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                        Text(
+                            if (value > 0) "$value" else unlimitedLabel,
+                            fontSize = 15.sp,
+                            color = if (value > 0) Wx.brand else Wx.fg2,
+                        )
+                    }
+                    if (index == 0) {
+                        Box(
+                            Modifier
+                                .padding(start = 16.dp)
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Wx.line),
+                        )
+                    }
+                }
+            }
+            editingAge?.let { key ->
+                WxDialog(
+                    onDismiss = { editingAge = null },
+                    title = stringResource(if (key == "min") R.string.wx_nearby_age_min else R.string.wx_nearby_age_max),
+                    content = {
+                        WxTextField(
+                            ageInput,
+                            { next -> ageInput = next.filter(Char::isDigit).take(3) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    },
+                    confirmText = stringResource(R.string.wx_save),
+                    onConfirm = {
+                        val saved = (ageInput.trim().toIntOrNull() ?: 0).coerceIn(0, 99)
+                        val min = if (key == "min") saved else settings.nearbyAgeMin
+                        val max = if (key == "max") saved else settings.nearbyAgeMax
+                        // min > max 自动对调（V6 §3.3）。
+                        val (lo, hi) = if (min > max) max to min else min to max
+                        save { it.copy(nearbyAgeMin = lo, nearbyAgeMax = hi) }
+                        editingAge = null
+                    },
+                    dismissText = stringResource(R.string.wx_cancel),
+                )
+            }
             Spacer(Modifier.height(16.dp))
             // 灰色人群总开关（V2 §6）：关 = 提示词不教灰色来意、解析到的一律丢弃。
             WxCellsGroup {

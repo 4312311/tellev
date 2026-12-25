@@ -32,6 +32,12 @@ object WxMapPlaceTypes {
      */
     val RESIDENTIAL: Set<String> = setOf("apartment", "house", "courtyard", "inn", "sect", "cave", "hotel")
 
+    /**
+     * 独栋形态（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §1.2）：只住一户人家——同住的人彼此必须有
+     * 关系。apartment / inn / sect / hotel 是多家混住，不在此列。
+     */
+    val DETACHED: Set<String> = setOf("house", "courtyard", "cave")
+
     /** 归一化：合法类型原样（小写）；home 兼容成 house（建筑形态）、road 归 other；其余未知一律 other。 */
     fun normalize(raw: String): String {
         val t = raw.trim().lowercase()
@@ -52,7 +58,7 @@ object WxMapPlaceTypes {
         "shop" -> "商店"
         "temple" -> "寺庙"
         "apartment" -> "公寓楼"
-        "house" -> "住宅"
+        "house" -> "独栋住宅"
         "work" -> "写字楼"
         "cafe" -> "咖啡店"
         "bar" -> "酒吧"

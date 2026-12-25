@@ -2386,6 +2386,8 @@ wx_map_me_field_homes	Home	住まい	거처
 wx_map_me_location_unknown	Unknown	不明	알 수 없음
 wx_map_filter_all	All	すべて	전체
 wx_map_filter_people_count	People %1$d	キャラ %1$d	캐릭터 %1$d
+wx_map_filter_home	Home	家	집
+wx_map_home_tag	Home	家	집
 wx_map_fallback_whole	Coordinates fully auto-corrected	座標を全体フォールバックで修正しました	좌표 전체 자동 보정됨
 wx_map_fallback_fixed	Some coordinates corrected	一部の座標を修正しました	일부 좌표 보정됨
 wx_map_more_people	+%1$d	+%1$d	+%1$d
@@ -2423,7 +2425,7 @@ wx_map_type_shop	Shop	ショップ	상점
 wx_map_type_road	Road	道路	길
 wx_map_type_other	Other	その他	기타
 wx_map_type_apartment	Apartment	アパート	아파트
-wx_map_type_house	House	住宅	주택
+wx_map_type_house	Detached house	戸建て・府邸	단독 주택
 wx_map_type_courtyard	Courtyard	邸宅	저택
 wx_map_type_cave	Cave	洞府	동부
 wx_map_type_inn	Inn	宿	객잔
@@ -2520,7 +2522,19 @@ wx_nearby_gender_setting	People nearby gender	近くの人の性別	근처 사�
 wx_nearby_gender_female_only	Female only	女性のみ	여성만
 wx_nearby_gender_female_lean	Mostly female	女性多め	여성 위주
 wx_nearby_gender_any	Any	指定なし	제한 없음
-wx_nearby_gender_hint	Applies to batch generation and knock candidates (men never knock in female-only mode); world book characters are unaffected	一括生成の性別指定と訪問候補に適用されます（女性のみでは男性は訪ねてきません）。世界書のキャラクターは影響を受けません	일괄 생성 성별과 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다
+wx_nearby_gender_hint	Applies to batch generation gender & age requirements and knock candidates (men never knock in female-only mode); world book characters are unaffected	一括生成の性別・年齢指定と訪問候補に適用されます（女性のみでは男性は訪ねてきません）。世界書のキャラクターは影響を受けません	일괄 생성 성별·연령 요구와 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다
+wx_nearby_gender_male_lean	Mostly male	男性多め	남성 위주
+wx_nearby_age_setting	Age range	年齢範囲	연령 범위
+wx_nearby_age_min	Minimum age	最小年齢	최소 연령
+wx_nearby_age_max	Maximum age	最大年齢	최대 연령
+wx_nearby_age_unlimited	Unlimited	無制限	제한 없음
+wx_nearby_change_prefix	This refresh:	本次刷新：	이번 새로고침:
+wx_nearby_change_part_mood	%1$d people changed mood	%1$d 人の気分が変化	기분이 바뀐 %1$d명
+wx_nearby_change_part_move	%1$d people moved	%1$d 人が場所を移動	장소를 옮긴 %1$d명
+wx_nearby_change_part_posts	%1$d new moments	新着投稿 %1$d 件	새 게시물 %1$d개
+wx_nearby_refresh_notice_title	People nearby updated	近くの人に更新があります	근처 사람 소식 업데이트
+wx_nearby_new_moments	New moments ×%1$d	新着投稿 ×%1$d	새 게시물 ×%1$d
+wx_nearby_new_moments_entry	Moments (%1$d new posts)	朋友圈を見る（新着 %1$d 件）	친구 소식 보기(새 게시물 %1$d개)
 wx_nearby_edge_setting	Gray-area people	グレー層の人々	그레이 인물
 wx_nearby_edge_hint	When off, no gray / illegal-intent people are generated; parsed ones are always dropped	オフにするとグレー / 違法な意図を持つ人物は生成されず、解釈されたものは破棄されます	끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다
 wx_ctx_character	Character card background	キャラカード背景	캐릭터 카드 배경

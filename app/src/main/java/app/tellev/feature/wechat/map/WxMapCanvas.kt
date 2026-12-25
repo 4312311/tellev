@@ -700,14 +700,17 @@ internal fun WxMapCanvas(
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
     // 视口对准「我」：首次拿到画布尺寸、或「我」的地点 / 坐标变了（重新生成地图）时重新对准。
     var centeredKey by remember(map.id) { mutableStateOf<String?>(null) }
-    // 顶部筛选：typeFilter = 类型筛选；peopleOnly = 只留当前有人的地点；两者互斥。
+    // 顶部筛选：typeFilter = 类型筛选；peopleOnly = 只留当前有人的地点；homeOnly = 只看我的家
+    // （V6 §2.3，myHomes 非空时才有这一项）；三者互斥。
     var typeFilter by rememberSaveable(map.id) { mutableStateOf<String?>(null) }
     var peopleOnly by rememberSaveable(map.id) { mutableStateOf(false) }
+    var homeOnly by rememberSaveable(map.id) { mutableStateOf(false) }
 
     val placesByName = remember(map) { map.places.associateBy { it.name } }
     // 筛选后仍要上台面的图钉：不合条件的连人带标签一起隐藏（「我」不受筛选影响）。
-    val visiblePins = remember(layout, placesByName, typeFilter, peopleOnly, people) {
+    val visiblePins = remember(layout, placesByName, typeFilter, peopleOnly, homeOnly, map.myHomes, people) {
         when {
+            homeOnly -> layout.places.filter { it.placeName in map.myHomes }
             typeFilter != null -> layout.places.filter { placesByName[it.placeName]?.type == typeFilter }
             peopleOnly -> layout.places.filter { wxMapPeopleAtPlace(people, it.placeName).isNotEmpty() }
             else -> layout.places
@@ -914,6 +917,8 @@ internal fun WxMapCanvas(
                     people = wxMapPeopleAtPlace(people, pin.placeName),
                     mc = mc,
                     meHere = pin.placeName == mePlaceName,
+                    // 「我的家」黄色小房子角标（V6 §2.2）：placeName ∈ myHomes。
+                    isHome = pin.placeName in map.myHomes,
                     animatedMoodKeys = animatedMoodKeys,
                     unreadKeys = unreadKeys,
                     newKeys = newKeys,
@@ -988,8 +993,8 @@ internal fun WxMapCanvas(
         ) {
             WxIcon(WxIcNearby, contentDescription = stringResource(R.string.wx_map_recenter), tint = Wx.fg1, modifier = Modifier.size(20.dp))
         }
-        // 顶部类型筛选 chips：全部 / 当前地图出现的类型（横滑），点选类型只留该类图钉，再点回全部。
-        if (filterTypes.size > 1 || typeFilter != null || peopleOnly) {
+        // 顶部类型筛选 chips：全部 / 有人 N / 家（V6 §2.3，myHomes 非空时才有）/ 各类型（横滑）。
+        if (filterTypes.size > 1 || typeFilter != null || peopleOnly || map.myHomes.isNotEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1003,10 +1008,11 @@ internal fun WxMapCanvas(
                     label = stringResource(R.string.wx_map_filter_all),
                     icon = null,
                     tint = Wx.brand,
-                    selected = typeFilter == null && !peopleOnly,
+                    selected = typeFilter == null && !peopleOnly && !homeOnly,
                     onClick = {
                         typeFilter = null
                         peopleOnly = false
+                        homeOnly = false
                     },
                 )
                 WxMapTypeChip(
@@ -1016,9 +1022,28 @@ internal fun WxMapCanvas(
                     selected = peopleOnly,
                     onClick = {
                         peopleOnly = !peopleOnly
-                        if (peopleOnly) typeFilter = null
+                        if (peopleOnly) {
+                            typeFilter = null
+                            homeOnly = false
+                        }
                     },
                 )
+                // 「家」chip（V6 §2.3）：只看我的家，黄色小房子。
+                if (map.myHomes.isNotEmpty()) {
+                    WxMapTypeChip(
+                        label = stringResource(R.string.wx_map_filter_home),
+                        icon = wxMapTypeIcon("house"),
+                        tint = mc.pinHomeMark,
+                        selected = homeOnly,
+                        onClick = {
+                            homeOnly = !homeOnly
+                            if (homeOnly) {
+                                typeFilter = null
+                                peopleOnly = false
+                            }
+                        },
+                    )
+                }
                 for (type in filterTypes) {
                     WxMapTypeChip(
                         label = stringResource(wxMapTypeLabelRes(type)),
@@ -1028,6 +1053,7 @@ internal fun WxMapCanvas(
                         onClick = {
                             typeFilter = if (typeFilter == type) null else type
                             peopleOnly = false
+                            homeOnly = false
                         },
                     )
                 }
@@ -1195,6 +1221,7 @@ internal fun wxMapMoodAnimKey(person: WxMapPerson): String = person.moodAnimKey.
 /**
  * 地点图钉：24dp 类别色实心圆章 + 白色类型图标 + 轻阴影 + 名字浮字；人物头像堆贴右上。
  * [meHere] = 「我」在此：圆章描边换红色，与左下角的「我」头像同色呼应。
+ * [isHome] = 我家（placeName ∈ myHomes，V6 §2.2）：圆章左上角叠 14dp 黄色圆角方章 + 白色小房子。
  * [labelCenter] 是标签中心相对锚点的偏移（dp），由 [wxMapPlaceLabelOffsets] 避让算出。
  */
 @Composable
@@ -1203,6 +1230,7 @@ private fun WxMapPin(
     people: List<WxMapPerson>,
     mc: WxMapColors,
     meHere: Boolean = false,
+    isHome: Boolean = false,
     animatedMoodKeys: Set<String> = emptySet(),
     unreadKeys: Set<String> = emptySet(),
     newKeys: Set<String> = emptySet(),
@@ -1230,6 +1258,31 @@ private fun WxMapPin(
                 WxIcon(icon, tint = Color.White, modifier = Modifier.size(12.dp))
             } else {
                 Box(Modifier.size(8.dp).background(Color.White, CircleShape))
+            }
+        }
+        // 我的家角标（V6 §2.2）：14dp 黄色圆角方章（角 4dp）+ 1.5dp 白边 + 白色 9dp 小房子，
+        // 方章中心落在圆章边缘外 3dp（左上 45° 对角线；左下是「我」头像、右上是人物堆，都不冲突）。
+        if (isHome) {
+            val homeIcon = wxMapTypeIcon("house")
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .graphicsLayer {
+                        val d = (WX_MAP_PIN_RADIUS_DP + 3f).dp.toPx()
+                        val diag = d / kotlin.math.sqrt(2f)
+                        translationX = -diag - size.width / 2f
+                        translationY = -diag - size.height / 2f
+                    }
+                    .shadow(1.dp, RoundedCornerShape(4.dp))
+                    .background(mc.pinHomeMark, RoundedCornerShape(4.dp))
+                    .border(1.5.dp, Color.White, RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (homeIcon != null) {
+                    WxIcon(homeIcon, tint = Color.White, modifier = Modifier.size(9.dp))
+                } else {
+                    Box(Modifier.size(5.dp).background(Color.White, RoundedCornerShape(1.5.dp)))
+                }
             }
         }
         // 名字浮字：按避让偏移落位（中心对齐）；描边 + 类型色实心字，没有白药丸底。

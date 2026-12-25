@@ -165,6 +165,25 @@ data class WxNearbyRoutine(
 )
 
 /**
+ * 某人自上次看过以来的刷新变化（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.2，随存档保留）。
+ * 与地图的 `moodSeen` 快照分开：moodSeen 是地图页露面即写回的一次性光环，共用会把
+ * 附近列表的标记吃掉。null = 没有未看变化；不自动过期，再刷新按 [WechatNearbyGenerator.applyMoodRefresh] 累加。
+ */
+@Serializable
+data class WxPersonChangeMark(
+    /** 刷新前的心情档；空 = 心情没变。连刷几轮没看时保留**最早**那个旧值。 */
+    val fromMood: String = "",
+    /** 刷新前的地点名；空 = 没挪。同上保留最早值。 */
+    val fromPlace: String = "",
+    /** 新增朋友圈条数（连刷累加）。 */
+    val newPosts: Int = 0,
+    /** 最后一次变化的时间（微信时间）：卡片光环动画的 key。 */
+    val atMillis: Long = 0L,
+) {
+    val isEmpty: Boolean get() = fromMood.isBlank() && fromPlace.isBlank() && newPosts <= 0
+}
+
+/**
  * 一个附近的人。转正前不是联系人（存 [WechatData.nearbyPeople]）；
  * 转正后 [promotedContactId] 指向正式联系人，档案照旧留在这里。
  */
@@ -229,6 +248,8 @@ data class WxNearbyPerson(
     val moments: List<WxMomentPost> = emptyList(),
     /** 三档作息（家/工作/常去，全是地图地点名引用）；null = 旧档没分配过，无回落。 */
     val routine: WxNearbyRoutine? = null,
+    /** 未看的刷新变化（V6 §5.2：心情 / 地点 / 新朋友圈）；null = 没有未看变化。 */
+    val changeMark: WxPersonChangeMark? = null,
 ) {
     /** 明着招揽 / 拉人入局（敲门几乎随时会来、开场即业务话术）。 */
     val isSoliciting: Boolean get() = shade != WX_SHADE_NONE ||

@@ -57,8 +57,8 @@ class WechatNearbyGeneratorTest {
         assertTrue(prompt.contains("textHabit"))
         assertTrue(prompt.contains("catchphrase"))
         assertTrue(prompt.contains("secret"))
-        // 女多男少档的性别句；来意分布按晚上 1/3 向上取整（6 → B=2、A=4）。
-        assertTrue(prompt.contains("女性约占三分之二，男性 1~2 人"))
+        // V6 §3.2：默认档已对齐设置为仅女性；来意分布按晚上 1/3 向上取整（6 → B=2、A=4）。
+        assertTrue(prompt.contains("性别：全部女性。"))
         assertTrue(prompt.contains("普通人（chat / dating / curiosity）约 4 人"))
         assertTrue(prompt.contains("约 2 人"))
         // 地点词典只给名字（V2 §3），带类型注记时写「名字（标签）」。
@@ -89,12 +89,33 @@ class WechatNearbyGeneratorTest {
         assertTrue(only.contains("性别：全部女性。"))
         val any = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "any").joined()
         assertTrue(any.contains("性别：不限。"))
+        // V6 §3.2：男多女少档。
+        val maleLean = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "maleLean").joined()
+        assertTrue(maleLean.contains("性别：男性约占三分之二，女性 1~2 人。"))
         // 灰色人群总开关关：shade 一节换成禁令句。
         val off = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = false).joined()
         assertTrue(off.contains("不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。"))
         assertFalse(off.contains("灰色、违法的人也是立体的人"))
         val on = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = true).joined()
         assertTrue(on.contains("灰色、违法的人也是立体的人"))
+    }
+
+    @Test fun `batch prompt age range sentence follows the settings`() {
+        // V6 §3.3：三种形态 + 两端 0 不出现。
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val both = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), ageMin = 18, ageMax = 45).joined()
+        assertTrue(both.contains("年龄：18~45 岁（都要落在这个区间里）。"))
+        assertTrue(both.contains("【用户点题】明确指定了年龄的照点题来"))
+        val onlyMin = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), ageMin = 30).joined()
+        assertTrue(onlyMin.contains("年龄：30 岁以上。"))
+        val onlyMax = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), ageMax = 25).joined()
+        assertTrue(onlyMax.contains("年龄：25 岁以下。"))
+        val none = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet()).joined()
+        assertFalse(none.contains("年龄："))
+        assertFalse(none.contains("明确指定了年龄的照点题来"))
+        assertNull(WechatNearbyGenerator.ageLine(0, 0))
+        assertNull(WechatNearbyGenerator.ageLine(-3, -1))
+        assertEquals("年龄：18~45 岁（都要落在这个区间里）。", WechatNearbyGenerator.ageLine(18, 45))
     }
 
     @Test fun `batch composition follows the time of day ratios`() {
@@ -107,6 +128,40 @@ class WechatNearbyGeneratorTest {
         // 其余时段 0~1 人（N≥3 给 1）。
         assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning").soliciting)
         assertEquals(0, WechatNearbyGenerator.batchComposition(1, "any", "20261222#morning").soliciting)
+    }
+
+    @Test fun `batch prompt lists households per home with detached and full notes`() {
+        // V6 §1.3：【各处住着谁】——独栋 / 公寓分行、「我（用户）」在列、已住满注记。
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening"),
+            count = 5,
+            existingNames = emptySet(),
+            households = mapOf(
+                "翠微府邸" to listOf("陆芸（自由投资者）", "宋知微（金融分析师）"),
+                "星河雅苑" to listOf("林芝夏（公司合伙人）", "我（用户）"),
+            ),
+            placeTypes = mapOf("翠微府邸" to "house", "星河雅苑" to "apartment"),
+        ).joined()
+        assertTrue(prompt.contains("【各处住着谁】"))
+        assertTrue(prompt.contains("- 翠微府邸（独栋）：陆芸（自由投资者）、宋知微（金融分析师）"))
+        assertTrue(prompt.contains("- 星河雅苑（公寓楼）：林芝夏（公司合伙人）、我（用户）"))
+        assertTrue(prompt.contains("独栋的新住户必须是现住户的家人"))
+        assertFalse(prompt.contains("已住满"))
+        // 构成要求的新句（V6 §1.3）。
+        assertTrue(prompt.contains("独栋（别墅 / 府邸 / 宅院 / 洞府）只住一户人家"))
+        assertTrue(prompt.contains("不能是几个互不相识的陌生人各占一间"))
+        assertTrue(prompt.contains("relationToMe 里不要写「路过"))
+    }
+
+    @Test fun `full detached home gets the no-more-residents note`() {
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening"),
+            count = 5,
+            existingNames = emptySet(),
+            households = mapOf("翠微府邸" to (1..WechatNearbyGenerator.HOUSE_HOLDS_CAP).map { "住户$it" }),
+            placeTypes = mapOf("翠微府邸" to "house"),
+        ).joined()
+        assertTrue(prompt.contains("（已住满，不要再安排人住进来）"))
     }
 
     @Test fun `parse people keeps nested profile and valid places`() {

@@ -59,6 +59,8 @@ internal fun WxNearbyProfileSheet(
     /** 那次敲门是程序补的本地兜底（不是 AI 写的）：原因行旁标注出来。 */
     knockFallback: Boolean = false,
     onOpenMoments: (() -> Unit)? = null,
+    /** 未看的新朋友圈条数（V6 §5.6）：> 0 时入口变「看朋友圈（N 条新帖）」并带红点。 */
+    newPosts: Int = 0,
     /** 展示用的状态行（V4 §2.3：作息回落时与地点一起换；null = 直读存档值）。 */
     statusText: String? = null,
 ) {
@@ -143,6 +145,28 @@ internal fun WxNearbyProfileSheet(
                             .fillMaxWidth(),
                     ) {
                         NearbyMoodChip(mood = mood.mood, reason = mood.reason)
+                    }
+                }
+                // 最近动态（V6 §4.3：V3 §6 移除后加回，位置在心情 chip 之后、「档案」之前；
+                // recentNotes 每次心情刷新整批覆盖，是流动的近况，与朋友圈不重复）。空整块不出现。
+                if (person.recentNotes.isNotEmpty()) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        Text(
+                            stringResource(R.string.wx_person_field_notes),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        person.recentNotes.take(3).forEach { note ->
+                            Text(
+                                "· $note",
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = Wx.fg0,
+                                modifier = Modifier.padding(vertical = 1.dp),
+                            )
+                        }
                     }
                 }
                 // 档案字段（V2 §5.2）：加好友前 = 明面（签名 / 年龄段 / 身份 / 外貌 / 身材）+
@@ -237,14 +261,30 @@ internal fun WxNearbyProfileSheet(
                         person.tags.forEach { tag -> NearbyTag(text = tag, color = Wx.brand) }
                     }
                 }
-                // 「看朋友圈」入口（V2 §7.3）。
-                if (onOpenMoments != null && person.moments.isNotEmpty()) {
+                // 「看朋友圈」入口（V2 §7.3；V6 §5.6：有新帖时变「看朋友圈（N 条新帖）」并带红点；
+                // 转正者的帖在主流，person.moments 为空但入口照常给）。
+                if (onOpenMoments != null && (person.moments.isNotEmpty() || promoted)) {
                     Spacer(Modifier.height(10.dp))
-                    WxTextButton(
-                        text = stringResource(R.string.wx_person_moments_entry),
-                        onClick = { onOpenMoments?.invoke() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Box(Modifier.fillMaxWidth()) {
+                        WxTextButton(
+                            text = if (newPosts > 0) {
+                                stringResource(R.string.wx_nearby_new_moments_entry, newPosts)
+                            } else {
+                                stringResource(R.string.wx_person_moments_entry)
+                            },
+                            onClick = { onOpenMoments?.invoke() },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (newPosts > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 20.dp)
+                                    .size(8.dp)
+                                    .background(Wx.red, RoundedCornerShape(4.dp)),
+                            )
+                        }
+                    }
                 }
                 // V3 §6：档案面板不再展示最近小动态（数据保留，心情刷新 / 敲门提示词仍用）；
                 // 列表卡片的 statusText（此刻在干什么）保留不动。

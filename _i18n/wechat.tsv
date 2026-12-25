@@ -802,6 +802,8 @@ wx_map_me_field_homes	住处
 wx_map_me_location_unknown	未知
 wx_map_filter_all	全部
 wx_map_filter_people_count	仅角色 %1$d
+wx_map_filter_home	家
+wx_map_home_tag	家
 wx_map_fallback_whole	坐标已整图兜底
 wx_map_fallback_fixed	部分坐标已修正
 wx_map_more_people	+%1$d
@@ -839,7 +841,7 @@ wx_map_type_shop	商店
 wx_map_type_road	路口
 wx_map_type_other	其他
 wx_map_type_apartment	公寓
-wx_map_type_house	住宅
+wx_map_type_house	独栋住宅
 wx_map_type_courtyard	宅院
 wx_map_type_cave	洞府
 wx_map_type_inn	客栈
@@ -936,7 +938,19 @@ wx_nearby_gender_setting	附近的人性别
 wx_nearby_gender_female_only	仅女性
 wx_nearby_gender_female_lean	女多男少
 wx_nearby_gender_any	不限
-wx_nearby_gender_hint	作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响
+wx_nearby_gender_hint	作用于批量生成的性别与年龄要求、敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响
+wx_nearby_gender_male_lean	男多女少
+wx_nearby_age_setting	年龄区间
+wx_nearby_age_min	最小年龄
+wx_nearby_age_max	最大年龄
+wx_nearby_age_unlimited	不限
+wx_nearby_change_prefix	本次刷新：
+wx_nearby_change_part_mood	%1$d 人心情变化
+wx_nearby_change_part_move	%1$d 人换了地点
+wx_nearby_change_part_posts	%1$d 条新朋友圈
+wx_nearby_refresh_notice_title	附近的人有更新
+wx_nearby_new_moments	新朋友圈 ×%1$d
+wx_nearby_new_moments_entry	看朋友圈（%1$d 条新帖）
 wx_nearby_edge_setting	灰色人群
 wx_nearby_edge_hint	关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃
 wx_nearby_menu_ctx_gen	生成新人的材料

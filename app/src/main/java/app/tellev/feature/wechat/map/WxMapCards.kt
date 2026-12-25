@@ -41,6 +41,7 @@ import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxCardActionButton
 import app.tellev.feature.wechat.WxGenderBadge
+import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxProfileFieldRow
 import app.tellev.feature.wechat.WxTextButton
@@ -109,6 +110,8 @@ internal fun WxMapBottomCard(
     peopleHere: List<WxMapPerson>,
     /** 地点卡的住客行（我 + 把 home 指向这里联系人的显示名）；其它卡片忽略。 */
     residents: List<String> = emptyList(),
+    /** 地点卡是不是我的家（placeName ∈ myHomes，V6 §2.4：标题加黄色「家」小签）。 */
+    isHome: Boolean = false,
     /** 微信「我」的手机资料（「我」卡的头像 / 名字 / 身份）；null = 只显示地名信息。 */
     me: WechatData? = null,
     /** 正文会话的角色卡 id（「我」没上传头像时回落角色卡图）。 */
@@ -156,6 +159,7 @@ internal fun WxMapBottomCard(
             when (selection) {
                 is WxMapSelection.Place -> PlaceCard(
                     selection.place, peopleHere, residents, onPersonTap, onEncounter, onRenamePlace, onRemovePlace, onOpenProfile, onMessage,
+                    isHome = isHome,
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
                 is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
@@ -174,12 +178,13 @@ internal fun WxMapBottomCard(
     }
 }
 
-/** 卡片标题行：名字 + 类型小签 / 性别小签。 */
+/** 卡片标题行：名字 + 类型小签 / 性别小签（[homeTag] = 我的家：类型前加黄色「家」小签，V6 §2.4）。 */
 @Composable
 private fun CardTitle(
     name: String,
     tag: String?,
     trailing: (@Composable () -> Unit)? = null,
+    homeTag: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -189,8 +194,35 @@ private fun CardTitle(
     ) {
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Wx.fg0, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tag != null) {
-                Text(tag, fontSize = 12.sp, color = Wx.fg1, modifier = Modifier.padding(top = 2.dp))
+            if (tag != null || homeTag) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    if (homeTag) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(wxMapColors().pinHomeMark, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                        ) {
+                            wxMapTypeIcon("house")?.let { icon ->
+                                WxIcon(icon, tint = Color.White, modifier = Modifier.size(9.dp))
+                            }
+                            Text(
+                                stringResource(R.string.wx_map_home_tag),
+                                fontSize = 10.sp,
+                                color = Color.White,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
+                    }
+                    if (tag != null) {
+                        Text(
+                            tag,
+                            fontSize = 12.sp,
+                            color = Wx.fg1,
+                            modifier = Modifier.padding(start = if (homeTag) 6.dp else 0.dp),
+                        )
+                    }
+                }
             }
         }
         if (trailing != null) {
@@ -211,6 +243,7 @@ private fun PlaceCard(
     onRemovePlace: (WxPlace) -> Unit,
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
+    isHome: Boolean = false,
 ) {
     val mc = wxMapColors()
     Column(Modifier.fillMaxWidth()) {
@@ -221,6 +254,7 @@ private fun PlaceCard(
             } else {
                 stringResource(wxMapTypeLabelRes(place.type))
             },
+            homeTag = isHome,
             trailing = {
                 Row {
                     WxTextButton(

@@ -817,6 +817,11 @@ data class WechatData(
     val worldBookScans: Map<String, WxWorldBookScan> = emptyMap(),
     /** 附近的人黑名单（只记名字，V2 §9.5）：生成同名即丢、永不进敲门候选。 */
     val nearbyBlocklist: List<String> = emptyList(),
+    /**
+     * 附近页刷新变化汇总条已被点掉（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.5）：true = 本轮不再显示，
+     * **不动任何人的卡片标记**；下一轮刷新出现新变化时置回 false（汇总条重新弹出）。
+     */
+    val nearbyChangeBarDismissed: Boolean = false,
 ) {
     fun contact(id: String): WxContact? = contacts.firstOrNull { it.id == id }
 

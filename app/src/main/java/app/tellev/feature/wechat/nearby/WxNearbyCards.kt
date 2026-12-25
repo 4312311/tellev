@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -144,6 +145,8 @@ internal fun WxNearbyPersonCard(
     knockUnseen: Boolean = false,
     /** 会话里已有消息（用户先开口的也算）→ 按钮文案用「回复」而不是「打招呼」。 */
     hasConversation: Boolean = false,
+    /** 未看的刷新变化（V6 §5.6：旧心情→新心情 / 旧地点→新地点 / 新朋友圈 ×N）；null = 无。 */
+    changeMark: app.tellev.core.wechat.WxPersonChangeMark? = null,
     onOpenProfile: () -> Unit,
     onGreet: () -> Unit,
     onMenu: () -> Unit,
@@ -170,6 +173,25 @@ internal fun WxNearbyPersonCard(
             val unreadNow = unreadMessages > 0 || knockUnseen
             val red = Wx.red
             Box(contentAlignment = Alignment.TopEnd) {
+                // 变化光环（V6 §5.6）：卡片带标记第一次出现在屏幕上时播一次两波光环（1.5s，
+                // key = atMillis）。动画优先级沿用现有规则：未读弹跳 > 新人波 > 变化光环。
+                if (changeMark != null && !unreadNow && !person.isNew) {
+                    val wave = remember(changeMark.atMillis) { androidx.compose.animation.core.Animatable(0f) }
+                    LaunchedEffect(changeMark.atMillis) {
+                        wave.snapTo(0f)
+                        wave.animateTo(1f, androidx.compose.animation.core.tween(1500, easing = LinearEasing))
+                    }
+                    val haloColor = nearbyMoodColor(mood?.mood ?: "")
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .drawBehind {
+                                if (wave.value >= 1f) return@drawBehind
+                                val frac = (wave.value * 2f) % 1f
+                                drawCircle(haloColor, radius = size.minDimension / 2f + 12.dp.toPx() * frac, alpha = (1f - frac) * 0.75f)
+                            },
+                    )
+                }
                 if (person.isNew && !unreadNow) {
                     val wave by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
                         initialValue = 0f,
@@ -241,16 +263,47 @@ internal fun WxNearbyPersonCard(
                     if (person.worldBookRef != null) {
                         NearbyTag(text = stringResource(R.string.wx_nearby_tag_worldbook), color = Wx.purple)
                     }
+                    // 新朋友圈标签（V6 §5.6）：refresh 追加的新帖数，看过 TA 的朋友圈即清。
+                    val newPosts = changeMark?.newPosts ?: 0
+                    if (newPosts > 0) {
+                        NearbyTag(
+                            text = stringResource(R.string.wx_nearby_new_moments, newPosts),
+                            color = Wx.moments,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = Wx.fg1,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                // 地点行（V6 §5.6）：换过地点的人显示「旧地点 → 新地点」（旧值灰色小字）。
+                val fromPlace = changeMark?.fromPlace.orEmpty()
+                if (fromPlace.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            fromPlace,
+                            fontSize = 12.sp,
+                            color = Wx.fg2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(
+                            " → " + placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = Wx.fg1,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        color = Wx.fg1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (excerpt.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -275,7 +328,32 @@ internal fun WxNearbyPersonCard(
         }
         if (mood != null && mood.mood.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            NearbyMoodChip(mood = mood.mood, reason = mood.reason)
+            // 心情 chip（V6 §5.6）：带心情标记时显示「旧心情 → 新心情」（旧值 12sp 灰 fg2 + 箭头，
+            // 新值照常带色点）；标记清掉后恢复普通 chip。
+            val fromMood = changeMark?.fromMood.orEmpty()
+            if (fromMood.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(nearbyMoodLabel(fromMood), fontSize = 12.sp, color = Wx.fg2)
+                    Text(" → ", fontSize = 12.sp, color = Wx.fg2)
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(nearbyMoodColor(mood.mood), CircleShape),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    val label = nearbyMoodLabel(mood.mood)
+                    Text(
+                        if (mood.reason.isBlank()) label else "$label · ${mood.reason}",
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        color = Wx.fg1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                NearbyMoodChip(mood = mood.mood, reason = mood.reason)
+            }
         }
         val shownStatus = statusText ?: person.statusText
         if (shownStatus.isNotBlank()) {
@@ -393,6 +471,26 @@ internal fun WxNearbyGreetedHeader(count: Int, onClick: () -> Unit = {}) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Wx.orange.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+/**
+ * 附近页刷新变化汇总条（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.5）：绿色 10% 底（区别于橙色
+ * 敲门条）。点击**只隐藏本条**（nearbyChangeBarDismissed = true），不动任何人的卡片标记。
+ * 文案由 [app.tellev.core.wechat.WechatNearbyGenerator.changeSummaryText] 出（缺项短句变体）。
+ */
+@Composable
+internal fun WxNearbyChangeSummaryBar(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Wx.brand,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Wx.brand.copy(alpha = 0.10f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )

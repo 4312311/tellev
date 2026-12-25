@@ -1,6 +1,9 @@
 package app.tellev.core.wechat
 
 import kotlin.math.ceil
+import app.tellev.core.i18n.S
+import app.tellev.core.i18n.UiStrings
+import app.tellev.core.wechat.map.WxMapPlaceTypes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -32,6 +35,37 @@ internal object WechatNearbyGenerator {
 
     /** 最近剧情摘要的截断长度。 */
     const val STORY_CHARS = 3000
+
+    /**
+     * 每处独栋的住户上限（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §1.5，程序侧封顶）：
+     * 住户数 ≥ 4 的独栋，新人的家 / 补齐的作息落进去就整档置空。
+     */
+    const val HOUSE_HOLDS_CAP = 4
+
+    /**
+     * 已住满的独栋（V6 §1.5，纯函数）：类型 ∈ [app.tellev.core.wechat.map.WxMapPlaceTypes.DETACHED]
+     * 且住户数 ≥ [HOUSE_HOLDS_CAP] 的地点名。住户数 = 附近的人 `routine.home` + 联系人
+     * `contactDefaults.home` 各算一户、[WxMapData.myHomes] 命中再算 1（「我」）。
+     * [placeTypes] 是 地点名 → 建筑类型。
+     */
+    fun fullDetachedHouses(data: WechatData, placeTypes: Map<String, String>): Set<String> {
+        if (data.map == null) return emptySet()
+        val counts = HashMap<String, Int>()
+        for (person in data.nearbyPeople) {
+            person.routine?.home?.takeIf { it.isNotBlank() }?.let { home ->
+                counts[home] = (counts[home] ?: 0) + 1
+            }
+        }
+        for (contact in data.contacts) {
+            data.map.contactDefaults[contact.id]?.home?.takeIf { !it.isNullOrBlank() }?.let { home ->
+                counts[home] = (counts[home] ?: 0) + 1
+            }
+        }
+        data.map.myHomes.forEach { home -> counts[home] = (counts[home] ?: 0) + 1 }
+        return counts.filterKeys { name ->
+            WxMapPlaceTypes.normalize(placeTypes[name].orEmpty()) in WxMapPlaceTypes.DETACHED
+        }.filterValues { it >= HOUSE_HOLDS_CAP }.keys
+    }
 
     /** 心情五档的合法取值（与 §15.1 的心情小色点一致；模型给了别的档次按「平静」落）。 */
     val MOODS = listOf("愉悦", "平静", "低落", "烦躁", "戒备")
@@ -161,7 +195,7 @@ internal object WechatNearbyGenerator {
         existingNames: Set<String>,
         placeNames: Map<String, String> = emptyMap(),
         directive: String = "",
-        genderMode: String = WX_NEARBY_GENDER_FEMALE_LEAN,
+        genderMode: String = WX_NEARBY_GENDER_FEMALE_ONLY,
         edgePeople: Boolean = true,
         materials: String = "",
         /** 同一地点已有的人（地点名 → 「名字（身份）」表），让新人不要扎堆（V3 §2.2③）。 */
@@ -169,11 +203,25 @@ internal object WechatNearbyGenerator {
         /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
         avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
         /**
+         * 年龄区间（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §3.3，岁）：0 = 不限，两端都 0 时
+         * 提示词不出现年龄句。只进提示词，不做硬过滤。
+         */
+        ageMin: Int = 0,
+        ageMax: Int = 0,
+        /**
          * 内容版本（2026-12-25 拍板 #1：跟「内容版本」总开关 [WechatSettings.contentTier]）：
          * 文字版协议不出现 avatarPrompt / imagePrompt / videoPrompt；生图版两者可空；
          * 视频版 avatarPrompt 可空 + 朋友圈 videoPrompt 可空。
          */
         mediaTier: String = WX_TIER_IMAGE,
+        /**
+         * 各处住着谁（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §1.3，按**住处** routine.home /
+         * contactDefaults.home 分组、只列有住户的地点）：地点名 → 「名字（身份）」列表。
+         * 「我」由调用方列为「我（用户）」。
+         */
+        households: Map<String, List<String>> = emptyMap(),
+        /** 地点名 → 建筑类型（[WxMapPlaceTypes] 的 type 值）：判断哪处是独栋、哪处已住满。 */
+        placeTypes: Map<String, String> = emptyMap(),
     ): WxModulePrompt {
         val composition = batchComposition(count, genderMode, inputs.segmentKey)
         val tier = normalizeTier(mediaTier)
@@ -216,6 +264,24 @@ internal object WechatNearbyGenerator {
                 }
                 appendLine("- （无人的地点不列）")
             }
+            // V6 §1.3：按**住处**分组的住户名单（那节管「此刻在哪」，这节管「谁住这」）。
+            if (households.isNotEmpty()) {
+                appendLine("【各处住着谁】（按住处。独栋 = 别墅 / 府邸 / 宅院 / 洞府，只住一户人家）")
+                households.forEach { (place, residents) ->
+                    val type = WxMapPlaceTypes.normalize(placeTypes[place].orEmpty())
+                    val detached = type in WxMapPlaceTypes.DETACHED
+                    val tag = if (detached) "独栋" else WxMapPlaceTypes.labelOf(type)
+                    // 独栋已住满（[HOUSE_HOLDS_CAP] 封顶）：行尾标注，不要再安排人住进来。
+                    val full = detached && residents.size >= HOUSE_HOLDS_CAP
+                    val head = if (tag.isBlank()) place else "$place（$tag）"
+                    appendLine(
+                        "- $head：${residents.joinToString("、")}" +
+                            if (full) "（已住满，不要再安排人住进来）" else "",
+                    )
+                }
+                appendLine("- 独栋的新住户必须是现住户的家人 / 亲属 / 同住伴侣 / 雇主与住家佣人，并在自己的 relations 里")
+                appendLine("  写明与同住者的关系；公寓 / 小区 / 客栈 / 宗门是多家混住，住户之间可以互不相识，不必硬拉关系。")
+            }
             // V4 §1.4：完整时刻锚点（新人初见即知道现在是几点）；没带时间退化成旧行时段词。
             nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
                 ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
@@ -228,6 +294,11 @@ internal object WechatNearbyGenerator {
             appendLine("【构成要求】")
             appendLine("* 共 $count 人。性别：${composition.genderLine}。")
             appendLine("  【用户点题】明确指定了性别的照点题来。")
+            // V6 §3.3：年龄区间（设置页配，0 = 不限；只进提示词，解析不做硬过滤）。
+            ageLine(ageMin, ageMax)?.let {
+                appendLine("* $it")
+                appendLine("  【用户点题】明确指定了年龄的照点题来。")
+            }
             val nameList = existingNames.toList()
             if (nameList.isNotEmpty()) {
                 appendLine("* 名字不能与这些人重名：${nameList.take(40).joinToString("、")}。")
@@ -239,8 +310,11 @@ internal object WechatNearbyGenerator {
             appendLine("  → 高档住宅（大平层/江景公寓/府邸/洞府，全城就一处，最多一两户）；")
             appendLine("  中产 → 小区/普通宅院/宗门弟子居所；普通与低收入 → 公寓/老小区/城中村/长住酒店/旅馆/客栈/坊市陋巷。")
             appendLine("  词典里没有更高档的就选最接近的。")
+            // V6 §1.3：独栋只住一户人家，同住者必须彼此有关系。
             appendLine("* 同一处住多人是常态（大平层、小区、宗门都是），别一户一人，也别全城挤一处；")
-            appendLine("  独栋（别墅/府邸/洞府）只给极少数人或一家人合住。")
+            appendLine("  独栋（别墅 / 府邸 / 宅院 / 洞府）只住一户人家：要么一个人独居，要么是一家人 / 伴侣 / 主仆同住，")
+            appendLine("  同住的彼此必须有关系（写进各自的 relations），不能是几个互不相识的陌生人各占一间。")
+            appendLine("* 有固定住处的人，relationToMe 里不要写「路过 / 偶尔经过 / 来这边办事」这种把 TA 说成外人的话。")
             appendLine("* work / hangouts 同样只能用地点词典的地名；文案（三句状态）贴人设与时代口吻。")
             appendLine("* 每人都有一个来意 intent：")
             appendLine("  chat 无聊想找人聊｜dating 想认识人、找对象｜sales 推销、揽客｜recruit 拉人入局｜")
@@ -328,9 +402,26 @@ internal object WechatNearbyGenerator {
         val genderLine = when (normalizeNearbyGenderMode(genderMode)) {
             WX_NEARBY_GENDER_FEMALE_ONLY -> "全部女性"
             WX_NEARBY_GENDER_ANY -> "不限"
+            WX_NEARBY_GENDER_MALE_LEAN -> "男性约占三分之二，女性 1~2 人"
             else -> "女性约占三分之二，男性 1~2 人"
         }
         return BatchComposition(normal = n - soliciting, soliciting = soliciting, genderLine = genderLine)
+    }
+
+    /**
+     * 年龄区间 → 提示词里的一句话（V6 §3.3）：两端都有 = 「年龄：18~45 岁（都要落在这个区间里）。」；
+     * 只有下限 = 「年龄：30 岁以上。」；只有上限 = 「年龄：25 岁以下。」；两端都 0（不限）返回 null
+     * （整句不出现）。负数按 0（不限）处理。
+     */
+    internal fun ageLine(ageMin: Int, ageMax: Int): String? {
+        val min = ageMin.coerceAtLeast(0)
+        val max = ageMax.coerceAtLeast(0)
+        return when {
+            min > 0 && max > 0 -> "年龄：$min~$max 岁（都要落在这个区间里）。"
+            min > 0 -> "年龄：$min 岁以上。"
+            max > 0 -> "年龄：$max 岁以下。"
+            else -> null
+        }
     }
 
     /**
@@ -351,6 +442,11 @@ internal object WechatNearbyGenerator {
         blockedNames: Set<String> = emptySet(),
         /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版把媒体字段置空，见 [draftFromJson]。 */
         mediaTier: String = WX_TIER_IMAGE,
+        /**
+         * 已住满的独栋（V6 §1.5，[fullDetachedHouses] 的结果）：新人的家落进去 → routine
+         * 整档置 null（沿用「非法整档置空」口径，落档后无回落）。
+         */
+        closedHomes: Set<String> = emptySet(),
     ): ParsedBatch {
         val obj = replyJsonObject(reply) ?: return ParsedBatch()
         val array = runCatching { obj["people"]?.jsonArray }.getOrNull() ?: return ParsedBatch()
@@ -382,10 +478,14 @@ internal object WechatNearbyGenerator {
                 continue
             }
             taken += normalizeName(name)
+            // V4 §2.2：routine 的地点过白名单——非法整档置空（落 null = 无回落）；
+            // V6 §1.5：家落进已住满的独栋同样整档置空。
+            val routine = draft.routine.sanitize(validPlaceNames)
+            val homeClosed = routine != null &&
+                normalizePlaceName(routine.home, validPlaceNames) in closedHomes
             people += draft.copy(
                 region = (if (allowRegion) draft.region else "").takeIf { it in validRegions } ?: "",
-                // V4 §2.2：routine 的地点过白名单——非法整档置空（落 null = 无回落）。
-                routine = draft.routine.sanitize(validPlaceNames),
+                routine = if (homeClosed) null else routine,
                 // 位置带类型注记回抄时剥掉（2026-12-25）；词典外名字照旧保留原文。
                 placeName = normalizePlaceName(draft.placeName, validPlaceNames),
             )
@@ -662,6 +762,10 @@ internal object WechatNearbyGenerator {
         materials: String = "",
         /** 内容版本（2026-12-25 拍板 #1，同 [buildBatchPrompt].mediaTier）：post 的媒体字段按档分。 */
         mediaTier: String = WX_TIER_IMAGE,
+        /** 各处住着谁（V6 §1.4，同 [buildBatchPrompt].households）：作息补齐的独栋规则看这里。 */
+        households: Map<String, List<String>> = emptyMap(),
+        /** 地点名 → 建筑类型（同 [buildBatchPrompt].placeTypes）。 */
+        placeTypes: Map<String, String> = emptyMap(),
     ): WxModulePrompt {
         val tier = normalizeTier(mediaTier)
         // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
@@ -690,6 +794,23 @@ internal object WechatNearbyGenerator {
             if (inputs.placeDigest.isNotBlank()) {
                 appendLine("【地点词典】（括号内是场所类型注记；下面的 place / home 只写地点名本身，不要带括号）")
                 appendLine(inputs.placeDigest)
+            }
+            // V6 §1.4：按住处分组的住户名单（作息补齐给独栋分家时看这里）。
+            if (households.isNotEmpty()) {
+                appendLine("【各处住着谁】（按住处。独栋 = 别墅 / 府邸 / 宅院 / 洞府，只住一户人家）")
+                households.forEach { (place, residents) ->
+                    val type = WxMapPlaceTypes.normalize(placeTypes[place].orEmpty())
+                    val detached = type in WxMapPlaceTypes.DETACHED
+                    val tag = if (detached) "独栋" else WxMapPlaceTypes.labelOf(type)
+                    val full = detached && residents.size >= HOUSE_HOLDS_CAP
+                    val head = if (tag.isBlank()) place else "$place（$tag）"
+                    appendLine(
+                        "- $head：${residents.joinToString("、")}" +
+                            if (full) "（已住满，不要再安排人住进来）" else "",
+                    )
+                }
+                appendLine("- 独栋的新住户必须是现住户的家人 / 亲属 / 同住伴侣 / 雇主与住家佣人，并在自己的 relations 里")
+                appendLine("  写明与同住者的关系；公寓 / 小区 / 客栈 / 宗门是多家混住，住户之间可以互不相识，不必硬拉关系。")
             }
             if (inputs.myPlaceName.isNotBlank()) {
                 appendLine("【用户现在在哪】${inputs.myPlaceName}")
@@ -740,7 +861,7 @@ internal object WechatNearbyGenerator {
             appendLine("* 作息补齐：作息行里没有「家」的人（routine 为空），这次顺带分配一张作息表：")
             appendLine("  home（必填，从【地点词典】的住宅类地点里按阶层选——公众人物住高档住宅（府邸/大平层/洞府），")
             appendLine("  中产住小区/普通宅院/宗门居所，普通与低收入住公寓/城中村/长住酒店/旅馆/客栈/坊市陋巷；词典里没有更高档的就选最接近的；")
-            appendLine("  同一处住多人是常态，独栋只给极少数人）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
+            appendLine("  同一处住多人是常态，独栋只能住一户人家，且必须是现住户的家人 / 伴侣 / 主仆（见【各处住着谁】），与其无关的人不要安排进去）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
             appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
             appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
             when (tier) {
@@ -782,6 +903,11 @@ internal object WechatNearbyGenerator {
         segment: String = "",
         /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版 post 的媒体字段置空，视频版只认 videoPrompt。 */
         mediaTier: String = WX_TIER_IMAGE,
+        /**
+         * 已住满的独栋（V6 §1.5，[fullDetachedHouses] 的结果）：补齐的作息落进去 → routine
+         * 置 null（[applyMoodRefresh] 保留旧值）。
+         */
+        closedHomes: Set<String> = emptySet(),
     ): MoodRefresh {
         val obj = replyJsonObject(reply) ?: return MoodRefresh()
         val tier = normalizeTier(mediaTier)
@@ -810,10 +936,13 @@ internal object WechatNearbyGenerator {
                 statusText = dto.statusText.trim(),
                 recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
                 placeName = normalizePlaceName(dto.place, validPlaceNames).takeIf { it in validPlaceNames } ?: "",
+                // V6 §1.5：补齐的作息把家落进已住满的独栋 → 置 null（保留旧作息）。
                 routine = routineFromFields(
                     dto.home, dto.work, dto.hangouts,
                     dto.homeStatus, dto.workStatus, dto.hangoutStatus,
-                ).sanitize(validPlaceNames),
+                ).sanitize(validPlaceNames)?.takeIf {
+                    normalizePlaceName(it.home, validPlaceNames) !in closedHomes
+                },
                 post = post,
             )
         }
@@ -854,7 +983,12 @@ internal object WechatNearbyGenerator {
      */
     /**
      * 心情刷新落盘：对**全部** nearbyPeople 逐个套更新（含已转正联系人，见 [stalePeople]
-     * 的范围注释）；不在 updates 里的人原样保留。
+     * 的范围注释）；不在 updates 里的人原样保留。V6 §5.3：落档时用旧 person 与新值比出
+     * [WxPersonChangeMark]（心情 / 地点 / 新朋友圈，连刷累加、这轮没变沿用旧标记）；
+     * 本轮只要有任一人的标记新出现或变化，[WechatData.nearbyChangeBarDismissed] 置回 false。
+     * V6 §5.8：已转正者的新帖**不进** person.moments（转正时已迁主流并清空，写这里等于丢），
+     * 改落主流 moments（contactId = promotedContactId、no 用 [WechatMomentsOps.nextNo]、
+     * id 前缀 `wxp-refresh-`），并 `momentsUnread + 1`——与转正迁移同口径。
      */
     fun applyMoodRefresh(
         data: WechatData,
@@ -866,28 +1000,66 @@ internal object WechatNearbyGenerator {
         /** 内容版本（2026-12-25 拍板 #1）：post 配图槽位按档位落 image / video。 */
         mediaTier: String = WX_TIER_IMAGE,
     ): WechatData {
-        val people = if (updates.isEmpty()) {
-            data.nearbyPeople
-        } else {
-            data.nearbyPeople.map { person ->
-                val update = updates[person.id] ?: return@map person
-                var updated = person.copy(
-                    mood = if (update.hasMood) WxMoodState(update.mood, update.reason) else person.mood,
-                    moodSegment = segment,
-                    statusText = update.statusText.ifBlank { person.statusText },
-                    recentNotes = if (update.recentNotes.isEmpty()) person.recentNotes else update.recentNotes,
-                )
-                // place：合法即覆写（V4 §3）——update.placeName 已在解析时过了白名单，空 = 非法/没给。
-                if (update.placeName.isNotBlank()) {
-                    updated = updated.copy(placeName = update.placeName)
-                }
-                // routine：AI 补齐的三档作息（已过白名单），没给合法档保留旧值。
-                if (update.routine != null) {
-                    updated = updated.copy(routine = update.routine)
-                }
-                // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
-                val newPost = update.post
-                if (newPost != null && nowMillis > 0L) {
+        if (updates.isEmpty()) {
+            return data.copy(localEvents = events, nearbyRefreshedSegment = segment)
+        }
+        // 变化标记的时间戳：本轮请求的「现在」，没带就退回存档时钟。
+        val changeAt = if (nowMillis > 0L) nowMillis else data.nowMillis
+        var moments = data.moments
+        var momentsUnread = data.momentsUnread
+        var anyChange = false
+        val people = data.nearbyPeople.map { person ->
+            val update = updates[person.id] ?: return@map person
+            val oldMark = person.changeMark
+            // V6 §5.3：心情 / 地点的「变了」都要求有旧值可比（首刷没有旧心情 / 旧地点，无从「旧→新」）。
+            val moodChanged = update.hasMood && !person.mood?.mood.isNullOrBlank() && update.mood != person.mood?.mood
+            val moved = update.placeName.isNotBlank() && person.placeName.isNotBlank() &&
+                update.placeName != person.placeName
+            var updated = person.copy(
+                mood = if (update.hasMood) WxMoodState(update.mood, update.reason) else person.mood,
+                moodSegment = segment,
+                statusText = update.statusText.ifBlank { person.statusText },
+                recentNotes = if (update.recentNotes.isEmpty()) person.recentNotes else update.recentNotes,
+            )
+            // place：合法即覆写（V4 §3）——update.placeName 已在解析时过了白名单，空 = 非法/没给。
+            if (update.placeName.isNotBlank()) {
+                updated = updated.copy(placeName = update.placeName)
+            }
+            // routine：AI 补齐的三档作息（已过白名单），没给合法档保留旧值。
+            if (update.routine != null) {
+                updated = updated.copy(routine = update.routine)
+            }
+            // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
+            val newPost = update.post
+            val posted = newPost != null && nowMillis > 0L
+            if (posted) {
+                if (person.promotedContactId != null) {
+                    // V6 §5.8：转正者的新帖落主流。
+                    moments = moments + WxMomentPost(
+                        id = "wxp-refresh-" + (nowMillis.toString() + person.id).hashCode().toString(16),
+                        no = (moments.maxOfOrNull { it.no } ?: 0) + 1,
+                        contactId = person.promotedContactId,
+                        text = newPost.text,
+                        images = if (newPost.imagePrompt.isBlank()) {
+                            emptyList()
+                        } else {
+                            listOf(
+                                WxMomentImage(
+                                    id = "wxni-refresh-" + (nowMillis.toString() + person.id + newPost.text.hashCode())
+                                        .hashCode().toString(16),
+                                    prompt = newPost.imagePrompt,
+                                    declare = newPost.declare,
+                                    // 视频版的朋友圈槽位落视频（generateMomentMedia 已支持）。
+                                    type = if (normalizeTier(mediaTier) == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE,
+                                ),
+                            )
+                        },
+                        createdAtMillis = (nowMillis - (newPost.hoursAgo.coerceAtLeast(0.0) * 3_600_000.0).toLong()).coerceAtMost(nowMillis),
+                        fromAi = true,
+                        location = newPost.location.takeIf { it.isNotBlank() },
+                    )
+                    momentsUnread += 1
+                } else {
                     updated = updated.copy(
                         moments = appendPersonMoment(
                             updated.moments,
@@ -905,7 +1077,6 @@ internal object WechatNearbyGenerator {
                                                 .hashCode().toString(16),
                                             prompt = newPost.imagePrompt,
                                             declare = newPost.declare,
-                                            // 视频版的朋友圈槽位落视频（generateMomentMedia 已支持）。
                                             type = if (normalizeTier(mediaTier) == WX_TIER_VIDEO) WX_MSG_VIDEO else WX_MSG_IMAGE,
                                         ),
                                     )
@@ -917,13 +1088,33 @@ internal object WechatNearbyGenerator {
                         ),
                     )
                 }
-                updated
             }
+            // V6 §5.3：变化标记——三项没变沿用旧标记（不清，等用户看），四项全空置 null；
+            // 心情 / 地点连刷几轮没看时保留**最早**那个旧值。
+            if (moodChanged || moved || posted) anyChange = true
+            val newMark = WxPersonChangeMark(
+                fromMood = if (moodChanged) {
+                    oldMark?.fromMood?.takeIf { it.isNotBlank() } ?: person.mood?.mood.orEmpty()
+                } else {
+                    oldMark?.fromMood.orEmpty()
+                },
+                fromPlace = if (moved) {
+                    oldMark?.fromPlace?.takeIf { it.isNotBlank() } ?: person.placeName
+                } else {
+                    oldMark?.fromPlace.orEmpty()
+                },
+                newPosts = if (posted) (oldMark?.newPosts ?: 0) + 1 else oldMark?.newPosts ?: 0,
+                atMillis = if (moodChanged || moved || posted) changeAt else oldMark?.atMillis ?: 0L,
+            )
+            updated.copy(changeMark = newMark.takeUnless { it.isEmpty })
         }
         return data.copy(
             nearbyPeople = people,
             localEvents = events,
             nearbyRefreshedSegment = segment,
+            moments = moments,
+            momentsUnread = momentsUnread,
+            nearbyChangeBarDismissed = if (anyChange) false else data.nearbyChangeBarDismissed,
         )
     }
 
@@ -933,6 +1124,96 @@ internal object WechatNearbyGenerator {
             if (merged.size <= PERSON_MOMENTS_CAP) merged
             else merged.sortedByDescending { it.createdAtMillis }.take(PERSON_MOMENTS_CAP)
         }
+
+    // ----------------------------------------------------------------------
+    // 刷新变化提醒（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.2–§5.5，纯函数供单测）
+    // ----------------------------------------------------------------------
+
+    /** 附近页刷新变化汇总（V6 §5.5）：从存档派生，不另存状态。 */
+    data class NearbyChangeSummary(
+        /** 心情变化人数（changeMark.fromMood 非空）。 */
+        val moodChanged: Int = 0,
+        /** 换地点人数（fromPlace 非空）。 */
+        val moved: Int = 0,
+        /** 新朋友圈总条数（newPosts 求和）。 */
+        val newPosts: Int = 0,
+    ) {
+        val any: Boolean get() = moodChanged > 0 || moved > 0 || newPosts > 0
+    }
+
+    /** [WechatData] 里的变化汇总（附近页汇总条吃这一份）。 */
+    fun nearbyChangeSummary(data: WechatData): NearbyChangeSummary {
+        val marks = data.nearbyPeople.mapNotNull { it.changeMark }
+        return NearbyChangeSummary(
+            moodChanged = marks.count { it.fromMood.isNotBlank() },
+            moved = marks.count { it.fromPlace.isNotBlank() },
+            newPosts = marks.sumOf { it.newPosts },
+        )
+    }
+
+    /** 刷新前的名单 + 本轮 updates → 本轮变化汇总（横幅预览用，V6 §5.7；不落档）。 */
+    fun previewChangeSummary(before: List<WxNearbyPerson>, updates: Map<String, MoodUpdate>): NearbyChangeSummary {
+        var mood = 0
+        var moved = 0
+        var posts = 0
+        for (person in before) {
+            val update = updates[person.id] ?: continue
+            if (update.hasMood && !person.mood?.mood.isNullOrBlank() && update.mood != person.mood?.mood) mood++
+            if (update.placeName.isNotBlank() && person.placeName.isNotBlank() && update.placeName != person.placeName) moved++
+            if (update.post != null) posts++
+        }
+        return NearbyChangeSummary(mood, moved, posts)
+    }
+
+    /**
+     * 汇总条 / 横幅的文案（V6 §5.5 / §5.7）：非零项用「 · 」连（缺项短句变体）；
+     * 全零返回空串。前缀「本次刷新：」在词条里。
+     */
+    fun changeSummaryText(summary: NearbyChangeSummary): String {
+        val parts = buildList {
+            if (summary.moodChanged > 0) add(UiStrings.get(S.wx_nearby_change_part_mood, summary.moodChanged))
+            if (summary.moved > 0) add(UiStrings.get(S.wx_nearby_change_part_move, summary.moved))
+            if (summary.newPosts > 0) add(UiStrings.get(S.wx_nearby_change_part_posts, summary.newPosts))
+        }
+        if (parts.isEmpty()) return ""
+        return UiStrings.get(S.wx_nearby_change_prefix) + parts.joinToString(" · ")
+    }
+
+    /** 点开该人的档案面板（V6 §5.4）：该人 changeMark 整个清掉。 */
+    fun markChangeSeen(data: WechatData, personId: String): WechatData {
+        if (data.nearbyPeople.none { it.id == personId && it.changeMark != null }) return data
+        return data.copy(
+            nearbyPeople = data.nearbyPeople.map {
+                if (it.id == personId && it.changeMark != null) it.copy(changeMark = null) else it
+            },
+        )
+    }
+
+    /**
+     * 打开该人的朋友圈页（V6 §5.4，按 personId 或 promotedContactId 找档案）：**只清该人的
+     * newPosts**，心情 / 地点标记留着；清完全空则整标记置 null。
+     */
+    fun markMomentsSeen(
+        data: WechatData,
+        personId: String? = null,
+        contactId: String? = null,
+    ): WechatData {
+        val target = data.nearbyPeople.firstOrNull {
+            (personId != null && it.id == personId) || (contactId != null && it.promotedContactId == contactId)
+        } ?: return data
+        val mark = target.changeMark ?: return data
+        if (mark.newPosts <= 0) return data
+        val cleared = mark.copy(newPosts = 0)
+        return data.copy(
+            nearbyPeople = data.nearbyPeople.map {
+                if (it.id == target.id) it.copy(changeMark = cleared.takeUnless { m -> m.isEmpty }) else it
+            },
+        )
+    }
+
+    /** 点汇总条（V6 §5.4）：**只隐藏汇总条**，不动任何人的卡片标记。 */
+    fun dismissChangeBar(data: WechatData): WechatData =
+        if (data.nearbyChangeBarDismissed) data else data.copy(nearbyChangeBarDismissed = true)
 
     // ----------------------------------------------------------------------
     // 档案合成（第 1/3 类转正后的正文注入条目；钩子 WechatModuleHooks.storyArchiveEntries 用）

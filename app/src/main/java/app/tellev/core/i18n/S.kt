@@ -2398,6 +2398,8 @@ object S {
     const val wx_map_me_location_unknown = "wx_map_me_location_unknown"
     const val wx_map_filter_all = "wx_map_filter_all"
     const val wx_map_filter_people_count = "wx_map_filter_people_count"
+    const val wx_map_filter_home = "wx_map_filter_home"
+    const val wx_map_home_tag = "wx_map_home_tag"
     const val wx_map_fallback_whole = "wx_map_fallback_whole"
     const val wx_map_fallback_fixed = "wx_map_fallback_fixed"
     const val wx_map_more_people = "wx_map_more_people"
@@ -2533,6 +2535,18 @@ object S {
     const val wx_nearby_gender_female_lean = "wx_nearby_gender_female_lean"
     const val wx_nearby_gender_any = "wx_nearby_gender_any"
     const val wx_nearby_gender_hint = "wx_nearby_gender_hint"
+    const val wx_nearby_gender_male_lean = "wx_nearby_gender_male_lean"
+    const val wx_nearby_age_setting = "wx_nearby_age_setting"
+    const val wx_nearby_age_min = "wx_nearby_age_min"
+    const val wx_nearby_age_max = "wx_nearby_age_max"
+    const val wx_nearby_age_unlimited = "wx_nearby_age_unlimited"
+    const val wx_nearby_change_prefix = "wx_nearby_change_prefix"
+    const val wx_nearby_change_part_mood = "wx_nearby_change_part_mood"
+    const val wx_nearby_change_part_move = "wx_nearby_change_part_move"
+    const val wx_nearby_change_part_posts = "wx_nearby_change_part_posts"
+    const val wx_nearby_refresh_notice_title = "wx_nearby_refresh_notice_title"
+    const val wx_nearby_new_moments = "wx_nearby_new_moments"
+    const val wx_nearby_new_moments_entry = "wx_nearby_new_moments_entry"
     const val wx_nearby_edge_setting = "wx_nearby_edge_setting"
     const val wx_nearby_edge_hint = "wx_nearby_edge_hint"
     const val wx_nearby_menu_ctx_gen = "wx_nearby_menu_ctx_gen"
@@ -2669,7 +2683,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2657).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2671).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5088,15 +5102,17 @@ object S {
         "wx_map_me_location_unknown" to R.string.wx_map_me_location_unknown,
         "wx_map_filter_all" to R.string.wx_map_filter_all,
         "wx_map_filter_people_count" to R.string.wx_map_filter_people_count,
+        "wx_map_filter_home" to R.string.wx_map_filter_home,
+        "wx_map_home_tag" to R.string.wx_map_home_tag,
         "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
         "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
         "wx_map_more_people" to R.string.wx_map_more_people,
         "wx_map_who_here" to R.string.wx_map_who_here,
         "wx_map_no_one" to R.string.wx_map_no_one,
-        "wx_map_view_profile" to R.string.wx_map_view_profile,
-        "wx_map_send_message" to R.string.wx_map_send_message,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_view_profile" to R.string.wx_map_view_profile,
+        "wx_map_send_message" to R.string.wx_map_send_message,
         "wx_map_call" to R.string.wx_map_call,
         "wx_map_encounter" to R.string.wx_map_encounter,
         "wx_map_rename" to R.string.wx_map_rename,
@@ -5225,6 +5241,18 @@ object S {
         "wx_nearby_gender_female_lean" to R.string.wx_nearby_gender_female_lean,
         "wx_nearby_gender_any" to R.string.wx_nearby_gender_any,
         "wx_nearby_gender_hint" to R.string.wx_nearby_gender_hint,
+        "wx_nearby_gender_male_lean" to R.string.wx_nearby_gender_male_lean,
+        "wx_nearby_age_setting" to R.string.wx_nearby_age_setting,
+        "wx_nearby_age_min" to R.string.wx_nearby_age_min,
+        "wx_nearby_age_max" to R.string.wx_nearby_age_max,
+        "wx_nearby_age_unlimited" to R.string.wx_nearby_age_unlimited,
+        "wx_nearby_change_prefix" to R.string.wx_nearby_change_prefix,
+        "wx_nearby_change_part_mood" to R.string.wx_nearby_change_part_mood,
+        "wx_nearby_change_part_move" to R.string.wx_nearby_change_part_move,
+        "wx_nearby_change_part_posts" to R.string.wx_nearby_change_part_posts,
+        "wx_nearby_refresh_notice_title" to R.string.wx_nearby_refresh_notice_title,
+        "wx_nearby_new_moments" to R.string.wx_nearby_new_moments,
+        "wx_nearby_new_moments_entry" to R.string.wx_nearby_new_moments_entry,
         "wx_nearby_edge_setting" to R.string.wx_nearby_edge_setting,
         "wx_nearby_edge_hint" to R.string.wx_nearby_edge_hint,
         "wx_nearby_menu_ctx_gen" to R.string.wx_nearby_menu_ctx_gen,
@@ -5356,7 +5384,7 @@ object S {
         "wx_nearby_ctx_activity_hint" to R.string.wx_nearby_ctx_activity_hint,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2657).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2671).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7775,15 +7803,17 @@ object S {
         "wx_map_me_location_unknown" to "未知",
         "wx_map_filter_all" to "全部",
         "wx_map_filter_people_count" to "仅角色 %1\$d",
+        "wx_map_filter_home" to "家",
+        "wx_map_home_tag" to "家",
         "wx_map_fallback_whole" to "坐标已整图兜底",
         "wx_map_fallback_fixed" to "部分坐标已修正",
         "wx_map_more_people" to "+%1\$d",
         "wx_map_who_here" to "谁在这里",
         "wx_map_no_one" to "这里现在没有人",
-        "wx_map_view_profile" to "看档案",
-        "wx_map_send_message" to "发消息",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_view_profile" to "看档案",
+        "wx_map_send_message" to "发消息",
         "wx_map_call" to "打电话",
         "wx_map_encounter" to "去这里·偶遇",
         "wx_map_rename" to "改名",
@@ -7814,7 +7844,7 @@ object S {
         "wx_map_type_road" to "路口",
         "wx_map_type_other" to "其他",
         "wx_map_type_apartment" to "公寓",
-        "wx_map_type_house" to "住宅",
+        "wx_map_type_house" to "独栋住宅",
         "wx_map_type_courtyard" to "宅院",
         "wx_map_type_cave" to "洞府",
         "wx_map_type_inn" to "客栈",
@@ -7911,7 +7941,19 @@ object S {
         "wx_nearby_gender_female_only" to "仅女性",
         "wx_nearby_gender_female_lean" to "女多男少",
         "wx_nearby_gender_any" to "不限",
-        "wx_nearby_gender_hint" to "作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响",
+        "wx_nearby_gender_hint" to "作用于批量生成的性别与年龄要求、敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响",
+        "wx_nearby_gender_male_lean" to "男多女少",
+        "wx_nearby_age_setting" to "年龄区间",
+        "wx_nearby_age_min" to "最小年龄",
+        "wx_nearby_age_max" to "最大年龄",
+        "wx_nearby_age_unlimited" to "不限",
+        "wx_nearby_change_prefix" to "本次刷新：",
+        "wx_nearby_change_part_mood" to "%1\$d 人心情变化",
+        "wx_nearby_change_part_move" to "%1\$d 人换了地点",
+        "wx_nearby_change_part_posts" to "%1\$d 条新朋友圈",
+        "wx_nearby_refresh_notice_title" to "附近的人有更新",
+        "wx_nearby_new_moments" to "新朋友圈 ×%1\$d",
+        "wx_nearby_new_moments_entry" to "看朋友圈（%1\$d 条新帖）",
         "wx_nearby_edge_setting" to "灰色人群",
         "wx_nearby_edge_hint" to "关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃",
         "wx_nearby_menu_ctx_gen" to "生成新人的材料",

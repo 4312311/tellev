@@ -48,6 +48,12 @@ interface WxModuleHost {
     /** 全局横幅报错（空串 / null 忽略）。 */
     fun reportError(message: String?)
 
+    /**
+     * 附近的人刷新有变化时的横幅预览文本（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.7）。
+     * 宿主转成全局通知（同 key 合并）；空串 = 本轮无变化，不发。默认空实现保证独立编译。
+     */
+    fun notifyNearbyRefreshed(preview: String) {}
+
     // ---- 共享回复轮（临时会话复用正式聊天的忙态 / 计时 / 停止）----
 
     /**

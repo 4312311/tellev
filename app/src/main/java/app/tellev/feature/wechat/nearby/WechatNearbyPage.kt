@@ -61,6 +61,7 @@ import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxNearbyPerson
@@ -149,11 +150,27 @@ internal fun WechatNearbyPage(
     }
 
     // 看过档案 / 打开打招呼会话即清「新」角标（其他新人的角标不受影响）。
+    // V6 §5.4 + §5.6：档案面板**关掉时**才清该人的刷新变化标记——开着时保留，
+    // 「看朋友圈（N 条新帖）」的红点才有东西可显示（点开即清会让计数永远看不见）。
+    var lastProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(profilePersonId) {
-        profilePersonId?.let(module::markNearbyPersonSeen)
+        val openId = profilePersonId
+        if (openId != null) {
+            lastProfileId = openId
+            module.markNearbyPersonSeen(openId)
+        } else {
+            lastProfileId?.let { module.markChangeSeen(it) }
+            lastProfileId = null
+        }
     }
     LaunchedEffect(greetingPersonId) {
         greetingPersonId?.let(module::markNearbyPersonSeen)
+    }
+    // V6 §5.4：打开该人的朋友圈页 → 只清该人的 newPosts（心情 / 地点标记留着）。
+    LaunchedEffect(momentsPersonId, momentsContactId) {
+        if (momentsPersonId != null || momentsContactId != null) {
+            module.markMomentsSeen(personId = momentsPersonId, contactId = momentsContactId)
+        }
     }
 
     // 页面开着时由本页消费错误流（WechatScreen 那边已让路）。
@@ -346,6 +363,17 @@ internal fun WechatNearbyPage(
                         nearbyInCategory(data, it, selectedCategory) &&
                             (selectedTag.isBlank() || selectedTag in it.tags)
                     }
+                    // 刷新变化汇总条（V6 §5.5）：三项全 0 或已被点掉时不出现；点它只隐藏本条
+                    // （不动卡片标记）。新人不进汇总条（已有扩散波 + 「新」标记）。
+                    val changeSummary = WechatNearbyGenerator.nearbyChangeSummary(data)
+                    if (changeSummary.any && !data.nearbyChangeBarDismissed) {
+                        item(key = "change-summary") {
+                            WxNearbyChangeSummaryBar(
+                                text = WechatNearbyGenerator.changeSummaryText(changeSummary),
+                                onClick = module::dismissChangeBar,
+                            )
+                        }
+                    }
                     // 提示条只在有未读敲门时出现；点一下全部标已读（红点按最后一条消息实时算）。
                     if (unreadKnocks > 0) {
                         item(key = "greeted-header") {
@@ -372,6 +400,7 @@ internal fun WechatNearbyPage(
                             unreadMessages = unreadByPerson[person.id] ?: 0,
                             knockUnseen = knockUnseen(person),
                             hasConversation = person.id in conversationIds,
+                            changeMark = person.changeMark,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
                             onOpenChat = { openChatFor(person) },
@@ -444,6 +473,7 @@ internal fun WechatNearbyPage(
                 statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
+                newPosts = person.changeMark?.newPosts ?: 0,
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null
@@ -714,6 +744,7 @@ private fun PersonRow(
     unreadMessages: Int,
     knockUnseen: Boolean,
     hasConversation: Boolean,
+    changeMark: app.tellev.core.wechat.WxPersonChangeMark?,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
     onOpenChat: () -> Unit,
@@ -727,6 +758,7 @@ private fun PersonRow(
         unreadMessages = unreadMessages,
         knockUnseen = knockUnseen,
         hasConversation = hasConversation,
+        changeMark = changeMark,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },

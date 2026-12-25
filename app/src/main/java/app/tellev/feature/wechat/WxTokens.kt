@@ -300,6 +300,8 @@ data class WxMapColors(
     val pinShop: Color,
     val pinLife: Color,
     val pinOther: Color,
+    /** 「我的家」角标黄（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §2.2：现 9 族颜色没有黄）。 */
+    val pinHomeMark: Color,
 )
 
 /** 地图浅色底图（亮色微信 / 浅色主题）。 */
@@ -332,6 +334,7 @@ val WxMapLight = WxMapColors(
     pinShop = Color(0xFFD99A2B),
     pinLife = Color(0xFF9C6ADE),
     pinOther = Color(0xFF6467F0),
+    pinHomeMark = Color(0xFFFFC300),
 )
 
 /** 地图暗色底图（夜间微信）：深灰蓝纸面、压暗的路 / 水 / 绿。 */
@@ -364,6 +367,7 @@ val WxMapDark = WxMapColors(
     pinShop = Color(0xFFD9A93F),
     pinLife = Color(0xFFA97FE0),
     pinOther = Color(0xFF8286F5),
+    pinHomeMark = Color(0xFFE0A800),
 )
 
 /** 地图页取色：跟随微信当前明暗（经典 / 夜间 / 跟随 App 均覆盖）。 */

@@ -906,6 +906,20 @@ class WechatViewModel(
         if (!message.isNullOrBlank()) _error.value = message
     }
 
+    /**
+     * 附近的人刷新有变化（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.7）：全局横幅，
+     * 同 key 合并（计数累加、预览换最新）。空串 = 本轮无变化，不发。
+     * 用户正停在附近的人页时不出**页内**横幅（汇总条已在眼前）——全局宿主照常出。
+     */
+    override fun notifyNearbyRefreshed(preview: String) {
+        if (preview.isBlank()) return
+        enqueueGlobalNotice(
+            NEARBY_REFRESH_NOTICE_KEY, null,
+            UiStrings.get(S.wx_nearby_refresh_notice_title),
+            preview,
+        )
+    }
+
     /** 把裁好的头像字节写进 user/avatars/，回调返回数据根的相对路径（联系人存它）。 */
     fun saveContactAvatar(contactId: String, bytes: ByteArray, onSaved: (String) -> Unit) {
         viewModelScope.launch {
@@ -3543,6 +3557,9 @@ class WechatViewModel(
     companion object {
         /** 朋友圈类横幅的队列 key（同 key 合并计数）。 */
         const val MOMENTS_NOTICE_KEY = "moments"
+
+        /** 附近的人刷新变化横幅的队列 key（V6 §5.7，同 key 合并计数）。 */
+        const val NEARBY_REFRESH_NOTICE_KEY = "nearby-refresh"
 
         /** Pseudo session when the app has no chat sessions yet; the phone still works. */
         private const val DEFAULT_SESSION_ID = "default"

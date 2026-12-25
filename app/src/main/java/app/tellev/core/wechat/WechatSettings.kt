@@ -82,12 +82,18 @@ fun normalizeCallDayNight(value: String?): String =
 const val WX_NEARBY_GENDER_FEMALE_ONLY = "femaleOnly"
 /** 附近的人性别：女多男少（女性约三分之二）。 */
 const val WX_NEARBY_GENDER_FEMALE_LEAN = "femaleLean"
+/** 附近的人性别：男多女少（男性约三分之二；V6 docs/WECHAT_NEARBY_V6_DESIGN.md §3.2）。 */
+const val WX_NEARBY_GENDER_MALE_LEAN = "maleLean"
 /** 附近的人性别：不限。 */
 const val WX_NEARBY_GENDER_ANY = "any"
 
-/** 全部附近的人性别选项，按设置菜单里的顺序。 */
-val WX_NEARBY_GENDER_MODES: List<String> =
-    listOf(WX_NEARBY_GENDER_FEMALE_ONLY, WX_NEARBY_GENDER_FEMALE_LEAN, WX_NEARBY_GENDER_ANY)
+/** 全部附近的人性别选项，按设置菜单里的顺序（仅女性 · 女多男少 · 男多女少 · 不限）。 */
+val WX_NEARBY_GENDER_MODES: List<String> = listOf(
+    WX_NEARBY_GENDER_FEMALE_ONLY,
+    WX_NEARBY_GENDER_FEMALE_LEAN,
+    WX_NEARBY_GENDER_MALE_LEAN,
+    WX_NEARBY_GENDER_ANY,
+)
 
 /** [mode] when it is one of [WX_NEARBY_GENDER_MODES]; anything else（旧/损坏的设置）is femaleOnly. */
 fun normalizeNearbyGenderMode(mode: String?): String =
@@ -376,6 +382,13 @@ data class WechatSettings(
      * （仅女性模式下的男性不进候选）。世界书角色不受影响，仅女性模式下不进敲门候选。
      */
     val nearbyGenderMode: String = WX_NEARBY_GENDER_FEMALE_ONLY,
+    /**
+     * 附近的人年龄下限（岁，V6 docs/WECHAT_NEARBY_V6_DESIGN.md §3.3）：0 = 不限。
+     * 只写进批量生成提示词，不做硬过滤；min > max 由设置页保存时对调。
+     */
+    val nearbyAgeMin: Int = 0,
+    /** 附近的人年龄上限（岁）；0 = 不限。同上只进提示词。 */
+    val nearbyAgeMax: Int = 0,
     /**
      * 灰色人群总开关：开（默认）= 批量生成可带 gray / dark 的人；关 = 提示词不教灰色来意，
      * 解析到 shade ≠ none 或 intent ∈ sales/recruit 的人整条丢。

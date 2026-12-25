@@ -624,4 +624,5 @@ private fun fakeMapColors(): app.tellev.feature.wechat.WxMapColors = app.tellev.
     pinShop = fakeColor(27),
     pinLife = fakeColor(28),
     pinOther = fakeColor(26),
+    pinHomeMark = fakeColor(29),
 )

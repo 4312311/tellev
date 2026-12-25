@@ -68,6 +68,37 @@ internal fun nearbyRefreshAutoKeepTags(candidates: List<WxNearbyPerson>, kept: S
 /** 时间快进控件的默认时长（分钟；V4 §1.1：滚轮默认停在 1:00）。 */
 internal const val WX_NEARBY_DEFAULT_ELAPSED_MINUTES = 60L
 
+/**
+ * 【各处住着谁】的住户聚合（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §1.3，纯函数供单测）：
+ * 按**住处**分组（附近的人 routine.home / 联系人 contactDefaults.home / myHomes 的「我（用户）」），
+ * 同名成员去重，只列有住户的本地地点。返回 住户表（地点名 → 「名字（身份）」）与 地点类型表
+ * （地点名 → type；独栋判定与封顶都要用）。
+ */
+internal fun householdsOf(data: WechatData): Pair<Map<String, List<String>>, Map<String, String>> {
+    val map = data.map ?: return emptyMap<String, List<String>>() to emptyMap()
+    val placeTypes = map.places.filter { it.region.isBlank() }.associate { it.name to it.type }
+    val households = LinkedHashMap<String, LinkedHashSet<String>>()
+    fun add(home: String, member: String) {
+        if (home.isBlank() || home !in placeTypes) return
+        households.getOrPut(home) { LinkedHashSet() } += member
+    }
+    for (person in data.nearbyPeople) {
+        person.routine?.home?.takeIf { it.isNotBlank() }?.let { home ->
+            val identity = person.profile.identity.takeIf { it.isNotBlank() }
+            add(home, if (identity != null) "${person.name}（$identity）" else person.name)
+        }
+    }
+    for (contact in data.contacts) {
+        map.contactDefaults[contact.id]?.home?.takeIf { !it.isNullOrBlank() }?.let { home ->
+            val rel = contact.relation.takeIf { it.isNotBlank() }
+            val name = contactPromptName(contact)
+            add(home, if (rel != null) "$name（$rel）" else name)
+        }
+    }
+    map.myHomes.forEach { add(it, "我（用户）") }
+    return households.mapValues { it.value.toList() } to placeTypes
+}
+
 // ----------------------------------------------------------------------
 // 附近页分类过滤（V5 §3.1：现算不落档，纯函数供单测）
 // ----------------------------------------------------------------------
@@ -516,6 +547,31 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
     }
 
+    // ------------------------------------------------------------------
+    // 刷新变化提醒（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.4：全部手动清除）
+    // ------------------------------------------------------------------
+
+    /** 点开该人的档案面板（附近页 / 地图都算）：只有这个人的 changeMark 清掉。 */
+    fun markChangeSeen(personId: String) {
+        host.scope.launch {
+            host.updatePhone { WechatNearbyGenerator.markChangeSeen(it, personId) }
+        }
+    }
+
+    /** 打开该人的朋友圈页（personId 或 promotedContactId）：只清该人的 newPosts。 */
+    fun markMomentsSeen(personId: String? = null, contactId: String? = null) {
+        host.scope.launch {
+            host.updatePhone { WechatNearbyGenerator.markMomentsSeen(it, personId, contactId) }
+        }
+    }
+
+    /** 点汇总条：只隐藏汇总条（nearbyChangeBarDismissed = true），不动任何人的卡片标记。 */
+    fun dismissChangeBar() {
+        host.scope.launch {
+            host.updatePhone { WechatNearbyGenerator.dismissChangeBar(it) }
+        }
+    }
+
     /** 看过某个人的档案 / 打招呼会话：「新」角标清掉（其余人的角标不受影响）。 */
     fun markNearbyPersonSeen(personId: String) {
         host.scope.launch {
@@ -607,6 +663,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             .groupBy({ it.placeName }) { p ->
                 p.profile.identity.takeIf { it.isNotBlank() }?.let { "${p.name}（$it）" } ?: p.name
             }
+        // V6 §1.3：按**住处**分组的住户名单 + 地点类型（独栋规则与封顶都吃这两份）。
+        val households = householdsOf(data)
         val prompt = WechatNearbyGenerator.buildBatchPrompt(
             inputs = inputs,
             count = count,
@@ -618,6 +676,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             edgePeople = settings.nearbyEdgePeople,
             // 头像写法跟随「生成结果写法」设置（V5 §5.1，不再固定英文）。
             avatarFormat = settings.avatarPromptFormat,
+            // 年龄区间（V6 §3.3：设置页配，0 = 不限；只进提示词不做硬过滤）。
+            ageMin = settings.nearbyAgeMin,
+            ageMax = settings.nearbyAgeMax,
             // 内容版本档位（2026-12-25 拍板 #1）：文字版协议不出现媒体字段。
             mediaTier = normalizeTier(settings.contentTier),
             materials = ctx.toText(
@@ -626,6 +687,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 ),
             ),
             occupants = occupants,
+            // V6 §1.3：按住处分组的住户名单（独栋只住一户人家）。
+            households = households.first,
+            placeTypes = households.second,
         )
         val reply = host.comms.runModuleTask(
             sessionId, data,
@@ -653,6 +717,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             edgePeople = settings.nearbyEdgePeople,
             blockedNames = data.nearbyBlocklist.toSet(),
             mediaTier = normalizeTier(settings.contentTier),
+            // V6 §1.5：已住满的独栋——新人的家落进去 routine 整档置空。
+            closedHomes = WechatNearbyGenerator.fullDetachedHouses(data, households.second),
         )
         if (parsed.people.isEmpty()) {
             host.reportError(UiStrings.get(S.wx_nearby_error_parse))
@@ -1060,6 +1126,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             )
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
         val inputs = collectInputs(ctx, now)
+        // V6 §1.4：按**住处**分组的住户名单 + 地点类型（作息补齐的独栋规则与封顶）。
+        val households = householdsOf(data)
         // V3 §3.4：世界书角色不再实时读条目做 persona，统一走结构化档案（与随机生成同一路径）。
         // 名单人设走瘦身版：推心情只要身份 / 性格 / 作息 / 来意这些；说话方式由敲门一节
         // 单独给全量（候选人要写第一条消息）。
@@ -1087,6 +1155,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             materials = ctx.toText(listOf(WxModuleMaterials.CHATS, WxModuleMaterials.FEED)),
             // 内容版本档位（2026-12-25 拍板 #1）：post 媒体字段按档分。
             mediaTier = normalizeTier(settings.contentTier),
+            // V6 §1.4：按住处分组的住户名单（作息补齐的独栋规则）。
+            households = households.first,
+            placeTypes = households.second,
         )
         val reply = host.comms.runModuleTask(
             sessionId, data,
@@ -1108,6 +1179,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             validPlaceNames = map?.places.orEmpty().map { it.name }.toSet(),
             segment = segment,
             mediaTier = normalizeTier(settings.contentTier),
+            // V6 §1.5：补齐的作息把家落进已住满的独栋 → routine 置 null（保留旧作息）。
+            closedHomes = WechatNearbyGenerator.fullDetachedHouses(data, householdsOf(host.data.value).second),
         )
         // V2 §8.1：knocks 进心情刷新的 JSON（旧的「JSON 里夹 [敲门] 行」机制已移除）。
         val knockEvents = WechatNearbyKnock.parseKnockEvents(reply.text, host.data.value)
@@ -1121,8 +1194,43 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         // 追加的朋友圈可能带配图提示词：补图走现有管线（只补 pending 槽位，后台生成不占 busy）。
         val pendingPeople = host.data.value.nearbyPeople
-        launchMediaWork { generateMomentMediaFor(pendingPeople) }
+        // V6 §5.8 + §10 核实点：generateMomentMedia 本来就能找到主流帖（data.momentPost 优先），
+        // 但驱动器只扫 person.moments——转正者的新帖落主流后要单独驱动它们的 pending 槽位。
+        val promotedWithPostIds = stale.filter { it.promotedContactId != null && parsed.updates[it.id]?.post != null }
+            .map { "wxp-refresh-" + (now.toString() + it.id).hashCode().toString(16) }
+            .toSet()
+        launchMediaWork {
+            generateMomentMediaFor(pendingPeople)
+            generateMainMomentMediaFor(host.data.value, promotedWithPostIds)
+        }
+        // V6 §5.7：本轮变化的全局横幅（无变化不发；横幅是通知不是标记，用户点掉不退卡片标记）。
+        host.notifyNearbyRefreshed(
+            WechatNearbyGenerator.changeSummaryText(
+                WechatNearbyGenerator.previewChangeSummary(data.nearbyPeople, parsed.updates),
+            ),
+        )
         return parsed.currentDatetimeMillis
+    }
+
+    /**
+     * 主流朋友圈帖的 pending 配图补齐（V6 §5.8）：与 [generateMomentMediaFor] 同一套管线，
+     * 只扫 [postIds] 这一批（上一轮失败留给手动重试的槽位不重生成）。
+     */
+    private suspend fun generateMainMomentMediaFor(data: WechatData, postIds: Set<String>) {
+        if (postIds.isEmpty()) return
+        if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) return
+        val sessionId = host.sessionId.value ?: return
+        var started = false
+        for (post in data.moments) {
+            if (post.id !in postIds) continue
+            for (image in post.images) {
+                if (image.prompt.isBlank() || image.status != WX_MEDIA_PENDING) continue
+                runCatching {
+                    host.comms.generateMomentMedia(sessionId, post.id, image.id) { started = true }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            }
+        }
+        if (started) host.updatePhone { it }
     }
 
     // ------------------------------------------------------------------

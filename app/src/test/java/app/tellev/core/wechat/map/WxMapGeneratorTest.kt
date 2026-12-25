@@ -380,4 +380,20 @@ class WxMapGeneratorTest {
         val map = WxMapGenerator.parseInitReply(text, "s")!!
         assertEquals(listOf("小窝", "老家"), map.myHomes)
     }
+
+    @Test fun `init and incremental prompts carry the detached-house count rule`() {
+        // V6 §1.6：独栋数量规则——设定全出、无设定时现代 ≤1 / 古代修仙 ≤2。
+        val init = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
+        assertTrue(init.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
+        assertTrue(init.contains("现代都市最多 1 处，古代 / 修仙最多 2 处"))
+        val full = WxMapGenerator.buildFullPrompt(WxMapGenerator.WxMapInitInput()).joined()
+        assertTrue(full.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
+        val inc = WxMapGenerator.buildIncrementalPrompt(
+            context = app.tellev.core.wechat.WxModuleContext(),
+            placesTable = listOf("家｜house｜｜｜无坐标｜"),
+            userFeedback = WxMapGenerator.DEFAULT_INC_FEEDBACK,
+        ).joined()
+        assertTrue(inc.contains("独栋（府邸 / 别墅 / 宅院 / 洞府）的数量"))
+        assertTrue(inc.contains("现有图的独栋数已经够了就不再加"))
+    }
 }

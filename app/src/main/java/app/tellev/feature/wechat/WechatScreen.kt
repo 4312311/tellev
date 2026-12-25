@@ -499,6 +499,37 @@ private fun WechatScreenContent(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+            // 附近的人刷新有变化（V6 docs/WECHAT_NEARBY_V6_DESIGN.md §5.7）：页内横幅（点它进
+            // 附近的人页）。用户正停在附近的人页时不弹——汇总条已在眼前；全局宿主照常兜底。
+            if (!showNearby) {
+                momentsNotice.filter { it.key == WechatViewModel.NEARBY_REFRESH_NOTICE_KEY }.forEach { current ->
+                    WxBanner(
+                        token = current.seq,
+                        avatar = {
+                            Box(
+                                Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(WxDim.AVATAR_CORNER.dp))
+                                    .background(Wx.brand.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                WxIcon(WxIcNearby, Wx.brand, modifier = Modifier.size(22.dp))
+                            }
+                        },
+                        title = current.title,
+                        preview = current.preview,
+                        badge = current.count,
+                        onDismiss = { viewModel.dismissGlobalNotice(current.seq) },
+                        onClick = {
+                            viewModel.dismissGlobalNotice(current.seq)
+                            showNearby = true
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
         }
     }
         // 聊天窗口 / 朋友圈：盖在 Scaffold 上的推入层。
