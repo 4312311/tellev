@@ -12,7 +12,6 @@ backup-*/
 signing.properties
 
 # Personal AI-assistant config, kept local-only
-CLAUDE.md
 .claude/
 
 # 调试残留：模拟器截图 / uiautomator dump / 设置 dump / 误跑 npm 的锁文件
