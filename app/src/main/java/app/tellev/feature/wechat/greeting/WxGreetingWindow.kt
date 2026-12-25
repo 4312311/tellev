@@ -19,6 +19,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_ME
+import app.tellev.core.wechat.WX_MSG_VOICE
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
@@ -36,7 +39,7 @@ import app.tellev.feature.wechat.WxIcAddFriends
 import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxInputBar
 import app.tellev.feature.wechat.WxNoticeBar
-import app.tellev.core.wechat.WX_MSG_VOICE
+import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
@@ -56,6 +59,7 @@ internal fun WxGreetingWindow(
     val data by viewModel.data.collectAsState()
     val friendDenied by viewModel.greetingModule.friendDenied.collectAsState()
     val notice by viewModel.greetingModule.notice.collectAsState()
+    val friendBusy by viewModel.greetingModule.friendBusy.collectAsState()
     val busyChats by viewModel.busyChats.collectAsState()
     val person = data.nearbyPeople.firstOrNull { it.id == personId }
     val promoted = person?.promotedContactId != null
@@ -64,6 +68,8 @@ internal fun WxGreetingWindow(
     val ended = greeting?.ended == true
     val incomingFriendRequest = greeting?.pendingFriendRequest == true && !promoted
     var showFriendDialog by remember { mutableStateOf(false) }
+    // 点对方头像 → 档案面板（与附近页 / 地图同一个面板；打开即算看过，「新人」标记熄灭）。
+    var profileOpen by rememberSaveable { mutableStateOf(false) }
 
     // 空会话先建出来（窗口按 chat 渲染；发送落库 / 已读游标都依赖它）。
     LaunchedEffect(personId) {
@@ -71,6 +77,7 @@ internal fun WxGreetingWindow(
     }
     // 进了会话 / 新消息落下 = 已读：地图徽章熄灭、回复按钮角标清零。
     LaunchedEffect(personId, greeting?.messages?.size) { viewModel.greetingModule.markKnockSeen(personId) }
+    LaunchedEffect(profileOpen) { if (profileOpen) viewModel.nearbyModule.markNearbyPersonSeen(personId) }
 
     if (chat == null) {
         // ensureNearbyChat 是异步的：第一帧先画空壳，避免闪到别的会话。
@@ -87,14 +94,18 @@ internal fun WxGreetingWindow(
             viewModel = viewModel,
             data = data,
             chat = chat,
-            generating = busyChats.containsKey(chat.id),
+            // 加好友裁决期间也转圈（输入框 / 生成回复照常可用，两者互不阻塞）。
+            generating = busyChats.containsKey(chat.id) || friendBusy,
             onBack = onBack,
             extras = ChatExtras(
                 subtitle = { stringResource(R.string.wx_hi_subtitle) },
                 topActions = {
                     if (!promoted && person != null) {
                         // 图标式「加好友」：比文字按钮轻，和顶栏其他图标同规格。
-                        androidx.compose.material3.IconButton(onClick = { showFriendDialog = true }) {
+                        androidx.compose.material3.IconButton(
+                            onClick = { showFriendDialog = true },
+                            enabled = !friendBusy,
+                        ) {
                             WxIcon(
                                 WxIcAddFriends,
                                 contentDescription = stringResource(R.string.wx_hi_add_friend),
@@ -102,6 +113,12 @@ internal fun WxGreetingWindow(
                             )
                         }
                     }
+                },
+                // 陌生人没有联系人资料页：点对方头像开附近档案面板（此前点了没反应）。
+                onAvatarTap = if (promoted) {
+                    null
+                } else {
+                    { target -> if (target.senderId != WX_ME) profileOpen = true }
                 },
                 aboveInput = {
                     when {
@@ -134,6 +151,19 @@ internal fun WxGreetingWindow(
                 showFriendDialog = false
                 viewModel.greetingModule.requestFriend(personId, verify)
             },
+        )
+    }
+
+    // 对方的完整档案面板（盖在会话之上；关掉回到会话）。
+    if (profileOpen && person != null) {
+        androidx.activity.compose.BackHandler(enabled = true) { profileOpen = false }
+        WxNearbyProfileSheet(
+            person = person,
+            placeName = person.placeName,
+            knockReason = greeting?.knockReason.orEmpty(),
+            knockFallback = greeting?.knockFallback == true,
+            onDismiss = { profileOpen = false },
+            onGreet = { profileOpen = false },
         )
     }
 

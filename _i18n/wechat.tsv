@@ -230,6 +230,8 @@ wx_worlds_empty	没有世界书
 wx_worlds_search_empty	没有匹配的世界书
 wx_worlds_inject_all	条目全部注入
 wx_worlds_inject_all_hint	开：勾选的条目不看关键词，每次请求全部带上。关：常驻条目必带，关键词条目要正文最近的消息命中关键词才带上；没有正文会话时只剩常驻条目。
+wx_worlds_strip_scripts	去除条目内的脚本
+wx_worlds_strip_scripts_hint	开：条目里嵌的脚本（EJS 等模板）不执行，发送前整段去掉只留文字。关：强力破限模式下交给预设解析渲染、按预设位置注入；普通模式下脚本原文照发
 wx_worlds_linked_badge	角色卡关联
 wx_worlds_over_limit_title	勾选内容超出上限
 wx_worlds_over_limit_body	勾选条目合计 %1$d 字，超过上限 %2$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。
@@ -248,7 +250,7 @@ wx_worlds_budget_hint	「条目全部注入」开着时勾选的条目每次请�
 wx_story_include	携带剧情上下文
 wx_story_include_desc	手机聊天请求会附带最近楼层作为背景
 wx_story_tail_inject	微信内容贴近回复注入
-wx_story_tail_inject_desc	正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 原样不变
+wx_story_tail_inject_desc	正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 按世界书条目注入
 wx_story_floors	最近楼层数量
 wx_story_filter_label	楼层内容过滤
 wx_story_filter_all	整层原文
@@ -271,6 +273,7 @@ wx_error_contact_parse	联系人解析失败，请重试
 wx_error_parse_failed	回复无法解析为消息，请重试
 wx_error_preset_mode_unreadable	强力破限模式的预设读不出（未选择或副本损坏），请重新选择，或在微信「提示词」设置里关闭强力破限模式
 wx_error_data_unreadable	手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据
+wx_error_data_incompatible	本对话的微信数据与当前版本不兼容，已跳过读取（原数据保留，不会被覆盖）。建议新建对话；「清除本对话微信数据」功能暂未提供
 wx_error_time_not_synced	微信时间还未同步，先回正文聊一轮或手动设置时间
 wx_story_unrouted	正文里有 %1$d 段微信消息找不到对应的联系人或群聊，已跳过
 wx_contact_generate_user_turn	请按要求生成联系人。
@@ -926,22 +929,36 @@ wx_nearby_gender_any	不限
 wx_nearby_gender_hint	作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响
 wx_nearby_edge_setting	灰色人群
 wx_nearby_edge_hint	关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃
-wx_nearby_ctx_setting	附近的人上下文注入
-wx_nearby_ctx_hint	附近的人的 AI 调用（批量生成 / 心情刷新 / 敲门裁决）能看到的材料；地图的在地图页 ⋯ 菜单里单独设置
+wx_nearby_menu_ctx_gen	生成新人的材料
+wx_nearby_menu_ctx_refresh	刷新心情的材料
+wx_nearby_ctx_gen_title	生成新人上下文注入
+wx_nearby_ctx_gen_hint	这些材料会随「换一批」与「按点题生成」的请求发给 AI；关掉某项 AI 就看不到对应内容。世界书扫描（世界书角色）不走这里的开关：固定使用 条目 + 角色卡 + 正文 + 我的身份，条目装载跟随微信世界书设置的字数预算
+wx_nearby_ctx_refresh_title	刷新心情上下文注入
+wx_nearby_ctx_refresh_hint	刷新心情的范围含已转正联系人——他们的心情跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案
 wx_ctx_character	角色卡背景
+wx_ctx_desc_character	角色卡的世界观与人设，随请求发给 AI
 wx_ctx_world_book	世界书
+wx_ctx_desc_world_book	选哪几本、全量还是关键词，沿用「微信世界书」设置
 wx_ctx_story	正文剧情
+wx_ctx_desc_story	最近正文楼层；层数与过滤跟随「剧情上下文设置」
 wx_ctx_chats	微信聊天记录
+wx_ctx_desc_chats	各会话（私聊与群聊）的最近消息，最多取 12 个会话
 wx_ctx_contacts	联系人档案
-wx_ctx_moments	联系人朋友圈
+wx_ctx_desc_contacts	联系人的身份、关系、来意、作息与住处（瘦身行，不含外貌细节）
 wx_ctx_nearby	已互动的附近的人
+wx_ctx_desc_nearby	互动过但未转正的人：常在地点、来意与心情
 wx_ctx_feed	同城动态
+wx_ctx_desc_feed	同城陌生人的最近动态；生成 / 刷新陌生人正对口
 wx_ctx_me	我的身份
+wx_ctx_desc_me	「我」是谁；没有身份描述时 AI 按正文与世界观推断
 wx_ctx_story_floors	正文层数
-wx_ctx_chat_limit	每会话条数
-wx_ctx_chat_days	聊天天数
-wx_ctx_moments_limit	朋友圈条数
-wx_ctx_feed_limit	动态条数
+wx_ctx_chat_limit	每会话取最近条数
+wx_ctx_chat_days	只取最近天数
+wx_ctx_chat_days_unlimited	填 -1 表示不限时间
+wx_ctx_feed_limit	取最近条数
+wx_ctx_inject_chars	单行截断字数
+wx_ctx_inject_hint	0 = 不截；联系人段与附近的人段共用
+wx_ctx_number_title	设置数值
 wx_nearby_blocklist_setting	黑名单
 wx_nearby_blocklist_hint	只记名字：AI 生成同名的人会被直接丢弃
 wx_nearby_blocklist_empty	黑名单是空的
@@ -975,6 +992,12 @@ wx_shade_gray	灰色行业
 wx_shade_dark	违法
 wx_person_field_intent	来意
 wx_person_field_secret	秘密
+wx_person_field_catchphrase	口头禅
+wx_person_field_addressing	称呼习惯
+wx_person_field_reply_rhythm	回复节奏
+wx_person_field_text_habit	文字习惯
+wx_profile_hidden_expand	展开
+wx_profile_hidden_collapse	收起
 wx_person_field_knock_reason	TA 当时主动找你的原因
 wx_person_moments_entry	看 TA 的朋友圈
 wx_intent_chat	无聊想找人聊
@@ -1021,7 +1044,9 @@ wx_nearby_worldbook_text	按世界书视野扫描还没出现过的角色，并�
 wx_nearby_worldbook_confirm	开始刷新
 wx_map_menu_context	地图上下文注入
 wx_map_ctx_title	地图上下文注入
-wx_map_ctx_hint	这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关
+wx_map_ctx_hint	这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关，联系人朋友圈不再注入（定位会外泄联系人行踪）
 wx_inject_contact_chars	联系人行截断
 wx_inject_contact_chars_hint	微信→正文注入的联系人名单，每行超过这个字数就截断；0 = 不截。默认 200 能完整放下压缩后的档案
-wx_ctx_inject_chars	注入行截断
+wx_map_menu_copy	复制地图与人物信息
+wx_person_knock_fallback	本地兜底
+wx_nearby_menu_serial	刷新串行（先创建人，再刷心情）

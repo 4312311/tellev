@@ -6,7 +6,11 @@ import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxFogRegion
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxModuleContext
+import app.tellev.core.wechat.WxModulePrompt
+import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.wxModuleMaterials
+import app.tellev.core.wechat.wxModulePromptHead
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -51,32 +55,51 @@ internal object WxMapGenerator {
     // 初始化（§10.2）
     // ------------------------------------------------------------------
 
-    /** 组装初始化 prompt：世界观材料 + 现有地名 → JSON 要求（§10.2 新稿，一字不改）。 */
-    fun buildInitPrompt(input: WxMapInitInput): String = buildString {
-        appendLine("【任务】为微信地图初始化「世界 / 城市名 + 地点词典」。地点词典是程序自绘底图的数据真相：")
-        appendLine("本地地点要给归一化坐标，同一条路上的地点写同一个 road 名，片区名必须基于世界观。")
-        appendLine("地点名就是地点的唯一标识，全图不能重名。")
-        appendLine()
-        appendMaterialSections(input)
-        appendInitOutput()
-        appendTypeSection()
-        appendInitRules()
+    /** 地图类任务的 head：三段式定稿模板（设计 §6.5）+ 现系统提示词的角色定位（文本不改，只挪位置）。 */
+    private fun mapHead(kind: String): String =
+        wxModulePromptHead(kind) + "\n\n" + SYSTEM_PROMPT
+
+    /** 组装初始化 prompt：三段式（§10.2 文本不改，【任务】从最前挪进 task 段）。 */
+    fun buildInitPrompt(input: WxMapInitInput): WxModulePrompt {
+        val materials = buildString { appendMaterialSections(input) }
+        val task = buildString {
+            appendLine("【任务】为微信地图初始化「世界 / 城市名 + 地点词典」。地点词典是程序自绘底图的数据真相：")
+            appendLine("本地地点要给归一化坐标，同一条路上的地点写同一个 road 名，片区名必须基于世界观。")
+            appendLine("地点名就是地点的唯一标识，全图不能重名。")
+            appendLine()
+            appendInitOutput()
+            appendTypeSection()
+            appendInitRules()
+        }
+        return WxModulePrompt(
+            head = mapHead(WxModuleTaskKinds.MAP_INIT),
+            materials = wxModuleMaterials(materials),
+            task = task,
+        )
     }
 
-    /** 全量替换 prompt（§10.3）：初始化提示词基础上改任务段、加 ★ 地点名清单与规则 8。 */
-    fun buildFullPrompt(input: WxMapInitInput): String = buildString {
-        appendLine("【任务】用户要求重新规划微信地图。请把它当作一次全新的规划：可以增删、搬迁、改名地点，")
-        appendLine("重新划分片区与远方区域。输出与初始化完全相同结构的 JSON。")
-        appendLine()
-        appendMaterialSections(input, nearbyNote = true)
-        appendLine("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）")
-        appendLine(input.existingPlaces.joinToString("、") { p -> (if (p.renamedByUser) "★" else "") + p.name })
-        appendLine()
-        appendInitOutput()
-        appendTypeSection()
-        appendInitRules()
-        appendLine("【硬性规则】在初始化规则之上追加：")
-        appendLine("8. 材料里明确出现的地名、★ 标记的名字必须保留。")
+    /** 全量替换 prompt（§10.3）：初始化三段基础上改任务段、加 ★ 地点名清单与规则 8。 */
+    fun buildFullPrompt(input: WxMapInitInput): WxModulePrompt {
+        val materials = buildString {
+            appendMaterialSections(input, nearbyNote = true)
+            appendLine("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）")
+            appendLine(input.existingPlaces.joinToString("、") { p -> (if (p.renamedByUser) "★" else "") + p.name })
+        }
+        val task = buildString {
+            appendLine("【任务】用户要求重新规划微信地图。请把它当作一次全新的规划：可以增删、搬迁、改名地点，")
+            appendLine("重新划分片区与远方区域。输出与初始化完全相同结构的 JSON。")
+            appendLine()
+            appendInitOutput()
+            appendTypeSection()
+            appendInitRules()
+            appendLine("【硬性规则】在初始化规则之上追加：")
+            appendLine("8. 材料里明确出现的地名、★ 标记的名字必须保留。")
+        }
+        return WxModulePrompt(
+            head = mapHead(WxModuleTaskKinds.MAP_FULL),
+            materials = wxModuleMaterials(materials),
+            task = task,
+        )
     }
 
     /** 初始化 / 全量共用的材料段（§10.2 的段顺序；空材料跳过）。 */
@@ -97,7 +120,6 @@ internal object WxMapGenerator {
             appendLine(ctx.contacts)
             appendLine()
         }
-        section("【联系人朋友圈】", ctx.moments)
         if (ctx.nearby.isNotBlank()) {
             appendLine(if (nearbyNote) "【已互动的附近的人】（他们现在的常在地点仅供参考）" else "【已互动的附近的人】")
             appendLine(ctx.nearby)
@@ -246,63 +268,71 @@ internal object WxMapGenerator {
     )
 
     /**
-     * 组装增量 prompt（§10.4 新稿，替换旧 buildFeedbackPrompt）：只处理用户反馈与待规划地名，
+     * 组装增量 prompt（§10.4 新稿，三段式）：只处理用户反馈与待规划地名，
      * 输出 add / update / remove / districts / note。空反馈由调用方传 [DEFAULT_INC_FEEDBACK]。
      */
     fun buildIncrementalPrompt(
         context: WxModuleContext,
         placesTable: List<String>,
         userFeedback: String,
-    ): String = buildString {
-        appendLine("【任务】对现有微信地图做增量修改。只处理【用户反馈】和待规划地名涉及的内容，")
-        appendLine("其余地点一个字都不要动。")
-        appendLine()
-        fun section(header: String, body: String) {
-            if (body.isBlank()) return
-            appendLine(header)
-            appendLine(body)
+    ): WxModulePrompt {
+        val materials = buildString {
+            fun section(header: String, body: String) {
+                if (body.isBlank()) return
+                appendLine(header)
+                appendLine(body)
+                appendLine()
+            }
+            section("【世界观（角色卡）】", context.character)
+            section("【世界书设定】", context.worldBook)
+            section("【最近剧情（正文）】", context.story)
+            if (context.contacts.isNotBlank()) {
+                appendLine("【微信联系人】（home / work / hangouts 用地点名）")
+                appendLine(context.contacts)
+                appendLine()
+            }
+            appendLine("【现有地点】每行：名字｜类型｜道路｜片区｜坐标｜描述（★ = 用户改过名；○ = 待规划，没有坐标）")
+            placesTable.forEach { appendLine(it) }
             appendLine()
+            appendLine("【用户反馈】")
+            appendLine(userFeedback.trim())
         }
-        section("【世界观（角色卡）】", context.character)
-        section("【世界书设定】", context.worldBook)
-        section("【最近剧情（正文）】", context.story)
-        if (context.contacts.isNotBlank()) {
-            appendLine("【微信联系人】（home / work / hangouts 用地点名）")
-            appendLine(context.contacts)
+        val task = buildString {
+            appendLine("【任务】对现有微信地图做增量修改。只处理【用户反馈】和待规划地名涉及的内容，")
+            appendLine("其余地点一个字都不要动。")
             appendLine()
-        }
-        appendLine("【现有地点】每行：名字｜类型｜道路｜片区｜坐标｜描述（★ = 用户改过名；○ = 待规划，没有坐标）")
-        placesTable.forEach { appendLine(it) }
-        appendLine()
-        appendLine("【用户反馈】")
-        appendLine(userFeedback.trim())
-        appendLine()
-        appendTypeSection()
-        appendLine("【输出】只输出一个 JSON 对象：")
-        appendLine(
-            """{
+            appendTypeSection()
+            appendLine("【输出】只输出一个 JSON 对象：")
+            appendLine(
+                """{
   "add":    [{"name","type","x","y","road","region","description"}],
   "update": [{"name","newName?","type?","x?","y?","road?","region?","description?"}],
   "remove": ["地点名"],
   "districts": [{"name","side","places":["地点名"]}],
   "note": "一句话说明做了什么"
 }""",
+            )
+            appendLine()
+            appendLine("【规则】")
+            appendLine("1. 没被反馈点名的地点，不要出现在 add / update / remove 里。")
+            appendLine("2. add、update 的 name 必须与【现有地点】逐字一致。newName 仅当用户要求改名时才给。")
+            appendLine("   ★ 地点的名字不能被改，除非用户明确要求。")
+            appendLine("3. ○ 待规划地名：走 update 补 x / y / road / description，type 按名字和世界观判断。不要给它们改名。")
+            appendLine("4. 坐标 0..1，与所有现有本地地点两两距 ≥ 0.05。本地地点总数（含新增）不超过 16；")
+            appendLine("   超出就不要新增，在 note 里说明。")
+            appendLine("5. remove 只能是用户点名要删的地点；【微信联系人】里有人住 / 工作的地点不要删。")
+            appendLine("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名。")
+            appendLine("7. 远方地点走 add，region 填区域名、坐标 -1。")
+            // V4 §4：规划新地点时住宅类照金字塔补，存量图不足时按最接近的形态扩。
+            appendLine("8. 住宅类地点按阶层金字塔给：高档 1 个（大平层/府邸/洞府这类少数人独占的）、")
+            appendLine("   中产 2~3 个（小区/普通宅院/宗门居所）、普通与低收入 2~3 个（公寓/城中村/长住酒店/客栈/坊市陋巷），")
+            appendLine("   按世界观时代取对应形态；现有图缺哪档就在 add 里补哪档，类型照【地点类型】的住宅形态取。")
+        }
+        return WxModulePrompt(
+            head = mapHead(WxModuleTaskKinds.MAP_INC),
+            materials = wxModuleMaterials(materials),
+            task = task,
         )
-        appendLine()
-        appendLine("【规则】")
-        appendLine("1. 没被反馈点名的地点，不要出现在 add / update / remove 里。")
-        appendLine("2. add、update 的 name 必须与【现有地点】逐字一致。newName 仅当用户要求改名时才给。")
-        appendLine("   ★ 地点的名字不能被改，除非用户明确要求。")
-        appendLine("3. ○ 待规划地名：走 update 补 x / y / road / description，type 按名字和世界观判断。不要给它们改名。")
-        appendLine("4. 坐标 0..1，与所有现有本地地点两两距 ≥ 0.05。本地地点总数（含新增）不超过 16；")
-        appendLine("   超出就不要新增，在 note 里说明。")
-        appendLine("5. remove 只能是用户点名要删的地点；【微信联系人】里有人住 / 工作的地点不要删。")
-        appendLine("6. districts 只输出受影响的片区（新增或成员变化），places 用地点名。")
-        appendLine("7. 远方地点走 add，region 填区域名、坐标 -1。")
-        // V4 §4：规划新地点时住宅类照金字塔补，存量图不足时按最接近的形态扩。
-        appendLine("8. 住宅类地点按阶层金字塔给：高档 1 个（大平层/府邸/洞府这类少数人独占的）、")
-        appendLine("   中产 2~3 个（小区/普通宅院/宗门居所）、普通与低收入 2~3 个（公寓/城中村/长住酒店/客栈/坊市陋巷），")
-        appendLine("   按世界观时代取对应形态；现有图缺哪档就在 add 里补哪档，类型照【地点类型】的住宅形态取。")
     }
 
     /** 【现有地点】的行文本：★ / ○ 标记 + 名字｜类型｜道路｜片区｜坐标｜描述。 */

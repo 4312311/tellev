@@ -41,4 +41,42 @@ object WxMapPlaceTypes {
             else -> OTHER
         }
     }
+
+    /** 类型 → 中文短标签（地点词典注记用：生成 / 刷新提示词只给地名时 AI 猜不出哪处能住）；未知返回空串。 */
+    fun labelOf(type: String): String = when (normalize(type)) {
+        "park" -> "公园"
+        "square" -> "广场"
+        "market" -> "商场"
+        "school" -> "学校"
+        "restaurant" -> "餐厅"
+        "shop" -> "商店"
+        "temple" -> "寺庙"
+        "apartment" -> "公寓楼"
+        "house" -> "住宅"
+        "work" -> "写字楼"
+        "cafe" -> "咖啡店"
+        "bar" -> "酒吧"
+        "hospital" -> "医院"
+        "cinema" -> "影院"
+        "gym" -> "健身房"
+        "station" -> "车站"
+        "hotel" -> "酒店旅馆"
+        "courtyard" -> "宅院"
+        "inn" -> "客栈"
+        "teahouse" -> "茶楼"
+        "yamen" -> "衙门"
+        "clinic" -> "医馆"
+        "stage" -> "戏台"
+        "sect" -> "宗门"
+        "cave" -> "洞府"
+        "alchemy" -> "炼丹房"
+        "arena" -> "演武场"
+        "pavilion" -> "楼阁"
+        "spring" -> "灵泉"
+        else -> ""
+    }
+
+    /** 「名字（类型标签）」注记行：无名标签的原样返回名字（地点词典 / 作息协议的注记格式）。 */
+    fun annotate(name: String, type: String): String =
+        labelOf(type).takeIf { it.isNotBlank() }?.let { "$name（$it）" } ?: name
 }

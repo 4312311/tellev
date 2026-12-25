@@ -203,6 +203,26 @@ class WechatLocationOpsTest {
         assertEquals(noMap, WechatLocationOps.applyReplyLocations(noMap, "ch1", lines))
     }
 
+    @Test fun `temporary chat locations land on the nearby person`() {
+        // 2026-12-25：临时会话（附近陌生人）的 [定位] 行与 <location> 块都挂到档案的 placeName 上。
+        val stranger = WxNearbyPerson(id = "n1", name = "林夏")
+        val nearbyData = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测"),
+            nearbyPeople = listOf(stranger),
+            chats = listOf(WxChat(id = "n1", type = WX_CHAT_SINGLE, contactId = "n1", nearbyPersonId = "n1")),
+            map = map(pHome, pCafe, pRemote),
+            nowMillis = 1000L,
+        )
+        val lines = listOf(WechatReplyParser.ParsedLine("林夏", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""))
+        val out = WechatLocationOps.applyReplyLocations(nearbyData, "n1", lines)
+        assertEquals("猫咖啡", out.nearbyPeople.single().placeName)
+        // <location> 块：按陌生人昵称对回档案。
+        val blocked = WechatLocationOps.applyChatReplyLocations(nearbyData, "<location>\n林夏=猫咖啡\n</location>")
+        assertEquals("猫咖啡", blocked.nearbyPeople.single().placeName)
+        // 对不上任何人的行不动档。
+        assertEquals(nearbyData, WechatLocationOps.applyChatReplyLocations(nearbyData, "<location>\n路人=猫咖啡\n</location>"))
+    }
+
     // ----------------------------------------------------------------------
     // applyChatReplyLocations / stripLocationBlocks（2026-12-24 私聊每轮 <location>）
     // ----------------------------------------------------------------------

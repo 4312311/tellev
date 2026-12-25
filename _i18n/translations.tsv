@@ -1662,6 +1662,8 @@ wx_worlds_linked_badge	From character card	キャラカード埋め込み	캐릭
 wx_worlds_over_limit_title	Checked content over the limit	チェック内容が上限を超えています	체크 콘텐츠가 상한을 초과했습니다
 wx_worlds_over_limit_body	The checked entries total %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.	チェックした項目の合計が %1$d 字で、上限 %2$d 字を超えています。生成時は上限で切り詰められ、超過分は送られません。項目のチェックを外すか、下の字数上限を上げてください。	체크한 항목의 합계가 %1$d자로 상한 %2$d자를 초과합니다. 생성 시 상한에서 잘려 초과분은 전송되지 않습니다. 일부 항목 체크를 해제하거나 아래 글자 수 상한을 늘리세요.
 wx_worlds_over_limit_ok	Got it	了解	확인
+wx_worlds_strip_scripts	Strip scripts from entries	エントリ内のスクリプトを除去	항목 내 스크립트 제거
+wx_worlds_strip_scripts_hint	On: scripts embedded in entries (EJS and other templates) are not run - the whole block is removed before sending, leaving only the text. Off: in Unlocked preset mode the book is parsed and rendered by the preset, injected at the preset's positions; in normal mode scripts are sent as-is	オン：エントリに埋め込まれたスクリプト（EJS など）は実行されず、送信前に丸ごと除去してテキストだけを残します。オフ：強力プリセットモードではプリセットが解析してプリセット位置に注入、通常モードではスクリプト原文のまま送信	켬: 항목에 포함된 스크립트(EJS 등 템플릿)는 실행되지 않고 전송 전 통째로 제거되어 텍스트만 남습니다. 끔: 강력 프리셋 모드에서는 프리셋이 해석·렌더링하여 프리셋 위치에 주입하고, 일반 모드에서는 스크립트 원문 그대로 전송됩니다
 wx_worlds_pick_entries	Pick entries	エントリを選択	항목 선택
 wx_worlds_entries_summary	%1$d of %2$d entries take effect in WeChat, %3$d characters in all	%2$d 件中 %1$d 件がWeChatで有効（合計 %3$d 文字）	전체 %2$d개 중 %1$d개가 위챗에서 적용되며 총 %3$d자입니다
 wx_world_entry_untitled	(untitled)	（無題）	(제목 없음)
@@ -1676,7 +1678,7 @@ wx_worlds_budget_hint	Every checked entry rides along on every request — entri
 wx_story_include	Include story context	ストーリー文脈を含める	스토리 맥락 포함
 wx_story_include_desc	Phone requests carry recent floors as background	電話リクエストに最近の階層を背景として添付	휴대폰 요청에 최근 층을 배경으로 첨부
 wx_story_tail_inject	Inject WeChat content next to the reply	本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり	본문이 위챗 내용을 자주 무시할 때 켜세요: 채팅 기록과 모먼트를 답변 생성 지점 바로 앞에 주입하여 모델이 반드시 읽도록 합니다. 끄면 기존 방식 유지
-wx_story_tail_inject_desc	Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = unchanged	本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝従来どおり	본문이 위챗 내용을 자주 무시할 때 켜세요: 채팅 기록과 모먼트를 답변 생성 지점 바로 앞에 주입하여 모델이 반드시 읽도록 합니다. 끄면 기존 방식 유지
+wx_story_tail_inject_desc	Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = injected as a world-info entry	本文が微信の内容を無視しがちなときにオン：チャット記録とモーメンツを返信生成点の直前に注入し、モデルが必ず読むようにします。オフ＝世界書エントリとして注入	본문이 위챗 내용을 자주 무시할 때 켜세요: 채팅 기록과 모먼트를 답변 생성 지점 바로 앞에 주입하여 모델이 반드시 읽도록 합니다. 끄면 세계서 항목으로 주입됩니다
 wx_story_floors	Recent floor count	直近の階層数	최근 층 수
 wx_story_filter_label	Floor content filter	階層内容のフィルター	층 내용 필터
 wx_story_filter_all	Whole floor as written	階層の全文	층 전체 원문
@@ -1699,6 +1701,7 @@ wx_error_contact_parse	Failed to parse contacts. Try again.	連絡先の解析�
 wx_error_parse_failed	Reply could not be parsed into messages. Try again.	返信をメッセージとして解析できませんでした。再試行してください。	답장을 메시지로 파싱하지 못했습니다. 다시 시도하세요.
 wx_error_preset_mode_unreadable	The mode preset cannot be read (not chosen or the copy is broken). Pick it again, or turn off Unlocked preset mode in WeChat 「Prompts」 settings	プリセットモードのプリセットを読み込めません（未選択またはコピー破損）。選び直すか、WeChatの「プロンプト」設定で強力破限モードをオフにしてください	프리셋 모드의 프리셋을 읽을 수 없습니다(미선택 또는 복사본 손상). 다시 고르거나 WeChat 「프롬프트」 설정에서 강력 해제 모드를 끄세요
 wx_error_data_unreadable	The phone data file could not be read. Nothing was written; back up your data first	スマホのデータファイルを読み込めませんでした。何も書き込まれていません。先にデータをバックアップしてください	휴대폰 데이터 파일을 읽을 수 없습니다. 아무것도 기록되지 않았으니 먼저 데이터를 백업하세요
+wx_error_data_incompatible	This conversation's WeChat data is incompatible with the current version and was skipped (the stored file is kept, not overwritten). Start a new conversation; clearing this conversation's WeChat data is not available yet	この会話のWeChatデータは現在のバージョンと互換性がないため、読み込みをスキップしました（保存済みデータは保持され、上書きされません）。新しい会話を開始してください。「この会話のWeChatデータを消去」機能はまだ提供されていません	이 대화의 WeChat 데이터가 현재 버전과 호환되지 않아 읽기를 건너뛰었습니다(저장된 데이터는 보존되며 덮어쓰지 않습니다). 새 대화를 시작해 주세요. '이 대화의 WeChat 데이터 지우기' 기능은 아직 제공되지 않습니다
 wx_error_time_not_synced	The WeChat clock is not synced yet; chat one round in the story first or set the time manually	WeChatの時刻がまだ未同期です。本文で一輪会話するか、手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화하거나 직접 시간을 설정하세요
 wx_story_unrouted	%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped	本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました	본문의 위챗 메시지 %1$d개가 연락처나 그룹과 일치하지 않아 건너뛰었습니다
 wx_contact_generate_user_turn	Generate the contacts as instructed.	指示に従って連絡先を生成してください。	지시에 따라 연락처를 생성하세요.
@@ -2512,22 +2515,18 @@ wx_nearby_gender_any	Any	指定なし	제한 없음
 wx_nearby_gender_hint	Applies to batch generation and knock candidates (men never knock in female-only mode); world book characters are unaffected	一括生成の性別指定と訪問候補に適用されます（女性のみでは男性は訪ねてきません）。世界書のキャラクターは影響を受けません	일괄 생성 성별과 방문 후보에 적용됩니다(여성만 모드에서는 남성이 먼저 인사하지 않음). 세계서 캐릭터는 영향받지 않습니다
 wx_nearby_edge_setting	Gray-area people	グレー層の人々	그레이 인물
 wx_nearby_edge_hint	When off, no gray / illegal-intent people are generated; parsed ones are always dropped	オフにするとグレー / 違法な意図を持つ人物は生成されず、解釈されたものは破棄されます	끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다
-wx_nearby_ctx_setting	People Nearby context injection	近くの人コンテキスト注入	근처 사람 컨텍스트 주입
-wx_nearby_ctx_hint	Materials the People Nearby AI calls (batch generation / mood refresh / knock verdict) can see; the map has its own settings in the map page menu	近くの人の AI 呼び出し（一括生成 / 気分更新 / ノック判定）が参照できる素材。マップ側はマップページのメニューで別途設定	근처 사람 AI 호출(일괄 생성 / 기분 새로고침 / 노크 판정)이 볼 수 있는 자료. 지도는 지도 페이지 메뉴에서 별도 설정
 wx_ctx_character	Character card background	キャラカード背景	캐릭터 카드 배경
 wx_ctx_world_book	World book	世界書	세계서
-wx_ctx_story	Story floors	本文プロット	본문 스토리
+wx_ctx_story	Story text	本文プロット	본문 스토리
 wx_ctx_chats	WeChat chat history	WeChat チャット履歴	WeChat 채팅 기록
 wx_ctx_contacts	Contact profiles	連絡先プロフィール	연락처 프로필
-wx_ctx_moments	Contact Moments	連絡先のモーメンツ	연락처 모먼트
 wx_ctx_nearby	Interacted people nearby	交流した近くの人	교류한 근처 사람
 wx_ctx_feed	Local feed	ローカルフィード	로컬 피드
 wx_ctx_me	My identity	私の身分	내 신분
 wx_ctx_story_floors	Story floors	本文の層数	본문 층수
-wx_ctx_chat_limit	Messages per chat	各履歴の件数	채팅당 건수
-wx_ctx_chat_days	Chat days	チャット日数	채팅 일수
-wx_ctx_moments_limit	Moments count	モーメンツ件数	모먼트 건수
-wx_ctx_feed_limit	Feed count	フィード件数	피드 건수
+wx_ctx_chat_limit	Recent messages per chat	各チャットの最新件数	채팅당 최근 건수
+wx_ctx_chat_days	Only recent days	最近の日数のみ	최근 며칠만
+wx_ctx_feed_limit	Recent posts to include	取得する最新件数	가져올 최근 건수
 wx_nearby_blocklist_setting	Blocklist	ブロックリスト	차단 목록
 wx_nearby_blocklist_hint	Names only: AI-generated people with the same name are dropped	名前のみを記録：同名の生成結果は破棄されます	이름만 기록: 같은 이름의 생성물은 바로 버려집니다
 wx_nearby_blocklist_empty	Blocklist is empty	ブロックリストは空です	차단 목록이 비어 있습니다
@@ -2561,6 +2560,12 @@ wx_shade_gray	Gray-area	グレー業種	회색 업종
 wx_shade_dark	Illegal	違法	불법
 wx_person_field_intent	Intent	来意	내의
 wx_person_field_secret	Secret	秘密	비밀
+wx_person_field_catchphrase	Catchphrase	口ぐせ	입버릇
+wx_person_field_addressing	How they address you	あなたへの呼び方	호칭 습관
+wx_person_field_reply_rhythm	Reply rhythm	返信ペース	답장 리듬
+wx_person_field_text_habit	Texting habits	メッセージのくせ	메시지 습관
+wx_profile_hidden_expand	Show	表示	펼치기
+wx_profile_hidden_collapse	Hide	閉じる	접기
 wx_person_field_knock_reason	Why they reached out to you	TA があなたに接触した理由	상대가 먼저 다가온 이유
 wx_person_moments_entry	View their Moments	TA のモーメントを見る	상대의 모먼트 보기
 wx_intent_chat	Bored and looking for someone to chat with	暇つぶしに話し相手を探している	심심해서 대화 상대를 찾는 중
@@ -2607,7 +2612,28 @@ wx_nearby_worldbook_text	Scan the world book view for characters that have not a
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
 wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
-wx_map_ctx_hint	These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings; chat history is off by default	これらの素材はマップ初期化・全量再生成・差分修正の際に AI へ送られます。オフにするとマップはその内容を見ません。本文の階数はストーリーコンテキスト設定に従い、チャット履歴は既定でオフ	이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며 채팅 기록은 기본적으로 꺼져 있습니다
+wx_map_ctx_hint	These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings, chat history is off by default, and contact Moments are no longer injected (their locations leak contact whereabouts)	これらの素材はマップ初期化・全量再生成・差分修正の際に AI へ送られます。オフにするとマップはその内容を見ません。本文の階数はストーリーコンテキスト設定に従い、チャット履歴は既定でオフ、連絡先のモーメンツは注入されません（位置が行動範囲を漏らします）	이 자료들은 지도 초기화, 전체 재생성, 증분 수정 시 AI에게 전달됩니다. 항목을 끄면 지도가 해당 내용을 보지 못합니다. 본문 층 수는 스토리 컨텍스트 설정을 따르며, 채팅 기록은 기본적으로 꺼져 있고, 연락처 모먼트는 더 이상 주입되지 않습니다(위치가 연락처 행적을 노출합니다)
 wx_inject_contact_chars	Contact line truncation	連絡人行の切り詰め	연락처 줄 자르기
 wx_inject_contact_chars_hint	Contacts injected into the story are truncated at this length per line; 0 = no limit. Default 200 fits the compressed profile	本文へ注入する連絡先行はこの文字数で切り詰め。0 = 無制限。既定 200 で圧縮プロフィールが収まる	스토리에 주입되는 연락처 줄은 이 글자 수에서 잘립니다. 0 = 제한 없음. 기본 200이면 압축 프로필이 들어갑니다
-wx_ctx_inject_chars	Inject line truncation	注入行の切り詰め	주입 줄 자르기
+wx_ctx_inject_chars	Line truncation length	行の切り詰め文字数	줄 자르기 글자 수
+wx_ctx_chat_days_unlimited	Enter -1 for no limit	-1 で期限なし	-1은 기간 제한 없음
+wx_ctx_desc_character	The character card worldview and persona, sent with each request	キャラカードの世界観と人設をリクエストに添付	캐릭터 카드의 세계관과 인설을 요청에 포함
+wx_ctx_desc_chats	Recent messages of each chat (private and group), at most 12 chats	各チャット（1対1とグループ）の最近メッセージ、最大12チャット	각 채팅(개인 및 그룹)의 최근 메시지, 최대 12개 채팅
+wx_ctx_desc_contacts	Contacts as slim lines: identity, relation, intent, routine and home	連絡先のスリム行：身分・関係・来意・作息・住処	연락처 슬림 줄: 신분, 관계, 의도, 생활 리듬, 거처
+wx_ctx_desc_feed	Recent posts of local strangers; exactly what stranger generation needs	同城の陌生人の最近投稿。陌生人生成に最適	동성의 낯선 사람들의 최근 동향. 낯선 사람 생성에 적합
+wx_ctx_desc_me	Who I am; without a description the AI infers it from the story	「私」が誰か。説明がなければ本文から推論	「나」가 누구인지; 설명이 없으면 본문에서 추론
+wx_ctx_desc_nearby	Interacted but not yet promoted people: usual place, intent and mood	交流済み未昇格の人：いつもの場所・来意・気分	교류했지만 승격되지 않은 사람: 단골 장소, 의도, 기분
+wx_ctx_desc_story	Recent story floors; count and filter follow the story context settings	最近の本文フロア。層数とフィルタはストーリーコンテキスト設定に従う	최근 본문 층; 층수와 필터는 스토리 컨텍스트 설정을 따름
+wx_ctx_desc_world_book	Which books and full vs. keyword mode follow the WeChat world book settings	どの本を全量/キーワードにするかは微信世界書設定に従う	어떤 책을 전체/키워드로 할지는 위챗 세계서 설정을 따름
+wx_ctx_inject_hint	0 = no truncation; shared by contacts and nearby lines	0 で無制限。連絡先と近くの人で共用	0은 자르기 없음; 연락처와 근처 사람 공용
+wx_ctx_number_title	Set value	数値を設定	값 설정
+
+wx_nearby_menu_ctx_gen	Materials for generating new people	新人生成の素材	새 사람 생성 자료
+wx_nearby_menu_ctx_refresh	Materials for mood refresh	気分更新の素材	기분 새로고침 자료
+wx_nearby_ctx_gen_title	New-people context injection	新人生成コンテキスト注入	새 사람 컨텍스트 주입
+wx_nearby_ctx_gen_hint	These materials are sent with the refresh-batch and directive-generation requests; turning one off hides it from the AI. The world book scan (world book characters) does not use these switches: it always uses entries + character card + story text + my identity, and entry loading follows the WeChat world book character budget	これらの素材は「一括更新」と「お題指定生成」のリクエストに添付されます。オフにすると AI はその内容を見ません。世界書スキャン（世界書キャラクター）はこれらのスイッチを使わず、常に 条目＋キャラカード＋本文＋私の身分 を使い、条目の読み込みは微信世界書の文字数予算に従います	이 자료들은 「일괄 갱신」과 「제시 생성」 요청에 전달됩니다. 항목을 끄면 AI가 해당 내용을 보지 못합니다. 세계서 스캔(세계서 캐릭터)은 이 스위치를 쓰지 않고 항상 조목+캐릭터 카드+본문+내 신분을 사용하며, 조목 적재는 위챗 세계서 글자 수 예산을 따릅니다
+wx_nearby_ctx_refresh_title	Mood-refresh context injection	気分更新コンテキスト注入	기분 새로고침 컨텍스트 주입
+wx_nearby_ctx_refresh_hint	Mood refresh covers promoted contacts too - their moods follow the WeChat chats, so chat history is on by default; the world book is off by default (the refreshed profiles already carry the worldview). The contact roster is not injected as background: promoted contacts already carry slim profiles in the refresh list	気分更新は昇格済み連絡先も対象です。気分は微信のチャットに追従するためチャット履歴は既定でオン、世界書は既定でオフ（更新対象のプロフィールに既に世界観が反映）。連絡先一覧は背景として注入しません：昇格済みは更新リストにスリムなプロフィール付き	기분 새로고침은 승격된 연락처도 대상입니다. 기분은 위챗 채팅을 따라가므로 채팅 기록은 기본 켜짐, 세계서는 기본 꺼짐(대상 프로필에 이미 세계관이 반영). 연락처 명단은 배경으로 주입하지 않습니다: 승격된 연락처는 갱신 목록에 슬림 프로필로 들어 있습니다
+wx_map_menu_copy	Copy map & people info	地図と人物情報をコピー	지도·인물 정보 복사
+wx_person_knock_fallback	Local fallback	ローカル補完	로컬 보완
+wx_nearby_menu_serial	Serial refresh (create first, then moods)	直列更新（先に生成、その後気分）	순차 갱신(먼저 생성 후 기분)

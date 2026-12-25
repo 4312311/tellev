@@ -871,7 +871,10 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("【世界设定】"))
         assertTrue(prompt.contains("找出其中有名字、有戏份的主要角色"))
         assertTrue(prompt.contains("数量不限"))
-        assertTrue(prompt.contains("昵称|备注|性别|关系|人设简介"))
+        // 输出协议收口成 JSON：name（角色名 = 通讯录昵称 = id）必填，remark 不再由 AI 生成。
+        assertTrue(prompt.contains("{\"contacts\":["))
+        assertTrue(prompt.contains("name 角色在设定里的名字"))
+        assertFalse(prompt.contains("remark 备注"))
         assertTrue(prompt.contains("阿测"))
         assertFalse(prompt.contains("{{user}}"))
         assertTrue(prompt.contains("【世界设定】\n世界书条目"))
@@ -1682,5 +1685,89 @@ class WechatPromptKitTest {
             WechatPromptKit.chatUserTurn(d, singleChat("p1", listOf(me("m1", WX_MSG_VOICE, "今天好累"))), call = true)
                 .contains("语音消息"),
         )
+    }
+
+    // ------------------------------------------------------------------
+    // 世界书剥脚本 / 引擎副本 / 世界设定楼层（世界书/模块提示词设计 §4–§7）
+    // ------------------------------------------------------------------
+
+    private fun entry(id: String, content: String, keys: List<String> = listOf("关键词"), enabled: Boolean = true, order: Int = 100) =
+        app.tellev.core.model.WorldBookEntry(id = id, keys = keys, content = content, enabled = enabled, insertionOrder = order)
+
+    @Test fun `engine copy marks picked entries constant and disables the rest`() {
+        val book = app.tellev.core.model.WorldBook(
+            id = "b1", name = "书",
+            entries = listOf(
+                entry("e1", "选中的常驻条目"),
+                entry("e2", "没选中的条目"),
+                entry("e3", "选中的关键词条目", keys = listOf("猫咖啡")),
+            ),
+        )
+        val out = WechatPromptKit.worldBookForEngine(book, listOf(book.entries[0], book.entries[2]), charLimit = 0)
+        assertEquals(3, out.entries.size)
+        val e1 = out.entries.first { it.id == "e1" }
+        val e2 = out.entries.first { it.id == "e2" }
+        val e3 = out.entries.first { it.id == "e3" }
+        // 选中 = 常驻 + 无关键词 + 启用（引擎不再按本轮内容筛关键词）。
+        assertTrue(e1.constant && e1.enabled && e1.keys.isEmpty())
+        assertTrue(e3.constant && e3.enabled && e3.keys.isEmpty())
+        // 未选中 = 禁用，条目不删除（引擎的 getwi 目录要整本书）。
+        assertFalse(e2.enabled)
+        assertFalse(e2.constant)
+    }
+
+    @Test fun `engine copy budget skips over-limit entries and truncates only the first`() {
+        val book = app.tellev.core.model.WorldBook(
+            id = "b1", name = "书",
+            entries = listOf(
+                entry("e1", "一很长很长很长很长的条目"),                    // 11 字
+                entry("e2", "短条目"),
+                entry("e3", "另一条没装下的"),
+            ),
+        )
+        // 预算 12：e1（11 字）装下，e2/e3 装不下整条跳过。
+        val out1 = WechatPromptKit.worldBookForEngine(book, book.entries, charLimit = 12)
+        assertTrue(out1.entries.first { it.id == "e1" }.constant)
+        assertFalse(out1.entries.first { it.id == "e2" }.enabled)   // 11 + 3 = 14 > 12：跳过（留预算名额的语义）
+        assertFalse(out1.entries.first { it.id == "e3" }.enabled)
+        // 第一条独超：内容截断、条目保留。
+        val out2 = WechatPromptKit.worldBookForEngine(book, book.entries, charLimit = 5)
+        assertEquals(5, out2.entries.first { it.id == "e1" }.content.length)
+        assertFalse(out2.entries.first { it.id == "e2" }.enabled)
+    }
+
+    @Test fun `keyed scan honors extra scan text appended after story floors`() {
+        // 关键词只出现在聊天记录（extraScanText）里：追加后命中，不追加不命中——
+        // 与 worldBookView 的包装同构（每个深度的扫描文本后面拼 extraScanText）。
+        val entries = listOf(entry("e1", "林雨是猫咖啡的店主", keys = listOf("猫咖啡")))
+        val miss = WechatPromptKit.keyedWorldEntries(entries, entrySearchText = { "" })
+        assertTrue(miss.isEmpty())
+        val hit = WechatPromptKit.keyedWorldEntries(entries, entrySearchText = { "正文\n和林雨约在猫咖啡见面" })
+        assertEquals(listOf("e1"), hit.map { it.id })
+    }
+
+    @Test fun `preset mode head goes first and world floor rides before the background block`() {
+        // 首条落位：index 0。
+        val msgs = listOf(
+            app.tellev.core.prompt.PromptMessage(MessageRole.System, content = "预设条目"),
+            app.tellev.core.prompt.PromptMessage(MessageRole.User, content = "输入"),
+        )
+        val withHead = WechatPromptKit.withPresetModeHead(msgs, "【本轮说明】…")
+        assertEquals(3, withHead.size)
+        assertEquals("【本轮说明】…", withHead[0].content)
+        assertEquals(MessageRole.System, withHead[0].role)
+        // 世界设定楼层排在背景块之前（presetModeHeaderFloors 的 worldText）。
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val floors = WechatPromptKit.presetModeHeaderFloors(
+            d, singleChat("p1"), "【TA 参加的群聊记录】群内容", worldText = "世界书文字",
+        )
+        assertEquals("wxp-world", floors[0].id)
+        assertTrue(floors[0].content.startsWith("【世界设定】\n"))
+        assertTrue(floors[0].content.contains("世界书文字"))
+        assertEquals("wxp-bg", floors[1].id)
+        // 关（worldText 空）不出世界书楼层；独立的楼层壳照常构造。
+        val noWorld = WechatPromptKit.presetModeHeaderFloors(d, singleChat("p1"), "")
+        assertTrue(noWorld.none { it.id == "wxp-world" })
+        assertEquals("wxp-world", WechatPromptKit.presetModeWorldFloor("文字").id)
     }
 }

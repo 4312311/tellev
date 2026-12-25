@@ -77,8 +77,14 @@ class WechatPresetModeTest {
         )
         val vars = mapOf("user" to "阿测", "chatName" to "林雨")
         val tail = WechatPromptKit.presetModeTail(settings, chat(), vars)
-        assertEquals("按我写的来 林雨", tail.substringBefore("\n\n"))
+        // 2026-12-25：尾注以「世界里的微信」一句开头，之后才是槽位文本。
+        assertEquals(WechatPromptKit.WECHAT_WORLD_LINE, tail.substringBefore("\n\n"))
+        assertEquals("按我写的来 林雨", tail.substringAfter("\n\n").substringBefore("\n\n"))
         assertTrue(tail.contains("输出格式以上面的微信格式规范为准"))
+        // 位置声明段垫在优先级声明之后（整条尾注的最末）；没地图 / 群聊传空就不出现。
+        val withLocation = WechatPromptKit.presetModeTail(settings, chat(), vars, locationSection = "【位置声明】测试段")
+        assertTrue(withLocation.endsWith("【位置声明】测试段"))
+        assertTrue(withLocation.indexOf("输出格式以上面的微信格式规范为准") < withLocation.indexOf("【位置声明】测试段"))
         // 群聊用群聊槽（内置默认）。
         val groupTail = WechatPromptKit.presetModeTail(WechatSettings(), chat().copy(type = WX_CHAT_GROUP), vars)
         assertTrue(groupTail.contains("微信群聊"))

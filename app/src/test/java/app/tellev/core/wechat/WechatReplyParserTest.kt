@@ -50,6 +50,35 @@ class WechatReplyParserTest {
         assertTrue(WechatReplyParser.parseLines("   \n").isEmpty())
     }
 
+    @Test fun `json shell is unwrapped back into line protocol`() {
+        // 模型自己把一轮回复打包成对象：reply 是正文，decision / impression 还原成各自的行。
+        val shell = """
+            {"reply": "[21:31] [文本]江棠: 动作还挺快的嘛，这就加过来了？",
+             "decision": "[好友申请]同意：隔壁邻居家看着长大的弟弟。",
+             "impression": "[印象]嘴硬心软、邻家弟弟"}
+        """.trimIndent()
+        val unwrapped = WechatReplyParser.unwrapJsonShell(shell)
+        assertEquals(
+            "[21:31] [文本]江棠: 动作还挺快的嘛，这就加过来了？\n" +
+                "[好友申请]同意：隔壁邻居家看着长大的弟弟。\n" +
+                "[印象]嘴硬心软、邻家弟弟",
+            unwrapped,
+        )
+        // 围栏包着的也认。
+        val fenced = WechatReplyParser.unwrapJsonShell("```json\n{\"reply\": \"[21:31] [文本]江棠: 好\"}\n```")
+        assertEquals("[21:31] [文本]江棠: 好", fenced)
+    }
+
+    @Test fun `non shell text passes through untouched`() {
+        val text = "{不是 JSON}\n[21:31] [文本]江棠: 好"
+        assertEquals(text, WechatReplyParser.unwrapJsonShell(text))
+        val module = """{"people": [], "knocks": []}"""
+        assertEquals(module, WechatReplyParser.unwrapJsonShell(module))
+        val block = "<wechat>\n[21:31] [文本]江棠: 好\n</wechat>"
+        val extracted = WechatReplyParser.extractReplyBlock(block)
+        assertEquals("[21:31] [文本]江棠: 好", extracted.body)
+    }
+
     @Test fun `wechat block content is extracted and outside chatter dropped`() {
         val reply = "好的，以下是回复：\n<wechat>\n[21:05] 在吗\n[21:05] 累死了\n</wechat>\n祝聊天愉快～"
         val parsed = WechatReplyParser.parseLines(reply)
@@ -307,12 +336,13 @@ class WechatReplyParserTest {
     // parseContacts
     // ----------------------------------------------------------------------
 
-    @Test fun `contact rows parse all five fields`() {
+    @Test fun `contact rows parse all fields and ignore the ai remark`() {
         val rows = WechatReplyParser.parseContacts("林雨|小雨|女|大学同学|安静内敛，喜欢画画")
         assertEquals(1, rows.size)
         val c = rows[0]
         assertEquals("林雨", c.nickname)
-        assertEquals("小雨", c.remark)
+        // AI 不再生成备注：旧行格式的备注列（小雨）被忽略，备注只由用户手填。
+        assertEquals("", c.remark)
         assertEquals(WX_GENDER_FEMALE, c.gender)
         assertEquals("大学同学", c.relation)
         assertEquals("安静内敛，喜欢画画", c.persona)
@@ -322,6 +352,13 @@ class WechatReplyParserTest {
         val rows = WechatReplyParser.parseContacts("陈阳｜｜男｜同事")
         assertEquals(WX_GENDER_MALE, rows[0].gender)
         assertEquals("", rows[0].remark)
+    }
+
+    @Test fun `contact rows without the persona column still parse`() {
+        val rows = WechatReplyParser.parseContacts("王五|小五|男|同事")
+        assertEquals(1, rows.size)
+        assertEquals("王五", rows[0].nickname)
+        assertEquals("", rows[0].persona)
     }
 
     @Test fun `optional markers become blank fields`() {
@@ -354,7 +391,8 @@ class WechatReplyParserTest {
         assertEquals(1, rows.size)
         val c = rows[0]
         assertEquals("林夏", c.nickname)
-        assertEquals("小夏", c.remark)
+        // 模型偶尔会自己写 remark：解析时忽略，备注只由用户手填。
+        assertEquals("", c.remark)
         assertEquals(WX_GENDER_FEMALE, c.gender)
         assertNotNull(c.profile)
         assertEquals("咖啡店店员", c.profile?.identity)
@@ -366,13 +404,33 @@ class WechatReplyParserTest {
     }
 
     @Test fun `json contacts protocol also accepts people key`() {
-        val reply = "```json\n{\"people\":[{\"name\":\"林夏\",\"remark\":\"小夏\",\"gender\":\"女\",\"identity\":\"咖啡店店员\"}]}\n```"
+        val reply = "```json\n{\"people\":[{\"name\":\"林夏\",\"gender\":\"女\",\"identity\":\"咖啡店店员\"}]}\n```"
         val rows = WechatReplyParser.parseContacts(reply)
         assertEquals(1, rows.size)
         assertEquals("林夏", rows[0].nickname)
-        assertEquals("小夏", rows[0].remark)
+        assertEquals("", rows[0].remark)
         assertEquals(WX_GENDER_FEMALE, rows[0].gender)
         assertEquals("咖啡店店员", rows[0].profile?.identity)
+    }
+
+    @Test fun `json contacts protocol accepts the nickname alias for the name`() {
+        val reply = "```json\n{\"contacts\":[{\"nickname\":\"江棠\",\"gender\":\"女\",\"identity\":\"投资人\"}]}\n```"
+        val rows = WechatReplyParser.parseContacts(reply)
+        assertEquals(1, rows.size)
+        assertEquals("江棠", rows[0].nickname)
+        assertEquals("投资人", rows[0].profile?.identity)
+    }
+
+    @Test fun `json contacts carrying only remarks are dropped (the name is the identity)`() {
+        // 旧版坏协议（只有 remark、没有 name）的真实输出：拿备注当名字会把 id 变成「妈 / 江姐」，
+        // 与设定里的角色名和正文引用脱钩，因此整份丢弃，由调用方报解析失败让模型重试。
+        val reply = """
+            {"contacts":[
+              {"remark":"妈","gender":"女","age":37,"identity":"公司职员兼家庭主妇","relationToMe":"母亲"},
+              {"remark":"江姐","gender":"女","age":37,"identity":"自由职业兼投资人","relationToMe":"邻居阿姨"}
+            ]}
+        """.trimIndent()
+        assertEquals(0, WechatReplyParser.parseContacts(reply).size)
     }
 
     @Test fun `invalid json entries drop or fall back to line format`() {

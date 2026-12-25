@@ -16,11 +16,13 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 internal object WechatNearbyScan {
 
-    /** 单个条目正文送进请求时的截断长度（识别用不到全文）。 */
-    const val ENTRY_CONTENT_CHARS = 600
-
-    /** 一次请求最多送多少条（防条目爆炸把请求撑爆；超出的条目本轮扫不到）。 */
-    const val MAX_ENTRIES = 120
+    /**
+     * 条目装载预算（2026-12-25）：扫描不再有自己的截断/条数上限，条目行整体走
+     * 微信世界书设置的 [WechatSettings.worldBookCharLimit]（与聊天注入【世界书设定】
+     * 同一个可配置预算，数值与 [WechatSettings] 的默认 50000 保持一致）——装不下的条目
+     * 经 [withinBudget] 本轮整条跳过。生产调用恒显式传参，这个默认只兜测试与未接线的调用点。
+     */
+    const val DEFAULT_CHAR_BUDGET = 50000
 
     /** 送进请求的一个条目。 */
     data class ScanEntry(
@@ -51,12 +53,43 @@ internal object WechatNearbyScan {
     fun fingerprint(entryIds: Collection<String>): String =
         if (entryIds.isEmpty()) "" else entryIds.sorted().joinToString("\u0001").hashCode().toString(16)
 
+    /** 扫描条目行格式（与 buildPrompt 的【条目】段逐字一致；预算装载按这一行的长度算）。 */
+    private fun entryLine(entry: ScanEntry): String =
+        "${entry.entryId} ｜ ${cleanCharacterName(entry.name).ifBlank { "（无名）" }} ｜ ${entry.content}"
+
+    /**
+     * 条目按 [charBudget] **整条装载**（2026-12-25）：装不下的条目整条跳过、不留半条
+     * （与 [WechatPromptKit.fitCharBudget] 的「首条独超截断」不同——半条角色转出来是残档），
+     * 预算剩余继续给后面更小的条目；<=0 不限。调用方（[WxNearbyModule.scanWorldBooks]）
+     * 用同一函数先算「本轮实际装载的条目」：指纹只记装载的，被预算挤掉的条目记进
+     * [WxWorldBookScan.pendingIds]，红点保持亮、下一轮再扫到。
+     */
+    fun withinBudget(entries: List<ScanEntry>, charBudget: Int): List<ScanEntry> {
+        if (charBudget <= 0) return entries
+        var used = 0
+        return entries.filter { entry ->
+            val size = entryLine(entry).length
+            if (used + size <= charBudget) {
+                used += size
+                true
+            } else {
+                false
+            }
+        }
+    }
+
     /**
      * 扫描请求的提示词（请求 1：只初始化还没出现过的世界书新人）：输出完整 v2 档案与 moments；
      * 附「用户/主角的设定条目不是附近的人，不要选」的排除句，以及三组「已初始化跳过」名单：
      *  - [initialized]：本书已有附近档案的角色（含转正者），不要再输出；
      *  - [skipContactNames]：已是联系人且已有附近档案的人，不要再输出；
      *  - [linkableContacts]：现有联系人但还没有附近档案，若对应条目是角色可照常输出，程序会关联。
+     * [extraContext] = 角色卡 / 最近剧情 / 我的身份三段材料（ctx.toText 出的整块文本）：
+     * 条目列表本身就是世界书（视野走世界书设置，不另注世界书材料），但输出协议有
+     * relationToMe、排除「用户 / 主角条目」也需要知道「我」是谁——没有这三段 AI 只能瞎编。
+     * [charBudget] = 微信世界书设置的字数预算（[WechatSettings.worldBookCharLimit]）：
+     * 条目行经 [withinBudget] 整条装载，装不下的本轮跳过（与聊天注入同一个预算来源，
+     * 但不留半条残档）；<=0 不限。
      */
     fun buildPrompt(
         bookName: String,
@@ -64,42 +97,61 @@ internal object WechatNearbyScan {
         initialized: List<KnownCharacter> = emptyList(),
         skipContactNames: List<String> = emptyList(),
         linkableContacts: List<String> = emptyList(),
-    ): String = buildString {
-        appendLine("下面是一本世界书《$bookName》的全部条目。请找出其中「精心创建的角色条目」——")
-        appendLine("作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），")
-        appendLine("而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。")
-        appendLine("【条目】每行一条：entryId ｜ 名字 ｜ 正文")
-        for (entry in entries.take(MAX_ENTRIES)) {
-            appendLine("${entry.entryId} ｜ ${cleanCharacterName(entry.name).ifBlank { "（无名）" }} ｜ ${entry.content.take(ENTRY_CONTENT_CHARS)}")
+        extraContext: String = "",
+        charBudget: Int = DEFAULT_CHAR_BUDGET,
+    ): WxModulePrompt {
+        // head：三段式定稿模板（§6.5）+ 原开头三行（含书名，文本不改，只挪位置）。
+        val head = wxModulePromptHead(WxModuleTaskKinds.BOOK_SCAN) + "\n\n" +
+            "下面是一本世界书《$bookName》的全部条目。请找出其中「精心创建的角色条目」——" +
+            "作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），" +
+            "而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。"
+        val materialText = buildString {
+            if (extraContext.isNotBlank()) {
+                appendLine(extraContext.trim())
+                appendLine()
+            }
+            appendLine("【条目】每行一条：entryId ｜ 名字 ｜ 正文")
+            // 与聊天注入同一个预算来源：装不下的条目整条跳过（不留半条残档），预算剩余
+            // 继续给后面更小的条目。
+            for (entry in withinBudget(entries, charBudget)) {
+                appendLine(entryLine(entry))
+            }
+            if (initialized.isNotEmpty()) {
+                appendLine("【已在附近的人里、本次不要输出的角色】（下面这些从本书早期版本提取过，已经有附近档案；")
+                appendLine("不要再列进 characters；已从世界书删除的条目仍可在 removed 里列出 id）")
+                initialized.forEach { appendLine("- ${it.entryId}｜${it.name}") }
+            }
+            if (skipContactNames.isNotEmpty()) {
+                appendLine("【已是联系人且已在附近档案中、本次不要输出的人物】")
+                skipContactNames.forEach { appendLine("- $it") }
+            }
+            if (linkableContacts.isNotEmpty()) {
+                appendLine("【现有联系人（尚无附近档案）】以下人物已是联系人但还没有附近档案；")
+                appendLine("若世界书里有对应的角色条目，照常输出完整档案，程序会把它关联到联系人：")
+                linkableContacts.forEach { appendLine("- $it") }
+            }
         }
-        appendLine("【输出要求】characters 里给出每个角色条目的 entryId（必须来自上面）与它的人物本名 name。")
-        appendLine("name 必须是角色在设定里的真实姓名（如「林芝夏」），不是条目名、标签或注释——")
-        appendLine("不要带上「/深度」、深 4、关键词、括号注记等内容，也不要带 / ｜ 等分隔符；")
-        appendLine("找不到一个明确人名就不要列这个条目。")
-        appendLine("用户/主角的设定条目不是附近的人，不要选。")
-        if (initialized.isNotEmpty()) {
-            appendLine("【已在附近的人里、本次不要输出的角色】（下面这些从本书早期版本提取过，已经有附近档案；")
-            appendLine("不要再列进 characters；已从世界书删除的条目仍可在 removed 里列出 id）")
-            initialized.forEach { appendLine("- ${it.entryId}｜${it.name}") }
+        val task = buildString {
+            appendLine("【输出要求】characters 里给出每个角色条目的 entryId（必须来自上面）与它的人物本名 name。")
+            appendLine("name 必须是角色在设定里的真实姓名（如「林芝夏」），不是条目名、标签或注释——")
+            appendLine("不要带上「/深度」、深 4、关键词、括号注记等内容，也不要带 / ｜ 等分隔符；")
+            appendLine("找不到一个明确人名就不要列这个条目。")
+            appendLine("用户/主角的设定条目不是附近的人，不要选。")
+            appendLine("【输出】只输出一个 JSON 对象：")
+            appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
+            appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
+            appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
+            appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
+            appendLine("\"intent\",\"intentDetail\",\"secret\"}},")
+            appendLine("\"moments\":[{\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}]}],")
+            appendLine("\"removed\":[\"entryId\"]}")
+            appendLine("profile 各字段的含义与陌生人批量生成协议相同；moments 每人 4~6 条、按时间倒序。")
         }
-        if (skipContactNames.isNotEmpty()) {
-            appendLine("【已是联系人且已在附近档案中、本次不要输出的人物】")
-            skipContactNames.forEach { appendLine("- $it") }
-        }
-        if (linkableContacts.isNotEmpty()) {
-            appendLine("【现有联系人（尚无附近档案）】以下人物已是联系人但还没有附近档案；")
-            appendLine("若世界书里有对应的角色条目，照常输出完整档案，程序会把它关联到联系人：")
-            linkableContacts.forEach { appendLine("- $it") }
-        }
-        appendLine("【输出】只输出一个 JSON 对象：")
-        appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
-        appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
-        appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
-        appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
-        appendLine("\"intent\",\"intentDetail\",\"secret\"}},")
-        appendLine("\"moments\":[{\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}]}],")
-        appendLine("\"removed\":[\"entryId\"]}")
-        appendLine("profile 各字段的含义与陌生人批量生成协议相同；moments 每人 4~6 条、按时间倒序。")
+        return WxModulePrompt(
+            head = head,
+            materials = wxModuleMaterials(materialText),
+            task = task,
+        )
     }
 
     /**

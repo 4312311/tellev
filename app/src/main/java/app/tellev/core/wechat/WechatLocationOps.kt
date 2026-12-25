@@ -75,6 +75,7 @@ internal object WechatLocationOps {
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
         val contactUpdates = HashMap<String, ContactPlace>()
+        val nearbyUpdates = HashMap<String, ContactPlace>()
         var myPlace: String? = null
         var myFogRegion: String? = null
         var addedNewPlace = false
@@ -94,6 +95,11 @@ internal object WechatLocationOps {
                 addedNewPlace = true
                 added
             }
+            val contactPlace = ContactPlace(
+                // 远方角色不挂本地地点：placeName 置空、只挂区域。
+                placeName = if (setting.region.isEmpty()) place.name else null,
+                region = setting.region,
+            )
             when (val who = setting.who) {
                 is StoryWho.Me ->
                     // 「我」：本地挂地点名，远方只挂区域（二选一，另一个清空）。
@@ -104,14 +110,12 @@ internal object WechatLocationOps {
                         myPlace = ""
                         myFogRegion = setting.region
                     }
-                is StoryWho.Contact -> contactUpdates[who.contact.id] = ContactPlace(
-                    // 远方角色不挂本地地点：placeName 置空、只挂区域。
-                    placeName = if (setting.region.isEmpty()) place.name else null,
-                    region = setting.region,
-                )
+                is StoryWho.Contact -> contactUpdates[who.contact.id] = contactPlace
+                // 临时会话的陌生人：挂到附近档案上（地图 / 附近列表读的就是它）。
+                is StoryWho.Nearby -> nearbyUpdates[who.personId] = contactPlace
             }
         }
-        if (contactUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) return data
+        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) return data
         // 新增了生地名：点亮「发现」红点，提醒去地图「规划新地点」（无数字，与刷新完成同一点）。
         val newMap = map.copy(
             places = places,
@@ -131,6 +135,11 @@ internal object WechatLocationOps {
                     )
                 } ?: it
             },
+            nearbyPeople = data.nearbyPeople.map { person ->
+                nearbyUpdates[person.id]?.let { p ->
+                    person.copy(placeName = p.placeName.orEmpty(), region = p.region)
+                } ?: person
+            },
         )
     }
 
@@ -144,7 +153,11 @@ internal object WechatLocationOps {
         val map = data.map ?: return data
         val chat = data.chat(chatId) ?: return data
         val contactId = chat.contactId
-        if (contactId.isEmpty() || data.contact(contactId) == null) return data
+        if (contactId.isEmpty()) return data
+        // 窗口对端：正式联系人，或临时会话的附近陌生人（2026-12-25 起也落 [定位] 行）。
+        val isContact = data.contact(contactId) != null
+        val isNearby = !isContact && data.nearbyPeople.any { it.id == contactId }
+        if (!isContact && !isNearby) return data
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
@@ -176,6 +189,11 @@ internal object WechatLocationOps {
                     )
                 } else it
             },
+            nearbyPeople = if (isNearby && placeName != null) {
+                data.nearbyPeople.map { if (it.id == contactId) it.copy(placeName = placeName) else it }
+            } else {
+                data.nearbyPeople
+            },
         )
     }
 
@@ -186,9 +204,10 @@ internal object WechatLocationOps {
     /** 一条 `角色=地点[@区域]` 声明（校验通过后才有）。 */
     private data class StorySetting(val who: StoryWho, val place: String, val region: String)
 
-    /** 声明的对象：联系人（已按昵称 / 备注 / 显示名精确匹配上）或「我」。 */
+    /** 声明的对象：联系人（已按昵称 / 备注 / 显示名精确匹配上）、附近陌生人（临时会话的对端）或「我」。 */
     private sealed class StoryWho {
         data class Contact(val contact: WxContact) : StoryWho()
+        data class Nearby(val personId: String) : StoryWho()
         object Me : StoryWho()
     }
 
@@ -227,7 +246,11 @@ internal object WechatLocationOps {
         return StorySetting(who, place, region)
     }
 
-    /** 角色名 → 联系人（昵称 / 备注 / 显示名三者精确匹配，忽略首尾空格）或「我」；匹配不上返回 null。 */
+    /**
+     * 角色名 → 联系人（昵称 / 备注 / 显示名三者精确匹配，忽略首尾空格）、附近陌生人（昵称精确匹配，
+     * 2026-12-25：临时会话的 `<location>` 也能落档）或「我」；匹配不上返回 null。联系人优先：
+     * 已转正的人两边都有记录，正文声明走联系人。
+     */
     private fun resolveWho(name: String, data: WechatData): StoryWho? {
         val trimmed = name.trim()
         if (trimmed == ME_NAME) return StoryWho.Me
@@ -235,7 +258,7 @@ internal object WechatLocationOps {
         if (nick.isNotEmpty() && trimmed == nick) return StoryWho.Me
         val contact = data.contacts.firstOrNull {
             it.nickname.trim() == trimmed || it.remark.trim() == trimmed || it.displayName().trim() == trimmed
-        } ?: return null
+        } ?: return data.nearbyPeople.firstOrNull { it.name.trim() == trimmed }?.let { StoryWho.Nearby(it.id) }
         return StoryWho.Contact(contact)
     }
 }

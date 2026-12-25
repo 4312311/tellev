@@ -239,7 +239,9 @@ class WechatRelationshipTest {
         )
         assertTrue(prompt.contains("攻略观察员"))
         assertTrue(prompt.contains("【TA 的资料】"))
-        assertTrue(prompt.contains("备注：小夏"))
+        // 提示词里只有一个身份名（昵称）；备注是用户私有展示项，不进请求。
+        assertTrue(prompt.contains("名字：林芝夏"))
+        assertFalse(prompt.contains("备注：小夏"))
         assertTrue(prompt.contains("关系：同学"))
         assertTrue(prompt.contains("【我】"))
         assertTrue(prompt.contains("大学生"))
@@ -387,8 +389,8 @@ class WechatRelationshipTest {
         // 共享材料只出现一次；私有材料各归各人。
         assertEquals(1, Regex("""【共享材料 · 正文剧情】""").findAll(prompt).count())
         assertEquals(1, Regex("""【共享材料 · 世界设定】""").findAll(prompt).count())
-        assertTrue(prompt.contains("【联系人：小夏】"))
-        assertTrue(prompt.contains("备注：小夏"))
+        assertTrue(prompt.contains("【联系人：林芝夏】"))
+        assertFalse(prompt.contains("备注：小夏"))
         assertTrue(prompt.contains("【联系人：江棠】"))
         assertTrue(prompt.contains("【已知纪念日】\n1. 「第一次见面」"))
         assertFalse(prompt.contains("【群聊】\n\n"))

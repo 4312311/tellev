@@ -1826,6 +1826,8 @@ object S {
     const val wx_worlds_search_empty = "wx_worlds_search_empty"
     const val wx_worlds_inject_all = "wx_worlds_inject_all"
     const val wx_worlds_inject_all_hint = "wx_worlds_inject_all_hint"
+    const val wx_worlds_strip_scripts = "wx_worlds_strip_scripts"
+    const val wx_worlds_strip_scripts_hint = "wx_worlds_strip_scripts_hint"
     const val wx_worlds_linked_badge = "wx_worlds_linked_badge"
     const val wx_worlds_over_limit_title = "wx_worlds_over_limit_title"
     const val wx_worlds_over_limit_body = "wx_worlds_over_limit_body"
@@ -1867,6 +1869,7 @@ object S {
     const val wx_error_parse_failed = "wx_error_parse_failed"
     const val wx_error_preset_mode_unreadable = "wx_error_preset_mode_unreadable"
     const val wx_error_data_unreadable = "wx_error_data_unreadable"
+    const val wx_error_data_incompatible = "wx_error_data_incompatible"
     const val wx_error_time_not_synced = "wx_error_time_not_synced"
     const val wx_story_unrouted = "wx_story_unrouted"
     const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
@@ -2522,22 +2525,36 @@ object S {
     const val wx_nearby_gender_hint = "wx_nearby_gender_hint"
     const val wx_nearby_edge_setting = "wx_nearby_edge_setting"
     const val wx_nearby_edge_hint = "wx_nearby_edge_hint"
-    const val wx_nearby_ctx_setting = "wx_nearby_ctx_setting"
-    const val wx_nearby_ctx_hint = "wx_nearby_ctx_hint"
+    const val wx_nearby_menu_ctx_gen = "wx_nearby_menu_ctx_gen"
+    const val wx_nearby_menu_ctx_refresh = "wx_nearby_menu_ctx_refresh"
+    const val wx_nearby_ctx_gen_title = "wx_nearby_ctx_gen_title"
+    const val wx_nearby_ctx_gen_hint = "wx_nearby_ctx_gen_hint"
+    const val wx_nearby_ctx_refresh_title = "wx_nearby_ctx_refresh_title"
+    const val wx_nearby_ctx_refresh_hint = "wx_nearby_ctx_refresh_hint"
     const val wx_ctx_character = "wx_ctx_character"
+    const val wx_ctx_desc_character = "wx_ctx_desc_character"
     const val wx_ctx_world_book = "wx_ctx_world_book"
+    const val wx_ctx_desc_world_book = "wx_ctx_desc_world_book"
     const val wx_ctx_story = "wx_ctx_story"
+    const val wx_ctx_desc_story = "wx_ctx_desc_story"
     const val wx_ctx_chats = "wx_ctx_chats"
+    const val wx_ctx_desc_chats = "wx_ctx_desc_chats"
     const val wx_ctx_contacts = "wx_ctx_contacts"
-    const val wx_ctx_moments = "wx_ctx_moments"
+    const val wx_ctx_desc_contacts = "wx_ctx_desc_contacts"
     const val wx_ctx_nearby = "wx_ctx_nearby"
+    const val wx_ctx_desc_nearby = "wx_ctx_desc_nearby"
     const val wx_ctx_feed = "wx_ctx_feed"
+    const val wx_ctx_desc_feed = "wx_ctx_desc_feed"
     const val wx_ctx_me = "wx_ctx_me"
+    const val wx_ctx_desc_me = "wx_ctx_desc_me"
     const val wx_ctx_story_floors = "wx_ctx_story_floors"
     const val wx_ctx_chat_limit = "wx_ctx_chat_limit"
     const val wx_ctx_chat_days = "wx_ctx_chat_days"
-    const val wx_ctx_moments_limit = "wx_ctx_moments_limit"
+    const val wx_ctx_chat_days_unlimited = "wx_ctx_chat_days_unlimited"
     const val wx_ctx_feed_limit = "wx_ctx_feed_limit"
+    const val wx_ctx_inject_chars = "wx_ctx_inject_chars"
+    const val wx_ctx_inject_hint = "wx_ctx_inject_hint"
+    const val wx_ctx_number_title = "wx_ctx_number_title"
     const val wx_nearby_blocklist_setting = "wx_nearby_blocklist_setting"
     const val wx_nearby_blocklist_hint = "wx_nearby_blocklist_hint"
     const val wx_nearby_blocklist_empty = "wx_nearby_blocklist_empty"
@@ -2571,6 +2588,12 @@ object S {
     const val wx_shade_dark = "wx_shade_dark"
     const val wx_person_field_intent = "wx_person_field_intent"
     const val wx_person_field_secret = "wx_person_field_secret"
+    const val wx_person_field_catchphrase = "wx_person_field_catchphrase"
+    const val wx_person_field_addressing = "wx_person_field_addressing"
+    const val wx_person_field_reply_rhythm = "wx_person_field_reply_rhythm"
+    const val wx_person_field_text_habit = "wx_person_field_text_habit"
+    const val wx_profile_hidden_expand = "wx_profile_hidden_expand"
+    const val wx_profile_hidden_collapse = "wx_profile_hidden_collapse"
     const val wx_person_field_knock_reason = "wx_person_field_knock_reason"
     const val wx_person_moments_entry = "wx_person_moments_entry"
     const val wx_intent_chat = "wx_intent_chat"
@@ -2620,7 +2643,9 @@ object S {
     const val wx_map_ctx_hint = "wx_map_ctx_hint"
     const val wx_inject_contact_chars = "wx_inject_contact_chars"
     const val wx_inject_contact_chars_hint = "wx_inject_contact_chars_hint"
-    const val wx_ctx_inject_chars = "wx_ctx_inject_chars"
+    const val wx_map_menu_copy = "wx_map_menu_copy"
+    const val wx_person_knock_fallback = "wx_person_knock_fallback"
+    const val wx_nearby_menu_serial = "wx_nearby_menu_serial"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2628,7 +2653,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2616).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2641).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4473,6 +4498,8 @@ object S {
         "wx_worlds_search_empty" to R.string.wx_worlds_search_empty,
         "wx_worlds_inject_all" to R.string.wx_worlds_inject_all,
         "wx_worlds_inject_all_hint" to R.string.wx_worlds_inject_all_hint,
+        "wx_worlds_strip_scripts" to R.string.wx_worlds_strip_scripts,
+        "wx_worlds_strip_scripts_hint" to R.string.wx_worlds_strip_scripts_hint,
         "wx_worlds_linked_badge" to R.string.wx_worlds_linked_badge,
         "wx_worlds_over_limit_title" to R.string.wx_worlds_over_limit_title,
         "wx_worlds_over_limit_body" to R.string.wx_worlds_over_limit_body,
@@ -4514,6 +4541,7 @@ object S {
         "wx_error_parse_failed" to R.string.wx_error_parse_failed,
         "wx_error_preset_mode_unreadable" to R.string.wx_error_preset_mode_unreadable,
         "wx_error_data_unreadable" to R.string.wx_error_data_unreadable,
+        "wx_error_data_incompatible" to R.string.wx_error_data_incompatible,
         "wx_error_time_not_synced" to R.string.wx_error_time_not_synced,
         "wx_story_unrouted" to R.string.wx_story_unrouted,
         "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
@@ -4749,11 +4777,11 @@ object S {
         "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
         "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
         "wx_settings_inject" to R.string.wx_settings_inject,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_chat_limit" to R.string.wx_inject_chat_limit,
         "wx_inject_moments_section" to R.string.wx_inject_moments_section,
         "wx_inject_single_section" to R.string.wx_inject_single_section,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_single_window" to R.string.wx_inject_single_window,
         "wx_inject_single_window_hint" to R.string.wx_inject_single_window_hint,
         "wx_inject_group_section" to R.string.wx_inject_group_section,
@@ -5051,11 +5079,11 @@ object S {
         "wx_map_send_message" to R.string.wx_map_send_message,
         "wx_map_call" to R.string.wx_map_call,
         "wx_map_encounter" to R.string.wx_map_encounter,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_rename" to R.string.wx_map_rename,
         "wx_map_rename_hint" to R.string.wx_map_rename_hint,
         "wx_map_far_tag" to R.string.wx_map_far_tag,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_status_none" to R.string.wx_map_status_none,
         "wx_map_greet" to R.string.wx_map_greet,
         "wx_map_enc_title" to R.string.wx_map_enc_title,
@@ -5173,22 +5201,36 @@ object S {
         "wx_nearby_gender_hint" to R.string.wx_nearby_gender_hint,
         "wx_nearby_edge_setting" to R.string.wx_nearby_edge_setting,
         "wx_nearby_edge_hint" to R.string.wx_nearby_edge_hint,
-        "wx_nearby_ctx_setting" to R.string.wx_nearby_ctx_setting,
-        "wx_nearby_ctx_hint" to R.string.wx_nearby_ctx_hint,
+        "wx_nearby_menu_ctx_gen" to R.string.wx_nearby_menu_ctx_gen,
+        "wx_nearby_menu_ctx_refresh" to R.string.wx_nearby_menu_ctx_refresh,
+        "wx_nearby_ctx_gen_title" to R.string.wx_nearby_ctx_gen_title,
+        "wx_nearby_ctx_gen_hint" to R.string.wx_nearby_ctx_gen_hint,
+        "wx_nearby_ctx_refresh_title" to R.string.wx_nearby_ctx_refresh_title,
+        "wx_nearby_ctx_refresh_hint" to R.string.wx_nearby_ctx_refresh_hint,
         "wx_ctx_character" to R.string.wx_ctx_character,
+        "wx_ctx_desc_character" to R.string.wx_ctx_desc_character,
         "wx_ctx_world_book" to R.string.wx_ctx_world_book,
+        "wx_ctx_desc_world_book" to R.string.wx_ctx_desc_world_book,
         "wx_ctx_story" to R.string.wx_ctx_story,
+        "wx_ctx_desc_story" to R.string.wx_ctx_desc_story,
         "wx_ctx_chats" to R.string.wx_ctx_chats,
+        "wx_ctx_desc_chats" to R.string.wx_ctx_desc_chats,
         "wx_ctx_contacts" to R.string.wx_ctx_contacts,
-        "wx_ctx_moments" to R.string.wx_ctx_moments,
+        "wx_ctx_desc_contacts" to R.string.wx_ctx_desc_contacts,
         "wx_ctx_nearby" to R.string.wx_ctx_nearby,
+        "wx_ctx_desc_nearby" to R.string.wx_ctx_desc_nearby,
         "wx_ctx_feed" to R.string.wx_ctx_feed,
+        "wx_ctx_desc_feed" to R.string.wx_ctx_desc_feed,
         "wx_ctx_me" to R.string.wx_ctx_me,
+        "wx_ctx_desc_me" to R.string.wx_ctx_desc_me,
         "wx_ctx_story_floors" to R.string.wx_ctx_story_floors,
         "wx_ctx_chat_limit" to R.string.wx_ctx_chat_limit,
         "wx_ctx_chat_days" to R.string.wx_ctx_chat_days,
-        "wx_ctx_moments_limit" to R.string.wx_ctx_moments_limit,
+        "wx_ctx_chat_days_unlimited" to R.string.wx_ctx_chat_days_unlimited,
         "wx_ctx_feed_limit" to R.string.wx_ctx_feed_limit,
+        "wx_ctx_inject_chars" to R.string.wx_ctx_inject_chars,
+        "wx_ctx_inject_hint" to R.string.wx_ctx_inject_hint,
+        "wx_ctx_number_title" to R.string.wx_ctx_number_title,
         "wx_nearby_blocklist_setting" to R.string.wx_nearby_blocklist_setting,
         "wx_nearby_blocklist_hint" to R.string.wx_nearby_blocklist_hint,
         "wx_nearby_blocklist_empty" to R.string.wx_nearby_blocklist_empty,
@@ -5222,6 +5264,12 @@ object S {
         "wx_shade_dark" to R.string.wx_shade_dark,
         "wx_person_field_intent" to R.string.wx_person_field_intent,
         "wx_person_field_secret" to R.string.wx_person_field_secret,
+        "wx_person_field_catchphrase" to R.string.wx_person_field_catchphrase,
+        "wx_person_field_addressing" to R.string.wx_person_field_addressing,
+        "wx_person_field_reply_rhythm" to R.string.wx_person_field_reply_rhythm,
+        "wx_person_field_text_habit" to R.string.wx_person_field_text_habit,
+        "wx_profile_hidden_expand" to R.string.wx_profile_hidden_expand,
+        "wx_profile_hidden_collapse" to R.string.wx_profile_hidden_collapse,
         "wx_person_field_knock_reason" to R.string.wx_person_field_knock_reason,
         "wx_person_moments_entry" to R.string.wx_person_moments_entry,
         "wx_intent_chat" to R.string.wx_intent_chat,
@@ -5271,10 +5319,12 @@ object S {
         "wx_map_ctx_hint" to R.string.wx_map_ctx_hint,
         "wx_inject_contact_chars" to R.string.wx_inject_contact_chars,
         "wx_inject_contact_chars_hint" to R.string.wx_inject_contact_chars_hint,
-        "wx_ctx_inject_chars" to R.string.wx_ctx_inject_chars,
+        "wx_map_menu_copy" to R.string.wx_map_menu_copy,
+        "wx_person_knock_fallback" to R.string.wx_person_knock_fallback,
+        "wx_nearby_menu_serial" to R.string.wx_nearby_menu_serial,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2616).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2641).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7119,6 +7169,8 @@ object S {
         "wx_worlds_search_empty" to "没有匹配的世界书",
         "wx_worlds_inject_all" to "条目全部注入",
         "wx_worlds_inject_all_hint" to "开：勾选的条目不看关键词，每次请求全部带上。关：常驻条目必带，关键词条目要正文最近的消息命中关键词才带上；没有正文会话时只剩常驻条目。",
+        "wx_worlds_strip_scripts" to "去除条目内的脚本",
+        "wx_worlds_strip_scripts_hint" to "开：条目里嵌的脚本（EJS 等模板）不执行，发送前整段去掉只留文字。关：强力破限模式下交给预设解析渲染、按预设位置注入；普通模式下脚本原文照发",
         "wx_worlds_linked_badge" to "角色卡关联",
         "wx_worlds_over_limit_title" to "勾选内容超出上限",
         "wx_worlds_over_limit_body" to "勾选条目合计 %1\$d 字，超过上限 %2\$d 字。生成时会从上限处截断，超出部分不会带上；可取消勾选部分条目，或调大下面的字数上限。",
@@ -7137,7 +7189,7 @@ object S {
         "wx_story_include" to "携带剧情上下文",
         "wx_story_include_desc" to "手机聊天请求会附带最近楼层作为背景",
         "wx_story_tail_inject" to "微信内容贴近回复注入",
-        "wx_story_tail_inject_desc" to "正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 原样不变",
+        "wx_story_tail_inject_desc" to "正文总不看微信内容时打开：聊天记录和朋友圈改为贴在回复生成点前注入，模型必然读到。关 = 按世界书条目注入",
         "wx_story_floors" to "最近楼层数量",
         "wx_story_filter_label" to "楼层内容过滤",
         "wx_story_filter_all" to "整层原文",
@@ -7160,6 +7212,7 @@ object S {
         "wx_error_parse_failed" to "回复无法解析为消息，请重试",
         "wx_error_preset_mode_unreadable" to "强力破限模式的预设读不出（未选择或副本损坏），请重新选择，或在微信「提示词」设置里关闭强力破限模式",
         "wx_error_data_unreadable" to "手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据",
+        "wx_error_data_incompatible" to "本对话的微信数据与当前版本不兼容，已跳过读取（原数据保留，不会被覆盖）。建议新建对话；「清除本对话微信数据」功能暂未提供",
         "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
         "wx_contact_generate_user_turn" to "请按要求生成联系人。",
@@ -7395,11 +7448,11 @@ object S {
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
         "wx_settings_inject" to "微信上下文",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_chat_limit" to "聊天窗口注入条数",
         "wx_inject_moments_section" to "朋友圈",
         "wx_inject_single_section" to "私聊",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_single_window" to "私聊聊天窗口",
         "wx_inject_single_window_hint" to "私聊回复和 AI 代发共用的聊天记录条数，超出留最新的（1-2000）。",
         "wx_inject_group_section" to "群聊",
@@ -7697,11 +7750,11 @@ object S {
         "wx_map_send_message" to "发消息",
         "wx_map_call" to "打电话",
         "wx_map_encounter" to "去这里·偶遇",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_rename" to "改名",
         "wx_map_rename_hint" to "输入新的名字",
         "wx_map_far_tag" to "远方",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_status_none" to "还没有近况",
         "wx_map_greet" to "打招呼",
         "wx_map_enc_title" to "偶遇",
@@ -7819,22 +7872,36 @@ object S {
         "wx_nearby_gender_hint" to "作用于批量生成的性别要求与敲门候选（仅女性时男性不会来敲门）；世界书角色不受影响",
         "wx_nearby_edge_setting" to "灰色人群",
         "wx_nearby_edge_hint" to "关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃",
-        "wx_nearby_ctx_setting" to "附近的人上下文注入",
-        "wx_nearby_ctx_hint" to "附近的人的 AI 调用（批量生成 / 心情刷新 / 敲门裁决）能看到的材料；地图的在地图页 ⋯ 菜单里单独设置",
+        "wx_nearby_menu_ctx_gen" to "生成新人的材料",
+        "wx_nearby_menu_ctx_refresh" to "刷新心情的材料",
+        "wx_nearby_ctx_gen_title" to "生成新人上下文注入",
+        "wx_nearby_ctx_gen_hint" to "这些材料会随「换一批」与「按点题生成」的请求发给 AI；关掉某项 AI 就看不到对应内容。世界书扫描（世界书角色）不走这里的开关：固定使用 条目 + 角色卡 + 正文 + 我的身份，条目装载跟随微信世界书设置的字数预算",
+        "wx_nearby_ctx_refresh_title" to "刷新心情上下文注入",
+        "wx_nearby_ctx_refresh_hint" to "刷新心情的范围含已转正联系人——他们的心情跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案",
         "wx_ctx_character" to "角色卡背景",
+        "wx_ctx_desc_character" to "角色卡的世界观与人设，随请求发给 AI",
         "wx_ctx_world_book" to "世界书",
+        "wx_ctx_desc_world_book" to "选哪几本、全量还是关键词，沿用「微信世界书」设置",
         "wx_ctx_story" to "正文剧情",
+        "wx_ctx_desc_story" to "最近正文楼层；层数与过滤跟随「剧情上下文设置」",
         "wx_ctx_chats" to "微信聊天记录",
+        "wx_ctx_desc_chats" to "各会话（私聊与群聊）的最近消息，最多取 12 个会话",
         "wx_ctx_contacts" to "联系人档案",
-        "wx_ctx_moments" to "联系人朋友圈",
+        "wx_ctx_desc_contacts" to "联系人的身份、关系、来意、作息与住处（瘦身行，不含外貌细节）",
         "wx_ctx_nearby" to "已互动的附近的人",
+        "wx_ctx_desc_nearby" to "互动过但未转正的人：常在地点、来意与心情",
         "wx_ctx_feed" to "同城动态",
+        "wx_ctx_desc_feed" to "同城陌生人的最近动态；生成 / 刷新陌生人正对口",
         "wx_ctx_me" to "我的身份",
+        "wx_ctx_desc_me" to "「我」是谁；没有身份描述时 AI 按正文与世界观推断",
         "wx_ctx_story_floors" to "正文层数",
-        "wx_ctx_chat_limit" to "每会话条数",
-        "wx_ctx_chat_days" to "聊天天数",
-        "wx_ctx_moments_limit" to "朋友圈条数",
-        "wx_ctx_feed_limit" to "动态条数",
+        "wx_ctx_chat_limit" to "每会话取最近条数",
+        "wx_ctx_chat_days" to "只取最近天数",
+        "wx_ctx_chat_days_unlimited" to "填 -1 表示不限时间",
+        "wx_ctx_feed_limit" to "取最近条数",
+        "wx_ctx_inject_chars" to "单行截断字数",
+        "wx_ctx_inject_hint" to "0 = 不截；联系人段与附近的人段共用",
+        "wx_ctx_number_title" to "设置数值",
         "wx_nearby_blocklist_setting" to "黑名单",
         "wx_nearby_blocklist_hint" to "只记名字：AI 生成同名的人会被直接丢弃",
         "wx_nearby_blocklist_empty" to "黑名单是空的",
@@ -7868,6 +7935,12 @@ object S {
         "wx_shade_dark" to "违法",
         "wx_person_field_intent" to "来意",
         "wx_person_field_secret" to "秘密",
+        "wx_person_field_catchphrase" to "口头禅",
+        "wx_person_field_addressing" to "称呼习惯",
+        "wx_person_field_reply_rhythm" to "回复节奏",
+        "wx_person_field_text_habit" to "文字习惯",
+        "wx_profile_hidden_expand" to "展开",
+        "wx_profile_hidden_collapse" to "收起",
         "wx_person_field_knock_reason" to "TA 当时主动找你的原因",
         "wx_person_moments_entry" to "看 TA 的朋友圈",
         "wx_intent_chat" to "无聊想找人聊",
@@ -7914,9 +7987,11 @@ object S {
         "wx_nearby_worldbook_confirm" to "开始刷新",
         "wx_map_menu_context" to "地图上下文注入",
         "wx_map_ctx_title" to "地图上下文注入",
-        "wx_map_ctx_hint" to "这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关",
+        "wx_map_ctx_hint" to "这些材料会在地图初始化、全量重生成与增量修改时随请求发给 AI；关掉某项地图就看不到对应内容。正文层数跟随剧情上下文设置，微信聊天记录默认关，联系人朋友圈不再注入（定位会外泄联系人行踪）",
         "wx_inject_contact_chars" to "联系人行截断",
         "wx_inject_contact_chars_hint" to "微信→正文注入的联系人名单，每行超过这个字数就截断；0 = 不截。默认 200 能完整放下压缩后的档案",
-        "wx_ctx_inject_chars" to "注入行截断",
+        "wx_map_menu_copy" to "复制地图与人物信息",
+        "wx_person_knock_fallback" to "本地兜底",
+        "wx_nearby_menu_serial" to "刷新串行（先创建人，再刷心情）",
     )
 }

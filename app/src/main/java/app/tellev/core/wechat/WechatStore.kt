@@ -42,12 +42,19 @@ class WechatStore(private val layout: StDirectoryLayout) {
         return dir.resolve("$safe.json")
     }
 
-    suspend fun read(sessionId: String): WechatData = withContext(Dispatchers.IO) {
+    suspend fun read(sessionId: String): WechatData = readChecked(sessionId).first
+
+    /**
+     * [read] with the decode outcome kept: a document that exists but cannot be decoded comes
+     * back as an empty phone with the flag set, so the caller can tell the user the data is
+     * incompatible instead of silently presenting an empty phone. The file is left untouched.
+     */
+    suspend fun readChecked(sessionId: String): Pair<WechatData, Boolean> = withContext(Dispatchers.IO) {
         val file = fileFor(sessionId)
-        if (!file.toFile().isFile) return@withContext WechatData()
+        if (!file.toFile().isFile) return@withContext WechatData() to false
         runCatching {
             decodeDocument(file.toFile().readText())
-        }.getOrDefault(WechatData())
+        }.fold(onSuccess = { it to false }, onFailure = { WechatData() to true })
     }
 
     /** Decode one stored phone and apply the idempotent legacy repairs (bad AI replies) + map schema migration. */

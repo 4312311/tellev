@@ -403,6 +403,8 @@ data class WxNearbyChatMeta(
     val lastActiveSegment: String = "",
     /** 最近一次 TA 主动敲门的原因（个人卡展示 / 进打招呼提示词）。 */
     val knockReason: String = "",
+    /** 最近一次敲门是本地兜底（程序补的开场白，不是 AI 写的）；旧档没有 → false。 */
+    val knockFallback: Boolean = false,
     /** 最近一次敲门是否已在地图上被用户看到；默认 true 让老档不追溯亮徽章。 */
     val knockSeen: Boolean = true,
     /** 对方（AI）主动发来的加好友请求：true = 等用户处理（窗口弹层）。 */

@@ -248,12 +248,12 @@ object WechatWalletOps {
         return lines.takeLast(MONEY_LINE_LIMIT).joinToString("\n")
     }
 
-    /** 联系人名单段：昵称 + 关系，让历史明细里出现真实的人。 */
+    /** 联系人名单段：昵称 + 关系，让历史明细里出现真实的人（备注是展示项，不进请求）。 */
     fun contactsText(data: WechatData): String = data.contacts
         .filter { !it.blocked }
         .joinToString("\n") { contact ->
             buildString {
-                append("- ").append(contact.displayName())
+                append("- ").append(contactPromptName(contact))
                 val relation = WechatGreetingOps.contactRelationText(data, contact)
                 if (relation.isNotBlank()) append("（${relation}）")
             }

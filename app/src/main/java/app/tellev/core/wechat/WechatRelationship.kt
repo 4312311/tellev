@@ -291,7 +291,9 @@ object WechatRelationshipOps {
         milestoneIncremental: Boolean = false,
         expandNames: (String) -> String = { it },
     ): String {
-        val nick = contact.displayName().ifBlank { "TA" }
+        // 提示词里联系人只有昵称一个名字（remark 是用户私有的展示备注，不进请求）。
+        val promptName = contactPromptName(contact)
+        val nick = promptName.ifBlank { "TA" }
         val me = userInfo.nickname.ifBlank { "User" }
         val sb = StringBuilder(
             RULES_TEMPLATE
@@ -300,8 +302,7 @@ object WechatRelationshipOps {
                 .replace("{{msMode}}", msModeText(milestoneIncremental)),
         )
         sb.append("\n\n【TA 的资料】\n")
-        sb.append("名字：").append(contact.displayName())
-        if (contact.remark.isNotBlank()) sb.append("\n备注：").append(contact.remark)
+        sb.append("名字：").append(promptName)
         val relation = contact.profile.relationToMe.ifBlank { contact.relation }
         if (relation.isNotBlank()) sb.append("\n关系：").append(expandNames(relation))
         val persona = contact.profile.bio.ifBlank { contact.persona }
@@ -362,11 +363,12 @@ object WechatRelationshipOps {
         if (storyText.isNotBlank()) sb.append("\n\n【共享材料 · 正文剧情】\n").append(storyText)
         if (worldText.isNotBlank()) sb.append("\n\n【共享材料 · 世界设定】\n").append(worldText)
         for (m in contacts) {
-            val nick = m.contact.displayName().ifBlank { "TA" }
+            // 同单人版：提示词里只有一个身份名（昵称），备注不进请求。
+            val promptName = contactPromptName(m.contact)
+            val nick = promptName.ifBlank { "TA" }
             sb.append("\n\n【联系人：").append(nick).append("】\n")
             sb.append("【TA 的资料】\n")
-            sb.append("名字：").append(m.contact.displayName())
-            if (m.contact.remark.isNotBlank()) sb.append("\n备注：").append(m.contact.remark)
+            sb.append("名字：").append(promptName)
             val relation = m.contact.profile.relationToMe.ifBlank { m.contact.relation }
             if (relation.isNotBlank()) sb.append("\n关系：").append(expandNames(relation))
             val persona = m.contact.profile.bio.ifBlank { m.contact.persona }

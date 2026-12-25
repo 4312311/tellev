@@ -85,6 +85,11 @@ data class WxPoint(val x: Float, val y: Float)
 object WxMapRules {
     /** 重叠阈值：两点距 < 5% 画布即视为重叠（校验口径）。 */
     const val OVERLAP = 0.05f
+    /**
+     * 校验容差：提示词要求「点距 ≥ 0.05」，AI 恰好卡在 0.05（如 0.04/0.03 的 3-4-5 直角三角形）时
+     * float 算出来是 0.04999999，不容差就会把达标坐标判成重叠（2026-12-25 实测）。
+     */
+    const val OVERLAP_EPS = 1e-4f
     /** 布局阶段的图钉最小间距（7.5%）：校验过关后仍挨太近的，画布上再推开一档。 */
     const val PLACE_GAP = 0.075f
     /** 本地地点上限（超过整图兜底）。 */
@@ -200,7 +205,7 @@ class WxMapEngineReal : WxMapEngine {
             for (b in a + 1 until placed.size) {
                 val pa = placed[a].value
                 val pb = placed[b].value
-                if (WxMapLayoutMath.dist(pa.x, pa.y, pb.x, pb.y) < WxMapRules.OVERLAP) {
+                if (WxMapLayoutMath.dist(pa.x, pa.y, pb.x, pb.y) < WxMapRules.OVERLAP - WxMapRules.OVERLAP_EPS) {
                     // 报其中一侧（后者），避免同一个问题刷两条。
                     issues += WxMapIssue(placeName = pb.name, code = CODE_OVERLAP, message = "与「${pa.displayName}」距离过近")
                 }
@@ -248,6 +253,9 @@ class WxMapEngineReal : WxMapEngine {
                 }
             }
             // ③ 拥挤：沿连线方向推开到 ≥ PLACE_GAP（比校验阈值大一档，据点太近的地图整体更松；多点迭代几轮）。
+            // 只有真的重叠（< OVERLAP，校验会报错）才算「坐标已修正」；PLACE_GAP 档的松排是正常布局
+            // 调整——2026-12-25 之前任意两点略近就把 corrected 置真，画布上「部分坐标已修正」常驻不灭。
+            val crowded = BooleanArray(local.size)
             val pushRnd = Random(wxMapSeed(map.id, FEATURE_OVERLAP_PUSH))
             var rounds = 0
             while (rounds < 12) {
@@ -258,6 +266,10 @@ class WxMapEngineReal : WxMapEngine {
                         val b = pins[j]
                         val d = WxMapLayoutMath.dist(a.x, a.y, b.x, b.y)
                         if (d >= WxMapRules.PLACE_GAP) continue
+                        if (d < WxMapRules.OVERLAP) {
+                            crowded[i] = true
+                            crowded[j] = true
+                        }
                         val need = (WxMapRules.PLACE_GAP - d) / 2f + 0.004f
                         val dirX: Float
                         val dirY: Float
@@ -278,15 +290,13 @@ class WxMapEngineReal : WxMapEngine {
                             WxMapLayoutMath.clampMargin(b.x + dirX * need),
                             WxMapLayoutMath.clampMargin(b.y + dirY * need),
                         )
-                        fixed[i] = true
-                        fixed[j] = true
                         moved = true
                     }
                 }
                 if (!moved) break
                 rounds++
             }
-            corrected = fixed.any { it }
+            corrected = fixed.any { it } || crowded.any { it }
         }
 
         val placedPins = local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) }

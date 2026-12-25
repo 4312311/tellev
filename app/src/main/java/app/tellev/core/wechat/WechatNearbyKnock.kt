@@ -20,6 +20,8 @@ internal object WechatNearbyKnock {
         val name: String = "",
         /** 她为什么主动找用户（真实动机；V2 §8.1 落 [WxGreetingChat.knockReason]）。 */
         val reason: String = "",
+        /** true = 这条不是 AI 写的，是 [fallbackOpening] 的本地兜底（UI 标注「本地兜底」）。 */
+        val fallback: Boolean = false,
     )
 
     /** 批量生成里新人敲门的上限（V3 §2.2①：最多 2 人，无打分门槛）。 */
@@ -171,9 +173,13 @@ internal object WechatNearbyKnock {
         val text: String = "",
     )
 
+    /** 名字的宽松形态：只留字母数字（去掉空格 / 标点 / 引号 / 括号），用来对回模型写毛了的名字。 */
+    private fun looseName(s: String): String = s.filter { it.isLetterOrDigit() }
+
     /**
-     * 解析心情刷新回复里的 `knocks` 字段：按名字（精确，其次包含）对回 [WxNearbyPerson.id]，
-     * 匹配不到的整条丢弃；没给 [data] 只解析（调用方自行对 id）。
+     * 解析心情刷新回复里的 `knocks` 字段：按名字（精确 → 去标点后精确 → 包含）对回
+     * [WxNearbyPerson.id]，匹配不到的整条丢弃；没给 [data] 只解析（调用方自行对 id）。
+     * 2026-12-25 加去标点匹配：模型写成「江棠（邻居）」/ `江棠 ` 之类以前直接丢弃 → 走兜底。
      */
     fun parseKnockEvents(reply: String, data: WechatData? = null): List<KnockEvent> {
         val obj = WechatNearbyGenerator.replyJsonObject(reply) ?: return emptyList()
@@ -188,7 +194,9 @@ internal object WechatNearbyKnock {
                 events += KnockEvent(personId = "", text = text, name = name, reason = dto.reason.trim())
                 continue
             }
+            val loose = looseName(name)
             val person = data.nearbyPeople.firstOrNull { it.name == name }
+                ?: loose.takeIf { it.isNotEmpty() }?.let { l -> data.nearbyPeople.firstOrNull { looseName(it.name) == l } }
                 ?: data.nearbyPeople.firstOrNull { it.name.contains(name) || name.contains(it.name) }
                 ?: continue
             events += KnockEvent(personId = person.id, text = text, name = name, reason = dto.reason.trim())

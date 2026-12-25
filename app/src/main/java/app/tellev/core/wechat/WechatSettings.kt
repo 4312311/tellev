@@ -94,8 +94,10 @@ fun normalizeNearbyGenderMode(mode: String?): String =
     if (mode in WX_NEARBY_GENDER_MODES) mode!! else WX_NEARBY_GENDER_FEMALE_ONLY
 
 /**
- * 地图 / 附近的人模块 AI 调用的材料配置（V2 §2.4）：总开关一组，各调用只取自己用得上的
- * 材料（§2.5）。世界书的「哪几本 / 全量还是关键词 / 字数上限」沿用微信世界书设置，不重复配置。
+ * 地图 / 附近的人模块 AI 调用的材料配置（V2 §2.4，2026-12-24 复核后修订）：总开关一组，
+ * 各调用只取自己用得上的材料（§2.5）。世界书的「哪几本 / 全量还是关键词 / 字数上限」
+ * 沿用微信世界书设置，不重复配置。联系人朋友圈已退出材料（AI 生成的朋友圈定位会外泄
+ * 联系人行踪，且对定位无增量贡献）；聊天记录是熟人信息，生成 / 刷新陌生人用不上，默认关。
  */
 @Serializable
 data class WxModuleContextSettings(
@@ -105,27 +107,23 @@ data class WxModuleContextSettings(
     val worldBook: Boolean = true,
     /** 正文最近剧情。 */
     val story: Boolean = true,
-    /** 微信聊天记录。 */
-    val chats: Boolean = true,
+    /** 微信聊天记录（熟人信息，默认关）。 */
+    val chats: Boolean = false,
     /** 每个会话取最近几条。 */
     val chatLimit: Int = 20,
     /** 只取几天内（微信时间）；-1 = 不限。 */
     val chatDays: Int = 3,
-    /** 联系人档案（名字、关系、身份）。 */
+    /** 联系人档案（名字、关系、身份、住处；模块路径走瘦身行）。 */
     val contacts: Boolean = true,
-    /** 联系人朋友圈。 */
-    val moments: Boolean = true,
-    /** 朋友圈取最近几条。 */
-    val momentsLimit: Int = 20,
     /** 已互动的附近的人档案。 */
     val nearby: Boolean = true,
-    /** 同城动态。 */
+    /** 同城动态（陌生人内容，生成 / 刷新陌生人正对口，默认开）。 */
     val feed: Boolean = true,
     /** 同城动态取最近几条。 */
     val feedLimit: Int = 30,
     /**
      * 注入行截断长度（字符数；0 = 不截）：【微信联系人】与【已互动的附近的人】两段**共用**
-     * 这一个值，每行超长即截。统一档案压缩行一般 130~180 字，默认 240 能完整放下。
+     * 这一个值，每行超长即截。模块路径联系人瘦身行 60~90 字、附近行更短，默认 240 富余。
      */
     val injectChars: Int = 240,
     /** 「我」的身份。 */
@@ -204,6 +202,14 @@ data class WechatSettings(
     val worldBookIds: List<String> = emptyList(),
     /** Character budget for the attached world books per request; 0 = unlimited. */
     val worldBookCharLimit: Int = 50000,
+    /**
+     * 「去除条目内的脚本」（默认开，手机级，与 [worldBookCharLimit] 同级）：开 = 世界书条目里
+     * 嵌的脚本（EJS 等模板）不执行，发送前整段去掉只留文字（[WechatPromptKit.stripWorldScripts]），
+     * 微信各请求的世界书文字都走这一份；关 = 强力破限模式下把选中的条目改成常驻、整本书交给
+     * 预设引擎按预设位置注入（[WechatComms.worldBooksForEngine]），普通模式下脚本原文照发。
+     * 选哪些条目一律由微信「世界书设置」决定，与本开关无关。
+     */
+    val worldBookStripScripts: Boolean = true,
     /** Legacy app-wide entry exclusions (see [worldBookIds]); seeds [WechatSessionSettings] once. */
     val worldBookExcludedEntries: Map<String, List<String>> = emptyMap(),
     /** Legacy app-wide extra picks (see [worldBookIds]); seeds [WechatSessionSettings] once. */
@@ -376,16 +382,34 @@ data class WechatSettings(
      */
     val nearbyEdgePeople: Boolean = true,
     /**
+     * 附近的人刷新串行（2026-12-25，默认开）：开 = 「刷新随机陌生人」先创建人、落库后再刷心情，
+     * 「刷新世界书陌生人」先扫世界书再刷心情——同一时刻只有一个 LLM 请求在跑，且心情刷新
+     * 看得到刚建的人；关 = 两路请求并发（旧默认）。入口：附近的人页右上角 ⋯ 菜单。
+     */
+    val nearbySerialRefresh: Boolean = true,
+    /**
      * 地图类 AI 调用（初始化 / 全量重生成 / 增量）的材料配置（[WxModuleContextSettings]）：
      * 地图页 ⋯ 菜单「上下文注入设置」编辑。聊天记录默认关——地图初始化时手机上基本没有
-     * 聊天内容，全量重生成的地名线索主要在正文与档案里（旧存档已存的 true 保持不变）。
+     * 聊天内容，全量重生成的地名线索主要在正文与档案里。
      */
-    val mapContext: WxModuleContextSettings = WxModuleContextSettings(chats = false),
+    val mapContext: WxModuleContextSettings = WxModuleContextSettings(),
     /**
-     * 附近的人类 AI 调用（批量生成 / 心情刷新 / 敲门裁决）的材料配置：单独一组，
-     * 放「地图与附近的人」设置页。与地图拆开各管各的（2026-12-24）。
+     * 附近的人「生成新人」（换一批 / 首推 / 用户点题）调用的材料配置：单独一组。
+     * 入口在附近的人页右上角 ⋯ 菜单（2026-12-25 从「我」页迁来）。
      */
     val nearbyContext: WxModuleContextSettings = WxModuleContextSettings(),
+    /**
+     * 附近的人「刷新心情」调用的材料配置（2026-12-25 拆分）：刷新范围含已转正联系人，
+     * 聊天记录默认开——他们的心情要跟着和用户的微信聊天走；世界书默认关——被刷新者的
+     * 档案已带世界观烙印。联系人名单段 / 附近名单段 / 单行截断不是这个调用的材料
+     * （转正联系人在刷新名单里自带瘦身档案），设置页不显示这三节。
+     */
+    val refreshContext: WxModuleContextSettings = WxModuleContextSettings(chats = true, worldBook = false),
+    /**
+     * 一次性迁移标记（2026-12-24 复核）：附近通道首版默认值全开（含聊天记录）且随设置落盘，
+     * 数据类默认值改了也救不回已存档的 true——首读时把 nearbyContext.chats 纠回 false。
+     */
+    val nearbyCtxDefaultsMigrated: Boolean = false,
 ) {
     /**
      * 请求组装用的有效条数：开关关着 = 0（不截断、全部全文）。
@@ -403,9 +427,29 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         val root = settingsStore.getSettings(EXTENSION_ID)
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
         migrateCallPromptTier(migrateLegacyCustomApi(json.decodeFromJsonElement(
-            WechatSettings.serializer(), migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(element.jsonObject)),
+            WechatSettings.serializer(),
+            migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(migrateNearbyCtxDefaults(element.jsonObject))),
         )))
     }.getOrDefault(WechatSettings())
+
+    /**
+     * 附近通道材料默认值迁移（2026-12-24 复核）：首版 [WxModuleContextSettings] 全开且
+     * encodeDefaults 把 nearbyContext.chats=true 落了盘，数据类默认改了也救不回已存档。
+     * 在 JSON 层做（同 [migrateLegacyInjectLimits] 的版本标记法）：旧档没有
+     * `nearbyCtxDefaultsMigrated` 键（字段那时不存在）→ 把 nearbyContext.chats 纠回 false
+     * 并写标记；新存档的键永远在盘上（encodeDefaults），不再被动——用户后来自己开的
+     * true 不动。联系人朋友圈材料同版退出，字段已删、按未知键忽略，无需纠。
+     */
+    private fun migrateNearbyCtxDefaults(obj: JsonObject): JsonObject {
+        if ("nearbyCtxDefaultsMigrated" in obj) return obj
+        val ctx = obj["nearbyContext"] as? JsonObject ?: return obj
+        val chats = ctx["chats"] as? JsonPrimitive ?: return obj
+        if (chats.content != "true") return obj
+        return JsonObject(obj.toMutableMap().apply {
+            put("nearbyContext", JsonObject(ctx.toMutableMap().apply { put("chats", JsonPrimitive(false)) }))
+            put("nearbyCtxDefaultsMigrated", JsonPrimitive(true))
+        })
+    }
 
     /**
      * 「视频通话提示词」槽位分档位之前不存在 call 的档位记录：旧存档里没有这一项的，按当前

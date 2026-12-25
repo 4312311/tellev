@@ -13,6 +13,7 @@ import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
+import app.tellev.core.model.WorldBook
 import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.prompt.PromptBuildRequest
 import app.tellev.core.prompt.PromptBuildResult
@@ -746,7 +747,11 @@ class WechatComms(
                             WechatPromptKit.buildChatMacros(data, chat, clock),
                         )
                     } else ""
-                    listOf(slot, frame, topicRule).filter { it.isNotBlank() }.joinToString("\n\n")
+                    // 位置声明（2026-12-25）：临时会话与私聊一样每轮必带 <location>。
+                    listOf(
+                        WechatPromptKit.WECHAT_WORLD_LINE, slot, frame, topicRule,
+                        WechatGreetingOps.greetingLocationSection(person, data),
+                    ).filter { it.isNotBlank() }.joinToString("\n\n")
                 }
                 val messages = withContext(Dispatchers.Default) {
                     buildPresetModeGreetingMessages(
@@ -772,6 +777,7 @@ class WechatComms(
                     knockReason = knockReason,
                     mediaTier = mediaTier,
                     topicCards = topicCardsOn,
+                    locationSection = WechatGreetingOps.greetingLocationSection(person, data),
                 )
                 val generated = runModuleGeneration(prompt, userTurn)
                 if (generated.ok) {
@@ -792,24 +798,69 @@ class WechatComms(
             windowOpen: () -> Boolean,
         ): RoundApply {
             val segmentKey = WechatTimeFormat.nearbySegmentKey(clock)
+            val tier = settings.slotTier(WechatPromptSlot.SINGLE)
             val turn = WechatGreetingOps.parseGreetingTurn(
                 reply,
                 chat = chat,
                 data = data,
                 personId = chatId,
                 nowMillis = clock,
-                mediaTier = settings.slotTier(WechatPromptSlot.SINGLE),
+                mediaTier = tier,
             )
-            if (turn.messages.isEmpty()) return RoundApply(emptyList(), actedOnly = false)
-            store.update(sessionId) { WechatGreetingOps.applyGreetingTurn(it, chatId, turn, segmentKey) }
+            // 与正式聊天对齐（2026-12-25，ContactRoundStrategy.apply 同款）：动作行（领取红包 / 收退转账）
+            // 走同一条 actionsFromLines——陌生人按 peerName 解析；[视频来电] 置待处理来电。
+            val person = data.nearbyPeople.firstOrNull { it.id == chatId }
+            val storeChat = NearbyChatStore.chat(data, chatId) ?: chat
+            val storeChatId = storeChat.id
+            val actions = WechatReplyAssembler.actionsFromLines(
+                storeChat.copy(messages = storeChat.messages + turn.messages), data, turn.actionLines, peerName = person?.name,
+            )
+            var incomingCall = WechatReplyAssembler.acceptsIncomingCall(storeChat, tier, turn.actionLines)
+            if (turn.messages.isEmpty() && actions.isEmpty() && !incomingCall) return RoundApply(emptyList(), actedOnly = false)
+            // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
+            if (!enabled()) return RoundApply(emptyList(), actedOnly = false)
+            val written = runCatching {
+                store.update(sessionId) { current ->
+                    val afterTurn = WechatGreetingOps.applyGreetingTurn(current, chatId, turn, segmentKey)
+                    val currentChat = NearbyChatStore.chat(current, chatId) ?: return@update current
+                    // <location> 块与 [定位] 行都更新陌生人的位置（与正式聊天同一事务口径）。
+                    WechatLocationOps.applyReplyLocations(
+                        WechatLocationOps.applyChatReplyLocations(
+                            WechatReplyAssembler.applyActions(afterTurn, currentChat.id, actions),
+                            reply,
+                        ),
+                        currentChat.id, turn.lines,
+                    )
+                }
+            }.getOrNull()
+            if (incomingCall) {
+                val pending = WxPendingCall(
+                    id = "call-in-${java.util.UUID.randomUUID()}",
+                    contactId = chatId,
+                    createdAtMillis = clock,
+                )
+                runCatching {
+                    store.update(sessionId) { current ->
+                        WechatReplyAssembler.withIncomingCall(current, pending, missedText = UiStrings.get(S.wx_call_missed))
+                    }
+                }.onFailure { incomingCall = false }
+            }
+            if (written == null) {
+                // 会话落盘失败：只剩来电（独立事务）时算成功的一轮，否则按失败处理。
+                return RoundApply(emptyList(), actedOnly = incomingCall, incomingCall = incomingCall)
+            }
             // 档位允许的图片 / 视频：落地后在后台按同一条媒体管线生成（文字先落地、图后填，
             // 与正式聊天同一口径；生图不扣住这一轮的忙态 / 计时）。
             val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
             if (media.isNotEmpty()) {
-                val job: suspend () -> Unit = { startMedia(sessionId, chatId, media) }
+                val job: suspend () -> Unit = { startMedia(sessionId, storeChatId, media) }
                 if (mediaScope != null) mediaScope.launch { job() } else job()
             }
-            return RoundApply(added = turn.messages, actedOnly = false)
+            return RoundApply(
+                added = turn.messages,
+                actedOnly = turn.messages.isEmpty(),
+                incomingCall = incomingCall,
+            )
         }
     }
 
@@ -827,6 +878,22 @@ class WechatComms(
     /** The slot whose rules one window's request is built from (see [WechatPromptKit.buildChatSystemPrompt]). */
     private fun chatPromptSlot(chat: WxChat): WechatPromptSlot =
         if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE
+
+    /**
+     * 单聊窗口的位置声明段（[WechatLocationPrompt.singleChatTailSection]）：对端是正式联系人或
+     * 临时会话的附近陌生人；带上双方此刻已知的位置。群聊 / 没地图 / 没词典 → 空串。
+     */
+    private fun chatLocationSection(data: WechatData, chat: WxChat): String {
+        if (chat.type != WX_CHAT_SINGLE || chat.contactId.isEmpty()) return ""
+        val contact = data.contact(chat.contactId)
+        val nearby = if (contact == null) data.nearbyPeople.firstOrNull { it.id == chat.contactId } else null
+        val peerName = contact?.displayName()?.ifBlank { null } ?: nearby?.name ?: return ""
+        return WechatLocationPrompt.singleChatTailSection(
+            peerName, data.map,
+            peerPlace = contact?.placeName.orEmpty().ifBlank { nearby?.placeName.orEmpty() },
+            myPlace = data.map?.myPlace.orEmpty(),
+        ).orEmpty()
+    }
 
     /** 本窗口的聊天历史条数：私聊 / 群聊各用各的设置（此前共用一个值，本版拆开）。 */
     private fun WechatSettings.windowHistoryLimit(chat: WxChat): Int =
@@ -904,7 +971,8 @@ class WechatComms(
             settings.slotTier(chatPromptSlot(chat)),
             mediaFullCount = settings.effectiveMediaPromptFullCount,
         )
-        val worldText = buildWorldText(sessionId, settings, background)
+        // 世界书文字（剥脚本份）；关键词扫描并入最近聊天记录（设计 §8，与请求里发的是同一份）。
+        val worldText = buildWorldText(sessionId, settings, background, extraScanText = historyText)
         // 陌生人的视频通话（临时会话 + 通话轮）：简版 persona 换成完整陌生人框架（场景行 +
         // 「陌生人提示词」槽位 + 档案 / 心情 / 隐藏层），与文字聊天同一份做人规则；文字聊天轮
         // 不走这里（NearbyRoundStrategy），AI 代发等无通话场景不受影响。
@@ -1001,6 +1069,8 @@ class WechatComms(
                 WechatPromptKit.worldBookHasImageRules(worldText),
                 // 支持通话档位的历史通话行兜底（通话轮次不加：通话规则要求写这些行）。
                 callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
+                // 单聊（私聊 / 临时会话）的位置声明段（2026-12-25：预设模式此前漏了）。
+                locationSection = chatLocationSection(data, chat),
             )
         } else {
             WechatPromptKit.presetModeCallTail(
@@ -1118,8 +1188,13 @@ class WechatComms(
         tailText: String,
     ): List<PromptMessage> {
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
-        val floors = if (historyText.isBlank()) emptyList() else listOf(
+        // 世界书按「去除条目内的脚本」分流（设计 §7）：开 = 剥好的文字垫成「世界设定」楼层
+        // （在打招呼记录之前，关键词扫描并入这份记录）；关 = 整本书副本交给引擎按预设位置注入。
+        val strip = settings.worldBookStripScripts
+        val worldText = if (strip) buildWorldText(sessionId, settings, background, extraScanText = historyText) else ""
+        val worldBooks = if (strip) emptyList() else worldBooksForEngine(sessionId, settings)
+        val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
+        val floors = worldFloors + (if (historyText.isBlank()) emptyList() else listOf(
             ChatMessage(
                 id = "wxg-history",
                 role = MessageRole.Assistant,
@@ -1127,7 +1202,7 @@ class WechatComms(
                 content = historyText,
                 createdAtMillis = 0L,
             ),
-        )
+        ))
         val macroFloors = floors + ChatMessage(
             id = "wxg-input",
             role = MessageRole.User,
@@ -1170,9 +1245,12 @@ class WechatComms(
     ): CallRoundResult = runRound(sessionId, NearbyRoundStrategy(sessionId, personId, userTurnText, mediaScope)) { true }
 
     /**
-     * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（头部
-     * 说明 + 「TA 参加的群聊记录」垫在最前）、手机世界书、「历史保持连续」metadata、宏
-     * 上下文（含本轮输入楼层）。回复剔除待回复消息后发 [historyMessages]；代发传全量。
+     * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（世界书
+     * 楼层 + 头部说明 + 「TA 参加的群聊记录」垫在最前）、手机世界书、「历史保持连续」
+     * metadata、宏上下文（含本轮输入楼层）。回复剔除待回复消息后发 [historyMessages]；
+     * 代发传全量。世界书按「去除条目内的脚本」分流（设计 §7）：开 = 剥好脚本的文字一份
+     * 垫成「世界设定」楼层（历史为空时单独补），引擎不拿整本书；关 = 整本书（副本）交给
+     * 引擎按预设位置注入，不垫楼层。
      */
     private suspend fun presetModeRequest(
         sessionId: String,
@@ -1189,7 +1267,6 @@ class WechatComms(
     ): PromptBuildRequest {
         val background = storyBackground(sessionId, data.userInfo.nickname)
         val tier = settings.slotTier(chatPromptSlot(chat))
-        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
         val cardName = contactCardName(data, chat)
             ?: background.characterName.takeIf { it.isNotBlank() }
             ?: data.chatPromptName(chat).ifBlank { "Assistant" }
@@ -1217,12 +1294,21 @@ class WechatComms(
             tier,
             settings.effectiveMediaPromptFullCount,
         )
+        val strip = settings.worldBookStripScripts
+        // 世界书：开 = 剥脚本文字一份（关键词扫描并入聊天记录，§8）；关 = 整本书副本进引擎。
+        val worldText = if (strip) {
+            buildWorldText(sessionId, settings, background, extraScanText = floors.joinToString("\n") { it.content })
+        } else ""
+        val worldBooks = if (strip) emptyList() else worldBooksForEngine(sessionId, settings)
+        val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
         // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
         // 不影响注入落位；「历史保持连续」开着时它们紧跟在注入块之后、贴着历史第一条。
-        val floorsWithHeader = if (floors.isEmpty()) floors else
+        // 历史为空时说明行本来就不插，但世界书楼层仍要垫上（开关开）。
+        val floorsWithHeader = if (floors.isEmpty()) worldFloors else
             WechatPromptKit.presetModeHeaderFloors(
                 data, chat, settings.peerGroupText(data, chat), settings.memberPrivateText(data, chat),
+                worldText = worldText,
             ) + floors
         return PromptBuildRequest(
             character = WechatPromptKit.presetModeCharacter(cardName, personaText, background.characterContext),
@@ -1257,11 +1343,25 @@ class WechatComms(
      * floors instead ([WechatPromptKit.keyedWorldEntries], scan depth from the story's world
      * info settings, per-entry overrides honored). The entries are story text, so their
      * `{{user}}`/`{{char}}` resolve like the card's ([StoryBackground.expand]).
+     * 「去除条目内的脚本」开关开着时（[WechatSettings.worldBookStripScripts]），条目先剥脚本
+     * （[WechatPromptKit.stripWorldScripts]）、剥空的丢弃不占预算，再宏展开、再进预算；
+     * 关着时脚本原文照发（原行为）。[extraScanText] 是关键词扫描的追加材料（设计 §8，
+     * 聊天类请求传最近聊天记录），拼在每个深度的扫描文本后面。
      */
-    private suspend fun buildWorldText(sessionId: String, settings: WechatSettings, background: StoryBackground): String {
+    private suspend fun buildWorldText(
+        sessionId: String,
+        settings: WechatSettings,
+        background: StoryBackground,
+        extraScanText: String = "",
+    ): String {
         if (settings.worldBookIds.isEmpty()) return ""
-        val chunks = worldBookView(sessionId, settings).values.flatMap { active ->
-            active.map { background.expand(it.content.trim()) }
+        val strip = settings.worldBookStripScripts
+        val chunks = worldBookView(sessionId, settings, extraScanText).values.flatMap { active ->
+            active.mapNotNull { entry ->
+                val raw = entry.content.trim()
+                val text = if (strip) WechatPromptKit.stripWorldScripts(raw) else raw
+                if (text.isBlank()) null else background.expand(text)
+            }
         }
         return WechatPromptKit.fitCharBudget(chunks, settings.worldBookCharLimit).joinToString("\n\n")
     }
@@ -1271,11 +1371,21 @@ class WechatComms(
      * 与聊天请求 [buildWorldText] 同一套判定（[WechatPromptKit.keyedWorldEntries]、同一份正文
      * 楼层、同一个 `worldInfoSettings.scanDepth`），微信侧手动勾选/排除条目一并计入。
      * 世界书扫描与指纹比对都读这一份，保证「看到的」与「聊天注入的」一致。
+     * [extraScanText]：关键词扫描的追加材料（聊天类请求传最近聊天记录，设计 §8），
+     * 不传时只扫正文（「世界书设置」页的统计口径）。
      */
-    suspend fun worldBookView(sessionId: String, data: WechatData): Map<String, List<WorldBookEntry>> =
-        worldBookView(sessionId, settingsStore.load().forSession(data))
+    suspend fun worldBookView(
+        sessionId: String,
+        data: WechatData,
+        extraScanText: String = "",
+    ): Map<String, List<WorldBookEntry>> =
+        worldBookView(sessionId, settingsStore.load().forSession(data), extraScanText)
 
-    private suspend fun worldBookView(sessionId: String, settings: WechatSettings): Map<String, List<WorldBookEntry>> {
+    private suspend fun worldBookView(
+        sessionId: String,
+        settings: WechatSettings,
+        extraScanText: String = "",
+    ): Map<String, List<WorldBookEntry>> {
         if (settings.worldBookIds.isEmpty()) return emptyMap()
         val keyed = !settings.worldBookAlwaysInject
         // 关键词模式的扫描材料：正文楼层全文（逐条留好，各条目的扫描深度从末尾往前取）。
@@ -1283,7 +1393,10 @@ class WechatComms(
         val scanDepth = if (keyed) {
             runCatching { dataStore.readWorldInfoSettings().scanDepth }.getOrDefault(12)
         } else 0
-        val scanTextOf = WechatPromptKit.depthScanText(storyMessages, scanDepth)
+        val baseScanTextOf = WechatPromptKit.depthScanText(storyMessages, scanDepth)
+        // 追加扫描材料（聊天记录）拼在每个深度的扫描文本后面（§8）。
+        val scanTextOf: (WorldBookEntry) -> String =
+            if (extraScanText.isBlank()) baseScanTextOf else { entry -> baseScanTextOf(entry) + "\n" + extraScanText }
         // 转正的附近的人（第 2 类世界书角色 / 1、3 类档案）要强制注入的条目 id（WechatModuleHooks）。
         val hookPhone = readPhone(sessionId)
         val views = LinkedHashMap<String, List<WorldBookEntry>>()
@@ -1299,6 +1412,23 @@ class WechatComms(
             }
         }
         return views
+    }
+
+    /**
+     * 「去除条目内的脚本」开关关着时给预设引擎的世界书副本（设计 §5.3）：[worldBookView]
+     * 选出条目，按 insertionOrder（view 已排好）按原文长度先过一遍字数预算（超限的条目算
+     * 未选中），再返回每本书的副本——选中的条目改成常驻（`constant = true`、`keys = emptyList()`、
+     * `enabled = true`），未选中的置 `enabled = false`（条目不删除，引擎的 `getwi` 目录要整本书）。
+     * 改常驻的原因：引擎会拿本轮聊天内容再扫一遍关键词，模块任务的聊天内容只有一句触发语，
+     * 不改常驻的话这里选好的关键词条目会被引擎再筛掉一次。
+     */
+    private suspend fun worldBooksForEngine(sessionId: String, settings: WechatSettings): List<WorldBook> {
+        if (settings.worldBookIds.isEmpty()) return emptyList()
+        val views = worldBookView(sessionId, settings)
+        return settings.worldBookIds.mapNotNull { id ->
+            val book = runCatching { dataStore.readWorldBook(id) }.getOrNull() ?: return@mapNotNull null
+            WechatPromptKit.worldBookForEngine(book, views[id].orEmpty(), settings.worldBookCharLimit)
+        }
     }
 
     /**
@@ -1461,7 +1591,7 @@ class WechatComms(
 
     /**
      * 模块任务的统一 AI 出口（V2）：按 [WechatSettings.presetMode] 分两条路径——
-     *  - **普通路径**：与旧 [runModuleGeneration] 同构（system = instruction，user = userTurn），
+     *  - **普通路径**：与旧 [runModuleGeneration] 同构（system = 三段拼接，user = userTurn），
      *    唯一差别是设置改读 [forSession]（会话级世界书勾选生效）；开关关着且产出为空时
      *    报错文案带「可开启强力破限模式后重试」（灰色内容普通路径常被拒）。
      *  - **预设路径**：复用聊天预设路径的构造骨架（合成任务卡 / persona / 正文楼层 +
@@ -1492,7 +1622,8 @@ class WechatComms(
 
     /** 模块任务的普通路径：产出为空且开关关着 → 报错文案带「可开启强力破限模式后重试」。 */
     private suspend fun runModuleTaskNormal(config: ProviderConfig, settings: WechatSettings, task: WxModuleTask): WxModuleGeneration {
-        return when (val generated = runGeneration(config, task.instruction, task.userTurn, settings)) {
+        // 三段拼一个 system（设计 §6.3）：【任务】从最前挪到末尾、开头换成一句定位。
+        return when (val generated = runGeneration(config, task.prompt.joined(), task.userTurn, settings)) {
             is Generated.Text -> WxModuleGeneration(true, text = generated.value)
             Generated.Empty -> WxModuleGeneration(
                 false,
@@ -1511,11 +1642,15 @@ class WechatComms(
     internal var fallbackNotice: ((String) -> Unit)? = null
 
     /**
-     * 模块预设路径的消息列表（Exposed for tests）：合成任务卡（description = 任务说明，
-     * scenario = 联系人 / 附近的人 / 朋友圈 / 同城动态材料）+ persona = 我 + 正文最近楼层
-     * （聊天记录垫在最前，system 楼层不计 depth）+ 手机世界书 + 「历史保持连续」metadata；
-     * 尾注 = 模块任务声明（压轴）。代发同款：摘掉预设的 assistant 预填——那是对方台词的
-     * 开场，垫在后台任务前面只会把人带偏。
+     * 模块预设路径的消息列表（Exposed for tests），三段式落位（设计 §6.4）：
+     * 第 0 条 system = head（[WechatPromptKit.withPresetModeHead]）→ 预设自己的条目
+     * （开场 / persona / 世界信息位；开关关时引擎在这附近注入世界书条目）→ 「参考材料」
+     * 一个楼层（材料按会话采集，开关开时含剥好脚本的世界书文字）→ user 触发语 →
+     * 预设历史后的条目 → 末条 system = 【任务要求】+ task + 压制声明
+     * （[wxModuleTaskTail]，沿 [WechatPromptKit.withPresetModeTail] 的落位：预设带
+     * assistant 预填时插在预填之前）。合成卡 description 只放一句任务定位，不再放整块
+     * 提示词。代发同款：摘掉预设的 assistant 预填——那是对方台词的开场，垫在后台任务
+     * 前面只会把人带偏。
      */
     suspend fun buildPresetModeModuleMessages(
         sessionId: String,
@@ -1527,47 +1662,36 @@ class WechatComms(
         engine: PromptEngine,
         task: WxModuleTask,
     ): List<PromptMessage> {
-        val ctx = task.context
-        val scenario = listOf(
-            ctx.contacts.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.CONTACTS)}】\n$it" },
-            ctx.nearby.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.NEARBY)}】\n$it" },
-            ctx.moments.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.MOMENTS)}】\n$it" },
-            ctx.feed.takeIf { it.isNotBlank() }?.let { "【${WxModuleContext.headerOf(WxModuleMaterials.FEED)}】\n$it" },
-        ).filterNotNull().joinToString("\n\n")
-        val worldBooks = settings.worldBookIds.mapNotNull { id -> runCatching { dataStore.readWorldBook(id) }.getOrNull() }
-        // 材料楼层（system，垫在最前）：微信聊天记录 + 正文最近剧情。
-        val floors = mutableListOf<ChatMessage>()
-        if (ctx.chats.isNotBlank()) {
-            floors += ChatMessage(
-                id = "wxm-chats",
-                role = MessageRole.System,
-                name = "",
-                content = "【微信聊天记录】以下是用户最近的微信聊天记录（节选）：\n${ctx.chats}",
-                createdAtMillis = 0L,
-            )
-        }
-        if (ctx.story.isNotBlank()) {
-            floors += ChatMessage(
-                id = "wxm-story",
-                role = MessageRole.System,
-                name = "",
-                content = "【${WxModuleContext.headerOf(WxModuleMaterials.STORY)}】\n${ctx.story}",
-                createdAtMillis = 0L,
-            )
-        }
         val userInput = task.userTurn
-        val macroFloors = floors + ChatMessage(
-            id = "wxm-input",
-            role = MessageRole.User,
-            name = data.userInfo.nickname.ifBlank { "User" },
-            content = userInput,
-            createdAtMillis = nowMillis,
+        val macroFloors = listOf(
+            ChatMessage(
+                id = "wxm-input",
+                role = MessageRole.User,
+                name = data.userInfo.nickname.ifBlank { "User" },
+                content = userInput,
+                createdAtMillis = nowMillis,
+            ),
         )
+        // 材料楼层：一个 system 楼层装整段（materials 段已带【参考材料】行）。
+        val materialFloors = if (task.prompt.materials.isBlank()) emptyList() else listOf(
+            ChatMessage(
+                id = "wxm-materials",
+                role = MessageRole.System,
+                name = "",
+                content = task.prompt.materials,
+                createdAtMillis = 0L,
+            ),
+        )
+        val worldBooks = if (settings.worldBookStripScripts) emptyList() else worldBooksForEngine(sessionId, settings)
         val out = engine.build(
             PromptBuildRequest(
-                character = WechatPromptKit.presetModeCharacter("地图与附近的人", task.instruction, scenario),
-                persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, ctx.me),
-                messages = floors,
+                character = WechatPromptKit.presetModeCharacter(
+                    "微信后台任务",
+                    wxModuleTaskPositioning(task.kind),
+                    scenario = "",
+                ),
+                persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, description = ""),
+                messages = materialFloors + macroFloors,
                 worldBooks = worldBooks,
                 preset = preset.copy(id = "wechat-preset-mode", providerType = providerType, maxTokens = settings.maxTokens),
                 userInput = userInput,
@@ -1576,7 +1700,10 @@ class WechatComms(
                 macroMessages = macroFloors,
             ),
         ).messages
-        return WechatPromptKit.withPresetModeTail(out, WX_MODULE_TASK_TAIL)
+        return WechatPromptKit.withPresetModeHead(
+            WechatPromptKit.withPresetModeTail(out, wxModuleTaskTail(task.prompt.task)),
+            task.prompt.head,
+        )
     }
 
     // ----------------------------------------------------------------------
@@ -1588,30 +1715,46 @@ class WechatComms(
      * [WxModuleContextSettings]（按 [kind] 取 [moduleContextSettings]：地图类读 mapContext、
      * 附近人类读 nearbyContext），两边取交集——配置关掉的材料即使调用要也不采。
      * 全部与聊天请求同源（会话设置 [forSession]、宏展开、世界书预算）。
+     * [prioritizePeerIds]：这些「对话对方 id」（联系人 id / 附近人 id，同一 id 空间）对应的
+     * 会话在聊天记录材料里排前面——心情刷新要保证刷新名单里每个人的聊天都进请求。
      */
     suspend fun collectModuleContext(
         sessionId: String,
         data: WechatData,
         kinds: Set<String>,
         kind: String = "",
+        prioritizePeerIds: Set<String> = emptySet(),
     ): WxModuleContext {
         val settings = settingsStore.load().forSession(data)
-        val cfg = moduleContextSettings(kind, settings)
+        // 世界书扫描不走任何上下文开关（2026-12-25 定稿写死）：条目列表来自世界书设置渠道
+        // 的视野，这里的角色卡 / 正文 / 我恒注——它是任务的输入而不是可选背景。
+        val cfg = if (kind == WxModuleTaskKinds.BOOK_SCAN) WxModuleContextSettings() else moduleContextSettings(kind, settings)
         val background = storyBackground(sessionId, data.userInfo.nickname)
         fun want(key: String) = key in kinds
+        // 世界书材料只在「去除条目内的脚本」开关开着时进（设计 §3）：开关关 = 选中的条目
+        // 改常驻、整本书交给预设引擎按预设位置注入，materials 段不再带一份，避免双注。
+        val stripWorld = settings.worldBookStripScripts
+        // 正文闸门：全局「携带正文上下文」关时不进；唯独世界书扫描例外——它的正文是任务输入
+        // （转档要贴剧情、relationToMe 与排除用户条目都靠它），恒注承诺不被这个开关牵连。
+        val storyAllowed = settings.includeStoryContext || kind == WxModuleTaskKinds.BOOK_SCAN
         return WxModuleContext(
             character = if (want(WxModuleMaterials.CHARACTER) && cfg.character) background.characterContext else "",
-            worldBook = if (want(WxModuleMaterials.WORLD_BOOK) && cfg.worldBook) buildWorldText(sessionId, settings, background) else "",
-            story = if (want(WxModuleMaterials.STORY) && cfg.story && settings.includeStoryContext) {
+            worldBook = if (want(WxModuleMaterials.WORLD_BOOK) && cfg.worldBook && stripWorld) {
+                buildWorldText(sessionId, settings, background)
+            } else "",
+            story = if (want(WxModuleMaterials.STORY) && cfg.story && storyAllowed) {
                 // 正文层数统一跟剧情上下文设置走（storyContextFloors）；不再有独立的模块层数。
                 WechatPromptKit.storyLines(
                     readStoryMessages(sessionId), settings.storyContextFloors, settings.storyContextFilter,
                     WechatPromptKit.parseStoryFilterTags(settings.storyContextFilterTags),
                 ).joinToString("\n")
             } else "",
-            chats = if (want(WxModuleMaterials.CHATS) && cfg.chats) moduleChatsText(data, settings, cfg) else "",
+            chats = if (want(WxModuleMaterials.CHATS) && cfg.chats) {
+                moduleChatsText(data, settings, cfg, prioritizePeerIds)
+            } else {
+                ""
+            },
             contacts = if (want(WxModuleMaterials.CONTACTS) && cfg.contacts) moduleContactsText(data, background, cfg.injectChars) else "",
-            moments = if (want(WxModuleMaterials.MOMENTS) && cfg.moments) moduleMomentsText(data, cfg) else "",
             nearby = if (want(WxModuleMaterials.NEARBY) && cfg.nearby) moduleNearbyText(data, cfg.injectChars) else "",
             feed = if (want(WxModuleMaterials.FEED) && cfg.feed) moduleFeedText(data, cfg) else "",
             me = if (want(WxModuleMaterials.ME) && cfg.me) moduleMeText(data, background) else "",
@@ -1640,32 +1783,48 @@ class WechatComms(
         }
     }
 
-    /** 微信聊天记录（节选）：每个会话取最近 [WxModuleContextSettings.chatLimit] 条、只取 [WxModuleContextSettings.chatDays] 天内（微信时间；-1 = 不限）。 */
-    private fun moduleChatsText(data: WechatData, settings: WechatSettings, cfg: WxModuleContextSettings): String {
-        // 陌生人的临时会话不进别的模块的上下文（与统一前一致）。
+    /**
+     * 微信聊天记录（节选）：每个会话取最近 [WxModuleContextSettings.chatLimit] 条、只取
+     * [WxModuleContextSettings.chatDays] 天内（微信时间；-1 = 不限），最多 12 个会话。
+     * [prioritizePeerIds] 非空时（心情刷新传刷新名单的对话对方 id），这些人的会话排最前，
+     * 且名额上限放宽到「优先数与 12 的较大者」——刷新名单常超过 12 人，硬顶 12 会把
+     * 置顶承诺架空；其余调用没有优先集，仍是 12。
+     */
+    private fun moduleChatsText(
+        data: WechatData,
+        settings: WechatSettings,
+        cfg: WxModuleContextSettings,
+        prioritizePeerIds: Set<String> = emptySet(),
+    ): String {
+        // 陌生人的临时会话不进别的模块的上下文（与统一前一致）；转正后的会话在 mainChats 里
+        // （contactId = 联系人 id，转正不改人 id 空间），所以已转正的刷新对象能被覆盖到。
         if (data.mainChats.isEmpty()) return ""
         val floor = if (cfg.chatDays < 0) 0L else data.nowMillis - cfg.chatDays * 24L * 60 * 60 * 1000
+        val cap = maxOf(12, prioritizePeerIds.size)
         val blocks = data.mainChats.mapNotNull { chat ->
             val recent = chat.messages.filter { it.createdAtMillis >= floor }.takeLast(cfg.chatLimit.coerceAtLeast(1))
             if (recent.isEmpty()) return@mapNotNull null
             val name = data.chatDisplayName(chat)
             val body = WechatPromptKit.formatHistory(data, chat.copy(messages = recent), recent.size, mediaTier = settings.slotTier(WechatPromptSlot.SINGLE))
-            "与「$name」的聊天记录：\n$body"
+            (chat.contactId in prioritizePeerIds) to "与「$name」的聊天记录：\n$body"
         }
-        return blocks.take(12).joinToString("\n\n")
+        // 优先的排前面，同优先级保持原顺序（stable sort）。
+        return blocks.sortedByDescending { it.first }.map { it.second }.take(cap).joinToString("\n\n")
     }
 
     /**
-     * 联系人档案（统一档案压缩行 + 住处段）。住处来自地图的 contactDefaults（家 / 工作 /
-     * 常去）：地图全量重生成要靠它重排保底作息——剧情里搬家了 AI 会跟着改，但得先知道
-     * 现在住哪（统一档案后联系人段是转正者位置线索的唯一来源）。[maxChars] 截压缩行
-     * 总长（0 = 不截；[WxModuleContextSettings.injectChars]，与附近段共用）。
+     * 联系人档案（统一档案**瘦身行** + 住处段，2026-12-24 复核）。行走 [WechatGreetingOps.contactPromptLine]
+     * 的 slim 模式——地图只要「谁、身份、关系、来意、作息、住哪」，外貌 / 说话方式 / 性格 /
+     * 秘密是正文塑造字段。住处来自地图的 contactDefaults（家 / 工作 / 常去）：地图全量重生成
+     * 要靠它重排保底作息——剧情里搬家了 AI 会跟着改，但得先知道现在住哪（统一档案后联系人段
+     * 是转正者位置线索的唯一来源）。[maxChars] 截行总长（0 = 不截；
+     * [WxModuleContextSettings.injectChars]，与附近段共用）。
      */
     private fun moduleContactsText(data: WechatData, background: StoryBackground, maxChars: Int): String =
         data.contacts.take(20).joinToString("\n") { c ->
             buildString {
                 append("- ").append(contactPromptName(c))
-                val line = WechatGreetingOps.contactPromptLine(data, c)
+                val line = WechatGreetingOps.contactPromptLine(data, c, slim = true)
                 if (line != null) {
                     append(background.expand(line).let { if (maxChars > 0) it.take(maxChars) else it })
                 } else {
@@ -1685,17 +1844,6 @@ class WechatComms(
                 }
             }
         }
-
-    /** 联系人朋友圈（最近 [WxModuleContextSettings.momentsLimit] 条；带定位）。 */
-    private fun moduleMomentsText(data: WechatData, cfg: WxModuleContextSettings): String {
-        val posts = data.moments.take(cfg.momentsLimit.coerceAtLeast(1))
-        if (posts.isEmpty()) return ""
-        return posts.joinToString("\n") { post ->
-            val author = data.momentAuthorName(post.contactId.ifBlank { WX_ME })
-            val loc = post.location?.takeIf { it.isNotBlank() }?.let { "（定位：$it）" }.orEmpty()
-            "- $author：${post.text.take(120)}$loc"
-        }
-    }
 
     /**
      * 已互动的附近的人档案（名字｜身份｜常在地点；§10.2 行格式）。已转正的不进这段——
@@ -1762,7 +1910,10 @@ class WechatComms(
         val tier = settingsStore.load().slotTier(chatPromptSlot(chat))
         // <location> 块是给 app 读的（2026-12-24）：先从回复里剥掉再解析消息行，
         // 原文另交 applyChatReplyLocations 落位置与词典（同一落盘事务）。
-        val bodyText = WechatLocationOps.stripLocationBlocks(reply)
+        // `[好友申请]` / `[印象]` 等结构化标记行同样不是气泡（2026-12-25，转正后的模型会带进来）。
+        val bodyText = WechatGreetingOps.stripStructuralMarkerLines(
+            WechatLocationOps.stripLocationBlocks(reply),
+        )
         val parsedLines = WechatReplyParser.parseLines(bodyText)
         // 通话回复里只有括号动作、没有台词的台词行并进相邻台词（整轮只剩动作时为空，按解析失败处理）。
         val lines = if (callId == null) parsedLines else WechatReplyParser.mergeActionOnlyCallLines(parsedLines)

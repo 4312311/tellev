@@ -108,6 +108,14 @@ internal fun WechatContactProfilePage(
     val latest = stored ?: initial
     val linkedPerson = WechatGreetingOps.linkedNearbyPerson(data, latest)
     val linkedProfile = linkedPerson?.profile
+    // 统一档案（2026-12-24）：转正者读附近档案；AI 生成 / 世界书联系人的档案挂在联系人自己身上，
+    // 资料页一并只读展示（隐藏层折叠，点开可看）。旧档 / 手动添加的空档案不显示这一区。
+    val ownProfile = latest.profile.takeIf { it.hasContent() }
+    val archiveProfile = linkedProfile ?: ownProfile
+    /** 档案区展示的是附近档案（转正者）还是联系人自带档案；自带档案的关系 / 背景由上面的编辑框负责。 */
+    val archiveIsLinked = linkedProfile != null
+    // 详细档案的隐藏层默认折叠。
+    var archiveHiddenExpanded by rememberSaveable(contactId) { mutableStateOf(false) }
     val relationship = data.relationships[contactId]
 
     var nickname by remember(contactId) { mutableStateOf(initial.nickname) }
@@ -184,7 +192,10 @@ internal fun WechatContactProfilePage(
         persona.trim() != initial.profile.bio.ifBlank { initial.persona } ||
         gender != initial.gender || avatarPrompt.trim() != initial.avatarPrompt ||
         avatarPath != latest.avatarPath || originalPath != latest.avatarOriginalPath ||
-        ttsVoice != initial.ttsVoice || ttsPreviewText.trim() != initial.ttsPreviewText ||
+        ttsVoice != initial.ttsVoice ||
+        // 试听文本输入框预填默认文本（存档为空时），dirty 也按同一基线比——直接比存档原值
+        // 会把「预填的默认文本」误判成改动，一进页面保存按钮就出来（2026-12-24 实测）。
+        ttsPreviewText.trim() != initial.ttsPreviewText.ifBlank { defaultPreviewText }.trim() ||
         ttsCfg != initial.ttsCfg || ttsTimesteps != initial.ttsTimesteps ||
         ttsEmotion != initial.ttsEmotion || ttsFavoriteVoices != initial.ttsFavoriteVoices ||
         ttsAutoGenerate != initial.ttsAutoGenerate ||
@@ -713,44 +724,87 @@ internal fun WechatContactProfilePage(
                 }
             }
 
-            // ── 详细档案（来自附近的人档案，只读；已转正可看隐藏层） ──
-            if (linkedProfile != null) {
+            // ── 详细档案（统一档案，只读）：转正者读附近档案，AI 生成 / 世界书联系人读自带档案。 ──
+            // 自带档案的「与我的关系 / 背景」由上面的编辑框负责，不在这里重复；隐藏层默认折叠，
+            // 点标题展开——联系人已经是好友，不做陌生人的隐藏门槛。
+            if (archiveProfile != null) {
+                val profile = archiveProfile
                 WxSectionTitle(stringResource(R.string.wx_person_profile_title))
                 WxCellsGroup {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), linkedProfile.signature)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_signature), profile.signature)
                         WxProfileFieldRow(
                             stringResource(R.string.wx_person_field_age),
-                            if (linkedProfile.age > 0) {
-                                stringResource(R.string.wx_person_age_value, linkedProfile.age)
+                            if (profile.age > 0) {
+                                stringResource(R.string.wx_person_age_value, profile.age)
                             } else {
-                                linkedProfile.ageBand
+                                profile.ageBand
                             },
                         )
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), linkedProfile.identity)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_relation_to_me), linkedProfile.relationToMe)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), linkedProfile.appearance)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), linkedProfile.figure)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), linkedProfile.personality)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), linkedProfile.relations)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), linkedProfile.bio)
-                        WxProfileFieldRow(
-                            stringResource(R.string.wx_person_field_shade),
-                            linkedPerson?.let { nearbyShadeLabel(it.shade) }.orEmpty(),
-                        )
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_job_real), linkedProfile.hidden.jobReal)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_economy), linkedProfile.hidden.economy)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_hobbies), linkedProfile.hidden.hobbies)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_love_status), linkedProfile.hidden.loveStatus)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_schedule), linkedProfile.hidden.schedule)
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_social_class), linkedProfile.hidden.socialClass)
-                        WxProfileFieldRow(
-                            stringResource(R.string.wx_person_field_intent),
-                            linkedProfile.hidden.intentDetail.ifBlank {
-                                if (linkedProfile.hidden.intent == app.tellev.core.wechat.WX_INTENT_CHAT) "" else linkedProfile.hidden.intent
-                            },
-                        )
-                        WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), linkedProfile.hidden.secret)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_identity), profile.identity)
+                        if (archiveIsLinked) WxProfileFieldRow(stringResource(R.string.wx_person_field_relation_to_me), profile.relationToMe)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_appearance), profile.appearance)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_figure), profile.figure)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_speech), profile.speechStyle)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_catchphrase), profile.catchphrase)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_addressing), profile.addressing)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_reply_rhythm), profile.replyRhythm)
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_text_habit), profile.textHabit)
+                    }
+                }
+                val hidden = profile.hidden
+                val shadeText = linkedPerson?.let { nearbyShadeLabel(it.shade) }.orEmpty()
+                val hasHidden = listOf(
+                    shadeText, hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
+                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
+                    profile.personality, profile.relations,
+                    if (archiveIsLinked) profile.bio else "",
+                ).any { it.isNotBlank() }
+                if (hasHidden) {
+                    WxCellsGroup {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { archiveHiddenExpanded = !archiveHiddenExpanded }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.wx_person_hidden_title),
+                                fontSize = 14.sp,
+                                color = Wx.fg0,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                stringResource(
+                                    if (archiveHiddenExpanded) R.string.wx_profile_hidden_collapse
+                                    else R.string.wx_profile_hidden_expand
+                                ),
+                                fontSize = 13.sp,
+                                color = Wx.fg2,
+                            )
+                        }
+                        if (archiveHiddenExpanded) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_shade), shadeText)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_job_real), hidden.jobReal)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_economy), hidden.economy)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_hobbies), hidden.hobbies)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_love_status), hidden.loveStatus)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_schedule), hidden.schedule)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_social_class), hidden.socialClass)
+                                WxProfileFieldRow(
+                                    stringResource(R.string.wx_person_field_intent),
+                                    hidden.intentDetail.ifBlank {
+                                        if (hidden.intent == app.tellev.core.wechat.WX_INTENT_CHAT) "" else hidden.intent
+                                    },
+                                )
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), hidden.secret)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), profile.personality)
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), profile.relations)
+                                if (archiveIsLinked) WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), profile.bio)
+                            }
+                        }
                     }
                 }
             }

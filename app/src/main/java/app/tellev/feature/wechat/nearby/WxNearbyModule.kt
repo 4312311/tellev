@@ -14,7 +14,9 @@ import app.tellev.core.wechat.WX_MEDIA_PENDING
 import app.tellev.core.wechat.WxModuleMaterials
 import app.tellev.core.wechat.WxModuleTask
 import app.tellev.core.wechat.WxModuleTaskKinds
+import app.tellev.core.wechat.contactPromptName
 import app.tellev.core.wechat.moduleTaskMaterials
+import app.tellev.core.wechat.map.WxMapPlaceTypes
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxWorldBookRef
 import app.tellev.core.wechat.WxWorldBookScan
@@ -156,18 +158,38 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         // V4 §1.3：确认弹窗选「过去了多久」→ targetTime 贯穿本轮请求与落库，不先改钟。
         val targetTime = data.nowMillis + elapsedMinutes.coerceAtLeast(0L) * 60_000L
-        val generated = coroutineScope {
-            val mood = async { refreshMoods(force = true, targetTime = targetTime) }
-            val batch = async {
-                generateBatch(
-                    WechatNearbyGenerator.REFRESH_MIN..WechatNearbyGenerator.REFRESH_MAX,
-                    includeKnocks = true,
-                    targetTime = targetTime,
-                )
+        val serial = serialRefresh()
+        val segment = WechatTimeFormat.nearbySegmentKey(targetTime)
+        // 并发（旧默认）：请求 1（心情刷新）与请求 2（生成新人）同时发，两路都回来再落库。
+        val generated: GeneratedBatch? = if (!serial) {
+            val (moodResult, batchResult) = coroutineScope {
+                val mood = async { refreshMoods(force = true, targetTime = targetTime) }
+                val batch = async {
+                    generateBatch(
+                        WechatNearbyGenerator.REFRESH_MIN..WechatNearbyGenerator.REFRESH_MAX,
+                        includeKnocks = true,
+                        targetTime = targetTime,
+                    )
+                }
+                mood.await() to batch.await()
             }
-            val moodResult = mood.await()
-            val batchResult = batch.await()
             // 任一请求有成功部分才回写时钟（全失败不动钟）；AI 回传优先、缺省至少快进所选时长。
+            if (moodResult != null || batchResult != null) {
+                advanceClock(targetTime, maxOf(moodResult ?: 0L, batchResult?.currentDatetimeMillis ?: 0L))
+            }
+            batchResult
+        } else {
+            // 串行（新默认，2026-12-25）：先创建人并落库，再刷心情——心情刷新看得到刚建的人，
+            // 同一时刻只有一个 LLM 请求在跑。
+            val batchResult = generateBatch(
+                WechatNearbyGenerator.REFRESH_MIN..WechatNearbyGenerator.REFRESH_MAX,
+                includeKnocks = true,
+                targetTime = targetTime,
+            )
+            if (batchResult != null) {
+                host.updatePhone { current -> appendRefreshedPeople(current, dropIds, autoTagIds, batchResult.people) }
+            }
+            val moodResult = refreshMoods(force = true, targetTime = targetTime)
             if (moodResult != null || batchResult != null) {
                 advanceClock(targetTime, maxOf(moodResult ?: 0L, batchResult?.currentDatetimeMillis ?: 0L))
             }
@@ -177,21 +199,13 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             ensureMinKnocks()
             return@launchBusy
         }
-        val segment = WechatTimeFormat.nearbySegmentKey(targetTime)
-        host.updatePhone { current ->
-            var next = dropPeople(current, dropIds)
+        if (serial) {
+            // 人已经在串行分支里落库（心情刷新要先看到他们）；这里只补标签。
             if (autoTagIds.isNotEmpty()) {
-                next = next.copy(
-                    nearbyPeople = next.nearbyPeople.map { person ->
-                        if (person.id in autoTagIds && person.tags.isEmpty()) {
-                            person.copy(tags = person.tags + WX_NEARBY_KEEP_TAG)
-                        } else {
-                            person
-                        }
-                    },
-                )
+                host.updatePhone { current -> appendRefreshedPeople(current, emptySet(), autoTagIds, emptyList()) }
             }
-            next.copy(nearbyPeople = next.nearbyPeople + generated.people)
+        } else {
+            host.updatePhone { current -> appendRefreshedPeople(current, dropIds, autoTagIds, generated.people) }
         }
         applyNewKnocks(generated.knocks, segment)
         ensureMinKnocks()
@@ -202,6 +216,32 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             generateMomentMediaFor(generated.people)
         }
     }
+
+    /** 刷新后落库：删掉要换掉的人、给自动保留的人打标签、追加新人。 */
+    private fun appendRefreshedPeople(
+        current: WechatData,
+        dropIds: Set<String>,
+        autoTagIds: Set<String>,
+        people: List<WxNearbyPerson>,
+    ): WechatData {
+        var next = dropPeople(current, dropIds)
+        if (autoTagIds.isNotEmpty()) {
+            next = next.copy(
+                nearbyPeople = next.nearbyPeople.map { person ->
+                    if (person.id in autoTagIds && person.tags.isEmpty()) {
+                        person.copy(tags = person.tags + WX_NEARBY_KEEP_TAG)
+                    } else {
+                        person
+                    }
+                },
+            )
+        }
+        return next.copy(nearbyPeople = next.nearbyPeople + people)
+    }
+
+    /** 「刷新心情串行」开关（设置项 nearbySerialRefresh，默认开）：读不到按开处理。 */
+    private suspend fun serialRefresh(): Boolean =
+        runCatching { host.settingsStore.load().nearbySerialRefresh }.getOrDefault(true)
 
     /**
  * 用户创建（第 3 类）：按提示词生成指定人数，创建即持久。
@@ -258,15 +298,25 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         // V4 §1.3：targetTime 贯穿两路请求，都返回后按 max 回写。
         val targetTime = host.data.value.nowMillis + elapsedMinutes.coerceAtLeast(0L) * 60_000L
+        val serial = serialRefresh()
         try {
-            coroutineScope {
-                val mood = async { refreshMoods(force = true, targetTime = targetTime) }
-                val scan = async { scanWorldBooks(targetTime) }
-                val moodResult = mood.await()
-                val scanOk = scan.await()
-                // 任一请求有成功部分才回写时钟（V4 §1.3⑥：全失败不动钟）。
+            if (serial) {
+                // 串行（新默认）：先扫世界书（扫到的人当场落库），再刷心情。
+                val scanOk = scanWorldBooks(targetTime)
+                val moodResult = refreshMoods(force = true, targetTime = targetTime)
                 if (moodResult != null || scanOk) {
                     advanceClock(targetTime, moodResult ?: 0L)
+                }
+            } else {
+                coroutineScope {
+                    val mood = async { refreshMoods(force = true, targetTime = targetTime) }
+                    val scan = async { scanWorldBooks(targetTime) }
+                    val moodResult = mood.await()
+                    val scanOk = scan.await()
+                    // 任一请求有成功部分才回写时钟（V4 §1.3⑥：全失败不动钟）。
+                    if (moodResult != null || scanOk) {
+                        advanceClock(targetTime, moodResult ?: 0L)
+                    }
                 }
             }
             ensureMinKnocks()
@@ -420,24 +470,28 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
         val inputs = collectInputs(ctx, now)
         val segment = WechatTimeFormat.nearbySegmentKey(now)
-        val existingNames = data.contacts.map { it.displayName() } + data.nearbyPeople.map { it.name }
+        // 排重名单用提示词里的身份名（昵称），备注只影响手机上的显示。
+        val existingNames = data.contacts.map { contactPromptName(it) } + data.nearbyPeople.map { it.name }
         val count = range.random()
-        // V3 §2.2③：同一地点已有谁（本地人的地点 → 名字）。
+        // V3 §2.2③：同一地点已有谁（本地人的地点 → 「名字（身份）」）。已有附近的人不再
+        // 单独注材料段——这段名单 + 身份已覆盖防扎堆与防职业撞车两个用途。
         val occupants = data.nearbyPeople
             .filter { it.region.isBlank() && it.placeName.isNotBlank() }
-            .groupBy({ it.placeName }, { it.name })
+            .groupBy({ it.placeName }) { p ->
+                p.profile.identity.takeIf { it.isNotBlank() }?.let { "${p.name}（$it）" } ?: p.name
+            }
         val prompt = WechatNearbyGenerator.buildBatchPrompt(
             inputs = inputs,
             count = count,
             existingNames = existingNames.toSet() + data.nearbyBlocklist.toSet(),
-            placeNames = localPlaces(map).associate { it.name to it.displayName },
+            // 地名带类型注记：协议要求 home 从住宅类地点里选，只给光秃秃地名 AI 全靠猜。
+            placeNames = localPlaces(map).associate { it.name to WxMapPlaceTypes.labelOf(it.type) },
             directive = directive,
             genderMode = settings.nearbyGenderMode,
             edgePeople = settings.nearbyEdgePeople,
             materials = ctx.toText(
                 listOf(
-                    WxModuleMaterials.CHATS, WxModuleMaterials.CONTACTS, WxModuleMaterials.MOMENTS,
-                    WxModuleMaterials.NEARBY, WxModuleMaterials.FEED,
+                    WxModuleMaterials.CHATS, WxModuleMaterials.CONTACTS, WxModuleMaterials.FEED,
                 ),
             ),
             occupants = occupants,
@@ -446,7 +500,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             sessionId, data,
             WxModuleTask(
                 kind = WxModuleTaskKinds.NEARBY_BATCH,
-                instruction = prompt,
+                prompt = prompt,
                 userTurn = WechatNearbyGenerator.USER_TURN,
                 context = ctx,
                 validate = { WechatNearbyGenerator.hasPeoplePayload(it) },
@@ -614,7 +668,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         val views = runCatching { host.comms.worldBookView(sessionId, data) }.getOrNull().orEmpty()
         _worldbookDirty.value = views.any { (bookId, entries) ->
-            WechatNearbyScan.fingerprint(entries.map { it.id }) != data.worldBookScans[bookId]?.fingerprint
+            val record = data.worldBookScans[bookId]
+            // 两类该扫：视野变了（指纹对不上），或上次有被字数预算挤掉、还没扫到的条目。
+            WechatNearbyScan.fingerprint(entries.map { it.id }) != record?.fingerprint ||
+                !record?.pendingIds.isNullOrEmpty()
         }
     }
 
@@ -636,6 +693,18 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             return false
         }
         val shared = runCatching { host.comms.sharedContext(sessionId, data) }.getOrNull()
+        // 设置与三段材料（角色卡 / 正文 / 我）整轮不变：循环外算一次，别每本书重读盘 / 重采集。
+        val scanSettings = host.settingsStore.load()
+        val scanSnapshot = host.data.value
+        val scanCtx = runCatching {
+            host.comms.collectModuleContext(
+                sessionId, scanSnapshot, moduleTaskMaterials(WxModuleTaskKinds.BOOK_SCAN),
+                WxModuleTaskKinds.BOOK_SCAN,
+            )
+        }.getOrNull()
+        val scanExtraContext = scanCtx?.toText(
+            listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.STORY, WxModuleMaterials.ME),
+        ).orEmpty()
         // 本轮实际落档的变更数（新增 / 删除）；全程为零就提示「没发现角色」。
         var changed = 0
         val hardExcluded = hardExcludedNames(data, shared?.characterName.orEmpty())
@@ -648,7 +717,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     content = shared?.expand(entry.content) ?: entry.content,
                 )
             }
-            val snapshot = host.data.value
+            val snapshot = scanSnapshot
             val initialized = snapshot.nearbyPeople
                 .filter { it.worldBookRef?.bookId == bookId }
                 .mapNotNull { person ->
@@ -659,22 +728,28 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             val withArchiveIds = snapshot.contacts
                 .filter { c -> snapshot.nearbyPeople.any { it.promotedContactId == c.id } }
                 .mapTo(HashSet()) { it.id }
-            val skipContactNames = snapshot.contacts.filter { it.id in withArchiveIds }.map { it.displayName() }
-            val linkableContacts = snapshot.contacts.filterNot { it.id in withArchiveIds }.map { it.displayName() }
+            val skipContactNames = snapshot.contacts.filter { it.id in withArchiveIds }.map { contactPromptName(it) }
+            val linkableContacts = snapshot.contacts.filterNot { it.id in withArchiveIds }.map { contactPromptName(it) }
             val initializedNames = initialized.map { it.name } +
                 snapshot.nearbyPeople.filter { it.worldBookRef != null }.map { it.name }
+            // 条目按预算整条装载：本轮实际发送的子集。指纹只记这些——被预算挤掉的条目
+            // 记 pendingIds，红点保持亮、下一轮再装载（否则它们被记成「已扫」永远扫不到）。
+            val loadedEntries = WechatNearbyScan.withinBudget(scanEntries, scanSettings.worldBookCharLimit)
             val prompt = WechatNearbyScan.buildPrompt(
                 bookName = book.name.ifBlank { bookId },
-                entries = scanEntries,
+                entries = loadedEntries,
                 initialized = initialized,
                 skipContactNames = skipContactNames,
                 linkableContacts = linkableContacts,
+                extraContext = scanExtraContext,
+                // 条目装载走微信世界书设置的字数预算（与聊天注入同一预算来源，2026-12-25）。
+                charBudget = scanSettings.worldBookCharLimit,
             )
             val reply = host.comms.runModuleTask(
                 sessionId, host.data.value,
                 WxModuleTask(
                     kind = WxModuleTaskKinds.BOOK_SCAN,
-                    instruction = prompt,
+                    prompt = prompt,
                     userTurn = WechatNearbyGenerator.USER_TURN,
                     validate = { WechatNearbyGenerator.hasScanPayload(it) },
                 ),
@@ -751,7 +826,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                             entryCount = book.entries.size,
                             characterRefs = created.mapNotNull { it.worldBookRef },
                             scannedAtMillis = now,
-                            fingerprint = WechatNearbyScan.fingerprint(entries.map { it.id }),
+                            fingerprint = WechatNearbyScan.fingerprint(loadedEntries.map { it.entryId }),
+                            pendingIds = scanEntries.filterNot { it in loadedEntries }.map { it.entryId },
                         )
                         ),
                 )
@@ -822,18 +898,26 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         // 主动敲门人数：每段**至少** N 人（0 = 不保证）；读时钳进合法范围。
         val knockMin = WechatGreetingOps.clampKnocksPerSegment(settings.knockMinPerSegment)
         val map = data.map
+        // 刷新名单的对话对方 id（转正者 = 联系人 id，纯陌生人 = person.id，同一 id 空间）：
+        // 聊天记录材料里这些人的会话排最前，保证 12 个会话名额里不被挤掉。
+        val peerIds = stale.map { it.promotedContactId ?: it.id }.toSet()
         val ctx = runCatching {
-            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.MOOD_REFRESH), WxModuleTaskKinds.MOOD_REFRESH)
+            host.comms.collectModuleContext(
+                sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.MOOD_REFRESH),
+                WxModuleTaskKinds.MOOD_REFRESH, prioritizePeerIds = peerIds,
+            )
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
         val inputs = collectInputs(ctx, now)
         // V3 §3.4：世界书角色不再实时读条目做 persona，统一走结构化档案（与随机生成同一路径）。
+        // 名单人设走瘦身版：推心情只要身份 / 性格 / 作息 / 来意这些；说话方式由敲门一节
+        // 单独给全量（候选人要写第一条消息）。
         val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(
             inputs = inputs,
             stale = stale.map { person ->
                 WechatNearbyGenerator.StalePerson(
                     id = person.id,
                     name = person.name,
-                    persona = WechatGreetingOps.profileText(person),
+                    persona = WechatGreetingOps.profileTextSlim(person),
                     placeName = person.placeName,
                     interacted = person.interacted,
                     routine = person.routine,
@@ -846,12 +930,15 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 myPlaceName = inputs.myPlaceName,
             ),
             recentActions = WechatNearbyKnock.myRecentActions(data),
+            // 聊天记录（转正联系人的心情跟着聊走，刷新名单会话已置顶）+ 同城动态（事件库）。
+            // 世界书经 inputs.worldBookText 走（refreshContext.worldBook 开着才有）。
+            materials = ctx.toText(listOf(WxModuleMaterials.CHATS, WxModuleMaterials.FEED)),
         )
         val reply = host.comms.runModuleTask(
             sessionId, data,
             WxModuleTask(
                 kind = WxModuleTaskKinds.MOOD_REFRESH,
-                instruction = prompt,
+                prompt = prompt,
                 userTurn = WechatNearbyGenerator.USER_TURN,
                 context = ctx,
                 validate = { WechatNearbyGenerator.hasMoodPayload(it) },
@@ -934,7 +1021,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             worldBackground = ctx.character.trim(),
             worldBookText = ctx.worldBook.trim(),
             storySummary = ctx.story.trim(),
-            placeDigest = localPlaces(map).joinToString("\n") { it.name },
+            placeDigest = localPlaces(map).joinToString("\n") { WxMapPlaceTypes.annotate(it.name, it.type) },
             myIdentity = buildString {
                 if (ctx.me.isNotBlank()) append(ctx.me)
             }.trim().ifBlank {

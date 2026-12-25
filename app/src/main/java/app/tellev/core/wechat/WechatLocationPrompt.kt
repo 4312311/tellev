@@ -40,8 +40,9 @@ internal object WechatLocationPrompt {
     /**
      * 正文侧尾部位置声明段（WechatStoryBridge 拼进尾部）。[map] 为 null 或词典为空返回
      * null：正文不教 `<location>`（微信聊天侧与解析端照常工作，只是不主动教）。
+     * [myPlace] 非空时顺带告知「我」此刻在哪（地图 myPlace），模型安排碰面 / 远近有据可依。
      */
-    fun storyTailSection(map: WxMapData?): String? {
+    fun storyTailSection(map: WxMapData?, myPlace: String = ""): String? {
         val dictionary = map?.let { placeDictionary(it) } ?: return null
         return buildString {
             appendLine("【位置声明】剧情里有人换了所在地点的那轮，回复里必须写一个 <location>…</location> 块" +
@@ -50,23 +51,31 @@ internal object WechatLocationPrompt {
             appendLine("块内每行「角色=地点」，可写多行，只写换了地点的人。角色用联系人名单里的昵称，" +
                 "用户本人写「我」；人物去了远处别的城市写成「地点@区域」（如 老家@江城），app 会把 TA 归进那个远方区域。")
             append(dictionary)
+            if (myPlace.isNotBlank()) append("\n「我」此刻在：$myPlace")
         }.trimEnd()
     }
 
     /**
-     * 微信私聊系统提示词末尾的位置声明段（buildChatSystemPrompt 追加，每轮必带）。
-     * [peerName] 是窗口对方的显示名；[map] 为 null 或词典为空返回 null（不教）。
-     * 群聊不教（没有单一联系人可更新）；临时会话（附近陌生人）也不教（落档按 contactId，
-     * 陌生人没有联系人记录，写了也落不了）。
+     * 微信单聊系统提示词末尾的位置声明段（每轮必带）：正式私聊（普通模式 buildChatSystemPrompt /
+     * 预设模式 presetModeTail）与临时会话（附近陌生人，两种模式）都拼它——2026-12-25 之前只有
+     * 普通模式私聊拼了，预设模式与临时会话从没收到过这个要求。
+     * [peerName] 是窗口对方的显示名；[peerPlace] 对方上一轮已知的位置（空 = 未知）；
+     * [myPlace] 「我」此刻的位置（空 = 未知）。[map] 为 null 或词典为空返回 null（不教）。
+     * 群聊不教（没有单一联系人可更新）。
      */
-    fun singleChatTailSection(peerName: String, map: WxMapData?): String? {
+    fun singleChatTailSection(peerName: String, map: WxMapData?, peerPlace: String = "", myPlace: String = ""): String? {
         val dictionary = map?.let { placeDictionary(it) } ?: return null
         if (peerName.isBlank()) return null
         return buildString {
             appendLine("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内一行写「$peerName=地点」，" +
                 "地点就是对方此刻所在的地方。app 用它更新对方在地图上的位置；这个块是给 app 读的，不会显示成聊天消息，" +
                 "写在所有 <wechat> 块的后面。")
+            appendLine("此刻已知：" + knownPlaceLine("我", myPlace) + "；" + knownPlaceLine(peerName, peerPlace) +
+                "。对方这轮没挪地方就照抄上面的地点，挪了才换成词典里的别的地点。")
             append(dictionary)
         }.trimEnd()
     }
+
+    private fun knownPlaceLine(who: String, place: String): String =
+        if (place.isBlank()) "$who 的位置未知" else "$who 在「$place」"
 }

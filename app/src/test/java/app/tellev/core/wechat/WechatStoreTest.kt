@@ -122,6 +122,21 @@ class WechatStoreTest {
         assertEquals("not a list", store.readRaw("s4")!!["contacts"].toString().trim('"'))
     }
 
+    @Test fun `an undecodable document reads empty with the incompatible flag`() = runBlocking {
+        val store = newStore()
+        store.write("s6", WechatData(userInfo = WxUserInfo(nickname = "甲")))
+        Files.write(root.resolve("wechat").resolve("s6.json"), "{ not json".toByteArray())
+        val (data, incompatible) = store.readChecked("s6")
+        // 旧/坏数据不崩、不被当空档覆盖：读回空档并带上不兼容标记，界面据此提示新建对话。
+        assertEquals(WechatData(), data)
+        assertTrue(incompatible)
+        assertEquals(WechatData(), store.read("s6"))
+        // 不存在的档没有标记；正常档也没有。
+        assertTrue(store.readChecked("missing").second == false)
+        store.write("s7", WechatData(userInfo = WxUserInfo(nickname = "乙")))
+        assertTrue(store.readChecked("s7").second == false)
+    }
+
     @Test fun `legacy inverted AI quotes are repaired on read and update`() = runBlocking {
         val store = newStore()
         val bad = WechatData(

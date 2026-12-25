@@ -2,7 +2,10 @@ package app.tellev.core.wechat
 
 import app.tellev.core.media.MediaTagScanner
 import app.tellev.core.model.MessageReasoning
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.Calendar
@@ -552,9 +555,46 @@ object WechatReplyParser {
         // cut. From that tag to the end is the block; read line by line instead, the tag
         // itself would become a message with no sender.
         WECHAT_OPEN.find(withoutThink)?.let { open ->
-            return toReplyBlock(open.groupValues[1], withoutThink.substring(open.range.last + 1).trim())
+            return toReplyBlock(open.groupValues[1], unwrapJsonShell(withoutThink.substring(open.range.last + 1).trim()))
         }
-        return ReplyBlock(withoutThink.trim(), null, null, null)
+        return ReplyBlock(unwrapJsonShell(withoutThink).trim(), null, null, null)
+    }
+
+    /** JSON 壳解析（模型自己打包的回复对象；宽松模式容忍尾逗号 / 未加引号的键）。 */
+    private val shellJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /** JSON 壳里当正文的字段名（按优先级）；都没有就不是壳，原样返回。 */
+    private val SHELL_BODY_KEYS = listOf("reply", "text", "content", "message")
+
+    /**
+     * 剥模型自己套的 JSON 壳（2026-12-25）。同会话的模块任务教过「只输出 JSON」，模型偶尔把
+     * 一轮聊天回复也打包成 `{"reply": "[21:31] [文本]江棠: …", "decision": "[好友申请]同意：…",
+     * "impression": "[印象]…"}`——不剥的话 `"reply"` 会被当成发送人名、整行原文进气泡。
+     * 正文（可带 ``` 围栏）是 JSON 对象且含字符串 [SHELL_BODY_KEYS] 之一时，还原成行协议：
+     * 正文字段排第一，其余字符串字段（decision / impression …）各占一行跟在后面，交给
+     * 裁决器 / 印象解析照常消费；不是这种形态一律原样返回。
+     */
+    fun unwrapJsonShell(text: String): String {
+        val trimmed = text.trim()
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("```")) return text
+        val body = if (trimmed.startsWith("```")) {
+            trimmed.substringAfter('\n').substringBeforeLast("```").trim()
+        } else {
+            trimmed
+        }
+        if (!body.startsWith("{")) return text
+        val obj = runCatching { shellJson.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return text
+        fun string(key: String): String? = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val bodyKey = SHELL_BODY_KEYS.firstOrNull { string(it)?.isNotBlank() == true } ?: return text
+        return buildString {
+            append(string(bodyKey)!!.trim())
+            for ((key, value) in obj) {
+                if (key == bodyKey) continue
+                val line = (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim() ?: continue
+                if (line.isEmpty()) continue
+                append('\n').append(line)
+            }
+        }
     }
 
     /** Every `<wechat>` block of a text, in order (a story floor may talk to several windows). */
@@ -589,7 +629,7 @@ object WechatReplyParser {
     }
 
     private fun toReplyBlock(match: MatchResult): ReplyBlock =
-        toReplyBlock(match.groupValues[1], match.groupValues[2].trim())
+        toReplyBlock(match.groupValues[1], unwrapJsonShell(match.groupValues[2].trim()))
 
     private fun toReplyBlock(rawAttrs: String, body: String): ReplyBlock {
         val attrs = BLOCK_ATTR.findAll(rawAttrs)
@@ -1342,7 +1382,12 @@ object WechatReplyParser {
 
     data class ParsedContact(
         val nickname: String,
-        val remark: String,
+        /**
+         * 备注。AI 生成联系人不再产出备注（JSON 协议不要求、解析时忽略模型写的 remark；
+         * 旧 5 列文本行的备注字段也忽略）——备注只由用户在联系人资料页手填，没填不影响功能。
+         * 字段保留是为了与 [WxContact.remark] 对齐，生成路径恒为空。
+         */
+        val remark: String = "",
         val gender: String,
         val relation: String,
         val persona: String,
@@ -1378,9 +1423,14 @@ object WechatReplyParser {
     /**
      * Parse the AI contact generation reply. Two protocols:
      *  - JSON（统一档案新协议）：`{"contacts":[{…}]}`（也接受 `people` 键），每人复用附近的人
-     *    的字段映射（[WechatNearbyGenerator.draftFromJson]），额外接受 `remark` 备注；
+     *    的字段映射（[WechatNearbyGenerator.draftFromJson]）。名字只认 `name`（兼容 `nickname`
+     *    别名）：它既是通讯录昵称又是联系人 id，必须是设定里的角色名；
      *  - 旧文本行：每行一个 `昵称|备注|性别|关系|人设`（全角 ｜ 也收；缺尾字段按空）。老用户
      *    的提示词槽位文本已固化，两套必须同时可解析；行格式没有昵称的丢弃。
+     *
+     * 两套协议都不收 AI 写的备注：备注只由用户在联系人资料页手填（[ParsedContact.remark]
+     * 恒为空）。JSON 条目缺名字时丢弃而不是拿备注顶上——备注会变成 id（「妈」「江姐」），
+     * 与正文 / 世界书里的角色名脱钩，备注还可能撞名。
      */
     fun parseContacts(reply: String): List<ParsedContact> {
         WechatNearbyGenerator.replyJsonObject(reply)?.let { obj ->
@@ -1389,13 +1439,19 @@ object WechatReplyParser {
             if (array != null && array.isNotEmpty()) {
                 val parsed = mutableListOf<ParsedContact>()
                 for (element in array) {
-                    val draft = WechatNearbyGenerator.draftFromJson(element) ?: continue
-                    val remark = runCatching {
-                        (element as? JsonObject)?.get("remark")?.jsonPrimitive?.content?.trim().orEmpty()
-                    }.getOrDefault("").removeOptionalMarker()
+                    val contactObj = element as? JsonObject ?: continue
+                    val declaredName = jsonText(contactObj["name"]).ifBlank { jsonText(contactObj["nickname"]) }
+                    if (declaredName.isEmpty()) continue
+                    // draftFromJson 只读 name：模型写成 nickname 别名时补一份再走同一套解析。
+                    val named = if (jsonText(contactObj["name"]).isEmpty()) {
+                        JsonObject(contactObj + ("name" to JsonPrimitive(declaredName)))
+                    } else {
+                        contactObj
+                    }
+                    val draft = WechatNearbyGenerator.draftFromJson(named) ?: continue
                     parsed += ParsedContact(
                         nickname = draft.name,
-                        remark = remark,
+                        remark = "",
                         // Draft.gender 是「男 / 女」中文；联系人档收 WX_GENDER_* 常量，转一次。
                         gender = normalizeGender(draft.gender),
                         relation = draft.profile.relationToMe,
@@ -1419,7 +1475,7 @@ object WechatReplyParser {
             if (nickname.isEmpty()) continue
             out += ParsedContact(
                 nickname = nickname,
-                remark = fields.getOrNull(1).orEmpty().removeOptionalMarker(),
+                remark = "",
                 gender = normalizeGender(fields.getOrNull(2).orEmpty()),
                 relation = fields.getOrNull(3).orEmpty().removeOptionalMarker(),
                 persona = fields.getOrNull(4).orEmpty().removeOptionalMarker(),
@@ -1427,6 +1483,10 @@ object WechatReplyParser {
         }
         return out.distinctBy { it.nickname }
     }
+
+    /** A JSON field's trimmed text; blank for missing or non-primitive values. */
+    private fun jsonText(element: JsonElement?): String =
+        runCatching { element?.jsonPrimitive?.content?.trim().orEmpty() }.getOrDefault("")
 
     private fun normalizeGender(value: String): String {
         val v = value.trim().lowercase()

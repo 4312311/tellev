@@ -63,7 +63,7 @@ class WechatStoryBridge(
         val storyContent = content
         // 位置声明（2026-12-24 改版）：不再追加进条目（条目离生成点太远正文常忽略），
         // 改拼进尾部消息——位置规则在前、时间标签文本在后，时间标签仍是最后一句。
-        val locationTail = WechatLocationPrompt.storyTailSection(data.map)
+        val locationTail = WechatLocationPrompt.storyTailSection(data.map, data.map?.myPlace.orEmpty())
         val timeTag = settings.promptText(WechatPromptSlot.TIME_TAG)
         val tail = listOfNotNull(locationTail, timeTag.takeIf { it.isNotBlank() })
             .joinToString("\n\n").takeIf { it.isNotBlank() }

@@ -19,14 +19,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,8 +73,11 @@ import app.tellev.feature.wechat.WxDialog
 import app.tellev.feature.wechat.WxSlideOver
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
+import app.tellev.feature.wechat.WxIcon
+import app.tellev.feature.wechat.WxIcMore
 import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.WechatViewModel
+import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.feed.WxLocalFeedTab
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
 
@@ -91,6 +98,7 @@ internal fun WechatNearbyPage(
 ) {
     val module = viewModel.nearbyModule
     val data by viewModel.data.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val busy by module.busy.collectAsState()
     val worldbookDirty by module.worldbookDirty.collectAsState()
     // 本页是全屏推入层：主界面的 snackbar 会被它盖住，错误在这里自己接（V3 反馈实测）。
@@ -112,6 +120,11 @@ internal fun WechatNearbyPage(
     var refreshConfirm by rememberSaveable { mutableStateOf(false) }
     // 「刷新世界书陌生人」弹层（V4 §1.1：原来直接跑，现在先选「过去了多久」再确认）。
     var worldbookDialog by rememberSaveable { mutableStateOf(false) }
+    // 右上角 ⋯ 菜单 + 两页上下文设置（2026-12-25 从「我」页迁来：生成新人 nearbyContext、
+    // 刷新心情 refreshContext 各一页；世界书扫描不走开关，在生成页脚注里说明）。
+    // 两页互斥，用单一可空状态而不是两个布尔——不可能同时开、编辑必然落对配置。
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    var contextPage by rememberSaveable { mutableStateOf<String?>(null) }
     // 标签筛选（V2 §9.2：列表顶部有标签时显示筛选 chips；空 = 不筛）。
     var selectedTag by rememberSaveable { mutableStateOf("") }
 
@@ -176,7 +189,8 @@ internal fun WechatNearbyPage(
         val byChat = lastChatAt(b).compareTo(lastChatAt(a))
         return if (byChat != 0) byChat else b.createdAtMillis.compareTo(a.createdAtMillis)
     }
-    val sortedPeople = localPeople.sortedWith(::recentFirst)
+    // 按 id 去重：存档里偶有同 id 两条（历史并发写入），LazyColumn 的 key 撞车会直接崩（2026-12-23 实炸）。
+    val sortedPeople = localPeople.distinctBy { it.id }.sortedWith(::recentFirst)
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
     val map = data.map
     // 已有标签（筛选 chips 的来源，V2 §9.2）。
@@ -192,6 +206,44 @@ internal fun WechatNearbyPage(
             WxTopBar(
                 title = stringResource(R.string.wx_nearby_title),
                 onBack = onBack,
+                actions = {
+                    // 右上角 ⋯：生成新人 / 刷新心情两页上下文设置（2026-12-25 从「我」页迁来）。
+                    Box {
+                        WxIcon(
+                            WxIcMore,
+                            contentDescription = null,
+                            tint = Wx.fg1,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clickable { showMenu = true }
+                                .padding(12.dp),
+                        )
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_nearby_menu_ctx_gen)) },
+                                onClick = {
+                                    showMenu = false
+                                    contextPage = "gen"
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_nearby_menu_ctx_refresh)) },
+                                onClick = {
+                                    showMenu = false
+                                    contextPage = "refresh"
+                                },
+                            )
+                            // 刷新串行开关（默认开）：先创建人再刷心情、同一时刻只跑一个请求。
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_nearby_menu_serial)) },
+                                trailingIcon = { Switch(checked = settings.nearbySerialRefresh, onCheckedChange = null) },
+                                onClick = {
+                                    viewModel.saveSettings(settings.copy(nearbySerialRefresh = !settings.nearbySerialRefresh))
+                                },
+                            )
+                        }
+                    }
+                },
             )
             if (busy) {
                 LinearProgressIndicator(
@@ -344,6 +396,7 @@ internal fun WechatNearbyPage(
                 placeName = effective?.first ?: person.placeName,
                 statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
+                knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null
@@ -531,6 +584,34 @@ internal fun WechatNearbyPage(
                 module.createNearby(prompt, count, elapsedMinutes)
                 createDialog = false
             },
+        )
+    }
+
+    // 上下文注入设置 ×2（2026-12-25）：全屏推入层，共用骨架见 WxModuleContextSettingsPage。
+    // 生成新人编辑 nearbyContext（全部节）；刷新心情编辑 refreshContext（六节，无联系人 /
+    // 附近 / 截断）；世界书扫描不走开关，在生成页脚注里向用户交代它固定用什么。
+    if (contextPage != null) {
+        val settings by viewModel.settings.collectAsState()
+        val refresh = contextPage == "refresh"
+        WxModuleContextSettingsPage(
+            titleRes = if (refresh) R.string.wx_nearby_ctx_refresh_title else R.string.wx_nearby_ctx_gen_title,
+            hintRes = if (refresh) R.string.wx_nearby_ctx_refresh_hint else R.string.wx_nearby_ctx_gen_hint,
+            ctx = if (refresh) settings.refreshContext else settings.nearbyContext,
+            onContext = { next ->
+                viewModel.saveSettings(
+                    viewModel.settings.value.let { s ->
+                        if (refresh) s.copy(refreshContext = next) else s.copy(nearbyContext = next)
+                    },
+                )
+            },
+            includeKeys = if (refresh) {
+                // 从材料表派生（单一事实来源）：刷新心情不吃联系人 / 附近材料，这里就自动不出这两节。
+                app.tellev.core.wechat.moduleTaskMaterials(app.tellev.core.wechat.WxModuleTaskKinds.MOOD_REFRESH)
+            } else {
+                // 生成新人同理——已互动的附近的人不进这个调用，节也不会出现。
+                app.tellev.core.wechat.moduleTaskMaterials(app.tellev.core.wechat.WxModuleTaskKinds.NEARBY_BATCH)
+            },
+            onDismiss = { contextPage = null },
         )
     }
 

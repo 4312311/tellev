@@ -1342,6 +1342,26 @@ private fun CallStage(
 }
 
 /**
+ * 通话舞台的大头像（文字版通话 / 首帧未到时的默认背景）：正式联系人用联系人头像；
+ * 临时会话（附近陌生人）没有联系人记录，回落到附近档案的头像与名字——2026-12-25 之前
+ * 舞台区两处只走 [WxContactAvatar]，陌生人永远显示「?」占位（顶栏早有陌生人分支，这里漏了）。
+ */
+@Composable
+private fun WxCallStageAvatar(data: WechatData, contactId: String) {
+    val contact = data.contact(contactId)
+    val nearbyPerson = if (contact == null) data.nearbyPeople.firstOrNull { it.id == contactId } else null
+    if (nearbyPerson != null) {
+        WxAvatar(
+            file = rememberNearbyAvatarFile(nearbyPerson),
+            name = nearbyPerson.name.ifBlank { "?" },
+            size = 140.dp,
+        )
+    } else {
+        WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+    }
+}
+
+/**
  * 通话页顶栏：最小化钮 + 联系人圆形头像 + 名字 +「视频通话 · 计时」+ 帧生成的转圈 + ⋯ 菜单。
  * 计时并进副标题（以前整条顶栏只有一个孤零零的 mm:ss），一眼知道在跟谁通、通了多久。
  * 头像带状态光环（§8.2）：回复生成中思考弧、台词播放中呼吸光环——通话页整页深色，光环用白色。
@@ -1664,7 +1684,7 @@ private fun CallFrameCarousel(
                             ),
                         ) {
                             WxAvatarRing(glow = avatarGlow, size = 140.dp, corner = 70.dp, tint = Color.White) {
-                                WxContactAvatar(data = data, contactId = contactId, size = 140.dp)
+                                WxCallStageAvatar(data = data, contactId = contactId)
                             }
                         }
                     }

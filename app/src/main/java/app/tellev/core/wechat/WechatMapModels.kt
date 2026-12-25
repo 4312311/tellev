@@ -357,6 +357,8 @@ data class WxGreetingChat(
     val ended: Boolean = false,
     /** 最近一次 TA 主动敲门的原因（V2 §8：加好友后在个人卡显示；进打招呼提示词）。 */
     val knockReason: String = "",
+    /** 最近一次敲门是本地兜底（AI 没写 / 名字绑不上时程序补的开场白），个人卡标注出来。 */
+    val knockFallback: Boolean = false,
     /**
      * 最近一次敲门是否已在地图上被用户看到：false = 地图头像挂徽章；点开会话即置 true。
      * 默认 true 让老档不追溯亮徽章；新敲门落地时显式置 false（[WechatGreetingOps.applyKnockEvents]）。
@@ -383,6 +385,11 @@ data class WxWorldBookScan(
     val scannedAtMillis: Long = 0L,
     /** 扫描时视野条目 id 集合的稳定哈希（V3 §3.2；旧档为空 = 未记录，视为需要提醒）。 */
     val fingerprint: String = "",
+    /**
+     * 本轮被字数预算挤掉、**没扫到**的条目 id（2026-12-25）：指纹只记实际装载的条目，
+     * 这些漏网的非空（红点保持亮），下一轮扫描再装载它们；全部装载时为空。
+     */
+    val pendingIds: List<String> = emptyList(),
 )
 
 // ---------------------------------------------------------------------------

@@ -93,14 +93,13 @@ class WxMapGeneratorTest {
                     story = "第1层：阿澈走进咖啡店",
                     chats = "与林夏的聊天记录：……",
                     contacts = "- 林夏，关系：青梅竹马，身份：插画师",
-                    moments = "- 林夏：今天在店里（定位：滨江路）",
                     nearby = "- 苏清，女｜身份：店主｜常在地点：猫咖啡",
                     feed = "- 陈默：夜市好吵（在夜市）",
                     me = "阿澈",
                 ),
                 existingFogRegions = listOf("樱岛"),
             ),
-        )
+        ).joined()
         // §10.2 关键句。
         assertTrue(prompt.contains("地点名就是地点的唯一标识，全图不能重名"))
         assertTrue(prompt.contains("10~16 个"))
@@ -113,7 +112,8 @@ class WxMapGeneratorTest {
         assertTrue(prompt.contains("【最近剧情（正文）】"))
         assertTrue(prompt.contains("【微信聊天记录】"))
         assertTrue(prompt.contains("【微信联系人】（home / work / hangouts 用地点名）"))
-        assertTrue(prompt.contains("【联系人朋友圈】"))
+        // 联系人朋友圈材料已删（定位外泄联系人行踪），提示词不再出这一段。
+        assertFalse(prompt.contains("【联系人朋友圈】"))
         assertTrue(prompt.contains("【已互动的附近的人】"))
         assertTrue(prompt.contains("常在地点：猫咖啡"))
         assertTrue(prompt.contains("【同城动态】"))
@@ -127,14 +127,14 @@ class WxMapGeneratorTest {
     }
 
     @Test fun `init prompt skips empty sections and the existing-place list`() {
-        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput())
+        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
         assertFalse(prompt.contains("【微信聊天记录】"))
         assertFalse(prompt.contains("【材料里出现过的地名】"))
         assertFalse(prompt.contains("【已互动的附近的人】"))
     }
 
     @Test fun `init prompt forces me onto the map and asks the ai to infer a missing identity`() {
-        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput())
+        val prompt = WxMapGenerator.buildInitPrompt(WxMapGenerator.WxMapInitInput()).joined()
         // 「我」不再是可选字段：规则 9 明确 myPlace / myHomes 的产出要求。
         assertTrue(prompt.contains("9. 必须把「我」放到地图上"))
         assertTrue(prompt.contains("myHomes 写我的住处（本地地点名，至少 1 个"))
@@ -193,7 +193,7 @@ class WxMapGeneratorTest {
                 context = app.tellev.core.wechat.WxModuleContext(nearby = "- 苏清｜常在地点：猫咖啡"),
                 existingPlaces = existing,
             ),
-        )
+        ).joined()
         assertTrue(prompt.contains("【任务】用户要求重新规划微信地图"))
         assertTrue(prompt.contains("【现有地图的地点名】（★ = 用户亲手改过名，新地图里对应的地点必须沿用这个名字）"))
         assertTrue(prompt.contains("★小窝"))
@@ -219,7 +219,7 @@ class WxMapGeneratorTest {
             ),
             placesTable = listOf("★小窝｜home｜人民路｜江畔区｜0.20, 0.30｜我住的地方", "○新地名｜other｜｜｜无坐标｜"),
             userFeedback = "家和公司挨太近了",
-        )
+        ).joined()
         assertTrue(prompt.contains("其余地点一个字都不要动"))
         assertTrue(prompt.contains("【世界观（角色卡）】"))
         assertTrue(prompt.contains("角色卡：林夏"))

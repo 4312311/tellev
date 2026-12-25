@@ -123,15 +123,55 @@ class WechatGreetingOpsTest {
         assertTrue(messages[1].createdAtMillis >= messages[0].createdAtMillis)
     }
 
-    @Test fun `unusable message kinds are dropped whole`() {
+    @Test fun `json shell turn unwraps into messages verdict and impressions`() {
+        // 模型把整轮打包成对象（2026-12-25 实测）：正文进气泡，裁决与印象各归各位。
+        val shell = """
+            {"reply": "[21:31] [文本]林夏: 动作还挺快的嘛，这就加过来了？",
+             "decision": "[好友申请]同意：聊得来。",
+             "impression": "[印象]嘴硬心软"}
+        """.trimIndent()
+        val turn = WechatGreetingOps.parseGreetingTurn(shell, chat(), dataWith(), person.id, now)
+        assertEquals(1, turn.messages.size)
+        assertEquals("动作还挺快的嘛，这就加过来了？", turn.messages[0].text)
+        assertEquals(listOf("嘴硬心软"), turn.impressions)
+        assertTrue(turn.verdict is WechatGreetingOps.FriendVerdict.Agree)
+    }
+
+    @Test fun `strict marker strip keeps prose that merely mentions the marker`() {
+        // 私聊路径：只有括号包着的标记行才剥，「我看到你的好友申请了」是正文。
+        val reply = """
+            [21:31] [文本]林夏: 我看到你的好友申请了
+            [好友申请]同意：聊得来
+            [印象]嘴硬心软
+        """.trimIndent()
+        assertEquals("[21:31] [文本]林夏: 我看到你的好友申请了", WechatGreetingOps.stripStructuralMarkerLines(reply))
+    }
+
+    @Test fun `red packet location and action lines parse like a formal chat`() {
+        // 2026-12-25 对齐：临时会话与私聊同一套白名单——红包 / 定位落消息，动作行单独交给调用方。
         val reply = """
             [12:00] [红包]林夏: 66.66元|交个朋友
             [12:01] [定位]林夏: 猫咖啡|滨江路 1 号
             [12:02] [文本]林夏: 那没事了
+            [领取红包]5.20
+            [视频来电]
+        """.trimIndent()
+        val turn = WechatGreetingOps.parseGreetingTurn(reply, chat(), dataWith(), person.id, now)
+        assertEquals(listOf(WX_MSG_REDPACKET, WX_MSG_LOCATION, WX_MSG_TEXT), turn.messages.map { it.type })
+        assertEquals(2, turn.actionLines.size)
+        assertEquals(listOf(WX_ACTION_CLAIMED, WX_ACTION_VIDEO_CALL), turn.actionLines.map { it.action })
+    }
+
+    @Test fun `location blocks never leak into bubbles`() {
+        val reply = """
+            [12:00] [文本]林夏: 我在店里呢
+            <location>
+            林夏=猫咖啡
+            </location>
         """.trimIndent()
         val messages = parse(reply)
         assertEquals(1, messages.size)
-        assertEquals("那没事了", messages[0].text)
+        assertEquals("我在店里呢", messages[0].text)
     }
 
     @Test fun `greeting message stores ids and senders`() {
@@ -251,13 +291,13 @@ class WechatGreetingOpsTest {
         val first = WechatGreetingOps.buildFriendRequestPrompt(
             person = person, profileText = "", verifyText = "在吗", placeName = "",
             data = dataWith(), nowMillis = now,
-        )
+        ).joined()
         assertFalse(first.contains("申请历史"))
         // 被拒过：这次申请明确带出被拒次数，AI 自己权衡松不松口。
         val rejected = WechatGreetingOps.buildFriendRequestPrompt(
             person = person.copy(rejectedCount = 2), profileText = "", verifyText = "再给我一次机会",
             placeName = "", data = dataWith(), nowMillis = now,
-        )
+        ).joined()
         assertTrue(rejected.contains("已向你申请过 2 次好友"))
         assertTrue(rejected.contains("都被你拒绝了"))
     }
@@ -334,6 +374,8 @@ class WechatGreetingOpsTest {
         assertEquals(2, NearbyChatStore.views(ensured).size)
         assertTrue(NearbyChatStore.views(ensured).all { it.messages.single().text.isNotBlank() })
         assertTrue(NearbyChatStore.view(ensured, "n2")!!.messages.single().text.startsWith("哥，"))
+        // 本地兜底要标出来（2026-12-25），不冒充 AI 文案；AI 敲门的事件 fallback=false 落 false。
+        assertTrue(NearbyChatStore.views(ensured).all { it.knockFallback })
         // 已经够数：原样返回。
         assertEquals(ensured, WechatGreetingOps.ensureMinimumKnocks(ensured, seg, 2, now))
         // 0 = 不保证。
@@ -697,7 +739,7 @@ class WechatGreetingOpsTest {
             data = dataWith(),
             nowMillis = now,
             historyText = "",
-        )
+        ).joined()
         assertTrue(prompt.contains("我是刚才聊猫的那位"))
         assertTrue(prompt.contains("[好友申请]同意"))
         assertTrue(prompt.contains("[好友申请]婉拒"))
@@ -821,5 +863,40 @@ class WechatGreetingOpsTest {
             relation = "旧关系", persona = "旧人设",
         )
         assertEquals(contact, WechatGreetingOps.resolvedContact(WechatData(), contact))
+    }
+
+    @Test fun `contact prompt line slim keeps position fields and drops story fields`() {
+        val contact = WxContact(
+            id = "c6", nickname = "林夏", gender = WX_GENDER_FEMALE, relation = "常客",
+            profile = WxNearbyProfile(
+                age = 26, identity = "咖啡店店员", appearance = "短发", figure = "高挑",
+                speechStyle = "话少", catchphrase = "嗯", personality = "外冷内热", bio = "喜欢晚班",
+                hidden = WxNearbyHidden(
+                    jobReal = "驻唱", schedule = "夜猫子", secret = "欠着债",
+                    intent = "sales", intentDetail = "推销会员卡",
+                ),
+            ),
+        )
+        val full = WechatGreetingOps.contactPromptLine(WechatData(), contact)!!
+        val slim = WechatGreetingOps.contactPromptLine(WechatData(), contact, slim = true)!!
+        // 全量：正文塑造字段都在。
+        listOf("短发", "高挑", "话少", "外冷内热", "欠着债", "喜欢晚班").forEach { assertTrue(it, full.contains(it)) }
+        // 瘦身：位置相关字段保留，塑造字段全砍。
+        listOf("26岁", "咖啡店店员", "驻唱", "作息：夜猫子", "来意", "推销会员卡", "常客").forEach { assertTrue(it, slim.contains(it)) }
+        listOf("短发", "高挑", "话少", "外冷内热", "欠着债", "喜欢晚班").forEach { assertFalse(it, slim.contains(it)) }
+    }
+
+    @Test fun `slim profile text for mood refresh keeps mood fields drops appearance and speech`() {
+        val rich = person.copy(profile = person.profile.copy(
+            signature = "晚班最好", appearance = "短发", figure = "高挑",
+            speechStyle = "话少", catchphrase = "嗯", addressing = "你呀", replyRhythm = "秒回", textHabit = "爱省略号",
+            hidden = person.profile.hidden.copy(economy = "普通", hobbies = "钓鱼", schedule = "夜猫子"),
+        ))
+        val text = WechatGreetingOps.profileTextSlim(rich)
+        // 名字不在档案文本里（刷新名单行单独拼「* id=…｜名字」）。
+        listOf("猫咖啡的店员", "作息：夜猫子", "外冷内热", "和老板熟").forEach { assertTrue(it, text.contains(it)) }
+        listOf("晚班最好", "短发", "高挑", "话少", "嗯", "你呀", "秒回", "爱省略号", "普通", "钓鱼").forEach {
+            assertFalse(it, text.contains(it))
+        }
     }
 }

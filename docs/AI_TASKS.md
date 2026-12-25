@@ -140,10 +140,70 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
 ## 9. 统一档案注入压缩遗留（2026-12-24）
 
 联系人统一档案（WxNearbyProfile）的注入行压缩协议已落地（`WechatGreetingOps.contactPromptLine`，
-三规则：随机生成/转正=压缩叙述流、世界书联系人=骨架、无档案=回落旧文本）。剩余：
+三规则：随机生成/转正=压缩叙述流、世界书联系人=骨架、无档案=回落旧文本）。
+**2026-12-24 复核已处理**（现状表在 `WECHAT_MODULE.md` §11.1）：联系人朋友圈材料删除
+（定位外泄行踪）、聊天记录默认关+一次性迁移、模块路径联系人瘦身行（slim，含作息）、
+心情刷新材料改组（+聊天记录按刷新名单优先、-世界书）、世界书扫描补角色卡/正文/我、
+预设路径双注修复、地点词典带类型注记、设置页重构（开关+说明+数字挂节+弹窗输入）。
+剩余：
 
 - [ ] **附近的人等其他注入点没有独立上下文设置**：临时聊天（NearbyRoundStrategy）、视频号
       评论/活动、钱包等场景的人设注入仍无各自的材料/截断配置——上下文设置目前只有
       mapContext（地图 ⋯ 菜单）与 nearbyContext（附近的人设置页）两份；临时会话对端
       （tempPeer）与活动候选的档案渲染仍是全量 profileText，未接入压缩行。抽出独立设置时
       一并接 `injectChars` 类截断。
+- [ ] **`feed` 调用读 mapContext（else 回落）**：同城动态生成算附近一侧，材料配置拆分时
+      应归入 nearbyContext（`moduleContextSettings` 的 else 分支）。
+
+## 10. 微信数据兜底与清理（2026-12-24）
+
+- [ ] **「清除本对话微信业务数据」功能未实装**：一次性清空本对话的微信业务数据（联系人、
+      聊天记录、朋友圈、地图数据、附近的人等），微信设置保留；入口建议放「我」页或地图 ⋯ 菜单。
+      目前 `WechatStore.readChecked` 读到不可解码的旧/坏数据时只给提示「数据不兼容，建议新建
+      对话」（`wx_error_data_incompatible`），提示里指向的这个清理动作还没有。
+
+## 11. 微信世界书/模块提示词三段式遗留（2026-12-25）
+
+实装按 `docs/DESIGN_WECHAT_WORLDBOOK_MODULE_PROMPT.md` 完成（开关、三段式、聊天破限路径
+【世界设定】楼层、关键词并入聊天记录、设置页两处迁移）。遗留：
+
+- [ ] 破限路径链路单测缺口：`buildPresetModeModuleMessages` 的三段落位、`presetModeRequest`
+      的 wxp-world 楼层与 `worldBooksForEngine` 整链路没有单测——`WechatComms` 没有 JVM
+      测试 harness（dataStore/providerRegistry/mediaRunner 依赖重），现有测试只覆盖纯函数
+      （`stripWorldScripts` / `worldBookForEngine` / 三段序 / `withPresetModeHead` /
+      headerFloors 的 worldText）。要补就得先搭 WechatComms 的假依赖 harness。
+- [ ] 实跑验收（设计 §13）：模拟器 API 429 期间无法看响应；额度恢复后按设计验收清单
+      （世界书只出现一次、第 0 条【本轮说明】/末条【任务要求】、总字数对比、「回复格式规范」
+      排除生效、两处设置页迁移）各过一遍 × 开关两态。
+
+## 12. 微信临时聊天对齐 / 地图修正 / 位置注入（2026-12-25 用户不在场时自行拍板的点）
+
+本轮按用户清单修了 13 项（JSON 壳、临时会话红包/转账/定位/来电、位置注入补齐、地图心情环 /
+新人标记 / 坐标横幅 / 命中半径 / 复制信息、刷新串行开关、兜底标注、加好友转圈、新人光圈）。
+用户明确「不确定的点先自己定」，以下是拍板记录，待用户复核：
+
+- [ ] **预设模式通话轮不拼位置声明**（`presetModeCallTail`）：视频通话里不需要报位置，
+      只加了「世界里的微信」一句。如果希望通话里也更新对方位置，再补 `locationSection` 参数。
+- [ ] **临时会话 `[视频来电]` 来电接通了**（`NearbyRoundStrategy.apply` → `withIncomingCall`，
+      `contactId = personId`）：来电覆盖层与通话页对陌生人已有分支（顶栏头像 / nearbyCallText），
+      但 `WxPendingCall.contactId` 指向陌生人时的接听 / 挂断总结链路没有在模拟器上实跑验证。
+- [ ] **`<location>` 对「已转正的人」走联系人记录**（`WechatLocationOps.resolveWho` 联系人优先）：
+      临时会话里转正后模型仍写昵称，落的是 `WxContact.placeName` 而不是 `WxNearbyPerson.placeName`；
+      地图上联系人取位置用的是哪一份要对一下（`wxMapResolvePeople` 联系人分支）。
+- [ ] **兜底打招呼只做了「标注」**（档案卡「本地兜底」标签 + 名字去标点匹配），没有改
+      `knockMinPerSegment` 的补人逻辑；用户选的是 B 方案（标注不冒充 AI），A 方案（请求失败才补）
+      未做。
+- [ ] **转正写互斥没加锁**：`applyFriendAgree` 与在途打招呼轮各自是一次 `store.update`，
+      存储层串行；转正瞬间在途回复落下时消息进同一条会话（`nearbyPersonId` 保留），理论上无竞态，
+      但没有写针对这个时序的单测。
+- [ ] **心情环颜色为灰的联系人**：没有关联附近档案的正式联系人 `mood = null` → `moodCalm` 灰，
+      这是「没有心情数据」的正确表现；要给联系人也上心情得另开「联系人心情刷新」。
+- [ ] **命中半径公式** `reach = radius × max(1, scale) × 1.4`：地点 26dp → 36dp、人物 18dp → 25dp
+      （scale 1 时），空白点击关卡片的区域相应缩小；如果觉得地点「太黏」把 1.4 降到 1.25。
+- [ ] **串行开关只管两个刷新按钮**（刷新随机 / 刷新世界书），`createNearby` 本来就是单请求；
+      串行时「刷新随机」先把新人落库再刷心情，心情刷新会覆盖新人自带的首帧心情（force=true）。
+- [ ] **实跑验收未做**：模拟器 API 额度与时间关系，本轮只过了 2412 个 JVM 单测 + 编译 + 装包，
+      没有在模拟器上逐项点过。验收清单：临时会话发红包 → 对方 `[领取红包]` 行能领；临时会话
+      `[视频来电]` 弹来电；私聊（预设模式）请求尾注带【位置声明】并返回 `<location>`；
+      地图点头像新人光环熄灭、心情环可见、横幅 4 秒消失；⋮ 复制出来的文本贴给 AI 能读懂。
+

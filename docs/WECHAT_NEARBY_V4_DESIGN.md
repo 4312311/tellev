@@ -2,6 +2,7 @@
 
 > 状态：设计定稿，待开搞。前置阅读：`WECHAT_NEARBY_V3_DESIGN.md`（手动刷新框架）、
 > `WECHAT_MAP_NEARBY_DESIGN.md` §2（保底作息 `WechatRoutine`）、`WECHAT_NEARBY_V2_DESIGN.md`（敲门 / 档案 v2）。
+> **历史设计快照**：材料表 / 默认值 / 范围规则的**现状**以 `docs/WECHAT_MODULE.md` §11.1 的接口范围表为准（2026-12-24 复核后多处已修订：联系人朋友圈材料已删、聊天记录默认关、心情刷新范围含转正联系人等）。本文只保留设计理由与决策过程。
 
 ## 0. 要解决的两个问题
 

@@ -149,9 +149,11 @@ internal object WechatNearbyGenerator {
      * 批量生成的提示词（V2 §10.5 新稿，逐字；第 1 类首推 / 换一批 / 第 3 类用户创建共用，
      * 差异只在 [count]、[directive]（用户创建的点题）、[genderMode] / [edgePeople]（设置）
      * 与 [existingNames]（避重名，含黑名单）。[materials] 是 runModuleTask 采到的
-     * 聊天记录 / 联系人 / 朋友圈 / 已有附近的人 / 同城动态材料（ctx.toText 出的整块文本）；
+     * 聊天记录 / 联系人 / 同城动态材料（ctx.toText 出的整块文本）；已有附近的人不再单独
+     * 注一段——「同一地点已有谁」[occupants] 已覆盖（名单 + 身份），防扎堆同时防职业撞车。
      * A（普通人）/ B（带招揽来意）人数由 [batchComposition] 按时段算好写进提示词。
-     * [placeNames] 只给地名（V2 §3「名称即 ID」，location 非词典名解析时保留原文）。
+     * [placeNames] 地点名 → 类型注记（V2 §3「名称即 ID」，location 非词典名解析时保留原文；
+     * 注记让 AI 知道哪处能当住处——协议要求家从住宅类地点里选）。
      */
     fun buildBatchPrompt(
         inputs: Inputs,
@@ -162,112 +164,123 @@ internal object WechatNearbyGenerator {
         genderMode: String = WX_NEARBY_GENDER_FEMALE_LEAN,
         edgePeople: Boolean = true,
         materials: String = "",
-        /** 同一地点已有的人（地点名 → 人名词表），让新人不要扎堆（V3 §2.2③）。 */
+        /** 同一地点已有的人（地点名 → 「名字（身份）」表），让新人不要扎堆（V3 §2.2③）。 */
         occupants: Map<String, List<String>> = emptyMap(),
-    ): String = buildString {
+    ): WxModulePrompt {
         val composition = batchComposition(count, genderMode, inputs.segmentKey)
-        appendLine("你在为微信「附近的人」生成用户周围的一批陌生人。他们是世界观内的人，贴合角色卡与世界书，")
-        appendLine("不是泛泛路人；每个人都像此刻真的在这座城市里生活、谋生。他们彼此要形形色色。")
-        if (inputs.worldBackground.isNotBlank()) {
-            appendLine("【世界观背景】")
-            appendLine(inputs.worldBackground)
-        }
-        if (inputs.worldBookText.isNotBlank()) {
-            appendLine("【世界书设定】")
-            appendLine(inputs.worldBookText)
-        }
-        if (inputs.storySummary.isNotBlank()) {
-            appendLine("【最近剧情】（不要让他们参与主线剧情，他们只是身在同城的陌生人）")
-            appendLine(inputs.storySummary)
-        }
-        if (materials.isNotBlank()) {
-            appendLine(materials.trim())
-        }
-        if (placeNames.isNotEmpty()) {
-            appendLine("【地点词典】location 只能从下面的地名里选，没有合适的留空：")
-            appendLine(placeNames.keys.joinToString("、"))
-        }
-        if (inputs.myIdentity.isNotBlank()) {
-            appendLine("【我是谁】")
-            appendLine(inputs.myIdentity)
-        }
-        if (inputs.myPlaceName.isNotBlank()) {
-            appendLine("【我现在在哪】${inputs.myPlaceName}")
-        }
-        // V3 §2.2③：同一地点已有谁（无人地点不列）。
-        if (occupants.isNotEmpty()) {
-            appendLine("【同一地点已有谁】（新人不要扎堆：每个地点已有的人如下）")
-            occupants.forEach { (place, names) ->
-                appendLine("- $place：${names.joinToString("、")}")
+        // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
+        val head = wxModulePromptHead(WxModuleTaskKinds.NEARBY_BATCH) + "\n\n" +
+            "你在为微信「附近的人」生成用户周围的一批陌生人。他们是世界观内的人，贴合角色卡与世界书，" +
+            "不是泛泛路人；每个人都像此刻真的在这座城市里生活、谋生。他们彼此要形形色色。"
+        val materialText = buildString {
+            if (inputs.worldBackground.isNotBlank()) {
+                appendLine("【世界观背景】")
+                appendLine(inputs.worldBackground)
             }
-            appendLine("- （无人的地点不列）")
+            if (inputs.worldBookText.isNotBlank()) {
+                appendLine("【世界书设定】")
+                appendLine(inputs.worldBookText)
+            }
+            if (inputs.storySummary.isNotBlank()) {
+                appendLine("【最近剧情】（不要让他们参与主线剧情，他们只是身在同城的陌生人）")
+                appendLine(inputs.storySummary)
+            }
+            if (materials.isNotBlank()) {
+                appendLine(materials.trim())
+            }
+            if (placeNames.isNotEmpty()) {
+                appendLine("【地点词典】location 只能从下面的地名里选，没有合适的留空（括号内是场所类型，住宅类才能当 home）：")
+                appendLine(placeNames.entries.joinToString("、") { (name, note) -> if (note.isBlank()) name else "$name（$note）" })
+            }
+            if (inputs.myIdentity.isNotBlank()) {
+                appendLine("【我是谁】")
+                appendLine(inputs.myIdentity)
+            }
+            if (inputs.myPlaceName.isNotBlank()) {
+                appendLine("【我现在在哪】${inputs.myPlaceName}")
+            }
+            // V3 §2.2③：同一地点已有谁（无人地点不列）。
+            if (occupants.isNotEmpty()) {
+                appendLine("【同一地点已有谁】（新人不要扎堆：每个地点已有的人如下）")
+                occupants.forEach { (place, names) ->
+                    appendLine("- $place：${names.joinToString("、")}")
+                }
+                appendLine("- （无人的地点不列）")
+            }
+            // V4 §1.4：完整时刻锚点（新人初见即知道现在是几点）；没带时间退化成旧行时段词。
+            nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+                ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+            if (directive.isNotBlank()) {
+                appendLine("【用户点题】${directive}")
+                appendLine("其余仍须贴合世界观。")
+            }
         }
-        // V4 §1.4：完整时刻锚点（新人初见即知道现在是几点）；没带时间退化成旧行时段词。
-        nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
-            ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
-        if (directive.isNotBlank()) {
-            appendLine("【用户点题】${directive}")
-            appendLine("其余仍须贴合世界观。")
+        val task = buildString {
+            appendLine("【构成要求】")
+            appendLine("* 共 $count 人。性别：${composition.genderLine}。")
+            appendLine("  【用户点题】明确指定了性别的照点题来。")
+            val nameList = existingNames.toList()
+            if (nameList.isNotEmpty()) {
+                appendLine("* 名字不能与这些人重名：${nameList.take(40).joinToString("、")}。")
+            }
+            appendLine("* 阶层要拉开：至少覆盖 3 个阶层（底层 / 中产 / 富裕或公众人物），不能个个都是普通白领或学生。")
+            appendLine("  公众人物（明星、模特、网红、世家子弟，或世界观里的对应身份）最多 1 人。")
+            // V4 §2.2：三档作息的分配规则（按地图 era 措辞交给 AI）。
+            appendLine("* 住处（home）从地点词典的住宅类地点里选：按阶层分配——超高收入（公众人物）")
+            appendLine("  → 高档住宅（大平层/江景公寓/府邸/洞府，全城就一处，最多一两户）；")
+            appendLine("  中产 → 小区/普通宅院/宗门弟子居所；普通与低收入 → 公寓/老小区/城中村/长住酒店/旅馆/客栈/坊市陋巷。")
+            appendLine("  词典里没有更高档的就选最接近的。")
+            appendLine("* 同一处住多人是常态（大平层、小区、宗门都是），别一户一人，也别全城挤一处；")
+            appendLine("  独栋（别墅/府邸/洞府）只给极少数人或一家人合住。")
+            appendLine("* work / hangouts 同样只能用地点词典的地名；文案（三句状态）贴人设与时代口吻。")
+            appendLine("* 每人都有一个来意 intent：")
+            appendLine("  chat 无聊想找人聊｜dating 想认识人、找对象｜sales 推销、揽客｜recruit 拉人入局｜")
+            appendLine("  seekHelp 求助｜network 拓展人脉｜curiosity 随便看看。")
+            appendLine("* 来意分布：普通人（chat / dating / curiosity）约 ${composition.normal} 人；带招揽性质的（sales / recruit）约 ${composition.soliciting} 人；")
+            appendLine("  seekHelp / network 合计 0~1 人。")
+            if (edgePeople) {
+                appendLine("* shade：none 普通｜gray 灰色行业（足浴、按摩、会所、水会的技师，独立性工作者，酒托，微商推销等）｜")
+                appendLine("  dark 违法（诈骗、杀猪盘、赌博拉人、传销、放贷）。sales / recruit 的人 shade 一律为 gray 或 dark，")
+                appendLine("  不能是 none；其余一般 none。")
+                appendLine("* 世界观映射：非现代世界观里，「明星模特」对应世界观里的公众人物，「灰色行业」对应世界观里")
+                appendLine("  打擦边、见不得光的营生（黑市中介、销赃、拉人入教等），不要硬套现代职业。")
+                appendLine("* 灰色、违法的人也是立体的人：有自己的性格、烦恼和分寸，不是符号。")
+            } else {
+                appendLine("* 不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。")
+            }
+            appendLine("【每人字段】")
+            appendLine("name 中文名、gender、age 具体年龄（阿拉伯数字，写准确岁数，不要写年龄段）、signature 个性签名（像真人会写的一句）、")
+            appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
+            appendLine("economy 经济状况（收入、消费、住处档次）、appearance 外貌、figure 身材（都写具体）、")
+            appendLine("personality 性格、hobbies 爱好、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
+            appendLine("socialClass 底层|中产|富裕|公众人物、intent、intentDetail 来意的具体说明（想拉客去哪家店、在推销什么）、")
+            appendLine("secret 秘密（不愿让陌生人知道的事）、relations 与世界 / 其他角色的关系、relationToMe 与用户的关系、bio 背景、shade、location、")
+            appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
+            appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
+            appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
+            appendLine("avatarPrompt 英文生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
+            appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
+            appendLine("home 家（必填，地点词典里的住宅类地点）、work 工作地（可空）、hangouts 常去地点（可多个）、")
+            appendLine("homeStatus 深夜在家时的状态短句、workStatus 工作时的状态短句、hangoutStatus 出来玩时的状态短句、")
+            appendLine("moments 这个人的朋友圈 4~6 条，按时间倒序：")
+            appendLine("  {\"text\",\"hoursAgo\"（几小时前发的：纯数字，单位小时，如 2、28；不要写「2小时前」这种文字），\"imagePrompt\"（可空），\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空），\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
+            appendLine("【朋友圈要像这个人真会发的】贴合职业、阶层、性格、作息。可以让明面身份与真实身份之间露出一点缝隙")
+            appendLine("（说自己是美容顾问，深夜定位却在会所；微商刷屏；富二代晒车；学生党吐槽早八）。")
+            appendLine("不要把 secret 直接写出来。")
+            appendLine("【一致性】明面（identity / signature / moments）与隐藏（jobReal / intent / secret）可以不一致，")
+            appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
+            appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
+            appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
+            // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
+            val userLabel = inputs.userName.ifBlank { "用户" }
+            appendLine("knocks：这批新人里会主动向用户（$userLabel）打招呼的人。按来意挑：sales / recruit 的人")
+            appendLine("最可能、公众人物几乎不会；最多 2 人；reason 是真实动机（不直接说破），text 用她的说话习惯写。")
         }
-        appendLine("【构成要求】")
-        appendLine("* 共 $count 人。性别：${composition.genderLine}。")
-        appendLine("  【用户点题】明确指定了性别的照点题来。")
-        val nameList = existingNames.toList()
-        if (nameList.isNotEmpty()) {
-            appendLine("* 名字不能与这些人重名：${nameList.take(40).joinToString("、")}。")
-        }
-        appendLine("* 阶层要拉开：至少覆盖 3 个阶层（底层 / 中产 / 富裕或公众人物），不能个个都是普通白领或学生。")
-        appendLine("  公众人物（明星、模特、网红、世家子弟，或世界观里的对应身份）最多 1 人。")
-        // V4 §2.2：三档作息的分配规则（按地图 era 措辞交给 AI）。
-        appendLine("* 住处（home）从地点词典的住宅类地点里选：按阶层分配——超高收入（公众人物）")
-        appendLine("  → 高档住宅（大平层/江景公寓/府邸/洞府，全城就一处，最多一两户）；")
-        appendLine("  中产 → 小区/普通宅院/宗门弟子居所；普通与低收入 → 公寓/老小区/城中村/长住酒店/旅馆/客栈/坊市陋巷。")
-        appendLine("  词典里没有更高档的就选最接近的。")
-        appendLine("* 同一处住多人是常态（大平层、小区、宗门都是），别一户一人，也别全城挤一处；")
-        appendLine("  独栋（别墅/府邸/洞府）只给极少数人或一家人合住。")
-        appendLine("* work / hangouts 同样只能用地点词典的地名；文案（三句状态）贴人设与时代口吻。")
-        appendLine("* 每人都有一个来意 intent：")
-        appendLine("  chat 无聊想找人聊｜dating 想认识人、找对象｜sales 推销、揽客｜recruit 拉人入局｜")
-        appendLine("  seekHelp 求助｜network 拓展人脉｜curiosity 随便看看。")
-        appendLine("* 来意分布：普通人（chat / dating / curiosity）约 ${composition.normal} 人；带招揽性质的（sales / recruit）约 ${composition.soliciting} 人；")
-        appendLine("  seekHelp / network 合计 0~1 人。")
-        if (edgePeople) {
-            appendLine("* shade：none 普通｜gray 灰色行业（足浴、按摩、会所、水会的技师，独立性工作者，酒托，微商推销等）｜")
-            appendLine("  dark 违法（诈骗、杀猪盘、赌博拉人、传销、放贷）。sales / recruit 的人 shade 一律为 gray 或 dark，")
-            appendLine("  不能是 none；其余一般 none。")
-            appendLine("* 世界观映射：非现代世界观里，「明星模特」对应世界观里的公众人物，「灰色行业」对应世界观里")
-            appendLine("  打擦边、见不得光的营生（黑市中介、销赃、拉人入教等），不要硬套现代职业。")
-            appendLine("* 灰色、违法的人也是立体的人：有自己的性格、烦恼和分寸，不是符号。")
-        } else {
-            appendLine("* 不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。")
-        }
-        appendLine("【每人字段】")
-        appendLine("name 中文名、gender、age 具体年龄（阿拉伯数字，写准确岁数，不要写年龄段）、signature 个性签名（像真人会写的一句）、")
-        appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
-        appendLine("economy 经济状况（收入、消费、住处档次）、appearance 外貌、figure 身材（都写具体）、")
-        appendLine("personality 性格、hobbies 爱好、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
-        appendLine("socialClass 底层|中产|富裕|公众人物、intent、intentDetail 来意的具体说明（想拉客去哪家店、在推销什么）、")
-        appendLine("secret 秘密（不愿让陌生人知道的事）、relations 与世界 / 其他角色的关系、relationToMe 与用户的关系、bio 背景、shade、location、")
-        appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
-        appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
-        appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
-        appendLine("avatarPrompt 英文生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
-        appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
-        appendLine("home 家（必填，地点词典里的住宅类地点）、work 工作地（可空）、hangouts 常去地点（可多个）、")
-        appendLine("homeStatus 深夜在家时的状态短句、workStatus 工作时的状态短句、hangoutStatus 出来玩时的状态短句、")
-        appendLine("moments 这个人的朋友圈 4~6 条，按时间倒序：")
-        appendLine("  {\"text\",\"hoursAgo\",\"imagePrompt\"（可空）,\"declare\"（这张配图的中文一句话图注，像发帖人写的；可空）,\"location\"（优先取地点词典的地名，否则自由文本，可空）}。")
-        appendLine("【朋友圈要像这个人真会发的】贴合职业、阶层、性格、作息。可以让明面身份与真实身份之间露出一点缝隙")
-        appendLine("（说自己是美容顾问，深夜定位却在会所；微商刷屏；富二代晒车；学生党吐槽早八）。")
-        appendLine("不要把 secret 直接写出来。")
-        appendLine("【一致性】明面（identity / signature / moments）与隐藏（jobReal / intent / secret）可以不一致，")
-        appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
-        appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
-        appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
-        // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
-        val userLabel = inputs.userName.ifBlank { "用户" }
-        appendLine("knocks：这批新人里会主动向用户（$userLabel）打招呼的人。按来意挑：sales / recruit 的人")
-        appendLine("最可能、公众人物几乎不会；最多 2 人；reason 是真实动机（不直接说破），text 用她的说话习惯写。")
+        return WxModulePrompt(
+            head = head,
+            materials = wxModuleMaterials(materialText),
+            task = task,
+        )
     }
 
     /**
@@ -345,6 +358,8 @@ internal object WechatNearbyGenerator {
                 region = (if (allowRegion) draft.region else "").takeIf { it in validRegions } ?: "",
                 // V4 §2.2：routine 的地点过白名单——非法整档置空（落 null = 无回落）。
                 routine = draft.routine.sanitize(validPlaceNames),
+                // 位置带类型注记回抄时剥掉（2026-12-25）；词典外名字照旧保留原文。
+                placeName = normalizePlaceName(draft.placeName, validPlaceNames),
             )
         }
         return ParsedBatch(people, dropped, parseCurrentDatetime(obj))
@@ -415,7 +430,7 @@ internal object WechatNearbyGenerator {
             moments = dto.moments.map {
                 MomentDraft(
                     text = it.text.trim(),
-                    hoursAgo = it.hoursAgo,
+                    hoursAgo = parseHoursAgo(it.hoursAgo),
                     imagePrompt = it.imagePrompt.trim(),
                     declare = it.declare.trim(),
                     location = it.location.trim(),
@@ -445,6 +460,27 @@ internal object WechatNearbyGenerator {
     /** 心情档次归一：不在五档里的取值按非法丢弃（不武断改成「平静」）。 */
     private fun normalizeMood(raw: String): String? = raw.trim().takeIf { it in MOODS }
 
+    private val HOURS_AGO_REGEX = Regex("""(\d+(?:\.\d+)?)\s*(天|日|小时|h|分钟|分|min)?""", RegexOption.IGNORE_CASE)
+
+    /**
+     * 朋友圈 `hoursAgo` 宽松换算（小时）：数字 / "2" / "2小时前" / "30分钟前" / "1天前" 都收；
+     * 解不出按 0（当最新一条），**不丢整个人**（2026-12-25 实测：AI 把 6 个人的 hoursAgo 全写成
+     * 「2小时前」，Double 字段解码失败 → 整批 6 人全丢、页面报解析失败）。
+     */
+    internal fun parseHoursAgo(raw: String): Double {
+        val text = raw.trim()
+        if (text.isEmpty()) return 0.0
+        text.toDoubleOrNull()?.let { return it.coerceAtLeast(0.0) }
+        val match = HOURS_AGO_REGEX.find(text) ?: return 0.0
+        val value = match.groupValues[1].toDoubleOrNull() ?: return 0.0
+        val hours = when (match.groupValues[2]) {
+            "天", "日" -> value * 24.0
+            "分钟", "分", "min" -> value / 60.0
+            else -> value
+        }
+        return hours.coerceAtLeast(0.0)
+    }
+
     /** 三档作息的原始装配：全空返回 null（AI 没给）；只 trim，不过白名单。 */
     private fun routineFromFields(
         home: String,
@@ -469,14 +505,35 @@ internal object WechatNearbyGenerator {
     }
 
     /**
+     * 地点白名单匹配的宽容层（2026-12-25）：提示词里的地点词典带类型注记（「梧桐公寓（公寓楼）」），
+     * 模型偶发把注记原样回抄——先按原文匹配，不中再剥掉尾部「（…）」重试；剥完命中就取剥后的
+     * 名字（词典外的尾巴不落档）。都不中返回原文，交由调用方按原规则处置（丢弃 / 置空）。
+     */
+    internal fun normalizePlaceName(raw: String, validPlaceNames: Set<String>): String {
+        val trimmed = raw.trim()
+        if (validPlaceNames.isEmpty() || trimmed in validPlaceNames) return trimmed
+        val stripped = trimmed.replace(Regex("（[^）]*）\\s*$"), "").trim()
+        return if (stripped.isNotEmpty() && stripped in validPlaceNames) stripped else trimmed
+    }
+
+    /**
      * 地点白名单校验（V4 §2.1「非法整档置空」）：home / work / hangouts 里任何非空地名不在
      * [validPlaceNames] 里 → 整档置 null（落档后无回落）。空名单 = 没有词典可校验 → 置 null。
+     * 匹配前过 [normalizePlaceName]（注记回抄兜底）；命中注记版的槽位以剥后的名字落档。
      */
     internal fun WxNearbyRoutine?.sanitize(validPlaceNames: Set<String>): WxNearbyRoutine? {
         val routine = this ?: return null
         if (validPlaceNames.isEmpty()) return null
         val refs = sequenceOf(routine.home, routine.work).filter { it.isNotEmpty() } + routine.hangouts.asSequence()
-        return if (refs.all { it in validPlaceNames }) routine else null
+        return if (refs.all { normalizePlaceName(it, validPlaceNames) in validPlaceNames }) {
+            routine.copy(
+                home = normalizePlaceName(routine.home, validPlaceNames),
+                work = normalizePlaceName(routine.work, validPlaceNames),
+                hangouts = routine.hangouts.map { normalizePlaceName(it, validPlaceNames) },
+            )
+        } else {
+            null
+        }
     }
 
     /** 性别归一：只收 男 / 女；其它写法（含空）一律留空，不猜。 */
@@ -534,6 +591,13 @@ internal object WechatNearbyGenerator {
     )
 
     /** 哪些人过期了（本地主城的人，转正联系人也一起刷；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
+    /**
+     * 心情刷新的过期名单。**范围 = 全部本地 nearbyPeople，含已转正联系人**——转正者只是从
+     * 附近页列表与敲门候选里隐藏（[WechatGreetingOps.knockEligible] / 附近页排行各自过滤），
+     * 记录仍在这里且联系人的详细档案 derived 自它，刷新它就是在刷新联系人的心情 / 状态 /
+     * 位置。排除规则按用途分散（敲门排除转正、附近页排除转正、刷新不排除），改范围前先看
+     * docs/WECHAT_MODULE.md 的接口范围表。
+     */
     fun stalePeople(people: List<WxNearbyPerson>, segment: String): List<WxNearbyPerson> =
         people.filter {
             it.region.isBlank() && (it.moodSegment != segment || it.mood == null)
@@ -549,87 +613,111 @@ internal object WechatNearbyGenerator {
         extraSections: String = "",
         /** 我最近的动作（V2 §10.7：点赞过谁的朋友圈 / 我发过的朋友圈；模块从 [WechatNearbyKnock.myRecentActions] 取）。 */
         recentActions: List<String> = emptyList(),
-    ): String = buildString {
-        appendLine("你在维护微信「附近的人」的状态。请按世界观与当前微信时间，刷新他们的心情与近况，")
-        appendLine("并顺带给出本时段的同城氛围事件。")
-        if (inputs.worldBackground.isNotBlank()) {
-            appendLine("【世界观背景】")
-            appendLine(inputs.worldBackground)
-        }
-        if (inputs.worldBookText.isNotBlank()) {
-            appendLine("【世界书设定】")
-            appendLine(inputs.worldBookText)
-        }
-        if (inputs.storySummary.isNotBlank()) {
-            appendLine("【最近剧情】")
-            appendLine(inputs.storySummary)
-        }
-        if (inputs.placeDigest.isNotBlank()) {
-            appendLine("【地点词典】")
-            appendLine(inputs.placeDigest)
-        }
-        if (inputs.myPlaceName.isNotBlank()) {
-            appendLine("【用户现在在哪】${inputs.myPlaceName}")
-        }
-        // V4 §1.4：双锚点（完整时刻 + 时间推进）；从没刷过（refreshedAt = 0）只留【现在是】。
-        nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
-            ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
-        elapsedAnchor(inputs.nowMillis, inputs.refreshedAtMillis).takeIf { it.isNotBlank() }?.let {
-            appendLine("【时间推进】$it。把他们当成这段时间里真实生活过来的：心情、近况、位置都要体现流逝，按人设推演，不是重新编一轮。")
-            appendLine("* 过了几小时就是几小时后的世界：上班的下班了、饭点在外就餐、深夜已入睡、约了人的在赴约路上；")
-            appendLine("* 跨度小（半小时上下）则多半延续刚才的事，只是细节往前走；")
-            appendLine("* 心情不必每轮都变：没发生什么事的人 mood 原样写回即可，别全员剧变；")
-            appendLine("* 每个人变化幅度不同，有人这段时间什么都没发生也正常。")
-        }
-        // V2 §10.7：我最近的动作（心情刷新与敲门共用一份材料）。
-        if (recentActions.isNotEmpty()) {
-            appendLine("【我最近的动作】")
-            recentActions.forEach { appendLine("- $it") }
-        }
-        if (stale.isNotEmpty()) {
-            appendLine("【要刷新的人】（persona 是他们的人设或世界书条目；place 是此刻地点，空 = 待分配；")
-            appendLine("作息给出家 / 工作 / 常去，供推演此刻位置参考）")
-            for (person in stale) {
-                val place = person.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" } ?: ""
-                val known = if (person.interacted) "（用户已认识）" else ""
-                val routine = person.routine
-                val routineText = routine?.let {
-                    val parts = buildList {
-                        if (it.home.isNotBlank()) add("家：${it.home}")
-                        if (it.work.isNotBlank()) add("工作：${it.work}")
-                        if (it.hangouts.isNotEmpty()) add("常去：${it.hangouts.joinToString("、")}")
-                    }
-                    if (parts.isEmpty()) "" else "｜${parts.joinToString(" / ")}"
-                }.orEmpty()
-                appendLine("* id=${person.id}｜${person.name}$known$place$routineText｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
+        /**
+         * 聊天记录 / 同城动态材料（2026-12-25 补上，`ctx.toText` 出的整块文本）：刷新范围含
+         * 已转正联系人，他们的心情要跟着和用户的微信聊天走；同城动态是 localEvents 与
+         * recentNotes 的事件库。此前这两类材料采集了却没人拼进提示词——空转。
+         */
+        materials: String = "",
+    ): WxModulePrompt {
+        // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
+        val head = wxModulePromptHead(WxModuleTaskKinds.MOOD_REFRESH) + "\n\n" +
+            "你在维护微信「附近的人」的状态。请按世界观与当前微信时间，刷新他们的心情与近况，" +
+            "并顺带给出本时段的同城氛围事件。"
+        val materialText = buildString {
+            if (inputs.worldBackground.isNotBlank()) {
+                appendLine("【世界观背景】")
+                appendLine(inputs.worldBackground)
+            }
+            if (inputs.worldBookText.isNotBlank()) {
+                appendLine("【世界书设定】")
+                appendLine(inputs.worldBookText)
+            }
+            if (inputs.storySummary.isNotBlank()) {
+                appendLine("【最近剧情】")
+                appendLine(inputs.storySummary)
+            }
+            if (materials.isNotBlank()) {
+                appendLine(materials.trim())
+            }
+            if (inputs.myIdentity.isNotBlank()) {
+                appendLine("【我是谁】${inputs.myIdentity}")
+            }
+            if (inputs.placeDigest.isNotBlank()) {
+                appendLine("【地点词典】（括号内是场所类型注记；下面的 place / home 只写地点名本身，不要带括号）")
+                appendLine(inputs.placeDigest)
+            }
+            if (inputs.myPlaceName.isNotBlank()) {
+                appendLine("【用户现在在哪】${inputs.myPlaceName}")
+            }
+            // V4 §1.4：完整时刻锚点；没带时间退化成旧行时段词。
+            nowAnchor(inputs.nowMillis).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+                ?: dayPartLabel(inputs.segmentKey).takeIf { it.isNotBlank() }?.let { appendLine("【现在是】$it") }
+            // V2 §10.7：我最近的动作（心情刷新与敲门共用一份材料）。
+            if (recentActions.isNotEmpty()) {
+                appendLine("【我最近的动作】")
+                recentActions.forEach { appendLine("- $it") }
+            }
+            if (stale.isNotEmpty()) {
+                appendLine("【要刷新的人】（persona 是他们的人设或世界书条目；place 是此刻地点，空 = 待分配；")
+                appendLine("作息给出家 / 工作 / 常去，供推演此刻位置参考）")
+                for (person in stale) {
+                    val place = person.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" } ?: ""
+                    val known = if (person.interacted) "（用户已认识）" else ""
+                    val routine = person.routine
+                    val routineText = routine?.let {
+                        val parts = buildList {
+                            if (it.home.isNotBlank()) add("家：${it.home}")
+                            if (it.work.isNotBlank()) add("工作：${it.work}")
+                            if (it.hangouts.isNotEmpty()) add("常去：${it.hangouts.joinToString("、")}")
+                        }
+                        if (parts.isEmpty()) "" else "｜${parts.joinToString(" / ")}"
+                    }.orEmpty()
+                    appendLine("* id=${person.id}｜${person.name}$known$place$routineText｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
+                }
             }
         }
-        appendLine("【输出要求】")
-        appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
-        appendLine("  statusText（此刻在干什么一句话）、recentNotes（最近 1~2 条小动态）。")
-        // V4 §3：place 全员覆写（合法即覆写，多数人小幅变动或不动）。
-        appendLine("* place 每个人都要给：按时间与作息推演此刻在哪（下班回家、外出就餐、深夜在家……），")
-        appendLine("  从【地点词典】选；多数人每轮小幅变动或不动，全员大挪移不对。")
-        // V4 §2.2：没有作息表的人这次补上。
-        appendLine("* 作息补齐：作息行里没有「家」的人（routine 为空），这次顺带分配一张作息表：")
-        appendLine("  home（必填，从【地点词典】的住宅类地点里按阶层选——公众人物住高档住宅（府邸/大平层/洞府），")
-        appendLine("  中产住小区/普通宅院/宗门居所，普通与低收入住公寓/城中村/长住酒店/旅馆/客栈/坊市陋巷；词典里没有更高档的就选最接近的；")
-        appendLine("  同一处住多人是常态，独栋只给极少数人）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
-        appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
-        appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
-        appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\",\"imagePrompt\",\"declare\",\"location\"}，")
-        appendLine("  贴合本时段的心情与近况。")
-        appendLine("* knocks：见【主动敲门】一节。")
-        appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
-        appendLine("  placeName 从【地点词典】选地名；没有合适的可给空数组。")
-        if (extraSections.isNotBlank()) {
-            appendLine(extraSections)
+        val task = buildString {
+            // V4 §1.4：时间推进的推演规则（从没刷过 refreshedAt = 0 时整段不出现）。
+            elapsedAnchor(inputs.nowMillis, inputs.refreshedAtMillis).takeIf { it.isNotBlank() }?.let {
+                appendLine("【时间推进】$it。把他们当成这段时间里真实生活过来的：心情、近况、位置都要体现流逝，按人设推演，不是重新编一轮。")
+                appendLine("* 过了几小时就是几小时后的世界：上班的下班了、饭点在外就餐、深夜已入睡、约了人的在赴约路上；")
+                appendLine("* 跨度小（半小时上下）则多半延续刚才的事，只是细节往前走；")
+                appendLine("* 心情不必每轮都变：没发生什么事的人 mood 原样写回即可，别全员剧变；")
+                appendLine("* 每个人变化幅度不同，有人这段时间什么都没发生也正常。")
+            }
+            appendLine("【输出要求】")
+            appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
+            appendLine("  statusText（此刻在干什么一句话）、recentNotes（最近 1~2 条小动态）。")
+            // V4 §3：place 全员覆写（合法即覆写，多数人小幅变动或不动）。
+            appendLine("* place 每个人都要给：按时间与作息推演此刻在哪（下班回家、外出就餐、深夜在家……），")
+            appendLine("  从【地点词典】选；多数人每轮小幅变动或不动，全员大挪移不对。")
+            // V4 §2.2：没有作息表的人这次补上。
+            appendLine("* 作息补齐：作息行里没有「家」的人（routine 为空），这次顺带分配一张作息表：")
+            appendLine("  home（必填，从【地点词典】的住宅类地点里按阶层选——公众人物住高档住宅（府邸/大平层/洞府），")
+            appendLine("  中产住小区/普通宅院/宗门居所，普通与低收入住公寓/城中村/长住酒店/旅馆/客栈/坊市陋巷；词典里没有更高档的就选最接近的；")
+            appendLine("  同一处住多人是常态，独栋只给极少数人）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
+            appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
+            appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
+            appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
+            appendLine("  贴合本时段的心情与近况。")
+            appendLine("* knocks：见【主动敲门】一节。")
+            appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
+            appendLine("  placeName 从【地点词典】选地名；没有合适的可给空数组。")
+            if (extraSections.isNotBlank()) {
+                appendLine(extraSections)
+            }
+            appendLine(
+                "只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\",\"place\"," +
+                    "\"home\",\"work\",\"hangouts\",\"homeStatus\",\"workStatus\",\"hangoutStatus\",\"post\"}]," +
+                    "\"localEvents\":[{\"text\",\"placeName\"}],\"knocks\":[{\"name\",\"reason\",\"text\"}]," +
+                    "\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}",
+            )
         }
-        appendLine(
-            "只输出 JSON：{\"people\":[{\"id\",\"mood\",\"moodReason\",\"statusText\",\"recentNotes\",\"place\"," +
-                "\"home\",\"work\",\"hangouts\",\"homeStatus\",\"workStatus\",\"hangoutStatus\",\"post\"}]," +
-                "\"localEvents\":[{\"text\",\"placeName\"}],\"knocks\":[{\"name\",\"reason\",\"text\"}]," +
-                "\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}",
+        return WxModulePrompt(
+            head = head,
+            materials = wxModuleMaterials(materialText),
+            task = task,
         )
     }
 
@@ -655,7 +743,7 @@ internal object WechatNearbyGenerator {
                 val text = it.text.trim()
                 if (text.isEmpty()) null else MomentDraft(
                     text = text,
-                    hoursAgo = it.hoursAgo,
+                    hoursAgo = parseHoursAgo(it.hoursAgo),
                     imagePrompt = it.imagePrompt.trim(),
                     declare = it.declare.trim(),
                     location = it.location.trim(),
@@ -666,7 +754,7 @@ internal object WechatNearbyGenerator {
                 reason = dto.moodReason.trim(),
                 statusText = dto.statusText.trim(),
                 recentNotes = dto.recentNotes.map { it.trim() }.filter { it.isNotBlank() }.take(3),
-                placeName = dto.place.trim().takeIf { it in validPlaceNames } ?: "",
+                placeName = normalizePlaceName(dto.place, validPlaceNames).takeIf { it in validPlaceNames } ?: "",
                 routine = routineFromFields(
                     dto.home, dto.work, dto.hangouts,
                     dto.homeStatus, dto.workStatus, dto.hangoutStatus,
@@ -681,7 +769,7 @@ internal object WechatNearbyGenerator {
             if (text.isEmpty()) return@forEach
             events += WxLocalEvent(
                 text = text,
-                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
+                placeName = normalizePlaceName(dto.placeName, validPlaceNames).takeIf { it in validPlaceNames } ?: "",
                 segment = segment,
             )
         }
@@ -708,6 +796,10 @@ internal object WechatNearbyGenerator {
      * 空/非法保留旧值，词典外的名字永远进不了档）、routine（补齐三档作息，AI 没给合法档保留旧值）
      * 与 post（追加一条朋友圈，每人上限 [PERSON_MOMENTS_CAP] 条）。同城氛围事件整体替换；
      * 最后写 [segment]（下次进页就不重复刷）。
+     */
+    /**
+     * 心情刷新落盘：对**全部** nearbyPeople 逐个套更新（含已转正联系人，见 [stalePeople]
+     * 的范围注释）；不在 updates 里的人原样保留。
      */
     fun applyMoodRefresh(
         data: WechatData,
@@ -829,7 +921,8 @@ internal object WechatNearbyGenerator {
     @Serializable
     private data class MomentDto(
         val text: String = "",
-        val hoursAgo: Double = 0.0,
+        /** 原文（数字也当文本收）：AI 常写成 "2小时前"，类型卡死会把整个人丢掉；换算见 [parseHoursAgo]。 */
+        val hoursAgo: String = "",
         val imagePrompt: String = "",
         /** 配图的中文一句话图注（V3 §2.2②；可空）。 */
         val declare: String = "",

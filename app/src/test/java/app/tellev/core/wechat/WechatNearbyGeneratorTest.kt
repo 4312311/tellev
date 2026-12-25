@@ -37,7 +37,7 @@ class WechatNearbyGeneratorTest {
             existingNames = setOf("林夏"),
             placeNames = mapOf("p1" to "猫咖啡"),
             directive = "来几个书店的常客",
-        )
+        ).joined()
         // V2 §10.5 新稿的关键句。
         assertTrue(prompt.contains("共 6 人"))
         assertTrue(prompt.contains("林夏"))
@@ -61,21 +61,39 @@ class WechatNearbyGeneratorTest {
         assertTrue(prompt.contains("女性约占三分之二，男性 1~2 人"))
         assertTrue(prompt.contains("普通人（chat / dating / curiosity）约 4 人"))
         assertTrue(prompt.contains("约 2 人"))
-        // 地点词典只给名字（V2 §3）。
+        // 地点词典只给名字（V2 §3），带类型注记时写「名字（标签）」。
         assertFalse(prompt.contains("p1="))
+    }
+
+    @Test fun `place digest annotates the type label and batch prompt prints it`() {
+        // labelOf：住宅类 / 未知类型的注记。
+        assertEquals("公寓楼", app.tellev.core.wechat.map.WxMapPlaceTypes.labelOf("apartment"))
+        assertEquals("宗门", app.tellev.core.wechat.map.WxMapPlaceTypes.labelOf("sect"))
+        assertEquals("", app.tellev.core.wechat.map.WxMapPlaceTypes.labelOf("other"))
+        assertEquals("猫咖啡（咖啡店）", app.tellev.core.wechat.map.WxMapPlaceTypes.annotate("猫咖啡", "cafe"))
+        assertEquals("无名地点", app.tellev.core.wechat.map.WxMapPlaceTypes.annotate("无名地点", "other"))
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(
+            inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening"),
+            count = 4,
+            existingNames = emptySet(),
+            placeNames = mapOf("梧桐公寓" to "公寓楼", "无名地点" to ""),
+        ).joined()
+        assertTrue(prompt.contains("梧桐公寓（公寓楼）"))
+        assertTrue(prompt.contains("无名地点、") || prompt.contains("、无名地点"))
+        assertTrue(prompt.contains("住宅类才能当 home"))
     }
 
     @Test fun `batch prompt gender line and edge switch follow the settings`() {
         val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
-        val only = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "femaleOnly")
+        val only = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "femaleOnly").joined()
         assertTrue(only.contains("性别：全部女性。"))
-        val any = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "any")
+        val any = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "any").joined()
         assertTrue(any.contains("性别：不限。"))
         // 灰色人群总开关关：shade 一节换成禁令句。
-        val off = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = false)
+        val off = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = false).joined()
         assertTrue(off.contains("不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。"))
         assertFalse(off.contains("灰色、违法的人也是立体的人"))
-        val on = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = true)
+        val on = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = true).joined()
         assertTrue(on.contains("灰色、违法的人也是立体的人"))
     }
 
@@ -525,7 +543,7 @@ class WechatNearbyGeneratorTest {
             count = 5,
             existingNames = emptySet(),
             occupants = mapOf("猫咖啡" to listOf("林夏", "小美")),
-        )
+        ).joined()
         // V3 §2.2① knocks 顶层协议。
         assertTrue(prompt.contains("\"knocks\":[{\"name\",\"reason\",\"text\"}]"))
         assertTrue(prompt.contains("会主动向用户（阿澈）打招呼"))
@@ -576,6 +594,50 @@ class WechatNearbyGeneratorTest {
         assertEquals("江风", applied.nearbyPeople.first().moments.single().images.single().declare)
     }
 
+    @Test fun `parse people keeps everyone when hoursAgo is written as text`() {
+        // 2026-12-25 实测：AI 把 hoursAgo 写成「2小时前」，Double 字段解码失败曾让整批人全丢。
+        val parsed = WechatNearbyGenerator.parsePeople(
+            batchReply(
+                """{"name":"温曼","gender":"女","moments":[{"text":"打烊了","hoursAgo":"2小时前"},{"text":"挑了一整箱","hoursAgo":"28小时前"}]}""",
+                """{"name":"苏佩","gender":"女","moments":[{"text":"打卡","hoursAgo":"18小时前"},{"text":"晨跑","hoursAgo":36}]}""",
+                """{"name":"夏绮","gender":"女","moments":[{"text":"改了第四版","hoursAgo":"4小时前"},{"text":"有些人的示好","hoursAgo":""}]}""",
+            ),
+        )
+        assertEquals(listOf("温曼", "苏佩", "夏绮"), parsed.people.map { it.name })
+        assertEquals(listOf(2.0, 28.0), parsed.people[0].moments.map { it.hoursAgo })
+        assertEquals(listOf(18.0, 36.0), parsed.people[1].moments.map { it.hoursAgo })
+        // 空串解不出 → 0（当最新一条），朋友圈本身保留。
+        assertEquals(listOf(4.0, 0.0), parsed.people[2].moments.map { it.hoursAgo })
+    }
+
+    @Test fun `hours ago accepts numbers minutes days and garbage`() {
+        assertEquals(2.0, WechatNearbyGenerator.parseHoursAgo("2"), 0.001)
+        assertEquals(2.5, WechatNearbyGenerator.parseHoursAgo(" 2.5 "), 0.001)
+        assertEquals(2.0, WechatNearbyGenerator.parseHoursAgo("2小时前"), 0.001)
+        assertEquals(0.5, WechatNearbyGenerator.parseHoursAgo("30分钟前"), 0.001)
+        assertEquals(24.0, WechatNearbyGenerator.parseHoursAgo("1天前"), 0.001)
+        assertEquals(3.0, WechatNearbyGenerator.parseHoursAgo("3h"), 0.001)
+        assertEquals(0.0, WechatNearbyGenerator.parseHoursAgo("昨天"), 0.001)
+        assertEquals(0.0, WechatNearbyGenerator.parseHoursAgo("-5"), 0.001)
+        assertEquals(0.0, WechatNearbyGenerator.parseHoursAgo(""), 0.001)
+    }
+
+    @Test fun `mood refresh post tolerates textual hoursAgo`() {
+        val reply = """
+            {"people":[{"id":"n1","mood":"平静","post":{"text":"夜跑","hoursAgo":"3小时前"}}]}
+        """.trimIndent()
+        val parsed = WechatNearbyGenerator.parseMoodRefresh(reply, setOf("n1"), segment = "20261222#evening")
+        assertEquals(3.0, parsed.updates.getValue("n1").post?.hoursAgo ?: -1.0, 0.001)
+    }
+
+    @Test fun `prompts spell hoursAgo out as a plain number of hours`() {
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(inputs, count = 6, existingNames = emptySet()).joined()
+        assertTrue(prompt.contains("hoursAgo\"（几小时前发的：纯数字，单位小时"))
+        val refresh = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList()).joined()
+        assertTrue(refresh.contains("hoursAgo\"（几小时前：纯数字，单位小时"))
+    }
+
     @Test fun `stale people include promoted people`() {
         val segment = "20261222#evening"
         val people = listOf(
@@ -583,6 +645,41 @@ class WechatNearbyGeneratorTest {
             WxNearbyPerson(id = "n2", name = "陈默", moodSegment = "x", mood = WxMoodState("平静", ""), promotedContactId = "c1"),
         )
         assertEquals(listOf("n1", "n2"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
+    }
+
+    @Test fun `mood refresh prompt carries chat feed and me materials plus digest annotation note`() {
+        // 2026-12-25：聊天记录 / 同城动态 / 我的身份此前采集了却没人拼进提示词（空转）。
+        val inputs = WechatNearbyGenerator.Inputs(
+            segmentKey = "20261222#evening",
+            myIdentity = "阿澈，40 岁的理发店老板",
+            placeDigest = "梧桐公寓（公寓楼）",
+        )
+        val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(
+            inputs = inputs,
+            stale = emptyList(),
+            materials = "\n【微信聊天记录】\n与「林夏」的聊天记录：\n……\n\n【同城动态】\n- 陈默：夜市好吵",
+        ).joined()
+        assertTrue(prompt.contains("【微信聊天记录】"))
+        assertTrue(prompt.contains("【同城动态】"))
+        assertTrue(prompt.contains("【我是谁】阿澈，40 岁的理发店老板"))
+        // 地点词典注记的防回抄说明。
+        assertTrue(prompt.contains("不要带括号"))
+    }
+
+    @Test fun `place name matching tolerates the type annotation echo`() {
+        val valid = setOf("梧桐公寓", "猫咖啡")
+        // 原文命中原样返回；注记回抄剥掉括号后命中；两者都不中返回原文（交调用方丢弃）。
+        assertEquals("梧桐公寓", WechatNearbyGenerator.normalizePlaceName("梧桐公寓", valid))
+        assertEquals("梧桐公寓", WechatNearbyGenerator.normalizePlaceName("梧桐公寓（公寓楼）", valid))
+        assertEquals("不存在的地方", WechatNearbyGenerator.normalizePlaceName("不存在的地方", valid))
+        // routine 整档校验：注记版命中后以剥后的名字落档（sanitize 是 object 内的成员扩展，作用域内调用）。
+        val routine = WxNearbyRoutine(home = "梧桐公寓（公寓楼）", work = "", hangouts = listOf("猫咖啡（咖啡店）"))
+        val sanitized = with(WechatNearbyGenerator) { routine.sanitize(valid) }
+        assertEquals("梧桐公寓", sanitized?.home)
+        assertEquals(listOf("猫咖啡"), sanitized?.hangouts)
+        // 全不中 → 整档置 null。
+        val bad = WxNearbyRoutine(home = "不存在的地方", work = "", hangouts = emptyList())
+        assertEquals(null, with(WechatNearbyGenerator) { bad.sanitize(valid) })
     }
 
     // ------------------------------------------------------------------
@@ -623,7 +720,7 @@ class WechatNearbyGeneratorTest {
             ),
             count = 5,
             existingNames = emptySet(),
-        )
+        ).joined()
         // V4 §1.4：完整时刻替换旧的时段词单行。
         assertTrue(prompt.contains("【现在是】12月24日 20:30（晚上）"))
         // V4 §2.2：routine 字段进【每人字段】与分配规则。
@@ -639,7 +736,7 @@ class WechatNearbyGeneratorTest {
             inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening"),
             count = 5,
             existingNames = emptySet(),
-        )
+        ).joined()
         assertTrue(fallback.contains("【现在是】晚上"))
     }
 
@@ -658,7 +755,7 @@ class WechatNearbyGeneratorTest {
                     routine = WxNearbyRoutine(home = "猫咖啡公寓", work = "工作室", hangouts = listOf("酒吧"), homeStatus = "在家休息"),
                 ),
             ),
-        )
+        ).joined()
         assertTrue(prompt.contains("【现在是】12月24日 20:30（晚上）"))
         assertTrue(prompt.contains("【时间推进】距上次刷新过去了 1 小时 20 分（上次：19:10）"))
         assertTrue(prompt.contains("心情不必每轮都变"))
@@ -672,7 +769,7 @@ class WechatNearbyGeneratorTest {
         val firstRun = WechatNearbyGenerator.buildMoodRefreshPrompt(
             inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening", nowMillis = now),
             stale = emptyList(),
-        )
+        ).joined()
         assertFalse(firstRun.contains("【时间推进】"))
     }
 

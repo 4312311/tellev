@@ -44,6 +44,8 @@ import app.tellev.R
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
+import app.tellev.feature.wechat.WxAvatarGlow
+import app.tellev.feature.wechat.WxAvatarRing
 import app.tellev.feature.wechat.WxCardActionButton
 import app.tellev.feature.wechat.WxGenderBadge
 import app.tellev.feature.wechat.WxTextButton
@@ -161,35 +163,24 @@ internal fun WxNearbyPersonCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 新人（本批新刷出来、还没看过档案 / 会话）：头像外围红色原地呼吸描边环——
-            // 贴头像缩放 + 明暗闪烁，点过档案 / 进过会话即停。未读消息的数字角标在「回复」按钮上，两者分开。
-            val newPulse by rememberInfiniteTransition(label = "nearby-new-ring").animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse),
-                label = "nearby-new-frac",
-            )
+            // 新人（本批新刷出来、还没看过档案 / 会话）：头像贴边红色柔光环呼吸，点过档案 / 进过会话即停。
+            // 未读消息的数字角标在「回复」按钮上，两者分开。
             Box(contentAlignment = Alignment.TopEnd) {
-                // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
-                val newRingRed = Wx.red
-                WxAvatar(
-                    file = rememberNearbyAvatarFile(person),
-                    name = person.name,
+                // 新人光环与语音播放同款（WxAvatarRing.Speaking）：贴边柔光环呼吸 + 整体微放大，
+                // 像整个头像被光圈包裹——2026-12-25 之前是往外跑的红色描边环，观感割裂。
+                WxAvatarRing(
+                    glow = if (person.isNew) WxAvatarGlow.Speaking else WxAvatarGlow.None,
                     size = 56.dp,
                     corner = 10.dp,
-                    modifier = if (person.isNew) {
-                        Modifier.drawBehind {
-                            drawCircle(
-                                newRingRed,
-                                radius = size.minDimension / 2f + 4.dp.toPx() * newPulse,
-                                alpha = 0.85f - 0.55f * newPulse,
-                                style = Stroke(2.dp.toPx()),
-                            )
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
+                    tint = Wx.red,
+                ) {
+                    WxAvatar(
+                        file = rememberNearbyAvatarFile(person),
+                        name = person.name,
+                        size = 56.dp,
+                        corner = 10.dp,
+                    )
+                }
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -36,7 +36,7 @@ class WechatNearbyScanTest {
             entries = book.entries.map { entry ->
                 WechatNearbyScan.ScanEntry(entry.id, entry.comment.ifBlank { entry.keys.firstOrNull().orEmpty() }, entry.content)
             },
-        )
+        ).joined()
         assertTrue(prompt.contains("云梦泽设定集"))
         assertTrue(prompt.contains("e1 ｜ 林夏 ｜"))
         assertTrue(prompt.contains("e2 ｜ 条目2 ｜"))
@@ -55,7 +55,7 @@ class WechatNearbyScanTest {
             initialized = listOf(WechatNearbyScan.KnownCharacter("e2", "陈默")),
             skipContactNames = listOf("林夏"),
             linkableContacts = listOf("周野"),
-        )
+        ).joined()
         assertTrue(prompt.contains("【已在附近的人里、本次不要输出的角色】"))
         assertTrue(prompt.contains("- e2｜陈默"))
         assertTrue(prompt.contains("【已是联系人且已在附近档案中、本次不要输出的人物】"))
@@ -77,16 +77,50 @@ class WechatNearbyScanTest {
         assertEquals(listOf("e2" to "陈默"), parsed.characters.map { it.entryId to it.name })
     }
 
-    @Test fun `prompt truncates long entries and caps the entry count`() {
-        val entries = (1..(WechatNearbyScan.MAX_ENTRIES + 5)).map {
-            WechatNearbyScan.ScanEntry("e$it", "", "正文".repeat(500))
-        }
-        val prompt = WechatNearbyScan.buildPrompt("书", entries)
-        assertFalse(prompt.contains("e${WechatNearbyScan.MAX_ENTRIES + 1}"))
-        // 正文截到 ENTRY_CONTENT_CHARS 个字符（= 200 个「正文」）。
-        val chunk = "正文".repeat(WechatNearbyScan.ENTRY_CONTENT_CHARS / 2)
-        assertTrue(prompt.contains(chunk))
-        assertFalse(prompt.contains(chunk + "正文"))
+    @Test fun `entries load through the world book char budget like chat injection`() {
+        // 2026-12-25：扫描不再有自己的截断 / 条数上限，条目行走 worldBookCharLimit 预算
+        // （withinBudget：装不下的整条跳过，后面更小的条目继续装）。
+        val entries = listOf(
+            WechatNearbyScan.ScanEntry("e1", "林夏", "短条目"),
+            WechatNearbyScan.ScanEntry("e2", "陈默", "大条目".repeat(300)),
+            WechatNearbyScan.ScanEntry("e3", "周野", "更小的条目"),
+        )
+        val prompt = WechatNearbyScan.buildPrompt("书", entries, charBudget = 100).joined()
+        assertTrue(prompt.contains("e1 ｜ 林夏 ｜ 短条目"))
+        // 超预算的 e2 整条跳过（不截半截），预算剩余还能装下 e3。
+        assertFalse(prompt.contains("e2"))
+        assertTrue(prompt.contains("e3 ｜ 周野 ｜ 更小的条目"))
+        // 预算不限时全部装载。
+        val full = WechatNearbyScan.buildPrompt("书", entries, charBudget = 0).joined()
+        assertTrue(full.contains("e1") && full.contains("e2") && full.contains("e3"))
+    }
+
+    @Test fun `oversized first entry is skipped whole not truncated`() {
+        // fitCharBudget 的「首条独超截断」不适用扫描：半条角色转出来是残档。超大条目整条跳过，
+        // 后面的条目照常装载。
+        val entries = listOf(
+            WechatNearbyScan.ScanEntry("big", "大家伙", "很长".repeat(200)),
+            WechatNearbyScan.ScanEntry("small", "小条目", "内容"),
+        )
+        val loaded = WechatNearbyScan.withinBudget(entries, 50)
+        assertEquals(listOf("small"), loaded.map { it.entryId })
+        val prompt = WechatNearbyScan.buildPrompt("书", entries, charBudget = 50).joined()
+        assertFalse(prompt.contains("大家伙"))
+        assertTrue(prompt.contains("小条目"))
+    }
+
+    @Test fun `prompt leads with the character story and me context when given`() {
+        val prompt = WechatNearbyScan.buildPrompt(
+            "书",
+            listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "内容")),
+            extraContext = "\n【世界观（角色卡）】\n都市背景\n\n【最近剧情（正文）】\n阿澄走进书店\n\n【我的身份】\n阿澈",
+        ).joined()
+        assertTrue(prompt.indexOf("【世界观（角色卡）】") < prompt.indexOf("【条目】"))
+        assertTrue(prompt.contains("都市背景"))
+        assertTrue(prompt.contains("阿澄走进书店"))
+        assertTrue(prompt.contains("阿澈"))
+        // 不给材料就不出这段（默认参数行为不变）。
+        assertFalse(WechatNearbyScan.buildPrompt("书", emptyList()).joined().contains("【世界观（角色卡）】"))
     }
 
     @Test fun `parse reply keeps valid unique entry ids only`() {

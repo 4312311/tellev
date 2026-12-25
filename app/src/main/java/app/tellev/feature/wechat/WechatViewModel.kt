@@ -154,8 +154,23 @@ class WechatViewModel(
     private val _persona = MutableStateFlow<app.tellev.core.model.Persona?>(null)
     val persona: StateFlow<app.tellev.core.model.Persona?> = _persona
 
-    /** Read one phone document as stored — the user info is the phone's own copy. */
-    private suspend fun readPhone(id: String): WechatData = store.read(id)
+    /** Sessions whose incompatible document was already announced (one hint per session). */
+    private val incompatibleReported: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /**
+     * Read one phone document as stored — the user info is the phone's own copy. A document
+     * that exists but cannot be decoded (older / incompatible schema) reads as an empty phone
+     * and is announced once: the user is told to start a new conversation, never dropped out
+     * of the app. The stored file is kept as is (writes through [updatePhone] abort).
+     */
+    private suspend fun readPhone(id: String): WechatData {
+        val (data, incompatible) = store.readChecked(id)
+        if (incompatible && incompatibleReported.add(id)) {
+            reportError(UiStrings.get(S.wx_error_data_incompatible))
+        }
+        return data
+    }
 
     /**
      * 正文身份与微信存档不一致时给出询问：值 = 正文当前选中的身份。进「我」页时检查

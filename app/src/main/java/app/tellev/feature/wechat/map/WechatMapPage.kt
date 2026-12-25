@@ -45,7 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import android.widget.Toast
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +69,7 @@ import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxBadge
-import app.tellev.feature.wechat.WxModuleContextEditor
+import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
 import app.tellev.feature.wechat.WxIcon
@@ -122,6 +125,7 @@ internal fun WechatMapPage(
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingRemoveNames by viewModel.mapModule.pendingRemoveNames.collectAsState()
     val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
     BackHandler(enabled = nearbyProfileId != null) { nearbyProfileId = null }
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
@@ -336,6 +340,24 @@ internal fun WechatMapPage(
                                 viewModel.mapModule.planNewPlaces()
                             },
                         )
+                        // 复制地图与人物信息（纯文本 → 剪贴板，贴给 AI 分析用）。
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_map_menu_copy)) },
+                            enabled = map != null,
+                            onClick = {
+                                showMenu = false
+                                map?.let { m ->
+                                    clipboard.setText(
+                                        AnnotatedString(wxMapExportText(m, layout, people, mePlaceName)),
+                                    )
+                                    Toast.makeText(
+                                        ctx,
+                                        ctx.getString(R.string.runlog_copied),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.wx_map_regen)) },
                             enabled = !busy && map != null,
@@ -409,6 +431,8 @@ internal fun WechatMapPage(
                             }
                         },
                         onPersonTap = { person ->
+                            // 点一下头像就算看过：「新人」光环当场熄灭，不必非点进档案（2026-12-25）。
+                            person.nearbyId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
                             // 带敲门徽章的人：点一下直接进打招呼会话（会话打开即标记已看，徽章熄灭）。
                             if (person.key in knockKeys) {
                                 person.nearbyId?.let { greetingPersonId = it }
@@ -542,36 +566,21 @@ internal fun WechatMapPage(
         )
     }
 
-    // 地图上下文注入设置页：编辑 mapContext（附近的人的 nearbyContext 在「地图与附近的人」
-    // 设置页；正文层数跟剧情上下文走，这里不再有独立层数）。
+    // 地图上下文注入设置页：编辑 mapContext（附近的人的 nearbyContext / refreshContext 在
+    // 附近的人页 ⋯ 菜单；正文层数跟剧情上下文走，这里不再有独立层数）。骨架共用
+    // WxModuleContextSettingsPage（2026-12-25 抽并，与附近页两页同款）。
     if (showContextSettings) {
         val mapSettings by viewModel.settings.collectAsState()
-        Box(Modifier.fillMaxSize().background(Wx.bg0)) {
-            Column(Modifier.fillMaxSize()) {
-                WxTopBar(title = stringResource(R.string.wx_map_ctx_title), onBack = { showContextSettings = false })
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                ) {
-                    WxModuleContextEditor(
-                        ctx = mapSettings.mapContext,
-                        // 点击时读最新值再改：连按 −/+ 不丢改动（capture 的 mapSettings 会过期）。
-                        onContext = { next ->
-                            viewModel.saveSettings(viewModel.settings.value.copy(mapContext = next))
-                        },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.wx_map_ctx_hint),
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = Wx.fg1,
-                    )
-                }
-            }
-        }
+        WxModuleContextSettingsPage(
+            titleRes = R.string.wx_map_ctx_title,
+            hintRes = R.string.wx_map_ctx_hint,
+            ctx = mapSettings.mapContext,
+            onContext = { next ->
+                // 读 viewModel.settings.value 再改：连点不丢改动（capture 的 mapSettings 会过期）。
+                viewModel.saveSettings(viewModel.settings.value.copy(mapContext = next))
+            },
+            onDismiss = { showContextSettings = false },
+        )
     }
 
     // 重新生成地图确认层（§4.1）：全量替换，未互动的附近的人会一并换掉。
@@ -656,6 +665,7 @@ internal fun WechatMapPage(
                 placeName = map?.places?.firstOrNull { it.name == shownPlace }?.displayName.orEmpty(),
                 statusText = effective?.second,
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
+                knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null

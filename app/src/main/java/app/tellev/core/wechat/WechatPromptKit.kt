@@ -5,6 +5,7 @@ import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.GenerationPreset
 import app.tellev.core.model.MessageRole
 import app.tellev.core.model.Persona
+import app.tellev.core.model.WorldBook
 import app.tellev.core.model.WorldBookEntry
 import app.tellev.core.prompt.PromptMessage
 import app.tellev.core.prompt.WorldInfoScanner
@@ -1144,16 +1145,14 @@ object WechatPromptKit {
 
     /**
      * Rules for AI contact generation, written into the AI-contact slot on first load. The
-     * characters come from the phone's attached world books and the story background; the row
-     * format is what [WechatReplyParser.parseContacts] reads.
+     * characters come from the phone's attached world books and the story background; the
+     * output protocol itself is [contactJsonOutputRule] (appended to every request, so this
+     * text only says who to generate and how stable the material must be).
      */
     fun initialContactPrompt(): String = """
         你要为 {{user}} 的微信生成联系人。请通读下面的【世界设定】和【剧情背景】，找出其中有名字、有戏份的主要角色，为他们每人生成一个微信联系人；只露过一次面的路人、龙套和没有名字的背景人物不需要。
-        每行输出一个联系人，格式严格为：
-        昵称|备注|性别|关系|人设简介
-        其中昵称使用角色在设定里的名字；备注是 {{user}} 对TA的称呼（没有专门称呼就与昵称相同）；性别只能是 男 或 女；关系用一句话写清TA与 {{user}} 的关系；人设简介 60 字以内，概括性格、身份、说话风格以及和 {{user}} 的相处方式。
-        关系和人设简介只写设定里稳定的部分和最初的状态：不要预设关系的阶段或剧情的进展（不写「确认关系后如何」「目前怎样」这类会随剧情变化的内容）。
-        数量不限，有几个主要角色就输出几行。除这些行外不要输出任何其他内容。
+        名字使用角色在设定里的原字，不要用称呼代替；关系和人设简介只写设定里稳定的部分和最初的状态：不要预设关系的阶段或剧情的进展（不写「确认关系后如何」「目前怎样」这类会随剧情变化的内容）。
+        数量不限，有几个主要角色就生成几个。除输出格式要求的 JSON 外不要输出任何其他内容。
     """.trimIndent()
 
     /**
@@ -1761,6 +1760,7 @@ object WechatPromptKit {
 
         val sb = StringBuilder()
         sb.append("【基本信息】\n")
+        sb.append(WECHAT_WORLD_LINE).append('\n')
         sb.append("用户昵称：${vars.getValue("user")}\n")
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "单聊"}）\n")
@@ -1816,11 +1816,15 @@ object WechatPromptKit {
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
 
         // 位置声明（2026-12-24）：正式私聊每轮必带 <location>，贴在系统提示词最末尾
-        // （请求里它就是最后一块内容）。群聊没有单一联系人可更新、附近陌生人的临时会话
-        // 没有联系人记录，都不教。
+        // （请求里它就是最后一块内容）。群聊没有单一联系人可更新，不教。
+        // 2026-12-25：预设模式私聊与临时会话两种模式也都拼（见 presetModeTail / buildGreetingPrompt），
+        // 并带上双方此刻已知的位置。
         if (chat.type == WX_CHAT_SINGLE && chat.contactId.isNotEmpty()) {
-            WechatLocationPrompt.singleChatTailSection(vars.getValue("chatName"), data.map)
-                ?.let { sb.append("\n").append(it).append("\n") }
+            WechatLocationPrompt.singleChatTailSection(
+                vars.getValue("chatName"), data.map,
+                peerPlace = data.contact(chat.contactId)?.placeName.orEmpty(),
+                myPlace = data.map?.myPlace.orEmpty(),
+            )?.let { sb.append("\n").append(it).append("\n") }
         }
 
         return parts.joinToString("\n\n") + "\n\n" + sb.toString()
@@ -1853,6 +1857,7 @@ object WechatPromptKit {
 
         val sb = StringBuilder()
         sb.append("【基本信息】\n")
+        sb.append(WECHAT_WORLD_LINE).append('\n')
         sb.append("用户昵称：${vars.getValue("user")}\n")
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
         sb.append("当前聊天窗口：${vars.getValue("chatName")}（${if (chat.type == WX_CHAT_GROUP) "群聊" else "私聊"}）\n")
@@ -2254,6 +2259,15 @@ object WechatPromptKit {
     // ----------------------------------------------------------------------
 
     /**
+     * 「世界里的微信」一句（2026-12-25）：微信请求的人设 / 世界观由预设或世界书自带，模型只知道
+     * 「你在微信上私聊」，修仙 / 古代世界观里容易疑惑微信是什么。一句话定向，不占 token；
+     * 普通模式、预设模式、临时会话三种请求的提示词开头都带它。
+     */
+    internal const val WECHAT_WORLD_LINE =
+        "【世界里的微信】这个世界里通行一款叫「微信」的通讯软件，角色按世界观的身份与习惯使用它；" +
+            "下面的微信格式要求照常适用。"
+
+    /**
      * 预设模式的优先级声明，随格式尾注一起垫底：预设里强势的输出条目可能与微信格式
      * 冲突，模型动笔前读到的最后一句以此为准。
      */
@@ -2330,7 +2344,21 @@ object WechatPromptKit {
     }
 
     /**
+     * 预设模式的「世界设定」楼层（世界书剥离文字的楼层壳，设计 §7）：内容 = [worldText]
+     * （[WechatComms.buildWorldText] 的剥脚本结果）。排在头部楼层最前、背景块之前。
+     */
+    fun presetModeWorldFloor(worldText: String): ChatMessage = ChatMessage(
+        id = "wxp-world",
+        role = MessageRole.System,
+        name = "",
+        content = "【世界设定】\n$worldText",
+        createdAtMillis = 0L,
+    )
+
+    /**
      * 预设模式的历史头部楼层（调用方垫在第一条历史楼层之前，floors 为空时不插）：
+     *  - 世界书楼层（[worldText] 非空才有，「去除条目内的脚本」开关开着时）：剥好脚本的
+     *    世界书文字垫在最前，排在背景块之前；
      *  - 背景块楼层（有内容才有）：私聊窗口的「TA 参加的群聊记录」
      *    （[peerGroupHistoryText]）、群聊窗口的「群成员与用户的私聊记录」
      *    （[groupMemberPrivateHistoryText]）——它们是背景材料，不是聊天记录本体；
@@ -2343,8 +2371,13 @@ object WechatPromptKit {
         chat: WxChat,
         peerGroupText: String,
         memberPrivateText: String = "",
+        /** 世界书剥离文字（[WechatComms.buildWorldText]）；空 = 不垫世界书楼层（开关关）。 */
+        worldText: String = "",
     ): List<ChatMessage> {
         val out = mutableListOf<ChatMessage>()
+        if (worldText.isNotBlank()) {
+            out += presetModeWorldFloor(worldText)
+        }
         val background = listOf(peerGroupText, memberPrivateText).filter { it.isNotBlank() }.joinToString("\n\n")
         if (background.isNotBlank()) {
             out += ChatMessage(id = "wxp-bg", role = MessageRole.System, name = "", content = background, createdAtMillis = 0L)
@@ -2399,7 +2432,8 @@ object WechatPromptKit {
         /** 陌生人的视频通话框架（临时会话轮）：插在 SINGLE 槽文本之后、通话规则之前。 */
         headNote: String = "",
     ): String =
-        expandMacros(
+        WECHAT_WORLD_LINE + "\n\n" +
+            expandMacros(
             settings.promptText(
                 if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE,
                 worldBookImageRules,
@@ -2416,6 +2450,8 @@ object WechatPromptKit {
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。
      * 调用方把它作为请求最后一条 system——预设带 assistant 预填时插在预填之前。
+     * [locationSection]（2026-12-25）：单聊的位置声明段（[WechatLocationPrompt.singleChatTailSection]），
+     * 垫在优先级声明之后、整条尾注的最末；群聊 / 没地图传空。
      */
     fun presetModeTail(
         settings: WechatSettings,
@@ -2423,8 +2459,10 @@ object WechatPromptKit {
         vars: Map<String, String>,
         worldBookImageRules: Boolean = false,
         callHistoryNote: String = "",
+        locationSection: String = "",
     ): String =
-        expandMacros(
+        WECHAT_WORLD_LINE + "\n\n" +
+            expandMacros(
             settings.promptText(
                 if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE,
                 worldBookImageRules,
@@ -2432,7 +2470,8 @@ object WechatPromptKit {
             vars,
         ) + "\n\n" +
             (if (callHistoryNote.isBlank()) "" else callHistoryNote + "\n\n") +
-            PRESET_MODE_PRIORITY
+            PRESET_MODE_PRIORITY +
+            (if (locationSection.isBlank()) "" else "\n\n" + locationSection)
 
     /**
      * 预设模式 AI 代发的尾注：代发规则槽文本（用户预设照用，宏照展开）+ 代发优先级声明
@@ -2461,6 +2500,10 @@ object WechatPromptKit {
         out.add(insertAt, PromptMessage(role = MessageRole.System, content = tail))
         return out
     }
+
+    /** 首条落位：[head] 插在 index 0（模块任务破限路径的首条，设计 §6.4）。 */
+    fun withPresetModeHead(messages: List<PromptMessage>, head: String): List<PromptMessage> =
+        listOf(PromptMessage(role = MessageRole.System, content = head)) + messages
 
     /**
      * 预设模式的预设原文 → GenerationPreset：请求时现解析（原文存设置里，不进正文预设库、
@@ -2930,6 +2973,54 @@ object WechatPromptKit {
         return out
     }
 
+    /**
+     * 世界书条目剥脚本（设计 §5.4，「去除条目内的脚本」开关）：去掉所有 `<% … %>` 块——
+     * EJS 各变体的开闭记号（`<%_`、`<%=`、`<%-`、`<%#` 与 `_%>`、`-%>`、`%%>`）都以
+     * `<%` 起、`%>` 止，一个懒匹配全盖住。剩余文字 trim，纯脚本条目返回空串（调用方丢弃，
+     * 不占字数预算）。`{{user}}` 这类宏不受影响——它们在之后由 `StoryBackground.expand` 展开。
+     * 刻意不走 `PromptTemplateParser.parseWorldEntry(...).normalText`：它解析的是指令块，
+     * 是否覆盖 EJS 标签没有确认过，自己剥更稳（有单测）。
+     */
+    fun stripWorldScripts(content: String): String =
+        content.replace(EJS_BLOCK, "").trim()
+
+    /** EJS / 模板脚本块：`<%` 起、第一个 `%>` 止（含 `<%_ … _%>`、`<%= … %>` 等全部变体）。 */
+    private val EJS_BLOCK = Regex("<%[\\s\\S]*?%>")
+
+    /**
+     * 「去除条目内的脚本」开关关着时交给预设引擎的世界书副本（设计 §5.3）：[selected] 是
+     * 「世界书设置」选出的条目（[WechatComms.worldBookView] 的产出，已按 insertionOrder
+     * 排好、排除与强制带入都已生效），按原文长度过一遍 [charLimit] 预算（与 [fitCharBudget]
+     * 同一套语义：装不下的跳过、留给后面更小的；第一条独超时截断），然后——选中的条目改成
+     * 常驻（`constant = true`、`keys = emptyList()`、`enabled = true`），其余条目置
+     * `enabled = false`（不删除，引擎的 `getwi` 目录要整本书）。改常驻的原因：引擎会拿本轮
+     * 聊天内容再扫一遍关键词，模块任务的聊天内容只有一句触发语，不改常驻的话这里选好的
+     * 关键词条目会被引擎再筛掉一次。
+     */
+    fun worldBookForEngine(book: WorldBook, selected: List<WorldBookEntry>, charLimit: Int): WorldBook {
+        var used = 0
+        val keptIds = HashSet<String>()
+        val truncated = HashMap<String, String>()
+        for (entry in selected) {
+            val size = entry.content.length
+            if (charLimit <= 0 || used + size <= charLimit) {
+                keptIds += entry.id
+                used += size
+            } else if (keptIds.isEmpty()) {
+                keptIds += entry.id
+                truncated[entry.id] = entry.content.take(charLimit)
+                used = charLimit
+            }
+        }
+        return book.copy(entries = book.entries.map { entry ->
+            if (entry.id in keptIds) {
+                entry.copy(constant = true, keys = emptyList(), enabled = true, content = truncated[entry.id] ?: entry.content)
+            } else {
+                entry.copy(enabled = false)
+            }
+        })
+    }
+
     /** Prompt text inside a stored `[image]…[/image]` / `[video]…[/video]` tag. */
     private val MEDIA_TAG_PROMPT = Regex("""^\[(?:image|video)\]([\s\S]*)\[/[^\]]+\]$""", RegexOption.IGNORE_CASE)
 
@@ -3061,13 +3152,15 @@ object WechatPromptKit {
 
     /**
      * 联系人生成的 JSON 输出协议（统一档案）：字段名与附近的人批量生成完全一致
-     * （[WechatNearbyGenerator.draftFromJson] 一套解析），额外带 `remark` 备注。
+     * （[WechatNearbyGenerator.draftFromJson] 一套解析）。`name` 是角色在设定里的名字，
+     * 它就是通讯录昵称、联系人 id 和之后所有请求里唯一的身份名，必须原字、全表唯一；
+     * 不生成 `remark`——备注只由用户在联系人资料里手填，没填不影响任何功能。
      * intent（来意）对联系人允许留空——联系人是已认识的人，多数没有「主动找你」的来意。
      */
     fun contactJsonOutputRule(user: String): String = buildString {
         appendLine("【输出格式】上文提到的行格式说明作废，本次输出以下面的 JSON 为准。")
         appendLine("只输出一个 JSON 对象：{\"contacts\":[{…}]}，每人一个对象，字段如下：")
-        appendLine("remark 备注（$user 对TA的称呼，没有专门称呼就与名字相同）、gender 男|女、")
+        appendLine("name 角色在设定里的名字（通讯录昵称：原字照抄、全表唯一，不要夹带备注、称呼或括号说明；这是TA之后唯一的身份名，不要用「妈」「江姐」这类称呼代替）、gender 男|女、")
         appendLine("age 具体年龄（阿拉伯数字）、signature 个性签名（像真人会写的一句）、")
         appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
         appendLine("economy 经济状况、appearance 外貌、figure 身材（都写具体）、")
@@ -3078,7 +3171,7 @@ object WechatPromptKit {
         appendLine("bio 背景简介（60 字以内：性格、身份、说话风格、与 $user 的相处方式）、")
         appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对 $user 的称呼习惯、")
         appendLine("replyRhythm 回复节奏、textHabit 标点、表情、语音习惯。")
-        append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。不要输出 avatarPrompt（头像的生图提示词另有专门的生成入口，这里不负责）。")
+        append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。不要输出 avatarPrompt（头像的生图提示词另有专门的生成入口，这里不负责）。不要输出 remark：备注由用户在联系人资料里自己填写，${user} 对TA的称呼一律由用户决定。")
     }
 
     /**
@@ -3108,9 +3201,9 @@ object WechatPromptKit {
         if (contacts.isNotEmpty()) {
             sb.append("\n\n【联系人】")
             for (c in contacts) {
-                sb.append("\n- ").append(c.displayName())
+                // 只有一个身份名：昵称（备注是用户私有展示项，不进请求；输出按昵称对齐）。
+                sb.append("\n- ").append(contactPromptName(c))
                 if (c.gender != WX_GENDER_UNKNOWN) sb.append("；性别 ").append(if (c.gender == WX_GENDER_MALE) "男" else "女")
-                if (c.remark.isNotBlank() && c.remark.trim() != c.nickname.trim()) sb.append("；备注 ").append(c.remark)
                 if (c.profile.identity.isNotBlank()) sb.append("；身份 ").append(c.profile.identity)
                 val relationText = c.profile.relationToMe.ifBlank { c.relation }
                 if (relationText.isNotBlank()) sb.append("；与 ").append(user).append(" 的关系：").append(relationText)

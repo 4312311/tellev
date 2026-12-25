@@ -1823,6 +1823,8 @@
     <string name="wx_worlds_search_empty">No matching world books</string>
     <string name="wx_worlds_inject_all">条目全部注入</string>
     <string name="wx_worlds_inject_all_hint">开：勾选的条目不看关键词，每次请求全部带上。关：常驻条目必带，关键词条目要正文最近的消息命中关键词才带上；没有正文会话时只剩常驻条目。</string>
+    <string name="wx_worlds_strip_scripts">Strip scripts from entries</string>
+    <string name="wx_worlds_strip_scripts_hint">On: scripts embedded in entries (EJS and other templates) are not run - the whole block is removed before sending, leaving only the text. Off: in Unlocked preset mode the book is parsed and rendered by the preset, injected at the preset\'s positions; in normal mode scripts are sent as-is</string>
     <string name="wx_worlds_linked_badge">From character card</string>
     <string name="wx_worlds_over_limit_title">Checked content over the limit</string>
     <string name="wx_worlds_over_limit_body">The checked entries total %1$d characters, over the %2$d limit. Generation truncates at the limit and the excess is dropped — uncheck some entries or raise the character limit below.</string>
@@ -1841,7 +1843,7 @@
     <string name="wx_story_include">Include story context</string>
     <string name="wx_story_include_desc">Phone requests carry recent floors as background</string>
     <string name="wx_story_tail_inject">Inject WeChat content next to the reply</string>
-    <string name="wx_story_tail_inject_desc">Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = unchanged</string>
+    <string name="wx_story_tail_inject_desc">Turn on when the story keeps ignoring WeChat content: chat records and moments are injected right before the reply so the model always reads them. Off = injected as a world-info entry</string>
     <string name="wx_story_floors">Recent floor count</string>
     <string name="wx_story_filter_label">Floor content filter</string>
     <string name="wx_story_filter_all">Whole floor as written</string>
@@ -1864,6 +1866,7 @@
     <string name="wx_error_parse_failed">Reply could not be parsed into messages. Try again.</string>
     <string name="wx_error_preset_mode_unreadable">The mode preset cannot be read (not chosen or the copy is broken). Pick it again, or turn off Unlocked preset mode in WeChat 「Prompts」 settings</string>
     <string name="wx_error_data_unreadable">The phone data file could not be read. Nothing was written; back up your data first</string>
+    <string name="wx_error_data_incompatible">This conversation\'s WeChat data is incompatible with the current version and was skipped (the stored file is kept, not overwritten). Start a new conversation; clearing this conversation\'s WeChat data is not available yet</string>
     <string name="wx_error_time_not_synced">The WeChat clock is not synced yet; chat one round in the story first or set the time manually</string>
     <string name="wx_story_unrouted">%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped</string>
     <string name="wx_contact_generate_user_turn">Generate the contacts as instructed.</string>
@@ -2519,22 +2522,36 @@
     <string name="wx_nearby_gender_hint">Applies to batch generation and knock candidates (men never knock in female-only mode); world book characters are unaffected</string>
     <string name="wx_nearby_edge_setting">Gray-area people</string>
     <string name="wx_nearby_edge_hint">When off, no gray / illegal-intent people are generated; parsed ones are always dropped</string>
-    <string name="wx_nearby_ctx_setting">People Nearby context injection</string>
-    <string name="wx_nearby_ctx_hint">Materials the People Nearby AI calls (batch generation / mood refresh / knock verdict) can see; the map has its own settings in the map page menu</string>
+    <string name="wx_nearby_menu_ctx_gen">Materials for generating new people</string>
+    <string name="wx_nearby_menu_ctx_refresh">Materials for mood refresh</string>
+    <string name="wx_nearby_ctx_gen_title">New-people context injection</string>
+    <string name="wx_nearby_ctx_gen_hint">These materials are sent with the refresh-batch and directive-generation requests; turning one off hides it from the AI. The world book scan (world book characters) does not use these switches: it always uses entries + character card + story text + my identity, and entry loading follows the WeChat world book character budget</string>
+    <string name="wx_nearby_ctx_refresh_title">Mood-refresh context injection</string>
+    <string name="wx_nearby_ctx_refresh_hint">Mood refresh covers promoted contacts too - their moods follow the WeChat chats, so chat history is on by default; the world book is off by default (the refreshed profiles already carry the worldview). The contact roster is not injected as background: promoted contacts already carry slim profiles in the refresh list</string>
     <string name="wx_ctx_character">Character card background</string>
+    <string name="wx_ctx_desc_character">The character card worldview and persona, sent with each request</string>
     <string name="wx_ctx_world_book">World book</string>
-    <string name="wx_ctx_story">Story floors</string>
+    <string name="wx_ctx_desc_world_book">Which books and full vs. keyword mode follow the WeChat world book settings</string>
+    <string name="wx_ctx_story">Story text</string>
+    <string name="wx_ctx_desc_story">Recent story floors; count and filter follow the story context settings</string>
     <string name="wx_ctx_chats">WeChat chat history</string>
+    <string name="wx_ctx_desc_chats">Recent messages of each chat (private and group), at most 12 chats</string>
     <string name="wx_ctx_contacts">Contact profiles</string>
-    <string name="wx_ctx_moments">Contact Moments</string>
+    <string name="wx_ctx_desc_contacts">Contacts as slim lines: identity, relation, intent, routine and home</string>
     <string name="wx_ctx_nearby">Interacted people nearby</string>
+    <string name="wx_ctx_desc_nearby">Interacted but not yet promoted people: usual place, intent and mood</string>
     <string name="wx_ctx_feed">Local feed</string>
+    <string name="wx_ctx_desc_feed">Recent posts of local strangers; exactly what stranger generation needs</string>
     <string name="wx_ctx_me">My identity</string>
+    <string name="wx_ctx_desc_me">Who I am; without a description the AI infers it from the story</string>
     <string name="wx_ctx_story_floors">Story floors</string>
-    <string name="wx_ctx_chat_limit">Messages per chat</string>
-    <string name="wx_ctx_chat_days">Chat days</string>
-    <string name="wx_ctx_moments_limit">Moments count</string>
-    <string name="wx_ctx_feed_limit">Feed count</string>
+    <string name="wx_ctx_chat_limit">Recent messages per chat</string>
+    <string name="wx_ctx_chat_days">Only recent days</string>
+    <string name="wx_ctx_chat_days_unlimited">Enter -1 for no limit</string>
+    <string name="wx_ctx_feed_limit">Recent posts to include</string>
+    <string name="wx_ctx_inject_chars">Line truncation length</string>
+    <string name="wx_ctx_inject_hint">0 = no truncation; shared by contacts and nearby lines</string>
+    <string name="wx_ctx_number_title">Set value</string>
     <string name="wx_nearby_blocklist_setting">Blocklist</string>
     <string name="wx_nearby_blocklist_hint">Names only: AI-generated people with the same name are dropped</string>
     <string name="wx_nearby_blocklist_empty">Blocklist is empty</string>
@@ -2568,6 +2585,12 @@
     <string name="wx_shade_dark">Illegal</string>
     <string name="wx_person_field_intent">Intent</string>
     <string name="wx_person_field_secret">Secret</string>
+    <string name="wx_person_field_catchphrase">Catchphrase</string>
+    <string name="wx_person_field_addressing">How they address you</string>
+    <string name="wx_person_field_reply_rhythm">Reply rhythm</string>
+    <string name="wx_person_field_text_habit">Texting habits</string>
+    <string name="wx_profile_hidden_expand">Show</string>
+    <string name="wx_profile_hidden_collapse">Hide</string>
     <string name="wx_person_field_knock_reason">Why they reached out to you</string>
     <string name="wx_person_moments_entry">View their Moments</string>
     <string name="wx_intent_chat">Bored and looking for someone to chat with</string>
@@ -2614,8 +2637,10 @@
     <string name="wx_nearby_worldbook_confirm">Start refresh</string>
     <string name="wx_map_menu_context">Map context injection</string>
     <string name="wx_map_ctx_title">Map context injection</string>
-    <string name="wx_map_ctx_hint">These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings; chat history is off by default</string>
+    <string name="wx_map_ctx_hint">These materials are sent to the AI with map initialization, full regeneration and incremental edits; turning one off hides it from the map. Story floor count follows the story context settings, chat history is off by default, and contact Moments are no longer injected (their locations leak contact whereabouts)</string>
     <string name="wx_inject_contact_chars">Contact line truncation</string>
     <string name="wx_inject_contact_chars_hint">Contacts injected into the story are truncated at this length per line; 0 = no limit. Default 200 fits the compressed profile</string>
-    <string name="wx_ctx_inject_chars">Inject line truncation</string>
+    <string name="wx_map_menu_copy">Copy map &amp; people info</string>
+    <string name="wx_person_knock_fallback">Local fallback</string>
+    <string name="wx_nearby_menu_serial">Serial refresh (create first, then moods)</string>
 </resources>

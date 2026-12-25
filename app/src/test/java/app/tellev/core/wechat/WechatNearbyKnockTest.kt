@@ -218,6 +218,14 @@ class WechatNearbyKnockTest {
         assertTrue(WechatNearbyKnock.parseKnockEvents("""{"people":[]}""", null).isEmpty())
     }
 
+    @Test fun `knock names with stray punctuation still match`() {
+        // 2026-12-25：模型把名字写成「林夏（邻居）」/ `林 夏` 以前直接丢弃 → 走本地兜底。
+        val reply = """{"knocks":[{"name":"林 夏","reason":"r","text":"hi"},{"name":"阿澈（咖啡店）","reason":"r","text":"yo"}]}"""
+        val events = WechatNearbyKnock.parseKnockEvents(reply, data(listOf(person(), person(id = "n9", name = "阿澈"))))
+        assertEquals(listOf("n1", "n9"), events.map { it.personId })
+        assertTrue(events.none { it.fallback })
+    }
+
     @Test fun `knock reason lands on the greeting chat`() {
         val data = WechatData(nowMillis = 5_000L, nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")))
         val updated = WechatGreetingOps.applyKnockEvents(

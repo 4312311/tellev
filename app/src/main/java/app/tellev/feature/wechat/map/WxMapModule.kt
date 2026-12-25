@@ -5,6 +5,7 @@ import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.WxModuleContext
 import app.tellev.core.wechat.WxModuleGeneration
 import app.tellev.core.wechat.WxModuleTask
+import app.tellev.core.wechat.WxModulePrompt
 import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapValidation
@@ -73,7 +74,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     snapshot = snapshot,
                     context = context,
                     kind = WxModuleTaskKinds.MAP_INIT,
-                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildInitPrompt(input),
+                    prompt = WxMapGenerator.buildInitPrompt(input),
                     userTurn = "请生成地图 JSON。",
                     validate = { text ->
                         WxMapGenerator.parseInitReply(text, sessionId, 0L)?.places?.isEmpty() == false
@@ -137,7 +138,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     snapshot = snapshot,
                     context = context,
                     kind = WxModuleTaskKinds.MAP_FULL,
-                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildFullPrompt(input),
+                    prompt = WxMapGenerator.buildFullPrompt(input),
                     userTurn = "请生成地图 JSON。",
                     validate = { text ->
                         WxMapGenerator.parseInitReply(text, sessionId, 0L)?.places?.isEmpty() == false
@@ -198,7 +199,7 @@ internal class WxMapModule(private val host: WxModuleHost) {
                     snapshot = snapshot,
                     context = context,
                     kind = WxModuleTaskKinds.MAP_INC,
-                    instruction = WxMapGenerator.SYSTEM_PROMPT + "\n\n" + WxMapGenerator.buildIncrementalPrompt(
+                    prompt = WxMapGenerator.buildIncrementalPrompt(
                         context = context,
                         placesTable = WxMapGenerator.placeTableRows(current),
                         userFeedback = effective,
@@ -398,13 +399,13 @@ internal class WxMapModule(private val host: WxModuleHost) {
         snapshot: WechatData,
         context: WxModuleContext,
         kind: String,
-        instruction: String,
+        prompt: WxModulePrompt,
         userTurn: String,
         validate: (String) -> Boolean,
     ): WxModuleGeneration = host.comms.runModuleTask(
         sessionId,
         snapshot,
-        WxModuleTask(kind = kind, instruction = instruction, userTurn = userTurn, context = context, validate = validate),
+        WxModuleTask(kind = kind, prompt = prompt, userTurn = userTurn, context = context, validate = validate),
     )
 
     private fun fogRegionsOf(snapshot: WechatData): List<String> = buildList {

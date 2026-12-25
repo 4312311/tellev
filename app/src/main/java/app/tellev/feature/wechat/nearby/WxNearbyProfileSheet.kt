@@ -56,6 +56,8 @@ internal fun WxNearbyProfileSheet(
     onOpenChat: (() -> Unit)? = null,
     /** TA 当时主动找你的原因（敲门的 reason；转正后显示）。 */
     knockReason: String = "",
+    /** 那次敲门是程序补的本地兜底（不是 AI 写的）：原因行旁标注出来。 */
+    knockFallback: Boolean = false,
     onOpenMoments: (() -> Unit)? = null,
     /** 展示用的状态行（V4 §2.3：作息回落时与地点一起换；null = 直读存档值）。 */
     statusText: String? = null,
@@ -208,13 +210,18 @@ internal fun WxNearbyProfileSheet(
                 // TA 当时主动找你的原因（敲门 reason；V2 §8.3 / V3 §6：非空即显示，含未加好友）。
                 if (knockReason.isNotBlank()) {
                     Column(Modifier.padding(top = 12.dp)) {
-                        Text(
-                            stringResource(R.string.wx_person_field_knock_reason),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Wx.fg1,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                            Text(
+                                stringResource(R.string.wx_person_field_knock_reason),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Wx.fg1,
+                            )
+                            // 本地兜底的敲门（AI 没写 / 名字绑不上时程序补的）不冒充 AI 文案。
+                            if (knockFallback) {
+                                NearbyTag(text = stringResource(R.string.wx_person_knock_fallback), color = Wx.fg1)
+                            }
+                        }
                         Text(
                             knockReason,
                             fontSize = 13.sp,

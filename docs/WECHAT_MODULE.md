@@ -85,7 +85,7 @@ WxMomentPost（一条动态）
 `WechatSettings`（App 级，存扩展设置 `extensions/wechat/settings.json` 的 `settings` 键）分四组：
 - 接口：`apiMode`（`main` 沿用主设置当前选中服务 / `custom` 独立 API——`customBaseUrl` + `customModel` 存设置 json，密钥存 SecretStore `wechat-custom-api-key`，按 openai-compatible 发请求；`customProviderId` 为废弃字段仅保数据兼容）、`temperature`、`maxTokens`（默认 20000）
 - 提示词槽：六个槽（`WechatPromptSlot`：破限 / 单聊 / 群聊 / 正文微信 / AI 联系人 / 朋友圈）。存档只存用户自己的提示词 `promptPresets`（槽 id → `WechatPromptPreset(id, name, text)` 列表）、各槽选中的 id `promptSelection`、以及带档位的槽当前选的内置版本 `promptTiers`（槽 id → `WX_TIERS` 之一，见 7.5 节「内容版本」）；**内置默认文本不进存档**，升级后自动用新版。取文本一律走 `settings.promptText(slot)`：选中的自定义（文本非空）> 内置默认（按 `promptTiers` 取那一版）。「内容版本」单选的最后一次选择存 `contentTier`，只用于回显
-- 手机全局：`worldBookCharLimit`、`includeStoryContext`、`historyMessageLimit`(40)、`storyInjectMaxMessages`(200)、`storyInjectMaxMoments`(10，注入正文的朋友圈上限)
+- 手机全局：`worldBookCharLimit`、`worldBookStripScripts`（2026-12-25，世界书剥脚本开关）、`includeStoryContext`、`historyMessageLimit`(40)、`storyInjectMaxMessages`(200)、`storyInjectMaxMoments`(10，注入正文的朋友圈上限)
 - 仅作首次种子（之后读 `sessionSettings`）：`worldBookIds`、`worldBookExcludedEntries`、`storyContextFloors/Filter/FilterTags`
 - 种子状态：`legacySessionSettingsMigrated`（提示词种子机制 `promptsInitialized` / `promptSeedVersion` 已随槽位改造删除；旧存档里的提示词文本字段按未知键忽略，不做迁移——模块发布前改的）
 
@@ -342,6 +342,53 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 - 位置解析钩子已预埋：`syncWithStory` → `WechatLocationOps.applyStoryLocations`（正文 `<location>`），`appendReply` → `applyReplyLocations`（`[定位]`）；作息回落 `WechatRoutine.effectivePlace`
 - 注入：`WechatModuleHooks.storyArchiveEntries`（进 `storyWorldBook()` 同一本书）+ `forcedWorldEntries`（微信请求 `extra`）
 - 偶遇/「去现场」开场回正文：写 `TellevGraph.wechatEncounterOpening` → `TellevRoot` 关微信层切聊天 tab → `ChatScreen(pendingInput)` 预填输入框
+
+### 11.1 模块 AI 调用范围表（活表，2026-12-24 复核 / 2026-12-25 拆分定稿）
+
+改任何调用的**处理范围 / 材料集 / 默认值 / 名单过滤**，必须同步改这张表（这是唯一现状表；
+`WECHAT_NEARBY_V2/V3/V4_DESIGN.md` 是历史设计快照，与代码冲突以本表为准）。
+
+| 调用（kind） | 处理对象 / 范围 | 材料（`moduleTaskMaterials`） | 配置 | 名单 / 过滤代码位置 |
+|---|---|---|---|---|
+| `mapInit` / `mapFull` | 全图生成或重画；全量会删未互动的附近的人 | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 附近 / 动态 / 我 | `mapContext`（地图页 ⋯ 菜单） | `WxMapModule.kt`（`fogRegionsOf` / `applyFullMapReplace`） |
+| `mapInc` | 现有地点词典的增量修改 | 角色 / 世界书 / 正文 / 联系人 | `mapContext` | `WechatMapOps.applyIncrementalChanges` |
+| `nearbyBatch` | 生成新陌生人（第 1 类首推/换一批与第 3 类用户点题**共用**，差异只在 count/点题/是否进雾团） | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 动态 / 我；**无附近的人材料**——防扎堆 / 防撞身份由「同一地点已有谁」（名字+身份，本地构建）承担 | `nearbyContext`（附近的人页 ⋯ 菜单「生成新人的材料」） | `WxNearbyModule.generateBatch`（避重名 = 全部联系人名 + 附近人名 + 黑名单） |
+| `moodRefresh` | **全部本地 nearbyPeople，含已转正联系人**（转正者只从附近页列表与敲门候选隐藏，刷新照刷；联系人的详细档案 derived 自这条记录） | 角色 / 世界书（可开，默认关，走世界书设置渠道）/ 正文 / **聊天（刷新名单对应会话排最前，名额≥优先数）** / 动态 / 我——全部经 `buildMoodRefreshPrompt` 的 materials 段进请求（2026-12-25 修复此前采集后空转）；**无联系人名单段**（转正者在刷新名单里自带 `profileTextSlim` 瘦身档案；说话方式由敲门节另给全量） | `refreshContext`（附近的人页 ⋯ 菜单「刷新心情的材料」；聊天记录默认开 / 世界书默认关；无联系人 / 附近 / 截断节，节集从 `moduleTaskMaterials` 派生） | `WechatNearbyGenerator.stalePeople`（只滤 `region`）/ `applyMoodRefresh`（不过滤转正）/ `WechatGreetingOps.knockEligible`（第一行滤转正——**只限敲门**） |
+| `bookScan` | 世界书条目识别 + 转档为附近档案（条目列表本身就是世界书，视野走世界书设置渠道） | 条目全文 + 角色 / 正文 / 我（`relationToMe` 与排除用户条目都靠「我」）；**不走任何开关**，正文不受全局「携带正文上下文」闸门牵连；条目行装载走微信世界书设置的 `worldBookCharLimit` 预算（`withinBudget` 整条跳过不留半条；旧的 1500 字/条与 120 条上限已删）；指纹只记实际装载的条目，被预算挤掉的记 `WxWorldBookScan.pendingIds`（红点保持亮、下轮再扫） | 无（`collectModuleContext` 对 BOOK_SCAN 跳过裁剪） | `WechatNearbyScan.buildPrompt`（三个跳过名单 + 解析侧 excluded） |
+| `feed` | 同城动态生成 | 角色 / 世界书 / 正文 / 联系人 / 附近 / 动态 / 我 | `mapContext`（else 分支回落，待拆归 nearbyContext） | `WxNearbyModule` feed 分支 |
+| `verdict` | 打招呼裁决（单人） | 我 | `nearbyContext` | `WxGreetingModule` |
+
+配套约定：
+
+- **联系人朋友圈已退出材料**（2026-12-24）：AI 生成的朋友圈带定位，注入会把联系人行踪外泄
+  给地图/附近请求；对定位推断也没有增量。`WxModuleContextSettings.moments/momentsLimit`
+  字段已删，旧档字段按未知键忽略。
+- **默认值**：`chats = false`（熟人信息对生成陌生人没意义）、`feed = true`（同城动态本就
+  是陌生人内容）。旧档已落盘的全开 nearbyContext 由 `migrateNearbyCtxDefaults` 首读纠回
+  （标记 `nearbyCtxDefaultsMigrated`，纠一次，用户后续手开的 true 不动）。
+- **生成 / 刷新拆两份配置**（2026-12-25）：`nearbyContext`（生成新人，八节，入口在附近的人页
+  ⋯ 菜单「生成新人的材料」，从「我」页迁来）与 `refreshContext`（刷新心情，六节：无联系人 /
+  附近 / 截断，聊天记录默认开 / 世界书默认关，入口同菜单「刷新心情的材料」）。刷新范围含
+  转正联系人，聊天记录开关在两份配置里结论相反，所以必须分开。世界书扫描（bookScan）不占
+  设置：条目 + 角色卡 + 正文 + 我 恒注，条目装载走 `worldBookCharLimit` 预算。
+- **模块路径联系人段走瘦身行**（`contactPromptLine(slim = true)`）：性别/年龄/身份/实际职业/
+  作息/来意/关系 + 住处；外貌、身材、说话方式、性格、秘密、bio 是正文塑造字段。正文
+  `{{wxContacts}}` 等其他注入点保持全量压缩行。
+- **预设路径三段式**（2026-12-25，设计 `DESIGN_WECHAT_WORLDBOOK_MODULE_PROMPT.md` §6）：
+  各任务的提示词拆 head / materials / task 三段（`WxModulePrompt`，普通路径 system = 三段
+  拼接、破限路径 = 首条 head → 预设条目 →「参考材料」一个楼层 → 触发语 → 末条
+  【任务要求】+ task + 压制声明）；合成任务卡 description 只放一句任务定位，不再放整块
+  提示词；旧的「本轮任务声明」尾注（V2 §2.2）已整体替换（`wxModuleTaskTail`）。
+- **世界书进请求按「去除条目内的脚本」开关分流**（2026-12-25，同设计 §4–§5）：开（默认）=
+  条目剥脚本（`WechatPromptKit.stripWorldScripts`）合成一份文字进材料/聊天楼层（剥空条目
+  不占 `worldBookCharLimit` 预算，「世界书设置」页的已生效字数也按剥后算）；关 = 模块材料段
+  不带世界书、选中的条目改常驻整本书交预设引擎按预设位置注入（`worldBooksForEngine` /
+  `WechatPromptKit.worldBookForEngine`）。选哪些条目一律由微信「世界书设置」决定。
+  聊天类破限路径（私聊/群聊/通话/代发/陌生人打招呼）开关开时垫一个【世界设定】楼层
+  （`wxp-world`，历史为空也插）；关键词扫描（全量注入关时）并入最近微信聊天记录
+  （`worldBookView(extraScanText)`，模块任务不传仍只扫正文）。
+- **地点词典带类型注记**（`WxMapPlaceTypes.labelOf`）：生成/刷新提示词里的地名写成
+  「名字（公寓楼）」，AI 才知道哪处能当 home（住宅类白名单在 `WxMapPlaceTypes.RESIDENTIAL`）。
 
 ## 12. 未完成事项
 

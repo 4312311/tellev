@@ -42,9 +42,13 @@ import kotlinx.coroutines.launch
  */
 internal class WxGreetingModule(private val host: WxModuleHost) {
 
-    /** 一次生成 / 裁决进行中（防重入；UI 按它禁用发送按钮）。 */
-    private val _busy = MutableStateFlow(false)
-    val busy: StateFlow<Boolean> = _busy
+    /**
+     * 一次加好友裁决进行中（防重入）。只管裁决这一条请求：会话里的发送 / 「生成回复」照常可用，
+     * 两者互不阻塞（2026-12-25 之前它和回复轮共用一个 busy，回复生成中点加好友会被静默吞掉）。
+     * 窗口按它显示转圈。
+     */
+    private val _friendBusy = MutableStateFlow(false)
+    val friendBusy: StateFlow<Boolean> = _friendBusy
 
     /** 最近一次被拒的说明（输入栏上方的说明行；空 = 没有被拒中）。 */
     private val _friendDenied = MutableStateFlow<String?>(null)
@@ -153,8 +157,10 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
             return
         }
         val turnText = pendingTurnText(chat)
-        val startedAt = host.beginReplyRound(personId) ?: return
-        _busy.value = true
+        // 忙态 / 停止 / 话题卡的 key 用会话 id：窗口按 chat.id 读这些状态，临时会话 id 被占用时
+        // 会生成 `wxc-xxxx`，与 personId 不同——此前按 personId 记，窗口的转圈 / 停止 / 话题卡全部错位。
+        val roundKey = chat?.id ?: personId
+        val startedAt = host.beginReplyRound(roundKey) ?: return
         val job = host.scope.launch {
             var success = false
             try {
@@ -164,16 +170,15 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 success = result.ok
                 if (result.ok) {
                     // 话题卡：回复顺带 3 条下一句（骨架按开关解析，关着 = 空表清空）。
-                    host.publishChatTopics(personId, result.topicCards)
+                    host.publishChatTopics(roundKey, result.topicCards)
                 } else {
                     host.reportError(result.error)
                 }
             } finally {
-                _busy.value = false
-                host.endReplyRound(personId, startedAt, success)
+                host.endReplyRound(roundKey, startedAt, success)
             }
         }
-        host.trackReplyJob(personId, job)
+        host.trackReplyJob(roundKey, job)
     }
 
     /**
@@ -204,8 +209,8 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
 
     /** 发起「加好友」请求（可带验证语），AI 裁决同意 / 婉拒 / 拒绝；同意则转正建档。 */
     fun requestFriend(personId: String, verifyText: String) {
-        if (_busy.value) return
-        _busy.value = true
+        if (_friendBusy.value) return
+        _friendBusy.value = true
         host.scope.launch {
             try {
                 val snapshot = host.data.value
@@ -219,6 +224,12 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                 val sessionId = host.sessionId.value
                 val settings = host.settingsStore.load()
                 val mediaTier = settings.slotTier(WechatPromptSlot.SINGLE)
+                // 裁决材料（ME）：先采再拼——prompt 要把「申请人是谁」写进 materials 段。
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.VERDICT), WxModuleTaskKinds.VERDICT)
+                    }.getOrNull()
+                } ?: app.tellev.core.wechat.WxModuleContext()
                 val prompt = WechatGreetingOps.buildFriendRequestPrompt(
                     person = person,
                     profileText = profileTextOf(snapshot, person),
@@ -232,19 +243,15 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     ),
                     jailbreakText = settings.promptText(WechatPromptSlot.JAILBREAK),
                     settingsFriendRequestText = settings.promptText(WechatPromptSlot.FRIEND_REQUEST),
+                    myIdentity = ctx.me,
                 )
                 val userTurn = WechatGreetingOps.friendRequestUserTurn(
                     verifyText, snapshot.userInfo.nickname.ifBlank { "User" }, person.name,
                 )
                 // V2 §2.2：裁决走通用 runModuleTask（kind=verdict，跟随强力破限开关）。
-                val ctx = sessionId?.let {
-                    runCatching {
-                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.VERDICT), WxModuleTaskKinds.VERDICT)
-                    }.getOrNull()
-                } ?: app.tellev.core.wechat.WxModuleContext()
                 val task = WxModuleTask(
                     kind = WxModuleTaskKinds.VERDICT,
-                    instruction = prompt,
+                    prompt = prompt,
                     userTurn = userTurn,
                     context = ctx,
                     validate = { WechatGreetingOps.parseFriendVerdict(it) != null },
@@ -255,7 +262,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     val generated = if (sessionId != null) {
                         host.comms.runModuleTask(sessionId, snapshot, task)
                     } else {
-                        host.comms.runModuleGeneration(prompt, userTurn)
+                        host.comms.runModuleGeneration(prompt.joined(), userTurn)
                     }
                     if (generated.ok) lastReply = generated.text
                     WechatGreetingOps.VerdictAttempt(
@@ -285,7 +292,7 @@ internal class WxGreetingModule(private val host: WxModuleHost) {
                     is WechatGreetingOps.FriendVerdict.Reject -> applyFriendReject(personId, segmentKey, verdict.reason)
                 }
             } finally {
-                _busy.value = false
+                _friendBusy.value = false
             }
         }
     }

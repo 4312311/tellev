@@ -74,6 +74,37 @@ class WxMapEngineTest {
         assertEquals(0.7f, byName.getValue("咖啡店").x, 1e-5f)
     }
 
+    @Test fun `crowding push alone does not flag the map as corrected`() {
+        // 2026-12-25：距离在 OVERLAP 与 PLACE_GAP 之间是合法坐标，布局松排不算「已修正」，
+        // 否则画布上「部分坐标已修正」常驻不灭。
+        val world = map(
+            places = listOf(
+                place("p1", "家", 0.3f, 0.3f),
+                place("p2", "公司", 0.36f, 0.3f),
+            ),
+        )
+        assertFalse(engine.validate(world).errors.any { it.code == WxMapEngineReal.CODE_OVERLAP })
+        val layout = engine.layout(world)
+        assertFalse(layout.corrected)
+        assertFalse(layout.wholeFallback)
+        val byName = layout.places.associateBy { it.placeName }
+        assertTrue(WxMapLayoutMath.dist(byName.getValue("家").x, byName.getValue("家").y, byName.getValue("公司").x, byName.getValue("公司").y) >= WxMapRules.PLACE_GAP - 1e-3f)
+    }
+
+    @Test fun `pins exactly at the overlap threshold are not reported as overlapping`() {
+        // 提示词要求点距 ≥ 0.05；0.04/0.03 的 3-4-5 直角三角形理论距离恰好 0.05，
+        // float 算出来是 0.04999999——校验必须容差，否则达标坐标被判重叠（2026-12-25 实测）。
+        val world = map(
+            places = listOf(
+                place("p1", "星河雅苑", 0.52f, 0.48f),
+                place("p2", "星河社区便利店", 0.48f, 0.45f),
+            ),
+        )
+        val validation = engine.validate(world)
+        assertFalse(validation.errors.any { it.code == WxMapEngineReal.CODE_OVERLAP })
+        assertFalse(validation.severe)
+    }
+
     @Test fun `out of bounds pins are clamped into the canvas margins`() {
         val world = map(places = listOf(place("p1", "家", 1.4f, 0.5f)))
         assertTrue(engine.validate(world).errors.any { it.code == WxMapEngineReal.CODE_OUT_OF_BOUNDS })
