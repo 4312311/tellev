@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import app.tellev.R
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WxFogRegion
@@ -112,6 +113,10 @@ internal fun WxMapBottomCard(
     residents: List<String> = emptyList(),
     /** 地点卡是不是我的家（placeName ∈ myHomes，V6 §2.4：标题加黄色「家」小签）。 */
     isHome: Boolean = false,
+    /** 地点卡距离行（V7 §5.8）：离「我」多远 + 步行时间；null = 不显示。 */
+    placeDistance: WxMapDistanceInfo? = null,
+    /** 古代/修仙主题：距离用里 / 刻钟（V7 §4.6）。 */
+    ancientTheme: Boolean = false,
     /** 微信「我」的手机资料（「我」卡的头像 / 名字 / 身份）；null = 只显示地名信息。 */
     me: WechatData? = null,
     /** 正文会话的角色卡 id（「我」没上传头像时回落角色卡图）。 */
@@ -159,6 +164,8 @@ internal fun WxMapBottomCard(
                 is WxMapSelection.Place -> PlaceCard(
                     selection.place, peopleHere, residents, onPersonTap, onEncounter, onRenamePlace, onRemovePlace, onOpenProfile, onMessage,
                     isHome = isHome,
+                    placeDistance = placeDistance,
+                    ancientTheme = ancientTheme,
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
                 is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
@@ -243,6 +250,8 @@ private fun PlaceCard(
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
     isHome: Boolean = false,
+    placeDistance: WxMapDistanceInfo? = null,
+    ancientTheme: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth()) {
         CardTitle(
@@ -275,6 +284,15 @@ private fun PlaceCard(
                 lineHeight = 22.sp,
                 color = Wx.fg1,
                 modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        // 距离行（V7 §5.8）：现代「离我约 1.2 km · 步行 15 分钟」，古代「离我约 2 里 · 步行 1 刻钟」。
+        if (placeDistance != null) {
+            Text(
+                wxMapDistanceText(placeDistance, ancientTheme),
+                fontSize = 12.sp,
+                color = Wx.fg2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
         if (residents.isNotEmpty()) {
@@ -535,6 +553,25 @@ private fun MeCard(
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
+    }
+}
+
+/** 地点卡距离行文案：现代 m/km + 分钟；古代里 + 刻钟（V7 §5.8）。 */
+@Composable
+private fun wxMapDistanceText(info: WxMapDistanceInfo, ancient: Boolean): String {
+    return if (ancient) {
+        stringResource(
+            R.string.wx_map_distance_ancient,
+            stringResource(R.string.wx_map_unit_li, wxMapFormatAmount(info.meters / 500f)),
+            wxMapQuarterHours(info.minutes),
+        )
+    } else {
+        val amount = if (info.meters < 1000f) {
+            stringResource(R.string.wx_map_unit_m, info.meters.roundToInt())
+        } else {
+            stringResource(R.string.wx_map_unit_km, wxMapFormatAmount(info.meters / 1000f))
+        }
+        stringResource(R.string.wx_map_distance_modern, amount, info.minutes)
     }
 }
 

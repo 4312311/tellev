@@ -67,6 +67,7 @@ import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMapIssue
 import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxMapEngineReal
+import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxBadge
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
@@ -513,11 +514,24 @@ internal fun WechatMapPage(
             is WxMapSelection.Me -> emptyList()
         }
         val residents = if (current is WxMapSelection.Place) residentsOf(current.place.name) else emptyList()
+        // 地点卡距离行（V7 §5.8）：离「我」多远 + 步行时间；古代主题用里 / 刻钟。
+        val placeDistance = if (current is WxMapSelection.Place && layout != null && map != null) {
+            wxMapDistanceBetween(
+                layout = layout,
+                mePlaceName = mePlaceName,
+                placeName = current.place.name,
+                scale = map.scale,
+            )
+        } else {
+            null
+        }
         WxMapBottomCard(
             selection = current,
             peopleHere = here,
             residents = residents,
             isHome = current is WxMapSelection.Place && map != null && current.place.name in map.myHomes,
+            placeDistance = placeDistance,
+            ancientTheme = map != null && WxMapTheme.isAncient(map.theme),
             me = data,
             meCharacterId = sessionInfo?.characterId,
             onDismiss = { selection = null },

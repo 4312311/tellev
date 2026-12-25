@@ -19,9 +19,21 @@ import app.tellev.feature.wechat.map.localTemplateOpening
 import app.tellev.feature.wechat.map.parseEncounterOpening
 import app.tellev.feature.wechat.map.wxMapApplyGesture
 import app.tellev.feature.wechat.map.wxMapAvatarFile
+import app.tellev.feature.wechat.map.wxMapAvatarMoreCount
+import app.tellev.feature.wechat.map.wxMapAvatarRingCenterDp
+import app.tellev.feature.wechat.map.wxMapAvatarSlotCount
 import app.tellev.feature.wechat.map.wxMapClampScale
 import app.tellev.feature.wechat.map.wxMapDayWord
+import app.tellev.feature.wechat.map.wxMapDistanceBetween
+import app.tellev.feature.wechat.map.wxMapEdgeArrows
 import app.tellev.feature.wechat.map.wxMapFogPillCenterPx
+import app.tellev.feature.wechat.map.wxMapLodLevel
+import app.tellev.feature.wechat.map.wxMapLodShowsLabel
+import app.tellev.feature.wechat.map.wxMapSafeAreaObstacles
+import app.tellev.feature.wechat.map.wxMapScaleBar
+import app.tellev.feature.wechat.map.WX_MAP_AVATAR_RING_RADIUS_DP
+import app.tellev.feature.wechat.map.WX_MAP_BOTTOM_SAFE_DP
+import app.tellev.feature.wechat.map.WX_MAP_TOP_BAR_DP
 import app.tellev.feature.wechat.map.wxMapLabelWidthDp
 import app.tellev.feature.wechat.map.wxMapMoodColor
 import app.tellev.feature.wechat.map.wxMapPeopleAtPlace
@@ -141,21 +153,108 @@ class WxMapUiTest {
     // ----------------------------------------------------------------------
 
     @Test
-    fun `avatar stack center is offset by half the avatar`() {
-        val center = app.tellev.feature.wechat.map.wxMapStackCenterDp(0)
-        assertEquals(14f + 12f, center.x)
-        assertEquals(-14f + 12f, center.y)
-        val second = app.tellev.feature.wechat.map.wxMapStackCenterDp(1)
-        assertEquals(center.x + 15f, second.x)
+    fun `avatar ring sits on the upper half around the pin`() {
+        // V7 §5.5：1~3 人围图钉上半圈（半径 17dp），不压下面的地名。
+        val left = wxMapAvatarRingCenterDp(0)
+        val top = wxMapAvatarRingCenterDp(1)
+        val right = wxMapAvatarRingCenterDp(2)
+        assertEquals(0f, top.x, 1e-3f)
+        assertEquals(-WX_MAP_AVATAR_RING_RADIUS_DP, top.y, 1e-3f)
+        assertTrue(left.x < 0f && left.y < 0f)
+        assertTrue(right.x > 0f && right.y < 0f)
+        for (c in listOf(left, top, right)) {
+            assertEquals(WX_MAP_AVATAR_RING_RADIUS_DP, kotlin.math.hypot(c.x, c.y), 1e-2f)
+        }
+        // 三槽互不重合。
+        assertEquals(3, setOf(left, top, right).size)
     }
 
     @Test
-    fun `avatar stack wraps to a second row past the per-row cap`() {
-        val first = app.tellev.feature.wechat.map.wxMapStackCenterDp(0)
-        val rowStart = app.tellev.feature.wechat.map.wxMapStackCenterDp(app.tellev.feature.wechat.map.WX_MAP_STACK_PER_ROW)
-        // 折行：下一行行首回到最左列，行高 14dp。
-        assertEquals(14f + 12f, rowStart.x)
-        assertEquals(first.y + 14f, rowStart.y)
+    fun `four or more people fold into a more bubble on the fourth slot`() {
+        val more = wxMapAvatarRingCenterDp(3)
+        // 「+N」气泡在右下半圈（与上半圈的三个头像错开）。
+        assertTrue(more.y > 0f)
+        assertEquals(4, wxMapAvatarSlotCount(5))
+        assertEquals(3, wxMapAvatarSlotCount(3))
+        assertEquals(2, wxMapAvatarMoreCount(5))
+        assertEquals(0, wxMapAvatarMoreCount(3))
+    }
+
+    @Test
+    fun `lod thresholds hide labels and avatars at small scales`() {
+        assertEquals(0, wxMapLodLevel(0.6f))
+        assertEquals(0, wxMapLodLevel(0.74f))
+        assertEquals(1, wxMapLodLevel(0.75f))
+        assertEquals(1, wxMapLodLevel(0.99f))
+        assertEquals(2, wxMapLodLevel(1.0f))
+        assertFalse(wxMapLodShowsLabel(0, "park", "L"))
+        // 中档只留 L 级与公园/车站/商场。
+        assertTrue(wxMapLodShowsLabel(1, "park", ""))
+        assertTrue(wxMapLodShowsLabel(1, "hospital", "L"))
+        assertFalse(wxMapLodShowsLabel(1, "cafe", ""))
+        assertTrue(wxMapLodShowsLabel(2, "cafe", ""))
+    }
+
+    @Test
+    fun `edge arrows only appear for off-screen fog regions`() {
+        val safe = WxMapLabelRect(40f, 60f, 960f, 1600f)
+        val arrows = wxMapEdgeArrows(
+            fogs = listOf("里面" to Offset(500f, 800f), "右边" to Offset(1400f, 800f)),
+            width = 1000f,
+            height = 1700f,
+            safe = safe,
+            minSpacingPx = 100f,
+        )
+        assertEquals(1, arrows.size)
+        assertEquals("右边", arrows.single().region)
+        // 落在安全区右边框上，方向朝外。
+        assertEquals(960f, arrows.single().x, 1e-3f)
+        assertTrue(arrows.single().dirX > 0.9f)
+    }
+
+    @Test
+    fun `same-side edge arrows are spread apart without overlap`() {
+        val safe = WxMapLabelRect(40f, 60f, 960f, 1600f)
+        val arrows = wxMapEdgeArrows(
+            fogs = listOf("甲" to Offset(1200f, 700f), "乙" to Offset(1200f, 720f), "丙" to Offset(1200f, 740f)),
+            width = 1000f,
+            height = 1700f,
+            safe = safe,
+            minSpacingPx = 100f,
+        )
+        assertEquals(3, arrows.size)
+        val ys = arrows.map { it.y }.sorted()
+        assertTrue(ys[1] - ys[0] >= 100f - 1e-3f)
+        assertTrue(ys[2] - ys[1] >= 100f - 1e-3f)
+    }
+
+    @Test
+    fun `safe area reserves the top filter bar and the bottom legend`() {
+        val obstacles = wxMapSafeAreaObstacles(1080f, 2000f, 2f)
+        assertEquals(2, obstacles.size)
+        assertEquals(WX_MAP_TOP_BAR_DP, obstacles[0].bottom, 1e-3f)
+        assertEquals(1000f - WX_MAP_BOTTOM_SAFE_DP, obstacles[1].top, 1e-3f)
+    }
+
+    @Test
+    fun `distance between me and a place uses scale and walking minutes`() {
+        val layout = layoutOf(WxPlacedPin("家", 0.2f, 0.5f, ""), WxPlacedPin("医院", 0.7f, 0.5f, ""))
+        val info = wxMapDistanceBetween(layout, "家", "医院", "district")!!
+        assertEquals(1250f, info.meters, 1e-2f)
+        assertEquals(17, info.minutes)
+        assertNull(wxMapDistanceBetween(layout, "家", "家", "district"))
+        assertNull(wxMapDistanceBetween(layout, "", "医院", "district"))
+        assertNull(wxMapDistanceBetween(layout, "家", "不存在", "district"))
+    }
+
+    @Test
+    fun `scale bar picks a tick between 60 and 120 dp`() {
+        val bar = wxMapScaleBar(2500f, 1080f, 1f, 2.75f, ancient = false)
+        assertEquals(500, bar.meters)
+        assertTrue(bar.lengthDp in 60f..120f)
+        val ancient = wxMapScaleBar(2500f, 1080f, 1f, 2.75f, ancient = true)
+        assertEquals(500, ancient.meters)
+        assertTrue(ancient.lengthDp in 60f..120f)
     }
 
     @Test
@@ -214,13 +313,18 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `hit radius is defined in screen pixels not content pixels`() {
-        // scale 0.6：内容点 (100,100) 显示在屏幕 (60,60)。屏幕距 25px < 26px 半径 → 命中。
-        val view = WxMapViewState(scale = 0.6f)
+    fun `hit radius stays constant in screen pixels at any zoom`() {
+        // V7 §5.3：图钉反向缩放后视觉大小恒定，命中半径也不再随缩放变。
         val place = WxMapHitTarget("place:p1", contentX = 100f, contentY = 100f, radiusPx = 26f)
-        assertEquals("place:p1", wxMapPickTarget(85f, 60f, 1000f, 1000f, view, listOf(place))?.key)
-        // 屏幕距 40px > 26px 半径 → 不命中（半径不随缩放变化）。
-        assertNull(wxMapPickTarget(20f, 60f, 1000f, 1000f, view, listOf(place)))
+        // 缩小 0.6：内容点 (100,100) 在屏幕 (60,60)。屏幕距 25px < 26px → 命中。
+        val shrink = WxMapViewState(scale = 0.6f)
+        assertEquals("place:p1", wxMapPickTarget(85f, 60f, 1000f, 1000f, shrink, listOf(place))?.key)
+        assertNull(wxMapPickTarget(20f, 60f, 1000f, 1000f, shrink, listOf(place)))
+        // 放大 2.0：内容点 (100,100) 在屏幕 (200,200)。屏幕距 20px → 命中；40px → 不命中
+        // （旧口径 reach×max(1,s) 会把 40px 也判成命中）。
+        val zoom = WxMapViewState(scale = 2f)
+        assertEquals("place:p1", wxMapPickTarget(220f, 200f, 1000f, 1000f, zoom, listOf(place))?.key)
+        assertNull(wxMapPickTarget(240f, 200f, 1000f, 1000f, zoom, listOf(place)))
     }
 
     @Test
@@ -233,6 +337,10 @@ class WxMapUiTest {
         assertEquals(900f, wxMapFogPillCenterPx(960f, 1000f, 200f), 1e-4f)
         // 药丸比画布还宽：居中放下，不来回抖。
         assertEquals(500f, wxMapFogPillCenterPx(60f, 1000f, 1200f), 1e-4f)
+        // 顶部筛选条 inset（V7 §5.6）：中心至少让到「inset + 半个药丸」之下。
+        assertEquals(120f, wxMapFogPillCenterPx(60f, 1000f, 40f, topInsetPx = 100f), 1e-4f)
+        // 无 inset 时维持原样。
+        assertEquals(60f, wxMapFogPillCenterPx(60f, 1000f, 40f), 1e-4f)
     }
 
     // ----------------------------------------------------------------------
