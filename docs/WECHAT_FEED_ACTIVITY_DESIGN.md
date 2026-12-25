@@ -216,17 +216,19 @@
 
 ## 6. 任务清单（按提交拆）
 
-- [ ] A1 闪退：删 `ParticipantPickDialog` 内层滚动（独立 fix 提交，先出）
-- [ ] A2 媒体档位：生成新人 / 刷新心情 / 世界书扫描协议分档 + 解析兜底 + 陌生人朋友圈 type（§1）
-- [ ] B1 契约：`feedContext` / `activityGroupContext` 字段、新 kinds、材料表与配置映射、`wxModuleTaskPositioning`、
+**实装状态（2026-12-25 当日全部落地，d842927..35d8dbf 七个提交；JVM 全量绿，待 §7 装机验收）：**
+
+- [x] A1 闪退：删 `ParticipantPickDialog` 内层滚动（独立 fix 提交，先出）
+- [x] A2 媒体档位：生成新人 / 刷新心情 / 世界书扫描协议分档 + 解析兜底 + 陌生人朋友圈 type（§1）
+- [x] B1 契约：`feedContext` / `activityGroupContext` 字段、新 kinds、材料表与配置映射、`wxModuleTaskPositioning`、
       `wxModuleTaskTail` 非 JSON 变体（单独提交收口编译）
-- [ ] B2 名单：`roster` / `resolveRosterName` / `personAsContact` / `groupMember` 纯函数 + 单测
-- [ ] B3 动态迁管线：刷新 / 评论 / 召集 / 建群开场 / 偶遇开场走 `runModuleTask`，协议改名字，
+- [x] B2 名单：`roster` / `resolveRosterName` / `personAsContact` / `groupMember` 纯函数 + 单测
+- [x] B3 动态迁管线：刷新 / 评论 / 召集 / 建群开场 / 偶遇开场走 `runModuleTask`，协议改名字，
       解析改名字匹配（§2.5、§4）
-- [ ] B4 活动群：`withActivityGroup` 去转正、`groupMember` 替换全部成员解析点、【活动信息】两条路径、
+- [x] B4 活动群：`withActivityGroup` 去转正、`groupMember` 替换全部成员解析点、【活动信息】两条路径、
       偶遇开场落群（§3）
-- [ ] B5 入口与文案：附近的人 ⋯ 两项新入口、设置页脚注、i18n 四语言（§2.6、§3.2）
-- [ ] B6 单测：名单去重 / 名字解析 / 召集解析容忍 / 文字版媒体丢弃 / 活动群成员解析 / 活动信息段
+- [x] B5 入口与文案：附近的人 ⋯ 两项新入口、设置页脚注、i18n 四语言（§2.6、§3.2）
+- [x] B6 单测：名单去重 / 名字解析 / 召集解析容忍 / 文字版媒体丢弃 / 活动群成员解析 / 活动信息段
 
 打包：本地交付不 bump 版本号；桌面已有 `tellev-1.7.1.*.apk` 时文件名加后缀（先 `ls` 确认未被占用）。
 

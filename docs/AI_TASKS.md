@@ -251,3 +251,22 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
       未选复选时「换一批」并行分支也跳过心情请求（只发批量生成）。
 - [ ] **旧测试改口径**：`promotion keeps the person id even when a same name contact exists`
       改名并断言合并行为（五期 §0#13 明确推翻「同名另建一条」）。
+
+
+## 15. 微信同城动态/活动二期实装纪事（2026-12-25，docs/WECHAT_FEED_ACTIVITY_DESIGN.md 全 8 块落地）
+
+提交：d842927（A1 闪退）→ 813a08f（A2 媒体档位）→ 9243a88（B1 契约）→ 071beb4（B2 名单）
+→ 5979f99（B3 动态迁管线）→ a00d7f5（B4 活动群）→ 35d8dbf（B5 入口与 i18n）。全量
+`./gradlew test` 过（CreationViewModelPersistenceTest 偶发红单跑即绿）；待用户按设计 §7
+装机验收。实现时自行拍板、待复核的点：
+
+- [ ] **解析只认名字**：`parseFeedDrafts` 对旧协议 `authorId` 形态不再兼容（id 对不回名字名单
+      即丢弃）——旧帖（拍板 #12）本来就静默跳过，仅影响刷新当轮的 AI 回复。
+- [ ] **同名联系人去重的「档案更全」= persona + relation + 档案明面字段总字符数**（没有更准的
+      丰富度定义）；胜者输出保持原联系人列表顺序。
+- [ ] **活动群【活动信息】插在系统提示词群成员名单之后**（普通路径）、**尾注优先级声明之后**
+      （预设路径）；普通路径的动态 / 我节拼进同一段，预设路径垫 wxp-feed / wxp-me 背景楼层。
+- [ ] **去现场落群仅在群已建时**（activity.groupId 非空）：群未建只回填正文输入框，不报错——
+      偶遇开场本就允许无群使用。
+- [ ] **无会话时的退化**：sendComment / recruit / 开场 / 去现场在 sessionId 为空时退回
+      `runModuleGeneration(prompt.joined())` 散装请求（刷新动态要求会话，直接报错）。
