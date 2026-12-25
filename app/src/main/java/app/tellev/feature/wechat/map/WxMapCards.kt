@@ -125,7 +125,6 @@ internal fun WxMapBottomCard(
     onMessage: (WxMapPerson) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val mc = wxMapColors()
     Box(modifier.fillMaxSize()) {
         // scrim：点空白关卡片。
         Box(
@@ -171,7 +170,7 @@ internal fun WxMapBottomCard(
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(mc.blockLine),
+                    .background(Wx.line),
             )
             WxTextButton(text = stringResource(R.string.wx_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
         }
@@ -245,7 +244,6 @@ private fun PlaceCard(
     onMessage: (WxMapPerson) -> Unit,
     isHome: Boolean = false,
 ) {
-    val mc = wxMapColors()
     Column(Modifier.fillMaxWidth()) {
         CardTitle(
             name = place.displayName,
@@ -319,14 +317,13 @@ private fun PlaceCard(
                 )
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
+        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
     }
 }
 
 /** 远方雾团卡：区域描述 + 谁在这里；点人进个人卡（雾团没有偶遇，§13）。 */
 @Composable
 private fun FogCard(region: WxFogRegion, people: List<WxMapPerson>, onPersonTap: (WxMapPerson) -> Unit) {
-    val mc = wxMapColors()
     Column(Modifier.fillMaxWidth()) {
         CardTitle(
             name = region.name,
@@ -342,7 +339,7 @@ private fun FogCard(region: WxFogRegion, people: List<WxMapPerson>, onPersonTap:
             )
         }
         WxMapPeopleList(people, onPersonTap, modifier = Modifier.padding(top = 8.dp))
-        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp).fillMaxWidth().height(1.dp).background(Wx.line))
     }
 }
 
@@ -463,7 +460,7 @@ private fun PersonCard(
                 modifier = Modifier.height(38.dp).weight(1f),
             )
         }
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
+        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
     }
 }
 
@@ -537,7 +534,7 @@ private fun MeCard(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(mc.blockLine))
+        Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
     }
 }
 

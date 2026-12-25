@@ -515,8 +515,10 @@ class WxMapUiTest {
 
     @Test
     fun `road width tiers follow the design`() {
+        // V7 §5.2：主干道 > 主路；link / alley 两级已删，未知档兜底细线。
+        assertEquals(8.5f, wxMapRoadWidthDp("trunk"))
         assertEquals(6.5f, wxMapRoadWidthDp("main"))
-        assertEquals(3.5f, wxMapRoadWidthDp("link"))
+        assertEquals(1.5f, wxMapRoadWidthDp("link"))
         assertEquals(1.5f, wxMapRoadWidthDp("alley"))
         assertEquals(1.5f, wxMapRoadWidthDp("unknown"))
     }
@@ -596,19 +598,7 @@ private fun fakeColor(i: Int): androidx.compose.ui.graphics.Color =
     androidx.compose.ui.graphics.Color(i / 255f, (i % 7) / 28f, 0f)
 
 private fun fakeMapColors(): app.tellev.feature.wechat.WxMapColors = app.tellev.feature.wechat.WxMapColors(
-    paper = fakeColor(1),
-    block = fakeColor(2),
-    blockLine = fakeColor(3),
-    roadCase = fakeColor(4),
-    roadFill = fakeColor(5),
-    water = fakeColor(6),
-    waterEdge = fakeColor(7),
-    park = fakeColor(8),
-    parkTree = fakeColor(9),
-    fog = fakeColor(10),
-    pinBg = fakeColor(11),
-    labelBg = fakeColor(12),
-    labelFg = fakeColor(13),
+    // V7 §5.1 拆分后这里只剩语义色（底图色板走 WxMapBaseColors）。
     meDot = fakeColor(14),
     moodJoy = fakeColor(15),
     moodCalm = fakeColor(16),

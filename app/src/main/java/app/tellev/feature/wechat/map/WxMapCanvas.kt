@@ -41,7 +41,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -76,6 +78,7 @@ import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxDistrictShape
+import app.tellev.core.wechat.map.WxFootprint
 import app.tellev.core.wechat.map.WxMapPlaceTypes
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxPlacedPin
@@ -86,8 +89,10 @@ import app.tellev.feature.wechat.WxIconData
 import app.tellev.feature.wechat.WxIcContacts
 import app.tellev.feature.wechat.WxIcNearby
 import app.tellev.feature.wechat.WxMeAvatar
+import app.tellev.feature.wechat.WxMapBaseColors
 import app.tellev.feature.wechat.WxMapColors
 import app.tellev.feature.wechat.Wx
+import app.tellev.feature.wechat.wxMapBaseColorsFor
 import app.tellev.feature.wechat.wxMapColors
 import java.io.File
 import kotlin.math.hypot
@@ -252,13 +257,42 @@ internal val WX_MAP_HIT_FOG = 30.dp
 
 /**
  * 雾团药丸中心在画布对应轴上的钳位：锚点贴边时整颗药丸仍完整落在画布内
- * （中心最多挪半个药丸长）。渲染与命中检测共用这一份计算。
+ * （中心最多挪半个药丸长）。[topInsetPx] = 顶部筛选条高度（安全区，V7 §5.6：
+ * 药丸中心至少在筛选条下缘以下）。渲染与命中检测共用这一份计算。
  */
-internal fun wxMapFogPillCenterPx(anchorPx: Float, canvasLen: Float, pillLen: Float): Float {
+internal fun wxMapFogPillCenterPx(
+    anchorPx: Float,
+    canvasLen: Float,
+    pillLen: Float,
+    topInsetPx: Float = 0f,
+): Float {
     if (pillLen <= 0f || canvasLen <= 0f) return anchorPx
     val half = pillLen / 2f
     if (half >= canvasLen / 2f) return canvasLen / 2f
-    return anchorPx.coerceIn(half, canvasLen - half)
+    val lo = half + topInsetPx
+    val hi = canvasLen - half
+    if (lo > hi) return canvasLen / 2f
+    return anchorPx.coerceIn(lo, hi)
+}
+
+// ----------------------------------------------------------------------
+// 安全区（V7 §5.6）：屏幕固定件占掉的可摆放区域（dp）
+// ----------------------------------------------------------------------
+
+/** 顶部筛选条高度（dp，chips 行 + 内边距）。 */
+internal const val WX_MAP_TOP_BAR_DP = 46f
+/** 左下图例 + 比例尺占掉的高度（dp）。 */
+internal const val WX_MAP_BOTTOM_SAFE_DP = 76f
+
+/** 屏幕固定件占位（dp 绝对坐标）：顶部一条、底部一条（图例 + 比例尺 + 回位钮）。 */
+internal fun wxMapSafeAreaObstacles(widthPx: Float, heightPx: Float, pxPerDp: Float): List<WxMapLabelRect> {
+    if (widthPx <= 0f || heightPx <= 0f || pxPerDp <= 0f) return emptyList()
+    val wDp = widthPx / pxPerDp
+    val hDp = heightPx / pxPerDp
+    return listOf(
+        WxMapLabelRect(0f, 0f, wDp, WX_MAP_TOP_BAR_DP),
+        WxMapLabelRect(0f, hDp - WX_MAP_BOTTOM_SAFE_DP, wDp, hDp),
+    )
 }
 
 // ----------------------------------------------------------------------
@@ -381,6 +415,8 @@ internal fun wxMapDistrictLabelCenters(
     widthPx: Float,
     heightPx: Float,
     pxPerDp: Float,
+    /** 额外的不可压占位（屏幕固定件的安全区，V7 §5.6）。 */
+    extraObstacles: List<WxMapLabelRect> = emptyList(),
 ): Map<String, Offset> {
     val out = LinkedHashMap<String, Offset>()
     if (districts.isEmpty()) return out
@@ -394,7 +430,7 @@ internal fun wxMapDistrictLabelCenters(
         return out
     }
     val anchors = places.map { Offset(it.x * wDp, it.y * hDp) }
-    val obstacles = ArrayList<WxMapLabelRect>()
+    val obstacles = ArrayList<WxMapLabelRect>(extraObstacles)
     for (a in anchors) {
         obstacles += WxMapLabelRect(
             a.x - WX_MAP_PIN_RADIUS_DP,
@@ -651,10 +687,10 @@ internal fun wxMapMoodColor(mood: String?, c: WxMapColors): Color = when (mood) 
     else -> c.moodCalm
 }
 
-/** 道路种类 → 线宽（dp）：主路宽、连接路中、小巷细（设计纪要 §14.3）。 */
+/** 道路种类 → 线宽（dp）：主干道最宽、同名主路次之；其余（旧 link / alley 档）一律细线兜底。 */
 internal fun wxMapRoadWidthDp(kind: String): Float = when (kind) {
+    "trunk" -> 8.5f
     "main" -> 6.5f
-    "link" -> 3.5f
     else -> 1.5f
 }
 
@@ -695,6 +731,8 @@ internal fun WxMapCanvas(
     onBlankTap: () -> Unit = {},
 ) {
     val mc = wxMapColors()
+    // 底图皮肤随地图 theme（V7 §5.1）：纸面 / 路 / 水 / 绿地 / 雾带 / 标签底。
+    val base = wxMapBaseColorsFor(map.theme)
     val density = LocalDensity.current
     var view by remember(map.id) { mutableStateOf(WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)) }
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
@@ -763,6 +801,8 @@ internal fun WxMapCanvas(
                     extra += WxMapLabelRect(ax - half, ay - half, ax + half, ay + half)
                 }
             }
+            // 屏幕固定件的安全区（V7 §5.6）：顶部筛选条 / 底部图例 + 比例尺也不许压。
+            extra += wxMapSafeAreaObstacles(canvasPx.x.toFloat(), canvasPx.y.toFloat(), pxPerDp)
         }
         wxMapPlaceLabelOffsets(
             places = visiblePins,
@@ -783,6 +823,8 @@ internal fun WxMapCanvas(
             widthPx = canvasPx.x.toFloat(),
             heightPx = canvasPx.y.toFloat(),
             pxPerDp = density.density,
+            // 片区名同样避开顶部筛选条与底部图例 / 比例尺（V7 §5.6）。
+            extraObstacles = wxMapSafeAreaObstacles(canvasPx.x.toFloat(), canvasPx.y.toFloat(), density.density),
         )
     }
     // 雾团药丸实测尺寸：渲染贴边钳位与命中目标中心共用（尺寸出来前按锚点原位置）。
@@ -828,10 +870,11 @@ internal fun WxMapCanvas(
                         )
                     }
                 }
+                val topBarPx = with(density) { WX_MAP_TOP_BAR_DP.dp.toPx() }
                 for (anchor in layout.fogAnchors) {
                     val size = fogPillSizesSnapshot[anchor.region]
                     val cx = wxMapFogPillCenterPx(anchor.cx * w, w, size?.width?.toFloat() ?: 0f)
-                    val cy = wxMapFogPillCenterPx(anchor.cy * h, h, size?.height?.toFloat() ?: 0f)
+                    val cy = wxMapFogPillCenterPx(anchor.cy * h, h, size?.height?.toFloat() ?: 0f, topBarPx)
                     add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
                     for ((i, person) in wxMapPeopleInRegion(people, anchor.region).withIndex()) {
                         val center = wxMapStackCenterDp(i)
@@ -896,13 +939,13 @@ internal fun WxMapCanvas(
                     transformOrigin = TransformOrigin(0f, 0f),
                 ),
         ) {
-            Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, mc) }
+            Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base) }
             // 片区名（AI 给了才画；位置按避让结果落点）。淡淡的水印感，不再压一层白药丸。
             layout.districts.forEach { d ->
                 val c = districtCenters[d.name] ?: return@forEach
                 WxMapDistrictLabel(
                     text = d.name,
-                    mc = mc,
+                    base = base,
                     modifier = Modifier.graphicsLayer {
                         translationX = c.x.dp.toPx() - size.width / 2f
                         translationY = c.y.dp.toPx() - size.height / 2f
@@ -916,6 +959,7 @@ internal fun WxMapCanvas(
                     place = place,
                     people = wxMapPeopleAtPlace(people, pin.placeName),
                     mc = mc,
+                    base = base,
                     meHere = pin.placeName == mePlaceName,
                     // 「我的家」黄色小房子角标（V6 §2.2）：placeName ∈ myHomes。
                     isHome = pin.placeName in map.myHomes,
@@ -943,7 +987,7 @@ internal fun WxMapCanvas(
                 }
             }
             // 四边羽化雾带压在地图与图钉上、雾团药丸之下（贴边的雾团不能被雾带糊暗）。
-            Canvas(Modifier.fillMaxSize()) { drawFogBand(mc) }
+            Canvas(Modifier.fillMaxSize()) { drawFogBand(base) }
             // 雾团药丸（一远方区域一团：☁ + 区域名 + 该区域的人）；锚点贴边时整颗向内钳住。
             layout.fogAnchors.forEach { anchor ->
                 WxMapFogPill(
@@ -953,6 +997,7 @@ internal fun WxMapCanvas(
                     me = me,
                     characterId = meCharacterId,
                     mc = mc,
+                    base = base,
                     anchorNormX = anchor.cx,
                     anchorNormY = anchor.cy,
                     canvasWidthPx = canvasPx.x.toFloat(),
@@ -1071,8 +1116,8 @@ internal fun WxMapCanvas(
             if (bannerVisible) {
                 WxFloatingLabel(
                     text = stringResource(if (layout.wholeFallback) R.string.wx_map_fallback_whole else R.string.wx_map_fallback_fixed),
-                    bg = mc.labelBg,
-                    fg = mc.labelFg,
+                    bg = base.labelBg,
+                    fg = base.labelFg,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(12.dp),
@@ -1093,23 +1138,54 @@ internal fun WxMapCanvas(
 // 画布内的自绘小件
 // ----------------------------------------------------------------------
 
-/** 底图四件套：纸面 → 片区色块 → 公园 → 河（桥简化为路面直接压过）→ 道路（case 宽一档 + fill）。 */
-private fun DrawScope.drawBaseMap(layout: WxMapLayout, mc: WxMapColors) {
-    drawRect(mc.paper)
+/**
+ * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 公园 → 占地 → 河 → 道路（case 宽一档 + fill）。
+ * 颜色全部来自 [WxMapBaseColors]（随地图 theme 换皮肤）；图钉类别色 / 心情色不在这里。
+ */
+private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
+    drawRect(base.paper)
+    // 地形（V7 §4.4）：海 = 海岸带多边形；河 = 岸线 + 水色；山 = 山脊线；林 = 树点阵。
+    for (terrain in layout.terrain) {
+        when (terrain.type) {
+            "sea" -> {
+                val path = wxMapPolygonPath(terrain.points, size.width, size.height)
+                drawPath(path, base.water)
+                drawPath(path, base.waterEdge, style = Stroke(1.dp.toPx()))
+            }
+            "river" -> {
+                val w = (terrain.width * size.width).coerceAtLeast(2.dp.toPx())
+                val path = wxMapPolylinePath(terrain.points, size.width, size.height)
+                drawPath(path, base.waterEdge, style = Stroke(w + 2.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, base.water, style = Stroke(w, cap = StrokeCap.Round))
+            }
+            "mountain" -> {
+                val path = wxMapPolylinePath(terrain.points, size.width, size.height)
+                drawPath(
+                    path,
+                    base.labelFg.copy(alpha = 0.30f),
+                    style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            "forest" -> {
+                val r = (terrain.width * size.width).coerceAtLeast(1.5.dp.toPx())
+                for (p in terrain.points) drawCircle(base.parkTree, r, Offset(p.x * size.width, p.y * size.height))
+            }
+        }
+    }
     // 片区色块 + 细描边。
     for (d in layout.districts) {
         val path = wxMapPolygonPath(d.polygon, size.width, size.height)
-        drawPath(path, mc.block)
-        drawPath(path, mc.blockLine, style = Stroke(1.dp.toPx()))
+        drawPath(path, base.block)
+        drawPath(path, base.blockLine, style = Stroke(1.dp.toPx()))
     }
     // 公园：圆角绿地 + 小树点。
     for (p in layout.parks) {
         val center = Offset(p.center.x * size.width, p.center.y * size.height)
-        drawCircle(mc.park, p.radius * size.width, center)
+        drawCircle(base.park, p.radius * size.width, center)
         if (p.outline.isNotEmpty()) {
             drawPath(
                 wxMapPolygonPath(p.outline, size.width, size.height),
-                mc.parkTree,
+                base.parkTree,
                 alpha = 0.6f,
                 style = Stroke(1.dp.toPx()),
             )
@@ -1119,35 +1195,65 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, mc: WxMapColors) {
             val angle = i * 1.7f
             val rr = p.radius * size.width * 0.5f
             drawCircle(
-                mc.parkTree,
+                base.parkTree,
                 2.dp.toPx(),
                 Offset(center.x + rr * kotlin.math.cos(angle), center.y + rr * kotlin.math.sin(angle)),
             )
+        }
+    }
+    // 占地（V7 §4.5）：公园圆斑 / 院块 / 楼块 / 小店方点，画在地点图钉下面。
+    for (fp in layout.footprints) {
+        val cx = fp.center.x * size.width
+        val cy = fp.center.y * size.height
+        val hw = (fp.halfW * size.width).coerceAtLeast(1.dp.toPx())
+        val hh = (fp.halfH * size.height).coerceAtLeast(1.dp.toPx())
+        when (fp.shape) {
+            WxFootprint.SHAPE_BLOB -> {
+                drawCircle(base.park, hw, Offset(cx, cy))
+                drawCircle(base.parkTree, hw, Offset(cx, cy), style = Stroke(1.dp.toPx()))
+            }
+            WxFootprint.SHAPE_YARD -> {
+                val topLeft = Offset(cx - hw, cy - hh)
+                val box = Size(hw * 2f, hh * 2f)
+                val corner = CornerRadius(3.dp.toPx())
+                drawRoundRect(base.block, topLeft = topLeft, size = box, cornerRadius = corner)
+                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(1.dp.toPx()))
+            }
+            WxFootprint.SHAPE_BLOCK -> {
+                val topLeft = Offset(cx - hw, cy - hh)
+                val box = Size(hw * 2f, hh * 2f)
+                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = CornerRadius(2.dp.toPx()))
+            }
+            else -> {
+                val topLeft = Offset(cx - hw, cy - hh)
+                val box = Size(hw * 2f, hh * 2f)
+                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = CornerRadius(1.dp.toPx()))
+            }
         }
     }
     // 河：岸线宽一档，再压水色；交点处道路后画自然成桥。
     layout.river?.let { river ->
         val width = (river.width * size.width).coerceAtLeast(2.dp.toPx())
         val path = wxMapPolylinePath(river.points, size.width, size.height)
-        drawPath(path, mc.waterEdge, style = Stroke(width + 2.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(path, mc.water, style = Stroke(width, cap = StrokeCap.Round))
+        drawPath(path, base.waterEdge, style = Stroke(width + 2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
     }
-    // 道路：先全量画描边层，再全量画路面，接缝不留痕。
+    // 道路：主干道 > 主路；先全量画描边层，再全量画路面，接缝不留痕。
     for (road in layout.roads) {
         val path = wxMapPolylinePath(road.points, size.width, size.height)
         val w = wxMapRoadWidthDp(road.kind).dp.toPx()
-        drawPath(path, mc.roadCase, style = Stroke(w + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, base.roadCase, style = Stroke(w + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
     for (road in layout.roads) {
         val path = wxMapPolylinePath(road.points, size.width, size.height)
         val w = wxMapRoadWidthDp(road.kind).dp.toPx()
-        drawPath(path, mc.roadFill, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, base.roadFill, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 /** 四边羽化雾带：两层半透明矩形近似羽化（内层淡、外层浓）。 */
-private fun DrawScope.drawFogBand(mc: WxMapColors) {
-    val fog = mc.fog
+private fun DrawScope.drawFogBand(base: WxMapBaseColors) {
+    val fog = base.fog
     val deep = fog.copy(alpha = (fog.alpha + 0.35f).coerceAtMost(1f))
     val thin = size.height * 0.10f
     val wide = size.height * 0.05f
@@ -1229,6 +1335,7 @@ private fun WxMapPin(
     place: WxPlace,
     people: List<WxMapPerson>,
     mc: WxMapColors,
+    base: WxMapBaseColors,
     meHere: Boolean = false,
     isHome: Boolean = false,
     animatedMoodKeys: Set<String> = emptySet(),
@@ -1289,7 +1396,7 @@ private fun WxMapPin(
         WxMapPlaceLabel(
             text = place.displayName,
             tint = tint,
-            mc = mc,
+            halo = base.pinBg,
             modifier = Modifier.graphicsLayer {
                 translationX = labelCenter.x.dp.toPx() - size.width / 2f
                 translationY = labelCenter.y.dp.toPx() - size.height / 2f
@@ -1523,6 +1630,7 @@ private fun WxMapFogPill(
     me: WechatData? = null,
     characterId: String? = null,
     mc: WxMapColors,
+    base: WxMapBaseColors,
     anchorNormX: Float,
     anchorNormY: Float,
     canvasWidthPx: Float,
@@ -1538,6 +1646,7 @@ private fun WxMapFogPill(
     var pillSize by remember { mutableStateOf(IntSize(0, 0)) }
     val anchorX = anchorNormX * canvasWidthPx
     val anchorY = anchorNormY * canvasHeightPx
+    val topBarPx = with(density) { WX_MAP_TOP_BAR_DP.dp.toPx() }
     Box(modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1547,22 +1656,23 @@ private fun WxMapFogPill(
                     onSize(IntSize(it.width, it.height))
                 }
                 .graphicsLayer {
-                    // 锚点在画布边带上时把整颗药丸往画布内钳，避免被裁掉一半。
+                    // 锚点在画布边带上时把整颗药丸往画布内钳，避免被裁掉一半；
+                    // 顶部还要让出筛选条高度（V7 §5.6，默认视角下不被按钮压住）。
                     val centerX = wxMapFogPillCenterPx(anchorX, canvasWidthPx, size.width)
-                    val centerY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, size.height)
+                    val centerY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, size.height, topBarPx)
                     translationX = centerX - anchorX - size.width / 2f
                     translationY = centerY - anchorY - size.height / 2f
                 }
-                .background(mc.fog, RoundedCornerShape(14.dp))
-                .border(1.dp, mc.blockLine, RoundedCornerShape(14.dp))
+                .background(base.fog, RoundedCornerShape(14.dp))
+                .border(1.dp, base.blockLine, RoundedCornerShape(14.dp))
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            WxCloudGlyph(color = mc.labelFg)
+            WxCloudGlyph(color = base.labelFg)
             Text(
                 region,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = mc.labelFg,
+                color = base.labelFg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 4.dp),
@@ -1586,7 +1696,7 @@ private fun WxMapFogPill(
         }
         // 头像堆：全员露出（折行），绝对定位在钳位后的药丸中心旁。
         val clampedCenterX = wxMapFogPillCenterPx(anchorX, canvasWidthPx, pillSize.width.toFloat())
-        val clampedCenterY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, pillSize.height.toFloat())
+        val clampedCenterY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, pillSize.height.toFloat(), topBarPx)
         people.forEachIndexed { i, person ->
             val center = wxMapStackCenterDp(i)
             WxMapPersonAvatar(
@@ -1643,42 +1753,42 @@ private fun WxFloatingLabel(
 
 /** 片区名：淡字 + 同纸面色细描边（水印感），不跟地点浮字抢注意力。 */
 @Composable
-private fun WxMapDistrictLabel(text: String, mc: WxMapColors, modifier: Modifier = Modifier) {
+private fun WxMapDistrictLabel(text: String, base: WxMapBaseColors, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val halo = with(density) { 1.2.dp.toPx() }
-    val base = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.5.sp)
+    val style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.5.sp)
     Box(modifier) {
         Text(
             text,
-            style = base.copy(color = mc.paper, drawStyle = Stroke(width = halo, join = StrokeJoin.Round)),
+            style = style.copy(color = base.paper, drawStyle = Stroke(width = halo, join = StrokeJoin.Round)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text,
-            style = base.copy(color = mc.labelFg.copy(alpha = 0.50f)),
+            style = style.copy(color = base.labelFg.copy(alpha = 0.50f)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** 地点名浮字：类型色实心字 + 纸面色/白/夜间深底描边，像真实地图的 POI 名称。 */
+/** 地点名浮字：类型色实心字 + 纸面色描边，像真实地图的 POI 名称（[halo] 来自底图色板）。 */
 @Composable
-private fun WxMapPlaceLabel(text: String, tint: Color, mc: WxMapColors, modifier: Modifier = Modifier) {
+private fun WxMapPlaceLabel(text: String, tint: Color, halo: Color, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val halo = with(density) { 1.6.dp.toPx() }
-    val base = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+    val haloWidth = with(density) { 1.6.dp.toPx() }
+    val style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
     Box(modifier) {
         Text(
             text,
-            style = base.copy(color = mc.pinBg, drawStyle = Stroke(width = halo, join = StrokeJoin.Round, cap = StrokeCap.Round)),
+            style = style.copy(color = halo, drawStyle = Stroke(width = haloWidth, join = StrokeJoin.Round, cap = StrokeCap.Round)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text,
-            style = base.copy(color = tint),
+            style = style.copy(color = tint),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
