@@ -166,6 +166,8 @@ internal object WechatNearbyGenerator {
         materials: String = "",
         /** 同一地点已有的人（地点名 → 「名字（身份）」表），让新人不要扎堆（V3 §2.2③）。 */
         occupants: Map<String, List<String>> = emptyMap(),
+        /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
+        avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
     ): WxModulePrompt {
         val composition = batchComposition(count, genderMode, inputs.segmentKey)
         // head：三段式定稿模板（§6.5）+ 原开头两行（文本不改，只挪位置）。
@@ -258,7 +260,7 @@ internal object WechatNearbyGenerator {
             appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
             appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
             appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
-            appendLine("avatarPrompt 英文生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
+            appendLine("avatarPrompt 人物头像的生图提示词、mood 愉悦|平静|低落|烦躁|戒备、moodReason 一句原因、")
             appendLine("statusText 此刻在干什么、recentNotes 最近 1~2 条小动态、")
             appendLine("home 家（必填，地点词典里的住宅类地点）、work 工作地（可空）、hangouts 常去地点（可多个）、")
             appendLine("homeStatus 深夜在家时的状态短句、workStatus 工作时的状态短句、hangoutStatus 出来玩时的状态短句、")
@@ -270,6 +272,10 @@ internal object WechatNearbyGenerator {
             appendLine("【一致性】明面（identity / signature / moments）与隐藏（jobReal / intent / secret）可以不一致，")
             appendLine("但要有逻辑：性格、作息、经济状况要能解释她为什么做这行、为什么在这儿、来意从哪来。")
             appendLine("样貌与身材必须具体完整，不要只写「漂亮」「普通」。")
+            // V5 §5.1/§5.2：头像提示词跟随「生成结果写法」设置 + 世界书生图规则引导
+            // （请求组装时追加，协议默认行不再写死英文；moments 的 imagePrompt 同样吃这条引导）。
+            appendLine("avatarPrompt / moments 的 imagePrompt 都是生图提示词：" + WechatPromptKit.globalImageRuleNote("世界书"))
+            appendLine(WechatPromptKit.avatarFormatRule(avatarFormat))
             appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
             // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
             val userLabel = inputs.userName.ifBlank { "用户" }

@@ -1236,6 +1236,17 @@ object WechatPromptKit {
         else -> "【输出写法】每条提示词用英文 danbooru 风格标签，小写英文，逗号分隔，30~50 个；顺序同上：人数与性别、年龄、国籍与人种、身份在最前，发型、五官、妆容、配饰、身形、上衣（内搭、外衣、露肤部位）依次跟上，最后是表情和背景；景别标签（close-up / portrait 或 upper body、朝向）放开头一组、结尾再重复一组；不写 full body、下装、腿型、鞋类标签，背景带 blurry background；不要写成完整句子；只输出提示词本身。"
     }
 
+    /**
+     * 生图提示词的世界书规则引导（V5 §5.2，2026-12-25）：与私聊 / 群聊 mediaTagRule 后半段
+     * 同一段描述，在**请求组装时**追加给头像提示词请求、附近批量生成与世界书扫描——
+     * 不改槽位 / 协议默认文本（老用户设置里固化了旧文本，改默认对老用户无效）。
+     * ${GLOBAL_PROMPT} 占位符 app 不替换、原样交生图端（由用户的生图工作流 / 世界书消费）；
+     * 世界书有生图规则时优先照它——只靠提示词约束，app 不做校验。
+     */
+    fun globalImageRuleNote(where: String = "世界书"): String =
+        "\${GLOBAL_PROMPT} 是交给生图端的提示词，用中文、英文或标签写都可以；" +
+            "${where}里有生图规则时，语言、格式、标签、描述的长短一律照它；没有规则就按画面自己写全。"
+
     /** Macro names understood by [expandMacros]. */
     fun macroValue(name: String, vars: Map<String, String>): String = vars[name] ?: ""
 
@@ -3195,6 +3206,8 @@ object WechatPromptKit {
             expandMacros(settings.promptText(WechatPromptSlot.CONTACT_AVATAR), mapOf("user" to user)),
         )
         sb.append("\n\n").append(avatarFormatRule(settings.avatarPromptFormat))
+        // 生图规则引导（V5 §5.2）：世界书带生图规则时提示词照它写，app 不替换占位符。
+        sb.append("\n\n").append(globalImageRuleNote("【世界设定】"))
         if (poses.isNotEmpty()) {
             sb.append("\n\n【镜头】标了「本次的镜头用」的联系人，提示词按该机位构图（景别与朝向）：特写的画面从头顶到胸口，半身的画面从头顶到腰线。描写到画面下缘为止，不写下装、腿和鞋袜；景别只管构图，年龄、身份、身形和整套上衣照样写全，不因为特写就省略。")
         }

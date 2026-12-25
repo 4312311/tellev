@@ -611,6 +611,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             directive = directive,
             genderMode = settings.nearbyGenderMode,
             edgePeople = settings.nearbyEdgePeople,
+            // 头像写法跟随「生成结果写法」设置（V5 §5.1，不再固定英文）。
+            avatarFormat = settings.avatarPromptFormat,
             materials = ctx.toText(
                 listOf(
                     WxModuleMaterials.CHATS, WxModuleMaterials.CONTACTS, WxModuleMaterials.FEED,
@@ -869,6 +871,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 extraContext = scanExtraContext,
                 // 条目装载走微信世界书设置的字数预算（与聊天注入同一预算来源，2026-12-25）。
                 charBudget = scanSettings.worldBookCharLimit,
+                // 头像写法跟随「生成结果写法」设置（V5 §5.1）。
+                avatarFormat = scanSettings.avatarPromptFormat,
             )
             val reply = host.comms.runModuleTask(
                 sessionId, host.data.value,

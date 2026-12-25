@@ -842,4 +842,16 @@ class WechatNearbyGeneratorTest {
         // 没给合法 routine 的人保留旧值。
         assertNull(updated.nearbyPeople.first { it.id == "n1" }.routine)
     }
+
+    @Test fun `batch prompt avatar wording follows the avatar format setting`() {
+        // V5 §5.1/§5.2：avatarPrompt 不再写死英文；协议尾部带「生成结果写法」与 ${'$'}{GLOBAL_PROMPT} 引导。
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val zh = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), avatarFormat = WX_AVATAR_FORMAT_ZH).joined()
+        assertTrue(zh.contains("avatarPrompt 人物头像的生图提示词"))
+        assertFalse(zh.contains("avatarPrompt 英文生图提示词"))
+        assertTrue(zh.contains("中文自然语言描述"))
+        assertTrue(zh.contains("\${GLOBAL_PROMPT} 是交给生图端的提示词"))
+        val tags = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet()).joined()
+        assertTrue(tags.contains("danbooru 风格标签"))
+    }
 }

@@ -200,4 +200,16 @@ class WechatNearbyScanTest {
         )
         assertEquals("林芝夏", parsed.characters.single().name)
     }
+
+    @Test fun `scan prompt carries the avatar format rule and global image rule note`() {
+        // V5 §5.1/§5.2：头像写法跟随「生成结果写法」设置；请求头部带 ${'$'}{GLOBAL_PROMPT} 生图规则引导。
+        val zh = WechatNearbyScan.buildPrompt("书", entries1(), avatarFormat = WX_AVATAR_FORMAT_ZH).joined()
+        assertTrue(zh.contains("中文自然语言描述"))
+        assertTrue(zh.contains("\${GLOBAL_PROMPT} 是交给生图端的提示词"))
+        assertTrue(zh.contains("书里的设定条目里有生图规则时"))
+        val tags = WechatNearbyScan.buildPrompt("书", entries1()).joined()
+        assertTrue(tags.contains("danbooru 风格标签"))
+    }
+
+    private fun entries1() = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文"))
 }

@@ -99,12 +99,18 @@ internal object WechatNearbyScan {
         linkableContacts: List<String> = emptyList(),
         extraContext: String = "",
         charBudget: Int = DEFAULT_CHAR_BUDGET,
+        /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
+        avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
     ): WxModulePrompt {
-        // head：三段式定稿模板（§6.5）+ 原开头三行（含书名，文本不改，只挪位置）。
+        // head：三段式定稿模板（§6.5）+ 原开头三行（含书名，文本不改，只挪位置）；
+        // 末尾追加生图规则引导（V5 §5.2：请求头部，不改默认文本）。
         val head = wxModulePromptHead(WxModuleTaskKinds.BOOK_SCAN) + "\n\n" +
             "下面是一本世界书《$bookName》的全部条目。请找出其中「精心创建的角色条目」——" +
             "作者用心写的、有完整人设可以当角色扮演的那类条目（有名字、性格、经历、说话方式等），" +
-            "而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。"
+            "而不是普通的地名 / 物品 / 设定 / 组织 / 单句备忘。\n" +
+            "输出里的 avatarPrompt / moments 的 imagePrompt 都是生图提示词：" +
+            WechatPromptKit.globalImageRuleNote("书里的设定条目") + "。\n" +
+            WechatPromptKit.avatarFormatRule(avatarFormat)
         val materialText = buildString {
             if (extraContext.isNotBlank()) {
                 appendLine(extraContext.trim())
