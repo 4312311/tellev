@@ -2393,6 +2393,11 @@
     <string name="wx_map_me_field_location">Now at</string>
     <string name="wx_map_me_field_homes">Home</string>
     <string name="wx_map_me_location_unknown">Unknown</string>
+    <string name="wx_map_distance_modern">About %1$s away · %2$d min walk</string>
+    <string name="wx_map_distance_ancient">About %1$s away · %2$d quarter-hours on foot</string>
+    <string name="wx_map_unit_m">%1$d m</string>
+    <string name="wx_map_unit_km">%1$s km</string>
+    <string name="wx_map_unit_li">%1$s li</string>
     <string name="wx_map_filter_all">All</string>
     <string name="wx_map_filter_people_count">People %1$d</string>
     <string name="wx_map_filter_home">Home</string>
@@ -2673,4 +2678,7 @@
     <string name="wx_nearby_ctx_feed_hint">Feed refresh, activity recruit and comment-reply requests all carry the sections turned on here; turning one off hides that content from the AI. Chat history defaults to off — the feed is a public wall and private chats should not leak into it. The poster roster (nearby people + contacts), place dictionary, local events, your location and time of day are always injected and not controlled here</string>
     <string name="wx_nearby_ctx_activity_title">Activity group context injection</string>
     <string name="wx_nearby_ctx_activity_hint">Group opening and on-site arrival requests carry the sections turned on here; normal and preset modes are cut by the same switches. Activity info (title / description / place / start time / organizer / participants / status) and member profiles are always injected; member chats and the local feed default on, my identity defaults off — member profiles already carry the essentials</string>
+    <string name="wx_time_behind_title">Story time is behind WeChat</string>
+    <string name="wx_time_behind_text">The story\'s latest floor is dated %1$s, while WeChat\'s current time is %2$s. Change the story time to WeChat time?</string>
+    <string name="wx_time_behind_fix">Use WeChat time</string>
 </resources>

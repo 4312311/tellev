@@ -2393,6 +2393,11 @@
     <string name="wx_map_me_field_location">当前在</string>
     <string name="wx_map_me_field_homes">住处</string>
     <string name="wx_map_me_location_unknown">未知</string>
+    <string name="wx_map_distance_modern">离我约 %1$s · 步行 %2$d 分钟</string>
+    <string name="wx_map_distance_ancient">离我约 %1$s · 步行 %2$d 刻钟</string>
+    <string name="wx_map_unit_m">%1$d 米</string>
+    <string name="wx_map_unit_km">%1$s 公里</string>
+    <string name="wx_map_unit_li">%1$s 里</string>
     <string name="wx_map_filter_all">全部</string>
     <string name="wx_map_filter_people_count">仅角色 %1$d</string>
     <string name="wx_map_filter_home">家</string>
@@ -2673,4 +2678,7 @@
     <string name="wx_nearby_ctx_feed_hint">刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制</string>
     <string name="wx_nearby_ctx_activity_title">活动群上下文注入</string>
     <string name="wx_nearby_ctx_activity_hint">建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息</string>
+    <string name="wx_time_behind_title">正文时间落后于微信</string>
+    <string name="wx_time_behind_text">正文最近一楼的时间是 %1$s，微信当前时间是 %2$s。要把正文时间改成微信时间吗？</string>
+    <string name="wx_time_behind_fix">以微信时间为准</string>
 </resources>

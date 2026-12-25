@@ -2396,6 +2396,11 @@ object S {
     const val wx_map_me_field_location = "wx_map_me_field_location"
     const val wx_map_me_field_homes = "wx_map_me_field_homes"
     const val wx_map_me_location_unknown = "wx_map_me_location_unknown"
+    const val wx_map_distance_modern = "wx_map_distance_modern"
+    const val wx_map_distance_ancient = "wx_map_distance_ancient"
+    const val wx_map_unit_m = "wx_map_unit_m"
+    const val wx_map_unit_km = "wx_map_unit_km"
+    const val wx_map_unit_li = "wx_map_unit_li"
     const val wx_map_filter_all = "wx_map_filter_all"
     const val wx_map_filter_people_count = "wx_map_filter_people_count"
     const val wx_map_filter_home = "wx_map_filter_home"
@@ -2676,6 +2681,9 @@ object S {
     const val wx_nearby_ctx_feed_hint = "wx_nearby_ctx_feed_hint"
     const val wx_nearby_ctx_activity_title = "wx_nearby_ctx_activity_title"
     const val wx_nearby_ctx_activity_hint = "wx_nearby_ctx_activity_hint"
+    const val wx_time_behind_title = "wx_time_behind_title"
+    const val wx_time_behind_text = "wx_time_behind_text"
+    const val wx_time_behind_fix = "wx_time_behind_fix"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2683,7 +2691,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2671).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2679).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5100,17 +5108,22 @@ object S {
         "wx_map_me_field_location" to R.string.wx_map_me_field_location,
         "wx_map_me_field_homes" to R.string.wx_map_me_field_homes,
         "wx_map_me_location_unknown" to R.string.wx_map_me_location_unknown,
+        "wx_map_distance_modern" to R.string.wx_map_distance_modern,
+        "wx_map_distance_ancient" to R.string.wx_map_distance_ancient,
+        "wx_map_unit_m" to R.string.wx_map_unit_m,
+        "wx_map_unit_km" to R.string.wx_map_unit_km,
+        "wx_map_unit_li" to R.string.wx_map_unit_li,
         "wx_map_filter_all" to R.string.wx_map_filter_all,
         "wx_map_filter_people_count" to R.string.wx_map_filter_people_count,
         "wx_map_filter_home" to R.string.wx_map_filter_home,
         "wx_map_home_tag" to R.string.wx_map_home_tag,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
         "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
         "wx_map_more_people" to R.string.wx_map_more_people,
         "wx_map_who_here" to R.string.wx_map_who_here,
         "wx_map_no_one" to R.string.wx_map_no_one,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_view_profile" to R.string.wx_map_view_profile,
         "wx_map_send_message" to R.string.wx_map_send_message,
         "wx_map_call" to R.string.wx_map_call,
@@ -5382,9 +5395,12 @@ object S {
         "wx_nearby_ctx_feed_hint" to R.string.wx_nearby_ctx_feed_hint,
         "wx_nearby_ctx_activity_title" to R.string.wx_nearby_ctx_activity_title,
         "wx_nearby_ctx_activity_hint" to R.string.wx_nearby_ctx_activity_hint,
+        "wx_time_behind_title" to R.string.wx_time_behind_title,
+        "wx_time_behind_text" to R.string.wx_time_behind_text,
+        "wx_time_behind_fix" to R.string.wx_time_behind_fix,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2671).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2679).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7801,17 +7817,22 @@ object S {
         "wx_map_me_field_location" to "当前在",
         "wx_map_me_field_homes" to "住处",
         "wx_map_me_location_unknown" to "未知",
+        "wx_map_distance_modern" to "离我约 %1\$s · 步行 %2\$d 分钟",
+        "wx_map_distance_ancient" to "离我约 %1\$s · 步行 %2\$d 刻钟",
+        "wx_map_unit_m" to "%1\$d 米",
+        "wx_map_unit_km" to "%1\$s 公里",
+        "wx_map_unit_li" to "%1\$s 里",
         "wx_map_filter_all" to "全部",
         "wx_map_filter_people_count" to "仅角色 %1\$d",
         "wx_map_filter_home" to "家",
         "wx_map_home_tag" to "家",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_fallback_whole" to "坐标已整图兜底",
         "wx_map_fallback_fixed" to "部分坐标已修正",
         "wx_map_more_people" to "+%1\$d",
         "wx_map_who_here" to "谁在这里",
         "wx_map_no_one" to "这里现在没有人",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_view_profile" to "看档案",
         "wx_map_send_message" to "发消息",
         "wx_map_call" to "打电话",
@@ -8083,5 +8104,8 @@ object S {
         "wx_nearby_ctx_feed_hint" to "刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制",
         "wx_nearby_ctx_activity_title" to "活动群上下文注入",
         "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
+        "wx_time_behind_title" to "正文时间落后于微信",
+        "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
+        "wx_time_behind_fix" to "以微信时间为准",
     )
 }

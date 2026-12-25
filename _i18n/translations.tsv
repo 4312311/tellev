@@ -2384,6 +2384,11 @@ wx_map_me_label	Me	私	나
 wx_map_me_field_location	Now at	現在の場所	현재 위치
 wx_map_me_field_homes	Home	住まい	거처
 wx_map_me_location_unknown	Unknown	不明	알 수 없음
+wx_map_distance_modern	About %1$s away · %2$d min walk	約 %1$s・徒歩 %2$d 分	약 %1$s · 도보 %2$d분
+wx_map_distance_ancient	About %1$s away · %2$d quarter-hours on foot	約 %1$s・徒歩 %2$d 刻	약 %1$s · 도보 %2$d각
+wx_map_unit_m	%1$d m	%1$d m	%1$d m
+wx_map_unit_km	%1$s km	%1$s km	%1$s km
+wx_map_unit_li	%1$s li	%1$s 里	%1$s 리
 wx_map_filter_all	All	すべて	전체
 wx_map_filter_people_count	People %1$d	キャラ %1$d	캐릭터 %1$d
 wx_map_filter_home	Home	家	집
@@ -2667,3 +2672,6 @@ wx_nearby_ctx_feed_title	Feed context injection	動的コンテキスト注入	�
 wx_nearby_ctx_feed_hint	Feed refresh, activity recruit and comment-reply requests all carry the sections turned on here; turning one off hides that content from the AI. Chat history defaults to off — the feed is a public wall and private chats should not leak into it. The poster roster (nearby people + contacts), place dictionary, local events, your location and time of day are always injected and not controlled here	動的更新・活動召集・コメント返信のリクエストは、ここで有効にした材料をすべて使います。オフにすると AI はその内容を見ません。チャット履歴は既定でオフ——動的な壁は公開の場なので、私聊の内容を勝手に晒しません。投稿者のリスト（近くの人＋連絡先）、場所辞書、同城イベント、現在地と時間帯は常に注入され、ここでは制御できません	동적 새로고침, 활동 모집, 댓글 답변 요청은 여기에서 켠 자료를 모두 사용합니다. 끄면 AI가 해당 내용을 보지 못합니다. 채팅 기록은 기본 꺼짐 — 동적 피드는 공개 벽이므로 개인 채팅 내용을 흘리지 않습니다. 게시자 명단(근처 사람 + 연락처), 장소 사전, 동네 이벤트, 현재 위치와 시간대는 항상 주입되며 여기서 제어하지 않습니다
 wx_nearby_ctx_activity_title	Activity group context injection	活動グループのコンテキスト注入	활동 그룹 컨텍스트 주입
 wx_nearby_ctx_activity_hint	Group opening and on-site arrival requests carry the sections turned on here; normal and preset modes are cut by the same switches. Activity info (title / description / place / start time / organizer / participants / status) and member profiles are always injected; member chats and the local feed default on, my identity defaults off — member profiles already carry the essentials	グループ開場と現地到着のリクエストは、ここで有効にした材料を使います。通常モードとプリセットモードで同じスイッチで切り取ります。活動情報（タイトル / 説明 / 場所 / 開始時刻 / 主催者 / 参加者 / 状態）とメンバーのプロフィールは常に注入。メンチャットと同動態は既定オン、自分の身分は既定オフ——メンバーのプロフィールに必要な情報は既に含まれます	그룹 오프닝과 현장 도착 요청은 여기에서 켠 자료를 사용합니다. 일반 모드와 프리셋 모드가 같은 스위치로 잘립니다. 활동 정보(제목 / 설명 / 장소 / 시작 시간 / 주최자 / 참가자 / 상태)와 멤버 프로필은 항상 주입됩니다. 멤버 채팅과 동네 피드는 기본 켜짐, 내 신원은 기본 꺼짐 — 멤버 프로필에 필요한 정보가 이미 있습니다
+wx_time_behind_title	Story time is behind WeChat	本文の時刻がWeChatより遅れています	본문 시간이 위챗보다 늦습니다
+wx_time_behind_text	The story's latest floor is dated %1$s, while WeChat's current time is %2$s. Change the story time to WeChat time?	本文の最新フロアの時刻は %1$s、WeChatの現在時刻は %2$s です。本文の時刻をWeChatの時刻に変更しますか？	본문 최신 화의 시간은 %1$s, 위챗 현재 시간은 %2$s입니다. 본문 시간을 위챗 시간으로 바꿀까요?
+wx_time_behind_fix	Use WeChat time	WeChatの時刻に合わせる	위챗 시간으로

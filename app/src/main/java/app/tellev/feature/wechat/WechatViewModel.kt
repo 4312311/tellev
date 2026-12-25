@@ -530,6 +530,19 @@ class WechatViewModel(
     private val _timeSync = MutableStateFlow(TimeSync(TimeSyncState.UNSYNCED, 0L))
     val timeSync: StateFlow<TimeSync> = _timeSync
 
+    /**
+     * 正文时间落后确认（M6 2026-12-25）：值 =（正文最近楼层时间, 微信时间），null = 不弹。
+     * 每次 syncStory 跑完检查；差 ≥ 1 分钟且用户没对这一对点过「不改」才出。
+     */
+    private val _timeBehindPrompt = MutableStateFlow<Pair<Long, Long>?>(null)
+    val timeBehindPrompt: StateFlow<Pair<Long, Long>?> = _timeBehindPrompt
+
+    /** 用户点过「不改」的那一对（会话内记忆，不进存档）；任一值变了会再弹。 */
+    private var dismissedTimeBehind: Pair<Long, Long>? = null
+
+    /** 正文时间落后确认的最小差（一分钟以内的漂移不算：M2 回写正常时不该有漂移）。 */
+    private val WX_TIME_BEHIND_MIN_GAP_MS = 60_000L
+
     init {
         viewModelScope.launch {
             val loaded = settingsStore.load()
@@ -579,6 +592,8 @@ class WechatViewModel(
                     storyBridge?.sessionId = null
                     lastSession = null
                     clearFloorWriteBack()
+                    _timeBehindPrompt.value = null
+                    dismissedTimeBehind = null
                 }
             }
             return
@@ -619,6 +634,8 @@ class WechatViewModel(
                 storyBridge?.sessionId = targetId
                 lastSession = target
                 clearFloorWriteBack()
+                _timeBehindPrompt.value = null
+                dismissedTimeBehind = null
                 initializeSessionSettings(target)
                 collectOrphanPhones()
                 syncStory(target.messages)
@@ -761,7 +778,37 @@ class WechatViewModel(
         // The clock's state follows the story even when nothing else moved: an edit that only
         // added or removed a time tag still changes what the banners must say.
         updateTimeSync(messages)
+        // M6（2026-12-25）：正文时间落后于微信时间 → 弹一次确认（同一对只问一次）。
+        refreshTimeBehindPrompt()
         maybeAutoAnalyze(_storyFloorCount.value)
+    }
+
+    /** 按当前存档刷新「正文时间落后」提示（M6）：storyTime > 0、落后 ≥ 1 分钟、且不是点过不改的那一对。 */
+    private fun refreshTimeBehindPrompt() {
+        val data = _data.value
+        val story = data.storyTimeMillis
+        val now = data.nowMillis
+        val pair = story to now
+        _timeBehindPrompt.value =
+            if (story > 0L && now - story >= WX_TIME_BEHIND_MIN_GAP_MS && pair != dismissedTimeBehind) pair else null
+    }
+
+    /**
+     * 正文时间落后弹窗点「以微信时间为准」：写回正文最近 AI 楼层（现有 writeTimeTag：
+     * 失败报 wx_time_write_failed + 触发重同步）并清提示；时钟本来就是 nowMillis，不用再 set。
+     */
+    fun acceptTimeBehind() {
+        val shownNow = _timeBehindPrompt.value?.second ?: return
+        _timeBehindPrompt.value = null
+        viewModelScope.launch {
+            writeTimeTag(_data.value.nowMillis.takeIf { it > 0L } ?: shownNow)
+        }
+    }
+
+    /** 正文时间落后弹窗点「不改」：记住这一对不再问，清提示；之后仍可从时间横幅手动处理。 */
+    fun dismissTimeBehind() {
+        dismissedTimeBehind = _timeBehindPrompt.value ?: return
+        _timeBehindPrompt.value = null
     }
 
     /** The notice for skipped moments lines, naming what each one was (up to a few). */

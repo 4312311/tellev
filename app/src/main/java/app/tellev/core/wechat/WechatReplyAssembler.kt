@@ -737,14 +737,18 @@ object WechatReplyAssembler {
                 bodyHash = storyFloorBodyHash(floor.content),
             )
         }
-        // The clock rules: migrate once, then follow the story's time whenever it moves —
-        // including backwards and including to "none" — and keep the phone's own time otherwise.
+        // The clock rules (M6 2026-12-25): migrate once to the story's time; then the clock only
+        // moves forward with the story, or to 0 when the story carries no time at all. A story
+        // time that falls behind the phone clock never drags it back — the lag is left to the
+        // 「正文时间落后」 confirmation, and storyTimeMillis still records where the story stands.
         var nowMillis = data.nowMillis
         var clockMigrated = data.clockMigrated
         if (!clockMigrated) {
             nowMillis = storyTime
             clockMigrated = true
-        } else if (storyTime != data.storyTimeMillis) {
+        } else if (storyTime == 0L) {
+            nowMillis = 0L
+        } else if (storyTime > nowMillis) {
             nowMillis = storyTime
         }
         // Whatever the floors built up to stands; the intermediate states fed the next floor only.

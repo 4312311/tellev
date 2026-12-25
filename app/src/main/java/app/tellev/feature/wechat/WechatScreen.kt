@@ -187,6 +187,8 @@ private fun WechatScreenContent(
     val dataRoot = remember(graph) { graph.dataStore.layout.root.toFile() }
     val error by viewModel.error.collectAsState()
     val timeSync by viewModel.timeSync.collectAsState()
+    // 正文时间落后确认（M6 2026-12-25）：进微信 / 回前台 / 正文停稳后扫到落后 ≥ 1 分钟时弹一次。
+    val timeBehind by viewModel.timeBehindPrompt.collectAsState()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // 「我」tab 的子页（设置各页 / 资料编辑）：状态提在屏幕级，打开时外层顶栏让位
@@ -256,6 +258,23 @@ private fun WechatScreenContent(
             showTimeDialog = false
         },
     )
+
+    // 正文时间落后确认（M6 2026-12-25）：正文最近一楼的时间早于微信时间 ≥ 1 分钟。
+    timeBehind?.let { pair ->
+        WxDialog(
+            onDismiss = { viewModel.dismissTimeBehind() },
+            title = stringResource(R.string.wx_time_behind_title),
+            text = stringResource(
+                R.string.wx_time_behind_text,
+                formatPhoneClock(pair.first),
+                formatPhoneClock(pair.second),
+            ),
+            confirmText = stringResource(R.string.wx_time_behind_fix),
+            onConfirm = { viewModel.acceptTimeBehind() },
+            dismissText = stringResource(R.string.wx_cancel),
+            onDismissConfirm = { viewModel.dismissTimeBehind() },
+        )
+    }
 
     val chat = openChatId?.let { id -> data.chat(id) }
     // 窗口开没开以这里为准，同步给 VM：VM 据此决定新到的消息算已读还是未读。进窗口的

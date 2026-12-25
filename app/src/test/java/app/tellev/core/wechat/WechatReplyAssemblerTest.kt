@@ -776,7 +776,7 @@ class WechatReplyAssemblerTest {
         assertEquals(1, merge.data.storyImports.size)
     }
 
-    @Test fun `the clock follows the story even backwards`() {
+    @Test fun `the clock only moves forward with the story and leaves the lag for the confirmation`() {
         // A phone that has chatted ahead of the story (or was set by hand).
         val d = data(
             contacts = listOf(contact("p1", "江棠")),
@@ -785,9 +785,19 @@ class WechatReplyAssemblerTest {
         val merge = WechatReplyAssembler.mergeStory(
             d, listOf(taggedFloor("f1", block("江棠", "私聊", "嗨"))),
         )
-        // The story regenerated to an earlier time: the clock moves back with it.
-        assertEquals(at(2026, 12, 4, 21, 10), merge.data.nowMillis)
+        // 2026-12-25 M6：故事时间后退 → 微信时钟不动，故事时间照记进 storyTimeMillis。
+        assertEquals(at(2027, 1, 1, 0, 0), merge.data.nowMillis)
         assertEquals(at(2026, 12, 4, 21, 10), merge.data.storyTimeMillis)
+        // 故事时间前进 → 时钟跟上去。
+        val advanced = WechatReplyAssembler.mergeStory(
+            merge.data, listOf(taggedFloor("f1", block("江棠", "私聊", "嗨"), time = "2027-01-02 00:00:00")),
+        )
+        assertEquals(at(2027, 1, 2, 0, 0), advanced.data.nowMillis)
+        assertEquals(at(2027, 1, 2, 0, 0), advanced.data.storyTimeMillis)
+        // 全部标签删光（storyTime = 0）→ 时钟归 0（没有时间就什么都不许带时间）。
+        val cleared = WechatReplyAssembler.mergeStory(merge.data, listOf(floor("f1", block("江棠", "私聊", "嗨"))))
+        assertEquals(0L, cleared.data.nowMillis)
+        assertEquals(0L, cleared.data.storyTimeMillis)
     }
 
     @Test fun `the phone keeps its own time while the story stands still`() {
