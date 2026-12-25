@@ -159,6 +159,29 @@ class WechatLocationOpsTest {
         assertEquals(raw, WechatLocationOps.applyStoryLocations(raw, listOf(floor("f1", "只有正文，没有声明。"))))
     }
 
+    @Test fun `one line with several people splits on comma semicolon and dunhao`() {
+        val comma = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=猫咖啡，小周=林雨的家</location>")))
+        assertEquals("猫咖啡", comma.contact("c1")?.placeName)
+        assertEquals("林雨的家", comma.contact("c2")?.placeName)
+        val semicolon = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=猫咖啡;小周=林雨的家</location>")))
+        assertEquals("猫咖啡", semicolon.contact("c1")?.placeName)
+        assertEquals("林雨的家", semicolon.contact("c2")?.placeName)
+        val dunhao = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=猫咖啡、小周=林雨的家</location>")))
+        assertEquals("猫咖啡", dunhao.contact("c1")?.placeName)
+        assertEquals("林雨的家", dunhao.contact("c2")?.placeName)
+        // 混合写法：一段没有 `=` 的文字被丢掉，其余照常解析。
+        val mixed = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=猫咖啡，顺路去了，小周=林雨的家</location>")))
+        assertEquals("猫咖啡", mixed.contact("c1")?.placeName)
+        assertEquals("林雨的家", mixed.contact("c2")?.placeName)
+    }
+
+    @Test fun `a place name carrying a comma keeps only the part before it`() {
+        val out = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=巴黎，法国</location>")))
+        assertEquals("巴黎", out.contact("c1")?.placeName)
+        assertEquals(4, out.map?.places?.size)
+        assertEquals("巴黎", place(out, "巴黎")?.name)
+    }
+
     // ----------------------------------------------------------------------
     // applyReplyLocations
     // ----------------------------------------------------------------------

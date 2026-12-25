@@ -71,8 +71,8 @@ class WechatPromptKitTest {
         )
         // 贴在系统提示词最末尾，教每轮必带；地点词典给出可照抄的名字。
         assertTrue(prompt.trimEnd().endsWith("本地：猫咖啡"))
-        assertTrue(prompt.contains("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内一行写「林雨=地点」"))
-        // 群聊没有单一联系人可更新，不教。
+        assertTrue(prompt.contains("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内每行一个「林雨=地点」"))
+        // 群聊也拼位置声明段（2026-12-25 M3）：块内多行、此刻已知名单带成员。
         val group = WechatPromptKit.buildChatSystemPrompt(
             settings = WechatSettings(),
             data = mapped,
@@ -80,7 +80,8 @@ class WechatPromptKitTest {
             worldText = "", storyContext = "", characterContext = "",
             nowMillis = 1L,
         )
-        assertFalse(group.contains("位置声明"))
+        assertTrue(group.contains("【位置声明】这次回复的最后必须带一个 <location>…</location> 块，写在所有 <wechat> 块的后面"))
+        assertTrue(group.contains("此刻已知：我 的位置未知；「林雨」的位置未知。"))
         // 没有地图（没有地点词典）不教。
         val noMap = WechatPromptKit.buildChatSystemPrompt(
             settings = WechatSettings(),
@@ -90,6 +91,51 @@ class WechatPromptKitTest {
             nowMillis = 1L,
         )
         assertFalse(noMap.contains("位置声明"))
+    }
+
+    @Test fun `group location section lists known member places and skips blocked`() {
+        val mapped = WxMapData(
+            id = "m", worldName = "滨江市",
+            places = listOf(WxPlace(id = "p", name = "猫咖啡", type = "cafe")),
+            myPlace = "公司",
+        )
+        val members = listOf(
+            contact("p1", "林雨").copy(placeName = "猫咖啡"),
+            contact("p2", "陈阳").copy(placeRegion = "江城"),
+            contact("p3", "老王"), // 未知
+            contact("p4", "小黑").copy(blocked = true),
+        )
+        val nearby = WxNearbyPerson(id = "n1", name = "林夏", placeName = "江畔公园")
+        val d = data(contacts = members).copy(
+            map = mapped,
+            nearbyPeople = listOf(nearby),
+        )
+        val chat = WxChat(
+            id = "g1", type = WX_CHAT_GROUP, groupName = "测试群",
+            memberIds = listOf("p1", "p2", "p3", "p4", "n1"),
+        )
+        val section = WechatLocationPrompt.groupChatTailSection(d, chat, mapped)!!
+        assertTrue(section.contains("此刻已知：我 在「公司」；「林雨」在「猫咖啡」；「陈阳」在「江城」；「老王」的位置未知；「林夏」在「江畔公园」。"))
+        assertFalse(section.contains("小黑"))
+        assertTrue(section.contains("块内一行一个「名字=地点」"))
+        assertTrue(section.contains("没挪地方就照抄上面的地点"))
+        assertTrue(section.contains("【地点词典】") && section.contains("本地：猫咖啡"))
+        // 没地图 / 没词典 / 非群聊 → null。
+        assertNull(WechatLocationPrompt.groupChatTailSection(d.copy(map = null), chat, null))
+        assertNull(WechatLocationPrompt.groupChatTailSection(d.copy(map = WxMapData(id = "m")), chat, WxMapData(id = "m")))
+        assertNull(WechatLocationPrompt.groupChatTailSection(d, singleChat("p1"), mapped))
+    }
+
+    @Test fun `group prompt without a map does not teach location`() {
+        val d = data(contacts = listOf(contact("p1", "林雨")))
+        val prompt = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = d,
+            chat = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "测试群", memberIds = listOf("p1")),
+            worldText = "", storyContext = "", characterContext = "",
+            nowMillis = 1L,
+        )
+        assertFalse(prompt.contains("位置声明"))
     }
 
     @Test fun `group prompt lists members`() {

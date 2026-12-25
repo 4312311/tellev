@@ -66,7 +66,7 @@ internal object WechatLocationOps {
         val settings = mutableListOf<StorySetting>()
         for (block in LOCATION_BLOCK.findAll(text)) {
             for (line in block.groupValues[1].lines()) {
-                parseSetting(line, data)?.let { settings += it }
+                for (setting in parseSettings(line, data)) settings += setting
             }
         }
         if (settings.isEmpty()) return data
@@ -213,6 +213,21 @@ internal object WechatLocationOps {
 
     /** 一条声明落到联系人身上要写的字段（远方只挂区域，[placeName] 置空）。 */
     private data class ContactPlace(val placeName: String?, val region: String)
+
+    /** 块内一行的分段切符：模型有时把一行多人写成 `江棠=A，林婉=B`（M5 2026-12-25 加固）。 */
+    private val SEGMENT_BREAKS = charArrayOf('；', ';', '，', ',', '、')
+
+    /**
+     * 块内一行 → 零到多条声明：按 [SEGMENT_BREAKS] 切段，只保留含 `=`/`＝` 的段逐段解析；
+     * 整行没有任何段含 `=` 时按现状整行解析（兼容）。代价：地点名自带逗号 / 顿号时被截成
+     * 前半（「巴黎，法国」→「巴黎」）。
+     */
+    private fun parseSettings(line: String, data: WechatData): List<StorySetting> {
+        val segments = line.split(*SEGMENT_BREAKS)
+        val withEq = segments.filter { seg -> seg.any { it == '=' || it == '＝' } }
+        if (withEq.isEmpty()) return listOfNotNull(parseSetting(line, data))
+        return withEq.mapNotNull { parseSetting(it, data) }
+    }
 
     /**
      * 一行声明文本 → [StorySetting]；格式错、角色名 / 地点名为空、角色匹配不上任何人时

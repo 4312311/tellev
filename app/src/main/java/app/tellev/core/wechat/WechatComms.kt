@@ -882,10 +882,14 @@ class WechatComms(
         if (chat.type == WX_CHAT_GROUP) WechatPromptSlot.GROUP else WechatPromptSlot.SINGLE
 
     /**
-     * 单聊窗口的位置声明段（[WechatLocationPrompt.singleChatTailSection]）：对端是正式联系人或
-     * 临时会话的附近陌生人；带上双方此刻已知的位置。群聊 / 没地图 / 没词典 → 空串。
+     * 窗口的位置声明段：单聊走 [WechatLocationPrompt.singleChatTailSection]（对端是正式联系人
+     * 或临时会话的附近陌生人），群聊走 [WechatLocationPrompt.groupChatTailSection]（2026-12-25 M3）。
+     * 没地图 / 没词典 → 空串。
      */
     private fun chatLocationSection(data: WechatData, chat: WxChat): String {
+        if (chat.type == WX_CHAT_GROUP) {
+            return WechatLocationPrompt.groupChatTailSection(data, chat, data.map).orEmpty()
+        }
         if (chat.type != WX_CHAT_SINGLE || chat.contactId.isEmpty()) return ""
         val contact = data.contact(chat.contactId)
         val nearby = if (contact == null) data.nearbyPeople.firstOrNull { it.id == chat.contactId } else null
@@ -1089,7 +1093,7 @@ class WechatComms(
                 WechatPromptKit.worldBookHasImageRules(worldText),
                 // 支持通话档位的历史通话行兜底（通话轮次不加：通话规则要求写这些行）。
                 callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
-                // 单聊（私聊 / 临时会话）的位置声明段（2026-12-25：预设模式此前漏了）。
+                // 单聊 / 群聊（含临时会话）的位置声明段（2026-12-25：预设模式此前漏了；群聊 M3 补上）。
                 locationSection = chatLocationSection(data, chat),
             )
         } else {

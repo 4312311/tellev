@@ -7,7 +7,8 @@ package app.tellev.core.wechat
  * （老用户存了槽位文本收不到、条目又离生成点太远正文常忽略），改为**请求组装时拼接**
  * 的尾部段落——与时间标签同一注入点（ChatCompletionEvents.withTailPrompt，所有脚本之后、
  * 全请求最末），全体用户生效。措辞只此一份：[storyTailSection] 给正文尾部，
- * [singleChatTailSection] 给微信私聊系统提示词末尾，两处共用 [placeDictionary]。
+ * [singleChatTailSection] 给微信私聊系统提示词末尾，[groupChatTailSection] 给群聊系统提示词末尾，
+ * 三处共用 [placeDictionary]。
  */
 internal object WechatLocationPrompt {
 
@@ -61,13 +62,13 @@ internal object WechatLocationPrompt {
      * 普通模式私聊拼了，预设模式与临时会话从没收到过这个要求。
      * [peerName] 是窗口对方的显示名；[peerPlace] 对方上一轮已知的位置（空 = 未知）；
      * [myPlace] 「我」此刻的位置（空 = 未知）。[map] 为 null 或词典为空返回 null（不教）。
-     * 群聊不教（没有单一联系人可更新）。
+     * 群聊走 [groupChatTailSection]。
      */
     fun singleChatTailSection(peerName: String, map: WxMapData?, peerPlace: String = "", myPlace: String = ""): String? {
         val dictionary = map?.let { placeDictionary(it) } ?: return null
         if (peerName.isBlank()) return null
         return buildString {
-            appendLine("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内一行写「$peerName=地点」，" +
+            appendLine("【位置声明】这次回复的最后必须带一个 <location>…</location> 块：块内每行一个「$peerName=地点」，" +
                 "地点就是对方此刻所在的地方。app 用它更新对方在地图上的位置；这个块是给 app 读的，不会显示成聊天消息，" +
                 "写在所有 <wechat> 块的后面。")
             appendLine("此刻已知：" + knownPlaceLine("我", myPlace) + "；" + knownPlaceLine(peerName, peerPlace) +
@@ -76,6 +77,34 @@ internal object WechatLocationPrompt {
         }.trimEnd()
     }
 
-    private fun knownPlaceLine(who: String, place: String): String =
-        if (place.isBlank()) "$who 的位置未知" else "$who 在「$place」"
+    /**
+     * 微信群聊系统提示词末尾的位置声明段（2026-12-25，M3）：允许块内多行，只写这轮发言 /
+     * 被点名的成员与挪了地方的人。「此刻已知」名单 = 群成员（联系人 / 附近的人原 id 经
+     * [WechatData.groupMember] 解析，blocked 跳过），「我」单列。没地图 / 没词典 → null。
+     */
+    fun groupChatTailSection(data: WechatData, chat: WxChat, map: WxMapData?): String? {
+        val dictionary = map?.let { placeDictionary(it) } ?: return null
+        if (chat.type != WX_CHAT_GROUP) return null
+        val myPlace = map.myPlace.ifBlank { map.myFogRegion }
+        val known = buildList {
+            add(knownPlaceLine("我", myPlace))
+            for (id in chat.memberIds) {
+                val member = data.groupMember(id)?.takeIf { !it.blocked } ?: continue
+                val place = member.placeName.orEmpty().ifBlank { member.placeRegion }
+                add(knownPlaceLine("「${contactPromptName(member)}」", place, quoted = true))
+            }
+        }.joinToString("；")
+        return buildString {
+            appendLine("【位置声明】这次回复的最后必须带一个 <location>…</location> 块，写在所有 <wechat> 块的后面：")
+            appendLine("块内一行一个「名字=地点」，只写这次回复里发言或被点名的成员，以及挪了地方的人。")
+            appendLine("此刻已知：$known。")
+            appendLine("没挪地方就照抄上面的地点，挪了才换成词典里的别的地点。")
+            append(dictionary)
+        }.trimEnd()
+    }
+
+    private fun knownPlaceLine(who: String, place: String, quoted: Boolean = false): String {
+        val gap = if (quoted) "" else " "
+        return if (place.isBlank()) "$who${gap}的位置未知" else "$who${gap}在「$place」"
+    }
 }

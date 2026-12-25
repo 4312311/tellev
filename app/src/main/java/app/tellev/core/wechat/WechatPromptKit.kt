@@ -1831,11 +1831,14 @@ object WechatPromptKit {
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
 
-        // 位置声明（2026-12-24）：正式私聊每轮必带 <location>，贴在系统提示词最末尾
-        // （请求里它就是最后一块内容）。群聊没有单一联系人可更新，不教。
+        // 位置声明（2026-12-24；2026-12-25 M3 群聊也拼）：正式私聊 / 群聊每轮必带 <location>，
+        // 贴在系统提示词最末尾（请求里它就是最后一块内容）。
         // 2026-12-25：预设模式私聊与临时会话两种模式也都拼（见 presetModeTail / buildGreetingPrompt），
         // 并带上双方此刻已知的位置。
-        if (chat.type == WX_CHAT_SINGLE && chat.contactId.isNotEmpty()) {
+        if (chat.type == WX_CHAT_GROUP) {
+            WechatLocationPrompt.groupChatTailSection(data, chat, data.map)
+                ?.let { sb.append("\n").append(it).append("\n") }
+        } else if (chat.type == WX_CHAT_SINGLE && chat.contactId.isNotEmpty()) {
             WechatLocationPrompt.singleChatTailSection(
                 vars.getValue("chatName"), data.map,
                 peerPlace = data.contact(chat.contactId)?.placeName.orEmpty(),
@@ -2474,8 +2477,8 @@ object WechatPromptKit {
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。
      * 调用方把它作为请求最后一条 system——预设带 assistant 预填时插在预填之前。
-     * [locationSection]（2026-12-25）：单聊的位置声明段（[WechatLocationPrompt.singleChatTailSection]），
-     * 垫在优先级声明之后、整条尾注的最末；群聊 / 没地图传空。
+     * [locationSection]（2026-12-25）：窗口的位置声明段（单聊 [WechatLocationPrompt.singleChatTailSection] /
+     * 群聊 [WechatLocationPrompt.groupChatTailSection]），垫在优先级声明之后、整条尾注的最末；没地图传空。
      */
     fun presetModeTail(
         settings: WechatSettings,
