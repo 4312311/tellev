@@ -35,9 +35,14 @@ class WechatActivityOpsTest {
         nowMillis = now,
     )
 
-    private val authors = mapOf(
-        "n1" to WechatLocalFeedOps.FeedAuthor(id = "n1", name = "林夏", kind = WechatLocalFeedOps.KIND_NEARBY),
-        "阿澄" to WechatLocalFeedOps.FeedAuthor(id = "阿澄", name = "阿澄", kind = WechatLocalFeedOps.KIND_CONTACT),
+    private val roster = listOf(
+        WechatLocalFeedOps.RosterEntry(id = "n1", name = "林夏", kind = WechatLocalFeedOps.KIND_NEARBY),
+        WechatLocalFeedOps.RosterEntry(id = "阿澄", name = "阿澄", kind = WechatLocalFeedOps.KIND_CONTACT),
+    )
+    private val candidates = listOf(
+        WechatActivityOps.Candidate(id = "n1", name = "林夏", persona = "店员", mood = "愉悦"),
+        WechatActivityOps.Candidate(id = "n2", name = "周叶", persona = "学生"),
+        WechatActivityOps.Candidate(id = "阿澄", name = "阿澄", persona = "青梅竹马"),
     )
 
     private fun userActivity(maxPeople: Int = 6, startMillis: Long = now + hour) = WxActivity(
@@ -91,13 +96,13 @@ class WechatActivityOpsTest {
         val drafts = WechatActivityOps.parseActivityDrafts(
             reply = """
                 {"activities":[
-                  {"authorId":"n1","title":"江边夜跑","description":"带上水","placeName":"滨江路","inHours":3,"maxPeople":20},
-                  {"authorId":"路人","title":"不该出现","inHours":1},
-                  {"authorId":"阿澄","title":"坏时间","inHours":99},
-                  {"authorId":"n1","title":"  ","inHours":1}
+                  {"author":"林夏","title":"江边夜跑","description":"带上水","placeName":"滨江路","inHours":3,"maxPeople":20},
+                  {"author":"路人","title":"不该出现","inHours":1},
+                  {"author":"阿澄","title":"坏时间","inHours":99},
+                  {"author":"林夏","title":"  ","inHours":1}
                 ]}
             """.trimIndent(),
-            authors = authors,
+            roster = roster,
             validPlaceNames = setOf("滨江路"),
             nowMillis = now,
         )
@@ -166,15 +171,33 @@ class WechatActivityOpsTest {
         assertEquals(0, WechatActivityOps.participantQuota(aiActivity(maxPeople = 2)))
     }
 
-    @Test fun `recruit reply keeps only candidate ids, deduped and capped`() {
+    @Test fun `recruit reply resolves names, tolerates ids and bare arrays, deduped and capped`() {
+        // §4 修订：新协议 name 照抄；兼容 id 与纯字符串数组；对不回的丢、去重、截断。
         val picked = WechatActivityOps.parseRecruitReply(
-            """{"participants":[{"id":"n1","reason":"想去"},{"id":"ghost"},{"id":"n2"},{"id":"n1"}]}""",
-            candidateIds = setOf("n1", "n2"),
+            """{"participants":[{"name":"林夏","reason":"想去"},{"name":"ghost"},{"name":"周叶"},{"name":"林夏"}]}""",
+            candidates = candidates,
             maxCount = 2,
+            roster = roster,
         )
         assertEquals(listOf("n1", "n2"), picked)
-        assertTrue(WechatActivityOps.parseRecruitReply("""{"participants":[]}""", setOf("n1"), 2).isEmpty())
-        assertTrue(WechatActivityOps.parseRecruitReply("没写协议", setOf("n1"), 2).isEmpty())
+        // 旧协议 id 形态。
+        val byId = WechatActivityOps.parseRecruitReply(
+            """{"participants":[{"id":"n1"},{"id":"阿澄"}]}""",
+            candidates = candidates,
+            maxCount = 5,
+            roster = roster,
+        )
+        assertEquals(listOf("n1", "阿澄"), byId)
+        // 纯字符串数组（名字）。
+        val bare = WechatActivityOps.parseRecruitReply(
+            """{"participants":["阿澄","路人"]}""",
+            candidates = candidates,
+            maxCount = 5,
+            roster = roster,
+        )
+        assertEquals(listOf("阿澄"), bare)
+        assertTrue(WechatActivityOps.parseRecruitReply("""{"participants":[]}""", candidates, 2, roster).isEmpty())
+        assertTrue(WechatActivityOps.parseRecruitReply("没写协议", candidates, 2, roster).isEmpty())
     }
 
     @Test fun `recruits append distinct participants up to quota`() {
@@ -272,35 +295,89 @@ class WechatActivityOpsTest {
             myName = "江棠",
             myPlaceName = "猫咖啡",
             dayPart = "晚上",
-        )
+            ctx = WxModuleContext(character = "滨江市"),
+        ).joined()
         assertTrue(prompt.contains("林夏"))
         assertTrue(prompt.contains("周叶"))
         assertTrue(prompt.contains("滨江步道"))
         assertTrue(prompt.contains("江棠"))
         assertTrue(prompt.contains("晚上"))
         assertTrue(prompt.contains("不替任何人写台词"))
+        // 背景材料走 ctx（拍板 #10：activityGroupContext）。
+        assertTrue(prompt.contains("【世界观（角色卡）】"))
+        assertTrue(prompt.contains("滨江市"))
     }
 
-    @Test fun `encounter opening strips fences and quotes`() {
-        val opening = WechatActivityOps.parseEncounterOpening(
-            "```json\n\"（我推开夜市的人流，看见林夏正举着糖画朝我招手）\"\n```",
+    @Test fun `encounter opening parses to lines and flattens back to text`() {
+        val people = listOf(
+            WechatActivityOps.Candidate(id = "n1", name = "林夏"),
+            WechatActivityOps.Candidate(id = "n2", name = "周叶"),
         )
-        assertEquals("（我推开夜市的人流，看见林夏正举着糖画朝我招手）", opening)
-        assertEquals("", WechatActivityOps.parseEncounterOpening("   \n  "))
+        val reply = """
+            （我推开夜市的人流，看见林夏正举着糖画朝我招手）
+            林夏: 江棠！这边！
+            周叶：你来得正好
+            旁白: 对不回人的行不要
+        """.trimIndent()
+        val lines = WechatActivityOps.parseOpeningLines(reply, people)
+        // 首段（无冒号开头？有「（我推开…」没有冒号）不收；旁白对不回人整行丢弃。
+        assertEquals(2, lines.size)
+        assertEquals("n1", lines[0].senderId)
+        assertEquals("林夏", lines[0].name)
+        assertEquals("江棠！这边！", lines[0].text)
+        assertEquals("n2", lines[1].senderId)
+        // 回填正文输入框的合成文本。
+        val text = WechatActivityOps.openingText(lines)
+        assertTrue(text.contains("林夏：江棠！这边！"))
+        assertTrue(text.contains("周叶：你来得正好"))
     }
 
-    @Test fun `recruit prompt lists candidates and quota`() {
+    @Test fun `recruit prompt lists candidates by name with start time and organizer name`() {
         val prompt = WechatActivityOps.buildRecruitPrompt(
             activity = aiActivity(maxPeople = 6),
             placeName = "滨江步道",
-            candidates = listOf(WechatActivityOps.Candidate(id = "n1", name = "林夏", persona = "店员", mood = "愉悦")),
+            startLine = "12月25日 20:30（晚上）",
+            organizerName = "林夏",
+            candidates = listOf(WechatActivityOps.Candidate(id = "n2", name = "周叶", persona = "学生", mood = "愉悦")),
             needed = 4,
+            dayPart = "晚上",
+            ctx = WxModuleContext(character = "滨江市"),
+        ).joined()
+        assertTrue(prompt.contains("挑 4 个"))
+        // §4 修订：候选 / 发起人都写名字，不再打内部 id；带开始时间。
+        assertTrue(prompt.contains("周叶"))
+        assertFalse(prompt.contains("n2｜"))
+        assertTrue(prompt.contains("愉悦"))
+        assertTrue(prompt.contains("【开始时间】12月25日 20:30（晚上）"))
+        assertTrue(prompt.contains("【发起人】林夏"))
+        assertTrue(prompt.contains("participants"))
+        // 背景材料走 ctx（拍板 #5：RECRUIT 读 feedContext）。
+        assertTrue(prompt.contains("【世界观（角色卡）】"))
+    }
+
+    @Test fun `group opening prompt is three part and parsing resolves senders`() {
+        val people = listOf(
+            WechatActivityOps.Candidate(id = "n1", name = "林夏", persona = "店员"),
+            WechatActivityOps.Candidate(id = "n2", name = "周叶", persona = "学生"),
+        )
+        val prompt = WechatActivityOps.buildGroupOpeningPrompt(
+            activity = aiActivity(),
+            placeName = "滨江步道",
+            participants = people,
             myName = "江棠",
             dayPart = "晚上",
+            ctx = WxModuleContext(character = "滨江市"),
         )
-        assertTrue(prompt.contains("挑 4 个"))
-        assertTrue(prompt.contains("n1｜林夏"))
-        assertTrue(prompt.contains("愉悦"))
-        assertTrue(prompt.contains("participants"))
+        val joined = prompt.joined()
+        assertTrue(joined.startsWith(wxModulePromptHead(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING)))
+        assertTrue(joined.contains("名字: 内容"))
+        assertTrue(joined.contains("林夏"))
+        assertTrue(joined.contains("【世界观（角色卡）】"))
+        // validate：至少一行能解析。
+        assertTrue(WechatActivityOps.hasOpeningPayload("林夏: 好啊"))
+        assertFalse(WechatActivityOps.hasOpeningPayload("没有格式"))
+        val lines = WechatActivityOps.parseOpeningLines("林夏: 集合啦\n陌生人: 我不是成员", people)
+        assertEquals(1, lines.size)
+        assertEquals("n1", lines.single().senderId)
     }
 }

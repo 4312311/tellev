@@ -29,9 +29,9 @@ class WechatLocalFeedOpsTest {
         nowMillis = now,
     )
 
-    private val authors = mapOf(
-        "n1" to WechatLocalFeedOps.FeedAuthor(id = "n1", name = "林夏", kind = WechatLocalFeedOps.KIND_NEARBY),
-        "阿澄" to WechatLocalFeedOps.FeedAuthor(id = "阿澄", name = "阿澄", kind = WechatLocalFeedOps.KIND_CONTACT),
+    private val roster = listOf(
+        WechatLocalFeedOps.RosterEntry(id = "n1", name = "林夏", kind = WechatLocalFeedOps.KIND_NEARBY),
+        WechatLocalFeedOps.RosterEntry(id = "阿澄", name = "阿澄", kind = WechatLocalFeedOps.KIND_CONTACT),
     )
 
     private fun reply(vararg posts: String) = """{"posts":[${posts.joinToString(",")}]}"""
@@ -43,28 +43,34 @@ class WechatLocalFeedOpsTest {
     @Test fun `feed prompt carries authors, places, events and day part`() {
         val prompt = WechatLocalFeedOps.buildFeedPrompt(
             inputs = WechatLocalFeedOps.FeedInputs(
-                worldBackground = "滨江市，现代都市",
-                authorsDigest = "* n1｜林夏｜猫咖啡的店员",
+                authorsDigest = "* 林夏，身份 店员｜猫咖啡的店员",
                 localEvents = "- 今晚广场有夜市",
                 placeDigest = "- 猫咖啡（cafe）",
-                myIdentity = "江棠",
                 dayPart = "晚上",
             ),
             count = 5,
-        )
+            myName = "江棠",
+            ctx = WxModuleContext(character = "滨江市，现代都市", me = "江棠"),
+        ).joined()
         assertTrue(prompt.contains("生成 5 条动态"))
-        assertTrue(prompt.contains("n1｜林夏"))
+        assertTrue(prompt.contains("林夏"))
         assertTrue(prompt.contains("今晚广场有夜市"))
         assertTrue(prompt.contains("晚上"))
         assertTrue(prompt.contains("imagePrompt"))
+        // 背景材料走 ctx（拍板 #5），标题用 WxModuleContext 的段名。
+        assertTrue(prompt.contains("【世界观（角色卡）】"))
+        assertTrue(prompt.contains("滨江市，现代都市"))
+        // 不要替用户发帖一句用 myName。
+        assertTrue(prompt.contains("不要替用户（江棠）发帖"))
     }
 
     @Test fun `feed prompt text tier omits media fields and asks for none`() {
         val prompt = WechatLocalFeedOps.buildFeedPrompt(
             inputs = WechatLocalFeedOps.FeedInputs(),
             count = 4,
+            myName = "江棠",
             tier = WX_TIER_TEXT,
-        )
+        ).joined()
         assertTrue(prompt.contains("不配图也不配视频"))
         assertFalse(prompt.contains("imagePrompt"))
         assertFalse(prompt.contains("videoPrompt"))
@@ -74,23 +80,24 @@ class WechatLocalFeedOpsTest {
         val prompt = WechatLocalFeedOps.buildFeedPrompt(
             inputs = WechatLocalFeedOps.FeedInputs(),
             count = 4,
+            myName = "江棠",
             tier = WX_TIER_VIDEO,
-        )
+        ).joined()
         assertTrue(prompt.contains("videoPrompt"))
         assertFalse(prompt.contains("imagePrompt"))
     }
 
     @Test fun `parse by tier picks the matching media field`() {
         val raw = reply(
-            """{"authorId":"n1","text":"夜景","imagePrompt":"neon street","videoPrompt":"neon street loop"}""",
-            """{"authorId":"阿澄","text":"只有图","imagePrompt":"coffee bean"}""",
+            """{"author":"林夏","text":"夜景","imagePrompt":"neon street","videoPrompt":"neon street loop"}""",
+            """{"author":"阿澄","text":"只有图","imagePrompt":"coffee bean"}""",
         )
-        val text = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_TEXT)
+        val text = WechatLocalFeedOps.parseFeedDrafts(raw, roster, tier = WX_TIER_TEXT)
         assertTrue(text.all { it.imagePrompt.isBlank() && it.mediaType == WX_MSG_IMAGE })
-        val image = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_IMAGE)
+        val image = WechatLocalFeedOps.parseFeedDrafts(raw, roster, tier = WX_TIER_IMAGE)
         assertEquals("neon street", image[0].imagePrompt)
         assertEquals(WX_MSG_IMAGE, image[0].mediaType)
-        val video = WechatLocalFeedOps.parseFeedDrafts(raw, authors, tier = WX_TIER_VIDEO)
+        val video = WechatLocalFeedOps.parseFeedDrafts(raw, roster, tier = WX_TIER_VIDEO)
         assertEquals("neon street loop", video[0].imagePrompt)
         assertEquals(WX_MSG_VIDEO, video[0].mediaType)
         // 视频版不认 imagePrompt：第二条没有视频提示词，就不带媒体。
@@ -100,37 +107,43 @@ class WechatLocalFeedOpsTest {
     @Test fun `parse keeps only known authors with valid places`() {
         val drafts = WechatLocalFeedOps.parseFeedDrafts(
             reply = reply(
-                """{"authorId":"n1","text":"新豆子到了","imagePrompt":"coffee beans","placeName":"猫咖啡"}""",
-                """{"authorId":"路人","text":"不认识的人"}""",
-                """{"authorId":"n1","text":"   "}""",
-                """{"authorId":"阿澄","text":"来猫咖啡？","placeName":"不存在"}""",
+                """{"author":"林夏","text":"新豆子到了","imagePrompt":"coffee beans","placeName":"猫咖啡"}""",
+                // 名字解析：唯一包含匹配也算；对不回名单的（含旧 authorId 形态）丢。
+                """{"author":"夏","text":"包含匹配也算我"}""",
+                """{"authorId":"n1","text":"旧协议 id 形态对不回名字"}""",
+                """{"author":"路人","text":"不认识的人"}""",
+                """{"author":"阿澄","text":"来猫咖啡？","placeName":"不存在"}""",
             ),
-            authors = authors,
+            roster = roster,
             validPlaceNames = setOf("猫咖啡"),
         )
-        assertEquals(2, drafts.size)
+        assertEquals(3, drafts.size)
         assertEquals(WechatLocalFeedOps.KIND_NEARBY, drafts[0].authorKind)
         assertEquals("猫咖啡", drafts[0].placeName)
-        assertEquals(WechatLocalFeedOps.KIND_CONTACT, drafts[1].authorKind)
-        assertEquals("", drafts[1].placeName)
+        assertEquals("n1", drafts[1].authorId)
+        assertEquals(WechatLocalFeedOps.KIND_CONTACT, drafts[2].authorKind)
+        assertEquals("", drafts[2].placeName)
     }
 
     @Test fun `parse drops duplicate author with same text`() {
         val drafts = WechatLocalFeedOps.parseFeedDrafts(
             reply = reply(
-                """{"authorId":"n1","text":"今天好累"}""",
-                """{"authorId":"n1","text":"今天好累"}""",
-                """{"authorId":"阿澄","text":"今天好累"}""",
+                """{"author":"林夏","text":"今天好累"}""",
+                """{"author":"林夏","text":"今天好累"}""",
+                """{"author":"阿澄","text":"今天好累"}""",
             ),
-            authors = authors,
+            roster = roster,
         )
         assertEquals(2, drafts.size)
         assertTrue(drafts.all { it.text == "今天好累" })
     }
 
     @Test fun `bad json yields no drafts`() {
-        assertTrue(WechatLocalFeedOps.parseFeedDrafts("抱歉我不会", authors).isEmpty())
-        assertTrue(WechatLocalFeedOps.parseFeedDrafts("""{"posts":[]}""", authors).isEmpty())
+        assertTrue(WechatLocalFeedOps.parseFeedDrafts("抱歉我不会", roster).isEmpty())
+        assertTrue(WechatLocalFeedOps.parseFeedDrafts("""{"posts":[]}""", roster).isEmpty())
+        // validate 用：能抠出 posts 或 activities 数组就算协议内。
+        assertTrue(WechatLocalFeedOps.hasFeedPayload("""{"posts":[],"activities":[]}"""))
+        assertFalse(WechatLocalFeedOps.hasFeedPayload("抱歉我不会"))
     }
 
     @Test fun `refresh puts new posts first and caps at 30`() {

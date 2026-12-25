@@ -49,22 +49,18 @@ internal object WechatLocalFeedOps {
     // 输入材料
     // ----------------------------------------------------------------------
 
-    /** 一次动态生成请求共用的背景材料（模块侧收集）。 */
+    /**
+     * 动态刷新的**任务输入**（2026-12-25 拍板 #5 迁 runModuleTask 后）：背景材料
+     * （角色卡 / 世界书 / 正文 / 聊天记录 / 同城动态 / 我）改由 [WxModuleContext] 按
+     * `feedContext` 开关裁剪后整块进 materials 段，这里只留恒注的任务输入。
+     */
     data class FeedInputs(
-        /** 角色卡背景（共享上下文的【剧情背景】，宏已展开）。 */
-        val worldBackground: String = "",
-        /** 世界书设定全文（共享上下文的【世界设定】，会话设置与宏展开同聊天）。 */
-        val worldBookText: String = "",
-        /** 最近剧情摘要。 */
-        val storySummary: String = "",
         /** 地点词典摘要（地点名供模型选）。 */
         val placeDigest: String = "",
-        /** 可发帖的人的摘要（id｜名字｜人设一句话｜地点｜近况），一段多行文本。 */
+        /** 可发帖的人的摘要（名字｜身份｜关系｜此刻在｜近况｜人设一句话），一段多行文本。 */
         val authorsDigest: String = "",
         /** 本刷新段的同城氛围事件（一行一条）。 */
         val localEvents: String = "",
-        /** 我是谁（昵称 + 描述）。 */
-        val myIdentity: String = "",
         /** 我此刻在哪。 */
         val myPlaceName: String = "",
         /** 时段中文（凌晨 / 上午 / 下午 / 晚上）。 */
@@ -160,77 +156,81 @@ internal object WechatLocalFeedOps {
     // ----------------------------------------------------------------------
 
     /**
-     * 动态刷新的提示词：让 AI 以附近的人与联系人的口吻发 [count] 条小动态（BBS / 微博感），
-     * 贴人设、地点、时段与最近剧情；可顺带发起活动（活动协议在 [WechatActivityOps]，同一次
-     * 回复里解析）。
+     * 动态刷新的提示词（三段式，2026-12-25 拍板 #5 迁 runModuleTask）：让 AI 以附近的人与
+     * 联系人的口吻发 [count] 条小动态（BBS / 微博感），贴人设、地点、时段与最近剧情；可顺带
+     * 发起活动（活动协议在同一次回复里解析）。
      *
      * [tier] 是内容版本（[WX_TIERS]）：文字版不带任何媒体字段，生图版要 imagePrompt，
      * 视频版要 videoPrompt —— 与单聊 / 群聊 / 朋友圈同一套约定。
+     * [ctx] 是 `feedContext` 裁过的材料（拍板 #5）：角色卡 / 世界书 / 正文 / 聊天记录 /
+     * 同城动态（已有动态摘要，AI 靠它避开选题重复）/ 我。
+     * [myName] 只用于「不要替用户发帖」一句。
      */
-    fun buildFeedPrompt(inputs: FeedInputs, count: Int, tier: String = WX_TIER_IMAGE): String = buildString {
+    fun buildFeedPrompt(
+        inputs: FeedInputs,
+        count: Int,
+        myName: String,
+        tier: String = WX_TIER_IMAGE,
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
         val normalized = normalizeTier(tier)
-        appendLine("你在为微信「同城动态」按世界观生成一个小动态墙（BBS / 微博感）。发帖的人都是")
-        appendLine("世界观里真实活在这座城市的人（附近的人与用户的好友），不是泛泛路人；")
-        when (normalized) {
-            WX_TIER_TEXT -> appendLine("这个版本不配图也不配视频：每条只写文字，不要输出媒体字段。")
-            WX_TIER_IMAGE -> appendLine("每条动态可以配一张图：imagePrompt 写英文生图提示词，画面要贴发帖人与本地场景。")
-            else -> appendLine("每条动态可以配一段短视频：videoPrompt 写英文视频提示词，描述 3~5 秒的一镜画面。")
+        val head = wxModulePromptHead(WxModuleTaskKinds.FEED) + "\n\n" +
+            "你在为微信「同城动态」按世界观生成一个小动态墙（BBS / 微博感）。发帖的人都是" +
+            "世界观里真实活在这座城市的人（附近的人与用户的好友），不是泛泛路人；" +
+            when (normalized) {
+                WX_TIER_TEXT -> "这个版本不配图也不配视频：每条只写文字，不要输出媒体字段。"
+                WX_TIER_IMAGE -> "每条动态可以配一张图：imagePrompt 写英文生图提示词，画面要贴发帖人与本地场景。"
+                else -> "每条动态可以配一段短视频：videoPrompt 写英文视频提示词，描述 3~5 秒的一镜画面。"
+            } +
+            "\n每条动态都要贴发帖人的人设、此刻地点、时段和最近剧情，像随手发的。"
+        val materials = wxModuleMaterials(
+            // 背景材料节（feedContext 开关裁过，空节自动跳过）。
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
+                WxModuleMaterials.CHATS, WxModuleMaterials.FEED, WxModuleMaterials.ME)),
+            buildString {
+                if (inputs.placeDigest.isNotBlank()) {
+                    appendLine("【地点词典】placeName 只能从下面的地名里选：")
+                    appendLine(inputs.placeDigest)
+                }
+                if (inputs.authorsDigest.isNotBlank()) {
+                    appendLine("【可发帖的人】author 名字只能从下面这些名字里一字不差地选：")
+                    appendLine(inputs.authorsDigest)
+                }
+                if (inputs.localEvents.isNotBlank()) {
+                    appendLine("【本时段同城事件】（动态可以呼应，别逐条复读）")
+                    appendLine(inputs.localEvents)
+                }
+                if (inputs.myPlaceName.isNotBlank()) {
+                    appendLine("【用户现在在哪】${inputs.myPlaceName}")
+                }
+                if (inputs.dayPart.isNotBlank()) {
+                    appendLine("【现在是】${inputs.dayPart}")
+                }
+            }.trim(),
+        )
+        val task = buildString {
+            appendLine("【要求】")
+            appendLine("* 生成 $count 条动态，作者互不相同、内容互不重复。")
+            // V2 §10.9：带招揽来意的人夜里会发招揽帖。
+            appendLine("* 带招揽来意（sales / recruit）的人夜里会发招揽帖，帖子要像那个人会发的（明面身份为主、")
+            appendLine("  露一点钩子），不要群发广告腔。")
+            if (myName.isNotBlank()) {
+                appendLine("* 不要替用户（$myName）发帖，用户自己会发。")
+            }
+            when (normalized) {
+                WX_TIER_TEXT -> appendLine("* 每条字段：author（名字照抄【可发帖的人】）、text（一两句话，可带语气词 / 表情文字）、placeName（从地点词典选地名；没有合适的给空串）。")
+                WX_TIER_IMAGE -> appendLine("* 每条字段：author（名字照抄【可发帖的人】）、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+                else -> appendLine("* 每条字段：author（名字照抄【可发帖的人】）、text（一两句话，可带语气词 / 表情文字）、videoPrompt（英文视频提示词，3~5 秒一镜的画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
+            }
+            appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：author、title、description、placeName、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
+            val mediaField = when (normalized) {
+                WX_TIER_TEXT -> ""
+                WX_TIER_IMAGE -> ",\"imagePrompt\""
+                else -> ",\"videoPrompt\""
+            }
+            appendLine("只输出 JSON：{\"posts\":[{\"author\",\"text\"$mediaField,\"placeName\"}],\"activities\":[{\"author\",\"title\",\"description\",\"placeName\",\"inHours\",\"maxPeople\"}]}")
         }
-        appendLine("每条动态都要贴发帖人的人设、此刻地点、时段和最近剧情，像随手发的。")
-        if (inputs.worldBackground.isNotBlank()) {
-            appendLine("【世界观背景】")
-            appendLine(inputs.worldBackground)
-        }
-        if (inputs.worldBookText.isNotBlank()) {
-            appendLine("【世界书设定】")
-            appendLine(inputs.worldBookText)
-        }
-        if (inputs.storySummary.isNotBlank()) {
-            appendLine("【最近剧情】（动态不参与主线剧情，只反映同城日常）")
-            appendLine(inputs.storySummary)
-        }
-        if (inputs.placeDigest.isNotBlank()) {
-            appendLine("【地点词典】placeName 只能从下面的地名里选：")
-            appendLine(inputs.placeDigest)
-        }
-        if (inputs.authorsDigest.isNotBlank()) {
-            appendLine("【可发帖的人】authorId 只能从下面这些 id 里选：")
-            appendLine(inputs.authorsDigest)
-        }
-        if (inputs.localEvents.isNotBlank()) {
-            appendLine("【本时段同城事件】（动态可以呼应，别逐条复读）")
-            appendLine(inputs.localEvents)
-        }
-        if (inputs.myIdentity.isNotBlank()) {
-            appendLine("【我是谁】")
-            appendLine(inputs.myIdentity)
-        }
-        if (inputs.myPlaceName.isNotBlank()) {
-            appendLine("【用户现在在哪】${inputs.myPlaceName}")
-        }
-        if (inputs.dayPart.isNotBlank()) {
-            appendLine("【现在是】${inputs.dayPart}")
-        }
-        appendLine("【要求】")
-        appendLine("* 生成 $count 条动态，作者互不相同、内容互不重复。")
-        // V2 §10.9：带招揽来意的人夜里会发招揽帖。
-        appendLine("* 带招揽来意（sales / recruit）的人夜里会发招揽帖，帖子要像那个人会发的（明面身份为主、")
-        appendLine("  露一点钩子），不要群发广告腔。")
-        if (inputs.myIdentity.isNotBlank()) {
-            appendLine("* 不要替用户（${inputs.myIdentity.take(12)}）发帖，用户自己会发。")
-        }
-        when (normalized) {
-            WX_TIER_TEXT -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、placeName（从地点词典选地名；没有合适的给空串）。")
-            WX_TIER_IMAGE -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
-            else -> appendLine("* 每条字段：authorId、text（一两句话，可带语气词 / 表情文字）、videoPrompt（英文视频提示词，3~5 秒一镜的画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
-        }
-        appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：authorId、title、description、placeName、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
-        val mediaField = when (normalized) {
-            WX_TIER_TEXT -> ""
-            WX_TIER_IMAGE -> ",\"imagePrompt\""
-            else -> ",\"videoPrompt\""
-        }
-        appendLine("只输出 JSON：{\"posts\":[{\"authorId\",\"text\"$mediaField,\"placeName\"}],\"activities\":[{\"authorId\",\"title\",\"description\",\"placeName\",\"inHours\",\"maxPeople\"}]}")
+        return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
     /** 一条解析出的动态草稿（模块转成 [WxFeedPost] 落档）。 */
@@ -248,6 +248,8 @@ internal object WechatLocalFeedOps {
 
     @Serializable
     private data class PostDto(
+        /** 名字（拍板 #6：AI 写名字照抄名单）；兼容旧协议的 authorId（当名字解析）。 */
+        val author: String = "",
         val authorId: String = "",
         val text: String = "",
         val imagePrompt: String = "",
@@ -257,14 +259,14 @@ internal object WechatLocalFeedOps {
     )
 
     /**
-     * 解析动态刷新回复。校验（§7）：authorId 不在 [authors]（id → 作者）里的整条丢弃；
-     * text 为空的丢弃；同一作者同文本去重；placeName 不在 [validPlaceNames] 里则置空。
-     * [tier] 决定取哪个媒体字段、落哪种媒体：文字版忽略媒体，生图版取 imagePrompt，
+     * 解析动态刷新回复。校验（§7）：author（名字，拍板 #6）经 [resolveRosterName] 对不回
+     * 名单的整条丢弃；text 为空的丢弃；同一作者同文本去重；placeName 不在 [validPlaceNames]
+     * 里则置空。[tier] 决定取哪个媒体字段、落哪种媒体：文字版忽略媒体，生图版取 imagePrompt，
      * 视频版取 videoPrompt（模型把两者混杂时只认本版本要的那一个）。
      */
     fun parseFeedDrafts(
         reply: String,
-        authors: Map<String, FeedAuthor>,
+        roster: List<RosterEntry>,
         validPlaceNames: Set<String> = emptySet(),
         tier: String = WX_TIER_IMAGE,
     ): List<FeedDraft> {
@@ -276,10 +278,10 @@ internal object WechatLocalFeedOps {
         val seen = mutableSetOf<String>()
         for (element in array) {
             val dto = runCatching { json.decodeFromJsonElement(PostDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val author = authors[dto.authorId.trim()] ?: continue
+            val entry = resolveRosterName(roster, dto.author.ifBlank { dto.authorId }) ?: continue
             val text = dto.text.trim()
             if (text.isEmpty()) continue
-            val key = "${author.id}|$text"
+            val key = "${entry.id}|$text"
             if (key in seen) continue
             seen += key
             val mediaPrompt = when (normalized) {
@@ -288,8 +290,8 @@ internal object WechatLocalFeedOps {
                 else -> dto.imagePrompt.trim()
             }
             out += FeedDraft(
-                authorId = author.id,
-                authorKind = author.kind,
+                authorId = entry.id,
+                authorKind = entry.kind,
                 text = text,
                 imagePrompt = mediaPrompt,
                 mediaType = mediaType,
@@ -297,6 +299,17 @@ internal object WechatLocalFeedOps {
             )
         }
         return out
+    }
+
+    /**
+     * 回复是不是一份可用的动态 JSON（runModuleTask 预设路径的 [WxModuleTask.validate] 用）：
+     * 能抠出 posts 或 activities 数组（键在即可，空数组也算模型按协议出的）。
+     */
+    fun hasFeedPayload(reply: String): Boolean {
+        val obj = replyJsonObject(reply) ?: return false
+        return listOf("posts", "activities").any { key ->
+            runCatching { obj[key]?.jsonArray }.getOrNull() != null
+        }
     }
 
     /**
@@ -384,8 +397,9 @@ internal object WechatLocalFeedOps {
     // ----------------------------------------------------------------------
 
     /**
-     * 作者回复评论的提示词（§7：帖子 + 评论 + 作者档案）。只扮帖子作者本人，出 1~2 条
-     * 短评（贴人设与心情，可以接话茬也可以呛回去），不写别人的反应。
+     * 作者回复评论的提示词（三段式，kind = COMMENT_REPLY，拍板 #5：补角色卡 / 世界书 / 正文
+     * 材料——此前是裸请求，作者贴不上世界观）。只扮帖子作者本人，出 1~2 条短评
+     * （贴人设与心情，可以接话茬也可以呛回去），不写别人的反应。
      */
     fun buildCommentReplyPrompt(
         post: WxFeedPost,
@@ -394,18 +408,26 @@ internal object WechatLocalFeedOps {
         placeName: String,
         myName: String,
         dayPart: String,
-    ): String = buildString {
-        appendLine("微信「同城动态」里，用户在你的动态下留了言。你扮演这条动态的作者 ")
-        append(author.name)
-        appendLine(" 本人，按人设回复 1~2 条评论（可以一句接住、一句追问，也可以调侃）。")
-        appendLine("【你的档案】${author.persona.ifBlank { "（世界观里的普通人，按名字贴合）" }}")
-        if (author.statusText.isNotBlank()) appendLine("【你最近在干啥】${author.statusText}")
-        if (placeName.isNotBlank()) appendLine("【你此刻的位置】$placeName")
-        if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
-        appendLine("【你发的动态】${post.text}")
-        if (post.placeName.isNotBlank() && placeName.isNotBlank()) appendLine("（配图定位：$placeName）")
-        appendLine("【用户（$myName）的评论】${commentText.trim()}")
-        appendLine("【输出要求】只输出 JSON：{\"comments\":[{\"text\":\"…\"}]}，1~2 条，每条不超过 $REPLY_MAX_CHARS 字，不要解释。")
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
+        val head = wxModulePromptHead(WxModuleTaskKinds.COMMENT_REPLY) + "\n\n" +
+            "微信「同城动态」里，用户在你的动态下留了言。你扮演这条动态的作者 ${author.name} 本人。"
+        val materials = wxModuleMaterials(
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)),
+            buildString {
+                appendLine("【你的档案】${author.persona.ifBlank { "（世界观里的普通人，按名字贴合）" }}")
+                if (author.statusText.isNotBlank()) appendLine("【你最近在干啥】${author.statusText}")
+                if (placeName.isNotBlank()) appendLine("【你此刻的位置】$placeName")
+                if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
+                appendLine("【你发的动态】${post.text}")
+                if (post.placeName.isNotBlank() && placeName.isNotBlank()) appendLine("（配图定位：$placeName）")
+                appendLine("【用户（$myName）的评论】${commentText.trim()}")
+            }.trim(),
+        )
+        val task = "【输出要求】按人设回复 1~2 条评论（可以一句接住、一句追问，也可以调侃），" +
+            "不写别人的反应。只输出 JSON：{\"comments\":[{\"text\":\"…\"}]}，1~2 条，" +
+            "每条不超过 $REPLY_MAX_CHARS 字，不要解释。"
+        return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
     /** 解析作者回复：JSON `{"comments":[{text}]}`；坏 JSON / 空数组返回空表（调用方提示解析失败）。 */

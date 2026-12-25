@@ -34,6 +34,8 @@ internal object WechatActivityOps {
 
     /** 召集 / 建群开场 / 去现场请求的用户侧输入（systemPrompt 已带全部材料）。 */
     const val USER_TURN = "请按上面的要求输出，不要额外说明。"
+    /** 开场类（非 JSON 输出）的用户侧输入。 */
+    const val OPENING_USER_TURN = "请按上面的要求输出那几行，不要额外说明。"
 
     /** 「去现场」开场的字数上限（贴进正文输入框的一段，别写成小作文）。 */
     private const val OPENING_MAX_CHARS = 400
@@ -106,6 +108,8 @@ internal object WechatActivityOps {
 
     @Serializable
     private data class ActivityDto(
+        /** 名字（拍板 #6）；兼容旧协议的 authorId（当名字解析）。 */
+        val author: String = "",
         val authorId: String = "",
         val title: String = "",
         val description: String = "",
@@ -115,12 +119,13 @@ internal object WechatActivityOps {
     )
 
     /**
-     * 解析动态刷新回复里 AI 发起的活动：发起人须在 [authors]（id → 作者）里、标题非空，
-     * inHours 收 0.5~48（坏值丢弃整条），placeName 不在 [validPlaceNames] 里则置空。
+     * 解析动态刷新回复里 AI 发起的活动：发起人（名字，拍板 #6）经 [resolveRosterName] 对不回
+     * 名单的整条丢弃，标题非空，inHours 收 0.5~48（坏值丢弃整条），placeName 不在
+     * [validPlaceNames] 里则置空。
      */
     fun parseActivityDrafts(
         reply: String,
-        authors: Map<String, WechatLocalFeedOps.FeedAuthor>,
+        roster: List<WechatLocalFeedOps.RosterEntry>,
         validPlaceNames: Set<String> = emptySet(),
         nowMillis: Long,
     ): List<ActivityDraft> {
@@ -129,13 +134,13 @@ internal object WechatActivityOps {
         val out = mutableListOf<ActivityDraft>()
         for (element in array) {
             val dto = runCatching { json.decodeFromJsonElement(ActivityDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val author = authors[dto.authorId.trim()] ?: continue
+            val entry = WechatLocalFeedOps.resolveRosterName(roster, dto.author.ifBlank { dto.authorId }) ?: continue
             val title = dto.title.trim()
             if (title.isEmpty()) continue
             if (dto.inHours.isNaN() || dto.inHours < 0.5 || dto.inHours > 48.0) continue
             out += ActivityDraft(
-                organizerId = author.id,
-                organizerKind = author.kind,
+                organizerId = entry.id,
+                organizerKind = entry.kind,
                 title = title.take(24),
                 description = dto.description.trim().take(120),
                 placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
@@ -217,45 +222,82 @@ internal object WechatActivityOps {
         (activity.maxPeople - reservedSlots(activity) - already).coerceIn(0, MAX_PEOPLE)
 
     /**
-     * 召集的提示词：从候选里挑 [needed] 个对这个活动感兴趣的人，给一句报名时会说的话
-     * （活动群开场的素材，也在落档的参与者上留个理由）。
+     * 召集的提示词（三段式，2026-12-25 §4 修订）：从候选里挑 [needed] 个对这个活动感兴趣的
+     * 人，给一句报名时会说的话（活动群开场的素材，也在落档的参与者上留个理由）。
+     * 修订点：候选 / 发起人都写**名字**（拍板 #6，不再让 AI 抄内部 id）；补【开始时间】
+     * （AI 要判「时间上说得通」）；[ctx] 是 `feedContext` 裁过的背景材料（拍板 #5）。
      */
     fun buildRecruitPrompt(
         activity: WxActivity,
         placeName: String,
+        startLine: String,
+        organizerName: String,
         candidates: List<Candidate>,
         needed: Int,
-        myName: String,
         dayPart: String,
-    ): String = buildString {
-        appendLine("微信里用户同城圈子的一个活动正在召集伙伴，请从候选里挑 ${needed.coerceAtLeast(1)} 个")
-        appendLine("对这个活动感兴趣、时间上也说得通的人（宁缺毋滥，不够就少挑）。")
-        appendLine("【活动】${activity.title}")
-        if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
-        if (placeName.isNotBlank()) appendLine("【地点】$placeName")
-        if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
-        appendLine("【发起人】${if (activity.organizerKind == ORGANIZER_ME) myName else activity.organizerId}")
-        appendLine("【候选】id 只能从下面这些里选：")
-        for (candidate in candidates) {
-            val mood = candidate.mood.takeIf { it.isNotBlank() }?.let { "，心情 $it" }.orEmpty()
-            val place = candidate.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" }.orEmpty()
-            appendLine("* ${candidate.id}｜${candidate.name}$mood$place｜${candidate.persona.ifBlank { "（按名字贴合普通人）" }}")
-        }
-        appendLine("只输出 JSON：{\"participants\":[{\"id\",\"reason\"}]}，最多 $needed 个。")
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
+        val head = wxModulePromptHead(WxModuleTaskKinds.RECRUIT) + "\n\n" +
+            "微信里用户同城圈子的一个活动正在召集伙伴，请从候选里挑人对报名做一次推演。"
+        val materials = wxModuleMaterials(
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
+                WxModuleMaterials.CHATS, WxModuleMaterials.FEED, WxModuleMaterials.ME)),
+            buildString {
+                appendLine("【活动】${activity.title}")
+                if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
+                if (placeName.isNotBlank()) appendLine("【地点】$placeName")
+                if (startLine.isNotBlank()) appendLine("【开始时间】$startLine")
+                if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
+                appendLine("【发起人】$organizerName")
+            }.trim(),
+            buildString {
+                appendLine("【候选】name 只能从下面这些名字里一字不差地选（发起人不在其中）：")
+                for (candidate in candidates) {
+                    val mood = candidate.mood.takeIf { it.isNotBlank() }?.let { "，心情 $it" }.orEmpty()
+                    val place = candidate.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" }.orEmpty()
+                    appendLine("* ${candidate.name}$mood$place｜${candidate.persona.ifBlank { "（按名字贴合普通人）" }}")
+                }
+            }.trim(),
+        )
+        val task = "【要求】挑 ${needed.coerceAtLeast(1)} 个对这个活动感兴趣、时间上也说得通的人" +
+            "（宁缺毋滥，不够就少挑），每人给一句报名时会说的话。\n" +
+            "只输出 JSON：{\"participants\":[{\"name\",\"reason\"}]}，最多 $needed 个。"
+        return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
     @Serializable
-    private data class ParticipantDto(val id: String = "", val reason: String = "")
+    private data class ParticipantDto(val id: String = "", val name: String = "", val reason: String = "")
 
-    /** 解析召集回复：id 必须在 [candidateIds] 里、去重、截到 [maxCount] 个。 */
-    fun parseRecruitReply(reply: String, candidateIds: Set<String>, maxCount: Int): List<String> {
+    /**
+     * 解析召集回复（§4 修订）：participants 数组元素接受 `{"name"}`（名字照抄，经
+     * [WechatLocalFeedOps.resolveRosterName] 对回人）、兼容 `{"id"}` 与纯字符串数组；
+     * 去重、截到 [maxCount] 个，返回候选 id。
+     */
+    fun parseRecruitReply(
+        reply: String,
+        candidates: List<Candidate>,
+        maxCount: Int,
+        roster: List<WechatLocalFeedOps.RosterEntry> = emptyList(),
+    ): List<String> {
         val obj = WechatLocalFeedOps.replyJsonObject(reply) ?: return emptyList()
         val array = runCatching { obj["participants"]?.jsonArray }.getOrNull() ?: return emptyList()
         val out = mutableListOf<String>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(ParticipantDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val id = dto.id.trim()
-            if (id in candidateIds && id !in out) out += id
+            // 纯字符串数组：元素就是名字；对象数组取 name（兼容旧 id）。
+            val raw = (element as? kotlinx.serialization.json.JsonPrimitive)?.content
+                ?: runCatching {
+                    json.decodeFromJsonElement(ParticipantDto.serializer(), element.jsonObject)
+                }.getOrNull()?.let { it.name.ifBlank { it.id } }
+                ?: continue
+            val key = WechatContactMerge.mergeNameKey(raw)
+            if (key.isEmpty()) continue
+            // 名单命中 → entry id；名单没给（旧调用方）退回候选表按名字 / id 直配。
+            val id = WechatLocalFeedOps.resolveRosterName(roster, raw)?.id
+                ?: candidates.firstOrNull {
+                    WechatContactMerge.mergeNameKey(it.name) == key || WechatContactMerge.mergeNameKey(it.id) == key
+                }?.id
+                ?: continue
+            if (id !in out) out += id
             if (out.size >= maxCount) break
         }
         return out
@@ -285,7 +327,11 @@ internal object WechatActivityOps {
     // ----------------------------------------------------------------------
 
     /** 群开场的行（`名字: 内容` 解析产出，落成群消息）。 */
-    data class OpeningLine(val name: String, val text: String)
+    /**
+     * 群开场的行（`名字: 内容` 解析产出，落成群消息）。[senderId] 是解析时按名字对回的
+     * 群成员 id（拍板 #6：AI 写名字，app 按名字匹配；对不回的行整行丢弃，不再误归属）。
+     */
+    data class OpeningLine(val name: String, val text: String, val senderId: String = "")
 
     /**
      * 建活动群：附近参与者先用 [WechatGreetingOps.promoteToContact] 转正（参与者是持久
@@ -357,8 +403,10 @@ internal object WechatActivityOps {
     }
 
     /**
-     * 群开场的提示词：建群后 AI 以每个参与者的口吻各说一句话（贴人设与活动主题），
-     * 每行一条 `名字: 内容`，2~4 行，不写用户的话。
+     * 群开场的提示词（三段式，kind = ACTIVITY_GROUP_OPENING，非 JSON 输出）：建群后 AI 以
+     * 每个参与者的口吻各说一句话（贴人设与活动主题），每行一条 `名字: 内容`，2~4 行，
+     * 不写用户的话。参与者按名字列（拍板 #6：行首名字照抄名单）。[ctx] 是
+     * `activityGroupContext` 裁过的材料（拍板 #10）。
      */
     fun buildGroupOpeningPrompt(
         activity: WxActivity,
@@ -366,22 +414,39 @@ internal object WechatActivityOps {
         participants: List<Candidate>,
         myName: String,
         dayPart: String,
-    ): String = buildString {
-        appendLine("微信活动群刚建好。请以每个参与者的口吻各发一句话开场（贴人设：有人热络、")
-        appendLine("有人淡淡一句、有人直接问细节），2~4 行，每行格式：名字: 内容。")
-        appendLine("【活动】${activity.title}")
-        if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
-        if (placeName.isNotBlank()) appendLine("【地点】$placeName")
-        if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
-        appendLine("【群成员（除用户 $myName 外）】")
-        for (participant in participants) {
-            appendLine("* ${participant.name}｜${participant.persona.ifBlank { "（按名字贴合普通人）" }}")
-        }
-        appendLine("不要写 $myName 说的话，不要解释，只输出那几行。")
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
+        val head = wxModulePromptHead(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING) + "\n\n" +
+            "微信活动群刚建好，请以每个参与者的口吻各发一句话开场（贴人设：有人热络、" +
+            "有人淡淡一句、有人直接问细节）。"
+        val materials = wxModuleMaterials(
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
+                WxModuleMaterials.ME)),
+            buildString {
+                appendLine("【活动】${activity.title}")
+                if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
+                if (placeName.isNotBlank()) appendLine("【地点】$placeName")
+                if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
+                appendLine("【群成员（除用户 $myName 外，行首名字一字不差照抄）】")
+                for (participant in participants) {
+                    appendLine("* ${participant.name}｜${participant.persona.ifBlank { "（按名字贴合普通人）" }}")
+                }
+            }.trim(),
+        )
+        val task = "【输出要求】2~4 行，每行格式：名字: 内容（名字照抄上面的群成员名单）。" +
+            "不要写 $myName 说的话，不要解释，只输出那几行。"
+        return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
-    /** 解析群开场：`名字: 内容` 逐行收（最多 4 行，空内容丢）。 */
-    fun parseOpeningLines(reply: String): List<OpeningLine> {
+    /**
+     * 解析群开场：`名字: 内容` 逐行收（最多 4 行，空内容丢）。[participants] 非空时行首
+     * 名字经 [WechatLocalFeedOps.resolveRosterName] 对回人、写进 [OpeningLine.senderId]，
+     * **对不回的行丢弃**（2026-12-25 修订：旧行为落到第一个成员头上，是误归属）。
+     */
+    fun parseOpeningLines(
+        reply: String,
+        participants: List<Candidate> = emptyList(),
+    ): List<OpeningLine> {
         val regex = Regex("""^\s*([^\s:：]{1,16})\s*[:：]\s*(.+)$""")
         val out = mutableListOf<OpeningLine>()
         for (raw in reply.lines()) {
@@ -391,10 +456,56 @@ internal object WechatActivityOps {
             val name = match.groupValues[1].trim()
             val text = match.groupValues[2].trim()
             if (name.isEmpty() || text.isEmpty()) continue
-            out += OpeningLine(name, text)
+            if (participants.isNotEmpty()) {
+                val entry = WechatLocalFeedOps.resolveRosterName(
+                    participants.map { WechatLocalFeedOps.RosterEntry(it.id, it.name, "") },
+                    name,
+                ) ?: continue
+                out += OpeningLine(name, text, entry.id)
+            } else {
+                out += OpeningLine(name, text)
+            }
             if (out.size >= 4) break
         }
         return out
+    }
+
+    /** 开场类回复是不是可用的（[WxModuleTask.validate] 用）：至少一行能按 `名字: 内容` 抠出。 */
+    fun hasOpeningPayload(reply: String): Boolean = parseOpeningLines(reply).isNotEmpty()
+
+    /** 召集回复是不是可用的（[WxModuleTask.validate] 用）：至少一个名字能对回名单。 */
+    fun hasRecruitPayload(reply: String, roster: List<WechatLocalFeedOps.RosterEntry>): Boolean =
+        parseRecruitReply(reply, emptyList(), Int.MAX_VALUE, roster).isNotEmpty()
+
+    /**
+     * 把 [lines] 作为 AI 消息追加进活动群（「去现场」落群用，§3.3）；senderId 空的行按
+     * 名字对不回成员时丢弃。群不在档 / 无有效行原样返回。
+     */
+    fun withGroupMessages(
+        data: WechatData,
+        groupId: String,
+        lines: List<OpeningLine>,
+        nowMillis: Long,
+    ): WechatData {
+        if (lines.isEmpty()) return data
+        val chat = data.chat(groupId)?.takeIf { it.type == WX_CHAT_GROUP } ?: return data
+        val messages = lines.mapNotNull { line ->
+            val text = line.text.trim()
+            if (text.isEmpty() || line.senderId.isBlank()) return@mapNotNull null
+            WxMessage(
+                id = "wx-" + UUID.randomUUID().toString().substring(0, 8),
+                senderId = line.senderId,
+                senderName = line.name.trim(),
+                type = WX_MSG_TEXT,
+                text = text,
+                createdAtMillis = nowMillis,
+                fromAi = true,
+            )
+        }
+        if (messages.isEmpty()) return data
+        return data.copy(
+            chats = data.chats.map { if (it.id != groupId) it else it.copy(messages = it.messages + messages) },
+        )
     }
 
     // ----------------------------------------------------------------------
@@ -402,9 +513,10 @@ internal object WechatActivityOps {
     // ----------------------------------------------------------------------
 
     /**
-     * 「去现场」的多角色偶遇开场提示词（§6 第 2 档 AI 设计）：只写用户侧动作 + 碰见谁 /
-     * 氛围钩子，**不替参与者写台词和反应**（不抢正文 AI 的活）；产出贴进正文输入框，
-     * 用户确认后自己发。
+     * 「去现场」的开场提示词（三段式，kind = ACTIVITY_ENCOUNTER，非 JSON 输出；2026-12-25
+     * §3.3 改成与建群开场同格式 `名字: 内容` 行）：只写用户侧动作 + 碰见谁 / 氛围钩子，
+     * **不替参与者写台词和反应**（不抢正文 AI 的活）。参与者按名字列（拍板 #6）。[ctx] 是
+     * `activityGroupContext` 裁过的材料（拍板 #10）。
      */
     fun buildEncounterPrompt(
         activity: WxActivity,
@@ -413,28 +525,38 @@ internal object WechatActivityOps {
         myName: String,
         myPlaceName: String,
         dayPart: String,
-    ): String = buildString {
-        appendLine("用户要到正在进行的线下活动「${activity.title}」现场，请写一段可放进正文的偶遇开场：")
-        appendLine("只写用户（$myName）抵达现场的动作与所见——此刻${participants.joinToString("、") { it.name }}")
-        appendLine("都在这里参加这个活动，把每个人的状态 / 气氛钩子写进去，让正文接着演。")
-        if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
-        if (placeName.isNotBlank()) appendLine("【地点】$placeName")
-        if (myPlaceName.isNotBlank() && myPlaceName != placeName) appendLine("【用户从哪来】$myPlaceName")
-        if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
-        appendLine("【在场的人】")
-        for (participant in participants) {
-            appendLine("* ${participant.name}｜${participant.persona.ifBlank { "（按名字贴合普通人）" }}")
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
+        val head = wxModulePromptHead(WxModuleTaskKinds.ACTIVITY_ENCOUNTER) + "\n\n" +
+            "用户（$myName）要到正在进行的线下活动「${activity.title}」现场。"
+        val materials = wxModuleMaterials(
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
+                WxModuleMaterials.ME)),
+            buildString {
+                appendLine("【活动】${activity.title}")
+                if (activity.description.isNotBlank()) appendLine("【活动说明】${activity.description}")
+                if (placeName.isNotBlank()) appendLine("【地点】$placeName")
+                if (myPlaceName.isNotBlank() && myPlaceName != placeName) appendLine("【用户从哪来】$myPlaceName")
+                if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
+                appendLine("【在场的人（行首名字一字不差照抄）】")
+                for (participant in participants) {
+                    appendLine("* ${participant.name}｜${participant.persona.ifBlank { "（按名字贴合普通人）" }}")
+                }
+            }.trim(),
+        )
+        val task = buildString {
+            appendLine("【输出要求】只写用户（$myName）抵达现场的动作与所见——此刻上面的在场的人")
+            appendLine("都在这里参加这个活动，把每个人的状态 / 气氛钩子写进去，让正文接着演；")
+            appendLine("然后每个在场的人按 `名字: 内容` 各写一句话反应（贴人设）。")
+            appendLine("一段话 + 各人一行，总共不超过 $OPENING_MAX_CHARS 字；只写用户的动作与观察，")
+            appendLine("不替任何人写台词和反应（反应行除外）；不要解释。")
         }
-        appendLine("【要求】一段话，不超过 $OPENING_MAX_CHARS 字；只写用户的动作与观察，")
-        appendLine("不替任何人写台词和反应；不要解释、不要分点。")
+        return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
-    /** 解析偶遇开场：剥代码栅栏与引号，取正文（超长截断；空 = 请求失败 / 没写）。 */
-    fun parseEncounterOpening(reply: String): String {
-        val stripped = reply.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
-        val body = stripped.lines().firstOrNull { it.isNotBlank() }?.trim() ?: ""
-        return body.trim('*', '"', '“', '”', '「', '」').trim().take(OPENING_MAX_CHARS)
-    }
+    /** 回填正文输入框用的开场文本：多行合成一段（行间空格），超长截断。 */
+    fun openingText(lines: List<OpeningLine>): String =
+        lines.joinToString(" ") { "${it.name}：${it.text}" }.take(OPENING_MAX_CHARS)
 
     fun newId(): String = "wxa-" + java.util.UUID.randomUUID().toString().substring(0, 8)
 

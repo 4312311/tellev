@@ -11,6 +11,10 @@ import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.WxModuleContext
+import app.tellev.core.wechat.WxModuleTask
+import app.tellev.core.wechat.WxModuleTaskKinds
+import app.tellev.core.wechat.moduleTaskMaterials
 import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WxActivity
 import app.tellev.core.wechat.WxContact
@@ -121,6 +125,8 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 val current = host.data.value
                 val updatedPost = current.localFeed?.posts?.firstOrNull { it.id == postId } ?: return@launch
                 val author = feedAuthorOf(current, updatedPost) ?: return@launch
+                val sessionId = host.sessionId.value
+                // 拍板 #5：迁 runModuleTask（feedContext 裁材料），无会话时退化成散装请求。
                 val prompt = WechatLocalFeedOps.buildCommentReplyPrompt(
                     post = updatedPost,
                     author = author,
@@ -128,8 +134,25 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     placeName = placeNameOf(current, updatedPost.placeName),
                     myName = current.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(current.nowMillis)),
+                    ctx = sessionId?.let {
+                        runCatching {
+                            host.comms.collectModuleContext(it, current, moduleTaskMaterials(WxModuleTaskKinds.COMMENT_REPLY), WxModuleTaskKinds.COMMENT_REPLY)
+                        }.getOrNull()
+                    } ?: WxModuleContext(),
                 )
-                val reply = host.comms.runModuleGeneration(prompt, WechatLocalFeedOps.COMMENT_REPLY_USER_TURN)
+                val reply = if (sessionId != null) {
+                    host.comms.runModuleTask(
+                        sessionId, current,
+                        WxModuleTask(
+                            kind = WxModuleTaskKinds.COMMENT_REPLY,
+                            prompt = prompt,
+                            userTurn = WechatLocalFeedOps.COMMENT_REPLY_USER_TURN,
+                            validate = { WechatLocalFeedOps.parseCommentReplies(it).isNotEmpty() },
+                        ),
+                    )
+                } else {
+                    host.comms.runModuleGeneration(prompt.joined(), WechatLocalFeedOps.COMMENT_REPLY_USER_TURN)
+                }
                 if (!reply.ok) {
                     host.reportError(reply.error)
                     return@launch
@@ -179,39 +202,58 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 召集：一次调用让 AI 从附近池 + 好友里挑人报名（发起人与用户占掉自己那份席位）。 */
+    /** 召集：一次调用让 AI 从名单里挑人报名（发起人与用户占掉自己那份席位）。 */
     fun recruit(activityId: String) {
         if (_busy.value) return
         _busy.value = true
         host.scope.launch {
             try {
                 val snapshot = host.data.value
+                val sessionId = host.sessionId.value
                 val activity = snapshot.activities.firstOrNull { it.id == activityId } ?: return@launch
-                val candidates = recruitCandidates(snapshot, activity)
+                val roster = WechatLocalFeedOps.roster(snapshot)
+                val candidates = recruitCandidates(snapshot, activity, roster)
                 if (candidates.isEmpty()) {
                     host.reportError(UiStrings.get(S.wx_activity_no_candidates))
                     return@launch
                 }
                 val needed = WechatActivityOps.participantQuota(activity, activity.participantIds.size)
                     .coerceAtLeast(1)
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.RECRUIT), WxModuleTaskKinds.RECRUIT)
+                    }.getOrNull()
+                } ?: WxModuleContext()
                 val prompt = WechatActivityOps.buildRecruitPrompt(
                     activity = activity,
                     placeName = placeNameOf(snapshot, activity.placeName),
+                    // §4 修订：AI 要判「时间上说得通」，得给它活动的开始时刻。
+                    startLine = WechatNearbyGenerator.nowAnchor(activity.startMillis),
+                    organizerName = organizerNameOf(snapshot, activity),
                     candidates = candidates,
                     needed = needed,
-                    myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
+                    ctx = ctx,
                 )
-                val reply = host.comms.runModuleGeneration(prompt, WechatActivityOps.USER_TURN)
+                val reply = if (sessionId != null) {
+                    host.comms.runModuleTask(
+                        sessionId, snapshot,
+                        WxModuleTask(
+                            kind = WxModuleTaskKinds.RECRUIT,
+                            prompt = prompt,
+                            userTurn = WechatActivityOps.USER_TURN,
+                            context = ctx,
+                            validate = { WechatActivityOps.hasRecruitPayload(it, roster) },
+                        ),
+                    )
+                } else {
+                    host.comms.runModuleGeneration(prompt.joined(), WechatActivityOps.USER_TURN)
+                }
                 if (!reply.ok) {
                     host.reportError(reply.error)
                     return@launch
                 }
-                val picked = WechatActivityOps.parseRecruitReply(
-                    reply.text,
-                    candidates.map { it.id }.toSet(),
-                    needed,
-                )
+                val picked = WechatActivityOps.parseRecruitReply(reply.text, candidates, needed, roster)
                 if (picked.isEmpty()) {
                     host.reportError(UiStrings.get(S.wx_error_parse_failed))
                     return@launch
@@ -223,6 +265,15 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
     }
 
+    /** 发起人的显示名（§4 修订：不再打印内部 id；发起人是用户时是昵称）。 */
+    private fun organizerNameOf(data: WechatData, activity: WxActivity): String =
+        if (activity.organizerKind == WechatActivityOps.ORGANIZER_ME) {
+            data.userInfo.nickname.ifBlank { "User" }
+        } else {
+            data.groupMember(activity.organizerId)?.displayName().orEmpty()
+                .ifBlank { activity.organizerId }
+        }
+
     /** 手动勾选参与者（不调 AI）。 */
     fun pickParticipants(activityId: String, participantIds: List<String>) {
         if (participantIds.isEmpty()) return
@@ -231,13 +282,14 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 建活动群：参与者转正成联系人 → 建 WX_CHAT_GROUP → AI 开场消息落群。 */
+    /** 建活动群：参与者以原 id 进群（拍板 #9 不再转正）→ 建 WX_CHAT_GROUP → AI 开场消息落群。 */
     fun buildActivityGroup(activityId: String) {
         if (_busy.value) return
         _busy.value = true
         host.scope.launch {
             try {
                 val snapshot = host.data.value
+                val sessionId = host.sessionId.value
                 val activity = snapshot.activities.firstOrNull { it.id == activityId } ?: return@launch
                 if (activity.groupId.isNotBlank()) return@launch
                 val participantPeople = participantsOf(snapshot, activity)
@@ -245,15 +297,39 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.reportError(UiStrings.get(S.wx_activity_no_candidates))
                     return@launch
                 }
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING), WxModuleTaskKinds.ACTIVITY_GROUP_OPENING)
+                    }.getOrNull()
+                } ?: WxModuleContext()
                 val prompt = WechatActivityOps.buildGroupOpeningPrompt(
                     activity = activity,
                     placeName = placeNameOf(snapshot, activity.placeName),
                     participants = participantPeople.map { it.candidate },
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
+                    ctx = ctx,
                 )
-                val reply = host.comms.runModuleGeneration(prompt, WechatActivityOps.USER_TURN)
-                val lines = if (reply.ok) WechatActivityOps.parseOpeningLines(reply.text) else emptyList()
+                val reply = if (sessionId != null) {
+                    host.comms.runModuleTask(
+                        sessionId, snapshot,
+                        WxModuleTask(
+                            kind = WxModuleTaskKinds.ACTIVITY_GROUP_OPENING,
+                            prompt = prompt,
+                            userTurn = WechatActivityOps.OPENING_USER_TURN,
+                            context = ctx,
+                            validate = { WechatActivityOps.hasOpeningPayload(it) },
+                        ),
+                    )
+                } else {
+                    host.comms.runModuleGeneration(prompt.joined(), WechatActivityOps.OPENING_USER_TURN)
+                }
+                val lines = if (reply.ok) {
+                    WechatActivityOps.parseOpeningLines(reply.text, participantPeople.map { it.candidate })
+                } else {
+                    host.reportError(reply.error)
+                    emptyList()
+                }
                 val updated = host.updatePhone {
                     WechatActivityOps.withActivityGroup(it, activityId, lines, it.nowMillis)
                 }
@@ -264,7 +340,11 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 「去现场」（live 时卡片按钮）：生成多角色偶遇开场，回调给 UI 填进正文输入框（M7 接线）。 */
+    /**
+     * 「去现场」（live 时卡片按钮）：生成开场，回调给 UI 填进正文输入框（M7 接线）。
+     * 2026-12-25 §3.3：开场改成与建群开场同格式 `名字: 内容` 行，落进活动群（AI 消息）
+     * 并回填正文输入框；群还没建时只回填不落群。
+     */
     fun goOnsite(activityId: String, onOpening: (String) -> Unit) {
         if (_busy.value) {
             onOpening("")
@@ -274,10 +354,16 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         host.scope.launch {
             try {
                 val snapshot = host.data.value
+                val sessionId = host.sessionId.value
                 val activity = snapshot.activities.firstOrNull { it.id == activityId } ?: run {
                     onOpening(""); return@launch
                 }
                 val people = participantsOf(snapshot, activity)
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.ACTIVITY_ENCOUNTER), WxModuleTaskKinds.ACTIVITY_ENCOUNTER)
+                    }.getOrNull()
+                } ?: WxModuleContext()
                 val prompt = WechatActivityOps.buildEncounterPrompt(
                     activity = activity,
                     placeName = placeNameOf(snapshot, activity.placeName),
@@ -285,15 +371,37 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     myPlaceName = myPlaceNameOf(snapshot),
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
+                    ctx = ctx,
                 )
-                val reply = host.comms.runModuleGeneration(prompt, WechatActivityOps.USER_TURN)
+                val reply = if (sessionId != null) {
+                    host.comms.runModuleTask(
+                        sessionId, snapshot,
+                        WxModuleTask(
+                            kind = WxModuleTaskKinds.ACTIVITY_ENCOUNTER,
+                            prompt = prompt,
+                            userTurn = WechatActivityOps.OPENING_USER_TURN,
+                            context = ctx,
+                            validate = { WechatActivityOps.hasOpeningPayload(it) },
+                        ),
+                    )
+                } else {
+                    host.comms.runModuleGeneration(prompt.joined(), WechatActivityOps.OPENING_USER_TURN)
+                }
                 if (!reply.ok) {
                     host.reportError(reply.error)
                     onOpening("")
                     return@launch
                 }
-                val opening = WechatActivityOps.parseEncounterOpening(reply.text)
-                if (opening.isBlank()) host.reportError(UiStrings.get(S.wx_error_parse_failed))
+                val lines = WechatActivityOps.parseOpeningLines(reply.text, people.map { it.candidate })
+                val opening = WechatActivityOps.openingText(lines)
+                if (opening.isBlank()) {
+                    host.reportError(UiStrings.get(S.wx_error_parse_failed))
+                } else {
+                    // 偶遇开场落进活动群（AI 消息）；群已建且行能对回人才落。
+                    if (activity.groupId.isNotBlank()) {
+                        host.updatePhone { WechatActivityOps.withGroupMessages(it, activity.groupId, lines, it.nowMillis) }
+                    }
+                }
                 onOpening(opening)
             } finally {
                 _busy.value = false
@@ -312,41 +420,65 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // 输入材料收集
     // ------------------------------------------------------------------
 
-    /** 动态刷新：共享上下文（角色卡 / 会话世界书 / 正文）+ 附近的人与联系人档案 + 氛围事件 + 微信时间。 */
-    private suspend fun collectInputs(): WechatLocalFeedOps.FeedInputs {
-        val data = host.data.value
-        val sessionId = host.sessionId.value
+    /**
+     * 动态刷新的任务输入（恒注部分，拍板 #5）：背景材料改走 `feedContext` 裁过的
+     * [WxModuleContext]，这里只收地点词典 / 名单行 / 同城事件 / 我的位置 / 时段。
+     */
+    private suspend fun collectInputs(data: WechatData): WechatLocalFeedOps.FeedInputs {
         val map = data.map
-        val shared = sessionId?.let {
-            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
-        } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
-
         val segmentKey = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         val myPlace = map?.places?.firstOrNull { it.name == map.myPlace }
         return WechatLocalFeedOps.FeedInputs(
-            worldBackground = shared.characterContext.trim(),
-            worldBookText = shared.worldText.trim(),
-            storySummary = shared.storyContext.trim(),
             placeDigest = localPlaces(map).joinToString("\n") { place ->
                 "- ${place.name}：${place.displayName}（${place.type}）"
             },
-            authorsDigest = feedAuthors(data)
-                .joinToString("\n") { author ->
-                    buildString {
-                        append("* ${author.id}｜${author.name}")
-                        if (author.placeName.isNotBlank()) append("，此刻在 ${author.placeName}")
-                        if (author.statusText.isNotBlank()) append("｜近况：${author.statusText}")
-                        if (author.persona.isNotBlank()) append("｜${shared.expand(author.persona).take(120)}")
-                    }
-                },
+            authorsDigest = rosterDigest(data),
             localEvents = data.localEvents.joinToString("\n") { "- ${it.text}" },
-            myIdentity = buildString {
-                if (data.userInfo.nickname.isNotBlank()) append(data.userInfo.nickname)
-                if (data.userInfo.description.isNotBlank()) append("\n").append(shared.expand(data.userInfo.description))
-            }.trim(),
             myPlaceName = myPlace?.displayName.orEmpty().ifBlank { map?.myFogRegion.orEmpty() },
             dayPart = WechatNearbyGenerator.dayPartLabel(segmentKey),
         )
+    }
+
+    /**
+     * 可发帖名单行（拍板 #6/#7：AI 抄名字，名单 = roster + 身份 / 关系 / 住处 / 此刻在 /
+     * 近况 / 人设一句话）。联系人行吃 `contactPromptLine(slim = true)` 的字段；附近的人行
+     * 用档案的 身份 / 地点 / 近况。宏展开需要共享上下文，这里按需取一次。
+     */
+    private suspend fun rosterDigest(data: WechatData): String {
+        val sessionId = host.sessionId.value
+        val shared = sessionId?.let {
+            runCatching { host.comms.sharedContext(it, data) }.getOrNull()
+        } ?: app.tellev.core.wechat.WxSharedContext(userName = data.userInfo.nickname.ifBlank { "User" })
+        return WechatLocalFeedOps.roster(data).take(24).mapNotNull { entry ->
+            when (entry.kind) {
+                WechatLocalFeedOps.KIND_CONTACT -> {
+                    val contact = data.contact(entry.id) ?: return@mapNotNull null
+                    buildString {
+                        append("* ${entry.name}")
+                        // 身份 / 关系 / 住处（瘦身行自带前导逗号；宏展开后截断）。
+                        WechatGreetingOps.contactPromptLine(data, contact, slim = true)?.let { line ->
+                            append(shared.expand(line).take(160))
+                        }
+                        WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first
+                            ?.takeIf { it.isNotBlank() }?.let { append("，此刻在 $it") }
+                        val persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                            WechatGreetingOps.contactRelationText(data, contact)
+                        }
+                        if (persona.isNotBlank()) append("｜${shared.expand(persona).take(120)}")
+                    }
+                }
+                else -> {
+                    val person = data.nearbyPeople.firstOrNull { it.id == entry.id } ?: return@mapNotNull null
+                    buildString {
+                        append("* ${entry.name}")
+                        person.profile.identity.takeIf { it.isNotBlank() }?.let { append("，身份 $it") }
+                        person.placeName.takeIf { it.isNotBlank() }?.let { append("，此刻在 $it") }
+                        person.statusText.takeIf { it.isNotBlank() }?.let { append("｜近况：$it") }
+                        append("｜${WechatGreetingProfile.personaOf(person, host).take(120)}")
+                    }
+                }
+            }
+        }.joinToString("\n")
     }
 
     /** 已转正且联系人还在档的附近条目：不再作为独立的附近人参与动态作者/召集（联系人是同一人）。 */
@@ -361,35 +493,6 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     private fun WxContact.isAwayFromCity(data: WechatData, nowMillis: Long): Boolean {
         if (placeRegion.isNotBlank()) return true
         return WechatRoutine.effectivePlace(data, contact = this, nowMillis = nowMillis)?.second.orEmpty().isNotBlank()
-    }
-
-    /** 可发帖的人：本地的附近的人 + 联系人（都给 id、名字、人设一句话、地点、近况）。 */
-    private suspend fun feedAuthors(data: WechatData): List<WechatLocalFeedOps.FeedAuthor> {
-        val authors = mutableListOf<WechatLocalFeedOps.FeedAuthor>()
-        val map = data.map
-        for (person in data.nearbyPeople.filter { it.region.isBlank() && !it.hasLinkedContact(data) }.take(24)) {
-            authors += WechatLocalFeedOps.FeedAuthor(
-                id = person.id,
-                name = person.name,
-                kind = WechatLocalFeedOps.KIND_NEARBY,
-                persona = WechatGreetingProfile.personaOf(person, host),
-                placeName = person.placeName,
-                statusText = person.statusText,
-            )
-        }
-        for (contact in data.contacts.filterNot { it.isAwayFromCity(data, data.nowMillis) }.take(16)) {
-            authors += WechatLocalFeedOps.FeedAuthor(
-                id = contact.id,
-                name = contact.displayName(),
-                kind = WechatLocalFeedOps.KIND_CONTACT,
-                persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
-                    WechatGreetingOps.contactRelationText(data, contact)
-                }.take(120),
-                placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
-                statusText = "",
-            )
-        }
-        return authors
     }
 
     /** 动态作者（附近的人或联系人）转成协议里的作者结构；查不到返回 null。 */
@@ -415,31 +518,42 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         )
     }
 
-    /** 召集候选：本地附近的人 + 联系人，去掉已是参与者的。 */
-    private suspend fun recruitCandidates(data: WechatData, activity: WxActivity): List<WechatActivityOps.Candidate> {
-        val map = data.map
+    /**
+     * 召集候选：名单（roster）减去已是参与者的，再排除发起人自己（§4 修订 #4——AI 发起的
+     * 活动里发起人此前也在候选里）。候选行按名字列（拍板 #6）。
+     */
+    private suspend fun recruitCandidates(
+        data: WechatData,
+        activity: WxActivity,
+        roster: List<WechatLocalFeedOps.RosterEntry>,
+    ): List<WechatActivityOps.Candidate> {
         val taken = activity.participantIds.toSet()
         val out = mutableListOf<WechatActivityOps.Candidate>()
-        for (person in data.nearbyPeople.filter { it.region.isBlank() && !it.hasLinkedContact(data) }) {
-            if (person.id in taken) continue
-            out += WechatActivityOps.Candidate(
-                id = person.id,
-                name = person.name,
-                persona = WechatGreetingProfile.personaOf(person, host).take(120),
-                placeName = person.placeName,
-                mood = person.mood?.mood.orEmpty(),
-            )
-        }
-        for (contact in data.contacts.filterNot { it.isAwayFromCity(data, data.nowMillis) }) {
-            if (contact.id in taken) continue
-            out += WechatActivityOps.Candidate(
-                id = contact.id,
-                name = contact.displayName(),
-                persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
-                    WechatGreetingOps.contactRelationText(data, contact)
-                }.take(120),
-                placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
-            )
+        for (entry in roster) {
+            if (entry.id in taken || entry.id == activity.organizerId) continue
+            when (entry.kind) {
+                WechatLocalFeedOps.KIND_CONTACT -> {
+                    val contact = data.contact(entry.id) ?: continue
+                    out += WechatActivityOps.Candidate(
+                        id = contact.id,
+                        name = entry.name,
+                        persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                            WechatGreetingOps.contactRelationText(data, contact)
+                        }.take(120),
+                        placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
+                    )
+                }
+                else -> {
+                    val person = data.nearbyPeople.firstOrNull { it.id == entry.id } ?: continue
+                    out += WechatActivityOps.Candidate(
+                        id = person.id,
+                        name = entry.name,
+                        persona = WechatGreetingProfile.personaOf(person, host).take(120),
+                        placeName = person.placeName,
+                        mood = person.mood?.mood.orEmpty(),
+                    )
+                }
+            }
         }
         return out
     }
@@ -496,7 +610,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // 骨架
     // ------------------------------------------------------------------
 
-    /** 动态刷新落盘：动态 + AI 顺带发起的活动一起写，最后记刷新段。 */
+    /** 动态刷新落盘：动态 + AI 顺带发起的活动一起写（拍板 #5：迁 runModuleTask，走预设管线）。 */
     private suspend fun generateFeed() {
         val data = host.data.value
         if (!data.timeSynced) {
@@ -507,25 +621,44 @@ internal class WxFeedModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_nearby_error_no_map))
             return
         }
-        val inputs = collectInputs()
-        val authors = feedAuthors(data).associateBy { it.id }
+        val sessionId = host.sessionId.value ?: run {
+            host.reportError(UiStrings.get(S.wx_nearby_error_no_session))
+            return
+        }
+        // feedContext 裁过的背景材料（拍板 #5）；ctx.feed 已是「已有动态」摘要（避开选题重复）。
+        val ctx = runCatching {
+            host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.FEED), WxModuleTaskKinds.FEED)
+        }.getOrDefault(WxModuleContext())
+        val inputs = collectInputs(data)
         // 内容版本（提示词设置顶部那一档）决定这批动态是纯文字 / 配图 / 配视频。
         val tier = normalizeTier(host.settingsStore.load().contentTier)
         val prompt = WechatLocalFeedOps.buildFeedPrompt(
             inputs = inputs,
             count = (WechatLocalFeedOps.FEED_MIN..WechatLocalFeedOps.FEED_MAX).random(),
+            myName = data.userInfo.nickname.ifBlank { "User" },
             tier = tier,
+            ctx = ctx,
         )
-        val reply = host.comms.runModuleGeneration(prompt, WechatLocalFeedOps.USER_TURN)
+        val reply = host.comms.runModuleTask(
+            sessionId, data,
+            WxModuleTask(
+                kind = WxModuleTaskKinds.FEED,
+                prompt = prompt,
+                userTurn = WechatLocalFeedOps.USER_TURN,
+                context = ctx,
+                validate = { WechatLocalFeedOps.hasFeedPayload(it) },
+            ),
+        )
         if (!reply.ok) {
             host.reportError(reply.error)
             return
         }
         val validPlaceNames = localPlaces(map).map { it.name }.toSet()
-        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, authors, validPlaceNames, tier)
+        val roster = WechatLocalFeedOps.roster(data)
+        val drafts = WechatLocalFeedOps.parseFeedDrafts(reply.text, roster, validPlaceNames, tier)
         val activityDrafts = WechatActivityOps.parseActivityDrafts(
             reply = reply.text,
-            authors = authors,
+            roster = roster,
             validPlaceNames = validPlaceNames,
             nowMillis = data.nowMillis,
         )

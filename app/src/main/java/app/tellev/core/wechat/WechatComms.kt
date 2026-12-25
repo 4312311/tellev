@@ -1708,7 +1708,15 @@ class WechatComms(
             ),
         ).messages
         return WechatPromptKit.withPresetModeHead(
-            WechatPromptKit.withPresetModeTail(out, wxModuleTaskTail(task.prompt.task)),
+            WechatPromptKit.withPresetModeTail(
+                out,
+                // 开场类不是 JSON 输出（2026-12-25 拍板 #4），收口句按 kind 选变体。
+                wxModuleTaskTail(
+                    task.prompt.task,
+                    jsonOnly = task.kind != WxModuleTaskKinds.ACTIVITY_GROUP_OPENING &&
+                        task.kind != WxModuleTaskKinds.ACTIVITY_ENCOUNTER,
+                ),
+            ),
             task.prompt.head,
         )
     }
