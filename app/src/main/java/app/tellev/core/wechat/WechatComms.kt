@@ -754,7 +754,9 @@ class WechatComms(
                 val tail = WechatGreetingOps.greetingFrameText(
                     settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
                     person = person,
-                    profileText = WechatGreetingOps.profileText(person),
+                    // 与普通路径同用 :739 已算好的 nearbyProfileText（材料 fix 2026-12-27）：
+                    // 世界书角色拿条目原文，不用结构化档案。
+                    profileText = profileText,
                     placeName = person.placeName,
                     data = data,
                     nowMillis = clock,
@@ -1023,10 +1025,14 @@ class WechatComms(
                 WechatGreetingOps.greetingFrameText(
                     settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
                     person = person,
-                    profileText = WechatGreetingOps.profileText(person),
+                    // 陌生人通话档案与文字附近聊天同一份（材料 fix 2026-12-27）：世界书来源
+                    // 的角色拿条目原文，不用生成时落好的结构化档案。
+                    profileText = nearbyProfileText(data, person),
                     placeName = person.placeName,
                     data = data,
                     nowMillis = nowMillis,
+                    // 主动敲门的原因随档案进请求（此前丢了）。
+                    knockReason = NearbyChatStore.view(data, chat.id)?.knockReason.orEmpty(),
                     callScene = true,
                 )
             }
@@ -1137,10 +1143,10 @@ class WechatComms(
         val tier = settings.slotTier(chatPromptSlot(chat))
         val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.effectiveMediaPromptFullCount)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
+        // 活动群【活动信息】段（拍板 #10）：文字回复与通话回复两分支共用（材料 fix
+        // 2026-12-27 补通话侧），和普通模式保持同一份 activityInfoText。
+        val activitySection = WechatActivityOps.activityInfoSection(data, chat, nowMillis)
         val tail = if (callRound == null) {
-            // 活动群（拍板 #10）：预设路径此前漏了【活动信息】段（普通路径在建 system prompt
-            // 时插入）。尾注里补上，和普通模式保持同一份 activityInfoText。
-            val activitySection = WechatActivityOps.activityInfoSection(data, chat, nowMillis)
             WechatPromptKit.presetModeTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
@@ -1162,13 +1168,18 @@ class WechatComms(
                     WechatGreetingOps.greetingFrameText(
                         settingsNearbyText = settings.promptText(WechatPromptSlot.NEARBY),
                         person = person,
-                        profileText = WechatGreetingOps.profileText(person),
+                        // 陌生人通话档案与文字附近聊天同一份 + 敲门原因（材料 fix 2026-12-27）。
+                        profileText = nearbyProfileText(data, person),
                         placeName = person.placeName,
                         data = data,
                         nowMillis = nowMillis,
+                        knockReason = NearbyChatStore.view(data, chat.id)?.knockReason.orEmpty(),
                         callScene = true,
                     )
                 }.orEmpty(),
+                // 通话尾注同样补位置声明与活动信息（材料 fix 2026-12-27）。
+                locationSection = chatLocationSection(data, chat),
+                activitySection = activitySection,
             )
         }
         val out = engine.build(

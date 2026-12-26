@@ -1857,7 +1857,10 @@ object WechatPromptKit {
         } else if (chat.type == WX_CHAT_SINGLE && chat.contactId.isNotEmpty()) {
             WechatLocationPrompt.singleChatTailSection(
                 vars.getValue("chatName"), data.map,
-                peerPlace = data.contact(chat.contactId)?.placeName.orEmpty(),
+                // 陌生人的位置回落附近档案（材料 fix 2026-12-27，与 chatLocationSection 同款）：
+                // 陌生人不在联系人表，此前恒「位置未知」。
+                peerPlace = data.contact(chat.contactId)?.placeName.orEmpty()
+                    .ifBlank { data.nearbyPeople.firstOrNull { it.id == chat.contactId }?.placeName.orEmpty() },
                 myPlace = data.map?.myPlace.orEmpty(),
             )?.let { sb.append("\n").append(it).append("\n") }
         }
@@ -2317,7 +2320,7 @@ object WechatPromptKit {
      * 预设模式的优先级声明，随格式尾注一起垫底：预设里强势的输出条目可能与微信格式
      * 冲突，模型动笔前读到的最后一句以此为准。
      */
-    private const val PRESET_MODE_PRIORITY =
+    internal const val PRESET_MODE_PRIORITY =
         "输出格式以上面的微信格式规范为准：回复先输出 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime> 时间标签" +
             "（预设要求先思考的，思考块放在时间标签之前），然后是 <wechat …> 块，以单独一行 </wechat> 结束；" +
             "预设要求的外层包裹标签（如 <game>…</game>）可以保留，里面必须是时间标签和完整的 <wechat> 块；" +
@@ -2492,6 +2495,8 @@ object WechatPromptKit {
      * [topicCards] = 话题卡开着（追加话题卡规则，与 CALL 槽位并列）；[hasActHistory] =
      * 历史里有动作消息（追加动作说明）；[xrayOn] = 透视开关开着（常开）
      * ——全部是代码侧常量，不进槽位。
+     * [locationSection] / [activitySection]（材料 fix 2026-12-27，与 [presetModeTail] 同款）：
+     * 窗口位置声明段 / 活动群【活动信息】段，垫在优先级声明之后，活动在前位置在后。
      */
     fun presetModeCallTail(
         settings: WechatSettings,
@@ -2505,6 +2510,10 @@ object WechatPromptKit {
         xrayOn: Boolean = false,
         /** 陌生人的视频通话框架（临时会话轮）：插在 SINGLE 槽文本之后、通话规则之前。 */
         headNote: String = "",
+        /** 窗口位置声明段（同 [presetModeTail]）：垫在优先级声明之后、整条尾注的最末。 */
+        locationSection: String = "",
+        /** 活动群【活动信息】段（同 [presetModeTail]）：位置声明之前。 */
+        activitySection: String = "",
     ): String =
         WECHAT_WORLD_LINE + "\n\n" +
             expandMacros(
@@ -2519,7 +2528,9 @@ object WechatPromptKit {
             (if (topicCards) "\n\n" + expandMacros(TOPIC_CARDS_RULE, vars) else "") +
             (if (xrayOn) "\n\n" + expandMacros(CALL_XRAY_RULE, vars) else "") +
             (if (retryNote.isBlank()) "" else "\n\n" + retryNote) +
-            "\n\n" + PRESET_MODE_PRIORITY
+            "\n\n" + PRESET_MODE_PRIORITY +
+            (if (activitySection.isBlank()) "" else "\n\n" + activitySection) +
+            (if (locationSection.isBlank()) "" else "\n\n" + locationSection)
 
     /**
      * 预设模式的格式尾注：单聊 / 群聊规则槽文本（用户预设照用，宏照展开）+ 优先级声明。

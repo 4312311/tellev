@@ -964,11 +964,23 @@ internal object WechatGreetingOps {
         if (person.impressions.isNotEmpty()) {
             append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))
         }
-        // [加好友] 教学句在槽位里常驻；还没提过且没被处理过才真的允许，处理过就压一句抑制。
+        // [加好友] 教学句在槽位里常驻；还没提过且没被处理过才真的允许，提过（pending 或
+        // 已处理）就压一句抑制（材料 fix 2026-12-27 决策 7：pending 期间也不许再提）。
+        val view = NearbyChatStore.view(data, person.id)
         val canAskFriend = person.promotedContactId == null &&
-            NearbyChatStore.view(data, person.id)?.friendRequestSettled != true
+            view?.friendRequestSettled != true &&
+            view?.pendingFriendRequest != true
         if (!canAskFriend) {
-            append("\n输出要求里的 [加好友] 你已经提过且有了结果，不要再提。")
+            append("\n输出要求里的 [加好友] 你已经提过申请")
+            append(
+                when {
+                    view?.friendRequestSettled == true -> "且有了结果"
+                    view?.pendingFriendRequest == true -> "、对方还没处理"
+                    // 转正联系人（申请已通过或用户手动加的）：已是好友。
+                    else -> "且对方已是你的好友"
+                },
+            )
+            append("，不要再提。")
         }
     }
 

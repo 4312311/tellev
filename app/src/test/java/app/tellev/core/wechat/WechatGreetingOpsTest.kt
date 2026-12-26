@@ -62,6 +62,7 @@ class WechatGreetingOpsTest {
             lastActiveSegment = chat.lastActiveSegment,
             knockReason = chat.knockReason,
             knockSeen = chat.knockSeen,
+            pendingFriendRequest = chat.pendingFriendRequest,
             friendRequestSettled = chat.friendRequestSettled,
             readMessageCount = chat.readMessageCount,
         ),
@@ -720,7 +721,7 @@ class WechatGreetingOpsTest {
             data = chatData,
             nowMillis = now,
         )
-        assertTrue(frame.contains("你已经提过且有了结果"))
+        assertTrue(frame.contains("你已经提过申请且有了结果"))
         // 没处理过：不带抑制行（教学句常驻在槽位里）。
         val fresh = WechatGreetingOps.greetingFrameText(
             settingsNearbyText = "",
@@ -730,7 +731,33 @@ class WechatGreetingOpsTest {
             data = dataWith(),
             nowMillis = now,
         )
-        assertFalse(fresh.contains("你已经提过且有了结果"))
+        assertFalse(fresh.contains("你已经提过申请"))
+    }
+
+    @Test fun `pending friend request also gets a suppression line`() {
+        // 材料 fix 2026-12-27 决策 7：提了还没处理（pending）同样禁止再提 [加好友]。
+        val chatData = dataWith(chats = listOf(
+            WxGreetingChat(personId = person.id, pendingFriendRequest = true),
+        ))
+        val frame = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "",
+            person = person,
+            profileText = "",
+            placeName = "",
+            data = chatData,
+            nowMillis = now,
+        )
+        assertTrue(frame.contains("你已经提过申请、对方还没处理，不要再提。"))
+        // 转正（已是好友）不误写成「还没处理」。
+        val promoted = WechatGreetingOps.greetingFrameText(
+            settingsNearbyText = "",
+            person = person.copy(promotedContactId = "p1"),
+            profileText = "",
+            placeName = "",
+            data = dataWith(),
+            nowMillis = now,
+        )
+        assertTrue(promoted.contains("你已经提过申请且对方已是你的好友"))
     }
 
     @Test fun `nearby slot text replaces the built-in frame and carries macros`() {
