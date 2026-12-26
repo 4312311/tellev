@@ -68,6 +68,7 @@ import app.tellev.core.wechat.WxMapIssue
 import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.core.wechat.map.WxMapTheme
+import app.tellev.feature.wechat.LocalWxPalette
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxBadge
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
@@ -195,6 +196,8 @@ internal fun WechatMapPage(
         if (map != null && layout != null) wxMapMePlaceName(map, layout) else ""
     }
     val meDisplayName = data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) }
+    // 导出地图数据用：底图色板按微信当前明暗取，导出的颜色才和屏幕上看到的一致。
+    val isDark = LocalWxPalette.current.isDark
     // 有未读敲门的人：点头像直接进打招呼会话（徽章已由呼吸圈取代，跳转行为保留）。
     val knockKeys = remember(data.chats) {
         NearbyChatStore.views(data).filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
@@ -373,7 +376,8 @@ internal fun WechatMapPage(
                                 viewModel.mapModule.planNewPlaces()
                             },
                         )
-                        // 复制地图与人物信息（纯文本 → 剪贴板，贴给 AI 分析用）。
+                        // 复制地图与人物信息（完整 JSON → 剪贴板：存档数据 + 底图几何 + 人物 + 画法，
+                        // 贴给别的 AI 照着重画用）。
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.wx_map_menu_copy)) },
                             enabled = map != null,
@@ -381,7 +385,9 @@ internal fun WechatMapPage(
                                 showMenu = false
                                 map?.let { m ->
                                     clipboard.setText(
-                                        AnnotatedString(wxMapExportText(m, layout, people, mePlaceName)),
+                                        AnnotatedString(
+                                            wxMapExportJson(data, m, layout, people, mePlaceName, meDisplayName, isDark),
+                                        ),
                                     )
                                     Toast.makeText(
                                         ctx,
