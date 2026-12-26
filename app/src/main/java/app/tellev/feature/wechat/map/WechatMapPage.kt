@@ -209,6 +209,10 @@ internal fun WechatMapPage(
             .filter { !it.knockSeen || WechatGreetingOps.unreadGreetingCount(data, it.personId) > 0 }
             .mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
     }
+    // 未读回复的一句话预览（V8 §4A.1）：头像上方冒漫画气泡，点气泡直接进打招呼会话。
+    val replyPreviews = remember(data.chats) {
+        wxMapReplyPreviews(NearbyChatStore.views(data)) { WechatGreetingOps.unreadGreetingCount(data, it) }
+    }
     // 本批新刷出来、还没看过的人 → 心情色扩散水波（看过档案 / 进过会话即熄，落盘重启仍在）。
     val newKeys = remember(data.nearbyPeople) {
         data.nearbyPeople.filter { it.isNew }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.id) }
@@ -451,6 +455,7 @@ internal fun WechatMapPage(
                         unreadKeys = unreadKeys,
                         newKeys = newKeys,
                         replyKeys = replyKeys,
+                        replyPreviews = replyPreviews,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {
@@ -467,6 +472,11 @@ internal fun WechatMapPage(
                             } else {
                                 selection = WxMapSelection.Person(person)
                             }
+                        },
+                        // 点未读回复气泡：直接进打招呼会话，不看档案卡（V8 §0.8）。
+                        onReplyTap = { person ->
+                            person.nearbyId?.let { greetingPersonId = it }
+                            selection = null
                         },
                         onMeTap = {
                             if (mePlaceName.isNotBlank() || map.myFogRegion.isNotBlank()) {

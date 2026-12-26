@@ -1,12 +1,18 @@
 package app.tellev.feature.wechat
 
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WxContact
+import app.tellev.core.wechat.WxGreetingChat
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxMoodState
 import app.tellev.core.wechat.WxNearbyPerson
 import app.tellev.core.wechat.WxNearbyProfile
+import app.tellev.core.wechat.WxMessage
 import app.tellev.core.wechat.WxPlace
+import app.tellev.feature.wechat.map.WX_MAP_AVATAR_SIZE_DP
+import app.tellev.feature.wechat.map.WX_MAP_BUBBLE_HEIGHT_DP
+import app.tellev.feature.wechat.map.WX_MAP_BUBBLE_ROW_GAP_DP
 import app.tellev.feature.wechat.map.WX_MAP_LABEL_DEFAULT_CENTER
 import app.tellev.feature.wechat.map.WX_MAP_LABEL_HEIGHT_DP
 import app.tellev.feature.wechat.map.WX_MAP_PIN_RADIUS_DP
@@ -43,7 +49,12 @@ import app.tellev.feature.wechat.map.wxMapPickTarget
 import app.tellev.feature.wechat.map.wxMapPinColor
 import app.tellev.feature.wechat.map.wxMapPlaceHitRadiusDp
 import app.tellev.feature.wechat.map.wxMapPlaceLabelOffsets
+import app.tellev.feature.wechat.map.wxMapNearbyPersonKey
 import app.tellev.feature.wechat.map.wxMapPxToNorm
+import app.tellev.feature.wechat.map.wxMapReplyBubbleCentersDp
+import app.tellev.feature.wechat.map.wxMapReplyPreviews
+import app.tellev.feature.wechat.map.wxMapReplyPreview
+import app.tellev.feature.wechat.map.wxMapBubbleWidthDp
 import app.tellev.feature.wechat.map.wxMapResolvePeople
 import app.tellev.feature.wechat.map.wxMapRoadWidthDp
 import app.tellev.feature.wechat.map.wxMapShowsBuildings
@@ -706,6 +717,77 @@ class WxMapUiTest {
         assertEquals(26f, wxMapPlaceHitRadiusDp("", "cafe"))
         assertEquals(36f, wxMapPlaceHitRadiusDp("", "market"))
         assertEquals(30f, wxMapPlaceHitRadiusDp("", ""))
+    }
+
+    // ----------------------------------------------------------------------
+    // V8 §4A：未读回复气泡的预览与几何
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun `reply preview collapses whitespace and truncates to 14 characters`() {
+        assertEquals("你好 世界", wxMapReplyPreview("你好\n  世界"))
+        val long = "一二三四五六七八九十甲乙丙丁戊"
+        assertEquals("一二三四五六七八九十甲乙丙丁…", wxMapReplyPreview(long))
+        assertEquals(15, wxMapReplyPreview(long).length)
+        assertEquals(long.take(14), wxMapReplyPreview(long.take(14)))
+        assertEquals("", wxMapReplyPreview("  \n "))
+    }
+
+    @Test
+    fun `reply previews pick the last text from them, else the unseen knock reason`() {
+        val msg = WxMessage(id = "m", senderId = WX_ME, text = "在吗")
+        val chats = listOf(
+            // 只有我发的 → 不出现。
+            WxGreetingChat(personId = "a", messages = listOf(msg), readMessageCount = 0),
+            // 对方有未读文字 → 那条。
+            WxGreetingChat(
+                personId = "b",
+                messages = listOf(WxMessage(id = "2", senderId = WX_ME, text = "你好"), WxMessage(id = "3", senderId = "b", text = "刚看到")),
+                readMessageCount = 1,
+            ),
+            // 没文字但未看敲门 → knockReason。
+            WxGreetingChat(personId = "c", messages = listOf(msg), readMessageCount = 1, knockSeen = false, knockReason = "想认识你"),
+            // 已看敲门且无未读 → 不出现。
+            WxGreetingChat(
+                personId = "d",
+                messages = listOf(WxMessage(id = "5", senderId = "d", text = "早")),
+                readMessageCount = 1,
+            ),
+        )
+        val unread = mapOf("b" to 1)
+        val previews = wxMapReplyPreviews(chats) { unread[it] ?: 0 }
+        assertEquals(
+            mapOf(wxMapNearbyPersonKey("b") to "刚看到", wxMapNearbyPersonKey("c") to "想认识你"),
+            previews,
+        )
+    }
+
+    @Test
+    fun `reply bubbles stack upwards and stay inside the canvas`() {
+        val texts = listOf("你好呀", "在忙什么")
+        val centers = wxMapReplyBubbleCentersDp(texts, 180f, 400f, 360f)
+        assertEquals(2, centers.size)
+        // 上下叠成一摞：行距 ≥ 气泡高 + 行距。
+        assertTrue(centers[0].y - centers[1].y >= WX_MAP_BUBBLE_HEIGHT_DP + WX_MAP_BUBBLE_ROW_GAP_DP - 1e-3f)
+        // 都在头像环上方。
+        val ringTop = -(WX_MAP_AVATAR_RING_RADIUS_DP + WX_MAP_AVATAR_SIZE_DP / 2f)
+        for (c in centers) assertTrue(c.y <= ringTop + 1e-3f)
+        // 图钉贴左 / 右边时，气泡矩形不越出 [4, wDp - 4]。
+        for (pinX in floatArrayOf(2f, 358f)) {
+            for ((k, c) in wxMapReplyBubbleCentersDp(texts, pinX, 400f, 360f).withIndex()) {
+                val halfW = wxMapBubbleWidthDp(texts[k]) / 2f
+                assertTrue("pinX=$pinX k=$k left", c.x - halfW >= 4f - 1e-3f)
+                assertTrue("pinX=$pinX k=$k right", c.x + halfW <= 360f - 4f + 1e-3f)
+            }
+        }
+    }
+
+    @Test
+    fun `reply bubbles flip below the pin when the stack would hit the top bar`() {
+        // pinY = 90dp、两条：不翻转时整摞顶端（90 - 86 - 13 = -9）低于顶部安全区 → 翻到图钉下方。
+        val centers = wxMapReplyBubbleCentersDp(listOf("甲", "乙"), 180f, 90f, 360f)
+        assertEquals(2, centers.size)
+        for (c in centers) assertTrue(c.y > 0f)
     }
 
     // ----------------------------------------------------------------------
