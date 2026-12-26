@@ -742,8 +742,9 @@ AI 选了 modern_dark 后画布强制黑底配浅色外壳、地名类别色在�
 拖动没边界一出画布就空白、默认全图塞一屏啥都小；附近的人的新回复只有头像跳。
 八期按四个提交修这些，不碰协议/提示词/铺开算法/i18n/存档字段。
 
-用户明确否决过、别自作主张加回来的：气泡的同屏数量上限、气泡的定时自动收起、
-modern_dark 强制暗底、把 parks 加回来、动 PLACE_GAP / SPREAD_*。
+下面这些都是用户明确否决过的旧做法，**不要保留、不要加回来**：
+① 七期里 modern_dark 不看微信明暗、一律暗纸面（必须改成 §0.1：所有主题跟微信明暗）；
+② 气泡的同屏数量上限；③ 气泡的定时自动收起；④ 无名的老 parks 绿块；⑤ 动 PLACE_GAP / SPREAD_*。
 
 做法：严格按设计文档 §3 → §4 → §4A → §4B，每步补 §5 对应的测试。每步跑：
   .\gradlew.bat :app:testDebugUnitTest --tests "app.tellev.core.wechat.map.*" --tests "app.tellev.feature.wechat.WxMapUiTest"
