@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,6 +102,7 @@ import app.tellev.feature.wechat.WxMapColors
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.wxMapBaseColorsFor
 import app.tellev.feature.wechat.wxMapColors
+import app.tellev.feature.wechat.wxMapLabelTint
 import java.io.File
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -286,8 +288,8 @@ internal fun wxMapFogPillCenterPx(
 // 安全区（V7 §5.6）：屏幕固定件占掉的可摆放区域（dp）
 // ----------------------------------------------------------------------
 
-/** 顶部筛选条高度（dp，chips 行 + 内边距）。 */
-internal const val WX_MAP_TOP_BAR_DP = 46f
+/** 顶部筛选条高度（dp，chips 行 + 内边距 + V8 §3.5 的淡底呼吸空间）。 */
+internal const val WX_MAP_TOP_BAR_DP = 56f
 /** 左下图例 + 比例尺占掉的高度（dp）。 */
 internal const val WX_MAP_BOTTOM_SAFE_DP = 76f
 
@@ -344,6 +346,8 @@ internal fun wxMapPlaceLabelOffsets(
     pxPerDp: Float,
     /** 额外的不可压占位（dp 绝对坐标；「我」的头像 + 名牌、顶部筛选条等）。 */
     extraObstacles: List<WxMapLabelRect> = emptyList(),
+    /** 地点名 → 它的占地矩形（dp 绝对坐标；V8 §3.3：别家的占地是障碍，自家的不是）。 */
+    parcelOf: (String) -> WxMapLabelRect? = { null },
 ): Map<String, Offset> {
     val out = LinkedHashMap<String, Offset>()
     if (places.isEmpty()) return out
@@ -355,6 +359,9 @@ internal fun wxMapPlaceLabelOffsets(
     val hDp = heightPx / pxPerDp
     val canvasRect = WxMapLabelRect(0f, 0f, wDp, hDp)
     val anchors = places.map { Offset(it.x * wDp, it.y * hDp) }
+    // 各家的占地矩形按 places 顺序预计算；打分时只算别人家的（不进 obstacles——
+    // 那个列表不区分是谁的，而且会被后面已放好的标签复用）。
+    val parcels = places.map { parcelOf(it.placeName) }
     val obstacles = ArrayList<WxMapLabelRect>(places.size * 2 + extraObstacles.size)
     obstacles += extraObstacles
     // 图钉圆章占位：任何标签都不该盖住图钉。
@@ -391,6 +398,10 @@ internal fun wxMapPlaceLabelOffsets(
             val rect = WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
             var score = 0f
             for (o in obstacles) score += rect.overlapArea(o)
+            // 别家的地块也算障碍：地块变大后，别的地点的名字不该压在这块地上（自家的允许）。
+            for ((j, parcel) in parcels.withIndex()) {
+                if (j != i && parcel != null) score += rect.overlapArea(parcel)
+            }
             // 超出画布的标签部分也算代价，避免被推到看不见的地方。
             val inside = rect.overlapArea(canvasRect)
             val total = (rect.right - rect.left) * (rect.bottom - rect.top)
@@ -819,6 +830,18 @@ internal fun WxMapCanvas(
             heightPx = canvasPx.y.toFloat(),
             pxPerDp = density.density,
             extraObstacles = extra,
+            // 别家的占地是地名障碍，自家的不是（V8 §3.3：默认位就在图钉正下方，
+            // 把自己的地当障碍会把所有名字推得到处飞）。
+            parcelOf = { name ->
+                layout.footprints.firstOrNull { it.placeName == name }?.let { fp ->
+                    WxMapLabelRect(
+                        (fp.center.x - fp.halfW) * canvasPx.x / pxPerDp,
+                        (fp.center.y - fp.halfH) * canvasPx.y / pxPerDp,
+                        (fp.center.x + fp.halfW) * canvasPx.x / pxPerDp,
+                        (fp.center.y + fp.halfH) * canvasPx.y / pxPerDp,
+                    )
+                }
+            },
         )
     }
     // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
@@ -1083,6 +1106,20 @@ internal fun WxMapCanvas(
         }
         // 顶部类型筛选 chips：全部 / 有人 N / 家（V6 §2.3，myHomes 非空时才有）/ 各类型（横滑）。
         if (filterTypes.size > 1 || typeFilter != null || peopleOnly || map.myHomes.isNotEmpty()) {
+            // 淡底板（V8 §3.5b）：胶囊行压在底图上，地名不再从胶囊后面透出来；
+            // 用地图纸面色（不是 Wx.bg0），让胶囊带和底图是一张纸。
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to base.paper.copy(alpha = 0.92f),
+                            1f to base.paper.copy(alpha = 0f),
+                        ),
+                    ),
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1306,10 +1343,8 @@ private fun WxMapScaleBarView(
     val tickColor = Wx.fg1
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .background(Wx.bg2.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
-            .border(1.dp, Wx.line, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+        // V8 §3.5c 减重：白卡片底和描边去掉，只留一条细线 + 数字。
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Canvas(Modifier.size(bar.lengthDp.dp, 6.dp)) {
             val y = size.height / 2f
@@ -1321,8 +1356,8 @@ private fun WxMapScaleBarView(
         }
         Text(
             label,
-            fontSize = 9.sp,
-            color = Wx.fg2,
+            fontSize = 10.sp,
+            color = Wx.fg1,
             maxLines = 1,
             modifier = Modifier.padding(start = 5.dp),
         )
@@ -1334,8 +1369,9 @@ private fun WxMapScaleBarView(
 // ----------------------------------------------------------------------
 
 /**
- * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 公园 → 占地 → 河 → 道路（case 宽一档 + fill）。
+ * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 占地 → 河 → 道路（case 宽一档 + fill）。
  * 颜色全部来自 [WxMapBaseColors]（随地图 theme 换皮肤）；图钉类别色 / 心情色不在这里。
+ * V8 §3.4：无名的老 parks 绿块已删——绿色只归公园类地点的占地（BLOB）和地形「林」。
  */
 private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
     drawRect(base.paper)
@@ -1373,29 +1409,7 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
         drawPath(path, base.block)
         drawPath(path, base.blockLine, style = Stroke(1.dp.toPx()))
     }
-    // 公园：圆角绿地 + 小树点。
-    for (p in layout.parks) {
-        val center = Offset(p.center.x * size.width, p.center.y * size.height)
-        drawCircle(base.park, p.radius * size.width, center)
-        if (p.outline.isNotEmpty()) {
-            drawPath(
-                wxMapPolygonPath(p.outline, size.width, size.height),
-                base.parkTree,
-                alpha = 0.6f,
-                style = Stroke(1.dp.toPx()),
-            )
-        }
-        // 小树点按确定性位置撒几颗（不引入随机，重算不跳）。
-        for (i in 0 until 4) {
-            val angle = i * 1.7f
-            val rr = p.radius * size.width * 0.5f
-            drawCircle(
-                base.parkTree,
-                2.dp.toPx(),
-                Offset(center.x + rr * kotlin.math.cos(angle), center.y + rr * kotlin.math.sin(angle)),
-            )
-        }
-    }
+    // 公园绿地随 V8 §3.4 删除：绿色只出现在公园类地点的占地和地形「林」。
     // 占地（V7 §4.5）：公园圆斑 / 院块 / 楼块 / 小店方点，画在地点图钉下面。
     for (fp in layout.footprints) {
         val cx = fp.center.x * size.width
@@ -1406,6 +1420,16 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
             WxFootprint.SHAPE_BLOB -> {
                 drawCircle(base.park, hw, Offset(cx, cy))
                 drawCircle(base.parkTree, hw, Offset(cx, cy), style = Stroke(1.dp.toPx()))
+                // 公园树点（V8 §3.4：从老 parks 层挪进公园占地，钉在地点脚下）。
+                for (i in 0 until 4) {
+                    val angle = i * 1.7f
+                    val rr = hw * 0.5f
+                    drawCircle(
+                        base.parkTree,
+                        2.dp.toPx(),
+                        Offset(cx + rr * kotlin.math.cos(angle), cy + rr * kotlin.math.sin(angle)),
+                    )
+                }
             }
             WxFootprint.SHAPE_YARD -> {
                 val topLeft = Offset(cx - hw, cy - hh)
@@ -1494,8 +1518,8 @@ internal const val WX_MAP_AVATAR_SIZE_DP = 24f
 /** 「+N」气泡直径（dp）：比头像小一号，与头像同环。 */
 internal const val WX_MAP_AVATAR_MORE_SIZE_DP = 20f
 
-/** 头像环半径（dp，V7 §5.5：围着地图钉摆、集中在上半圈，避免压住下方地名）。 */
-internal const val WX_MAP_AVATAR_RING_RADIUS_DP = 17f
+/** 头像环半径（dp，V7 §5.5：围着地图钉摆、集中在上半圈，避免压住下方地名；V8 §3.6 加大到不压图钉）。 */
+internal const val WX_MAP_AVATAR_RING_RADIUS_DP = 22f
 
 /** 环形头像最多直接摆几个（≥4 人只摆前 3 个 + 「+N」气泡）。 */
 internal const val WX_MAP_AVATAR_RING_MAX = 3
@@ -1783,10 +1807,11 @@ private fun WxMapPin(
             }
         }
         // 名字浮字：按避让偏移落位（中心对齐）；描边 + 类型色实心字，没有白药丸底。
+        // 暗纸面上类别色向白提亮（V8 §3.2），圆章本身的类别色不变。
         if (wxMapLodShowsLabel(lod, place.type, place.size)) {
             WxMapPlaceLabel(
                 text = place.displayName,
-                tint = tint,
+                tint = wxMapLabelTint(tint, base.paper),
                 halo = base.pinBg,
                 modifier = Modifier.graphicsLayer {
                     translationX = labelCenter.x.dp.toPx() - size.width / 2f

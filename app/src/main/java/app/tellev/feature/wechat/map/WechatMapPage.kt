@@ -286,6 +286,8 @@ internal fun WechatMapPage(
             subtitle = subtitle,
             onSubtitleClick = onRenameSubtitle,
             onBack = onBack,
+            // V8 §3.5a：世界名副标题避让右侧「附近的人」按钮，不再撞在一起。
+            avoidActions = true,
             actions = {
                 // 右上角「附近的人」胶囊：圆角描边 + 小图标；首次 / 完全重新生成地图成功后
                 // 持续闪烁引导进附近页（openNearby 清除 nearbyHint）。

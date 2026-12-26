@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -174,11 +175,14 @@ internal fun WxTopBar(
     center: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: Boolean = false,
+    /** 标题列避让右侧按钮（V8 §3.5a：地图页副标题「世界名」不再撞「附近的人」胶囊）；默认 false 其它页面不变。 */
+    avoidActions: Boolean = false,
 ) {
     val bg = if (overlay) Color.Transparent else Wx.bg0
     val ink = if (overlay) Color.White else Wx.fg0
     // 带副标题的顶栏加高 16dp：标题/副标题居中，底下留出呼吸空间（之前副标题贴着消息区）。
     val barHeight = WxDim.TOP_BAR + if (subtitle != null) 16 else 0
+    var actionsWidthPx by remember { mutableStateOf(0) }
     Column(modifier = modifier.background(bg)) {
         Box(
             modifier = Modifier
@@ -186,10 +190,23 @@ internal fun WxTopBar(
                 .fillMaxWidth()
                 .height(barHeight.dp),
         ) {
+            val density = LocalDensity.current
             // 标题按整条顶栏居中（正版的排法）：左右图标浮在两端，不挤占标题的居中区域。
             // fillMaxSize + wrapContentSize 让长标题有完整宽度可省略，同时保持居中。
             Column(
-                modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .wrapContentSize(Alignment.Center)
+                    .then(
+                        if (avoidActions) {
+                            Modifier.padding(
+                                start = if (onBack != null) WxDim.TOP_BAR.dp else 0.dp,
+                                end = with(density) { actionsWidthPx.toDp() },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (center != null) {
@@ -220,6 +237,8 @@ internal fun WxTopBar(
                         subtitle,
                         fontSize = 11.sp,
                         color = if (overlay) Color.White.copy(alpha = 0.8f) else Wx.fg1,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = if (onSubtitleClick != null) {
                             Modifier.clickable(onClick = onSubtitleClick)
                         } else {
@@ -242,7 +261,8 @@ internal fun WxTopBar(
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .height(barHeight.dp),
+                    .height(barHeight.dp)
+                    .onSizeChanged { actionsWidthPx = it.width },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 actions()

@@ -239,56 +239,8 @@ internal object WxMapLayoutMath {
     }
 
     // ------------------------------------------------------------------
-    // 环境：禁区网格 / 河 / 公园 / 片区外形
+    // 环境：河 / 片区外形
     // ------------------------------------------------------------------
-
-    /** 禁区网格（§14.4）：cell = grid[row][col]，脏 = 距任意地点 < PLACE_BUFFER 或距任意道路 < ROAD_BUFFER。 */
-    fun forbiddenGrid(pins: List<WxPoint>, roads: List<List<WxPoint>>): Array<BooleanArray> {
-        val grid = Array(WxMapRules.GRID) { BooleanArray(WxMapRules.GRID) }
-        for (row in 0 until WxMapRules.GRID) {
-            for (col in 0 until WxMapRules.GRID) {
-                val cx = (col + 0.5f) / WxMapRules.GRID
-                val cy = (row + 0.5f) / WxMapRules.GRID
-                val dirty = pins.any { dist(cx, cy, it.x, it.y) < WxMapRules.PLACE_BUFFER } ||
-                    roads.any { polylineDist(cx, cy, it) < WxMapRules.ROAD_BUFFER }
-                grid[row][col] = dirty
-            }
-        }
-        return grid
-    }
-
-    /** 从干净格里找连续 ≥2 格的 4 邻域簇（公园候选），大簇在前。 */
-    fun cleanCellClusters(grid: Array<BooleanArray>): List<List<Pair<Int, Int>>> {
-        val n = WxMapRules.GRID
-        val seen = Array(n) { BooleanArray(n) }
-        val clusters = mutableListOf<List<Pair<Int, Int>>>()
-        for (row in 0 until n) {
-            for (col in 0 until n) {
-                if (grid[row][col] || seen[row][col]) continue
-                val cluster = mutableListOf<Pair<Int, Int>>()
-                val queue = ArrayDeque<Pair<Int, Int>>()
-                queue.addLast(row to col)
-                seen[row][col] = true
-                while (queue.isNotEmpty()) {
-                    val (r, c) = queue.removeFirst()
-                    cluster += r to c
-                    for ((dr, dc) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) {
-                        val nr = r + dr
-                        val nc = c + dc
-                        if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue
-                        if (grid[nr][nc] || seen[nr][nc]) continue
-                        seen[nr][nc] = true
-                        queue.addLast(nr to nc)
-                    }
-                }
-                if (cluster.size >= 2) clusters += cluster
-            }
-        }
-        return clusters.sortedWith(
-            compareByDescending<List<Pair<Int, Int>>> { it.size }
-                .thenByDescending { it.first().first * n + it.first().second },
-        )
-    }
 
     /** 河候选（§14.4）：横向 / 纵向 / 斜向的贝塞尔带中心线，形状由 [seed] 决定；合法性由调用方按图钉避让过滤。 */
     fun riverCandidates(seed: Int): List<List<WxPoint>> {
@@ -360,18 +312,6 @@ internal object WxMapLayoutMath {
             WxPoint(cx - halfW, cy + halfH - r),
             WxPoint(cx - halfW, cy - halfH + r),
         )
-    }
-
-    /** 圆角多边形（公园外形，§14.4：半径 4%~8%，带种子抖动的近圆）。 */
-    fun roundedBlob(cx: Float, cy: Float, radius: Float, seed: Int, segments: Int = 12): List<WxPoint> {
-        val rnd = Random(seed)
-        val out = mutableListOf<WxPoint>()
-        for (i in 0 until segments) {
-            val angle = (2.0 * Math.PI * i / segments).toFloat()
-            val r = radius * (0.85f + 0.3f * rnd.nextFloat())
-            out += WxPoint(cx + cos(angle) * r, cy + sin(angle) * r)
-        }
-        return out
     }
 
     // ------------------------------------------------------------------

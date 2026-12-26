@@ -45,8 +45,10 @@ import app.tellev.feature.wechat.map.wxMapPxToNorm
 import app.tellev.feature.wechat.map.wxMapResolvePeople
 import app.tellev.feature.wechat.map.wxMapRoadWidthDp
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
 import app.tellev.core.wechat.map.WxMapLayout
+import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.map.wxMapDistrictLabelCenters
@@ -466,6 +468,31 @@ class WxMapUiTest {
         assertEquals((0.7f + 0.7f + 0.9f) / 3f * 800f, c.y, 1e-3f)
     }
 
+    @Test
+    fun `footprint rects of other places block labels but own footprint does not`() {
+        // V8 §3.3：地块变大后，别家的占地是地名障碍、自家的不是——
+        // 否则自己的名字被自己的地块推得到处飞。
+        val pins = listOf(
+            WxPlacedPin("甲", 0.5f, 0.5f, ""),
+            WxPlacedPin("乙", 0.5f, 0.2f, ""),
+        )
+        val labels = mapOf("甲" to "甲", "乙" to "乙")
+        fun parcelFor(name: String, owner: String) =
+            if (name == owner) WxMapLabelRect(195f, 413f, 205f, 431f) else null
+        // 障碍矩形正好罩住「甲」默认位（图钉正下方）的标签：占地属于「乙」时「甲」要让位。
+        val blocked = wxMapPlaceLabelOffsets(
+            pins, { labels.getValue(it) }, 400f, 800f, pxPerDp = 1f,
+            parcelOf = { name -> parcelFor(name, "乙") },
+        )
+        assertTrue(blocked.getValue("甲") != WX_MAP_LABEL_DEFAULT_CENTER)
+        // 同样的矩形属于「甲」自己：默认位不动。
+        val own = wxMapPlaceLabelOffsets(
+            pins, { labels.getValue(it) }, 400f, 800f, pxPerDp = 1f,
+            parcelOf = { name -> parcelFor(name, "甲") },
+        )
+        assertEquals(WX_MAP_LABEL_DEFAULT_CENTER, own.getValue("甲"))
+    }
+
     // ----------------------------------------------------------------------
     // 「我」的位置
     // ----------------------------------------------------------------------
@@ -474,7 +501,6 @@ class WxMapUiTest {
         places = pins.toList(),
         roads = emptyList(),
         river = null,
-        parks = emptyList(),
         districts = emptyList(),
         fogAnchors = emptyList(),
         corrected = false,
@@ -604,6 +630,31 @@ class WxMapUiTest {
     // ----------------------------------------------------------------------
     // 配色 / 线宽映射
     // ----------------------------------------------------------------------
+
+    @Test
+    fun `label tint lightens category colours on dark paper and stays on light paper`() {
+        // V8 §3.2：类别色按白底调的，暗纸面向白提亮 45%；浅纸面原样返回。
+        val tint = androidx.compose.ui.graphics.Color(0xFF3F7DD5)
+        val lightened = wxMapLabelTint(tint, androidx.compose.ui.graphics.Color(0xFF1D1B18))
+        assertTrue(lightened.red > tint.red)
+        assertTrue(lightened.green > tint.green)
+        assertTrue(lightened.blue > tint.blue)
+        assertEquals(tint, wxMapLabelTint(tint, androidx.compose.ui.graphics.Color(0xFFF8F4EC)))
+    }
+
+    @Test
+    fun `base palette follows wechat mode for every theme`() {
+        // V8 §3.1：主题只管色相，明暗一律跟微信当前模式（modern_dark 不再强制黑底、
+        // fantasy_parchment 不再强制浅色）；modern_dark 与 modern_warm 是两套不同的色相。
+        val themes = WxMapTheme.ALL
+        for (theme in themes) {
+            assertTrue("$theme light", wxMapBaseColors(theme, false).paper.luminance() > 0.5f)
+            assertTrue("$theme dark", wxMapBaseColors(theme, true).paper.luminance() < 0.2f)
+        }
+        assertTrue(
+            wxMapBaseColors(WxMapTheme.MODERN_DARK, false) != wxMapBaseColors(WxMapTheme.MODERN_WARM, false),
+        )
+    }
 
     @Test
     fun `pin and mood colors map by type and mood`() {

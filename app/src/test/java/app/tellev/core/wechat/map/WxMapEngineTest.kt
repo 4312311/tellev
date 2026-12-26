@@ -331,19 +331,6 @@ class WxMapEngineTest {
         }
     }
 
-    @Test fun `parks keep a distance from the pins`() {
-        val world = map(places = listOf(place("p1", "家", 0.2f, 0.2f), place("p2", "公司", 0.8f, 0.8f)))
-        val layout = engine.layout(world)
-        assertTrue(layout.parks.size <= WxMapRules.PARK_MAX_COUNT)
-        for (park in layout.parks) {
-            assertTrue(park.radius >= WxMapRules.PARK_RADIUS_MIN - 1e-4f)
-            for (pin in layout.places) {
-                val d = WxMapLayoutMath.dist(park.center.x, park.center.y, pin.x, pin.y)
-                assertTrue(d >= park.radius - 0.02f)
-            }
-        }
-    }
-
     @Test fun `districts only render for ai named districts and cover their places`() {
         val world = map(
             places = listOf(place("p1", "家", 0.3f, 0.3f), place("p2", "公司", 0.4f, 0.4f)),
@@ -514,6 +501,18 @@ class WxMapEngineTest {
         assertEquals(WxFootprint.SHAPE_BLOB, layout.footprints.first { it.placeName == "滨江广场" }.shape)
         assertEquals(WxFootprint.SHAPE_DOT, layout.footprints.first { it.placeName == "滨江便利店" }.shape)
         assertEquals(WxFootprint.SHAPE_YARD, layout.footprints.first { it.placeName == "星河公寓" }.shape)
+        // V8 §3.3：相距很远的地点吃满尺寸表（不受邻居 cap）：S/M/L × 形状系数。
+        val far = map(
+            places = listOf(
+                WxPlace(name = "小店", type = "shop", size = "S", x = 0.2f, y = 0.2f),
+                WxPlace(name = "公寓", type = "apartment", size = "M", x = 0.5f, y = 0.5f),
+                WxPlace(name = "广场", type = "park", size = "L", x = 0.8f, y = 0.8f),
+            ),
+        )
+        val farFootprints = engine.layout(far).footprints.associateBy { it.placeName }
+        assertEquals(WxMapRules.FOOTPRINT_S * 0.72f, farFootprints.getValue("小店").halfW, 1e-4f)
+        assertEquals(WxMapRules.FOOTPRINT_M, farFootprints.getValue("公寓").halfW, 1e-4f)
+        assertEquals(WxMapRules.FOOTPRINT_L, farFootprints.getValue("广场").halfW, 1e-4f)
     }
 
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {

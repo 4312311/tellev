@@ -8,6 +8,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.WX_WX_THEME_CLASSIC
 import app.tellev.core.wechat.WX_WX_THEME_NIGHT
 import app.tellev.core.wechat.map.WxMapTheme
@@ -359,25 +361,59 @@ val WxMapBaseModernWarmLight = WxMapBaseColors(
 /** 现代暖调 · 暗：夜间深色暖纸面。 */
 val WxMapBaseModernWarmDark = WxMapBaseColors(
     paper = Color(0xFF1D1B18),
-    block = Color(0xFF26231F),
-    blockLine = Color(0xFF332F29),
-    roadCase = Color(0xFF3A352D),
-    roadFill = Color(0xFF443E35),
-    water = Color(0xFF1D3242),
-    waterEdge = Color(0xFF27455A),
-    park = Color(0xFF22331F),
-    parkTree = Color(0xFF2F462B),
+    block = Color(0xFF2E2A25),
+    blockLine = Color(0xFF4A433A),
+    roadCase = Color(0xFF403A31),
+    roadFill = Color(0xFF5E564A),
+    water = Color(0xFF20394D),
+    waterEdge = Color(0xFF2E5470),
+    park = Color(0xFF2A4026),
+    parkTree = Color(0xFF3E5A38),
     fog = Color(0xB3191713),
-    pinBg = Color(0xFF2C2A26),
+    pinBg = Color(0xFF1D1B18),
     labelBg = Color(0xCC262320),
-    labelFg = Color(0xCCFFFFFF),
+    labelFg = Color(0xE6FFFFFF),
+)
+
+/** 现代冷调 · 亮：冷灰蓝的都市纸面（V8 §3.1：modern_dark 在浅色微信下用它，不再是黑底）。 */
+val WxMapBaseModernCoolLight = WxMapBaseColors(
+    paper = Color(0xFFF2F4F6),
+    block = Color(0xFFE6EAEE),
+    blockLine = Color(0xFFC9D1D8),
+    roadCase = Color(0xFFDCE1E5),
+    roadFill = Color(0xFFFFFFFF),
+    water = Color(0xFFC9DDF0),
+    waterEdge = Color(0xFFADC7DD),
+    park = Color(0xFFD8E8D4),
+    parkTree = Color(0xFFA6C4A1),
+    fog = Color(0xCCF2F5F7),
+    pinBg = Color(0xFFFFFFFF),
+    labelBg = Color(0xF2FFFFFF),
+    labelFg = Color(0xFF1A1D20),
+)
+
+/** 现代冷调 · 暗：夜间冷灰蓝纸面。 */
+val WxMapBaseModernCoolDark = WxMapBaseColors(
+    paper = Color(0xFF181A1D),
+    block = Color(0xFF22262A),
+    blockLine = Color(0xFF3E454C),
+    roadCase = Color(0xFF2E343A),
+    roadFill = Color(0xFF525A62),
+    water = Color(0xFF1C2E3D),
+    waterEdge = Color(0xFF2A4558),
+    park = Color(0xFF203024),
+    parkTree = Color(0xFF314838),
+    fog = Color(0xB3141618),
+    pinBg = Color(0xFF22262A),
+    labelBg = Color(0xCC1E2124),
+    labelFg = Color(0xE6FFFFFF),
 )
 
 /** 古代水墨 · 明：宣纸色 + 淡墨路。 */
 val WxMapBaseAncientInkLight = WxMapBaseColors(
     paper = Color(0xFFF5EFE0),
     block = Color(0xFFEBE3D2),
-    blockLine = Color(0xFFD8CEB8),
+    blockLine = Color(0xFFCCBFA6),
     roadCase = Color(0xFFF3EDDD),
     roadFill = Color(0xFF8C8270),
     water = Color(0xFFC9DDE0),
@@ -393,32 +429,34 @@ val WxMapBaseAncientInkLight = WxMapBaseColors(
 /** 古代水墨 · 暗：墨夜纸面 + 灰墨路。 */
 val WxMapBaseAncientInkDark = WxMapBaseColors(
     paper = Color(0xFF1A1917),
-    block = Color(0xFF232220),
-    blockLine = Color(0xFF34312B),
+    block = Color(0xFF282623),
+    blockLine = Color(0xFF45413A),
     roadCase = Color(0xFF3A362F),
-    roadFill = Color(0xFF59534A),
-    water = Color(0xFF1E2E32),
-    waterEdge = Color(0xFF2B4146),
-    park = Color(0xFF23291F),
-    parkTree = Color(0xFF39422F),
+    roadFill = Color(0xFF6E675C),
+    water = Color(0xFF22383C),
+    waterEdge = Color(0xFF325256),
+    park = Color(0xFF2B3324),
+    parkTree = Color(0xFF45503A),
     fog = Color(0xB31A1916),
-    pinBg = Color(0xFF2B2926),
+    pinBg = Color(0xFF1A1917),
     labelBg = Color(0xCC23211E),
-    labelFg = Color(0xCCF2EBDD),
+    labelFg = Color(0xE6F2EBDD),
 )
 
 /**
- * 主题 → 底图色板（V7 §5.1）：
- * - modern_warm 明/暗；modern_dark → modern_warm 暗版；
- * - ancient_ink 明/暗；xianxia_scroll → ancient_ink（跟随明暗）；fantasy_parchment → ancient_ink 明版。
+ * 主题 → 底图色板（V8 §3.1：色相归主题，**明暗一律跟微信当前模式**——
+ * AI 生成那一刻判的「夜景城市」跟用户什么时候打开无关）：
+ * - modern_warm 暖米色明/暗；modern_dark 冷灰蓝明/暗（不再等于黑底）；
+ * - ancient_ink / xianxia_scroll 水墨宣纸明/暗；fantasy_parchment 也走水墨（跟随明暗）。
  * TODO(七期二期)：补修仙卷轴 / 西幻羊皮纸的专属色板。
  */
 fun wxMapBaseColors(theme: String, isDark: Boolean): WxMapBaseColors =
     when (WxMapTheme.normalize(theme)) {
-        WxMapTheme.MODERN_DARK -> WxMapBaseModernWarmDark
+        WxMapTheme.MODERN_DARK -> if (isDark) WxMapBaseModernCoolDark else WxMapBaseModernCoolLight
         WxMapTheme.ANCIENT_INK, WxMapTheme.XIANXIA_SCROLL ->
             if (isDark) WxMapBaseAncientInkDark else WxMapBaseAncientInkLight
-        WxMapTheme.FANTASY_PARCHMENT -> WxMapBaseAncientInkLight
+        WxMapTheme.FANTASY_PARCHMENT ->
+            if (isDark) WxMapBaseAncientInkDark else WxMapBaseAncientInkLight
         else -> if (isDark) WxMapBaseModernWarmDark else WxMapBaseModernWarmLight
     }
 
@@ -427,6 +465,13 @@ fun wxMapBaseColors(theme: String, isDark: Boolean): WxMapBaseColors =
 @ReadOnlyComposable
 fun wxMapBaseColorsFor(theme: String): WxMapBaseColors =
     wxMapBaseColors(theme, LocalWxPalette.current.isDark)
+
+/**
+ * 地名文字色（V8 §3.2）：类别色是按白底调的，暗纸面上直接用会看不清——纸面暗时向白提亮 45%，
+ * 类别辨识不丢；浅纸面原样返回。图钉圆章本身不提亮（仍是 [WxMapColors] 的类别色）。
+ */
+fun wxMapLabelTint(tint: Color, paper: Color): Color =
+    if (paper.luminance() < 0.35f) lerp(tint, Color.White, 0.45f) else tint
 
 /** 尺寸与字号常量（dp / sp，来自 WeUI 与微信小程序设计指南）。 */
 object WxDim {

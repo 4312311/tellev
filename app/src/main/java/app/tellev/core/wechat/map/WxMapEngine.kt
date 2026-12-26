@@ -24,7 +24,6 @@ data class WxMapLayout(
     val roads: List<WxRoadPath>,
     /** 河带；null = 没有合法候选，不画河。 */
     val river: WxRiverPath?,
-    val parks: List<WxParkShape>,
     /** 片区色块（只画 AI 给了名字的）。 */
     val districts: List<WxDistrictShape>,
     /** 雾团锚点：围绕「我」的位置分布在画布边缘，一远方区域一个。 */
@@ -91,13 +90,6 @@ data class WxRiverPath(
     val width: Float,
 )
 
-/** 一块绿地。 */
-data class WxParkShape(
-    val center: WxPoint,
-    val radius: Float,
-    val outline: List<WxPoint>,
-)
-
 /** 一个片区的展示多边形。 */
 data class WxDistrictShape(
     val name: String,
@@ -132,11 +124,11 @@ object WxMapRules {
     const val TRUNK_MAX_COUNT = 2
     /** 地貌离图钉包围盒的最小缓冲（V7 §4.4）。 */
     const val TERRAIN_PLACE_BUFFER = 0.04f
-    /** 占地基准半宽（V7 §4.5：S / M / L）与最近邻封顶系数。 */
-    const val FOOTPRINT_S = 0.018f
-    const val FOOTPRINT_M = 0.030f
-    const val FOOTPRINT_L = 0.050f
-    const val FOOTPRINT_NEIGHBOR_CAP = 0.42f
+    /** 占地基准半宽（V8 §3.3 调大：S / M / L）与最近邻封顶系数。 */
+    const val FOOTPRINT_S = 0.030f
+    const val FOOTPRINT_M = 0.044f
+    const val FOOTPRINT_L = 0.060f
+    const val FOOTPRINT_NEIGHBOR_CAP = 0.46f
     /** 本地地点上限（超过整图兜底）。 */
     const val MAX_LOCAL_PLACES = 16
     /** 非法坐标比例超过 1/3 → 整图兜底。 */
@@ -153,16 +145,11 @@ object WxMapRules {
     const val MARGIN = 0.04f
     /** 同名主路两端外延比例。 */
     const val ROAD_EXTEND = 0.08f
-    /** 公园半径下限 / 上限（画布比例，§14.4）。 */
-    const val PARK_RADIUS_MIN = 0.04f
-    const val PARK_RADIUS_MAX = 0.08f
     /** 单地点路名的小段半长。 */
     const val SINGLE_ROAD_HALF = 0.06f
     /** 河带宽度范围（§14：宽 0.05~0.08）。 */
     const val RIVER_WIDTH_MIN = 0.05f
     const val RIVER_WIDTH_MAX = 0.08f
-    /** 公园块数上限（§14.4：1~3 块）。 */
-    const val PARK_MAX_COUNT = 3
     /** 雾团锚点贴边的画布内框边距：锚点落在 [FOG_EDGE_MARGIN, 1-FOG_EDGE_MARGIN]² 的边框上。 */
     const val FOG_EDGE_MARGIN = 0.06f
 }
@@ -177,7 +164,6 @@ private const val FEATURE_FILL_SPOT = 2
 private const val FEATURE_SINGLE_ROAD = 3
 private const val FEATURE_TERRAIN = 4
 private const val FEATURE_RIVER = 5
-private const val FEATURE_PARK = 6
 private const val FEATURE_DISTRICT = 7
 private const val FEATURE_TRUNK = 9
 
@@ -193,7 +179,6 @@ class WxMapEngineStub : WxMapEngine {
             .map { WxPlacedPin(it.name, it.x, it.y, it.road) },
         roads = emptyList(),
         river = null,
-        parks = emptyList(),
         districts = emptyList(),
         fogAnchors = map.fogRegions.mapIndexed { i, fog ->
             // 桩：雾团沿上边缘排开。
@@ -405,9 +390,7 @@ class WxMapEngineReal : WxMapEngine {
         //    连通补路 / Delaunay 支路已删——那两级就是「蜘蛛网」的来源。
         roads += trunkRoads(districts, wxMapSeed(map.id, FEATURE_TRUNK))
 
-        // ④ 环境要素：禁区网格 → 河 / 公园。
-        val roadPolylines = roads.map { it.points }
-        val grid = WxMapLayoutMath.forbiddenGrid(pins, roadPolylines)
+        // ④ 环境要素：河（公园绿地由地点占地承担，不再有无名绿块——V8 §3.4）。
 
         // 河：整条离所有图钉 ≥ RIVER_PLACE_BUFFER 的候选用种子挑一条。
         val riverRnd = Random(wxMapSeed(map.id, FEATURE_RIVER))
@@ -422,30 +405,6 @@ class WxMapEngineReal : WxMapEngine {
             } else {
                 val width = WxMapRules.RIVER_WIDTH_MIN + (WxMapRules.RIVER_WIDTH_MAX - WxMapRules.RIVER_WIDTH_MIN) * riverRnd.nextFloat()
                 WxRiverPath(valid[riverRnd.nextInt(valid.size)], width)
-            }
-        }
-
-        // 公园：干净格连续 ≥2 格的簇，1~3 块；挤不下就少放。
-        val parks = mutableListOf<WxParkShape>()
-        run {
-            val parkRnd = Random(wxMapSeed(map.id, FEATURE_PARK))
-            val clusters = WxMapLayoutMath.cleanCellClusters(grid)
-                .map { it to parkRnd.nextFloat() }
-                .sortedBy { it.second }
-                .take(WxMapRules.PARK_MAX_COUNT)
-            for ((cluster, _) in clusters) {
-                val cx = cluster.map { (c, _) -> (c + 0.5f) / WxMapRules.GRID }.average().toFloat()
-                val cy = cluster.map { (r, _) -> (r + 0.5f) / WxMapRules.GRID }.average().toFloat()
-                val nearest = pins.minOfOrNull { WxMapLayoutMath.dist(cx, cy, it.x, it.y) } ?: 1f
-                val radius = (WxMapRules.PARK_RADIUS_MIN +
-                    (WxMapRules.PARK_RADIUS_MAX - WxMapRules.PARK_RADIUS_MIN) * parkRnd.nextFloat())
-                    .coerceAtMost(nearest - 0.01f)
-                if (radius < WxMapRules.PARK_RADIUS_MIN) continue
-                parks += WxParkShape(
-                    center = WxPoint(cx, cy),
-                    radius = radius,
-                    outline = WxMapLayoutMath.roundedBlob(cx, cy, radius, wxMapSeed(map.id, FEATURE_PARK + parks.size)),
-                )
             }
         }
 
@@ -470,7 +429,6 @@ class WxMapEngineReal : WxMapEngine {
             places = placedPins,
             roads = roads,
             river = river,
-            parks = parks,
             districts = districts,
             fogAnchors = fogAnchors,
             terrain = terrainShapes,

@@ -115,11 +115,12 @@ object WxMapPlaceSizes {
 }
 
 /**
- * 地图画风主题（V7 §2.1 / §5.1）：一期画两套明暗（modern_warm / ancient_ink），
- * 其余主题映射到最接近的一套；空 / 非法按 modern_warm（老图 theme = "" 同样对待）。
+ * 地图画风主题（V7 §2.1 / §5.1）：主题只管「色相 / 画风」，明暗一律跟微信当前模式
+ * （V8 §3.1）；空 / 非法按 modern_warm（老图 theme = "" 同样对待）。
  */
 object WxMapTheme {
     const val MODERN_WARM = "modern_warm"
+    /** 冷调（V8 §3.1：冷灰蓝的都市感，明暗跟微信走，不再等于黑底）。 */
     const val MODERN_DARK = "modern_dark"
     const val ANCIENT_INK = "ancient_ink"
     const val XIANXIA_SCROLL = "xianxia_scroll"
