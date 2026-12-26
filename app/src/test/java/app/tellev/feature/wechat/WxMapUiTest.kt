@@ -275,15 +275,54 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `hit picks the smallest normalized distance across buildings and people`() {
+    fun `hit picks the nearest target across buildings and people`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
         val person = WxMapHitTarget("person:nearby:a", contentX = 210f, contentY = 300f, radiusPx = 18f)
-        // 五期：建筑与人物同权，按各自半径归一化后的距离取最近。
-        // 点 (202,300)：place 归一化距离 2/26 < 人物 8/18 → 选建筑。
+        // 2026-12-26：打分改为直接比距离（触达半径只决定够不够得着，大圈不再占便宜）。
+        // 点 (202,300)：建筑距 2 < 人物距 8 → 选建筑。
         assertEquals("place:p1", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
-        // 点 (208,300)：人物 2/18 < 建筑 8/26 → 选人物。
+        // 点 (208,300)：人物距 2 < 建筑距 8 → 选人物。
         assertEquals("person:nearby:a", wxMapPickTarget(208f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+    }
+
+    @Test
+    fun `avatar edge still picks the person instead of the place pin below it`() {
+        val view = WxMapViewState() // scale 1 → 内容坐标即视口坐标
+        // 真实几何：头像中心在图钉上方 22dp（WX_MAP_AVATAR_RING_RADIUS_DP），头像画出来半径 12dp。
+        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 36f)
+        val person = WxMapHitTarget("person:nearby:a", contentX = 200f, contentY = 278f, radiusPx = 18f)
+        // 点头像下沿（离头像中心 10dp，仍画在图里）：人物距 10 < 图钉距 12 → 必须是人物。
+        assertEquals(
+            "person:nearby:a",
+            wxMapPickTarget(200f, 288f, 1000f, 1000f, view, listOf(place, person))?.key,
+        )
+        // 再往下（离头像中心 16dp，已在图外）：回落到图钉。
+        assertEquals(
+            "place:p1",
+            wxMapPickTarget(200f, 294f, 1000f, 1000f, view, listOf(place, person))?.key,
+        )
+    }
+
+    @Test
+    fun `reply bubble is a rectangle and never steals the avatar ring`() {
+        val view = WxMapViewState()
+        // 图钉 (200,300)；头像环顶部的头像中心 (200,278)；气泡框圆心在图钉上方 50dp、宽 80 半宽 40、
+        // 高 26 + 2dp 余量（半高 15）。
+        val person = WxMapHitTarget("person:nearby:a", contentX = 200f, contentY = 278f, radiusPx = 18f)
+        val reply = WxMapHitTarget(
+            "reply:nearby:a", contentX = 200f, contentY = 250f, radiusPx = 0f,
+            halfWidthPx = 42f, halfHeightPx = 15f,
+        )
+        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 30f)
+        val targets = listOf(place, person, reply)
+        // 气泡框内（中心、下边缘内 3dp）→ 进对话。
+        assertEquals("reply:nearby:a", wxMapPickTarget(200f, 250f, 1000f, 1000f, view, targets)?.key)
+        assertEquals("reply:nearby:a", wxMapPickTarget(200f, 262f, 1000f, 1000f, view, targets)?.key)
+        // 气泡框外（框下缘 3dp，仍靠近头像）→ 不再是 reply；这里落在头像 / 图钉里，必须是人物。
+        assertEquals("person:nearby:a", wxMapPickTarget(200f, 270f, 1000f, 1000f, view, targets)?.key)
+        // 头像上沿（离头像中心 10dp）也不许被气泡抢走。
+        assertEquals("person:nearby:a", wxMapPickTarget(200f, 268f, 1000f, 1000f, view, targets)?.key)
     }
 
     @Test
@@ -793,12 +832,12 @@ class WxMapUiTest {
     // ----------------------------------------------------------------------
 
     @Test
-    fun `reply preview collapses whitespace and truncates to 18 characters`() {
+    fun `reply preview collapses whitespace and truncates to 10 characters`() {
         assertEquals("你好 世界", wxMapReplyPreview("你好\n  世界"))
         val long = "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子丑"
-        assertEquals("一二三四五六七八九十甲乙丙丁戊己庚辛" + "…", wxMapReplyPreview(long))
-        assertEquals(19, wxMapReplyPreview(long).length)
-        assertEquals(long.take(18), wxMapReplyPreview(long.take(18)))
+        assertEquals("一二三四五六七八九十" + "…", wxMapReplyPreview(long))
+        assertEquals(11, wxMapReplyPreview(long).length)
+        assertEquals(long.take(10), wxMapReplyPreview(long.take(10)))
         assertEquals("", wxMapReplyPreview("  \n "))
     }
 

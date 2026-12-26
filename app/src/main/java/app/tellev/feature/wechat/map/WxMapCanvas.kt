@@ -263,19 +263,29 @@ internal data class WxMapHitTarget(
     val key: String,
     val contentX: Float,
     val contentY: Float,
-    /** 命中半径（视口像素，不随缩放变小）。 */
+    /** 圆形目标的命中半径（视口像素，不随缩放变小）。矩形目标不用这个字段。 */
     val radiusPx: Float,
+    /**
+     * 矩形目标（未读回复气泡）的半宽 / 半高（视口像素）。两个都 > 0 时按**矩形**判定：
+     * 点落在框内即命中，框外完全不算——气泡不能再像圆那样把手伸到相邻的头像环上。
+     */
+    val halfWidthPx: Float = 0f,
+    val halfHeightPx: Float = 0f,
 )
 
 /** 触达半径的手指余量系数（2026-12-25 五期：1.4 → 1.15，「我」的命中圈不再盖住整圈扩散波）。 */
 internal const val WX_MAP_HIT_MARGIN = 1.15f
 
 /**
- * 命中检测：视口坐标转回内容坐标后，触达半径内的候选里按**归一化距离**（d / radiusPx）取最近者。
- * 建筑与人物同等权限（2026-12-25 五期）：各自图标大小归一化后比距离，不再「人物恒优先」——
- * 否则挨着的建筑点不中；分数并列时 person / me 优先。雾团只有在没有任何其它候选时才被选中。
+ * 命中检测：视口坐标转回内容坐标后，够得着（各自触达半径内）的圆形目标里**取绝对距离最近者**，
+ * 矩形目标（未读气泡）只在点真正落进框内时命中、得分为 0。
+ * 建筑图钉与人物同等权限（2026-12-25 五期）：并列时 person / me / reply 优先。雾团只有在没有任何
+ * 其它候选时才被选中。
  * [WxMapHitTarget.radiusPx] 定义在**屏幕像素**（V7 §5.3：图钉/头像反向缩放后视觉大小恒定），
  * 所以触达半径不随缩放变：内容空间里的触达半径 = 屏幕半径 × 手指余量 / scale。
+ * 2026-12-26 回归修复：九期的「街区本体」大圈目标已删（它按 d/r 抢走头像点击）；打分从
+ * 「d / 自身半径」改为**统一参考（直接比距离）**——触达圈只决定够不够得着，半径大的目标不再
+ * 天然占便宜；气泡改成矩形，不再用「半宽 × 0.9」的圆把手伸到头像环上。
  */
 internal fun wxMapPickTarget(
     x: Float,
@@ -295,24 +305,36 @@ internal fun wxMapPickTarget(
     var bestPersonScore = Float.MAX_VALUE
     var fog: WxMapHitTarget? = null
     for (t in targets) {
+        val kind = wxMapHitKind(t.key)
+        if (t.halfWidthPx > 0f && t.halfHeightPx > 0f) {
+            // 矩形目标：屏幕半宽 / 半高换回内容空间，点进框内才算命中（得分 0）。
+            val inside = kotlin.math.abs(cx - t.contentX) <= t.halfWidthPx / s &&
+                kotlin.math.abs(cy - t.contentY) <= t.halfHeightPx / s
+            if (!inside) continue
+            if (kind == "fog") {
+                if (fog == null) fog = t
+            } else if (bestPersonScore > 0f) {
+                bestPersonScore = 0f
+                bestPerson = t
+            }
+            continue
+        }
         val d = hypot(cx - t.contentX, cy - t.contentY)
         // 屏幕半径恒定：换回内容空间比较（放大时内容里的触达圈反而变小）。
         val reachContent = t.radiusPx * WX_MAP_HIT_MARGIN / s
         if (d > reachContent) continue
-        when (wxMapHitKind(t.key)) {
+        when (kind) {
             "fog" -> if (fog == null) fog = t
             // 未读回复气泡与人物同级优先（V8 §4A.3）：并列时压过地点。
             "person", "me", "reply" -> {
-                val score = d / t.radiusPx
-                if (score < bestPersonScore) {
-                    bestPersonScore = score
+                if (d < bestPersonScore) {
+                    bestPersonScore = d
                     bestPerson = t
                 }
             }
             else -> {
-                val score = d / t.radiusPx
-                if (score < bestPlaceScore) {
-                    bestPlaceScore = score
+                if (d < bestPlaceScore) {
+                    bestPlaceScore = d
                     bestPlace = t
                 }
             }
@@ -1023,7 +1045,8 @@ internal fun WxMapCanvas(
     val invScale = 1f / view.scale.coerceAtLeast(0.01f)
     val lod = wxMapLodLevel(view.scale)
     val targets = remember(
-        visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot, invScale, lod, layout, replyBubbleCenters,
+        visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot, invScale, lod, layout,
+        replyBubbleCenters, replyPreviews, bubbleWidthsDp,
     ) {
         val w = canvasPx.x.toFloat()
         val h = canvasPx.y.toFloat()
@@ -1041,23 +1064,8 @@ internal fun WxMapCanvas(
                     val place = placesByName[pin.placeName]
                     val placeR = with(density) { wxMapPlaceHitRadiusDp(place?.size.orEmpty(), place?.type.orEmpty()).dp.toPx() }
                     add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
-                    // 街区本体也可点（九期：图钉在楼脚下，点楼 / 园区同样打开地点卡）：半径 = 街区短边的 45%，
-                    // 换成恒定屏幕 dp 后夹在 20~60dp；两个目标同 key，命中取归一化距离更近的那个。
-                    layout.city?.parcels?.firstOrNull { it.placeName == pin.placeName }?.let { blk ->
-                        val bboxMin = minOf(
-                            blk.polygon.maxOf { it.x } - blk.polygon.minOf { it.x },
-                            blk.polygon.maxOf { it.y } - blk.polygon.minOf { it.y },
-                        ) * w / WxMapWorld.W * view.scale / density.density
-                        val parcelR = with(density) { (bboxMin * 0.45f).coerceIn(20f, 60f).dp.toPx() }
-                        add(
-                            WxMapHitTarget(
-                                wxMapHitKey("place", pin.placeName),
-                                blk.cx / WxMapWorld.W * w,
-                                blk.cy / WxMapWorld.H * h,
-                                parcelR,
-                            ),
-                        )
-                    }
+                    // 2026-12-26：九期的「街区本体也可点」大圈已删——它按 d/r 抢走头像 / 气泡点击，
+                    // 恢复「只有图钉图标可点」的老行为（用户拍板）。
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
                         for ((i, person) in here.take(WX_MAP_AVATAR_RING_MAX).withIndex()) {
@@ -1076,13 +1084,24 @@ internal fun WxMapCanvas(
                             val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(3))
                             add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, placeR))
                         }
-                        // 未读回复气泡的命中圈（V8 §4A.3）：半宽 × 0.9。
+                        // 未读回复气泡的命中**矩形**（2026-12-26）：宽 = 实测宽度 + 2dp 手指余量、
+                        // 高 = 气泡高 + 2dp。只算框内——不再用圆，免得把手伸到头像环 / 图钉上抢点击。
                         val centers = replyBubbleCenters[pin.placeName].orEmpty()
                         for ((personKey, center) in centers) {
                             val text = replyPreviews[personKey] ?: continue
-                            val r = with(density) { (bubbleW(text) / 2f * 0.9f).dp.toPx() }
+                            val halfW = with(density) { (bubbleW(text) / 2f + 2f).dp.toPx() }
+                            val halfH = with(density) { (WX_MAP_BUBBLE_HEIGHT_DP / 2f + 2f).dp.toPx() }
                             val (ox, oy) = ringOffset(center)
-                            add(WxMapHitTarget(wxMapHitKey("reply", personKey), pin.x * w + ox, pin.y * h + oy, r))
+                            add(
+                                WxMapHitTarget(
+                                    wxMapHitKey("reply", personKey),
+                                    pin.x * w + ox,
+                                    pin.y * h + oy,
+                                    radiusPx = 0f,
+                                    halfWidthPx = halfW,
+                                    halfHeightPx = halfH,
+                                ),
+                            )
                         }
                     } else if (lod == WX_MAP_LOD_MAJOR && here.isNotEmpty()) {
                         // 中档头像折成「+N」气泡（槽位 0），点它等同点地点。
@@ -1283,15 +1302,9 @@ internal fun WxMapCanvas(
                     replyKeys = replyKeys,
                     labelCenter = labelOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER,
                     bubbleWidth = ::bubbleW,
-                    replyBubbles = run {
-                        val here = wxMapPeopleAtPlace(people, pin.placeName)
-                        replyBubbleCenters[pin.placeName].orEmpty().toList().mapIndexed { row, (personKey, center) ->
-                            val text = replyPreviews[personKey] ?: return@mapIndexed null
-                            // 尾巴只给第 0 行（最靠近头像的那条），指向这个人头像环槽位的中心。
-                            val slot = here.indexOfFirst { it.key == personKey }
-                            val target = if (row == 0 && slot in 0..2) wxMapAvatarRingCenterDp(slot) else null
-                            WxMapReplyBubbleSpec(text, center, target) as WxMapReplyBubbleSpec?
-                        }.filterNotNull()
+                    replyBubbles = replyBubbleCenters[pin.placeName].orEmpty().toList().mapNotNull { (personKey, center) ->
+                        val text = replyPreviews[personKey] ?: return@mapNotNull null
+                        WxMapReplyBubbleSpec(text, center)
                     },
                     modifier = Modifier.offset {
                         IntOffset((pin.x * canvasPx.x).roundToInt(), (pin.y * canvasPx.y).roundToInt())
@@ -1678,8 +1691,8 @@ internal fun wxMapAvatarSlotCount(people: Int): Int = if (people >= 4) 4 else pe
 // 未读回复的漫画对话框（V8 §4A）：预览 / 几何（纯函数，JVM 可测）
 // ----------------------------------------------------------------------
 
-/** 气泡最多显示的字数（按字符数，超出截断加「…」）。 */
-internal const val WX_MAP_REPLY_PREVIEW_CHARS = 18
+/** 气泡最多显示的字数（按字符数，超出截断加「…」；2026-12-26 用户要求 18 → 10，气泡别再拉太长）。 */
+internal const val WX_MAP_REPLY_PREVIEW_CHARS = 10
 
 /** 一句话预览：换行/连续空白压成单空格，超过 [WX_MAP_REPLY_PREVIEW_CHARS] 个字符截断加「…」；空白返回 ""。 */
 internal fun wxMapReplyPreview(raw: String): String {
@@ -1723,9 +1736,8 @@ internal fun wxMapReplyPreviews(views: List<WxGreetingChat>, unreadOf: (String) 
     return out
 }
 
-/** 气泡高 / 小尾巴高 / 与头像的间隙 / 行距 / 最大宽（dp）。 */
+/** 气泡高 / 与头像的间隙 / 行距 / 最大宽（dp）。2026-12-26 去尾巴，不再需要尾巴高度。 */
 internal const val WX_MAP_BUBBLE_HEIGHT_DP = 26f
-internal const val WX_MAP_BUBBLE_TAIL_DP = 6f
 internal const val WX_MAP_BUBBLE_GAP_DP = 3f
 internal const val WX_MAP_BUBBLE_ROW_GAP_DP = 4f
 internal const val WX_MAP_BUBBLE_MAX_WIDTH_DP = 150f
@@ -1733,8 +1745,8 @@ internal const val WX_MAP_BUBBLE_MAX_WIDTH_DP = 150f
 /** 气泡左右内边距（dp，单侧）。 */
 internal const val WX_MAP_BUBBLE_PAD_X_DP = 11f
 
-/** 一个待画的未读回复气泡：文本 + 中心相对图钉的偏移（dp）+ 尾巴目标（相对图钉 dp，null = 不画尾巴）。 */
-internal data class WxMapReplyBubbleSpec(val text: String, val center: Offset, val tailTarget: Offset?)
+/** 一个待画的未读回复气泡：文本 + 中心相对图钉的偏移（dp）。2026-12-26 去掉了漫画尾巴。 */
+internal data class WxMapReplyBubbleSpec(val text: String, val center: Offset)
 
 /** 气泡宽度的估算（dp，避让 / 落位 / 命中共用）：11sp 字全角 11dp、半角 6.6dp，加左右内边距 16dp，封顶 150。 */
 internal fun wxMapBubbleWidthDp(text: String): Float {
@@ -1769,12 +1781,12 @@ internal fun wxMapReplyBubbleCentersForWidths(
     if (widths.isEmpty()) return emptyList()
     val rowPitch = WX_MAP_BUBBLE_HEIGHT_DP + WX_MAP_BUBBLE_ROW_GAP_DP
     val upY = { k: Int ->
-        -(WX_MAP_AVATAR_RING_RADIUS_DP + WX_MAP_AVATAR_SIZE_DP / 2f) - WX_MAP_BUBBLE_TAIL_DP - WX_MAP_BUBBLE_GAP_DP -
+        -(WX_MAP_AVATAR_RING_RADIUS_DP + WX_MAP_AVATAR_SIZE_DP / 2f) - WX_MAP_BUBBLE_GAP_DP -
             WX_MAP_BUBBLE_HEIGHT_DP / 2f - k * rowPitch
     }
     val labelDefaultY = WX_MAP_LABEL_DEFAULT_CENTER.y + WX_MAP_LABEL_HEIGHT_DP / 2f + 4f
     val downY = { k: Int ->
-        labelDefaultY + WX_MAP_BUBBLE_TAIL_DP + WX_MAP_BUBBLE_GAP_DP + WX_MAP_BUBBLE_HEIGHT_DP / 2f + k * rowPitch
+        labelDefaultY + WX_MAP_BUBBLE_GAP_DP + WX_MAP_BUBBLE_HEIGHT_DP / 2f + k * rowPitch
     }
     val lastTop = upY(widths.size - 1) - WX_MAP_BUBBLE_HEIGHT_DP / 2f
     val flipped = pinYDp + lastTop < WX_MAP_TOP_BAR_DP + 4f
@@ -1990,7 +2002,7 @@ private fun WxMapPin(
     newKeys: Set<String> = emptySet(),
     replyKeys: Set<String> = emptySet(),
     labelCenter: Offset = WX_MAP_LABEL_DEFAULT_CENTER,
-    /** 未读回复气泡（V8 §4A.3）：文本 + 中心相对图钉的偏移（dp）+ 尾巴目标（相对图钉 dp，只有第 0 行有）。 */
+    /** 未读回复气泡（V8 §4A.3）：文本 + 中心相对图钉的偏移（dp）。 */
     replyBubbles: List<WxMapReplyBubbleSpec> = emptyList(),
     modifier: Modifier = Modifier,
     /** 气泡宽度（dp）：组合层按字体实测的结果，查不到时由调用方回落估算。 */
@@ -2072,8 +2084,6 @@ private fun WxMapPin(
             val boxTop = bubble.center.y - WX_MAP_BUBBLE_HEIGHT_DP / 2f
             WxMapReplyBubble(
                 text = bubble.text,
-                // 尾巴目标 = 头像中心相对气泡左上角（dp）；没有目标（非第 0 行 / 人不在环上）就不画尾巴。
-                tailTarget = bubble.tailTarget?.let { Offset(it.x - boxLeft, it.y - boxTop) },
                 modifier = Modifier
                     .size(boxW.dp, WX_MAP_BUBBLE_HEIGHT_DP.dp)
                     .graphicsLayer {
