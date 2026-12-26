@@ -118,7 +118,7 @@ internal fun wxStoryFilterLabel(filter: String): String = when (filter) {
 internal fun wxCommonContextInfoSections(
     data: WechatData,
     settings: WechatSettings,
-    storyCarried: Boolean = !settings.presetMode,
+    storyCarried: Boolean = true,
     storyOffRes: Int = R.string.wx_ctxinfo_story_off_default,
     worldbookCarried: Boolean = true,
     worldbookOffRes: Int = R.string.wx_ctxinfo_worldbook_off_not_preset,
@@ -350,9 +350,9 @@ internal fun wxChatContextInfoSections(
         )
         return sections
     }
-    val storyCarried = settings.includeStoryContext && !settings.presetMode && (actCfg?.story != false)
+    // 预设模式回复管线已补【最近剧情】（材料 fix 2026-12-27），与普通模式同一闸门。
+    val storyCarried = settings.includeStoryContext && (actCfg?.story != false)
     val storyOffRes = when {
-        settings.presetMode -> R.string.wx_ctxinfo_story_off_preset
         actCfg?.story == false -> R.string.wx_ctxinfo_story_off_activity
         else -> R.string.wx_ctxinfo_story_off_default
     }
@@ -451,8 +451,8 @@ internal fun wxCallContextInfoSections(
         sections += wxCommonContextInfoSections(
             data = data,
             settings = settings,
-            storyCarried = settings.includeStoryContext && !settings.presetMode,
-            storyOffRes = R.string.wx_ctxinfo_story_off_preset,
+            // 预设模式通话管线已补【最近剧情】（材料 fix 2026-12-27），与普通模式同一闸门。
+            storyCarried = settings.includeStoryContext,
         )
     }
     sections += WxContextInfoSection(

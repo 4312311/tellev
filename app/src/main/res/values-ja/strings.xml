@@ -2852,7 +2852,6 @@
     <string name="wx_ctxinfo_story_title">本編の最近</string>
     <string name="wx_ctxinfo_story_desc">%1$s。%2$d 階。フィルター：%3$s。「我 → 本編コンテキスト」で変更。</string>
     <string name="wx_ctxinfo_story_off_default">なし</string>
-    <string name="wx_ctxinfo_story_off_preset">なし（強力破限モードは本編を持ちません）</string>
     <string name="wx_ctxinfo_story_off_activity">なし（活動グループのコンテキストで本編オフ）</string>
     <string name="wx_ctxinfo_worldbook_title">世界書</string>
     <string name="wx_ctxinfo_worldbook_desc">この会話に %1$d 冊。%2$s。字数上限 %3$d（0 = 無制限）。スクリプトは%4$s。「我 → 世界書」で変更。</string>

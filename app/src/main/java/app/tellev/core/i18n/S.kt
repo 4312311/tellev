@@ -2855,7 +2855,6 @@ object S {
     const val wx_ctxinfo_story_title = "wx_ctxinfo_story_title"
     const val wx_ctxinfo_story_desc = "wx_ctxinfo_story_desc"
     const val wx_ctxinfo_story_off_default = "wx_ctxinfo_story_off_default"
-    const val wx_ctxinfo_story_off_preset = "wx_ctxinfo_story_off_preset"
     const val wx_ctxinfo_story_off_activity = "wx_ctxinfo_story_off_activity"
     const val wx_ctxinfo_worldbook_title = "wx_ctxinfo_worldbook_title"
     const val wx_ctxinfo_worldbook_desc = "wx_ctxinfo_worldbook_desc"
@@ -2926,7 +2925,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2914).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2913).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5807,7 +5806,6 @@ object S {
         "wx_ctxinfo_story_title" to R.string.wx_ctxinfo_story_title,
         "wx_ctxinfo_story_desc" to R.string.wx_ctxinfo_story_desc,
         "wx_ctxinfo_story_off_default" to R.string.wx_ctxinfo_story_off_default,
-        "wx_ctxinfo_story_off_preset" to R.string.wx_ctxinfo_story_off_preset,
         "wx_ctxinfo_story_off_activity" to R.string.wx_ctxinfo_story_off_activity,
         "wx_ctxinfo_worldbook_title" to R.string.wx_ctxinfo_worldbook_title,
         "wx_ctxinfo_worldbook_desc" to R.string.wx_ctxinfo_worldbook_desc,
@@ -5873,7 +5871,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2914).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2913).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8754,7 +8752,6 @@ object S {
         "wx_ctxinfo_story_title" to "最近正文",
         "wx_ctxinfo_story_desc" to "%1\$s；层数 %2\$d；过滤：%3\$s。改「我 → 剧情上下文」",
         "wx_ctxinfo_story_off_default" to "不携带",
-        "wx_ctxinfo_story_off_preset" to "不携带（强力破限模式不带正文）",
         "wx_ctxinfo_story_off_activity" to "不携带（活动群上下文已关闭正文）",
         "wx_ctxinfo_worldbook_title" to "世界书",
         "wx_ctxinfo_worldbook_desc" to "本会话挂 %1\$d 本；%2\$s；字数上限 %3\$d（0 = 不限）；脚本%4\$s。改「我 → 世界书」",

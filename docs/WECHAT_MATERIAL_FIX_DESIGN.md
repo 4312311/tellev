@@ -317,3 +317,4 @@ export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=F:/ai/tellev/tmp"
 |---|---|---|
 | 1 | §2.6 剥空条目同时作用于两个脏检查（`worldbookUnchanged` / `refreshWorldbookDirty`，WxNearbyModule）：视野指纹改用 `WechatNearbyScan.viewEntryIds(entries, stripScripts)`（与 `scanEntriesOf` 同口径），不是按 §2.6 原文的「确认没有别处按 views 全量算指纹」直接放行——两处脏检查**确实**按 `views[bookId]` 全量条目 id 算指纹（WxNearbyModule ≈:888 / :905），只改扫描侧会让纯脚本条目永远出现在脏检查指纹里、落档指纹里却没有 → 红点常亮、按钮常闪。剥离实现抽成 `WechatNearbyScan.scanEntriesOf` / `viewEntryIds` 两个纯函数（可单测）。 | 指纹两侧必须对同一批条目算；副作用（改去脚本开关 / 老档首次重扫提示「有变化」一次）已被 §0 / §2.6 接受 |
 | 2 | commit 1（§2）里 `presetModeRequest` 的 `worldFloors` 暂留（世界书楼层回退路径仍要用），到 §3 改 `baseFloors` 时才删——三个 commit 各自要能独立编译，不能跨 commit 引用未提交的改动。 | §6 拆分要求 |
+| 3 | §3.3 顺带把 `wxCommonContextInfoSections` 的默认参数 `storyCarried` 从 `!settings.presetMode` 改成 `true`：核实主代码只有聊天 / 通话两处调用不传它，且两处这次都改为显式传值（朋友圈处本就显式传 `includeStoryContext`），留着 `!presetMode` 默认值成了没有任何消费者的误导性兜底。 | 复核铁律：文案要对着组装代码；两处消费方都显式传值后默认值已无意义 |

@@ -2846,7 +2846,6 @@ wx_ctxinfo_nearby_me_desc	The stranger frame carries your WeChat nickname and de
 wx_ctxinfo_story_title	Recent story	本編の最近	최근 본편
 wx_ctxinfo_story_desc	%1$s; %2$d floors; filter: %3$s. Change in Me → Story context.	%1$s。%2$d 階。フィルター：%3$s。「我 → 本編コンテキスト」で変更。	%1$s. %2$d개 층. 필터: %3$s. '나 → 본편 컨텍스트'에서 변경.
 wx_ctxinfo_story_off_default	Not carried	なし	미포함
-wx_ctxinfo_story_off_preset	Not carried (strong jailbreak mode carries no story)	なし（強力破限モードは本編を持ちません）	미포함(강력 제한 해제 모드는 본편을 싣지 않음)
 wx_ctxinfo_story_off_activity	Not carried (activity-group context turned story off)	なし（活動グループのコンテキストで本編オフ）	미포함(활동 그룹 컨텍스트에서 본편 꺼짐)
 wx_ctxinfo_worldbook_title	World books	世界書	세계관 책
 wx_ctxinfo_worldbook_desc	%1$d book(s) attached to this conversation; %2$s; budget %3$d chars (0 = unlimited); scripts %4$s. Change in Me → World books.	この会話に %1$d 冊。%2$s。字数上限 %3$d（0 = 無制限）。スクリプトは%4$s。「我 → 世界書」で変更。	이 대화에 %1$d권. %2$s. 글자 수 한도 %3$d(0 = 무제한). 스크립트는 %4$s. '나 → 세계관 책'에서 변경.

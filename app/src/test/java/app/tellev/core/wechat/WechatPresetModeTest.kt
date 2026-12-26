@@ -250,6 +250,33 @@ class WechatPresetModeTest {
     }
 
     @Test
+    fun `header floors order story before world before background and skip the head line`() {
+        // 材料 fix 2026-12-27：剧情楼层垫在最前（世界书之前）、世界书楼层垫在背景块之前。
+        val d = data()
+        val floors = WechatPromptKit.presetModeHeaderFloors(
+            d, chat(), "【TA 参加的群聊记录】\n群里聊过",
+            memberPrivateText = "【群成员与用户的私聊记录】\n私聊过",
+            worldText = "世界书正文",
+            storyText = "主角走进书店",
+        )
+        assertEquals(listOf("wxp-story", "wxp-world", "wxp-bg", "wxp-head"), floors.map { it.id })
+        assertTrue(floors[0].content.startsWith("【最近剧情】\n主角走进书店"))
+        assertTrue(floors[1].content.startsWith("【世界设定】\n世界书正文"))
+        assertTrue(floors[2].content.contains("【TA 参加的群聊记录】"))
+        assertTrue(floors[3].content.contains("【聊天记录】以下是"))
+        // 历史为空：说明行不插，但正文 / 世界书 / 背景块仍要垫（背景取决于别的会话）。
+        val noHistory = WechatPromptKit.presetModeHeaderFloors(
+            d, chat(), "群聊背景", worldText = "世界书正文", storyText = "剧情", withHistoryHead = false,
+        )
+        assertEquals(listOf("wxp-story", "wxp-world", "wxp-bg"), noHistory.map { it.id })
+        // 全空返回空表。
+        assertTrue(WechatPromptKit.presetModeHeaderFloors(d, chat(), "", withHistoryHead = false).isEmpty())
+        // 只有剧情也照垫。
+        val storyOnly = WechatPromptKit.presetModeHeaderFloors(d, chat(), "", storyText = "剧情", withHistoryHead = false)
+        assertEquals(listOf("wxp-story"), storyOnly.map { it.id })
+    }
+
+    @Test
     fun `proxy tail carries the slot rules, the priority line and the balance`() {
         // 代发尾注 = 代发规则槽（用户自定义照用、宏照展开）+ 代发优先级声明 + 零钱。
         val settings = WechatSettings().copy(

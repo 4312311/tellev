@@ -1419,18 +1419,23 @@ class WechatComms(
             buildWorldText(sessionId, settings, background, extraScanText = floors.joinToString("\n") { it.content })
         } else ""
         val worldBooks = if (worldRoute == WxWorldBookRoute.ENGINE) worldBooksForEngine(sessionId, settings) else emptyList()
-        val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
-        // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
-        // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
-        // 不影响注入落位；「历史保持连续」开着时它们紧跟在注入块之后、贴着历史第一条。
-        // 历史为空时说明行本来就不插，但世界书楼层仍要垫上（开关开）。
+        // 历史头部：剧情 / 世界书 / 背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）
+        // 与「历史从这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计
+        // depth，不影响注入落位；「历史保持连续」开着时它们紧跟在注入块之后、贴着历史第一条。
         // 活动群的成员私聊按聊天记录开关裁（默认开）。
         val memberPrivate = if (actCfg?.chats == false) "" else settings.memberPrivateText(data, chat)
-        val baseFloors = if (floors.isEmpty()) worldFloors else
-            WechatPromptKit.presetModeHeaderFloors(
-                data, chat, settings.peerGroupText(data, chat), memberPrivate,
-                worldText = worldText,
-            )
+        // 【最近剧情】（材料 fix 2026-12-27 拍板）：预设模式此前完全不带正文；与普通模式
+        // 同一份 buildStoryContext，同受「携带剧情上下文」总开关、层数 / 过滤、活动群
+        // story 开关约束。
+        val storyText = if (settings.includeStoryContext && actCfg?.story != false) buildStoryContext(sessionId, settings) else ""
+        // 历史为空时「历史从这开始」说明行不插，但正文 / 世界书 / 背景块仍要垫——群背景
+        // 取决于别的会话，不依赖本窗口有没有历史（普通模式就是有背景就带）。
+        val baseFloors = WechatPromptKit.presetModeHeaderFloors(
+            data, chat, settings.peerGroupText(data, chat), memberPrivate,
+            worldText = worldText,
+            storyText = storyText,
+            withHistoryHead = floors.isNotEmpty(),
+        )
         // 活动群的动态 / 我节按开关垫进背景楼层（wxp-bg 一族）。
         val actFloors = if (actCfg == null) emptyList() else buildList {
             if (actCfg.feed) {

@@ -2403,14 +2403,16 @@ object WechatPromptKit {
 
     /**
      * 预设模式的历史头部楼层（调用方垫在第一条历史楼层之前，floors 为空时不插）：
+     *  - 剧情楼层（[storyText] 非空才有，材料 fix 2026-12-27）：【最近剧情】垫在最前，
+     *    排在世界书楼层之前；
      *  - 世界书楼层（[worldText] 非空才有，「去除条目内的脚本」开关开着时）：剥好脚本的
-     *    世界书文字垫在最前，排在背景块之前；
+     *    世界书文字，排在背景块之前；
      *  - 背景块楼层（有内容才有）：私聊窗口的「TA 参加的群聊记录」
      *    （[peerGroupHistoryText]）、群聊窗口的「群成员与用户的私聊记录」
      *    （[groupMemberPrivateHistoryText]）——它们是背景材料，不是聊天记录本体；
-     *  - 说明行楼层（始终有）：标注下面这个节点开始是微信聊天记录、方向从旧到新、
-     *    每行怎么读、<wechat> 块是当时回复的原样。背景材料和「历史从这开始」的标注
-     *    分开各占一个节点，历史开头有明确的边界。
+     *  - 说明行楼层（[withHistoryHead] = true 才有）：标注下面这个节点开始是微信聊天记录、
+     *    方向从旧到新、每行怎么读、<wechat> 块是当时回复的原样。背景材料和「历史从这开始」
+     *    的标注分开各占一个节点，历史开头有明确的边界。
      */
     /**
      * 预设模式里额外背景楼层（活动 / 互动）的插入位：有 [wxp-bg] 背景块时插在它之后，
@@ -2431,8 +2433,21 @@ object WechatPromptKit {
         memberPrivateText: String = "",
         /** 世界书剥离文字（[WechatComms.buildWorldText]）；空 = 不垫世界书楼层（开关关）。 */
         worldText: String = "",
+        /** 【最近剧情】文本（材料 fix 2026-12-27，[WechatComms.buildStoryContext] 出）；空 = 不垫。 */
+        storyText: String = "",
+        /** 是否插「历史从这开始」说明行（[wxp-head]）；历史为空时调用方传 false。 */
+        withHistoryHead: Boolean = true,
     ): List<ChatMessage> {
         val out = mutableListOf<ChatMessage>()
+        if (storyText.isNotBlank()) {
+            out += ChatMessage(
+                id = "wxp-story",
+                role = MessageRole.System,
+                name = "",
+                content = "【最近剧情】\n$storyText",
+                createdAtMillis = 0L,
+            )
+        }
         if (worldText.isNotBlank()) {
             out += presetModeWorldFloor(worldText)
         }
@@ -2440,6 +2455,7 @@ object WechatPromptKit {
         if (background.isNotBlank()) {
             out += ChatMessage(id = "wxp-bg", role = MessageRole.System, name = "", content = background, createdAtMillis = 0L)
         }
+        if (!withHistoryHead) return out
         val chatName = data.chatPromptName(chat)
         val label = buildString {
             append(

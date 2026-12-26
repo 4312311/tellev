@@ -2852,7 +2852,6 @@
     <string name="wx_ctxinfo_story_title">最近正文</string>
     <string name="wx_ctxinfo_story_desc">%1$s；层数 %2$d；过滤：%3$s。改「我 → 剧情上下文」</string>
     <string name="wx_ctxinfo_story_off_default">不携带</string>
-    <string name="wx_ctxinfo_story_off_preset">不携带（强力破限模式不带正文）</string>
     <string name="wx_ctxinfo_story_off_activity">不携带（活动群上下文已关闭正文）</string>
     <string name="wx_ctxinfo_worldbook_title">世界书</string>
     <string name="wx_ctxinfo_worldbook_desc">本会话挂 %1$d 本；%2$s；字数上限 %3$d（0 = 不限）；脚本%4$s。改「我 → 世界书」</string>

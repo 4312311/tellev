@@ -2852,7 +2852,6 @@
     <string name="wx_ctxinfo_story_title">최근 본편</string>
     <string name="wx_ctxinfo_story_desc">%1$s. %2$d개 층. 필터: %3$s. \'나 → 본편 컨텍스트\'에서 변경.</string>
     <string name="wx_ctxinfo_story_off_default">미포함</string>
-    <string name="wx_ctxinfo_story_off_preset">미포함(강력 제한 해제 모드는 본편을 싣지 않음)</string>
     <string name="wx_ctxinfo_story_off_activity">미포함(활동 그룹 컨텍스트에서 본편 꺼짐)</string>
     <string name="wx_ctxinfo_worldbook_title">세계관 책</string>
     <string name="wx_ctxinfo_worldbook_desc">이 대화에 %1$d권. %2$s. 글자 수 한도 %3$d(0 = 무제한). 스크립트는 %4$s. \'나 → 세계관 책\'에서 변경.</string>

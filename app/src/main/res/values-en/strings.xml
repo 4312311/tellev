@@ -2852,7 +2852,6 @@
     <string name="wx_ctxinfo_story_title">Recent story</string>
     <string name="wx_ctxinfo_story_desc">%1$s; %2$d floors; filter: %3$s. Change in Me → Story context.</string>
     <string name="wx_ctxinfo_story_off_default">Not carried</string>
-    <string name="wx_ctxinfo_story_off_preset">Not carried (strong jailbreak mode carries no story)</string>
     <string name="wx_ctxinfo_story_off_activity">Not carried (activity-group context turned story off)</string>
     <string name="wx_ctxinfo_worldbook_title">World books</string>
     <string name="wx_ctxinfo_worldbook_desc">%1$d book(s) attached to this conversation; %2$s; budget %3$d chars (0 = unlimited); scripts %4$s. Change in Me → World books.</string>
