@@ -88,6 +88,15 @@ class WechatPresetModeTest {
         // 群聊用群聊槽（内置默认）。
         val groupTail = WechatPromptKit.presetModeTail(WechatSettings(), chat().copy(type = WX_CHAT_GROUP), vars)
         assertTrue(groupTail.contains("微信群聊"))
+        // 活动群【活动信息】段（2026-12-26）：垫在优先级声明之后、位置声明之前。
+        val withActivity = WechatPromptKit.presetModeTail(
+            WechatSettings(), chat().copy(type = WX_CHAT_GROUP), vars,
+            locationSection = "【位置声明】测试段",
+            activitySection = "【活动信息】\n活动：夜市",
+        )
+        assertTrue(withActivity.contains("【活动信息】\n活动：夜市"))
+        assertTrue(withActivity.indexOf("【活动信息】") > withActivity.indexOf("输出格式以上面的微信格式规范为准"))
+        assertTrue(withActivity.indexOf("【活动信息】") < withActivity.indexOf("【位置声明】测试段"))
     }
 
     @Test

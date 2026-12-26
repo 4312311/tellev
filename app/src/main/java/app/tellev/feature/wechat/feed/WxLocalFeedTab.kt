@@ -44,6 +44,7 @@ import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxActionSheet
 import app.tellev.feature.wechat.WxActionSheetItem
 import app.tellev.feature.wechat.WxDialog
+import app.tellev.feature.wechat.WxNoticeBar
 import app.tellev.feature.wechat.WxSlideOver
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
@@ -89,6 +90,8 @@ internal fun WxLocalFeedTab(
     }
 
     val posts = data.localFeed?.posts.orEmpty()
+    // 2026-12-26：评论只落本地，顶部按「用户评了、作者还没回」的条数亮批量生成入口。
+    val awaiting = WechatLocalFeedOps.awaitingCount(data)
     val map = data.map
     val activities = data.activities.sortedWith(
         compareByDescending<WxActivity> { it.status != WechatActivityOps.STATUS_ENDED }
@@ -111,6 +114,16 @@ internal fun WxLocalFeedTab(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (awaiting > 0) {
+                    item(key = "interactions") {
+                        WxNoticeBar(
+                            text = stringResource(R.string.wx_feed_interactions_awaiting, awaiting),
+                            actionText = stringResource(R.string.wx_feed_generate_interactions),
+                            onAction = { module.generateInteractions() },
+                            busy = busy,
+                        )
+                    }
+                }
                 // 发帖入口（2026-12-25 改版）：单行卡片 + 右侧绿底「发布」胶囊。
                 // 「刷新」挪到顶部状态条右侧（wx_feed_refresh_dynamic），避免和「发布」挤在一行。
                 item(key = "composer") {

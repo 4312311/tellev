@@ -2492,6 +2492,8 @@
     <string name="wx_feed_message">메시지</string>
     <string name="wx_feed_friend_notice">상대는 이미 친구예요. 채팅 목록에서 찾아보세요</string>
     <string name="wx_feed_muted_note">탈퇴한 계정</string>
+    <string name="wx_feed_interactions_awaiting">근처 동적에 작성자 답변 대기 중인 댓글이 %1$d개 있습니다</string>
+    <string name="wx_feed_generate_interactions">답변 생성</string>
     <string name="wx_activity_title">근처 활동</string>
     <string name="wx_activity_publish">활동 만들기</string>
     <string name="wx_activity_empty">아직 활동이 없어요. 하나 만들어 근처 사람들을 모아보세요</string>

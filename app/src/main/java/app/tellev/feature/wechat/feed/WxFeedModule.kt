@@ -105,10 +105,24 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 用户评论：落档后一次调用让作者回 1~2 条（作者是我 / 联系人时不调）。 */
+    /**
+     * 用户评论（2026-12-26 改批量）：只落本地存档并标「待回复」，不再逐条调 AI。
+     * 动态页顶部亮「N 条评论待回复」，点「生成回复」由 [generateInteractions] 一次处理全部。
+     */
     fun sendComment(postId: String, text: String) {
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || _busy.value) return
+        if (trimmed.isEmpty()) return
+        host.scope.launch {
+            host.updatePhone { WechatLocalFeedOps.withUserComment(it, postId, trimmed, it.nowMillis) }
+        }
+    }
+
+    /**
+     * 批量生成动态评论的回复：把所有「用户评论了、作者还没回」的帖子合成一次请求，
+     * 每个帖子由它自己的作者回 1~2 条；作者已注销的帖子顺手清掉待回复标记。
+     */
+    fun generateInteractions() {
+        if (_busy.value) return
         _busy.value = true
         host.scope.launch {
             try {
@@ -117,37 +131,63 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.reportError(UiStrings.get(S.wx_error_time_not_synced))
                     return@launch
                 }
-                val post = snapshot.localFeed?.posts?.firstOrNull { it.id == postId } ?: return@launch
-                if (!host.updatePhone { WechatLocalFeedOps.withUserComment(it, postId, trimmed, it.nowMillis) }) {
+                val pending = WechatLocalFeedOps.pendingInteractions(snapshot)
+                if (pending.isEmpty()) return@launch
+                val items = mutableListOf<WechatLocalFeedOps.PendingInteraction>()
+                val orphanPostIds = mutableSetOf<String>()
+                for ((post, comments) in pending) {
+                    val author = feedAuthorOf(snapshot, post)
+                    if (author == null) {
+                        orphanPostIds += post.id
+                        continue
+                    }
+                    val likedPosts = snapshot.localFeed?.posts.orEmpty()
+                        .filter {
+                            it.id != post.id && it.authorId == post.authorId &&
+                                it.authorKind == post.authorKind && WX_ME in it.likes
+                        }
+                        .take(2)
+                        .map { it.text }
+                    items += WechatLocalFeedOps.PendingInteraction(
+                        postId = post.id,
+                        author = author,
+                        postText = post.text,
+                        placeName = placeNameOf(snapshot, post.placeName),
+                        comments = comments,
+                        likedPosts = likedPosts,
+                    )
+                }
+                if (items.isEmpty()) {
+                    host.updatePhone { WechatLocalFeedOps.clearAwaitingForPosts(it, orphanPostIds) }
                     return@launch
                 }
-                if (post.authorId == WX_ME || post.authorKind == WechatLocalFeedOps.KIND_ME) return@launch
-                val current = host.data.value
-                val updatedPost = current.localFeed?.posts?.firstOrNull { it.id == postId } ?: return@launch
-                val author = feedAuthorOf(current, updatedPost) ?: return@launch
                 val sessionId = host.sessionId.value
-                // 拍板 #5：迁 runModuleTask（feedContext 裁材料），无会话时退化成散装请求。
-                val prompt = WechatLocalFeedOps.buildCommentReplyPrompt(
-                    post = updatedPost,
-                    author = author,
-                    commentText = trimmed,
-                    placeName = placeNameOf(current, updatedPost.placeName),
-                    myName = current.userInfo.nickname.ifBlank { "User" },
-                    dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(current.nowMillis)),
-                    ctx = sessionId?.let {
-                        runCatching {
-                            host.comms.collectModuleContext(it, current, moduleTaskMaterials(WxModuleTaskKinds.COMMENT_REPLY), WxModuleTaskKinds.COMMENT_REPLY)
-                        }.getOrNull()
-                    } ?: WxModuleContext(),
+                val ctx = sessionId?.let {
+                    runCatching {
+                        host.comms.collectModuleContext(
+                            it, snapshot,
+                            moduleTaskMaterials(WxModuleTaskKinds.FEED_INTERACTIONS),
+                            WxModuleTaskKinds.FEED_INTERACTIONS,
+                        )
+                    }.getOrNull()
+                } ?: WxModuleContext()
+                val prompt = WechatLocalFeedOps.buildBatchReplyPrompt(
+                    items = items,
+                    myName = snapshot.userInfo.nickname.ifBlank { "User" },
+                    dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
+                    ctx = ctx,
                 )
                 val reply = if (sessionId != null) {
                     host.comms.runModuleTask(
-                        sessionId, current,
+                        sessionId, snapshot,
                         WxModuleTask(
-                            kind = WxModuleTaskKinds.COMMENT_REPLY,
+                            kind = WxModuleTaskKinds.FEED_INTERACTIONS,
                             prompt = prompt,
                             userTurn = WechatLocalFeedOps.COMMENT_REPLY_USER_TURN,
-                            validate = { WechatLocalFeedOps.parseCommentReplies(it).isNotEmpty() },
+                            validate = {
+                                WechatLocalFeedOps.hasBatchReplyPayload(it) &&
+                                    WechatLocalFeedOps.parseBatchReplies(it, items.size).isNotEmpty()
+                            },
                         ),
                     )
                 } else {
@@ -157,18 +197,20 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.reportError(reply.error)
                     return@launch
                 }
-                val replies = WechatLocalFeedOps.parseCommentReplies(reply.text)
-                if (replies.isEmpty()) {
+                val parsed = WechatLocalFeedOps.parseBatchReplies(reply.text, items.size)
+                if (parsed.isEmpty()) {
                     host.reportError(UiStrings.get(S.wx_error_parse_failed))
                     return@launch
                 }
                 host.updatePhone { data ->
-                    val after = WechatLocalFeedOps.withAuthorReplies(data, postId, replies, data.nowMillis)
-                    if (author.kind == WechatLocalFeedOps.KIND_NEARBY) {
-                        WechatLocalFeedOps.withFeedChatNote(after, author.id)
-                    } else {
-                        after
+                    val (after, nearbyAuthors) = WechatLocalFeedOps.withBatchReplies(
+                        data, items, parsed, data.nowMillis,
+                    )
+                    var result = WechatLocalFeedOps.clearAwaitingForPosts(after, orphanPostIds)
+                    nearbyAuthors.forEach { personId ->
+                        result = WechatLocalFeedOps.withFeedChatNote(result, personId)
                     }
+                    result
                 }
             } finally {
                 _busy.value = false

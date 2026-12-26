@@ -1767,6 +1767,9 @@ object WechatPromptKit {
         /** 活动群窗口的【活动信息】段（拍板 #10，恒注 + activityGroupContext 的动态/我节）：
          *  非空时插在群成员名单之后。 */
         activityInfoText: String = "",
+        /** 「用户和对端互动过的动态 / 朋友圈」（2026-12-26）：[WechatInteractionOps] 出，
+         *  非空时插在世界设定之后、角色档案之前；只含真实互动过的帖子。 */
+        interactionBlock: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1804,6 +1807,8 @@ object WechatPromptKit {
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
+        // 用户和这个人（群聊 = 群成员）在动态 / 朋友圈里真实互动过的事实（2026-12-26）。
+        if (interactionBlock.isNotBlank()) sb.append("\n").append(interactionBlock).append("\n")
 
         // Persona block for the peer(s) of this window. 临时会话（附近人）没有联系人记录，
         // 用档案补上——视频通话 / AI 代发等正式提示词路径也读得到对端是谁。

@@ -24,6 +24,8 @@ object WxModuleTaskKinds {
     const val ACTIVITY_GROUP_OPENING = "activityGroupOpening"
     const val ACTIVITY_ENCOUNTER = "activityEncounter"
     const val COMMENT_REPLY = "commentReply"
+    /** 批量回复动态评论（2026-12-26：一次请求处理多条帖子的欠回复）。 */
+    const val FEED_INTERACTIONS = "feedInteractions"
     const val VERDICT = "verdict"
     const val STORY_BRANCH_SUMMARY = "storyBranchSummary"
 }
@@ -81,7 +83,7 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
             WxModuleMaterials.ME)
-    WxModuleTaskKinds.COMMENT_REPLY ->
+    WxModuleTaskKinds.COMMENT_REPLY, WxModuleTaskKinds.FEED_INTERACTIONS ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)
     WxModuleTaskKinds.VERDICT ->
         setOf(WxModuleMaterials.ME)
@@ -103,7 +105,8 @@ fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleConte
     WxModuleTaskKinds.MOOD_REFRESH -> settings.refreshContext
     // 动态上下文（2026-12-25 拍板 #5）：刷新动态 / 召集 / 评论回复都读这一组；
     // 活动群开场 / 去现场偶遇读活动群那一组（附近的人页 ⋯ 菜单各一项）。
-    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY -> settings.feedContext
+    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY,
+    WxModuleTaskKinds.FEED_INTERACTIONS -> settings.feedContext
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> settings.activityGroupContext
     WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> settings.branchContext
     else -> settings.mapContext

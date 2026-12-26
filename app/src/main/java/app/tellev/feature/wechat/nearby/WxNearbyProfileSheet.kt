@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,12 +36,14 @@ import androidx.compose.ui.unit.sp
 import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.wechat.WxNearbyPerson
+import app.tellev.feature.chat.FullscreenImageViewer
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxGenderBadge
 import app.tellev.feature.wechat.WxProfileFieldRow
 import app.tellev.feature.wechat.WxSheetActionButton
 import app.tellev.feature.wechat.WxTextButton
+import coil.request.ImageRequest
 
 /**
  * 附近的人的完整档案面板（地图卡片 / 附近页共用）：头像、性别、地点、心情近况，
@@ -67,6 +70,10 @@ internal fun WxNearbyProfileSheet(
     val promoted = person.promotedContactId != null
     val profile = person.profile
     val shownStatus = statusText ?: person.statusText
+    val avatarFile = rememberNearbyAvatarFile(person)
+    val context = LocalContext.current
+    // 档案头像点开看大图（与聊天图 / 朋友圈图共用同一个全屏缩放查看器）。
+    var avatarPreview by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -105,7 +112,13 @@ internal fun WxNearbyProfileSheet(
             ) {
                 // 头部：大头像 + 姓名 / 性别 / 地点 / 状态。
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                    WxAvatar(file = rememberNearbyAvatarFile(person), name = person.name, size = 64.dp, corner = 12.dp)
+                    WxAvatar(
+                        file = avatarFile,
+                        name = person.name,
+                        size = 64.dp,
+                        corner = 12.dp,
+                        modifier = Modifier.clickable(enabled = avatarFile != null) { avatarPreview = true },
+                    )
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -326,6 +339,13 @@ internal fun WxNearbyProfileSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+        }
+        if (avatarPreview && avatarFile != null) {
+            FullscreenImageViewer(
+                imageRequest = remember(avatarFile) { ImageRequest.Builder(context).data(avatarFile).build() },
+                contentDescription = person.name,
+                onDismiss = { avatarPreview = false },
+            )
         }
     }
 }

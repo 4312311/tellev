@@ -856,6 +856,10 @@ internal object WechatGreetingOps {
         parts += greetingFrameText(
             settingsNearbyText, person, profileText, placeName, data, nowMillis, knockReason, mediaTier,
         )
+        // 用户和这个陌生人真实互动过的动态 / 朋友圈（2026-12-26 拍板：没互动的不注入）。
+        WechatInteractionOps.interactedText(data, listOf(person.id), header = "你和这个陌生人互动过")
+            .takeIf { it.isNotBlank() }
+            ?.let { parts += it }
         if (historyText.isNotBlank()) {
             parts += "【打招呼记录】（按时间先后，每行一条，格式：[HH:mm] [消息类型]昵称: 内容）\n$historyText"
         }

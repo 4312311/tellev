@@ -57,6 +57,36 @@ class WechatPromptKitTest {
         assertFalse(prompt.contains("群成员名单："))
     }
 
+    @Test fun `interaction block sits between world settings and the persona`() {
+        val contact = contact("p1", "林雨")
+        val block = "【你和 TA 在微信里的互动】\n（只列真实互动）\n- 同城动态｜林雨：咖啡新豆到了｜用户赞过这条"
+        val withBlock = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = data(contacts = listOf(contact)),
+            chat = singleChat("p1"),
+            worldText = "世界书条目",
+            storyContext = "",
+            characterContext = "",
+            nowMillis = 1L,
+            interactionBlock = block,
+        )
+        assertTrue(withBlock.contains(block))
+        assertTrue(withBlock.indexOf("【世界设定】") < withBlock.indexOf("【你和 TA 在微信里的互动】"))
+        // 槽位默认文本里也会提到「【你扮演的对象】」，比较时取真正的人设块（最后一次出现）。
+        assertTrue(withBlock.indexOf("【你和 TA 在微信里的互动】") < withBlock.lastIndexOf("【你扮演的对象】"))
+
+        val without = WechatPromptKit.buildChatSystemPrompt(
+            settings = WechatSettings(),
+            data = data(contacts = listOf(contact)),
+            chat = singleChat("p1"),
+            worldText = "世界书条目",
+            storyContext = "",
+            characterContext = "",
+            nowMillis = 1L,
+        )
+        assertFalse(without.contains("【你和 TA 在微信里的互动】"))
+    }
+
     @Test fun `private chat prompt ends with the per-turn location declaration`() {
         val contact = contact("p1", "林雨")
         val mapped = data(contacts = listOf(contact)).copy(

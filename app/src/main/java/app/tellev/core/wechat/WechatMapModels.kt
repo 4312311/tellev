@@ -496,6 +496,11 @@ data class WxFeedComment(
     val text: String = "",
     val createdAtMillis: Long = 0L,
     val fromAi: Boolean = false,
+    /**
+     * 用户在自己以外的帖子下留了言、作者还没回（2026-12-26 改批量互动）：逐条落档，
+     * 动态页顶部亮「待回复」，点「生成回复」一次请求统一处理；作者回复后清掉。
+     */
+    val awaitingReply: Boolean = false,
 )
 
 /** 一个活动（落地为微信群；「去现场」到点在卡片手动点）。 */

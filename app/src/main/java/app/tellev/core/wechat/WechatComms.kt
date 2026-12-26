@@ -1010,6 +1010,12 @@ class WechatComms(
         // 背景段（普通与预设同一份开关），并拼【活动信息】（恒注）+ 动态 / 我节。
         val activity = data.activities.firstOrNull { it.groupId == chat.id }
         val actCfg = activity?.let { settings.activityGroupContext }
+        // 用户和聊天对象（群聊 = 群成员）在动态 / 朋友圈里真实互动过的事实（2026-12-26）。
+        val interactionBlock = WechatInteractionOps.interactedText(
+            data = data,
+            peerIds = WechatPromptKit.chatMembers(chat),
+            header = if (chat.type == WX_CHAT_GROUP) "群成员和你互动过" else "你和 TA 在微信里的互动",
+        )
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
@@ -1036,6 +1042,7 @@ class WechatComms(
                     }
                 }
             }.orEmpty(),
+            interactionBlock = interactionBlock,
             expandNames = background::expand,
         )
     }
@@ -1099,6 +1106,9 @@ class WechatComms(
         val latestText = WechatPromptKit.formatHistory(data, chat.copy(messages = latest), Int.MAX_VALUE, tier, mediaFullCount = settings.effectiveMediaPromptFullCount)
         val worldText = buildWorldText(sessionId, settings, storyBackground(sessionId, data.userInfo.nickname))
         val tail = if (callRound == null) {
+            // 活动群（拍板 #10）：预设路径此前漏了【活动信息】段（普通路径在建 system prompt
+            // 时插入）。尾注里补上，和普通模式保持同一份 activityInfoText。
+            val activityInfo = WechatActivityOps.activityInfoText(data, chat.id, nowMillis)
             WechatPromptKit.presetModeTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
@@ -1106,6 +1116,7 @@ class WechatComms(
                 callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
                 // 单聊 / 群聊（含临时会话）的位置声明段（2026-12-25：预设模式此前漏了；群聊 M3 补上）。
                 locationSection = chatLocationSection(data, chat),
+                activitySection = if (activityInfo.isBlank()) "" else "【活动信息】\n$activityInfo",
             )
         } else {
             WechatPromptKit.presetModeCallTail(
@@ -1229,7 +1240,20 @@ class WechatComms(
         val worldText = if (strip) buildWorldText(sessionId, settings, background, extraScanText = historyText) else ""
         val worldBooks = if (strip) emptyList() else worldBooksForEngine(sessionId, settings)
         val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
-        val floors = worldFloors + (if (historyText.isBlank()) emptyList() else listOf(
+        // 用户和这个陌生人真实互动过的动态 / 朋友圈（2026-12-26），垫在打招呼记录之前。
+        val interactionBlock = WechatInteractionOps.interactedText(
+            data, listOf(person.id), header = "你和这个陌生人互动过",
+        )
+        val interactionFloors = if (interactionBlock.isBlank()) emptyList() else listOf(
+            ChatMessage(
+                id = "wxg-interactions",
+                role = MessageRole.System,
+                name = "",
+                content = interactionBlock,
+                createdAtMillis = 0L,
+            ),
+        )
+        val floors = worldFloors + interactionFloors + (if (historyText.isBlank()) emptyList() else listOf(
             ChatMessage(
                 id = "wxg-history",
                 role = MessageRole.Assistant,
@@ -1338,6 +1362,13 @@ class WechatComms(
         // 活动群（拍板 #10）：普通与预设两种模式按同一份 activityGroupContext 裁——
         // 上下文设置不因开破限就少管几样。
         val actCfg = data.activities.firstOrNull { it.groupId == chat.id }?.let { settings.activityGroupContext }
+        // 用户和聊天对象（群聊 = 群成员）在动态 / 朋友圈里真实互动过的事实（2026-12-26）：
+        // 预设模式没有可拼的 system，垫一个独立 system 楼层，普通模式同一份文本。
+        val interactionBlock = WechatInteractionOps.interactedText(
+            data = data,
+            peerIds = WechatPromptKit.chatMembers(chat),
+            header = if (chat.type == WX_CHAT_GROUP) "群成员和你互动过" else "你和 TA 在微信里的互动",
+        )
         val actWorld = actCfg?.worldBook != false
         val actCharacter = actCfg?.character != false
         // 世界书：开 = 剥脚本文字一份（关键词扫描并入聊天记录，§8）；关 = 整本书副本进引擎。
@@ -1369,8 +1400,18 @@ class WechatComms(
                 if (me.isNotBlank()) add(ChatMessage(id = "wxp-me", role = MessageRole.System, name = "", content = "【我是谁】\n$me", createdAtMillis = 0L))
             }
         }
+        val interactionFloors = if (interactionBlock.isBlank()) emptyList() else listOf(
+            ChatMessage(
+                id = "wxp-interactions",
+                role = MessageRole.System,
+                name = "",
+                content = interactionBlock,
+                createdAtMillis = 0L,
+            ),
+        )
         val bgInsertAt = (baseFloors.indexOfFirst { it.id == "wxp-bg" } + 1).takeIf { it > 0 } ?: baseFloors.size
-        val floorsWithHeader = baseFloors.subList(0, bgInsertAt) + actFloors + baseFloors.subList(bgInsertAt, baseFloors.size) + floors
+        val floorsWithHeader = baseFloors.subList(0, bgInsertAt) + actFloors + interactionFloors +
+            baseFloors.subList(bgInsertAt, baseFloors.size) + floors
         return PromptBuildRequest(
             character = WechatPromptKit.presetModeCharacter(cardName, personaText, if (actCharacter) background.characterContext else ""),
             persona = WechatPromptKit.presetModePersona(data.userInfo.nickname, data.userInfo.description),

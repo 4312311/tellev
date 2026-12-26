@@ -2464,6 +2464,8 @@ wx_feed_refresh_dynamic	Refresh feed	フィードを更新	피드 새로고침
 wx_feed_section_title	Latest posts	最新の投稿	최신 동적
 wx_feed_sorted_by_time	Newest first	新しい順	시간순
 wx_feed_empty	No posts yet — tap Refresh to let people nearby speak up	まだ投稿がありません。「更新」で近所の人に書いてもらいましょう	아직 동적이 없어요. '새로고침'을 눌러 근처 사람들에게 쓰게 해보세요
+wx_feed_interactions_awaiting	%1$d comment(s) under local posts awaiting the author's reply	ローカル動態に作者の返信待ちコメントが %1$d 件あります	근처 동적에 작성자 답변 대기 중인 댓글이 %1$d개 있습니다
+wx_feed_generate_interactions	Generate replies	返信を生成	답변 생성
 wx_feed_image_placeholder	Picture pending	画像は生成待ち	이미지 생성 대기 중
 wx_feed_video_placeholder	Video pending	動画は生成待ち	동영상 생성 대기 중
 wx_feed_like	Like	いいね	좋아요

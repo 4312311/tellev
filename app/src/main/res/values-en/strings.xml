@@ -2492,6 +2492,8 @@
     <string name="wx_feed_message">Message</string>
     <string name="wx_feed_friend_notice">This person is already your friend — find them in your chat list</string>
     <string name="wx_feed_muted_note">Account gone</string>
+    <string name="wx_feed_interactions_awaiting">%1$d comment(s) under local posts awaiting the author\'s reply</string>
+    <string name="wx_feed_generate_interactions">Generate replies</string>
     <string name="wx_activity_title">Nearby activities</string>
     <string name="wx_activity_publish">New activity</string>
     <string name="wx_activity_empty">No activities yet — host one and gather people nearby</string>

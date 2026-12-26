@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -194,25 +196,30 @@ internal fun WxNearbyPersonCard(
                     )
                 }
                 if (person.isNew && !unreadNow) {
-                    // 新人标记（2026-12-26 用户要求）：贴着头像的一圈**呼吸环**（像微信语音播放时
-                    // 头像的提示），半径固定、只做透明度呼吸，不再是无脑扩散的圆波。
-                    val breathe by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
-                        initialValue = 0.35f,
-                        targetValue = 0.85f,
-                        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+                    // 新人标记（2026-12-26 用户要求）：改成与私聊语音播放同形态的「光环」——
+                    // 贴着头像的一明一暗呼吸 + 柔色底 + 轻微放大，不向外扩散；参数整体加强
+                    // （更快的周期 / 更宽的明暗差 / 更粗的描边 / 更大缩放），比语音那套更醒目。
+                    val pulse by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
+                        initialValue = 0.15f,
+                        targetValue = 0.95f,
+                        animationSpec = infiniteRepeatable(
+                            tween(600, easing = LinearEasing),
+                            RepeatMode.Reverse,
+                        ),
                         label = "wx-nearby-new-alpha",
                     )
+                    val haloShape = RoundedCornerShape(11.dp)
                     Box(
                         Modifier
                             .size(50.dp)
-                            .drawBehind {
-                                drawCircle(
-                                    red,
-                                    radius = size.minDimension / 2f + 2.5.dp.toPx(),
-                                    alpha = breathe,
-                                    style = Stroke(2.dp.toPx()),
-                                )
-                            },
+                            .graphicsLayer {
+                                val s = 1f + 0.10f * pulse
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .clip(haloShape)
+                            .background(red.copy(alpha = pulse * 0.22f))
+                            .border(3.dp, red.copy(alpha = pulse), haloShape),
                     )
                 }
                 if (unreadNow) {

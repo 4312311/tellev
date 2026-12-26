@@ -899,6 +899,8 @@ wx_feed_send	发送
 wx_feed_message	发消息
 wx_feed_friend_notice	对方已经是好友了，去聊天列表找 TA 聊吧
 wx_feed_muted_note	已注销
+wx_feed_interactions_awaiting	动态里有 %1$d 条评论待作者回复
+wx_feed_generate_interactions	生成回复
 wx_activity_title	附近活动
 wx_activity_publish	发布活动
 wx_activity_empty	还没有活动，发一个把附近的人聚起来

@@ -2495,6 +2495,8 @@ object S {
     const val wx_feed_message = "wx_feed_message"
     const val wx_feed_friend_notice = "wx_feed_friend_notice"
     const val wx_feed_muted_note = "wx_feed_muted_note"
+    const val wx_feed_interactions_awaiting = "wx_feed_interactions_awaiting"
+    const val wx_feed_generate_interactions = "wx_feed_generate_interactions"
     const val wx_activity_title = "wx_activity_title"
     const val wx_activity_publish = "wx_activity_publish"
     const val wx_activity_empty = "wx_activity_empty"
@@ -2900,7 +2902,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2888).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2890).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5419,6 +5421,8 @@ object S {
         "wx_feed_message" to R.string.wx_feed_message,
         "wx_feed_friend_notice" to R.string.wx_feed_friend_notice,
         "wx_feed_muted_note" to R.string.wx_feed_muted_note,
+        "wx_feed_interactions_awaiting" to R.string.wx_feed_interactions_awaiting,
+        "wx_feed_generate_interactions" to R.string.wx_feed_generate_interactions,
         "wx_activity_title" to R.string.wx_activity_title,
         "wx_activity_publish" to R.string.wx_activity_publish,
         "wx_activity_empty" to R.string.wx_activity_empty,
@@ -5627,10 +5631,10 @@ object S {
         "wx_nearby_ctx_activity_title" to R.string.wx_nearby_ctx_activity_title,
         "wx_nearby_ctx_activity_hint" to R.string.wx_nearby_ctx_activity_hint,
         "wx_time_behind_title" to R.string.wx_time_behind_title,
-        "wx_time_behind_text" to R.string.wx_time_behind_text,
-        "wx_time_behind_fix" to R.string.wx_time_behind_fix,
     )
     private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_time_behind_text" to R.string.wx_time_behind_text,
+        "wx_time_behind_fix" to R.string.wx_time_behind_fix,
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
@@ -5821,7 +5825,7 @@ object S {
         "wx_inject_scope_media" to R.string.wx_inject_scope_media,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2888).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2890).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8340,6 +8344,8 @@ object S {
         "wx_feed_message" to "发消息",
         "wx_feed_friend_notice" to "对方已经是好友了，去聊天列表找 TA 聊吧",
         "wx_feed_muted_note" to "已注销",
+        "wx_feed_interactions_awaiting" to "动态里有 %1\$d 条评论待作者回复",
+        "wx_feed_generate_interactions" to "生成回复",
         "wx_activity_title" to "附近活动",
         "wx_activity_publish" to "发布活动",
         "wx_activity_empty" to "还没有活动，发一个把附近的人聚起来",
@@ -8548,10 +8554,10 @@ object S {
         "wx_nearby_ctx_activity_title" to "活动群上下文注入",
         "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
         "wx_time_behind_title" to "正文时间落后于微信",
-        "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
-        "wx_time_behind_fix" to "以微信时间为准",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
+        "wx_time_behind_fix" to "以微信时间为准",
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",

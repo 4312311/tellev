@@ -2492,6 +2492,8 @@
     <string name="wx_feed_message">メッセージ</string>
     <string name="wx_feed_friend_notice">相手はすでに友だちです。チャット一覧から話しかけてください</string>
     <string name="wx_feed_muted_note">退会済み</string>
+    <string name="wx_feed_interactions_awaiting">ローカル動態に作者の返信待ちコメントが %1$d 件あります</string>
+    <string name="wx_feed_generate_interactions">返信を生成</string>
     <string name="wx_activity_title">近くのイベント</string>
     <string name="wx_activity_publish">イベントを作る</string>
     <string name="wx_activity_empty">まだイベントがありません。企画して近所の人を集めましょう</string>

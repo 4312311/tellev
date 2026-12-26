@@ -369,6 +369,9 @@ internal object WechatLocalFeedOps {
                                 authorKind = KIND_ME,
                                 text = trimmed,
                                 createdAtMillis = nowMillis,
+                                // 2026-12-26：评论先只落本地，攒成「待回复」等批量生成；
+                                // 自己发的帖没人可回，不标记。
+                                awaitingReply = post.authorId != WX_ME && post.authorKind != KIND_ME,
                             )).take(MAX_COMMENTS),
                         )
                     },
@@ -450,11 +453,179 @@ internal object WechatLocalFeedOps {
             localFeed = data.localFeed?.let { feed ->
                 feed.copy(
                     posts = feed.posts.map {
-                        if (it.id != postId) it else it.copy(comments = (it.comments + fresh).take(MAX_COMMENTS))
+                        if (it.id != postId) it
+                        else it.copy(
+                            comments = (it.comments + fresh).take(MAX_COMMENTS).map { comment ->
+                                // 作者回了：这条帖下用户的待回复评论一起清掉（批量一次处理一帖）。
+                                if (comment.authorId == WX_ME) comment.copy(awaitingReply = false) else comment
+                            },
+                        )
                     },
                 )
             },
         )
+    }
+
+    // ----------------------------------------------------------------------
+    // 批量互动（2026-12-26：评论只落本地，点「生成回复」一次请求处理全部欠回复的帖子）
+    // ----------------------------------------------------------------------
+
+    /** 送进批量回复请求的一帖（[comments] = 该帖下用户还没被回复的评论文本）。 */
+    data class PendingInteraction(
+        val postId: String,
+        val author: FeedAuthor,
+        val postText: String,
+        val placeName: String,
+        /** 用户在该帖下等待回复的评论（1~N 条，按时间先后）。 */
+        val comments: List<String>,
+        /** 同一作者其他被用户点过赞的动态摘要（只作为「对方已经知道」的背景，不要求回复）。 */
+        val likedPosts: List<String> = emptyList(),
+    )
+
+    /** 待回复数（动态页顶部提示条显示；作者已注销的帖子也算，生成时一并清掉）。 */
+    fun awaitingCount(data: WechatData): Int =
+        data.localFeed?.posts.orEmpty().sumOf { post -> post.comments.count { it.authorId == WX_ME && it.awaitingReply } }
+
+    /** 按帖子聚合待回复评论（保持帖子在墙上的顺序）。 */
+    fun pendingInteractions(data: WechatData): List<Pair<WxFeedPost, List<String>>> =
+        data.localFeed?.posts.orEmpty().mapNotNull { post ->
+            val comments = post.comments
+                .filter { it.authorId == WX_ME && it.awaitingReply }
+                .map { it.text.trim() }
+                .filter { it.isNotEmpty() }
+            if (comments.isEmpty()) null else post to comments
+        }
+
+    /**
+     * 批量回复的提示词：一次让各帖作者分别回用户在自己帖下的评论。帖子用 1..N 编号引用
+     * （模型对名字 / 帖子文本敏感，对内部 id 不敏感）；作者可能不是同一人，明确要求不串人设。
+     */
+    fun buildBatchReplyPrompt(
+        items: List<PendingInteraction>,
+        myName: String,
+        dayPart: String,
+        ctx: WxModuleContext = WxModuleContext(),
+    ): WxModulePrompt {
+        val head = wxModulePromptHead(WxModuleTaskKinds.FEED_INTERACTIONS) + "\n\n" +
+            "微信「同城动态」里，用户在多条动态下留了言。你分别扮演这些帖子的作者本人，" +
+            "每个编号只由该帖作者回复；不同帖子的作者可能不是同一个人，不要串人设、不要替别人回复。"
+        val materials = wxModuleMaterials(
+            ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)),
+            buildString {
+                items.forEachIndexed { index, item ->
+                    if (index > 0) appendLine()
+                    appendLine("【第 ${index + 1} 帖 · 作者：${item.author.name}】")
+                    appendLine("你的档案：${item.author.persona.ifBlank { "（世界观里的普通人，按名字贴合）" }}")
+                    if (item.author.statusText.isNotBlank()) appendLine("你最近在干啥：${item.author.statusText}")
+                    if (item.placeName.isNotBlank()) appendLine("你此刻的位置：${item.placeName}")
+                    if (dayPart.isNotBlank()) appendLine("现在是：$dayPart")
+                    appendLine("你发的动态：${item.postText}")
+                    appendLine("用户（$myName）的评论：")
+                    item.comments.forEach { appendLine("- $it") }
+                    if (item.likedPosts.isNotEmpty()) {
+                        appendLine("（用户还赞过你的其他动态：${item.likedPosts.joinToString("；") { clipFeed(it) }}——对方已经知道，不用专门道谢。）")
+                    }
+                }
+            }.trim(),
+        )
+        val task = "【输出要求】按每帖作者的人设回复用户在该帖下的评论，每帖 1~2 条（可以接住一句再追问，" +
+            "也可以调侃 / 呛回去），不写别人的反应。只输出 JSON：{\"replies\":[{\"post\":1,\"text\":\"…\"}]}，" +
+            "post 是上面帖子的编号（1 起）；每条不超过 $REPLY_MAX_CHARS 字；只回上面列出的帖子，不要解释。"
+        return WxModulePrompt(head = head, materials = materials, task = task)
+    }
+
+    /** 批量回复的解析结果：帖子编号（1 起）→ 文本。 */
+    data class BatchReply(val postIndex: Int, val text: String)
+
+    /** 解析批量回复：坏 JSON / 编号越界 / 文本空 → 丢弃该项；每帖最多 2 条。 */
+    fun parseBatchReplies(reply: String, postCount: Int): List<BatchReply> {
+        val obj = replyJsonObject(reply) ?: return emptyList()
+        val array = runCatching { obj["replies"]?.jsonArray }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<BatchReply>()
+        for (element in array) {
+            val item = element as? JsonObject ?: continue
+            val index = item.text("post").trim().toIntOrNull() ?: continue
+            if (index !in 1..postCount) continue
+            val text = item.text("text").trim().take(REPLY_MAX_CHARS)
+            if (text.isEmpty()) continue
+            if (out.count { it.postIndex == index } >= 2) continue
+            if (out.any { it.postIndex == index && it.text == text }) continue
+            out += BatchReply(index, text)
+        }
+        return out
+    }
+
+    /** 回复是不是一份可用的批量 JSON（预设路径 validate 用）。 */
+    fun hasBatchReplyPayload(reply: String): Boolean {
+        val obj = replyJsonObject(reply) ?: return false
+        return runCatching { obj["replies"]?.jsonArray }.getOrNull() != null
+    }
+
+    /**
+     * 批量回复落档：编号对回这次请求的帖子（1 起），作者沿用帖子作者，用户待回复评论清标记。
+     * 返回 (新数据, 有回复的附近人作者 id，用于互动建档)。
+     */
+    fun withBatchReplies(
+        data: WechatData,
+        items: List<PendingInteraction>,
+        replies: List<BatchReply>,
+        nowMillis: Long,
+    ): Pair<WechatData, Set<String>> {
+        if (replies.isEmpty()) return data to emptySet()
+        val byPost = replies.groupBy { it.postIndex }
+        val updatedAuthors = mutableSetOf<String>()
+        var next = data
+        items.forEachIndexed { index, item ->
+            val texts = byPost[index + 1]?.map { it.text }.orEmpty()
+            if (texts.isEmpty()) return@forEachIndexed
+            val before = next.localFeed?.posts?.firstOrNull { it.id == item.postId } ?: return@forEachIndexed
+            val fresh = texts.take(2).mapIndexed { offset, text ->
+                WxFeedComment(
+                    id = newId(),
+                    authorId = before.authorId,
+                    authorKind = before.authorKind,
+                    text = text,
+                    createdAtMillis = nowMillis + offset,
+                    fromAi = true,
+                )
+            }
+            next = next.copy(
+                localFeed = next.localFeed?.let { feed ->
+                    feed.copy(
+                        posts = feed.posts.map { post ->
+                            if (post.id != item.postId) post
+                            else post.copy(
+                                comments = (post.comments + fresh).take(MAX_COMMENTS).map { comment ->
+                                    if (comment.authorId == WX_ME) comment.copy(awaitingReply = false) else comment
+                                },
+                            )
+                        },
+                    )
+                },
+            )
+            if (item.author.kind == KIND_NEARBY) updatedAuthors += item.author.id
+        }
+        return next to updatedAuthors
+    }
+
+    /** 指定帖子下用户的待回复标记清掉（作者已注销、没人可回时用，避免提示条永远不消失）。 */
+    fun clearAwaitingForPosts(data: WechatData, postIds: Set<String>): WechatData {
+        if (postIds.isEmpty()) return data
+        val feed = data.localFeed ?: return data
+        val cleaned = feed.posts.map { post ->
+            if (post.id !in postIds) post
+            else post.copy(
+                comments = post.comments.map {
+                    if (it.authorId == WX_ME) it.copy(awaitingReply = false) else it
+                },
+            )
+        }
+        return data.copy(localFeed = feed.copy(posts = cleaned))
+    }
+
+    private fun clipFeed(text: String): String {
+        val oneLine = text.trim().replace('\n', ' ')
+        return if (oneLine.length <= 40) oneLine else oneLine.take(40) + "…"
     }
 
     /**
