@@ -2682,6 +2682,11 @@ object S {
     const val wx_nearby_worldbook_text = "wx_nearby_worldbook_text"
     const val wx_nearby_refresh_random_text = "wx_nearby_refresh_random_text"
     const val wx_nearby_refresh_moods_text = "wx_nearby_refresh_moods_text"
+    const val wx_nearby_refresh_moods_help_toggle = "wx_nearby_refresh_moods_help_toggle"
+    const val wx_nearby_refresh_moods_help_mood = "wx_nearby_refresh_moods_help_mood"
+    const val wx_nearby_refresh_moods_help_place = "wx_nearby_refresh_moods_help_place"
+    const val wx_nearby_refresh_moods_help_posts = "wx_nearby_refresh_moods_help_posts"
+    const val wx_nearby_refresh_moods_help_knock = "wx_nearby_refresh_moods_help_knock"
     const val wx_nearby_worldbook_confirm = "wx_nearby_worldbook_confirm"
     const val wx_map_menu_context = "wx_map_menu_context"
     const val wx_map_ctx_title = "wx_map_ctx_title"
@@ -2723,6 +2728,16 @@ object S {
     const val wx_branch_ctx_entry = "wx_branch_ctx_entry"
     const val wx_branch_ctx_title = "wx_branch_ctx_title"
     const val wx_branch_ctx_hint = "wx_branch_ctx_hint"
+    const val wx_branch_ctx_fixed_prefix = "wx_branch_ctx_fixed_prefix"
+    const val wx_branch_ctx_fixed_prefix_desc = "wx_branch_ctx_fixed_prefix_desc"
+    const val wx_branch_ctx_fixed_profile = "wx_branch_ctx_fixed_profile"
+    const val wx_branch_ctx_fixed_profile_desc = "wx_branch_ctx_fixed_profile_desc"
+    const val wx_branch_ctx_fixed_worldbook = "wx_branch_ctx_fixed_worldbook"
+    const val wx_branch_ctx_fixed_worldbook_desc = "wx_branch_ctx_fixed_worldbook_desc"
+    const val wx_branch_ctx_fixed_preset = "wx_branch_ctx_fixed_preset"
+    const val wx_branch_ctx_fixed_preset_desc = "wx_branch_ctx_fixed_preset_desc"
+    const val wx_branch_ctx_go_setting = "wx_branch_ctx_go_setting"
+    const val wx_branch_ctx_fixed_badge = "wx_branch_ctx_fixed_badge"
     const val wx_branch_window_title = "wx_branch_window_title"
     const val wx_branch_status_unmerged = "wx_branch_status_unmerged"
     const val wx_branch_status_merged = "wx_branch_status_merged"
@@ -2779,7 +2794,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2767).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2782).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5485,6 +5500,11 @@ object S {
         "wx_nearby_worldbook_text" to R.string.wx_nearby_worldbook_text,
         "wx_nearby_refresh_random_text" to R.string.wx_nearby_refresh_random_text,
         "wx_nearby_refresh_moods_text" to R.string.wx_nearby_refresh_moods_text,
+        "wx_nearby_refresh_moods_help_toggle" to R.string.wx_nearby_refresh_moods_help_toggle,
+        "wx_nearby_refresh_moods_help_mood" to R.string.wx_nearby_refresh_moods_help_mood,
+        "wx_nearby_refresh_moods_help_place" to R.string.wx_nearby_refresh_moods_help_place,
+        "wx_nearby_refresh_moods_help_posts" to R.string.wx_nearby_refresh_moods_help_posts,
+        "wx_nearby_refresh_moods_help_knock" to R.string.wx_nearby_refresh_moods_help_knock,
         "wx_nearby_worldbook_confirm" to R.string.wx_nearby_worldbook_confirm,
         "wx_map_menu_context" to R.string.wx_map_menu_context,
         "wx_map_ctx_title" to R.string.wx_map_ctx_title,
@@ -5503,13 +5523,13 @@ object S {
         "wx_time_behind_title" to R.string.wx_time_behind_title,
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
+    )
+    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
         "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
         "wx_branch_create_title" to R.string.wx_branch_create_title,
-    )
-    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_branch_create_base" to R.string.wx_branch_create_base,
         "wx_branch_create_anchor" to R.string.wx_branch_create_anchor,
         "wx_branch_create_anchor_fmt" to R.string.wx_branch_create_anchor_fmt,
@@ -5528,6 +5548,16 @@ object S {
         "wx_branch_ctx_entry" to R.string.wx_branch_ctx_entry,
         "wx_branch_ctx_title" to R.string.wx_branch_ctx_title,
         "wx_branch_ctx_hint" to R.string.wx_branch_ctx_hint,
+        "wx_branch_ctx_fixed_prefix" to R.string.wx_branch_ctx_fixed_prefix,
+        "wx_branch_ctx_fixed_prefix_desc" to R.string.wx_branch_ctx_fixed_prefix_desc,
+        "wx_branch_ctx_fixed_profile" to R.string.wx_branch_ctx_fixed_profile,
+        "wx_branch_ctx_fixed_profile_desc" to R.string.wx_branch_ctx_fixed_profile_desc,
+        "wx_branch_ctx_fixed_worldbook" to R.string.wx_branch_ctx_fixed_worldbook,
+        "wx_branch_ctx_fixed_worldbook_desc" to R.string.wx_branch_ctx_fixed_worldbook_desc,
+        "wx_branch_ctx_fixed_preset" to R.string.wx_branch_ctx_fixed_preset,
+        "wx_branch_ctx_fixed_preset_desc" to R.string.wx_branch_ctx_fixed_preset_desc,
+        "wx_branch_ctx_go_setting" to R.string.wx_branch_ctx_go_setting,
+        "wx_branch_ctx_fixed_badge" to R.string.wx_branch_ctx_fixed_badge,
         "wx_branch_window_title" to R.string.wx_branch_window_title,
         "wx_branch_status_unmerged" to R.string.wx_branch_status_unmerged,
         "wx_branch_status_merged" to R.string.wx_branch_status_merged,
@@ -5579,7 +5609,7 @@ object S {
         "wx_nearby_scan_no_new" to R.string.wx_nearby_scan_no_new,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2767).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2782).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7926,10 +7956,10 @@ object S {
         "wx_nearby_refresh_batch" to "换一批",
         "wx_nearby_refresh_random" to "刷新随机陌生人",
         "wx_nearby_refresh_worldbook" to "刷新世界书陌生人",
-        "wx_nearby_refresh_moods" to "只刷新心情",
+        "wx_nearby_refresh_moods" to "只刷新状态",
         "wx_nearby_short_random" to "随机路人",
         "wx_nearby_short_worldbook" to "世界书",
-        "wx_nearby_short_moods" to "刷心情",
+        "wx_nearby_short_moods" to "刷状态",
         "wx_nearby_refresh_moods_too" to "同时刷新附近人状态",
         "wx_nearby_empty_guide" to "点下方按钮，生成附近的人",
         "wx_nearby_delete_is_contact" to "已是好友，请到通讯录删除",
@@ -8172,11 +8202,11 @@ object S {
         "wx_nearby_edge_setting" to "灰色/违法人群",
         "wx_nearby_edge_hint" to "关闭后不再生成带违法成分的人；推销、微商等合法营生照常出现",
         "wx_nearby_menu_ctx_gen" to "生成新人的材料",
-        "wx_nearby_menu_ctx_refresh" to "刷新心情的材料",
+        "wx_nearby_menu_ctx_refresh" to "刷新状态的材料",
         "wx_nearby_ctx_gen_title" to "生成新人上下文注入",
         "wx_nearby_ctx_gen_hint" to "这些材料会随「换一批」与「按点题生成」的请求发给 AI；关掉某项 AI 就看不到对应内容。世界书扫描（世界书角色）不走这里的开关：固定使用 条目 + 角色卡 + 正文 + 我的身份，条目装载跟随微信世界书设置的字数预算",
-        "wx_nearby_ctx_refresh_title" to "刷新心情上下文注入",
-        "wx_nearby_ctx_refresh_hint" to "刷新心情的范围含已转正联系人——他们的心情跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案",
+        "wx_nearby_ctx_refresh_title" to "刷新状态上下文注入",
+        "wx_nearby_ctx_refresh_hint" to "刷新状态的范围含已转正联系人——他们的状态跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案",
         "wx_ctx_character" to "角色卡背景",
         "wx_ctx_desc_character" to "角色卡的世界观与人设，随请求发给 AI",
         "wx_ctx_world_book" to "世界书",
@@ -8284,7 +8314,12 @@ object S {
         "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
         "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去多久」让世界快进对应的一段时间。",
         "wx_nearby_refresh_random_text" to "从随机路人池刷新：没勾「保留」的人会被换掉，勾着的人留下；空白新人会自动打上「保留」标签。选「过去多久」可以让世界快进一段时间。",
-        "wx_nearby_refresh_moods_text" to "只重刷现有附近人的心情与近况，不生成新人。时间填 0 = 不快进，按当前时间刷新。",
+        "wx_nearby_refresh_moods_text" to "只重刷现有附近人的状态（心情、近况、所在地点、作息、朋友圈），不生成新人。时间填 0 = 不快进，按当前时间刷新。",
+        "wx_nearby_refresh_moods_help_toggle" to "这次会刷新什么？",
+        "wx_nearby_refresh_moods_help_mood" to "· 心情与状态：新心情、变化原因、签名近况",
+        "wx_nearby_refresh_moods_help_place" to "· 所在地点与作息",
+        "wx_nearby_refresh_moods_help_posts" to "· 朋友圈：约三成的人会发新帖（转正者进主流朋友圈并计未读）",
+        "wx_nearby_refresh_moods_help_knock" to "· 敲门：老面孔可能出现新的打招呼",
         "wx_nearby_worldbook_confirm" to "开始刷新",
         "wx_map_menu_context" to "地图上下文注入",
         "wx_map_ctx_title" to "地图上下文注入",
@@ -8303,13 +8338,13 @@ object S {
         "wx_time_behind_title" to "正文时间落后于微信",
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
+    )
+    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
         "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
         "wx_branch_create_title" to "剧情分支 · 创建",
-    )
-    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_branch_create_base" to "正文会话",
         "wx_branch_create_anchor" to "锚点楼层",
         "wx_branch_create_anchor_fmt" to "第 %1\$d 楼 / 共 %2\$d 楼",
@@ -8327,7 +8362,17 @@ object S {
         "wx_branch_create_failed" to "创建剧情分支失败：%1\$s",
         "wx_branch_ctx_entry" to "上下文设置",
         "wx_branch_ctx_title" to "分支上下文注入",
-        "wx_branch_ctx_hint" to "控制创建分支时冻结进分支的微信聊天记录（天数 / 条数）以及分支总结任务读取的材料。世界书与正文内容走正文自己的设置，不受这里控制",
+        "wx_branch_ctx_hint" to "这里控制的是「创建分支时冻结的微信聊天记录」（天数 / 条数）。下面固定列出的材料不受这里控制：世界书走世界书设置，正文与预设走正文自己的设置",
+        "wx_branch_ctx_fixed_prefix" to "主线前缀楼层",
+        "wx_branch_ctx_fixed_prefix_desc" to "创建分支时冻结的主线楼层（锚点之前）；是否按剧情上下文过滤在创建页选，过滤范围由剧情上下文设置决定",
+        "wx_branch_ctx_fixed_profile" to "挂靠对象档案快照",
+        "wx_branch_ctx_fixed_profile_desc" to "创建时冻结的联系人 / 群档案（含隐藏层），恒定注入，这里关不掉",
+        "wx_branch_ctx_fixed_worldbook" to "主线与配角世界书",
+        "wx_branch_ctx_fixed_worldbook_desc" to "跟随正文会话激活的世界书与配角世界书注入；条目开关与范围在世界书设置",
+        "wx_branch_ctx_fixed_preset" to "角色卡 · 用户身份 · 预设 · 正则",
+        "wx_branch_ctx_fixed_preset_desc" to "分支回复走正文同款管线，这些材料由正文会话决定，不在这里控制",
+        "wx_branch_ctx_go_setting" to "前往设置",
+        "wx_branch_ctx_fixed_badge" to "必带",
         "wx_branch_window_title" to "剧情分支 · %1\$s",
         "wx_branch_status_unmerged" to "未合并",
         "wx_branch_status_merged" to "已合并到第 %1\$d 楼",

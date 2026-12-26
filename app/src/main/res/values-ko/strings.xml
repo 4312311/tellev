@@ -2322,10 +2322,10 @@
     <string name="wx_nearby_refresh_batch">새로고침</string>
     <string name="wx_nearby_refresh_random">무작위 낯선 사람 새로고침</string>
     <string name="wx_nearby_refresh_worldbook">월드북 낯선 사람 새로고침</string>
-    <string name="wx_nearby_refresh_moods">기분만 새로고침</string>
+    <string name="wx_nearby_refresh_moods">상태만 새로고침</string>
     <string name="wx_nearby_short_random">무작위</string>
     <string name="wx_nearby_short_worldbook">월드북</string>
-    <string name="wx_nearby_short_moods">기분</string>
+    <string name="wx_nearby_short_moods">상태</string>
     <string name="wx_nearby_refresh_moods_too">근처 사람 상태도 함께 새로고침</string>
     <string name="wx_nearby_empty_guide">아래 버튼을 눌러 근처 사람을 생성하세요</string>
     <string name="wx_nearby_delete_is_contact">이미 친구입니다. 주소록에서 삭제하세요</string>
@@ -2678,7 +2678,12 @@
     <string name="wx_nearby_elapsed_value">%1$d시간 %2$d분</string>
     <string name="wx_nearby_worldbook_text">월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. \'경과 시간\'을 선택하면 세계가 그만큼 빨리 감깁니다.</string>
     <string name="wx_nearby_refresh_random_text">무작위 행인 풀에서 새로고침합니다. \'보관\'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 \'보관\' 태그가 붙습니다. \'경과 시간\'으로 세계를 빨리 감을 수 있습니다.</string>
-    <string name="wx_nearby_refresh_moods_text">지금 있는 근처 사람의 기분과 근황만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
+    <string name="wx_nearby_refresh_moods_text">지금 있는 근처 사람의 상태(기분·근황·현재 위치·생활 리듬·모먼트)만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
+    <string name="wx_nearby_refresh_moods_help_toggle">무엇이 새로고침되나요?</string>
+    <string name="wx_nearby_refresh_moods_help_mood">· 기분과 근황: 새 기분, 이유, 근황 문구</string>
+    <string name="wx_nearby_refresh_moods_help_place">· 현재 위치와 생활 리듬</string>
+    <string name="wx_nearby_refresh_moods_help_posts" formatted="false">· 모먼트: 약 30%가 새 게시물(승급 상대는 본편 모먼트로)</string>
+    <string name="wx_nearby_refresh_moods_help_knock">· 노크: 기존 얼굴이 다시 인사할 수 있음</string>
     <string name="wx_nearby_worldbook_confirm">새로고침 시작</string>
     <string name="wx_map_menu_context">지도 컨텍스트 주입</string>
     <string name="wx_map_ctx_title">지도 컨텍스트 주입</string>
@@ -2719,7 +2724,17 @@
     <string name="wx_branch_create_failed">브랜치 생성 실패: %1$s</string>
     <string name="wx_branch_ctx_entry">컨텍스트 설정</string>
     <string name="wx_branch_ctx_title">브랜치 컨텍스트 주입</string>
-    <string name="wx_branch_ctx_hint">브랜치를 만들 때 고정되는 WeChat 채팅 기록(일수/개수)과 브랜치 요약 작업이 읽는 자료를 제어합니다. 세계관 책과 본편 내용은 본편 설정을 따릅니다.</string>
+    <string name="wx_branch_ctx_hint">여기서 제어하는 것은 브랜치 생성 시 고정되는 WeChat 채팅 기록(일수/개수)입니다. 아래의 고정 자료는 여기서 제어되지 않습니다: 세계관 책은 세계관 설정, 본편과 프리셋은 본편 설정을 따릅니다.</string>
+    <string name="wx_branch_ctx_fixed_prefix">본편 프리픽스 층</string>
+    <string name="wx_branch_ctx_fixed_prefix_desc">브랜치 생성 시 고정(앵커 이전 층). 스토리 필터 적용 여부는 생성 페이지에서 선택하며 범위는 스토리 컨텍스트 설정을 따릅니다.</string>
+    <string name="wx_branch_ctx_fixed_profile">상대 프로필 스냅샷</string>
+    <string name="wx_branch_ctx_fixed_profile_desc">생성 시 고정(연락처/그룹 정보, 숨겨진 층 포함). 항상 주입되며 여기서는 끌 수 없습니다.</string>
+    <string name="wx_branch_ctx_fixed_worldbook">본편·서포트 세계관 책</string>
+    <string name="wx_branch_ctx_fixed_worldbook_desc">본편 세션에서 활성화된 세계관 책과 서포트 책에서 주입. 항목 스위치와 범위는 세계관 설정에 따릅니다.</string>
+    <string name="wx_branch_ctx_fixed_preset">캐릭터 카드·페르소나·프리셋·정규식</string>
+    <string name="wx_branch_ctx_fixed_preset_desc">브랜치 응답은 본편과 같은 파이프라인을 사용합니다. 이 자료는 본편 세션에서 오며 여기서 제어되지 않습니다.</string>
+    <string name="wx_branch_ctx_go_setting">설정 열기</string>
+    <string name="wx_branch_ctx_fixed_badge">필수</string>
     <string name="wx_branch_window_title">스토리 브랜치 · %1$s</string>
     <string name="wx_branch_status_unmerged">미병합</string>
     <string name="wx_branch_status_merged">%1$d층까지 병합됨</string>

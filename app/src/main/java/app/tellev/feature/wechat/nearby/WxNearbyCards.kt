@@ -276,25 +276,16 @@ internal fun WxNearbyPersonCard(
                     }
                 }
                 Spacer(Modifier.height(3.dp))
-                // 地点行（V6 §5.6）：换过地点的人显示「旧地点 → 新地点」（旧值灰色小字）。
+                // 地点行（V6 §5.6；2026-12-26 强化）：换过地点的人显示「旧地点 → 新地点」，
+                // 两个值都做成实底小胶囊（旧值灰、新值蓝），与「新朋友圈」标签同款观感。
                 val fromPlace = changeMark?.fromPlace.orEmpty()
                 if (fromPlace.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            fromPlace,
-                            fontSize = 12.sp,
-                            color = Wx.fg2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text(
-                            " → " + placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = Wx.fg1,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        NearbyChangeTag(fromPlace, Wx.fg2)
+                        Text("→", fontSize = 11.sp, color = Wx.fg2)
+                        NearbyChangeTag(
+                            placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
+                            Wx.blue,
                         )
                     }
                 } else {
@@ -331,28 +322,25 @@ internal fun WxNearbyPersonCard(
         }
         if (mood != null && mood.mood.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            // 心情 chip（V6 §5.6）：带心情标记时显示「旧心情 → 新心情」（旧值 12sp 灰 fg2 + 箭头，
-            // 新值照常带色点）；标记清掉后恢复普通 chip。
+            // 心情 chip（V6 §5.6；2026-12-26 强化）：带心情标记时显示「旧心情 → 新心情」，
+            // 两个值都做成实底小胶囊（旧值灰、新值用心情色），与「新朋友圈」标签同款观感。
             val fromMood = changeMark?.fromMood.orEmpty()
             if (fromMood.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(nearbyMoodLabel(fromMood), fontSize = 12.sp, color = Wx.fg2)
-                    Text(" → ", fontSize = 12.sp, color = Wx.fg2)
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(nearbyMoodColor(mood.mood), CircleShape),
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    val label = nearbyMoodLabel(mood.mood)
-                    Text(
-                        if (mood.reason.isBlank()) label else "$label · ${mood.reason}",
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        color = Wx.fg1,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    NearbyChangeTag(nearbyMoodLabel(fromMood), Wx.fg2)
+                    Text("→", fontSize = 11.sp, color = Wx.fg2)
+                    NearbyChangeTag(nearbyMoodLabel(mood.mood), nearbyMoodColor(mood.mood))
+                    if (mood.reason.isNotBlank()) {
+                        Text(
+                            "· ${mood.reason}",
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            color = Wx.fg1,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
             } else {
                 NearbyMoodChip(mood = mood.mood, reason = mood.reason)
@@ -518,6 +506,26 @@ internal fun NearbyTag(text: String, color: Color) {
         modifier = Modifier
             .background(color.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
             .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+/**
+ * 变化标记的实底小胶囊（2026-12-26 强化）：心情 / 地点的「旧 → 新」改用与「新朋友圈」
+ * 标签同款的观感——纯灰字箭头太不显眼，实底胶囊一眼能看出谁变了。
+ * 与 [NearbyTag] 的差别：不带前置 spacer，可独立成行排列。
+ */
+@Composable
+private fun NearbyChangeTag(text: String, color: Color) {
+    Text(
+        text,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(color.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 

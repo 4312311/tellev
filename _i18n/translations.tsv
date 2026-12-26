@@ -2307,7 +2307,7 @@ wx_nearby_refresh_random	Refresh random strangers	ランダムな見知らぬ人
 wx_nearby_refresh_worldbook	Refresh world book strangers	世界書の見知らぬ人を更新	월드북 낯선 사람 새로고침
 wx_nearby_short_random	Random	ランダム	무작위
 wx_nearby_short_worldbook	Worldbook	世界書	월드북
-wx_nearby_short_moods	Moods	気分	기분
+wx_nearby_short_moods	Status	ステータス	상태
 wx_nearby_empty_guide	Tap the buttons below to generate people nearby	下のボタンを押して近くの人を生成	아래 버튼을 눌러 근처 사람을 생성하세요
 wx_nearby_delete_is_contact	Already a friend — delete them from Contacts	すでに友達です。連絡先から削除してください	이미 친구입니다. 주소록에서 삭제하세요
 wx_hi_subtitle	Stranger · temporary chat	陌生人 · 臨時会話	낯선 사람 · 임시 대화
@@ -2639,12 +2639,17 @@ wx_hi_incoming_accept	Accept	同意	수락
 wx_hi_incoming_decline	Decline	婉拒	정중히 거절
 wx_hi_incoming_declined_note	You declined their friend request.	相手の友達申請を断りました。	상대의 친구 신청을 거절했습니다.
 wx_nearby_elapsed_label	Elapsed time	経過時間	경과 시간
-wx_nearby_refresh_moods	只刷新心情	気分だけ更新	기분만 새로고침
+wx_nearby_refresh_moods	Status only	ステータスのみ更新	상태만 새로고침
 wx_nearby_refresh_moods_too	同时刷新附近人状态	近くの人の状態も一緒に更新	근처 사람 상태도 함께 새로고침
 wx_nearby_elapsed_value	%1$d h %2$d min	%1$d時間%2$d分	%1$d시간 %2$d분
 wx_nearby_worldbook_text	Scan the world book view for characters that have not appeared yet, and refresh everyone's mood and status. Pick how much time passed to fast-forward the world.	ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。	월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. '경과 시간'을 선택하면 세계가 그만큼 빨리 감깁니다.
 wx_nearby_refresh_random_text	Refresh from the random-passersby pool: anyone not marked Keep is replaced, the kept ones stay, and blank newcomers get a Keep tag automatically. Elapsed time fast-forwards the world.	ランダムな通行人プールから更新します。「保留」にチェックした人は残り、チェックのない人は入れ替わります。空の新規は自動で「保留」タグが付きます。「経過時間」で世界を早送りできます。	무작위 행인 풀에서 새로고침합니다. '보관'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 '보관' 태그가 붙습니다. '경과 시간'으로 세계를 빨리 감을 수 있습니다.
-wx_nearby_refresh_moods_text	Re-roll only the mood and status of the people already nearby; no new people are generated. Time 0 = no fast-forward, refresh at the current time.	今いる近くの人の気分と近況だけを更新します。新しい人は生成しません。時間 0 = 早送りなし、現在の時刻で更新します。	지금 있는 근처 사람의 기분과 근황만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.
+wx_nearby_refresh_moods_text	Re-roll the status of people already nearby (mood, status text, place, routine, moments); no new people are generated. Time 0 = no fast-forward, refresh at the current time.	今いる近くの人のステータス（気分・近況・現在地・生活リズム・モーメンツ）だけを更新します。新しい人は生成しません。時間 0 = 早送りなし、現在の時刻で更新します。	지금 있는 근처 사람의 상태(기분·근황·현재 위치·생활 리듬·모먼트)만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.
+wx_nearby_refresh_moods_help_toggle	What exactly gets refreshed?	何が更新される？	무엇이 새로고침되나요?
+wx_nearby_refresh_moods_help_mood	· Mood & status: new mood, reason, status text	· 気分と近況：新しい気分・理由・近況文	· 기분과 근황: 새 기분, 이유, 근황 문구
+wx_nearby_refresh_moods_help_place	· Current place & daily routine	· 現在地と生活リズム	· 현재 위치와 생활 리듬
+wx_nearby_refresh_moods_help_posts	· Moments: ~30% post something new (promoted contacts go to the main moments feed)	· モーメンツ：約3割が新規投稿（昇格相手は本編モーメンツへ）	· 모먼트: 약 30%가 새 게시물(승급 상대는 본편 모먼트로)
+wx_nearby_refresh_moods_help_knock	· Knocks: old faces may greet you again	· ノック：既存の顔が改めて挨拶してくることも	· 노크: 기존 얼굴이 다시 인사할 수 있음
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
 wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
@@ -2713,7 +2718,17 @@ wx_branch_create_start	Create and start	作成して開始	만들고 시작
 wx_branch_create_failed	Failed to create branch: %1$s	ブランチの作成に失敗：%1$s	브랜치 생성 실패: %1$s
 wx_branch_ctx_entry	Context settings	コンテキスト設定	컨텍스트 설정
 wx_branch_ctx_title	Branch context injection	ブランチのコンテキスト注入	브랜치 컨텍스트 주입
-wx_branch_ctx_hint	Controls the WeChat chat history frozen into a new branch (days / limit) and the materials read by the branch summary task. World books and story content follow the main story settings.	ブランチ作成時に凍結するWeChatチャット履歴（日数／件数）と、ブランチ要約タスクが読む材料を制御します。世界書と本編内容は本編の設定に従います。	브랜치를 만들 때 고정되는 WeChat 채팅 기록(일수/개수)과 브랜치 요약 작업이 읽는 자료를 제어합니다. 세계관 책과 본편 내용은 본편 설정을 따릅니다.
+wx_branch_ctx_hint	This controls the WeChat chat history frozen into a new branch (days / limit). The fixed materials listed below are not controlled here: world books follow the world book settings, story and presets follow the main story settings.	ここで制御するのはブランチ作成時に凍結するWeChatチャット履歴（日数／件数）です。下の固定材料はここでは制御されません：世界書は世界書設定、本編とプリセットは本編の設定に従います。	여기서 제어하는 것은 브랜치 생성 시 고정되는 WeChat 채팅 기록(일수/개수)입니다. 아래의 고정 자료는 여기서 제어되지 않습니다: 세계관 책은 세계관 설정, 본편과 프리셋은 본편 설정을 따릅니다.
+wx_branch_ctx_fixed_prefix	Main-story prefix floors	本編プレフィックス階層	본편 프리픽스 층
+wx_branch_ctx_fixed_prefix_desc	Frozen at branch creation (floors before the anchor); whether story filtering applies is chosen on the create page, and the filter scope follows the story context settings.	ブランチ作成時に凍結（アンカー以前の階層）。ストーリーフィルタをかけるかは作成ページで選び、範囲はストーリーコンテキスト設定に従います。	브랜치 생성 시 고정(앵커 이전 층). 스토리 필터 적용 여부는 생성 페이지에서 선택하며 범위는 스토리 컨텍스트 설정을 따릅니다.
+wx_branch_ctx_fixed_profile	Target profile snapshot	相手プロフィールのスナップショット	상대 프로필 스냅샷
+wx_branch_ctx_fixed_profile_desc	Frozen at creation (contact / group profile incl. hidden layers); always injected, cannot be turned off here.	作成時に凍結（連絡先／グループ情報、隠し層込み）。常に注入され、ここではオフにできません。	생성 시 고정(연락처/그룹 정보, 숨겨진 층 포함). 항상 주입되며 여기서는 끌 수 없습니다.
+wx_branch_ctx_fixed_worldbook	Main & supporting world books	本編・サポート世界書	본편·서포트 세계관 책
+wx_branch_ctx_fixed_worldbook_desc	Injected from the world books active in the main-story session plus supporting-cast books; entry switches and scope live in the world book settings.	本編セッションで有効な世界書とサポート世界書から注入。条目のオン/オフと範囲は世界書設定に従います。	본편 세션에서 활성화된 세계관 책과 서포트 책에서 주입. 항목 스위치와 범위는 세계관 설정에 따릅니다.
+wx_branch_ctx_fixed_preset	Character card · Persona · Preset · Regex	キャラカード・ペルソナ・プリセット・正規表現	캐릭터 카드·페르소나·프리셋·정규식
+wx_branch_ctx_fixed_preset_desc	Branch replies use the same pipeline as the main story; these come from the story session and are not controlled here.	ブランチ返信は本編と同じパイプラインを使います。これらは本編セッション由来で、ここでは制御されません。	브랜치 응답은 본편과 같은 파이프라인을 사용합니다. 이 자료는 본편 세션에서 오며 여기서 제어되지 않습니다.
+wx_branch_ctx_go_setting	Open settings	設定を開く	설정 열기
+wx_branch_ctx_fixed_badge	Always on	必須	필수
 wx_branch_window_title	Story branch · %1$s	ストーリーブランチ · %1$s	스토리 브랜치 · %1$s
 wx_branch_status_unmerged	Not merged	未統合	미병합
 wx_branch_status_merged	Merged up to floor %1$d	第 %1$d 階まで統合済み	%1$d층까지 병합됨

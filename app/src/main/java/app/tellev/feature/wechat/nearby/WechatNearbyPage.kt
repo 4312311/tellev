@@ -1,12 +1,6 @@
 package app.tellev.feature.wechat.nearby
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -31,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +129,18 @@ internal fun WechatNearbyPage(
     val snackbar = remember { SnackbarHostState() }
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    // 两页签支持任意位置左右滑动切换（2026-12-26）：pager 与 tab 双向同步（同微信主界面的做法）。
+    val pagerState = rememberPagerState(initialPage = tab, pageCount = { 2 })
+    LaunchedEffect(tab) {
+        if (pagerState.targetPage != tab || pagerState.currentPage != tab) {
+            pagerState.animateScrollToPage(tab)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page != tab) tab = page
+        }
+    }
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var profilePersonId by rememberSaveable { mutableStateOf<String?>(null) }
     // 统一朋友圈个人页：陌生人读 person.moments；转正者读主流（contactId 模式）。
@@ -237,8 +246,24 @@ internal fun WechatNearbyPage(
         val byChat = lastChatAt(b).compareTo(lastChatAt(a))
         return if (byChat != 0) byChat else b.createdAtMillis.compareTo(a.createdAtMillis)
     }
+
+    // 「全部」栏把有刷新变化（心情 / 地点 / 新帖）的人排最前（2026-12-26）：变化内部按
+    // 标记时间倒序（最新变的在最上），其余人维持时间线；分类 chips 栏不重排（找特定人
+    // 时位置要稳定）。「点开档案清标记」后自然归位。
+    fun changeFirst(a: WxNearbyPerson, b: WxNearbyPerson): Int {
+        val aChanged = a.changeMark != null
+        val bChanged = b.changeMark != null
+        if (aChanged != bChanged) return if (bChanged) 1 else -1
+        if (aChanged) {
+            val byMark = (b.changeMark?.atMillis ?: 0L).compareTo(a.changeMark?.atMillis ?: 0L)
+            if (byMark != 0) return byMark
+        }
+        return recentFirst(a, b)
+    }
     // 按 id 去重：存档里偶有同 id 两条（历史并发写入），LazyColumn 的 key 撞车会直接崩（2026-12-23 实炸）。
-    val sortedPeople = localPeople.distinctBy { it.id }.sortedWith(::recentFirst)
+    val sortedPeople = localPeople.distinctBy { it.id }.sortedWith(
+        if (selectedCategory == NEARBY_CAT_ALL) ::changeFirst else ::recentFirst,
+    )
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
     // 已有标签（筛选 chips 的来源，V2 §9.2）。
     val allTags = localPeople.flatMap { it.tags }.distinct()
@@ -328,18 +353,10 @@ internal fun WechatNearbyPage(
                     null
                 },
             )
-            // 两页签切换加淡入 + 轻微横移，避免硬切（2026-12-25）。
-            AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    val forward = targetState > initialState
-                    val enter = fadeIn(tween(180)) +
-                        slideInHorizontally(tween(220)) { w -> if (forward) w / 12 else -w / 12 }
-                    val exit = fadeOut(tween(140)) +
-                        slideOutHorizontally(tween(220)) { w -> if (forward) -w / 12 else w / 12 }
-                    enter togetherWith exit
-                },
-                label = "nearby-tab-switch",
+            // 两页签支持任意位置左右滑动切换（2026-12-26，替代原 AnimatedContent 硬切）。
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
             ) { shownTab ->
             if (shownTab == 1) {
                 WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
@@ -1214,7 +1231,7 @@ private fun NearbyWorldbookDialog(
     )
 }
 
-/** 「只刷新心情」弹层（V5 §3.2）：时间一行（可填 0 = 不快进只刷）+ 折叠的头像重生成勾人区。 */
+/** 「只刷新状态」弹层（V5 §3.2）：时间一行（可填 0 = 不快进只刷）+ 折叠的头像重生成勾人区。 */
 @Composable
 private fun NearbyMoodOnlyDialog(
     people: List<WxNearbyPerson>,
@@ -1223,18 +1240,59 @@ private fun NearbyMoodOnlyDialog(
 ) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(0L) }
     val regenChecked = remember { mutableStateOf(emptySet<String>()) }
+    // 「这次会刷新什么？」折叠区（2026-12-26 用户要求）：点问号行展开逐项列刷新内容。
+    var helpExpanded by rememberSaveable { mutableStateOf(false) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_moods),
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                // 说明（2026-12-26 用户要求：与世界书弹层对齐，只刷心情此前没有说明）。
+                // 说明（2026-12-26 用户要求：与世界书弹层对齐，只刷状态此前没有说明）。
                 Text(
                     stringResource(R.string.wx_nearby_refresh_moods_text),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = Wx.fg1,
                 )
+                Spacer(Modifier.height(4.dp))
+                // 问号行：点开展开刷新内容清单（样式照「同时重新生成头像」的折叠行）。
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { helpExpanded = !helpExpanded }
+                        .padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.wx_nearby_refresh_moods_help_toggle),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Wx.brand,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        if (helpExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = Wx.brand,
+                    )
+                }
+                if (helpExpanded) {
+                    Column(Modifier.padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        listOf(
+                            R.string.wx_nearby_refresh_moods_help_mood,
+                            R.string.wx_nearby_refresh_moods_help_place,
+                            R.string.wx_nearby_refresh_moods_help_posts,
+                            R.string.wx_nearby_refresh_moods_help_knock,
+                        ).forEach { res ->
+                            Text(
+                                stringResource(res),
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = Wx.fg1,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
                 Spacer(Modifier.height(8.dp))

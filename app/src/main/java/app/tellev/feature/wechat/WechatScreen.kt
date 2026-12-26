@@ -625,6 +625,15 @@ private fun WechatScreenContent(
             )
         }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。
+        // 上下文设置里「前往设置」的出口：关掉分支层（和它依赖的聊天窗口）回到手机，
+        // 切「我」tab 并直接打开对应设置子页（worlds = 世界书设置 / story = 剧情上下文）。
+        val openWechatSettings: (String) -> Unit = { page ->
+            branchCreateId = ""
+            showBranchList = false
+            openChatId = null
+            tab = 3
+            meSubPage.value = page
+        }
         if (branchCreateId.isNotBlank()) lastBranchCreateTarget = branchCreateKind to branchCreateId
         WxSlideOver(visible = branchCreateId.isNotBlank()) {
             val target = (if (branchCreateId.isNotBlank()) branchCreateKind to branchCreateId else null)
@@ -639,6 +648,7 @@ private fun WechatScreenContent(
                         branchCreateId = ""
                         branchWindowId = branchId
                     },
+                    onOpenSettings = openWechatSettings,
                 )
             }
         }
@@ -651,6 +661,7 @@ private fun WechatScreenContent(
                 onBranchDeleted = { branchId ->
                     branchControllers.remove(branchId)?.let { runCatching { it.dispose() } }
                 },
+                onOpenSettings = openWechatSettings,
             )
         }
         if (branchWindowId != null) lastBranchWindowId = branchWindowId

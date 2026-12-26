@@ -1415,6 +1415,17 @@ private class WxContextSection(
 )
 
 /**
+ * 固定必带的一节材料（2026-12-26 分支上下文页引入）：没有开关、只列条目让用户知道
+ * 请求里有什么；[actionRes] 非空时行尾出「前往设置」入口，点击回调 [WxModuleContextEditor.onOpenFixed]。
+ */
+internal class WxFixedContextSection(
+    val key: String,
+    val labelRes: Int,
+    val descRes: Int,
+    val actionRes: Int? = null,
+)
+
+/**
  * 模块上下文注入编辑器（两处共用，2026-12-25 按「微信上下文设置」页样式重构）：
  * 每个材料一节 = 开关 + 灰字说明，数量项挂在所属材料节下、点数值弹输入框（−/+ 已废）。
  * [ctx] 是当前配置，[onContext] 落盘新的 [WxModuleContextSettings]——地图设置页传
@@ -1427,6 +1438,8 @@ internal fun WxModuleContextEditor(
     ctx: WxModuleContextSettings,
     onContext: (WxModuleContextSettings) -> Unit,
     includeKeys: Set<String>? = null,
+    fixedSections: List<WxFixedContextSection> = emptyList(),
+    onOpenFixed: (String) -> Unit = {},
 ) {
     // 点开的数量项：numberKey + 输入框内容两个字段分开记（Pair 没有 Saver，合一个
     // rememberSaveable 存不下来）。输入确认时才落盘；转屏 / 深色切换后弹窗和输入不丢。
@@ -1498,6 +1511,51 @@ internal fun WxModuleContextEditor(
             }
             if (index < sections.lastIndex) Spacer(Modifier.height(8.dp))
         }
+        // 固定必带节（2026-12-26）：排在可开关节之后；有跳转入口的整行可点，行尾绿字「前往设置」，
+        // 没有的只列条目 + 说明，行尾灰字「必带」——让用户知道请求里恒有什么、去哪里控制。
+        if (fixedSections.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            fixedSections.forEachIndexed { index, section ->
+                WxCellsGroup {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (section.actionRes != null) {
+                                    Modifier.clickable { onOpenFixed(section.key) }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(section.labelRes), fontSize = 17.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+                        if (section.actionRes != null) {
+                            Text(
+                                stringResource(section.actionRes),
+                                fontSize = 15.sp,
+                                color = Wx.brand,
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.wx_branch_ctx_fixed_badge),
+                                fontSize = 12.sp,
+                                color = Wx.fg2,
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(section.descRes),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Wx.fg1,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                }
+                if (index < fixedSections.lastIndex) Spacer(Modifier.height(8.dp))
+            }
+        }
     }
     editing?.let { (numberKey, value) ->
         WxDialog(
@@ -1535,6 +1593,8 @@ internal fun WxModuleContextSettingsPage(
     ctx: WxModuleContextSettings,
     onContext: (WxModuleContextSettings) -> Unit,
     includeKeys: Set<String>? = null,
+    fixedSections: List<WxFixedContextSection> = emptyList(),
+    onOpenFixed: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -1547,7 +1607,13 @@ internal fun WxModuleContextSettingsPage(
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
-                WxModuleContextEditor(ctx = ctx, onContext = onContext, includeKeys = includeKeys)
+                WxModuleContextEditor(
+                    ctx = ctx,
+                    onContext = onContext,
+                    includeKeys = includeKeys,
+                    fixedSections = fixedSections,
+                    onOpenFixed = onOpenFixed,
+                )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(hintRes),

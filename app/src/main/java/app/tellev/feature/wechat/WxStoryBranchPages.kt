@@ -91,6 +91,43 @@ import java.util.Locale
 // 创建页：选主线会话 / 锚点 / 带入材料预览 → 创建并开始
 // ======================================================================
 
+/**
+ * 分支请求里固定必带的材料节（2026-12-26）：这些不走 branchContext 开关，列出来让用户
+ * 知道请求里恒有什么；有对应设置页的给「前往设置」跳转（[openFixedSection]）。
+ */
+private fun branchFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "prefix",
+        R.string.wx_branch_ctx_fixed_prefix,
+        R.string.wx_branch_ctx_fixed_prefix_desc,
+        R.string.wx_branch_ctx_go_setting,
+    ),
+    WxFixedContextSection(
+        "profile",
+        R.string.wx_branch_ctx_fixed_profile,
+        R.string.wx_branch_ctx_fixed_profile_desc,
+    ),
+    WxFixedContextSection(
+        "worldbook",
+        R.string.wx_branch_ctx_fixed_worldbook,
+        R.string.wx_branch_ctx_fixed_worldbook_desc,
+        R.string.wx_branch_ctx_go_setting,
+    ),
+    WxFixedContextSection(
+        "preset",
+        R.string.wx_branch_ctx_fixed_preset,
+        R.string.wx_branch_ctx_fixed_preset_desc,
+    ),
+)
+
+/** 固定节的跳转目标：前缀过滤范围 → 剧情上下文设置；世界书 → 微信世界书设置。 */
+private fun openFixedSection(key: String, onOpenSettings: (String) -> Unit) {
+    when (key) {
+        "prefix" -> onOpenSettings("story")
+        "worldbook" -> onOpenSettings("worlds")
+    }
+}
+
 @Composable
 internal fun WxStoryBranchCreatePage(
     viewModel: WechatViewModel,
@@ -98,6 +135,8 @@ internal fun WxStoryBranchCreatePage(
     protagonistId: String,
     onBack: () -> Unit,
     onCreated: (String) -> Unit,
+    /** 上下文设置里「前往设置」的出口：转到「我」tab 的对应设置子页（worlds / story）。 */
+    onOpenSettings: (String) -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -325,6 +364,8 @@ internal fun WxStoryBranchCreatePage(
                 ctx = settings.branchContext,
                 onContext = { next -> viewModel.saveSettings(settings.copy(branchContext = next)) },
                 includeKeys = setOf(WxModuleMaterials.CHATS),
+                fixedSections = branchFixedSections(),
+                onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
                 onDismiss = { showCtx = false },
             )
         }
@@ -389,6 +430,8 @@ internal fun WxStoryBranchListPage(
     onBranchDeleted: (String) -> Unit = {},
     /** 分支窗口控制器表（后台流式/未读状态来源）；无控制器的分支只显示磁盘状态。 */
     controllers: Map<String, StoryBranchController> = emptyMap(),
+    /** 上下文设置里「前往设置」的出口：转到「我」tab 的对应设置子页（worlds / story）。 */
+    onOpenSettings: (String) -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsState()
     val sessionId by viewModel.sessionId.collectAsState()
@@ -506,6 +549,8 @@ internal fun WxStoryBranchListPage(
                 ctx = settings.branchContext,
                 onContext = { next -> viewModel.saveSettings(settings.copy(branchContext = next)) },
                 includeKeys = setOf(WxModuleMaterials.CHATS),
+                fixedSections = branchFixedSections(),
+                onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
                 onDismiss = { showCtx = false },
             )
         }

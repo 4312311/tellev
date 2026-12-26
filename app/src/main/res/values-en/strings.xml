@@ -2322,10 +2322,10 @@
     <string name="wx_nearby_refresh_batch">Refresh</string>
     <string name="wx_nearby_refresh_random">Refresh random strangers</string>
     <string name="wx_nearby_refresh_worldbook">Refresh world book strangers</string>
-    <string name="wx_nearby_refresh_moods">只刷新心情</string>
+    <string name="wx_nearby_refresh_moods">Status only</string>
     <string name="wx_nearby_short_random">Random</string>
     <string name="wx_nearby_short_worldbook">Worldbook</string>
-    <string name="wx_nearby_short_moods">Moods</string>
+    <string name="wx_nearby_short_moods">Status</string>
     <string name="wx_nearby_refresh_moods_too">同时刷新附近人状态</string>
     <string name="wx_nearby_empty_guide">Tap the buttons below to generate people nearby</string>
     <string name="wx_nearby_delete_is_contact">Already a friend — delete them from Contacts</string>
@@ -2678,7 +2678,12 @@
     <string name="wx_nearby_elapsed_value">%1$d h %2$d min</string>
     <string name="wx_nearby_worldbook_text">Scan the world book view for characters that have not appeared yet, and refresh everyone\'s mood and status. Pick how much time passed to fast-forward the world.</string>
     <string name="wx_nearby_refresh_random_text">Refresh from the random-passersby pool: anyone not marked Keep is replaced, the kept ones stay, and blank newcomers get a Keep tag automatically. Elapsed time fast-forwards the world.</string>
-    <string name="wx_nearby_refresh_moods_text">Re-roll only the mood and status of the people already nearby; no new people are generated. Time 0 = no fast-forward, refresh at the current time.</string>
+    <string name="wx_nearby_refresh_moods_text">Re-roll the status of people already nearby (mood, status text, place, routine, moments); no new people are generated. Time 0 = no fast-forward, refresh at the current time.</string>
+    <string name="wx_nearby_refresh_moods_help_toggle">What exactly gets refreshed?</string>
+    <string name="wx_nearby_refresh_moods_help_mood">· Mood &amp; status: new mood, reason, status text</string>
+    <string name="wx_nearby_refresh_moods_help_place">· Current place &amp; daily routine</string>
+    <string name="wx_nearby_refresh_moods_help_posts" formatted="false">· Moments: ~30% post something new (promoted contacts go to the main moments feed)</string>
+    <string name="wx_nearby_refresh_moods_help_knock">· Knocks: old faces may greet you again</string>
     <string name="wx_nearby_worldbook_confirm">Start refresh</string>
     <string name="wx_map_menu_context">Map context injection</string>
     <string name="wx_map_ctx_title">Map context injection</string>
@@ -2719,7 +2724,17 @@
     <string name="wx_branch_create_failed">Failed to create branch: %1$s</string>
     <string name="wx_branch_ctx_entry">Context settings</string>
     <string name="wx_branch_ctx_title">Branch context injection</string>
-    <string name="wx_branch_ctx_hint">Controls the WeChat chat history frozen into a new branch (days / limit) and the materials read by the branch summary task. World books and story content follow the main story settings.</string>
+    <string name="wx_branch_ctx_hint">This controls the WeChat chat history frozen into a new branch (days / limit). The fixed materials listed below are not controlled here: world books follow the world book settings, story and presets follow the main story settings.</string>
+    <string name="wx_branch_ctx_fixed_prefix">Main-story prefix floors</string>
+    <string name="wx_branch_ctx_fixed_prefix_desc">Frozen at branch creation (floors before the anchor); whether story filtering applies is chosen on the create page, and the filter scope follows the story context settings.</string>
+    <string name="wx_branch_ctx_fixed_profile">Target profile snapshot</string>
+    <string name="wx_branch_ctx_fixed_profile_desc">Frozen at creation (contact / group profile incl. hidden layers); always injected, cannot be turned off here.</string>
+    <string name="wx_branch_ctx_fixed_worldbook">Main &amp; supporting world books</string>
+    <string name="wx_branch_ctx_fixed_worldbook_desc">Injected from the world books active in the main-story session plus supporting-cast books; entry switches and scope live in the world book settings.</string>
+    <string name="wx_branch_ctx_fixed_preset">Character card · Persona · Preset · Regex</string>
+    <string name="wx_branch_ctx_fixed_preset_desc">Branch replies use the same pipeline as the main story; these come from the story session and are not controlled here.</string>
+    <string name="wx_branch_ctx_go_setting">Open settings</string>
+    <string name="wx_branch_ctx_fixed_badge">Always on</string>
     <string name="wx_branch_window_title">Story branch · %1$s</string>
     <string name="wx_branch_status_unmerged">Not merged</string>
     <string name="wx_branch_status_merged">Merged up to floor %1$d</string>

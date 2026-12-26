@@ -2322,10 +2322,10 @@
     <string name="wx_nearby_refresh_batch">换一批</string>
     <string name="wx_nearby_refresh_random">刷新随机陌生人</string>
     <string name="wx_nearby_refresh_worldbook">刷新世界书陌生人</string>
-    <string name="wx_nearby_refresh_moods">只刷新心情</string>
+    <string name="wx_nearby_refresh_moods">只刷新状态</string>
     <string name="wx_nearby_short_random">随机路人</string>
     <string name="wx_nearby_short_worldbook">世界书</string>
-    <string name="wx_nearby_short_moods">刷心情</string>
+    <string name="wx_nearby_short_moods">刷状态</string>
     <string name="wx_nearby_refresh_moods_too">同时刷新附近人状态</string>
     <string name="wx_nearby_empty_guide">点下方按钮，生成附近的人</string>
     <string name="wx_nearby_delete_is_contact">已是好友，请到通讯录删除</string>
@@ -2566,11 +2566,11 @@
     <string name="wx_nearby_edge_setting">灰色/违法人群</string>
     <string name="wx_nearby_edge_hint">关闭后不再生成带违法成分的人；推销、微商等合法营生照常出现</string>
     <string name="wx_nearby_menu_ctx_gen">生成新人的材料</string>
-    <string name="wx_nearby_menu_ctx_refresh">刷新心情的材料</string>
+    <string name="wx_nearby_menu_ctx_refresh">刷新状态的材料</string>
     <string name="wx_nearby_ctx_gen_title">生成新人上下文注入</string>
     <string name="wx_nearby_ctx_gen_hint">这些材料会随「换一批」与「按点题生成」的请求发给 AI；关掉某项 AI 就看不到对应内容。世界书扫描（世界书角色）不走这里的开关：固定使用 条目 + 角色卡 + 正文 + 我的身份，条目装载跟随微信世界书设置的字数预算</string>
-    <string name="wx_nearby_ctx_refresh_title">刷新心情上下文注入</string>
-    <string name="wx_nearby_ctx_refresh_hint">刷新心情的范围含已转正联系人——他们的心情跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案</string>
+    <string name="wx_nearby_ctx_refresh_title">刷新状态上下文注入</string>
+    <string name="wx_nearby_ctx_refresh_hint">刷新状态的范围含已转正联系人——他们的状态跟着微信聊天走，所以聊天记录默认开；世界书默认关（被刷新者的档案已带世界观烙印）。联系人名单不作为背景注入：转正的在刷新名单里自带瘦身档案</string>
     <string name="wx_ctx_character">角色卡背景</string>
     <string name="wx_ctx_desc_character">角色卡的世界观与人设，随请求发给 AI</string>
     <string name="wx_ctx_world_book">世界书</string>
@@ -2678,7 +2678,12 @@
     <string name="wx_nearby_elapsed_value">%1$d 小时 %2$d 分</string>
     <string name="wx_nearby_worldbook_text">按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去多久」让世界快进对应的一段时间。</string>
     <string name="wx_nearby_refresh_random_text">从随机路人池刷新：没勾「保留」的人会被换掉，勾着的人留下；空白新人会自动打上「保留」标签。选「过去多久」可以让世界快进一段时间。</string>
-    <string name="wx_nearby_refresh_moods_text">只重刷现有附近人的心情与近况，不生成新人。时间填 0 = 不快进，按当前时间刷新。</string>
+    <string name="wx_nearby_refresh_moods_text">只重刷现有附近人的状态（心情、近况、所在地点、作息、朋友圈），不生成新人。时间填 0 = 不快进，按当前时间刷新。</string>
+    <string name="wx_nearby_refresh_moods_help_toggle">这次会刷新什么？</string>
+    <string name="wx_nearby_refresh_moods_help_mood">· 心情与状态：新心情、变化原因、签名近况</string>
+    <string name="wx_nearby_refresh_moods_help_place">· 所在地点与作息</string>
+    <string name="wx_nearby_refresh_moods_help_posts">· 朋友圈：约三成的人会发新帖（转正者进主流朋友圈并计未读）</string>
+    <string name="wx_nearby_refresh_moods_help_knock">· 敲门：老面孔可能出现新的打招呼</string>
     <string name="wx_nearby_worldbook_confirm">开始刷新</string>
     <string name="wx_map_menu_context">地图上下文注入</string>
     <string name="wx_map_ctx_title">地图上下文注入</string>
@@ -2719,7 +2724,17 @@
     <string name="wx_branch_create_failed">创建剧情分支失败：%1$s</string>
     <string name="wx_branch_ctx_entry">上下文设置</string>
     <string name="wx_branch_ctx_title">分支上下文注入</string>
-    <string name="wx_branch_ctx_hint">控制创建分支时冻结进分支的微信聊天记录（天数 / 条数）以及分支总结任务读取的材料。世界书与正文内容走正文自己的设置，不受这里控制</string>
+    <string name="wx_branch_ctx_hint">这里控制的是「创建分支时冻结的微信聊天记录」（天数 / 条数）。下面固定列出的材料不受这里控制：世界书走世界书设置，正文与预设走正文自己的设置</string>
+    <string name="wx_branch_ctx_fixed_prefix">主线前缀楼层</string>
+    <string name="wx_branch_ctx_fixed_prefix_desc">创建分支时冻结的主线楼层（锚点之前）；是否按剧情上下文过滤在创建页选，过滤范围由剧情上下文设置决定</string>
+    <string name="wx_branch_ctx_fixed_profile">挂靠对象档案快照</string>
+    <string name="wx_branch_ctx_fixed_profile_desc">创建时冻结的联系人 / 群档案（含隐藏层），恒定注入，这里关不掉</string>
+    <string name="wx_branch_ctx_fixed_worldbook">主线与配角世界书</string>
+    <string name="wx_branch_ctx_fixed_worldbook_desc">跟随正文会话激活的世界书与配角世界书注入；条目开关与范围在世界书设置</string>
+    <string name="wx_branch_ctx_fixed_preset">角色卡 · 用户身份 · 预设 · 正则</string>
+    <string name="wx_branch_ctx_fixed_preset_desc">分支回复走正文同款管线，这些材料由正文会话决定，不在这里控制</string>
+    <string name="wx_branch_ctx_go_setting">前往设置</string>
+    <string name="wx_branch_ctx_fixed_badge">必带</string>
     <string name="wx_branch_window_title">剧情分支 · %1$s</string>
     <string name="wx_branch_status_unmerged">未合并</string>
     <string name="wx_branch_status_merged">已合并到第 %1$d 楼</string>
