@@ -236,6 +236,17 @@ private fun WechatScreenContent(
     var showBranchList by rememberSaveable { mutableStateOf(false) }
     var branchWindowId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastBranchWindowId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 分支上下文面板的开合提到屏幕级：面板「前往设置」往返要经过一次「分支层销毁再重建」，
+    // 面板开着的状态必须活过这次销毁，回来才直接落在原来的上下文设置上（2026-12-26）。
+    var branchCreateShowCtx by rememberSaveable { mutableStateOf(false) }
+    var branchListShowCtx by rememberSaveable { mutableStateOf(false) }
+    // 「前往设置」的往返现场：分支层盖在手机之上、设置子页在「我」tab 里，跳过去只能先把
+    // 分支层收起来——这里记下跳之前的 tab / 聊天窗口 / 分支层，设置子页关掉时整场恢复。
+    // settingsReturnTab < 0 表示没有待恢复的往返。
+    var settingsReturnTab by rememberSaveable { mutableIntStateOf(-1) }
+    var settingsReturnChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsReturnBranchId by rememberSaveable { mutableStateOf("") }
+    var settingsReturnBranchList by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
     // 剧情分支活动态（任意分支正在生成 / 有后台完成未读）：发现页入口红点 + 发现 tab 红点。
@@ -323,8 +334,8 @@ private fun WechatScreenContent(
     BackHandler(enabled = crushOverview && crushContactId == null) { crushOverview = false }
     BackHandler(enabled = crushSettings) { crushSettings = false }
     // 剧情分支各层（组合在更早，后注册的内层页面 BackHandler 优先）。
-    BackHandler(enabled = branchCreateId.isNotBlank()) { branchCreateId = "" }
-    BackHandler(enabled = showBranchList) { showBranchList = false }
+    BackHandler(enabled = branchCreateId.isNotBlank()) { branchCreateId = ""; branchCreateShowCtx = false }
+    BackHandler(enabled = showBranchList) { showBranchList = false; branchListShowCtx = false }
     BackHandler(enabled = branchWindowId != null) { branchWindowId = null }
 
     // 预览子页打开时加载一次（与正式请求同一条拼装路径，不发请求）。
@@ -493,7 +504,10 @@ private fun WechatScreenContent(
                         onOpenMediaLibrary = { showMediaLibrary = true },
                         onOpenMap = { showMap = true },
                         onOpenNearby = { showNearby = true },
-                        onOpenStoryBranch = { showBranchList = true },
+                        onOpenStoryBranch = {
+                            branchListShowCtx = false
+                            showBranchList = true
+                        },
                         branchActivity = branchHasActivity,
                     )
                     else -> WechatMePage(viewModel, meSubPage)
@@ -595,6 +609,7 @@ private fun WechatScreenContent(
                     onOpenStoryBranch = { kind, id ->
                         branchCreateKind = kind
                         branchCreateId = id
+                        branchCreateShowCtx = false
                     },
                 )
             }
@@ -633,14 +648,33 @@ private fun WechatScreenContent(
             )
         }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。
-        // 上下文设置里「前往设置」的出口：关掉分支层（和它依赖的聊天窗口）回到手机，
-        // 切「我」tab 并直接打开对应设置子页（worlds = 世界书设置 / story = 剧情上下文）。
+        // 上下文设置里「前往设置」的出口：设置子页在「我」tab 里，只能先收起分支层（和它
+        // 依赖的聊天窗口）过去——跳之前把现场记进 settingsReturn*，回程整场恢复（下方
+        // LaunchedEffect），分支页重建时上下文面板（branch*ShowCtx）还开着，仍落在原面板。
         val openWechatSettings: (String) -> Unit = { page ->
+            settingsReturnTab = tab
+            settingsReturnChatId = openChatId
+            settingsReturnBranchId = branchCreateId
+            settingsReturnBranchList = showBranchList
             branchCreateId = ""
             showBranchList = false
             openChatId = null
             tab = 3
             meSubPage.value = page
+        }
+        // 「前往设置」的回程：设置子页一关（meSubPage 清空）且有待恢复现场，就切回原 tab、
+        // 复原聊天窗口与分支层——上下文面板状态一路没动，重建的分支页直接落在原面板上。
+        LaunchedEffect(meSubPage.value) {
+            if (meSubPage.value.isEmpty() && settingsReturnTab >= 0) {
+                tab = settingsReturnTab
+                openChatId = settingsReturnChatId
+                branchCreateId = settingsReturnBranchId
+                showBranchList = settingsReturnBranchList
+                settingsReturnTab = -1
+                settingsReturnChatId = null
+                settingsReturnBranchId = ""
+                settingsReturnBranchList = false
+            }
         }
         if (branchCreateId.isNotBlank()) lastBranchCreateTarget = branchCreateKind to branchCreateId
         WxSlideOver(visible = branchCreateId.isNotBlank()) {
@@ -651,25 +685,36 @@ private fun WechatScreenContent(
                     viewModel = viewModel,
                     protagonistKind = target.first,
                     protagonistId = target.second,
-                    onBack = { branchCreateId = "" },
+                    onBack = {
+                        branchCreateId = ""
+                        branchCreateShowCtx = false
+                    },
                     onCreated = { branchId ->
                         branchCreateId = ""
+                        branchCreateShowCtx = false
                         branchWindowId = branchId
                     },
                     onOpenSettings = openWechatSettings,
+                    showCtx = branchCreateShowCtx,
+                    onShowCtx = { branchCreateShowCtx = it },
                 )
             }
         }
         WxSlideOver(visible = showBranchList) {
             WxStoryBranchListPage(
                 viewModel = viewModel,
-                onBack = { showBranchList = false },
+                onBack = {
+                    showBranchList = false
+                    branchListShowCtx = false
+                },
                 onOpenBranch = { branchId -> branchWindowId = branchId },
                 controllers = branchControllers,
                 onBranchDeleted = { branchId ->
                     branchControllers.remove(branchId)?.let { runCatching { it.dispose() } }
                 },
                 onOpenSettings = openWechatSettings,
+                showCtx = branchListShowCtx,
+                onShowCtx = { branchListShowCtx = it },
             )
         }
         if (branchWindowId != null) lastBranchWindowId = branchWindowId

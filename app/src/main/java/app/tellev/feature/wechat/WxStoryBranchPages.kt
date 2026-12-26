@@ -148,6 +148,9 @@ internal fun WxStoryBranchCreatePage(
     onCreated: (String) -> Unit,
     /** 上下文设置里「前往设置」的出口：转到「我」tab 的对应设置子页（worlds / story）。 */
     onOpenSettings: (String) -> Unit = {},
+    /** 上下文面板开合提在屏幕级（WechatScreen）：「前往设置」往返要活过分支层重建。 */
+    showCtx: Boolean = false,
+    onShowCtx: (Boolean) -> Unit = {},
 ) {
     val data by viewModel.data.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -164,7 +167,6 @@ internal fun WxStoryBranchCreatePage(
     var creating by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showSessionPicker by remember { mutableStateOf(false) }
-    var showCtx by remember { mutableStateOf(false) }
 
     BackHandler(enabled = !showCtx) { onBack() }
 
@@ -342,7 +344,7 @@ internal fun WxStoryBranchCreatePage(
                         Spacer(Modifier.height(8.dp))
                         WxTextButton(
                             text = stringResource(R.string.wx_branch_ctx_entry),
-                            onClick = { showCtx = true },
+                            onClick = { onShowCtx(true) },
                         )
                     }
                 }
@@ -398,7 +400,7 @@ internal fun WxStoryBranchCreatePage(
                 onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
                 descOverrides = mapOf(WxModuleMaterials.CHATS to R.string.wx_branch_ctx_desc_chats),
                 sectionContents = mapOf(WxModuleMaterials.CHATS to chatsPreview),
-                onDismiss = { showCtx = false },
+                onDismiss = { onShowCtx(false) },
             )
         }
     }
@@ -464,6 +466,9 @@ internal fun WxStoryBranchListPage(
     controllers: Map<String, StoryBranchController> = emptyMap(),
     /** 上下文设置里「前往设置」的出口：转到「我」tab 的对应设置子页（worlds / story）。 */
     onOpenSettings: (String) -> Unit = {},
+    /** 上下文面板开合提在屏幕级（WechatScreen）：「前往设置」往返要活过分支层重建。 */
+    showCtx: Boolean = false,
+    onShowCtx: (Boolean) -> Unit = {},
 ) {
     val settings by viewModel.settings.collectAsState()
     val sessionId by viewModel.sessionId.collectAsState()
@@ -471,7 +476,6 @@ internal fun WxStoryBranchListPage(
     var refreshKey by remember { mutableIntStateOf(0) }
     var branches by remember { mutableStateOf<List<ChatSession>>(emptyList()) }
     var pendingDelete by remember { mutableStateOf<ChatSession?>(null) }
-    var showCtx by remember { mutableStateOf(false) }
 
     BackHandler(enabled = !showCtx && pendingDelete == null) { onBack() }
 
@@ -504,7 +508,7 @@ internal fun WxStoryBranchListPage(
                 actions = {
                     WxTextButton(
                         text = stringResource(R.string.wx_branch_ctx_entry),
-                        onClick = { showCtx = true },
+                        onClick = { onShowCtx(true) },
                         modifier = Modifier.padding(end = 8.dp),
                     )
                 },
@@ -585,7 +589,7 @@ internal fun WxStoryBranchListPage(
                 fixedSections = branchFixedSections(),
                 onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
                 descOverrides = mapOf(WxModuleMaterials.CHATS to R.string.wx_branch_ctx_desc_chats),
-                onDismiss = { showCtx = false },
+                onDismiss = { onShowCtx(false) },
             )
         }
     }
