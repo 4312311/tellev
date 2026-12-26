@@ -1172,3 +1172,7 @@ wx_nearby_avatar_regen	同时重新生成头像
 wx_nearby_avatar_regen_hint	勾选要重新出图的人（用现有头像提示词重新生成；旧头像保留到新图生成成功）
 wx_nearby_avatar_regen_empty	没有可重新生成头像的人
 wx_nearby_avatar_regen_count	已选 %1$d 人
+wx_nearby_worldbook_unchanged_title	世界书内容没有变化
+wx_nearby_worldbook_unchanged_body	世界书内容没变化，重新扫描大概率不会出现新角色。仍要继续吗？
+wx_nearby_worldbook_unchanged_confirm	继续
+wx_nearby_scan_no_new	这次没有新角色：世界书里的角色都已经在附近的人里

@@ -2765,4 +2765,8 @@
     <string name="wx_nearby_avatar_regen_hint">アバターを作り直す人を選びます（既存のアバタープロンプトで再生成。新しい画像が成功するまで旧アバターは残ります）</string>
     <string name="wx_nearby_avatar_regen_empty">アバターを再生成できる人がいません</string>
     <string name="wx_nearby_avatar_regen_count">%1$d 人を選択中</string>
+    <string name="wx_nearby_worldbook_unchanged_title">ワールドブックの内容は変わっていません</string>
+    <string name="wx_nearby_worldbook_unchanged_body">ワールドブックの内容が変わっていないため、再スキャンで新しいキャラクターが見つかる可能性は低いです。続けますか？</string>
+    <string name="wx_nearby_worldbook_unchanged_confirm">続ける</string>
+    <string name="wx_nearby_scan_no_new">今回新しいキャラクターはいません：ワールドブックのキャラクターはすでに近くの人にいます</string>
 </resources>

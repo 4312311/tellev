@@ -872,6 +872,24 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // 世界书扫描（第 2 类）
     // ------------------------------------------------------------------
 
+    /**
+     * 世界书自上次扫描后有没有变化：任一本书指纹不同或还有待装载条目 = 有变化；没扫过也算有变化。
+     * 与 [refreshWorldbookDirty] 同一套判定，但现算、不吃缓存的 `_worldbookDirty`——点击失败后
+     * 那个标志已被清掉，不可靠。「刷新世界书陌生人」点按钮时先问它：没变化先弹确认（可继续）。
+     */
+    suspend fun worldbookUnchanged(): Boolean {
+        val sessionId = host.sessionId.value ?: return false
+        val views = runCatching { host.comms.worldBookView(sessionId, host.data.value) }.getOrNull().orEmpty()
+        if (views.isEmpty()) return false
+        val scans = host.data.value.worldBookScans
+        return views.all { (bookId, entries) ->
+            val record = scans[bookId]
+            record != null &&
+                WechatNearbyScan.fingerprint(entries.map { it.id }) == record.fingerprint &&
+                record.pendingIds.isNullOrEmpty()
+        }
+    }
+
     /** 视野是否与上次扫描的指纹对不上（V3 §3.2）：只读本地，不发请求。 */
     private suspend fun refreshWorldbookDirty() {
         val data = host.data.value
@@ -920,8 +938,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val scanExtraContext = scanCtx?.toText(
             listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.STORY, WxModuleMaterials.ME),
         ).orEmpty()
-        // 本轮实际落档的变更数（新增 / 删除）；全程为零就提示「没发现角色」。
+        // 本轮实际落档的变更数（新增 / 删除）；全程为零就按 duplicatesAll 分流提示（没角色 / 没新角色）。
         var changed = 0
+        // 各书汇总的「因已在档被丢弃」条数（§2.5：空结果文案据此区分「没角色」和「没新角色」）。
+        var duplicatesAll = 0
         // 全书循环汇总的扫出新人 id（V5 §3.2 串行刷心情排除用）。
         val createdAll = HashSet<String>()
         val hardExcluded = hardExcludedNames(data, shared?.characterName.orEmpty())
@@ -989,6 +1009,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 mediaTier = normalizeTier(scanSettings.contentTier),
                 edgePeople = scanSettings.nearbyEdgePeople,
             )
+            duplicatesAll += result.duplicates
             // 扫出新人的建档时间戳用 targetTime（时间快进的「现在」），扫到的世界书时间线对齐。
             val now = targetTime.takeIf { it > 0L } ?: host.data.value.nowMillis
             val created = mutableListOf<WxNearbyPerson>()
@@ -1068,7 +1089,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             }
         }
         // 视野里有条目但一个角色都没扫出来：给一条反馈（此前是完全静默，用户以为按钮没反应）。
-        if (changed == 0) host.reportError(UiStrings.get(S.wx_nearby_scan_empty))
+        // 全是已在档的重复 → 「没新角色」；书里本来就没有角色条目 → 「没发现角色」。
+        if (changed == 0) {
+            host.reportError(
+                UiStrings.get(if (duplicatesAll > 0) S.wx_nearby_scan_no_new else S.wx_nearby_scan_empty),
+            )
+        }
         return ScanOutcome(ok = true, createdIds = createdAll)
     }
 

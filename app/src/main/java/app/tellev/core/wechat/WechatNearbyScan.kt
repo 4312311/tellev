@@ -44,6 +44,8 @@ internal object WechatNearbyScan {
     data class ScanResult(
         val characters: List<ScannedCharacter> = emptyList(),
         val removed: List<String> = emptyList(),
+        /** 因「已在附近的人里 / 已是联系人在档」被丢弃的条数（空结果文案据此区分「没角色」和「没新角色」）。 */
+        val duplicates: Int = 0,
     )
 
     /**
@@ -219,14 +221,24 @@ internal object WechatNearbyScan {
         val seenIds = mutableSetOf<String>()
         val seenNames = mutableSetOf<String>()
         val characters = mutableListOf<ScannedCharacter>()
+        // 因「已在档」被丢弃的条数（entryId 非法 / 解析失败这类解析噪音不算）。
+        var duplicates = 0
         for (element in array) {
             val obj = runCatching { element.jsonObject }.getOrNull() ?: continue
             val entryId = obj["entryId"]?.jsonPrimitive?.content?.trim().orEmpty()
-            if (entryId.isEmpty() || entryId !in validEntryIds || entryId in excludedEntryIds || entryId in seenIds) continue
+            if (entryId.isEmpty() || entryId !in validEntryIds) continue
+            if (entryId in excludedEntryIds) {
+                duplicates++
+                continue
+            }
+            if (entryId in seenIds) continue
             val draft = WechatNearbyGenerator.draftFromJson(obj, mediaTier) ?: continue
             if (!edgePeople && draft.shade != WX_SHADE_NONE) continue
             val name = normalizeName(draft.name)
-            if (name in excluded || name in seenNames) continue
+            if (name in excluded || name in seenNames) {
+                duplicates++
+                continue
+            }
             seenIds += entryId
             seenNames += name
             characters += ScannedCharacter(entryId, draft)
@@ -236,7 +248,7 @@ internal object WechatNearbyScan {
             val id = runCatching { element.jsonPrimitive.content.trim() }.getOrNull().orEmpty()
             if (id.isNotEmpty() && id in validEntryIds && id !in removed) removed += id
         }
-        return ScanResult(characters, removed)
+        return ScanResult(characters, removed, duplicates)
     }
 
     /**

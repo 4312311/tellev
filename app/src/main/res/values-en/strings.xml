@@ -2765,4 +2765,8 @@
     <string name="wx_nearby_avatar_regen_hint">Pick whose avatars to regenerate (from their existing avatar prompts; the old avatar stays until the new image succeeds)</string>
     <string name="wx_nearby_avatar_regen_empty">No one can have their avatar regenerated</string>
     <string name="wx_nearby_avatar_regen_count">%1$d selected</string>
+    <string name="wx_nearby_worldbook_unchanged_title">The world book has not changed</string>
+    <string name="wx_nearby_worldbook_unchanged_body">The world book has not changed, so rescanning will most likely not surface new characters. Continue anyway?</string>
+    <string name="wx_nearby_worldbook_unchanged_confirm">Continue</string>
+    <string name="wx_nearby_scan_no_new">No new characters this time: everyone in the world book is already in Nearby</string>
 </resources>

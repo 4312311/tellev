@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +101,7 @@ import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.feed.WxLocalFeedTab
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
+import kotlinx.coroutines.launch
 
 /**
  * 附近的人页（M4；设计纪要 §15.4 / §16）：
@@ -117,6 +119,8 @@ internal fun WechatNearbyPage(
     onOpenChat: (String) -> Unit = {},
 ) {
     val module = viewModel.nearbyModule
+    // 「刷新世界书陌生人」点按钮时先查世界书指纹（§2.5，suspend）用的协程域。
+    val scope = rememberCoroutineScope()
     val data by viewModel.data.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val busy by module.busy.collectAsState()
@@ -142,6 +146,8 @@ internal fun WechatNearbyPage(
     var refreshConfirm by rememberSaveable { mutableStateOf(false) }
     // 「刷新世界书陌生人」弹层（V4 §1.1：原来直接跑，现在先选时间再确认）。
     var worldbookDialog by rememberSaveable { mutableStateOf(false) }
+    // 世界书没变化的先确认弹窗（§2.5）：指纹没变时提醒再扫大概率没新角色，可继续。
+    var worldbookUnchangedDialog by rememberSaveable { mutableStateOf(false) }
     // 「只刷新心情」弹层（V5 §3.2：只有时间一行，可填 0）。
     var moodOnlyDialog by rememberSaveable { mutableStateOf(false) }
     // 右上角 ⋯ 菜单 + 两页上下文设置（2026-12-25 从「我」页迁来：生成新人 nearbyContext、
@@ -454,7 +460,14 @@ internal fun WechatNearbyPage(
                         }
                     }
                 },
-                onRefreshWorldbook = { if (!busy) worldbookDialog = true },
+                onRefreshWorldbook = {
+                    if (!busy) {
+                        // §2.5：世界书自上次扫描后没变化 → 先弹确认（可继续），变过 / 没扫过直接进原弹窗。
+                        scope.launch {
+                            if (module.worldbookUnchanged()) worldbookUnchangedDialog = true else worldbookDialog = true
+                        }
+                    }
+                },
                 onRefreshMoodsOnly = { if (!busy) moodOnlyDialog = true },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -671,6 +684,21 @@ internal fun WechatNearbyPage(
                 val dropIds = candidates.filterNot { it.id in keptIds }.mapTo(HashSet()) { it.id }
                 module.refreshRandom(dropIds, nearbyRefreshAutoKeepTags(candidates, keptIds), elapsedMinutes, refreshMoodsToo)
                 refreshConfirm = false
+            },
+        )
+    }
+
+    // 世界书没变化先确认（§2.5）：确认「继续」才进原时间弹窗，取消什么都不发。
+    if (worldbookUnchangedDialog) {
+        WxDialog(
+            onDismiss = { worldbookUnchangedDialog = false },
+            title = stringResource(R.string.wx_nearby_worldbook_unchanged_title),
+            text = stringResource(R.string.wx_nearby_worldbook_unchanged_body),
+            confirmText = stringResource(R.string.wx_nearby_worldbook_unchanged_confirm),
+            dismissText = stringResource(R.string.wx_nearby_cancel),
+            onConfirm = {
+                worldbookUnchangedDialog = false
+                worldbookDialog = true
             },
         )
     }

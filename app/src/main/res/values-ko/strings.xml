@@ -2765,4 +2765,8 @@
     <string name="wx_nearby_avatar_regen_hint">아바타를 다시 만들 사람을 고르세요(기존 아바타 프롬프트로 재생성, 새 이미지가 성공할 때까지 기존 아바타 유지)</string>
     <string name="wx_nearby_avatar_regen_empty">아바타를 다시 생성할 수 있는 사람이 없습니다</string>
     <string name="wx_nearby_avatar_regen_count">%1$d명 선택</string>
+    <string name="wx_nearby_worldbook_unchanged_title">월드북 내용이 변하지 않았습니다</string>
+    <string name="wx_nearby_worldbook_unchanged_body">월드북 내용이 변하지 않아 다시 스캔해도 새 캐릭터가 나올 가능성이 낮습니다. 계속할까요?</string>
+    <string name="wx_nearby_worldbook_unchanged_confirm">계속</string>
+    <string name="wx_nearby_scan_no_new">이번엔 새 캐릭터가 없습니다: 월드북 캐릭터는 이미 근처 사람에 있습니다</string>
 </resources>
