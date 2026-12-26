@@ -861,12 +861,15 @@ class WxMapUiTest {
         // 都在头像环上方。
         val ringTop = -(WX_MAP_AVATAR_RING_RADIUS_DP + WX_MAP_AVATAR_SIZE_DP / 2f)
         for (c in centers) assertTrue(c.y <= ringTop + 1e-3f)
-        // 图钉贴左 / 右边时，气泡矩形不越出 [4, wDp - 4]。
+        // 画布中部：整摞对图钉中线（相对 x = 0）。
+        assertEquals(0f, centers[0].x, 1e-3f)
+        // 图钉贴左 / 右边时，气泡矩形（图钉 + 相对偏移）不越出 [4, wDp - 4]。
         for (pinX in floatArrayOf(2f, 358f)) {
             for ((k, c) in wxMapReplyBubbleCentersDp(texts, pinX, 400f, 360f).withIndex()) {
                 val halfW = wxMapBubbleWidthDp(texts[k]) / 2f
-                assertTrue("pinX=$pinX k=$k left", c.x - halfW >= 4f - 1e-3f)
-                assertTrue("pinX=$pinX k=$k right", c.x + halfW <= 360f - 4f + 1e-3f)
+                val absX = pinX + c.x
+                assertTrue("pinX=$pinX k=$k left", absX - halfW >= 4f - 1e-3f)
+                assertTrue("pinX=$pinX k=$k right", absX + halfW <= 360f - 4f + 1e-3f)
             }
         }
     }

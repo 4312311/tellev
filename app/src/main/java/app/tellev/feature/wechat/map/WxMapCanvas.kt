@@ -1915,9 +1915,10 @@ internal fun wxMapBubbleWidthDp(text: String): Float {
 }
 
 /**
- * 一个图钉上所有气泡的中心（dp，**相对图钉锚点**），下标与 [texts] 对应。
+ * 一个图钉上所有气泡的中心（dp，**两轴都相对图钉锚点**），下标与 [texts] 对应。
  * 默认在头像环上方叠成一摞（第 0 行最靠近头像，-56dp 起，行高 30dp）；整摞的顶端低于顶部安全区时
- * 整摞翻到图钉下方（那里有地名，地名会让位，见 4A.3）。水平方向按气泡半宽夹进画布 [4dp, wDp - 4dp] 内。
+ * 整摞翻到图钉下方（那里有地名，地名会让位，见 4A.3）。水平方向整摞对图钉中线（相对 x 通常 0），
+ * 贴边时按气泡半宽把**画布上的绝对位置**夹进 [4dp, wDp - 4dp] 再折算回相对偏移。
  */
 internal fun wxMapReplyBubbleCentersDp(
     texts: List<String>,
@@ -1940,8 +1941,8 @@ internal fun wxMapReplyBubbleCentersDp(
     return texts.mapIndexed { k, text ->
         val y = (if (flipped) downY(k) else upY(k))
         val halfW = wxMapBubbleWidthDp(text) / 2f
-        val x = pinXDp.coerceIn(4f + halfW, (wDp - 4f - halfW).coerceAtLeast(4f + halfW))
-        Offset(x, y)
+        val absX = pinXDp.coerceIn(4f + halfW, (wDp - 4f - halfW).coerceAtLeast(4f + halfW))
+        Offset(absX - pinXDp, y)
     }
 }
 
@@ -2220,17 +2221,21 @@ private fun WxMapPin(
                 },
             )
         }
-        // 未读回复气泡（V8 §4A.3）：中心由画布预算好，与地名同一套 graphicsLayer 落位；
-        // 第 0 行（最靠近头像）带尾巴，整摞翻到下方时尾巴朝上。
+        // 未读回复气泡（V8 §4A.3）：中心由画布预算好（两轴相对图钉的偏移 dp）。
+        // 外框用估算宽度定尺寸（避让 / 命中共用同一估算），落位只做平移、不读 size——
+        // 实测 wrap 内容的 Box 在 graphicsLayer 里 size 读数不可靠（实机气泡偏了半个身位）。
         replyBubbles.forEachIndexed { i, (text, center) ->
+            val boxW = wxMapBubbleWidthDp(text)
             WxMapReplyBubble(
                 text = text,
                 tailDown = center.y <= 0f,
                 showTail = i == 0,
-                modifier = Modifier.graphicsLayer {
-                    translationX = center.x.dp.toPx() - size.width / 2f
-                    translationY = center.y.dp.toPx() - size.height / 2f
-                },
+                modifier = Modifier
+                    .size(boxW.dp, WX_MAP_BUBBLE_HEIGHT_DP.dp)
+                    .graphicsLayer {
+                        translationX = center.x.dp.toPx() - (boxW / 2f).dp.toPx()
+                        translationY = center.y.dp.toPx() - (WX_MAP_BUBBLE_HEIGHT_DP / 2f).dp.toPx()
+                    },
             )
         }
         // 头像环（V7 §5.5）：1~3 人围着图钉上半圈；≥4 人只摆前 3 + 「+N」气泡（点它 = 点地点）。
