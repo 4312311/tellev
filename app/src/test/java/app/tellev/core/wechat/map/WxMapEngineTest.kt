@@ -600,15 +600,17 @@ class WxMapEngineTest {
         // 公园：池塘 + 一栋小亭 + 一圈树；小店：一栋带遮阳棚的楼；商场：主楼（天窗）+ 一栋副楼 + 停车位。
         assertTrue(props.getValue("公园").decals.any { it.type == WxGroundDecal.PARK_POND })
         assertTrue("park trees ${props.getValue("公园").trees.size}", props.getValue("公园").trees.size >= 6)
-        assertEquals(1, props.getValue("便利店").boxes.size)
-        assertEquals(WxBoxProp.ROOF_AWNING, props.getValue("便利店").boxes.single().roof)
-        assertEquals(2, props.getValue("商场").boxes.size)
+        // 小店两个变体：一栋（2 栋并排），都带遮阳棚。
+        assertTrue("shop boxes ${props.getValue("便利店").boxes.size}", props.getValue("便利店").boxes.size in 1..2)
+        assertTrue(props.getValue("便利店").boxes.all { it.roof == WxBoxProp.ROOF_AWNING })
+        // 商场三个变体：主楼 + 副楼（2 栋）/ U 形（3 栋）/ 大块 + 副楼（2 栋），都有停车位。
+        assertTrue("market boxes ${props.getValue("商场").boxes.size}", props.getValue("商场").boxes.size in 2..3)
         assertTrue(props.getValue("商场").decals.any { it.type == WxGroundDecal.PARKING })
-        // 学校 L：跑道；写字楼：两栋玻璃楼；医院：红十字屋顶 + 专属白蓝色；公寓：3~4 栋板楼。
+        // 学校 L：跑道；写字楼：至少一栋玻璃塔（变体可能带普通材质的裙房）；医院：有红十字屋顶、全部白蓝专属色；公寓：3~4 栋板楼。
         assertTrue(props.getValue("学校").decals.any { it.type == WxGroundDecal.TRACK })
-        assertTrue(props.getValue("写字楼").boxes.all { it.style == WxBoxProp.STYLE_GLASS })
-        assertEquals(WxBoxProp.ROOF_HOSPITAL, props.getValue("医院").boxes.first().roof)
-        assertNotNull(props.getValue("医院").boxes.first().accent)
+        assertTrue(props.getValue("写字楼").boxes.any { it.style == WxBoxProp.STYLE_GLASS })
+        assertTrue(props.getValue("医院").boxes.any { it.roof == WxBoxProp.ROOF_HOSPITAL })
+        assertTrue(props.getValue("医院").boxes.all { it.accent != null })
         assertTrue("apartment boxes ${props.getValue("公寓").boxes.size}", props.getValue("公寓").boxes.size in 3..4)
         // 宅院走坡顶模板。
         assertTrue(props.getValue("宅院").boxes.all { it.style == WxBoxProp.STYLE_VILLA })

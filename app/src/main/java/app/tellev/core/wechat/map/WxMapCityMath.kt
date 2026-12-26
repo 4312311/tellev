@@ -4,6 +4,7 @@ import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxTerrain
 import kotlin.math.abs
 import kotlin.math.acos
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -197,11 +198,34 @@ internal object WxMapCityMath {
         return WxPoint(p.x * c - p.y * s, p.x * s + p.y * c)
     }
 
-    /** 全局手绘微弯：所有直线都微微弯，不再是尺子画的。 */
+    /**
+     * 全局手绘微弯（两个频率叠加）：长波给整条路一个弧度，短波保证每 500px 左右都有一段可见的弯，
+     * 所有直线都微微弯，不再是尺子画的。路 / 地块 / 楼位置全走这一个函数，几何保持自洽。
+     * 偏导都 < 0.4，是近恒等的光滑映射（不翻折、不撕裂）。
+     */
     fun warp(p: WxPoint): WxPoint = WxPoint(
-        p.x + sin(p.y * 0.0027f + 0.35f) * 40f + cos(p.x * 0.0014f) * 12f,
-        p.y + cos(p.x * 0.0024f - 0.25f) * 30f + sin(p.y * 0.0015f) * 10f,
+        p.x + sin(p.y * 0.0027f + 0.35f) * 70f + cos(p.x * 0.0014f) * 20f + sin(p.y * 0.012f + p.x * 0.004f) * 14f,
+        p.y + cos(p.x * 0.0024f - 0.25f) * 52f + sin(p.y * 0.0015f) * 16f + cos(p.x * 0.011f - p.y * 0.003f) * 12f,
     )
+
+    /**
+     * 多边形先按边细分（每段 ≤ [step] px）再逐点 warp：地块的边才会跟着路一起弯，
+     * 否则路是 48px 一段弯的、地块边却还是两点连的直线，两者对不上。
+     */
+    fun warpPoly(poly: List<WxPoint>, step: Float = 40f): List<WxPoint> {
+        val out = ArrayList<WxPoint>(poly.size * 3)
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[(i + 1) % poly.size]
+            val len = hypot(b.x - a.x, b.y - a.y)
+            val n = max(1, ceil(len / step).toInt())
+            for (k in 0 until n) {
+                val t = k.toFloat() / n
+                out += warp(WxPoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+            }
+        }
+        return out
+    }
 
     /** 在任意凸多边形内求最大的安全对齐矩形（二分缩放，极端地块有保底尺寸）。 */
     private fun inscribedBox(poly: List<WxPoint>, theta: Float): WxInscribedBox {
@@ -344,25 +368,46 @@ internal object WxMapCityMath {
      * 陆地不占满内容区是刻意的：画布是竖长条（2.2:1），AI 坐标又常集中在下半，
      * 整块当陆地会把城摊得又稀又偏——缩成居中一块，城市密度才接近原型。
      */
-    private fun landPolygon(seaSide: String?): List<WxPoint> {
+    private fun landPolygon(terrain: Terrain): List<WxPoint> {
         val w = WxMapWorld.W
         val h = WxMapWorld.H
         val l = 60f
         val r = w - 60f
         val t = (h - h * LAND_HEIGHT) / 2f
         val b = h - t
-        val mid = h * 0.5f
+        // 靠海那侧的边 = 海岸线向陆地退 SEA_RETREAT（给滨海大道 + 绿化带留位），沿海岸每 250px 采一个点。
+        fun coastEdge(vertical: Boolean, seawardSign: Float): List<WxPoint> {
+            val out = ArrayList<WxPoint>()
+            var c = t
+            while (c <= b + 1f) {
+                val cc = c.coerceAtMost(b)
+                val coast = terrain.coastCoord(cc)
+                val edge = coast - SEA_RETREAT * seawardSign
+                out += if (vertical) WxPoint(edge, cc) else WxPoint(cc, edge)
+                c += 250f
+            }
+            return out
+        }
+        val seaSide = terrain.seaSide
         return when (seaSide) {
-            "E" -> listOf(WxPoint(l, t), WxPoint(1190f, t), WxPoint(1125f, mid), WxPoint(1300f, b), WxPoint(l, b))
-            "W" -> listOf(WxPoint(w - 1190f, t), WxPoint(r, t), WxPoint(r, b), WxPoint(w - 1300f, b), WxPoint(w - 1125f, mid))
-            "S" -> listOf(WxPoint(l, t), WxPoint(r, t), WxPoint(r, t + (b - t) * 0.76f), WxPoint(l, t + (b - t) * 0.76f))
-            "N" -> listOf(WxPoint(l, t + (b - t) * 0.24f), WxPoint(r, t + (b - t) * 0.24f), WxPoint(r, b), WxPoint(l, b))
+            "E" -> listOf(WxPoint(l, t)) + coastEdge(true, 1f) + listOf(WxPoint(l, b))
+            "W" -> coastEdge(true, -1f).reversed() + listOf(WxPoint(r, b), WxPoint(r, t))
+            "S" -> listOf(WxPoint(l, t), WxPoint(r, t)) + coastEdge(false, 1f).reversed() + listOf(WxPoint(l, b))
+            "N" -> coastEdge(false, -1f) + listOf(WxPoint(r, b), WxPoint(l, b))
             else -> listOf(WxPoint(l, t), WxPoint(r, t), WxPoint(r, b), WxPoint(l, b))
         }
     }
 
+    /** 陆地靠海侧离海岸线的距离（世界像素）：滨海大道（宽 21.5）+ 海岸绿化带 + 余量。 */
+    private const val SEA_RETREAT = 110f
+
     /** 陆地高度占世界高的比例。 */
     private const val LAND_HEIGHT = 0.60f
+
+    /** 切线倾角上限（弧度）：片区主干道 / 街区支路 / 郊区格子。 */
+    private const val TILT_DISTRICT = 0.14f
+    private const val TILT_BLOCK = 0.245f
+    private const val TILT_GRID = 0.17f
 
     /** 海岸线采样（每 22px 一个点，世界像素），渲染画海面 / 滨海大道用。 */
     fun coastSamples(side: String): List<WxPoint> {
@@ -428,9 +473,9 @@ internal object WxMapCityMath {
      * 建城。[pins] = 校验 / 推开后的图钉（归一化），只用来决定地点的相对方位与排序——
      * 最终位置由切分决定（街区中心），AI 坐标不直接落图。
      */
-    fun build(map: WxMapData, pins: List<WxPlacedPin>): WxMapCity {
+    fun build(map: WxMapData, pins: List<WxPlacedPin>, seed: Int): WxMapCity {
         val terrain = buildTerrain(map.terrain)
-        val landPoly = landPolygon(terrain.seaSide)
+        val landPoly = landPolygon(terrain)
         val sizeWeight = mapOf(WxMapPlaceSizes.L to 2.2f, WxMapPlaceSizes.M to 1.45f, WxMapPlaceSizes.S to 1f)
         val districtOf = HashMap<String, String>()
         for (d in map.districts) for (name in d.places) districtOf.putIfAbsent(name, d.name)
@@ -488,6 +533,8 @@ internal object WxMapCityMath {
         val regions = ArrayList<Region>()
         val districtShapes = ArrayList<WxDistrictShape>()
         val arterialSegs = ArrayList<RawSeg>()
+        // 片区之间的主干道每条带一点随机倾角（± 8°），路不再横平竖直；递归顺序确定，同图两次一致。
+        val rngDistrict = Lcg(seed xor 0x9e3779b9.toInt())
         val localSegs = ArrayList<RawSeg>()
         val blocks = ArrayList<Block>()
         val pocketCandidates = ArrayList<List<WxPoint>>()
@@ -539,7 +586,10 @@ internal object WxMapCityMath {
             val flen = hypot(fnx, fny).coerceAtLeast(1f)
             fnx /= flen
             fny /= flen
-            val sp = splitByLine(poly, mx, my, fnx, fny)
+            val phi = (rngDistrict.next() - 0.5f) * 2f * TILT_DISTRICT
+            val tnX = fnx * cos(phi) - fny * sin(phi)
+            val tnY = fnx * sin(phi) + fny * cos(phi)
+            val sp = splitByLine(poly, mx, my, tnX, tnY)
             if (sp.cut.isEmpty() || sp.left.size < 3 || sp.right.size < 3) {
                 // 切不动（地块太扁）：两边的片区共用这块地，至少保证每个地点都有街区。
                 for (g in list) {
@@ -556,21 +606,27 @@ internal object WxMapCityMath {
 
         // ② 每个片区一个温和的朝向（相邻片区差 10°~22°），街区在局部坐标里切。
         val anglePalette = floatArrayOf(-0.44f, -0.22f, -0.60f, -0.10f, -0.34f)
-        regions.sortBy { it.group.idx }
+        regions.sortWith(compareBy({ hash(it.group.name) }, { it.group.idx }))
         regions.forEachIndexed { i, r -> r.theta = anglePalette[i % anglePalette.size] }
+
+        // 路名用：每个街区内缩多边形的**原始顶点**（未细分），按地点名索引。
+        val labelPolys = ArrayList<Pair<Item, List<WxPoint>>>()
 
         fun registerParcel(localPoly: List<WxPoint>, item: Item, theta: Float) {
             val worldPoly = localPoly.map { fromLocal(it, theta) }
             val inset = insetPoly(worldPoly, 12f)
             val box = inscribedBox(inset, theta)
-            val warped = inset.map(::warp)
+            val warped = warpPoly(inset)
             val center = warp(fromLocal(WxPoint(box.uC, box.vC), theta))
             blocks += Block(item, theta, box, warped, center.x, center.y)
+            labelPolys += item to inset
         }
 
         // ③ 片区内：先按地点外围留白切出核心区，核心区按权重递归切成街区；外围稀疏切格子。
         for (r in regions) {
             val theta = r.theta
+            // 街区之间的切线每条带一点随机倾角（± 14°）：切线仍是贯穿多边形的直线，两半照旧严丝合缝。
+            val rngCore = Lcg(r.group.hash xor 0x5bd1e995.toInt())
             val localPlaces = r.group.places.map { it to toLocal(WxPoint(it.tx, it.ty), theta) }
             var minU = Float.MAX_VALUE
             var maxU = -Float.MAX_VALUE
@@ -653,7 +709,10 @@ internal object WxMapCityMath {
                 val spreadU = list.maxOf { it.second.x } - list.minOf { it.second.x }
                 val spreadV = list.maxOf { it.second.y } - list.minOf { it.second.y }
                 val splitU = ((u1 - u0) * 1.05f + spreadU * 0.4f) >= ((v1 - v0) + spreadV * 0.4f)
-                val sorted = if (splitU) list.sortedBy { it.second.x } else list.sortedBy { it.second.y }
+                val phi = (rngCore.next() - 0.5f) * 2f * TILT_BLOCK
+                val nX = if (splitU) cos(phi) else -sin(phi)
+                val nY = if (splitU) sin(phi) else cos(phi)
+                val sorted = list.sortedBy { it.second.x * nX + it.second.y * nY }
                 val totalW = sorted.sumOf { it.first.w.toDouble() }.toFloat()
                 var acc = 0f
                 var splitIdx = 1
@@ -667,12 +726,14 @@ internal object WxMapCityMath {
                 val leftW = leftItems.sumOf { it.first.w.toDouble() }.toFloat()
                 val ratio = (leftW / totalW).coerceIn(0.35f, 0.65f)
                 val cutVal = if (splitU) u0 + (u1 - u0) * ratio else v0 + (v1 - v0) * ratio
+                // 切线过原轴对齐位置上的点、绕多边形质心那一条转 phi。
+                val cp = areaCentroid(lPoly)
                 val res = splitByLine(
                     lPoly,
-                    if (splitU) cutVal else 0f,
-                    if (splitU) 0f else cutVal,
-                    if (splitU) 1f else 0f,
-                    if (splitU) 0f else 1f,
+                    if (splitU) cutVal else cp.cx,
+                    if (splitU) cp.cy else cutVal,
+                    nX,
+                    nY,
                 )
                 if (res.cut.isNotEmpty() && res.left.size >= 3 && res.right.size >= 3) {
                     localSegs += RawSeg(fromLocal(res.cut[0], theta), fromLocal(res.cut[1], theta), false)
@@ -702,10 +763,14 @@ internal object WxMapCityMath {
                     v0 = min(v0, pt.y)
                     v1 = max(v1, pt.y)
                 }
+                val cSp = areaCentroid(sp)
+                val phiG = (rngS.next() - 0.5f) * 2f * TILT_GRID
+                val gNX = cos(phiG)
+                val gNY = sin(phiG)
                 if (u1 - u0 > 200f) {
                     var u = u0 + 175f
                     while (u < u1 - 95f) {
-                        val res = splitByLine(sp, u, 0f, 1f, 0f)
+                        val res = splitByLine(sp, u, cSp.cy, gNX, gNY)
                         if (res.cut.isNotEmpty()) localSegs += RawSeg(fromLocal(res.cut[0], theta), fromLocal(res.cut[1], theta), true)
                         u += 185f + rngS.next() * 55f
                     }
@@ -713,7 +778,7 @@ internal object WxMapCityMath {
                 if (v1 - v0 > 200f) {
                     var v = v0 + 175f
                     while (v < v1 - 95f) {
-                        val res = splitByLine(sp, 0f, v, 0f, 1f)
+                        val res = splitByLine(sp, cSp.cx, v, -gNY, gNX)
                         if (res.cut.isNotEmpty()) localSegs += RawSeg(fromLocal(res.cut[0], theta), fromLocal(res.cut[1], theta), true)
                         v += 185f + rngS.next() * 55f
                     }
@@ -755,7 +820,7 @@ internal object WxMapCityMath {
         for (cp in pocketCandidates) {
             val inset = insetPoly(cp, 13f)
             if (inset.size < 3) continue
-            val wPoly = inset.map(::warp)
+            val wPoly = warpPoly(inset)
             val info = areaCentroid(wPoly)
             if (terrain.seaSignedDist(info.cx, info.cy) > -18f) continue
             if (distToNearestPlace(info.cx, info.cy) > 250f) continue
@@ -822,16 +887,17 @@ internal object WxMapCityMath {
         }
 
         // ⑨ 路名：每个路名只标一次，贴在该路某个街区最靠上的那条边。
+        // 路名贴在街区**未细分**的多边形边上（细分后边都 ≤ 40px，没法找「最长边」），中点再 warp 回弯后的位置。
         val roadLabels = ArrayList<WxRoadLabel>()
         val seenRoads = HashSet<String>()
-        for (blk in blocks) {
-            val rn = blk.item.road
+        for ((item, poly) in labelPolys) {
+            val rn = item.road
             if (rn.isBlank() || !seenRoads.add(rn)) continue
             var bestEdge: Pair<WxPoint, WxPoint>? = null
             var bestY = Float.MAX_VALUE
-            for (k in blk.poly.indices) {
-                val a = blk.poly[k]
-                val b = blk.poly[(k + 1) % blk.poly.size]
+            for (k in poly.indices) {
+                val a = poly[k]
+                val b = poly[(k + 1) % poly.size]
                 if (hypot(a.x - b.x, a.y - b.y) < 55f) continue
                 val my = (a.y + b.y) * 0.5f
                 if (my < bestY) {
@@ -840,12 +906,12 @@ internal object WxMapCityMath {
                 }
             }
             bestEdge?.let { (a, b) ->
-                val mx = (a.x + b.x) * 0.5f
-                val my = (a.y + b.y) * 0.5f - 9f
+                val raw = WxPoint((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f - 9f)
+                val m = warp(raw)
                 var ang = atan2(b.y - a.y, b.x - a.x)
                 if (ang > Math.PI.toFloat() / 2f) ang -= Math.PI.toFloat()
                 if (ang < -Math.PI.toFloat() / 2f) ang += Math.PI.toFloat()
-                if (terrain.seaSignedDist(mx, my) < -26f) roadLabels += WxRoadLabel(rn, mx, my, ang)
+                if (terrain.seaSignedDist(m.x, m.y) < -26f) roadLabels += WxRoadLabel(rn, m.x, m.y, ang)
             }
         }
 
@@ -908,6 +974,12 @@ internal object WxMapCityMath {
     private val BAR_ACCENT = WxBoxAccent(0xFFDFC8BC, 0xFFBE9E90, 0xFF9F7E72)
     private val CINEMA_ACCENT = WxBoxAccent(0xFFDDD7EC, 0xFFBDB4D4, 0xFF9E94B8)
 
+    /**
+     * 楼型模板（九期二期：同类 2~3 个变体，按地点名哈希选，同图两次一致）。
+     * 全部在内切框的归一化坐标里摆：du / dv ∈ [-0.5, 0.5] 是中心偏移，wFrac / dFrac 是占内切框宽 / 深的比例。
+     * 变体设计的参考是用户给的手绘风设计图：医院有 H 形 / T 形 / 双塔，商务有双塔 + 裙房 / L 形塔，
+     * 公寓有平行板楼 / 围合 / L 形，宅邸有主副栋 / 回字 / 主楼 + 双翼。
+     */
     private fun placeProps(blk: Block): WxPlaceProps {
         val p = blk.item
         val rng = Lcg(p.hash)
@@ -925,8 +997,9 @@ internal object WxMapCityMath {
 
         /** 在内切框里按归一化偏移摆一栋楼（宽 / 深按框的比例，有上下限）。 */
         fun addBox(du: Float, dv: Float, wFrac: Float, dFrac: Float, h: Float, style: String = WxBoxProp.STYLE_NORMAL, roof: String? = null, accent: WxBoxAccent? = null) {
-            val w = max(18f, min(wFrac * uAvail, 94f))
-            val d = max(16f, min(dFrac * vAvail, 64f))
+            // 上限按原型放宽一档：我们的街区比原型大，楼要撑得住地块（否则满地空园区）。
+            val w = max(18f, min(wFrac * uAvail, 160f))
+            val d = max(16f, min(dFrac * vAvail, 100f))
             val u = uC + du * uAvail
             val v = vC + dv * vAvail
             val pt = warp(fromLocal(WxPoint(u, v), theta))
@@ -938,134 +1011,275 @@ internal object WxMapCityMath {
             trees += WxTree(pt.x, pt.y, r, (rng.next() * 3f).toInt())
         }
 
+        fun addTrees(vararg spots: Triple<Float, Float, Float>) {
+            for ((su, sv, sr) in spots) addTree(su, sv, sr)
+        }
+
+        fun plaza(wFrac: Float, dFrac: Float) {
+            decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * wFrac, vAvail * dFrac, theta)
+        }
+
         when (p.type) {
             "apartment", "inn", "hotel" -> {
-                if (p.size == WxMapPlaceSizes.L || min(uAvail, vAvail) > 132f) {
-                    if (wideU) {
+                val big = p.size == WxMapPlaceSizes.L || min(uAvail, vAvail) > 132f
+                when {
+                    // v1 围合式：上下两条长板 + 左右两条短板，中间一棵树（大地块才摆得开）。
+                    variant == 1 && big -> {
+                        addBox(0f, -0.30f, 0.70f, 0.16f, 30f)
+                        addBox(0f, 0.30f, 0.70f, 0.16f, 26f)
+                        addBox(-0.38f, 0f, 0.14f, 0.42f, 28f)
+                        addBox(0.38f, 0f, 0.14f, 0.42f, 28f)
+                        addTrees(Triple(-0.12f, 0.02f, 8.5f), Triple(0.14f, -0.06f, 7.5f))
+                    }
+                    // v2 L 形：一条横板 + 一条竖板成 L，再一栋独立的。
+                    variant == 2 && big -> {
+                        addBox(-0.20f, -0.28f, 0.48f, 0.16f, 30f)
+                        addBox(-0.36f, 0.06f, 0.14f, 0.52f, 28f)
+                        addBox(0.22f, 0.22f, 0.42f, 0.16f, 26f)
+                        addTrees(Triple(0.26f, -0.22f, 8f), Triple(-0.02f, 0.30f, 7.5f))
+                    }
+                    // v0 平行板楼（小地块走紧凑摆法）。
+                    big && wideU -> {
                         addBox(-0.24f, -0.25f, 0.38f, 0.22f, 30f)
                         addBox(0.22f, -0.25f, 0.40f, 0.22f, 34f)
                         addBox(-0.24f, 0.24f, 0.38f, 0.22f, 28f)
                         addBox(0.22f, 0.24f, 0.36f, 0.22f, 26f)
-                        addTree(0f, 0f, 8.5f)
-                        addTree(-0.42f, 0f, 7.5f)
-                        addTree(0.42f, 0f, 7.5f)
-                    } else {
+                        addTrees(Triple(0f, 0f, 8.5f), Triple(-0.42f, 0f, 7.5f), Triple(0.42f, 0f, 7.5f))
+                    }
+                    big -> {
                         addBox(-0.24f, -0.26f, 0.28f, 0.36f, 30f)
                         addBox(0.24f, -0.24f, 0.28f, 0.38f, 34f)
                         addBox(-0.24f, 0.25f, 0.28f, 0.34f, 28f)
                         addBox(0.24f, 0.24f, 0.28f, 0.34f, 26f)
-                        addTree(0f, 0f, 8.5f)
-                        addTree(0f, -0.40f, 7.5f)
-                        addTree(0f, 0.40f, 7.5f)
+                        addTrees(Triple(0f, 0f, 8.5f), Triple(0f, -0.40f, 7.5f), Triple(0f, 0.40f, 7.5f))
                     }
-                } else if (variant == 0 || wideU) {
-                    addBox(-0.20f, -0.24f, 0.42f, 0.24f, 26f)
-                    addBox(0.24f, -0.24f, 0.32f, 0.24f, 28f)
-                    addBox(-0.08f, 0.22f, 0.56f, 0.24f, 24f)
-                    addTree(0.34f, 0.22f, 7f)
-                    addTree(-0.38f, 0f, 7f)
-                } else {
-                    addBox(-0.24f, -0.18f, 0.28f, 0.46f, 26f)
-                    addBox(0.22f, -0.24f, 0.38f, 0.24f, 28f)
-                    addBox(0.22f, 0.22f, 0.38f, 0.24f, 24f)
-                    addTree(0f, 0.04f, 7.5f)
-                    addTree(-0.24f, 0.34f, 7f)
+                    variant == 0 || wideU -> {
+                        addBox(-0.20f, -0.24f, 0.42f, 0.24f, 26f)
+                        addBox(0.24f, -0.24f, 0.32f, 0.24f, 28f)
+                        addBox(-0.08f, 0.22f, 0.56f, 0.24f, 24f)
+                        addTrees(Triple(0.34f, 0.22f, 7f), Triple(-0.38f, 0f, 7f))
+                    }
+                    else -> {
+                        addBox(-0.24f, -0.18f, 0.28f, 0.46f, 26f)
+                        addBox(0.22f, -0.24f, 0.38f, 0.24f, 28f)
+                        addBox(0.22f, 0.22f, 0.38f, 0.24f, 24f)
+                        addTrees(Triple(0f, 0.04f, 7.5f), Triple(-0.24f, 0.34f, 7f))
+                    }
                 }
             }
-            "house", "courtyard", "cave", "sect" -> {
-                addBox(-0.06f, -0.10f, 0.46f, 0.30f, 20f, WxBoxProp.STYLE_VILLA)
-                addBox(0.26f, 0.22f, 0.26f, 0.22f, 14f, WxBoxProp.STYLE_VILLA)
-                addTree(-0.38f, -0.34f, 8f)
-                addTree(0.36f, -0.32f, 8f)
-                addTree(-0.36f, 0.30f, 8.5f)
-                addTree(0.04f, 0.34f, 7f)
+            "house", "courtyard", "cave", "sect" -> when (variant) {
+                // v1 回字：四栋小坡顶房围一个院子。
+                1 -> {
+                    addBox(-0.26f, -0.28f, 0.30f, 0.22f, 18f, WxBoxProp.STYLE_VILLA)
+                    addBox(0.28f, -0.28f, 0.28f, 0.22f, 18f, WxBoxProp.STYLE_VILLA)
+                    addBox(-0.26f, 0.30f, 0.28f, 0.20f, 16f, WxBoxProp.STYLE_VILLA)
+                    addBox(0.28f, 0.30f, 0.28f, 0.20f, 16f, WxBoxProp.STYLE_VILLA)
+                    addTrees(Triple(0f, 0f, 9f), Triple(-0.04f, -0.10f, 7f))
+                }
+                // v2 主楼 + 两翼。
+                2 -> {
+                    addBox(-0.06f, -0.10f, 0.50f, 0.34f, 22f, WxBoxProp.STYLE_VILLA)
+                    addBox(-0.40f, 0.20f, 0.14f, 0.40f, 14f, WxBoxProp.STYLE_VILLA)
+                    addBox(0.30f, 0.28f, 0.30f, 0.16f, 14f, WxBoxProp.STYLE_VILLA)
+                    addTrees(Triple(0.30f, -0.30f, 8f), Triple(-0.36f, -0.30f, 8f), Triple(0.02f, 0.36f, 7f))
+                }
+                // v0 主栋 + 一角小栋。
+                else -> {
+                    addBox(-0.06f, -0.10f, 0.46f, 0.30f, 20f, WxBoxProp.STYLE_VILLA)
+                    addBox(0.26f, 0.22f, 0.26f, 0.22f, 14f, WxBoxProp.STYLE_VILLA)
+                    addTrees(Triple(-0.38f, -0.34f, 8f), Triple(0.36f, -0.32f, 8f), Triple(-0.36f, 0.30f, 8.5f), Triple(0.04f, 0.34f, 7f))
+                }
             }
-            "park", "square", "spring", "pavilion" -> {
-                decals += WxGroundDecal(WxGroundDecal.PARK_POND, uC, vC, theta = theta, ru = uAvail * 0.42f, rv = vAvail * 0.40f)
-                addBox(0.18f, -0.16f, 0.14f, 0.14f, 11f, WxBoxProp.STYLE_VILLA)
-                for ((su, sv, sr) in listOf(
-                    Triple(-0.36f, -0.32f, 10f), Triple(-0.10f, -0.38f, 9f), Triple(0.32f, -0.34f, 10.5f), Triple(0.40f, 0f, 9f),
-                    Triple(-0.38f, 0.18f, 10f), Triple(-0.14f, 0.34f, 9f), Triple(0.26f, 0.32f, 10f), Triple(0.38f, 0.22f, 8.5f),
-                )) addTree(su, sv, sr)
+            "park", "square", "spring", "pavilion" -> when (variant) {
+                // v1 没水：两座亭子 + 一片林子。
+                1 -> {
+                    plaza(0.7f, 0.66f)
+                    addBox(-0.22f, -0.14f, 0.16f, 0.16f, 11f, WxBoxProp.STYLE_VILLA)
+                    addBox(0.26f, 0.20f, 0.14f, 0.14f, 11f, WxBoxProp.STYLE_VILLA)
+                    addTrees(
+                        Triple(-0.36f, -0.34f, 10f), Triple(-0.06f, -0.40f, 9.5f), Triple(0.30f, -0.36f, 10.5f), Triple(0.42f, -0.02f, 9f),
+                        Triple(-0.40f, 0.16f, 10f), Triple(-0.14f, 0.36f, 9f), Triple(0.12f, 0.10f, 8.5f), Triple(0.40f, 0.34f, 8.5f),
+                        Triple(0.02f, 0.36f, 9.5f), Triple(-0.10f, 0.12f, 8f),
+                    )
+                }
+                // v0 池塘 + 一座亭子 + 一圈树。
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.PARK_POND, uC, vC, theta = theta, ru = uAvail * 0.42f, rv = vAvail * 0.40f)
+                    addBox(0.18f, -0.16f, 0.14f, 0.14f, 11f, WxBoxProp.STYLE_VILLA)
+                    addTrees(
+                        Triple(-0.36f, -0.32f, 10f), Triple(-0.10f, -0.38f, 9f), Triple(0.32f, -0.34f, 10.5f), Triple(0.40f, 0f, 9f),
+                        Triple(-0.38f, 0.18f, 10f), Triple(-0.14f, 0.34f, 9f), Triple(0.26f, 0.32f, 10f), Triple(0.38f, 0.22f, 8.5f),
+                    )
+                }
             }
-            "school" -> {
-                if (wideU) {
+            "school" -> when (variant) {
+                // v1 工字：上板 + 两条竖板，操场在一侧。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.TRACK, uC + uAvail * 0.26f, vC + vAvail * 0.22f, uAvail * 0.40f, vAvail * 0.52f, theta)
+                    addBox(-0.10f, -0.30f, 0.60f, 0.16f, 26f)
+                    addBox(-0.34f, 0.02f, 0.14f, 0.46f, 24f)
+                    addBox(0.10f, 0.02f, 0.14f, 0.46f, 24f)
+                    addTrees(Triple(-0.12f, 0.04f, 7.5f), Triple(-0.40f, -0.30f, 7.5f))
+                }
+                else -> if (wideU) {
                     decals += WxGroundDecal(WxGroundDecal.TRACK, uC - uAvail * 0.22f, vC + vAvail * 0.04f, uAvail * 0.44f, vAvail * 0.62f, theta)
                     addBox(0.24f, -0.24f, 0.42f, 0.22f, 26f)
                     addBox(0.34f, 0.18f, 0.20f, 0.42f, 22f)
-                    addTree(0.04f, 0.32f, 7.5f)
-                    addTree(-0.42f, -0.34f, 7.5f)
+                    addTrees(Triple(0.04f, 0.32f, 7.5f), Triple(-0.42f, -0.34f, 7.5f))
                 } else {
                     decals += WxGroundDecal(WxGroundDecal.TRACK, uC, vC + vAvail * 0.22f, uAvail * 0.68f, vAvail * 0.42f, theta)
                     addBox(-0.04f, -0.28f, 0.56f, 0.20f, 26f)
                     addBox(0.28f, -0.04f, 0.22f, 0.36f, 22f)
-                    addTree(-0.34f, -0.02f, 7.5f)
-                    addTree(0.34f, 0.34f, 7.5f)
+                    addTrees(Triple(-0.34f, -0.02f, 7.5f), Triple(0.34f, 0.34f, 7.5f))
                 }
             }
-            "hospital", "clinic" -> {
-                addBox(0f, -0.14f, 0.64f, 0.24f, 34f, roof = WxBoxProp.ROOF_HOSPITAL, accent = HOSPITAL_ACCENT)
-                addBox(-0.26f, 0.18f, 0.22f, 0.36f, 25f, accent = HOSPITAL_ACCENT)
-                addBox(0.26f, 0.18f, 0.22f, 0.36f, 25f, accent = HOSPITAL_ACCENT)
-                addTree(-0.42f, -0.32f, 7.5f)
-                addTree(0.42f, -0.32f, 7.5f)
-                addTree(0f, 0.36f, 7f)
-            }
-            "work", "yamen" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * 0.88f, vAvail * 0.84f, theta)
-                addBox(-0.16f, -0.10f, 0.32f, 0.28f, 56f, WxBoxProp.STYLE_GLASS)
-                addBox(0.20f, 0.12f, 0.28f, 0.26f, 42f, WxBoxProp.STYLE_GLASS)
-                addTree(-0.38f, 0.28f, 7.5f)
-                addTree(0.38f, -0.28f, 7.5f)
-            }
-            "market" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * 0.92f, vAvail * 0.88f, theta)
-                if (wideU) {
-                    decals += WxGroundDecal(WxGroundDecal.PARKING, uC - uAvail * 0.25f, vC + vAvail * 0.18f, uAvail * 0.36f, vAvail * 0.38f, theta)
-                    addBox(0.10f, -0.22f, 0.56f, 0.26f, 26f, roof = WxBoxProp.ROOF_SKYLIGHT)
-                    addBox(0.30f, 0.18f, 0.24f, 0.40f, 22f)
-                } else {
-                    decals += WxGroundDecal(WxGroundDecal.PARKING, uC - uAvail * 0.18f, vC + vAvail * 0.24f, uAvail * 0.44f, vAvail * 0.32f, theta)
-                    addBox(0.04f, -0.24f, 0.56f, 0.24f, 26f, roof = WxBoxProp.ROOF_SKYLIGHT)
-                    addBox(0.24f, 0.16f, 0.24f, 0.42f, 22f)
+            "hospital", "clinic" -> when (variant) {
+                // v1 T 形：横主楼 + 中间一竖翼。
+                1 -> {
+                    addBox(0f, -0.20f, 0.72f, 0.20f, 36f, roof = WxBoxProp.ROOF_HOSPITAL, accent = HOSPITAL_ACCENT)
+                    addBox(0f, 0.14f, 0.24f, 0.50f, 28f, accent = HOSPITAL_ACCENT)
+                    addTrees(Triple(-0.38f, 0.26f, 7.5f), Triple(0.38f, 0.26f, 7.5f))
                 }
-                addTree(-0.42f, -0.28f, 8f)
-                addTree(0.42f, 0.34f, 7.5f)
+                // v2 双塔 + 裙房。
+                2 -> {
+                    addBox(0f, 0.14f, 0.68f, 0.26f, 18f, accent = HOSPITAL_ACCENT)
+                    addBox(-0.20f, -0.16f, 0.26f, 0.34f, 44f, roof = WxBoxProp.ROOF_HOSPITAL, accent = HOSPITAL_ACCENT)
+                    addBox(0.22f, -0.10f, 0.24f, 0.30f, 36f, accent = HOSPITAL_ACCENT)
+                    addTrees(Triple(-0.42f, -0.32f, 7.5f), Triple(0.42f, -0.34f, 7.5f), Triple(0f, 0.40f, 7f))
+                }
+                // v0 H 形：横主楼 + 两竖翼。
+                else -> {
+                    addBox(0f, -0.14f, 0.64f, 0.24f, 34f, roof = WxBoxProp.ROOF_HOSPITAL, accent = HOSPITAL_ACCENT)
+                    addBox(-0.26f, 0.18f, 0.22f, 0.36f, 25f, accent = HOSPITAL_ACCENT)
+                    addBox(0.26f, 0.18f, 0.22f, 0.36f, 25f, accent = HOSPITAL_ACCENT)
+                    addTrees(Triple(-0.42f, -0.32f, 7.5f), Triple(0.42f, -0.32f, 7.5f), Triple(0f, 0.36f, 7f))
+                }
+            }
+            "work", "yamen" -> when (variant) {
+                // v1 L 形玻璃塔 + 裙房。
+                1 -> {
+                    plaza(0.9f, 0.86f)
+                    addBox(0.06f, 0.16f, 0.64f, 0.30f, 20f)
+                    addBox(-0.24f, -0.10f, 0.24f, 0.56f, 60f, WxBoxProp.STYLE_GLASS)
+                    addBox(0.12f, -0.30f, 0.44f, 0.18f, 48f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(0.40f, 0.28f, 7.5f), Triple(-0.42f, 0.32f, 7.5f))
+                }
+                // v2 单塔 + 裙房。
+                2 -> {
+                    plaza(0.92f, 0.88f)
+                    addBox(0f, 0.14f, 0.72f, 0.34f, 22f)
+                    addBox(0.02f, -0.14f, 0.40f, 0.38f, 64f, WxBoxProp.STYLE_GLASS, roof = WxBoxProp.ROOF_SKYLIGHT)
+                    addTrees(Triple(-0.40f, -0.26f, 7.5f), Triple(0.40f, -0.30f, 7.5f))
+                }
+                // v0 双玻璃塔。
+                else -> {
+                    plaza(0.88f, 0.84f)
+                    addBox(-0.16f, -0.10f, 0.32f, 0.28f, 56f, WxBoxProp.STYLE_GLASS)
+                    addBox(0.20f, 0.12f, 0.28f, 0.26f, 42f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(-0.38f, 0.28f, 7.5f), Triple(0.38f, -0.28f, 7.5f))
+                }
+            }
+            "market" -> when (variant) {
+                // v1 U 形：两竖一横，中间是停车场。
+                1 -> {
+                    plaza(0.92f, 0.88f)
+                    decals += WxGroundDecal(WxGroundDecal.PARKING, uC, vC + vAvail * 0.10f, uAvail * 0.36f, vAvail * 0.40f, theta)
+                    addBox(-0.30f, 0.04f, 0.18f, 0.56f, 24f, roof = WxBoxProp.ROOF_SKYLIGHT)
+                    addBox(0.30f, 0.04f, 0.18f, 0.56f, 24f)
+                    addBox(0f, 0.30f, 0.60f, 0.16f, 22f)
+                    addTrees(Triple(-0.42f, -0.36f, 8f), Triple(0.42f, 0.42f, 7.5f))
+                }
+                // v2 大块 + 天窗 + 一角副楼。
+                2 -> {
+                    plaza(0.92f, 0.88f)
+                    decals += WxGroundDecal(WxGroundDecal.PARKING, uC - uAvail * 0.20f, vC + vAvail * 0.26f, uAvail * 0.40f, vAvail * 0.30f, theta)
+                    addBox(-0.08f, -0.12f, 0.62f, 0.40f, 28f, roof = WxBoxProp.ROOF_SKYLIGHT)
+                    addBox(0.32f, 0.26f, 0.22f, 0.22f, 18f)
+                    addTrees(Triple(-0.40f, 0.36f, 8f), Triple(0.42f, -0.36f, 7.5f))
+                }
+                // v0 主楼 + 副楼 + 停车位。
+                else -> {
+                    plaza(0.92f, 0.88f)
+                    if (wideU) {
+                        decals += WxGroundDecal(WxGroundDecal.PARKING, uC - uAvail * 0.25f, vC + vAvail * 0.18f, uAvail * 0.36f, vAvail * 0.38f, theta)
+                        addBox(0.10f, -0.22f, 0.56f, 0.26f, 26f, roof = WxBoxProp.ROOF_SKYLIGHT)
+                        addBox(0.30f, 0.18f, 0.24f, 0.40f, 22f)
+                    } else {
+                        decals += WxGroundDecal(WxGroundDecal.PARKING, uC - uAvail * 0.18f, vC + vAvail * 0.24f, uAvail * 0.44f, vAvail * 0.32f, theta)
+                        addBox(0.04f, -0.24f, 0.56f, 0.24f, 26f, roof = WxBoxProp.ROOF_SKYLIGHT)
+                        addBox(0.24f, 0.16f, 0.24f, 0.42f, 22f)
+                    }
+                    addTrees(Triple(-0.42f, -0.28f, 8f), Triple(0.42f, 0.34f, 7.5f))
+                }
             }
             "station" -> {
                 decals += WxGroundDecal(WxGroundDecal.STATION_RAILS, uC, vC + 16f, theta = theta, len = uAvail * 0.96f)
                 addBox(0f, -0.12f, 0.56f, 0.24f, 22f, WxBoxProp.STYLE_GLASS, roof = WxBoxProp.ROOF_SKYLIGHT)
-                addTree(-0.38f, 0.32f, 7f)
-                addTree(0.38f, 0.32f, 7f)
+                addTrees(Triple(-0.38f, 0.32f, 7f), Triple(0.38f, 0.32f, 7f))
             }
-            "cafe", "teahouse", "restaurant" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(82f, uAvail * 0.85f), min(72f, vAvail * 0.82f), theta)
-                decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC, vC + 20f, theta = theta)
-                addBox(0f, -0.08f, 0.46f, 0.30f, 18f, roof = WxBoxProp.ROOF_AWNING, accent = VILLA_ACCENT)
-                addTree(-0.32f, 0.16f, 7f)
+            "cafe", "teahouse", "restaurant" -> when (variant) {
+                // v1 主楼 + 遮阳棚 + 一间玻璃小房。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(110f, uAvail * 0.9f), min(90f, vAvail * 0.86f), theta)
+                    decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC - uAvail * 0.14f, vC + 22f, theta = theta)
+                    addBox(-0.12f, -0.10f, 0.44f, 0.28f, 18f, roof = WxBoxProp.ROOF_AWNING, accent = VILLA_ACCENT)
+                    addBox(0.30f, 0.16f, 0.20f, 0.24f, 14f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(-0.36f, 0.20f, 7f))
+                }
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(82f, uAvail * 0.85f), min(72f, vAvail * 0.82f), theta)
+                    decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC, vC + 20f, theta = theta)
+                    addBox(0f, -0.08f, 0.46f, 0.30f, 18f, roof = WxBoxProp.ROOF_AWNING, accent = VILLA_ACCENT)
+                    addTrees(Triple(-0.32f, 0.16f, 7f))
+                }
             }
-            "shop", "alchemy" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(84f, uAvail * 0.85f), min(72f, vAvail * 0.82f), theta)
-                addBox(0f, -0.06f, 0.48f, 0.32f, 18f, roof = WxBoxProp.ROOF_AWNING)
-                addTree(0.32f, 0.18f, 7f)
+            "shop", "alchemy" -> when (variant) {
+                // v1 两栋并排的小铺。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(110f, uAvail * 0.9f), min(90f, vAvail * 0.86f), theta)
+                    addBox(-0.18f, -0.06f, 0.36f, 0.30f, 18f, roof = WxBoxProp.ROOF_AWNING)
+                    addBox(0.24f, 0.10f, 0.30f, 0.26f, 16f, roof = WxBoxProp.ROOF_AWNING)
+                    addTrees(Triple(0.26f, -0.30f, 7f), Triple(-0.38f, 0.28f, 7f))
+                }
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(84f, uAvail * 0.85f), min(72f, vAvail * 0.82f), theta)
+                    addBox(0f, -0.06f, 0.48f, 0.32f, 18f, roof = WxBoxProp.ROOF_AWNING)
+                    addTrees(Triple(0.32f, 0.18f, 7f))
+                }
             }
-            "bar", "stage" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(78f, uAvail * 0.85f), min(68f, vAvail * 0.82f), theta)
-                addBox(0f, -0.06f, 0.46f, 0.30f, 20f, accent = BAR_ACCENT)
-                addTree(-0.32f, 0.18f, 6.5f)
-                addTree(0.32f, -0.18f, 6.5f)
+            "bar", "stage" -> when (variant) {
+                // v1 主楼 + 一间玻璃小房。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(104f, uAvail * 0.88f), min(88f, vAvail * 0.84f), theta)
+                    addBox(-0.08f, -0.06f, 0.44f, 0.30f, 20f, accent = BAR_ACCENT)
+                    addBox(0.30f, 0.18f, 0.18f, 0.20f, 24f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(-0.32f, 0.20f, 6.5f), Triple(0.30f, -0.28f, 6.5f))
+                }
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(78f, uAvail * 0.85f), min(68f, vAvail * 0.82f), theta)
+                    addBox(0f, -0.06f, 0.46f, 0.30f, 20f, accent = BAR_ACCENT)
+                    addTrees(Triple(-0.32f, 0.18f, 6.5f), Triple(0.32f, -0.18f, 6.5f))
+                }
             }
-            "cinema", "gym", "arena" -> {
-                decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * 0.86f, vAvail * 0.82f, theta)
-                addBox(-0.10f, -0.10f, 0.46f, 0.32f, 28f, accent = CINEMA_ACCENT)
-                addBox(0.24f, 0.14f, 0.24f, 0.26f, 18f, WxBoxProp.STYLE_GLASS)
-                addTree(-0.36f, 0.28f, 7f)
+            "cinema", "gym", "arena" -> when (variant) {
+                // v1 宽厅 + 玻璃门厅。
+                1 -> {
+                    plaza(0.88f, 0.84f)
+                    addBox(-0.06f, -0.10f, 0.60f, 0.36f, 28f, roof = WxBoxProp.ROOF_SKYLIGHT, accent = CINEMA_ACCENT)
+                    addBox(0.28f, 0.24f, 0.24f, 0.22f, 16f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(-0.38f, 0.30f, 7f), Triple(0.40f, -0.34f, 7f))
+                }
+                else -> {
+                    plaza(0.86f, 0.82f)
+                    addBox(-0.10f, -0.10f, 0.46f, 0.32f, 28f, accent = CINEMA_ACCENT)
+                    addBox(0.24f, 0.14f, 0.24f, 0.26f, 18f, WxBoxProp.STYLE_GLASS)
+                    addTrees(Triple(-0.36f, 0.28f, 7f))
+                }
             }
             // 寺庙 / 衙门等其它：一栋紧凑主楼 + 两棵树。
             else -> {
                 addBox(0f, -0.06f, 0.48f, 0.32f, 20f)
-                addTree(-0.36f, 0.22f, 7f)
-                addTree(0.36f, 0.22f, 7f)
+                addTrees(Triple(-0.36f, 0.22f, 7f), Triple(0.36f, 0.22f, 7f))
             }
         }
         return WxPlaceProps(boxes, trees, decals)

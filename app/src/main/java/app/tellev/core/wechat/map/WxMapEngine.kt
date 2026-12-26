@@ -158,6 +158,7 @@ private const val FEATURE_OVERLAP_PUSH = 1
 private const val FEATURE_FILL_SPOT = 2
 private const val FEATURE_TERRAIN = 4
 private const val FEATURE_RIVER = 5
+private const val FEATURE_CITY = 11
 
 /**
  * 桩实现（契约阶段）：validate 永远无错；layout 原样输出有坐标的地点、无城市无环境。
@@ -328,7 +329,7 @@ class WxMapEngineReal : WxMapEngine {
         val city = if (local.isEmpty()) {
             null
         } else {
-            WxMapCityMath.build(map, local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) })
+            WxMapCityMath.build(map, local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) }, wxMapSeed(map.id, FEATURE_CITY))
         }
         val placedPins = if (city == null) {
             emptyList()
