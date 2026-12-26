@@ -793,12 +793,12 @@ class WxMapUiTest {
     // ----------------------------------------------------------------------
 
     @Test
-    fun `reply preview collapses whitespace and truncates to 14 characters`() {
+    fun `reply preview collapses whitespace and truncates to 18 characters`() {
         assertEquals("你好 世界", wxMapReplyPreview("你好\n  世界"))
-        val long = "一二三四五六七八九十甲乙丙丁戊"
-        assertEquals("一二三四五六七八九十甲乙丙丁…", wxMapReplyPreview(long))
-        assertEquals(15, wxMapReplyPreview(long).length)
-        assertEquals(long.take(14), wxMapReplyPreview(long.take(14)))
+        val long = "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸子丑"
+        assertEquals("一二三四五六七八九十甲乙丙丁戊己庚辛" + "…", wxMapReplyPreview(long))
+        assertEquals(19, wxMapReplyPreview(long).length)
+        assertEquals(long.take(18), wxMapReplyPreview(long.take(18)))
         assertEquals("", wxMapReplyPreview("  \n "))
     }
 
