@@ -269,7 +269,7 @@ class WechatLocalFeedOpsTest {
         assertEquals(liked, WechatLocalFeedOps.withToggledLike(liked, "missing"))
     }
 
-    @Test fun `user comment lands and author replies follow with fromAi`() {
+    @Test fun `user comment lands as me and waits for batch`() {
         val post = WxFeedPost(id = "p1", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "新豆子到了")
         val commented = WechatLocalFeedOps.withUserComment(dataWith(posts = listOf(post)), "p1", "求带一杯", now)
         with(commented.localFeed!!.posts.single()) {
@@ -277,19 +277,8 @@ class WechatLocalFeedOpsTest {
             assertEquals(WX_ME, comments[0].authorId)
             assertEquals(WechatLocalFeedOps.KIND_ME, comments[0].authorKind)
             assertFalse(comments[0].fromAi)
+            assertTrue(comments[0].awaitingReply)
         }
-        val replied = WechatLocalFeedOps.withAuthorReplies(
-            commented, "p1", listOf("在店里等你", "顺便给你留块蛋糕"), now,
-        )
-        with(replied.localFeed!!.posts.single()) {
-            assertEquals(3, comments.size)
-            assertEquals("在店里等你", comments[1].text)
-            assertEquals("n1", comments[1].authorId)
-            assertEquals(WechatLocalFeedOps.KIND_NEARBY, comments[1].authorKind)
-            assertTrue(comments[1].fromAi)
-        }
-        // 帖子不在档：原样返回。
-        assertEquals(replied, WechatLocalFeedOps.withAuthorReplies(replied, "missing", listOf("x"), now))
     }
 
     @Test fun `comment waits for batch and batch replies clear the flag`() {
@@ -392,16 +381,6 @@ class WechatLocalFeedOpsTest {
         assertEquals(1, parsed.count { it.postIndex == 2 })
         assertTrue(WechatLocalFeedOps.hasBatchReplyPayload("""{"replies":[]}"""))
         assertFalse(WechatLocalFeedOps.hasBatchReplyPayload("好的呀"))
-    }
-
-    @Test fun `comment replies parse at most two non-blank texts`() {
-        val parsed = WechatLocalFeedOps.parseCommentReplies(
-            """{"comments":[{"text":"在店里等你"},{"text":"  "},{"text":"给你留块蛋糕"},{"text":"多的不要"}]}""",
-        )
-        assertEquals(2, parsed.size)
-        assertEquals("在店里等你", parsed[0])
-        assertEquals("给你留块蛋糕", parsed[1])
-        assertTrue(WechatLocalFeedOps.parseCommentReplies("好的呀").isEmpty())
     }
 
     @Test fun `feed chat note lands on nearby person only and is capped`() {

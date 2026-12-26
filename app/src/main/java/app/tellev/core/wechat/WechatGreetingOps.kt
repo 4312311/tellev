@@ -1106,6 +1106,7 @@ internal object WechatGreetingOps {
         relation = person.profile.relationToMe.ifBlank { person.profile.relations },
         profile = person.profile,
         avatarPath = person.avatarPath.orEmpty(),
+        avatarOriginalPath = person.avatarOriginalPath,
         avatarPrompt = person.avatarPrompt,
         shade = person.shade,
         source = "ai",

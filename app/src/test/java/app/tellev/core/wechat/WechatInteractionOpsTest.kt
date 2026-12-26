@@ -118,6 +118,14 @@ class WechatInteractionOpsTest {
         assertTrue(byPerson.contains("关联前的动态"))
     }
 
+    @Test fun `feed ids listed in interactions are excluded from the ambient wall`() {
+        val ids = WechatInteractionOps.interactedFeedPostIds(data(), listOf("n1", "阿澄"))
+        assertTrue("f1" in ids)
+        assertTrue("f3" in ids)
+        assertTrue("f4" in ids)
+        assertTrue("f2" !in ids)
+    }
+
     @Test fun `blocked contact is filtered out`() {
         val blocked = data().copy(contacts = listOf(contact.copy(blocked = true)))
         assertEquals("", WechatInteractionOps.interactedText(blocked, listOf("阿澄")))

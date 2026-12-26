@@ -89,6 +89,7 @@ internal object WechatDataCleanup {
         for (post in data.moments) addPostMedia(post, ::add)
         for (person in data.nearbyPeople) {
             add(person.avatarPath)
+            add(person.avatarOriginalPath)
             for (post in person.moments) addPostMedia(post, ::add)
         }
         for (post in data.localFeed?.posts.orEmpty()) {

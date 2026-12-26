@@ -72,6 +72,16 @@ class WechatGreetingOpsTest {
     // 行解析（文本 / 语音 / 图片）
     // ----------------------------------------------------------------------
 
+    @Test fun `person projection carries the original avatar for large preview`() {
+        val withAvatar = person.copy(
+            avatarPath = "user/avatars/av-n1.png",
+            avatarOriginalPath = "user/avatars/avai-n1.png",
+        )
+        val contact = WechatGreetingOps.personAsContact(withAvatar)
+        assertEquals("user/avatars/av-n1.png", contact.avatarPath)
+        assertEquals("user/avatars/avai-n1.png", contact.avatarOriginalPath)
+    }
+
     @Test fun `greeting reply parses text voice and image lines`() {
         val reply = """
             [19:20] [文本]林夏: 在吗？刚看你也在附近

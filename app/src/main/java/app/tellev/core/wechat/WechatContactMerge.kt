@@ -159,9 +159,12 @@ object WechatContactMerge {
         val contact = data.contacts.firstOrNull { it.id == contactId } ?: return data
         // 头像覆盖规则：person 为空时保留联系人现有头像（不清空）。
         val avatarPath = person.avatarPath?.takeIf { it.isNotBlank() } ?: contact.avatarPath
+        val avatarOriginalPath = person.avatarOriginalPath
+            .takeIf { it.isNotBlank() } ?: contact.avatarOriginalPath
         val avatarPrompt = person.avatarPrompt.ifBlank { contact.avatarPrompt }
         val updatedContact = contact.copy(
             avatarPath = avatarPath,
+            avatarOriginalPath = avatarOriginalPath,
             avatarPrompt = avatarPrompt,
             // 附近档案是统一档案的权威：底色非白时覆盖联系人自带的值（2026-12-26）。
             shade = person.shade.takeIf { it != WX_SHADE_NONE } ?: contact.shade,
@@ -200,11 +203,19 @@ object WechatContactMerge {
         personId: String,
         contactId: String?,
         avatarPath: String,
+        avatarOriginalPath: String = "",
     ): WechatData {
         if (contactId == null || avatarPath.isBlank()) return data
         if (data.nearbyPeople.firstOrNull { it.id == personId }?.promotedContactId != contactId) return data
         return data.copy(
-            contacts = data.contacts.map { if (it.id == contactId) it.copy(avatarPath = avatarPath) else it },
+            contacts = data.contacts.map {
+                if (it.id != contactId) it
+                else it.copy(
+                    avatarPath = avatarPath,
+                    avatarOriginalPath = avatarOriginalPath.takeIf { path -> path.isNotBlank() }
+                        ?: it.avatarOriginalPath,
+                )
+            },
         )
     }
 

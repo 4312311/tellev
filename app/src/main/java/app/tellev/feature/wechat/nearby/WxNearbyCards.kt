@@ -127,6 +127,17 @@ internal fun rememberNearbyAvatarFile(person: WxNearbyPerson): File? {
     }
 }
 
+/** 档案点开看大图用：优先 AI 头像原图（与联系人头像同口径），旧档 / 借来的头像回落到裁剪图。 */
+@Composable
+internal fun rememberNearbyAvatarPreviewFile(person: WxNearbyPerson): File? {
+    val graph = LocalTellevGraph.current
+    val relative = person.avatarOriginalPath.takeIf { it.isNotBlank() }
+        ?: person.avatarPath?.takeIf { it.isNotBlank() }
+    return remember(person.id, relative) {
+        relative?.let { File(graph.dataStore.layout.root.toFile(), it).takeIf { file -> file.isFile } }
+    }
+}
+
 /**
  * 一张附近的人的档案卡（长按弹菜单：改名 / 删除；点卡片看档案；底部按钮打招呼 / 回复）。
  * 已转正的联系人显示「发消息」，由 [onOpenChat] 进入正式私聊。

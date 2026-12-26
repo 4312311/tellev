@@ -71,6 +71,8 @@ internal fun WxNearbyProfileSheet(
     val profile = person.profile
     val shownStatus = statusText ?: person.statusText
     val avatarFile = rememberNearbyAvatarFile(person)
+    // 看大图优先原图（AI 头像原图 / 裁剪图兜底），与联系人头像同口径。
+    val avatarPreviewFile = rememberNearbyAvatarPreviewFile(person)
     val context = LocalContext.current
     // 档案头像点开看大图（与聊天图 / 朋友圈图共用同一个全屏缩放查看器）。
     var avatarPreview by remember { mutableStateOf(false) }
@@ -119,7 +121,7 @@ internal fun WxNearbyProfileSheet(
                         corner = 12.dp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = avatarFile != null) { avatarPreview = true },
+                            .clickable(enabled = avatarPreviewFile != null) { avatarPreview = true },
                     )
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,9 +344,11 @@ internal fun WxNearbyProfileSheet(
                 )
             }
         }
-        if (avatarPreview && avatarFile != null) {
+        if (avatarPreview && avatarPreviewFile != null) {
             FullscreenImageViewer(
-                imageRequest = remember(avatarFile) { ImageRequest.Builder(context).data(avatarFile).build() },
+                imageRequest = remember(avatarPreviewFile) {
+                    ImageRequest.Builder(context).data(avatarPreviewFile).build()
+                },
                 contentDescription = person.name,
                 onDismiss = { avatarPreview = false },
             )

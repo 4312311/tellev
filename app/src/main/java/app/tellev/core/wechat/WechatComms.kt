@@ -1019,6 +1019,10 @@ class WechatComms(
             peerIds = WechatPromptKit.chatMembers(chat),
             header = if (chat.type == WX_CHAT_GROUP) "群成员和用户互动过" else "用户和 TA 在微信里的互动",
         )
+        // 活动群整墙与新互动段并存时，已列进互动段的帖子从整墙剔除（用户拍板：不重复）。
+        val interactionFeedIds = if (actCfg?.feed == true) {
+            WechatInteractionOps.interactedFeedPostIds(data, WechatPromptKit.chatMembers(chat))
+        } else emptySet()
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
             data = data,
@@ -1036,7 +1040,7 @@ class WechatComms(
                 buildString {
                     append(WechatActivityOps.activityInfoText(data, chat.id, nowMillis))
                     if (actCfg?.feed == true) {
-                        val feed = moduleFeedText(data, actCfg)
+                        val feed = moduleFeedText(data, actCfg, interactionFeedIds)
                         if (feed.isNotBlank()) append("\n\n【同城动态】\n" + feed)
                     }
                     if (actCfg?.me == true) {
@@ -1374,6 +1378,10 @@ class WechatComms(
             peerIds = WechatPromptKit.chatMembers(chat),
             header = if (chat.type == WX_CHAT_GROUP) "群成员和用户互动过" else "用户和 TA 在微信里的互动",
         )
+        // 活动群整墙与新互动段并存时，已列进互动段的帖子从整墙剔除（用户拍板：不重复）。
+        val interactionFeedIds = if (actCfg?.feed == true) {
+            WechatInteractionOps.interactedFeedPostIds(data, WechatPromptKit.chatMembers(chat))
+        } else emptySet()
         val actWorld = actCfg?.worldBook != false
         val actCharacter = actCfg?.character != false
         // 世界书：开 = 剥脚本文字一份（关键词扫描并入聊天记录，§8）；关 = 整本书副本进引擎。
@@ -1397,7 +1405,7 @@ class WechatComms(
         // 活动群的动态 / 我节按开关垫进背景楼层（wxp-bg 一族）。
         val actFloors = if (actCfg == null) emptyList() else buildList {
             if (actCfg.feed) {
-                val feed = moduleFeedText(data, actCfg)
+                val feed = moduleFeedText(data, actCfg, interactionFeedIds)
                 if (feed.isNotBlank()) add(ChatMessage(id = "wxp-feed", role = MessageRole.System, name = "", content = "【同城动态】\n\n$feed", createdAtMillis = 0L))
             }
             if (actCfg.me) {
@@ -2003,8 +2011,15 @@ class WechatComms(
     }
 
     /** 同城动态（最近 [WxModuleContextSettings.feedLimit] 条）。 */
-    private fun moduleFeedText(data: WechatData, cfg: WxModuleContextSettings): String {
-        val posts = data.localFeed?.posts.orEmpty().take(cfg.feedLimit.coerceAtLeast(1))
+    private fun moduleFeedText(
+        data: WechatData,
+        cfg: WxModuleContextSettings,
+        /** 活动群用：互动段已经列过的帖子从整墙剔除，避免同一帖出现两次。 */
+        excludePostIds: Set<String> = emptySet(),
+    ): String {
+        val posts = data.localFeed?.posts.orEmpty()
+            .filter { it.id !in excludePostIds }
+            .take(cfg.feedLimit.coerceAtLeast(1))
         if (posts.isEmpty()) return ""
         return posts.joinToString("\n") { post ->
             val author = when (post.authorKind) {

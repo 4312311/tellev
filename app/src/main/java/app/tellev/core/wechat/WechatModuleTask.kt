@@ -23,7 +23,6 @@ object WxModuleTaskKinds {
     const val RECRUIT = "recruit"
     const val ACTIVITY_GROUP_OPENING = "activityGroupOpening"
     const val ACTIVITY_ENCOUNTER = "activityEncounter"
-    const val COMMENT_REPLY = "commentReply"
     /** 批量回复动态评论（2026-12-26：一次请求处理多条帖子的欠回复）。 */
     const val FEED_INTERACTIONS = "feedInteractions"
     const val VERDICT = "verdict"
@@ -83,7 +82,7 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY,
             WxModuleMaterials.ME)
-    WxModuleTaskKinds.COMMENT_REPLY, WxModuleTaskKinds.FEED_INTERACTIONS ->
+    WxModuleTaskKinds.FEED_INTERACTIONS ->
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)
     WxModuleTaskKinds.VERDICT ->
         setOf(WxModuleMaterials.ME)
@@ -105,7 +104,7 @@ fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleConte
     WxModuleTaskKinds.MOOD_REFRESH -> settings.refreshContext
     // 动态上下文（2026-12-25 拍板 #5）：刷新动态 / 召集 / 评论回复都读这一组；
     // 活动群开场 / 去现场偶遇读活动群那一组（附近的人页 ⋯ 菜单各一项）。
-    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY,
+    WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT,
     WxModuleTaskKinds.FEED_INTERACTIONS -> settings.feedContext
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> settings.activityGroupContext
     WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> settings.branchContext
@@ -196,7 +195,6 @@ fun wxModuleTaskPositioning(kind: String): String = when (kind) {
     WxModuleTaskKinds.RECRUIT -> "为一条同城活动挑出会报名的参与者"
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING -> "为刚建好的活动群写下群成员的开场消息"
     WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> "写下活动开始时各参与者到场的消息"
-    WxModuleTaskKinds.COMMENT_REPLY -> "以动态作者的身份回复用户在帖子下的评论"
     WxModuleTaskKinds.FEED_INTERACTIONS -> "以多条动态各自作者的身份回复用户在各帖下的评论"
     WxModuleTaskKinds.VERDICT -> "判断是否通过这位陌生人的好友申请"
     WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> "把一段剧情分支总结成主线可读的事件回顾"

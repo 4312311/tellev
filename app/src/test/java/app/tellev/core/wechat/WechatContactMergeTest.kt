@@ -184,19 +184,30 @@ class WechatContactMergeTest {
         // 头像生成 / 关系提示词等直接读 contact.profile 的入口不再拿旧档；档案为空保留原值。
         val nearbyProfile = WxNearbyProfile(signature = "夜班护士", relationToMe = "旧识", bio = "医院走廊认识")
         val oldProfile = WxNearbyProfile(signature = "老签名")
-        val person = WxNearbyPerson(id = "n1", name = "陈默", source = "worldbook", profile = nearbyProfile)
+        val person = WxNearbyPerson(
+            id = "n1", name = "陈默", source = "worldbook", profile = nearbyProfile,
+            avatarPath = "user/avatars/av-n1.png", avatarOriginalPath = "user/avatars/avai-n1.png",
+        )
         val base = WechatData(
-            contacts = listOf(ai("wxa-陈默", "陈默").copy(profile = oldProfile)),
+            contacts = listOf(
+                ai("wxa-陈默", "陈默").copy(
+                    profile = oldProfile,
+                    avatarOriginalPath = "user/avatars/avai-old.png",
+                ),
+            ),
             nearbyPeople = listOf(person),
         )
         val linked = WechatContactMerge.linkPersonToContact(base, "n1", "wxa-陈默")
         assertEquals(nearbyProfile, linked.contacts.single().profile)
+        // 头像原图跟裁剪图一起沿用附近档案的（档案点开看大图用）。
+        assertEquals("user/avatars/avai-n1.png", linked.contacts.single().avatarOriginalPath)
         // person 档案为空（第 2 类旧档等）：联系人原有 profile 原样保留。
-        val blankPerson = person.copy(profile = WxNearbyProfile())
+        val blankPerson = person.copy(profile = WxNearbyProfile(), avatarPath = null, avatarOriginalPath = "")
         val kept = WechatContactMerge.linkPersonToContact(
             base.copy(nearbyPeople = listOf(blankPerson)), "n1", "wxa-陈默",
         )
         assertEquals(oldProfile, kept.contacts.single().profile)
+        assertEquals("user/avatars/avai-old.png", kept.contacts.single().avatarOriginalPath)
     }
 
     @Test fun `auto link copies the nearby profile onto the same-name contact`() {

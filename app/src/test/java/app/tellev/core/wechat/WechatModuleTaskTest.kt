@@ -102,14 +102,14 @@ class WechatModuleTaskTest {
         }
         assertEquals(
             setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY),
-            moduleTaskMaterials(WxModuleTaskKinds.COMMENT_REPLY),
+            moduleTaskMaterials(WxModuleTaskKinds.FEED_INTERACTIONS),
         )
     }
 
     @Test fun `feed and activity group calls read their own context configs`() {
         val settings = WechatSettings()
         // 动态族（刷新 / 召集 / 评论回复）读 feedContext：聊天记录默认关（公开墙不外泄私聊）。
-        for (kind in listOf(WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY)) {
+        for (kind in listOf(WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.FEED_INTERACTIONS)) {
             assertEquals(kind, settings.feedContext, moduleContextSettings(kind, settings))
         }
         // 活动群族（建群开场 / 去现场偶遇）读 activityGroupContext：聊天记录开、我关。

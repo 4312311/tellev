@@ -241,6 +241,11 @@ data class WxNearbyPerson(
     val profile: WxNearbyProfile = WxNearbyProfile(),
     val avatarPrompt: String = "",
     val avatarPath: String? = null,
+    /**
+     * AI 头像原图（裁剪前）路径，相对数据根（与 [WxContact.avatarOriginalPath] 同口径）。
+     * 空 = 旧档 / 头像是借用联系人的，没有原图；档案点开看大图优先用它。
+     */
+    val avatarOriginalPath: String = "",
     /** 当前心情；null = 还没刷新过。 */
     val mood: WxMoodState? = null,
     /**

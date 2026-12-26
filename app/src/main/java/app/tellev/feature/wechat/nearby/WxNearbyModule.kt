@@ -1299,12 +1299,16 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                         WechatContactMerge.withAvatarFromNearby(
                             current.copy(
                                 nearbyPeople = current.nearbyPeople.map {
-                                    if (it.id == person.id) it.copy(avatarPath = result.avatarPath) else it
+                                    if (it.id == person.id) it.copy(
+                                        avatarPath = result.avatarPath,
+                                        avatarOriginalPath = result.originalPath,
+                                    ) else it
                                 },
                             ),
                             personId = person.id,
                             contactId = contactId,
                             avatarPath = result.avatarPath,
+                            avatarOriginalPath = result.originalPath,
                         )
                     }
                 }
@@ -1324,11 +1328,16 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val contactId = person.promotedContactId ?: return
         if (person.avatarPath != null) return
         host.updatePhone { current ->
-            val contactAvatar = current.contacts.firstOrNull { it.id == contactId }?.avatarPath
+            val contact = current.contacts.firstOrNull { it.id == contactId }
+            val contactAvatar = contact?.avatarPath
             if (contactAvatar.isNullOrBlank()) current
             else current.copy(
                 nearbyPeople = current.nearbyPeople.map {
-                    if (it.id == person.id && it.avatarPath == null) it.copy(avatarPath = contactAvatar) else it
+                    if (it.id == person.id && it.avatarPath == null) it.copy(
+                        avatarPath = contactAvatar,
+                        // 借来的头像也带上原图，档案点开看大图同样清晰。
+                        avatarOriginalPath = contact.avatarOriginalPath,
+                    ) else it
                 },
             )
         }

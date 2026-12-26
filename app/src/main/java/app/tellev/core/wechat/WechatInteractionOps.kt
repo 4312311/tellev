@@ -38,16 +38,7 @@ internal object WechatInteractionOps {
         header: String = "用户和 TA 在微信里的互动",
         maxItems: Int = MAX_ITEMS,
     ): String {
-        val peers = expandPeerIds(data, peerIds)
-        if (peers.isEmpty()) return ""
-        val items = mutableListOf<Item>()
-        collectFeed(data, peers, items)
-        collectMoments(data, data.moments, peers, items)
-        collectPersonMoments(data, peers, items)
-        val kept = items
-            .sortedByDescending { it.atMillis }
-            .distinctBy { it.key }
-            .take(maxItems.coerceAtLeast(1))
+        val kept = selectItems(data, peerIds, maxItems)
         if (kept.isEmpty()) return ""
         return buildString {
             append("【").append(header).append("】\n")
@@ -62,6 +53,38 @@ internal object WechatInteractionOps {
                 append('\n')
             }
         }.trimEnd()
+    }
+
+    /**
+     * 互动段实际会列出的同城动态 id：活动群整墙【同城动态】据此剔除，避免同一帖
+     * 在「整墙」和「互动段」里各出现一次（用户拍板：保留整墙，重复的不要）。
+     */
+    fun interactedFeedPostIds(
+        data: WechatData,
+        peerIds: Collection<String>,
+        maxItems: Int = MAX_ITEMS,
+    ): Set<String> = selectItems(data, peerIds, maxItems)
+        .asSequence()
+        .map { it.key }
+        .filter { it.startsWith("feed:") }
+        .map { it.removePrefix("feed:") }
+        .toSet()
+
+    private fun selectItems(
+        data: WechatData,
+        peerIds: Collection<String>,
+        maxItems: Int = MAX_ITEMS,
+    ): List<Item> {
+        val peers = expandPeerIds(data, peerIds)
+        if (peers.isEmpty()) return emptyList()
+        val items = mutableListOf<Item>()
+        collectFeed(data, peers, items)
+        collectMoments(data, data.moments, peers, items)
+        collectPersonMoments(data, peers, items)
+        return items
+            .sortedByDescending { it.atMillis }
+            .distinctBy { it.key }
+            .take(maxItems.coerceAtLeast(1))
     }
 
     /**
