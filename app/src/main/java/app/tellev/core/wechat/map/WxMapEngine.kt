@@ -32,6 +32,8 @@ data class WxMapLayout(
     val terrain: List<WxTerrainShape> = emptyList(),
     /** 占地（V7 §4.5）：每个本地地点一块（size + type → 半宽半高）。 */
     val footprints: List<WxFootprint> = emptyList(),
+    /** 地块内容（V8 §4.2）：楼体 / 树点 / 操场，按占地算，同图两次完全一致。 */
+    val parcels: List<WxParcel> = emptyList(),
     /** 有坐标被局部兜底修正过。 */
     val corrected: Boolean,
     /** 整图兜底（AI 坐标全部放弃）。 */
@@ -88,6 +90,24 @@ data class WxFootprint(
 data class WxRiverPath(
     val points: List<WxPoint>,
     val width: Float,
+)
+
+/** 一栋楼（V8 §4.2）：归一化中心 + 半宽半高（halfW 按画布宽、halfH 按画布高）+ 立面厚度档（1/2/3 → 3/5/7dp）。 */
+data class WxBlock(
+    val cx: Float,
+    val cy: Float,
+    val halfW: Float,
+    val halfH: Float,
+    val lift: Int,
+)
+
+/** 一个地点的地块内容（V8 §4.2）：楼体若干（可为空）+ 树点若干（公园）+ 学校 L 级的操场标记。 */
+data class WxParcel(
+    val placeName: String,
+    val blocks: List<WxBlock>,
+    val trees: List<WxPoint>,
+    /** 学校且 size = L：地块一角画一个椭圆操场轮廓。 */
+    val track: Boolean = false,
 )
 
 /** 一个片区的展示多边形。 */
@@ -166,6 +186,7 @@ private const val FEATURE_TERRAIN = 4
 private const val FEATURE_RIVER = 5
 private const val FEATURE_DISTRICT = 7
 private const val FEATURE_TRUNK = 9
+private const val FEATURE_PARCEL = 10
 
 /**
  * 桩实现（契约阶段）：validate 永远无错；layout 原样输出有坐标的地点、无道路无环境。
@@ -413,7 +434,7 @@ class WxMapEngineReal : WxMapEngine {
             WxMapLayoutMath.terrainShape(terrain, pins, wxMapSeed(map.id, FEATURE_TERRAIN + i))
         }
 
-        // ⑥ 占地（V7 §4.5）：size + type → 半宽半高，上限 = 最近邻图钉距离 × 0.42。
+        // ⑥ 占地（V7 §4.5）：size + type → 半宽半高，上限 = 最近邻图钉距离 × 0.46。
         val footprints = local.mapIndexed { i, p ->
             val nearest = pins.withIndex()
                 .filter { it.index != i }
@@ -421,6 +442,16 @@ class WxMapEngineReal : WxMapEngine {
                 ?: 1f
             WxMapLayoutMath.footprint(p.name, p.type, p.size, pins[i], nearest)
         }
+
+        // ⑥.5 地块内容（V8 §4.2）：楼体 / 树点 / 操场，几何在 WxMapLayoutMath（纯函数）。
+        val typeByName = local.associate { it.name to it.type }
+        val sizeByName = local.associate { it.name to it.size }
+        val parcels = WxMapLayoutMath.parcels(
+            footprints,
+            typeOf = { typeByName[it].orEmpty() },
+            sizeOf = { sizeByName[it].orEmpty() },
+            seed = wxMapSeed(map.id, FEATURE_PARCEL),
+        )
 
         // ⑦ 雾团锚点：按 AI 给的罗盘方位从「我」打射线到画布边缘（V7 §4.3）。
         val fogAnchors = fogAnchors(map, pins, local)
@@ -433,6 +464,7 @@ class WxMapEngineReal : WxMapEngine {
             fogAnchors = fogAnchors,
             terrain = terrainShapes,
             footprints = footprints,
+            parcels = parcels,
             corrected = corrected,
             wholeFallback = wholeFallback,
         )

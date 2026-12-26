@@ -515,6 +515,78 @@ class WxMapEngineTest {
         assertEquals(WxMapRules.FOOTPRINT_L, farFootprints.getValue("广场").halfW, 1e-4f)
     }
 
+    @Test fun `parcels are deterministic for the same map`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "公园", type = "park", size = "L", x = 0.2f, y = 0.3f),
+                WxPlace(name = "便利店", type = "shop", size = "S", x = 0.5f, y = 0.5f),
+                WxPlace(name = "公寓", type = "apartment", size = "M", x = 0.7f, y = 0.2f),
+                WxPlace(name = "学校", type = "school", size = "L", x = 0.3f, y = 0.8f),
+                WxPlace(name = "写字楼", type = "work", size = "M", x = 0.8f, y = 0.6f),
+            ),
+        )
+        val a = engine.layout(world)
+        val b = WxMapEngineReal().layout(world)
+        assertEquals(a.parcels, b.parcels)
+    }
+
+    @Test fun `building blocks stay inside their footprint`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "公寓", type = "apartment", size = "L", x = 0.2f, y = 0.3f),
+                WxPlace(name = "宅院", type = "courtyard", size = "M", x = 0.5f, y = 0.2f),
+                WxPlace(name = "写字楼", type = "work", size = "L", x = 0.8f, y = 0.4f),
+                WxPlace(name = "学校", type = "school", size = "L", x = 0.3f, y = 0.8f),
+                WxPlace(name = "便利店", type = "shop", size = "S", x = 0.6f, y = 0.6f),
+                WxPlace(name = "寺庙", type = "temple", size = "M", x = 0.15f, y = 0.65f),
+                WxPlace(name = "独栋", type = "house", size = "M", x = 0.7f, y = 0.85f),
+            ),
+        )
+        val layout = engine.layout(world)
+        val fpByName = layout.footprints.associateBy { it.placeName }
+        assertTrue(layout.parcels.isNotEmpty())
+        for (parcel in layout.parcels) {
+            val fp = fpByName.getValue(parcel.placeName)
+            for (b in parcel.blocks) {
+                assertTrue("${parcel.placeName} block overflows x", b.cx - b.halfW >= fp.center.x - fp.halfW - 1e-5f)
+                assertTrue("${parcel.placeName} block overflows x", b.cx + b.halfW <= fp.center.x + fp.halfW + 1e-5f)
+                assertTrue("${parcel.placeName} block overflows y", b.cy - b.halfH >= fp.center.y - fp.halfH - 1e-5f)
+                assertTrue("${parcel.placeName} block overflows y", b.cy + b.halfH <= fp.center.y + fp.halfH + 1e-5f)
+            }
+        }
+    }
+
+    @Test fun `park parcels have trees and no blocks, shops have one small block, big venues have one tall block`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "公园", type = "park", size = "L", x = 0.2f, y = 0.3f),
+                WxPlace(name = "便利店", type = "shop", size = "S", x = 0.5f, y = 0.5f),
+                WxPlace(name = "商场", type = "market", size = "M", x = 0.8f, y = 0.3f),
+                WxPlace(name = "公寓", type = "apartment", size = "M", x = 0.5f, y = 0.75f),
+                WxPlace(name = "学校", type = "school", size = "L", x = 0.2f, y = 0.8f),
+            ),
+        )
+        val parcels = engine.layout(world).parcels.associateBy { it.placeName }
+        val park = parcels.getValue("公园")
+        assertTrue(park.blocks.isEmpty())
+        assertTrue("trees ${park.trees.size}", park.trees.size in 3..6)
+        val shop = parcels.getValue("便利店")
+        assertEquals(1, shop.blocks.size)
+        assertEquals(1, shop.blocks.single().lift)
+        // 大楼（M 级）：一栋 lift 3 的主楼。
+        val market = parcels.getValue("商场")
+        assertEquals(1, market.blocks.size)
+        assertEquals(3, market.blocks.single().lift)
+        // 板楼群（M 级）：2 栋平行长条 lift 2。
+        val apartment = parcels.getValue("公寓")
+        assertEquals(2, apartment.blocks.size)
+        assertTrue(apartment.blocks.all { it.lift == 2 })
+        // 学校 L 级：带操场 + 2~3 栋工整板楼。
+        val school = parcels.getValue("学校")
+        assertTrue(school.track)
+        assertTrue("school blocks ${school.blocks.size}", school.blocks.size in 2..3)
+    }
+
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {
         val a = WxPoint(0f, 0f)
         val b = WxPoint(0.5f, 0f)

@@ -522,6 +522,114 @@ internal object WxMapLayoutMath {
         return WxFootprint(placeName, center, rawW * k, rawH * k, shape)
     }
 
+    // ------------------------------------------------------------------
+    // 地块内容（V8 §4.2）：楼体 / 树点 / 操场
+    // ------------------------------------------------------------------
+
+    /** 楼体全部轴对齐矩形（不旋转）；L / U 形 = 若干同厚度矩形的拼合。 */
+    private fun block(cx: Float, cy: Float, halfW: Float, halfH: Float, lift: Int) = WxBlock(cx, cy, halfW, halfH, lift)
+
+    /** 地块矩形向内缩 12% 的可用半宽 / 半高（楼位与树点都撒在这个范围里，楼不许越出地块）。 */
+    private fun insetHalf(half: Float): Float = half * 0.88f
+
+    /**
+     * 地块内容（V8 §4.2）：按类型组查楼型表——
+     * 园林无楼撒树点；板楼群平行长条错落；宅院回字 / 主侧栋；学府工整板楼（L 级带操场）；
+     * 大楼单栋（L 级 L / U 形）；小铺一栋紧凑矩形。随机源 `Random(seed * 31 + placeName.hashCode())`，
+     * 同图两次 layout 完全一致。
+     */
+    fun parcels(
+        footprints: List<WxFootprint>,
+        typeOf: (String) -> String,
+        sizeOf: (String) -> String,
+        seed: Int,
+    ): List<WxParcel> = footprints.map { fp ->
+        val rnd = Random(seed * 31 + fp.placeName.hashCode())
+        val normType = WxMapPlaceTypes.normalize(typeOf(fp.placeName))
+        val size = WxMapPlaceSizes.of(sizeOf(fp.placeName), typeOf(fp.placeName))
+        val hw = fp.halfW
+        val hh = fp.halfH
+        val cx = fp.center.x
+        val cy = fp.center.y
+        val blocks = ArrayList<WxBlock>()
+        val trees = ArrayList<WxPoint>()
+        var track = false
+        when (normType) {
+            // 园林：无楼；树点 3~6 颗撒在地块内。
+            "park", "square" -> {
+                val count = 3 + rnd.nextInt(4)
+                repeat(count) {
+                    trees += WxPoint(
+                        cx + (rnd.nextFloat() * 2f - 1f) * insetHalf(hw) * 0.8f,
+                        cy + (rnd.nextFloat() * 2f - 1f) * insetHalf(hh) * 0.8f,
+                    )
+                }
+            }
+            // 板楼群：S 1 / M 2 / L 3~4 栋平行长条，错落排开；lift 2。
+            "apartment", "inn", "sect", "hospital" -> {
+                val count = when (size) {
+                    WxMapPlaceSizes.S -> 1
+                    WxMapPlaceSizes.L -> 3 + rnd.nextInt(2)
+                    else -> 2
+                }
+                val slabW = hw * 0.8f
+                val slabH = hh / count * 0.35f
+                for (k in 0 until count) {
+                    val rowCy = cy - insetHalf(hh) + 2f * insetHalf(hh) * (k + 0.5f) / count
+                    val stagger = if (k % 2 == 0) -0.06f else 0.06f
+                    blocks += block(cx + stagger * hw, rowCy, slabW, slabH, lift = 2)
+                }
+            }
+            // 宅院：house 主栋 + 一角小栋；courtyard 四条围回字；temple 主栋 + 两侧栋。
+            "house" -> {
+                blocks += block(cx - hw * 0.1f, cy - hh * 0.1f, hw * 0.55f, hh * 0.5f, lift = 1)
+                blocks += block(cx + hw * 0.45f, cy + hh * 0.45f, hw * 0.2f, hh * 0.18f, lift = 1)
+            }
+            "courtyard" -> {
+                blocks += block(cx, cy - hh * 0.45f, hw * 0.6f, hh * 0.2f, lift = 1)
+                blocks += block(cx, cy + hh * 0.45f, hw * 0.6f, hh * 0.2f, lift = 1)
+                blocks += block(cx - hw * 0.45f, cy, hw * 0.2f, hh * 0.45f, lift = 1)
+                blocks += block(cx + hw * 0.45f, cy, hw * 0.2f, hh * 0.45f, lift = 1)
+            }
+            "temple" -> {
+                blocks += block(cx, cy, hw * 0.5f, hh * 0.55f, lift = 2)
+                blocks += block(cx - hw * 0.55f, cy + hh * 0.2f, hw * 0.2f, hh * 0.35f, lift = 2)
+                blocks += block(cx + hw * 0.55f, cy + hh * 0.2f, hw * 0.2f, hh * 0.35f, lift = 2)
+            }
+            // 学府：2~3 栋工整板楼；size L 时带操场。
+            "school" -> {
+                if (size == WxMapPlaceSizes.L) track = true
+                val count = 2 + rnd.nextInt(2)
+                val slabW = hw * 0.8f
+                val slabH = hh / count * 0.35f
+                for (k in 0 until count) {
+                    val rowCy = cy - insetHalf(hh) + 2f * insetHalf(hh) * (k + 0.5f) / count
+                    blocks += block(cx, rowCy, slabW, slabH, lift = 2)
+                }
+            }
+            // 大楼：占地块 70% 的单栋；L 级 L 形（2 矩形）或 U 形（3 矩形）；lift 3。
+            "work", "market", "station", "cinema", "gym", "hotel", "yamen", "arena" -> {
+                if (size == WxMapPlaceSizes.L) {
+                    if (rnd.nextBoolean()) {
+                        // L 形：左塔 + 右下翼。
+                        blocks += block(cx - hw * 0.2f, cy - hh * 0.15f, hw * 0.4f, hh * 0.55f, lift = 3)
+                        blocks += block(cx + hw * 0.2f, cy + hh * 0.2f, hw * 0.4f, hh * 0.2f, lift = 3)
+                    } else {
+                        // U 形：左翼 + 右翼 + 底横。
+                        blocks += block(cx - hw * 0.25f, cy - hh * 0.15f, hw * 0.2f, hh * 0.55f, lift = 3)
+                        blocks += block(cx + hw * 0.25f, cy - hh * 0.15f, hw * 0.2f, hh * 0.55f, lift = 3)
+                        blocks += block(cx, cy + hh * 0.45f, hw * 0.7f, hh * 0.15f, lift = 3)
+                    }
+                } else {
+                    blocks += block(cx, cy, hw * 0.7f, hh * 0.7f, lift = 3)
+                }
+            }
+            // 小铺（及未知）：1 栋紧凑矩形；lift 1。
+            else -> blocks += block(cx, cy, hw * 0.5f, hh * 0.5f, lift = 1)
+        }
+        WxParcel(placeName = fp.placeName, blocks = blocks, trees = trees, track = track)
+    }
+
     /** 两地点的真实距离（米）：归一化欧氏距离 × scale 的米/单位（V7 §4.6，示意图）。 */
     fun normDistanceMeters(a: WxPoint, b: WxPoint, scale: String): Float =
         dist(a, b) * WxMapScale.metersPerUnit(scale)

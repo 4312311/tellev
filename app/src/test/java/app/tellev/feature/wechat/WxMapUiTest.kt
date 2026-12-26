@@ -17,6 +17,7 @@ import app.tellev.feature.wechat.map.buildEncounterSystemPrompt
 import app.tellev.feature.wechat.map.buildEncounterUserTurn
 import app.tellev.feature.wechat.map.localTemplateOpening
 import app.tellev.feature.wechat.map.parseEncounterOpening
+import app.tellev.feature.wechat.map.WX_MAP_DEFAULT_SCALE
 import app.tellev.feature.wechat.map.wxMapApplyGesture
 import app.tellev.feature.wechat.map.wxMapAvatarFile
 import app.tellev.feature.wechat.map.wxMapAvatarMoreCount
@@ -40,10 +41,12 @@ import app.tellev.feature.wechat.map.wxMapPeopleAtPlace
 import app.tellev.feature.wechat.map.wxMapPeopleInRegion
 import app.tellev.feature.wechat.map.wxMapPickTarget
 import app.tellev.feature.wechat.map.wxMapPinColor
+import app.tellev.feature.wechat.map.wxMapPlaceHitRadiusDp
 import app.tellev.feature.wechat.map.wxMapPlaceLabelOffsets
 import app.tellev.feature.wechat.map.wxMapPxToNorm
 import app.tellev.feature.wechat.map.wxMapResolvePeople
 import app.tellev.feature.wechat.map.wxMapRoadWidthDp
+import app.tellev.feature.wechat.map.wxMapShowsBuildings
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
@@ -680,6 +683,29 @@ class WxMapUiTest {
         assertEquals(1.5f, wxMapRoadWidthDp("link"))
         assertEquals(1.5f, wxMapRoadWidthDp("alley"))
         assertEquals(1.5f, wxMapRoadWidthDp("unknown"))
+    }
+
+    // ----------------------------------------------------------------------
+    // V8 §4：楼体阈值 / 命中半径按规模
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun `buildings appear only above the zoom threshold`() {
+        // V8 §4.3：≥1.5× 画楼体，< 1.5× 只剩地块轮廓；1.8×（P3 的默认贴身视角）能看到楼。
+        assertFalse(wxMapShowsBuildings(1.4f))
+        assertTrue(wxMapShowsBuildings(1.5f))
+        assertTrue(wxMapShowsBuildings(1.8f))
+    }
+
+    @Test
+    fun `hit radius grows with place size`() {
+        // V8 §4.4：S 小店 26 / M 普通 30 / L 大型设施 36；size 缺失按类型默认表。
+        assertEquals(26f, wxMapPlaceHitRadiusDp("S", "shop"))
+        assertEquals(30f, wxMapPlaceHitRadiusDp("M", "house"))
+        assertEquals(36f, wxMapPlaceHitRadiusDp("L", "park"))
+        assertEquals(26f, wxMapPlaceHitRadiusDp("", "cafe"))
+        assertEquals(36f, wxMapPlaceHitRadiusDp("", "market"))
+        assertEquals(30f, wxMapPlaceHitRadiusDp("", ""))
     }
 
     // ----------------------------------------------------------------------

@@ -264,6 +264,18 @@ internal val WX_MAP_HIT_PLACE = 26.dp
 internal val WX_MAP_HIT_PERSON = 18.dp
 internal val WX_MAP_HIT_FOG = 30.dp
 
+/** 地点命中半径（dp，恒定屏幕像素，V8 §4.4）：占地变大后按 S/M/L 扩一档——小店 / 普通 / 大型设施。 */
+internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (WxMapPlaceSizes.of(size, type)) {
+    WxMapPlaceSizes.S -> WX_MAP_HIT_PLACE.value
+    WxMapPlaceSizes.L -> 36f
+    else -> 30f
+}
+
+/** 楼体近景阈值（V8 §4.3 / §0.2）：缩放 ≥ 1.5× 画楼体，< 1.5× 只剩地块轮廓。 */
+internal const val WX_MAP_BUILDING_MIN_SCALE = 1.5f
+
+internal fun wxMapShowsBuildings(scale: Float): Boolean = scale >= WX_MAP_BUILDING_MIN_SCALE
+
 /**
  * 雾团药丸中心在画布对应轴上的钳位：锚点贴边时整颗药丸仍完整落在画布内
  * （中心最多挪半个药丸长）。[topInsetPx] = 顶部筛选条高度（安全区，V7 §5.6：
@@ -873,13 +885,15 @@ internal fun WxMapCanvas(
             emptyList()
         } else {
             buildList {
-                val placeR = with(density) { WX_MAP_HIT_PLACE.toPx() }
                 val personR = with(density) { WX_MAP_HIT_PERSON.toPx() }
                 val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
                 fun ringOffset(center: Offset): Pair<Float, Float> = with(density) {
                     (center.x.dp.toPx() * invScale) to (center.y.dp.toPx() * invScale)
                 }
                 for (pin in visiblePins) {
+                    // V8 §4.4：占地尺寸变大后，点击命中按 S/M/L 扩一档（恒定屏幕像素）。
+                    val place = placesByName[pin.placeName]
+                    val placeR = with(density) { wxMapPlaceHitRadiusDp(place?.size.orEmpty(), place?.type.orEmpty()).dp.toPx() }
                     add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
@@ -997,7 +1011,7 @@ internal fun WxMapCanvas(
                     transformOrigin = TransformOrigin(0f, 0f),
                 ),
         ) {
-            Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base) }
+            Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base, view.scale) }
             // 片区名（AI 给了才画；位置按避让结果落点）。淡淡的水印感，不再压一层白药丸。
             layout.districts.forEach { d ->
                 val c = districtCenters[d.name] ?: return@forEach
@@ -1369,11 +1383,11 @@ private fun WxMapScaleBarView(
 // ----------------------------------------------------------------------
 
 /**
- * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 占地 → 河 → 道路（case 宽一档 + fill）。
+ * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 占地/楼体（[drawParcels]）→ 河 → 道路。
  * 颜色全部来自 [WxMapBaseColors]（随地图 theme 换皮肤）；图钉类别色 / 心情色不在这里。
  * V8 §3.4：无名的老 parks 绿块已删——绿色只归公园类地点的占地（BLOB）和地形「林」。
  */
-private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
+private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, scale: Float) {
     drawRect(base.paper)
     // 地形（V7 §4.4）：海 = 海岸带多边形；河 = 岸线 + 水色；山 = 山脊线；林 = 树点阵。
     for (terrain in layout.terrain) {
@@ -1409,47 +1423,8 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors) {
         drawPath(path, base.block)
         drawPath(path, base.blockLine, style = Stroke(1.dp.toPx()))
     }
-    // 公园绿地随 V8 §3.4 删除：绿色只出现在公园类地点的占地和地形「林」。
-    // 占地（V7 §4.5）：公园圆斑 / 院块 / 楼块 / 小店方点，画在地点图钉下面。
-    for (fp in layout.footprints) {
-        val cx = fp.center.x * size.width
-        val cy = fp.center.y * size.height
-        val hw = (fp.halfW * size.width).coerceAtLeast(1.dp.toPx())
-        val hh = (fp.halfH * size.height).coerceAtLeast(1.dp.toPx())
-        when (fp.shape) {
-            WxFootprint.SHAPE_BLOB -> {
-                drawCircle(base.park, hw, Offset(cx, cy))
-                drawCircle(base.parkTree, hw, Offset(cx, cy), style = Stroke(1.dp.toPx()))
-                // 公园树点（V8 §3.4：从老 parks 层挪进公园占地，钉在地点脚下）。
-                for (i in 0 until 4) {
-                    val angle = i * 1.7f
-                    val rr = hw * 0.5f
-                    drawCircle(
-                        base.parkTree,
-                        2.dp.toPx(),
-                        Offset(cx + rr * kotlin.math.cos(angle), cy + rr * kotlin.math.sin(angle)),
-                    )
-                }
-            }
-            WxFootprint.SHAPE_YARD -> {
-                val topLeft = Offset(cx - hw, cy - hh)
-                val box = Size(hw * 2f, hh * 2f)
-                val corner = CornerRadius(3.dp.toPx())
-                drawRoundRect(base.block, topLeft = topLeft, size = box, cornerRadius = corner)
-                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(1.dp.toPx()))
-            }
-            WxFootprint.SHAPE_BLOCK -> {
-                val topLeft = Offset(cx - hw, cy - hh)
-                val box = Size(hw * 2f, hh * 2f)
-                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = CornerRadius(2.dp.toPx()))
-            }
-            else -> {
-                val topLeft = Offset(cx - hw, cy - hh)
-                val box = Size(hw * 2f, hh * 2f)
-                drawRoundRect(base.blockLine, topLeft = topLeft, size = box, cornerRadius = CornerRadius(1.dp.toPx()))
-            }
-        }
-    }
+    // 占地与楼体（V8 §4.3）：地块底 → 投影 → 立面 → 屋顶 → 树点 / 操场，近景（≥1.5×）才画楼。
+    drawParcels(layout, base, scale)
     // 河：岸线宽一档，再压水色；交点处道路后画自然成桥。
     layout.river?.let { river ->
         val width = (river.width * size.width).coerceAtLeast(2.dp.toPx())

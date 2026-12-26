@@ -339,6 +339,16 @@ data class WxMapBaseColors(
     /** 标签底 / 字。 */
     val labelBg: Color,
     val labelFg: Color,
+    /** 地块底（V8 §4.1：占地块的填充，与街区块同值；公园 BLOB 仍用 park）。 */
+    val parcelFill: Color,
+    /** 地块描边 / 屋顶描边。 */
+    val parcelLine: Color,
+    /** 楼体屋顶（2.5D 顶层）。 */
+    val roof: Color,
+    /** 楼体立面侧面。 */
+    val wall: Color,
+    /** 楼体投影。 */
+    val shadow: Color,
 )
 
 /** 现代暖调 · 亮：米白偏暖的纸面。 */
@@ -356,6 +366,11 @@ val WxMapBaseModernWarmLight = WxMapBaseColors(
     pinBg = Color(0xFFFFFFFF),
     labelBg = Color(0xF2FFFFFF),
     labelFg = Color(0xFF1A1A1A),
+    parcelFill = Color(0xFFEFE9DE),
+    parcelLine = Color(0xFFC4B8A2),
+    roof = Color(0xFFFFFFFF),
+    wall = Color(0xFFD5D1C8),
+    shadow = Color(0x33000000),
 )
 
 /** 现代暖调 · 暗：夜间深色暖纸面。 */
@@ -373,6 +388,11 @@ val WxMapBaseModernWarmDark = WxMapBaseColors(
     pinBg = Color(0xFF1D1B18),
     labelBg = Color(0xCC262320),
     labelFg = Color(0xE6FFFFFF),
+    parcelFill = Color(0xFF2E2A25),
+    parcelLine = Color(0xFF544C41),
+    roof = Color(0xFF6E6659),
+    wall = Color(0xFF464037),
+    shadow = Color(0x66000000),
 )
 
 /** 现代冷调 · 亮：冷灰蓝的都市纸面（V8 §3.1：modern_dark 在浅色微信下用它，不再是黑底）。 */
@@ -390,6 +410,11 @@ val WxMapBaseModernCoolLight = WxMapBaseColors(
     pinBg = Color(0xFFFFFFFF),
     labelBg = Color(0xF2FFFFFF),
     labelFg = Color(0xFF1A1D20),
+    parcelFill = Color(0xFFE6EAEE),
+    parcelLine = Color(0xFFBBC5CD),
+    roof = Color(0xFFFFFFFF),
+    wall = Color(0xFFC7CED4),
+    shadow = Color(0x33000000),
 )
 
 /** 现代冷调 · 暗：夜间冷灰蓝纸面。 */
@@ -407,6 +432,11 @@ val WxMapBaseModernCoolDark = WxMapBaseColors(
     pinBg = Color(0xFF22262A),
     labelBg = Color(0xCC1E2124),
     labelFg = Color(0xE6FFFFFF),
+    parcelFill = Color(0xFF22262A),
+    parcelLine = Color(0xFF464E56),
+    roof = Color(0xFF707A82),
+    wall = Color(0xFF434A51),
+    shadow = Color(0x66000000),
 )
 
 /** 古代水墨 · 明：宣纸色 + 淡墨路。 */
@@ -424,6 +454,11 @@ val WxMapBaseAncientInkLight = WxMapBaseColors(
     pinBg = Color(0xFFFFF8ED),
     labelBg = Color(0xF2FFF8ED),
     labelFg = Color(0xFF2A2620),
+    parcelFill = Color(0xFFEBE3D2),
+    parcelLine = Color(0xFFC2B599),
+    roof = Color(0xFFF2EAD6),
+    wall = Color(0xFFBBB097),
+    shadow = Color(0x33000000),
 )
 
 /** 古代水墨 · 暗：墨夜纸面 + 灰墨路。 */
@@ -441,6 +476,11 @@ val WxMapBaseAncientInkDark = WxMapBaseColors(
     pinBg = Color(0xFF1A1917),
     labelBg = Color(0xCC23211E),
     labelFg = Color(0xE6F2EBDD),
+    parcelFill = Color(0xFF282623),
+    parcelLine = Color(0xFF4E4941),
+    roof = Color(0xFF7C7466),
+    wall = Color(0xFF4F4941),
+    shadow = Color(0x66000000),
 )
 
 /**
