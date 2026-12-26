@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -23,6 +22,7 @@ import app.tellev.R
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
 import app.tellev.core.wechat.WX_STORY_FILTER_INSIDE
+import app.tellev.core.wechat.WX_STORY_FILTER_OUTSIDE
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatSessionSettings
@@ -89,33 +89,42 @@ internal fun WxContextInfoDialog(
 
 /** 时间窗的展示文案（与注入量页同款）：不限 / 纯小时 / 纯天 / 天 + 小时。 */
 @Composable
-internal fun wxTimeWindowLabel(days: Int, hours: Int): String {
-    val ctx = LocalContext.current
-    return when {
-        days < 0 -> ctx.getString(R.string.wx_inject_time_unlimited)
-        days == 0 -> ctx.getString(R.string.wx_inject_time_hours, hours)
-        hours == 0 -> ctx.getString(R.string.wx_inject_time_days, days)
-        else -> ctx.getString(R.string.wx_inject_time_days_hours, days, hours)
-    }
+internal fun wxTimeWindowLabel(days: Int, hours: Int): String = when {
+    days < 0 -> stringResource(R.string.wx_inject_time_unlimited)
+    days == 0 -> stringResource(R.string.wx_inject_time_hours, hours)
+    hours == 0 -> stringResource(R.string.wx_inject_time_days, days)
+    else -> stringResource(R.string.wx_inject_time_days_hours, days, hours)
 }
 
 /** 剧情过滤模式的展示文案。 */
 @Composable
 internal fun wxStoryFilterLabel(filter: String): String = when (filter) {
     WX_STORY_FILTER_INSIDE -> stringResource(R.string.wx_story_filter_inside)
-    WX_STORY_FILTER_ALL -> stringResource(R.string.wx_story_filter_all)
-    else -> stringResource(R.string.wx_story_filter_outside)
+    WX_STORY_FILTER_OUTSIDE -> stringResource(R.string.wx_story_filter_outside)
+    // 未知值按请求侧同款回落：「整层原文」。
+    else -> stringResource(R.string.wx_story_filter_all)
 }
 
 /**
- * 聊天 / 视频通话 / 朋友圈共用的材料节：最近正文、世界书、人物档案、我的身份、
- * 提示词与破限、位置声明。每一节都写明当前值和调整入口；固定项直接说明关不掉。
- * [includeProfile] / [includeMe] / [includePrompts] 给朋友圈关掉不适用或另有专节的项。
+ * 聊天 / 视频通话 / 朋友圈共用的材料节：最近正文、世界书、剧情背景、人物档案、我的身份、
+ * 互动事实、提示词与破限、位置声明。每一节都写明当前值和调整入口；固定项直接说明关不掉。
+ * 各入口按真实请求路径传是否携带及原因，而不是一律读全局开关：
+ * - [storyCarried] = 正文是否真的进请求（强力破限模式不带；活动群按 activityGroupContext）；
+ * - [worldbookCarried] = 世界书是否被活动群开关裁掉；
+ * - [characterCarried] = 剧情背景是否被活动群开关裁掉；
+ * [includeProfile] / [includeMe] / [includePrompts] / [includeLocation] 供朋友圈关掉不适用或另有专节的项。
  */
 @Composable
 internal fun wxCommonContextInfoSections(
     data: WechatData,
     settings: WechatSettings,
+    storyCarried: Boolean = !settings.presetMode,
+    storyOffRes: Int = R.string.wx_ctxinfo_story_off_default,
+    worldbookCarried: Boolean = true,
+    worldbookOffRes: Int = R.string.wx_ctxinfo_worldbook_off_not_preset,
+    includeCharacter: Boolean = true,
+    characterCarried: Boolean = true,
+    includeInteraction: Boolean = true,
     includeProfile: Boolean = true,
     includeMe: Boolean = true,
     includePrompts: Boolean = true,
@@ -123,29 +132,60 @@ internal fun wxCommonContextInfoSections(
 ): List<WxContextInfoSection> {
     val session = data.sessionSettings ?: WechatSessionSettings()
     val sections = mutableListOf<WxContextInfoSection>()
+    val storyStatus = when {
+        !settings.includeStoryContext -> R.string.wx_ctxinfo_off
+        storyCarried -> R.string.wx_ctxinfo_on
+        else -> storyOffRes
+    }
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_story_title),
         stringResource(
             R.string.wx_ctxinfo_story_desc,
-            stringResource(if (settings.includeStoryContext) R.string.wx_ctxinfo_on else R.string.wx_ctxinfo_off),
+            stringResource(storyStatus),
             session.storyContextFloors,
             wxStoryFilterLabel(session.storyContextFilter),
         ),
     )
+    val worldbookMode = stringResource(
+        if (session.worldBookAlwaysInject) R.string.wx_ctxinfo_wb_all else R.string.wx_ctxinfo_wb_keyed,
+    )
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_worldbook_title),
-        stringResource(
-            R.string.wx_ctxinfo_worldbook_desc,
-            session.worldBookIds.size,
+        if (worldbookCarried) {
             stringResource(
-                if (session.worldBookAlwaysInject) R.string.wx_ctxinfo_wb_all else R.string.wx_ctxinfo_wb_keyed,
-            ),
-            settings.worldBookCharLimit,
+                R.string.wx_ctxinfo_worldbook_desc,
+                session.worldBookIds.size,
+                worldbookMode,
+                settings.worldBookCharLimit,
+                stringResource(
+                    if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                ),
+            )
+        } else {
             stringResource(
-                if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
-            ),
-        ),
+                R.string.wx_ctxinfo_worldbook_off_desc,
+                stringResource(worldbookOffRes),
+                session.worldBookIds.size,
+                worldbookMode,
+                settings.worldBookCharLimit,
+                stringResource(
+                    if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                ),
+            )
+        },
     )
+    if (includeCharacter) {
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_background_title),
+            stringResource(
+                if (characterCarried) {
+                    R.string.wx_ctxinfo_background_desc
+                } else {
+                    R.string.wx_ctxinfo_background_off_activity
+                },
+            ),
+        )
+    }
     if (includeProfile) {
         sections += WxContextInfoSection(
             stringResource(R.string.wx_ctxinfo_profile_title),
@@ -156,6 +196,12 @@ internal fun wxCommonContextInfoSections(
         sections += WxContextInfoSection(
             stringResource(R.string.wx_ctxinfo_me_title),
             stringResource(R.string.wx_ctxinfo_me_desc),
+        )
+    }
+    if (includeInteraction) {
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_interaction_title),
+            stringResource(R.string.wx_ctxinfo_interaction_desc),
         )
     }
     if (includePrompts) {
@@ -184,8 +230,9 @@ internal fun wxCommonContextInfoSections(
 }
 
 /**
- * 聊天窗口的上下文说明：窗口历史与条数、群背景、人物档案、正文 / 世界书 / 身份 / 提示词 /
- * 位置。附近聊天（临时会话）没有联系人也没有群背景，改用陌生人框架一节。
+ * 聊天窗口的上下文说明：窗口历史与条数、群背景 / 陌生人框架，再按真实请求路径列共用材料。
+ * 活动群按 activityGroupContext 裁正文 / 世界书 / 角色卡 / 成员私聊，并只有真的有活动时才
+ * 列【活动信息】；附近聊天（临时会话）不读正文、普通模式不读世界书，单独按陌生人框架列。
  */
 @Composable
 internal fun wxChatContextInfoSections(
@@ -201,21 +248,24 @@ internal fun wxChatContextInfoSections(
     } else {
         stringResource(R.string.wx_ctxinfo_media_all)
     }
+    val activity = if (isGroup) data.activities.firstOrNull { it.groupId == chat.id } else null
+    val actCfg = activity?.let { settings.activityGroupContext }
     val sections = mutableListOf<WxContextInfoSection>()
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_chat_history_title),
         stringResource(R.string.wx_ctxinfo_chat_history_desc, limit, media),
     )
+    val memberSummary = stringResource(
+        R.string.wx_ctxinfo_member_summary,
+        settings.groupMemberPrivateLimit,
+        wxTimeWindowLabel(settings.groupMemberPrivateDays, settings.groupMemberPrivateHours),
+    )
     when {
         isGroup -> sections += WxContextInfoSection(
             stringResource(R.string.wx_ctxinfo_member_title),
             stringResource(
-                R.string.wx_ctxinfo_member_desc,
-                stringResource(
-                    R.string.wx_ctxinfo_member_summary,
-                    settings.groupMemberPrivateLimit,
-                    wxTimeWindowLabel(settings.groupMemberPrivateDays, settings.groupMemberPrivateHours),
-                ),
+                if (actCfg?.chats == false) R.string.wx_ctxinfo_member_off_desc else R.string.wx_ctxinfo_member_desc,
+                memberSummary,
             ),
         )
         isNearby -> sections += WxContextInfoSection(
@@ -236,8 +286,86 @@ internal fun wxChatContextInfoSections(
             ),
         )
     }
-    sections += wxCommonContextInfoSections(data, settings)
-    if (isGroup) {
+    if (isNearby) {
+        // 附近聊天：陌生人框架 + 身份 / 互动 / 世界书（仅破限模式）/ 提示词 / 位置。
+        // 不读正文，也不走普通模式的手机世界书——这里不再套通用材料表。
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_nearby_me_title),
+            stringResource(R.string.wx_ctxinfo_nearby_me_desc),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_interaction_title),
+            stringResource(R.string.wx_ctxinfo_interaction_desc),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_worldbook_title),
+            if (settings.presetMode) {
+                stringResource(
+                    R.string.wx_ctxinfo_worldbook_desc,
+                    data.sessionSettings?.worldBookIds?.size ?: 0,
+                    stringResource(
+                        if (data.sessionSettings?.worldBookAlwaysInject != false) {
+                            R.string.wx_ctxinfo_wb_all
+                        } else {
+                            R.string.wx_ctxinfo_wb_keyed
+                        },
+                    ),
+                    settings.worldBookCharLimit,
+                    stringResource(
+                        if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                    ),
+                )
+            } else {
+                stringResource(
+                    R.string.wx_ctxinfo_worldbook_off_desc,
+                    stringResource(R.string.wx_ctxinfo_worldbook_off_not_preset),
+                    data.sessionSettings?.worldBookIds?.size ?: 0,
+                    stringResource(
+                        if (data.sessionSettings?.worldBookAlwaysInject != false) {
+                            R.string.wx_ctxinfo_wb_all
+                        } else {
+                            R.string.wx_ctxinfo_wb_keyed
+                        },
+                    ),
+                    settings.worldBookCharLimit,
+                    stringResource(
+                        if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                    ),
+                )
+            },
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_prompts_title),
+            stringResource(
+                R.string.wx_ctxinfo_nearby_prompts_desc,
+                stringResource(
+                    if (settings.presetMode) R.string.wx_ctxinfo_jailbreak_on else R.string.wx_ctxinfo_jailbreak_off_plain,
+                    settings.presetModePresetName.ifBlank { "—" },
+                ),
+            ),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_location_title),
+            stringResource(R.string.wx_ctxinfo_location_desc),
+        )
+        return sections
+    }
+    val storyCarried = settings.includeStoryContext && !settings.presetMode && (actCfg?.story != false)
+    val storyOffRes = when {
+        settings.presetMode -> R.string.wx_ctxinfo_story_off_preset
+        actCfg?.story == false -> R.string.wx_ctxinfo_story_off_activity
+        else -> R.string.wx_ctxinfo_story_off_default
+    }
+    sections += wxCommonContextInfoSections(
+        data = data,
+        settings = settings,
+        storyCarried = storyCarried,
+        storyOffRes = storyOffRes,
+        worldbookCarried = actCfg?.worldBook != false,
+        worldbookOffRes = R.string.wx_ctxinfo_worldbook_off_activity,
+        characterCarried = actCfg?.character != false,
+    )
+    if (activity != null) {
         sections += WxContextInfoSection(
             stringResource(R.string.wx_ctxinfo_activity_title),
             stringResource(R.string.wx_ctxinfo_activity_desc),
@@ -257,7 +385,12 @@ internal fun wxCallContextInfoSections(
         stringResource(R.string.wx_ctxinfo_call_history_title),
         stringResource(R.string.wx_ctxinfo_call_history_desc, settings.historyMessageLimit),
     )
-    sections += wxCommonContextInfoSections(data, settings)
+    sections += wxCommonContextInfoSections(
+        data = data,
+        settings = settings,
+        storyCarried = settings.includeStoryContext && !settings.presetMode,
+        storyOffRes = R.string.wx_ctxinfo_story_off_preset,
+    )
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_call_context_title),
         stringResource(R.string.wx_ctxinfo_call_context_desc),
@@ -293,8 +426,12 @@ internal fun wxMomentsContextInfoSections(
         stringResource(R.string.wx_ctxinfo_moments_contacts_desc),
     )
     sections += wxCommonContextInfoSections(
-        data,
-        settings,
+        data = data,
+        settings = settings,
+        // 朋友圈不读预设模式，正文始终按 includeStoryContext 带；角色卡背景另有专节。
+        storyCarried = settings.includeStoryContext,
+        includeCharacter = false,
+        includeInteraction = false,
         includeProfile = false,
         includePrompts = false,
         includeLocation = false,

@@ -1934,7 +1934,15 @@ class WechatComms(
             val recent = chat.messages.filter { it.createdAtMillis >= floor }.takeLast(cfg.chatLimit.coerceAtLeast(1))
             if (recent.isEmpty()) return@mapNotNull null
             val name = data.chatDisplayName(chat)
-            val body = WechatPromptKit.formatHistory(data, chat.copy(messages = recent), recent.size, mediaTier = settings.slotTier(WechatPromptSlot.SINGLE))
+            val body = WechatPromptKit.formatHistory(
+                data,
+                chat.copy(messages = recent),
+                recent.size,
+                mediaTier = settings.slotTier(WechatPromptSlot.SINGLE),
+                // 2026-12-26：模块任务也吃「微信上下文 → 图片/视频提示词」的开关与条数，
+                // 不再固定按 HISTORY_FULL_MEDIA_COUNT=3 带全文。
+                mediaFullCount = settings.effectiveMediaPromptFullCount,
+            )
             (chat.contactId in prioritizePeerIds) to "与「$name」的聊天记录：\n$body"
         }
         // 优先的排前面，同优先级保持原顺序（stable sort）。

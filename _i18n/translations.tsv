@@ -2685,7 +2685,7 @@ wx_nearby_menu_ctx_activity	Activity group context injection	活動グループ�
 wx_nearby_ctx_feed_title	Feed context injection	動的コンテキスト注入	동적 컨텍스트 주입
 wx_nearby_ctx_feed_hint	Feed refresh, activity recruit and comment-reply requests all carry the sections turned on here; turning one off hides that content from the AI. Chat history defaults to off — the feed is a public wall and private chats should not leak into it. The poster roster (nearby people + contacts), place dictionary, local events, your location and time of day are always injected and not controlled here	動的更新・活動召集・コメント返信のリクエストは、ここで有効にした材料をすべて使います。オフにすると AI はその内容を見ません。チャット履歴は既定でオフ——動的な壁は公開の場なので、私聊の内容を勝手に晒しません。投稿者のリスト（近くの人＋連絡先）、場所辞書、同城イベント、現在地と時間帯は常に注入され、ここでは制御できません	동적 새로고침, 활동 모집, 댓글 답변 요청은 여기에서 켠 자료를 모두 사용합니다. 끄면 AI가 해당 내용을 보지 못합니다. 채팅 기록은 기본 꺼짐 — 동적 피드는 공개 벽이므로 개인 채팅 내용을 흘리지 않습니다. 게시자 명단(근처 사람 + 연락처), 장소 사전, 동네 이벤트, 현재 위치와 시간대는 항상 주입되며 여기서 제어하지 않습니다
 wx_nearby_ctx_activity_title	Activity group context injection	活動グループのコンテキスト注入	활동 그룹 컨텍스트 주입
-wx_nearby_ctx_activity_hint	Group opening and on-site arrival requests carry the sections turned on here; normal and preset modes are cut by the same switches. Activity info (title / description / place / start time / organizer / participants / status) and member profiles are always injected; member chats and the local feed default on, my identity defaults off — member profiles already carry the essentials	グループ開場と現地到着のリクエストは、ここで有効にした材料を使います。通常モードとプリセットモードで同じスイッチで切り取ります。活動情報（タイトル / 説明 / 場所 / 開始時刻 / 主催者 / 参加者 / 状態）とメンバーのプロフィールは常に注入。メンチャットと同動態は既定オン、自分の身分は既定オフ——メンバーのプロフィールに必要な情報は既に含まれます	그룹 오프닝과 현장 도착 요청은 여기에서 켠 자료를 사용합니다. 일반 모드와 프리셋 모드가 같은 스위치로 잘립니다. 활동 정보(제목 / 설명 / 장소 / 시작 시간 / 주최자 / 참가자 / 상태)와 멤버 프로필은 항상 주입됩니다. 멤버 채팅과 동네 피드는 기본 켜짐, 내 신원은 기본 꺼짐 — 멤버 프로필에 필요한 정보가 이미 있습니다
+wx_nearby_ctx_activity_hint	Group opening and on-site requests carry the sections turned on here; normal and preset modes are cut by the same switches. Opening requests always carry activity title / description / place / current time slot and member profiles; start time / organizer / participants / status are only injected into later activity-group chat replies. Member chats and the local feed default on, my identity defaults off — member profiles already carry the essentials	グループ開場と現地到着のリクエストは、ここで有効にした材料を使います。通常モードとプリセットモードで同じスイッチで切り取ります。開場リクエストには活動タイトル／説明／場所／現在の時間帯・メンバープロフィールが常に入ります。開始時刻／主催者／参加者／状態は、その後の活動グループのチャット返信にのみ注入されます。メンチャットと同動態は既定オン、自分の身分は既定オフ——メンバーのプロフィールに必要な情報は既に含まれます	그룹 오프닝과 현장 도착 요청은 여기에서 켠 자료를 사용합니다. 일반 모드와 프리셋 모드가 같은 스위치로 잘립니다. 개장 요청에는 활동 제목/설명/장소/현재 시간대와 멤버 프로필이 항상 들어갑니다. 시작 시간/주최자/참가자/상태는 이후 활동 그룹 채팅 답장에만 주입됩니다. 멤버 채팅과 동네 피드는 기본 켜짐, 내 신원은 기본 꺼짐 — 멤버 프로필에 필요한 정보가 이미 있습니다
 wx_time_behind_title	Story time is behind WeChat	本文の時刻がWeChatより遅れています	본문 시간이 위챗보다 늦습니다
 wx_time_behind_text	The story's latest floor is dated %1$s, while WeChat's current time is %2$s. Change the story time to WeChat time?	本文の最新フロアの時刻は %1$s、WeChatの現在時刻は %2$s です。本文の時刻をWeChatの時刻に変更しますか？	본문 최신 화의 시간은 %1$s, 위챗 현재 시간은 %2$s입니다. 본문 시간을 위챗 시간으로 바꿀까요?
 wx_time_behind_fix	Use WeChat time	WeChatの時刻に合わせる	위챗 시간으로
@@ -2795,8 +2795,8 @@ wx_map_ctx_fixed_sources	Where world books and story come from	世界書と本�
 wx_map_ctx_fixed_sources_desc	Which books and entries plus the character budget are set in Me → World books; story floors and filter in Me → Story context. The switches here only decide whether the section is carried.	どの書籍・条目をどの字数上限で使うかは「我 → 世界書」、本編の階数とフィルターは「我 → 本編コンテキスト」で設定します。ここでのスイッチはその段落を載せるかどうかだけを決めます。	어떤 책/항목을 어떤 글자 수 한도로 쓸지는 '나 → 세계관 책', 본편 층수와 필터는 '나 → 본편 컨텍스트'에서 설정합니다. 여기의 스위치는 해당 구간을 싣는지 여부만 결정합니다.
 wx_nearby_ctx_fixed_place	Place dictionary and residents	地点辞書と居住者	장소 사전과 거주자
 wx_nearby_ctx_fixed_place_desc	The map's place dictionary (with type notes), who is already at each place, and who lives where (detached full or not) are injected as fixed.	マップの地点辞書（タイプ注記付き）、各地点に既にいる人、どこに誰が住むか（戸建は満室か）を固定で注入します。	지도의 장소 사전(유형 주석 포함), 각 장소에 이미 있는 사람, 어디에 누가 사는지(단독주택 만실 여부)를 고정으로 주입합니다.
-wx_nearby_ctx_fixed_me	Me and my current place	自分と現在地	나와 현재 위치
-wx_nearby_ctx_fixed_me_desc	Your WeChat nickname and description, plus your current place, are fixed input.	WeChat のニックネームと説明、現在地は固定入力です。	WeChat 닉네임과 설명, 현재 위치는 고정 입력입니다.
+wx_nearby_ctx_fixed_me	Current place	現在地	현재 위치
+wx_nearby_ctx_fixed_me_desc	Your current place is always injected; your WeChat nickname and description are controlled by the My identity switch above (while following a character the character library's identity is used, not Me → Profile).	現在地は常に注入されます。WeChat のニックネームと説明は上の「自分の身元」スイッチで制御されます（キャラ追従中はキャラライブラリの身元を使い、「我 → 資料」ではありません）。	현재 위치는 항상 주입됩니다. WeChat 닉네임과 설명은 위의 '나의 신원' 스위치로 제어됩니다(캐릭터 팔로우 중에는 캐릭터 라이브러리의 신원을 사용하며 '나 → 프로필'이 아닙니다).
 wx_nearby_ctx_fixed_constraints	Generation constraints	生成制約	생성 제약
 wx_nearby_ctx_fixed_constraints_desc	Gender, age range, gray/dark-people switch, this time slot's headcount make-up, your prompt text and name dedupe (including the blocklist) are injected. Set them in Me → Map & Nearby or in the generate dialog.	性別・年齢・グレー/違法人群のスイッチ、この時間帯の人数構成、点題テキスト、重複名の回避（ブラックリスト含む）を注入します。設定は「我 → 地図と近くの人」または生成ダイアログにあります。	성별, 연령대, 그레이/불법 인물 스위치, 이 시간대의 인원 구성, 사용자의 주제 텍스트, 중복 이름 회피(블랙리스트 포함)를 주입합니다. 설정은 '나 → 지도와 주변 사람' 또는 생성 대화상자에 있습니다.
 wx_nearby_ctx_fixed_verdict	Friend request verdict shares this group	友だち申請の判定はこの組を共用	친구 요청 판정이 이 그룹 공유
@@ -2816,73 +2816,100 @@ wx_nearby_ctx_feed_fixed_place_desc	The map's place dictionary, this slot's loca
 wx_nearby_ctx_feed_fixed_protocol	Post protocol	投稿プロトコル	게시물 프로토콜
 wx_nearby_ctx_feed_fixed_protocol_desc	Each post may carry a location; image/video fields follow the content version — the text version never emits media fields.	各投稿は location を持てます。画像/動画フィールドはコンテンツ版に従い、文字版には出ません。	각 게시물은 location을 가질 수 있습니다. 이미지/영상 필드는 콘텐츠 버전을 따르며 텍스트 버전에는 나오지 않습니다.
 wx_nearby_ctx_activity_fixed_info	Activity info	イベント情報	활동 정보
-wx_nearby_ctx_activity_fixed_info_desc	Title, description, place, start time, host, sign-ups and status.	タイトル、説明、場所、開始時刻、主催者、参加者、状態。	제목, 설명, 장소, 시작 시간, 주최자, 참가자, 상태.
+wx_nearby_ctx_activity_fixed_info_desc	Group opening / on-site requests always carry the title, description, place, current time slot and member profiles; start time, host, sign-ups and status are only injected into later activity-group chat replies.	グループ開場／現地到着のリクエストにはタイトル・説明・場所・現在の時間帯・メンバープロフィールが固定で入ります。開始時刻・主催者・参加者・状態は、その後の活動グループのチャット返信にのみ注入されます。	그룹 개장/현장 도착 요청에는 제목, 설명, 장소, 현재 시간대, 멤버 프로필이 항상 들어갑니다. 시작 시간, 주최자, 참가자, 상태는 이후 활동 그룹 채팅 답장에만 주입됩니다.
 wx_nearby_ctx_activity_fixed_members	Group member profiles	グループメンバーのプロフィール	그룹 멤버 프로필
 wx_nearby_ctx_activity_fixed_members_desc	Everyone's profile except blocked people; opening and arrival messages are written from these.	ブロックした人を除く全員のプロフィール。開始・到着メッセージはこれをもとに書きます。	차단한 사람을 제외한 전원의 프로필. 개장/도착 메시지는 이를 바탕으로 씁니다.
 wx_nearby_ctx_activity_fixed_scene	Opening rules	開始ルール	개장 규칙
 wx_nearby_ctx_activity_fixed_scene_desc	Opening and arrival output name: content lines, not JSON; the activity info is also injected into the group chat afterward.	開始・到着は JSON ではなく「名前: 内容」行で出力します。イベント情報は以降のグループチャットにも注入されます。	개장/도착은 JSON이 아니라 '이름: 내용' 줄로 출력합니다. 활동 정보는 이후 그룹 채팅에도 주입됩니다.
 wx_ctxinfo_entry	Context notes	コンテキスト説明	컨텍스트 설명
-wx_ctxinfo_hint	These are the materials every request always carries; each line says where to adjust it. Fixed items that cannot be switched off here are listed too.	毎回のリクエストに必ず載る材料です。各行に調整場所を書いています。ここで切り替えられない固定項目も並べています。	매 요청에 항상 실리는 재료입니다. 각 줄에 조정 위치를 적었습니다. 여기서 끌 수 없는 고정 항목도 함께 표시합니다.
+wx_ctxinfo_hint	These are the materials this kind of request carries; each line says whether it is carried, why, and where to adjust it.	この種のリクエストが持つ材料です。各行に載るかどうか・理由・調整場所を書いています。	이 종류의 요청이 싣는 재료입니다. 각 줄에 포함 여부, 이유, 조정 위치를 적었습니다.
 wx_ctxinfo_title_chat	Chat context	チャットのコンテキスト	채팅 컨텍스트
 wx_ctxinfo_title_call	Video call context	ビデオ通話のコンテキスト	영상 통화 컨텍스트
 wx_ctxinfo_title_moments	Moments context	モーメンツのコンテキスト	모멘츠 컨텍스트
 wx_ctxinfo_on	Carried	あり	포함
 wx_ctxinfo_off	Not carried	なし	미포함
 wx_ctxinfo_chat_history_title	Chat window history	チャット履歴	채팅 기록
-wx_ctxinfo_chat_history_desc	Latest %1$d messages (text and media prompts); %2$s. Change in Me → Injection amounts.	最新 %1$d 件のメッセージ（本文とメディアのプロンプト）。%2$s。「我 → 注入量」で変更。	최근 %1$d개 메시지(텍스트 및 미디어 프롬프트). %2$s. '나 → 주입량'에서 변경.
+wx_ctxinfo_chat_history_desc	Latest %1$d messages (text and media prompts); %2$s. Change in Me → WeChat context.	最新 %1$d 件のメッセージ（本文とメディアのプロンプト）。%2$s。「我 → WeChatコンテキスト」で変更。	최근 %1$d개 메시지(텍스트 및 미디어 프롬프트). %2$s. '나 → WeChat 컨텍스트'에서 변경.
 wx_ctxinfo_media_full	the latest %1$d image/video prompts keep their full text	画像/動画プロンプトは最新 %1$d 件を全文保持	이미지/영상 프롬프트는 최근 %1$d개만 전문 유지
 wx_ctxinfo_media_all	all image/video prompts keep their full text	画像/動画プロンプトはすべて全文保持	이미지/영상 프롬프트 전부 전문 유지
 wx_ctxinfo_peer_title	Groups from the other side (private chats)	相手が参加するグループ（個人チャット）	상대가 참여한 그룹(1:1 채팅)
-wx_ctxinfo_peer_desc	%1$s. Change in Me → Injection amounts → Groups from the other side.	%1$s。「我 → 注入量 → 相手のグループ」で変更。	%1$s. '나 → 주입량 → 상대의 그룹'에서 변경.
+wx_ctxinfo_peer_desc	%1$s. Change in Me → WeChat context → Groups from the other side.	%1$s。「我 → WeChatコンテキスト → 相手のグループ」で変更。	%1$s. '나 → WeChat 컨텍스트 → 상대의 그룹'에서 변경.
 wx_ctxinfo_peer_summary	up to %1$d per group, latest %2$d groups, window %3$s, %4$d-character budget	各グループ最大 %1$d 件、直近 %2$d グループ、期間 %3$s、合計 %4$d 字	그룹당 최대 %1$d개, 최근 %2$d개 그룹, 기간 %3$s, 총 %4$d자
 wx_ctxinfo_member_title	Members' private chats (group chats)	メンバーとの個人チャット（グループ）	멤버와의 1:1 채팅(그룹)
-wx_ctxinfo_member_desc	%1$s. Change in Me → Injection amounts → Members' private chats.	%1$s。「我 → 注入量 → メンバーの個人チャット」で変更。	%1$s. '나 → 주입량 → 멤버 1:1 채팅'에서 변경.
+wx_ctxinfo_member_desc	%1$s. Change in Me → WeChat context → Members' private chats.	%1$s。「我 → WeChatコンテキスト → メンバーの個人チャット」で変更。	%1$s. '나 → WeChat 컨텍스트 → 멤버 1:1 채팅'에서 변경.
+wx_ctxinfo_member_off_desc	Not carried (activity-group context turned members' private chats off); %1$s. Change in Me → WeChat context → Members' private chats.	なし（活動グループのコンテキストでメンバーの個人チャットがオフ）。%1$s。「我 → WeChatコンテキスト → メンバーの個人チャット」で変更。	미포함(활동 그룹 컨텍스트에서 멤버 1:1 채팅 꺼짐). %1$s. '나 → WeChat 컨텍스트 → 멤버 1:1 채팅'에서 변경.
 wx_ctxinfo_member_summary	up to %1$d per member, window %2$s	各人最大 %1$d 件、期間 %2$s	1인당 최대 %1$d개, 기간 %2$s
 wx_ctxinfo_nearby_title	Stranger frame (nearby chats)	ストレンジャーフレーム（近くの人チャット）	낯선 사람 프레임(주변인 채팅)
-wx_ctxinfo_nearby_desc	The stranger's full profile, current place, knock reason and history are fixed; counts follow the private-chat window.	ストレンジャーの完全プロフィール、現在地、声かけ理由、履歴を固定で組み込みます。件数は個人チャットの上限に従います。	낯선 사람의 전체 프로필, 현재 장소, 먼저 말 건 이유, 기록을 고정으로 넣습니다. 개수는 1:1 채팅 한도를 따릅니다.
+wx_ctxinfo_nearby_desc	The stranger's full profile, current place, knock reason and history are fixed; counts follow the private-chat window. Nearby chats carry no story and, in normal mode, no phone world books.	ストレンジャーの完全プロフィール、現在地、声かけ理由、履歴を固定で組み込みます。件数は個人チャットの上限に従います。近くの人とのチャットは本編も、通常モードではスマホの世界書も持ちません。	낯선 사람의 전체 프로필, 현재 장소, 먼저 말 건 이유, 기록을 고정으로 넣습니다. 개수는 1:1 채팅 한도를 따릅니다. 주변인 채팅은 본편을 싣지 않으며, 일반 모드에서는 휴대폰 세계관 책도 싣지 않습니다.
+wx_ctxinfo_nearby_me_title	My identity (inside the stranger frame)	自分の身元（ストレンジャーフレーム内）	나의 신원(낯선 사람 프레임 내)
+wx_ctxinfo_nearby_me_desc	The stranger frame carries your WeChat nickname and description (not the story persona). Change in Me → Profile.	ストレンジャーフレームに WeChat のニックネームと説明（本編の身元ではありません）が入ります。「我 → 資料」で変更。	낯선 사람 프레임에 WeChat 닉네임과 설명(본편 페르소나 아님)이 들어갑니다. '나 → 프로필'에서 변경.
 wx_ctxinfo_story_title	Recent story	本編の最近	최근 본편
 wx_ctxinfo_story_desc	%1$s; %2$d floors; filter: %3$s. Change in Me → Story context.	%1$s。%2$d 階。フィルター：%3$s。「我 → 本編コンテキスト」で変更。	%1$s. %2$d개 층. 필터: %3$s. '나 → 본편 컨텍스트'에서 변경.
+wx_ctxinfo_story_off_default	Not carried	なし	미포함
+wx_ctxinfo_story_off_preset	Not carried (strong jailbreak mode carries no story)	なし（強力破限モードは本編を持ちません）	미포함(강력 제한 해제 모드는 본편을 싣지 않음)
+wx_ctxinfo_story_off_activity	Not carried (activity-group context turned story off)	なし（活動グループのコンテキストで本編オフ）	미포함(활동 그룹 컨텍스트에서 본편 꺼짐)
 wx_ctxinfo_worldbook_title	World books	世界書	세계관 책
 wx_ctxinfo_worldbook_desc	%1$d book(s) attached to this conversation; %2$s; budget %3$d chars (0 = unlimited); scripts %4$s. Change in Me → World books.	この会話に %1$d 冊。%2$s。字数上限 %3$d（0 = 無制限）。スクリプトは%4$s。「我 → 世界書」で変更。	이 대화에 %1$d권. %2$s. 글자 수 한도 %3$d(0 = 무제한). 스크립트는 %4$s. '나 → 세계관 책'에서 변경.
+wx_ctxinfo_worldbook_off_desc	Not carried (%1$s); %2$d book(s) attached to this conversation; %3$s; budget %4$d chars (0 = unlimited); scripts %5$s. Change in Me → World books.	なし（%1$s）。この会話に %2$d 冊。%3$s。字数上限 %4$d（0 = 無制限）。スクリプトは%5$s。「我 → 世界書」で変更。	미포함(%1$s). 이 대화에 %2$d권. %3$s. 글자 수 한도 %4$d(0 = 무제한). 스크립트는 %5$s. '나 → 세계관 책'에서 변경.
+wx_ctxinfo_worldbook_off_activity	activity-group context turned world books off	活動グループのコンテキストで世界書オフ	활동 그룹 컨텍스트에서 세계관 책 꺼짐
+wx_ctxinfo_worldbook_off_not_preset	normal mode does not read world books; they are injected only when strong jailbreak mode is on	通常モードは世界書を読みません（強力破限モードのみ注入）	일반 모드에서는 세계관 책을 읽지 않습니다(강력 제한 해제 모드에서만 주입)
 wx_ctxinfo_wb_all	all checked entries are injected	チェックした条目を全量注入	체크한 항목을 전량 주입
 wx_ctxinfo_wb_keyed	constant entries + keyword hits only	常駐 + キーワード一致のみ	상시 항목 + 키워드 일치만
 wx_ctxinfo_wb_strip	stripped before sending	送信前に除去	전송 전 제거
 wx_ctxinfo_wb_keep	sent as-is	原文のまま送信	원문 그대로 전송
 wx_ctxinfo_profile_title	Character profiles	人物プロフィール	인물 프로필
 wx_ctxinfo_profile_desc	Unified profiles of contacts / group members; nearby chats carry strangers' full profiles. Fixed, blocked people excluded.	連絡先/グループメンバーの統合プロフィール。近くの人とのチャットはストレンジャーの完全プロフィール。固定で、ブロックした人は除外。	연락처/그룹 멤버의 통합 프로필. 주변인 채팅은 낯선 사람의 전체 프로필. 고정이며 차단한 사람은 제외.
+wx_ctxinfo_background_title	Story background	本編背景	본편 배경
+wx_ctxinfo_background_desc	The character card's background and scenario are injected into chat requests. Fixed (not carried when an activity group turns the character card off).	キャラカードの背景とシーンはチャットリクエストに注入されます。固定（活動グループでキャラカードをオフにすると載りません）。	캐릭터 카드의 배경과 장면은 채팅 요청에 주입됩니다. 고정(활동 그룹에서 캐릭터 카드를 끄면 실리지 않음).
+wx_ctxinfo_background_off_activity	Not carried (activity-group context turned the character card off).	なし（活動グループのコンテキストでキャラカードオフ）。	미포함(활동 그룹 컨텍스트에서 캐릭터 카드 꺼짐).
+wx_ctxinfo_interaction_title	Interactions	交流の事実	상호작용 사실
+wx_ctxinfo_interaction_desc	Injected only when you and the chat partner (group members in groups) have really interacted on the feed / Moments; not carried without interactions. Fixed.	あなたと相手（グループはメンバー）が同城動態／モーメンツで実際に交流した事実がある時だけ注入します。交流がなければ載りません。固定。	당신과 상대(그룹은 멤버)가 동네 피드/모멘츠에서 실제로 상호작용한 사실이 있을 때만 주입합니다. 상호작용이 없으면 실리지 않습니다. 고정.
 wx_ctxinfo_me_title	My identity	自分の身元	나의 신원
 wx_ctxinfo_me_desc	WeChat nickname and description (not the story persona). Change in Me → Profile.	WeChat のニックネームと説明（本編の身元ではありません）。「我 → 資料」で変更。	WeChat 닉네임과 설명(본편 페르소나 아님). '나 → 프로필'에서 변경.
 wx_ctxinfo_prompts_title	Prompts	プロンプト	프롬프트
-wx_ctxinfo_prompts_desc	Private / group slot texts and content version. Change in Me → Prompts.	個人／グループのスロット文とコンテンツ版。「我 → プロンプト」で変更。	1:1/그룹 슬롯 텍스트와 콘텐츠 버전. '나 → 프롬프트'에서 변경.
+wx_ctxinfo_prompts_desc	Private / group slot texts, the jailbreak slot and content version. Change in Me → Prompts.	個人／グループのスロット文、破限スロット、コンテンツ版。「我 → プロンプト」で変更。	1:1/그룹 슬롯 텍스트, 제한 해제 슬롯, 콘텐츠 버전. '나 → 프롬프트'에서 변경.
+wx_ctxinfo_nearby_prompts_desc	Private slot, stranger slot and content version; strong jailbreak mode: %1$s. Change in Me → Prompts.	個人スロット、ストレンジャースロット、コンテンツ版。強力破限モード：%1$s。「我 → プロンプト」で変更。	1:1 슬롯, 낯선 사람 슬롯, 콘텐츠 버전. 강력 제한 해제 모드: %1$s. '나 → 프롬프트'에서 변경.
 wx_ctxinfo_jailbreak_title	Strong jailbreak mode	強力破限モード	강력 제한 해제 모드
 wx_ctxinfo_jailbreak_on	On; preset: %1$s	オン。プリセット：%1$s	켜짐. 프리셋: %1$s
 wx_ctxinfo_jailbreak_off	Off (WeChat replies use plain assembly)	オフ（WeChat 返信は通常組み立て）	꺼짐(WeChat 답장은 일반 조립)
+wx_ctxinfo_jailbreak_off_plain	Off (plain assembly)	オフ（通常組み立て）	꺼짐(일반 조립)
 wx_ctxinfo_jailbreak_desc	%1$s. Change in Me → Prompts.	%1$s。「我 → プロンプト」で変更。	%1$s. '나 → 프롬프트'에서 변경.
 wx_ctxinfo_location_title	Location statement	位置の宣言	위치 선언
 wx_ctxinfo_location_desc	Both sides' current places and the WeChat time slot, fixed at the end of the request; omitted when there is no map.	双方の現在地と WeChat の時間帯をリクエスト末尾に固定で追加。マップがない場合は省略。	양측의 현재 위치와 WeChat 시간대를 요청 끝에 고정으로 추가. 지도가 없으면 생략.
 wx_ctxinfo_activity_title	Activity info (activity groups only)	イベント情報（イベントグループのみ）	활동 정보(활동 그룹 전용)
-wx_ctxinfo_activity_desc	Activity title, description, place, start time, host, sign-ups and status are fixed input.	タイトル、説明、場所、開始時刻、主催者、参加者、状態を固定注入。	제목, 설명, 장소, 시작 시간, 주최자, 참가자, 상태를 고정 주입.
+wx_ctxinfo_activity_desc	Activity title, description, place, start time, host, sign-ups and status are fixed input; the local feed / my identity are appended per the activity-group context switches.	タイトル、説明、場所、開始時刻、主催者、参加者、状態を固定注入。同城動態／自分の身元は活動グループのコンテキストスイッチに従って追加されます。	제목, 설명, 장소, 시작 시간, 주최자, 참가자, 상태를 고정 주입. 동네 피드/나의 신원은 활동 그룹 컨텍스트 스위치에 따라 추가됩니다.
 wx_ctxinfo_call_history_title	Chat history	チャット履歴	채팅 기록
-wx_ctxinfo_call_history_desc	Shares the private-chat window limit (latest %1$d). Call lines and action lines enter the next round; pure frame lines stay out of the text history. Change in Me → Injection amounts.	個人チャットと同じ上限（最新 %1$d 件）。通話の台詞と動作行は次ターンに入り、純粋な画面フレーム行は文字履歴に入りません。「我 → 注入量」で変更。	1:1 채팅과 같은 한도(최근 %1$d개). 통화 대사와 동작 줄은 다음 턴에 들어가고, 순수 화면 프레임 줄은 텍스트 기록에 들어가지 않습니다. '나 → 주입량'에서 변경.
+wx_ctxinfo_call_history_desc	Shares the private-chat window limit (latest %1$d). Call lines, action lines and declared frame lines all enter the next round (frames occupy a history slot). Change in Me → WeChat context.	個人チャットと同じ上限（最新 %1$d 件）。通話の台詞・動作行・宣言済みの画面フレーム行はすべて次ターンに入ります（フレームは履歴枠を消費）。「我 → WeChatコンテキスト」で変更。	1:1 채팅과 같은 한도(최근 %1$d개). 통화 대사, 동작 줄, 선언된 화면 프레임 줄이 모두 다음 턴에 들어갑니다(프레임은 기록 칸을 차지). '나 → WeChat 컨텍스트'에서 변경.
 wx_ctxinfo_call_context_title	Call trigger context	通話のトリガー文脈	통화 트리거 컨텍스트
 wx_ctxinfo_call_context_desc	Each round appends the elapsed call time, call scene and call rules; cannot be turned off.	毎ターン、通話経過時間・シーン・通話ルールを追記します。オフにできません。	매 턴 통화 경과 시간, 통화 장면, 통화 규칙을 덧붙입니다. 끌 수 없습니다.
 wx_ctxinfo_call_frames_title	Frames and x-ray	画面と透視	화면과 투시
-wx_ctxinfo_call_frames_desc	Frame prompts follow the content version; x-ray frames are written by the AI as [image_xray] after a frame line, and the app only renders them. Fixed, no switch.	画面プロンプトはコンテンツ版に従います。透視は AI が画面行の後に [image_xray] を書いた時だけ生成し、アプリは描画のみ。固定でスイッチなし。	화면 프롬프트는 콘텐츠 버전을 따릅니다. 투시는 AI가 화면 줄 뒤에 [image_xray]를 쓸 때만 생성되고 앱은 렌더링만 합니다. 고정, 스위치 없음.
+wx_ctxinfo_call_frames_desc	Frame prompts follow the content version; the x-ray switch is in the call ⋯ menu (eye); turning it off disables x-ray; x-ray frames are written by the AI as [image_xray] after a frame line.	画面プロンプトはコンテンツ版に従います。透視スイッチは通話の ⋯ メニュー（目）にあり、オフにすると透視不可。透視図は AI が画面行の後に [image_xray] を書いた時に生成されます。	화면 프롬프트는 콘텐츠 버전을 따릅니다. 투시 스위치는 통화 ⋯ 메뉴(눈)에 있으며, 끄면 투시가 비활성화됩니다. 투시 화면은 AI가 화면 줄 뒤에 [image_xray]를 쓸 때 생성됩니다.
 wx_ctxinfo_moments_feed_title	Current Moments feed	モーメンツの現状	모멘츠 현황
 wx_ctxinfo_moments_feed_desc	Latest %1$d posts and comments (fixed cap), with media prompt summaries.	最新 %1$d 件の投稿とコメント（上限固定）。メディアプロンプトの要約付き。	최근 %1$d개 게시물과 댓글(상한 고정). 미디어 프롬프트 요약 포함.
 wx_ctxinfo_moments_chat_title	Chat history	チャット履歴	채팅 기록
-wx_ctxinfo_moments_chat_desc	Window %1$s, up to %2$d per conversation. Change in Me → Injection amounts → Moments.	期間 %1$s、各会話最大 %2$d 件。「我 → 注入量 → モーメンツ」で変更。	기간 %1$s, 대화당 최대 %2$d개. '나 → 주입량 → 모멘츠'에서 변경.
+wx_ctxinfo_moments_chat_desc	Window %1$s, up to %2$d per conversation. Change in Me → WeChat context → Moments.	期間 %1$s、各会話最大 %2$d 件。「我 → WeChatコンテキスト → モーメンツ」で変更。	기간 %1$s, 대화당 최대 %2$d개. '나 → WeChat 컨텍스트 → 모멘츠'에서 변경.
 wx_ctxinfo_moments_contacts_title	Contact profiles	連絡先プロフィール	연락처 프로필
 wx_ctxinfo_moments_contacts_desc	Full profiles of every unblocked contact. Fixed.	ブロックしていない全連絡先の完全プロフィール。固定。	차단하지 않은 모든 연락처의 전체 프로필. 고정.
 wx_ctxinfo_moments_background_title	Story background	本編背景	본편 배경
 wx_ctxinfo_moments_background_desc	The character card background of the story session. Fixed.	本編セッションのキャラカード背景。固定。	본편 세션의 캐릭터 카드 배경. 고정.
 wx_ctxinfo_moments_prompts_title	Moments prompts	モーメンツプロンプト	모멘츠 프롬프트
-wx_ctxinfo_moments_prompts_desc	Moments slot and content version. Change in Me → Prompts.	モーメンツスロットとコンテンツ版。「我 → プロンプト」で変更。	모멘츠 슬롯과 콘텐츠 버전. '나 → 프롬프트'에서 변경.
+wx_ctxinfo_moments_prompts_desc	Moments slot, jailbreak slot and content version. Change in Me → Prompts.	モーメンツスロット、破限スロット、コンテンツ版。「我 → プロンプト」で変更。	모멘츠 슬롯, 제한 해제 슬롯, 콘텐츠 버전. '나 → 프롬프트'에서 변경.
 wx_ctxinfo_moments_pending_title	Pending interactions summary	保留中のやり取りの要約	대기 상호작용 요약
 wx_ctxinfo_moments_pending_desc	Generating interactions also carries a summary of your posts/comments that still owe replies. Fixed.	やり取り生成時は、返信待ちの自分の投稿／コメント要約も追加されます。固定。	대기 상호작용 생성 시 아직 답장이 필요한 내 게시물/댓글 요약도 추가됩니다. 고정.
-wx_inject_scope_single	Applies to private replies, video calls and nearby chats; module tasks use the counts on their own context pages.	個人チャットの返信、ビデオ通話、近くの人とのチャットに適用。モジュールタスクは各コンテキストページの件数を使います。	1:1 답장, 영상 통화, 주변인 채팅에 적용. 모듈 작업은 각 컨텍스트 페이지의 개수를 사용합니다.
-wx_inject_scope_peer	Private replies only; group chats and module tasks do not carry it.	個人チャットの返信のみ。グループとモジュールタスクには載りません。	1:1 답장 전용. 그룹 채팅과 모듈 작업에는 실리지 않습니다.
+wx_inject_scope_single	Applies to private replies, video calls, nearby chats and AI compose; module tasks use the counts on their own context pages.	個人チャットの返信、ビデオ通話、近くの人とのチャット、AI 代筆に適用。モジュールタスクは各コンテキストページの件数を使います。	1:1 답장, 영상 통화, 주변인 채팅, AI 대필에 적용. 모듈 작업은 각 컨텍스트 페이지의 개수를 사용합니다.
+wx_inject_scope_peer	Applies to private replies, video calls and AI compose; group chats and module tasks do not carry it.	個人チャットの返信、ビデオ通話、AI 代筆に適用。グループとモジュールタスクには載りません。	1:1 답장, 영상 통화, AI 대필에 적용. 그룹 채팅과 모듈 작업에는 실리지 않습니다.
+wx_inject_scope_member	Applies to group replies, AI compose and the group story-branch snapshot.	グループ返信、AI 代筆、グループの本編ブランチのスナップショットに適用。	그룹 답장, AI 대필, 그룹 본편 브랜치 스냅샷에 적용.
 wx_inject_scope_group	Applies to group replies and AI auto-send.	グループ返信と AI 代筆に適用。	그룹 답장과 AI 대필에 적용.
 wx_inject_scope_moments	Applies to Moments refresh / interactions only; chat replies are unaffected.	モーメンツの更新／交流のみ。チャット返信には影響しません。	모멘츠 새로고침/상호작용 전용. 채팅 답장에는 영향 없음.
 wx_inject_scope_story	Applies to WeChat content in story requests ({{wx...}}); does not change WeChat-side replies.	本編リクエスト内の WeChat 内容（{{wx...}}）に適用。WeChat 側の返信は変わりません。	본편 요청 속 WeChat 내용({{wx...}})에 적용. WeChat 쪽 답장은 바뀌지 않습니다.
-wx_inject_scope_media	Applies to image/video prompts in chat and Moments requests; module tasks carry no media prompts.	チャットとモーメンツの画像/動画プロンプトに適用。モジュールタスクにはメディアプロンプトがありません。	채팅과 모멘츠의 이미지/영상 프롬프트에 적용. 모듈 작업에는 미디어 프롬프트가 없습니다.
+wx_inject_scope_media	Applies to image/video prompts in chat, Moments and module tasks; module tasks also follow this switch and count.	チャット、モーメンツ、モジュールタスクの画像/動画プロンプトに適用。モジュールタスクもここのスイッチと件数に従います。	채팅, 모멘츠, 모듈 작업의 이미지/영상 프롬프트에 적용. 모듈 작업도 여기의 스위치와 개수를 따릅니다.
+wx_activity_building_group	Creating group…	グループ作成中…	그룹 만드는 중…
+wx_activity_gender_label	Gender requirement	性別条件	성별 요건
+wx_activity_gender_any	Any	指定なし	제한 없음
+wx_activity_gender_male	Men only	男性のみ	남성만
+wx_activity_gender_female	Women only	女性のみ	여성만
+wx_activity_gender_ratio	By ratio	比率指定	비율 지정
+wx_activity_gender_ratio_fmt	Men %1$d : Women %2$d	男 %1$d : 女 %2$d	남 %1$d : 여 %2$d
+wx_activity_gender_male_short	Men	男	남
+wx_activity_gender_female_short	Women	女	여
+wx_activity_group_building	Creating group…	グループ作成中…	그룹 만드는 중…

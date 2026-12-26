@@ -2846,26 +2846,42 @@ object S {
     const val wx_ctxinfo_peer_summary = "wx_ctxinfo_peer_summary"
     const val wx_ctxinfo_member_title = "wx_ctxinfo_member_title"
     const val wx_ctxinfo_member_desc = "wx_ctxinfo_member_desc"
+    const val wx_ctxinfo_member_off_desc = "wx_ctxinfo_member_off_desc"
     const val wx_ctxinfo_member_summary = "wx_ctxinfo_member_summary"
     const val wx_ctxinfo_nearby_title = "wx_ctxinfo_nearby_title"
     const val wx_ctxinfo_nearby_desc = "wx_ctxinfo_nearby_desc"
+    const val wx_ctxinfo_nearby_me_title = "wx_ctxinfo_nearby_me_title"
+    const val wx_ctxinfo_nearby_me_desc = "wx_ctxinfo_nearby_me_desc"
     const val wx_ctxinfo_story_title = "wx_ctxinfo_story_title"
     const val wx_ctxinfo_story_desc = "wx_ctxinfo_story_desc"
+    const val wx_ctxinfo_story_off_default = "wx_ctxinfo_story_off_default"
+    const val wx_ctxinfo_story_off_preset = "wx_ctxinfo_story_off_preset"
+    const val wx_ctxinfo_story_off_activity = "wx_ctxinfo_story_off_activity"
     const val wx_ctxinfo_worldbook_title = "wx_ctxinfo_worldbook_title"
     const val wx_ctxinfo_worldbook_desc = "wx_ctxinfo_worldbook_desc"
+    const val wx_ctxinfo_worldbook_off_desc = "wx_ctxinfo_worldbook_off_desc"
+    const val wx_ctxinfo_worldbook_off_activity = "wx_ctxinfo_worldbook_off_activity"
+    const val wx_ctxinfo_worldbook_off_not_preset = "wx_ctxinfo_worldbook_off_not_preset"
     const val wx_ctxinfo_wb_all = "wx_ctxinfo_wb_all"
     const val wx_ctxinfo_wb_keyed = "wx_ctxinfo_wb_keyed"
     const val wx_ctxinfo_wb_strip = "wx_ctxinfo_wb_strip"
     const val wx_ctxinfo_wb_keep = "wx_ctxinfo_wb_keep"
     const val wx_ctxinfo_profile_title = "wx_ctxinfo_profile_title"
     const val wx_ctxinfo_profile_desc = "wx_ctxinfo_profile_desc"
+    const val wx_ctxinfo_background_title = "wx_ctxinfo_background_title"
+    const val wx_ctxinfo_background_desc = "wx_ctxinfo_background_desc"
+    const val wx_ctxinfo_background_off_activity = "wx_ctxinfo_background_off_activity"
+    const val wx_ctxinfo_interaction_title = "wx_ctxinfo_interaction_title"
+    const val wx_ctxinfo_interaction_desc = "wx_ctxinfo_interaction_desc"
     const val wx_ctxinfo_me_title = "wx_ctxinfo_me_title"
     const val wx_ctxinfo_me_desc = "wx_ctxinfo_me_desc"
     const val wx_ctxinfo_prompts_title = "wx_ctxinfo_prompts_title"
     const val wx_ctxinfo_prompts_desc = "wx_ctxinfo_prompts_desc"
+    const val wx_ctxinfo_nearby_prompts_desc = "wx_ctxinfo_nearby_prompts_desc"
     const val wx_ctxinfo_jailbreak_title = "wx_ctxinfo_jailbreak_title"
     const val wx_ctxinfo_jailbreak_on = "wx_ctxinfo_jailbreak_on"
     const val wx_ctxinfo_jailbreak_off = "wx_ctxinfo_jailbreak_off"
+    const val wx_ctxinfo_jailbreak_off_plain = "wx_ctxinfo_jailbreak_off_plain"
     const val wx_ctxinfo_jailbreak_desc = "wx_ctxinfo_jailbreak_desc"
     const val wx_ctxinfo_location_title = "wx_ctxinfo_location_title"
     const val wx_ctxinfo_location_desc = "wx_ctxinfo_location_desc"
@@ -2892,9 +2908,20 @@ object S {
     const val wx_inject_scope_single = "wx_inject_scope_single"
     const val wx_inject_scope_peer = "wx_inject_scope_peer"
     const val wx_inject_scope_group = "wx_inject_scope_group"
+    const val wx_inject_scope_member = "wx_inject_scope_member"
     const val wx_inject_scope_moments = "wx_inject_scope_moments"
     const val wx_inject_scope_story = "wx_inject_scope_story"
     const val wx_inject_scope_media = "wx_inject_scope_media"
+    const val wx_activity_building_group = "wx_activity_building_group"
+    const val wx_activity_gender_label = "wx_activity_gender_label"
+    const val wx_activity_gender_any = "wx_activity_gender_any"
+    const val wx_activity_gender_male = "wx_activity_gender_male"
+    const val wx_activity_gender_female = "wx_activity_gender_female"
+    const val wx_activity_gender_ratio = "wx_activity_gender_ratio"
+    const val wx_activity_gender_ratio_fmt = "wx_activity_gender_ratio_fmt"
+    const val wx_activity_gender_male_short = "wx_activity_gender_male_short"
+    const val wx_activity_gender_female_short = "wx_activity_gender_female_short"
+    const val wx_activity_group_building = "wx_activity_group_building"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2902,7 +2929,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2890).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2917).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5774,26 +5801,42 @@ object S {
         "wx_ctxinfo_peer_summary" to R.string.wx_ctxinfo_peer_summary,
         "wx_ctxinfo_member_title" to R.string.wx_ctxinfo_member_title,
         "wx_ctxinfo_member_desc" to R.string.wx_ctxinfo_member_desc,
+        "wx_ctxinfo_member_off_desc" to R.string.wx_ctxinfo_member_off_desc,
         "wx_ctxinfo_member_summary" to R.string.wx_ctxinfo_member_summary,
         "wx_ctxinfo_nearby_title" to R.string.wx_ctxinfo_nearby_title,
         "wx_ctxinfo_nearby_desc" to R.string.wx_ctxinfo_nearby_desc,
+        "wx_ctxinfo_nearby_me_title" to R.string.wx_ctxinfo_nearby_me_title,
+        "wx_ctxinfo_nearby_me_desc" to R.string.wx_ctxinfo_nearby_me_desc,
         "wx_ctxinfo_story_title" to R.string.wx_ctxinfo_story_title,
         "wx_ctxinfo_story_desc" to R.string.wx_ctxinfo_story_desc,
+        "wx_ctxinfo_story_off_default" to R.string.wx_ctxinfo_story_off_default,
+        "wx_ctxinfo_story_off_preset" to R.string.wx_ctxinfo_story_off_preset,
+        "wx_ctxinfo_story_off_activity" to R.string.wx_ctxinfo_story_off_activity,
         "wx_ctxinfo_worldbook_title" to R.string.wx_ctxinfo_worldbook_title,
         "wx_ctxinfo_worldbook_desc" to R.string.wx_ctxinfo_worldbook_desc,
+        "wx_ctxinfo_worldbook_off_desc" to R.string.wx_ctxinfo_worldbook_off_desc,
+        "wx_ctxinfo_worldbook_off_activity" to R.string.wx_ctxinfo_worldbook_off_activity,
+        "wx_ctxinfo_worldbook_off_not_preset" to R.string.wx_ctxinfo_worldbook_off_not_preset,
         "wx_ctxinfo_wb_all" to R.string.wx_ctxinfo_wb_all,
         "wx_ctxinfo_wb_keyed" to R.string.wx_ctxinfo_wb_keyed,
         "wx_ctxinfo_wb_strip" to R.string.wx_ctxinfo_wb_strip,
         "wx_ctxinfo_wb_keep" to R.string.wx_ctxinfo_wb_keep,
         "wx_ctxinfo_profile_title" to R.string.wx_ctxinfo_profile_title,
         "wx_ctxinfo_profile_desc" to R.string.wx_ctxinfo_profile_desc,
+        "wx_ctxinfo_background_title" to R.string.wx_ctxinfo_background_title,
+        "wx_ctxinfo_background_desc" to R.string.wx_ctxinfo_background_desc,
+        "wx_ctxinfo_background_off_activity" to R.string.wx_ctxinfo_background_off_activity,
+        "wx_ctxinfo_interaction_title" to R.string.wx_ctxinfo_interaction_title,
+        "wx_ctxinfo_interaction_desc" to R.string.wx_ctxinfo_interaction_desc,
         "wx_ctxinfo_me_title" to R.string.wx_ctxinfo_me_title,
         "wx_ctxinfo_me_desc" to R.string.wx_ctxinfo_me_desc,
         "wx_ctxinfo_prompts_title" to R.string.wx_ctxinfo_prompts_title,
         "wx_ctxinfo_prompts_desc" to R.string.wx_ctxinfo_prompts_desc,
+        "wx_ctxinfo_nearby_prompts_desc" to R.string.wx_ctxinfo_nearby_prompts_desc,
         "wx_ctxinfo_jailbreak_title" to R.string.wx_ctxinfo_jailbreak_title,
         "wx_ctxinfo_jailbreak_on" to R.string.wx_ctxinfo_jailbreak_on,
         "wx_ctxinfo_jailbreak_off" to R.string.wx_ctxinfo_jailbreak_off,
+        "wx_ctxinfo_jailbreak_off_plain" to R.string.wx_ctxinfo_jailbreak_off_plain,
         "wx_ctxinfo_jailbreak_desc" to R.string.wx_ctxinfo_jailbreak_desc,
         "wx_ctxinfo_location_title" to R.string.wx_ctxinfo_location_title,
         "wx_ctxinfo_location_desc" to R.string.wx_ctxinfo_location_desc,
@@ -5820,12 +5863,23 @@ object S {
         "wx_inject_scope_single" to R.string.wx_inject_scope_single,
         "wx_inject_scope_peer" to R.string.wx_inject_scope_peer,
         "wx_inject_scope_group" to R.string.wx_inject_scope_group,
+        "wx_inject_scope_member" to R.string.wx_inject_scope_member,
         "wx_inject_scope_moments" to R.string.wx_inject_scope_moments,
         "wx_inject_scope_story" to R.string.wx_inject_scope_story,
         "wx_inject_scope_media" to R.string.wx_inject_scope_media,
+        "wx_activity_building_group" to R.string.wx_activity_building_group,
+        "wx_activity_gender_label" to R.string.wx_activity_gender_label,
+        "wx_activity_gender_any" to R.string.wx_activity_gender_any,
+        "wx_activity_gender_male" to R.string.wx_activity_gender_male,
+        "wx_activity_gender_female" to R.string.wx_activity_gender_female,
+        "wx_activity_gender_ratio" to R.string.wx_activity_gender_ratio,
+        "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
+        "wx_activity_gender_male_short" to R.string.wx_activity_gender_male_short,
+        "wx_activity_gender_female_short" to R.string.wx_activity_gender_female_short,
+        "wx_activity_group_building" to R.string.wx_activity_group_building,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2890).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2917).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8552,7 +8606,7 @@ object S {
         "wx_nearby_ctx_feed_title" to "动态上下文注入",
         "wx_nearby_ctx_feed_hint" to "刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制",
         "wx_nearby_ctx_activity_title" to "活动群上下文注入",
-        "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。活动信息（标题 / 说明 / 地点 / 开始时间 / 发起人 / 报名者 / 状态）与群成员档案固定注入；聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
+        "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。开场请求固定带活动标题 / 说明 / 地点 / 当前时段与群成员档案；开始时间 / 发起人 / 报名者 / 状态只在活动群之后的聊天回复里注入。聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
         "wx_time_behind_title" to "正文时间落后于微信",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
@@ -8655,8 +8709,8 @@ object S {
         "wx_map_ctx_fixed_sources_desc" to "世界书选哪几本、条目与字数上限在「我 → 世界书」；正文层数与过滤在「我 → 剧情上下文」。本页开关只决定带不带这一段",
         "wx_nearby_ctx_fixed_place" to "地点词典与住户",
         "wx_nearby_ctx_fixed_place_desc" to "地图的地点词典（带类型注记）、同一地点已有谁、各处住着谁（独栋是否住满）固定注入",
-        "wx_nearby_ctx_fixed_me" to "我与此刻位置",
-        "wx_nearby_ctx_fixed_me_desc" to "微信昵称与描述、你现在的地点固定注入",
+        "wx_nearby_ctx_fixed_me" to "此刻位置",
+        "wx_nearby_ctx_fixed_me_desc" to "你现在的地点固定注入；微信昵称与描述由上方「我的身份」开关控制（跟随角色时用角色库身份，不是「我 → 资料」）",
         "wx_nearby_ctx_fixed_constraints" to "生成约束",
         "wx_nearby_ctx_fixed_constraints_desc" to "性别、年龄、灰黑人群、本时段人数构成、点题文本、避重名（含黑名单）固定注入；设置在「我 → 地图与附近的人」或生成对话框里",
         "wx_nearby_ctx_fixed_verdict" to "好友申请判定共用本组",
@@ -8676,75 +8730,102 @@ object S {
         "wx_nearby_ctx_feed_fixed_protocol" to "动态协议",
         "wx_nearby_ctx_feed_fixed_protocol_desc" to "每帖可带 location；图片 / 视频字段随「内容版本」，文字版不出现媒体字段",
         "wx_nearby_ctx_activity_fixed_info" to "活动信息",
-        "wx_nearby_ctx_activity_fixed_info_desc" to "标题、说明、地点、开始时间、发起人、报名者与状态，固定注入",
+        "wx_nearby_ctx_activity_fixed_info_desc" to "建群开场 / 去现场请求固定带标题、说明、地点、当前时段与群成员档案；开始时间、发起人、报名者与状态只在活动群之后的聊天回复里注入",
         "wx_nearby_ctx_activity_fixed_members" to "群成员档案",
         "wx_nearby_ctx_activity_fixed_members_desc" to "拉黑的人除外；开场与到场消息按成员档案落",
         "wx_nearby_ctx_activity_fixed_scene" to "开场规则",
         "wx_nearby_ctx_activity_fixed_scene_desc" to "开场 / 到场不输出 JSON，按「名字: 内容」行；活动群之后的群聊也会持续注入活动信息",
         "wx_ctxinfo_entry" to "上下文说明",
-        "wx_ctxinfo_hint" to "这些是每次请求固定会带的材料；每条都写了去哪里调整。这里不能改开关的内容也一并列出",
+        "wx_ctxinfo_hint" to "这些是这类请求会带的材料；每条都写了是否携带、为什么，以及去哪里调整",
         "wx_ctxinfo_title_chat" to "聊天上下文",
         "wx_ctxinfo_title_call" to "视频通话上下文",
         "wx_ctxinfo_title_moments" to "朋友圈上下文",
         "wx_ctxinfo_on" to "携带",
         "wx_ctxinfo_off" to "不携带",
         "wx_ctxinfo_chat_history_title" to "聊天窗口历史",
-        "wx_ctxinfo_chat_history_desc" to "最近 %1\$d 条消息（含文字与媒体提示词）；%2\$s。改「我 → 注入量」",
+        "wx_ctxinfo_chat_history_desc" to "最近 %1\$d 条消息（含文字与媒体提示词）；%2\$s。改「我 → 微信上下文」",
         "wx_ctxinfo_media_full" to "图片 / 视频提示词最近 %1\$d 条保留全文",
         "wx_ctxinfo_media_all" to "图片 / 视频提示词全部保留全文",
         "wx_ctxinfo_peer_title" to "TA 所在的群聊（仅私聊）",
-        "wx_ctxinfo_peer_desc" to "%1\$s。改「我 → 注入量 → TA 所在的群聊」",
+        "wx_ctxinfo_peer_desc" to "%1\$s。改「我 → 微信上下文 → TA 所在的群聊」",
         "wx_ctxinfo_peer_summary" to "每群最多 %1\$d 条、取最近 %2\$d 个群、时间窗 %3\$s、总字数预算 %4\$d",
         "wx_ctxinfo_member_title" to "群成员与你的私聊（仅群聊）",
-        "wx_ctxinfo_member_desc" to "%1\$s。改「我 → 注入量 → 群内成员的私聊」",
+        "wx_ctxinfo_member_desc" to "%1\$s。改「我 → 微信上下文 → 群内成员的私聊」",
+        "wx_ctxinfo_member_off_desc" to "不携带（活动群上下文已关闭群成员私聊）；%1\$s。改「我 → 微信上下文 → 群内成员的私聊」",
         "wx_ctxinfo_member_summary" to "每人最多 %1\$d 条、时间窗 %2\$s",
         "wx_ctxinfo_nearby_title" to "陌生人框架（附近聊天）",
-        "wx_ctxinfo_nearby_desc" to "陌生人的完整档案、此刻地点、敲门理由与历史固定拼入；条数跟私聊窗口走",
+        "wx_ctxinfo_nearby_desc" to "陌生人的完整档案、此刻地点、敲门理由与历史固定拼入；条数跟私聊窗口走。附近聊天不带正文，也不走普通模式的手机世界书",
+        "wx_ctxinfo_nearby_me_title" to "我的身份（陌生人框架内）",
+        "wx_ctxinfo_nearby_me_desc" to "陌生人框架里带你的微信昵称与描述（不是正文身份）。改「我 → 资料」",
         "wx_ctxinfo_story_title" to "最近正文",
         "wx_ctxinfo_story_desc" to "%1\$s；层数 %2\$d；过滤：%3\$s。改「我 → 剧情上下文」",
+        "wx_ctxinfo_story_off_default" to "不携带",
+        "wx_ctxinfo_story_off_preset" to "不携带（强力破限模式不带正文）",
+        "wx_ctxinfo_story_off_activity" to "不携带（活动群上下文已关闭正文）",
         "wx_ctxinfo_worldbook_title" to "世界书",
         "wx_ctxinfo_worldbook_desc" to "本会话挂 %1\$d 本；%2\$s；字数上限 %3\$d（0 = 不限）；脚本%4\$s。改「我 → 世界书」",
+        "wx_ctxinfo_worldbook_off_desc" to "不携带（%1\$s）；本会话挂 %2\$d 本；%3\$s；字数上限 %4\$d（0 = 不限）；脚本%5\$s。改「我 → 世界书」",
+        "wx_ctxinfo_worldbook_off_activity" to "活动群上下文已关闭世界书",
+        "wx_ctxinfo_worldbook_off_not_preset" to "普通模式不读世界书，开启强力破限模式后才注入",
         "wx_ctxinfo_wb_all" to "勾选条目全量注入",
         "wx_ctxinfo_wb_keyed" to "常驻 + 关键词命中才注入",
         "wx_ctxinfo_wb_strip" to "发送前去掉",
         "wx_ctxinfo_wb_keep" to "原文照发",
         "wx_ctxinfo_profile_title" to "人物档案",
         "wx_ctxinfo_profile_desc" to "联系人 / 群成员的统一档案；附近聊天带陌生人完整档案。固定注入，拉黑的人除外",
+        "wx_ctxinfo_background_title" to "剧情背景",
+        "wx_ctxinfo_background_desc" to "角色卡的背景与场景会随聊天请求注入。固定（活动群关掉角色卡时不带）",
+        "wx_ctxinfo_background_off_activity" to "不携带（活动群上下文已关闭角色卡）",
+        "wx_ctxinfo_interaction_title" to "互动事实",
+        "wx_ctxinfo_interaction_desc" to "你和聊天对象（群聊含群成员）在动态 / 朋友圈里真实互动过的事实时才注入；没有互动不带。固定",
         "wx_ctxinfo_me_title" to "我的身份",
         "wx_ctxinfo_me_desc" to "微信昵称与描述（不是正文身份）。改「我 → 资料」",
         "wx_ctxinfo_prompts_title" to "提示词",
-        "wx_ctxinfo_prompts_desc" to "私聊 / 群聊槽位与内容版本。改「我 → 提示词」",
+        "wx_ctxinfo_prompts_desc" to "私聊 / 群聊槽位、破限槽位与内容版本。改「我 → 提示词」",
+        "wx_ctxinfo_nearby_prompts_desc" to "单聊槽、陌生人槽与内容版本；强力破限模式：%1\$s。改「我 → 提示词」",
         "wx_ctxinfo_jailbreak_title" to "强力破限模式",
         "wx_ctxinfo_jailbreak_on" to "已开；预设：%1\$s",
         "wx_ctxinfo_jailbreak_off" to "未开（微信回复走普通拼装）",
+        "wx_ctxinfo_jailbreak_off_plain" to "未开（普通拼装）",
         "wx_ctxinfo_jailbreak_desc" to "%1\$s。改「我 → 提示词」",
         "wx_ctxinfo_location_title" to "位置声明",
         "wx_ctxinfo_location_desc" to "双方此刻地点与微信时段，固定拼在请求末尾；没有地图时省略",
         "wx_ctxinfo_activity_title" to "活动信息（仅活动群）",
-        "wx_ctxinfo_activity_desc" to "活动标题、说明、地点、开始时间、发起人、报名者与状态，固定注入",
+        "wx_ctxinfo_activity_desc" to "活动标题、说明、地点、开始时间、发起人、报名者与状态固定注入；同城动态 / 我的身份按活动群上下文开关追加",
         "wx_ctxinfo_call_history_title" to "聊天记录",
-        "wx_ctxinfo_call_history_desc" to "与私聊窗口同一条上限（最近 %1\$d 条）。通话台词与动作句进下一轮，纯画面帧不进文字记录。改「我 → 注入量」",
+        "wx_ctxinfo_call_history_desc" to "与私聊窗口同一条上限（最近 %1\$d 条）。通话台词、动作句和已声明的画面帧都会进下一轮（画面行占用条数）。改「我 → 微信上下文」",
         "wx_ctxinfo_call_context_title" to "通话触发语境",
         "wx_ctxinfo_call_context_desc" to "每轮固定追加通话已进行时长、通话场景与通话规则；不可关闭",
         "wx_ctxinfo_call_frames_title" to "画面与透视",
-        "wx_ctxinfo_call_frames_desc" to "画面提示词随「内容版本」；透视图由 AI 在画面行后写 [image_xray]，系统只负责生图。固定，无开关",
+        "wx_ctxinfo_call_frames_desc" to "画面提示词随「内容版本」；透视开关在通话 ⋯ 菜单（眼睛），关掉即不提供透视；透视图由 AI 在画面行后写 [image_xray] 生成",
         "wx_ctxinfo_moments_feed_title" to "朋友圈现状",
         "wx_ctxinfo_moments_feed_desc" to "最近 %1\$d 条动态与评论（上限固定），含媒体提示词摘要",
         "wx_ctxinfo_moments_chat_title" to "聊天记录",
-        "wx_ctxinfo_moments_chat_desc" to "时间窗 %1\$s、每个会话最多 %2\$d 条。改「我 → 注入量 → 朋友圈」",
+        "wx_ctxinfo_moments_chat_desc" to "时间窗 %1\$s、每个会话最多 %2\$d 条。改「我 → 微信上下文 → 朋友圈」",
         "wx_ctxinfo_moments_contacts_title" to "联系人档案",
         "wx_ctxinfo_moments_contacts_desc" to "全体未拉黑联系人的完整档案。固定注入",
         "wx_ctxinfo_moments_background_title" to "剧情背景",
         "wx_ctxinfo_moments_background_desc" to "正文会话的角色卡背景。固定",
         "wx_ctxinfo_moments_prompts_title" to "朋友圈提示词",
-        "wx_ctxinfo_moments_prompts_desc" to "朋友圈槽位与内容版本。改「我 → 提示词」",
+        "wx_ctxinfo_moments_prompts_desc" to "朋友圈槽位、破限槽位与内容版本。改「我 → 提示词」",
         "wx_ctxinfo_moments_pending_title" to "待互动摘要",
         "wx_ctxinfo_moments_pending_desc" to "生成互动时额外带上你发过 / 评论过、还欠回复的帖子摘要。固定",
-        "wx_inject_scope_single" to "作用于私聊回复、视频通话与「附近聊天」；地图 / 附近 / 动态等模块任务用各自上下文页里的条数",
-        "wx_inject_scope_peer" to "只作用于私聊回复；群聊窗口与模块任务不带",
+        "wx_inject_scope_single" to "作用于私聊回复、视频通话、「附近聊天」与 AI 代发；地图 / 附近 / 动态等模块任务用各自上下文页里的条数",
+        "wx_inject_scope_peer" to "作用于私聊回复、视频通话与 AI 代发；群聊窗口与模块任务不带",
         "wx_inject_scope_group" to "只作用于群聊回复与 AI 代发",
+        "wx_inject_scope_member" to "作用于群聊回复、AI 代发与群聊剧情分支的快照",
         "wx_inject_scope_moments" to "只作用于朋友圈刷新 / 互动；聊天回复不受影响",
         "wx_inject_scope_story" to "只作用于正文请求里的微信内容（{{wx...}}），不改变微信侧回复",
-        "wx_inject_scope_media" to "作用于聊天与朋友圈请求里的图片 / 视频提示词；模块任务不带媒体提示词",
+        "wx_inject_scope_media" to "作用于聊天、朋友圈与模块任务里的图片 / 视频提示词；模块任务也按这里的开关和条数",
+        "wx_activity_building_group" to "建群中…",
+        "wx_activity_gender_label" to "性别要求",
+        "wx_activity_gender_any" to "不限",
+        "wx_activity_gender_male" to "仅男性",
+        "wx_activity_gender_female" to "仅女性",
+        "wx_activity_gender_ratio" to "按比例",
+        "wx_activity_gender_ratio_fmt" to "男 %1\$d : 女 %2\$d",
+        "wx_activity_gender_male_short" to "男",
+        "wx_activity_gender_female_short" to "女",
+        "wx_activity_group_building" to "建群中…",
     )
 }

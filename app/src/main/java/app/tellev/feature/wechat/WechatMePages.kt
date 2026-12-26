@@ -2614,31 +2614,11 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
         },
     )
 
-    // 时间范围的展示文案：不限 / 纯小时 / 纯天 / 天 + 小时。
-    val timeSummary = when {
-        settings.momentsHistoryDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
-        settings.momentsHistoryDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.momentsHistoryHours)
-        settings.momentsHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.momentsHistoryDays)
-        else -> stringResource(R.string.wx_inject_time_days_hours, settings.momentsHistoryDays, settings.momentsHistoryHours)
-    }
-    val peerTimeSummary = when {
-        settings.peerGroupHistoryDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
-        settings.peerGroupHistoryDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.peerGroupHistoryHours)
-        settings.peerGroupHistoryHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.peerGroupHistoryDays)
-        else -> stringResource(R.string.wx_inject_time_days_hours, settings.peerGroupHistoryDays, settings.peerGroupHistoryHours)
-    }
-    val memberTimeSummary = when {
-        settings.groupMemberPrivateDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
-        settings.groupMemberPrivateDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.groupMemberPrivateHours)
-        settings.groupMemberPrivateHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.groupMemberPrivateDays)
-        else -> stringResource(R.string.wx_inject_time_days_hours, settings.groupMemberPrivateDays, settings.groupMemberPrivateHours)
-    }
-    val storyTimeSummary = when {
-        settings.storyInjectDays < 0 -> stringResource(R.string.wx_inject_time_unlimited)
-        settings.storyInjectDays == 0 -> stringResource(R.string.wx_inject_time_hours, settings.storyInjectHours)
-        settings.storyInjectHours == 0 -> stringResource(R.string.wx_inject_time_days, settings.storyInjectDays)
-        else -> stringResource(R.string.wx_inject_time_days_hours, settings.storyInjectDays, settings.storyInjectHours)
-    }
+    // 时间范围的展示文案：与只读上下文说明共用同一个格式化函数。
+    val timeSummary = wxTimeWindowLabel(settings.momentsHistoryDays, settings.momentsHistoryHours)
+    val peerTimeSummary = wxTimeWindowLabel(settings.peerGroupHistoryDays, settings.peerGroupHistoryHours)
+    val memberTimeSummary = wxTimeWindowLabel(settings.groupMemberPrivateDays, settings.groupMemberPrivateHours)
+    val storyTimeSummary = wxTimeWindowLabel(settings.storyInjectDays, settings.storyInjectHours)
 
     WechatSubPage(stringResource(R.string.wx_settings_inject), onBack) {
         Column(Modifier.padding(16.dp)) {
@@ -2732,7 +2712,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // 「TA 所在群聊」互为镜像——私聊窗口带群记录，群聊窗口带成员私聊记录。
             WxBorderedCard(modifier = Modifier.padding(horizontal = 8.dp)) {
                 WxSectionTitle(stringResource(R.string.wx_inject_member_section))
-                WxInjectScopeHint(R.string.wx_inject_scope_group)
+                WxInjectScopeHint(R.string.wx_inject_scope_member)
                 WxCellsGroup {
                     WxCell(
                         title = stringResource(R.string.wx_inject_member_window),
