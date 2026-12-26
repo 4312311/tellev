@@ -2550,6 +2550,18 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
     }
 }
 
+/** 注入量页每个大类下的一行作用域说明（2026-12-26）：这个数字影响哪个请求、不影响哪个。 */
+@Composable
+private fun WxInjectScopeHint(res: Int) {
+    Text(
+        stringResource(res),
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        color = Wx.fg2,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+    )
+}
+
 /**
  * 注入量设置页：所有「往上下文里带多少条 / 带哪个时间范围」的配置集中在这里——
  * 私聊（聊天窗口 + 描边卡片里的「TA 所在的群聊」）、群聊（聊天窗口 + 「群内成员的私聊」）、
@@ -2632,6 +2644,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
         Column(Modifier.padding(16.dp)) {
             // 私聊：聊天窗口历史条数 + 描边卡片里的「TA 所在的群聊」（群聊 → 私聊的背景注入）。
             WxSectionTitle(stringResource(R.string.wx_inject_single_section))
+            WxInjectScopeHint(R.string.wx_inject_scope_single)
             WxSectionTitle(stringResource(R.string.wx_inject_single_window))
             WxTextField(
                 singleWindow, { singleWindow = it.filter(Char::isDigit).take(4) },
@@ -2648,6 +2661,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // 没有入口；时间窗口与朋友圈同款滚轮。
             WxBorderedCard(modifier = Modifier.padding(horizontal = 8.dp)) {
                 WxSectionTitle(stringResource(R.string.wx_inject_peer_section))
+                WxInjectScopeHint(R.string.wx_inject_scope_peer)
                 WxCellsGroup {
                     WxCell(
                         title = stringResource(R.string.wx_inject_peer_window),
@@ -2701,6 +2715,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
 
             // 群聊：聊天窗口历史条数 + 描边卡片里的「群内成员的私聊」（私聊 → 群聊的背景注入）。
             WxSectionTitle(stringResource(R.string.wx_inject_group_section))
+            WxInjectScopeHint(R.string.wx_inject_scope_group)
             WxSectionTitle(stringResource(R.string.wx_inject_group_window))
             WxTextField(
                 groupWindow, { groupWindow = it.filter(Char::isDigit).take(4) },
@@ -2717,6 +2732,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // 「TA 所在群聊」互为镜像——私聊窗口带群记录，群聊窗口带成员私聊记录。
             WxBorderedCard(modifier = Modifier.padding(horizontal = 8.dp)) {
                 WxSectionTitle(stringResource(R.string.wx_inject_member_section))
+                WxInjectScopeHint(R.string.wx_inject_scope_group)
                 WxCellsGroup {
                     WxCell(
                         title = stringResource(R.string.wx_inject_member_window),
@@ -2746,6 +2762,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_moments_section))
+            WxInjectScopeHint(R.string.wx_inject_scope_moments)
             WxCellsGroup {
                 WxCell(
                     title = stringResource(R.string.wx_inject_moments_window),
@@ -2773,6 +2790,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             WxSectionDivider()
 
             WxSectionTitle(stringResource(R.string.wx_inject_story_section))
+            WxInjectScopeHint(R.string.wx_inject_scope_story)
             // 「微信内容贴近回复注入」（手机级，即改即存；原在「剧情上下文」页，方向 /
             // 作用域 / 同类参数都在「微信 → 正文」分区，2026-12-25 挪进来放第一项）+
             // 时间窗口：私聊、群聊、朋友圈共用，先按时间过滤再按条数截断。
@@ -2888,6 +2906,7 @@ private fun WechatInjectSettingsPage(viewModel: WechatViewModel, settings: Wecha
             // 图片 / 视频提示词：开关打开 = 每个聊天窗口只保留最近 N 条完整提示词、更早的
             // 只留开头一小段（省 token）；关闭 = 不限制、全部全文。条数只在打开时显示。
             WxSectionTitle(stringResource(R.string.wx_inject_media_section))
+            WxInjectScopeHint(R.string.wx_inject_scope_media)
             WxCellsGroup {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

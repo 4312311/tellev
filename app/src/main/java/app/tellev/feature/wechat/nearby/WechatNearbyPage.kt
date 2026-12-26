@@ -95,6 +95,7 @@ import app.tellev.feature.wechat.WxIcRefresh
 import app.tellev.feature.wechat.WxIconData
 import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.WechatViewModel
+import app.tellev.feature.wechat.WxFixedContextSection
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.feed.WxLocalFeedTab
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
@@ -764,6 +765,7 @@ internal fun WechatNearbyPage(
             val hintRes: Int,
             val ctx: app.tellev.core.wechat.WxModuleContextSettings,
             val keys: Set<String>,
+            val fixed: List<WxFixedContextSection>,
         )
         val kinds = app.tellev.core.wechat.WxModuleTaskKinds
         val spec = when (contextPage) {
@@ -771,21 +773,25 @@ internal fun WechatNearbyPage(
                 R.string.wx_nearby_ctx_refresh_title, R.string.wx_nearby_ctx_refresh_hint,
                 settings.refreshContext,
                 app.tellev.core.wechat.moduleTaskMaterials(kinds.MOOD_REFRESH),
+                nearbyRefreshFixedSections(),
             )
             "feed" -> CtxPageSpec(
                 R.string.wx_nearby_ctx_feed_title, R.string.wx_nearby_ctx_feed_hint,
                 settings.feedContext,
                 app.tellev.core.wechat.moduleTaskMaterials(kinds.FEED),
+                feedFixedSections(),
             )
             "activityGroup" -> CtxPageSpec(
                 R.string.wx_nearby_ctx_activity_title, R.string.wx_nearby_ctx_activity_hint,
                 settings.activityGroupContext,
                 app.tellev.core.wechat.moduleTaskMaterials(kinds.ACTIVITY_GROUP_OPENING),
+                activityFixedSections(),
             )
             else -> CtxPageSpec(
                 R.string.wx_nearby_ctx_gen_title, R.string.wx_nearby_ctx_gen_hint,
                 settings.nearbyContext,
                 app.tellev.core.wechat.moduleTaskMaterials(kinds.NEARBY_BATCH),
+                nearbyGenFixedSections(),
             )
         }
         WxModuleContextSettingsPage(
@@ -805,6 +811,7 @@ internal fun WechatNearbyPage(
                 )
             },
             includeKeys = spec.keys,
+            fixedSections = spec.fixed,
             onDismiss = { contextPage = null },
         )
     }
@@ -1628,3 +1635,94 @@ private fun NearbyRefreshRow(
         }
     }
 }
+
+/**
+ * 附近四处上下文页的固定必带节（2026-12-26，参照剧情分支的上下文面板口径）：把任务
+ * 输入、共用本组配置的隐藏调用、以及不走本页的扫描逐条列出来。没有开关，只有说明。
+ */
+private fun nearbyGenFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "genPlace",
+        R.string.wx_nearby_ctx_fixed_place,
+        R.string.wx_nearby_ctx_fixed_place_desc,
+    ),
+    WxFixedContextSection(
+        "genMe",
+        R.string.wx_nearby_ctx_fixed_me,
+        R.string.wx_nearby_ctx_fixed_me_desc,
+    ),
+    WxFixedContextSection(
+        "genConstraints",
+        R.string.wx_nearby_ctx_fixed_constraints,
+        R.string.wx_nearby_ctx_fixed_constraints_desc,
+    ),
+    WxFixedContextSection(
+        "genVerdict",
+        R.string.wx_nearby_ctx_fixed_verdict,
+        R.string.wx_nearby_ctx_fixed_verdict_desc,
+    ),
+    WxFixedContextSection(
+        "genScan",
+        R.string.wx_nearby_ctx_fixed_scan,
+        R.string.wx_nearby_ctx_fixed_scan_desc,
+    ),
+)
+
+private fun nearbyRefreshFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "refreshList",
+        R.string.wx_nearby_ctx_refresh_fixed_list,
+        R.string.wx_nearby_ctx_refresh_fixed_list_desc,
+    ),
+    WxFixedContextSection(
+        "refreshPlace",
+        R.string.wx_nearby_ctx_refresh_fixed_place,
+        R.string.wx_nearby_ctx_refresh_fixed_place_desc,
+    ),
+    WxFixedContextSection(
+        "refreshAnchor",
+        R.string.wx_nearby_ctx_refresh_fixed_anchor,
+        R.string.wx_nearby_ctx_refresh_fixed_anchor_desc,
+    ),
+    WxFixedContextSection(
+        "refreshScan",
+        R.string.wx_nearby_ctx_fixed_scan,
+        R.string.wx_nearby_ctx_fixed_scan_desc,
+    ),
+)
+
+private fun feedFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "feedPeople",
+        R.string.wx_nearby_ctx_feed_fixed_people,
+        R.string.wx_nearby_ctx_feed_fixed_people_desc,
+    ),
+    WxFixedContextSection(
+        "feedPlace",
+        R.string.wx_nearby_ctx_feed_fixed_place,
+        R.string.wx_nearby_ctx_feed_fixed_place_desc,
+    ),
+    WxFixedContextSection(
+        "feedProtocol",
+        R.string.wx_nearby_ctx_feed_fixed_protocol,
+        R.string.wx_nearby_ctx_feed_fixed_protocol_desc,
+    ),
+)
+
+private fun activityFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "activityInfo",
+        R.string.wx_nearby_ctx_activity_fixed_info,
+        R.string.wx_nearby_ctx_activity_fixed_info_desc,
+    ),
+    WxFixedContextSection(
+        "activityMembers",
+        R.string.wx_nearby_ctx_activity_fixed_members,
+        R.string.wx_nearby_ctx_activity_fixed_members_desc,
+    ),
+    WxFixedContextSection(
+        "activityScene",
+        R.string.wx_nearby_ctx_activity_fixed_scene,
+        R.string.wx_nearby_ctx_activity_fixed_scene_desc,
+    ),
+)

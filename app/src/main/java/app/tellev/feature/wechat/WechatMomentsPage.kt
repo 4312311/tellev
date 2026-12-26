@@ -100,6 +100,7 @@ internal fun WechatMomentsPage(
     val timeSync by viewModel.timeSync.collectAsState()
     val busy by viewModel.busyMoments.collectAsState()
     val aiTimeBusy by viewModel.aiTimeBusy.collectAsState()
+    val wxSettings by viewModel.settings.collectAsState()
     // Entering the page (and any feed change while it is open) clears the unseen count.
     LaunchedEffect(data.moments.size) { viewModel.markMomentsSeen() }
 
@@ -114,6 +115,9 @@ internal fun WechatMomentsPage(
     var editingComment by remember { mutableStateOf<Pair<String, WxMomentComment>?>(null) }
     var deletingComment by remember { mutableStateOf<Pair<String, WxMomentComment>?>(null) }
     var lightboxImage by remember { mutableStateOf<WxMomentImage?>(null) }
+    // 只读上下文说明（2026-12-26）：朋友圈没有独立上下文配置页，顶栏 ⓘ 列清刷新 / 互动
+    // 请求固定带了什么、当前窗口与条数在哪调。
+    var contextInfoOpen by rememberSaveable { mutableStateOf(false) }
 
     // System back closes the comment input before it leaves the page.
     BackHandler(enabled = commentTarget != null) { commentTarget = null }
@@ -202,6 +206,15 @@ internal fun WechatMomentsPage(
             onBack = onBack,
             overlay = !scrolledAny,
             actions = {
+                // 只读上下文说明：刷新 / 互动请求带了哪些材料、条数在哪调。
+                IconButton(onClick = { contextInfoOpen = true }) {
+                    WxIcon(
+                        WxIcNote,
+                        contentDescription = stringResource(R.string.wx_ctxinfo_entry),
+                        tint = if (scrolledAny) Wx.fg0 else Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
                 // The camera opens the publish dialog; unsynced (S0) it stays dark.
                 IconButton(onClick = { showPublish = true }, enabled = !readOnly) {
                     WxIcon(
@@ -353,6 +366,13 @@ internal fun WechatMomentsPage(
             dataRoot = remember { graph.dataStore.layout.root.toFile() },
             defaultSound = false,
             onDismiss = { lightboxImage = null },
+        )
+    }
+    if (contextInfoOpen) {
+        WxContextInfoDialog(
+            title = stringResource(R.string.wx_ctxinfo_title_moments),
+            sections = wxMomentsContextInfoSections(data, wxSettings),
+            onDismiss = { contextInfoOpen = false },
         )
     }
 }

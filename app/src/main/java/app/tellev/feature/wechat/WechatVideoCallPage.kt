@@ -447,6 +447,8 @@ private fun CallPage(
     // 消息长按菜单的去处（2026-12-21）：编辑弹窗 / 删除确认，与私聊窗口同款组件与语义。
     var editingMsg by remember { mutableStateOf<WxMessage?>(null) }
     var deletingMsg by remember { mutableStateOf<WxMessage?>(null) }
+    // 只读上下文说明（2026-12-26）：通话与聊天共用材料，这里把本轮固定项和调整入口列清。
+    var contextInfoOpen by rememberSaveable(state.callId) { mutableStateOf(false) }
     val busy = generating && !state.endedNotice
     var busySec by remember(state.callId) { mutableStateOf(1) }
     LaunchedEffect(busy) {
@@ -706,6 +708,7 @@ private fun CallPage(
                 onToggleXray = { onSaveSettings(settings.copy(callXray = it)) },
                 onToggleDarkUi = { onSaveSettings(settings.copy(callDarkUi = it)) },
                 onOpenActionEditor = { actionEditorOpen = true },
+                onOpenContextInfo = { contextInfoOpen = true },
                 onPickBackground = { pickBackground.launch("image/*") },
                 onClearBackground = onClearCallBackground,
             )
@@ -860,6 +863,14 @@ private fun CallPage(
                 onSaveSettings(it)
             },
             onDismiss = { actionEditorOpen = false },
+        )
+    }
+    if (contextInfoOpen) {
+        WxContextInfoDialog(
+            title = stringResource(R.string.wx_ctxinfo_title_call),
+            subtitle = data.contact(state.contactId)?.displayName()?.takeIf { it.isNotBlank() },
+            sections = wxCallContextInfoSections(data, settings),
+            onDismiss = { contextInfoOpen = false },
         )
     }
 }
@@ -1540,6 +1551,7 @@ private fun CallHeaderMenu(
     onToggleXray: (Boolean) -> Unit,
     onToggleDarkUi: (Boolean) -> Unit,
     onOpenActionEditor: () -> Unit,
+    onOpenContextInfo: () -> Unit = {},
     textCall: Boolean = false,
     hasBackground: Boolean = false,
     onPickBackground: () -> Unit = {},
@@ -1614,6 +1626,11 @@ private fun CallHeaderMenu(
     DropdownMenuItem(
         text = { Text(stringResource(R.string.wx_call_menu_actions)) },
         onClick = onOpenActionEditor,
+    )
+    // 只读上下文说明：通话与聊天共用同一条请求路径，材料开关也共用。
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.wx_ctxinfo_entry)) },
+        onClick = onOpenContextInfo,
     )
 }
 

@@ -192,6 +192,9 @@ internal fun WechatChatWindow(
     var innerOpenId by remember(chat.id) { mutableStateOf<String?>(null) }
     fun messageById(id: String?): WxMessage? = id?.let { want -> chat.messages.firstOrNull { it.id == want } }
     var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
+    // 只读「上下文说明」（2026-12-26）：聊天窗口没有自己的上下文面板，这里列清本轮
+    // 固定带了什么、当前条数在哪调。附近聊天 / 群聊 / 私聊共用一份构建器。
+    var contextInfoOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
     // ⋯ 菜单里的 TTS 情绪快捷调节弹窗（私聊/群聊共用，方便随时调试）。
     var ttsEmotionOpen by remember(chat.id) { mutableStateOf(false) }
     var ttsVoiceParamsOpen by remember(chat.id) { mutableStateOf(false) }
@@ -429,6 +432,14 @@ internal fun WechatChatWindow(
                                 },
                             )
                         }
+                        // 这一刻的请求带了哪些材料、当前条数在哪调：只读说明，不发请求。
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wx_ctxinfo_entry)) },
+                            onClick = {
+                                topMenuOpen = false
+                                contextInfoOpen = true
+                            },
+                        )
                         if (extras.contactFeatures) {
                             androidx.compose.material3.DropdownMenuItem(
                                 text = { Text(stringResource(R.string.wx_time_set_manually)) },
@@ -855,6 +866,14 @@ internal fun WechatChatWindow(
                 viewModel.deleteChat(chat.id)
                 onBack()
             },
+        )
+    }
+    if (contextInfoOpen) {
+        WxContextInfoDialog(
+            title = stringResource(R.string.wx_ctxinfo_title_chat),
+            subtitle = data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) },
+            sections = wxChatContextInfoSections(data, wxSettings, chat),
+            onDismiss = { contextInfoOpen = false },
         )
     }
     if (deleteChatConfirm) {

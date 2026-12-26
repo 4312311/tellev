@@ -2794,6 +2794,105 @@ object S {
     const val wx_nearby_worldbook_unchanged_body = "wx_nearby_worldbook_unchanged_body"
     const val wx_nearby_worldbook_unchanged_confirm = "wx_nearby_worldbook_unchanged_confirm"
     const val wx_nearby_scan_no_new = "wx_nearby_scan_no_new"
+    const val wx_map_ctx_fixed_inputs = "wx_map_ctx_fixed_inputs"
+    const val wx_map_ctx_fixed_inputs_desc = "wx_map_ctx_fixed_inputs_desc"
+    const val wx_map_ctx_fixed_protocol = "wx_map_ctx_fixed_protocol"
+    const val wx_map_ctx_fixed_protocol_desc = "wx_map_ctx_fixed_protocol_desc"
+    const val wx_map_ctx_fixed_sources = "wx_map_ctx_fixed_sources"
+    const val wx_map_ctx_fixed_sources_desc = "wx_map_ctx_fixed_sources_desc"
+    const val wx_nearby_ctx_fixed_place = "wx_nearby_ctx_fixed_place"
+    const val wx_nearby_ctx_fixed_place_desc = "wx_nearby_ctx_fixed_place_desc"
+    const val wx_nearby_ctx_fixed_me = "wx_nearby_ctx_fixed_me"
+    const val wx_nearby_ctx_fixed_me_desc = "wx_nearby_ctx_fixed_me_desc"
+    const val wx_nearby_ctx_fixed_constraints = "wx_nearby_ctx_fixed_constraints"
+    const val wx_nearby_ctx_fixed_constraints_desc = "wx_nearby_ctx_fixed_constraints_desc"
+    const val wx_nearby_ctx_fixed_verdict = "wx_nearby_ctx_fixed_verdict"
+    const val wx_nearby_ctx_fixed_verdict_desc = "wx_nearby_ctx_fixed_verdict_desc"
+    const val wx_nearby_ctx_fixed_scan = "wx_nearby_ctx_fixed_scan"
+    const val wx_nearby_ctx_fixed_scan_desc = "wx_nearby_ctx_fixed_scan_desc"
+    const val wx_nearby_ctx_refresh_fixed_list = "wx_nearby_ctx_refresh_fixed_list"
+    const val wx_nearby_ctx_refresh_fixed_list_desc = "wx_nearby_ctx_refresh_fixed_list_desc"
+    const val wx_nearby_ctx_refresh_fixed_place = "wx_nearby_ctx_refresh_fixed_place"
+    const val wx_nearby_ctx_refresh_fixed_place_desc = "wx_nearby_ctx_refresh_fixed_place_desc"
+    const val wx_nearby_ctx_refresh_fixed_anchor = "wx_nearby_ctx_refresh_fixed_anchor"
+    const val wx_nearby_ctx_refresh_fixed_anchor_desc = "wx_nearby_ctx_refresh_fixed_anchor_desc"
+    const val wx_nearby_ctx_feed_fixed_people = "wx_nearby_ctx_feed_fixed_people"
+    const val wx_nearby_ctx_feed_fixed_people_desc = "wx_nearby_ctx_feed_fixed_people_desc"
+    const val wx_nearby_ctx_feed_fixed_place = "wx_nearby_ctx_feed_fixed_place"
+    const val wx_nearby_ctx_feed_fixed_place_desc = "wx_nearby_ctx_feed_fixed_place_desc"
+    const val wx_nearby_ctx_feed_fixed_protocol = "wx_nearby_ctx_feed_fixed_protocol"
+    const val wx_nearby_ctx_feed_fixed_protocol_desc = "wx_nearby_ctx_feed_fixed_protocol_desc"
+    const val wx_nearby_ctx_activity_fixed_info = "wx_nearby_ctx_activity_fixed_info"
+    const val wx_nearby_ctx_activity_fixed_info_desc = "wx_nearby_ctx_activity_fixed_info_desc"
+    const val wx_nearby_ctx_activity_fixed_members = "wx_nearby_ctx_activity_fixed_members"
+    const val wx_nearby_ctx_activity_fixed_members_desc = "wx_nearby_ctx_activity_fixed_members_desc"
+    const val wx_nearby_ctx_activity_fixed_scene = "wx_nearby_ctx_activity_fixed_scene"
+    const val wx_nearby_ctx_activity_fixed_scene_desc = "wx_nearby_ctx_activity_fixed_scene_desc"
+    const val wx_ctxinfo_entry = "wx_ctxinfo_entry"
+    const val wx_ctxinfo_hint = "wx_ctxinfo_hint"
+    const val wx_ctxinfo_title_chat = "wx_ctxinfo_title_chat"
+    const val wx_ctxinfo_title_call = "wx_ctxinfo_title_call"
+    const val wx_ctxinfo_title_moments = "wx_ctxinfo_title_moments"
+    const val wx_ctxinfo_on = "wx_ctxinfo_on"
+    const val wx_ctxinfo_off = "wx_ctxinfo_off"
+    const val wx_ctxinfo_chat_history_title = "wx_ctxinfo_chat_history_title"
+    const val wx_ctxinfo_chat_history_desc = "wx_ctxinfo_chat_history_desc"
+    const val wx_ctxinfo_media_full = "wx_ctxinfo_media_full"
+    const val wx_ctxinfo_media_all = "wx_ctxinfo_media_all"
+    const val wx_ctxinfo_peer_title = "wx_ctxinfo_peer_title"
+    const val wx_ctxinfo_peer_desc = "wx_ctxinfo_peer_desc"
+    const val wx_ctxinfo_peer_summary = "wx_ctxinfo_peer_summary"
+    const val wx_ctxinfo_member_title = "wx_ctxinfo_member_title"
+    const val wx_ctxinfo_member_desc = "wx_ctxinfo_member_desc"
+    const val wx_ctxinfo_member_summary = "wx_ctxinfo_member_summary"
+    const val wx_ctxinfo_nearby_title = "wx_ctxinfo_nearby_title"
+    const val wx_ctxinfo_nearby_desc = "wx_ctxinfo_nearby_desc"
+    const val wx_ctxinfo_story_title = "wx_ctxinfo_story_title"
+    const val wx_ctxinfo_story_desc = "wx_ctxinfo_story_desc"
+    const val wx_ctxinfo_worldbook_title = "wx_ctxinfo_worldbook_title"
+    const val wx_ctxinfo_worldbook_desc = "wx_ctxinfo_worldbook_desc"
+    const val wx_ctxinfo_wb_all = "wx_ctxinfo_wb_all"
+    const val wx_ctxinfo_wb_keyed = "wx_ctxinfo_wb_keyed"
+    const val wx_ctxinfo_wb_strip = "wx_ctxinfo_wb_strip"
+    const val wx_ctxinfo_wb_keep = "wx_ctxinfo_wb_keep"
+    const val wx_ctxinfo_profile_title = "wx_ctxinfo_profile_title"
+    const val wx_ctxinfo_profile_desc = "wx_ctxinfo_profile_desc"
+    const val wx_ctxinfo_me_title = "wx_ctxinfo_me_title"
+    const val wx_ctxinfo_me_desc = "wx_ctxinfo_me_desc"
+    const val wx_ctxinfo_prompts_title = "wx_ctxinfo_prompts_title"
+    const val wx_ctxinfo_prompts_desc = "wx_ctxinfo_prompts_desc"
+    const val wx_ctxinfo_jailbreak_title = "wx_ctxinfo_jailbreak_title"
+    const val wx_ctxinfo_jailbreak_on = "wx_ctxinfo_jailbreak_on"
+    const val wx_ctxinfo_jailbreak_off = "wx_ctxinfo_jailbreak_off"
+    const val wx_ctxinfo_jailbreak_desc = "wx_ctxinfo_jailbreak_desc"
+    const val wx_ctxinfo_location_title = "wx_ctxinfo_location_title"
+    const val wx_ctxinfo_location_desc = "wx_ctxinfo_location_desc"
+    const val wx_ctxinfo_activity_title = "wx_ctxinfo_activity_title"
+    const val wx_ctxinfo_activity_desc = "wx_ctxinfo_activity_desc"
+    const val wx_ctxinfo_call_history_title = "wx_ctxinfo_call_history_title"
+    const val wx_ctxinfo_call_history_desc = "wx_ctxinfo_call_history_desc"
+    const val wx_ctxinfo_call_context_title = "wx_ctxinfo_call_context_title"
+    const val wx_ctxinfo_call_context_desc = "wx_ctxinfo_call_context_desc"
+    const val wx_ctxinfo_call_frames_title = "wx_ctxinfo_call_frames_title"
+    const val wx_ctxinfo_call_frames_desc = "wx_ctxinfo_call_frames_desc"
+    const val wx_ctxinfo_moments_feed_title = "wx_ctxinfo_moments_feed_title"
+    const val wx_ctxinfo_moments_feed_desc = "wx_ctxinfo_moments_feed_desc"
+    const val wx_ctxinfo_moments_chat_title = "wx_ctxinfo_moments_chat_title"
+    const val wx_ctxinfo_moments_chat_desc = "wx_ctxinfo_moments_chat_desc"
+    const val wx_ctxinfo_moments_contacts_title = "wx_ctxinfo_moments_contacts_title"
+    const val wx_ctxinfo_moments_contacts_desc = "wx_ctxinfo_moments_contacts_desc"
+    const val wx_ctxinfo_moments_background_title = "wx_ctxinfo_moments_background_title"
+    const val wx_ctxinfo_moments_background_desc = "wx_ctxinfo_moments_background_desc"
+    const val wx_ctxinfo_moments_prompts_title = "wx_ctxinfo_moments_prompts_title"
+    const val wx_ctxinfo_moments_prompts_desc = "wx_ctxinfo_moments_prompts_desc"
+    const val wx_ctxinfo_moments_pending_title = "wx_ctxinfo_moments_pending_title"
+    const val wx_ctxinfo_moments_pending_desc = "wx_ctxinfo_moments_pending_desc"
+    const val wx_inject_scope_single = "wx_inject_scope_single"
+    const val wx_inject_scope_peer = "wx_inject_scope_peer"
+    const val wx_inject_scope_group = "wx_inject_scope_group"
+    const val wx_inject_scope_moments = "wx_inject_scope_moments"
+    const val wx_inject_scope_story = "wx_inject_scope_story"
+    const val wx_inject_scope_media = "wx_inject_scope_media"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2801,7 +2900,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2789).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2888).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5621,9 +5720,108 @@ object S {
         "wx_nearby_worldbook_unchanged_body" to R.string.wx_nearby_worldbook_unchanged_body,
         "wx_nearby_worldbook_unchanged_confirm" to R.string.wx_nearby_worldbook_unchanged_confirm,
         "wx_nearby_scan_no_new" to R.string.wx_nearby_scan_no_new,
+        "wx_map_ctx_fixed_inputs" to R.string.wx_map_ctx_fixed_inputs,
+        "wx_map_ctx_fixed_inputs_desc" to R.string.wx_map_ctx_fixed_inputs_desc,
+        "wx_map_ctx_fixed_protocol" to R.string.wx_map_ctx_fixed_protocol,
+        "wx_map_ctx_fixed_protocol_desc" to R.string.wx_map_ctx_fixed_protocol_desc,
+        "wx_map_ctx_fixed_sources" to R.string.wx_map_ctx_fixed_sources,
+        "wx_map_ctx_fixed_sources_desc" to R.string.wx_map_ctx_fixed_sources_desc,
+        "wx_nearby_ctx_fixed_place" to R.string.wx_nearby_ctx_fixed_place,
+        "wx_nearby_ctx_fixed_place_desc" to R.string.wx_nearby_ctx_fixed_place_desc,
+        "wx_nearby_ctx_fixed_me" to R.string.wx_nearby_ctx_fixed_me,
+        "wx_nearby_ctx_fixed_me_desc" to R.string.wx_nearby_ctx_fixed_me_desc,
+        "wx_nearby_ctx_fixed_constraints" to R.string.wx_nearby_ctx_fixed_constraints,
+        "wx_nearby_ctx_fixed_constraints_desc" to R.string.wx_nearby_ctx_fixed_constraints_desc,
+        "wx_nearby_ctx_fixed_verdict" to R.string.wx_nearby_ctx_fixed_verdict,
+        "wx_nearby_ctx_fixed_verdict_desc" to R.string.wx_nearby_ctx_fixed_verdict_desc,
+        "wx_nearby_ctx_fixed_scan" to R.string.wx_nearby_ctx_fixed_scan,
+        "wx_nearby_ctx_fixed_scan_desc" to R.string.wx_nearby_ctx_fixed_scan_desc,
+        "wx_nearby_ctx_refresh_fixed_list" to R.string.wx_nearby_ctx_refresh_fixed_list,
+        "wx_nearby_ctx_refresh_fixed_list_desc" to R.string.wx_nearby_ctx_refresh_fixed_list_desc,
+        "wx_nearby_ctx_refresh_fixed_place" to R.string.wx_nearby_ctx_refresh_fixed_place,
+        "wx_nearby_ctx_refresh_fixed_place_desc" to R.string.wx_nearby_ctx_refresh_fixed_place_desc,
+        "wx_nearby_ctx_refresh_fixed_anchor" to R.string.wx_nearby_ctx_refresh_fixed_anchor,
+        "wx_nearby_ctx_refresh_fixed_anchor_desc" to R.string.wx_nearby_ctx_refresh_fixed_anchor_desc,
+        "wx_nearby_ctx_feed_fixed_people" to R.string.wx_nearby_ctx_feed_fixed_people,
+        "wx_nearby_ctx_feed_fixed_people_desc" to R.string.wx_nearby_ctx_feed_fixed_people_desc,
+        "wx_nearby_ctx_feed_fixed_place" to R.string.wx_nearby_ctx_feed_fixed_place,
+        "wx_nearby_ctx_feed_fixed_place_desc" to R.string.wx_nearby_ctx_feed_fixed_place_desc,
+        "wx_nearby_ctx_feed_fixed_protocol" to R.string.wx_nearby_ctx_feed_fixed_protocol,
+        "wx_nearby_ctx_feed_fixed_protocol_desc" to R.string.wx_nearby_ctx_feed_fixed_protocol_desc,
+        "wx_nearby_ctx_activity_fixed_info" to R.string.wx_nearby_ctx_activity_fixed_info,
+        "wx_nearby_ctx_activity_fixed_info_desc" to R.string.wx_nearby_ctx_activity_fixed_info_desc,
+        "wx_nearby_ctx_activity_fixed_members" to R.string.wx_nearby_ctx_activity_fixed_members,
+        "wx_nearby_ctx_activity_fixed_members_desc" to R.string.wx_nearby_ctx_activity_fixed_members_desc,
+        "wx_nearby_ctx_activity_fixed_scene" to R.string.wx_nearby_ctx_activity_fixed_scene,
+        "wx_nearby_ctx_activity_fixed_scene_desc" to R.string.wx_nearby_ctx_activity_fixed_scene_desc,
+        "wx_ctxinfo_entry" to R.string.wx_ctxinfo_entry,
+        "wx_ctxinfo_hint" to R.string.wx_ctxinfo_hint,
+        "wx_ctxinfo_title_chat" to R.string.wx_ctxinfo_title_chat,
+        "wx_ctxinfo_title_call" to R.string.wx_ctxinfo_title_call,
+        "wx_ctxinfo_title_moments" to R.string.wx_ctxinfo_title_moments,
+        "wx_ctxinfo_on" to R.string.wx_ctxinfo_on,
+        "wx_ctxinfo_off" to R.string.wx_ctxinfo_off,
+        "wx_ctxinfo_chat_history_title" to R.string.wx_ctxinfo_chat_history_title,
+        "wx_ctxinfo_chat_history_desc" to R.string.wx_ctxinfo_chat_history_desc,
+        "wx_ctxinfo_media_full" to R.string.wx_ctxinfo_media_full,
+        "wx_ctxinfo_media_all" to R.string.wx_ctxinfo_media_all,
+        "wx_ctxinfo_peer_title" to R.string.wx_ctxinfo_peer_title,
+        "wx_ctxinfo_peer_desc" to R.string.wx_ctxinfo_peer_desc,
+        "wx_ctxinfo_peer_summary" to R.string.wx_ctxinfo_peer_summary,
+        "wx_ctxinfo_member_title" to R.string.wx_ctxinfo_member_title,
+        "wx_ctxinfo_member_desc" to R.string.wx_ctxinfo_member_desc,
+        "wx_ctxinfo_member_summary" to R.string.wx_ctxinfo_member_summary,
+        "wx_ctxinfo_nearby_title" to R.string.wx_ctxinfo_nearby_title,
+        "wx_ctxinfo_nearby_desc" to R.string.wx_ctxinfo_nearby_desc,
+        "wx_ctxinfo_story_title" to R.string.wx_ctxinfo_story_title,
+        "wx_ctxinfo_story_desc" to R.string.wx_ctxinfo_story_desc,
+        "wx_ctxinfo_worldbook_title" to R.string.wx_ctxinfo_worldbook_title,
+        "wx_ctxinfo_worldbook_desc" to R.string.wx_ctxinfo_worldbook_desc,
+        "wx_ctxinfo_wb_all" to R.string.wx_ctxinfo_wb_all,
+        "wx_ctxinfo_wb_keyed" to R.string.wx_ctxinfo_wb_keyed,
+        "wx_ctxinfo_wb_strip" to R.string.wx_ctxinfo_wb_strip,
+        "wx_ctxinfo_wb_keep" to R.string.wx_ctxinfo_wb_keep,
+        "wx_ctxinfo_profile_title" to R.string.wx_ctxinfo_profile_title,
+        "wx_ctxinfo_profile_desc" to R.string.wx_ctxinfo_profile_desc,
+        "wx_ctxinfo_me_title" to R.string.wx_ctxinfo_me_title,
+        "wx_ctxinfo_me_desc" to R.string.wx_ctxinfo_me_desc,
+        "wx_ctxinfo_prompts_title" to R.string.wx_ctxinfo_prompts_title,
+        "wx_ctxinfo_prompts_desc" to R.string.wx_ctxinfo_prompts_desc,
+        "wx_ctxinfo_jailbreak_title" to R.string.wx_ctxinfo_jailbreak_title,
+        "wx_ctxinfo_jailbreak_on" to R.string.wx_ctxinfo_jailbreak_on,
+        "wx_ctxinfo_jailbreak_off" to R.string.wx_ctxinfo_jailbreak_off,
+        "wx_ctxinfo_jailbreak_desc" to R.string.wx_ctxinfo_jailbreak_desc,
+        "wx_ctxinfo_location_title" to R.string.wx_ctxinfo_location_title,
+        "wx_ctxinfo_location_desc" to R.string.wx_ctxinfo_location_desc,
+        "wx_ctxinfo_activity_title" to R.string.wx_ctxinfo_activity_title,
+        "wx_ctxinfo_activity_desc" to R.string.wx_ctxinfo_activity_desc,
+        "wx_ctxinfo_call_history_title" to R.string.wx_ctxinfo_call_history_title,
+        "wx_ctxinfo_call_history_desc" to R.string.wx_ctxinfo_call_history_desc,
+        "wx_ctxinfo_call_context_title" to R.string.wx_ctxinfo_call_context_title,
+        "wx_ctxinfo_call_context_desc" to R.string.wx_ctxinfo_call_context_desc,
+        "wx_ctxinfo_call_frames_title" to R.string.wx_ctxinfo_call_frames_title,
+        "wx_ctxinfo_call_frames_desc" to R.string.wx_ctxinfo_call_frames_desc,
+        "wx_ctxinfo_moments_feed_title" to R.string.wx_ctxinfo_moments_feed_title,
+        "wx_ctxinfo_moments_feed_desc" to R.string.wx_ctxinfo_moments_feed_desc,
+        "wx_ctxinfo_moments_chat_title" to R.string.wx_ctxinfo_moments_chat_title,
+        "wx_ctxinfo_moments_chat_desc" to R.string.wx_ctxinfo_moments_chat_desc,
+        "wx_ctxinfo_moments_contacts_title" to R.string.wx_ctxinfo_moments_contacts_title,
+        "wx_ctxinfo_moments_contacts_desc" to R.string.wx_ctxinfo_moments_contacts_desc,
+        "wx_ctxinfo_moments_background_title" to R.string.wx_ctxinfo_moments_background_title,
+        "wx_ctxinfo_moments_background_desc" to R.string.wx_ctxinfo_moments_background_desc,
+        "wx_ctxinfo_moments_prompts_title" to R.string.wx_ctxinfo_moments_prompts_title,
+        "wx_ctxinfo_moments_prompts_desc" to R.string.wx_ctxinfo_moments_prompts_desc,
+        "wx_ctxinfo_moments_pending_title" to R.string.wx_ctxinfo_moments_pending_title,
+        "wx_ctxinfo_moments_pending_desc" to R.string.wx_ctxinfo_moments_pending_desc,
+        "wx_inject_scope_single" to R.string.wx_inject_scope_single,
+        "wx_inject_scope_peer" to R.string.wx_inject_scope_peer,
+        "wx_inject_scope_group" to R.string.wx_inject_scope_group,
+        "wx_inject_scope_moments" to R.string.wx_inject_scope_moments,
+        "wx_inject_scope_story" to R.string.wx_inject_scope_story,
+        "wx_inject_scope_media" to R.string.wx_inject_scope_media,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2789).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2888).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8443,5 +8641,104 @@ object S {
         "wx_nearby_worldbook_unchanged_body" to "世界书内容没变化，重新扫描大概率不会出现新角色。仍要继续吗？",
         "wx_nearby_worldbook_unchanged_confirm" to "继续",
         "wx_nearby_scan_no_new" to "这次没有新角色：世界书里的角色都已经在附近的人里",
+        "wx_map_ctx_fixed_inputs" to "地图任务输入",
+        "wx_map_ctx_fixed_inputs_desc" to "初始化没有额外本地输入；重新生成会带现有地点名（★ = 用户改名，必须沿用）；增量修改带用户反馈原文与现有地点表（★/○ 标记）。固定注入，不受本页开关控制",
+        "wx_map_ctx_fixed_protocol" to "出图协议与地名规则",
+        "wx_map_ctx_fixed_protocol_desc" to "地点类型、尺寸、坐标、道路、片区、住宅金字塔、独栋数量与地点名唯一的 JSON 结构，全部写死在提示词里",
+        "wx_map_ctx_fixed_sources" to "世界书与正文的来源",
+        "wx_map_ctx_fixed_sources_desc" to "世界书选哪几本、条目与字数上限在「我 → 世界书」；正文层数与过滤在「我 → 剧情上下文」。本页开关只决定带不带这一段",
+        "wx_nearby_ctx_fixed_place" to "地点词典与住户",
+        "wx_nearby_ctx_fixed_place_desc" to "地图的地点词典（带类型注记）、同一地点已有谁、各处住着谁（独栋是否住满）固定注入",
+        "wx_nearby_ctx_fixed_me" to "我与此刻位置",
+        "wx_nearby_ctx_fixed_me_desc" to "微信昵称与描述、你现在的地点固定注入",
+        "wx_nearby_ctx_fixed_constraints" to "生成约束",
+        "wx_nearby_ctx_fixed_constraints_desc" to "性别、年龄、灰黑人群、本时段人数构成、点题文本、避重名（含黑名单）固定注入；设置在「我 → 地图与附近的人」或生成对话框里",
+        "wx_nearby_ctx_fixed_verdict" to "好友申请判定共用本组",
+        "wx_nearby_ctx_fixed_verdict_desc" to "通过 / 拒绝的判定读这一组开关，但只消费「我的身份」一节，没有单独设置页",
+        "wx_nearby_ctx_fixed_scan" to "世界书扫描不走本页",
+        "wx_nearby_ctx_fixed_scan_desc" to "固定带 角色卡 + 正文 + 我的身份 + 所选书的条目；入口在附近页「刷世界书」",
+        "wx_nearby_ctx_refresh_fixed_list" to "本轮待刷新名单",
+        "wx_nearby_ctx_refresh_fixed_list_desc" to "全部已过期的人（含已转正联系人）及各自档案、现地点、作息，固定注入",
+        "wx_nearby_ctx_refresh_fixed_place" to "地点词典与住户",
+        "wx_nearby_ctx_refresh_fixed_place_desc" to "地图的地点词典与各处住着谁，用来补齐作息、拆分独栋住户",
+        "wx_nearby_ctx_refresh_fixed_anchor" to "时间与我的动作",
+        "wx_nearby_ctx_refresh_fixed_anchor_desc" to "当前微信时间锚点、我最近的动作（点赞 / 发帖）；同城事件与主动敲门也在这次调用里一起产出",
+        "wx_nearby_ctx_feed_fixed_people" to "可发帖的人",
+        "wx_nearby_ctx_feed_fixed_people_desc" to "本地附近的人 + 联系人（名字即 ID），不受本页联系人 / 附近开关影响",
+        "wx_nearby_ctx_feed_fixed_place" to "地点与时段",
+        "wx_nearby_ctx_feed_fixed_place_desc" to "地图的地点词典、本时段同城事件、你现在的位置与时段，固定注入",
+        "wx_nearby_ctx_feed_fixed_protocol" to "动态协议",
+        "wx_nearby_ctx_feed_fixed_protocol_desc" to "每帖可带 location；图片 / 视频字段随「内容版本」，文字版不出现媒体字段",
+        "wx_nearby_ctx_activity_fixed_info" to "活动信息",
+        "wx_nearby_ctx_activity_fixed_info_desc" to "标题、说明、地点、开始时间、发起人、报名者与状态，固定注入",
+        "wx_nearby_ctx_activity_fixed_members" to "群成员档案",
+        "wx_nearby_ctx_activity_fixed_members_desc" to "拉黑的人除外；开场与到场消息按成员档案落",
+        "wx_nearby_ctx_activity_fixed_scene" to "开场规则",
+        "wx_nearby_ctx_activity_fixed_scene_desc" to "开场 / 到场不输出 JSON，按「名字: 内容」行；活动群之后的群聊也会持续注入活动信息",
+        "wx_ctxinfo_entry" to "上下文说明",
+        "wx_ctxinfo_hint" to "这些是每次请求固定会带的材料；每条都写了去哪里调整。这里不能改开关的内容也一并列出",
+        "wx_ctxinfo_title_chat" to "聊天上下文",
+        "wx_ctxinfo_title_call" to "视频通话上下文",
+        "wx_ctxinfo_title_moments" to "朋友圈上下文",
+        "wx_ctxinfo_on" to "携带",
+        "wx_ctxinfo_off" to "不携带",
+        "wx_ctxinfo_chat_history_title" to "聊天窗口历史",
+        "wx_ctxinfo_chat_history_desc" to "最近 %1\$d 条消息（含文字与媒体提示词）；%2\$s。改「我 → 注入量」",
+        "wx_ctxinfo_media_full" to "图片 / 视频提示词最近 %1\$d 条保留全文",
+        "wx_ctxinfo_media_all" to "图片 / 视频提示词全部保留全文",
+        "wx_ctxinfo_peer_title" to "TA 所在的群聊（仅私聊）",
+        "wx_ctxinfo_peer_desc" to "%1\$s。改「我 → 注入量 → TA 所在的群聊」",
+        "wx_ctxinfo_peer_summary" to "每群最多 %1\$d 条、取最近 %2\$d 个群、时间窗 %3\$s、总字数预算 %4\$d",
+        "wx_ctxinfo_member_title" to "群成员与你的私聊（仅群聊）",
+        "wx_ctxinfo_member_desc" to "%1\$s。改「我 → 注入量 → 群内成员的私聊」",
+        "wx_ctxinfo_member_summary" to "每人最多 %1\$d 条、时间窗 %2\$s",
+        "wx_ctxinfo_nearby_title" to "陌生人框架（附近聊天）",
+        "wx_ctxinfo_nearby_desc" to "陌生人的完整档案、此刻地点、敲门理由与历史固定拼入；条数跟私聊窗口走",
+        "wx_ctxinfo_story_title" to "最近正文",
+        "wx_ctxinfo_story_desc" to "%1\$s；层数 %2\$d；过滤：%3\$s。改「我 → 剧情上下文」",
+        "wx_ctxinfo_worldbook_title" to "世界书",
+        "wx_ctxinfo_worldbook_desc" to "本会话挂 %1\$d 本；%2\$s；字数上限 %3\$d（0 = 不限）；脚本%4\$s。改「我 → 世界书」",
+        "wx_ctxinfo_wb_all" to "勾选条目全量注入",
+        "wx_ctxinfo_wb_keyed" to "常驻 + 关键词命中才注入",
+        "wx_ctxinfo_wb_strip" to "发送前去掉",
+        "wx_ctxinfo_wb_keep" to "原文照发",
+        "wx_ctxinfo_profile_title" to "人物档案",
+        "wx_ctxinfo_profile_desc" to "联系人 / 群成员的统一档案；附近聊天带陌生人完整档案。固定注入，拉黑的人除外",
+        "wx_ctxinfo_me_title" to "我的身份",
+        "wx_ctxinfo_me_desc" to "微信昵称与描述（不是正文身份）。改「我 → 资料」",
+        "wx_ctxinfo_prompts_title" to "提示词",
+        "wx_ctxinfo_prompts_desc" to "私聊 / 群聊槽位与内容版本。改「我 → 提示词」",
+        "wx_ctxinfo_jailbreak_title" to "强力破限模式",
+        "wx_ctxinfo_jailbreak_on" to "已开；预设：%1\$s",
+        "wx_ctxinfo_jailbreak_off" to "未开（微信回复走普通拼装）",
+        "wx_ctxinfo_jailbreak_desc" to "%1\$s。改「我 → 提示词」",
+        "wx_ctxinfo_location_title" to "位置声明",
+        "wx_ctxinfo_location_desc" to "双方此刻地点与微信时段，固定拼在请求末尾；没有地图时省略",
+        "wx_ctxinfo_activity_title" to "活动信息（仅活动群）",
+        "wx_ctxinfo_activity_desc" to "活动标题、说明、地点、开始时间、发起人、报名者与状态，固定注入",
+        "wx_ctxinfo_call_history_title" to "聊天记录",
+        "wx_ctxinfo_call_history_desc" to "与私聊窗口同一条上限（最近 %1\$d 条）。通话台词与动作句进下一轮，纯画面帧不进文字记录。改「我 → 注入量」",
+        "wx_ctxinfo_call_context_title" to "通话触发语境",
+        "wx_ctxinfo_call_context_desc" to "每轮固定追加通话已进行时长、通话场景与通话规则；不可关闭",
+        "wx_ctxinfo_call_frames_title" to "画面与透视",
+        "wx_ctxinfo_call_frames_desc" to "画面提示词随「内容版本」；透视图由 AI 在画面行后写 [image_xray]，系统只负责生图。固定，无开关",
+        "wx_ctxinfo_moments_feed_title" to "朋友圈现状",
+        "wx_ctxinfo_moments_feed_desc" to "最近 %1\$d 条动态与评论（上限固定），含媒体提示词摘要",
+        "wx_ctxinfo_moments_chat_title" to "聊天记录",
+        "wx_ctxinfo_moments_chat_desc" to "时间窗 %1\$s、每个会话最多 %2\$d 条。改「我 → 注入量 → 朋友圈」",
+        "wx_ctxinfo_moments_contacts_title" to "联系人档案",
+        "wx_ctxinfo_moments_contacts_desc" to "全体未拉黑联系人的完整档案。固定注入",
+        "wx_ctxinfo_moments_background_title" to "剧情背景",
+        "wx_ctxinfo_moments_background_desc" to "正文会话的角色卡背景。固定",
+        "wx_ctxinfo_moments_prompts_title" to "朋友圈提示词",
+        "wx_ctxinfo_moments_prompts_desc" to "朋友圈槽位与内容版本。改「我 → 提示词」",
+        "wx_ctxinfo_moments_pending_title" to "待互动摘要",
+        "wx_ctxinfo_moments_pending_desc" to "生成互动时额外带上你发过 / 评论过、还欠回复的帖子摘要。固定",
+        "wx_inject_scope_single" to "作用于私聊回复、视频通话与「附近聊天」；地图 / 附近 / 动态等模块任务用各自上下文页里的条数",
+        "wx_inject_scope_peer" to "只作用于私聊回复；群聊窗口与模块任务不带",
+        "wx_inject_scope_group" to "只作用于群聊回复与 AI 代发",
+        "wx_inject_scope_moments" to "只作用于朋友圈刷新 / 互动；聊天回复不受影响",
+        "wx_inject_scope_story" to "只作用于正文请求里的微信内容（{{wx...}}），不改变微信侧回复",
+        "wx_inject_scope_media" to "作用于聊天与朋友圈请求里的图片 / 视频提示词；模块任务不带媒体提示词",
     )
 }

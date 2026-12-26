@@ -71,6 +71,7 @@ import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.feature.wechat.LocalWxPalette
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxBadge
+import app.tellev.feature.wechat.WxFixedContextSection
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
@@ -638,6 +639,8 @@ internal fun WechatMapPage(
                 // 读 viewModel.settings.value 再改：连点不丢改动（capture 的 mapSettings 会过期）。
                 viewModel.saveSettings(viewModel.settings.value.copy(mapContext = next))
             },
+            // 固定必带节（2026-12-26，参照剧情分支口径）：任务输入 / 出图协议 / 来源控制点。
+            fixedSections = mapFixedSections(),
             onDismiss = { showContextSettings = false },
         )
     }
@@ -943,3 +946,26 @@ private fun WxMapRenameDialog(title: String, initial: String, onDismiss: () -> U
         dismissText = stringResource(R.string.wx_cancel),
     )
 }
+
+/**
+ * 地图上下文页的固定必带节（2026-12-26，参照剧情分支的上下文面板口径）：初始化 / 全量 /
+ * 增量三种请求各自的本地输入、写死在提示词里的出图协议，以及世界书 / 正文真正的控制点。
+ * 这些都没有开关，只列出来让用户知道请求里恒有什么、去哪里管。
+ */
+private fun mapFixedSections(): List<WxFixedContextSection> = listOf(
+    WxFixedContextSection(
+        "mapInputs",
+        R.string.wx_map_ctx_fixed_inputs,
+        R.string.wx_map_ctx_fixed_inputs_desc,
+    ),
+    WxFixedContextSection(
+        "mapProtocol",
+        R.string.wx_map_ctx_fixed_protocol,
+        R.string.wx_map_ctx_fixed_protocol_desc,
+    ),
+    WxFixedContextSection(
+        "mapSources",
+        R.string.wx_map_ctx_fixed_sources,
+        R.string.wx_map_ctx_fixed_sources_desc,
+    ),
+)
