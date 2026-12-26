@@ -1883,6 +1883,8 @@ object WechatPromptKit {
         historyText: String = "",
         peerGroupText: String = "",
         memberPrivateText: String = "",
+        /** 用户和对端互动过的动态 / 朋友圈（与聊天回复同一份材料）。 */
+        interactionBlock: String = "",
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildChatMacros(data, chat, nowMillis)
@@ -1937,6 +1939,7 @@ object WechatPromptKit {
         if (characterContext.isNotBlank()) sb.append("\n【剧情背景】\n$characterContext\n")
         if (storyContext.isNotBlank()) sb.append("\n【最近剧情】\n$storyContext\n")
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
+        if (interactionBlock.isNotBlank()) sb.append("\n").append(interactionBlock).append("\n")
         return parts.joinToString("\n\n") + "\n\n" + sb.toString()
     }
 
@@ -2409,6 +2412,18 @@ object WechatPromptKit {
      *    每行怎么读、<wechat> 块是当时回复的原样。背景材料和「历史从这开始」的标注
      *    分开各占一个节点，历史开头有明确的边界。
      */
+    /**
+     * 预设模式里额外背景楼层（活动 / 互动）的插入位：有 [wxp-bg] 背景块时插在它之后，
+     * 否则插在「历史从这开始」说明行 [wxp-head] **之前**——不能落到说明行与第一条历史
+     * 之间，破坏历史边界（2026-12-26 复核）。
+     */
+    fun presetBackgroundInsertAt(baseFloors: List<ChatMessage>): Int {
+        val bg = baseFloors.indexOfFirst { it.id == "wxp-bg" }
+        if (bg >= 0) return bg + 1
+        val head = baseFloors.indexOfFirst { it.id == "wxp-head" }
+        return if (head >= 0) head else baseFloors.size
+    }
+
     fun presetModeHeaderFloors(
         data: WechatData,
         chat: WxChat,
@@ -2495,6 +2510,7 @@ object WechatPromptKit {
      * 调用方把它作为请求最后一条 system——预设带 assistant 预填时插在预填之前。
      * [locationSection]（2026-12-25）：窗口的位置声明段（单聊 [WechatLocationPrompt.singleChatTailSection] /
      * 群聊 [WechatLocationPrompt.groupChatTailSection]），垫在优先级声明之后、整条尾注的最末；没地图传空。
+     * 群聊两者（活动段 + 位置段）会同时出现，顺序是 活动信息 → 位置声明。
      */
     fun presetModeTail(
         settings: WechatSettings,

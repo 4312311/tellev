@@ -197,6 +197,7 @@ fun wxModuleTaskPositioning(kind: String): String = when (kind) {
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING -> "为刚建好的活动群写下群成员的开场消息"
     WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> "写下活动开始时各参与者到场的消息"
     WxModuleTaskKinds.COMMENT_REPLY -> "以动态作者的身份回复用户在帖子下的评论"
+    WxModuleTaskKinds.FEED_INTERACTIONS -> "以多条动态各自作者的身份回复用户在各帖下的评论"
     WxModuleTaskKinds.VERDICT -> "判断是否通过这位陌生人的好友申请"
     WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> "把一段剧情分支总结成主线可读的事件回顾"
     else -> "完成一次微信后台任务"

@@ -117,7 +117,9 @@ internal fun WxNearbyProfileSheet(
                         name = person.name,
                         size = 64.dp,
                         corner = 12.dp,
-                        modifier = Modifier.clickable(enabled = avatarFile != null) { avatarPreview = true },
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = avatarFile != null) { avatarPreview = true },
                     )
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,9 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -196,9 +196,11 @@ internal fun WxNearbyPersonCard(
                     )
                 }
                 if (person.isNew && !unreadNow) {
-                    // 新人标记（2026-12-26 用户要求）：改成与私聊语音播放同形态的「光环」——
-                    // 贴着头像的一明一暗呼吸 + 柔色底 + 轻微放大，不向外扩散；参数整体加强
-                    // （更快的周期 / 更宽的明暗差 / 更粗的描边 / 更大缩放），比语音那套更醒目。
+                    // 新人标记（2026-12-26 用户要求，复核后修正）：与私聊语音播放同形态的
+                    // 「光环」——贴着头像外沿的一明一暗呼吸 + 柔色底，不向外扩散。光环必须
+                    // 画在头像包围盒**之外**（画在同一 50dp 内会被后绘制的头像整块盖住，描边
+                    // 也会被自身 clip 裁掉一半），所以用 drawBehind 在头像外侧画外扩圆角环；
+                    // pulse 只在绘制 lambda 里读取，避免无限动画每帧触发重组。
                     val pulse by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
                         initialValue = 0.15f,
                         targetValue = 0.95f,
@@ -208,18 +210,29 @@ internal fun WxNearbyPersonCard(
                         ),
                         label = "wx-nearby-new-alpha",
                     )
-                    val haloShape = RoundedCornerShape(11.dp)
                     Box(
                         Modifier
                             .size(50.dp)
-                            .graphicsLayer {
-                                val s = 1f + 0.10f * pulse
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .clip(haloShape)
-                            .background(red.copy(alpha = pulse * 0.22f))
-                            .border(3.dp, red.copy(alpha = pulse), haloShape),
+                            .drawBehind {
+                                val p = pulse
+                                val expand = 4.dp.toPx()
+                                val ringTopLeft = Offset(-expand, -expand)
+                                val ringSize = Size(size.width + expand * 2, size.height + expand * 2)
+                                val ringCorner = CornerRadius(13.dp.toPx())
+                                drawRoundRect(
+                                    color = red.copy(alpha = p * 0.22f),
+                                    topLeft = ringTopLeft,
+                                    size = ringSize,
+                                    cornerRadius = ringCorner,
+                                )
+                                drawRoundRect(
+                                    color = red.copy(alpha = p),
+                                    topLeft = ringTopLeft,
+                                    size = ringSize,
+                                    cornerRadius = ringCorner,
+                                    style = Stroke(3.dp.toPx()),
+                                )
+                            },
                     )
                 }
                 if (unreadNow) {

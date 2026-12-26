@@ -857,7 +857,7 @@ internal object WechatGreetingOps {
             settingsNearbyText, person, profileText, placeName, data, nowMillis, knockReason, mediaTier,
         )
         // 用户和这个陌生人真实互动过的动态 / 朋友圈（2026-12-26 拍板：没互动的不注入）。
-        WechatInteractionOps.interactedText(data, listOf(person.id), header = "你和这个陌生人互动过")
+        WechatInteractionOps.interactedText(data, listOf(person.id), header = "用户和这个陌生人互动过")
             .takeIf { it.isNotBlank() }
             ?.let { parts += it }
         if (historyText.isNotBlank()) {
@@ -958,11 +958,8 @@ internal object WechatGreetingOps {
             if (speech.isNotEmpty()) {
                 append("\n【你的说话习惯】").append(speech.joinToString(" / ") { "${it.first}：${it.second}" }).append("——全程保持。")
             }
-            val likedNos = person.moments.filter { WX_MOMENT_ME in it.likes }.map { it.no }
-            if (likedNos.isNotEmpty()) {
-                append("\n【我做过的事】")
-                append(likedNos.joinToString("、") { "给 TA 朋友圈的第 $it 条点过赞" }).append("。")
-            }
+            // 「给 TA 朋友圈第 N 条点过赞」已被 [WechatInteractionOps] 的互动段取代（带正文与点赞事实），
+            // 这里不再重复输出编号。
         }
         if (person.impressions.isNotEmpty()) {
             append("\n【你对用户的印象】").append(person.impressions.joinToString("、"))

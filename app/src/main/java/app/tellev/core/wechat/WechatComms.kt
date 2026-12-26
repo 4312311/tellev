@@ -1008,13 +1008,16 @@ class WechatComms(
         }.orEmpty()
         // 活动群（拍板 #10）：chat.id 是某活动的 groupId 时按 activityGroupContext 裁
         // 背景段（普通与预设同一份开关），并拼【活动信息】（恒注）+ 动态 / 我节。
-        val activity = data.activities.firstOrNull { it.groupId == chat.id }
+        // 活动群只可能是群聊；单聊 id 与活动 groupId 即便碰撞也不该套活动配置。
+        val activity = if (chat.type == WX_CHAT_GROUP) {
+            data.activities.firstOrNull { it.groupId == chat.id }
+        } else null
         val actCfg = activity?.let { settings.activityGroupContext }
         // 用户和聊天对象（群聊 = 群成员）在动态 / 朋友圈里真实互动过的事实（2026-12-26）。
         val interactionBlock = WechatInteractionOps.interactedText(
             data = data,
             peerIds = WechatPromptKit.chatMembers(chat),
-            header = if (chat.type == WX_CHAT_GROUP) "群成员和你互动过" else "你和 TA 在微信里的互动",
+            header = if (chat.type == WX_CHAT_GROUP) "群成员和用户互动过" else "用户和 TA 在微信里的互动",
         )
         return WechatPromptKit.buildChatSystemPrompt(
             settings = settings,
@@ -1108,7 +1111,7 @@ class WechatComms(
         val tail = if (callRound == null) {
             // 活动群（拍板 #10）：预设路径此前漏了【活动信息】段（普通路径在建 system prompt
             // 时插入）。尾注里补上，和普通模式保持同一份 activityInfoText。
-            val activityInfo = WechatActivityOps.activityInfoText(data, chat.id, nowMillis)
+            val activitySection = WechatActivityOps.activityInfoSection(data, chat, nowMillis)
             WechatPromptKit.presetModeTail(
                 settings, chat, WechatPromptKit.buildChatMacros(data, chat, nowMillis),
                 WechatPromptKit.worldBookHasImageRules(worldText),
@@ -1116,7 +1119,7 @@ class WechatComms(
                 callHistoryNote = WechatPromptKit.callHistoryGuard(data, chat, tier),
                 // 单聊 / 群聊（含临时会话）的位置声明段（2026-12-25：预设模式此前漏了；群聊 M3 补上）。
                 locationSection = chatLocationSection(data, chat),
-                activitySection = if (activityInfo.isBlank()) "" else "【活动信息】\n$activityInfo",
+                activitySection = activitySection,
             )
         } else {
             WechatPromptKit.presetModeCallTail(
@@ -1242,7 +1245,7 @@ class WechatComms(
         val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
         // 用户和这个陌生人真实互动过的动态 / 朋友圈（2026-12-26），垫在打招呼记录之前。
         val interactionBlock = WechatInteractionOps.interactedText(
-            data, listOf(person.id), header = "你和这个陌生人互动过",
+            data, listOf(person.id), header = "用户和这个陌生人互动过",
         )
         val interactionFloors = if (interactionBlock.isBlank()) emptyList() else listOf(
             ChatMessage(
@@ -1361,13 +1364,15 @@ class WechatComms(
         val strip = settings.worldBookStripScripts
         // 活动群（拍板 #10）：普通与预设两种模式按同一份 activityGroupContext 裁——
         // 上下文设置不因开破限就少管几样。
-        val actCfg = data.activities.firstOrNull { it.groupId == chat.id }?.let { settings.activityGroupContext }
+        val actCfg = if (chat.type == WX_CHAT_GROUP) {
+            data.activities.firstOrNull { it.groupId == chat.id }?.let { settings.activityGroupContext }
+        } else null
         // 用户和聊天对象（群聊 = 群成员）在动态 / 朋友圈里真实互动过的事实（2026-12-26）：
         // 预设模式没有可拼的 system，垫一个独立 system 楼层，普通模式同一份文本。
         val interactionBlock = WechatInteractionOps.interactedText(
             data = data,
             peerIds = WechatPromptKit.chatMembers(chat),
-            header = if (chat.type == WX_CHAT_GROUP) "群成员和你互动过" else "你和 TA 在微信里的互动",
+            header = if (chat.type == WX_CHAT_GROUP) "群成员和用户互动过" else "用户和 TA 在微信里的互动",
         )
         val actWorld = actCfg?.worldBook != false
         val actCharacter = actCfg?.character != false
@@ -1409,7 +1414,9 @@ class WechatComms(
                 createdAtMillis = 0L,
             ),
         )
-        val bgInsertAt = (baseFloors.indexOfFirst { it.id == "wxp-bg" } + 1).takeIf { it > 0 } ?: baseFloors.size
+        // 活动/互动楼层垫在「历史从这开始」说明行之前：有共同群聊背景块时插在背景块后，
+        // 否则插在 wxp-head 之前（不能落到说明行与第一条历史之间，破坏历史边界）。
+        val bgInsertAt = WechatPromptKit.presetBackgroundInsertAt(baseFloors)
         val floorsWithHeader = baseFloors.subList(0, bgInsertAt) + actFloors + interactionFloors +
             baseFloors.subList(bgInsertAt, baseFloors.size) + floors
         return PromptBuildRequest(
@@ -2161,6 +2168,11 @@ class WechatComms(
             val background = storyBackground(sessionId, data.userInfo.nickname)
             val worldText = buildWorldText(sessionId, settings, background)
             val historyText = WechatPromptKit.formatHistory(data, chat, settings.windowHistoryLimit(chat), mediaFullCount = settings.effectiveMediaPromptFullCount)
+            val interactionBlock = WechatInteractionOps.interactedText(
+                data = data,
+                peerIds = WechatPromptKit.chatMembers(chat),
+                header = if (chat.type == WX_CHAT_GROUP) "群成员和用户互动过" else "用户和 TA 在微信里的互动",
+            )
             val systemPrompt = WechatPromptKit.buildProxySendSystemPrompt(
                 settings = settings,
                 data = data,
@@ -2172,6 +2184,7 @@ class WechatComms(
                 historyText = historyText,
                 peerGroupText = settings.peerGroupText(data, chat),
                 memberPrivateText = settings.memberPrivateText(data, chat),
+                interactionBlock = interactionBlock,
                 expandNames = background::expand,
             )
             when (val generated = runGeneration(config, systemPrompt, UiStrings.get(S.wx_compose_user_turn) + "\n" + text, settings)) {

@@ -206,6 +206,12 @@ internal object WechatActivityOps {
      * 某活动的 `groupId` 时，普通路径在群成员名单之后插这段；预设路径走尾注注入。
      * `groupId` 不对应任何活动返回空串（调用方不插）。
      */
+    fun activityInfoSection(data: WechatData, chat: WxChat, nowMillis: Long): String {
+        if (chat.type != WX_CHAT_GROUP) return ""
+        val text = activityInfoText(data, chat.id, nowMillis)
+        return if (text.isBlank()) "" else "【活动信息】\n$text"
+    }
+
     fun activityInfoText(data: WechatData, groupId: String, nowMillis: Long): String {
         val activity = data.activities.firstOrNull { it.groupId == groupId } ?: return ""
         return buildString {

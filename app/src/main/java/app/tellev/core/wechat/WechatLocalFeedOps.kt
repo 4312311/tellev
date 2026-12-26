@@ -370,9 +370,9 @@ internal object WechatLocalFeedOps {
                                 text = trimmed,
                                 createdAtMillis = nowMillis,
                                 // 2026-12-26：评论先只落本地，攒成「待回复」等批量生成；
-                                // 自己发的帖没人可回，不标记。
-                                awaitingReply = post.authorId != WX_ME && post.authorKind != KIND_ME,
-                            )).take(MAX_COMMENTS),
+                                // 自己发的帖 / 作者已注销的帖没人可回，不标记。
+                                awaitingReply = isReplyableAuthor(data, post),
+                            )).takeLast(MAX_COMMENTS),
                         )
                     },
                 )
@@ -455,10 +455,7 @@ internal object WechatLocalFeedOps {
                     posts = feed.posts.map {
                         if (it.id != postId) it
                         else it.copy(
-                            comments = (it.comments + fresh).take(MAX_COMMENTS).map { comment ->
-                                // 作者回了：这条帖下用户的待回复评论一起清掉（批量一次处理一帖）。
-                                if (comment.authorId == WX_ME) comment.copy(awaitingReply = false) else comment
-                            },
+                            comments = (it.comments + fresh).takeLast(MAX_COMMENTS),
                         )
                     },
                 )
@@ -470,6 +467,13 @@ internal object WechatLocalFeedOps {
     // 批量互动（2026-12-26：评论只落本地，点「生成回复」一次请求处理全部欠回复的帖子）
     // ----------------------------------------------------------------------
 
+    /** 一帖是否还有能回评论的作者（自己发的帖 / 作者已注销的帖不算）。 */
+    fun isReplyableAuthor(data: WechatData, post: WxFeedPost): Boolean = when {
+        post.authorId == WX_ME || post.authorKind == KIND_ME -> false
+        post.authorKind == KIND_CONTACT -> data.contact(post.authorId) != null
+        else -> data.nearbyPeople.any { it.id == post.authorId }
+    }
+
     /** 送进批量回复请求的一帖（[comments] = 该帖下用户还没被回复的评论文本）。 */
     data class PendingInteraction(
         val postId: String,
@@ -478,21 +482,22 @@ internal object WechatLocalFeedOps {
         val placeName: String,
         /** 用户在该帖下等待回复的评论（1~N 条，按时间先后）。 */
         val comments: List<String>,
+        /** 这次请求覆盖的评论 id：落档时只清这些，生成期间新加的评论继续待回复。 */
+        val commentIds: Set<String>,
         /** 同一作者其他被用户点过赞的动态摘要（只作为「对方已经知道」的背景，不要求回复）。 */
         val likedPosts: List<String> = emptyList(),
     )
 
-    /** 待回复数（动态页顶部提示条显示；作者已注销的帖子也算，生成时一并清掉）。 */
+    /** 待回复数（动态页顶部提示条显示；作者已注销 / 自己发的帖不计）。 */
     fun awaitingCount(data: WechatData): Int =
-        data.localFeed?.posts.orEmpty().sumOf { post -> post.comments.count { it.authorId == WX_ME && it.awaitingReply } }
+        data.localFeed?.posts.orEmpty()
+            .filter { isReplyableAuthor(data, it) }
+            .sumOf { post -> post.comments.count { it.authorId == WX_ME && it.awaitingReply } }
 
-    /** 按帖子聚合待回复评论（保持帖子在墙上的顺序）。 */
-    fun pendingInteractions(data: WechatData): List<Pair<WxFeedPost, List<String>>> =
-        data.localFeed?.posts.orEmpty().mapNotNull { post ->
-            val comments = post.comments
-                .filter { it.authorId == WX_ME && it.awaitingReply }
-                .map { it.text.trim() }
-                .filter { it.isNotEmpty() }
+    /** 按帖子聚合待回复评论（保持帖子在墙上的顺序；作者不可回的帖跳过）。 */
+    fun pendingInteractions(data: WechatData): List<Pair<WxFeedPost, List<WxFeedComment>>> =
+        data.localFeed?.posts.orEmpty().filter { isReplyableAuthor(data, it) }.mapNotNull { post ->
+            val comments = post.comments.filter { it.authorId == WX_ME && it.awaitingReply && it.text.isNotBlank() }
             if (comments.isEmpty()) null else post to comments
         }
 
@@ -506,9 +511,10 @@ internal object WechatLocalFeedOps {
         dayPart: String,
         ctx: WxModuleContext = WxModuleContext(),
     ): WxModulePrompt {
+        // 注意：模块任务首条已声明「不是角色扮演」，这里不要再用「扮演」措辞。
         val head = wxModulePromptHead(WxModuleTaskKinds.FEED_INTERACTIONS) + "\n\n" +
-            "微信「同城动态」里，用户在多条动态下留了言。你分别扮演这些帖子的作者本人，" +
-            "每个编号只由该帖作者回复；不同帖子的作者可能不是同一个人，不要串人设、不要替别人回复。"
+            "微信「同城动态」里，用户在多条动态下留了言。下面每帖只由该帖作者本人给出回复；" +
+            "不同帖子的作者可能不是同一个人，不要串人设、不要替别人回复。"
         val materials = wxModuleMaterials(
             ctx.toText(listOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)),
             buildString {
@@ -544,7 +550,8 @@ internal object WechatLocalFeedOps {
         val out = mutableListOf<BatchReply>()
         for (element in array) {
             val item = element as? JsonObject ?: continue
-            val index = item.text("post").trim().toIntOrNull() ?: continue
+            // 宽容读取编号：模型可能写 "1"、"1号"、"第1帖"、1.0（与全仓 WechatJson 口径一致）。
+            val index = item.intOrNull("post") ?: continue
             if (index !in 1..postCount) continue
             val text = item.text("text").trim().take(REPLY_MAX_CHARS)
             if (text.isEmpty()) continue
@@ -595,8 +602,9 @@ internal object WechatLocalFeedOps {
                         posts = feed.posts.map { post ->
                             if (post.id != item.postId) post
                             else post.copy(
-                                comments = (post.comments + fresh).take(MAX_COMMENTS).map { comment ->
-                                    if (comment.authorId == WX_ME) comment.copy(awaitingReply = false) else comment
+                                comments = (post.comments + fresh).takeLast(MAX_COMMENTS).map { comment ->
+                                    // 只清这次请求真正覆盖的评论；生成期间新加的评论继续待回复。
+                                    if (comment.id in item.commentIds) comment.copy(awaitingReply = false) else comment
                                 },
                             )
                         },

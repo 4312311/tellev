@@ -57,6 +57,16 @@ class WechatPromptKitTest {
         assertFalse(prompt.contains("群成员名单："))
     }
 
+    @Test fun `preset background insert keeps the history-start marker ahead of history`() {
+        fun floor(id: String) = ChatMessage(id = id, role = MessageRole.System, name = "", content = id, createdAtMillis = 0L)
+        // 有共同群聊背景块：插在背景块之后。
+        assertEquals(2, WechatPromptKit.presetBackgroundInsertAt(listOf(floor("wxp-world"), floor("wxp-bg"), floor("wxp-head"))))
+        // 没有背景块：插在「历史从这开始」之前（不是之后）。
+        assertEquals(1, WechatPromptKit.presetBackgroundInsertAt(listOf(floor("wxp-world"), floor("wxp-head"))))
+        assertEquals(0, WechatPromptKit.presetBackgroundInsertAt(listOf(floor("wxp-head"))))
+        assertEquals(0, WechatPromptKit.presetBackgroundInsertAt(emptyList()))
+    }
+
     @Test fun `interaction block sits between world settings and the persona`() {
         val contact = contact("p1", "林雨")
         val block = "【你和 TA 在微信里的互动】\n（只列真实互动）\n- 同城动态｜林雨：咖啡新豆到了｜用户赞过这条"

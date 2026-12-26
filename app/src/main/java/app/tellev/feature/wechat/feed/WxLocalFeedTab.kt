@@ -70,6 +70,7 @@ internal fun WxLocalFeedTab(
     val module = viewModel.feedModule
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
+    val interactionsBusy by module.interactionsBusy.collectAsState()
     val notice by module.notice.collectAsState()
 
     var postDraft by rememberSaveable { mutableStateOf("") }
@@ -120,7 +121,7 @@ internal fun WxLocalFeedTab(
                             text = stringResource(R.string.wx_feed_interactions_awaiting, awaiting),
                             actionText = stringResource(R.string.wx_feed_generate_interactions),
                             onAction = { module.generateInteractions() },
-                            busy = busy,
+                            busy = interactionsBusy,
                         )
                     }
                 }

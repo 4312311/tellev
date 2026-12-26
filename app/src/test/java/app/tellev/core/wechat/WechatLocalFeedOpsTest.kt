@@ -300,7 +300,7 @@ class WechatLocalFeedOpsTest {
 
         val pending = WechatLocalFeedOps.pendingInteractions(commented)
         assertEquals(1, pending.size)
-        assertEquals(listOf("求带一杯"), pending.single().second)
+        assertEquals(listOf("求带一杯"), pending.single().second.map { it.text })
 
         val items = listOf(
             WechatLocalFeedOps.PendingInteraction(
@@ -309,6 +309,7 @@ class WechatLocalFeedOpsTest {
                 postText = "新豆子到了",
                 placeName = "猫咖啡",
                 comments = listOf("求带一杯"),
+                commentIds = setOf(commented.localFeed!!.posts.single().comments.single().id),
             ),
         )
         val prompt = WechatLocalFeedOps.buildBatchReplyPrompt(items, myName = "江棠", dayPart = "晚上").joined()
@@ -326,6 +327,54 @@ class WechatLocalFeedOpsTest {
         assertTrue(after.localFeed!!.posts.single().comments.last().fromAi)
     }
 
+    @Test fun `comment added while batch is in flight stays awaiting`() {
+        val post = WxFeedPost(id = "p1", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "新豆子到了")
+        val first = WechatLocalFeedOps.withUserComment(dataWith(posts = listOf(post)), "p1", "第一条", now)
+        val firstComment = first.localFeed!!.posts.single().comments.single()
+        val items = listOf(
+            WechatLocalFeedOps.PendingInteraction(
+                postId = "p1",
+                author = WechatLocalFeedOps.FeedAuthor("n1", "林夏", WechatLocalFeedOps.KIND_NEARBY),
+                postText = post.text,
+                placeName = "",
+                comments = listOf("第一条"),
+                commentIds = setOf(firstComment.id),
+            ),
+        )
+        // 生成请求在途时用户又发了一条（模拟并发落档）。
+        val second = WechatLocalFeedOps.withUserComment(first, "p1", "第二条", now + 1)
+        val (after, _) = WechatLocalFeedOps.withBatchReplies(
+            second, items,
+            WechatLocalFeedOps.parseBatchReplies("""{"replies":[{"post":1,"text":"回第一条"}]}""", 1),
+            now + 2,
+        )
+        val comments = after.localFeed!!.posts.single().comments
+        assertFalse(comments.first { it.text == "第一条" }.awaitingReply)
+        assertTrue(comments.first { it.text == "第二条" }.awaitingReply)
+        assertEquals(1, WechatLocalFeedOps.awaitingCount(after))
+    }
+
+    @Test fun `comment cap keeps the newest comments`() {
+        val full = (1..WechatLocalFeedOps.MAX_COMMENTS).map {
+            WxFeedComment(id = "c$it", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "旧$it", createdAtMillis = now)
+        }
+        val post = WxFeedPost(id = "p1", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "新豆子到了", comments = full)
+        val updated = WechatLocalFeedOps.withUserComment(dataWith(posts = listOf(post)), "p1", "最新一条", now + 1)
+        val comments = updated.localFeed!!.posts.single().comments
+        assertEquals(WechatLocalFeedOps.MAX_COMMENTS, comments.size)
+        assertEquals("最新一条", comments.last().text)
+        assertTrue(comments.last().awaitingReply)
+        assertEquals(1, WechatLocalFeedOps.awaitingCount(updated))
+    }
+
+    @Test fun `authorless post comments are not counted as awaiting`() {
+        val post = WxFeedPost(id = "p1", authorId = "gone", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "已注销")
+        val commented = WechatLocalFeedOps.withUserComment(dataWith(posts = listOf(post)), "p1", "有人吗", now)
+        assertFalse(commented.localFeed!!.posts.single().comments.single().awaitingReply)
+        assertEquals(0, WechatLocalFeedOps.awaitingCount(commented))
+        assertTrue(WechatLocalFeedOps.pendingInteractions(commented).isEmpty())
+    }
+
     @Test fun `own post comments never wait for a reply`() {
         val mine = WxFeedPost(id = "p2", authorId = WX_ME, authorKind = WechatLocalFeedOps.KIND_ME, text = "我的帖")
         val commented = WechatLocalFeedOps.withUserComment(dataWith(posts = listOf(mine)), "p2", "自己顶一下", now)
@@ -335,7 +384,7 @@ class WechatLocalFeedOpsTest {
 
     @Test fun `batch reply parser drops bad indexes and caps each post at two`() {
         val parsed = WechatLocalFeedOps.parseBatchReplies(
-            """{"replies":[{"post":0,"text":"越界"},{"post":3,"text":"越界"},{"post":1,"text":"一"},{"post":2,"text":"二"},{"post":1,"text":"三"},{"post":1,"text":"四"}]}""",
+            """{"replies":[{"post":0,"text":"越界"},{"post":3,"text":"越界"},{"post":"1号","text":"一"},{"post":2.0,"text":"二"},{"post":1,"text":"三"},{"post":1,"text":"四"}]}""",
             2,
         )
         assertEquals(3, parsed.size)

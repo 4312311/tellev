@@ -27,11 +27,18 @@ class WechatInteractionOpsTest {
     )
 
     private val contact = WxContact(id = "阿澄", nickname = "阿澄")
+    /** 同名关联：附近档案 id 与既有联系人 id 不同，但 promotedContactId 指向联系人。 */
+    private val linkedNearby = WxNearbyPerson(
+        id = "wxn-1",
+        name = "阿澄",
+        source = "generated",
+        promotedContactId = "阿澄",
+    )
 
     private fun data(): WechatData = WechatData(
         userInfo = WxUserInfo(nickname = "江棠"),
         contacts = listOf(contact),
-        nearbyPeople = listOf(nearby),
+        nearbyPeople = listOf(nearby, linkedNearby),
         localFeed = WxLocalFeed(
             posts = listOf(
                 WxFeedPost(
@@ -49,6 +56,10 @@ class WechatInteractionOpsTest {
                         WxFeedComment(id = "fc1", authorId = "n1", authorKind = WechatLocalFeedOps.KIND_NEARBY, text = "不错"),
                     ),
                     createdAtMillis = now - 30,
+                ),
+                WxFeedPost(
+                    id = "f4", authorId = "wxn-1", authorKind = WechatLocalFeedOps.KIND_NEARBY,
+                    text = "关联前的动态", likes = listOf(WX_ME), createdAtMillis = now - 35,
                 ),
             ),
         ),
@@ -94,6 +105,36 @@ class WechatInteractionOpsTest {
         assertTrue(text.contains("咖啡新豆到了"))
         assertFalse(text.contains("阿澄的圈"))
         assertFalse(text.contains("阿澄赞过这条"))
+        assertFalse(text.contains("关联前的动态"))
+    }
+
+    @Test fun `same-name linked ids are treated as one person`() {
+        // 联系人 id 查：要带上档案 id 的旧动态。
+        val byContact = WechatInteractionOps.interactedText(data(), listOf("阿澄"))
+        assertTrue(byContact.contains("关联前的动态"))
+        // 档案 id 查：要带上联系人 id 的朋友圈互动。
+        val byPerson = WechatInteractionOps.interactedText(data(), listOf("wxn-1"))
+        assertTrue(byPerson.contains("阿澄的圈"))
+        assertTrue(byPerson.contains("关联前的动态"))
+    }
+
+    @Test fun `blocked contact is filtered out`() {
+        val blocked = data().copy(contacts = listOf(contact.copy(blocked = true)))
+        assertEquals("", WechatInteractionOps.interactedText(blocked, listOf("阿澄")))
+    }
+
+    @Test fun `prompt uses nickname not private remark`() {
+        val named = contact.copy(nickname = "林雨", remark = "小雨")
+        val post = WxFeedPost(
+            id = "f9", authorId = named.id, authorKind = WechatLocalFeedOps.KIND_CONTACT,
+            text = "备注名测试", likes = listOf(WX_ME), createdAtMillis = now - 5,
+        )
+        val text = WechatInteractionOps.interactedText(
+            data().copy(contacts = listOf(named), localFeed = WxLocalFeed(posts = listOf(post))),
+            listOf(named.id),
+        )
+        assertTrue(text.contains("林雨"))
+        assertFalse(text.contains("小雨"))
     }
 
     @Test fun `no peers or no interactions yields blank`() {

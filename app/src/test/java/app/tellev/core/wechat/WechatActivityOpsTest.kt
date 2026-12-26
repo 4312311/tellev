@@ -61,6 +61,18 @@ class WechatActivityOpsTest {
     // 发布与时间档位
     // ----------------------------------------------------------------------
 
+    @Test fun `activity info section only lands in its own group chat`() {
+        val activity = userActivity().copy(groupId = "g1")
+        val data = dataWith(activities = listOf(activity))
+        val group = WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "夜市群", memberIds = listOf("n1"))
+        val section = WechatActivityOps.activityInfoSection(data, group, now)
+        assertTrue(section.startsWith("【活动信息】"))
+        assertTrue(section.contains("活动：夜市逛吃"))
+        // 单聊 id 恰好撞上 groupId 也不算活动群（预设模式不再误命中）。
+        assertEquals("", WechatActivityOps.activityInfoSection(data, WxChat(id = "g1", type = WX_CHAT_SINGLE, contactId = "n1"), now))
+        assertEquals("", WechatActivityOps.activityInfoSection(data, group.copy(id = "g2"), now))
+    }
+
     @Test fun `time buckets resolve to soon tonight and tomorrow`() {
         assertEquals(now + hour, WechatActivityOps.resolveStartMillis(now, WechatActivityOps.BUCKET_SOON))
         // 今晚 = 当天 20:00（没过就是它，过了就是 2 小时后）。

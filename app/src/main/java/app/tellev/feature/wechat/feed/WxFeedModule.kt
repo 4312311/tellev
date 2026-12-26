@@ -41,6 +41,10 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
+    /** 只表示「批量生成互动回复」在跑：顶部待回复条的转圈绑它，不被刷新/召集抢走。 */
+    private val _interactionsBusy = MutableStateFlow(false)
+    val interactionsBusy: StateFlow<Boolean> = _interactionsBusy
+
     /** 一次性提示（已建群、好友占位说明等）；UI 弹层确认后 [clearNotice]。 */
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice
@@ -113,6 +117,12 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         host.scope.launch {
+            val snapshot = host.data.value
+            // 保留旧行为：微信时间没同步不落评论（否则评论文本会带 0 时间戳）。
+            if (!snapshot.timeSynced) {
+                host.reportError(UiStrings.get(S.wx_error_time_not_synced))
+                return@launch
+            }
             host.updatePhone { WechatLocalFeedOps.withUserComment(it, postId, trimmed, it.nowMillis) }
         }
     }
@@ -124,6 +134,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     fun generateInteractions() {
         if (_busy.value) return
         _busy.value = true
+        _interactionsBusy.value = true
         host.scope.launch {
             try {
                 val snapshot = host.data.value
@@ -135,12 +146,14 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 if (pending.isEmpty()) return@launch
                 val items = mutableListOf<WechatLocalFeedOps.PendingInteraction>()
                 val orphanPostIds = mutableSetOf<String>()
-                for ((post, comments) in pending) {
+                for ((post, pendingComments) in pending) {
                     val author = feedAuthorOf(snapshot, post)
                     if (author == null) {
                         orphanPostIds += post.id
                         continue
                     }
+                    val comments = pendingComments.map { it.text.trim() }
+                    val commentIds = pendingComments.mapTo(HashSet()) { it.id }
                     val likedPosts = snapshot.localFeed?.posts.orEmpty()
                         .filter {
                             it.id != post.id && it.authorId == post.authorId &&
@@ -154,13 +167,15 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         postText = post.text,
                         placeName = placeNameOf(snapshot, post.placeName),
                         comments = comments,
+                        commentIds = commentIds,
                         likedPosts = likedPosts,
                     )
                 }
-                if (items.isEmpty()) {
+                // 作者已注销的帖：发请求前就清掉，避免 AI 失败时提示条被不可回复的计数卡住。
+                if (orphanPostIds.isNotEmpty()) {
                     host.updatePhone { WechatLocalFeedOps.clearAwaitingForPosts(it, orphanPostIds) }
-                    return@launch
                 }
+                if (items.isEmpty()) return@launch
                 val sessionId = host.sessionId.value
                 val ctx = sessionId?.let {
                     runCatching {
@@ -206,7 +221,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     val (after, nearbyAuthors) = WechatLocalFeedOps.withBatchReplies(
                         data, items, parsed, data.nowMillis,
                     )
-                    var result = WechatLocalFeedOps.clearAwaitingForPosts(after, orphanPostIds)
+                    var result = after
                     nearbyAuthors.forEach { personId ->
                         result = WechatLocalFeedOps.withFeedChatNote(result, personId)
                     }
@@ -214,6 +229,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 }
             } finally {
                 _busy.value = false
+                _interactionsBusy.value = false
             }
         }
     }
