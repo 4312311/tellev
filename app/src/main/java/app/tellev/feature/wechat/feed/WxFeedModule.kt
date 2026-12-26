@@ -217,8 +217,9 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.reportError(UiStrings.get(S.wx_activity_no_candidates))
                     return@launch
                 }
+                // 2026-12-26：满员（名额 0）直接返回，不再按「至少 1 个」白跑一次 AI 请求。
                 val needed = WechatActivityOps.participantQuota(activity, activity.participantIds.size)
-                    .coerceAtLeast(1)
+                if (needed <= 0) return@launch
                 val ctx = sessionId?.let {
                     runCatching {
                         host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.RECRUIT), WxModuleTaskKinds.RECRUIT)
@@ -297,6 +298,16 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.reportError(UiStrings.get(S.wx_activity_no_candidates))
                     return@launch
                 }
+                // 2026-12-26：发起人不是用户时也进群、进开场名单，且开场第一句由发起人说。
+                val organizer = if (activity.organizerKind != WechatActivityOps.ORGANIZER_ME) {
+                    candidateOf(snapshot, activity.organizerId)
+                } else {
+                    null
+                }
+                val speakers = buildList {
+                    organizer?.let { add(it) }
+                    addAll(participantPeople.map { it.candidate })
+                }
                 val ctx = sessionId?.let {
                     runCatching {
                         host.comms.collectModuleContext(it, snapshot, moduleTaskMaterials(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING), WxModuleTaskKinds.ACTIVITY_GROUP_OPENING)
@@ -305,10 +316,11 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 val prompt = WechatActivityOps.buildGroupOpeningPrompt(
                     activity = activity,
                     placeName = placeNameOf(snapshot, activity.placeName),
-                    participants = participantPeople.map { it.candidate },
+                    participants = speakers,
                     myName = snapshot.userInfo.nickname.ifBlank { "User" },
                     dayPart = WechatNearbyGenerator.dayPartLabel(WechatTimeFormat.nearbySegmentKey(snapshot.nowMillis)),
                     ctx = ctx,
+                    organizerName = if (organizer != null) organizerNameOf(snapshot, activity) else "",
                 )
                 val reply = if (sessionId != null) {
                     host.comms.runModuleTask(
@@ -325,7 +337,14 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     host.comms.runModuleGeneration(prompt.joined(), WechatActivityOps.OPENING_USER_TURN)
                 }
                 val lines = if (reply.ok) {
-                    WechatActivityOps.parseOpeningLines(reply.text, participantPeople.map { it.candidate })
+                    val parsed = WechatActivityOps.parseOpeningLines(reply.text, speakers)
+                    // 发起人先说：AI 写了发起人的行就把它挪到第一行；没写不硬塞。
+                    if (organizer != null) {
+                        val first = parsed.indexOfFirst { it.senderId == organizer.id }
+                        if (first > 0) listOf(parsed[first]) + parsed.filterIndexed { i, _ -> i != first } else parsed
+                    } else {
+                        parsed
+                    }
                 } else {
                     host.reportError(reply.error)
                     emptyList()
@@ -597,6 +616,28 @@ internal class WxFeedModule(private val host: WxModuleHost) {
             }
         }
         return out
+    }
+
+    /** 任意 id（附近的人 / 联系人）→ 候选（人设文本），建群开场给发起人用；找不到返回 null。 */
+    private suspend fun candidateOf(data: WechatData, id: String): WechatActivityOps.Candidate? {
+        data.nearbyPeople.firstOrNull { it.id == id }?.let { person ->
+            return WechatActivityOps.Candidate(
+                id = person.id,
+                name = person.name,
+                persona = WechatGreetingProfile.personaOf(person, host).take(160),
+                placeName = person.placeName,
+                mood = person.mood?.mood.orEmpty(),
+            )
+        }
+        val contact = data.contact(id) ?: return null
+        return WechatActivityOps.Candidate(
+            id = contact.id,
+            name = contact.displayName(),
+            persona = WechatGreetingOps.contactPersonaText(data, contact).ifBlank {
+                WechatGreetingOps.contactRelationText(data, contact)
+            }.take(160),
+            placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
+        )
     }
 
     /** 一个参与者：附近的人 id（可能还没转正）与转正后的联系人 id（建群成员用）。 */

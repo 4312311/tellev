@@ -170,6 +170,8 @@ internal fun WxTopBar(
     titleAnnotated: androidx.compose.ui.text.AnnotatedString? = null,
     /** 副标题可点时提供（聊天窗的「时间未同步，点此手动设置」）。 */
     onSubtitleClick: (() -> Unit)? = null,
+    /** 有值时替代居中标题（如「附近的人 / 附近动态」页签），此时 [title] 不会被渲染。 */
+    center: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: Boolean = false,
 ) {
@@ -190,7 +192,10 @@ internal fun WxTopBar(
                 modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (titleAnnotated != null) {
+                if (center != null) {
+                    // 居中插槽（页签等）：宽度按内容自撑，两端图标不受挤占。
+                    center()
+                } else if (titleAnnotated != null) {
                     Text(
                         titleAnnotated,
                         fontSize = 17.sp,

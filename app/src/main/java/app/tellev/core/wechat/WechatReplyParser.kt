@@ -111,6 +111,13 @@ object WechatReplyParser {
     /** A block tag standing alone on a line (`<wechat …>`, `</wechat>`, `<moments>`, `<topics>`). */
     private val BARE_BLOCK_TAG = Regex("""^</?\s*(?:wechat|moments|topics)\b[^<>]*>$""", RegexOption.IGNORE_CASE)
 
+    /**
+     * 任意独占一行的包裹标签（`<game>` / `</game>` / `<location>` …）：包装结构，永远不是气泡。
+     * 兜底路径（没找到 `<wechat>` 块、整段当消息体）下，这类行以前会漏成「?」匿名气泡
+     * （2026-12-26 实炸：think 里的行内引用让位置块剥穿整段回复）。
+     */
+    private val STANDALONE_TAG_LINE = Regex("""^</?[A-Za-z][\w:-]*(?:\s[^<>]*)?>$""")
+
     /** One `name="value"` attribute of the opening tag (straight or curly quotes). */
     private val BLOCK_ATTR = Regex("""(\w+)\s*=\s*["“]([^"”]*)["”]""")
 
@@ -725,6 +732,8 @@ object WechatReplyParser {
             // A block tag on a line of its own is structure, never a message — even with a
             // stamp in front of it.
             if (BARE_BLOCK_TAG.containsMatchIn(line)) continue
+            // Any other standalone wrapper tag (`<game>`, `</game>`, `<location>` …) likewise.
+            if (STANDALONE_TAG_LINE.matches(line)) continue
             val blockDate = block.date
             if (time != null && blockDate != null && time.year == 0 && time.month == 0) {
                 time = ParsedTime(blockDate.year, blockDate.month, blockDate.day, time.hour, time.minute)
@@ -1405,6 +1414,8 @@ object WechatReplyParser {
         val profile: WxNearbyProfile? = null,
         /** JSON 协议附带的头像生图提示词（旧文本行没有）。 */
         val avatarPrompt: String = "",
+        /** 人群底色（2026-12-26）：JSON 协议带 shade；旧文本行没有，落 none。 */
+        val shade: String = WX_SHADE_NONE,
     )
 
     data class ParsedAvatarPrompt(val nickname: String, val prompt: String)
@@ -1468,6 +1479,7 @@ object WechatReplyParser {
                         persona = draft.profile.bio,
                         profile = draft.profile,
                         avatarPrompt = draft.avatarPrompt,
+                        shade = draft.shade,
                     )
                 }
                 if (parsed.isNotEmpty()) return parsed.distinctBy { it.nickname }

@@ -120,6 +120,23 @@ class WechatRelationshipTest {
         assertNull(WechatRelationshipOps.parse("没有任何 JSON", "p1"))
     }
 
+    @Test fun `parse tolerates scores written as text or decimals and bad milestone elements`() {
+        // 2026-12-25：scores 是 Int，此前整块 DTO 解码——模型写成 "75" / 62.5 / "高"
+        // 会让整次分析失败。逐字段宽容：文本数字照收、小数四舍五入、解不出的落 0。
+        val rel = WechatRelationshipOps.parse(
+            """{"stage":"朋友","summary":"还行",
+               "scores":{"trust":"75","affection":62.5,"intimacy":"高","devotion":0},
+               "notes":{"trust":"说了实话"},
+               "milestones":["不是对象","",{"kind":"date","title":"初见","time":"2025-05-01"}]}""",
+            "p1",
+        )!!
+        assertEquals(75, rel.trust)
+        assertEquals(63, rel.affection)
+        assertEquals(0, rel.intimacy)
+        assertEquals("说了实话", rel.trustNote)
+        assertEquals(listOf("初见"), rel.milestones.map { it.title })
+    }
+
     @Test fun `milestone time accepts seconds date-only and rejects garbage`() {
         assertTrue(WechatRelationshipOps.parseMilestoneTime("2025-10-12 20:15") > 0L)
         assertTrue(WechatRelationshipOps.parseMilestoneTime("2025-10-12 20:15:30") > 0L)

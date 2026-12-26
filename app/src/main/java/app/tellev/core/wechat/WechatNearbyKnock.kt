@@ -1,9 +1,7 @@
 package app.tellev.core.wechat
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 /**
  * 主动敲门（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §8 / §10.6）：候选资格与打分在
@@ -33,13 +31,21 @@ internal object WechatNearbyKnock {
      */
     fun fallbackOpening(person: WxNearbyPerson): String {
         val intent = person.profile.hidden.intent
-        val base = when (intent) {
-            WX_INTENT_SALES -> "在吗？看你也在附近，我们店最近有活动，要不要了解一下？"
-            WX_INTENT_RECRUIT -> "在吗？这边有个不错的机会，想跟你聊两句。"
-            WX_INTENT_SEEK_HELP -> "不好意思打扰一下，能请你帮个忙吗？"
-            WX_INTENT_DATING -> "刚刷到你也在附近，方便认识一下吗？"
-            WX_INTENT_NETWORK -> "看你也在附近，交个朋友？"
-            WX_INTENT_CURIOSITY -> "刷到你在附近，过来打个招呼。"
+        val base = when {
+            // 黑档：先给甜头 / 像普通搭讪，目的藏在后面（2026-12-26）。
+            person.shade == WX_SHADE_DARK &&
+                (intent == WX_INTENT_SALES || intent == WX_INTENT_RECRUIT) ->
+                "在吗？最近有个来钱的路子，想跟你说两句。"
+            person.shade == WX_SHADE_DARK -> "在吗？看你也在附近，有个小事想问你。"
+            // 灰档 + 推销：业务话术里带试探，不直接摊牌。
+            person.shade == WX_SHADE_GRAY && intent == WX_INTENT_SALES ->
+                "在吗？我在附近做上门按摩，最近有活动，需要的话可以了解一下。"
+            intent == WX_INTENT_SALES -> "在吗？看你也在附近，我们店最近有活动，要不要了解一下？"
+            intent == WX_INTENT_RECRUIT -> "在吗？这边有个不错的机会，想跟你聊两句。"
+            intent == WX_INTENT_SEEK_HELP -> "不好意思打扰一下，能请你帮个忙吗？"
+            intent == WX_INTENT_DATING -> "刚刷到你也在附近，方便认识一下吗？"
+            intent == WX_INTENT_NETWORK -> "看你也在附近，交个朋友？"
+            intent == WX_INTENT_CURIOSITY -> "刷到你在附近，过来打个招呼。"
             else -> "嗨，你也在这附近呀？"
         }
         val hook = person.profile.catchphrase.trim().take(12)
@@ -47,12 +53,16 @@ internal object WechatNearbyKnock {
     }
 
     /** 本地兜底开场的真实动机（落在 [WxGreetingChat.knockReason]）。 */
-    fun fallbackReason(person: WxNearbyPerson): String = when (person.profile.hidden.intent) {
-        WX_INTENT_SALES -> "想拉个客人，顺便探探你的消费能力"
-        WX_INTENT_RECRUIT -> "想发展下线 / 拉人入局"
-        WX_INTENT_SEEK_HELP -> "有事想找人帮忙"
-        WX_INTENT_DATING -> "想认识你，看看有没有机会"
-        WX_INTENT_NETWORK -> "想拓展人脉"
+    fun fallbackReason(person: WxNearbyPerson): String = when {
+        person.shade == WX_SHADE_DARK -> "想把用户拉进自己的局里"
+        person.shade == WX_SHADE_GRAY && person.profile.hidden.intent == WX_INTENT_SALES ->
+            "想接一单，顺便探探用户的消费能力"
+        person.shade == WX_SHADE_GRAY -> "想试探用户的底细（不肯明说的营生）"
+        person.profile.hidden.intent == WX_INTENT_SALES -> "想拉个客人，顺便探探你的消费能力"
+        person.profile.hidden.intent == WX_INTENT_RECRUIT -> "想发展下线 / 拉人入局"
+        person.profile.hidden.intent == WX_INTENT_SEEK_HELP -> "有事想找人帮忙"
+        person.profile.hidden.intent == WX_INTENT_DATING -> "想认识你，看看有没有机会"
+        person.profile.hidden.intent == WX_INTENT_NETWORK -> "想拓展人脉"
         else -> "看到你在附近，想搭句话"
     }
 
@@ -96,6 +106,10 @@ internal object WechatNearbyKnock {
             append("动机是否成立，看人：\n")
             append("* 带招揽来意（sales / recruit）的人：本来就在找人搭话，几乎随时会敲。开场是她的业务话术，\n")
             append("  但要有个人味，不要像群发广告。\n")
+            append("* 灰档的人（技师私活、酒托、话术推销、卖惨要钱）：夜里和凌晨更主动；开场先试探消费能力、\n")
+            append("  底细或难处，不直接摊牌；怕被曝光，被追问就含糊。\n")
+            append("* 黑档的人（组织卖淫、卖春揽客、赌局 / 投资盘 / 放贷）：先给甜头再往自己的营生上引；\n")
+            append("  开场像普通搭讪，目的藏在后面。\n")
             append("* 普通人（chat / dating / curiosity / seekHelp / network）：需要一个此刻成立的理由——\n")
             append("  心情、正在做的事、地点、用户的身份或最近的动作（见【我最近的动作】）。\n")
             append("* 公众人物：几乎不会主动找陌生人，除非有很强的理由（比如用户先点了她的赞）。\n\n")
@@ -164,15 +178,6 @@ internal object WechatNearbyKnock {
     // JSON 协议（V2 §8.1：knocks 进心情刷新的 JSON，不再用「JSON 里夹 [敲门] 行」）
     // ----------------------------------------------------------------------
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-
-    @Serializable
-    private data class KnockDto(
-        val name: String = "",
-        val reason: String = "",
-        val text: String = "",
-    )
-
     /** 名字的宽松形态：只留字母数字（去掉空格 / 标点 / 引号 / 括号），用来对回模型写毛了的名字。 */
     private fun looseName(s: String): String = s.filter { it.isLetterOrDigit() }
 
@@ -186,12 +191,14 @@ internal object WechatNearbyKnock {
         val array = runCatching { obj["knocks"]?.jsonArray }.getOrNull() ?: return emptyList()
         val events = mutableListOf<KnockEvent>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(KnockDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val name = dto.name.trim()
-            val text = dto.text.trim()
+            // 逐字段宽容读取（[WechatJson]）：字段类型漂移只丢这一条，不连累其他敲门。
+            val knock = element as? JsonObject ?: continue
+            val name = knock.text("name").trim()
+            val text = knock.text("text").trim()
             if (name.isEmpty() || text.isEmpty()) continue
+            val reason = knock.text("reason").trim()
             if (data == null) {
-                events += KnockEvent(personId = "", text = text, name = name, reason = dto.reason.trim())
+                events += KnockEvent(personId = "", text = text, name = name, reason = reason)
                 continue
             }
             val loose = looseName(name)
@@ -199,7 +206,7 @@ internal object WechatNearbyKnock {
                 ?: loose.takeIf { it.isNotEmpty() }?.let { l -> data.nearbyPeople.firstOrNull { looseName(it.name) == l } }
                 ?: data.nearbyPeople.firstOrNull { it.name.contains(name) || name.contains(it.name) }
                 ?: continue
-            events += KnockEvent(personId = person.id, text = text, name = name, reason = dto.reason.trim())
+            events += KnockEvent(personId = person.id, text = text, name = name, reason = reason)
         }
         return events
     }

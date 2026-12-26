@@ -116,6 +116,20 @@ class WechatActivityOpsTest {
         }
     }
 
+    @Test fun `ai activity drafts accept textual hours and people counts`() {
+        // 2026-12-25：inHours 是 Double、maxPeople 是 Int，此前整块 DTO 解码——
+        // 模型写成「2小时后」「5人」会丢掉整条活动。逐字段宽容后按数字收。
+        val drafts = WechatActivityOps.parseActivityDrafts(
+            reply = """{"activities":[{"author":"林夏","title":"夜市凑局","placeName":"滨江路","inHours":"2小时后","maxPeople":"5人"}]}""",
+            roster = roster,
+            validPlaceNames = setOf("滨江路"),
+            nowMillis = now,
+        )
+        assertEquals(1, drafts.size)
+        assertEquals(now + 2 * hour, drafts.single().startMillis)
+        assertEquals(5, drafts.single().maxPeople)
+    }
+
     @Test fun `ai activity drafts dedupe by organizer and title`() {
         val draft = WechatActivityOps.ActivityDraft(
             organizerId = "n1", organizerKind = WechatLocalFeedOps.KIND_NEARBY,
@@ -310,7 +324,8 @@ class WechatActivityOpsTest {
             dataWith(activities = listOf(activity)), "a2",
             listOf(WechatActivityOps.OpeningLine("阿澄", "来来来", senderId = "阿澄")), now,
         )
-        assertEquals(listOf("阿澄"), updated.chats.single().memberIds)
+        // 2026-12-26：发起人（n1 林夏）不是用户时要进群；原参与者照旧保留。
+        assertEquals(listOf("n1", "阿澄"), updated.chats.single().memberIds)
         assertTrue(updated.nearbyPeople.all { it.promotedContactId == null })
     }
 

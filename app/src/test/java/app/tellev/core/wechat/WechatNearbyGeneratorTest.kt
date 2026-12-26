@@ -1,5 +1,6 @@
 package app.tellev.core.wechat
 
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -61,6 +62,9 @@ class WechatNearbyGeneratorTest {
         assertTrue(prompt.contains("性别：全部女性。"))
         assertTrue(prompt.contains("普通人（chat / dating / curiosity）约 4 人"))
         assertTrue(prompt.contains("约 2 人"))
+        // 2026-12-26：带点题时不打印确定性 shade 分布，改打印点题优先（避免和点题打架）。
+        assertFalse(prompt.contains("shade 分布："))
+        assertTrue(prompt.contains("【用户点题】优先"))
         // 地点词典只给名字（V2 §3），带类型注记时写「名字（标签）」。
         assertFalse(prompt.contains("p1="))
     }
@@ -92,12 +96,40 @@ class WechatNearbyGeneratorTest {
         // V6 §3.2：男多女少档。
         val maleLean = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), genderMode = "maleLean").joined()
         assertTrue(maleLean.contains("性别：男性约占三分之二，女性 1~2 人。"))
-        // 灰色人群总开关关：shade 一节换成禁令句。
+        // 灰色人群总开关关：shade 一节换成禁令句（2026-12-26：合法推销不再被连坐）。
         val off = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = false).joined()
-        assertTrue(off.contains("不要生成任何 gray / dark 的人，也不要出现 sales / recruit 的来意。"))
+        assertTrue(off.contains("不要生成任何 shade 是 gray / dark 的人"))
+        assertTrue(off.contains("合法推销（sales）照常可以有"))
         assertFalse(off.contains("灰色、违法的人也是立体的人"))
         val on = WechatNearbyGenerator.buildBatchPrompt(inputs, 5, emptySet(), edgePeople = true).joined()
         assertTrue(on.contains("灰色、违法的人也是立体的人"))
+        // 2026-12-26：报警测试、职业与档位无关、分类仅供参考、黑档频率口径。
+        assertTrue(on.contains("被曝光或有人报警"))
+        assertTrue(on.contains("职业不决定档，行为决定档"))
+        assertTrue(on.contains("分类只是参考，不是穷举"))
+        assertTrue(on.contains("黑里最常见的是组织卖淫、卖春本人"))
+        // sales 与 shade 解耦的明文。
+        assertTrue(on.contains("sales 与 shade 无关"))
+        assertFalse(on.contains("sales / recruit 的人 shade 一律为 gray 或 dark"))
+        // 2026-12-26 补充：线上擦边（裸聊等）进灰档、裸聊敲诈/黄播拉人进黑档、普通推广仍白。
+        assertTrue(on.contains("视频裸聊收红包"))
+        assertTrue(on.contains("裸聊录屏敲诈"))
+        assertTrue(on.contains("普通推广一律白"))
+        // 无点题时打印概率抽样的分布行（roll：晚上 5 人，黑抽中 1、灰抽中 1 → 白 3 / 灰 1 / 黑 1）。
+        val rolled = WechatNearbyGenerator.buildBatchPrompt(
+            inputs, 5, emptySet(), edgePeople = true, shadeRolls = 0.1 to 0.2,
+        ).joined()
+        assertTrue(rolled.contains("shade 分布：白 3 人、灰 1 人、黑 1 人"))
+        // 概率制的频率/时段口径已写进提示词。
+        assertTrue(rolled.contains("黑每批 0~1 人"))
+        assertTrue(rolled.contains("灰每批 0~2 人"))
+        assertTrue(rolled.contains("白天也可能有灰"))
+        // 点题非空时不打印确定性分布，改点题优先。
+        val directed = WechatNearbyGenerator.buildBatchPrompt(
+            inputs, 5, emptySet(), directive = "来一个黑中介", edgePeople = true, shadeRolls = 0.1 to 0.2,
+        ).joined()
+        assertFalse(directed.contains("shade 分布："))
+        assertTrue(directed.contains("【用户点题】优先"))
     }
 
     @Test fun `batch prompt age range sentence follows the settings`() {
@@ -119,15 +151,63 @@ class WechatNearbyGeneratorTest {
     }
 
     @Test fun `batch composition follows the time of day ratios`() {
-        // 晚上 18–24：约 1/3，向上取整，且至少留 1 个普通人（6 → B=2、A=4）。
-        assertEquals(2, WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening").soliciting)
-        assertEquals(4, WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening").normal)
-        // 凌晨 0–6：约 1/2（6 → B=3、A=3）。
-        assertEquals(3, WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn").soliciting)
-        assertEquals(3, WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn").normal)
-        // 其余时段 0~1 人（N≥3 给 1）。
-        assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning").soliciting)
-        assertEquals(0, WechatNearbyGenerator.batchComposition(1, "any", "20261222#morning").soliciting)
+        // 来意比例（确定性）：晚上 18–24 约 1/3（6 人 → B=2、A=4）；凌晨约 1/2（B=3、A=3）。
+        val evening = WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening", 0.9, 0.9)
+        assertEquals(2, evening.soliciting)
+        assertEquals(4, evening.normal)
+        val dawn = WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn", 0.9, 0.2)
+        assertEquals(3, dawn.soliciting)
+        assertEquals(3, dawn.normal)
+        assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning", 0.9, 0.2).soliciting)
+        assertEquals(0, WechatNearbyGenerator.batchComposition(1, "any", "20261222#morning", 0.9, 0.2).soliciting)
+        // 2026-12-26 概率制 shade 配额（roll 注入：`darkRoll` / `grayRoll`）：
+        // 晚上 6 人：黑 roll 0.1（<40%）、灰 roll 0.2（<70% → 1 个）→ 白 4 / 灰 1 / 黑 1。
+        val e = WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening", 0.1, 0.2)
+        assertEquals(1, e.gray); assertEquals(1, e.dark); assertEquals(4, e.white)
+        // 晚上没抽中黑（roll 0.9 ≥ 40%）、灰抽到 2 个（0.9 ≥ 70%）。
+        val e2 = WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening", 0.9, 0.9)
+        assertEquals(2, e2.gray); assertEquals(0, e2.dark); assertEquals(4, e2.white)
+        // 凌晨 4 人也能有灰（此前黑先占名额导致凌晨灰 0）：没抽中黑 + 灰 1 个。
+        val d4 = WechatNearbyGenerator.batchComposition(4, "any", "20261222#dawn", 0.9, 0.2)
+        assertEquals(1, d4.gray); assertEquals(0, d4.dark); assertEquals(3, d4.white)
+        // 凌晨 6 人：黑 roll 0.1（<25%）、灰 roll 0.9（≥60% → 2 个）。
+        val d6 = WechatNearbyGenerator.batchComposition(6, "any", "20261222#dawn", 0.1, 0.9)
+        assertEquals(2, d6.gray); assertEquals(1, d6.dark); assertEquals(3, d6.white)
+        // 白天：黑 10% 也可能抽中；灰 0~1 各半。
+        assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning", 0.05, 0.9).dark)
+        assertEquals(0, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning", 0.9, 0.2).gray)
+        assertEquals(1, WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning", 0.9, 0.9).gray)
+        // 至少留 1 个白：2 人晚上最多灰 + 黑合计 1（room = n − 1 = 1）。
+        val two = WechatNearbyGenerator.batchComposition(2, "any", "20261222#evening", 0.1, 0.9)
+        assertEquals(1, two.white)
+        assertEquals(1, WechatNearbyGenerator.batchComposition(1, "any", "20261222#dawn", 0.1, 0.9).white)
+    }
+
+    @Test fun `shade quota is probabilistic within bounds`() {
+        var nightDark = 0
+        var nightGray2 = 0
+        var dayDark = 0
+        var dawnGray = 0
+        val trials = 300
+        for (s in 0 until trials) {
+            val evening = WechatNearbyGenerator.batchComposition(6, "any", "20261222#evening", Random(s))
+            assertTrue(evening.dark in 0..1)
+            assertTrue(evening.gray in 0..2)
+            assertTrue(evening.white >= 1)
+            if (evening.dark == 1) nightDark++
+            if (evening.gray == 2) nightGray2++
+            val day = WechatNearbyGenerator.batchComposition(6, "any", "20261222#morning", Random(s + 10000))
+            assertTrue(day.dark in 0..1)
+            assertTrue(day.gray in 0..1)
+            if (day.dark == 1) dayDark++
+            val dawn4 = WechatNearbyGenerator.batchComposition(4, "any", "20261222#dawn", Random(s + 20000))
+            if (dawn4.gray >= 1) dawnGray++
+        }
+        // 晚上黑不是必出（旧口径 5~6 人必给 1 个）；灰 2 个与白天黑都有机会出现；凌晨灰常见。
+        assertTrue("night dark should be occasional", nightDark in 1 until trials)
+        assertTrue("night gray2 should occur", nightGray2 > 0)
+        assertTrue("day dark should occur", dayDark in 1 until trials)
+        assertTrue("dawn gray should be common", dawnGray > trials / 2)
     }
 
     @Test fun `batch prompt lists households per home with detached and full notes`() {
@@ -308,18 +388,20 @@ class WechatNearbyGeneratorTest {
         assertEquals(3, WechatNearbyGenerator.parsePeople(reply, genderMode = "femaleLean").people.size)
     }
 
-    @Test fun `parse people drops gray and soliciting people when the edge switch is off`() {
+    @Test fun `parse people drops gray and dark people when the edge switch is off`() {
         val reply = batchReply(
             """{"name":"苏曼","gender":"女","shade":"gray","intent":"sales"}""",
             """{"name":"老六","gender":"男","shade":"dark","intent":"recruit"}""",
             """{"name":"林夏","gender":"女","intent":"chat"}""",
             """{"name":"阿岚","gender":"女","intent":"seekHelp"}""",
+            // 2026-12-26：合法推销（白 + sales）不再被开关连坐。
+            """{"name":"赵敏","gender":"女","shade":"none","intent":"sales"}""",
         )
         val parsed = WechatNearbyGenerator.parsePeople(reply, edgePeople = false)
-        assertEquals(listOf("林夏", "阿岚"), parsed.people.map { it.name })
+        assertEquals(listOf("林夏", "阿岚", "赵敏"), parsed.people.map { it.name })
         assertEquals(listOf("苏曼", "老六"), parsed.droppedNames)
         // 开着时全收。
-        assertEquals(4, WechatNearbyGenerator.parsePeople(reply, edgePeople = true).people.size)
+        assertEquals(5, WechatNearbyGenerator.parsePeople(reply, edgePeople = true).people.size)
     }
 
     @Test fun `parse people drops blocklist names`() {
@@ -736,6 +818,69 @@ class WechatNearbyGeneratorTest {
         assertEquals(listOf(18.0, 36.0), parsed.people[1].moments.map { it.hoursAgo })
         // 空串解不出 → 0（当最新一条），朋友圈本身保留。
         assertEquals(listOf(4.0, 0.0), parsed.people[2].moments.map { it.hoursAgo })
+    }
+
+    @Test fun `parse people tolerates fields written with drifting types`() {
+        // 2026-12-25 实测：AI 把 hobbies 写成数组（其余字段都正常），整块 DTO 解码失败曾让
+        // 整批 6 人全丢、页面报「这一批没有生成出来」。数组拍平成顿号文本；单个字符串当一项；
+        // 年龄写成「24岁」、moments 少包一层 [] 也照收——逐字段宽容，绝不丢人。
+        val reply = """
+            {"people":[
+              {"name":"苏佩","gender":"女","age":28,"hobbies":["手冲咖啡","水培绿植","烘焙舒芙蕾"],"loveStatus":"单身两年",
+               "recentNotes":["今晚的肉桂卷烤得格外漂亮","秋风吹得落叶满街"],
+               "hangouts":["星河社区公园","星河生鲜超市"],
+               "moments":[{"text":"打烊前的最后一炉肉桂卷","hoursAgo":1,"imagePrompt":"cinnamon rolls","declare":"香气扑鼻"}]},
+              {"name":"周芸菲","gender":"女","age":"24岁","hobbies":"夜店调酒、电音节","recentNotes":"今晚卡座爆满",
+               "hangouts":"镜花影城","moments":{"text":"神秘特调","hoursAgo":"2小时前"}}
+            ],"knocks":[{"name":"周芸菲","reason":"拉客","text":"弟弟来玩呀"}],"currentDatetime":"2024-10-15 19:30"}
+        """.trimIndent()
+        val parsed = WechatNearbyGenerator.parsePeople(
+            reply,
+            validPlaceNames = setOf("星河社区公园", "星河生鲜超市", "镜花影城"),
+        )
+        assertEquals(listOf("苏佩", "周芸菲"), parsed.people.map { it.name })
+        assertEquals("手冲咖啡、水培绿植、烘焙舒芙蕾", parsed.people[0].profile.hidden.hobbies)
+        assertEquals(listOf("今晚的肉桂卷烤得格外漂亮", "秋风吹得落叶满街"), parsed.people[0].recentNotes)
+        assertEquals(listOf("星河社区公园", "星河生鲜超市"), parsed.people[0].routine?.hangouts)
+        assertEquals("香气扑鼻", parsed.people[0].moments.single().declare)
+        // 「24岁」按数字收；单个字符串的列表当一项；moments 少包一层 [] 也照收。
+        assertEquals(24, parsed.people[1].profile.age)
+        assertEquals("夜店调酒、电音节", parsed.people[1].profile.hidden.hobbies)
+        assertEquals(listOf("今晚卡座爆满"), parsed.people[1].recentNotes)
+        assertEquals(listOf("镜花影城"), parsed.people[1].routine?.hangouts)
+        assertEquals(2.0, parsed.people[1].moments.single().hoursAgo, 0.001)
+        assertTrue(parsed.currentDatetimeMillis > 0L)
+    }
+
+    @Test fun `batch prompt carries a full person example`() {
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val prompt = WechatNearbyGenerator.buildBatchPrompt(inputs, count = 6, existingNames = emptySet()).joined()
+        // 2026-12-25：协议不再只有 `{…}` 占位——示例把字段形状钉住（hobbies 一行文字、hoursAgo 数字）。
+        assertTrue(prompt.contains("【字段示例】"))
+        assertTrue(prompt.contains("\"hobbies\":\"手冲咖啡、水培绿植、烘焙\""))
+        assertTrue(prompt.contains("\"hoursAgo\":2"))
+        assertTrue(prompt.contains("hobbies 爱好（一行文字，用顿号分隔，不要写成数组）"))
+    }
+
+    @Test fun `mood refresh tolerates list written as text and a single post object`() {
+        val reply = """
+            {"people":[
+               {"id":"n1","mood":"平静","moodReason":"刚下班","recentNotes":"路过买了杯豆浆",
+                "place":"梧桐街书店","post":{"text":"夜跑完成","hoursAgo":"3小时前"}},
+               {"id":"n2","mood":"奇怪值","recentNotes":["一条"]}],
+             "localEvents":[{"text":"夜市开了","placeName":"梧桐街书店"}],"currentDatetime":"2026-12-15 20:00"}
+        """.trimIndent()
+        val parsed = WechatNearbyGenerator.parseMoodRefresh(
+            reply, setOf("n1", "n2"), validPlaceNames = setOf("梧桐街书店"), segment = "s",
+        )
+        val first = parsed.updates.getValue("n1")
+        assertEquals(listOf("路过买了杯豆浆"), first.recentNotes)
+        assertEquals("梧桐街书店", first.placeName)
+        assertEquals(3.0, first.post?.hoursAgo ?: -1.0, 0.001)
+        // 非法心情落空（保留旧值），但这条更新本身不丢。
+        assertEquals("", parsed.updates.getValue("n2").mood)
+        assertEquals(listOf("一条"), parsed.updates.getValue("n2").recentNotes)
+        assertEquals(1, parsed.events.size)
     }
 
     @Test fun `hours ago accepts numbers minutes days and garbage`() {

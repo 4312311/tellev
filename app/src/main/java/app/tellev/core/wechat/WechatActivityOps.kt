@@ -3,10 +3,10 @@ package app.tellev.core.wechat
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 /**
  * 活动 / 临时群聊（M6，设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §9 / §16）的纯逻辑：
@@ -106,18 +106,6 @@ internal object WechatActivityOps {
         val maxPeople: Int = DEFAULT_PEOPLE,
     )
 
-    @Serializable
-    private data class ActivityDto(
-        /** 名字（拍板 #6）；兼容旧协议的 authorId（当名字解析）。 */
-        val author: String = "",
-        val authorId: String = "",
-        val title: String = "",
-        val description: String = "",
-        val placeName: String = "",
-        val inHours: Double = Double.NaN,
-        val maxPeople: Int = DEFAULT_PEOPLE,
-    )
-
     /**
      * 解析动态刷新回复里 AI 发起的活动：发起人（名字，拍板 #6）经 [resolveRosterName] 对不回
      * 名单的整条丢弃，标题非空，inHours 收 0.5~48（坏值丢弃整条），placeName 不在
@@ -133,19 +121,25 @@ internal object WechatActivityOps {
         val array = runCatching { obj["activities"]?.jsonArray }.getOrNull() ?: return emptyList()
         val out = mutableListOf<ActivityDraft>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(ActivityDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val entry = WechatLocalFeedOps.resolveRosterName(roster, dto.author.ifBlank { dto.authorId }) ?: continue
-            val title = dto.title.trim()
+            // 逐字段宽容读取（[WechatJson]）：inHours 写成「2小时后」、maxPeople 写成「6人」
+            // 都按数字收（2026-12-25；此前整块 DTO 解码，Double 字段解不开会丢掉整条活动）。
+            val activity = element as? JsonObject ?: continue
+            val entry = WechatLocalFeedOps.resolveRosterName(
+                roster,
+                activity.text("author").ifBlank { activity.text("authorId") },
+            ) ?: continue
+            val title = activity.text("title").trim()
             if (title.isEmpty()) continue
-            if (dto.inHours.isNaN() || dto.inHours < 0.5 || dto.inHours > 48.0) continue
+            val inHours = activity.doubleOrNull("inHours") ?: continue
+            if (inHours < 0.5 || inHours > 48.0) continue
             out += ActivityDraft(
                 organizerId = entry.id,
                 organizerKind = entry.kind,
                 title = title.take(24),
-                description = dto.description.trim().take(120),
-                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
-                startMillis = nowMillis + (dto.inHours * 3600_000L).toLong(),
-                maxPeople = dto.maxPeople.coerceIn(MIN_PEOPLE, MAX_PEOPLE),
+                description = activity.text("description").trim().take(120),
+                placeName = activity.text("placeName").takeIf { it in validPlaceNames } ?: "",
+                startMillis = nowMillis + (inHours * 3600_000L).toLong(),
+                maxPeople = (activity.intOrNull("maxPeople") ?: DEFAULT_PEOPLE).coerceIn(MIN_PEOPLE, MAX_PEOPLE),
             )
         }
         return out
@@ -257,6 +251,13 @@ internal object WechatActivityOps {
         (activity.maxPeople - reservedSlots(activity) - already).coerceIn(0, MAX_PEOPLE)
 
     /**
+     * 当前「已在活动里的人数」：参与者 + 发起人 / 用户占掉的席位（2026-12-26 统一口径——
+     * 卡片进度与召集名额共用它，别人发起的活动不再少算发起人那一席）。
+     */
+    fun joinedCount(activity: WxActivity): Int =
+        (activity.participantIds.size + reservedSlots(activity)).coerceAtMost(activity.maxPeople)
+
+    /**
      * 召集的提示词（三段式，2026-12-25 §4 修订）：从候选里挑 [needed] 个对这个活动感兴趣的
      * 人，给一句报名时会说的话（活动群开场的素材，也在落档的参与者上留个理由）。
      * 修订点：候选 / 发起人都写**名字**（拍板 #6，不再让 AI 抄内部 id）；补【开始时间】
@@ -300,9 +301,6 @@ internal object WechatActivityOps {
         return WxModulePrompt(head = head, materials = materials, task = task)
     }
 
-    @Serializable
-    private data class ParticipantDto(val id: String = "", val name: String = "", val reason: String = "")
-
     /**
      * 解析召集回复（§4 修订）：participants 数组元素接受 `{"name"}`（名字照抄，经
      * [WechatLocalFeedOps.resolveRosterName] 对回人）、兼容 `{"id"}` 与纯字符串数组；
@@ -319,11 +317,11 @@ internal object WechatActivityOps {
         val out = mutableListOf<String>()
         for (element in array) {
             // 纯字符串数组：元素就是名字；对象数组取 name（兼容旧 id）。
-            val raw = (element as? kotlinx.serialization.json.JsonPrimitive)?.content
-                ?: runCatching {
-                    json.decodeFromJsonElement(ParticipantDto.serializer(), element.jsonObject)
-                }.getOrNull()?.let { it.name.ifBlank { it.id } }
-                ?: continue
+            val raw = when (element) {
+                is JsonPrimitive -> if (element is JsonNull) "" else element.content
+                is JsonObject -> element.text("name").ifBlank { element.text("id") }
+                else -> ""
+            }
             val key = WechatContactMerge.mergeNameKey(raw)
             if (key.isEmpty()) continue
             // 名单命中 → entry id；名单没给（旧调用方）退回候选表按名字 / id 直配。
@@ -385,11 +383,20 @@ internal object WechatActivityOps {
         val activity = data.activities.firstOrNull { it.id == activityId } ?: return data
         if (activity.groupId.isNotBlank() || activity.status == STATUS_ENDED) return data
 
-        // 成员 = 参与者原 id（附近的人 id / 联系人 id 同一 id 空间）；转正兼容见上。
-        val memberIds = activity.participantIds.filter { id ->
+        // 成员 = 发起人（不是用户时）+ 参与者原 id（附近的人 id / 联系人 id 同一 id 空间）；转正兼容见上。
+        // 2026-12-26：发起人此前不进群，活动群开场也不是发起人说的——用户发起时发起人就是用户，
+        // 用户在群里是隐含的，不用进 memberIds；发起人是别人时必须在群里。
+        fun known(id: String): Boolean =
             data.nearbyPeople.any { it.id == id } || data.contacts.any { it.id == id }
+        val participantIds = activity.participantIds.filter(::known)
+        // 没有可用参与者就不建群（只有发起人的群没意义；调用方在无参与者时也已经报错）。
+        if (participantIds.isEmpty()) return data
+        val memberIds = buildList {
+            if (activity.organizerKind != ORGANIZER_ME && activity.organizerId.isNotBlank() && known(activity.organizerId)) {
+                add(activity.organizerId)
+            }
+            addAll(participantIds)
         }.distinct()
-        if (memberIds.isEmpty()) return data
 
         val chatId = "wxc-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 6)
         val messages = lines.mapNotNull { line ->
@@ -434,6 +441,8 @@ internal object WechatActivityOps {
         myName: String,
         dayPart: String,
         ctx: WxModuleContext = WxModuleContext(),
+        /** 发起人显示名（2026-12-26）：非用户发起时要求开场第一句由发起人说；空 = 不要求。 */
+        organizerName: String = "",
     ): WxModulePrompt {
         val head = wxModulePromptHead(WxModuleTaskKinds.ACTIVITY_GROUP_OPENING) + "\n\n" +
             "微信活动群刚建好，请以每个参与者的口吻各发一句话开场（贴人设：有人热络、" +
@@ -452,7 +461,13 @@ internal object WechatActivityOps {
                 }
             }.trim(),
         )
+        val firstRule = if (organizerName.isNotBlank()) {
+            "第一行必须由发起人 $organizerName 先说（组织者先开口），其余各行再按参与者人设分配。\n"
+        } else {
+            ""
+        }
         val task = "【输出要求】2~4 行，每行格式：名字: 内容（名字照抄上面的群成员名单）。" +
+            firstRule +
             "不要写 $myName 说的话，不要解释，只输出那几行。"
         return WxModulePrompt(head = head, materials = materials, task = task)
     }
@@ -578,6 +593,4 @@ internal object WechatActivityOps {
         lines.joinToString(" ") { "${it.name}：${it.text}" }.take(OPENING_MAX_CHARS)
 
     fun newId(): String = "wxa-" + java.util.UUID.randomUUID().toString().substring(0, 8)
-
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 }

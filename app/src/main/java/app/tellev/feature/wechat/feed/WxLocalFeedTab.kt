@@ -2,8 +2,10 @@ package app.tellev.feature.wechat.feed
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,7 +29,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,34 +104,37 @@ internal fun WxLocalFeedTab(
                     trackColor = Wx.bg1,
                 )
             }
-            LazyColumn(Modifier.fillMaxSize()) {
-                // 发帖入口：输入 + 发布（不带定位的简版；AI 发的带定位）。
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 发帖入口（2026-12-25 改版）：单行卡片 + 右侧绿底「发布」胶囊。
+                // 「刷新」挪到顶部状态条右侧（wx_feed_refresh_dynamic），避免和「发布」挤在一行。
                 item(key = "composer") {
-                    Column(Modifier.fillMaxWidth().background(Wx.bg0).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Wx.bg2, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
                         WxTextField(
                             value = postDraft,
                             onValueChange = { postDraft = it },
                             placeholder = stringResource(R.string.wx_feed_compose_hint),
-                            minLines = 2,
-                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 1,
+                            modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            WxTextButton(
-                                text = stringResource(R.string.wx_feed_refresh),
-                                onClick = module::refreshFeed,
-                                color = Wx.fg1,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            WxTextButton(
-                                text = stringResource(R.string.wx_feed_publish),
-                                onClick = {
-                                    module.userPost(postDraft, placeName = "")
-                                    postDraft = ""
-                                },
-                            )
-                        }
+                        Spacer(Modifier.width(10.dp))
+                        PublishPill(
+                            text = stringResource(R.string.wx_feed_publish),
+                            enabled = postDraft.isNotBlank(),
+                            onClick = {
+                                module.userPost(postDraft, placeName = "")
+                                postDraft = ""
+                            },
+                        )
                     }
                 }
 
@@ -136,10 +143,9 @@ internal fun WxLocalFeedTab(
                     SectionHeader(
                         title = stringResource(R.string.wx_activity_title),
                         trailing = {
-                            WxTextButton(
-                                text = stringResource(R.string.wx_activity_publish),
-                                onClick = { publishDialog = true },
-                            )
+                            OutlinedPill(text = "＋ " + stringResource(R.string.wx_activity_publish)) {
+                                publishDialog = true
+                            }
                         },
                     )
                 }
@@ -150,7 +156,6 @@ internal fun WxLocalFeedTab(
                 } else {
                     items(activities, key = { "act-" + it.id }) { activity ->
                         WxActivityCard(
-                            data = data,
                             activity = activity,
                             placeName = activity.placeName,
                             timeText = activityTimeText(data, activity),
@@ -162,13 +167,21 @@ internal fun WxLocalFeedTab(
                             onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
                             onEnd = { module.endActivity(activity.id) },
                         )
-                        SectionDivider()
                     }
                 }
 
                 // 动态墙。
                 item(key = "feed-header") {
-                    SectionHeader(title = stringResource(R.string.wx_feed_section_title))
+                    SectionHeader(
+                        title = stringResource(R.string.wx_feed_section_title),
+                        trailing = {
+                            Text(
+                                stringResource(R.string.wx_feed_sorted_by_time),
+                                fontSize = 11.sp,
+                                color = Wx.fg2,
+                            )
+                        },
+                    )
                 }
                 if (posts.isEmpty()) {
                     item(key = "feed-empty") {
@@ -218,10 +231,9 @@ internal fun WxLocalFeedTab(
                                 }
                             },
                         )
-                        SectionDivider()
                     }
                 }
-                item(key = "footer") { Spacer(Modifier.height(24.dp)) }
+                item(key = "footer") { Spacer(Modifier.height(12.dp)) }
             }
         }
 
@@ -271,26 +283,56 @@ internal fun WxLocalFeedTab(
     }
 }
 
-/** 分区小标头（活动 / 动态），右侧可带一个动作钮。 */
+/** 分区小标头（附近活动 / 最新动态，2026-12-25 改为白字加粗），右侧可带一个动作钮。 */
 @Composable
 private fun SectionHeader(title: String, trailing: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Wx.bg0)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = 13.sp, color = Wx.fg2, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Wx.fg0,
+            modifier = Modifier.weight(1f),
+        )
         trailing?.invoke()
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.line))
 }
 
-/** 卡片之间的 1dp 分隔线。 */
+/** 实心品牌绿胶囊（发布）；输入为空时变灰不可点。 */
 @Composable
-private fun SectionDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.bg0))
+private fun PublishPill(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (enabled) Color.White else Wx.fg2,
+        maxLines = 1,
+        modifier = Modifier
+            .background(
+                if (enabled) Wx.brand else Wx.brand.copy(alpha = 0.12f),
+                RoundedCornerShape(15.dp),
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    )
+}
+
+/** 描边品牌绿胶囊（发布活动）。 */
+@Composable
+private fun OutlinedPill(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        color = Wx.brand,
+        maxLines = 1,
+        modifier = Modifier
+            .border(1.dp, Wx.brand.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+    )
 }
 
 /** 活动发起人显示名（我 → 昵称；删档的显示「已注销」）。 */
@@ -446,6 +488,8 @@ private fun ParticipantPickDialog(
     }
     // 勾选集合用 List 存（rememberSaveable 的 Bundle 不收 HashSet）。
     val checked = rememberSaveable { mutableStateOf(activity.participantIds.toList()) }
+    // 2026-12-26：按活动人数上限限制勾选（发起人/用户已占席位）；超出以前是保存时静默截断。
+    val cap = WechatActivityOps.participantQuota(activity, 0)
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_activity_pick_manual),
@@ -455,6 +499,11 @@ private fun ParticipantPickDialog(
                 Modifier.fillMaxWidth().padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Text(
+                    stringResource(R.string.wx_activity_pick_cap, checked.value.size, cap),
+                    fontSize = 12.sp,
+                    color = Wx.fg2,
+                )
                 if (candidates.isEmpty()) {
                     Text(
                         stringResource(R.string.wx_activity_no_candidates),
@@ -466,13 +515,18 @@ private fun ParticipantPickDialog(
                 }
                 candidates.forEach { (id, name) ->
                     val selected = id in checked.value
+                    val atCap = !selected && checked.value.size >= cap
                     Text(
                         text = (if (selected) "✓ " else "") + name,
                         fontSize = 15.sp,
-                        color = if (selected) Wx.brand else Wx.fg0,
+                        color = when {
+                            selected -> Wx.brand
+                            atCap -> Wx.fg2
+                            else -> Wx.fg0
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clickable(enabled = selected || !atCap) {
                                 checked.value = if (selected) checked.value - id else checked.value + id
                             }
                             .padding(vertical = 6.dp),

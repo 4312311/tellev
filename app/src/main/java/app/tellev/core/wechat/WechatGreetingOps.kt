@@ -326,14 +326,31 @@ internal object WechatGreetingOps {
      * 敲门候选打分（V2 §8.2，纯函数）：来意（sales / recruit +5、seekHelp +4、dating +3、
      * 其余 +2）+ 阶层（公众人物 −4）+ 心情（愉悦 / 平静 / 低落 / 烦躁 / 戒备 = +2 / 0 / −1 / −3 / −5）
      * + 我给 TA 朋友圈点过赞 +4 + 同城动态互动过 +2 + 同在一地点 +1。
+     * 2026-12-26 起加 shade × 时段：灰 / 黑的人在自己活跃的时段（凌晨最明显、晚上其次）更主动；
+     * 白天不加时段分（黑档白天多数情况下够不到 [KNOCK_MIN_SCORE]，心情等其他加分拉起来时才敲）。
+     * [segmentKey] 为空（旧调用 / 单测）时不加时段分。
      */
-    fun knockScore(person: WxNearbyPerson, myPlaceName: String, data: WechatData): Int {
+    fun knockScore(person: WxNearbyPerson, myPlaceName: String, data: WechatData, segmentKey: String = ""): Int {
         var score = 0
         when (person.profile.hidden.intent) {
             WX_INTENT_SALES, WX_INTENT_RECRUIT -> score += 5
             WX_INTENT_SEEK_HELP -> score += 4
             WX_INTENT_DATING -> score += 3
             else -> score += 2
+        }
+        val part = WechatTimeFormat.nearbySegmentPart(segmentKey)
+        score += when (person.shade) {
+            WX_SHADE_GRAY -> when (part) {
+                "dawn" -> 4
+                "evening" -> 2
+                else -> 0
+            }
+            WX_SHADE_DARK -> when (part) {
+                "dawn" -> 4
+                "evening" -> 3
+                else -> 0
+            }
+            else -> 0
         }
         if (person.profile.hidden.socialClass.contains("公众人物")) score -= 4
         val mood = person.mood?.mood.orEmpty()
@@ -395,7 +412,7 @@ internal object WechatGreetingOps {
             .filter { it.name.trim() !in blocked }
             .filter { !(femaleOnly && it.gender == "男") }
             .filter { knockEligible(it, segmentKey, chatOf[it.id]) }
-            .map { it to knockScore(it, myPlaceName, data) }
+            .map { it to knockScore(it, myPlaceName, data, segmentKey) }
             .sortedByDescending { (_, score) -> score }
             .toList()
         return ranked.filter { (_, score) -> score >= KNOCK_MIN_SCORE }.map { it.first } +
@@ -549,8 +566,33 @@ internal object WechatGreetingOps {
      * [annotateHidden] = false 时不加标注（[contactPersonaText] 用：转正写进联系人
      * persona，档案里不该有提示词口吻的话）。
      */
-    fun profileText(person: WxNearbyPerson, annotateHidden: Boolean = true): String =
-        profileTextOf(person.profile, person.gender, annotateHidden)
+    fun profileText(person: WxNearbyPerson, annotateHidden: Boolean = true): String {
+        val base = profileTextOf(person.profile, person.gender, annotateHidden)
+        val note = shadePromptNote(person.shade)
+        if (note.isEmpty()) return base
+        return if (base.isEmpty()) note else "$base\n$note"
+    }
+
+    /**
+     * 人群底色写进提示词的行为说明（2026-12-26）：只看 [shade]，白返回空。让灰 / 黑的人在
+     * 聊天里按营生推进，而不是只留一个标签——灰先试探不摊牌，黑先给甜头再往局里带。
+     */
+    /** 底色的一句话标签（提示词材料行 / 瘦身档案共用；白返回空）。 */
+    internal fun shadeBrief(shade: String): String = when (shade) {
+        WX_SHADE_GRAY -> "灰（营生擦边 / 带违法成分，怕曝光）"
+        WX_SHADE_DARK -> "黑（违法营生 / 拉人入局）"
+        else -> ""
+    }
+
+    fun shadePromptNote(shade: String): String = when (shade) {
+        WX_SHADE_GRAY ->
+            "【人群底色】灰：TA 的钱里掺着见不得光的成分，怕被曝光。聊天和互动里按人设自然推进——先试探消费能力、" +
+                "底细或难处，不主动摊牌；提到服务、价格、私事时留余地，被追问就含糊。"
+        WX_SHADE_DARK ->
+            "【人群底色】黑：TA 以违法营生为业，或接近用户就是为了拉 TA 入局。聊天和互动里按人设推进——先给甜头、" +
+                "拉近距离，再把话题往消费、投资、借钱或自己的局上带；被问到具体门道时回避、反探用户的底。"
+        else -> ""
+    }
 
     /**
      * 心情刷新名单用的**瘦身档案**（2026-12-24）：推「这段时间心情 / 位置怎么变」只需要
@@ -574,6 +616,8 @@ internal object WechatGreetingOps {
         val hidden = listOf(
             "真实职业" to h.jobReal, "感情状态" to h.loveStatus, "作息" to h.schedule,
             "阶层" to h.socialClass,
+            // 2026-12-26：心情 / 位置的刷新也要知道这人带灰带黑（夜里在会所、白天在店里）。
+            "人群底色" to shadeBrief(person.shade),
             "来意" to (if (h.intentDetail.isNotBlank() || h.intent != WX_INTENT_CHAT) intentLabel(h.intent, h.intentDetail) else ""),
             "秘密" to h.secret,
             "性格" to p.personality, "关系" to p.relations,
@@ -666,11 +710,14 @@ internal object WechatGreetingOps {
         val profile = contactProfile(data, contact)
         if (!profile.hasContent()) return null
         val user = data.userInfo.nickname.ifBlank { "User" }
+        // 附近档案是统一档案的权威；没有关联时用联系人自带的底色（2026-12-26）。
+        val shadeText = shadeBrief(linkedNearbyPerson(data, contact)?.shade ?: contact.shade)
         // 世界书联系人：骨架行。
         if (contact.worldBookRef != null) {
             val identity = profile.identity.takeIf { it.isNotBlank() } ?: ""
             return buildString {
                 append("，").append(identity)
+                if (shadeText.isNotBlank()) append("，底色：").append(shadeText)
                 append("。与 ").append(user).append(" 的关系：")
                 append(profile.relationToMe.ifBlank { contact.relation })
             }
@@ -711,6 +758,7 @@ internal object WechatGreetingOps {
             if (h.intent != WX_INTENT_CHAT || h.intentDetail.isNotBlank()) {
                 append("；来意：").append(intentLabel(h.intent, h.intentDetail))
             }
+            if (shadeText.isNotBlank()) append("；底色：").append(shadeText)
             append("。与 ").append(user).append(" 的关系：")
             append(profile.relationToMe.ifBlank { contact.relation })
             if (!slim && profile.bio.isNotBlank()) append("——").append(profile.bio)
@@ -721,8 +769,12 @@ internal object WechatGreetingOps {
     fun contactPersonaText(data: WechatData, contact: WxContact): String {
         val person = linkedNearbyPerson(data, contact)
         if (person != null) return contactPersonaText(person)
-        return profileTextOf(contact.profile, contact.gender, annotateHidden = false)
+        val base = profileTextOf(contact.profile, contact.gender, annotateHidden = false)
             .ifBlank { contact.persona }
+        // AI 直接生成的联系人自带底色（2026-12-26）：与附近档案同一条行为说明。
+        val note = shadePromptNote(contact.shade)
+        if (note.isEmpty()) return base
+        return if (base.isEmpty()) note else "$base\n$note"
     }
 
     /** 读上下文用的联系人副本：把 relation / persona 换成档案渲染（无档案原样返回）。 */
@@ -1054,6 +1106,7 @@ internal object WechatGreetingOps {
         profile = person.profile,
         avatarPath = person.avatarPath.orEmpty(),
         avatarPrompt = person.avatarPrompt,
+        shade = person.shade,
         source = "ai",
         placeName = person.placeName.takeIf { it.isNotBlank() },
         placeRegion = person.region,

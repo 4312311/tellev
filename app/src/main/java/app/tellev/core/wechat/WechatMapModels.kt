@@ -272,7 +272,7 @@ data class WxNearbyPerson(
     /** 本批新刷出来、用户还没看过档案 / 会话 → 卡片显示「新」角标；看过即清（老档默认 false）。 */
     val isNew: Boolean = false,
     // ---- 二期（docs/WECHAT_NEARBY_V2_DESIGN.md §5–§7 / §9.2）----
-    /** 人群深浅：none 普通｜gray 灰色行业｜dark 违法。 */
+    /** 人群底色：none 白（营生合法）｜gray 灰（擦边 / 隐蔽违法，难定性）｜dark 黑（明确违法 / 拉人入局）。 */
     val shade: String = WX_SHADE_NONE,
     /** 用户打的标签：有标签的人换一批不刷。 */
     val tags: List<String> = emptyList(),
@@ -284,7 +284,7 @@ data class WxNearbyPerson(
     val changeMark: WxPersonChangeMark? = null,
 ) {
     /** 明着招揽 / 拉人入局（敲门几乎随时会来、开场即业务话术）。 */
-    val isSoliciting: Boolean get() = shade != WX_SHADE_NONE ||
+    val isSoliciting: Boolean get() = shade == WX_SHADE_DARK ||
         profile.hidden.intent == WX_INTENT_SALES || profile.hidden.intent == WX_INTENT_RECRUIT
 }
 

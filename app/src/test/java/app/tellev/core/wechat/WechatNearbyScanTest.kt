@@ -46,6 +46,29 @@ class WechatNearbyScanTest {
         assertTrue(prompt.contains("\"removed\""))
         assertTrue(prompt.contains("\"moments\""))
         assertTrue(prompt.contains("\"hidden\""))
+        // 2026-12-26：扫描也判人群底色（与批量生成同一口径）。
+        assertTrue(prompt.contains("\"shade\""))
+        assertTrue(prompt.contains("人群底色"))
+        assertTrue(prompt.contains("合法青楼 = 灰不是黑"))
+    }
+
+    @Test fun `edge switch off drops gray and dark characters from scan`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏","shade":"gray"},
+                           {"entryId":"e2","name":"陈默","shade":"dark"},
+                           {"entryId":"e3","name":"周野","shade":"none"}],
+             "removed":[]}
+        """.trimIndent()
+        val off = WechatNearbyScan.parseReply(reply, validEntryIds = setOf("e1", "e2", "e3"), edgePeople = false)
+        assertEquals(listOf("e3" to "周野"), off.characters.map { it.entryId to it.name })
+        assertEquals(3, WechatNearbyScan.parseReply(reply, validEntryIds = setOf("e1", "e2", "e3")).characters.size)
+        // 提示词同样换成禁令句。
+        val prompt = WechatNearbyScan.buildPrompt(
+            bookName = "书",
+            entries = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文")),
+            edgePeople = false,
+        ).joined()
+        assertTrue(prompt.contains("不要输出 shade 为 gray / dark 的角色"))
     }
 
     @Test fun `prompt lists initialized characters and contact lists to skip or link`() {

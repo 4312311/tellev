@@ -1,8 +1,9 @@
 package app.tellev.core.wechat
 
-import kotlinx.serialization.Serializable
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.util.Date
 import java.util.Locale
 
@@ -272,30 +273,12 @@ object WechatWalletOps {
         val history: List<WxWalletHistory>,
     )
 
-    /** 模型的输出形状：金额写的是元（数字或字符串），落盘换成分。 */
-    @Serializable
-    private data class Dto(
-        val balance: String = "",
-        val totalAssets: String = "",
-        val debt: String = "",
-        val summary: String = "",
-        val history: List<HistoryDto> = emptyList(),
-    )
-
-    @Serializable
-    private data class HistoryDto(
-        val title: String = "",
-        val counterparty: String = "",
-        val direction: String = "",
-        val amount: String = "",
-        val time: String = "",
-    )
-
     /**
-     * 解析模型的 JSON 输出：剥 think 块后取第一个 `{` 到最后一个 `}` 宽松解析。balance
-     * 解不出返回 null（没有零钱就没法建账）；totalAssets 解不出按 balance 兜底；debt
-     * 解不出按 0。坏的历史条目丢弃，截 [HISTORY_LIMIT] 条。totalAssets 低于 balance
-     * 时抬到 balance（口径自洽）。
+     * 解析模型的 JSON 输出：剥 think 块后取第一个 `{` 到最后一个 `}` 宽松解析。
+     * **逐字段宽容读取**（[WechatJson]）：金额是数字 / "1286.5" / "¥1286.5" 都收；
+     * 坏的历史条目只丢那一条（2026-12-25；此前整块 DTO 解码，一个坏条目会连累整个钱包）。
+     * balance 解不出返回 null（没有零钱就没法建账）；totalAssets 解不出按 balance 兜底；
+     * debt 解不出按 0。历史截 [HISTORY_LIMIT] 条。totalAssets 低于 balance 时抬到 balance。
      */
     fun parse(reply: String): ParsedWallet? {
         val cleaned = WechatReplyParser.THINK_BLOCK.replace(reply, " ")
@@ -303,28 +286,33 @@ object WechatWalletOps {
         if (start < 0) return null
         val end = cleaned.lastIndexOf('}')
         if (end <= start) return null
-        val dto = runCatching { json.decodeFromString(Dto.serializer(), cleaned.substring(start, end + 1)) }
+        val obj = runCatching { json.parseToJsonElement(cleaned.substring(start, end + 1)).jsonObject }
             .getOrNull() ?: return null
-        val balance = centsOf(dto.balance) ?: return null
-        val total = (centsOf(dto.totalAssets) ?: balance).coerceAtLeast(balance).coerceAtMost(CENTS_LIMIT)
-        val debt = (centsOf(dto.debt) ?: 0L).coerceAtMost(CENTS_LIMIT)
-        val history = dto.history.mapNotNull { h ->
-            val cents = centsOf(h.amount) ?: return@mapNotNull null
-            val title = h.title.trim().take(24)
+        val balance = centsOf(obj.text("balance")) ?: return null
+        val total = (centsOf(obj.text("totalAssets")) ?: balance).coerceAtLeast(balance).coerceAtMost(CENTS_LIMIT)
+        val debt = (centsOf(obj.text("debt")) ?: 0L).coerceAtMost(CENTS_LIMIT)
+        val history = obj.elements("history").mapNotNull { element ->
+            val entry = element as? JsonObject ?: return@mapNotNull null
+            val cents = centsOf(entry.text("amount")) ?: return@mapNotNull null
+            val title = entry.text("title").trim().take(24)
             if (title.isEmpty()) return@mapNotNull null
             WxWalletHistory(
                 title = title,
-                counterparty = h.counterparty.trim().take(24),
-                direction = if (h.direction.trim().equals("out", ignoreCase = true)) WX_WALLET_OUT else WX_WALLET_IN,
+                counterparty = entry.text("counterparty").trim().take(24),
+                direction = if (entry.text("direction").trim().equals("out", ignoreCase = true)) {
+                    WX_WALLET_OUT
+                } else {
+                    WX_WALLET_IN
+                },
                 cents = cents,
-                timeMillis = WechatRelationshipOps.parseMilestoneTime(h.time),
+                timeMillis = WechatRelationshipOps.parseMilestoneTime(entry.text("time")),
             )
         }.take(HISTORY_LIMIT)
         return ParsedWallet(
             balanceCents = balance,
             totalAssetsCents = total,
             debtCents = debt,
-            summary = dto.summary.trim().take(80),
+            summary = obj.text("summary").trim().take(80),
             history = history,
         )
     }

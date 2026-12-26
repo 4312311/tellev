@@ -477,6 +477,12 @@ class WechatGreetingOpsTest {
     // 转正（加好友同意）
     // ----------------------------------------------------------------------
 
+    @Test fun `promotion carries the shade to the contact`() {
+        val gray = person.copy(shade = WX_SHADE_GRAY)
+        val after = WechatGreetingOps.promoteToContact(dataWith(people = listOf(gray)), gray.id, now)
+        assertEquals(WX_SHADE_GRAY, after.contacts.single().shade)
+    }
+
     @Test fun `promotion builds the contact in place and keeps the chat`() {
         val promoted = dataWith(
             chats = listOf(
@@ -795,6 +801,18 @@ class WechatGreetingOpsTest {
             person.copy(profile = person.profile.copy(relationToMe = "zyy 的邻居")),
         )
         assertTrue(text.contains("与我的关系：zyy 的邻居"))
+    }
+
+    @Test fun `ai contact persona carries the shade behavior note`() {
+        val contact = WxContact(
+            id = "c1", nickname = "阿珍", persona = "街口小卖部的老板娘", shade = WX_SHADE_DARK,
+        )
+        val text = WechatGreetingOps.contactPersonaText(WechatData(contacts = listOf(contact)), contact)
+        assertTrue(text.contains("街口小卖部的老板娘"))
+        assertTrue(text.contains("【人群底色】黑"))
+        // 白档不注。
+        val plain = contact.copy(shade = WX_SHADE_NONE)
+        assertFalse(WechatGreetingOps.contactPersonaText(WechatData(contacts = listOf(plain)), plain).contains("人群底色"))
     }
 
     @Test fun `linked contact reads its details from the nearby archive`() {

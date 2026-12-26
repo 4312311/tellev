@@ -879,7 +879,11 @@ class WechatComms(
         if (person.source == "worldbook" && ref != null) {
             val book = runCatching { dataStore.readWorldBook(ref.bookId) }.getOrNull()
             val entry = book?.entries?.firstOrNull { it.id == ref.entryId }
-            if (entry != null && entry.content.isNotBlank()) return entry.content
+            if (entry != null && entry.content.isNotBlank()) {
+                // 世界书原文直读，不带结构化档案：人群底色说明（灰 / 黑）在这里补一行。
+                val note = WechatGreetingOps.shadePromptNote(person.shade)
+                return if (note.isBlank()) entry.content else "${entry.content}\n$note"
+            }
         }
         return WechatGreetingOps.profileText(person)
     }
@@ -2804,6 +2808,7 @@ class WechatComms(
                 persona = p.persona,
                 profile = profile,
                 avatarPrompt = p.avatarPrompt,
+                shade = p.shade,
                 source = "ai",
             )
         })

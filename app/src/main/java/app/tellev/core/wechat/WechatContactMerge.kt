@@ -63,6 +63,8 @@ object WechatContactMerge {
                         nickname = fresh.nickname,
                         remark = fresh.remark,
                         gender = fresh.gender,
+                        // 人群底色随重生成刷新（2026-12-26）；关联了附近档案时以附近档案为准。
+                        shade = fresh.shade,
                         relation = fresh.relation,
                         persona = fresh.persona,
                         // 统一档案：结构化档案随重生成刷新；avatarPrompt 是用户可改字段，保留。
@@ -161,6 +163,8 @@ object WechatContactMerge {
         val updatedContact = contact.copy(
             avatarPath = avatarPath,
             avatarPrompt = avatarPrompt,
+            // 附近档案是统一档案的权威：底色非白时覆盖联系人自带的值（2026-12-26）。
+            shade = person.shade.takeIf { it != WX_SHADE_NONE } ?: contact.shade,
             worldBookRef = contact.worldBookRef ?: person.worldBookRef,
         )
         var no = WechatMomentsOps.nextNo(data)
@@ -237,6 +241,8 @@ object WechatContactMerge {
         var nextNo = WechatMomentsOps.nextNo(data)
         val migrated = mutableListOf<WxMomentPost>()
         val contactRefs = HashMap<String, WxWorldBookRef>()
+        // 关联时把附近档案的底色补进联系人（2026-12-26：附近档案是统一档案的权威）。
+        val contactShades = HashMap<String, String>()
         var changed = false
         var chats = data.chats
         val nearby = data.nearbyPeople.map { person ->
@@ -245,6 +251,9 @@ object WechatContactMerge {
                 ?: contactByName[WechatNearbyScan.normalizeName(person.name)]
                 ?: return@map person
             if (contact.worldBookRef == null) contactRefs.putIfAbsent(contact.id, ref)
+            if (person.shade != WX_SHADE_NONE && contact.shade != person.shade) {
+                contactShades.putIfAbsent(contact.id, person.shade)
+            }
             if (person.promotedContactId == contact.id && person.interacted && person.persisted && person.moments.isEmpty()) {
                 return@map person
             }
@@ -279,13 +288,16 @@ object WechatContactMerge {
                 moments = emptyList(),
             )
         }
-        if (!changed && contactRefs.isEmpty()) return data
-        val contacts = if (contactRefs.isEmpty()) {
-            data.contacts
-        } else {
-            data.contacts.map { contact ->
-                val ref = contactRefs[contact.id] ?: return@map contact
-                if (contact.worldBookRef != null) contact else contact.copy(worldBookRef = ref)
+        if (!changed && contactRefs.isEmpty() && contactShades.isEmpty()) return data
+        val contacts = data.contacts.map { contact ->
+            val ref = contactRefs[contact.id]
+            val shade = contactShades[contact.id]
+            when {
+                ref == null && shade == null -> contact
+                else -> contact.copy(
+                    worldBookRef = if (ref != null && contact.worldBookRef == null) ref else contact.worldBookRef,
+                    shade = shade ?: contact.shade,
+                )
             }
         }
         return withNearbyRoutineDefaults(

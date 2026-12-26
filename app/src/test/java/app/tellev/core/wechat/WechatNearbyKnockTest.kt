@@ -85,6 +85,30 @@ class WechatNearbyKnockTest {
         assertEquals(-3, WechatGreetingOps.knockScore(person(mood = "戒备"), "", empty))
     }
 
+    @Test fun `gray and dark people are more active at night and dawn`() {
+        val empty = WechatData(nowMillis = now)
+        // 基线：chat + 平静 = 2；灰晚上 +2、凌晨 +4；黑晚上 +3、凌晨 +4。
+        assertEquals(2, WechatGreetingOps.knockScore(person(shade = WX_SHADE_GRAY), "", empty))
+        assertEquals(4, WechatGreetingOps.knockScore(person(shade = WX_SHADE_GRAY), "", empty, "20261222#evening"))
+        assertEquals(6, WechatGreetingOps.knockScore(person(shade = WX_SHADE_GRAY), "", empty, "20261222#dawn"))
+        assertEquals(5, WechatGreetingOps.knockScore(person(shade = WX_SHADE_DARK), "", empty, "20261222#evening"))
+        assertEquals(6, WechatGreetingOps.knockScore(person(shade = WX_SHADE_DARK), "", empty, "20261222#dawn"))
+        // 白天不加时段分：黑档白天够不到 3 分门槛。
+        assertEquals(2, WechatGreetingOps.knockScore(person(shade = WX_SHADE_DARK), "", empty, "20261222#morning"))
+    }
+
+    @Test fun `fallback opening and reason follow the shade`() {
+        val gray = person(shade = WX_SHADE_GRAY, intent = WX_INTENT_SALES)
+        assertTrue(WechatNearbyKnock.fallbackOpening(gray).contains("上门按摩"))
+        assertTrue(WechatNearbyKnock.fallbackReason(gray).contains("消费能力"))
+        val dark = person(shade = WX_SHADE_DARK, intent = WX_INTENT_RECRUIT)
+        assertTrue(WechatNearbyKnock.fallbackOpening(dark).contains("来钱的路子"))
+        assertTrue(WechatNearbyKnock.fallbackReason(dark).contains("局里"))
+        // 白档普通推销保持原话术。
+        val white = person(shade = WX_SHADE_NONE, intent = WX_INTENT_SALES)
+        assertTrue(WechatNearbyKnock.fallbackOpening(white).contains("我们店最近有活动"))
+    }
+
     @Test fun `score bonuses for my like feed contact and same place`() {
         val empty = WechatData(nowMillis = now)
         // 我给 TA 朋友圈点过赞 +4。
@@ -169,6 +193,9 @@ class WechatNearbyKnockTest {
         assertTrue(section.contains("【主动敲门】"))
         assertTrue(section.contains("带招揽来意（sales / recruit）的人"))
         assertTrue(section.contains("公众人物：几乎不会主动找陌生人"))
+        // 2026-12-26：灰 / 黑的敲门动机口径。
+        assertTrue(section.contains("灰档的人（技师私活、酒托、话术推销、卖惨要钱）"))
+        assertTrue(section.contains("黑档的人（组织卖淫、卖春揽客、赌局 / 投资盘 / 放贷）"))
         assertTrue(section.contains("【输出】每人在 knocks 里给一个对象"))
         assertTrue(section.contains("reason = 她为什么主动找用户"))
         assertTrue(section.contains("text = 她发出的第一条消息"))

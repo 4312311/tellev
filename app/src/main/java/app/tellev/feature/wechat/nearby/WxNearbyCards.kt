@@ -57,7 +57,8 @@ import java.io.File
 /**
  * 附近的人的卡片与小组件（M4；设计纪要 §15.4）。
  * 档案卡：圆角卡面；头像 / 名字 + 性别小签 / 标签 / 当前地点 / 档案摘要（身份 · 样貌 · 身材）/
- * 心情 chip / 近况；底部「看档案」「打招呼」。点卡片 = 看档案，长按 = 改名 / 删除菜单。
+ * 心情 chip / 近况；底部只留主操作（打招呼 / 回复 / 发消息）。点卡片 = 看档案，
+ * 长按 = 改名 / 删除菜单（2026-12-25 去掉了与点卡重复的「看档案」按钮）。
  */
 
 /** [WxNearbyPerson.mood]（中文存档值）→ 心情小色点同源的色。 */
@@ -164,7 +165,7 @@ internal fun WxNearbyPersonCard(
             .fillMaxWidth()
             .background(Wx.bg2, RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onOpenProfile, onLongClick = onMenu)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 新人（本批新刷出来、还没看过档案 / 会话）：常驻循环扩散波（与地图画布同款），
@@ -184,7 +185,7 @@ internal fun WxNearbyPersonCard(
                     val haloColor = nearbyMoodColor(mood?.mood ?: "")
                     Box(
                         Modifier
-                            .size(56.dp)
+                            .size(50.dp)
                             .drawBehind {
                                 if (wave.value >= 1f) return@drawBehind
                                 val frac = (wave.value * 2f) % 1f
@@ -193,20 +194,22 @@ internal fun WxNearbyPersonCard(
                     )
                 }
                 if (person.isNew && !unreadNow) {
-                    val wave by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
-                        label = "wx-nearby-new-frac",
+                    // 新人标记（2026-12-26 用户要求）：贴着头像的一圈**呼吸环**（像微信语音播放时
+                    // 头像的提示），半径固定、只做透明度呼吸，不再是无脑扩散的圆波。
+                    val breathe by rememberInfiniteTransition(label = "wx-nearby-new").animateFloat(
+                        initialValue = 0.35f,
+                        targetValue = 0.85f,
+                        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+                        label = "wx-nearby-new-alpha",
                     )
                     Box(
                         Modifier
-                            .size(56.dp)
+                            .size(50.dp)
                             .drawBehind {
                                 drawCircle(
                                     red,
-                                    radius = size.minDimension / 2f + 12.dp.toPx() * wave,
-                                    alpha = (1f - wave) * 0.6f,
+                                    radius = size.minDimension / 2f + 2.5.dp.toPx(),
+                                    alpha = breathe,
                                     style = Stroke(2.dp.toPx()),
                                 )
                             },
@@ -230,16 +233,16 @@ internal fun WxNearbyPersonCard(
                     WxAvatar(
                         file = rememberNearbyAvatarFile(person),
                         name = person.name,
-                        size = 56.dp,
-                        corner = 10.dp,
+                        size = 50.dp,
+                        corner = 9.dp,
                         modifier = Modifier.graphicsLayer { translationY = 4.dp.toPx() * bounce },
                     )
                 } else {
                     WxAvatar(
                         file = rememberNearbyAvatarFile(person),
                         name = person.name,
-                        size = 56.dp,
-                        corner = 10.dp,
+                        size = 50.dp,
+                        corner = 9.dp,
                     )
                 }
             }
@@ -247,7 +250,7 @@ internal fun WxNearbyPersonCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         person.name,
-                        fontSize = 17.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Wx.fg0,
                         maxLines = 1,
@@ -311,7 +314,7 @@ internal fun WxNearbyPersonCard(
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         color = Wx.fg2,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -327,7 +330,7 @@ internal fun WxNearbyPersonCard(
             }
         }
         if (mood != null && mood.mood.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             // 心情 chip（V6 §5.6）：带心情标记时显示「旧心情 → 新心情」（旧值 12sp 灰 fg2 + 箭头，
             // 新值照常带色点）；标记清掉后恢复普通 chip。
             val fromMood = changeMark?.fromMood.orEmpty()
@@ -367,24 +370,30 @@ internal fun WxNearbyPersonCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            WxCardActionButton(
-                text = stringResource(R.string.wx_nearby_view_profile),
-                onClick = onOpenProfile,
-                modifier = Modifier.height(34.dp),
+            // 原独立一行的「点卡片查看完整档案」提示改放按钮行左侧空白（2026-12-25 紧凑化后补回可发现性）。
+            Text(
+                stringResource(R.string.wx_nearby_profile_hint),
+                fontSize = 11.sp,
+                color = Wx.fg2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenProfile)
+                    .padding(vertical = 2.dp),
             )
-            Spacer(Modifier.weight(1f))
             if (promoted && onOpenChat != null) {
                 WxCardActionButton(
                     text = stringResource(R.string.wx_map_send_message),
                     primary = true,
                     onClick = onOpenChat,
-                    modifier = Modifier.height(34.dp),
+                    modifier = Modifier.height(30.dp),
                 )
             } else if (!promoted) {
                 // 有未读回复 / 没看过的敲门：整个按钮外围红色呼吸光圈，进会话即灭。
@@ -423,7 +432,7 @@ internal fun WxNearbyPersonCard(
                             ),
                             primary = true,
                             onClick = onGreet,
-                            modifier = Modifier.height(34.dp),
+                            modifier = Modifier.height(30.dp),
                         )
                         if (unreadMessages > 0) {
                             WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
@@ -436,24 +445,26 @@ internal fun WxNearbyPersonCard(
 }
 
 /**
- * 「回复」按钮右上角的微信式数字角标：红底白字的横向药丸（宽度随位数自适应，
- * "99+" 也不挤），外圈用卡片底色描边，位置微微溢出按钮边缘（WeChat 未读角标同款）。
+ * 「回复」按钮右上角的微信式数字角标：红底白字的**横向小胶囊**（宽度随位数自适应、
+ * 高度锁在 15dp 附近），外圈用卡片底色描边，位置微微溢出按钮边缘。
+ * 2026-12-26：旧实现没锁高度，被行高撑成竖长条，用户反馈「又高又窄」。
  */
 @Composable
 private fun WxUnreadCountBadge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .offset(x = 8.dp, y = (-6).dp)
-            .background(Wx.bg2, RoundedCornerShape(9.dp))
+            .offset(x = 5.dp, y = (-3).dp)
+            .background(Wx.bg2, RoundedCornerShape(8.dp))
             .padding(1.dp)
-            .background(Wx.red, RoundedCornerShape(8.dp))
-            .defaultMinSize(minWidth = 17.dp)
-            .padding(horizontal = 5.dp, vertical = 2.dp),
+            .background(Wx.red, RoundedCornerShape(7.dp))
+            .defaultMinSize(minWidth = 17.dp, minHeight = 15.dp)
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (count > 99) "99+" else "$count",
             fontSize = 10.sp,
+            lineHeight = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
             maxLines = 1,

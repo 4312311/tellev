@@ -157,10 +157,15 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
 
 ## 10. 微信数据兜底与清理（2026-12-24）
 
-- [ ] **「清除本对话微信业务数据」功能未实装**：一次性清空本对话的微信业务数据（联系人、
-      聊天记录、朋友圈、地图数据、附近的人等），微信设置保留；入口建议放「我」页或地图 ⋯ 菜单。
-      目前 `WechatStore.readChecked` 读到不可解码的旧/坏数据时只给提示「数据不兼容，建议新建
-      对话」（`wx_error_data_incompatible`），提示里指向的这个清理动作还没有。
+- [x] **「清除本对话微信数据」已实装（2026-12-25）**：入口「我 → 数据 → 清除本对话微信数据」；
+      确认框单独勾选「同时删除本对话的媒体文件」（默认勾）。保留「我」的身份 / 身份来源 /
+      本对话设置与微信时钟，其余业务数据全部清空（口径 `WechatDataCleanup.cleared`）。
+      文档重写在 `WechatStore.reset` 的一个锁里完成，坏档也能直接覆盖（读坏按空手机处理）；
+      `wx_error_data_incompatible` 的提示改为指向该入口。媒体删除只动本文档引用、跳过正文
+      媒体记录与仍被其他会话文档引用的路径；`builtin:` / 绝对路径 / 带 `..` 的路径不删。
+      故事里已有的 `<wechat>` 内容会在下一次正文同步时重新导入（与新建对话一致）。
+      待办尾巴：真机验证媒体删除范围（聊天图 / 通话帧 / 朋友圈 / 头像 / 动态配图），单测已覆盖
+      路径收集与坏档覆盖（`WechatDataCleanupTest` / `WechatStoreTest`）。
 
 ## 11. 微信世界书/模块提示词三段式遗留（2026-12-25）
 
@@ -287,3 +292,88 @@ A–H 全部完成（提交链见 `docs/WECHAT_NEARBY_V2_DESIGN.md` §14.1），
       边缘箭头同边最小间距 110dp。真机上如果太密 / 太稀再调这几个常量（都在 `WxMapCanvas.kt` 纯函数区）。
 - [ ] 海带深度在「图钉铺到 0.88」时实际只有 0.08（设计目标 0.10~0.18）；实装取可用深度、≥0.06 才画，
       若真机看着太细，可考虑把铺开区间收到 0.12..0.86 换更深的带（需同步改 §4.1 的测试断言）。
+
+
+## 17. 微信「灰色 / 违法人群」定义改版（2026-12-26 用户拍板并实装）
+
+口径：shade 与来意解耦，按「营生里有没有违法成分」判（报警测试：没麻烦白、难立案灰、直接立案黑；
+职业不决定档、行为决定档）。白含合法推销（中介 / 保险 / 老实微商）；灰 = 酒托 / 卖茶叶话术 /
+崩老头 / 黑市中介 / 技师私接 92-95-98 / 暗面生活；黑 = 组织卖淫 / 卖春揽客 / 赌局 / 投资盘 /
+传销 / 放贷 / 仙人跳，贩毒 / 人口买卖 / 命案默认不生成。配额（2026-12-26 二次改版：概率抽样、
+不是硬指标）：黑 0~1（晚上 40% / 凌晨 25% / 白天 10%）；灰 0~2（晚上 {0,1,2}={15,55,30}%、
+凌晨 {10,50,40}%；白天 0~1 各半）；至少留 1 白。黑里组织卖淫 / 卖春本人最常见、赌博拉人调低。
+点题非空时点题优先、不打印分布行。总开关关 = 只丢 `shade ≠ none`，合法推销照常出现，世界书
+扫描同样受约束。实装：批量生成提示词 + 概率配额、解析过滤、扫描协议与过滤、敲门评分 / 兜底
+话术、私聊底色说明、i18n 四语言、AI 生成联系人补 `shade`（`WxContact` / 解析 / 合并 / 转正 /
+资料页 / 地图）。`app.tellev.core.wechat.*` 913 个用例全绿。遗留：
+
+- [ ] **联系人 ↔ 联系人重名合并尚未并 shade**：同名合并时取先到者；目前只有「转正 / 世界书档案
+      关联」会把附近档案的底色覆盖到联系人。
+- [ ] **旧档联系人 shade 默认 none**：不写迁移（符合 app 自有存档口径），重新生成联系人时刷新。
+- [ ] **动态 / 朋友圈的底色行为只有材料行里一句「底色：…」**：灰 / 黑的人还不会主动在同城动态里
+      发招揽帖（例如「新店开业」「兼职日结」），后续需要单独设计发帖动机。
+
+## 18. 微信剧情分支实装纪事与待确认项（2026-12-26，docs/WECHAT_STORY_BRANCH_DESIGN.md P1–P3）
+
+按设计实现 P1 存储与创建、P2 请求与窗口、P3 结算式融入（P4 后续项未做）；用户不在场，
+以下自行拍板 / 待复核：
+
+- [ ] **前缀过滤（用户答复「按剧情上下文方式过滤，自己设置要正文哪些内容」）**：创建页默认仍是
+      A 全景快照（0..锚点全量），另提供「按剧情上下文设置过滤前缀」开关 + 最近 N 层步进
+      （标签过滤模式沿用微信故事设置的 storyContextFilter/Tags）。若希望默认就走过滤，改
+      `WxStoryBranchCreatePage` 的 `useFilter` 初值即可。
+- [ ] **分支记忆自动摘要**：选「跳过」——分支不跑 `MemoryService.processPending`（避免额外调用与
+      sidecar 混淆）；复制主线 header 仍会带走 `tellev_memory_mode` 键。
+- [ ] **分支列表入口**：放「发现」页（用户从推荐选项里确认「发现页（推荐）」）。
+- [ ] **窗口方案**：独立 `StoryBranchController` + 微信内 `WxSlideOver` 推入层，按 branchId 加载，
+      不占正文 ChatViewModel 当前会话；微信覆盖层关闭（离开微信）时控制器 dispose。
+- [ ] **设计漏项补议：快照放哪**：`tellev_branch` 原子段表没有冻结快照字段，实装加了
+      `protagonistName / profileSnapshot / chatsSnapshot / chatsTitle` 四个快照字段（都放 header
+      `chat_metadata["tellev_branch"]`，前缀楼层不打任何私有标记）。
+- [ ] **空主线会话**：允许 `anchorIndex = -1` 空前缀创建分支（创建页锚点区显示「该主线会话还没有楼层」）。
+- [ ] **融入写回**：新增 `ChatViewModel.appendFloorToSession / removeFloorFromSession`（打开的主线
+      走 sessionRuntime 刷新 state；未打开走读盘 + commitChatMutation；主线正在生成时拒绝合并/撤销，
+      提示 `wx_branch_merge_main_busy`）。旁白楼 `createdAtMillis` 取主线最后一楼时间（正文时间线续写）。
+- [ ] **总结调用**：`runModuleTask(STORY_BRANCH_SUMMARY)` 走现有主 provider / 微信自定义 API 与
+      预设双路径；`branchContext` 是独立配置组，但目前 `moduleTaskMaterials` 为空、只有创建时
+      冻结聊天记录的天数/条数会读它；设置页 includeKeys 只显示「聊天记录」一节。
+- [ ] **模拟器未验项 / 可能需真机调**：分支窗口复用 ChatBubble 时未加载角色卡的 TavernHelper /
+      HTML 渲染宿主（ChatBubble 的 tavernRuntime 传空实现），纯文本/富文本样式正常，依赖角色卡脚本的
+      HTML 卡片可能不渲染；如真机遇到再决定是否接完整运行时。
+
+- [ ] **「融入完成」跳转正文对应位置**：目前只提示「已融入正文 · 第 N 楼」，未做跳转（正文
+      ChatScreen 没有按楼层定位的路由）；需要时可在 TellevRoot 加关微信层 + 切聊天 tab 的回调。
+
+- [ ] **复核修复（2026-12-26 上午，branch2 包）**：分支窗口长按发送键补「重新生成最近回复」确认弹窗 +
+      控制器 `regenerateLatestReply`（含最新楼是 user 的补回复分支）；分支窗口改按 app 的 Material 配色渲染
+      （停止按钮/气泡/输入栏与正文一致）；分支控制器表提升到 `TellevRoot` 持有，退出微信覆盖层后生成仍在
+      后台继续并落盘；补 `tailPrompt/tailContextPrompt` 与 `characters` 入参对齐正文。已模拟器验证：
+      正文 vs 分支请求体除预期差异（历史/分支临时条目/微信 persona/正文微信桥尾注）外结构一致。
+
+- [ ] **用户反馈（2026-12-26 上午 branch2 后）「还是有点问题」但未说具体现象**：下一会话先问清现象再复现（重点怀疑：分支楼层编辑/删除/滑动/菜单重生成；陌生人分支聊天记录快照；增量二次合并/撤销；列表长按删除；浅色主题；HTML 卡片）。
+
+- [x] **修：分支窗口只显示思考链、正文消失（2026-12-26 用户实机反馈 + 模拟器复现）**：根因在前端显示层，不在请求/解析。
+      用户预设（Meowssiah 系）的 `markdownOnly` 显示正则把 `<summary>/<comment>/<options>` 块转成 ```html
+      前端卡片；正文 `TavernHtmlPanel` 在 `tavernRuntime.token == null` 时直接 return（整块不渲染），
+      而分支窗口此前给 ChatBubble/StreamingBubble 传的是 `token=null` 的 stub（上一轮「HTML 卡片可能不渲染」的
+      怀疑坐实）。修复：`StoryBranchController.messageVariablesJson/messageContextJson` 提供只读变量/上下文快照，
+      分支窗口用稳定的合成 `RuntimeToken(sessionId=branchId, generation=0, source="wechat_branch")` 构造
+      `TavernMessageRuntime`（消息气泡与流式气泡同改）。局限：分支内前端卡片的交互 `request` 回调 false、
+      不接完整扩展宿主/角色卡 TavernHelper，卡片只读渲染（选项按钮点击不会发送）。
+- [x] **群聊支持剧情分支（动态里发起的新建活动群等）**：新增 `WX_BRANCH_PROTAGONIST_GROUP = "group"`，
+      `protagonistId` = `WxChat.id`（`wxc-…`）；群聊窗口 ⋯ 菜单出现「开启剧情分支」。群聊档案快照 =
+      `activityInfoText`（若是活动群）+ 群成员名单与档案；聊天记录快照按 `WechatPromptSlot.GROUP` 媒体档冻结，
+      标题「【群聊「群名」的微信聊天记录（· 最近 N 天）】」；临时条目抬头「群聊档案 · 群名」/
+      「剧情分支·群聊档案（群名）」；创建页档案标签用 `wx_branch_create_group_profile(_empty)`。
+      正文会话仍由创建页选（默认当前正文会话），分支走正文管线，群资料/群记录以临时世界书条目注入
+      （模拟器请求体已确认含「群聊档案」条目、不含「角色档案」）。
+- [x] **分支后台生成状态 + 并行发起（2026-12-26 用户追加）**：`StoryBranchUiState.unread` + `activityKind()`：
+      `THINKING`（正在思考…）/ `STREAMING`（正在流式传输）/ `READY`（最新楼层已生成）/ `FAILED`（生成失败）。
+      分支窗口 `DisposableEffect` 调 `setWindowVisible(true/false)`；窗口不在前台时生成完成/失败标 unread，
+      首次可见清除。发现页「剧情分支」入口红点 + 发现 tab 角标（控制器表改 `mutableStateMapOf` 供观察）；
+      分支列表行显示状态文案 + 红点，打开该分支窗口清未读。各分支控制器独立协程/Job、无全局单飞限制：
+      模拟器实测两条分支同时生成（列表同时显示两条「正在思考…」）并先后落盘，后台完成后列表显示
+      「最新楼层已生成」；离开窗口后生成继续、重进窗口流式结果在。
+- [x] **本轮自行决策**：状态文案定为「正在思考… / 正在流式传输 / 最新楼层已生成 / 生成失败」；红点入口 =
+      发现页剧情分支行 + 发现 tab 角标；未读只记录「窗口不在前台的完成/失败」，窗口内错误照旧只走页内报错条；
+      i18n 新增 6 键（wx_branch_activity_*、wx_branch_create_group_profile*），列表空态/入口描述补「群聊」。

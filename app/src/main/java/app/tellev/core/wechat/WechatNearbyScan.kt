@@ -103,6 +103,8 @@ internal object WechatNearbyScan {
         avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
         /** 内容版本（2026-12-25 拍板 #1，同 [WechatNearbyGenerator.buildBatchPrompt].mediaTier）。 */
         mediaTier: String = WX_TIER_IMAGE,
+        /** 灰色人群总开关（[WechatSettings.nearbyEdgePeople]）：关 = 只选营生合法的角色。 */
+        edgePeople: Boolean = true,
     ): WxModulePrompt {
         val tier = normalizeTier(mediaTier)
         // head：三段式定稿模板（§6.5）+ 原开头三行（含书名，文本不改，只挪位置）；
@@ -155,11 +157,18 @@ internal object WechatNearbyScan {
             appendLine("不要带上「/深度」、深 4、关键词、括号注记等内容，也不要带 / ｜ 等分隔符；")
             appendLine("找不到一个明确人名就不要列这个条目。")
             appendLine("用户/主角的设定条目不是附近的人，不要选。")
+            // 人群底色（2026-12-26）：与批量生成协议同一口径，按角色原作的营生判。
+            appendLine("每人给一个 shade（人群底色），与陌生人批量生成协议同一口径：none 白（营生合法、明面能说）/")
+            appendLine("gray 灰（擦边或隐蔽违法，难定性）/ dark 黑（明确违法、或以违法为业、拉人入局）。按角色原作的")
+            appendLine("营生和世界观里的法与俗判——原作反派 / 黑帮照实标；合法青楼 = 灰不是黑；分类只是参考，不是穷举。")
+            if (!edgePeople) {
+                appendLine("本次灰色人群总开关关闭：不要输出 shade 为 gray / dark 的角色，只选营生合法、明面能说的角色。")
+            }
             appendLine("【输出】只输出一个 JSON 对象：")
             if (tier == WX_TIER_TEXT) {
-                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",")
+                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"shade\",")
             } else {
-                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"avatarPrompt\",")
+                appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"shade\",\"avatarPrompt\",")
             }
             appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
             appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
@@ -194,6 +203,8 @@ internal object WechatNearbyScan {
         excludedEntryIds: Set<String> = emptySet(),
         /** 解析兜底的内容版本（2026-12-25 拍板 #1）：文字版把媒体字段置空，见 draftFromJson。 */
         mediaTier: String = WX_TIER_IMAGE,
+        /** 灰色人群总开关：关 = 灰 / 黑角色整条丢（与批量生成同一口径）。 */
+        edgePeople: Boolean = true,
     ): ScanResult {
         val stripped = reply.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
         val root = runCatching { Json.parseToJsonElement(stripped) }.getOrNull() ?: return ScanResult()
@@ -213,6 +224,7 @@ internal object WechatNearbyScan {
             val entryId = obj["entryId"]?.jsonPrimitive?.content?.trim().orEmpty()
             if (entryId.isEmpty() || entryId !in validEntryIds || entryId in excludedEntryIds || entryId in seenIds) continue
             val draft = WechatNearbyGenerator.draftFromJson(obj, mediaTier) ?: continue
+            if (!edgePeople && draft.shade != WX_SHADE_NONE) continue
             val name = normalizeName(draft.name)
             if (name in excluded || name in seenNames) continue
             seenIds += entryId

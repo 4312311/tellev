@@ -149,6 +149,12 @@ data class WxContact(
     /** User-assigned remark; wins over [nickname] in lists. */
     val remark: String = "",
     val gender: String = WX_GENDER_UNKNOWN,
+    /**
+     * 人群底色（2026-12-26，与附近的人同一口径）：none 白｜gray 灰｜dark 黑。
+     * AI 生成联系人时由模型判；转正 / 同名关联时取附近档案的值（附近档案是统一档案的权威）。
+     * 只在档案隐藏层展示，列表 / 地图不贴标签。
+     */
+    val shade: String = WX_SHADE_NONE,
     /** Relationship description fed to the model as persona context. */
     val relation: String = "",
     /** Free-form persona description fed to the model. */

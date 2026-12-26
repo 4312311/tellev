@@ -576,7 +576,8 @@ internal fun wxMapResolvePeople(
                 relations = linkedProfile?.relations.orEmpty(),
                 relationToMe = WechatGreetingOps.contactRelationText(data, c),
                 bio = WechatGreetingOps.contactPersonaText(data, c),
-                shade = linked?.shade.orEmpty(),
+                // 有附近档案时以它为准；AI 直接生成的联系人用自带底色（2026-12-26）。
+                shade = linked?.shade ?: c.shade,
                 moodAnimKey = linked?.let { wxMapNearbyPersonKey(it.id) }.orEmpty(),
             ),
         )
@@ -1870,8 +1871,6 @@ private fun WxMapPersonAvatar(
     modifier: Modifier = Modifier,
 ) {
     val moodColor = wxMapMoodColor(person.mood, mc)
-    // 取色必须在 Composable 作用域（Wx 色板是 Composable 取色，别在 drawBehind 里直接点）。
-    val brand = Wx.brand
     // 头像本体 + 心情环：弹跳时整体位移，环不能和头像错位。
     val avatar: @Composable (Modifier) -> Unit = { base ->
         WxAvatar(
@@ -1894,6 +1893,7 @@ private fun WxMapPersonAvatar(
     }
     Box(modifier.size(WX_MAP_AVATAR_SIZE_DP.dp)) {
         // 新人：常驻循环扩散波；有未读弹跳时让位（弹跳优先）。
+        // 颜色跟心情环一致（2026-12-25 用户口径：边框 = 心情色，波纹 = 边框色）。
         if (isNew && !newReply) {
             val wave by rememberInfiniteTransition(label = "wx-map-new").animateFloat(
                 initialValue = 0f,
@@ -1906,7 +1906,7 @@ private fun WxMapPersonAvatar(
                     .matchParentSize()
                     .drawBehind {
                         drawCircle(
-                            brand,
+                            moodColor,
                             radius = size.minDimension / 2f + 12.dp.toPx() * wave,
                             alpha = (1f - wave) * 0.6f,
                             style = Stroke(2.dp.toPx()),
@@ -1915,16 +1915,38 @@ private fun WxMapPersonAvatar(
             )
         }
         if (newReply) {
-            // QQ 式弹跳：500ms 上跳 4dp 再落回，停 1.2s 再跳，循环。
+            // 新消息「快速双细环」：两道错半周期的细环、900ms 一圈（与新人那道慢而粗的单环区分）。
+            val ping by rememberInfiniteTransition(label = "wx-map-reply-ping").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+                label = "wx-map-reply-ping-frac",
+            )
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        for (lag in floatArrayOf(0f, 0.5f)) {
+                            val frac = (ping + lag) % 1f
+                            drawCircle(
+                                moodColor,
+                                radius = size.minDimension / 2f + 9.dp.toPx() * frac,
+                                alpha = (1f - frac) * 0.7f,
+                                style = Stroke(1.5.dp.toPx()),
+                            )
+                        }
+                    },
+            )
+            // QQ 式弹跳（加速版）：110ms 上跳 4dp、220ms 落回，每 900ms 跳一次。
             val bounce by rememberInfiniteTransition(label = "wx-map-bounce").animateFloat(
                 initialValue = 0f,
                 targetValue = 0f,
                 animationSpec = infiniteRepeatable(
                     keyframes {
-                        durationMillis = 1700
+                        durationMillis = 900
                         0f at 0
-                        -1f at 250 using FastOutSlowInEasing
-                        0f at 500
+                        -1f at 110 using FastOutSlowInEasing
+                        0f at 220
                     },
                 ),
                 label = "wx-map-bounce-frac",
@@ -1959,8 +1981,8 @@ private fun WxMapPersonAvatar(
                     },
             )
         }
-        // 联系人私聊未读：琥珀色描边一圈圈向外扩散，持续循环（保留现状）。
-        if (unread) {
+        // 联系人私聊未读：心情色描边一圈圈向外扩散（波纹与边框同色；有新消息弹跳时让位）。
+        if (unread && !newReply) {
             val pulse by rememberInfiniteTransition(label = "wx-map-unread").animateFloat(
                 initialValue = 0f,
                 targetValue = 1f,
@@ -1972,7 +1994,7 @@ private fun WxMapPersonAvatar(
                     .matchParentSize()
                     .drawBehind {
                         drawCircle(
-                            mc.pinCafe,
+                            moodColor,
                             radius = size.minDimension / 2f + 9.dp.toPx() * pulse,
                             alpha = (1f - pulse) * 0.85f,
                             style = Stroke(2.dp.toPx()),

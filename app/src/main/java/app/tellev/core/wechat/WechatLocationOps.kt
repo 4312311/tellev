@@ -17,8 +17,37 @@ import app.tellev.core.model.MessageReasoning
  */
 internal object WechatLocationOps {
 
-    /** `<location>…</location>` 块（忽略大小写、容忍标签两侧空格；正则直接扫全文，嵌套包裹照常命中）。 */
-    private val LOCATION_BLOCK = Regex("""<\s*location\s*>([\s\S]*?)<\s*/\s*location\s*>""", RegexOption.IGNORE_CASE)
+    /** `<location>` / `</location>` 标签本体（忽略大小写、容忍标签两侧空格）。 */
+    private val LOCATION_OPEN = Regex("""<\s*location\s*>""", RegexOption.IGNORE_CASE)
+    private val LOCATION_CLOSE = Regex("""<\s*/\s*location\s*>""", RegexOption.IGNORE_CASE)
+
+    /** 一对配好的位置块标签区间。 */
+    private data class LocationBlock(val open: IntRange, val close: IntRange)
+
+    /**
+     * 找出文本里所有成对的位置块。配对规则：**每个结束标签配它前面最近的、还没被配走的
+     * 开始标签**（逆向配对）。思维块里常写示例句「只输出标签 + `<location>`块…」——
+     * 那个孤零零的行内开始标签在前、真正的块在后：旧正则按「开始标签→最近的结束标签」
+     * 懒匹配，会把示例和真正的 `<wechat>` 消息块一起吞掉（2026-12-26 实炸）；
+     * 逆向配对时它抢不到任何结束标签，真块照常配对。合法行内块（如
+     * `<game><location>…</location></game>`）不受影响。
+     */
+    private fun locationBlocks(text: String): List<LocationBlock> {
+        val opens = LOCATION_OPEN.findAll(text).map { it.range }.toList()
+        val closes = LOCATION_CLOSE.findAll(text).map { it.range }.toList()
+        if (opens.isEmpty() || closes.isEmpty()) return emptyList()
+        val out = mutableListOf<LocationBlock>()
+        var oi = opens.lastIndex
+        for (close in closes.asReversed()) {
+            while (oi >= 0 && opens[oi].first > close.first) oi--
+            if (oi >= 0) {
+                out += LocationBlock(opens[oi], close)
+                oi--
+            }
+        }
+        // 按书写顺序返回（同一人多行声明时「后面的覆盖前面」，顺序不能反）。
+        return out.sortedBy { it.open.first }
+    }
 
     /** 「我」的写法之一（另一个是用户昵称本身）。 */
     private const val ME_NAME = "我"
@@ -35,8 +64,17 @@ internal object WechatLocationOps {
     /**
      * 把回复文本里的 `<location>` 块整块剥掉（替换成一个空格）：标签是给 app 读的，
      * 不能漏进消息行解析（WechatReplyParser）变成气泡或乱行。
+     * 先剥思维块再剥位置块（2026-12-26）：思维的示例行可能整行写一个假 `<location>`，
+     * 不剥思维会被当成真块，连带吃掉真正的 `<wechat>` 消息块。
      */
-    fun stripLocationBlocks(text: String): String = LOCATION_BLOCK.replace(text, " ")
+    fun stripLocationBlocks(text: String): String {
+        val withoutThink = MessageReasoning.block.replace(text, " ")
+        val blocks = locationBlocks(withoutThink)
+        if (blocks.isEmpty()) return withoutThink
+        val sb = StringBuilder(withoutThink)
+        for (block in blocks.asReversed()) sb.replace(block.open.first, block.close.last + 1, " ")
+        return sb.toString()
+    }
 
     /**
      * 正文楼层同步时的位置解析钩子。逐层剥掉内嵌思考块（与抽块同一套 [MessageReasoning.block]），
@@ -56,7 +94,8 @@ internal object WechatLocationOps {
      */
     fun applyChatReplyLocations(data: WechatData, reply: String): WechatData {
         if (data.map == null) return data
-        return applyLocationText(data, reply)
+        // 思维块里的示例 `<location>` 不是声明：先剥思维再扫（2026-12-26）。
+        return applyLocationText(data, MessageReasoning.block.replace(reply, " "))
     }
 
     /** 扫一段文本里的所有 `<location>` 行并落档（调用方保证 [data.map] 非 null）。 */
@@ -64,8 +103,9 @@ internal object WechatLocationOps {
         val map = data.map ?: return data
         // ① 收集全部有效声明（按出现顺序，同一人后面写的覆盖前面写的）。
         val settings = mutableListOf<StorySetting>()
-        for (block in LOCATION_BLOCK.findAll(text)) {
-            for (line in block.groupValues[1].lines()) {
+        for (block in locationBlocks(text)) {
+            val body = text.substring(block.open.last + 1, block.close.first)
+            for (line in body.lines()) {
                 for (setting in parseSettings(line, data)) settings += setting
             }
         }
@@ -255,11 +295,13 @@ internal object WechatLocationOps {
     fun mergeFloorLocationBlock(content: String, data: WechatData, changes: List<FloorLocationChange>): String {
         if (changes.isEmpty()) return content
         val byId = changes.associateBy { it.contactId }
-        val block = LOCATION_BLOCK.findAll(content).lastOrNull()
+        val block = locationBlocks(content).lastOrNull()
         if (block != null) {
-            val group = block.groups[1] ?: return content
+            val bodyStart = block.open.last + 1
+            val bodyEnd = block.close.first
+            val body = content.substring(bodyStart, bodyEnd)
             var changed = false
-            val rebuilt = group.value.lines().joinToString("\n") { line ->
+            val rebuilt = body.lines().joinToString("\n") { line ->
                 val replaced = replaceLocationLine(line, data, byId)
                 if (replaced == null) line else {
                     changed = true
@@ -267,7 +309,7 @@ internal object WechatLocationOps {
                 }
             }
             if (!changed) return content
-            return content.replaceRange(group.range.first, group.range.last + 1, rebuilt)
+            return content.replaceRange(bodyStart, bodyEnd, rebuilt)
         }
         val blockText = "<location>\n" + changes.joinToString("\n") { it.line } + "\n</location>"
         val tagStart = WechatReplyParser.trailingTimeTagStart(content)

@@ -1,6 +1,12 @@
 package app.tellev.feature.wechat.nearby
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,7 +83,12 @@ import app.tellev.feature.wechat.WxSlideOver
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxIcon
+import app.tellev.feature.wechat.WxIcDiscover
+import app.tellev.feature.wechat.WxIcFolder
+import app.tellev.feature.wechat.WxIcLike
 import app.tellev.feature.wechat.WxIcMore
+import app.tellev.feature.wechat.WxIcRefresh
+import app.tellev.feature.wechat.WxIconData
 import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxModuleContextSettingsPage
@@ -104,6 +115,8 @@ internal fun WechatNearbyPage(
     val settings by viewModel.settings.collectAsState()
     val busy by module.busy.collectAsState()
     val worldbookDirty by module.worldbookDirty.collectAsState()
+    // 动态页签的生成中状态（状态条右侧「刷新动态」按钮用，跨模块接线）。
+    val feedBusy by viewModel.feedModule.busy.collectAsState()
     // 本页是全屏推入层：主界面的 snackbar 会被它盖住，错误在这里自己接（V3 反馈实测）。
     val error by viewModel.error.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -215,7 +228,6 @@ internal fun WechatNearbyPage(
     // 按 id 去重：存档里偶有同 id 两条（历史并发写入），LazyColumn 的 key 撞车会直接崩（2026-12-23 实炸）。
     val sortedPeople = localPeople.distinctBy { it.id }.sortedWith(::recentFirst)
     val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
-    val map = data.map
     // 已有标签（筛选 chips 的来源，V2 §9.2）。
     val allTags = localPeople.flatMap { it.tags }.distinct()
 
@@ -226,8 +238,10 @@ internal fun WechatNearbyPage(
 
     Box(Modifier.fillMaxSize().background(Wx.bg0)) {
         Column(Modifier.fillMaxSize()) {
+            // 页签并进顶栏（2026-12-25）：标题不再单占一行，「附近的人」在整页只出现这一处。
             WxTopBar(
-                title = stringResource(R.string.wx_nearby_title),
+                title = "",
+                center = { NearbyTopTabs(selected = tab, onSelect = { tab = it }) },
                 onBack = onBack,
                 actions = {
                     // 右上角 ⋯：生成新人 / 刷新心情两页上下文设置（2026-12-25 从「我」页迁来）。
@@ -290,32 +304,32 @@ internal fun WechatNearbyPage(
                     trackColor = Wx.bg1,
                 )
             }
-            // 人数 = 列表全部人数（含转正者，V5 §3.1）；下一行细分「新 / 打招呼 / 有新消息」。
-            NearbyHeroHeader(
+            // 地点 / 时段压成一行条（2026-12-25）：分类计数只留在列表顶部的 chips；
+            // 右侧槽位随页签换：附近的人 = 人数统计，附近动态 = 「刷新动态」按钮。
+            NearbyLocationStrip(
                 data = data,
                 segmentKey = segment,
                 people = localPeople,
-                breakdown = nearbyCategoryCounts(data, localPeople),
-            )
-            // 三个手动刷新按钮（V3 §1.2 / §1.3 + V5 §3.2 只刷心情）：busy 共用、生成中均禁点；
-            // 世界书视野变了按钮②闪烁。
-            NearbyRefreshButtons(
-                busy = busy,
-                worldbookDirty = worldbookDirty,
-                onRefreshRandom = {
-                    if (busy) return@NearbyRefreshButtons
-                    // 空池 = 没有未转正的本地面孔：不弹确认层，直接发一次生成请求（V3 §1.4）。
-                    if (localPeople.none { it.promotedContactId == null }) {
-                        module.firstBatch()
-                    } else {
-                        refreshConfirm = true
-                    }
+                trailing = if (tab == 1) {
+                    { FeedRefreshPill(busy = feedBusy, onRefresh = { viewModel.feedModule.refreshFeed() }) }
+                } else {
+                    null
                 },
-                onRefreshWorldbook = { if (!busy) worldbookDialog = true },
-                onRefreshMoodsOnly = { if (!busy) moodOnlyDialog = true },
             )
-            NearbyTabs(selected = tab, onSelect = { tab = it })
-            if (tab == 1) {
+            // 两页签切换加淡入 + 轻微横移，避免硬切（2026-12-25）。
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    val enter = fadeIn(tween(180)) +
+                        slideInHorizontally(tween(220)) { w -> if (forward) w / 12 else -w / 12 }
+                    val exit = fadeOut(tween(140)) +
+                        slideOutHorizontally(tween(220)) { w -> if (forward) -w / 12 else w / 12 }
+                    enter togetherWith exit
+                },
+                label = "nearby-tab-switch",
+            ) { shownTab ->
+            if (shownTab == 1) {
                 WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -330,33 +344,22 @@ internal fun WechatNearbyPage(
             } else {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    // 底部留出悬浮刷新栏的高度：滑到底也能看全最后一张卡和「创建」入口。
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // 分类 chips（V5 §3.1）：默认「全部」，与标签同时生效（先分类再标签）。
-                    item(key = "category-filter") {
-                        NearbyCategoryFilterRow(
+                    // 分类 + 标签合并成一行可横滑的 chips（2026-12-25 改版）：分类只显示有人数的，
+                    // 顺序「全部 → 有新消息 → 新生成 → 对方打过招呼 → 我打过招呼 → 已转正」；
+                    // 原「点卡片查看完整档案」提示删掉（点卡 / 长按 / ⋯ 都能进档案，不再重复）。
+                    item(key = "filters") {
+                        NearbyFilterRow(
                             data = data,
                             people = sortedPeople,
-                            selected = selectedCategory,
-                            onSelect = { selectedCategory = if (selectedCategory == it) NEARBY_CAT_ALL else it },
-                        )
-                    }
-                    if (allTags.isNotEmpty()) {
-                        item(key = "tag-filter") {
-                            NearbyTagFilterRow(
-                                tags = allTags,
-                                selected = selectedTag,
-                                onSelect = { selectedTag = if (selectedTag == it) "" else it },
-                            )
-                        }
-                    }
-                    item(key = "hint") {
-                        Text(
-                            stringResource(R.string.wx_nearby_profile_hint),
-                            fontSize = 11.sp,
-                            color = Wx.fg2,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            selectedCategory = selectedCategory,
+                            onSelectCategory = { selectedCategory = it },
+                            tags = allTags,
+                            selectedTag = selectedTag,
+                            onSelectTag = { selectedTag = it },
                         )
                     }
                     val shownPeople = sortedPeople.filter {
@@ -427,6 +430,28 @@ internal fun WechatNearbyPage(
                     }
                 }
             }
+            }
+        }
+        // 底部悬浮刷新栏（2026-12-25 改版）：只在「附近的人」页签出现——动态页自带「刷新」，
+        // 两层刷新并存会打架；busy 共用、生成中禁点，世界书视野变了按钮②仍呼吸闪烁。
+        if (tab == 0) {
+            NearbyRefreshBar(
+                busy = busy,
+                worldbookDirty = worldbookDirty,
+                onRefreshRandom = {
+                    if (!busy) {
+                        // 空池 = 没有未转正的本地面孔：不弹确认层，直接发一次生成请求（V3 §1.4）。
+                        if (localPeople.none { it.promotedContactId == null }) {
+                            module.firstBatch()
+                        } else {
+                            refreshConfirm = true
+                        }
+                    }
+                },
+                onRefreshWorldbook = { if (!busy) worldbookDialog = true },
+                onRefreshMoodsOnly = { if (!busy) moodOnlyDialog = true },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
@@ -730,8 +755,14 @@ internal fun WechatNearbyPage(
     }
 
     // 错误条放在所有页内推入层之后（打招呼 / 档案 / 朋友圈之上），任何一层的报错都看得见。
+    // 附近的人页签下有悬浮刷新栏，错误条要抬高一截，不被底栏压住。
     Box(Modifier.fillMaxSize()) {
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(
+            snackbar,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = if (tab == 0) 92.dp else 0.dp),
+        )
     }
 }
 
@@ -767,16 +798,18 @@ private fun PersonRow(
 }
 
 /**
- * 三个手动刷新按钮（V3 §1.2 / §1.3 + V5 §3.2「只刷新心情」）：繁忙时都变淡且不可点；
- * 世界书视野变了时按钮②无限呼吸闪烁（点过之后无论结果如何都停）。
+ * 底部悬浮刷新栏（2026-12-25 改版，原顶部三个按钮下移）：文案精简成一行放单手拇指热区；
+ * busy 时整体变淡不可点，世界书视野变了按钮②无限呼吸闪烁（点过之后无论结果如何都停）。
+ * 只在「附近的人」页签使用（动态页自带「刷新」，两层刷新并存会打架）。
  */
 @Composable
-private fun NearbyRefreshButtons(
+private fun NearbyRefreshBar(
     busy: Boolean,
     worldbookDirty: Boolean,
     onRefreshRandom: () -> Unit,
     onRefreshWorldbook: () -> Unit,
     onRefreshMoodsOnly: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "nearby-worldbook-blink")
     val blink by transition.animateFloat(
@@ -786,24 +819,31 @@ private fun NearbyRefreshButtons(
         label = "nearby-worldbook-alpha",
     )
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .background(Wx.bg2, RoundedCornerShape(18.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        NearbyRefreshButton(
-            text = stringResource(R.string.wx_nearby_refresh_random),
+        NearbyBarButton(
+            icon = WxIcDiscover,
+            text = stringResource(R.string.wx_nearby_short_random),
             enabled = !busy,
             onClick = onRefreshRandom,
             modifier = Modifier.weight(1f),
         )
-        NearbyRefreshButton(
-            text = stringResource(R.string.wx_nearby_refresh_worldbook),
+        NearbyBarButton(
+            icon = WxIcFolder,
+            text = stringResource(R.string.wx_nearby_short_worldbook),
             enabled = !busy,
             onClick = onRefreshWorldbook,
             alpha = if (worldbookDirty) blink else 1f,
             modifier = Modifier.weight(1f),
         )
-        NearbyRefreshButton(
-            text = stringResource(R.string.wx_nearby_refresh_moods),
+        NearbyBarButton(
+            icon = WxIcLike,
+            text = stringResource(R.string.wx_nearby_short_moods),
             enabled = !busy,
             onClick = onRefreshMoodsOnly,
             modifier = Modifier.weight(1f),
@@ -812,35 +852,51 @@ private fun NearbyRefreshButtons(
 }
 
 @Composable
-private fun NearbyRefreshButton(
+private fun NearbyBarButton(
+    icon: WxIconData,
     text: String,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     alpha: Float = 1f,
 ) {
-    Text(
-        text = text,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = if (enabled) Wx.brand else Wx.fg2,
-        textAlign = TextAlign.Center,
+    Row(
         modifier = modifier
             .alpha(if (enabled) alpha else 0.5f)
-            .background(Wx.brand.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(12.dp))
+            .background(Wx.brand.copy(alpha = if (enabled) 0.12f else 0.06f), RoundedCornerShape(13.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 10.dp),
-    )
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WxIcon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) Wx.brand else Wx.fg2,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) Wx.brand else Wx.fg2,
+            maxLines = 1,
+        )
+    }
 }
 
-/** 头部：当前位置（我的地点名 / 雾团区域名 / 世界名）+ 微信时段 + 人数 / 性别统计 + 分类细分行。 */
+/**
+ * 地点 / 时段 / 人数压成一行条（2026-12-25 改版，替代原大绿卡）：
+ * 分类计数全部让位给列表顶部的 chips，这里不再重复「新 N · 打招呼 N · 有新消息 N」。
+ * [trailing] 有值时替换右侧人数（动态页签换成「刷新动态」按钮）。
+ */
 @Composable
-private fun NearbyHeroHeader(
+private fun NearbyLocationStrip(
     data: app.tellev.core.wechat.WechatData,
     segmentKey: String,
     people: List<WxNearbyPerson>,
-    /** 分类计数（V5 §3.1）：细分行「新 N · 打招呼 N · 有新消息 N」。 */
-    breakdown: Map<String, Int> = emptyMap(),
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val map = data.map
     val place = map?.places?.firstOrNull { it.name == map.myPlace }
@@ -848,153 +904,186 @@ private fun NearbyHeroHeader(
         ?: map?.myFogRegion?.takeIf { it.isNotBlank() }
         ?: map?.worldName?.takeIf { it.isNotBlank() }
     val part = nearbyPartLabel(segmentKey)
+    val left = listOfNotNull(where, part.takeIf { it.isNotBlank() }).joinToString(" · ")
     val female = people.count { it.gender == "女" }
     val male = people.count { it.gender == "男" }
-    val brand = Wx.brand
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .background(
-                Brush.linearGradient(
-                    listOf(brand.copy(alpha = 0.18f), brand.copy(alpha = 0.05f)),
-                ),
-                RoundedCornerShape(16.dp),
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.wx_nearby_title),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Wx.fg0,
-            )
-            if (part.isNotBlank()) {
-                Text(
-                    " · $part",
-                    fontSize = 13.sp,
-                    color = Wx.fg1,
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            if (where != null) {
-                Text(
-                    where,
-                    fontSize = 12.sp,
-                    color = Wx.fg1,
-                    maxLines = 1,
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (female + male > 0) {
-                stringResource(R.string.wx_nearby_stats, people.size, female, male)
-            } else {
-                stringResource(R.string.wx_nearby_stats_plain, people.size)
-            },
-            fontSize = 13.sp,
-            color = Wx.fg1,
-        )
-        // 细分行（V5 §3.1）：新 / 打招呼（任一方）/ 有新消息。
-        if (breakdown.isNotEmpty()) {
-            Text(
-                stringResource(
-                    R.string.wx_nearby_stats_breakdown,
-                    breakdown[NEARBY_CAT_NEW] ?: 0,
-                    (breakdown[NEARBY_CAT_GREETED_ME] ?: 0) + (breakdown[NEARBY_CAT_GREETED_BY] ?: 0),
-                    breakdown[NEARBY_CAT_UNREAD] ?: 0,
-                ),
-                fontSize = 12.sp,
-                color = Wx.fg2,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
-}
-
-/** 附近页分类 chips（V5 §3.1）：全部 + 五个分类，各带当前数量；点选中的再点一次回「全部」。 */
-@Composable
-private fun NearbyCategoryFilterRow(
-    data: app.tellev.core.wechat.WechatData,
-    people: List<WxNearbyPerson>,
-    selected: String,
-    onSelect: (String) -> Unit,
-) {
-    val counts = remember(data, people) { nearbyCategoryCounts(data, people) }
-    val entries = listOf(
-        NEARBY_CAT_ALL to R.string.wx_nearby_cat_all,
-        NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
-        NEARBY_CAT_GREETED_ME to R.string.wx_nearby_cat_greeted_me,
-        NEARBY_CAT_GREETED_BY to R.string.wx_nearby_cat_greeted_by,
-        NEARBY_CAT_UNREAD to R.string.wx_nearby_cat_unread,
-        NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
-    )
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .background(Wx.bg1, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        entries.forEach { (cat, labelRes) ->
-            val active = cat == selected
-            val label = if (cat == NEARBY_CAT_ALL) {
-                stringResource(labelRes)
-            } else {
-                stringResource(labelRes) + " ${counts[cat] ?: 0}"
-            }
+        Text(
+            left.ifBlank { stringResource(R.string.wx_nearby_title) },
+            fontSize = 13.sp,
+            color = Wx.fg0,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        if (trailing != null) {
+            trailing()
+        } else {
             Text(
-                label,
+                if (female + male > 0) {
+                    stringResource(R.string.wx_nearby_stats, people.size, female, male)
+                } else {
+                    stringResource(R.string.wx_nearby_stats_plain, people.size)
+                },
                 fontSize = 12.sp,
-                color = if (active) Color.White else Wx.brand,
-                modifier = Modifier
-                    .background(if (active) Wx.brand else Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                    .clickable { onSelect(cat) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                color = Wx.fg1,
+                maxLines = 1,
             )
         }
     }
 }
 
-/** 两段 tab：分段药丸式切换（附近的人 | 附近动态）。 */
+/** 动态页签状态条右侧的「刷新动态」小胶囊（忙时变淡不可点）。 */
 @Composable
-private fun NearbyTabs(selected: Int, onSelect: (Int) -> Unit) {
+private fun FeedRefreshPill(busy: Boolean, onRefresh: () -> Unit) {
+    val enabled = !busy
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.5f)
+            .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(13.dp))
+            .clickable(enabled = enabled, onClick = onRefresh)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        WxIcon(
+            WxIcRefresh,
+            contentDescription = null,
+            tint = Wx.brand,
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            stringResource(R.string.wx_feed_refresh_dynamic),
+            fontSize = 12.sp,
+            color = Wx.brand,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 顶栏居中页签（附近的人 | 附近动态，2026-12-25 用户要求换成胶囊分段）：
+ * 深底胶囊里两段，选中段实心品牌绿 + 白字，未选中段透明 + 灰字。
+ */
+@Composable
+private fun NearbyTopTabs(selected: Int, onSelect: (Int) -> Unit) {
     val labels = listOf(
         stringResource(R.string.wx_nearby_tab_people),
         stringResource(R.string.wx_nearby_tab_feed),
     )
     Row(
         Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .background(Wx.bg1, RoundedCornerShape(12.dp))
-            .padding(4.dp),
+            .background(Wx.bg1, RoundedCornerShape(17.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         labels.forEachIndexed { index, label ->
             val active = index == selected
-            Box(
+            Text(
+                label,
+                fontSize = 15.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (active) Color.White else Wx.fg2,
+                maxLines = 1,
                 modifier = Modifier
-                    .weight(1f)
                     .background(
-                        if (active) Wx.bg2 else Wx.bg1,
-                        RoundedCornerShape(9.dp),
+                        if (active) Wx.brand else Color.Transparent,
+                        RoundedCornerShape(14.dp),
                     )
                     .clickable { onSelect(index) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 14.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) Wx.brand else Wx.fg2,
+                    .padding(horizontal = 13.dp, vertical = 5.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 一行筛选 chips（2026-12-25 改版，分类 + 我的标签合并）：分类只显示有人数的，按
+ * 「有新消息 → 新生成 → 对方打过招呼 → 我打过招呼 → 已转正」排，「全部」常驻第一；
+ * 当前选中的分类即使刷成 0 也保留（否则列表突然空、用户找不到原因），切走后自动消失。
+ * 整行可横滑，顺带修掉标签行不出头被硬截、掉行的老问题。
+ */
+@Composable
+private fun NearbyFilterRow(
+    data: app.tellev.core.wechat.WechatData,
+    people: List<WxNearbyPerson>,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
+    tags: List<String>,
+    selectedTag: String,
+    onSelectTag: (String) -> Unit,
+) {
+    val counts = remember(data, people) { nearbyCategoryCounts(data, people) }
+    val categories = listOf(
+        NEARBY_CAT_UNREAD to R.string.wx_nearby_cat_unread,
+        NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
+        NEARBY_CAT_GREETED_BY to R.string.wx_nearby_cat_greeted_by,
+        NEARBY_CAT_GREETED_ME to R.string.wx_nearby_cat_greeted_me,
+        NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NearbyFilterChip(
+            text = stringResource(R.string.wx_nearby_cat_all),
+            active = selectedCategory == NEARBY_CAT_ALL,
+            onClick = { onSelectCategory(NEARBY_CAT_ALL) },
+        )
+        categories.forEach { (cat, labelRes) ->
+            val count = counts[cat] ?: 0
+            if (count > 0 || cat == selectedCategory) {
+                NearbyFilterChip(
+                    text = stringResource(labelRes) + " $count",
+                    active = cat == selectedCategory,
+                    onClick = { onSelectCategory(if (selectedCategory == cat) NEARBY_CAT_ALL else cat) },
+                )
+            }
+        }
+        // 我的标签（V2 §9.2）接在同一行后面，竖线隔开分类；选中逻辑不变（再点取消）。
+        if (tags.isNotEmpty()) {
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(12.dp)
+                    .background(Wx.line),
+            )
+            tags.forEach { tag ->
+                NearbyFilterChip(
+                    text = tag,
+                    active = tag == selectedTag,
+                    onClick = { onSelectTag(if (selectedTag == tag) "" else tag) },
                 )
             }
         }
     }
-    Spacer(Modifier.height(2.dp))
+}
+
+@Composable
+private fun NearbyFilterChip(text: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        color = if (active) Color.White else Wx.brand,
+        modifier = Modifier
+            .background(
+                if (active) Wx.brand.copy(alpha = 0.85f) else Wx.brand.copy(alpha = 0.10f),
+                RoundedCornerShape(12.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /**
@@ -1081,6 +1170,14 @@ private fun NearbyMoodOnlyDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Uni
         title = stringResource(R.string.wx_nearby_refresh_moods),
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                // 说明（2026-12-26 用户要求：与世界书弹层对齐，只刷心情此前没有说明）。
+                Text(
+                    stringResource(R.string.wx_nearby_refresh_moods_text),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = Wx.fg1,
+                )
+                Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
             }
         },
@@ -1149,30 +1246,6 @@ private fun NearbyElapsedRow(elapsedMinutes: Long, onChange: (Long) -> Unit) {
             onConfirm = { h, m -> onChange(h * 60L + m) },
             onDismiss = { picking = false },
         )
-    }
-}
-
-/** 列表顶部的标签筛选 chips（V2 §9.2）：点选中的 chip 再点一次取消。 */
-@Composable
-private fun NearbyTagFilterRow(tags: List<String>, selected: String, onSelect: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        tags.take(6).forEach { tag ->
-            val active = tag == selected
-            Text(
-                tag,
-                fontSize = 12.sp,
-                color = if (active) Color.White else Wx.brand,
-                modifier = Modifier
-                    .background(if (active) Wx.brand else Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                    .clickable { onSelect(tag) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
     }
 }
 
@@ -1268,6 +1341,14 @@ private fun NearbyRefreshConfirmDialog(
         title = stringResource(R.string.wx_nearby_refresh_confirm_title),
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                // 说明（2026-12-26 用户要求：与世界书弹层对齐，换一批此前没有说明）。
+                Text(
+                    stringResource(R.string.wx_nearby_refresh_random_text),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = Wx.fg1,
+                )
+                Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
                 NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
                 Spacer(Modifier.height(4.dp))

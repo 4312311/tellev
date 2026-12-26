@@ -1,23 +1,33 @@
 package app.tellev.feature.wechat.feed
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,18 +39,16 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxActivity
 import app.tellev.feature.wechat.Wx
-import app.tellev.feature.wechat.WxAvatar
-import app.tellev.feature.wechat.rememberWxAvatarFile
 
 /**
- * 活动区的卡片与小组件（M6；设计纪要 §9）：
- * 活动卡 = 标题 / 状态标签 / 地点 / 时间 / 人数与参与者头像堆 / 按钮组
- * （召集 · 手动选人 · 建活动群 · 去现场 · 结束，按状态出现）。
+ * 活动区的卡片与小组件（M6；设计纪要 §9；2026-12-25 卡片化改版）：
+ * 活动卡 = 圆角卡片 / 标题 + 状态标签 / 地点时间发起人 /
+ * 报名进度（已报名 N/M + 百分比 + 细进度条）/ 按钮分级。
  */
 
 /** 活动状态 → 本地化标签与颜色。 */
 @Composable
-private fun activityStatus(activity: WxActivity): Pair<String, androidx.compose.ui.graphics.Color> =
+private fun activityStatus(activity: WxActivity): Pair<String, Color> =
     when (activity.status) {
         WechatActivityOps.STATUS_LIVE -> stringResource(R.string.wx_activity_live_tag) to Wx.brand
         WechatActivityOps.STATUS_ENDED -> stringResource(R.string.wx_activity_ended_tag) to Wx.fg2
@@ -48,9 +56,9 @@ private fun activityStatus(activity: WxActivity): Pair<String, androidx.compose.
     }
 
 /** 活动卡（按钮回调由页面层接模块动作；参数顺序固定，全部显式传）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WxActivityCard(
-    data: WechatData,
     activity: WxActivity,
     placeName: String,
     timeText: String,
@@ -63,11 +71,23 @@ internal fun WxActivityCard(
     onEnd: () -> Unit,
 ) {
     val (statusLabel, statusColor) = activityStatus(activity)
+    // 2026-12-26：人数口径统一用 joinedCount（参与者 + 发起人/用户席位）；满员后召集置灰、
+    // 建活动群呼吸闪烁引导点击。
+    val capacity = activity.maxPeople.coerceAtLeast(1)
+    val joined = WechatActivityOps.joinedCount(activity)
+    val full = joined >= capacity
+    val pct = (joined * 100 / capacity).coerceIn(0, 100)
+    val guideBlink by rememberInfiniteTransition(label = "activity-full-guide").animateFloat(
+        initialValue = 1f,
+        targetValue = 0.55f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "activity-full-guide-alpha",
+    )
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Wx.bg2)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(Wx.bg2, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -115,24 +135,40 @@ internal fun WxActivityCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // 报名进度（2026-12-25 / 口径 2026-12-26）：发起人 + 用户都算席位；进度条 + 百分比。
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ParticipantStack(data = data, activity = activity)
-            Spacer(Modifier.width(8.dp))
             Text(
-                stringResource(
-                    R.string.wx_activity_people_count,
-                    activity.participantIds.size + 1,
-                    activity.maxPeople,
-                ),
+                stringResource(R.string.wx_activity_people_count, joined, capacity),
                 fontSize = 12.sp,
                 color = Wx.fg2,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.weight(1f))
+            Text("$pct%", fontSize = 12.sp, color = Wx.brand)
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(Wx.bg1, RoundedCornerShape(2.dp)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(pct / 100f)
+                    .fillMaxHeight()
+                    .background(Wx.brand, RoundedCornerShape(2.dp)),
+            )
         }
         if (activity.status != WechatActivityOps.STATUS_ENDED) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(10.dp))
+            // 按钮分级（2026-12-25）：召集 / 去现场 = 实心绿主操作；手动选人 / 建活动群 = 灰描边；
+            // 结束 = 红描边终止操作。标签在英文下更长，用 FlowRow 允许换行不溢出。
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (activity.groupId.isNotBlank()) {
                     // 群已建：状态标签 + 进群入口（打开活动群聊窗口）。
                     Text(
@@ -143,59 +179,77 @@ internal fun WxActivityCard(
                             .background(Wx.brand.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
-                    ActivityButton(stringResource(R.string.wx_feed_message), onOpenGroup)
+                    ActivityPill(stringResource(R.string.wx_feed_message), primary = false, onClick = onOpenGroup)
                 } else {
-                    ActivityButton(stringResource(R.string.wx_activity_recruit), onRecruit)
-                    ActivityButton(stringResource(R.string.wx_activity_pick_manual), onPick)
+                    // 满员后召集不可点（省一次白跑的 AI 请求）；建活动群在满员时呼吸闪烁引导。
+                    ActivityPill(
+                        stringResource(R.string.wx_activity_recruit),
+                        primary = true,
+                        enabled = !full,
+                        onClick = onRecruit,
+                    )
+                    ActivityPill(stringResource(R.string.wx_activity_pick_manual), primary = false, onClick = onPick)
                     if (activity.participantIds.isNotEmpty()) {
-                        ActivityButton(stringResource(R.string.wx_activity_build_group), onBuildGroup)
+                        ActivityPill(
+                            stringResource(R.string.wx_activity_build_group),
+                            primary = false,
+                            onClick = onBuildGroup,
+                            modifier = Modifier.alpha(if (full) guideBlink else 1f),
+                        )
                     }
                 }
                 if (activity.status == WechatActivityOps.STATUS_LIVE) {
-                    ActivityButton(stringResource(R.string.wx_activity_onsite), onOnsite, emphasized = true)
+                    ActivityPill(stringResource(R.string.wx_activity_onsite), primary = true, onClick = onOnsite)
                 }
-                ActivityButton(stringResource(R.string.wx_activity_end), onEnd)
+                EndPill(stringResource(R.string.wx_activity_end), onClick = onEnd)
             }
         }
     }
 }
 
-/** 参与者头像堆（联系人 / 转正后的用头像文件，还没转正的用首字占位；最多叠 5 个）。 */
+/** 活动卡按钮：主操作（召集 / 去现场）= 实心绿；次操作 = 深灰描边；禁用 = 灰字淡底。 */
 @Composable
-private fun ParticipantStack(data: WechatData, activity: WxActivity) {
-    Row {
-        activity.participantIds.take(5).forEachIndexed { index, participantId ->
-            val person = data.nearbyPeople.firstOrNull { it.id == participantId }
-            val contact = data.contact(person?.promotedContactId ?: participantId)
-            val file = rememberWxAvatarFile(contact)
-            val name = contact?.displayName() ?: person?.name ?: participantId
-            Box(
-                Modifier
-                    .padding(start = if (index == 0) 0.dp else (-6).dp)
-                    .size(24.dp)
-                    .background(Wx.bg2, CircleShape)
-                    .padding(1.dp),
-            ) {
-                WxAvatar(file = file, name = name, size = 22.dp, corner = 11.dp)
-            }
-        }
-    }
-}
-
-/** 活动卡上的小文字按钮（[emphasized] 的「去现场」用品牌色）。 */
-@Composable
-private fun ActivityButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
+private fun ActivityPill(
+    label: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Text(
         label,
         fontSize = 13.sp,
-        color = if (emphasized) Wx.brand else Wx.fg1,
-        modifier = Modifier
-            .background(
-                (if (emphasized) Wx.brand else Wx.fg1).copy(alpha = 0.08f),
-                RoundedCornerShape(6.dp),
+        color = when {
+            !enabled -> Wx.fg2
+            primary -> Color.White
+            else -> Wx.fg1
+        },
+        maxLines = 1,
+        modifier = modifier
+            .then(
+                when {
+                    !enabled -> Modifier.background(Wx.bg1, RoundedCornerShape(8.dp))
+                    primary -> Modifier.background(Wx.brand, RoundedCornerShape(8.dp))
+                    else -> Modifier.border(1.dp, Wx.fg2.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                },
             )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/** 终止操作：低饱和红描边，和主次操作明显分开。 */
+@Composable
+private fun EndPill(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = 13.sp,
+        color = Wx.red,
+        maxLines = 1,
+        modifier = Modifier
+            .border(1.dp, Wx.red.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 

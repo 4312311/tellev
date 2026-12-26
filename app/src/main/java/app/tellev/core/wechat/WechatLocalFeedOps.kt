@@ -1,11 +1,8 @@
 package app.tellev.core.wechat
 
 import java.util.UUID
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 /**
  * 同城动态墙（M6，设计纪要 docs/WECHAT_MAP_NEARBY_DESIGN.md §7 / §16）的纯逻辑：
@@ -38,8 +35,6 @@ internal object WechatLocalFeedOps {
 
     /** 一条互动建档提示加进 recentNotes 后，小动态最多保留几条。 */
     const val MAX_RECENT_NOTES = 4
-
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** 生成 / 回复请求的用户侧输入（systemPrompt 已带全部材料）。 */
     const val USER_TURN = "请按上面的要求生成，只输出一个 JSON 对象，不要额外说明。"
@@ -222,7 +217,7 @@ internal object WechatLocalFeedOps {
                 WX_TIER_IMAGE -> appendLine("* 每条字段：author（名字照抄【可发帖的人】）、text（一两句话，可带语气词 / 表情文字）、imagePrompt（英文生图提示词，配图画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
                 else -> appendLine("* 每条字段：author（名字照抄【可发帖的人】）、text（一两句话，可带语气词 / 表情文字）、videoPrompt（英文视频提示词，3~5 秒一镜的画面；没有合适的给空串）、placeName（从地点词典选地名；没有合适的给空串）。")
             }
-            appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：author、title、description、placeName、inHours（几小时后开始，0.5~48）、maxPeople（2~10）。")
+            appendLine("* 可以顺带让其中 0~1 人发起一个同城活动（凑局 / 招人），字段：author、title、description、placeName、inHours（几小时后开始，写 0.5~48 的数字，如 2 或 2.5，不要写「2小时后」）、maxPeople（写数字 2~10）。")
             val mediaField = when (normalized) {
                 WX_TIER_TEXT -> ""
                 WX_TIER_IMAGE -> ",\"imagePrompt\""
@@ -246,18 +241,7 @@ internal object WechatLocalFeedOps {
         val placeName: String = "",
     )
 
-    @Serializable
-    private data class PostDto(
-        /** 名字（拍板 #6：AI 写名字照抄名单）；兼容旧协议的 authorId（当名字解析）。 */
-        val author: String = "",
-        val authorId: String = "",
-        val text: String = "",
-        val imagePrompt: String = "",
-        /** 视频版按这个字段取提示词；生图版忽略。 */
-        val videoPrompt: String = "",
-        val placeName: String = "",
-    )
-
+    
     /**
      * 解析动态刷新回复。校验（§7）：author（名字，拍板 #6）经 [resolveRosterName] 对不回
      * 名单的整条丢弃；text 为空的丢弃；同一作者同文本去重；placeName 不在 [validPlaceNames]
@@ -277,17 +261,18 @@ internal object WechatLocalFeedOps {
         val out = mutableListOf<FeedDraft>()
         val seen = mutableSetOf<String>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(PostDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val entry = resolveRosterName(roster, dto.author.ifBlank { dto.authorId }) ?: continue
-            val text = dto.text.trim()
+            // 逐字段宽容读取（[WechatJson]）：一条帖里某个字段类型漂移只丢这条，不再整块解码失败。
+            val post = element as? JsonObject ?: continue
+            val entry = resolveRosterName(roster, post.text("author").ifBlank { post.text("authorId") }) ?: continue
+            val text = post.text("text").trim()
             if (text.isEmpty()) continue
             val key = "${entry.id}|$text"
             if (key in seen) continue
             seen += key
             val mediaPrompt = when (normalized) {
                 WX_TIER_TEXT -> ""
-                WX_TIER_VIDEO -> dto.videoPrompt.trim()
-                else -> dto.imagePrompt.trim()
+                WX_TIER_VIDEO -> post.text("videoPrompt")
+                else -> post.text("imagePrompt")
             }
             out += FeedDraft(
                 authorId = entry.id,
@@ -295,7 +280,7 @@ internal object WechatLocalFeedOps {
                 text = text,
                 imagePrompt = mediaPrompt,
                 mediaType = mediaType,
-                placeName = dto.placeName.trim().takeIf { it in validPlaceNames } ?: "",
+                placeName = post.text("placeName").takeIf { it in validPlaceNames } ?: "",
             )
         }
         return out
@@ -436,16 +421,16 @@ internal object WechatLocalFeedOps {
         val array = runCatching { obj["comments"]?.jsonArray }.getOrNull() ?: return emptyList()
         val out = mutableListOf<String>()
         for (element in array) {
-            val dto = runCatching { json.decodeFromJsonElement(ReplyDto.serializer(), element.jsonObject) }.getOrNull() ?: continue
-            val text = dto.text.trim().take(REPLY_MAX_CHARS)
-            if (text.isNotEmpty() && out.none { it == text }) out += text
+            // 宽容读取：元素是对象取 text，是一句话字符串就原样收（[WechatJson.text] 两者都接）。
+            val replyText = when (element) {
+                is JsonObject -> element.text("text")
+                else -> WechatJson.text(element)
+            }.trim().take(REPLY_MAX_CHARS)
+            if (replyText.isNotEmpty() && out.none { it == replyText }) out += replyText
             if (out.size >= 2) break
         }
         return out
     }
-
-    @Serializable
-    private data class ReplyDto(val text: String = "")
 
     /** 作者的回复落档（fromAi=true，作者沿用帖子的 authorId / authorKind）；最多收 2 条。 */
     fun withAuthorReplies(data: WechatData, postId: String, replies: List<String>, nowMillis: Long): WechatData {

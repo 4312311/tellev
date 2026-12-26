@@ -956,6 +956,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 avatarFormat = scanSettings.avatarPromptFormat,
                 // 内容版本档位（2026-12-25 拍板 #1）：文字版协议不出现媒体字段。
                 mediaTier = normalizeTier(scanSettings.contentTier),
+                // 灰色人群总开关（2026-12-26）：关 = 扫描也只选营生合法的角色。
+                edgePeople = scanSettings.nearbyEdgePeople,
             )
             val reply = host.comms.runModuleTask(
                 sessionId, host.data.value,
@@ -976,6 +978,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 excludedNames = hardExcluded + skipContactNames + initializedNames,
                 excludedEntryIds = initialized.map { it.entryId }.toSet(),
                 mediaTier = normalizeTier(scanSettings.contentTier),
+                edgePeople = scanSettings.nearbyEdgePeople,
             )
             // 扫出新人的建档时间戳用 targetTime（时间快进的「现在」），扫到的世界书时间线对齐。
             val now = targetTime.takeIf { it > 0L } ?: host.data.value.nowMillis

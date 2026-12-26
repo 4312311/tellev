@@ -28,6 +28,16 @@ class WechatContactMergeTest {
         assertEquals(current.chats, merged.chats)
     }
 
+    @Test fun `regenerating refreshes the shade of the same ai contact`() {
+        val old = ai("wxa-江棠", "江棠").copy(shade = WX_SHADE_DARK)
+        val current = WechatData(contacts = listOf(old))
+        val merged = WechatContactMerge.mergeAiContacts(
+            current,
+            listOf(ai("wxa-江棠", "江棠").copy(shade = WX_SHADE_NONE)),
+        )
+        assertEquals(WX_SHADE_NONE, merged.contacts.single().shade)
+    }
+
     @Test fun `regenerating refreshes the same ai contact in place and keeps the rest`() {
         val old = ai("wxa-江棠", "江棠").copy(
             avatarPath = "user/avatars/jt.png",

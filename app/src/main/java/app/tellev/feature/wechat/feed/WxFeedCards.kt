@@ -1,9 +1,11 @@
 package app.tellev.feature.wechat.feed
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,11 @@ import app.tellev.core.wechat.WxFeedPost
 import app.tellev.feature.chat.MediaLightbox
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
+import app.tellev.feature.wechat.WxIcComment
+import app.tellev.feature.wechat.WxIcLike
+import app.tellev.feature.wechat.WxIcLikeFilled
+import app.tellev.feature.wechat.WxIcon
+import app.tellev.feature.wechat.WxIconData
 import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.nearby.rememberNearbyAvatarFile
@@ -102,8 +109,8 @@ internal fun WxFeedPostCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Wx.bg2)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .background(Wx.bg2, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FeedAvatar(data = data, post = post, authorName = authorName, size = 40.dp)
@@ -136,14 +143,31 @@ internal fun WxFeedPostCard(
             )
         }
         // 配图 / 配视频（内容版本决定媒体种类）：生成落定显示媒体，视频出封面 + ▶、点开播放；
-        // 只有提示词还没落路径时显示占位。
+        // 只有提示词还没落路径时显示占位。2026-12-26：按媒体真实宽高比自适应，不再固定
+        // 120dp 高 + 裁切（竖图 / 横图都会被裁得只剩中间一条）。
         val imagePath = post.imagePath?.takeIf { it.isNotBlank() }
         if (imagePath != null || post.imagePrompt.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
+            val imageFile = imagePath?.let { rel -> remember(rel, dataRoot) { File(dataRoot, rel) } }
+            val posterFile = post.posterPath.takeIf { it.isNotBlank() }?.let { rel ->
+                remember(post.posterPath, dataRoot) { File(dataRoot, rel) }
+            }
+            // 显示用的媒体文件：图片本体 / 视频封面。
+            val shownFile = if (post.mediaType == WX_MSG_VIDEO) posterFile else imageFile
+            val aspect = remember(shownFile?.absolutePath) {
+                mediaAspectRatio(shownFile) ?: if (post.mediaType == WX_MSG_VIDEO) 16f / 9f else 0f
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(120.dp)
+                    .then(
+                        if (aspect > 0f) {
+                            // 极端比例钳制：超长竖图 / 超宽横图不至于撑满一屏或压成一条。
+                            Modifier.aspectRatio(aspect.coerceIn(0.5f, 2.5f))
+                        } else {
+                            Modifier.height(120.dp)
+                        },
+                    )
                     .clip(RoundedCornerShape(8.dp))
                     .background(Wx.bg1)
                     .then(if (imagePath != null) Modifier.clickable { lightboxOpen = true } else Modifier),
@@ -157,14 +181,11 @@ internal fun WxFeedPostCard(
                     )
                     post.mediaType == WX_MSG_VIDEO -> {
                         // 同聊天气泡 / 朋友圈九宫格：封面 + ▶；没有封面时用视频底色。
-                        val poster = post.posterPath.takeIf { it.isNotBlank() }?.let { rel ->
-                            remember(post.posterPath, dataRoot) { File(dataRoot, rel) }
-                        }
-                        if (poster != null && poster.isFile) {
+                        if (posterFile != null && posterFile.isFile) {
                             SubcomposeAsyncImage(
-                                model = poster,
+                                model = posterFile,
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -173,11 +194,10 @@ internal fun WxFeedPostCard(
                         Text("▶", color = Color.White, fontSize = 26.sp)
                     }
                     else -> {
-                        val file = remember(imagePath, dataRoot) { File(dataRoot, imagePath) }
                         SubcomposeAsyncImage(
-                            model = file,
+                            model = imageFile,
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -185,24 +205,27 @@ internal fun WxFeedPostCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            FeedAction(
-                label = stringResource(R.string.wx_feed_like) + if (post.likes.isEmpty()) "" else " ${post.likes.size}",
+        // 底部操作（2026-12-25 卡片化改版）：赞 / 评论改成图标 + 数字；打招呼 / 发消息保留成
+        // 右下角小胶囊（这是真实功能入口，不能删）。
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FeedIconAction(
+                icon = if (liked) WxIcLikeFilled else WxIcLike,
+                count = post.likes.size,
                 active = liked,
                 onClick = onToggleLike,
             )
-            FeedAction(
-                label = stringResource(R.string.wx_feed_comment) + if (post.comments.isEmpty()) "" else " ${post.comments.size}",
+            Spacer(Modifier.width(16.dp))
+            FeedIconAction(
+                icon = WxIcComment,
+                count = post.comments.size,
                 active = expanded,
                 onClick = onToggleComments,
             )
+            Spacer(Modifier.weight(1f))
             when {
-                canGreet -> FeedAction(label = stringResource(R.string.wx_nearby_greet), active = false, onClick = onGreet)
-                post.authorKind != WechatLocalFeedOps.KIND_ME -> FeedAction(
-                    label = stringResource(R.string.wx_feed_message),
-                    active = false,
-                    onClick = onOpenChat,
-                )
+                canGreet -> FeedActionPill(label = stringResource(R.string.wx_nearby_greet), onClick = onGreet)
+                post.authorKind != WechatLocalFeedOps.KIND_ME ->
+                    FeedActionPill(label = stringResource(R.string.wx_feed_message), onClick = onOpenChat)
             }
         }
         if (expanded) {
@@ -260,16 +283,45 @@ private fun FeedAvatar(data: WechatData, post: WxFeedPost, authorName: String, s
     }
 }
 
-/** 赞 / 评论 / 打招呼的文字小按钮（点过的高亮）。 */
+/** 赞 / 评论：图标 + 数字（点过的高亮；数字为 0 时不显示）。 */
 @Composable
-private fun FeedAction(label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        fontSize = 13.sp,
-        color = if (active) Wx.brand else Wx.fg1,
+private fun FeedIconAction(icon: WxIconData, count: Int, active: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
+    ) {
+        WxIcon(
+            icon,
+            contentDescription = null,
+            tint = if (active) Wx.brand else Wx.fg1,
+            modifier = Modifier.size(15.dp),
+        )
+        if (count > 0) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "$count",
+                fontSize = 13.sp,
+                color = if (active) Wx.brand else Wx.fg1,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 卡片右下角的小胶囊（打招呼 / 发消息）。 */
+@Composable
+private fun FeedActionPill(label: String, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = 12.sp,
+        color = Wx.brand,
+        maxLines = 1,
+        modifier = Modifier
+            .background(Wx.brand.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -343,6 +395,20 @@ internal fun feedTimeText(data: WechatData, millis: Long): String =
         locale = Locale.getDefault(),
         yesterdayLabel = stringResource(R.string.wx_time_yesterday),
     )
+
+/** 本地图片 / 视频封面的宽高比（只读尺寸头、不解码像素）；文件缺失或读不出返回 null。 */
+private fun mediaAspectRatio(file: File?): Float? {
+    val f = file?.takeIf { it.isFile } ?: return null
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    return runCatching {
+        BitmapFactory.decodeFile(f.absolutePath, opts)
+        if (opts.outWidth > 0 && opts.outHeight > 0) {
+            opts.outWidth.toFloat() / opts.outHeight.toFloat()
+        } else {
+            null
+        }
+    }.getOrNull()
+}
 
 /** 评论区空态复用（WxFeedPostCard 里也直接用字符串资源，这里给 LazyColumn 的空态用）。 */
 @Composable

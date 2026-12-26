@@ -384,7 +384,7 @@ class WechatReplyParserTest {
         val reply = """
             好的，以下是本次生成的联系人。
             ```json
-            {"contacts":[{"name":"林夏","remark":"小夏","gender":"女","age":26,"signature":"猫奴","identity":"咖啡店店员","relationToMe":"常客与店员","bio":"话不多但记性好","avatarPrompt":"1girl, cafe","hidden":{"secret":"怕黑"}}]}
+            {"contacts":[{"name":"林夏","remark":"小夏","gender":"女","shade":"gray","age":26,"signature":"猫奴","identity":"咖啡店店员","relationToMe":"常客与店员","bio":"话不多但记性好","avatarPrompt":"1girl, cafe","hidden":{"secret":"怕黑"}}]}
             ```
         """.trimIndent()
         val rows = WechatReplyParser.parseContacts(reply)
@@ -399,8 +399,23 @@ class WechatReplyParserTest {
         assertEquals(26, c.profile?.age)
         assertEquals("怕黑", c.profile?.hidden?.secret)
         assertEquals("1girl, cafe", c.avatarPrompt)
+        // 2026-12-26：AI 联系人也带人群底色。
+        assertEquals(WX_SHADE_GRAY, c.shade)
         assertEquals("常客与店员", c.relation)
         assertEquals("话不多但记性好", c.persona)
+    }
+
+    @Test fun `json contacts protocol tolerates hobbies written as an array`() {
+        // 2026-12-25：联系人生成与附近的人共用 draftFromJson；hobbies 数组曾让整批联系人
+        // 全部解析失败（页面报「联系人解析失败」）。数组拍平成顿号文本落档。
+        val reply = """
+            {"contacts":[{"name":"林夏","gender":"女","age":26,"hobbies":["画画","烘焙","看猫"],
+                          "recentNotes":"刚打完卡","relationToMe":"常客"}]}
+        """.trimIndent()
+        val rows = WechatReplyParser.parseContacts(reply)
+        assertEquals(1, rows.size)
+        assertEquals("林夏", rows[0].nickname)
+        assertEquals("画画、烘焙、看猫", rows[0].profile?.hidden?.hobbies)
     }
 
     @Test fun `json contacts protocol also accepts people key`() {

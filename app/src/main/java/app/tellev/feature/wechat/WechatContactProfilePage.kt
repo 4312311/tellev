@@ -757,7 +757,7 @@ internal fun WechatContactProfilePage(
                     }
                 }
                 val hidden = profile.hidden
-                val shadeText = linkedPerson?.let { nearbyShadeLabel(it.shade) }.orEmpty()
+                val shadeText = nearbyShadeLabel(linkedPerson?.shade ?: latest.shade)
                 val hasHidden = listOf(
                     shadeText, hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
                     hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
