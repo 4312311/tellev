@@ -909,7 +909,12 @@ internal fun WxMapCanvas(
     // 未读回复气泡（V8 §4A.3）：地点名 → personKey → 气泡中心相对图钉的偏移（dp）。
     // 常驻（无计时器、无同屏上限）；已读后 replyPreviews 不再含此人，气泡随重组消失。
     // 这份表四处共用：① 名字避让障碍 ② 片区名避让障碍 ③ 命中圈 ④ WxMapPin 渲染。
-    val replyBubbleCenters = remember(visiblePins, people, replyPreviews, canvasPx, density) {
+    //
+    // 2026-12-27 修漂移：落位/钳位必须在**屏幕空间**算。图钉的归一化 x 可以 > 1（世界比视口宽），
+    // 之前用「归一化 × 画布 dp」当锚点再按画布宽钳位，等于把在视口外的图钉也当作基准，
+    // 缩放后气泡相对头像越拉越远。现在先把图钉投到屏幕 dp，再钳进视口，最后折回相对偏移
+    // （气泡在反向缩放的图钉层里画，屏幕 dp 偏移是恒定的）。图钉在视口外就不画它的气泡。
+    val replyBubbleCenters = remember(visiblePins, people, replyPreviews, canvasPx, density, view) {
         val pxPerDp = density.density
         if (pxPerDp <= 0f || canvasPx.x <= 0 || canvasPx.y <= 0) {
             emptyMap()
@@ -918,6 +923,11 @@ internal fun WxMapCanvas(
             val hDp = canvasPx.y / pxPerDp
             buildMap {
                 for (pin in visiblePins) {
+                    // 图钉在屏幕上的位置（dp）。
+                    val pinSX = (pin.x * canvasPx.x * view.scale + view.offsetX) / pxPerDp
+                    val pinSY = (pin.y * canvasPx.y * view.scale + view.offsetY) / pxPerDp
+                    // 图钉整个在视口外就不画它的气泡（否则会贴边悬空、看着像跑位）。
+                    if (pinSX < -80f || pinSX > wDp + 80f || pinSY < -80f || pinSY > hDp + 80f) continue
                     // 只取前 3 个槽位（WX_MAP_AVATAR_RING_MAX）里、有预览的人（people 顺序）。
                     val withPreview = wxMapPeopleAtPlace(people, pin.placeName)
                         .take(WX_MAP_AVATAR_RING_MAX)
@@ -925,8 +935,8 @@ internal fun WxMapCanvas(
                     if (withPreview.isEmpty()) continue
                     val centers = wxMapReplyBubbleCentersForWidths(
                         withPreview.map { bubbleW(it.second) },
-                        pin.x * wDp,
-                        pin.y * hDp,
+                        pinSX,
+                        pinSY,
                         wDp,
                     )
                     put(pin.placeName, withPreview.indices.associate { i -> withPreview[i].first.key to centers[i] })
@@ -948,17 +958,20 @@ internal fun WxMapCanvas(
         centeredKey = key
     }
     // 地点标签避让：同一张底图 + 画布尺寸下偏移固定，只在布局/尺寸变化时重算。
-    val labelOffsets = remember(visiblePins, placesByName, canvasPx, density, mePlaceName, layout, people, replyBubbleCenters) {
+    val labelOffsets = remember(visiblePins, placesByName, canvasPx, density, mePlaceName, layout, people, replyBubbleCenters, view) {
         val extra = ArrayList<WxMapLabelRect>()
         val pxPerDp = density.density
         if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
+            // 图钉层的偏移都是屏幕 dp（外面有反向缩放），换到内容坐标要乘 inv。
+            val inv = 1f / view.scale.coerceAtLeast(0.01f)
             // 「我」的头像（20dp，图钉左下角）+ 呼吸圈：占位略放大，免得地点名压上来。
             if (mePlaceName.isNotBlank()) {
                 layout.places.firstOrNull { it.placeName == mePlaceName }?.let { mePin ->
                     val center = wxMapMeCenterDp()
-                    val ax = mePin.x * canvasPx.x / pxPerDp + center.x
-                    val ay = mePin.y * canvasPx.y / pxPerDp + center.y
-                    extra += WxMapLabelRect(ax - 16f, ay - 16f, ax + 16f, ay + 16f)
+                    val ax = mePin.x * canvasPx.x / pxPerDp + center.x * inv
+                    val ay = mePin.y * canvasPx.y / pxPerDp + center.y * inv
+                    val r = 16f * inv
+                    extra += WxMapLabelRect(ax - r, ay - r, ax + r, ay + r)
                 }
             }
             // 每个地点头像环上的头像 / 「+N」气泡也别让名字压上去（V7 §5.5 环形几何）。
@@ -967,9 +980,10 @@ internal fun WxMapCanvas(
                 val slots = wxMapAvatarSlotCount(wxMapPeopleAtPlace(people, pin.placeName).size)
                 for (i in 0 until slots) {
                     val c = wxMapAvatarRingCenterDp(i)
-                    val ax = pin.x * canvasPx.x / pxPerDp + c.x
-                    val ay = pin.y * canvasPx.y / pxPerDp + c.y
-                    extra += WxMapLabelRect(ax - half, ay - half, ax + half, ay + half)
+                    val ax = pin.x * canvasPx.x / pxPerDp + c.x * inv
+                    val ay = pin.y * canvasPx.y / pxPerDp + c.y * inv
+                    val hr = half * inv
+                    extra += WxMapLabelRect(ax - hr, ay - hr, ax + hr, ay + hr)
                 }
             }
             // 屏幕固定件的安全区（V7 §5.6）：顶部筛选条 / 底部图例 + 比例尺也不许压。
@@ -979,10 +993,10 @@ internal fun WxMapCanvas(
                 val centers = replyBubbleCenters[pin.placeName] ?: continue
                 for ((personKey, center) in centers) {
                     val text = replyPreviews[personKey] ?: continue
-                    val cx = pin.x * canvasPx.x / pxPerDp + center.x
-                    val cy = pin.y * canvasPx.y / pxPerDp + center.y
-                    val halfW = bubbleW(text) / 2f
-                    val halfH = WX_MAP_BUBBLE_HEIGHT_DP / 2f
+                    val cx = pin.x * canvasPx.x / pxPerDp + center.x * inv
+                    val cy = pin.y * canvasPx.y / pxPerDp + center.y * inv
+                    val halfW = bubbleW(text) / 2f * inv
+                    val halfH = WX_MAP_BUBBLE_HEIGHT_DP / 2f * inv
                     extra += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
                 }
             }
@@ -1009,20 +1023,21 @@ internal fun WxMapCanvas(
         )
     }
     // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
-    val districtCenters = remember(layout.districts, labelOffsets, visiblePins, placesByName, canvasPx, density, replyBubbleCenters) {
+    val districtCenters = remember(layout.districts, labelOffsets, visiblePins, placesByName, canvasPx, density, replyBubbleCenters, view) {
         val pxPerDp = density.density
         // 片区名同样避开顶部筛选条、底部图例 / 比例尺（V7 §5.6）与未读回复气泡（V8 §4A.3）。
         val extra = ArrayList<WxMapLabelRect>()
         extra += wxMapSafeAreaObstacles(canvasPx.x.toFloat(), canvasPx.y.toFloat(), pxPerDp)
         if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
+            val inv = 1f / view.scale.coerceAtLeast(0.01f)
             for (pin in visiblePins) {
                 val centers = replyBubbleCenters[pin.placeName] ?: continue
                 for ((personKey, center) in centers) {
                     val text = replyPreviews[personKey] ?: continue
-                    val cx = pin.x * canvasPx.x / pxPerDp + center.x
-                    val cy = pin.y * canvasPx.y / pxPerDp + center.y
-                    val halfW = wxMapBubbleWidthDp(text) / 2f
-                    val halfH = WX_MAP_BUBBLE_HEIGHT_DP / 2f
+                    val cx = pin.x * canvasPx.x / pxPerDp + center.x * inv
+                    val cy = pin.y * canvasPx.y / pxPerDp + center.y * inv
+                    val halfW = wxMapBubbleWidthDp(text) / 2f * inv
+                    val halfH = WX_MAP_BUBBLE_HEIGHT_DP / 2f * inv
                     extra += WxMapLabelRect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
                 }
             }
