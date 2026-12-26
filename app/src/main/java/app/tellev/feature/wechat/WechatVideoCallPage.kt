@@ -869,7 +869,7 @@ private fun CallPage(
         WxContextInfoDialog(
             title = stringResource(R.string.wx_ctxinfo_title_call),
             subtitle = data.contact(state.contactId)?.displayName()?.takeIf { it.isNotBlank() },
-            sections = wxCallContextInfoSections(data, settings),
+            sections = wxCallContextInfoSections(data, settings, chat),
             onDismiss = { contextInfoOpen = false },
         )
     }

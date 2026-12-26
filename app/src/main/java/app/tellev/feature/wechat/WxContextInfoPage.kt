@@ -379,18 +379,82 @@ internal fun wxChatContextInfoSections(
 internal fun wxCallContextInfoSections(
     data: WechatData,
     settings: WechatSettings,
+    chat: WxChat? = null,
 ): List<WxContextInfoSection> {
     val sections = mutableListOf<WxContextInfoSection>()
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_call_history_title),
         stringResource(R.string.wx_ctxinfo_call_history_desc, settings.historyMessageLimit),
     )
-    sections += wxCommonContextInfoSections(
-        data = data,
-        settings = settings,
-        storyCarried = settings.includeStoryContext && !settings.presetMode,
-        storyOffRes = R.string.wx_ctxinfo_story_off_preset,
-    )
+    if (chat?.nearbyPersonId?.isNotBlank() == true) {
+        // 陌生人的通话走打招呼框架（callScene），不读正文 / 角色卡；普通模式不读世界书。
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_nearby_title),
+            stringResource(R.string.wx_ctxinfo_nearby_desc),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_nearby_me_title),
+            stringResource(R.string.wx_ctxinfo_nearby_me_desc),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_interaction_title),
+            stringResource(R.string.wx_ctxinfo_interaction_desc),
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_worldbook_title),
+            if (settings.presetMode) {
+                stringResource(
+                    R.string.wx_ctxinfo_worldbook_desc,
+                    data.sessionSettings?.worldBookIds?.size ?: 0,
+                    stringResource(
+                        if (data.sessionSettings?.worldBookAlwaysInject != false) {
+                            R.string.wx_ctxinfo_wb_all
+                        } else {
+                            R.string.wx_ctxinfo_wb_keyed
+                        },
+                    ),
+                    settings.worldBookCharLimit,
+                    stringResource(
+                        if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                    ),
+                )
+            } else {
+                stringResource(
+                    R.string.wx_ctxinfo_worldbook_off_desc,
+                    stringResource(R.string.wx_ctxinfo_worldbook_off_not_preset),
+                    data.sessionSettings?.worldBookIds?.size ?: 0,
+                    stringResource(
+                        if (data.sessionSettings?.worldBookAlwaysInject != false) {
+                            R.string.wx_ctxinfo_wb_all
+                        } else {
+                            R.string.wx_ctxinfo_wb_keyed
+                        },
+                    ),
+                    settings.worldBookCharLimit,
+                    stringResource(
+                        if (settings.worldBookStripScripts) R.string.wx_ctxinfo_wb_strip else R.string.wx_ctxinfo_wb_keep,
+                    ),
+                )
+            },
+        )
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_prompts_title),
+            stringResource(
+                R.string.wx_ctxinfo_nearby_prompts_desc,
+                stringResource(
+                    if (settings.presetMode) R.string.wx_ctxinfo_jailbreak_on else R.string.wx_ctxinfo_jailbreak_off_plain,
+                    settings.presetModePresetName.ifBlank { "—" },
+                ),
+            ),
+        )
+    } else {
+        sections += wxCommonContextInfoSections(
+            data = data,
+            settings = settings,
+            storyCarried = settings.includeStoryContext && !settings.presetMode,
+            storyOffRes = R.string.wx_ctxinfo_story_off_preset,
+        )
+    }
     sections += WxContextInfoSection(
         stringResource(R.string.wx_ctxinfo_call_context_title),
         stringResource(R.string.wx_ctxinfo_call_context_desc),
@@ -399,6 +463,12 @@ internal fun wxCallContextInfoSections(
         stringResource(R.string.wx_ctxinfo_call_frames_title),
         stringResource(R.string.wx_ctxinfo_call_frames_desc),
     )
+    if (chat?.nearbyPersonId?.isNotBlank() == true) {
+        sections += WxContextInfoSection(
+            stringResource(R.string.wx_ctxinfo_location_title),
+            stringResource(R.string.wx_ctxinfo_location_desc),
+        )
+    }
     return sections
 }
 
