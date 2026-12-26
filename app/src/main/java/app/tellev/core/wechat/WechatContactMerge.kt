@@ -165,6 +165,9 @@ object WechatContactMerge {
             avatarPrompt = avatarPrompt,
             // 附近档案是统一档案的权威：底色非白时覆盖联系人自带的值（2026-12-26）。
             shade = person.shade.takeIf { it != WX_SHADE_NONE } ?: contact.shade,
+            // 统一档案（2026-12-26）：附近档案有内容就写回 contact.profile——头像生成 / 关系提示词
+            // 等直接读 contact.profile 的入口不再拿到关联前的旧档；person 档案为空保留原值。
+            profile = person.profile.takeIf { it.hasContent() } ?: contact.profile,
             worldBookRef = contact.worldBookRef ?: person.worldBookRef,
         )
         var no = WechatMomentsOps.nextNo(data)
@@ -243,6 +246,8 @@ object WechatContactMerge {
         val contactRefs = HashMap<String, WxWorldBookRef>()
         // 关联时把附近档案的底色补进联系人（2026-12-26：附近档案是统一档案的权威）。
         val contactShades = HashMap<String, String>()
+        // 统一档案（2026-12-26）：附近档案有内容就写回 contact.profile（同 linkPersonToContact）。
+        val contactProfiles = HashMap<String, WxNearbyProfile>()
         var changed = false
         var chats = data.chats
         val nearby = data.nearbyPeople.map { person ->
@@ -254,6 +259,7 @@ object WechatContactMerge {
             if (person.shade != WX_SHADE_NONE && contact.shade != person.shade) {
                 contactShades.putIfAbsent(contact.id, person.shade)
             }
+            if (person.profile.hasContent()) contactProfiles.putIfAbsent(contact.id, person.profile)
             if (person.promotedContactId == contact.id && person.interacted && person.persisted && person.moments.isEmpty()) {
                 return@map person
             }
@@ -288,15 +294,17 @@ object WechatContactMerge {
                 moments = emptyList(),
             )
         }
-        if (!changed && contactRefs.isEmpty() && contactShades.isEmpty()) return data
+        if (!changed && contactRefs.isEmpty() && contactShades.isEmpty() && contactProfiles.isEmpty()) return data
         val contacts = data.contacts.map { contact ->
             val ref = contactRefs[contact.id]
             val shade = contactShades[contact.id]
+            val profile = contactProfiles[contact.id]
             when {
-                ref == null && shade == null -> contact
+                ref == null && shade == null && profile == null -> contact
                 else -> contact.copy(
                     worldBookRef = if (ref != null && contact.worldBookRef == null) ref else contact.worldBookRef,
                     shade = shade ?: contact.shade,
+                    profile = profile ?: contact.profile,
                 )
             }
         }

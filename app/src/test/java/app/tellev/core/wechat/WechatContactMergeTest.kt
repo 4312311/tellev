@@ -178,4 +178,41 @@ class WechatContactMergeTest {
         assertTrue(replaced.moments.isEmpty())
         assertTrue(replaced.relationships.isEmpty())
     }
+
+    @Test fun `linking a person copies its profile onto the contact`() {
+        // 统一档案（§2.6）：手动关联时附近档案有内容就写回 contact.profile，
+        // 头像生成 / 关系提示词等直接读 contact.profile 的入口不再拿旧档；档案为空保留原值。
+        val nearbyProfile = WxNearbyProfile(signature = "夜班护士", relationToMe = "旧识", bio = "医院走廊认识")
+        val oldProfile = WxNearbyProfile(signature = "老签名")
+        val person = WxNearbyPerson(id = "n1", name = "陈默", source = "worldbook", profile = nearbyProfile)
+        val base = WechatData(
+            contacts = listOf(ai("wxa-陈默", "陈默").copy(profile = oldProfile)),
+            nearbyPeople = listOf(person),
+        )
+        val linked = WechatContactMerge.linkPersonToContact(base, "n1", "wxa-陈默")
+        assertEquals(nearbyProfile, linked.contacts.single().profile)
+        // person 档案为空（第 2 类旧档等）：联系人原有 profile 原样保留。
+        val blankPerson = person.copy(profile = WxNearbyProfile())
+        val kept = WechatContactMerge.linkPersonToContact(
+            base.copy(nearbyPeople = listOf(blankPerson)), "n1", "wxa-陈默",
+        )
+        assertEquals(oldProfile, kept.contacts.single().profile)
+    }
+
+    @Test fun `auto link copies the nearby profile onto the same-name contact`() {
+        // 同名自动关联（linkWorldBookNearbyArchives）同样把附近档案写回联系人，且幂等。
+        val nearbyProfile = WxNearbyProfile(signature = "画室老板", identity = "自由画家")
+        val person = WxNearbyPerson(
+            id = "n1",
+            name = "陈默",
+            source = "worldbook",
+            worldBookRef = WxWorldBookRef(bookId = "book1", entryId = "e3"),
+            profile = nearbyProfile,
+        )
+        val base = WechatData(nearbyPeople = listOf(person))
+        val merged = WechatContactMerge.appendNewContacts(base, listOf(ai("wxa-陈默", "陈默")))
+        assertEquals(nearbyProfile, merged.contacts.single().profile)
+        // 幂等：重跑一遍不再变化。
+        assertEquals(merged, WechatContactMerge.linkWorldBookNearbyArchives(merged))
+    }
 }

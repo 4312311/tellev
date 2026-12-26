@@ -189,6 +189,27 @@ class WechatNearbyScanTest {
         assertEquals(listOf("e1" to "林夏", "e4" to "陈默"), parsed.characters.map { it.entryId to it.name })
     }
 
+    @Test fun `parse reply reports how many characters were dropped as already archived`() {
+        // §2.5：因「已在档」丢弃的条数单独记（空结果文案据此区分「没角色」和「没新角色」）；
+        // 三种丢弃各计一次：excludedEntryIds / excludedNames / 同名重复。entryId 非法不计。
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏"},
+                          {"entryId":"e2","name":"陈默"},
+                          {"entryId":"e3","name":"阿澈"},
+                          {"entryId":"e4","name":"林夏"},
+                          {"entryId":"gone","name":"不在书里"}],
+             "removed":[]}
+        """.trimIndent()
+        val parsed = WechatNearbyScan.parseReply(
+            reply,
+            setOf("e1", "e2", "e3", "e4"),
+            excludedNames = setOf("阿澈"),
+            excludedEntryIds = setOf("e2"),
+        )
+        assertEquals(listOf("e1" to "林夏"), parsed.characters.map { it.entryId to it.name })
+        assertEquals(3, parsed.duplicates)
+    }
+
     @Test fun `parse reply survives fences and accepts a bare array`() {
         val parsed = WechatNearbyScan.parseReply(
             "```json\n[{\"entryId\":\"e1\",\"name\":\"林夏\"}]\n```",
