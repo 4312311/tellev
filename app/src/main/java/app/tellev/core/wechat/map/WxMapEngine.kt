@@ -19,23 +19,29 @@ interface WxMapEngine {
 
 /** [WxMapEngine.layout] 的产物；不入存档，仅供绘制。 */
 data class WxMapLayout(
-    /** 修正后的最终图钉坐标（本地地点全部在内）。 */
+    /**
+     * 最终图钉坐标（本地地点全部在内，归一化）。九期起 = 街区中心（[city] 的 parcels），
+     * 不再是 AI 坐标——AI 坐标只决定地点在城里的相对方位。
+     */
     val places: List<WxPlacedPin>,
-    val roads: List<WxRoadPath>,
+    /**
+     * 九期城市几何（世界像素）：街区 / 路段 / 楼体 / 树 / 海 / 山丘；null = 没有本地地点，
+     * 画布只剩纸面与郊区。
+     */
+    val city: WxMapCity?,
     /** 河带；null = 没有合法候选，不画河。 */
     val river: WxRiverPath?,
-    /** 片区色块（只画 AI 给了名字的）。 */
+    /** 片区（只画 AI 给了名字的，多边形 = 切分到的地）。 */
     val districts: List<WxDistrictShape>,
     /** 雾团锚点：围绕「我」的位置分布在画布边缘，一远方区域一个。 */
     val fogAnchors: List<WxFogAnchor>,
-    /** 地形（V7 §4.4）：0~2 个；空 = 不画地貌。 */
+    /**
+     * 地形（V7 §4.4）：0~2 个；空 = 不画地貌。sea 的多边形只给导出 / 校验用，
+     * 画布上的海走 [city] 的参数化海岸线；mountain / forest 的山脊线 / 树点仍画。
+     */
     val terrain: List<WxTerrainShape> = emptyList(),
-    /** 占地（V7 §4.5）：每个本地地点一块（size + type → 半宽半高）。 */
+    /** 占地（V7 §4.5）：每个本地地点一块（size + type → 半宽半高），地名避让的障碍用。 */
     val footprints: List<WxFootprint> = emptyList(),
-    /** 地块内容（V8 §4.2）：楼体 / 树点 / 操场，按占地算，同图两次完全一致。 */
-    val parcels: List<WxParcel> = emptyList(),
-    /** 郊区外延路（V8 §4B.6）：main / trunk 路贴边端点沿切向伸进郊区，越画越淡。 */
-    val feeders: List<WxRoadPath> = emptyList(),
     /** 有坐标被局部兜底修正过。 */
     val corrected: Boolean,
     /** 整图兜底（AI 坐标全部放弃）。 */
@@ -49,13 +55,6 @@ data class WxPlacedPin(
     val x: Float,
     val y: Float,
     val road: String,
-)
-
-/** 一条道路。[kind] ∈ main（同名成路）| trunk（连片区质心的主干道）。 */
-data class WxRoadPath(
-    val name: String,
-    val points: List<WxPoint>,
-    val kind: String,
 )
 
 /**
@@ -94,25 +93,7 @@ data class WxRiverPath(
     val width: Float,
 )
 
-/** 一栋楼（V8 §4.2）：归一化中心 + 半宽半高（halfW 按画布宽、halfH 按画布高）+ 立面厚度档（1/2/3 → 3/5/7dp）。 */
-data class WxBlock(
-    val cx: Float,
-    val cy: Float,
-    val halfW: Float,
-    val halfH: Float,
-    val lift: Int,
-)
-
-/** 一个地点的地块内容（V8 §4.2）：楼体若干（可为空）+ 树点若干（公园）+ 学校 L 级的操场标记。 */
-data class WxParcel(
-    val placeName: String,
-    val blocks: List<WxBlock>,
-    val trees: List<WxPoint>,
-    /** 学校且 size = L：地块一角画一个椭圆操场轮廓。 */
-    val track: Boolean = false,
-)
-
-/** 一个片区的展示多边形。 */
+/** 一个片区的展示多边形（归一化）。 */
 data class WxDistrictShape(
     val name: String,
     val polygon: List<WxPoint>,
@@ -142,8 +123,6 @@ object WxMapRules {
     /** 等比铺开的目标区间（V7 §4.1：塞进 0.12..0.88，比例不变、不拉变形）。 */
     const val SPREAD_MIN = 0.12f
     const val SPREAD_MAX = 0.88f
-    /** 主干道条数上限（V7 §4.2：连片区质心的 MST 取最长的 1~2 条边）。 */
-    const val TRUNK_MAX_COUNT = 2
     /** 地貌离图钉包围盒的最小缓冲（V7 §4.4）。 */
     const val TERRAIN_PLACE_BUFFER = 0.04f
     /** 占地基准半宽（V8 §3.3 调大：S / M / L）与最近邻封顶系数。 */
@@ -155,20 +134,12 @@ object WxMapRules {
     const val MAX_LOCAL_PLACES = 16
     /** 非法坐标比例超过 1/3 → 整图兜底。 */
     const val ILLEGAL_RATIO = 1f / 3f
-    /** 地点禁区半径。 */
-    const val PLACE_BUFFER = 0.06f
-    /** 道路禁区半径。 */
-    const val ROAD_BUFFER = 0.03f
     /** 河离任意地点的最小距。 */
     const val RIVER_PLACE_BUFFER = 0.08f
     /** 避让网格边数。 */
     const val GRID = 12
     /** 画布边距（V7 §4.1：0.02 → 0.04）。 */
     const val MARGIN = 0.04f
-    /** 同名主路两端外延比例。 */
-    const val ROAD_EXTEND = 0.08f
-    /** 单地点路名的小段半长。 */
-    const val SINGLE_ROAD_HALF = 0.06f
     /** 河带宽度范围（§14：宽 0.05~0.08）。 */
     const val RIVER_WIDTH_MIN = 0.05f
     const val RIVER_WIDTH_MAX = 0.08f
@@ -176,11 +147,6 @@ object WxMapRules {
     const val FOG_EDGE_MARGIN = 0.06f
     /** 郊区带宽（V8 §4B.1）：内容区 [0,1] 外每侧的归一化宽度；世界矩形 = [-m, 1+m]。 */
     const val WORLD_MARGIN = 0.35f
-    /** 路外延的最短 / 最长长度（V8 §4B.6）。 */
-    const val FEEDER_MIN_LENGTH = 0.05f
-    const val FEEDER_MAX_LENGTH = 0.30f
-    /** 端点离内容区边缘小于这个值、且切向朝该边缘的路才外延（V8 §4B.6）。 */
-    const val FEEDER_EDGE_NEAR = 0.15f
 }
 
 /** 地图 id → 随机种子（同图稳定；要素序号再加成）。 */
@@ -190,15 +156,11 @@ internal fun wxMapSeed(mapId: String, feature: Int): Int = mapId.hashCode() * 31
 private const val FEATURE_WHOLE_FALLBACK = 0
 private const val FEATURE_OVERLAP_PUSH = 1
 private const val FEATURE_FILL_SPOT = 2
-private const val FEATURE_SINGLE_ROAD = 3
 private const val FEATURE_TERRAIN = 4
 private const val FEATURE_RIVER = 5
-private const val FEATURE_DISTRICT = 7
-private const val FEATURE_TRUNK = 9
-private const val FEATURE_PARCEL = 10
 
 /**
- * 桩实现（契约阶段）：validate 永远无错；layout 原样输出有坐标的地点、无道路无环境。
+ * 桩实现（契约阶段）：validate 永远无错；layout 原样输出有坐标的地点、无城市无环境。
  * 只为让 UI 先跑起来；正式实现在 [WxMapEngineReal]。
  */
 class WxMapEngineStub : WxMapEngine {
@@ -207,7 +169,7 @@ class WxMapEngineStub : WxMapEngine {
     override fun layout(map: WxMapData): WxMapLayout = WxMapLayout(
         places = map.places.filter { it.region.isEmpty() && it.planned && it.x >= 0f && it.y >= 0f }
             .map { WxPlacedPin(it.name, it.x, it.y, it.road) },
-        roads = emptyList(),
+        city = null,
         river = null,
         districts = emptyList(),
         fogAnchors = map.fogRegions.mapIndexed { i, fog ->
@@ -220,7 +182,7 @@ class WxMapEngineStub : WxMapEngine {
 }
 
 /**
- * 真实现：同名成路 / Kruskal MST 连通 / Delaunay 抽边加密 / 避让环境 / 确定性种子。
+ * 真实现：校验 / 兜底修正后的图钉 → 九期城市切分布局（[WxMapCityMath]）/ 河 / 地貌 / 雾团。
  * 所有随机从 `Random(wxMapSeed(map.id, 要素序号))` 取——同 map.id 两次 layout 完全一致。
  */
 class WxMapEngineReal : WxMapEngine {
@@ -361,74 +323,36 @@ class WxMapEngineReal : WxMapEngine {
             corrected = fixed.any { it } || crowded.any { it }
         }
 
-        val placedPins = local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) }
-
-        // ① 片区：只画 AI 给了名字的，多边形以覆盖地点质心（或空地）为中心的粗略圆角矩形。
-        //    先于路网算——主干道要连片区质心（V7 §4.2）。
-        val districts = mutableListOf<WxDistrictShape>()
-        run {
-            val districtRnd = Random(wxMapSeed(map.id, FEATURE_DISTRICT))
-            for (district in map.districts) {
-                if (district.name.isBlank()) continue
-                val idxs = district.places.mapNotNull { name -> local.indexOfFirst { it.name == name }.takeIf { it >= 0 } }
-                val center = if (idxs.isEmpty()) {
-                    WxMapLayoutMath.findFreeSpot(pins, districtRnd, WxMapRules.PLACE_BUFFER)
-                } else {
-                    WxPoint(idxs.map { pins[it].x }.average().toFloat(), idxs.map { pins[it].y }.average().toFloat())
+        // ① 九期城市（WxMapCityMath）：上面的图钉只决定地点在城里的相对方位与排序，
+        //    街区 / 路 / 楼由陆地切分决定，**最终图钉 = 街区中心**。
+        val city = if (local.isEmpty()) {
+            null
+        } else {
+            WxMapCityMath.build(map, local.mapIndexed { i, p -> WxPlacedPin(p.name, pins[i].x, pins[i].y, p.road) })
+        }
+        val placedPins = if (city == null) {
+            emptyList()
+        } else {
+            local.mapNotNull { p ->
+                city.parcels.firstOrNull { it.placeName == p.name }?.let { blk ->
+                    // 图钉钉在楼的脚下（原型：中心下移 32px，L 级 40px），不盖屋顶。
+                    val drop = if (WxMapPlaceSizes.of(p.size, p.type) == WxMapPlaceSizes.L) 40f else 32f
+                    WxPlacedPin(p.name, WxMapWorld.toNormX(blk.cx), WxMapWorld.toNormY(blk.cy + drop), p.road)
                 }
-                val spreadX = idxs.maxOfOrNull { kotlin.math.abs(pins[it].x - center.x) } ?: 0f
-                val spreadY = idxs.maxOfOrNull { kotlin.math.abs(pins[it].y - center.y) } ?: 0f
-                val halfW = (spreadX + 0.08f).coerceAtLeast(0.12f)
-                val halfH = (spreadY + 0.08f).coerceAtLeast(0.09f)
-                districts += WxDistrictShape(
-                    name = district.name,
-                    polygon = WxMapLayoutMath.roundedRect(center.x, center.y, halfW, halfH, 0.05f),
-                )
             }
         }
+        val placed = placedPins.map { WxPoint(it.x, it.y) }
 
-        // ② 同名成路（主路）：road 字段分组，≥2 个地点按主方向排序后 Catmull-Rom 过点。
-        val roads = mutableListOf<WxRoadPath>()
-        val groups = LinkedHashMap<String, MutableList<Int>>()
-        local.forEachIndexed { i, p ->
-            val road = p.road.trim()
-            if (road.isNotEmpty()) groups.getOrPut(road) { mutableListOf() }.add(i)
-        }
-        for ((roadName, indexes) in groups) {
-            if (indexes.size >= 2) {
-                val knots = WxMapLayoutMath.sortByPrincipalAxis(indexes) { pins[it] }
-                    .map { i -> WxPoint(pins[i].x, pins[i].y) }
-                roads += WxRoadPath(roadName, WxMapLayoutMath.catmullRom(knots, WxMapRules.ROAD_EXTEND), KIND_MAIN)
-            } else {
-                // 只有 1 个地点的路名：一小段过点的路，方向取最近其它路平行或种子。
-                val i = indexes.first()
-                val p = pins[i]
-                val dir = nearestRoadDirection(p, roads)
-                    ?: seededDirection(wxMapSeed(map.id, FEATURE_SINGLE_ROAD + i))
-                roads += WxRoadPath(
-                    roadName,
-                    listOf(
-                        WxPoint(p.x - dir.first * WxMapRules.SINGLE_ROAD_HALF, p.y - dir.second * WxMapRules.SINGLE_ROAD_HALF),
-                        WxPoint(p.x + dir.first * WxMapRules.SINGLE_ROAD_HALF, p.y + dir.second * WxMapRules.SINGLE_ROAD_HALF),
-                    ),
-                    KIND_MAIN,
-                )
-            }
-        }
+        // ② 片区：AI 给了名字的，多边形 = 切分分到的地。
+        val districts = city?.districts.orEmpty()
 
-        // ③ 主干道（V7 §4.2）：连片区质心（最多 4 个）做 MST，取最长的 1~2 条边。
-        //    连通补路 / Delaunay 支路已删——那两级就是「蜘蛛网」的来源。
-        roads += trunkRoads(districts, wxMapSeed(map.id, FEATURE_TRUNK))
-
-        // ④ 环境要素：河（公园绿地由地点占地承担，不再有无名绿块——V8 §3.4）。
-
-        // 河：整条离所有图钉 ≥ RIVER_PLACE_BUFFER 的候选用种子挑一条。
+        // ③ 河：整条离所有图钉 ≥ RIVER_PLACE_BUFFER 的候选用种子挑一条。
         val riverRnd = Random(wxMapSeed(map.id, FEATURE_RIVER))
-        val river = if (pins.isEmpty()) {
+        val river = if (placed.isEmpty()) {
             null
         } else {
             val valid = WxMapLayoutMath.riverCandidates(wxMapSeed(map.id, FEATURE_RIVER)).filter { candidate ->
-                pins.all { WxMapLayoutMath.polylineDist(it.x, it.y, candidate) >= WxMapRules.RIVER_PLACE_BUFFER }
+                placed.all { WxMapLayoutMath.polylineDist(it.x, it.y, candidate) >= WxMapRules.RIVER_PLACE_BUFFER }
             }
             if (valid.isEmpty()) {
                 null
@@ -438,106 +362,39 @@ class WxMapEngineReal : WxMapEngine {
             }
         }
 
-        // ⑤ 地貌（V7 §4.4）：sea / river / mountain / forest，避让图钉；放不下就跳过这条。
+        // ④ 地貌（V7 §4.4）：sea / river / mountain / forest，避让图钉；放不下就跳过这条。
+        //    海在画布上走 city 的参数化海岸线，这里的多边形只给导出 / 校验用。
         val terrainShapes = map.terrain.mapIndexedNotNull { i, terrain ->
-            WxMapLayoutMath.terrainShape(terrain, pins, wxMapSeed(map.id, FEATURE_TERRAIN + i))
+            WxMapLayoutMath.terrainShape(terrain, placed, wxMapSeed(map.id, FEATURE_TERRAIN + i))
         }
 
-        // ⑥ 占地（V7 §4.5）：size + type → 半宽半高，上限 = 最近邻图钉距离 × 0.46。
-        val footprints = local.mapIndexed { i, p ->
-            val nearest = pins.withIndex()
+        // ⑤ 占地（V7 §4.5）：size + type → 半宽半高，上限 = 最近邻图钉距离 × 0.46（地名避让的障碍）。
+        val footprints = placedPins.mapIndexed { i, pin ->
+            val nearest = placed.withIndex()
                 .filter { it.index != i }
-                .minOfOrNull { WxMapLayoutMath.dist(pins[i], it.value) }
+                .minOfOrNull { WxMapLayoutMath.dist(placed[i], it.value) }
                 ?: 1f
-            WxMapLayoutMath.footprint(p.name, p.type, p.size, pins[i], nearest)
+            WxMapLayoutMath.footprint(pin.placeName, typeOf(local, pin.placeName), sizeOf(local, pin.placeName), placed[i], nearest)
         }
 
-        // ⑥.5 地块内容（V8 §4.2）：楼体 / 树点 / 操场，几何在 WxMapLayoutMath（纯函数）。
-        val typeByName = local.associate { it.name to it.type }
-        val sizeByName = local.associate { it.name to it.size }
-        val parcels = WxMapLayoutMath.parcels(
-            footprints,
-            typeOf = { typeByName[it].orEmpty() },
-            sizeOf = { sizeByName[it].orEmpty() },
-            seed = wxMapSeed(map.id, FEATURE_PARCEL),
-        )
-
-        // ⑥.6 郊区外延路（V8 §4B.6）：贴边端点沿切向伸进郊区，确定性、无随机。
-        val feeders = WxMapLayoutMath.feeders(roads)
-
-        // ⑦ 雾团锚点：按 AI 给的罗盘方位从「我」打射线到画布边缘（V7 §4.3）。
-        val fogAnchors = fogAnchors(map, pins, local)
+        // ⑥ 雾团锚点：按 AI 给的罗盘方位从「我」打射线到画布边缘（V7 §4.3）。
+        val fogAnchors = fogAnchors(map, placed, local)
 
         return WxMapLayout(
             places = placedPins,
-            roads = roads,
+            city = city,
             river = river,
             districts = districts,
             fogAnchors = fogAnchors,
             terrain = terrainShapes,
             footprints = footprints,
-            parcels = parcels,
-            feeders = feeders,
             corrected = corrected,
             wholeFallback = wholeFallback,
         )
     }
 
-    /**
-     * 主干道（V7 §4.2）：片区质心（最多 4 个）做最小生成树，取最长的 1~2 条边；
-     * 每条用 Catmull-Rom 过两个质心，中点带一点种子偏移，两端外延。
-     */
-    private fun trunkRoads(districts: List<WxDistrictShape>, seed: Int): List<WxRoadPath> {
-        val centers = districts.take(4).map { WxMapLayoutMath.polygonCentroid(it.polygon) }
-        if (centers.size < 2) return emptyList()
-        val edges = WxMapLayoutMath.kruskalLinks(
-            n = centers.size,
-            distance = { a, b -> WxMapLayoutMath.dist(centers[a], centers[b]) },
-            alreadyLinked = { _, _ -> false },
-        )
-        if (edges.isEmpty()) return emptyList()
-        val rnd = Random(seed)
-        return edges
-            .sortedByDescending { (a, b) -> WxMapLayoutMath.dist(centers[a], centers[b]) }
-            .take(WxMapRules.TRUNK_MAX_COUNT)
-            .map { (a, b) ->
-                val ca = centers[a]
-                val cb = centers[b]
-                val dx = cb.x - ca.x
-                val dy = cb.y - ca.y
-                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1e-4f)
-                val bend = (rnd.nextFloat() - 0.5f) * 0.08f
-                val mid = WxPoint(
-                    (ca.x + cb.x) / 2f - dy / len * bend,
-                    (ca.y + cb.y) / 2f + dx / len * bend,
-                )
-                WxRoadPath("", WxMapLayoutMath.catmullRom(listOf(ca, mid, cb), WxMapRules.ROAD_EXTEND), KIND_TRUNK)
-            }
-    }
-
-    /** 最近主路的走向（单地点路名的小段取平行方向用）；没有主路返回 null。 */
-    private fun nearestRoadDirection(point: WxPoint, roads: List<WxRoadPath>): Pair<Float, Float>? {
-        var best: Pair<Float, Float>? = null
-        var bestD = Float.MAX_VALUE
-        for (road in roads) {
-            val pts = road.points
-            if (pts.size < 2) continue
-            val d = WxMapLayoutMath.polylineDist(point.x, point.y, pts)
-            if (d < bestD) {
-                bestD = d
-                val dx = pts.last().x - pts.first().x
-                val dy = pts.last().y - pts.first().y
-                val len = kotlin.math.sqrt(dx * dx + dy * dy)
-                if (len > 1e-6f) best = dx / len to dy / len
-            }
-        }
-        return best
-    }
-
-    private fun seededDirection(seed: Int): Pair<Float, Float> {
-        val angle = Random(seed).nextFloat() * (2f * Math.PI).toFloat()
-        return kotlin.math.cos(angle) to kotlin.math.sin(angle)
-    }
+    private fun typeOf(local: List<WxPlace>, name: String): String = local.firstOrNull { it.name == name }?.type.orEmpty()
+    private fun sizeOf(local: List<WxPlace>, name: String): String = local.firstOrNull { it.name == name }?.size.orEmpty()
 
     /**
      * 雾团锚点（V7 §4.3）：按每个远方区域的罗盘 `direction`，从「我」（myPlace 图钉，无则画布中心）
@@ -593,10 +450,5 @@ class WxMapEngineReal : WxMapEngine {
         const val CODE_OUT_OF_BOUNDS = "outOfBounds"
         const val CODE_MISSING_COORD = "missingCoord"
         const val CODE_TOO_MANY = "tooMany"
-
-        const val KIND_MAIN = "main"
-        const val KIND_TRUNK = "trunk"
-        /** 郊区外延路（V8 §4B.6）：无路名，只画渐隐线。 */
-        const val KIND_FEEDER = "feeder"
     }
 }

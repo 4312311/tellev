@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 地图引擎（M1）：确定性 / 兜底修正 / MST 连通性 / 河避让（设计纪要 §14）。
+ * 地图引擎：确定性 / 兜底修正 / 九期城市切分（街区 / 路段 / 楼型）/ 河与地貌避让 / 雾团方位。
  */
 class WxMapEngineTest {
     private val engine = WxMapEngineReal()
@@ -60,7 +60,7 @@ class WxMapEngineTest {
     // 兜底修正
     // ------------------------------------------------------------------
 
-    @Test fun `overlapping pins are pushed apart to at least the overlap threshold`() {
+    @Test fun `overlapping places get separate parcels and the map is flagged corrected`() {
         val world = map(
             places = listOf(
                 place("p1", "家", 0.3f, 0.3f),
@@ -73,12 +73,9 @@ class WxMapEngineTest {
         val layout = engine.layout(world)
         assertTrue(layout.corrected)
         assertFalse(layout.wholeFallback)
-        val byName = layout.places.associateBy { it.placeName }
-        val d = WxMapLayoutMath.dist(byName.getValue("家").x, byName.getValue("家").y, byName.getValue("公司").x, byName.getValue("公司").y)
-        assertTrue("actual distance $d", d >= WxMapRules.OVERLAP - 1e-3f)
-        // 未涉事的地点不参与推挤：等比铺开后仍落在包围盒的一角（0.88, 0.88），没有被拉变形。
-        assertEquals(0.88f, byName.getValue("咖啡店").x, 1e-3f)
-        assertEquals(0.88f, byName.getValue("咖啡店").y, 1e-3f)
+        // 九期：图钉 = 街区中心；重叠的 AI 坐标经推开后各自切到一块地，街区互不重叠。
+        assertTrue(parcelsDisjoint(layout.city!!))
+        assertEquals(3, layout.places.size)
     }
 
     @Test fun `crowding push alone does not flag the map as corrected`() {
@@ -94,8 +91,17 @@ class WxMapEngineTest {
         val layout = engine.layout(world)
         assertFalse(layout.corrected)
         assertFalse(layout.wholeFallback)
-        val byName = layout.places.associateBy { it.placeName }
-        assertTrue(WxMapLayoutMath.dist(byName.getValue("家").x, byName.getValue("家").y, byName.getValue("公司").x, byName.getValue("公司").y) >= WxMapRules.PLACE_GAP - 1e-3f)
+        assertTrue(parcelsDisjoint(layout.city!!))
+    }
+
+    /** 街区多边形两两不重叠（任一方顶点都不落在另一方里）。 */
+    private fun parcelsDisjoint(city: WxMapCity): Boolean {
+        for (i in city.parcels.indices) for (j in i + 1 until city.parcels.size) {
+            val a = city.parcels[i].polygon
+            val b = city.parcels[j].polygon
+            if (a.any { WxMapCityMath.pointInPoly(it.x, it.y, b) } || b.any { WxMapCityMath.pointInPoly(it.x, it.y, a) }) return false
+        }
+        return true
     }
 
     @Test fun `pins exactly at the overlap threshold are not reported as overlapping`() {
@@ -195,7 +201,11 @@ class WxMapEngineTest {
     // 路网连通性
     // ------------------------------------------------------------------
 
-    @Test fun `main roads follow shared road names without spider links`() {
+    // ------------------------------------------------------------------
+    // 九期城市：街区 / 路段 / 楼型（WxMapCityMath）
+    // ------------------------------------------------------------------
+
+    @Test fun `every place gets a parcel and roads are the seams between them`() {
         val world = map(
             places = listOf(
                 place("p1", "家", 0.15f, 0.2f, road = "人民路"),
@@ -207,30 +217,46 @@ class WxMapEngineTest {
             ),
         )
         val layout = engine.layout(world)
-        val mains = layout.roads.filter { it.kind == WxMapEngineReal.KIND_MAIN }
-        assertTrue(mains.any { it.name == "人民路" })
-        assertTrue(mains.first { it.name == "人民路" }.points.size >= 2)
-        // 连通补路 / Delaunay 支路已删——不再有蜘蛛网。
-        assertTrue(layout.roads.none { it.kind == "link" || it.kind == "alley" })
-        // 没给片区 → 不画主干道。
-        assertTrue(layout.roads.none { it.kind == WxMapEngineReal.KIND_TRUNK })
+        val city = layout.city ?: error("city missing")
+        assertEquals(layout.places.map { it.placeName }.toSet(), city.parcels.map { it.placeName }.toSet())
+        // 没给片区 → 只有街区之间的支路，没有主干道。
+        assertTrue(city.roadSegs.isNotEmpty())
+        assertTrue(city.roadSegs.none { it.major })
+        // 每段路都在陆地的包围盒里、渐隐系数在 (0, 1]。
+        val land = city.landPoly
+        for (seg in city.roadSegs) {
+            for (p in listOf(seg.a, seg.b)) {
+                // 手绘微弯 warp 最多把点挪 40px，路端点允许出陆地包围盒这么多。
+                assertTrue("${p.x},${p.y} outside land", p.x >= land.minOf { it.x } - 60f && p.x <= land.maxOf { it.x } + 60f)
+                assertTrue("${p.x},${p.y} outside land", p.y >= land.minOf { it.y } - 60f && p.y <= land.maxOf { it.y } + 60f)
+            }
+            assertTrue("alpha ${seg.alpha}", seg.alpha > 0.04f && seg.alpha <= 1f)
+        }
+        // 每个街区的中心都在陆地多边形里；路名各标一次。
+        for (blk in city.parcels) assertTrue(blk.placeName, WxMapCityMath.pointInPoly(blk.cx, blk.cy, land))
+        assertEquals(setOf("人民路", "梧桐街"), city.roadLabels.map { it.name }.toSet())
+        // 图钉 = 街区中心正下方（楼脚下，L 级 40px / 其它 32px）。
+        for (pin in layout.places) {
+            val blk = city.parcels.first { it.placeName == pin.placeName }
+            assertEquals(blk.cx / WxMapWorld.W, pin.x, 1e-4f)
+            val drop = (pin.y - blk.cy / WxMapWorld.H) * WxMapWorld.H
+            assertTrue("drop $drop", kotlin.math.abs(drop - 32f) < 0.01f || kotlin.math.abs(drop - 40f) < 0.01f)
+        }
     }
 
-    @Test fun `single place road gets a short segment through the pin`() {
+    @Test fun `single place gets one parcel ringed by minor roads only`() {
         val world = map(places = listOf(place("p1", "亭子", 0.5f, 0.5f, road = "无名巷")))
         val layout = engine.layout(world)
-        val road = layout.roads.single()
-        assertEquals(WxMapEngineReal.KIND_MAIN, road.kind)
-        assertEquals(2, road.points.size)
-        val mid = WxPoint(
-            (road.points[0].x + road.points[1].x) / 2f,
-            (road.points[0].y + road.points[1].y) / 2f,
-        )
-        assertEquals(0.5f, mid.x, 1e-4f)
-        assertEquals(0.5f, mid.y, 1e-4f)
+        val city = layout.city ?: error("city missing")
+        assertEquals(1, city.parcels.size)
+        // 没有别的地点可切 → 没有主干道；核心区四周的切缝仍是支路。
+        assertTrue(city.roadSegs.none { it.major })
+        assertEquals(listOf("无名巷"), city.roadLabels.map { it.name })
+        assertTrue(layout.districts.isEmpty())
+        assertNull(layout.city!!.sea)
     }
 
-    @Test fun `trunk roads connect district centroids at most twice`() {
+    @Test fun `two districts split the land and meet along one major seam`() {
         val world = map(
             places = listOf(
                 place("p1", "家", 0.2f, 0.2f),
@@ -245,17 +271,40 @@ class WxMapEngineTest {
         )
         val a = engine.layout(world)
         val b = WxMapEngineReal().layout(world)
-        assertEquals(a.roads, b.roads)
-        val trunks = a.roads.filter { it.kind == WxMapEngineReal.KIND_TRUNK }
-        assertTrue(trunks.isNotEmpty())
-        assertTrue(trunks.size <= WxMapRules.TRUNK_MAX_COUNT)
-        val centers = a.districts.map { WxMapLayoutMath.polygonCentroid(it.polygon) }
-        for (t in trunks) {
-            // 主干道是平滑曲线（> 2 点），两端落在两个片区质心附近（外延 ≤ 0.08）。
-            assertTrue(t.points.size > 2)
-            assertTrue(centers.any { WxMapLayoutMath.dist(t.points.first(), it) <= 0.12f })
-            assertTrue(centers.any { WxMapLayoutMath.dist(t.points.last(), it) <= 0.12f })
+        assertEquals(a.city, b.city)
+        val city = a.city ?: error("city missing")
+        assertTrue(city.roadSegs.any { it.major })
+        assertEquals(listOf("老城区", "江畔区"), city.districts.map { it.name })
+        // 每个片区的地盖住它自己地点的街区中心、不盖别家的。
+        for (d in city.districts) {
+            val members = world.districts.first { it.name == d.name }.places
+            for (blk in city.parcels) {
+                val inside = WxMapCityMath.pointInPoly(blk.cx / WxMapWorld.W, blk.cy / WxMapWorld.H, d.polygon)
+                assertEquals("${d.name} / ${blk.placeName}", blk.placeName in members, inside)
+            }
         }
+    }
+
+    @Test fun `sea and hills come from the terrain list`() {
+        val world = map(
+            places = listOf(place("p1", "家", 0.2f, 0.2f), place("p2", "公司", 0.3f, 0.5f)),
+            terrain = listOf(WxTerrain("sea", "E"), WxTerrain("mountain", "NW")),
+        )
+        val city = engine.layout(world).city ?: error("city missing")
+        assertEquals("E", city.sea?.side)
+        assertTrue("coast samples ${city.sea!!.coast.size}", city.sea!!.coast.size > 100)
+        assertNotNull(city.coastRoad)
+        assertTrue(city.hills.isNotEmpty())
+        // 有海时陆地靠海一侧退到海岸线以内：所有街区都在海岸线的陆地侧。
+        for (blk in city.parcels) {
+            val coastX = city.sea!!.coast.minByOrNull { kotlin.math.abs(it.y - blk.cy) }!!.x
+            assertTrue("${blk.placeName} x ${blk.cx} beyond coast $coastX", blk.cx < coastX)
+        }
+        // 没地貌 → 没海没山，陆地是整块。
+        val plain = engine.layout(map(places = listOf(place("p1", "家", 0.5f, 0.5f)))).city!!
+        assertNull(plain.sea)
+        assertNull(plain.coastRoad)
+        assertTrue(plain.hills.isEmpty())
     }
 
     @Test fun `sixteen pins at the worst case gap end up PLACE_GAP apart inside the margins`() {
@@ -285,27 +334,21 @@ class WxMapEngineTest {
     }
 
     @Test fun `uniform spread preserves relative bearings and distance ratios`() {
-        val world = map(
-            places = listOf(
-                place("p1", "甲", 0.20f, 0.20f),
-                place("p2", "乙", 0.50f, 0.30f),
-                place("p3", "丙", 0.50f, 0.70f),
-            ),
-        )
-        val layout = engine.layout(world)
-        val byName = layout.places.associateBy { it.placeName }
-        val a = byName.getValue("甲")
-        val b = byName.getValue("乙")
-        val c = byName.getValue("丙")
+        // 九期起铺开结果不再直接当图钉（只喂城市切分的排序），但铺开本身仍是纯函数：等比、居中、撑满长轴。
+        val raw = listOf(WxPoint(0.20f, 0.20f), WxPoint(0.50f, 0.30f), WxPoint(0.50f, 0.70f))
+        val spread = WxMapLayoutMath.uniformSpread(raw)
+        val a = spread[0]
+        val b = spread[1]
+        val c = spread[2]
         // 方位不变（等比缩放）。
         assertEquals(kotlin.math.atan2(0.10f, 0.30f), kotlin.math.atan2(b.y - a.y, b.x - a.x), 1e-3f)
         // 距离比例不变（不 x/y 各拉各的）。
         val before = WxMapLayoutMath.dist(0.20f, 0.20f, 0.50f, 0.30f) / WxMapLayoutMath.dist(0.20f, 0.20f, 0.50f, 0.70f)
-        val after = WxMapLayoutMath.dist(a.x, a.y, b.x, b.y) / WxMapLayoutMath.dist(a.x, a.y, c.x, c.y)
+        val after = WxMapLayoutMath.dist(a, b) / WxMapLayoutMath.dist(a, c)
         assertEquals(before, after, 1e-3f)
         // 铺开后两端贴到 0.12 / 0.88（长轴撑满）。
-        assertEquals(0.12f, listOf(a.x, a.y, b.x, b.y, c.x, c.y).minOrNull()!!, 1e-3f)
-        assertEquals(0.88f, listOf(a.x, a.y, b.x, b.y, c.x, c.y).maxOrNull()!!, 1e-3f)
+        assertEquals(0.12f, spread.minOf { minOf(it.x, it.y) }, 1e-3f)
+        assertEquals(0.88f, spread.maxOf { maxOf(it.x, it.y) }, 1e-3f)
     }
 
     // ------------------------------------------------------------------
@@ -515,7 +558,7 @@ class WxMapEngineTest {
         assertEquals(WxMapRules.FOOTPRINT_L, farFootprints.getValue("广场").halfW, 1e-4f)
     }
 
-    @Test fun `parcels are deterministic for the same map`() {
+    @Test fun `city is deterministic for the same map`() {
         val world = map(
             places = listOf(
                 WxPlace(name = "公园", type = "park", size = "L", x = 0.2f, y = 0.3f),
@@ -525,115 +568,50 @@ class WxMapEngineTest {
                 WxPlace(name = "写字楼", type = "work", size = "M", x = 0.8f, y = 0.6f),
             ),
         )
-        val a = engine.layout(world)
-        val b = WxMapEngineReal().layout(world)
-        assertEquals(a.parcels, b.parcels)
+        assertEquals(engine.layout(world).city, WxMapEngineReal().layout(world).city)
     }
 
-    @Test fun `building blocks stay inside their footprint`() {
+    @Test fun `building boxes stay inside their parcel and follow the type templates`() {
         val world = map(
             places = listOf(
-                WxPlace(name = "公寓", type = "apartment", size = "L", x = 0.2f, y = 0.3f),
+                WxPlace(name = "公寓", type = "apartment", size = "M", x = 0.2f, y = 0.3f),
                 WxPlace(name = "宅院", type = "courtyard", size = "M", x = 0.5f, y = 0.2f),
-                WxPlace(name = "写字楼", type = "work", size = "L", x = 0.8f, y = 0.4f),
+                WxPlace(name = "写字楼", type = "work", size = "M", x = 0.8f, y = 0.4f),
                 WxPlace(name = "学校", type = "school", size = "L", x = 0.3f, y = 0.8f),
                 WxPlace(name = "便利店", type = "shop", size = "S", x = 0.6f, y = 0.6f),
-                WxPlace(name = "寺庙", type = "temple", size = "M", x = 0.15f, y = 0.65f),
-                WxPlace(name = "独栋", type = "house", size = "M", x = 0.7f, y = 0.85f),
+                WxPlace(name = "公园", type = "park", size = "L", x = 0.15f, y = 0.65f),
+                WxPlace(name = "商场", type = "market", size = "M", x = 0.7f, y = 0.85f),
+                WxPlace(name = "医院", type = "hospital", size = "L", x = 0.45f, y = 0.45f),
             ),
         )
-        val layout = engine.layout(world)
-        val fpByName = layout.footprints.associateBy { it.placeName }
-        assertTrue(layout.parcels.isNotEmpty())
-        for (parcel in layout.parcels) {
-            val fp = fpByName.getValue(parcel.placeName)
-            for (b in parcel.blocks) {
-                assertTrue("${parcel.placeName} block overflows x", b.cx - b.halfW >= fp.center.x - fp.halfW - 1e-5f)
-                assertTrue("${parcel.placeName} block overflows x", b.cx + b.halfW <= fp.center.x + fp.halfW + 1e-5f)
-                assertTrue("${parcel.placeName} block overflows y", b.cy - b.halfH >= fp.center.y - fp.halfH - 1e-5f)
-                assertTrue("${parcel.placeName} block overflows y", b.cy + b.halfH <= fp.center.y + fp.halfH + 1e-5f)
+        val city = engine.layout(world).city ?: error("city missing")
+        val props = city.props
+        for (blk in city.parcels) {
+            for (box in props.getValue(blk.placeName).boxes) {
+                val hw = box.w / 2f
+                val hd = box.d / 2f
+                for ((du, dv) in listOf(-hw to -hd, hw to -hd, hw to hd, -hw to hd)) {
+                    val p = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(box.u + du, box.v + dv), box.theta))
+                    assertTrue("${blk.placeName} box corner outside parcel", WxMapCityMath.pointInPoly(p.x, p.y, blk.polygon))
+                }
+                assertTrue(box.h > 0f && box.w >= 18f && box.d >= 16f)
             }
         }
-    }
-
-    @Test fun `park parcels have trees and no blocks, shops have one small block, big venues have one tall block`() {
-        val world = map(
-            places = listOf(
-                WxPlace(name = "公园", type = "park", size = "L", x = 0.2f, y = 0.3f),
-                WxPlace(name = "便利店", type = "shop", size = "S", x = 0.5f, y = 0.5f),
-                WxPlace(name = "商场", type = "market", size = "M", x = 0.8f, y = 0.3f),
-                WxPlace(name = "公寓", type = "apartment", size = "M", x = 0.5f, y = 0.75f),
-                WxPlace(name = "学校", type = "school", size = "L", x = 0.2f, y = 0.8f),
-            ),
-        )
-        val parcels = engine.layout(world).parcels.associateBy { it.placeName }
-        val park = parcels.getValue("公园")
-        assertTrue(park.blocks.isEmpty())
-        assertTrue("trees ${park.trees.size}", park.trees.size in 3..6)
-        val shop = parcels.getValue("便利店")
-        assertEquals(1, shop.blocks.size)
-        assertEquals(1, shop.blocks.single().lift)
-        // 大楼（M 级）：一栋 lift 3 的主楼。
-        val market = parcels.getValue("商场")
-        assertEquals(1, market.blocks.size)
-        assertEquals(3, market.blocks.single().lift)
-        // 板楼群（M 级）：2 栋平行长条 lift 2。
-        val apartment = parcels.getValue("公寓")
-        assertEquals(2, apartment.blocks.size)
-        assertTrue(apartment.blocks.all { it.lift == 2 })
-        // 学校 L 级：带操场 + 2~3 栋工整板楼。
-        val school = parcels.getValue("学校")
-        assertTrue(school.track)
-        assertTrue("school blocks ${school.blocks.size}", school.blocks.size in 2..3)
-    }
-
-    @Test fun `feeders point outward and stay inside the world`() {
-        val m = WxMapRules.WORLD_MARGIN
-        // 端点贴左边缘（0.04 < 0.15）且切向朝左 → 外延一条 feeder，方向与切向一致。
-        val outward = listOf(
-            WxRoadPath("人民路", listOf(WxPoint(0.1f, 0.3f), WxPoint(0.04f, 0.32f)), WxMapEngineReal.KIND_MAIN),
-        )
-        val feeders = WxMapLayoutMath.feeders(outward)
-        assertEquals(1, feeders.size)
-        val f = feeders.single()
-        assertEquals(WxMapEngineReal.KIND_FEEDER, f.kind)
-        // 起点 = 路的贴边端点。
-        assertEquals(0.04f, f.points.first().x, 1e-4f)
-        assertEquals(0.32f, f.points.first().y, 1e-4f)
-        // 终点在世界矩形 [-m, 1+m] 内、方向与切向同向、长度够长。
-        val stop = f.points.last()
-        assertTrue(stop.x >= -m - 1e-4f && stop.x <= 1f + m + 1e-4f)
-        assertTrue(stop.y >= -m - 1e-4f && stop.y <= 1f + m + 1e-4f)
-        assertTrue(stop.x < 0.04f)
-        assertTrue(WxMapLayoutMath.dist(f.points.first(), stop) >= WxMapRules.FEEDER_MIN_LENGTH)
-        // 端点离内容区边缘 ≥ 0.15 → 没有 feeder。
-        val inland = listOf(
-            WxRoadPath("梧桐街", listOf(WxPoint(0.3f, 0.4f), WxPoint(0.5f, 0.6f)), WxMapEngineReal.KIND_MAIN),
-        )
-        assertTrue(WxMapLayoutMath.feeders(inland).isEmpty())
-        // 贴着边缘但切向横着走（不朝边缘）→ 也不外延。
-        val alongEdge = listOf(
-            WxRoadPath("滨河路", listOf(WxPoint(0.1f, 0.5f), WxPoint(0.09f, 0.4f)), WxMapEngineReal.KIND_MAIN),
-        )
-        assertTrue(WxMapLayoutMath.feeders(alongEdge).isEmpty())
-    }
-
-    @Test fun `layout feeders stay inside the world rect`() {
-        val world = map(
-            places = listOf(
-                place("p1", "家", 0.12f, 0.2f, road = "人民路"),
-                place("p2", "公司", 0.4f, 0.25f, road = "人民路"),
-            ),
-        )
-        val layout = engine.layout(world)
-        val m = WxMapRules.WORLD_MARGIN
-        for (feeder in layout.feeders) {
-            assertEquals(WxMapEngineReal.KIND_FEEDER, feeder.kind)
-            for (p in feeder.points) {
-                assertTrue("${p.x},${p.y} outside world", p.x >= -m - 1e-4f && p.x <= 1f + m + 1e-4f)
-                assertTrue("${p.x},${p.y} outside world", p.y >= -m - 1e-4f && p.y <= 1f + m + 1e-4f)
-            }
-        }
+        // 公园：池塘 + 一栋小亭 + 一圈树；小店：一栋带遮阳棚的楼；商场：主楼（天窗）+ 一栋副楼 + 停车位。
+        assertTrue(props.getValue("公园").decals.any { it.type == WxGroundDecal.PARK_POND })
+        assertTrue("park trees ${props.getValue("公园").trees.size}", props.getValue("公园").trees.size >= 6)
+        assertEquals(1, props.getValue("便利店").boxes.size)
+        assertEquals(WxBoxProp.ROOF_AWNING, props.getValue("便利店").boxes.single().roof)
+        assertEquals(2, props.getValue("商场").boxes.size)
+        assertTrue(props.getValue("商场").decals.any { it.type == WxGroundDecal.PARKING })
+        // 学校 L：跑道；写字楼：两栋玻璃楼；医院：红十字屋顶 + 专属白蓝色；公寓：3~4 栋板楼。
+        assertTrue(props.getValue("学校").decals.any { it.type == WxGroundDecal.TRACK })
+        assertTrue(props.getValue("写字楼").boxes.all { it.style == WxBoxProp.STYLE_GLASS })
+        assertEquals(WxBoxProp.ROOF_HOSPITAL, props.getValue("医院").boxes.first().roof)
+        assertNotNull(props.getValue("医院").boxes.first().accent)
+        assertTrue("apartment boxes ${props.getValue("公寓").boxes.size}", props.getValue("公寓").boxes.size in 3..4)
+        // 宅院走坡顶模板。
+        assertTrue(props.getValue("宅院").boxes.all { it.style == WxBoxProp.STYLE_VILLA })
     }
 
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {
@@ -652,7 +630,7 @@ class WxMapEngineTest {
     @Test fun `empty map lays out to a blank canvas without crashing`() {
         val layout = engine.layout(map())
         assertTrue(layout.places.isEmpty())
-        assertTrue(layout.roads.isEmpty())
+        assertNull(layout.city)
         assertTrue(layout.districts.isEmpty())
         assertTrue(engine.validate(map()).ok)
     }

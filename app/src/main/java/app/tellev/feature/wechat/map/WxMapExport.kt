@@ -10,10 +10,12 @@ import app.tellev.core.wechat.map.WxMapPlaceTypes
 import app.tellev.core.wechat.map.WxMapScale
 import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.core.wechat.map.WxPoint
-import app.tellev.core.wechat.map.WxRoadPath
+import app.tellev.core.wechat.map.WxMapCity
+import app.tellev.core.wechat.map.WxMapWorld
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
 import app.tellev.feature.wechat.WxMapSemantic
 import app.tellev.feature.wechat.wxMapBaseColors
+import app.tellev.feature.wechat.wxMapCityColors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -56,6 +58,7 @@ internal fun wxMapExportJson(
         put("coords", coordsJson(map))
         put("map", mapJson(map, data, layout))
         put("layout", layout?.let(::layoutJson) ?: JsonObject(emptyMap()))
+        put("city", layout?.city?.let(::cityJson) ?: JsonNull)
         put("me", meJson(map, layout, mePlaceName, meName))
         put("people", peopleJson(data, layout, people))
         put("unlocatedPeople", unlocatedPeopleJson(data, people))
@@ -75,15 +78,17 @@ private val EXPORT_FIELDS: JsonObject = buildJsonObject {
     put("map.places[].planned", JsonPrimitive("false = 待规划：只有名字，不画、不占名额。"))
     put("map.places[].onMap", JsonPrimitive("true = 画在主图上（layout.places 里有它）。"))
     put("map.contactDefaults[]", JsonPrimitive("联系人的默认地点表（家 / 工作 / 常去），保底作息用。"))
-    put("layout.places[].xy", JsonPrimitive("地点图钉的最终位置。"))
-    put("layout.roads[].kind", JsonPrimitive("main = 同名地点连成的主路；trunk = 连片区质心的主干道；其余细路兜底。"))
-    put("layout.feeders[]", JsonPrimitive("郊区外延路：主干道贴边的端点沿切向伸进郊区，越远越淡。"))
+    put("layout.places[].xy", JsonPrimitive("地点图钉的最终位置 = 该地点街区的中心（city.parcels[].center 换成归一化）。AI 坐标只决定地点在城里的相对方位。"))
+    put("city", JsonPrimitive("九期城市几何：陆地按片区 → 街区递归切分，切缝就是路；楼 2.5D 立在街区里。这一段里所有坐标 / 尺寸都是**世界像素**（city.worldPx = [1560, 3432]），换成归一化 = x / 1560、y / 3432。"))
+    put("city.parcels[]", JsonPrimitive("一个地点一块街区：polygon = 街区多边形（已 warp）；theta = 街区朝向（弧度）；box = 街区里最大的安全对齐矩形（局部坐标 uC / vC / w / d，世界像素）；center = 图钉落点。"))
+    put("city 局部坐标 → 世界像素", JsonPrimitive("先转正：x = u·cosθ − v·sinθ，y = u·sinθ + v·cosθ；再手绘微弯 warp：x' = x + sin(y·0.0027 + 0.35)·40 + cos(x·0.0014)·12，y' = y + cos(x·0.0024 − 0.25)·30 + sin(y·0.0015)·10。楼体 boxes 与 decals 的 u / v / w / d / theta 都走这一套。"))
+    put("city.roads[]", JsonPrimitive("路段：a / b 两端点，major = 片区之间的主干道（宽），alpha = 离地点远近的渐隐（郊区路淡）。"))
+    put("city.props", JsonPrimitive("键 = 地点名。boxes = 2.5D 楼（u / v / w / d / h 世界像素，style = normal / glass / villa，roof = hospital_cross / skylight / awning，accent = 三面色覆盖 #AARRGGBB）；trees = 街区里的树；decals = 贴地装饰（open_plaza 铺装 / park_pond 池塘 / track 跑道 / parking 停车位 / station_rails 铁轨 / cafe_tables 咖啡座）。"))
+    put("city.sea / hills / trees / roadLabels", JsonPrimitive("sea = 海岸线采样 coast（side 方位）；hills = 径向渐变绿坡；trees = 行道树 + 山丘树 + 街心绿地树（渲染时与楼一起按 y 排序）；roadLabels = 沿路走向的路名。"))
     put("layout.terrain[].points", JsonPrimitive("含义随 type 变：sea = 海岸带多边形；river = 中心线；mountain = 山脊折线；forest = 树点阵。"))
     put("layout.terrain[].width", JsonPrimitive("sea = 带宽 / river = 河宽 / forest = 树点半径（归一化）；mountain 不用。"))
-    put("layout.footprints[].shape", JsonPrimitive("blob = 公园圆斑（只看 center + halfW）；yard = 院块；block = 大楼块；dot = 小店方点。halfW 按画布宽、halfH 按画布高换算。"))
-    put("layout.parcels[].blocks[]", JsonPrimitive("一栋楼：中心 + 半宽半高 + lift 楼层厚度档（1 / 2 / 3 → 屋顶比立面多上移 3 / 5 / 7dp）。"))
-    put("layout.parcels[].track", JsonPrimitive("true = 学校，地块里画一个操场轮廓。"))
-    put("layout.districts[].polygon", JsonPrimitive("片区色块的多边形顶点。"))
+    put("layout.footprints[]", JsonPrimitive("地名避让用的粗略占地矩形（center + halfW / halfH，归一化），画图可忽略——真正的街区在 city.parcels。"))
+    put("layout.districts[].polygon", JsonPrimitive("AI 命名的片区实际分到的地（归一化多边形），只用来放区名。"))
     put("layout.fogAnchors[].xy", JsonPrimitive("远方区域雾团在画布边上的锚点（region 对应 map.fogRegions[].name）。"))
     put("layout.outskirts[]", JsonPrimitive("郊区装饰格子：kind = tree 单树 / grove 三棵树 / field 田块；r = 半径，t = 离内容区远近（0 贴边，1 世界边缘），透明度 = 1 - 0.6t。与地图内容无关的固定装饰，可自由替换。"))
     put("layout.corrected / wholeFallback", JsonPrimitive("有坐标被局部修正 / AI 坐标全部放弃改自动布局。"))
@@ -105,7 +110,7 @@ private val EXPORT_README: JsonArray = JsonArray(
         "这是微信模拟地图的完整数据：map = 存档原始数据（AI 生成的内容），layout = 屏幕上实际画出来的全部几何（已含坐标修正），me / people = 此刻谁在哪，style = App 自己的画法（仅供参考，可以换画风）。",
         "坐标全部是归一化坐标：内容区 x、y 都在 [0,1] 内，x 从左到右、y 从上到下；换成像素即 px = x × 画布宽，py = y × 画布高。长度 / 宽度同理（按画布宽换算）。",
         "内容区之外到 worldRect（每侧外扩 0.35）是郊区：只画稀树 / 树丛 / 田块（layout.outskirts），越靠外越空，最外压一层雾。",
-        "名字即 ID：地点、道路、片区、远方区域、人之间全部用名字互相引用（如 people[].place 是地点名，layout.roads[].name 是道路名，places[].district 是片区名）。",
+        "名字即 ID：地点、道路、片区、远方区域、人之间全部用名字互相引用（如 people[].place 是地点名，city.roadLabels[].name 是道路名，places[].district 是片区名）。",
         "复刻画法：按 style.drawOrder 的顺序逐层画，几何全部取 layout 对应字段。地名文字避让、动画、未读气泡等界面状态不在导出范围内，自行处理。",
         "people / me 的位置是「此刻」（见 wechatNow）经作息回落后的结果；routine 与 map.contactDefaults 是作息表，可据此推算其他时间的位置。",
         "人物头像图片不随导出，请用占位头像。",
@@ -226,11 +231,122 @@ private fun mapJson(map: WxMapData, data: WechatData, layout: WxMapLayout?): Jso
     }
 }
 
-private fun roadJson(road: WxRoadPath): JsonObject = buildJsonObject {
-    put("name", JsonPrimitive(road.name))
-    // kind：main = 同名地点连成的主路；trunk = 连片区质心的主干道；其余细路兜底。
-    put("kind", JsonPrimitive(road.kind))
-    put("points", points(road.points))
+/** 世界像素坐标：[x, y] 取整（像素再多是噪声）。 */
+private fun px(x: Float, y: Float): JsonArray = buildJsonArray {
+    add(x.roundToInt())
+    add(y.roundToInt())
+}
+
+private fun pxPoints(pts: List<WxPoint>): JsonArray = JsonArray(pts.map { px(it.x, it.y) })
+
+private fun pxPolygons(polys: List<List<WxPoint>>): JsonArray = JsonArray(polys.map(::pxPoints))
+
+private fun argbHex(v: Long): String = "#" + v.toString(16).uppercase(Locale.US)
+
+/** 九期城市几何（全部世界像素，见词汇表 layout.city）。 */
+private fun cityJson(c: WxMapCity): JsonObject = buildJsonObject {
+    put("worldPx", buildJsonArray {
+        add(WxMapWorld.W)
+        add(WxMapWorld.H)
+    })
+    put("landPolygon", pxPoints(c.landPoly))
+    put("sea", c.sea?.let { sea ->
+        buildJsonObject {
+            put("side", JsonPrimitive(sea.side))
+            put("coast", pxPoints(sea.coast))
+        }
+    } ?: JsonNull)
+    put("coastRoad", c.coastRoad?.let(::pxPoints) ?: JsonNull)
+    put("hills", JsonArray(c.hills.map { b ->
+        buildJsonObject {
+            put("c", px(b.x, b.y))
+            put("rx", JsonPrimitive(b.rx.roundToInt()))
+            put("ry", JsonPrimitive(b.ry.roundToInt()))
+            put("main", JsonPrimitive(b.main))
+        }
+    }))
+    put("pocketParks", pxPolygons(c.pocketParks))
+    put("parcels", JsonArray(c.parcels.map { blk ->
+        buildJsonObject {
+            put("place", JsonPrimitive(blk.placeName))
+            put("type", JsonPrimitive(blk.type))
+            put("polygon", pxPoints(blk.polygon))
+            put("center", px(blk.cx, blk.cy))
+            put("theta", JsonPrimitive(blk.theta))
+            put("box", buildJsonObject {
+                put("uC", JsonPrimitive(blk.box.uC))
+                put("vC", JsonPrimitive(blk.box.vC))
+                put("w", JsonPrimitive(blk.box.w))
+                put("d", JsonPrimitive(blk.box.d))
+            })
+        }
+    }))
+    put("roads", JsonArray(c.roadSegs.map { r ->
+        buildJsonObject {
+            put("a", px(r.a.x, r.a.y))
+            put("b", px(r.b.x, r.b.y))
+            put("major", JsonPrimitive(r.major))
+            put("alpha", JsonPrimitive(r.alpha))
+        }
+    }))
+    put("trees", JsonArray(c.trees.map { t ->
+        buildJsonObject {
+            put("c", px(t.x, t.y))
+            put("r", JsonPrimitive(t.r))
+            put("variant", JsonPrimitive(t.variant))
+        }
+    }))
+    put("roadLabels", JsonArray(c.roadLabels.map { rl ->
+        buildJsonObject {
+            put("name", JsonPrimitive(rl.name))
+            put("c", px(rl.x, rl.y))
+            put("angle", JsonPrimitive(rl.angle))
+        }
+    }))
+    put("props", JsonArray(c.props.map { (place, props) ->
+        buildJsonObject {
+            put("place", JsonPrimitive(place))
+            put("boxes", JsonArray(props.boxes.map { b ->
+                    buildJsonObject {
+                        put("u", JsonPrimitive(b.u))
+                        put("v", JsonPrimitive(b.v))
+                        put("w", JsonPrimitive(b.w))
+                        put("d", JsonPrimitive(b.d))
+                        put("h", JsonPrimitive(b.h))
+                        put("theta", JsonPrimitive(b.theta))
+                        put("style", JsonPrimitive(b.style))
+                        put("roof", b.roof?.let(::JsonPrimitive) ?: JsonNull)
+                        put("accent", b.accent?.let { a ->
+                            buildJsonObject {
+                                put("top", JsonPrimitive(argbHex(a.top)))
+                                put("left", JsonPrimitive(argbHex(a.left)))
+                                put("right", JsonPrimitive(argbHex(a.right)))
+                            }
+                        } ?: JsonNull)
+                    }
+                }))
+            put("trees", JsonArray(props.trees.map { t ->
+                buildJsonObject {
+                    put("c", px(t.x, t.y))
+                    put("r", JsonPrimitive(t.r))
+                    put("variant", JsonPrimitive(t.variant))
+                }
+            }))
+            put("decals", JsonArray(props.decals.map { d ->
+                buildJsonObject {
+                    put("type", JsonPrimitive(d.type))
+                    put("u", JsonPrimitive(d.u))
+                    put("v", JsonPrimitive(d.v))
+                    put("w", JsonPrimitive(d.w))
+                    put("d", JsonPrimitive(d.d))
+                    put("theta", JsonPrimitive(d.theta))
+                    put("ru", JsonPrimitive(d.ru))
+                    put("rv", JsonPrimitive(d.rv))
+                    put("len", JsonPrimitive(d.len))
+                }
+            }))
+        }
+    }))
 }
 
 private fun layoutJson(l: WxMapLayout): JsonObject = buildJsonObject {
@@ -243,8 +359,7 @@ private fun layoutJson(l: WxMapLayout): JsonObject = buildJsonObject {
             put("road", JsonPrimitive(pin.road))
         }
     }))
-    put("roads", JsonArray(l.roads.map(::roadJson)))
-    put("feeders", JsonArray(l.feeders.map(::roadJson)))
+    put("city", l.city?.let(::cityJson) ?: JsonNull)
     put("river", l.river?.let { river ->
         buildJsonObject {
             put("width", JsonPrimitive(r(river.width)))
@@ -267,7 +382,7 @@ private fun layoutJson(l: WxMapLayout): JsonObject = buildJsonObject {
             put("polygon", points(d.polygon))
         }
     }))
-    // shape：blob = 公园圆斑（只看 center + halfW）；yard = 院块；block = 楼块；dot = 小店方点。
+    // 地名避让用的粗略占地矩形（归一化）；真正的街区在 city.parcels。
     put("footprints", JsonArray(l.footprints.map { fp ->
         buildJsonObject {
             put("place", JsonPrimitive(fp.placeName))
@@ -275,23 +390,6 @@ private fun layoutJson(l: WxMapLayout): JsonObject = buildJsonObject {
             put("halfW", JsonPrimitive(r(fp.halfW)))
             put("halfH", JsonPrimitive(r(fp.halfH)))
             put("shape", JsonPrimitive(fp.shape))
-        }
-    }))
-    // blocks：楼体；trees：公园树点；track：学校操场。
-    put("parcels", JsonArray(l.parcels.map { parcel ->
-        buildJsonObject {
-            put("place", JsonPrimitive(parcel.placeName))
-            put("track", JsonPrimitive(parcel.track))
-            put("blocks", JsonArray(parcel.blocks.map { b ->
-                buildJsonObject {
-                    put("cx", JsonPrimitive(r(b.cx)))
-                    put("cy", JsonPrimitive(r(b.cy)))
-                    put("halfW", JsonPrimitive(r(b.halfW)))
-                    put("halfH", JsonPrimitive(r(b.halfH)))
-                    put("lift", JsonPrimitive(b.lift))
-                }
-            }))
-            put("trees", points(parcel.trees))
         }
     }))
     put("fogAnchors", JsonArray(l.fogAnchors.map { a ->
@@ -499,11 +597,51 @@ private fun styleJson(map: WxMapData, isDark: Boolean): JsonObject {
                 put(type, JsonPrimitive(families.first { it.second == tint }.first))
             }
         })
-        put("roadWidthDp", buildJsonObject {
-            put("trunk", JsonPrimitive(wxMapRoadWidthDp("trunk")))
-            put("main", JsonPrimitive(wxMapRoadWidthDp("main")))
-            put("feeder", JsonPrimitive(4f))
-            put("caseExtraDp", JsonPrimitive(2f))
+        put("city", buildJsonObject {
+            val cc = wxMapCityColors(map.theme, isDark)
+            listOf(
+                "parcelApartment" to cc.parcelApartment,
+                "parcelHouse" to cc.parcelHouse,
+                "parcelPark" to cc.parcelPark,
+                "parcelSchool" to cc.parcelSchool,
+                "parcelHospital" to cc.parcelHospital,
+                "parcelBorder" to cc.parcelBorder,
+                "pocketGreen" to cc.pocketGreen,
+                "paving" to cc.paving,
+                "roadCase" to cc.roadCase,
+                "roadFill" to cc.roadFill,
+                "roadDash" to cc.roadDash,
+                "seaDeep" to cc.seaDeep,
+                "seaShallow" to cc.seaShallow,
+                "beach" to cc.beach,
+                "coastGreen" to cc.coastGreen,
+                "hill" to cc.hill,
+                "hillLight" to cc.hillLight,
+                "treeTrunk" to cc.treeTrunk,
+                "shadow" to cc.shadow,
+                "bldgTop" to cc.bldgTop,
+                "bldgLeft" to cc.bldgLeft,
+                "bldgRight" to cc.bldgRight,
+                "glassTop" to cc.glassTop,
+                "glassLeft" to cc.glassLeft,
+                "glassRight" to cc.glassRight,
+                "windowLine" to cc.windowLine,
+                "glassLine" to cc.glassLine,
+                "roadLabel" to cc.roadLabel,
+                "labelHalo" to cc.labelHalo,
+                "vignette" to cc.vignette,
+            ).forEach { (name, color) -> put(name, JsonPrimitive(color.hex())) }
+            put("treeFill", JsonArray(cc.treeFill.map { JsonPrimitive(it.hex()) }))
+        })
+        // 路宽是**世界像素**（随缩放），不是 dp。
+        put("roadWidthPx", buildJsonObject {
+            put("minorCase", JsonPrimitive(11.5f))
+            put("minor", JsonPrimitive(8.8f))
+            put("majorCase", JsonPrimitive(19.5f))
+            put("major", JsonPrimitive(15.8f))
+            put("coastCase", JsonPrimitive(21.5f))
+            put("coast", JsonPrimitive(17.5f))
+            put("dash", JsonArray(listOf(8f, 8f).map(::JsonPrimitive)))
         })
         put("pinDp", buildJsonObject {
             put("radius", JsonPrimitive(WX_MAP_PIN_RADIUS_DP))
@@ -531,23 +669,24 @@ private fun styleJson(map: WxMapData, isDark: Boolean): JsonObject {
     }
 }
 
-/** App 自己的绘制次序（drawBaseMap / drawParcels / 图钉层），给对方当参考。 */
+/** App 自己的绘制次序（drawCityBaseMap + 图钉层），给对方当参考；线宽都是世界像素。 */
 private val EXPORT_DRAW_ORDER: List<String> = listOf(
-    "① 纸面：palette.paper 铺满世界矩形 worldRect。",
-    "② 地貌 layout.terrain：sea = points 多边形填 water、waterEdge 描边；river = 沿 points 画粗线，先 waterEdge（宽 + 2dp）再 water（宽 width）；mountain = 山脊细线；forest = 每个 point 画一颗 parkTree 小圆（半径 width）。",
-    "③ 片区色块 layout.districts.polygon：block 填充 + blockLine 1dp 描边。",
-    "④ 地块底 layout.footprints：shape = blob 是公园圆斑（park 填充 + parkTree 描边）；其余是圆角矩形（parcelFill + parcelLine 描边）。",
-    "⑤ 楼体 layout.parcels.blocks：每栋先画 shadow（右下偏 3 / 4dp），再画 wall 立面（原位），最后画 roof 屋顶（上移 lift 对应的 3 / 5 / 7dp）+ parcelLine 描边。",
-    "⑥ 树点 layout.parcels.trees（parkTree 小圆）与学校操场 track（parcelLine 椭圆轮廓，画在地块右上角）。",
-    "⑦ 郊区肌理 layout.outskirts：tree 一棵树 / grove 三棵错开的小树 / field 圆角田块（边长 = r × 6 × 0.7 高），越靠外越透明。",
-    "⑧ 河 layout.river：画法同 river 地貌。",
-    "⑨ 郊区外延路 layout.feeders：从 roadCase / roadFill 渐变到透明（越远越淡）。",
-    "⑩ 道路 layout.roads：先把全部路画一遍描边（roadCase，宽 + 2dp），再把全部路画一遍路面（roadFill）；trunk 8.5dp / main 6.5dp / 其它 1.5dp。",
-    "⑪ 世界边缘雾：worldRect 之外实心 fog，从边缘向内 0.22 宽度渐变到透明。",
-    "⑫ 地点图钉：类别色实心圆章（直径 24dp）+ 白色类型图标 + 名字浮字；我在此地的圆章换红边，我的家在左上角叠黄色小房子角标。",
-    "⑬ 人物头像：所在地点的图钉周围按 avatarDp.ringDegrees 排 1~3 个头像，多出的人折成「+N」；心情画成小色点。",
-    "⑭ 远方雾团 layout.fogAnchors：贴边雾团药丸，写区域名，该区域的人物头像排在旁边。",
-    "⑮ 我：所在地点图钉的左下角（圆心偏 -14dp / +14dp）放自己的头像，红色描边。",
+    "① 纸面：palette.paper 铺满视口。",
+    "② 郊区肌理 layout.outskirts（归一化坐标）：tree 一棵树 / grove 三棵错开的小树 / field 圆角田块，越靠外越透明；再画 layout.terrain 的 mountain 山脊细线与 forest 树点。",
+    "③ 山丘 city.hills：以 c 为心的径向渐变椭圆（rx / ry），主坡 hill、次坡 hillLight，渐到透明。",
+    "④ 街心绿地 city.pocketParks：多边形圆角（18px）填 pocketGreen。",
+    "⑤ 围合园区底：city.parcels 里 type 属于公寓 / 宅邸 / 公园 / 学校 / 医院的，polygon 圆角（16px）填 city.parcel* 对应色 + parcelBorder 1.25px 描边。",
+    "⑥ 河 layout.river：沿 points 画粗线，先 waterEdge（宽 + 2）再 water（宽 width，归一化按画布宽换算）。",
+    "⑦ 海 city.sea：从海岸线 coast 往海的方向叠四条带（每条从自己的边线铺到画布外缘）：陆地侧 -24 绿化带 coastGreen → -2 沙滩 beach → +22 浅海 seaShallow → +64 深海 seaDeep；海岸绿化带上每 72px 一棵树，三个码头 + 小船，六道浪花线。",
+    "⑧ 路网 city.roads + coastRoad，三遍画：全部路缘描边 roadCase（支路 11.5 / 主干道 19.5 / 滨海大道 21.5）→ 全部路面 roadFill（8.8 / 15.8 / 17.5）→ 主干道与滨海大道中心虚线 roadDash（1.15，8 上 8 下）；每段路各带 alpha。",
+    "⑨ 贴地装饰 city.props[].decals：按 type 画铺装 / 池塘 / 跑道 / 停车位 / 铁轨 / 咖啡座（局部坐标 → 世界像素）。",
+    "⑩ 路名 city.roadLabels：10.5px 字沿 angle 旋转，白色描边光晕 3px + roadLabel 色。",
+    "⑪ 楼与树：city.trees ∪ 每个 parcels 的 props.boxes / props.trees，按脚底 y 从小到大画；每栋楼先画投影（右下偏 h·0.44 / h·0.26），再画朝向观者的两个立面（左 bldgLeft / 右 bldgRight，玻璃楼用 glass*，accent 可覆盖）+ 窗格线，再画屋顶（上移 h）+ 白描边 + 0.82 倍内嵌淡影；坡顶 / 红十字 / 天窗 / 遮阳棚按 style / roof。树 = 投影椭圆 + 树干 + 树冠 + 高光。",
+    "⑫ 世界边缘雾：worldRect 之外实心 fog，从边缘向内 0.22 宽度渐变到透明；再在视口四边压 vignette 渐晕。",
+    "⑬ 地点图钉：类别色实心圆章（直径 24dp）+ 白色类型图标 + 名字浮字，钉在 parcels[].center；我在此地的圆章换红边，我的家在左上角叠黄色小房子角标。",
+    "⑭ 人物头像：所在地点的图钉周围按 avatarDp.ringDegrees 排 1~3 个头像，多出的人折成「+N」；心情画成小色点。",
+    "⑮ 远方雾团 layout.fogAnchors：贴边雾团药丸，写区域名，该区域的人物头像排在旁边。",
+    "⑯ 我：所在地点图钉的左下角（圆心偏 -14dp / +14dp）放自己的头像，红色描边。",
 )
 
 // ----------------------------------------------------------------------

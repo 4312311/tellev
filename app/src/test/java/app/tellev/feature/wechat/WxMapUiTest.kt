@@ -60,8 +60,6 @@ import app.tellev.feature.wechat.map.wxMapReplyPreviews
 import app.tellev.feature.wechat.map.wxMapReplyPreview
 import app.tellev.feature.wechat.map.wxMapBubbleWidthDp
 import app.tellev.feature.wechat.map.wxMapResolvePeople
-import app.tellev.feature.wechat.map.wxMapRoadWidthDp
-import app.tellev.feature.wechat.map.wxMapShowsBuildings
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
@@ -516,7 +514,7 @@ class WxMapUiTest {
 
     private fun layoutOf(vararg pins: WxPlacedPin): WxMapLayout = WxMapLayout(
         places = pins.toList(),
-        roads = emptyList(),
+        city = null,
         river = null,
         districts = emptyList(),
         fogAnchors = emptyList(),
@@ -689,27 +687,9 @@ class WxMapUiTest {
         assertEquals(c.moodCalm, wxMapMoodColor("未知", c))
     }
 
-    @Test
-    fun `road width tiers follow the design`() {
-        // V7 §5.2：主干道 > 主路；link / alley 两级已删，未知档兜底细线。
-        assertEquals(8.5f, wxMapRoadWidthDp("trunk"))
-        assertEquals(6.5f, wxMapRoadWidthDp("main"))
-        assertEquals(1.5f, wxMapRoadWidthDp("link"))
-        assertEquals(1.5f, wxMapRoadWidthDp("alley"))
-        assertEquals(1.5f, wxMapRoadWidthDp("unknown"))
-    }
-
     // ----------------------------------------------------------------------
-    // V8 §4：楼体阈值 / 命中半径按规模
+    // 九期：楼体任何缩放都画（远景只省窗格细节），不再有 1.5× 阈值；路宽是世界像素，不再是 dp 档。
     // ----------------------------------------------------------------------
-
-    @Test
-    fun `buildings appear only above the zoom threshold`() {
-        // V8 §4.3 / §4B.1：≥1.5× 画楼体，< 1.5× 只剩地块轮廓；默认贴身视角 1.8× 打开就能看到楼。
-        assertFalse(wxMapShowsBuildings(1.4f))
-        assertTrue(wxMapShowsBuildings(1.5f))
-        assertTrue(wxMapShowsBuildings(WX_MAP_DEFAULT_SCALE))
-    }
 
     // ----------------------------------------------------------------------
     // V8 §4B：世界外扩 / 阻尼边界 / 郊区

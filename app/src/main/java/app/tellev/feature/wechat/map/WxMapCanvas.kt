@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.rememberTextMeasurer
 import app.tellev.R
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatGreetingOps
@@ -101,6 +102,7 @@ import app.tellev.core.wechat.map.WxOutskirtsKind
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
 import app.tellev.core.wechat.map.WxMapScale
 import app.tellev.core.wechat.map.WxMapTheme
+import app.tellev.core.wechat.map.WxMapWorld
 import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.WxAvatar
@@ -113,6 +115,7 @@ import app.tellev.feature.wechat.WxMapBaseColors
 import app.tellev.feature.wechat.WxMapColors
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.wxMapBaseColorsFor
+import app.tellev.feature.wechat.wxMapCityColorsFor
 import app.tellev.feature.wechat.wxMapColors
 import app.tellev.feature.wechat.wxMapLabelTint
 import java.io.File
@@ -133,7 +136,7 @@ internal data class WxMapViewState(
 /** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（V8 §4B.1：默认贴身 1.8×，能看见楼）。 */
 internal const val WX_MAP_MIN_SCALE = 0.6f
 internal const val WX_MAP_MAX_SCALE = 3.0f
-internal const val WX_MAP_DEFAULT_SCALE = 1.8f
+internal const val WX_MAP_DEFAULT_SCALE = 1.3f
 
 internal fun wxMapClampScale(scale: Float, min: Float = WX_MAP_MIN_SCALE, max: Float = WX_MAP_MAX_SCALE): Float =
     scale.coerceIn(min, max)
@@ -342,11 +345,6 @@ internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (Wx
     WxMapPlaceSizes.L -> 36f
     else -> 30f
 }
-
-/** 楼体近景阈值（V8 §4.3 / §0.2）：缩放 ≥ 1.5× 画楼体，< 1.5× 只剩地块轮廓。 */
-internal const val WX_MAP_BUILDING_MIN_SCALE = 1.5f
-
-internal fun wxMapShowsBuildings(scale: Float): Boolean = scale >= WX_MAP_BUILDING_MIN_SCALE
 
 /**
  * 雾团药丸中心在画布对应轴上的钳位：锚点贴边时整颗药丸仍完整落在画布内
@@ -790,13 +788,6 @@ internal fun wxMapMoodColor(mood: String?, c: WxMapColors): Color = when (mood) 
     else -> c.moodCalm
 }
 
-/** 道路种类 → 线宽（dp）：主干道最宽、同名主路次之；其余（旧 link / alley 档）一律细线兜底。 */
-internal fun wxMapRoadWidthDp(kind: String): Float = when (kind) {
-    "trunk" -> 8.5f
-    "main" -> 6.5f
-    else -> 1.5f
-}
-
 // ----------------------------------------------------------------------
 // 画布
 // ----------------------------------------------------------------------
@@ -840,6 +831,9 @@ internal fun WxMapCanvas(
     val mc = wxMapColors()
     // 底图皮肤随地图 theme（V7 §5.1）：纸面 / 路 / 水 / 绿地 / 雾带 / 标签底。
     val base = wxMapBaseColorsFor(map.theme)
+    // 九期城市色板（街区 / 楼体 / 树 / 海）与路名测量器。
+    val cityColors = wxMapCityColorsFor(map.theme)
+    val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // 视口回弹动画等程序化动画的协程域（手势回调里拿不到 CoroutineScope）。
     val scope = rememberCoroutineScope()
@@ -862,6 +856,11 @@ internal fun WxMapCanvas(
             peopleOnly -> layout.places.filter { wxMapPeopleAtPlace(people, it.placeName).isNotEmpty() }
             else -> layout.places
         }
+    }
+    // 筛选没命中的地点：街区 / 楼整体压暗（不隐藏，城市还是一座城）。
+    val dimmedPlaces = remember(layout, visiblePins) {
+        val visible = visiblePins.mapTo(HashSet()) { it.placeName }
+        layout.places.map { it.placeName }.filter { it !in visible }.toSet()
     }
     // 顶部 chips 的类型清单：当前图里出现的类型，按数量降序（other 不占位）。
     val filterTypes = remember(layout, placesByName) {
@@ -1030,6 +1029,23 @@ internal fun WxMapCanvas(
                     val place = placesByName[pin.placeName]
                     val placeR = with(density) { wxMapPlaceHitRadiusDp(place?.size.orEmpty(), place?.type.orEmpty()).dp.toPx() }
                     add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
+                    // 街区本体也可点（九期：图钉在楼脚下，点楼 / 园区同样打开地点卡）：半径 = 街区短边的 45%，
+                    // 换成恒定屏幕 dp 后夹在 20~60dp；两个目标同 key，命中取归一化距离更近的那个。
+                    layout.city?.parcels?.firstOrNull { it.placeName == pin.placeName }?.let { blk ->
+                        val bboxMin = minOf(
+                            blk.polygon.maxOf { it.x } - blk.polygon.minOf { it.x },
+                            blk.polygon.maxOf { it.y } - blk.polygon.minOf { it.y },
+                        ) * w / WxMapWorld.W * view.scale / density.density
+                        val parcelR = with(density) { (bboxMin * 0.45f).coerceIn(20f, 60f).dp.toPx() }
+                        add(
+                            WxMapHitTarget(
+                                wxMapHitKey("place", pin.placeName),
+                                blk.cx / WxMapWorld.W * w,
+                                blk.cy / WxMapWorld.H * h,
+                                parcelR,
+                            ),
+                        )
+                    }
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
                         for ((i, person) in here.take(WX_MAP_AVATAR_RING_MAX).withIndex()) {
@@ -1208,7 +1224,7 @@ internal fun WxMapCanvas(
     ) {
         // 底图画布挪到变换层之外（V8 §4B.4）：自己在 draw 里套视口变换，内容无限延伸——
         // 世界外也是纸面 + 郊区 + 雾，拖到头不再露出空白。
-        Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base, view) }
+        Canvas(Modifier.fillMaxSize()) { drawCityBaseMap(layout, base, cityColors, view, dimmedPlaces, textMeasurer) }
         // 变换层：片区名 + 图钉三层 + 雾团，全部随捏合缩放平移（左上原点，数学与命中检测一致）。
         Box(
             Modifier
@@ -1590,217 +1606,6 @@ private fun WxMapScaleBarView(
 // ----------------------------------------------------------------------
 // 画布内的自绘小件
 // ----------------------------------------------------------------------
-
-/**
- * 底图（V7 §5.2 绘制层级 + V8 §4B.4）：画布已挪到变换层之外，这里自己套视口变换——
- * 纸面先铺满视口（世界之外也是纸）→ 变换层内画地形 → 片区 → 占地/楼体 → 郊区 → 河 →
- * 外延路 → 道路 → 世界边缘雾（屏幕空间）。
- * 颜色全部来自 [WxMapBaseColors]（随地图 theme 换皮肤）；图钉类别色 / 心情色不在这里。
- * V8 §3.4：无名的老 parks 绿块已删——绿色只归公园类地点的占地（BLOB）和地形「林」。
- */
-private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, view: WxMapViewState) {
-    drawRect(base.paper)
-    withTransform({
-        translate(view.offsetX, view.offsetY)
-        scale(view.scale, view.scale, pivot = Offset.Zero)
-    }) {
-        drawBaseMapContent(layout, base, view.scale)
-    }
-    drawWorldFog(base, view)
-}
-
-/** 变换层内的底图内容（坐标仍按归一化 × 画布尺寸，数学不变）。 */
-private fun DrawScope.drawBaseMapContent(layout: WxMapLayout, base: WxMapBaseColors, scale: Float) {
-    // 地形（V7 §4.4）：海 = 海岸带多边形；河 = 岸线 + 水色；山 = 山脊线；林 = 树点阵。
-    for (terrain in layout.terrain) {
-        when (terrain.type) {
-            "sea" -> {
-                val path = wxMapPolygonPath(terrain.points, size.width, size.height)
-                drawPath(path, base.water)
-                drawPath(path, base.waterEdge, style = Stroke(1.dp.toPx()))
-            }
-            "river" -> {
-                val w = (terrain.width * size.width).coerceAtLeast(2.dp.toPx())
-                val path = wxMapPolylinePath(terrain.points, size.width, size.height)
-                drawPath(path, base.waterEdge, style = Stroke(w + 2.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(path, base.water, style = Stroke(w, cap = StrokeCap.Round))
-            }
-            "mountain" -> {
-                val path = wxMapPolylinePath(terrain.points, size.width, size.height)
-                drawPath(
-                    path,
-                    base.labelFg.copy(alpha = 0.30f),
-                    style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-            }
-            "forest" -> {
-                val r = (terrain.width * size.width).coerceAtLeast(1.5.dp.toPx())
-                for (p in terrain.points) drawCircle(base.parkTree, r, Offset(p.x * size.width, p.y * size.height))
-            }
-        }
-    }
-    // 片区色块 + 细描边。
-    for (d in layout.districts) {
-        val path = wxMapPolygonPath(d.polygon, size.width, size.height)
-        drawPath(path, base.block)
-        drawPath(path, base.blockLine, style = Stroke(1.dp.toPx()))
-    }
-    // 占地与楼体（V8 §4.3）：地块底 → 投影 → 立面 → 屋顶 → 树点 / 操场，近景（≥1.5×）才画楼。
-    drawParcels(layout, base, scale)
-    // 郊区肌理（V8 §4B.5）：世界矩形内、内容区外的稀树 / 树丛 / 田块，越靠外越空。
-    drawOutskirts(base)
-    // 河：岸线宽一档，再压水色；交点处道路后画自然成桥。
-    layout.river?.let { river ->
-        val width = (river.width * size.width).coerceAtLeast(2.dp.toPx())
-        val path = wxMapPolylinePath(river.points, size.width, size.height)
-        drawPath(path, base.waterEdge, style = Stroke(width + 2.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
-    }
-    // 郊区外延路（V8 §4B.6）：路伸进郊区越来越淡，画在正式道路之前。
-    for (feeder in layout.feeders) {
-        val pts = feeder.points
-        if (pts.size < 2) continue
-        val start = Offset(pts.first().x * size.width, pts.first().y * size.height)
-        val stop = Offset(pts.last().x * size.width, pts.last().y * size.height)
-        val path = wxMapPolylinePath(pts, size.width, size.height)
-        drawPath(
-            path,
-            Brush.linearGradient(
-                listOf(base.roadCase.copy(alpha = 0.6f), base.roadCase.copy(alpha = 0f)),
-                start = start,
-                end = stop,
-            ),
-            style = Stroke(5.dp.toPx(), cap = StrokeCap.Round),
-        )
-        drawPath(
-            path,
-            Brush.linearGradient(
-                listOf(base.roadFill.copy(alpha = 0.9f), base.roadFill.copy(alpha = 0f)),
-                start = start,
-                end = stop,
-            ),
-            style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
-        )
-    }
-    // 道路：主干道 > 主路；先全量画描边层，再全量画路面，接缝不留痕。
-    for (road in layout.roads) {
-        val path = wxMapPolylinePath(road.points, size.width, size.height)
-        val w = wxMapRoadWidthDp(road.kind).dp.toPx()
-        drawPath(path, base.roadCase, style = Stroke(w + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-    for (road in layout.roads) {
-        val path = wxMapPolylinePath(road.points, size.width, size.height)
-        val w = wxMapRoadWidthDp(road.kind).dp.toPx()
-        drawPath(path, base.roadFill, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-}
-
-/** 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。 */
-private fun DrawScope.drawOutskirts(base: WxMapBaseColors) {
-    for (cell in wxMapOutskirtsCells()) {
-        val alpha = (1f - 0.6f * cell.t)
-        val center = Offset(cell.cx * size.width, cell.cy * size.height)
-        when (cell.kind) {
-            WxOutskirtsKind.TREE -> drawCircle(base.parkTree, cell.r * size.width, center, alpha = alpha)
-            WxOutskirtsKind.GROVE -> {
-                val r = cell.r * size.width
-                // 三颗错开的小树。
-                drawCircle(base.parkTree, r, center, alpha = alpha)
-                drawCircle(base.parkTree, r * 0.8f, center + Offset(r * 1.8f, r * 0.6f), alpha = alpha)
-                drawCircle(base.parkTree, r * 0.8f, center + Offset(-r * 1.4f, r * 1.2f), alpha = alpha)
-            }
-            WxOutskirtsKind.FIELD -> {
-                val r = cell.r * 3f * size.width
-                drawRoundRect(
-                    base.block.copy(alpha = 0.6f * alpha),
-                    topLeft = Offset(center.x - r, center.y - r * 0.7f),
-                    size = Size(r * 2f, r * 1.4f),
-                    cornerRadius = CornerRadius(2.dp.toPx()),
-                )
-            }
-            WxOutskirtsKind.NONE -> Unit
-        }
-    }
-}
-
-/**
- * 世界边缘的雾（V8 §4B.7，屏幕空间）：世界矩形四条边以外的部分实心雾，
- * 边以内一段线性渐变羽化。缩到世界比视口还小时四条边一起出现——一座雾里的岛。
- */
-private fun DrawScope.drawWorldFog(base: WxMapBaseColors, view: WxMapViewState) {
-    val m = WxMapRules.WORLD_MARGIN
-    val s = view.scale
-    val fog = base.fog
-    val left = view.offsetX - m * size.width * s
-    val right = view.offsetX + (1f + m) * size.width * s
-    val top = view.offsetY - m * size.height * s
-    val bottom = view.offsetY + (1f + m) * size.height * s
-    val bandX = 0.22f * size.width * s
-    val bandY = 0.22f * size.height * s
-    // 上边：边线在 top；边以外（视口顶到 top）实心，边以内 top..top+bandY 渐变。
-    if (top + bandY > 0f && top < size.height) {
-        if (top > 0f) drawRect(fog, Offset.Zero, Size(size.width, top.coerceAtMost(size.height)))
-        val gStart = top.coerceAtLeast(0f)
-        val gEnd = (top + bandY).coerceAtMost(size.height)
-        if (gEnd > gStart) {
-            drawRect(
-                Brush.verticalGradient(0f to fog, 1f to Color.Transparent, startY = top, endY = top + bandY),
-                topLeft = Offset(0f, gStart),
-                size = Size(size.width, gEnd - gStart),
-            )
-        }
-    }
-    // 下边。
-    if (bottom - bandY < size.height && bottom > 0f) {
-        if (bottom < size.height) drawRect(fog, Offset(0f, bottom), Size(size.width, size.height - bottom))
-        val gStart = (bottom - bandY).coerceAtLeast(0f)
-        val gEnd = bottom.coerceAtMost(size.height)
-        if (gEnd > gStart) {
-            drawRect(
-                Brush.verticalGradient(0f to Color.Transparent, 1f to fog, startY = bottom - bandY, endY = bottom),
-                topLeft = Offset(0f, gStart),
-                size = Size(size.width, gEnd - gStart),
-            )
-        }
-    }
-    // 左边。
-    if (left + bandX > 0f && left < size.width) {
-        if (left > 0f) drawRect(fog, Offset.Zero, Size(left.coerceAtMost(size.width), size.height))
-        val gStart = left.coerceAtLeast(0f)
-        val gEnd = (left + bandX).coerceAtMost(size.width)
-        if (gEnd > gStart) {
-            drawRect(
-                Brush.horizontalGradient(0f to fog, 1f to Color.Transparent, startX = left, endX = left + bandX),
-                topLeft = Offset(gStart, 0f),
-                size = Size(gEnd - gStart, size.height),
-            )
-        }
-    }
-    // 右边。
-    if (right - bandX < size.width && right > 0f) {
-        if (right < size.width) drawRect(fog, Offset(right, 0f), Size(size.width - right, size.height))
-        val gStart = (right - bandX).coerceAtLeast(0f)
-        val gEnd = right.coerceAtMost(size.width)
-        if (gEnd > gStart) {
-            drawRect(
-                Brush.horizontalGradient(0f to Color.Transparent, 1f to fog, startX = right - bandX, endX = right),
-                topLeft = Offset(gStart, 0f),
-                size = Size(gEnd - gStart, size.height),
-            )
-        }
-    }
-}
-
-/** 折线 / 多边形路径：归一化点列 → 像素 Path。 */
-private fun wxMapPolylinePath(points: List<WxPoint>, w: Float, h: Float): Path = Path().apply {
-    points.forEachIndexed { i, p ->
-        val x = p.x * w
-        val y = p.y * h
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
-    }
-}
-
-private fun wxMapPolygonPath(points: List<WxPoint>, w: Float, h: Float): Path = wxMapPolylinePath(points, w, h).apply { close() }
 
 /** 多边形质心（点列平均即可，片区名标签用）。 */
 internal fun wxMapPolygonCentroid(points: List<WxPoint>): Offset {

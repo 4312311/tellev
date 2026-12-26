@@ -1,0 +1,685 @@
+package app.tellev.feature.wechat.map
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import app.tellev.core.wechat.map.WxBoxAccent
+import app.tellev.core.wechat.map.WxBoxProp
+import app.tellev.core.wechat.map.WxGroundDecal
+import app.tellev.core.wechat.map.WxMapCity
+import app.tellev.core.wechat.map.WxMapCityMath
+import app.tellev.core.wechat.map.WxMapLayout
+import app.tellev.core.wechat.map.WxMapWorld
+import app.tellev.core.wechat.map.WxOutskirtsKind
+import app.tellev.core.wechat.map.WxPoint
+import app.tellev.core.wechat.map.WxRoadSeg
+import app.tellev.core.wechat.map.WxSeaShape
+import app.tellev.core.wechat.map.WxTree
+import app.tellev.core.wechat.map.wxMapOutskirtsCells
+import app.tellev.core.wechat.map.WxMapRules
+import app.tellev.feature.wechat.WxMapBaseColors
+import app.tellev.feature.wechat.WxMapCityColors
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * 九期底图（移植自 HTML 原型的 render()）：纸面 → 郊区肌理 + 山脊 / 林点（归一化层）→
+ * 山丘绿坡 → 街心绿地 → 围合园区底 → 河（归一化层）→ 海 → 路网三遍 → 贴地装饰 → 路名 →
+ * 楼 / 树按脚底 y 排序 → 世界边缘雾 → 画布四边渐晕。
+ *
+ * 城市几何全部在**世界像素**空间（[WxMapWorld]），套一层「视口变换 × 画布 / 世界」的非均匀缩放
+ * ——与图钉的归一化换算严格一致，线宽用世界像素（随捏合缩放），所以默认比例下观感与原型一致。
+ * [dimmed] = 顶部筛选没命中的地点名：街区 / 楼 / 装饰整体压到 30% 透明度（不隐藏，保留城市整体感）。
+ */
+internal fun DrawScope.drawCityBaseMap(
+    layout: WxMapLayout,
+    base: WxMapBaseColors,
+    cc: WxMapCityColors,
+    view: WxMapViewState,
+    dimmed: Set<String>,
+    textMeasurer: TextMeasurer,
+) {
+    drawRect(base.paper)
+    // 归一化层（与图钉 / 雾团同一套数学）：郊区肌理 + 山脊线 / 林点，压在城下面。
+    withTransform({
+        translate(view.offsetX, view.offsetY)
+        scale(view.scale, view.scale, Offset.Zero)
+    }) {
+        drawOutskirts(base, layout.city)
+        drawTerrainLines(layout, base)
+    }
+    val city = layout.city
+    if (city != null) {
+        withTransform({
+            translate(view.offsetX, view.offsetY)
+            scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
+        }) {
+            drawHills(city, cc)
+            for (pk in city.pocketParks) drawPath(roundedPolyPath(pk, 18f), cc.pocketGreen)
+            // 围合园区底（公寓 / 宅邸 / 公园 / 学校 / 医院）：淡色梯形 + 细描边。
+            for (blk in city.parcels) {
+                val fill = cc.parcelFill(blk.type) ?: continue
+                val a = dimAlpha(blk.placeName, dimmed)
+                val path = roundedPolyPath(blk.polygon, 16f)
+                drawPath(path, fill.a(a))
+                drawPath(path, cc.parcelBorder.a(a), style = Stroke(1.25f))
+            }
+        }
+        // 河：岸线宽一档再压水色；道路后画自然成桥。
+        layout.river?.let { river ->
+            withTransform({
+                translate(view.offsetX, view.offsetY)
+                scale(view.scale, view.scale, Offset.Zero)
+            }) {
+                val width = (river.width * size.width).coerceAtLeast(2f)
+                val path = wxMapPolylinePath(river.points, size.width, size.height)
+                drawPath(path, base.waterEdge, style = Stroke(width + 2f, cap = StrokeCap.Round))
+                drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
+            }
+        }
+        withTransform({
+            translate(view.offsetX, view.offsetY)
+            scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
+        }) {
+            drawSea(city, cc)
+            drawRoads(city, cc)
+            for (blk in city.parcels) {
+                val props = city.props[blk.placeName] ?: continue
+                val a = dimAlpha(blk.placeName, dimmed)
+                for (d in props.decals) drawDecal(d, cc, a)
+            }
+            if (view.scale >= 0.72f) drawRoadLabels(city, cc, textMeasurer)
+            drawPropsQueue(city, cc, dimmed, view.scale)
+        }
+    }
+    drawWorldFog(base, view)
+    drawEdgeFade(cc)
+}
+
+private fun dimAlpha(placeName: String, dimmed: Set<String>): Float = if (placeName in dimmed) 0.3f else 1f
+
+private fun Color.a(alpha: Float): Color = if (alpha >= 1f) this else copy(alpha = this.alpha * alpha)
+
+private class AccentColors(val top: Color, val left: Color, val right: Color)
+
+private fun WxBoxAccent?.colors(cc: WxMapCityColors, glass: Boolean): AccentColors = AccentColors(
+    top = this?.let { Color(it.top) } ?: if (glass) cc.glassTop else cc.bldgTop,
+    left = this?.let { Color(it.left) } ?: if (glass) cc.glassLeft else cc.bldgLeft,
+    right = this?.let { Color(it.right) } ?: if (glass) cc.glassRight else cc.bldgRight,
+)
+
+// ----------------------------------------------------------------------
+// 归一化层：郊区肌理 / 山脊线 / 林点 / 世界边缘雾
+// ----------------------------------------------------------------------
+
+/** 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。 */
+internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = null) {
+    // 有城市时陆地只占居中一块：内容区里落在陆地 / 海上的格子跳过，其余照画。
+    val cells = wxMapOutskirtsCells(includeContent = city != null).filter { cell ->
+        city == null || run {
+            val px = cell.cx * WxMapWorld.W
+            val py = cell.cy * WxMapWorld.H
+            !WxMapCityMath.pointInPoly(px, py, city.landPoly) && coastClear(city, px, py)
+        }
+    }
+    for (cell in cells) {
+        val alpha = (1f - 0.6f * cell.t)
+        val center = Offset(cell.cx * size.width, cell.cy * size.height)
+        when (cell.kind) {
+            WxOutskirtsKind.TREE -> drawCircle(base.parkTree, cell.r * size.width, center, alpha = alpha)
+            WxOutskirtsKind.GROVE -> {
+                val r = cell.r * size.width
+                drawCircle(base.parkTree, r, center, alpha = alpha)
+                drawCircle(base.parkTree, r * 0.8f, center + Offset(r * 1.8f, r * 0.6f), alpha = alpha)
+                drawCircle(base.parkTree, r * 0.8f, center + Offset(-r * 1.4f, r * 1.2f), alpha = alpha)
+            }
+            WxOutskirtsKind.FIELD -> {
+                val r = cell.r * 3f * size.width
+                drawRoundRect(
+                    base.block.copy(alpha = 0.6f * alpha),
+                    topLeft = Offset(center.x - r, center.y - r * 0.7f),
+                    size = Size(r * 2f, r * 1.4f),
+                    cornerRadius = CornerRadius(2f),
+                )
+            }
+            WxOutskirtsKind.NONE -> Unit
+        }
+    }
+}
+
+/** 地貌里仍是归一化几何的两样：山脊细线 / 林点（海走城市层，这里不画）。 */
+private fun DrawScope.drawTerrainLines(layout: WxMapLayout, base: WxMapBaseColors) {
+    for (terrain in layout.terrain) {
+        when (terrain.type) {
+            "mountain" -> drawPath(
+                wxMapPolylinePath(terrain.points, size.width, size.height),
+                base.labelFg.copy(alpha = 0.30f),
+                style = Stroke(1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            "forest" -> {
+                val r = (terrain.width * size.width).coerceAtLeast(1.5f)
+                for (p in terrain.points) drawCircle(base.parkTree, r, Offset(p.x * size.width, p.y * size.height))
+            }
+        }
+    }
+}
+
+/**
+ * 世界边缘的雾（V8 §4B.7，屏幕空间）：世界矩形四条边以外的部分实心雾，
+ * 边以内一段线性渐变羽化。缩到世界比视口还小时四条边一起出现——一座雾里的岛。
+ */
+internal fun DrawScope.drawWorldFog(base: WxMapBaseColors, view: WxMapViewState) {
+    val m = WxMapRules.WORLD_MARGIN
+    val s = view.scale
+    val fog = base.fog
+    val left = view.offsetX - m * size.width * s
+    val right = view.offsetX + (1f + m) * size.width * s
+    val top = view.offsetY - m * size.height * s
+    val bottom = view.offsetY + (1f + m) * size.height * s
+    val bandX = 0.22f * size.width * s
+    val bandY = 0.22f * size.height * s
+    if (top + bandY > 0f && top < size.height) {
+        if (top > 0f) drawRect(fog, Offset.Zero, Size(size.width, top.coerceAtMost(size.height)))
+        val gStart = top.coerceAtLeast(0f)
+        val gEnd = (top + bandY).coerceAtMost(size.height)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.verticalGradient(0f to fog, 1f to Color.Transparent, startY = top, endY = top + bandY),
+                topLeft = Offset(0f, gStart),
+                size = Size(size.width, gEnd - gStart),
+            )
+        }
+    }
+    if (bottom - bandY < size.height && bottom > 0f) {
+        if (bottom < size.height) drawRect(fog, Offset(0f, bottom), Size(size.width, size.height - bottom))
+        val gStart = (bottom - bandY).coerceAtLeast(0f)
+        val gEnd = bottom.coerceAtMost(size.height)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to fog, startY = bottom - bandY, endY = bottom),
+                topLeft = Offset(0f, gStart),
+                size = Size(size.width, gEnd - gStart),
+            )
+        }
+    }
+    if (left + bandX > 0f && left < size.width) {
+        if (left > 0f) drawRect(fog, Offset.Zero, Size(left.coerceAtMost(size.width), size.height))
+        val gStart = left.coerceAtLeast(0f)
+        val gEnd = (left + bandX).coerceAtMost(size.width)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.horizontalGradient(0f to fog, 1f to Color.Transparent, startX = left, endX = left + bandX),
+                topLeft = Offset(gStart, 0f),
+                size = Size(gEnd - gStart, size.height),
+            )
+        }
+    }
+    if (right - bandX < size.width && right > 0f) {
+        if (right < size.width) drawRect(fog, Offset(right, 0f), Size(size.width - right, size.height))
+        val gStart = (right - bandX).coerceAtLeast(0f)
+        val gEnd = right.coerceAtMost(size.width)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Transparent, 1f to fog, startX = right - bandX, endX = right),
+                topLeft = Offset(gStart, 0f),
+                size = Size(gEnd - gStart, size.height),
+            )
+        }
+    }
+}
+
+/** 点是否在海岸线的陆地侧（没海恒真）：郊区格子不长在海里。 */
+private fun coastClear(city: WxMapCity, px: Float, py: Float): Boolean {
+    val sea = city.sea ?: return true
+    val c = coastXAt(sea, py)
+    if (c == Float.MAX_VALUE) return true
+    return if (sea.side == "E") px < c - 24f else px > c + 24f
+}
+
+/** 画布四边渐晕（屏幕空间）：纸面色向内渐隐，视线收进画面。 */
+private fun DrawScope.drawEdgeFade(cc: WxMapCityColors) {
+    val f = min(58f, size.width * 0.08f)
+    drawRect(Brush.verticalGradient(0f to cc.vignette, 1f to Color.Transparent, startY = 0f, endY = f * 1.5f), size = Size(size.width, f * 1.5f))
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 1f to cc.vignette, startY = size.height - f * 1.4f, endY = size.height),
+        topLeft = Offset(0f, size.height - f * 1.4f),
+        size = Size(size.width, f * 1.4f),
+    )
+    drawRect(Brush.horizontalGradient(0f to cc.vignette, 1f to Color.Transparent, startX = 0f, endX = f), size = Size(f, size.height))
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, 1f to cc.vignette, startX = size.width - f, endX = size.width),
+        topLeft = Offset(size.width - f, 0f),
+        size = Size(f, size.height),
+    )
+}
+
+/** 折线 / 多边形路径：归一化点列 → 像素 Path。 */
+internal fun wxMapPolylinePath(points: List<WxPoint>, w: Float, h: Float): Path = Path().apply {
+    points.forEachIndexed { i, p ->
+        val x = p.x * w
+        val y = p.y * h
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+}
+
+// ----------------------------------------------------------------------
+// 世界像素层：路径工具
+// ----------------------------------------------------------------------
+
+/** 圆角多边形路径（世界像素）：每个顶点用二次贝塞尔倒角，半径受相邻边长限制。 */
+private fun roundedPolyPath(poly: List<WxPoint>, radius: Float): Path {
+    val path = Path()
+    if (poly.size < 3) return path
+    val n = poly.size
+    for (i in 0 until n) {
+        val prev = poly[(i - 1 + n) % n]
+        val curr = poly[i]
+        val next = poly[(i + 1) % n]
+        val v1x = prev.x - curr.x
+        val v1y = prev.y - curr.y
+        val v2x = next.x - curr.x
+        val v2y = next.y - curr.y
+        val l1 = hypot(v1x, v1y).coerceAtLeast(1f)
+        val l2 = hypot(v2x, v2y).coerceAtLeast(1f)
+        val r = min(radius, min(l1 * 0.36f, l2 * 0.36f))
+        val p1 = Offset(curr.x + (v1x / l1) * r, curr.y + (v1y / l1) * r)
+        val p2 = Offset(curr.x + (v2x / l2) * r, curr.y + (v2y / l2) * r)
+        if (i == 0) path.moveTo(p1.x, p1.y) else path.lineTo(p1.x, p1.y)
+        path.quadraticBezierTo(curr.x, curr.y, p2.x, p2.y)
+    }
+    path.close()
+    return path
+}
+
+private fun polyPath(pts: List<Offset>): Path = Path().apply {
+    moveTo(pts[0].x, pts[0].y)
+    for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+    close()
+}
+
+private fun DrawScope.fillPoly(pts: List<Offset>, color: Color) = drawPath(polyPath(pts), color)
+
+private fun DrawScope.strokePoly(pts: List<Offset>, color: Color, width: Float) =
+    drawPath(polyPath(pts), color, style = Stroke(width, join = StrokeJoin.Round))
+
+private fun polyPathWx(pts: List<WxPoint>): Path = Path().apply {
+    moveTo(pts[0].x, pts[0].y)
+    for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+}
+
+// ----------------------------------------------------------------------
+// 山丘 / 海
+// ----------------------------------------------------------------------
+
+private fun DrawScope.drawHills(city: WxMapCity, cc: WxMapCityColors) {
+    for (b in city.hills) {
+        val brush = Brush.radialGradient(
+            colorStops = arrayOf(0f to (if (b.main) cc.hill else cc.hillLight), 1f to Color.Transparent),
+            center = Offset(b.x, b.y),
+            radius = b.rx,
+        )
+        drawOval(brush, topLeft = Offset(b.x - b.rx, b.y - b.ry), size = Size(b.rx * 2f, b.ry * 2f))
+    }
+}
+
+/** 海岸线朝海方向的符号：E / S 海在正方向，W / N 海在负方向。 */
+private fun seaward(side: String): Float = if (side == "E" || side == "S") 1f else -1f
+
+private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors) {
+    val sea = city.sea ?: return
+    val side = sea.side
+    val vertical = side == "E" || side == "W"
+    val sw = seaward(side)
+    val w = WxMapWorld.W
+    val h = WxMapWorld.H
+
+    /** 从海岸线偏移 [dx]（负 = 陆地侧）起到画布外缘止的一条带；后画的压先画的，所以从外往里叠。 */
+    fun strip(dx: Float, color: Color) {
+        val path = Path()
+        if (vertical) {
+            val outer = if (sw > 0f) w + 300f else -300f
+            path.moveTo(outer, -200f)
+            for (p in sea.coast) path.lineTo(p.x + dx * sw, p.y)
+            path.lineTo(outer, h + 200f)
+        } else {
+            val outer = if (sw > 0f) h + 300f else -300f
+            path.moveTo(-200f, outer)
+            for (p in sea.coast) path.lineTo(p.x, p.y + dx * sw)
+            path.lineTo(w + 200f, outer)
+        }
+        path.close()
+        drawPath(path, color)
+    }
+    // 海岸绿化带 → 沙滩 → 浅海 → 深海（每条从自己的边线铺到外缘，层层往海压）。
+    strip(-24f, cc.coastGreen)
+    strip(-2f, cc.beach)
+    strip(22f, cc.seaShallow)
+    strip(64f, cc.seaDeep)
+
+    if (vertical) {
+        // 海岸绿化带上的树。
+        var k = 0
+        var y = 170f
+        while (y <= h - 170f) {
+            val c = coastXAt(sea, y)
+            if (c < w + 100f) drawTree(WxTree(c - 12f * sw, y, 7.5f, k % 3), cc, 1f)
+            k++
+            y += 72f
+        }
+        // 码头 + 小船 + 浪花。
+        for ((fy, len) in listOf(0.28f to 82f, 0.47f to 68f, 0.65f to 60f)) {
+            val py = h * fy
+            val px = coastXAt(sea, py) + 8f * sw
+            val x0 = if (sw > 0f) px else px - len
+            drawRect(cc.shadow, Offset(x0 + 4f, py + 4f), Size(len, 13f))
+            drawRect(Color(0xFFE6DCCB), Offset(x0, py), Size(len, 13f))
+            val endX = if (sw > 0f) x0 + len - 11f else x0
+            drawRect(Color(0xFFE6DCCB), Offset(endX, py - 18f), Size(11f, 49f))
+            drawOval(Color.White, topLeft = Offset(x0 + len * 0.52f - 12f, py - 14.5f), size = Size(24f, 9f))
+        }
+        drawPath(
+            Path().apply {
+                for (i in 0 until 6) {
+                    val wy = 260f + i * (h / 6f)
+                    val wx = coastXAt(sea, wy) + (105f + (i % 2) * 35f) * sw
+                    moveTo(wx, wy)
+                    quadraticBezierTo(wx + 24f * sw, wy - 6f, wx + 48f * sw, wy)
+                    quadraticBezierTo(wx + 72f * sw, wy + 6f, wx + 96f * sw, wy)
+                }
+            },
+            Color.White.copy(alpha = 0.34f),
+            style = Stroke(1.6f, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/** 海岸线在某个纵向位置的横坐标（E / W）；横向海（S / N）返回极大值让调用方跳过。 */
+private fun coastXAt(sea: WxSeaShape, y: Float): Float {
+    if (sea.side != "E" && sea.side != "W") return Float.MAX_VALUE
+    // 采样从 -120 起每 22px 一个点。
+    val i = ((y + 120f) / 22f).roundToInt().coerceIn(0, sea.coast.size - 1)
+    return sea.coast[i].x
+}
+
+// ----------------------------------------------------------------------
+// 路网
+// ----------------------------------------------------------------------
+
+private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors) {
+    fun segs(major: Boolean) = city.roadSegs.filter { it.major == major }
+    fun roadPath(r: WxRoadSeg) = Path().apply { moveTo(r.a.x, r.a.y); lineTo(r.b.x, r.b.y) }
+    val coastPath = city.coastRoad?.let { polyPathWx(it) }
+    // Pass 1：全部路缘描边（支路 / 主干道 / 滨海大道），交叉口融在一起。
+    for (r in segs(false)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(11.5f, cap = StrokeCap.Round))
+    for (r in segs(true)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(19.5f, cap = StrokeCap.Round))
+    coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(21.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    // Pass 2：全部路面。
+    for (r in segs(false)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(8.8f, cap = StrokeCap.Round))
+    for (r in segs(true)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(15.8f, cap = StrokeCap.Round))
+    coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(17.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+    // Pass 3：主干道与滨海大道中心虚线。
+    val dash = Stroke(1.15f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+    for (r in segs(true)) {
+        if (r.alpha < 0.35f) continue
+        drawPath(roadPath(r), cc.roadDash.a(r.alpha), style = dash)
+    }
+    coastPath?.let { drawPath(it, cc.roadDash, style = dash) }
+}
+
+// ----------------------------------------------------------------------
+// 路名
+// ----------------------------------------------------------------------
+
+private fun DrawScope.drawRoadLabels(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
+    val style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Normal)
+    val halo = Stroke(3f, join = StrokeJoin.Round)
+    for (rl in city.roadLabels) {
+        val layout: TextLayoutResult = textMeasurer.measure(AnnotatedString(rl.name), style)
+        withTransform({
+            translate(rl.x, rl.y)
+            rotate(rl.angle * 180f / PI.toFloat(), pivot = Offset.Zero)
+        }) {
+            val topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f)
+            drawText(layout, color = cc.labelHalo, topLeft = topLeft, drawStyle = halo)
+            drawText(layout, color = cc.roadLabel, topLeft = topLeft)
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 贴地装饰
+// ----------------------------------------------------------------------
+
+private fun DrawScope.drawDecal(d: WxGroundDecal, cc: WxMapCityColors, alpha: Float) {
+    when (d.type) {
+        WxGroundDecal.OPEN_PLAZA -> {
+            val poly = boxCorners(d.u, d.v, d.w, d.d, d.theta)
+            drawPath(roundedPolyPath(poly, 14f), cc.paving.a(alpha))
+        }
+        WxGroundDecal.PARK_POND -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                drawOval(
+                    cc.seaShallow.a(alpha),
+                    topLeft = Offset(-8f - d.ru * 0.72f, 6f - d.rv * 0.50f),
+                    size = Size(d.ru * 1.44f, d.rv),
+                )
+                drawOval(
+                    Color.White.copy(alpha = 0.65f * alpha),
+                    topLeft = Offset(-8f - d.ru * 0.72f, 6f - d.rv * 0.50f),
+                    size = Size(d.ru * 1.44f, d.rv),
+                    style = Stroke(1.6f),
+                )
+                drawPath(
+                    Path().apply {
+                        moveTo(-d.ru * 1.1f, -d.rv * 0.45f)
+                        quadraticBezierTo(0f, -d.rv * 0.12f, d.ru * 1.05f, d.rv * 0.55f)
+                    },
+                    Color(0xFFE0FFFCF4).copy(alpha = 0.88f * alpha),
+                    style = Stroke(4.5f, cap = StrokeCap.Round),
+                )
+            }
+        }
+        WxGroundDecal.TRACK -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                val r = min(d.w, d.d)
+                drawRoundRect(Color(0xFFD68B78).a(alpha), Offset(-d.w / 2f, -d.d / 2f), Size(d.w, d.d), CornerRadius(r * 0.45f))
+                drawRoundRect(Color(0xFF9CC687).a(alpha), Offset(-d.w * 0.36f, -d.d * 0.32f), Size(d.w * 0.72f, d.d * 0.64f), CornerRadius(r * 0.28f))
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.6f * alpha),
+                    Offset(-d.w * 0.43f, -d.d * 0.41f),
+                    Size(d.w * 0.86f, d.d * 0.82f),
+                    CornerRadius(r * 0.36f),
+                    style = Stroke(1f),
+                )
+            }
+        }
+        WxGroundDecal.PARKING -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                drawRect(Color(0xC6D2CCBE).a(alpha), Offset(-d.w / 2f, -d.d / 2f), Size(d.w, d.d))
+                var px = -d.w * 0.42f
+                while (px <= d.w * 0.42f) {
+                    drawLine(Color.White.copy(alpha = 0.75f * alpha), Offset(px, -d.d * 0.45f), Offset(px, d.d * 0.45f), 1.1f)
+                    px += 9f
+                }
+            }
+        }
+        WxGroundDecal.STATION_RAILS -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                for (oy in floatArrayOf(-3f, 3f)) {
+                    drawLine(Color(0xFF969086).a(alpha), Offset(-d.len / 2f, oy), Offset(d.len / 2f, oy), 1.8f)
+                }
+                var rx = -d.len * 0.48f
+                while (rx <= d.len * 0.48f) {
+                    drawLine(Color(0x8C9B9691).a(alpha), Offset(rx, -5f), Offset(rx, 5f), 1.1f)
+                    rx += 6.5f
+                }
+            }
+        }
+        WxGroundDecal.CAFE_TABLES -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                for (ox in floatArrayOf(-14f, 0f, 14f)) {
+                    drawCircle(Color.White.a(alpha), 4f, Offset(ox, 0f))
+                    drawCircle(Color(0xFFC9A882).a(alpha), 4f, Offset(ox, 0f), style = Stroke(1f))
+                }
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------
+// 树 / 2.5D 楼体
+// ----------------------------------------------------------------------
+
+private fun DrawScope.drawTree(t: WxTree, cc: WxMapCityColors, alpha: Float) {
+    val r = t.r
+    val x = t.x
+    val y = t.y
+    drawOval(cc.shadow.a(alpha), Offset(x + r * 0.35f - r * 0.95f, y + r * 0.25f - r * 0.62f), Size(r * 1.9f, r * 1.24f))
+    drawRect(cc.treeTrunk.a(alpha), Offset(x - 1.5f, y - r * 0.55f), Size(3f, r * 0.78f))
+    drawCircle(cc.treeFill[t.variant.mod(cc.treeFill.size)].a(alpha), r, Offset(x, y - r * 0.88f))
+    drawCircle(Color.White.copy(alpha = 0.18f * alpha), r * 0.48f, Offset(x - r * 0.28f, y - r * 1.15f))
+}
+
+/** 局部坐标的矩形四角 → 世界像素（转正 + warp）。 */
+private fun boxCorners(u: Float, v: Float, w: Float, d: Float, theta: Float): List<WxPoint> {
+    val hw = w * 0.5f
+    val hd = d * 0.5f
+    return listOf(WxPoint(u - hw, v - hd), WxPoint(u + hw, v - hd), WxPoint(u + hw, v + hd), WxPoint(u - hw, v + hd))
+        .map { WxMapCityMath.warp(WxMapCityMath.fromLocal(it, theta)) }
+}
+
+private fun DrawScope.drawBox25D(b: WxBoxProp, cc: WxMapCityColors, alpha: Float, detail: Boolean) {
+    val pts = boxCorners(b.u, b.v, b.w, b.d, b.theta).map { Offset(it.x, it.y) }
+    val h = b.h
+    val shX = h * 0.44f
+    val shY = h * 0.26f
+    fillPoly(pts.map { Offset(it.x + shX, it.y + shY) }, cc.shadow.a(alpha))
+
+    val top = pts.map { Offset(it.x, it.y - h) }
+    val glass = b.style == WxBoxProp.STYLE_GLASS
+    val col = b.accent.colors(cc, glass)
+
+    // 只画朝向观者的两个立面（屏幕下半面的边）。
+    for (i in 0 until 4) {
+        val p1 = pts[i]
+        val p2 = pts[(i + 1) % 4]
+        val t1 = top[i]
+        val t2 = top[(i + 1) % 4]
+        val outNy = -(p2.x - p1.x)
+        if (outNy > 0.5f) {
+            val outNx = p2.y - p1.y
+            fillPoly(listOf(p1, p2, t2, t1), (if (outNx < 0f) col.left else col.right).a(alpha))
+            if (detail && h >= 12f) {
+                val edgeLen = hypot(p2.x - p1.x, p2.y - p1.y)
+                val floors = (h / 7.5f).toInt().coerceIn(1, 7)
+                val cols = max(1, (edgeLen / 9.5f).toInt())
+                val lineColor = (if (glass) cc.glassLine else cc.windowLine).a(alpha)
+                val strokeWidth = if (glass) 1.25f else 1.05f
+                for (f in 1..floors) {
+                    val fy = (f / (floors + 0.6f)) * h
+                    if (glass) {
+                        drawLine(
+                            lineColor,
+                            Offset(p1.x + (p2.x - p1.x) * 0.06f, p1.y - fy + (p2.y - p1.y) * 0.06f),
+                            Offset(p1.x + (p2.x - p1.x) * 0.94f, p1.y - fy + (p2.y - p1.y) * 0.94f),
+                            strokeWidth,
+                        )
+                    } else {
+                        for (c in 0 until cols) {
+                            val u0 = (c + 0.22f) / cols
+                            val u1 = (c + 0.78f) / cols
+                            drawLine(
+                                lineColor,
+                                Offset(p1.x + (p2.x - p1.x) * u0, p1.y - fy + (p2.y - p1.y) * u0),
+                                Offset(p1.x + (p2.x - p1.x) * u1, p1.y - fy + (p2.y - p1.y) * u1),
+                                strokeWidth,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val centerTop = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(b.u, b.v), b.theta))
+    val center = Offset(centerTop.x, centerTop.y - h)
+
+    if (b.style == WxBoxProp.STYLE_VILLA) {
+        // 坡屋顶：屋脊沿 u 方向，两坡一明一暗。
+        val ridgeH = min(15f, min(b.w, b.d) * 0.38f)
+        val midA = Offset((top[0].x + top[3].x) * 0.5f, (top[0].y + top[3].y) * 0.5f - ridgeH)
+        val midB = Offset((top[1].x + top[2].x) * 0.5f, (top[1].y + top[2].y) * 0.5f - ridgeH)
+        fillPoly(top, Color(0xFFB88B6A).a(alpha))
+        fillPoly(listOf(top[0], top[1], midB, midA), Color.White.copy(alpha = 0.14f * alpha))
+        fillPoly(listOf(top[3], top[2], midB, midA), Color.Black.copy(alpha = 0.14f * alpha))
+        drawLine(Color.White.copy(alpha = 0.5f * alpha), midA, midB, 1.5f)
+    } else {
+        fillPoly(top, col.top.a(alpha))
+        strokePoly(top, Color.White.copy(alpha = 0.72f * alpha), 1.15f)
+        val inner = top.map { Offset(center.x + (it.x - center.x) * 0.82f, center.y + (it.y - center.y) * 0.82f) }
+        fillPoly(inner, Color.Black.copy(alpha = 0.055f * alpha))
+    }
+
+    when (b.roof) {
+        WxBoxProp.ROOF_HOSPITAL -> {
+            drawCircle(Color(0xFFDC5C5C).a(alpha), 11.5f, center)
+            drawRect(Color.White.a(alpha), Offset(center.x - 6.5f, center.y - 2.1f), Size(13f, 4.2f))
+            drawRect(Color.White.a(alpha), Offset(center.x - 2.1f, center.y - 6.5f), Size(4.2f, 13f))
+        }
+        WxBoxProp.ROOF_SKYLIGHT -> {
+            val sk = boxCorners(b.u, b.v, b.w * 0.52f, b.d * 0.44f, b.theta).map { Offset(it.x, it.y - h) }
+            fillPoly(sk, Color(0xD99BD0EA).a(alpha))
+            strokePoly(sk, Color.White.copy(alpha = 0.8f * alpha), 1f)
+        }
+        WxBoxProp.ROOF_AWNING -> {
+            val aw = boxCorners(b.u, b.v + b.d * 0.5f + 3.5f, b.w * 0.88f, 7f, b.theta).map { Offset(it.x, it.y - h * 0.35f) }
+            fillPoly(aw, Color(0xFFE07A5F).a(alpha))
+        }
+    }
+}
+
+/** 一个绘制项：按脚底 y 从北到南排序，近处盖远处。 */
+private class QueueItem(val baseY: Float, val box: WxBoxProp?, val tree: WxTree?, val alpha: Float)
+
+private fun DrawScope.drawPropsQueue(city: WxMapCity, cc: WxMapCityColors, dimmed: Set<String>, zoom: Float) {
+    val queue = ArrayList<QueueItem>()
+    for (t in city.trees) queue += QueueItem(t.y, null, t, 0.94f)
+    for (blk in city.parcels) {
+        val props = city.props[blk.placeName] ?: continue
+        val a = dimAlpha(blk.placeName, dimmed)
+        for (t in props.trees) queue += QueueItem(t.y, null, t, a)
+        for (b in props.boxes) queue += QueueItem(b.baseY, b, null, a)
+    }
+    queue.sortBy { it.baseY }
+    // 远景（缩放 < 1.0×）不画窗格细节：楼还是楼，只是省掉看不清的线。
+    val detail = zoom >= 1f
+    for (it in queue) {
+        val b = it.box
+        if (b != null) drawBox25D(b, cc, it.alpha, detail) else it.tree?.let { t -> drawTree(t, cc, it.alpha) }
+    }
+}

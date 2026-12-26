@@ -507,6 +507,187 @@ fun wxMapBaseColorsFor(theme: String): WxMapBaseColors =
     wxMapBaseColors(theme, LocalWxPalette.current.isDark)
 
 /**
+ * 九期城市色板（移植自 HTML 原型的 THEME）：街区 / 楼体 / 树 / 海 / 山丘 / 路名 / 渐晕。
+ * 一期只精调现代暖调亮色（白银市那张图）；冷调按同结构偏冷，暗色整体压暗，古代主题先用暖调。
+ */
+@Immutable
+data class WxMapCityColors(
+    /** 围合园区底色：公寓 / 宅邸 / 公园 / 学校 / 医院。 */
+    val parcelApartment: Color,
+    val parcelHouse: Color,
+    val parcelPark: Color,
+    val parcelSchool: Color,
+    val parcelHospital: Color,
+    /** 围合园区描边。 */
+    val parcelBorder: Color,
+    /** 街心绿地。 */
+    val pocketGreen: Color,
+    /** 开放街角铺装。 */
+    val paving: Color,
+    /** 道路：路缘描边 / 路面 / 中心虚线（世界像素线宽，不走 dp）。 */
+    val roadCase: Color,
+    val roadFill: Color,
+    val roadDash: Color,
+    /** 海：深海 / 浅海 / 沙滩 / 海岸绿化带。 */
+    val seaDeep: Color,
+    val seaShallow: Color,
+    val beach: Color,
+    val coastGreen: Color,
+    /** 山丘绿坡：主坡 / 次坡。 */
+    val hill: Color,
+    val hillLight: Color,
+    /** 树冠三色 / 树干。 */
+    val treeFill: List<Color>,
+    val treeTrunk: Color,
+    /** 楼体投影。 */
+    val shadow: Color,
+    /** 普通楼三面：屋顶 / 左立面 / 右立面。 */
+    val bldgTop: Color,
+    val bldgLeft: Color,
+    val bldgRight: Color,
+    /** 玻璃楼三面。 */
+    val glassTop: Color,
+    val glassLeft: Color,
+    val glassRight: Color,
+    /** 立面窗格线 / 玻璃楼横向窗线。 */
+    val windowLine: Color,
+    val glassLine: Color,
+    /** 路名：字 / 描边光晕。 */
+    val roadLabel: Color,
+    val labelHalo: Color,
+    /** 画布四边渐晕色（与纸面同色）。 */
+    val vignette: Color,
+) {
+    /** 围合园区底色；非围合类型（店 / 楼 / 站）返回 null = 不铺底。 */
+    fun parcelFill(type: String): Color? = when (type) {
+        "apartment", "inn", "hotel" -> parcelApartment
+        "house", "courtyard", "cave", "sect" -> parcelHouse
+        "park", "square", "spring", "pavilion" -> parcelPark
+        "school" -> parcelSchool
+        "hospital", "clinic" -> parcelHospital
+        else -> null
+    }
+}
+
+/** 现代暖调 · 亮（HTML 原型 THEME 原值）。 */
+val WxMapCityWarmLight = WxMapCityColors(
+    parcelApartment = Color(0xFFEBE4D6),
+    parcelHouse = Color(0xFFE2ECD9),
+    parcelPark = Color(0xFFD5E8C6),
+    parcelSchool = Color(0xFFE8F0DD),
+    parcelHospital = Color(0xFFF4E6E4),
+    parcelBorder = Color(0x6BBCB3A5),
+    pocketGreen = Color(0xB8D5E8C6),
+    paving = Color(0xADE2DBCE),
+    roadCase = Color(0xFFE3DCD0),
+    roadFill = Color(0xFFFFFFFF),
+    roadDash = Color(0xADCAC1B2),
+    seaDeep = Color(0xFFAED9EB),
+    seaShallow = Color(0xFFC8E7F4),
+    beach = Color(0xFFF3E4C2),
+    coastGreen = Color(0xFFCEE3BD),
+    hill = Color(0x99B8D4A4),
+    hillLight = Color(0x6BCDE2BA),
+    treeFill = listOf(Color(0xFF93C17E), Color(0xFF7FAF6D), Color(0xFFA5CB90)),
+    treeTrunk = Color(0xFF998268),
+    shadow = Color(0x26564E40),
+    bldgTop = Color(0xFFF8F4EC),
+    bldgLeft = Color(0xFFE2D9C9),
+    bldgRight = Color(0xFFCBBFA9),
+    glassTop = Color(0xFFCFE4EF),
+    glassLeft = Color(0xFF9ABED3),
+    glassRight = Color(0xFF759DB7),
+    windowLine = Color(0x66746C5E),
+    glassLine = Color(0x80FFFFFF),
+    roadLabel = Color(0xFF8B8376),
+    labelHalo = Color(0xF2FFFFFF),
+    vignette = Color(0xFAF4F0E6),
+)
+
+/** 现代冷调 · 亮：同结构整体偏冷灰蓝。 */
+val WxMapCityCoolLight = WxMapCityColors(
+    parcelApartment = Color(0xFFE4E6EA),
+    parcelHouse = Color(0xFFDBE6DC),
+    parcelPark = Color(0xFFCDE2CC),
+    parcelSchool = Color(0xFFE0EBE2),
+    parcelHospital = Color(0xFFF0E4E6),
+    parcelBorder = Color(0x6BAEB4BC),
+    pocketGreen = Color(0xB8C8E0CC),
+    paving = Color(0xADE0E2E6),
+    roadCase = Color(0xFFDBE0E5),
+    roadFill = Color(0xFFFFFFFF),
+    roadDash = Color(0xADB8BFC7),
+    seaDeep = Color(0xFFA6CFE6),
+    seaShallow = Color(0xFFC4E2F2),
+    beach = Color(0xFFEFE4CC),
+    coastGreen = Color(0xFFC6DEBE),
+    hill = Color(0x99AECFB8),
+    hillLight = Color(0x6BC2DCD2),
+    treeFill = listOf(Color(0xFF86BC86), Color(0xFF74A976), Color(0xFF9AC89A)),
+    treeTrunk = Color(0xFF8E8478),
+    shadow = Color(0x263E4650),
+    bldgTop = Color(0xFFF6F8FA),
+    bldgLeft = Color(0xFFDAE0E6),
+    bldgRight = Color(0xFFC1C9D1),
+    glassTop = Color(0xFFCFE4EF),
+    glassLeft = Color(0xFF9ABED3),
+    glassRight = Color(0xFF759DB7),
+    windowLine = Color(0x665E6A74),
+    glassLine = Color(0x80FFFFFF),
+    roadLabel = Color(0xFF7C848C),
+    labelHalo = Color(0xF2FFFFFF),
+    vignette = Color(0xFAF2F5F7),
+)
+
+/** 暗色（各主题共用一期）：夜间暖纸面上的同一座城。 */
+val WxMapCityDark = WxMapCityColors(
+    parcelApartment = Color(0xFF35302A),
+    parcelHouse = Color(0xFF2E352C),
+    parcelPark = Color(0xFF2A3A28),
+    parcelSchool = Color(0xFF30372F),
+    parcelHospital = Color(0xFF3A2F31),
+    parcelBorder = Color(0x6B5A5248),
+    pocketGreen = Color(0xB82C3D2A),
+    paving = Color(0xAD332F2A),
+    roadCase = Color(0xFF403A31),
+    roadFill = Color(0xFF6A6154),
+    roadDash = Color(0xADA09584),
+    seaDeep = Color(0xFF1F3A4E),
+    seaShallow = Color(0xFF274A61),
+    beach = Color(0xFF4A4234),
+    coastGreen = Color(0xFF33412C),
+    hill = Color(0x99324A30),
+    hillLight = Color(0x6B3A5236),
+    treeFill = listOf(Color(0xFF3E5E3C), Color(0xFF365536), Color(0xFF466A42)),
+    treeTrunk = Color(0xFF5A4E40),
+    shadow = Color(0x66000000),
+    bldgTop = Color(0xFF7A7266),
+    bldgLeft = Color(0xFF544D44),
+    bldgRight = Color(0xFF403A33),
+    glassTop = Color(0xFF4E6B80),
+    glassLeft = Color(0xFF35505F),
+    glassRight = Color(0xFF273D4B),
+    windowLine = Color(0x661A1714),
+    glassLine = Color(0x66C8DCE8),
+    roadLabel = Color(0xFF9A9285),
+    labelHalo = Color(0xF2262320),
+    vignette = Color(0xFA1D1B18),
+)
+
+/** 主题 + 明暗 → 城市色板（古代 / 修仙 / 西幻一期先用暖调）。 */
+fun wxMapCityColors(theme: String, isDark: Boolean): WxMapCityColors = when {
+    isDark -> WxMapCityDark
+    WxMapTheme.normalize(theme) == WxMapTheme.MODERN_DARK -> WxMapCityCoolLight
+    else -> WxMapCityWarmLight
+}
+
+/** 画布用：按地图 theme + 微信当前明暗取城市色板。 */
+@Composable
+@ReadOnlyComposable
+fun wxMapCityColorsFor(theme: String): WxMapCityColors =
+    wxMapCityColors(theme, LocalWxPalette.current.isDark)
+
+/**
  * 地名文字色（V8 §3.2）：类别色是按白底调的，暗纸面上直接用会看不清——纸面暗时向白提亮 45%，
  * 类别辨识不丢；浅纸面原样返回。图钉圆章本身不提亮（仍是 [WxMapColors] 的类别色）。
  */

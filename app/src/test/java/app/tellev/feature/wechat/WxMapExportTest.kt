@@ -14,8 +14,6 @@ import app.tellev.core.wechat.map.WxMapEngineReal
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxFogAnchor
 import app.tellev.core.wechat.map.WxPlacedPin
-import app.tellev.core.wechat.map.WxPoint
-import app.tellev.core.wechat.map.WxRoadPath
 import app.tellev.feature.wechat.map.wxMapExportJson
 import app.tellev.feature.wechat.map.wxMapMePlaceName
 import app.tellev.feature.wechat.map.wxMapResolvePeople
@@ -132,19 +130,37 @@ class WxMapExportTest {
         val planned = places.first { it.str("name") == "新地名" }
         assertFalse(planned.str("planned").toBoolean())
 
-        // 底图几何：主图 3 个图钉（远方 + 待规划不进）、道路每个都有 ≥2 个拐点、雾团锚点一区域一个。
+        // 底图几何：主图 3 个图钉（远方 + 待规划不进）、每地点一块街区 + 楼体、路段、雾团锚点一区域一个。
         val layoutJson = root.obj("layout")
         assertEquals(3, layoutJson.arr("places").size)
-        assertTrue(layoutJson.arr("roads").isNotEmpty())
-        for (road in layoutJson.arr("roads").map { it.jsonObject }) {
-            assertTrue(road["points"]!!.jsonArray.size >= 2)
-            assertTrue(road["kind"]!!.jsonPrimitive.content in setOf("main", "trunk"))
+        val city = root.obj("city")
+        assertEquals(listOf(1560.0, 3432.0), city.arr("worldPx").map { it.jsonPrimitive.double })
+        assertEquals(3, city.arr("parcels").size)
+        for (parcel in city.arr("parcels").map { it.jsonObject }) {
+            assertTrue(parcel.arr("polygon").size >= 3)
+            assertTrue(parcel.obj("box").keys.containsAll(listOf("uC", "vC", "w", "d")))
         }
+        assertTrue(city.arr("roads").isNotEmpty())
+        for (road in city.arr("roads").map { it.jsonObject }) {
+            assertEquals(2, road.arr("a").size)
+            assertEquals(2, road.arr("b").size)
+            assertTrue(road.getValue("alpha").jsonPrimitive.double > 0.0)
+        }
+        // 楼体在世界像素里，带样式 / 屋顶 / 三面色；props 是数组，一地点一条。
+        val props = city.arr("props").map { it.jsonObject }
+        assertEquals(3, props.size)
+        val courtyardBoxes = props.first { it.str("place") == "林家宅院" }.arr("boxes").map { it.jsonObject }
+        assertTrue(courtyardBoxes.isNotEmpty())
+        assertEquals("villa", courtyardBoxes.first().str("style"))
         assertEquals("北荒", layoutJson.arr("fogAnchors").first().jsonObject.str("region"))
         assertEquals(3, layoutJson.arr("footprints").size)
-        assertEquals(3, layoutJson.arr("parcels").size)
         assertTrue(layoutJson.arr("outskirts").isNotEmpty())
-        for (key in listOf("feeders", "river", "terrain", "districts")) assertTrue(layoutJson.containsKey(key))
+        for (key in listOf("river", "terrain", "districts")) assertTrue(layoutJson.containsKey(key))
+        assertTrue(root.containsKey("city"))
+        // 路宽是世界像素，不再是 dp。
+        val roadWidth = root.obj("style").obj("roadWidthPx")
+        assertEquals(15.8, roadWidth.getValue("major").jsonPrimitive.double, 1e-9)
+        assertTrue(root.obj("style").obj("city").keys.contains("bldgTop"))
     }
 
     @Test
@@ -216,8 +232,8 @@ class WxMapExportTest {
         val layout = WxMapEngineReal().layout(map)
         val (text, _) = export(map, layout)
 
-        // 一条路 / 一个人一行（紧凑对象，冒号后无空格）：points 的数字不被 pretty print 拆成一行一个。
-        assertTrue(Regex("(?m)^ +\\{\"name\":\"[^\"]+\",\"kind\":\"[^\"]+\",\"points\":\\[\\[").containsMatchIn(text))
+        // 一段路 / 一个人一行（紧凑对象，冒号后无空格）：坐标数字不被 pretty print 拆成一行一个。
+        assertTrue(Regex("(?m)^ +\\{\"a\":\\[\\d+,\\d+\\],\"b\":\\[\\d+,\\d+\\],\"major\":(true|false),\"alpha\":").containsMatchIn(text))
         assertTrue(Regex("(?m)^ +\\{\"key\":\"[^\"]+\",\"name\":\"林夏\",\"kind\":\"contact\"").containsMatchIn(text))
         // 顶层各节独占一行。
         for (key in listOf("\"map\": \\{", "\"layout\": \\{", "\"people\": \\[", "\"style\": \\{")) {
@@ -242,7 +258,7 @@ class WxMapExportTest {
         val map = WxMapData(id = "m2", places = listOf(WxPlace(name = "渡口", type = "station", x = 0.123456f, y = 0.654321f)))
         val layout = WxMapLayout(
             places = listOf(WxPlacedPin("渡口", 0.123456f, 0.654321f, "沿江路")),
-            roads = listOf(WxRoadPath("沿江路", listOf(WxPoint(0.1f, 0.2f), WxPoint(0.3f, 0.4f)), "main")),
+            city = null,
             river = null,
             districts = emptyList(),
             fogAnchors = listOf(WxFogAnchor("南疆", 1f, 0.5f)),

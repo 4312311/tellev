@@ -2,7 +2,8 @@ package app.tellev.core.wechat.map
 
 /**
  * 郊区肌理（V8 §4B.5）：世界矩形 [-m, 1+m] 内、内容区 [0,1] 外的装饰格子——
- * 路网外的稀树 / 树丛 / 田块，越靠外越空，最后化进雾里（drawBaseMap 的世界外扩层）。
+ * 路网外的稀树 / 树丛 / 田块，越靠外越空，最后化进雾里（drawCityBaseMap 的最底层）。
+ * 九期起有城市时内容区里陆地外的格子也要（陆地只占居中一块），由 [includeContent] 放出来。
  */
 internal enum class WxOutskirtsKind { NONE, TREE, GROVE, FIELD }
 
@@ -25,7 +26,7 @@ internal data class WxOutskirtsCell(
  * u < density×0.22 → 树丛，< density×0.40 → 单树，< density → 田块，否则空。
  * t 按「到内容区的归一化距离」取两轴的最大值（角格 t = 1）。
  */
-internal fun wxMapOutskirtsCells(): List<WxOutskirtsCell> {
+internal fun wxMapOutskirtsCells(includeContent: Boolean = false): List<WxOutskirtsCell> {
     val m = WxMapRules.WORLD_MARGIN
     val step = 0.1f
     val n = ((1f + 2f * m) / step).toInt()
@@ -34,8 +35,10 @@ internal fun wxMapOutskirtsCells(): List<WxOutskirtsCell> {
         for (col in 0 until n) {
             val cx = -m + (col + 0.5f) * step
             val cy = -m + (row + 0.5f) * step
-            // 内容区 [0,1] 内的格子不画（城区有自己的底图）。
-            if (cx > -1e-4f && cx < 1f + 1e-4f && cy > -1e-4f && cy < 1f + 1e-4f) continue
+            // 内容区 [0,1] 内的格子默认不画（城区有自己的底图）；九期起陆地只占居中一块，
+            // 传 includeContent = true 把内容区里陆地外的格子也出来（画的时候再按陆地 / 海过滤）。
+            val inContent = cx > -1e-4f && cx < 1f + 1e-4f && cy > -1e-4f && cy < 1f + 1e-4f
+            if (inContent && !includeContent) continue
             val h = (col * 73856093) xor (row * 19349663)
             val u = ((h ushr 1) % 1000) / 1000f
             val tx = when {
@@ -58,7 +61,8 @@ internal fun wxMapOutskirtsCells(): List<WxOutskirtsCell> {
             }
             if (kind == WxOutskirtsKind.NONE) continue
             val r = 0.012f + 0.018f * (((h ushr 10) % 1000) / 1000f)
-            out += WxOutskirtsCell(cx, cy, kind, r, t)
+            // 内容区里的树是近景，半径砍半，和城里的树一个量级。
+            out += WxOutskirtsCell(cx, cy, kind, if (inContent) r * 0.5f else r, t)
         }
     }
     return out
