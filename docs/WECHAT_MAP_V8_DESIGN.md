@@ -1,8 +1,9 @@
-# 微信地图八期改造 · 详细设计（主题跟明暗 + 占地可见 + 2.5D 楼体）
+# 微信地图八期改造 · 详细设计（主题跟明暗 + 占地可见 + 2.5D 楼体 + 回复气泡 + 世界外扩）
 
 > 状态：**2026-12-26 设计定稿，未实装**。实装时把状态改成「实装完毕」并在 §9 写实施纪事。
 > 本文自包含：§0 是已拍板的决定，不要再讨论。七期（`docs/WECHAT_MAP_V7_DESIGN.md`）已实装，
-> 本文只改七期遗留的视觉问题，**不动**数据协议、提示词、铺开/间距算法、路网、i18n。
+> 本文只改七期遗留的视觉/体验问题，**不动**数据协议、提示词、铺开/间距算法、i18n。
+> 四个提交按顺序做：§3 → §4 → §4A → §4B。前一个没落地别开下一个。
 
 ---
 
@@ -14,12 +15,22 @@
    - `modern_warm` 暖米色；`modern_dark` 改为**冷调**（冷灰蓝的都市感）；`ancient_ink` / `xianxia_scroll` 水墨宣纸；
      `fantasy_parchment` 跟着明暗走（七期是强制浅色，同一个毛病）。
    - **不改协议**：`theme` 字段取值不变、提示词不变，AI 照旧可以选 `modern_dark`，只是它不再等于黑底。
-2. **2.5D 楼体细节「放大才看见」**（用户 2026-12-26 拍板）：默认视角只看地块轮廓，双指放大到阈值以上才画楼体。
+2. **楼体是「近景才画」**（用户 2026-12-26 拍板「放大才看见」，同日随决定 7 调整阈值）：
+   缩放 ≥ 1.5× 画楼体，< 1.5× 只剩地块轮廓。默认视角 1.8×（决定 7），所以**打开地图默认就能看到楼**，
+   缩小看全城时楼消失。
 3. 心情色 / 图钉类别色仍是固定一套（七期决定不变）；**但地名文字在暗纸面上要提亮**（见 §3.2）。
 4. 占地尺寸变大后，**点击命中按 S/M/L 扩一档**，仍然恒定屏幕像素（七期 §5.3 口径不变）。
 5. 不写存档迁移、不 bump `mapSchema`：这期全是渲染/几何，存档字段一个不加。
 6. 不为「横向挤压」（图钉间距按归一化算、手机画布又窄又长导致横向邻居只有 32dp）做引擎改造——留给九期。
-   本文所有尺寸都受这条约束：默认视角下地块只能比图钉大一圈。
+   本文所有尺寸都受这条约束。
+7. **默认视角改成「贴身」**：打开地图以「我」为中心、缩放 1.8×，像高德打开就在你身边、能看见楼；
+   缩小才看全城（用户 2026-12-26 拍板）。配套：**世界比屏幕大**——内容区外一圈「郊区」渐隐进雾里，
+   拖到头有阻尼回弹，不再一拖就是空白（§4B）。
+8. **附近的人的未读回复用漫画对话框**：头像上方冒一个带小尾巴的气泡，里面是回复的前十几个字，点气泡直接进
+   打招呼会话（用户 2026-12-26 拍板）。
+   - **不设同屏数量上限**，有未读就都显示（用户明确否决了「最多 2~3 个」）；
+   - **未读期间常驻**，已读即收，不做「几秒后自动收起」（用户明确否决了定时收起）；
+   - 只给附近的人冒泡，联系人的未读不冒（联系人未读多，会炸屏）。
 
 ---
 
@@ -27,25 +38,27 @@
 
 **打开地图（浅色微信）**
 
+- 镜头以「我」为中心、放大到 1.8×：眼前是几块**有边界、有楼**的地盘——公寓是几栋板楼、商场是 L 型大楼、
+  学校有操场、公园是带树的绿圆斑；每栋楼有微立体侧面和投影。缩到 1.5× 以下楼消失，只剩地块轮廓。
 - 不再有「浅色外壳 + 黑画布」的割裂：任何主题都是浅纸面；`modern_dark` 是冷灰蓝的纸面，不是黑底。
-- 每个地点脚下能看到一块**有边界的地盘**：公寓是院块、商场是楼块、公园是绿圆斑、小店是小方点——
-  不再被 24dp 的图钉整个盖住。
 - 地图上**没有无名的大绿块**了；绿色只出现在公园类地点脚下和地形「林」。
 - 顶栏世界名不再撞「附近的人」按钮；顶部筛选胶囊下面有一层淡底，地名不再透在胶囊后面；
   左下比例尺是一条细线 + 数字，不是白卡片。
 
+**有人回复我**
+
+- 头像上方冒出漫画气泡，里面是回复的前十几个字，小尾巴指着头像；同地点几个人都有未读就上下叠成一摞。
+- 点气泡直接进那个人的打招呼会话；看完回来气泡就没了。一直不看，气泡一直在。
+
+**拖到地图边上**
+
+- 内容区外面还有一圈「郊区」：路继续往外延伸、越来越淡，零星的树丛和田块越来越稀，最后化进雾里。
+- 拖到雾的边上手指觉得「拖不动了」（有阻力），松手轻柔回弹；不再是一拖就一片空白。
+- 双击 / 捏合缩小：楼没了、小地名没了，整座城连着郊区像一座雾里的岛。
+
 **打开地图（夜间微信）**
 
 - 任何主题都是暗纸面，道路 / 地块 / 水面和纸面拉得开；地名是提亮后的类别色，看得清。
-
-**放大到 1.6× 以上（双击一次就到）**
-
-- 地块里出现楼体：公寓是几栋平行板楼、商场是 L / U 型大楼、学校有操场、宅院是回字形；每栋有微立体侧面和投影。
-  缩小回去楼体消失，只剩地块轮廓。
-
-**看有人的地点**
-
-- 头像环离图钉中心 22dp，不再盖在圆章上。
 
 ---
 
@@ -60,6 +73,9 @@
 | 副标题撞右侧按钮 | `WxTopBar` 标题列整条居中、不避让两端 | `WxKit.kt` `WxTopBar` |
 | 胶囊透明、地名透出来 | 胶囊行没底板；安全区只算 46dp | `WxMapCanvas` chips Row、`WX_MAP_TOP_BAR_DP` |
 | 头像压图钉 | 环半径 17dp < 图钉半径 12 + 头像半径 12 | `WX_MAP_AVATAR_RING_RADIUS_DP` |
+| 新回复只有头像跳 | `replyKeys` 只驱动呼吸环，没有文本预览 | `WechatMapPage` `replyKeys` → `WxMapPersonAvatar` |
+| 一拖就啥也没有 | 拖动无边界（`wxMapApplyGesture` 不夹）；底图 Canvas 与视口同大、在缩放层里，拖出去露父容器底色；雾带只画在内容区内侧 10% | `wxMapApplyGesture`、`WxMapCanvas` 变换层、`drawFogBand` |
+| 打开就是全图、啥都小 | 默认缩放 1.12×，16 个点塞一屏 | `WX_MAP_DEFAULT_SCALE` |
 
 ---
 
@@ -154,6 +170,7 @@ fun wxMapLabelTint(tint: Color, paper: Color): Color =
 
 `WxMapLayoutMath.footprint` 的逻辑不改（形状表 `SHAPE_BLOB / YARD / BLOCK / DOT` 不变）。
 已知限制：横向邻居最近只有 0.09（≈ 32dp），密的地方 L 也会被 cap 到 ≈ 30dp 宽——这是 §0.6 的约束，不是 bug。
+默认视角 1.8× 下这些尺寸在屏幕上再乘 1.8。
 
 **别家的占地是地名障碍，自家的不是**：地块变大后，别的地点的名字不该压在这块地上；但自己的名字
 允许压在自家地块上（默认位就在图钉正下方 22dp，地块半高能到 28dp，把自己的地当障碍会把所有名字推得到处飞）。
@@ -238,7 +255,7 @@ parcelOf = { name ->
 
 ---
 
-## 4. P1 改动明细（第二个提交）：2.5D 楼体，放大才画
+## 4. P1 改动明细（第二个提交）：2.5D 楼体，近景才画
 
 ### 4.1 色板加 5 个字段
 
@@ -294,18 +311,17 @@ data class WxParcel(
 | 大楼 | work, market, station, cinema, gym, hotel, yamen, arena | 1 栋主楼占地块 70%；L：L 形（2 矩形）或 U 形（3 矩形，种子二选一）；lift 3 |
 | 小铺 | restaurant, shop, cafe, bar, teahouse, clinic, stage, alchemy, spring, pavilion, cave, other 及未知 | 1 栋紧凑矩形 lift 1 |
 
-### 4.3 画布：放大到阈值才画楼体
+### 4.3 画布：近景才画楼体
 
 新文件：`app/src/main/java/app/tellev/feature/wechat/map/WxMapParcelCanvas.kt`，一个
 `internal fun DrawScope.drawParcels(layout: WxMapLayout, base: WxMapBaseColors, scale: Float)`，
 从 `drawBaseMap` 的占地段调用（替换掉现在那段 `for (fp in layout.footprints) { … }`）。
 画布在缩放层里，`scale` 只用来让立面厚度和投影保持**恒定屏幕 dp**：偏移量 = `n.dp.toPx() * scale`。
 
-- 阈值：`WxMapCanvas.kt` 加 `internal const val WX_MAP_BUILDING_MIN_SCALE = 1.6f` 和
+- 阈值：`WxMapCanvas.kt` 加 `internal const val WX_MAP_BUILDING_MIN_SCALE = 1.5f` 和
   `internal fun wxMapShowsBuildings(scale: Float): Boolean = scale >= WX_MAP_BUILDING_MIN_SCALE`。
-  默认视角 `WX_MAP_DEFAULT_SCALE = 1.12` 不画；双击一次 ×1.6 ≈ 1.79 → 画。
-- `drawBaseMap` 签名加 `scale: Float`；`WxMapCanvas` 里改成 `Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base, view.scale) }`
-  （捏合过程中每帧重画，纯矢量、十几个地块，开销可忽略）。
+  默认视角 `WX_MAP_DEFAULT_SCALE = 1.8`（§4B 改）→ 默认就画楼；缩到 1.5 以下不画。
+- `drawBaseMap` 签名加 `scale: Float`；调用处传 `view.scale`（捏合过程中每帧重画，纯矢量、十几个地块，开销可忽略）。
 - 绘制顺序（**三遍画**，避免后画的楼把先画的楼的屋顶盖住）：
   1. 地块：`parcelFill` 填充 + `parcelLine` 1dp 描边（公园 `SHAPE_BLOB` 仍 `park + parkTree`）；
   2. 全部楼的投影：`shadow`，偏移 `(+3dp, +4dp) × scale`（圆角 1dp）；
@@ -333,17 +349,263 @@ internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (Wx
 
 ---
 
+## 4A. P2 改动明细（第三个提交）：未读回复的漫画对话框
+
+### 4A.1 数据：人 → 预览一句话（纯函数，JVM 可测）
+
+文件：`WxMapCanvas.kt`（和其它纯函数放一起）
+
+```kotlin
+/** 气泡最多显示的字数（按字符数，超出截断加「…」）。 */
+internal const val WX_MAP_REPLY_PREVIEW_CHARS = 14
+
+/** 一句话预览：换行/连续空白压成单空格，超过 [WX_MAP_REPLY_PREVIEW_CHARS] 个字符截断加「…」；空白返回 ""。 */
+internal fun wxMapReplyPreview(raw: String): String
+
+/**
+ * 每个有未读的附近的人 → 气泡文本。key = wxMapNearbyPersonKey(personId)（与 replyKeys 同口径）。
+ * 优先级：① 对方发过的最后一条文字消息；② 没有就取未看敲门的 knockReason；③ 都没有不出现在结果里。
+ * 只收 !knockSeen 或 unreadOf(personId) > 0 的会话——和页面 replyKeys 的条件完全一致。
+ */
+internal fun wxMapReplyPreviews(views: List<WxGreetingChat>, unreadOf: (String) -> Int): Map<String, String>
+```
+
+「对方发的」= `senderId != WX_ME`；文字消息 = `type == WX_MSG_TEXT && text.isNotBlank()`（两个常量在
+`core/wechat/WechatModels.kt`）。
+
+`WechatMapPage.kt` 在 `replyKeys` 旁边加：
+
+```kotlin
+val replyPreviews = remember(data.chats) {
+    wxMapReplyPreviews(NearbyChatStore.views(data)) { WechatGreetingOps.unreadGreetingCount(data, it) }
+}
+```
+
+传给 `WxMapCanvas(replyPreviews = replyPreviews, onReplyTap = { person -> person.nearbyId?.let { greetingPersonId = it }; selection = null })`
+（`onReplyTap` 是 `WxMapCanvas` 的新参数，默认空实现；语义 = 直接进打招呼会话，不看档案卡）。
+
+### 4A.2 几何（纯函数，JVM 可测）
+
+```kotlin
+/** 气泡高 / 小尾巴高 / 与头像的间隙（dp）。 */
+internal const val WX_MAP_BUBBLE_HEIGHT_DP = 26f
+internal const val WX_MAP_BUBBLE_TAIL_DP = 6f
+internal const val WX_MAP_BUBBLE_GAP_DP = 3f
+internal const val WX_MAP_BUBBLE_ROW_GAP_DP = 4f
+internal const val WX_MAP_BUBBLE_MAX_WIDTH_DP = 150f
+/** 气泡字宽估算（11sp）：全角 11dp、半角 6.6dp；外加左右内边距 16dp。 */
+internal fun wxMapBubbleWidthDp(text: String): Float
+
+/**
+ * 一个图钉上所有气泡的中心（dp，**相对图钉锚点**），下标与 [texts] 对应；[texts] 按people顺序传入。
+ * 默认在头像环上方叠成一摞（第 0 行最靠近头像），整摞的顶端低于顶部安全区时整摞翻到图钉下方
+ * （那里有地名，地名会让位，见 4A.3）。水平方向夹在画布 [4dp, wDp - 4dp] 内。
+ * [pinXDp] / [pinYDp] = 图钉在画布上的 dp 坐标。
+ */
+internal fun wxMapReplyBubbleCentersDp(
+    texts: List<String>,
+    pinXDp: Float,
+    pinYDp: Float,
+    wDp: Float,
+): List<Offset>
+```
+
+算法：
+
+- 不翻转时第 k 行中心 y = `-(环半径 + 头像半径) - 尾巴 - 间隙 - 气泡高/2 - k × (气泡高 + 行距)`
+  （按 §3.6 / §4A.2 的常量 = -56dp 起）；
+  翻转时 y = `(地名默认中心 y + 地名半高 + 4) + 尾巴 + 间隙 + 气泡高/2 + k × (行高 + 行距)`；
+- 翻转条件：`pinYDp + 第 (n-1) 行的顶端 y < WX_MAP_TOP_BAR_DP + 4`；
+- x：`pinXDp`（整摞对着图钉中线，不对着头像槽——同地点多人时气泡对着各自槽位会左右打架），
+  再按 `wxMapBubbleWidthDp(text) / 2` 夹进画布。
+
+### 4A.3 画与点
+
+新文件 `app/src/main/java/app/tellev/feature/wechat/map/WxMapReplyBubble.kt`：
+
+```kotlin
+@Composable
+internal fun WxMapReplyBubble(text: String, tailDown: Boolean, modifier: Modifier = Modifier)
+```
+
+- `Wx.bg2` 底 + 1dp `Wx.line` 描边 + 1.5dp 阴影，圆角 8dp，内边距 8×5dp；文字 11sp `Wx.fg0`，单行省略，
+  `widthIn(max = WX_MAP_BUBBLE_MAX_WIDTH_DP.dp)`；高度固定 `WX_MAP_BUBBLE_HEIGHT_DP`；
+- 小尾巴：6dp 高的小三角，居中贴在气泡下缘（`tailDown = true`）或上缘（翻转到下方时）；
+- 只有**第 0 行**（最靠近头像的那行）带尾巴，上面的行是同一摞的续行，不带。
+
+中心和地名一样**由画布预算、再传进图钉**（`WxMapPin` 自己不知道图钉的 dp 坐标）：
+`WxMapCanvas` 算 `labelOffsets` 的 `remember` 块里，对每个可见图钉取它在 `WX_MAP_AVATAR_RING_MAX`
+个槽位里、有预览的人的文本（`people` 顺序），调 `wxMapReplyBubbleCentersDp`，得到
+`Map<String, List<Offset>>`（地点名 → 各行中心相对图钉的偏移），经 `WxMapPin` 的新参数
+`replyBubbles: List<Pair<String, Offset>>`（personKey → 中心）传入；`WxMapPin` 用和地名一样的
+`graphicsLayer { translationX/Y = 中心 - size/2 }` 落位（在图钉的 Box 里，自动反向缩放）。
+不在前三个槽里的人没有头像，也不冒泡（已知限制）。
+
+**气泡是地名的障碍**：`WxMapCanvas` 算 `labelOffsets` 的 `remember` 块里，对每个可见图钉先算气泡矩形
+（中心 ± `wxMapBubbleWidthDp / 2`、± `WX_MAP_BUBBLE_HEIGHT_DP / 2`，转成 dp 绝对坐标）加进 `extra`；
+片区名避让同样带上。地名自己的气泡也算障碍（翻转时地名会让位）。
+
+**命中**：`targets` 里每个气泡加 `WxMapHitTarget(wxMapHitKey("reply", person.key), cx, cy, 气泡半宽 × 0.9)`
+（中心换回内容坐标：屏幕 dp × density × invScale 的那套换算和头像环一致）；点击 `when` 加
+`"reply" -> people.firstOrNull { it.key == id }?.let(onReplyTap)`。
+
+**常驻**：没有计时器。会话打开（已读）后 `replyPreviews` 自然不含这个人，气泡随重组消失。
+
+---
+
+## 4B. P3 改动明细（第四个提交）：世界外扩 + 默认贴身视角 + 阻尼边界
+
+### 4B.1 常量与默认视角
+
+| 常量 / 函数 | 位置 | 旧 → 新 |
+|---|---|---|
+| `WxMapRules.WORLD_MARGIN` | `WxMapEngine.kt` | **新增 0.35f**：内容区 [0,1] 外每侧的郊区带宽（归一化）；世界矩形 = [-m, 1+m] |
+| `WX_MAP_DEFAULT_SCALE` | `WxMapCanvas.kt` | 1.12f → **1.8f** |
+| `WX_MAP_BUILDING_MIN_SCALE` | `WxMapCanvas.kt`（§4.3） | 1.6f → **1.5f**（本文 §4.3 已按 1.5 写） |
+| `wxMapViewCenteredOn` | `WxMapCanvas.kt` | 夹位范围从「内容区盖满视口」改成「世界矩形盖满视口」（用 4B.2 的 `wxMapPanBounds`） |
+
+首次对准「我」的逻辑（`LaunchedEffect(canvasPx, mePlaceName, layout)`）不变，只是默认比例变了；
+「我」不在本地地图时**改成** `wxMapViewCenteredOn(0.5f, 0.5f, w, h, WX_MAP_DEFAULT_SCALE)`（世界居中），
+而不是现在的 `WxMapViewState(scale = …)` 偏移 0（那会把内容区左上角钉在屏幕左上）。
+
+### 4B.2 拖动边界：阻尼 + 回弹（纯函数，JVM 可测）
+
+```kotlin
+internal data class WxMapPanBounds(val minX: Float, val maxX: Float, val minY: Float, val maxY: Float)
+
+/** 视口偏移允许范围：世界矩形 [-m, 1+m] 必须盖住视口；世界比视口还小时（缩很小）取居中值。 */
+internal fun wxMapPanBounds(width: Float, height: Float, scale: Float): WxMapPanBounds {
+    val m = WxMapRules.WORLD_MARGIN
+    fun axis(len: Float): Pair<Float, Float> {
+        val world = len * (1f + 2f * m) * scale
+        val min = len - world
+        val max = len * m * scale
+        return if (min > max) ((min + max) / 2f) to ((min + max) / 2f) else min to max
+    }
+    val (minX, maxX) = axis(width)
+    val (minY, maxY) = axis(height)
+    return WxMapPanBounds(minX, maxX, minY, maxY)
+}
+
+/** 越界阻尼：超出部分按 1/3 走，最多越过 [maxOver]（屏幕像素）。 */
+internal fun wxMapResist(value: Float, min: Float, max: Float, maxOver: Float): Float = when {
+    value < min -> min - ((min - value) / 3f).coerceAtMost(maxOver)
+    value > max -> max + ((value - max) / 3f).coerceAtMost(maxOver)
+    else -> value
+}
+
+/** 松手 / 一切程序化落位后的硬夹位（无阻尼）。 */
+internal fun wxMapClampToPanBounds(view: WxMapViewState, width: Float, height: Float): WxMapViewState
+```
+
+`WX_MAP_OVERSHOOT_MAX_DP = 80f`（越界上限，换像素乘 density）。
+
+`wxMapApplyGesture` 加三个可选参数 `width: Float = 0f, height: Float = 0f, maxOver: Float = 0f`：
+算完新缩放和新偏移后，**若 `width > 0 && height > 0`**，按**新缩放**取 `wxMapPanBounds(width, height, newScale)`，
+对 x / y 各过一遍 `wxMapResist`。不传时行为和现在完全一样（老测试不动）。
+
+### 4B.3 手势：带结束回调的变换手势
+
+`WxMapCanvas` 的 `detectTransformGestures { … }` 换成手写的 `awaitEachGesture`（照 Compose
+`detectTransformGestures` 源码的结构：`awaitFirstDown(requireUnconsumed = false)` → 循环 `awaitPointerEvent()`，
+`calculateZoom / calculatePan / calculateCentroid`，过 touchSlop 才应用并 `consume`），**唯一区别是循环结束时
+多调一次 `onGestureEnd`**：
+
+```kotlin
+// 手势结束时：硬夹位，320ms 动画回弹（和雾团箭头的动画一个写法）。
+val target = wxMapClampToPanBounds(view, w, h)
+if (target != view) scope.launch { animate(0f, 1f, tween(320)) { t, _ -> view = lerpView(view, target, t) } }
+```
+
+应用手势时传 `width = canvasPx.x.toFloat(), height = canvasPx.y.toFloat(), maxOver = 80dp × density`
+（函数内部按新手势后的缩放算边界，调用方不用自己算）。
+
+双击放大（`onDoubleTap`）和雾团箭头动画、回位钮都走 `wxMapViewCenteredOn` → 已经是新边界。
+
+### 4B.4 底图：画布挪出变换层，内容无限延伸
+
+现在：外层 Box → 变换层 Box(graphicsLayer) → Canvas(drawBaseMap) + 片区名 + 图钉 + 雾带 + 雾团。
+问题：Canvas 只有视口那么大，拖出去就是空的。
+
+改法：
+
+1. 把 `Canvas(Modifier.fillMaxSize()) { drawBaseMap(…) }` **挪到变换层 Box 之前**
+   （外层 Box 的第一个子件），签名改成 `drawBaseMap(layout, base, view: WxMapViewState)`（P1 加的 `scale` 参数
+   换成整个 `view`），在 draw 里手动套变换：
+   ```kotlin
+   drawRect(base.paper)                                   // 先铺满纸面（世界之外也是纸）
+   withTransform({
+       translate(view.offsetX, view.offsetY)
+       scale(view.scale, view.scale, pivot = Offset.Zero)
+   }) {
+       // 原有全部绘制（drawParcels 传 view.scale）+ 4B.5 郊区 + 4B.6 延长路
+   }
+   drawWorldFog(base, view)                               // 4B.7 雾，屏幕空间
+   ```
+   `drawBaseMap` 里所有按归一化坐标 × `size.width / size.height` 的代码不用改。
+   代价：捏合 / 拖动每帧重画底图（纯矢量，可接受）。变换层里的片区名、图钉、「我」、雾团不动。
+2. **删掉** `drawFogBand`（内容区内侧 10% 的雾带）和它的调用——内容区边缘不再是世界边缘，
+   雾改画在世界的最外沿（4B.7）。
+
+### 4B.5 郊区肌理（纯函数出格子，画布只画）
+
+新文件 `app/src/main/java/app/tellev/feature/wechat/map/WxMapOutskirts.kt`：
+
+```kotlin
+internal enum class WxOutskirtsKind { NONE, TREE, GROVE, FIELD }
+internal data class WxOutskirtsCell(val cx: Float, val cy: Float, val kind: WxOutskirtsKind, val r: Float, val t: Float)
+
+/**
+ * 世界矩形 [-m, 1+m] 内、内容区 [0,1] 外的格子（步长 0.1）。cx / cy 归一化；
+ * t = 离内容区的距离 / m（0 = 贴着内容区，1 = 世界边缘），越靠外越空。
+ * 确定性：格子种类只由 (col, row) 的整数哈希决定，不含 Random、不依赖 map.id。
+ */
+internal fun wxMapOutskirtsCells(): List<WxOutskirtsCell>
+```
+
+哈希与密度：`h = (col * 73856093) xor (row * 19349663)`，`u = ((h ushr 1) % 1000) / 1000f`；
+`density = 0.55f - 0.45f * t`；`u < density * 0.22f` → GROVE，`< density * 0.40f` → TREE，`< density` → FIELD，否则 NONE；
+`r` = 0.012~0.03（再由哈希取），FIELD 用 `r × 3`。画法：TREE = 1 颗 `base.parkTree` 圆；GROVE = 3 颗错开；
+FIELD = `base.block` 圆角矩形（alpha 0.6）；全部再乘 `(1f - 0.6f * t)` 的透明度。
+
+### 4B.6 路继续往外延、渐隐
+
+引擎：`WxMapLayout.feeders: List<WxRoadPath>`（`kind = KIND_FEEDER`，新常量）。对每条 main / trunk 路的两端：
+方向 = 最后两点（或首两点）的单位向量，长度 0.30，终点夹在世界矩形 [-m, 1+m] 内；长度 < 0.05 就不要。
+无随机，确定性。
+
+画布：道路之前画 feeders——不用 Stroke 纯色，用沿线渐变画笔：
+`Brush.linearGradient(listOf(roadFill.copy(alpha = 0.9f), roadFill.copy(alpha = 0f)), start = 路端点像素, end = 延长端像素)`，
+宽 4dp；描边层同法 `roadCase` alpha 0.6 → 0，宽 5dp。效果是路伸进郊区越来越淡。
+
+### 4B.7 世界边缘的雾（屏幕空间）
+
+`drawWorldFog(base, view)`：世界矩形四条边在屏幕上的位置
+`left = offsetX - m·w·s`、`right = offsetX + (1+m)·w·s`、`top / bottom` 同理。对每条边，若雾带与视口相交就画：
+
+- 雾带宽度：横向 `0.22 × w × s`、纵向 `0.22 × h × s`；
+- 边以外：`base.fog` 实心矩形（只画落在视口内的部分）；边以内：从 `base.fog` 到透明的线性渐变。
+
+浅色主题的 `fog` 本来就是米白、暗色深灰、水墨米黄，**不另做三套雾**。缩到世界比视口还小时，
+四条边一起出现 → 一座雾里的岛，符合 §1 验收。
+
+### 4B.8 不改的东西
+
+雾团锚点（`FOG_EDGE_MARGIN` 0.06 贴内容区边）、屏幕边缘远方箭头、安全区障碍、标签避让、回位钮位置——都不动。
+
+---
+
 ## 5. 测试清单
 
 跑法：`.\gradlew.bat :app:testDebugUnitTest --tests "app.tellev.core.wechat.map.*" --tests "app.tellev.feature.wechat.WxMapUiTest"`
-（根任务 `test` 不接受 `--tests`），完了再跑一遍全量 `:app:testDebugUnitTest`。
+（根任务 `test` 不接受 `--tests`），每个提交跑一遍自己的用例，四个提交都完后跑一遍全量 `:app:testDebugUnitTest`。
 
 **P0**
 
 - `WxMapUiTest`
   - 新增 `label tint lightens category colours on dark paper and stays on light paper`：
     `wxMapLabelTint(Color(0xFF3F7DD5), Color(0xFF1D1B18))` 每通道 > 原值；用 `Color(0xFFF8F4EC)` 时 `==` 原值。
-  - 新增 `base palette follows wechat mode for every theme`：六个 theme × isDark 两档，
+  - 新增 `base palette follows wechat mode for every theme`：五个 theme × isDark 两档，
     `wxMapBaseColors(t, false).paper.luminance() > 0.5f`、`wxMapBaseColors(t, true).paper.luminance() < 0.2f`
     （含 `modern_dark` 与 `fantasy_parchment`）；`wxMapBaseColors("modern_dark", false) != wxMapBaseColors("modern_warm", false)`。
   - `avatar ring sits on the upper half around the pin`、`safe area reserves …` 用的是常量符号，不用改；
@@ -362,43 +624,73 @@ internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (Wx
   - `building blocks stay inside their footprint`：每栋 `(cx ± halfW, cy ± halfH)` 落在地块矩形内。
   - `park parcels have trees and no blocks, shops have one small block, big venues have one tall block`。
 - `WxMapUiTest`
-  - `buildings appear only above the zoom threshold`：`wxMapShowsBuildings(1.12f)` false、`(1.6f)` true。
+  - `buildings appear only above the zoom threshold`：`wxMapShowsBuildings(1.4f)` false、`(1.5f)` true、
+    `wxMapShowsBuildings(WX_MAP_DEFAULT_SCALE)` true（默认就看得到楼）。
   - `hit radius grows with place size`：S 26 / M 30 / L 36；`size = ""` 时按 type 默认表。
 - 色板新字段：`WxMapUiTest` 里若有构造 `WxMapBaseColors` 的 fake（现在没有）要补字段。
 
-**视觉**：本机模拟器没有 API，theme / 地块 / 楼体的实际效果要真机 + 一张用真实 API 规划的新图；
+**P2（气泡）**——`WxMapUiTest`
+
+- `reply preview collapses whitespace and truncates to 14 characters`：换行压成空格；15 个字符 → 14 个 + 「…」；
+  14 个字符不加；空白 → ""。
+- `reply previews pick the last text from them, else the unseen knock reason`：三条会话：只有我发的 → 不出现；
+  对方有文字 → 那条；没文字但 `!knockSeen` → `knockReason`；`knockSeen && unread == 0` → 不出现。
+- `reply bubbles stack upwards and stay inside the canvas`：两条文本 → 两个中心 y 相差 ≥ 气泡高 + 行距，
+  都在头像环上方；图钉贴左 / 右边时中心 x 的矩形不越出 `[4, wDp - 4]`。
+- `reply bubbles flip below the pin when the stack would hit the top bar`：`pinY = 90dp`、两条 → y > 0。
+
+**P3（外扩 / 视角 / 边界）**——`WxMapUiTest` + `WxMapEngineTest`
+
+- `pan bounds let the viewport roam the whole world`：w 360 / h 780 / s 1.8：`minX = w - 1.7·w·s`、`maxX = 0.35·w·s`；
+  s 0.5（世界比视口小）→ min == max（居中）。
+- `drag past the edge is damped and capped`：越界 90px → 只越 30px；越界 900px → 只越 `maxOver`。
+- `clamp returns an overshot view to the bounds`。
+- `centered on a place never shows outside the world`：对若干 nx / ny / scale 验证偏移在 bounds 内。
+- 既有 `pan moves the viewport without changing scale` / `scale is clamped between 0_6 and 3_0`：
+  `wxMapApplyGesture` 不传 `width / height` 行为不变，应当仍绿。
+- `apply gesture with a viewport damps the overshoot`：传 `width / height / maxOver` 后越界被阻尼（见下一条）。
+- `outskirts cells are deterministic, outside the content area and sparser far away`：两次结果相等；
+  没有 `0 ≤ cx ≤ 1 && 0 ≤ cy ≤ 1` 的格子；内半带（t < 0.5）非 NONE 的格子数 > 外半带。
+- `feeders point outward and stay inside the world`：每条 feeder 的方向与原路端点切向一致，终点在 [-m, 1+m] 内。
+
+**视觉**：本机模拟器没有 API，theme / 地块 / 楼体 / 气泡 / 郊区的实际效果要真机 + 一张用真实 API 规划的新图；
 验收对照 §1。
 
 ---
 
 ## 6. 文件改动清单
 
-| 文件 | P0 | P1 |
-|---|---|---|
-| `feature/wechat/WxTokens.kt` | 色板映射、冷调一对、四套改值、`wxMapLabelTint` | `WxMapBaseColors` 加 5 字段 × 6 套 |
-| `feature/wechat/WxKit.kt` | `WxTopBar` 加 `avoidActions` | — |
-| `feature/wechat/map/WechatMapPage.kt` | 传 `avoidActions = true` | — |
-| `feature/wechat/map/WxMapCanvas.kt` | 地名提亮、占地障碍、删 parks 绘制、公园树点、胶囊底板、`WX_MAP_TOP_BAR_DP`、比例尺减重、环半径 | `drawBaseMap(scale)`、阈值常量、命中半径、调用 `drawParcels` |
-| `feature/wechat/map/WxMapParcelCanvas.kt` | — | **新建** |
-| `core/wechat/map/WxMapEngine.kt` | 占地常量、删 parks | `WxBlock / WxParcel / parcels` 字段、`FEATURE_PARCEL` |
-| `core/wechat/map/WxMapLayoutMath.kt` | 删 `forbiddenGrid / cleanCellClusters` | `parcels()` |
-| `test/…/core/wechat/map/WxMapEngineTest.kt` | 删 parks 用例、补占地断言 | parcels 四条 |
-| `test/…/feature/wechat/WxMapUiTest.kt` | 色板 / 提亮 / 避让 | 阈值 / 命中 |
+| 文件 | P0 | P1 | P2 | P3 |
+|---|---|---|---|---|
+| `feature/wechat/WxTokens.kt` | 色板映射、冷调一对、四套改值、`wxMapLabelTint` | `WxMapBaseColors` 加 5 字段 × 6 套 | — | — |
+| `feature/wechat/WxKit.kt` | `WxTopBar` 加 `avoidActions` | — | — | — |
+| `feature/wechat/map/WechatMapPage.kt` | 传 `avoidActions = true` | — | `replyPreviews`、`onReplyTap` | — |
+| `feature/wechat/map/WxMapCanvas.kt` | 地名提亮、占地障碍、删 parks 绘制、公园树点、胶囊底板、`WX_MAP_TOP_BAR_DP`、比例尺减重、环半径 | `drawBaseMap(scale)`、阈值常量、命中半径、调用 `drawParcels` | `wxMapReplyPreview(s)`、气泡几何、`WxMapPin` 挂气泡、障碍、命中、`reply` 点击 | 默认 1.8×、`wxMapPanBounds / wxMapResist / wxMapClampToPanBounds`、`wxMapApplyGesture` 加视口参数、手势结束回调、Canvas 挪层 + `withTransform`、删 `drawFogBand`、feeders 渐隐、`drawWorldFog` |
+| `feature/wechat/map/WxMapParcelCanvas.kt` | — | **新建** | — | — |
+| `feature/wechat/map/WxMapReplyBubble.kt` | — | — | **新建** | — |
+| `feature/wechat/map/WxMapOutskirts.kt` | — | — | — | **新建** |
+| `core/wechat/map/WxMapEngine.kt` | 占地常量、删 parks | `WxBlock / WxParcel / parcels` 字段、`FEATURE_PARCEL` | — | `WORLD_MARGIN`、`feeders`、`KIND_FEEDER` |
+| `core/wechat/map/WxMapLayoutMath.kt` | 删 `forbiddenGrid / cleanCellClusters` | `parcels()` | — | `feeders()` |
+| `test/…/core/wechat/map/WxMapEngineTest.kt` | 删 parks 用例、补占地断言 | parcels 三条 | — | feeders |
+| `test/…/feature/wechat/WxMapUiTest.kt` | 色板 / 提亮 / 避让 | 阈值 / 命中 | 预览 / 几何 / 翻转 | 边界 / 阻尼 / 郊区 |
 
 **不动**：`WechatMapModels.kt`、`WxMapPlaceTypes.kt`、`WxMapGenerator.kt`（协议与提示词）、`WxMapCards.kt`、
-`_i18n/*.tsv`（没有新词条）、铺开 / 推开 / 路网 / 地形 / 雾团算法、`WxMapSemantic`。
+`NearbyChatStore.kt` / `WechatGreetingOps.kt`（只读它们的现有函数）、`_i18n/*.tsv`（没有新词条）、
+铺开 / 推开 / 地形 / 雾团算法、`WxMapSemantic`。
 
 ---
 
 ## 7. 实施顺序与提交
 
-串行，两个提交，每个提交自己过自己的 `--tests` 子集：
+串行，四个提交，每个提交自己过自己的 `--tests` 子集；**前一个没落地别开下一个**（后者依赖前者的结构）：
 
-1. `feat(wechat): 地图八期底图——主题跟微信明暗 + 冷调色板 + 占地可见 + 删无名绿地 + HUD 避让`
-   （§3 全部）
-2. `feat(wechat): 地图八期楼体——2.5D 楼体放大才画 + 地块色板 + 命中按规模`
+1. `feat(wechat): 地图八期底图——主题跟微信明暗 + 冷调色板 + 占地可见 + 删无名绿地 + HUD 避让`（§3）
+2. `feat(wechat): 地图八期楼体——2.5D 楼体近景才画 + 地块色板 + 命中按规模`（§4）
+3. `feat(wechat): 地图八期气泡——附近的人未读回复漫画对话框（常驻、不限数、点开进会话）`（§4A）
+4. `feat(wechat): 地图八期世界——默认贴身 1.8× + 郊区渐隐 + 路外延 + 阻尼回弹`（§4B）
 
-P1 依赖 P0 的色板结构，不要并行。工作区若有别的会话的未提交改动，提交只挑上表文件。
+P3 的默认缩放改成 1.8 后，楼体阈值 1.5 才「默认就画楼」——这是 §0.2 / §0.7 的组合结果，不要在 P1 就改默认缩放。
+工作区若有别的会话的未提交改动，提交只挑上表文件。
 
 ---
 
@@ -408,7 +700,12 @@ P1 依赖 P0 的色板结构，不要并行。工作区若有别的会话的未�
 - 删 `parks` 会动 `WxMapEngineTest`，是有意的；不要为了过测试把 parks 加回来。
 - 占地在密的图里仍会被 cap 到 ≈ 30dp 宽——横向挤压是九期的事，不要去改 `PLACE_GAP / SPREAD_*`。
 - 色值是设计稿给的，真机看过若觉得暗色板某处仍偏灰，只调对应字段，不要改结构。
-- `WxMapCanvas.kt` 已 2300+ 行：楼体绘制必须放新文件，几何必须放 `core/wechat/map`，别往画布里塞算法。
+- `WxMapCanvas.kt` 已 2300+ 行：楼体 / 气泡 / 郊区绘制必须各放新文件，几何必须放 `core/wechat/map` 或
+  画布文件顶部的纯函数区，别往 Composable 里塞算法。
+- 气泡：**不要加计时器、不要加上限**（§0.8）；不同图钉的气泡之间不做互相避让（ rare，已知限制）。
+- P3 的手势改造是画布结构性改动，碰 `pointerInput` 时保留 `detectTapGestures` 那个 `pointerInput` 不动；
+  回弹动画和雾团箭头用同一个 `animate` 写法。
+- `drawFogBand` 删除后别留死代码；`wxMapApplyGesture` 不传 `width / height` 的老行为必须不变。
 - 并行会话：`WxMapCanvas.kt` / `WxTokens.kt` 这期只有一个人改。
 
 ---
@@ -424,26 +721,34 @@ P1 依赖 P0 的色板结构，不要并行。工作区若有别的会话的未�
 ```text
 你在 tellev（Android Kotlin + Jetpack Compose，Windows，Gradle 用 .\gradlew.bat）里实装「微信地图八期改造」。
 设计文档：docs/WECHAT_MAP_V8_DESIGN.md ——先完整读一遍，§0 是已拍板的决定，照做，不要重新讨论。
+四个提交按 §7 顺序做（§3 → §4 → §4A → §4B），前一个没提交完别开下一个。
 再读这些代码文件（改动都在它们里面）：
 - app/src/main/java/app/tellev/feature/wechat/WxTokens.kt（WxMapBaseColors / wxMapBaseColors / wxMapBaseColorsFor）
 - app/src/main/java/app/tellev/feature/wechat/WxKit.kt（WxTopBar）
-- app/src/main/java/app/tellev/feature/wechat/map/WechatMapPage.kt（WxTopBar 调用处）
-- app/src/main/java/app/tellev/feature/wechat/map/WxMapCanvas.kt（drawBaseMap / WxMapPin / WxMapScaleBarView /
-  chips Row / labelOffsets 的 remember 块 / targets / WX_MAP_AVATAR_RING_RADIUS_DP / WX_MAP_TOP_BAR_DP）
+- app/src/main/java/app/tellev/feature/wechat/map/WechatMapPage.kt（WxTopBar 调用处 / replyKeys / WxMapCanvas 调用处）
+- app/src/main/java/app/tellev/feature/wechat/map/WxMapCanvas.kt（WxMapCanvas / drawBaseMap / drawFogBand /
+  WxMapPin / WxMapScaleBarView / chips Row / labelOffsets 的 remember 块 / targets / 手势 pointerInput /
+  wxMapApplyGesture / wxMapViewCenteredOn / WX_MAP_DEFAULT_SCALE / WX_MAP_AVATAR_RING_RADIUS_DP / WX_MAP_TOP_BAR_DP）
+- app/src/main/java/app/tellev/feature/wechat/map/WxMapCards.kt（只看 onPersonTap 的语义，不改）
 - app/src/main/java/app/tellev/core/wechat/map/WxMapEngine.kt（WxMapRules / WxMapLayout / parks 段 / FEATURE_*）
 - app/src/main/java/app/tellev/core/wechat/map/WxMapLayoutMath.kt（footprint / forbiddenGrid / cleanCellClusters）
 - app/src/main/java/app/tellev/core/wechat/map/WxMapPlaceTypes.kt（类型表 / WxMapPlaceSizes）
+- app/src/main/java/app/tellev/core/wechat/NearbyChatStore.kt、WechatGreetingOps.kt（只读 views / unreadGreetingCount）
 - app/src/test/java/app/tellev/core/wechat/map/WxMapEngineTest.kt
 - app/src/test/java/app/tellev/feature/wechat/WxMapUiTest.kt
 
 背景一句话：七期地图在真机上看着「干巴巴」——占地层比图钉还小被盖住、无名的老 parks 绿块抢戏、
-AI 选了 modern_dark 后画布强制黑底配浅色外壳、地名类别色在暗纸上看不清、顶栏副标题撞按钮、头像压图钉。
-八期就是修这些，不碰协议/提示词/铺开算法/i18n。
+AI 选了 modern_dark 后画布强制黑底配浅色外壳、地名类别色在暗纸上看不清、顶栏副标题撞按钮、头像压图钉；
+拖动没边界一出画布就空白、默认全图塞一屏啥都小；附近的人的新回复只有头像跳。
+八期按四个提交修这些，不碰协议/提示词/铺开算法/i18n/存档字段。
 
-做法：严格按设计文档 §3（第一个提交）→ §4（第二个提交）→ §5 补测试。每步：
+用户明确否决过、别自作主张加回来的：气泡的同屏数量上限、气泡的定时自动收起、
+modern_dark 强制暗底、把 parks 加回来、动 PLACE_GAP / SPREAD_*。
+
+做法：严格按设计文档 §3 → §4 → §4A → §4B，每步补 §5 对应的测试。每步跑：
   .\gradlew.bat :app:testDebugUnitTest --tests "app.tellev.core.wechat.map.*" --tests "app.tellev.feature.wechat.WxMapUiTest"
-两步都完后跑一遍 .\gradlew.bat :app:testDebugUnitTest（CreationViewModelPersistenceTest / ChatSessionManagementTest
+四步都完后跑一遍 .\gradlew.bat :app:testDebugUnitTest（CreationViewModelPersistenceTest / ChatSessionManagementTest
 偶发 flaky，单独重跑即绿）。每个提交只含自己改的文件；工作区里若有别人的未提交改动不要碰。
 不用进计划模式，直接做；做完把 docs/WECHAT_MAP_V8_DESIGN.md 顶部状态改成「实装完毕」并在 §9 写实施纪事，
-随第二个提交一起提。不要 push、不要打包、不要发 release。
+随第四个提交一起提。不要 push、不要打包、不要发 release。
 ```
