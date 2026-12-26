@@ -86,7 +86,32 @@ data class WxRoadSeg(
     val b: WxPoint,
     val major: Boolean,
     val alpha: Float,
+    /** 有名字的路（两侧街区共用同一个 `road` 名的切缝）；空 = 无名切缝（2026-12-26）。 */
+    val name: String = "",
+    /** 路级（[WxMapRoadLevels]）：0 巷/无名，1 路/街，2 大道/大街。 */
+    val level: Int = 0,
 )
+
+/**
+ * 路级（2026-12-26）：AI 给的路名带「大道 / 大街 / 路 / 街 / 巷 / 弄」，
+ * 按名字后缀决定画多宽——「镜花大道」画成小路的问题靠这一档修正。
+ * 只是渲染档位，不改数据里的 `road` 名。
+ */
+object WxMapRoadLevels {
+    const val LANE = 0
+    const val STREET = 1
+    const val AVENUE = 2
+
+    fun of(name: String): Int {
+        val n = name.trim()
+        if (n.isEmpty()) return LANE
+        return when {
+            n.contains("大道") || n.contains("大街") -> AVENUE
+            n.contains("巷") || n.contains("弄") || n.contains("径") -> LANE
+            else -> STREET
+        }
+    }
+}
 
 data class WxTree(val x: Float, val y: Float, val r: Float, val variant: Int)
 

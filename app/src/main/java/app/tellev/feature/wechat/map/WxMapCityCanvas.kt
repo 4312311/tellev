@@ -34,6 +34,7 @@ import app.tellev.core.wechat.map.WxRoadSeg
 import app.tellev.core.wechat.map.WxSeaShape
 import app.tellev.core.wechat.map.WxTree
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
+import app.tellev.core.wechat.map.WxMapRoadLevels
 import app.tellev.core.wechat.map.WxMapRules
 import app.tellev.core.wechat.map.WxMapRoadMode
 import app.tellev.core.wechat.map.WxMapRoofStyle
@@ -561,31 +562,49 @@ internal fun wxMapClipPolylineToPolygon(points: List<WxPoint>, poly: List<WxPoin
 // ----------------------------------------------------------------------
 
 private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: String = WxMapRoadMode.URBAN) {
-    fun segs(major: Boolean) = city.roadSegs.filter { it.major == major }
     fun roadPath(r: WxRoadSeg) = Path().apply { moveTo(r.a.x, r.a.y); lineTo(r.b.x, r.b.y) }
     val coastPath = city.coastRoad?.let { polyPathWx(it) }
+    // 路级 → 宽度（2026-12-26）：大道/大街最宽（带中心虚线）、路/街次之、巷/无名最窄。
+    // 原先「镜花大道」这类路名贴的切缝按支路宽度画，名字和宽度对不上。
+    fun caseW(r: WxRoadSeg): Float = when {
+        r.major || r.level >= WxMapRoadLevels.AVENUE -> 19.5f
+        r.level == WxMapRoadLevels.STREET -> 11.5f
+        else -> 9f
+    }
+    fun fillW(r: WxRoadSeg): Float = when {
+        r.major || r.level >= WxMapRoadLevels.AVENUE -> 15.8f
+        r.level == WxMapRoadLevels.STREET -> 8.8f
+        else -> 6.4f
+    }
     if (roadMode == WxMapRoadMode.TRAILS) {
         // 仙侠山道（2026-12-26）：土路窄一档、路缘更淡、不画中心虚线，和城市铺装路一眼能分开。
-        for (r in segs(false)) drawPath(roadPath(r), cc.roadCase.a(r.alpha * 0.9f), style = Stroke(7f, cap = StrokeCap.Round))
-        for (r in segs(true)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(10f, cap = StrokeCap.Round))
+        fun caseT(r: WxRoadSeg): Float = when {
+            r.major || r.level >= WxMapRoadLevels.AVENUE -> 10f
+            r.level == WxMapRoadLevels.STREET -> 7f
+            else -> 5.4f
+        }
+        fun fillT(r: WxRoadSeg): Float = when {
+            r.major || r.level >= WxMapRoadLevels.AVENUE -> 7f
+            r.level == WxMapRoadLevels.STREET -> 4.6f
+            else -> 3.4f
+        }
+        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadCase.a(r.alpha * 0.9f), style = Stroke(caseT(r), cap = StrokeCap.Round))
         coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(11f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-        for (r in segs(false)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(4.6f, cap = StrokeCap.Round))
-        for (r in segs(true)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(7f, cap = StrokeCap.Round))
+        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(fillT(r), cap = StrokeCap.Round))
         coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         return
     }
     // Pass 1：全部路缘描边（支路 / 主干道 / 滨海大道），交叉口融在一起。
-    for (r in segs(false)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(11.5f, cap = StrokeCap.Round))
-    for (r in segs(true)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(19.5f, cap = StrokeCap.Round))
+    for (r in city.roadSegs) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(caseW(r), cap = StrokeCap.Round))
     coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(21.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     // Pass 2：全部路面。
-    for (r in segs(false)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(8.8f, cap = StrokeCap.Round))
-    for (r in segs(true)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(15.8f, cap = StrokeCap.Round))
+    for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(fillW(r), cap = StrokeCap.Round))
     coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(17.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     // Pass 3：主干道与滨海大道中心虚线。
     val dash = Stroke(1.15f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-    for (r in segs(true)) {
+    for (r in city.roadSegs) {
         if (r.alpha < 0.35f) continue
+        if (!r.major && r.level < WxMapRoadLevels.AVENUE) continue
         drawPath(roadPath(r), cc.roadDash.a(r.alpha), style = dash)
     }
     coastPath?.let { drawPath(it, cc.roadDash, style = dash) }
@@ -596,9 +615,10 @@ private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: 
 // ----------------------------------------------------------------------
 
 private fun DrawScope.drawRoadLabels(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
-    // 光晕描边以字轮廓为中心，太粗会吃掉字身显得加粗（2026-12-26 用户反馈「深灰又粗」）：2px 足够。
-    val style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Normal)
-    val halo = Stroke(2f, join = StrokeJoin.Round)
+    // 光晕描边以字轮廓为中心，太粗会吃掉字身显得加粗（2026-12-26 用户两次反馈「深灰又粗」）：
+    // 2px → 1.2px、10sp → 9.5sp、字重 Light，字身不再被描边撑胖。
+    val style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Light)
+    val halo = Stroke(1.2f, join = StrokeJoin.Round)
     for (rl in city.roadLabels) {
         val layout: TextLayoutResult = textMeasurer.measure(AnnotatedString(rl.name), style)
         withTransform({

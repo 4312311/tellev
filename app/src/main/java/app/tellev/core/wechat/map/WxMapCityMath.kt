@@ -458,7 +458,7 @@ internal object WxMapCityMath {
         var theta = 0f
     }
 
-    private class RawSeg(val a: WxPoint, val b: WxPoint, val outer: Boolean)
+    private class RawSeg(val a: WxPoint, val b: WxPoint, val outer: Boolean, val name: String = "")
 
     private class Block(
         val item: Item,
@@ -736,7 +736,12 @@ internal object WxMapCityMath {
                     nY,
                 )
                 if (res.cut.isNotEmpty() && res.left.size >= 3 && res.right.size >= 3) {
-                    localSegs += RawSeg(fromLocal(res.cut[0], theta), fromLocal(res.cut[1], theta), false)
+                    // 两侧街区共用同一个路名 → 这条切缝就是有名字的路（大道 / 街 / 巷），
+                    // 供路级宽度与路名落位用（2026-12-26「镜花大道画成小路」修复）。
+                    val leftRoads = leftItems.map { it.first.road }.filter { it.isNotBlank() }.toSet()
+                    val rightRoads = rightItems.map { it.first.road }.filter { it.isNotBlank() }.toSet()
+                    val sharedRoad = (leftRoads intersect rightRoads).singleOrNull().orEmpty()
+                    localSegs += RawSeg(fromLocal(res.cut[0], theta), fromLocal(res.cut[1], theta), false, sharedRoad)
                     splitCore(res.left, leftItems)
                     splitCore(res.right, rightItems)
                 } else {
@@ -857,7 +862,14 @@ internal object WxMapCityMath {
                     if (hStr > 0.22f) alpha *= max(0f, 1f - (hStr - 0.22f) * 1.9f)
                     if (seg.outer) alpha *= 0.68f
                     if (alpha < 0.04f) continue
-                    out += WxRoadSeg(clipped.first, clipped.second, major, alpha)
+                    out += WxRoadSeg(
+                        clipped.first,
+                        clipped.second,
+                        major,
+                        alpha,
+                        name = seg.name,
+                        level = WxMapRoadLevels.of(seg.name),
+                    )
                 }
             }
             return out
@@ -886,10 +898,27 @@ internal object WxMapCityMath {
             trees += WxTree(tx, ty, 5.5f + rngStreet.next() * 2.2f, (rngStreet.next() * 3f).toInt())
         }
 
-        // ⑨ 路名：每个路名只标一次，贴在该路某个街区最靠上的那条边。
-        // 路名贴在街区**未细分**的多边形边上（细分后边都 ≤ 40px，没法找「最长边」），中点再 warp 回弯后的位置。
+        // ⑨ 路名：优先贴在「有名字的切缝」上（两侧街区共用同一个 road 名），
+        // 这样「镜花大道」会标在真正叫这个名字的路上；没有同名切缝的退回街区边缘。
         val roadLabels = ArrayList<WxRoadLabel>()
         val seenRoads = HashSet<String>()
+        val namedSegs = HashMap<String, WxRoadSeg>()
+        for (seg in minorRoads + majorRoads) {
+            if (seg.name.isBlank() || seg.alpha < 0.35f) continue
+            val len = hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y)
+            val old = namedSegs[seg.name]
+            val oldLen = old?.let { hypot(it.b.x - it.a.x, it.b.y - it.a.y) } ?: -1f
+            if (old == null || len > oldLen) namedSegs[seg.name] = seg
+        }
+        for ((rn, seg) in namedSegs) {
+            seenRoads += rn
+            var ang = atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x)
+            if (ang > Math.PI.toFloat() / 2f) ang -= Math.PI.toFloat()
+            if (ang < -Math.PI.toFloat() / 2f) ang += Math.PI.toFloat()
+            val m = WxPoint((seg.a.x + seg.b.x) * 0.5f, (seg.a.y + seg.b.y) * 0.5f - 9f)
+            if (terrain.seaSignedDist(m.x, m.y) < -26f) roadLabels += WxRoadLabel(rn, m.x, m.y, ang)
+        }
+        // 兜底：只在一个街区出现的路名，贴在该街区**未细分**多边形最靠上的长边上。
         for ((item, poly) in labelPolys) {
             val rn = item.road
             if (rn.isBlank() || !seenRoads.add(rn)) continue

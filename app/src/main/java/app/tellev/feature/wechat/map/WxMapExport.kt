@@ -82,7 +82,7 @@ private val EXPORT_FIELDS: JsonObject = buildJsonObject {
     put("city", JsonPrimitive("九期城市几何：陆地按片区 → 街区递归切分，切缝就是路；楼 2.5D 立在街区里。这一段里所有坐标 / 尺寸都是**世界像素**（city.worldPx = [1560, 3432]），换成归一化 = x / 1560、y / 3432。"))
     put("city.parcels[]", JsonPrimitive("一个地点一块街区：polygon = 街区多边形（已 warp）；theta = 街区朝向（弧度）；box = 街区里最大的安全对齐矩形（局部坐标 uC / vC / w / d，世界像素）；center = 图钉落点。"))
     put("city 局部坐标 → 世界像素", JsonPrimitive("先转正：x = u·cosθ − v·sinθ，y = u·sinθ + v·cosθ；再手绘微弯 warp：x' = x + sin(y·0.0027 + 0.35)·40 + cos(x·0.0014)·12，y' = y + cos(x·0.0024 − 0.25)·30 + sin(y·0.0015)·10。楼体 boxes 与 decals 的 u / v / w / d / theta 都走这一套。"))
-    put("city.roads[]", JsonPrimitive("路段：a / b 两端点，major = 片区之间的主干道（宽），alpha = 离地点远近的渐隐（郊区路淡）。"))
+    put("city.roads[]", JsonPrimitive("路段：a / b 两端点，major = 片区之间的主干道（宽），alpha = 离地点远近的渐隐（郊区路淡）；name = 有名字的路（两侧街区共用路名），level = 0 巷 / 1 路·街 / 2 大道·大街（按 level 画宽度）。"))
     put("city.props", JsonPrimitive("键 = 地点名。boxes = 2.5D 楼（u / v / w / d / h 世界像素，style = normal / glass / villa，roof = hospital_cross / skylight / awning，accent = 三面色覆盖 #AARRGGBB）；trees = 街区里的树；decals = 贴地装饰（open_plaza 铺装 / park_pond 池塘 / track 跑道 / parking 停车位 / station_rails 铁轨 / cafe_tables 咖啡座）。"))
     put("city.sea / hills / trees / roadLabels", JsonPrimitive("sea = 海岸线采样 coast（side 方位）；hills = 径向渐变绿坡；trees = 行道树 + 山丘树 + 街心绿地树（渲染时与楼一起按 y 排序）；roadLabels = 沿路走向的路名。"))
     put("layout.terrain[].points", JsonPrimitive("含义随 type 变：sea = 海岸带多边形；river = 中心线；mountain = 山脊折线；forest = 树点阵。"))
@@ -289,6 +289,8 @@ private fun cityJson(c: WxMapCity): JsonObject = buildJsonObject {
             put("b", px(r.b.x, r.b.y))
             put("major", JsonPrimitive(r.major))
             put("alpha", JsonPrimitive(r.alpha))
+            put("name", JsonPrimitive(r.name))
+            put("level", JsonPrimitive(r.level))
         }
     }))
     put("trees", JsonArray(c.trees.map { t ->

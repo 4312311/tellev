@@ -650,6 +650,33 @@ class WxMapEngineTest {
         assertEquals(1, props.getValue("凉亭").boxes.size)
     }
 
+    @Test fun `road names classify into avenue street and lane`() {
+        assertEquals(WxMapRoadLevels.AVENUE, WxMapRoadLevels.of("镜花大道"))
+        assertEquals(WxMapRoadLevels.AVENUE, WxMapRoadLevels.of("人民大街"))
+        assertEquals(WxMapRoadLevels.STREET, WxMapRoadLevels.of("镜花北路"))
+        assertEquals(WxMapRoadLevels.STREET, WxMapRoadLevels.of("梧桐路"))
+        assertEquals(WxMapRoadLevels.LANE, WxMapRoadLevels.of("镜花南巷"))
+        assertEquals(WxMapRoadLevels.LANE, WxMapRoadLevels.of(""))
+    }
+
+    @Test fun `blocks sharing a road name tag the cut as a named road`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "镜花公寓", type = "apartment", size = "M", x = 0.45f, y = 0.35f, road = "镜花大道"),
+                WxPlace(name = "镜花商店", type = "shop", size = "S", x = 0.55f, y = 0.35f, road = "镜花大道"),
+                WxPlace(name = "镜花咖啡", type = "cafe", size = "S", x = 0.45f, y = 0.5f, road = "镜花大道"),
+                WxPlace(name = "梧桐公园", type = "park", size = "M", x = 0.6f, y = 0.5f, road = "梧桐路"),
+            ),
+        )
+        val city = engine.layout(world).city ?: error("city missing")
+        val named = city.roadSegs.filter { it.name.isNotBlank() }
+        assertTrue("named segments ${named.map { it.name }}", named.any { it.name == "镜花大道" })
+        // 路的 name 与 level 必须一致（渲染按 level 取宽度）。
+        assertTrue(named.all { WxMapRoadLevels.of(it.name) == it.level })
+        // 路名标签贴在具名切缝上，不再是随便挑一条街区边。
+        assertTrue(city.roadLabels.any { it.name == "镜花大道" })
+    }
+
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {
         val a = WxPoint(0f, 0f)
         val b = WxPoint(0.5f, 0f)
