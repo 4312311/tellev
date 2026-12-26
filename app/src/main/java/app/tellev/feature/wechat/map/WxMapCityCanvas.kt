@@ -451,8 +451,9 @@ private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors) {
 // ----------------------------------------------------------------------
 
 private fun DrawScope.drawRoadLabels(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
-    val style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.Normal)
-    val halo = Stroke(3f, join = StrokeJoin.Round)
+    // 光晕描边以字轮廓为中心，太粗会吃掉字身显得加粗（2026-12-26 用户反馈「深灰又粗」）：2px 足够。
+    val style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Normal)
+    val halo = Stroke(2f, join = StrokeJoin.Round)
     for (rl in city.roadLabels) {
         val layout: TextLayoutResult = textMeasurer.measure(AnnotatedString(rl.name), style)
         withTransform({

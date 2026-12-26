@@ -599,7 +599,7 @@ val WxMapCityWarmLight = WxMapCityColors(
     glassRight = Color(0xFF759DB7),
     windowLine = Color(0x66746C5E),
     glassLine = Color(0x80FFFFFF),
-    roadLabel = Color(0xFF8B8376),
+    roadLabel = Color(0xFFA69D8E),
     labelHalo = Color(0xF2FFFFFF),
     vignette = Color(0xFAF4F0E6),
 )
@@ -634,7 +634,7 @@ val WxMapCityCoolLight = WxMapCityColors(
     glassRight = Color(0xFF759DB7),
     windowLine = Color(0x665E6A74),
     glassLine = Color(0x80FFFFFF),
-    roadLabel = Color(0xFF7C848C),
+    roadLabel = Color(0xFF9AA2AA),
     labelHalo = Color(0xF2FFFFFF),
     vignette = Color(0xFAF2F5F7),
 )
@@ -669,7 +669,7 @@ val WxMapCityDark = WxMapCityColors(
     glassRight = Color(0xFF273D4B),
     windowLine = Color(0x661A1714),
     glassLine = Color(0x66C8DCE8),
-    roadLabel = Color(0xFF9A9285),
+    roadLabel = Color(0xFFABA396),
     labelHalo = Color(0xF2262320),
     vignette = Color(0xFA1D1B18),
 )
