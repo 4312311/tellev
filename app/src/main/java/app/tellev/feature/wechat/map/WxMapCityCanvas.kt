@@ -34,6 +34,11 @@ import app.tellev.core.wechat.map.WxSeaShape
 import app.tellev.core.wechat.map.WxTree
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
 import app.tellev.core.wechat.map.WxMapRules
+import app.tellev.core.wechat.map.WxMapRoadMode
+import app.tellev.core.wechat.map.WxMapRoofStyle
+import app.tellev.core.wechat.map.WxMapTheme
+import app.tellev.core.wechat.map.wxMapRoadMode
+import app.tellev.core.wechat.map.wxMapRoofStyle
 import app.tellev.feature.wechat.WxMapBaseColors
 import app.tellev.feature.wechat.WxMapCityColors
 import kotlin.math.PI
@@ -58,7 +63,11 @@ internal fun DrawScope.drawCityBaseMap(
     view: WxMapViewState,
     dimmed: Set<String>,
     textMeasurer: TextMeasurer,
+    /** 地图主题：决定屋顶画法（平顶 / 青瓦双坡 / 砖红双坡）与道路画法（都市 / 仙侠土路）。 */
+    theme: String = WxMapTheme.MODERN_WARM,
 ) {
+    val roofStyle = wxMapRoofStyle(theme)
+    val roadMode = wxMapRoadMode(theme)
     drawRect(base.paper)
     // 归一化层（与图钉 / 雾团同一套数学）：郊区肌理 + 山脊线 / 林点，压在城下面。
     withTransform({
@@ -102,14 +111,14 @@ internal fun DrawScope.drawCityBaseMap(
             scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
         }) {
             drawSea(city, cc)
-            drawRoads(city, cc)
+            drawRoads(city, cc, roadMode)
             for (blk in city.parcels) {
                 val props = city.props[blk.placeName] ?: continue
                 val a = dimAlpha(blk.placeName, dimmed)
                 for (d in props.decals) drawDecal(d, cc, a)
             }
             if (view.scale >= 0.72f) drawRoadLabels(city, cc, textMeasurer)
-            drawPropsQueue(city, cc, dimmed, view.scale)
+            drawPropsQueue(city, cc, dimmed, view.scale, roofStyle)
         }
     }
     drawWorldFog(base, view)
@@ -425,10 +434,20 @@ private fun coastXAt(sea: WxSeaShape, y: Float): Float {
 // 路网
 // ----------------------------------------------------------------------
 
-private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors) {
+private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: String = WxMapRoadMode.URBAN) {
     fun segs(major: Boolean) = city.roadSegs.filter { it.major == major }
     fun roadPath(r: WxRoadSeg) = Path().apply { moveTo(r.a.x, r.a.y); lineTo(r.b.x, r.b.y) }
     val coastPath = city.coastRoad?.let { polyPathWx(it) }
+    if (roadMode == WxMapRoadMode.TRAILS) {
+        // 仙侠山道（2026-12-26）：土路窄一档、路缘更淡、不画中心虚线，和城市铺装路一眼能分开。
+        for (r in segs(false)) drawPath(roadPath(r), cc.roadCase.a(r.alpha * 0.9f), style = Stroke(7f, cap = StrokeCap.Round))
+        for (r in segs(true)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(10f, cap = StrokeCap.Round))
+        coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(11f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        for (r in segs(false)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(4.6f, cap = StrokeCap.Round))
+        for (r in segs(true)) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(7f, cap = StrokeCap.Round))
+        coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        return
+    }
     // Pass 1：全部路缘描边（支路 / 主干道 / 滨海大道），交叉口融在一起。
     for (r in segs(false)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(11.5f, cap = StrokeCap.Round))
     for (r in segs(true)) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(19.5f, cap = StrokeCap.Round))
@@ -549,6 +568,67 @@ private fun DrawScope.drawDecal(d: WxGroundDecal, cc: WxMapCityColors, alpha: Fl
                 }
             }
         }
+        // ---- 古代 / 修仙专属装饰（2026-12-26） ----
+        WxGroundDecal.WALL_RING -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                val r = min(6f, min(d.w, d.d) * 0.1f)
+                // 墙基阴影在右下，墙体偏亮，读起来像一圈围合的院墙。
+                drawRoundRect(
+                    Color.Black.copy(alpha = 0.10f * alpha),
+                    Offset(-d.w / 2f + 2.5f, -d.d / 2f + 2.5f),
+                    Size(d.w, d.d),
+                    CornerRadius(r),
+                    style = Stroke(2.2f),
+                )
+                drawRoundRect(
+                    cc.bldgLeft.a(alpha * 0.95f),
+                    Offset(-d.w / 2f, -d.d / 2f),
+                    Size(d.w, d.d),
+                    CornerRadius(r),
+                    style = Stroke(2.2f),
+                )
+            }
+        }
+        WxGroundDecal.ROCK_FACE -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                // 三块叠起来的石壁：深→浅，顶上一块亮面。
+                drawOval(cc.bldgRight.a(alpha), Offset(-d.w / 2f, -d.d * 0.20f), Size(d.w, d.d * 1.10f))
+                drawOval(cc.bldgLeft.a(alpha * 0.90f), Offset(-d.w * 0.38f, -d.d * 0.05f), Size(d.w * 0.62f, d.d * 0.80f))
+                drawOval(cc.bldgTop.a(alpha * 0.50f), Offset(-d.w * 0.10f, -d.d * 0.25f), Size(d.w * 0.45f, d.d * 0.50f))
+            }
+        }
+        WxGroundDecal.RAISED_STAGE -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                drawRect(Color.Black.copy(alpha = 0.12f * alpha), Offset(-d.w / 2f + 3f, -d.d / 2f + 3f), Size(d.w, d.d))
+                drawRect(cc.paving.a(alpha), Offset(-d.w / 2f, -d.d / 2f), Size(d.w, d.d))
+                drawRect(
+                    cc.bldgRight.a(alpha * 0.35f),
+                    Offset(-d.w / 2f, -d.d / 2f),
+                    Size(d.w, d.d),
+                    style = Stroke(1.8f),
+                )
+                // 前沿台阶。
+                drawLine(
+                    Color.White.copy(alpha = 0.50f * alpha),
+                    Offset(-d.w * 0.18f, d.d * 0.5f),
+                    Offset(d.w * 0.18f, d.d * 0.5f),
+                    2f,
+                )
+            }
+        }
+        WxGroundDecal.FURNACE -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                val r = min(d.w, d.d) / 2f
+                drawCircle(Color(0xFFFFB84D).copy(alpha = 0.22f * alpha), r * 1.6f, Offset.Zero)
+                drawCircle(Color(0xFF8A6A4A).a(alpha), r, Offset.Zero)
+                drawCircle(Color(0xFFFFD98A).a(alpha), r * 0.55f, Offset.Zero)
+                drawCircle(cc.bldgTop.a(alpha), r * 0.30f, Offset(0f, -r * 0.45f))
+            }
+        }
     }
 }
 
@@ -574,7 +654,14 @@ private fun boxCorners(u: Float, v: Float, w: Float, d: Float, theta: Float): Li
         .map { WxMapCityMath.warp(WxMapCityMath.fromLocal(it, theta)) }
 }
 
-private fun DrawScope.drawBox25D(b: WxBoxProp, cc: WxMapCityColors, alpha: Float, detail: Boolean) {
+private fun DrawScope.drawBox25D(
+    b: WxBoxProp,
+    cc: WxMapCityColors,
+    alpha: Float,
+    detail: Boolean,
+    /** 主题屋顶画法：现代平顶 / 青瓦双坡 / 砖红双坡。玻璃楼与非普通楼体不受影响。 */
+    roofStyle: String = WxMapRoofStyle.MODERN,
+) {
     val pts = boxCorners(b.u, b.v, b.w, b.d, b.theta).map { Offset(it.x, it.y) }
     val h = b.h
     val shX = h * 0.44f
@@ -630,14 +717,20 @@ private fun DrawScope.drawBox25D(b: WxBoxProp, cc: WxMapCityColors, alpha: Float
     val centerTop = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(b.u, b.v), b.theta))
     val center = Offset(centerTop.x, centerTop.y - h)
 
-    if (b.style == WxBoxProp.STYLE_VILLA) {
-        // 坡屋顶：屋脊沿 u 方向，两坡一明一暗。
+    val pitched = b.style == WxBoxProp.STYLE_VILLA ||
+        (roofStyle != WxMapRoofStyle.MODERN && b.style == WxBoxProp.STYLE_NORMAL)
+    if (pitched) {
+        // 坡屋顶：屋脊沿 u 方向，两坡一明一暗。现代主题的宅院沿用暖褐瓦；
+        // 古代 / 修仙 / 西幻主题的普通楼体按色板的楼顶色（青瓦 / 砖红）画。
+        val base = if (roofStyle == WxMapRoofStyle.MODERN) Color(0xFFB88B6A) else col.top
         val ridgeH = min(15f, min(b.w, b.d) * 0.38f)
         val midA = Offset((top[0].x + top[3].x) * 0.5f, (top[0].y + top[3].y) * 0.5f - ridgeH)
         val midB = Offset((top[1].x + top[2].x) * 0.5f, (top[1].y + top[2].y) * 0.5f - ridgeH)
-        fillPoly(top, Color(0xFFB88B6A).a(alpha))
+        fillPoly(top, base.a(alpha))
         fillPoly(listOf(top[0], top[1], midB, midA), Color.White.copy(alpha = 0.14f * alpha))
         fillPoly(listOf(top[3], top[2], midB, midA), Color.Black.copy(alpha = 0.14f * alpha))
+        // 檐口描边：青瓦 / 红瓦都压一道深色，屋顶不至于糊在墙面上。
+        strokePoly(listOf(top[0], top[1], top[2], top[3]), Color.Black.copy(alpha = 0.16f * alpha), 1.1f)
         drawLine(Color.White.copy(alpha = 0.5f * alpha), midA, midB, 1.5f)
     } else {
         fillPoly(top, col.top.a(alpha))
@@ -667,7 +760,13 @@ private fun DrawScope.drawBox25D(b: WxBoxProp, cc: WxMapCityColors, alpha: Float
 /** 一个绘制项：按脚底 y 从北到南排序，近处盖远处。 */
 private class QueueItem(val baseY: Float, val box: WxBoxProp?, val tree: WxTree?, val alpha: Float)
 
-private fun DrawScope.drawPropsQueue(city: WxMapCity, cc: WxMapCityColors, dimmed: Set<String>, zoom: Float) {
+private fun DrawScope.drawPropsQueue(
+    city: WxMapCity,
+    cc: WxMapCityColors,
+    dimmed: Set<String>,
+    zoom: Float,
+    roofStyle: String = WxMapRoofStyle.MODERN,
+) {
     val queue = ArrayList<QueueItem>()
     for (t in city.trees) queue += QueueItem(t.y, null, t, 0.94f)
     for (blk in city.parcels) {
@@ -681,6 +780,6 @@ private fun DrawScope.drawPropsQueue(city: WxMapCity, cc: WxMapCityColors, dimme
     val detail = zoom >= 1f
     for (it in queue) {
         val b = it.box
-        if (b != null) drawBox25D(b, cc, it.alpha, detail) else it.tree?.let { t -> drawTree(t, cc, it.alpha) }
+        if (b != null) drawBox25D(b, cc, it.alpha, detail, roofStyle) else it.tree?.let { t -> drawTree(t, cc, it.alpha) }
     }
 }

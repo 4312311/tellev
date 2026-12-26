@@ -1020,7 +1020,7 @@ internal object WxMapCityMath {
         }
 
         when (p.type) {
-            "apartment", "inn", "hotel" -> {
+            "apartment", "hotel" -> {
                 val big = p.size == WxMapPlaceSizes.L || min(uAvail, vAvail) > 132f
                 when {
                     // v1 围合式：上下两条长板 + 左右两条短板，中间一棵树（大地块才摆得开）。
@@ -1067,7 +1067,7 @@ internal object WxMapCityMath {
                     }
                 }
             }
-            "house", "courtyard", "cave", "sect" -> when (variant) {
+            "house", "courtyard" -> when (variant) {
                 // v1 回字：四栋小坡顶房围一个院子。
                 1 -> {
                     addBox(-0.26f, -0.28f, 0.30f, 0.22f, 18f, WxBoxProp.STYLE_VILLA)
@@ -1090,7 +1090,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.38f, -0.34f, 8f), Triple(0.36f, -0.32f, 8f), Triple(-0.36f, 0.30f, 8.5f), Triple(0.04f, 0.34f, 7f))
                 }
             }
-            "park", "square", "spring", "pavilion" -> when (variant) {
+            "park", "square" -> when (variant) {
                 // v1 没水：两座亭子 + 一片林子。
                 1 -> {
                     plaza(0.7f, 0.66f)
@@ -1133,7 +1133,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.34f, -0.02f, 7.5f), Triple(0.34f, 0.34f, 7.5f))
                 }
             }
-            "hospital", "clinic" -> when (variant) {
+            "hospital" -> when (variant) {
                 // v1 T 形：横主楼 + 中间一竖翼。
                 1 -> {
                     addBox(0f, -0.20f, 0.72f, 0.20f, 36f, roof = WxBoxProp.ROOF_HOSPITAL, accent = HOSPITAL_ACCENT)
@@ -1155,7 +1155,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.42f, -0.32f, 7.5f), Triple(0.42f, -0.32f, 7.5f), Triple(0f, 0.36f, 7f))
                 }
             }
-            "work", "yamen" -> when (variant) {
+            "work" -> when (variant) {
                 // v1 L 形玻璃塔 + 裙房。
                 1 -> {
                     plaza(0.9f, 0.86f)
@@ -1217,7 +1217,7 @@ internal object WxMapCityMath {
                 addBox(0f, -0.12f, 0.56f, 0.24f, 22f, WxBoxProp.STYLE_GLASS, roof = WxBoxProp.ROOF_SKYLIGHT)
                 addTrees(Triple(-0.38f, 0.32f, 7f), Triple(0.38f, 0.32f, 7f))
             }
-            "cafe", "teahouse", "restaurant" -> when (variant) {
+            "cafe", "restaurant" -> when (variant) {
                 // v1 主楼 + 遮阳棚 + 一间玻璃小房。
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(110f, uAvail * 0.9f), min(90f, vAvail * 0.86f), theta)
@@ -1233,7 +1233,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.32f, 0.16f, 7f))
                 }
             }
-            "shop", "alchemy" -> when (variant) {
+            "shop" -> when (variant) {
                 // v1 两栋并排的小铺。
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(110f, uAvail * 0.9f), min(90f, vAvail * 0.86f), theta)
@@ -1247,7 +1247,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(0.32f, 0.18f, 7f))
                 }
             }
-            "bar", "stage" -> when (variant) {
+            "bar" -> when (variant) {
                 // v1 主楼 + 一间玻璃小房。
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(104f, uAvail * 0.88f), min(88f, vAvail * 0.84f), theta)
@@ -1261,7 +1261,7 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.32f, 0.18f, 6.5f), Triple(0.32f, -0.18f, 6.5f))
                 }
             }
-            "cinema", "gym", "arena" -> when (variant) {
+            "cinema", "gym" -> when (variant) {
                 // v1 宽厅 + 玻璃门厅。
                 1 -> {
                     plaza(0.88f, 0.84f)
@@ -1276,7 +1276,201 @@ internal object WxMapCityMath {
                     addTrees(Triple(-0.36f, 0.28f, 7f))
                 }
             }
-            // 寺庙 / 衙门等其它：一栋紧凑主楼 + 两棵树。
+            // ----- 古代 / 修仙 / 西幻专属形态（2026-12-26）：每类有自己的院落与体量，不再借用现代模板 -----
+            "inn" -> when (variant) {
+                // v1 L 形：前堂 + 后院一排厢房 + 外摆茶座。
+                1 -> {
+                    plaza(0.86f, 0.80f)
+                    addBox(-0.16f, -0.18f, 0.42f, 0.26f, 20f)
+                    addBox(-0.34f, 0.16f, 0.16f, 0.48f, 15f)
+                    addBox(0.22f, 0.20f, 0.34f, 0.18f, 13f)
+                    decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC + uAvail * 0.18f, vC - vAvail * 0.34f, theta = theta)
+                    addTrees(Triple(0.38f, -0.32f, 7f), Triple(-0.30f, 0.36f, 6.5f))
+                }
+                // v0 回字院：门楼 + 两厢 + 后院，一圈围墙。
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.WALL_RING, uC, vC, uAvail * 0.92f, vAvail * 0.86f, theta)
+                    addBox(0f, -0.34f, 0.34f, 0.12f, 14f)
+                    addBox(-0.30f, 0.04f, 0.18f, 0.40f, 15f)
+                    addBox(0.30f, 0.04f, 0.18f, 0.40f, 15f)
+                    addBox(0f, 0.30f, 0.40f, 0.16f, 14f)
+                    addTrees(Triple(0f, 0.02f, 7.5f))
+                }
+            }
+            "sect" -> when (variant) {
+                // v1 中轴大殿 + 双塔。
+                1 -> {
+                    plaza(0.96f, 0.90f)
+                    addBox(0f, -0.10f, 0.46f, 0.30f, 34f)
+                    addBox(-0.34f, 0.18f, 0.16f, 0.16f, 30f)
+                    addBox(0.34f, 0.18f, 0.16f, 0.16f, 30f)
+                    addBox(0f, -0.40f, 0.30f, 0.10f, 13f)
+                    addTrees(Triple(-0.42f, -0.36f, 8f), Triple(0.42f, -0.36f, 8f))
+                }
+                // v0 主殿（抬高台基）+ 左右配殿 + 山门。
+                else -> {
+                    plaza(0.96f, 0.90f)
+                    decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC - vAvail * 0.16f, uAvail * 0.56f, vAvail * 0.34f, theta)
+                    addBox(0f, -0.18f, 0.44f, 0.26f, 32f)
+                    addBox(-0.34f, 0.10f, 0.20f, 0.26f, 18f)
+                    addBox(0.34f, 0.10f, 0.20f, 0.26f, 18f)
+                    addBox(0f, -0.42f, 0.28f, 0.10f, 12f)
+                    addTrees(Triple(-0.44f, -0.34f, 8f), Triple(0.44f, -0.34f, 8f), Triple(0f, 0.40f, 7f))
+                }
+            }
+            "cave" -> {
+                // 洞府：贴山壁的岩壁 + 洞口小屋 + 两间附属。
+                decals += WxGroundDecal(WxGroundDecal.ROCK_FACE, uC, vC - vAvail * 0.30f, uAvail * 0.92f, vAvail * 0.34f, theta)
+                addBox(0f, 0.10f, 0.30f, 0.24f, 15f)
+                addBox(0.30f, 0.30f, 0.18f, 0.16f, 11f)
+                addTrees(Triple(-0.36f, 0.30f, 8f), Triple(0.40f, -0.06f, 7f), Triple(-0.30f, -0.10f, 6.5f))
+            }
+            "yamen" -> when (variant) {
+                // v1 门楼 + 中堂 + 后堂 + 围墙。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.WALL_RING, uC, vC, uAvail * 0.94f, vAvail * 0.88f, theta)
+                    addBox(0f, -0.34f, 0.36f, 0.14f, 15f)
+                    addBox(0f, -0.04f, 0.52f, 0.24f, 22f)
+                    addBox(0f, 0.30f, 0.40f, 0.18f, 19f)
+                    addTrees(Triple(-0.30f, 0.12f, 7.5f), Triple(0.30f, 0.12f, 7.5f))
+                }
+                // v0 两进院。
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * 0.9f, vAvail * 0.82f, theta)
+                    decals += WxGroundDecal(WxGroundDecal.WALL_RING, uC, vC, uAvail * 0.86f, vAvail * 0.80f, theta)
+                    addBox(0f, -0.28f, 0.30f, 0.14f, 14f)
+                    addBox(-0.22f, 0.06f, 0.26f, 0.22f, 20f)
+                    addBox(0.24f, 0.18f, 0.22f, 0.20f, 17f)
+                    addTrees(Triple(0.34f, -0.32f, 7f))
+                }
+            }
+            "stage" -> when (variant) {
+                // v1 大戏台 + 看台矮棚。
+                1 -> {
+                    plaza(0.9f, 0.84f)
+                    decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC - vAvail * 0.14f, uAvail * 0.58f, vAvail * 0.40f, theta)
+                    addBox(0f, -0.14f, 0.40f, 0.26f, 18f)
+                    addBox(0f, 0.34f, 0.46f, 0.14f, 8f)
+                    addTrees(Triple(-0.38f, 0.20f, 7f), Triple(0.38f, 0.20f, 7f))
+                }
+                // v0 小戏台。
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC, uAvail * 0.50f, vAvail * 0.42f, theta)
+                    addBox(0f, -0.04f, 0.34f, 0.24f, 16f)
+                    addTrees(Triple(0.34f, 0.30f, 6.5f), Triple(-0.36f, -0.28f, 7f))
+                }
+            }
+            "teahouse" -> when (variant) {
+                // v1 两层主楼 + 外摆茶座 + 小厨房。
+                1 -> {
+                    plaza(0.84f, 0.80f)
+                    addBox(0f, -0.14f, 0.46f, 0.28f, 26f)
+                    addBox(0.30f, 0.22f, 0.20f, 0.16f, 12f)
+                    decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC - uAvail * 0.16f, vC + vAvail * 0.24f, theta = theta)
+                    addTrees(Triple(-0.34f, 0.24f, 7f))
+                }
+                // v0 紧凑茶楼 + 门前茶座。
+                else -> {
+                    plaza(0.8f, 0.76f)
+                    addBox(0f, -0.10f, 0.42f, 0.26f, 24f)
+                    decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC, vC + 24f, theta = theta)
+                    addTrees(Triple(0.32f, 0.20f, 6.5f), Triple(-0.32f, 0.22f, 7f))
+                }
+            }
+            "spring" -> when (variant) {
+                // v1 双泉眼 + 石亭。
+                1 -> {
+                    decals += WxGroundDecal(WxGroundDecal.PARK_POND, uC - uAvail * 0.10f, vC, theta = theta, ru = uAvail * 0.34f, rv = vAvail * 0.30f)
+                    addBox(0.24f, -0.18f, 0.16f, 0.14f, 11f, WxBoxProp.STYLE_VILLA)
+                    addTrees(Triple(-0.38f, 0.28f, 8f), Triple(0.36f, 0.30f, 7.5f))
+                }
+                // v0 灵泉池 + 小石亭。
+                else -> {
+                    decals += WxGroundDecal(WxGroundDecal.PARK_POND, uC, vC, theta = theta, ru = uAvail * 0.40f, rv = vAvail * 0.34f)
+                    addBox(0.26f, -0.26f, 0.14f, 0.12f, 10f, WxBoxProp.STYLE_VILLA)
+                    addTrees(Triple(-0.36f, -0.28f, 7f), Triple(0.30f, 0.28f, 8f), Triple(-0.34f, 0.30f, 7.5f))
+                }
+            }
+            "pavilion" -> {
+                // 单独一座亭：小台子 + 亭子 + 两棵树，不铺大片广场。
+                plaza(0.62f, 0.58f)
+                addBox(0f, 0f, 0.22f, 0.20f, 13f, WxBoxProp.STYLE_VILLA)
+                addTrees(Triple(-0.34f, 0.26f, 7f), Triple(0.34f, 0.24f, 7f))
+            }
+            "arena" -> when (variant) {
+                // v1 演武场 + 观礼台 + 两侧兵器架。
+                1 -> {
+                    plaza(0.94f, 0.88f)
+                    decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC, uAvail * 0.56f, vAvail * 0.46f, theta)
+                    addBox(0f, -0.36f, 0.30f, 0.12f, 12f)
+                    addBox(-0.34f, 0.24f, 0.10f, 0.20f, 8f)
+                    addBox(0.34f, 0.24f, 0.10f, 0.20f, 8f)
+                    addTrees(Triple(-0.42f, -0.34f, 7f), Triple(0.42f, -0.34f, 7f))
+                }
+                // v0 擂台 + 兵器架。
+                else -> {
+                    plaza(0.92f, 0.86f)
+                    decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC + vAvail * 0.06f, uAvail * 0.50f, vAvail * 0.40f, theta)
+                    addBox(-0.34f, -0.28f, 0.12f, 0.22f, 8f)
+                    addBox(0.34f, -0.28f, 0.12f, 0.22f, 8f)
+                    addTrees(Triple(0f, -0.38f, 7f))
+                }
+            }
+            "alchemy" -> when (variant) {
+                // v1 丹房 + 丹炉 + 库房。
+                1 -> {
+                    plaza(0.84f, 0.80f)
+                    addBox(0f, -0.24f, 0.42f, 0.24f, 18f)
+                    decals += WxGroundDecal(WxGroundDecal.FURNACE, uC + uAvail * 0.06f, vC + vAvail * 0.20f, uAvail * 0.22f, vAvail * 0.22f, theta)
+                    addBox(0.30f, 0.16f, 0.20f, 0.18f, 12f)
+                    addTrees(Triple(-0.36f, 0.22f, 7f))
+                }
+                // v0 两间小院 + 丹炉。
+                else -> {
+                    plaza(0.8f, 0.76f)
+                    addBox(-0.18f, -0.20f, 0.34f, 0.22f, 17f)
+                    addBox(0.26f, -0.10f, 0.24f, 0.20f, 14f)
+                    decals += WxGroundDecal(WxGroundDecal.FURNACE, uC - uAvail * 0.10f, vC + vAvail * 0.24f, uAvail * 0.18f, vAvail * 0.18f, theta)
+                    addTrees(Triple(0.34f, 0.28f, 6.5f))
+                }
+            }
+            "clinic" -> when (variant) {
+                // v1 前堂 + 左右药库。
+                1 -> {
+                    plaza(0.82f, 0.78f)
+                    addBox(0f, -0.18f, 0.42f, 0.26f, 18f)
+                    addBox(-0.28f, 0.24f, 0.26f, 0.20f, 13f)
+                    addBox(0.28f, 0.24f, 0.22f, 0.18f, 12f)
+                    addTrees(Triple(0.36f, -0.28f, 7f))
+                }
+                // v0 前堂 + 药库小院。
+                else -> {
+                    plaza(0.78f, 0.74f)
+                    addBox(-0.10f, -0.14f, 0.40f, 0.24f, 17f)
+                    addBox(0.28f, 0.18f, 0.24f, 0.18f, 12f)
+                    addTrees(Triple(-0.34f, 0.20f, 7f), Triple(-0.36f, -0.26f, 6.5f))
+                }
+            }
+            "temple" -> when (variant) {
+                // v1 山门 + 主殿 + 双塔。
+                1 -> {
+                    plaza(0.92f, 0.86f)
+                    addBox(0f, -0.38f, 0.32f, 0.12f, 13f)
+                    addBox(0f, -0.02f, 0.46f, 0.26f, 26f)
+                    addBox(-0.32f, 0.26f, 0.14f, 0.14f, 24f)
+                    addBox(0.32f, 0.26f, 0.14f, 0.14f, 24f)
+                    addTrees(Triple(-0.40f, -0.30f, 8f), Triple(0.40f, -0.30f, 8f))
+                }
+                // v0 山门 + 主殿 + 钟楼。
+                else -> {
+                    plaza(0.9f, 0.84f)
+                    addBox(0f, -0.30f, 0.30f, 0.12f, 13f)
+                    addBox(0f, 0.02f, 0.42f, 0.24f, 24f)
+                    addBox(0.30f, 0.30f, 0.16f, 0.14f, 18f)
+                    addTrees(Triple(-0.36f, -0.26f, 7.5f), Triple(-0.36f, 0.28f, 7f))
+                }
+            }
+            // 其它：一栋紧凑主楼 + 两棵树。
             else -> {
                 addBox(0f, -0.06f, 0.48f, 0.32f, 20f)
                 addTrees(Triple(-0.36f, 0.22f, 7f), Triple(0.36f, 0.22f, 7f))

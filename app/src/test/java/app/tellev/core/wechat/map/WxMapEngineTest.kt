@@ -616,6 +616,40 @@ class WxMapEngineTest {
         assertTrue(props.getValue("宅院").boxes.all { it.style == WxBoxProp.STYLE_VILLA })
     }
 
+    @Test fun `ancient and cultivation types get their own footprints`() {
+        val world = map(
+            places = listOf(
+                WxPlace(name = "宗门", type = "sect", size = "L", x = 0.25f, y = 0.25f),
+                WxPlace(name = "洞府", type = "cave", size = "M", x = 0.7f, y = 0.2f),
+                WxPlace(name = "客栈", type = "inn", size = "L", x = 0.2f, y = 0.6f),
+                WxPlace(name = "衙门", type = "yamen", size = "L", x = 0.5f, y = 0.45f),
+                WxPlace(name = "戏台", type = "stage", size = "M", x = 0.8f, y = 0.6f),
+                WxPlace(name = "茶楼", type = "teahouse", size = "M", x = 0.3f, y = 0.85f),
+                WxPlace(name = "灵泉", type = "spring", size = "M", x = 0.6f, y = 0.8f),
+                WxPlace(name = "演武场", type = "arena", size = "L", x = 0.85f, y = 0.4f),
+                WxPlace(name = "丹房", type = "alchemy", size = "M", x = 0.1f, y = 0.4f),
+                WxPlace(name = "医馆", type = "clinic", size = "M", x = 0.45f, y = 0.9f),
+                WxPlace(name = "寺庙", type = "temple", size = "L", x = 0.7f, y = 0.95f),
+                WxPlace(name = "凉亭", type = "pavilion", size = "S", x = 0.1f, y = 0.9f),
+            ),
+        )
+        val props = engine.layout(world).city?.props ?: error("city missing")
+        // 2026-12-26：古代 / 修仙类型不再借现代模板——每类有自己的殿宇 / 院落 / 装饰。
+        assertTrue("sect boxes ${props.getValue("宗门").boxes.size}", props.getValue("宗门").boxes.size >= 3)
+        assertTrue(props.getValue("洞府").decals.any { it.type == WxGroundDecal.ROCK_FACE })
+        assertTrue("inn boxes ${props.getValue("客栈").boxes.size}", props.getValue("客栈").boxes.size >= 3)
+        assertTrue(props.getValue("衙门").decals.any { it.type == WxGroundDecal.WALL_RING })
+        assertTrue(props.getValue("戏台").decals.any { it.type == WxGroundDecal.RAISED_STAGE })
+        assertTrue(props.getValue("茶楼").decals.any { it.type == WxGroundDecal.CAFE_TABLES })
+        assertTrue(props.getValue("灵泉").decals.any { it.type == WxGroundDecal.PARK_POND })
+        assertTrue(props.getValue("演武场").decals.any { it.type == WxGroundDecal.RAISED_STAGE })
+        assertTrue(props.getValue("丹房").decals.any { it.type == WxGroundDecal.FURNACE })
+        assertTrue("clinic boxes ${props.getValue("医馆").boxes.size}", props.getValue("医馆").boxes.size in 2..3)
+        assertTrue("temple boxes ${props.getValue("寺庙").boxes.size}", props.getValue("寺庙").boxes.size >= 3)
+        // 凉亭只摆一座小亭，不是一大片广场。
+        assertEquals(1, props.getValue("凉亭").boxes.size)
+    }
+
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {
         val a = WxPoint(0f, 0f)
         val b = WxPoint(0.5f, 0f)

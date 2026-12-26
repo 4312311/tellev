@@ -135,6 +135,14 @@ data class WxGroundDecal(
         const val PARKING = "parking"
         const val STATION_RAILS = "station_rails"
         const val CAFE_TABLES = "cafe_tables"
+        /** 围墙（衙门 / 客栈 / 宗门院落）：w / d 是墙围成的矩形尺寸。 */
+        const val WALL_RING = "wall_ring"
+        /** 岩壁（洞府）：贴在地块后沿的一道石壁。 */
+        const val ROCK_FACE = "rock_face"
+        /** 抬高的台面（戏台 / 演武场）：w / d 是台面尺寸。 */
+        const val RAISED_STAGE = "raised_stage"
+        /** 丹炉（丹房）：圆心 + 直径。 */
+        const val FURNACE = "furnace"
     }
 }
 

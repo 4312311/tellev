@@ -1255,7 +1255,9 @@ internal fun WxMapCanvas(
     ) {
         // 底图画布挪到变换层之外（V8 §4B.4）：自己在 draw 里套视口变换，内容无限延伸——
         // 世界外也是纸面 + 郊区 + 雾，拖到头不再露出空白。
-        Canvas(Modifier.fillMaxSize()) { drawCityBaseMap(layout, base, cityColors, view, dimmedPlaces, textMeasurer) }
+        Canvas(Modifier.fillMaxSize()) {
+            drawCityBaseMap(layout, base, cityColors, view, dimmedPlaces, textMeasurer, theme = map.theme)
+        }
         // 变换层：片区名 + 图钉三层 + 雾团，全部随捏合缩放平移（左上原点，数学与命中检测一致）。
         Box(
             Modifier
