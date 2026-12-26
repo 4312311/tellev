@@ -63,6 +63,8 @@ internal fun WxLocalFeedTab(
     onEncounterOpening: (String) -> Unit = {},
     /** 发消息 / 进活动群：交给宿主关模块层并打开目标聊天窗口（WechatScreen 接线）。 */
     onOpenChat: (String) -> Unit = {},
+    /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
+    onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
 ) {
     val module = viewModel.feedModule
     val data by viewModel.data.collectAsState()
@@ -241,7 +243,7 @@ internal fun WxLocalFeedTab(
         WxSlideOver(visible = greetingPersonId != null) {
             val personId = greetingPersonId
             if (personId != null) {
-                WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+                WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
             }
         }
 }

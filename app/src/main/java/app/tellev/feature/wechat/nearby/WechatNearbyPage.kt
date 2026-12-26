@@ -114,6 +114,8 @@ internal fun WechatNearbyPage(
     onStoryInput: (String) -> Unit = {},
     /** 动态卡「发消息」/ 活动群入口：交给宿主关掉本层并打开聊天窗口。 */
     onOpenChat: (String) -> Unit = {},
+    /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
+    onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
 ) {
     val module = viewModel.nearbyModule
     // 「刷新世界书陌生人」点按钮时先查世界书指纹（§2.5，suspend）用的协程域。
@@ -359,7 +361,7 @@ internal fun WechatNearbyPage(
                 modifier = Modifier.fillMaxSize(),
             ) { shownTab ->
             if (shownTab == 1) {
-                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat)
+                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat, onOpenStoryBranch = onOpenStoryBranch)
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
@@ -495,7 +497,7 @@ internal fun WechatNearbyPage(
     WxSlideOver(visible = greetingPersonId != null) {
         val personId = greetingPersonId
         if (personId != null) {
-            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
         }
     }
 

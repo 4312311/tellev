@@ -55,6 +55,9 @@ internal fun WxGreetingWindow(
     viewModel: WechatViewModel,
     personId: String,
     onBack: () -> Unit,
+    /** ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人临时会话也能开分支）。
+     *  不给默认值——漏传 = 菜单点了没反应（WechatChatWindow 同款教训）。 */
+    onOpenStoryBranch: (String, String) -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
     val friendDenied by viewModel.greetingModule.friendDenied.collectAsState()
@@ -97,6 +100,7 @@ internal fun WxGreetingWindow(
             // 加好友裁决期间也转圈（输入框 / 生成回复照常可用，两者互不阻塞）。
             generating = busyChats.containsKey(chat.id) || friendBusy,
             onBack = onBack,
+            onOpenStoryBranch = onOpenStoryBranch,
             extras = ChatExtras(
                 subtitle = { stringResource(R.string.wx_hi_subtitle) },
                 topActions = {

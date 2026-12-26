@@ -614,6 +614,10 @@ private fun WechatScreenContent(
                 onEncounterOpening = onStoryInput,
                 onOpenChat = openChatFromModule,
                 onOpenProfile = { profileContactId = it },
+                onOpenStoryBranch = { kind, id ->
+                    branchCreateKind = kind
+                    branchCreateId = id
+                },
             )
         }
         WxSlideOver(visible = showNearby) {
@@ -622,6 +626,10 @@ private fun WechatScreenContent(
                 onBack = { showNearby = false },
                 onStoryInput = onStoryInput,
                 onOpenChat = openChatFromModule,
+                onOpenStoryBranch = { kind, id ->
+                    branchCreateKind = kind
+                    branchCreateId = id
+                },
             )
         }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。

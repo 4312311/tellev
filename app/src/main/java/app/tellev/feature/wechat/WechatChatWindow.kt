@@ -154,8 +154,9 @@ internal fun WechatChatWindow(
     onOpenProfile: (String) -> Unit = {},
     /** 打开联系人的攻略进度页（屏幕级推入层）；单聊才有入口。 */
     onOpenRelationship: (String) -> Unit = {},
-    /** 打开「剧情分支」创建页（单聊窗口 ⋯ 菜单）：参数 = (挂靠对象类型, 对象 id)。 */
-    onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 打开「剧情分支」创建页（单聊窗口 ⋯ 菜单）：参数 = (挂靠对象类型, 对象 id)。
+     *  不给默认值：漏传会让菜单点了没反应（2026-12-26 敲门窗口实炸），缺了直接编译报错。 */
+    onOpenStoryBranch: (String, String) -> Unit,
     /** 临时会话等场景的插槽 / 能力位（默认 = 正式聊天原行为）。 */
     extras: ChatExtras = ChatExtras(),
 ) {

@@ -102,6 +102,8 @@ internal fun WechatMapPage(
     onOpenChat: (String) -> Unit = {},
     /** 点联系人「看档案」：交给宿主打开正式联系人资料页（盖在地图层之上）。 */
     onOpenProfile: (String) -> Unit = {},
+    /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
+    onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
 ) {
     val data by viewModel.data.collectAsState()
     val sessionInfo by viewModel.sessionInfo.collectAsState()
@@ -700,7 +702,7 @@ internal fun WechatMapPage(
     WxSlideOver(visible = greetingPersonId != null) {
         val personId = greetingPersonId
         if (personId != null) {
-            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null })
+            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
         }
     }
 
