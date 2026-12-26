@@ -15,7 +15,8 @@
 |---|---|
 | `core/wechat/WechatModels.kt` | 常量 + 全部数据类（`WechatData` / `WxChat` / `WxMessage` / `WxContact` / `WxMomentPost` / `WxMomentComment` / `WxMomentImage` / `WechatSessionSettings` / `WxStoryImport`） |
 | `core/wechat/WechatSettings.kt` | `WechatSettings`（App 级设置）+ `WechatSettingsStore`（读写） |
-| `core/wechat/WechatStore.kt` | 每会话手机文档的读写/原子更新/回收站 |
+| `core/wechat/WechatStore.kt` | 每会话手机文档的读写/原子更新/重置（坏档覆盖）/回收站 |
+| `core/wechat/WechatDataCleanup.kt` | 「清除本对话微信数据」口径：保留身份 / 身份来源 / 本对话设置 / 时钟，其余重置；收集本对话媒体路径并落盘删除（跳过正文媒体记录与其他会话仍引用的文件） |
 | `core/wechat/WechatReplyParser.kt` | 解析模型输出：`<wechat>` 块、行、八种消息类型、`<moments>` 块（`<post>/<like>/<comment>`）、`<CurrentDateTime>`、联系人行 |
 | `core/wechat/WechatReplyAssembler.kt` | **纯函数**：解析结果 → 存储消息、路由、正文楼层合并（聊天+朋友圈）、用户的编辑/删除/引用消息 |
 | `core/wechat/WechatMomentsOps.kt` | **纯函数**：朋友圈逻辑全集——`<moments>` 块合并、用户操作（发布/点赞/评论/编辑/删除）、联系人变动的级联清理、`{{wxMoments}}` 注入文本 |
@@ -352,12 +353,13 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
 |---|---|---|---|---|
 | `mapInit` / `mapFull` | 全图生成或重画；全量会删未互动的附近的人 | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 附近 / 动态 / 我 | `mapContext`（地图页 ⋯ 菜单） | `WxMapModule.kt`（`fogRegionsOf` / `applyFullMapReplace`） |
 | `mapInc` | 现有地点词典的增量修改 | 角色 / 世界书 / 正文 / 联系人 | `mapContext` | `WechatMapOps.applyIncrementalChanges` |
-| `nearbyBatch` | 生成新陌生人（第 1 类首推/换一批与第 3 类用户点题**共用**，差异只在 count/点题/是否进雾团） | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 动态 / 我；**无附近的人材料**——防扎堆 / 防撞身份由「同一地点已有谁」（名字+身份，本地构建）承担 | `nearbyContext`（附近的人页 ⋯ 菜单「生成新人的材料」） | `WxNearbyModule.generateBatch`（避重名 = 全部联系人名 + 附近人名 + 黑名单） |
+| `nearbyBatch` | 生成新陌生人（第 1 类首推/换一批与第 3 类用户点题**共用**，差异只在 count/点题/是否进雾团） | 角色 / 世界书 / 正文 / 聊天 / 联系人（瘦身行）/ 动态 / 我；**无附近的人材料**——防扎堆 / 防撞身份由「同一地点已有谁」（名字+身份，本地构建）承担 | `nearbyContext`（附近的人页 ⋯ 菜单「生成新人的材料」） | `WxNearbyModule.generateBatch`（避重名 = 全部联系人名 + 附近人名 + 黑名单）；shade 配额 = `WechatNearbyGenerator.batchComposition` 概率抽样（黑 0~1：晚 40% / 凌晨 25% / 白天 10%；灰 0~2：晚 {15,55,30}% / 凌晨 {10,50,40}%，白天 0~1 各半；至少留 1 白；点题非空时点题优先、不打印分布行），开关关只丢 `shade ≠ none`（2026-12-26：来意与 shade 解耦，合法推销不再被连坐） |
 | `moodRefresh` | **全部本地 nearbyPeople，含已转正联系人**（转正者只从附近页列表与敲门候选隐藏，刷新照刷；联系人的详细档案 derived 自这条记录） | 角色 / 世界书（可开，默认关，走世界书设置渠道）/ 正文 / **聊天（刷新名单对应会话排最前，名额≥优先数）** / 动态 / 我——全部经 `buildMoodRefreshPrompt` 的 materials 段进请求（2026-12-25 修复此前采集后空转）；**无联系人名单段**（转正者在刷新名单里自带 `profileTextSlim` 瘦身档案；说话方式由敲门节另给全量） | `refreshContext`（附近的人页 ⋯ 菜单「刷新心情的材料」；聊天记录默认开 / 世界书默认关；无联系人 / 附近 / 截断节，节集从 `moduleTaskMaterials` 派生） | `WechatNearbyGenerator.stalePeople`（只滤 `region`）/ `applyMoodRefresh`（不过滤转正）/ `WechatGreetingOps.knockEligible`（第一行滤转正——**只限敲门**） |
-| `bookScan` | 世界书条目识别 + 转档为附近档案（条目列表本身就是世界书，视野走世界书设置渠道） | 条目全文 + 角色 / 正文 / 我（`relationToMe` 与排除用户条目都靠「我」）；**不走任何开关**，正文不受全局「携带正文上下文」闸门牵连；条目行装载走微信世界书设置的 `worldBookCharLimit` 预算（`withinBudget` 整条跳过不留半条；旧的 1500 字/条与 120 条上限已删）；指纹只记实际装载的条目，被预算挤掉的记 `WxWorldBookScan.pendingIds`（红点保持亮、下轮再扫） | 无（`collectModuleContext` 对 BOOK_SCAN 跳过裁剪） | `WechatNearbyScan.buildPrompt`（三个跳过名单 + 解析侧 excluded） |
+| `bookScan` | 世界书条目识别 + 转档为附近档案（条目列表本身就是世界书，视野走世界书设置渠道） | 条目全文 + 角色 / 正文 / 我（`relationToMe` 与排除用户条目都靠「我」）；**不走材料集开关**，正文不受全局「携带正文上下文」闸门牵连；条目行装载走微信世界书设置的 `worldBookCharLimit` 预算（`withinBudget` 整条跳过不留半条；旧的 1500 字/条与 120 条上限已删）；指纹只记实际装载的条目，被预算挤掉的记 `WxWorldBookScan.pendingIds`（红点保持亮、下轮再扫） | 无（`collectModuleContext` 对 BOOK_SCAN 跳过裁剪） | `WechatNearbyScan.buildPrompt`（三个跳过名单 + 解析侧 excluded）；灰/黑角色受「灰色/违法人群」总开关约束（2026-12-26：关 = 扫描提示词只选白、解析丢 shade≠none） |
 | `feed` / `recruit` / `commentReply` | 同城动态刷新（帖子+活动）/ 活动召集挑人 / 评论回复（2026-12-25 拍板 #4：迁 `runModuleTask`，此前 feed 走普通路径、后两者是裸请求） | 角色 / 世界书 / 正文 / 聊天 / 动态 / 我——**无联系人 / 附近材料段**（可发帖的人名单 = 附近+联系人，名字行由任务输入恒注，拍板 #7） | `feedContext`（附近的人页 ⋯ 菜单「动态上下文注入」；聊天记录默认关——公开墙不外泄私聊） | `WxFeedModule`（名单 `WechatLocalFeedOps.roster`） |
 | `activityGroupOpening` / `activityEncounter` | 活动群建群开场 / 去现场偶遇开场（非 JSON 输出：`名字: 内容` 行，`wxModuleTaskTail(jsonOnly = false)`） | 角色 / 世界书 / 正文 / 我 | `activityGroupContext`（同菜单「活动群上下文注入」；聊天记录开 / 我关） | `WechatActivityOps`（开场行按名字解析） |
 | `verdict` | 打招呼裁决（单人） | 我 | `nearbyContext` | `WxGreetingModule` |
+| `storyBranchSummary` | 剧情分支结算式融入的总结（一段分支楼层 → `points` + `recap`；不走正文预设） | 无（输入 = 该段分支楼层 + 角色/锚点背景，由 `WechatStoryBranchSummary.buildSummaryPrompt` 拼进材料段） | `branchContext`（剧情分支创建页 / 列表页「分支上下文设置」；聊天记录默认开——同时决定新分支冻结的微信聊天记录天数 / 条数） | `WechatStoryBranchSummary`（parse / validate）；提示词槽位 `STORY_BRANCH_SUMMARY` |
 
 配套约定：
 
@@ -372,6 +374,9 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
   附近 / 截断，聊天记录默认开 / 世界书默认关，入口同菜单「刷新心情的材料」）。刷新范围含
   转正联系人，聊天记录开关在两份配置里结论相反，所以必须分开。世界书扫描（bookScan）不占
   设置：条目 + 角色卡 + 正文 + 我 恒注，条目装载走 `worldBookCharLimit` 预算。
+- **人群底色（shade）**（2026-12-26）：`none 白 / gray 灰 / dark 黑` 与来意解耦，按「营生里有没有
+  违法成分」判（报警测试：没麻烦白、难立案灰、直接立案黑；职业不决定档、行为决定档）。`WxNearbyPerson`
+  与 `WxContact` 共用同一字段；转正 / 同名关联取附近档案的权威值；资料页只在隐藏层展示，列表 / 地图不贴标签。
 - **动态 / 活动群再拆两份配置**（2026-12-25 拍板 #5/#10）：`feedContext`（刷新动态 / 召集 /
   评论回复，聊天记录默认关——动态是公开墙，不默认把私密聊天外泄上去）与
   `activityGroupContext`（建群开场 / 偶遇开场，聊天记录开 / 我关；活动信息与群成员档案两节

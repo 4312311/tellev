@@ -111,7 +111,15 @@ fun WechatScreen(
      * 开场回调这里，宿主关微信层、切到正文聊天并预填输入框。
      */
     onStoryInput: (String) -> Unit = {},
+    /** 剧情分支融入正文：向指定主线会话末尾追加旁白楼（由 ChatViewModel 实现，刷新已打开会话）。 */
+    onAppendMainFloor: suspend (String, app.tellev.core.model.ChatMessage) -> app.tellev.core.model.ChatSession? = { _, _ -> null },
+    /** 剧情分支撤销合并：从指定主线会话删除旁白楼。 */
+    onRemoveMainFloor: suspend (String, String) -> app.tellev.core.model.ChatSession? = { _, _ -> null },
+    /** 剧情分支窗口控制器表（持有在根层，离开微信覆盖层后生成仍在后台继续）。 */
+    branchControllers: MutableMap<String, StoryBranchController> = mutableMapOf(),
 ) {
+    // 正文页的 Material 配色：分支窗口复用正文气泡/输入栏时按它渲染（与正文观感一致）。
+    val appColorScheme = androidx.compose.material3.MaterialTheme.colorScheme
     // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
     // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
     // the real system bars in the WeChat palette and restores the app colors on exit.
@@ -128,7 +136,7 @@ fun WechatScreen(
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
-            WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput)
+            WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput, onAppendMainFloor, onRemoveMainFloor, branchControllers, appColorScheme)
         }
     }
 }
@@ -139,6 +147,10 @@ private fun WechatScreenContent(
     onOpenAppSettings: () -> Unit,
     onExit: () -> Unit,
     onStoryInput: (String) -> Unit,
+    onAppendMainFloor: suspend (String, app.tellev.core.model.ChatMessage) -> app.tellev.core.model.ChatSession?,
+    onRemoveMainFloor: suspend (String, String) -> app.tellev.core.model.ChatSession?,
+    branchControllers: MutableMap<String, StoryBranchController>,
+    appColorScheme: androidx.compose.material3.ColorScheme,
 ) {
     // App 级「使用微信」总开关：关闭时整页遮罩（不透明——功能关了底下没有内容可透），
     // 正文上下文也不注入任何微信内容。
@@ -217,8 +229,18 @@ private fun WechatScreenContent(
     // 联系人的「TA 的朋友圈」（V2 §7.3 / §13.5）：资料页 cell 推的根层状态位。
     var contactMomentsId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastContactMomentsId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 剧情分支：创建页（挂靠对象 kind/id）、分支列表页（发现入口）、分支窗口（按 branchId 加载）。
+    var branchCreateKind by rememberSaveable { mutableStateOf("") }
+    var branchCreateId by rememberSaveable { mutableStateOf("") }
+    var lastBranchCreateTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showBranchList by rememberSaveable { mutableStateOf(false) }
+    var branchWindowId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastBranchWindowId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
+    // 剧情分支活动态（任意分支正在生成 / 有后台完成未读）：发现页入口红点 + 发现 tab 红点。
+    val branchActivityStates = branchControllers.values.toList().map { it.state.collectAsState().value }
+    val branchHasActivity = branchActivityStates.any { it.isGenerating || it.unread }
 
     // One notice at a time: a new one replaces what is showing instead of queuing behind it
     // (a sticky one below would otherwise hold every later message back).
@@ -300,6 +322,10 @@ private fun WechatScreenContent(
     BackHandler(enabled = crushPreview) { crushPreview = false }
     BackHandler(enabled = crushOverview && crushContactId == null) { crushOverview = false }
     BackHandler(enabled = crushSettings) { crushSettings = false }
+    // 剧情分支各层（组合在更早，后注册的内层页面 BackHandler 优先）。
+    BackHandler(enabled = branchCreateId.isNotBlank()) { branchCreateId = "" }
+    BackHandler(enabled = showBranchList) { showBranchList = false }
+    BackHandler(enabled = branchWindowId != null) { branchWindowId = null }
 
     // 预览子页打开时加载一次（与正式请求同一条拼装路径，不发请求）。
     LaunchedEffect(crushPreview) {
@@ -417,8 +443,8 @@ private fun WechatScreenContent(
                 badge = { index ->
                     when (index) {
                         0 -> data.mainChats.sumOf { it.unread }
-                        // 发现：动态未读数；附近刷新等点亮的无数字红点并成同一颗。
-                        2 -> maxOf(data.momentsUnread, if (data.discoverDot) 1 else 0)
+                        // 发现：动态未读数；附近刷新等点亮的无数字红点并成同一颗（剧情分支后台活动也算）。
+                        2 -> maxOf(data.momentsUnread, if (data.discoverDot || branchHasActivity) 1 else 0)
                         else -> 0
                     }
                 },
@@ -467,6 +493,8 @@ private fun WechatScreenContent(
                         onOpenMediaLibrary = { showMediaLibrary = true },
                         onOpenMap = { showMap = true },
                         onOpenNearby = { showNearby = true },
+                        onOpenStoryBranch = { showBranchList = true },
+                        branchActivity = branchHasActivity,
                     )
                     else -> WechatMePage(viewModel, meSubPage)
                 }
@@ -564,6 +592,10 @@ private fun WechatScreenContent(
                     onSetTime = { showTimeDialog = true },
                     onOpenProfile = { profileContactId = it },
                     onOpenRelationship = { crushContactId = it },
+                    onOpenStoryBranch = { kind, id ->
+                        branchCreateKind = kind
+                        branchCreateId = id
+                    },
                 )
             }
         }
@@ -591,6 +623,65 @@ private fun WechatScreenContent(
                 onStoryInput = onStoryInput,
                 onOpenChat = openChatFromModule,
             )
+        }
+        // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。
+        if (branchCreateId.isNotBlank()) lastBranchCreateTarget = branchCreateKind to branchCreateId
+        WxSlideOver(visible = branchCreateId.isNotBlank()) {
+            val target = (if (branchCreateId.isNotBlank()) branchCreateKind to branchCreateId else null)
+                ?: lastBranchCreateTarget
+            if (target != null && target.second.isNotBlank()) {
+                WxStoryBranchCreatePage(
+                    viewModel = viewModel,
+                    protagonistKind = target.first,
+                    protagonistId = target.second,
+                    onBack = { branchCreateId = "" },
+                    onCreated = { branchId ->
+                        branchCreateId = ""
+                        branchWindowId = branchId
+                    },
+                )
+            }
+        }
+        WxSlideOver(visible = showBranchList) {
+            WxStoryBranchListPage(
+                viewModel = viewModel,
+                onBack = { showBranchList = false },
+                onOpenBranch = { branchId -> branchWindowId = branchId },
+                controllers = branchControllers,
+                onBranchDeleted = { branchId ->
+                    branchControllers.remove(branchId)?.let { runCatching { it.dispose() } }
+                },
+            )
+        }
+        if (branchWindowId != null) lastBranchWindowId = branchWindowId
+        WxSlideOver(visible = branchWindowId != null, swipeBack = { branchWindowId = null }) {
+            val shownBranchId = branchWindowId ?: lastBranchWindowId
+            if (!shownBranchId.isNullOrBlank()) {
+                val controller = branchControllers.getOrPut(shownBranchId) {
+                    StoryBranchController(
+                        branchId = shownBranchId,
+                        dataStore = graph.dataStore,
+                        providerRegistry = graph.providerRegistry,
+                        promptEngine = graph.promptEngine,
+                        extensionHost = graph.extensionHost,
+                        secretStore = graph.secretStore,
+                        wechatData = { viewModel.data.value },
+                        wechatSettings = { viewModel.settings.value },
+                        runWechatTask = { payload, task ->
+                            viewModel.comms.runModuleTask(viewModel.sessionId.value.orEmpty(), payload, task)
+                        },
+                        appendMainFloor = { sessionId, message -> onAppendMainFloor(sessionId, message) },
+                        removeMainFloor = { sessionId, messageId -> onRemoveMainFloor(sessionId, messageId) },
+                    )
+                }
+                LaunchedEffect(controller) { controller.load() }
+                WxStoryBranchWindow(
+                    viewModel = viewModel,
+                    controller = controller,
+                    appColorScheme = appColorScheme,
+                    onBack = { branchWindowId = null },
+                )
+            }
         }
         // 视频通话全屏页：排在聊天窗口/朋友圈/媒体库之上、资料页之下——通话页里点头像
         // 打开的资料页要能盖住通话页；最小化小窗留在最后单独组合（浮在资料页之上）。

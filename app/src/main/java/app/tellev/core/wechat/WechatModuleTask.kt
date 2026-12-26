@@ -25,6 +25,7 @@ object WxModuleTaskKinds {
     const val ACTIVITY_ENCOUNTER = "activityEncounter"
     const val COMMENT_REPLY = "commentReply"
     const val VERDICT = "verdict"
+    const val STORY_BRANCH_SUMMARY = "storyBranchSummary"
 }
 
 // ---------------------------------------------------------------------------
@@ -84,6 +85,8 @@ fun moduleTaskMaterials(kind: String): Set<String> = when (kind) {
         setOf(WxModuleMaterials.CHARACTER, WxModuleMaterials.WORLD_BOOK, WxModuleMaterials.STORY)
     WxModuleTaskKinds.VERDICT ->
         setOf(WxModuleMaterials.ME)
+    // 剧情分支总结：输入（分支楼层 + 背景）由任务自己拼进材料段，不读模块材料段。
+    WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> emptySet()
     else -> emptySet()
 }
 
@@ -102,6 +105,7 @@ fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleConte
     // 活动群开场 / 去现场偶遇读活动群那一组（附近的人页 ⋯ 菜单各一项）。
     WxModuleTaskKinds.FEED, WxModuleTaskKinds.RECRUIT, WxModuleTaskKinds.COMMENT_REPLY -> settings.feedContext
     WxModuleTaskKinds.ACTIVITY_GROUP_OPENING, WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> settings.activityGroupContext
+    WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> settings.branchContext
     else -> settings.mapContext
 }
 
@@ -191,6 +195,7 @@ fun wxModuleTaskPositioning(kind: String): String = when (kind) {
     WxModuleTaskKinds.ACTIVITY_ENCOUNTER -> "写下活动开始时各参与者到场的消息"
     WxModuleTaskKinds.COMMENT_REPLY -> "以动态作者的身份回复用户在帖子下的评论"
     WxModuleTaskKinds.VERDICT -> "判断是否通过这位陌生人的好友申请"
+    WxModuleTaskKinds.STORY_BRANCH_SUMMARY -> "把一段剧情分支总结成主线可读的事件回顾"
     else -> "完成一次微信后台任务"
 }
 

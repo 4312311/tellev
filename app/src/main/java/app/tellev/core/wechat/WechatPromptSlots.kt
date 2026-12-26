@@ -64,7 +64,9 @@ enum class WechatPromptSlot(val id: String) {
      * must carry a `<CurrentDateTime>` time tag. See [WechatStoryBridge.TIME_TAG_REMINDER]
      * for why it rides the tail instead of a depth entry.
      */
-    TIME_TAG("timeTag");
+    TIME_TAG("timeTag"),
+    /** 剧情分支结算式融入的总结任务（独立调用，不走正文预设；输出契约 app 侧固定）。 */
+    STORY_BRANCH_SUMMARY("storyBranchSummary");
 
     /**
      * Whether the built-in text asks for pictures / videos at all. These slots come in one text
@@ -106,6 +108,7 @@ enum class WechatPromptSlot(val id: String) {
         PROXY_SEND -> WechatPromptKit.initialProxySendPrompt()
         MOMENTS -> WechatPromptKit.initialMomentsPrompt(normalizeTier(tier), worldBookImageRules)
         TIME_TAG -> WechatStoryBridge.TIME_TAG_REMINDER
+        STORY_BRANCH_SUMMARY -> WechatPromptKit.initialStoryBranchSummaryPrompt()
     }
 
     /** The built-in text of the text tier. */

@@ -235,6 +235,19 @@ fun TellevRoot() {
         ),
     )
 
+    // 微信剧情分支窗口控制器：放在根层持有（不随微信覆盖层关闭销毁），退出到 app 里
+    // 生成仍在后台继续并把结果落盘；整页退出时统一释放。
+    // Snapshot 状态表：发现页红点 / 分支列表状态要观察控制器集合变化。
+    val storyBranchControllers = remember {
+        androidx.compose.runtime.mutableStateMapOf<String, app.tellev.feature.wechat.StoryBranchController>()
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            storyBranchControllers.values.forEach { runCatching { it.dispose() } }
+            storyBranchControllers.clear()
+        }
+    }
+
     val activityContext = LocalContext.current
     val packageInfo = remember(activityContext) {
         activityContext.packageManager.getPackageInfo(activityContext.packageName, 0)
@@ -792,6 +805,13 @@ fun TellevRoot() {
                 graph.wechatEncounterOpening.value = text
                 navigateToTab(TellevTab.Chat.route)
             },
+            onAppendMainFloor = { sessionId, message ->
+                chatViewModel.appendFloorToSession(sessionId, message)
+            },
+            onRemoveMainFloor = { sessionId, messageId ->
+                chatViewModel.removeFloorFromSession(sessionId, messageId)
+            },
+            branchControllers = storyBranchControllers,
         )
     }
 

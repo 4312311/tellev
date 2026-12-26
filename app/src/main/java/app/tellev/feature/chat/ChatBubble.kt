@@ -109,6 +109,8 @@ internal fun ChatBubble(
     declareTagNames: List<String> = emptyList(),
     /** Record ids currently re-generating in place (old image under a spinner overlay). */
     regeneratingMediaIds: Set<String> = emptySet(),
+    /** 只读楼层（微信剧情分支前缀快照）：不显示编辑/删除/重生成菜单，也不响应滑动切换。 */
+    readOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     val exportScope = rememberCoroutineScope()
@@ -155,7 +157,7 @@ internal fun ChatBubble(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
-            Box {
+            if (!readOnly || message.generationDiagnostics() != null) Box {
                 IconButton(
                     onClick = { showActions = true },
                     modifier = Modifier.size(24.dp),
@@ -170,7 +172,7 @@ internal fun ChatBubble(
                     expanded = showActions,
                     onDismissRequest = { showActions = false },
                 ) {
-                    if (canRegenerate) {
+                    if (canRegenerate && !readOnly) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.chat_regenerate)) },
                             leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
@@ -198,22 +200,24 @@ internal fun ChatBubble(
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_edit)) },
-                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        onClick = {
-                            onEdit()
-                            showActions = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_bubble_delete)) },
-                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                        onClick = {
-                            onDelete()
-                            showActions = false
-                        },
-                    )
+                    if (!readOnly) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_edit)) },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = {
+                                onEdit()
+                                showActions = false
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_bubble_delete)) },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            onClick = {
+                                onDelete()
+                                showActions = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -258,7 +262,7 @@ internal fun ChatBubble(
                     resolved.takeIf { it.isFile }
                 }
         }
-        val dragModifier = Modifier.pointerInput(message.id) {
+        val dragModifier = if (readOnly) Modifier else Modifier.pointerInput(message.id) {
             detectHorizontalDragGestures(
                 onDragEnd = {
                     when {
@@ -278,7 +282,7 @@ internal fun ChatBubble(
         if (!renderState.hasDisplay) {
             PendingMessagePanel(htmlPanelMaxHeight, tavernRuntime)
         } else if (hasFrontend && !isUser && imageFiles.isEmpty()) {
-            if (message.swipes.size > 1) {
+            if (message.swipes.size > 1 && !readOnly) {
                 HtmlSwipeControls(
                     currentIndex = message.swipeIndex,
                     totalSwipes = message.swipes.size,

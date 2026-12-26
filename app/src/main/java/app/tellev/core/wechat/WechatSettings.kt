@@ -390,8 +390,9 @@ data class WechatSettings(
     /** 附近的人年龄上限（岁）；0 = 不限。同上只进提示词。 */
     val nearbyAgeMax: Int = 0,
     /**
-     * 灰色人群总开关：开（默认）= 批量生成可带 gray / dark 的人；关 = 提示词不教灰色来意，
-     * 解析到 shade ≠ none 或 intent ∈ sales/recruit 的人整条丢。
+     * 灰色/违法人群总开关：开（默认）= 批量生成与世界书扫描可带 gray / dark 的人；
+     * 关 = 提示词只选营生合法的人，解析到 shade ≠ none（灰 / 黑）的整条丢——合法推销
+     * （sales）不受影响（2026-12-26：来意与 shade 解耦）。
      */
     val nearbyEdgePeople: Boolean = true,
     /**
@@ -432,6 +433,12 @@ data class WechatSettings(
      * 恒注、不走配置。入口同在附近的人页 ⋯ 菜单。
      */
     val activityGroupContext: WxModuleContextSettings = WxModuleContextSettings(chats = true, me = false),
+    /**
+     * 微信「剧情分支」模块上下文设置（2026-12-26）：创建分支时的材料快照口径（聊天记录默认开，
+     * 按天数/条数截取）与分支总结任务读取的配置组。按模块拆开惯例单独一组，入口在剧情分支
+     * 创建页 / 列表页。
+     */
+    val branchContext: WxModuleContextSettings = WxModuleContextSettings(chats = true),
     /**
      * 一次性迁移标记（2026-12-24 复核）：附近通道首版默认值全开（含聊天记录）且随设置落盘，
      * 数据类默认值改了也救不回已存档的 true——首读时把 nearbyContext.chats 纠回 false。

@@ -154,6 +154,8 @@ internal fun WechatChatWindow(
     onOpenProfile: (String) -> Unit = {},
     /** 打开联系人的攻略进度页（屏幕级推入层）；单聊才有入口。 */
     onOpenRelationship: (String) -> Unit = {},
+    /** 打开「剧情分支」创建页（单聊窗口 ⋯ 菜单）：参数 = (挂靠对象类型, 对象 id)。 */
+    onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
     /** 临时会话等场景的插槽 / 能力位（默认 = 正式聊天原行为）。 */
     extras: ChatExtras = ChatExtras(),
 ) {
@@ -400,6 +402,29 @@ internal fun WechatChatWindow(
                                 onClick = {
                                     topMenuOpen = false
                                     groupInfo = true
+                                },
+                            )
+                        }
+                        // 剧情分支：单聊（联系人 / 陌生人临时会话）与群聊（动态里发起的活动群等）
+                        // 都能从当前对话岔出一条正文式分支。
+                        if (chat.type == WX_CHAT_SINGLE || chat.type == WX_CHAT_GROUP) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(stringResource(R.string.wx_branch_entry_menu)) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    val isGroup = chat.type == WX_CHAT_GROUP
+                                    val kind = when {
+                                        isGroup -> app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
+                                        chat.nearbyPersonId.isNotBlank() ->
+                                            app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
+                                        else -> app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
+                                    }
+                                    val id = when {
+                                        isGroup -> chat.id
+                                        chat.nearbyPersonId.isNotBlank() -> chat.nearbyPersonId
+                                        else -> chat.contactId
+                                    }
+                                    onOpenStoryBranch(kind, id)
                                 },
                             )
                         }
@@ -1537,17 +1562,28 @@ private fun WxMessageAvatar(data: WechatData, chat: WxChat, message: WxMessage) 
     } else {
         WxAvatarGlow.None
     }
-    // 陌生人会话的头像是附近人档案的；正式会话 / 群成员仍走联系人头像。
+    // 陌生人会话的头像是附近人档案的；群聊成员可能是附近的人（活动群，2026-12-25 拍板 #9
+// 不转正直接进群）——按 id 先查附近人档案，查不到再走联系人头像。2026-12-26：此前只查
+// 联系人，活动群里附近成员的头像全是「?」。
     val nearbyPerson = if (chat.type == WX_CHAT_SINGLE) data.nearbyPersonOfChat(chat) else null
+    val nearbyMember = if (chat.type == WX_CHAT_GROUP && message.senderId.isNotBlank()) {
+        data.nearbyPeople.firstOrNull { it.id == message.senderId }
+    } else {
+        null
+    }
     WxAvatarRing(glow = glow, size = WxDim.AVATAR_MESSAGE.dp) {
-        if (nearbyPerson != null) {
-            WxAvatar(
+        when {
+            nearbyPerson != null -> WxAvatar(
                 file = rememberNearbyAvatarFile(nearbyPerson),
                 name = nearbyPerson.name,
                 size = WxDim.AVATAR_MESSAGE.dp,
             )
-        } else {
-            WxContactAvatar(data = data, contactId = message.senderId, size = WxDim.AVATAR_MESSAGE.dp)
+            nearbyMember != null -> WxAvatar(
+                file = rememberNearbyAvatarFile(nearbyMember),
+                name = nearbyMember.name,
+                size = WxDim.AVATAR_MESSAGE.dp,
+            )
+            else -> WxContactAvatar(data = data, contactId = message.senderId, size = WxDim.AVATAR_MESSAGE.dp)
         }
     }
 }

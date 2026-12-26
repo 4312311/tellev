@@ -1640,6 +1640,17 @@ object WechatPromptKit {
     /** 「好友申请提示词」槽位的内置默认（[WechatPromptSlot.FRIEND_REQUEST]）。 */
     fun initialFriendRequestPrompt(): String = INITIAL_FRIEND_REQUEST_PROMPT
 
+    /** 「剧情分支总结提示词」槽位的内置默认（[WechatPromptSlot.STORY_BRANCH_SUMMARY]）。 */
+    fun initialStoryBranchSummaryPrompt(): String = INITIAL_STORY_BRANCH_SUMMARY_PROMPT
+
+    /**
+     * 「剧情分支总结提示词」槽位的内置默认：总结任务的内容取向（写什么、用什么文体）。
+     * JSON 输出契约与输入材料由 app 侧拼（[WechatStoryBranchSummary]），不进槽位。
+     */
+    const val INITIAL_STORY_BRANCH_SUMMARY_PROMPT: String = """你负责把一段「剧情分支」（正文世界线岔开后的独立剧情）压缩成主线能直接读的事件回顾。
+回顾要覆盖：时间与地点的推进、发生的关键事件、人物关系与状态的变化（对方对你的态度、彼此承诺、得到或失去的物品、秘密）、以及留给主线的线索或悬念。
+写成第三人称叙述体，简练连贯；不照抄对话原文，不写成条目式，不要标题，只写这一段分支里真正发生的事。"""
+
     /**
      * 「陌生人提示词」槽位的内置默认（附近的人专用，按内容版本分三档）：身份、态度与
      * 行协议都在槽位里（与私聊 / 通话同待遇，含 [印象] / [结束] / [加好友] 示例）；档案 /
@@ -3191,10 +3202,13 @@ object WechatPromptKit {
         appendLine("【输出格式】上文提到的行格式说明作废，本次输出以下面的 JSON 为准。")
         appendLine("只输出一个 JSON 对象：{\"contacts\":[{…}]}，每人一个对象，字段如下：")
         appendLine("name 角色在设定里的名字（通讯录昵称：原字照抄、全表唯一，不要夹带备注、称呼或括号说明；这是TA之后唯一的身份名，不要用「妈」「江姐」这类称呼代替）、gender 男|女、")
+        appendLine("shade 人群底色（与附近的人同一口径）：none 白（营生合法、明面能说）/ gray 灰（擦边或隐蔽违法，难定性）/")
+        appendLine("  dark 黑（明确违法、以违法为业、接近 ${user} 就是为了拉 TA 入局）。按角色原作的营生和世界观里的法与俗判，")
+        appendLine("  原作反派照实标，合法青楼 = 灰不是黑；职业不决定档、行为决定档；分类只是参考，不是穷举。")
         appendLine("age 具体年龄（阿拉伯数字）、signature 个性签名（像真人会写的一句）、")
         appendLine("identity 对外表白的身份职业、jobReal 真实职业（与 identity 不同才写）、")
         appendLine("economy 经济状况、appearance 外貌、figure 身材（都写具体）、")
-        appendLine("personality 性格、hobbies 爱好、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
+        appendLine("personality 性格、hobbies 爱好（一行文字，用顿号分隔，不要写成数组）、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
         appendLine("socialClass 底层|中产|富裕|公众人物、")
         appendLine("intent 来意（TA 当初为什么会出现在 $user 的微信里；没有特别原因就留空字符串）、intentDetail 来意的具体说明（可空）、")
         appendLine("relations 与世界 / 其他角色的关系、relationToMe 与 $user 的关系（一句话，只写设定里稳定的初始状态，不写会随剧情变化的内容）、")
@@ -3202,6 +3216,11 @@ object WechatPromptKit {
         appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对 $user 的称呼习惯、")
         appendLine("replyRhythm 回复节奏、textHabit 标点、表情、语音习惯。")
         append("intent 允许留空；其余字段写具体，设定里没有的按身份与年龄合理虚构，不要留空。不要输出 avatarPrompt（头像的生图提示词另有专门的生成入口，这里不负责）。不要输出 remark：备注由用户在联系人资料里自己填写，${user} 对TA的称呼一律由用户决定。")
+        // 2026-12-25：补一份逐字段示例。此前协议只有 `{…}` 占位，字段该写文本还是数组全靠
+        // 模型悟（hobbies 数组一例曾让整批联系人都解析失败）；形状钉住，解析侧仍宽容兜底。
+        appendLine()
+        appendLine("【字段示例】（形状照抄；hobbies 用顿号连成一行，age 写数字）")
+        append("""{"contacts":[{"name":"林芝夏","gender":"女","shade":"none","age":24,"signature":"……","identity":"……","jobReal":"……","economy":"……","appearance":"……","figure":"……","personality":"……","hobbies":"逛街、看剧、烘焙","loveStatus":"单身","schedule":"……","socialClass":"中产","intent":"","intentDetail":"","relations":"……","relationToMe":"……","bio":"……","speechStyle":"……","catchphrase":"……","addressing":"你、小张","replyRhythm":"……","textHabit":"……"}]}""")
     }
 
     /**

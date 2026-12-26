@@ -169,6 +169,59 @@ class ChatViewModel(
         }.getOrNull()
     }
 
+    /**
+     * 向指定主线会话末尾追加一条楼层（微信剧情分支融入旁白楼用）：会话正打开时走
+     * [ChatSessionRuntime.persistSessionMutation] 同步刷新 state（防旧 state 覆盖），未打开
+     * 时读盘 + 三方合并提交。主线正在生成且正是该会话时拒绝（返回 null）。
+     */
+    suspend fun appendFloorToSession(sessionId: String, message: ChatMessage): ChatSession? {
+        val state = _uiState.value
+        if (state.isGenerating && state.currentSession?.id == sessionId) return null
+        return runCatching {
+            val current = state.currentSession?.takeIf { it.id == sessionId }
+            if (current != null) {
+                if (current.messages.any { it.id == message.id }) return@runCatching current
+                val updated = current.copy(messages = current.messages + message)
+                sessionRuntime.persistSessionMutation(current, updated) { upd ->
+                    _uiState.update {
+                        if (it.currentSession?.id == upd.id) it.copy(currentSession = upd, messages = upd.messages) else it
+                    }
+                }
+                _uiState.value.currentSession ?: updated
+            } else {
+                val base = dataStore.readChatSession(sessionId)
+                if (base.messages.any { it.id == message.id }) return@runCatching base
+                dataStore.commitChatMutation(base, base.copy(messages = base.messages + message))
+            }
+        }.getOrNull()
+    }
+
+    /**
+     * 从指定主线会话删除一条楼层（撤销分支合并用）。楼层已不在时视作成功（返回当前会话）；
+     * 主线正在生成且正是该会话时拒绝（返回 null）。
+     */
+    suspend fun removeFloorFromSession(sessionId: String, messageId: String): ChatSession? {
+        val state = _uiState.value
+        if (state.isGenerating && state.currentSession?.id == sessionId) return null
+        return runCatching {
+            val current = state.currentSession?.takeIf { it.id == sessionId }
+            if (current != null) {
+                if (current.messages.none { it.id == messageId }) return@runCatching current
+                val updated = current.copy(messages = current.messages.filterNot { it.id == messageId })
+                sessionRuntime.persistSessionMutation(current, updated) { upd ->
+                    _uiState.update {
+                        if (it.currentSession?.id == upd.id) it.copy(currentSession = upd, messages = upd.messages) else it
+                    }
+                }
+                _uiState.value.currentSession ?: updated
+            } else {
+                val base = dataStore.readChatSession(sessionId)
+                if (base.messages.none { it.id == messageId }) return@runCatching base
+                dataStore.commitChatMutation(base, base.copy(messages = base.messages.filterNot { it.id == messageId }))
+            }
+        }.getOrNull()
+    }
+
     private val sessionRuntime = ChatSessionRuntime(
         dataStore = dataStore,
         onSessionError = { sessionId, error ->
