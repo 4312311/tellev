@@ -118,8 +118,6 @@ fun WechatScreen(
     /** 剧情分支窗口控制器表（持有在根层，离开微信覆盖层后生成仍在后台继续）。 */
     branchControllers: MutableMap<String, StoryBranchController> = mutableMapOf(),
 ) {
-    // 正文页的 Material 配色：分支窗口复用正文气泡/输入栏时按它渲染（与正文观感一致）。
-    val appColorScheme = androidx.compose.material3.MaterialTheme.colorScheme
     // The phone skins itself: follow-app uses the app accent's brand color (light/dark tracks
     // the app mode), classic/night are the stock light/dark WeChat looks. WxSystemBars paints
     // the real system bars in the WeChat palette and restores the app colors on exit.
@@ -136,7 +134,7 @@ fun WechatScreen(
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
-            WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput, onAppendMainFloor, onRemoveMainFloor, branchControllers, appColorScheme)
+            WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput, onAppendMainFloor, onRemoveMainFloor, branchControllers)
         }
     }
 }
@@ -150,7 +148,6 @@ private fun WechatScreenContent(
     onAppendMainFloor: suspend (String, app.tellev.core.model.ChatMessage) -> app.tellev.core.model.ChatSession?,
     onRemoveMainFloor: suspend (String, String) -> app.tellev.core.model.ChatSession?,
     branchControllers: MutableMap<String, StoryBranchController>,
-    appColorScheme: androidx.compose.material3.ColorScheme,
 ) {
     // App 级「使用微信」总开关：关闭时整页遮罩（不透明——功能关了底下没有内容可透），
     // 正文上下文也不注入任何微信内容。
@@ -742,7 +739,6 @@ private fun WechatScreenContent(
                 WxStoryBranchWindow(
                     viewModel = viewModel,
                     controller = controller,
-                    appColorScheme = appColorScheme,
                     onBack = { branchWindowId = null },
                 )
             }

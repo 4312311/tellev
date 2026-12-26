@@ -29,8 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -625,7 +623,6 @@ internal fun WxStoryBranchListPage(
 internal fun WxStoryBranchWindow(
     viewModel: WechatViewModel,
     controller: StoryBranchController,
-    appColorScheme: androidx.compose.material3.ColorScheme,
     onBack: () -> Unit,
 ) {
     val st by controller.state.collectAsState()
@@ -716,8 +713,9 @@ internal fun WxStoryBranchWindow(
         }
     }
 
-    MaterialTheme(colorScheme = appColorScheme) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides appColorScheme.onSurface) {
+    // 2026-12-26：不再套 App 的 Material 配色。本页外壳是微信皮肤（Wx.bg0 等），
+    // 正文组件若沿用 App 深/浅配色，会在「微信白色皮肤 + App 深色」这类组合下白底浅字、
+    // 输入栏发黑（实测截图）。这里直接继承 WechatScreen 已提供的微信调色板 M3 方案。
     Column(
         Modifier
             .fillMaxSize()
@@ -1046,7 +1044,5 @@ internal fun WxStoryBranchWindow(
             dismissText = stringResource(R.string.wx_cancel),
             onDismissConfirm = { undoConfirm = false },
         )
-    }
-    }
     }
 }
