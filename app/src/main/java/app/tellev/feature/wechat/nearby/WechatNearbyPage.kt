@@ -33,8 +33,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -671,9 +677,10 @@ internal fun WechatNearbyPage(
 
     if (worldbookDialog) {
         NearbyWorldbookDialog(
+            people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
             onDismiss = { worldbookDialog = false },
-            onConfirm = { elapsedMinutes, refreshMoodsToo ->
-                module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo)
+            onConfirm = { elapsedMinutes, refreshMoodsToo, regenIds ->
+                module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo, regenIds)
                 worldbookDialog = false
             },
         )
@@ -681,9 +688,10 @@ internal fun WechatNearbyPage(
 
     if (moodOnlyDialog) {
         NearbyMoodOnlyDialog(
+            people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
             onDismiss = { moodOnlyDialog = false },
-            onConfirm = { elapsedMinutes ->
-                module.refreshMoodsOnly(elapsedMinutes)
+            onConfirm = { elapsedMinutes, regenIds ->
+                module.refreshMoodsOnly(elapsedMinutes, regenIds)
                 moodOnlyDialog = false
             },
         )
@@ -1135,11 +1143,18 @@ private const val NEARBY_CREATE_MAX = 5
 
 /**
  * 「刷新世界书陌生人」弹层（V4 §1.1）：原来点按钮直接跑，现在先一句说明 + 时间快进 + 复选 + 确认。
+ * [people] = 可重新生成头像的附近的人（avatarPrompt 非空）：「同时刷新附近人状态」勾选时
+ * 显示折叠的勾人区（§2.4），确认把勾选 id 一并交给模块。
  */
 @Composable
-private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long, Boolean) -> Unit) {
+private fun NearbyWorldbookDialog(
+    people: List<WxNearbyPerson>,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Boolean, Set<String>) -> Unit,
+) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
     var refreshMoodsToo by rememberSaveable { mutableStateOf(true) }
+    val regenChecked = remember { mutableStateOf(emptySet<String>()) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_worldbook),
@@ -1153,18 +1168,33 @@ private fun NearbyWorldbookDialog(onDismiss: () -> Unit, onConfirm: (Long, Boole
                 )
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
                 NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
+                // 不刷心情就不重出图（该区根本不显示）：勾选区跟着心情复选走。
+                if (refreshMoodsToo) {
+                    NearbyAvatarRegenSection(
+                        people = people,
+                        checked = regenChecked.value,
+                        onToggle = { id, checked ->
+                            regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
+                        },
+                    )
+                }
             }
         },
         confirmText = stringResource(R.string.wx_nearby_worldbook_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(elapsedMinutes, refreshMoodsToo) },
+        onConfirm = { onConfirm(elapsedMinutes, refreshMoodsToo, regenChecked.value) },
     )
 }
 
-/** 「只刷新心情」弹层（V5 §3.2）：只有时间一行（可填 0 = 不快进只刷），无复选框。 */
+/** 「只刷新心情」弹层（V5 §3.2）：时间一行（可填 0 = 不快进只刷）+ 折叠的头像重生成勾人区。 */
 @Composable
-private fun NearbyMoodOnlyDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Unit) {
+private fun NearbyMoodOnlyDialog(
+    people: List<WxNearbyPerson>,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Set<String>) -> Unit,
+) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(0L) }
+    val regenChecked = remember { mutableStateOf(emptySet<String>()) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_moods),
@@ -1179,12 +1209,75 @@ private fun NearbyMoodOnlyDialog(onDismiss: () -> Unit, onConfirm: (Long) -> Uni
                 )
                 Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
+                Spacer(Modifier.height(8.dp))
+                NearbyAvatarRegenSection(
+                    people = people,
+                    checked = regenChecked.value,
+                    onToggle = { id, checked ->
+                        regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
+                    },
+                )
             }
         },
         confirmText = stringResource(R.string.wx_nearby_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(elapsedMinutes) },
+        onConfirm = { onConfirm(elapsedMinutes, regenChecked.value) },
     )
+}
+
+/**
+ * 「同时重新生成头像」折叠区（§2.4）：默认收起，点标题展开；勾选的人刷新完成后
+ * 用现有 avatarPrompt 强制重出图（旧头像保留到新图成功）。勾选状态不跨进程保存，remember 即可。
+ */
+@Composable
+private fun NearbyAvatarRegenSection(
+    people: List<WxNearbyPerson>,
+    checked: Set<String>,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = 4.dp),
+        ) {
+            Text(stringResource(R.string.wx_nearby_avatar_regen), fontSize = 14.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Wx.fg1,
+            )
+        }
+        if (expanded) {
+            Text(stringResource(R.string.wx_nearby_avatar_regen_hint), fontSize = 12.sp, lineHeight = 17.sp, color = Wx.fg1)
+            if (people.isEmpty()) {
+                Text(stringResource(R.string.wx_nearby_avatar_regen_empty), fontSize = 13.sp, color = Wx.fg2)
+            } else {
+                Column(
+                    Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                ) {
+                    people.forEach { person ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggle(person.id, person.id !in checked) }
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Checkbox(checked = person.id in checked, onCheckedChange = { onToggle(person.id, it) })
+                            Spacer(Modifier.width(8.dp))
+                            Text(person.name, fontSize = 14.sp, color = Wx.fg0, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.wx_nearby_avatar_regen_count, checked.size), fontSize = 13.sp, color = Wx.fg1)
+        }
+    }
 }
 
 /** 弹窗里的「同时刷新附近人状态」复选行（V5 §3.2，默认勾；不勾 = 只建人不刷心情）。 */

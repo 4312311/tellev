@@ -2761,4 +2761,8 @@
     <string name="wx_branch_create_group_profile_empty">Group profile: none</string>
     <string name="wx_worlds_strip_scripts_warn">Note: when jailbreak content lives inside entry scripts, turning this on may weaken the jailbreak</string>
     <string name="wx_worlds_reset_entries">Reset to the world book\'s defaults</string>
+    <string name="wx_nearby_avatar_regen">Also regenerate avatars</string>
+    <string name="wx_nearby_avatar_regen_hint">Pick whose avatars to regenerate (from their existing avatar prompts; the old avatar stays until the new image succeeds)</string>
+    <string name="wx_nearby_avatar_regen_empty">No one can have their avatar regenerated</string>
+    <string name="wx_nearby_avatar_regen_count">%1$d selected</string>
 </resources>

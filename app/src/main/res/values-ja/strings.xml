@@ -2761,4 +2761,8 @@
     <string name="wx_branch_create_group_profile_empty">グループ設定：なし</string>
     <string name="wx_worlds_strip_scripts_warn">注意：破限の内容がエントリのスクリプト内にある場合、オンにすると破限が弱まる可能性があります</string>
     <string name="wx_worlds_reset_entries">ワールドブックの既定状態に戻す</string>
+    <string name="wx_nearby_avatar_regen">同時にアバターを再生成</string>
+    <string name="wx_nearby_avatar_regen_hint">アバターを作り直す人を選びます（既存のアバタープロンプトで再生成。新しい画像が成功するまで旧アバターは残ります）</string>
+    <string name="wx_nearby_avatar_regen_empty">アバターを再生成できる人がいません</string>
+    <string name="wx_nearby_avatar_regen_count">%1$d 人を選択中</string>
 </resources>

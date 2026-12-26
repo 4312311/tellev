@@ -2755,3 +2755,7 @@ wx_branch_create_group_profile	Group profile: %1$s	グループ設定：%1$s	그
 wx_branch_create_group_profile_empty	Group profile: none	グループ設定：なし	그룹 프로필: 없음
 wx_worlds_strip_scripts_warn	Note: when jailbreak content lives inside entry scripts, turning this on may weaken the jailbreak	注意：破限の内容がエントリのスクリプト内にある場合、オンにすると破限が弱まる可能性があります	주의: 해제 내용이 항목 스크립트 안에 있으면 켜면 해제 효과가 약해질 수 있습니다
 wx_worlds_reset_entries	Reset to the world book's defaults	ワールドブックの既定状態に戻す	월드북 기본 상태로 초기화
+wx_nearby_avatar_regen	Also regenerate avatars	同時にアバターを再生成	아바타도 다시 생성
+wx_nearby_avatar_regen_hint	Pick whose avatars to regenerate (from their existing avatar prompts; the old avatar stays until the new image succeeds)	アバターを作り直す人を選びます（既存のアバタープロンプトで再生成。新しい画像が成功するまで旧アバターは残ります）	아바타를 다시 만들 사람을 고르세요(기존 아바타 프롬프트로 재생성, 새 이미지가 성공할 때까지 기존 아바타 유지)
+wx_nearby_avatar_regen_empty	No one can have their avatar regenerated	アバターを再生成できる人がいません	아바타를 다시 생성할 수 있는 사람이 없습니다
+wx_nearby_avatar_regen_count	%1$d selected	%1$d 人を選択中	%1$d명 선택

@@ -2764,6 +2764,10 @@ object S {
     const val wx_branch_create_group_profile_empty = "wx_branch_create_group_profile_empty"
     const val wx_worlds_strip_scripts_warn = "wx_worlds_strip_scripts_warn"
     const val wx_worlds_reset_entries = "wx_worlds_reset_entries"
+    const val wx_nearby_avatar_regen = "wx_nearby_avatar_regen"
+    const val wx_nearby_avatar_regen_hint = "wx_nearby_avatar_regen_hint"
+    const val wx_nearby_avatar_regen_empty = "wx_nearby_avatar_regen_empty"
+    const val wx_nearby_avatar_regen_count = "wx_nearby_avatar_regen_count"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2771,7 +2775,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2759).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2763).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5561,9 +5565,13 @@ object S {
         "wx_branch_create_group_profile_empty" to R.string.wx_branch_create_group_profile_empty,
         "wx_worlds_strip_scripts_warn" to R.string.wx_worlds_strip_scripts_warn,
         "wx_worlds_reset_entries" to R.string.wx_worlds_reset_entries,
+        "wx_nearby_avatar_regen" to R.string.wx_nearby_avatar_regen,
+        "wx_nearby_avatar_regen_hint" to R.string.wx_nearby_avatar_regen_hint,
+        "wx_nearby_avatar_regen_empty" to R.string.wx_nearby_avatar_regen_empty,
+        "wx_nearby_avatar_regen_count" to R.string.wx_nearby_avatar_regen_count,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2759).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2763).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8353,5 +8361,9 @@ object S {
         "wx_branch_create_group_profile_empty" to "群聊档案：无",
         "wx_worlds_strip_scripts_warn" to "注意：破限内容写在条目脚本里时，开启可能削弱破限效果",
         "wx_worlds_reset_entries" to "重置为世界书原状",
+        "wx_nearby_avatar_regen" to "同时重新生成头像",
+        "wx_nearby_avatar_regen_hint" to "勾选要重新出图的人（用现有头像提示词重新生成；旧头像保留到新图生成成功）",
+        "wx_nearby_avatar_regen_empty" to "没有可重新生成头像的人",
+        "wx_nearby_avatar_regen_count" to "已选 %1\$d 人",
     )
 }

@@ -404,10 +404,13 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
      * 点过之后无论结果如何闪烁都清除（是否扫成由失败提示告知）。
      * [elapsedMinutes] = 时间快进（V4 §1，新弹层选「过去了多久」）。
      * [refreshMoodsToo] = 弹窗复选「同时刷新附近人状态」（V5 §3.2，默认勾）；不勾 → 只扫描不刷心情。
+     * [regenAvatarIds] = 折叠区勾选「同时重新生成头像」的人（§2.4）：只在刷了心情（refreshMoodsToo）
+     * 且心情刷新成功后后台强制重出图；刷新失败不触发生成。
      */
     fun refreshWorldbooks(
         elapsedMinutes: Long = WX_NEARBY_DEFAULT_ELAPSED_MINUTES,
         refreshMoodsToo: Boolean = true,
+        regenAvatarIds: Set<String> = emptySet(),
     ) = launchBusy {
         if (!requireSession()) return@launchBusy
         if (!host.data.value.timeSynced) {
@@ -443,6 +446,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 if (moodResult != null || scan.ok) {
                     advanceClock(targetTime, moodResult ?: 0L)
                 }
+                if (moodResult != null) regenerateAvatars(regenAvatarIds)
             } else {
                 coroutineScope {
                     val mood = async { refreshMoods(force = true, targetTime = targetTime) }
@@ -453,6 +457,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     if (moodResult != null || scanOk) {
                         advanceClock(targetTime, moodResult ?: 0L)
                     }
+                    if (moodResult != null) regenerateAvatars(regenAvatarIds)
                 }
             }
             ensureMinKnocks()
@@ -465,8 +470,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     /**
      * 「只刷新心情」（V5 §3.2，按钮组第三个）：只发请求 2 强制全量重刷（转正者口径不变），
      * 弹窗只选时间（可填 0 = 不快进只刷）。失败报错不动钟。
+     * [regenAvatarIds] = 折叠区勾选「同时重新生成头像」的人（§2.4）：刷新成功后后台强制重出图。
      */
-    fun refreshMoodsOnly(elapsedMinutes: Long = 0L) = launchBusy {
+    fun refreshMoodsOnly(elapsedMinutes: Long = 0L, regenAvatarIds: Set<String> = emptySet()) = launchBusy {
         if (!requireSession()) return@launchBusy
         val data = host.data.value
         if (!data.timeSynced) {
@@ -479,7 +485,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         val targetTime = data.nowMillis + elapsedMinutes.coerceAtLeast(0L) * 60_000L
         val moodResult = refreshMoods(force = true, targetTime = targetTime)
-        if (moodResult != null) advanceClock(targetTime, moodResult)
+        if (moodResult != null) {
+            advanceClock(targetTime, moodResult)
+            regenerateAvatars(regenAvatarIds)
+        }
         ensureMinKnocks()
         markDiscoverActivity()
     }
@@ -1240,12 +1249,20 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // 头像（§3：配置了引擎就后台批量出，没配置 UI 用首字占位）
     // ------------------------------------------------------------------
 
-    private suspend fun generateAvatars(people: List<WxNearbyPerson>) {
-        if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) return
+    private suspend fun generateAvatars(people: List<WxNearbyPerson>, force: Boolean = false) {
+        if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) {
+            // 没配生图引擎：头像全部回落到关联联系人的现有头像。
+            people.forEach { seedAvatarFromLinkedContact(it) }
+            return
+        }
         val sessionId = host.sessionId.value ?: return
         var firstFailure: String? = null
         for (person in people) {
-            if (person.avatarPath != null || person.avatarPrompt.isBlank()) continue
+            if (!force && person.avatarPath != null) continue
+            if (person.avatarPrompt.isBlank()) {
+                seedAvatarFromLinkedContact(person)
+                continue
+            }
             val prompt = person.avatarPrompt
             runCatching { host.comms.generateAvatarImage(sessionId, person.id, prompt) }
                 .onSuccess { result ->
@@ -1266,13 +1283,37 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     }
                 }
                 // 单人失败跳过，不中断整批（§3：没配引擎 / 出不了图就用首字占位）；
-                // 整批结束只报一条失败提示，不逐张刷 snackbar。
+                // 整批结束只报一条失败提示，不逐张刷 snackbar。出不了图的顺手借关联联系人的头像。
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     if (firstFailure == null) firstFailure = it.message
+                    seedAvatarFromLinkedContact(person)
                 }
         }
         if (firstFailure != null) host.reportError(firstFailure)
+    }
+
+    /** 附近的人没出过头像时借用关联联系人的头像（V5 §4.4 的反向兜底；联系人也没头像就保持占位）。 */
+    private suspend fun seedAvatarFromLinkedContact(person: WxNearbyPerson) {
+        val contactId = person.promotedContactId ?: return
+        if (person.avatarPath != null) return
+        host.updatePhone { current ->
+            val contactAvatar = current.contacts.firstOrNull { it.id == contactId }?.avatarPath
+            if (contactAvatar.isNullOrBlank()) current
+            else current.copy(
+                nearbyPeople = current.nearbyPeople.map {
+                    if (it.id == person.id && it.avatarPath == null) it.copy(avatarPath = contactAvatar) else it
+                },
+            )
+        }
+    }
+
+    /** 「同时重新生成头像」：勾选的人用现有 avatarPrompt 强制重出图（旧头像保留到新图成功）。 */
+    private suspend fun regenerateAvatars(personIds: Set<String>) {
+        if (personIds.isEmpty()) return
+        val people = host.data.value.nearbyPeople.filter { it.id in personIds && it.avatarPrompt.isNotBlank() }
+        if (people.isEmpty()) return
+        launchMediaWork { generateAvatars(people, force = true) }
     }
 
     // ------------------------------------------------------------------
