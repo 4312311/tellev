@@ -137,6 +137,33 @@ class WechatStoreTest {
         assertTrue(store.readChecked("s7").second == false)
     }
 
+    @Test fun `reset rewrites a readable document and returns what it replaced`() = runBlocking {
+        val store = newStore()
+        val old = WechatData(
+            userInfo = WxUserInfo(nickname = "甲"),
+            contacts = listOf(WxContact(id = "p1", nickname = "林雨")),
+        )
+        store.write("s8", old)
+        val (before, incompatible) = store.reset("s8") { WechatData(userInfo = it.userInfo) }
+        // 返回重置前的完整文档（删媒体文件需要它），并说明文档本身没坏。
+        assertEquals(old, before)
+        assertTrue(incompatible == false)
+        assertEquals(old.userInfo, store.read("s8").userInfo)
+        assertTrue(store.read("s8").contacts.isEmpty())
+    }
+
+    @Test fun `reset overwrites an unreadable document instead of aborting`() = runBlocking {
+        val store = newStore()
+        store.write("s9", WechatData(userInfo = WxUserInfo(nickname = "旧")))
+        Files.write(root.resolve("wechat").resolve("s9.json"), "{ not json".toByteArray())
+        // 与 update 相反：坏档正是清除的对象，按空手机传给变换并带上不兼容标记。
+        val (before, incompatible) = store.reset("s9") { WechatData(userInfo = WxUserInfo(nickname = "新")) }
+        assertEquals(WechatData(), before)
+        assertTrue(incompatible)
+        assertEquals("新", store.read("s9").userInfo.nickname)
+        assertTrue(store.readChecked("s9").second == false)
+    }
+
     @Test fun `legacy inverted AI quotes are repaired on read and update`() = runBlocking {
         val store = newStore()
         val bad = WechatData(

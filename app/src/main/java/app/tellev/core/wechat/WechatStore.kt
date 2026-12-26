@@ -99,6 +99,32 @@ class WechatStore(private val layout: StDirectoryLayout) {
     }
 
     /**
+     * 重置一份手机文档（「清除本对话微信数据」）：同一个锁里读旧文档再写 [transform] 的结果。
+     * 与 [update] 的区别是坏档不中止——清除坏档正是这个方法的用途：解码失败的旧文档按空
+     * 手机 [WechatData] 传给变换，并把 `flag = true` 一并返回，让调用方不敢按旧文档删媒体。
+     *
+     * @return （重置前的文档, 是否因解码失败按空文档处理）
+     */
+    suspend fun reset(sessionId: String, transform: (WechatData) -> WechatData): Pair<WechatData, Boolean> {
+        mutex.withLock {
+            return withContext(Dispatchers.IO) {
+                val file = fileFor(sessionId)
+                var before = WechatData()
+                var incompatible = false
+                if (file.toFile().isFile) {
+                    runCatching { decodeDocument(file.toFile().readText()) }.fold(
+                        onSuccess = { before = it },
+                        onFailure = { incompatible = true },
+                    )
+                }
+                val next = transform(before)
+                writer.write(file, json.encodeToString(next).toByteArray(Charsets.UTF_8))
+                before to incompatible
+            }
+        }
+    }
+
+    /**
      * Hand the document of the unbound pseudo session ([legacyId], `default`) to [sessionId].
      * Builds before session binding worked kept every phone under `default`; the moment binding
      * does work, that phone must not look lost. Only when [sessionId] has no document yet.
@@ -163,6 +189,16 @@ class WechatStore(private val layout: StDirectoryLayout) {
         val file = fileFor(sessionId)
         if (!file.toFile().isFile) return@withContext null
         runCatching { json.decodeFromString(JsonObject.serializer(), file.toFile().readText()) }.getOrNull()
+    }
+
+    /**
+     * 文档原文（不解析）：清除本对话数据后做跨会话媒体引用检查用——坏档解析不出
+     * [JsonObject] 时也能从文本里看到它引用的路径，避免误删别的会话还在用的文件。
+     */
+    suspend fun readRawText(sessionId: String): String? = withContext(Dispatchers.IO) {
+        val file = fileFor(sessionId)
+        if (!file.toFile().isFile) return@withContext null
+        runCatching { file.toFile().readText() }.getOrNull()
     }
 
     private companion object {

@@ -20,6 +20,7 @@ import app.tellev.core.media.MediaRecord
 import app.tellev.core.model.MessageRole
 import app.tellev.core.wechat.WechatComms
 import app.tellev.core.wechat.WechatContactInherit
+import app.tellev.core.wechat.WechatDataCleanup
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatMediaLibrary
 import app.tellev.core.wechat.WechatMomentsOps
@@ -3266,6 +3267,73 @@ class WechatViewModel(
             if (removedStory.isNotEmpty()) storyMediaDeleter?.invoke(removedStory)
             refreshMediaAvatars()
             refreshStoryMedia()
+        }
+    }
+
+    /**
+     * 「清除本对话微信数据」（我 → 数据，2026-12-25 拍板）：身份「我」与档案设置保留，
+     * 其余业务数据清空（口径见 [WechatDataCleanup.cleared]）。
+     *
+     * [deleteMedia] 时顺带物理删除本对话的媒体文件：聊天图 / 通话帧 / 朋友圈配图 /
+     * 联系人（含通话背景）与附近的人头像 / 同城动态配图；正文媒体记录、其他会话引用的
+     * 文件、「我」的头像一律不碰。坏档（解析不出）只覆盖文档、不敢动文件。
+     *
+     * 时钟保留（不算内容），所以清完立刻还能收发；故事里已有的 `<wechat>` 内容会像
+     * 新建对话一样在下一次正文同步时重新导入（这里不主动触发同步）。
+     */
+    fun clearConversationData(deleteMedia: Boolean, onDone: (Boolean) -> Unit = {}) {
+        val id = _sessionId.value
+        if (id == null) {
+            onDone(false)
+            return
+        }
+        viewModelScope.launch {
+            // 在途生成先停：不能让旧回复 / 通话把内容写回刚清空的手机。
+            replyJobs.keys.toList().forEach { cancelReply(it) }
+            cancelCallScope()
+            _videoCall.value = null
+            _dialingChatId.value = null
+            _videoCallBusyChatId.value = null
+            _openChatId.value = null
+            writeBackJob?.cancel()
+            storySyncJob?.cancel()
+            val reset = runCatching { store.reset(id) { WechatDataCleanup.cleared(it) } }.getOrNull()
+            if (reset == null) {
+                reportError(UiStrings.get(S.wx_clear_data_failed))
+                onDone(false)
+                return@launch
+            }
+            val (before, incompatible) = reset
+            _data.value = WechatDataCleanup.cleared(before)
+            if (deleteMedia && !incompatible) deleteSessionMedia(id, before)
+            onDone(true)
+        }
+    }
+
+    /**
+     * 清除数据后的媒体落盘删除（尽力而为）：[before] 是清空前的文档，路径从它收集。
+     *  - 正文媒体记录（[mediaStoryStore]）里的路径跳过——正文的图片不属于微信；
+     *  - 其他会话的文档原文包含该路径就跳过（坏档也能检查，不会误删别人的头像）；
+     *  - 只删数据根内的相对路径。
+     */
+    private suspend fun deleteSessionMedia(sessionId: String, before: WechatData) {
+        val candidates = WechatDataCleanup.sessionMediaPaths(before)
+        if (candidates.isEmpty()) return
+        // 读不到正文媒体记录就不动文件（无法确认哪些是正文的）。
+        val storyRecords = runCatching { mediaStoryStore.read(sessionId) }.getOrNull() ?: return
+        val storyPaths = storyRecords.flatMap { record ->
+            listOfNotNull(record.relativePath, record.posterPath)
+        }.filter { it.isNotBlank() }.toSet()
+        val otherDocs = store.listIds()
+            .filter { it != sessionId }
+            .mapNotNull { runCatching { store.readRawText(it) }.getOrNull() }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            WechatDataCleanup.deleteMediaFiles(
+                root = dataStore.layout.root.toFile(),
+                data = before,
+                protectedPaths = storyPaths,
+                otherDocumentTexts = otherDocs,
+            )
         }
     }
 

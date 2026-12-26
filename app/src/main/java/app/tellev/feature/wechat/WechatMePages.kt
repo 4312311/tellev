@@ -130,6 +130,9 @@ internal fun WechatDiscoverPage(
     onOpenMediaLibrary: () -> Unit = {},
     onOpenMap: () -> Unit = {},
     onOpenNearby: () -> Unit = {},
+    onOpenStoryBranch: () -> Unit = {},
+    /** 剧情分支有后台生成/未读新楼层时，分支入口亮红点。 */
+    branchActivity: Boolean = false,
 ) {
     val data by viewModel.data.collectAsState()
     // 入口的计数只算当前会话（媒体库打开后再汇总跨会话头像）。
@@ -183,6 +186,20 @@ internal fun WechatDiscoverPage(
                     leading = { WxIconChip(WxIcNearby, Wx.brand) },
                     trailing = {
                         if (nearbyHasNews) WxBadge(1, dot = true)
+                    },
+                    showDivider = false,
+                )
+            }
+        }
+        item(key = "story_branch") {
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_branch_list_title),
+                    desc = stringResource(R.string.wx_branch_entry_list_desc),
+                    onClick = onOpenStoryBranch,
+                    leading = { WxIconChip(WxIcNote, Wx.blue) },
+                    trailing = {
+                        if (branchActivity) WxBadge(1, dot = true)
                     },
                     showDivider = false,
                 )
@@ -387,6 +404,12 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
                             title = stringResource(R.string.wx_settings_map_nearby),
                             onClick = { page = "nearby" },
                             leading = { WxIconChip(WxIcNearby, Wx.brand) },
+                            showDivider = true,
+                        )
+                        WxCell(
+                            title = stringResource(R.string.wx_settings_data),
+                            onClick = { page = "data" },
+                            leading = { WxIconChip(WxIcDelete, Wx.red) },
                             showDivider = false,
                         )
                     }
@@ -427,6 +450,9 @@ internal fun WechatMePage(viewModel: WechatViewModel, pageState: androidx.compos
     }
     WxSlideOver(visible = page == "nearby") {
         WechatNearbySettingsPage(viewModel, settings, data, onBack = { page = "" })
+    }
+    WxSlideOver(visible = page == "data") {
+        WechatDataSettingsPage(viewModel, onBack = { page = "" })
     }
 
     // 资料编辑层与头像弹层：必须留在上面这个 Box 里——Pager 页内容只摆放第一个
@@ -1003,6 +1029,71 @@ private fun WechatAppearanceSettingsPage(
 }
 
 /**
+ * 「数据」页（2026-12-25）：只放「清除本对话微信数据」。
+ * 确认框里单独确认是否连媒体文件一起删（默认删）；身份「我」与微信设置始终保留。
+ */
+@Composable
+private fun WechatDataSettingsPage(viewModel: WechatViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var deleteMedia by rememberSaveable { mutableStateOf(true) }
+    WechatSubPage(stringResource(R.string.wx_settings_data), onBack) {
+        Column(Modifier.padding(16.dp)) {
+            WxCellsGroup {
+                WxCell(
+                    title = stringResource(R.string.wx_data_clear_title),
+                    desc = stringResource(R.string.wx_data_clear_desc),
+                    onClick = { confirming = true },
+                    leading = { WxIconChip(WxIcDelete, Wx.red) },
+                    showDivider = false,
+                )
+            }
+        }
+    }
+    if (confirming) {
+        WxDialog(
+            onDismiss = { confirming = false },
+            title = stringResource(R.string.wx_clear_data_title),
+            text = stringResource(R.string.wx_clear_data_text),
+            content = {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .clickable { deleteMedia = !deleteMedia },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = deleteMedia,
+                        onCheckedChange = { deleteMedia = it },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.wx_clear_data_media),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = Wx.fg1,
+                    )
+                }
+            },
+            confirmText = stringResource(R.string.wx_clear_data_confirm),
+            onConfirm = {
+                confirming = false
+                viewModel.clearConversationData(deleteMedia) { ok ->
+                    Toast.makeText(
+                        context,
+                        context.getString(if (ok) R.string.wx_clear_data_done else R.string.wx_clear_data_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            destructive = true,
+        )
+    }
+}
+
+/**
  * 「地图与附近的人」设置（V2 docs/WECHAT_NEARBY_V2_DESIGN.md §1）：附近的人性别、灰色人群
  * 总开关、每段主动敲门人数、模块上下文注入（[WxModuleContextSettings]）与黑名单管理。
  * 全部存 [WechatSettings]（全局），选择立即落盘。
@@ -1129,7 +1220,8 @@ private fun WechatNearbySettingsPage(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            // 灰色人群总开关（V2 §6）：关 = 提示词不教灰色来意、解析到的一律丢弃。
+            // 灰色/违法人群总开关（V2 §6，2026-12-26 改口径）：关 = 只选营生合法的人、灰 / 黑整条丢弃；
+            // 合法推销、微商不受影响。
             WxCellsGroup {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -2179,6 +2271,11 @@ private fun WechatPromptSettingsPage(viewModel: WechatViewModel, settings: Wecha
             PromptSlot(
                 WechatPromptSlot.TIME_TAG, R.string.wx_prompt_timetag_label, draft, maxLines = 10,
                 note = R.string.wx_prompt_timetag_note,
+                onDeleteRequest = askDelete, onChange = { draft = it },
+            )
+            PromptSlot(
+                WechatPromptSlot.STORY_BRANCH_SUMMARY, R.string.wx_prompt_story_branch_summary_label, draft,
+                maxLines = 10,
                 onDeleteRequest = askDelete, onChange = { draft = it },
             )
             Spacer(Modifier.height(16.dp))
