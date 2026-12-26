@@ -239,10 +239,11 @@ parcelOf = { name ->
           .align(Alignment.TopStart)
           .fillMaxWidth()
           .height(64.dp)
-          .background(Brush.verticalGradient(0f to Wx.bg0.copy(alpha = 0.92f), 1f to Wx.bg0.copy(alpha = 0f))),
+          .background(Brush.verticalGradient(0f to base.paper.copy(alpha = 0.92f), 1f to base.paper.copy(alpha = 0f))),
   )
   ```
-  （底板和 chips 在同一个 `Box` 作用域里，先声明的在下面。）
+  （底板和 chips 在同一个 `Box` 作用域里，先声明的在下面；用地图纸面色 `base.paper` 而不是 `Wx.bg0`，
+  这样胶囊带和底图是一张纸。）
 
 **(c) 比例尺减重**——`WxMapScaleBarView`：去掉 `.background(Wx.bg2.copy(alpha = 0.92f), …)` 和
 `.border(…)`，只留 `.padding(horizontal = 8.dp, vertical = 4.dp)`；数字 `9.sp` → `10.sp`、颜色 `Wx.fg2` → `Wx.fg1`。
@@ -294,8 +295,9 @@ data class WxParcel(
 `WxMapLayout` 加 `parcels: List<WxParcel> = emptyList()`（在 `footprints` 之后算）。
 `WxMapEngine.kt` 底部的要素序号加 `private const val FEATURE_PARCEL = 10`（接在 `FEATURE_TRUNK = 9` 后面）。
 
-`WxMapLayoutMath.parcels(footprints, typeOf: (String) -> String, seed: Int): List<WxParcel>`，
-引擎里调用时传 `seed = wxMapSeed(map.id, FEATURE_PARCEL)`：
+`WxMapLayoutMath.parcels(footprints, typeOf: (String) -> String, sizeOf: (String) -> String, seed: Int): List<WxParcel>`
+（`typeOf` / `sizeOf` 按地点名取原始 type / size，楼型表内部自己 normalize），引擎里调用时传
+`seed = wxMapSeed(map.id, FEATURE_PARCEL)`：
 
 - 每个地块的随机源 `Random(seed * 31 + placeName.hashCode())`——**同图两次 layout 完全一致**；
   位置全在地块矩形向内缩 12% 的范围内，任何楼不许越出地块；
@@ -344,7 +346,9 @@ internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (Wx
 }
 ```
 
-`targets` 构建里每个图钉用它算自己的 `placeR`（`WX_MAP_HIT_PERSON / WX_MAP_HIT_FOG` 不变）。
+`targets` 构建里每个图钉用它算自己的 `placeR`——**注意 `WxMapHitTarget.radiusPx` 是像素**，
+现有写法是 `with(density) { WX_MAP_HIT_PLACE.toPx() }`，新函数返回的是 dp 数值，要
+`with(density) { wxMapPlaceHitRadiusDp(size, type).dp.toPx() }`（`WX_MAP_HIT_PERSON / WX_MAP_HIT_FOG` 不变）。
 「+N」气泡命中半径沿用该地点的值。
 
 ---
@@ -364,14 +368,16 @@ internal fun wxMapReplyPreview(raw: String): String
 
 /**
  * 每个有未读的附近的人 → 气泡文本。key = wxMapNearbyPersonKey(personId)（与 replyKeys 同口径）。
- * 优先级：① 对方发过的最后一条文字消息；② 没有就取未看敲门的 knockReason；③ 都没有不出现在结果里。
  * 只收 !knockSeen 或 unreadOf(personId) > 0 的会话——和页面 replyKeys 的条件完全一致。
+ * 优先级：① 未读范围里对方发的最后一条文字消息（read = readMessageCount，-1 视为全部已读）；
+ *        ② 没有就取未看敲门（!knockSeen）的 knockReason；③ 都没有 → 不出现在结果里。
  */
 internal fun wxMapReplyPreviews(views: List<WxGreetingChat>, unreadOf: (String) -> Int): Map<String, String>
 ```
 
-「对方发的」= `senderId != WX_ME`；文字消息 = `type == WX_MSG_TEXT && text.isNotBlank()`（两个常量在
-`core/wechat/WechatModels.kt`）。
+「对方发的」= `senderId != WX_ME`；文字消息 = `type == WX_MSG_TEXT && text.isNotBlank()`（三个常量都在
+`core/wechat/WechatModels.kt`）。① 只看 `messages.drop(read)`：未读的那条是图片就不往前翻旧文字
+（会显示一条早就看过的话），直接走 ②。结果值都先过 `wxMapReplyPreview`，空串的丢掉。
 
 `WechatMapPage.kt` 在 `replyKeys` 旁边加：
 
@@ -393,8 +399,8 @@ internal const val WX_MAP_BUBBLE_TAIL_DP = 6f
 internal const val WX_MAP_BUBBLE_GAP_DP = 3f
 internal const val WX_MAP_BUBBLE_ROW_GAP_DP = 4f
 internal const val WX_MAP_BUBBLE_MAX_WIDTH_DP = 150f
-/** 气泡字宽估算（11sp）：全角 11dp、半角 6.6dp；外加左右内边距 16dp。 */
-internal fun wxMapBubbleWidthDp(text: String): Float
+/** 气泡宽度的估算（dp，避让 / 落位 / 命中共用）：11sp 字全角 11dp、半角 6.6dp，加左右内边距 16dp，封顶 150。 */
+internal fun wxMapBubbleWidthDp(text: String): Float = minOf(16f + 11f * 全角数 + 6.6f * 半角数, WX_MAP_BUBBLE_MAX_WIDTH_DP)
 
 /**
  * 一个图钉上所有气泡的中心（dp，**相对图钉锚点**），下标与 [texts] 对应；[texts] 按people顺序传入。
@@ -433,21 +439,24 @@ internal fun WxMapReplyBubble(text: String, tailDown: Boolean, modifier: Modifie
 - 小尾巴：6dp 高的小三角，居中贴在气泡下缘（`tailDown = true`）或上缘（翻转到下方时）；
 - 只有**第 0 行**（最靠近头像的那行）带尾巴，上面的行是同一摞的续行，不带。
 
-中心和地名一样**由画布预算、再传进图钉**（`WxMapPin` 自己不知道图钉的 dp 坐标）：
-`WxMapCanvas` 算 `labelOffsets` 的 `remember` 块里，对每个可见图钉取它在 `WX_MAP_AVATAR_RING_MAX`
-个槽位里、有预览的人的文本（`people` 顺序），调 `wxMapReplyBubbleCentersDp`，得到
-`Map<String, List<Offset>>`（地点名 → 各行中心相对图钉的偏移），经 `WxMapPin` 的新参数
-`replyBubbles: List<Pair<String, Offset>>`（personKey → 中心）传入；`WxMapPin` 用和地名一样的
-`graphicsLayer { translationX/Y = 中心 - size/2 }` 落位（在图钉的 Box 里，自动反向缩放）。
+中心和地名一样**由画布预算、再传进图钉**（`WxMapPin` 自己不知道图钉的 dp 坐标）。
+`WxMapCanvas` 里**单独**加一个 `remember(visiblePins, people, replyPreviews, canvasPx, density, layout)` 算出
+`replyBubbleCenters: Map<String, Map<String, Offset>>`（地点名 → personKey → 中心相对图钉的偏移 dp）：
+对每个可见图钉取它在 `WX_MAP_AVATAR_RING_MAX` 个槽位里、有预览的人的文本（`people` 顺序），调
+`wxMapReplyBubbleCentersDp`。这份表四处共用——① 名字避让的障碍矩形；② 片区名避让的障碍；
+③ `targets` 的命中圈；④ 经 `WxMapPin` 的新参数 `replyBubbles: List<Pair<String, Offset>>` 传入渲染。
+`WxMapPin` 用和地名一样的 `graphicsLayer { translationX/Y = 中心 - size/2 }` 落位（在图钉的 Box 里，自动反向缩放）。
 不在前三个槽里的人没有头像，也不冒泡（已知限制）。
 
-**气泡是地名的障碍**：`WxMapCanvas` 算 `labelOffsets` 的 `remember` 块里，对每个可见图钉先算气泡矩形
-（中心 ± `wxMapBubbleWidthDp / 2`、± `WX_MAP_BUBBLE_HEIGHT_DP / 2`，转成 dp 绝对坐标）加进 `extra`；
-片区名避让同样带上。地名自己的气泡也算障碍（翻转时地名会让位）。
+**气泡是地名的障碍**：`labelOffsets` 和 `districtCenters` 两个 `remember` 块的 `extra` / `extraObstacles` 里，
+按 `replyBubbleCenters` 给每个气泡加矩形（中心 ± `wxMapBubbleWidthDp / 2`、± `WX_MAP_BUBBLE_HEIGHT_DP / 2`，
+转成 dp 绝对坐标），两个块的 remember 键加上 `replyBubbleCenters`。地名自己的气泡也算障碍（翻转时地名会让位）。
 
 **命中**：`targets` 里每个气泡加 `WxMapHitTarget(wxMapHitKey("reply", person.key), cx, cy, 气泡半宽 × 0.9)`
-（中心换回内容坐标：屏幕 dp × density × invScale 的那套换算和头像环一致）；点击 `when` 加
-`"reply" -> people.firstOrNull { it.key == id }?.let(onReplyTap)`。
+（半径是像素：`with(density) { 半宽.dp.toPx() }`；中心换回内容坐标：屏幕 dp × density × invScale 的那套换算和头像环一致）。
+`wxMapPickTarget` 的 `when` 里把 `"reply"` 加进 `"person", "me"` 那一支（和人物同级优先，并列时压过地点）。
+`targets` 的 `remember` 键要加上 `replyBubbleCenters`（它变了命中圈就得跟着变）。
+点击 `when` 加 `"reply" -> people.firstOrNull { it.key == id }?.let(onReplyTap)`。
 
 **常驻**：没有计时器。会话打开（已读）后 `replyPreviews` 自然不含这个人，气泡随重组消失。
 
@@ -520,7 +529,14 @@ if (target != view) scope.launch { animate(0f, 1f, tween(320)) { t, _ -> view = 
 应用手势时传 `width = canvasPx.x.toFloat(), height = canvasPx.y.toFloat(), maxOver = 80dp × density`
 （函数内部按新手势后的缩放算边界，调用方不用自己算）。
 
-双击放大（`onDoubleTap`）和雾团箭头动画、回位钮都走 `wxMapViewCenteredOn` → 已经是新边界。
+双击放大（`onDoubleTap`）和雾团箭头动画、回位钮都走 `wxMapViewCenteredOn` → 已经是新边界；
+双击放大现在用的是 `wxMapApplyGesture(view, x, y, 1.6f, 0f, 0f)`，贴边双击会把镜头推出世界——
+**双击后补一句 `view = wxMapClampToPanBounds(view, w, h)`**。
+
+手写手势的两个注意点：① 和 Compose 原版一样**过了 touchSlop 才 consume 指针**，否则另一个
+`pointerInput` 里的 `detectTapGestures` 收不到单击；② `PointerInputScope` 本身就是 `CoroutineScope`，
+回弹直接 `launch { animate(…) { t, _ -> view = lerpView(view, target, t) } }`，`lerpView` = 缩放与两个偏移
+各做线性插值（新加的小纯函数）。
 
 ### 4B.4 底图：画布挪出变换层，内容无限延伸
 
@@ -567,11 +583,13 @@ internal fun wxMapOutskirtsCells(): List<WxOutskirtsCell>
 `density = 0.55f - 0.45f * t`；`u < density * 0.22f` → GROVE，`< density * 0.40f` → TREE，`< density` → FIELD，否则 NONE；
 `r` = 0.012~0.03（再由哈希取），FIELD 用 `r × 3`。画法：TREE = 1 颗 `base.parkTree` 圆；GROVE = 3 颗错开；
 FIELD = `base.block` 圆角矩形（alpha 0.6）；全部再乘 `(1f - 0.6f * t)` 的透明度。
+`r` 是归一化、按 `size.width` 换算（和地形「林」的点一样跟着地图缩放，不反向缩放）。
 
 ### 4B.6 路继续往外延、渐隐
 
-引擎：`WxMapLayout.feeders: List<WxRoadPath>`（`kind = KIND_FEEDER`，新常量）。对每条 main / trunk 路的两端：
-方向 = 最后两点（或首两点）的单位向量，长度 0.30，终点夹在世界矩形 [-m, 1+m] 内；长度 < 0.05 就不要。
+引擎：`WxMapLayout.feeders: List<WxRoadPath>`（`kind = KIND_FEEDER`，新常量）。对每条 main / trunk 路的两端，
+**只有「端点离内容区边缘 < 0.15、且端点切向朝那个边缘」的才延长**（单地点的短路口随机方向乱延一条
+0.3 长的路会横穿城区，不是郊区）：从端点沿切向延长，最多 0.30，终点夹在世界矩形 [-m, 1+m] 内；长度 < 0.05 不要。
 无随机，确定性。
 
 画布：道路之前画 feeders——不用 Stroke 纯色，用沿线渐变画笔：
@@ -651,7 +669,8 @@ FIELD = `base.block` 圆角矩形（alpha 0.6）；全部再乘 `(1f - 0.6f * t)
 - `apply gesture with a viewport damps the overshoot`：传 `width / height / maxOver` 后越界被阻尼（见下一条）。
 - `outskirts cells are deterministic, outside the content area and sparser far away`：两次结果相等；
   没有 `0 ≤ cx ≤ 1 && 0 ≤ cy ≤ 1` 的格子；内半带（t < 0.5）非 NONE 的格子数 > 外半带。
-- `feeders point outward and stay inside the world`：每条 feeder 的方向与原路端点切向一致，终点在 [-m, 1+m] 内。
+- `feeders point outward and stay inside the world`：每条 feeder 的方向与原路端点切向一致，终点在 [-m, 1+m] 内；
+  端点离内容区边缘 ≥ 0.15 的路**没有** feeder。
 
 **视觉**：本机模拟器没有 API，theme / 地块 / 楼体 / 气泡 / 郊区的实际效果要真机 + 一张用真实 API 规划的新图；
 验收对照 §1。
