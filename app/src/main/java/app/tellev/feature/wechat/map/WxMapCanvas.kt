@@ -2089,7 +2089,8 @@ private fun WxMapPin(
         // 未读回复气泡（V8 §4A.3）：中心由画布预算好（两轴相对图钉的偏移 dp）。
         // 外框用估算宽度定尺寸（避让 / 命中共用同一估算），落位只做平移、不读 size——
         // 实测 wrap 内容的 Box 在 graphicsLayer 里 size 读数不可靠（实机气泡偏了半个身位）。
-        replyBubbles.forEachIndexed { i, bubble ->
+        // 气泡只在头像环也可见的档位画（2026-12-26）：缩到 <1.0× 头像收起时，气泡别再悬空乱飘。
+        if (lod == WX_MAP_LOD_FULL) replyBubbles.forEachIndexed { i, bubble ->
             val boxW = bubbleWidth(bubble.text)
             val boxLeft = bubble.center.x - boxW / 2f
             val boxTop = bubble.center.y - WX_MAP_BUBBLE_HEIGHT_DP / 2f

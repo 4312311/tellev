@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
 import app.tellev.feature.wechat.map.wxMapClipPolylineToPolygon
+import app.tellev.feature.wechat.map.wxMapReplyTailGeometry
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.core.wechat.map.WxMapRoadMode
@@ -713,6 +714,26 @@ class WxMapUiTest {
         assertTrue(
             wxMapBaseColors(WxMapTheme.MODERN_DARK, false) != wxMapBaseColors(WxMapTheme.MODERN_WARM, false),
         )
+    }
+
+    @Test
+    fun `reply tail protrudes outside the bubble toward the avatar`() {
+        // 气泡 120×26，头像在正下方 (60, 41)：尾巴必须凸出气泡下沿、又不越过头像圆心。
+        val tail = wxMapReplyTailGeometry(
+            width = 120f, height = 26f, targetX = 60f, targetY = 41f,
+            inset = 1f, reach = 10f, baseHalf = 5f, baseInset = 1.8f,
+        )!!
+        assertTrue("tip ${tail.tip}", tail.tip.y > 26f)
+        assertTrue("tip ${tail.tip}", tail.tip.y <= 41f)
+        assertEquals(60f, tail.tip.x, 1e-3f)
+        // 根部贴在下沿（26 - inset 1 ≈ 25，再向气泡内缩 1.8）。
+        assertTrue(tail.baseA.y in 22f..25f)
+        // 头像在右下方：尾巴朝右下斜，尖端 x 偏右。
+        val diag = wxMapReplyTailGeometry(
+            width = 120f, height = 26f, targetX = 100f, targetY = 38f,
+            inset = 1f, reach = 10f, baseHalf = 5f, baseInset = 1.8f,
+        )!!
+        assertTrue(diag.tip.x > 60f && diag.tip.y > 26f)
     }
 
     @Test

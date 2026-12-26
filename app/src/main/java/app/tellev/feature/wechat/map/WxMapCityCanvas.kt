@@ -143,9 +143,10 @@ internal fun DrawScope.drawCityBaseMap(
                 val a = dimAlpha(blk.placeName, dimmed)
                 for (d in props.decals) drawDecal(d, cc, a)
             }
-            if (view.scale >= 0.72f) drawRoadLabels(city, cc, textMeasurer)
             drawPropsQueue(city, cc, dimmed, view.scale, roofStyle)
         }
+        // 路名移到世界变换之外画（2026-12-26）：屏幕字号恒定，放大不再跟着变成大粗字。
+        if (view.scale >= 0.72f) drawRoadLabels(city, cc, textMeasurer, view)
     }
     drawWorldFog(base, view)
     drawEdgeFade(cc)
@@ -614,15 +615,25 @@ private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: 
 // 路名
 // ----------------------------------------------------------------------
 
-private fun DrawScope.drawRoadLabels(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
-    // 光晕描边以字轮廓为中心，太粗会吃掉字身显得加粗（2026-12-26 用户两次反馈「深灰又粗」）：
-    // 2px → 1.2px、10sp → 9.5sp、字重 Light，字身不再被描边撑胖。
-    val style = TextStyle(fontSize = 9.5.sp, fontWeight = FontWeight.Light)
-    val halo = Stroke(1.2f, join = StrokeJoin.Round)
+/**
+ * 路名（2026-12-26 三改）：在世界像素层给坐标，但**画在屏幕空间**——字号固定 9sp，
+ * 放大缩小时不再跟着变成大粗字；描边 1.1px + Light 字重，避免字形被描边撑胖。
+ */
+private fun DrawScope.drawRoadLabels(
+    city: WxMapCity,
+    cc: WxMapCityColors,
+    textMeasurer: TextMeasurer,
+    view: WxMapViewState,
+) {
+    val style = TextStyle(fontSize = 9.sp, fontWeight = FontWeight.Light)
+    val halo = Stroke(1.1f, join = StrokeJoin.Round)
     for (rl in city.roadLabels) {
+        val sx = view.offsetX + rl.x / WxMapWorld.W * size.width * view.scale
+        val sy = view.offsetY + rl.y / WxMapWorld.H * size.height * view.scale
+        if (sx < -60f || sy < -40f || sx > size.width + 60f || sy > size.height + 40f) continue
         val layout: TextLayoutResult = textMeasurer.measure(AnnotatedString(rl.name), style)
         withTransform({
-            translate(rl.x, rl.y)
+            translate(sx, sy)
             rotate(rl.angle * 180f / PI.toFloat(), pivot = Offset.Zero)
         }) {
             val topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f)
