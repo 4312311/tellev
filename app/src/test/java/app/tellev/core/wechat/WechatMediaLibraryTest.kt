@@ -93,6 +93,19 @@ class WechatMediaLibraryTest {
                 ),
                 WxContact(id = "bob", nickname = "周野"),
             ),
+            nearbyPeople = listOf(
+                WxNearbyPerson(
+                    id = "nearby-1", name = "附近人",
+                    avatarPath = "user/avatars/av-nearby.png",
+                    avatarOriginalPath = "user/avatars/avai-nearby.png",
+                ),
+                // 与联系人共用同一份头像（转正 / 同名关联 / 借用）：删原图时两边都要清。
+                WxNearbyPerson(
+                    id = "nearby-2", name = "共用头像",
+                    avatarPath = "user/avatars/av-alice.png",
+                    avatarOriginalPath = "user/avatars/avai-alice.png",
+                ),
+            ),
             chats = listOf(chat, group),
             moments = listOf(post),
             videoCalls = listOf(call),
@@ -248,6 +261,9 @@ class WechatMediaLibraryTest {
         val alice = next.contact("alice")!!
         assertEquals("", alice.avatarOriginalPath)
         assertEquals("当前头像不受原图删除影响", "user/avatars/av-alice.png", alice.avatarPath)
+        // 共用同一份原图的附近档案也要一起清引用。
+        assertEquals("", next.nearbyPeople.first { it.id == "nearby-2" }.avatarOriginalPath)
+        assertEquals("user/avatars/av-alice.png", next.nearbyPeople.first { it.id == "nearby-2" }.avatarPath)
     }
 
     @Test
@@ -259,6 +275,8 @@ class WechatMediaLibraryTest {
         assertTrue("朋友圈视频封面", WechatMediaLibrary.references(data, "user/images/m2p.jpg"))
         assertTrue("联系人头像", WechatMediaLibrary.references(data, "user/avatars/av-alice.png"))
         assertTrue("我的头像", WechatMediaLibrary.references(data, "user/avatars/av-me-1.png"))
+        assertTrue("附近人裁剪图", WechatMediaLibrary.references(data, "user/avatars/av-nearby.png"))
+        assertTrue("附近人原图", WechatMediaLibrary.references(data, "user/avatars/avai-nearby.png"))
         assertFalse(WechatMediaLibrary.references(data, "user/images/none.png"))
         assertFalse(WechatMediaLibrary.references(data, ""))
 

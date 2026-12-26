@@ -59,6 +59,30 @@ import java.text.SimpleDateFormat
 /** SecretStore id of the 独立 API key (not in the settings json, same discipline as the main keys). */
 const val WX_CUSTOM_API_KEY_SECRET_ID = "wechat-custom-api-key"
 
+/**
+ * 【同城动态】整墙文本（JVM 可测）：先剔除 [excludePostIds] 再按 [cfg] 的 feedLimit 截断，
+ * 被剔除的互动帖不占墙的名额。活动群同时注入互动段时用，避免同一帖出现两次。
+ */
+internal fun wechatAmbientFeedText(
+    data: WechatData,
+    cfg: WxModuleContextSettings,
+    excludePostIds: Set<String> = emptySet(),
+): String {
+    val posts = data.localFeed?.posts.orEmpty()
+        .filter { it.id !in excludePostIds }
+        .take(cfg.feedLimit.coerceAtLeast(1))
+    if (posts.isEmpty()) return ""
+    return posts.joinToString("\n") { post ->
+        val author = when (post.authorKind) {
+            WX_ME, WechatLocalFeedOps.KIND_ME -> data.userInfo.nickname
+            WechatLocalFeedOps.KIND_CONTACT -> data.contact(post.authorId)?.displayName() ?: post.authorId
+            else -> data.nearbyPeople.firstOrNull { it.id == post.authorId }?.name ?: post.authorId
+        }
+        val loc = post.placeName.takeIf { it.isNotBlank() }?.let { "（在$it）" }.orEmpty()
+        "- $author：${post.text.take(120)}$loc"
+    }
+}
+
 class WechatComms(
     private val dataStore: StDataStore,
     private val providerRegistry: ProviderRegistry,
@@ -2010,27 +2034,12 @@ class WechatComms(
         }
     }
 
-    /** 同城动态（最近 [WxModuleContextSettings.feedLimit] 条）。 */
+    /** 同城动态（最近 [WxModuleContextSettings.feedLimit] 条；活动群可剔除互动段已列的帖）。 */
     private fun moduleFeedText(
         data: WechatData,
         cfg: WxModuleContextSettings,
-        /** 活动群用：互动段已经列过的帖子从整墙剔除，避免同一帖出现两次。 */
         excludePostIds: Set<String> = emptySet(),
-    ): String {
-        val posts = data.localFeed?.posts.orEmpty()
-            .filter { it.id !in excludePostIds }
-            .take(cfg.feedLimit.coerceAtLeast(1))
-        if (posts.isEmpty()) return ""
-        return posts.joinToString("\n") { post ->
-            val author = when (post.authorKind) {
-                WX_ME, WechatLocalFeedOps.KIND_ME -> data.userInfo.nickname
-                WechatLocalFeedOps.KIND_CONTACT -> data.contact(post.authorId)?.displayName() ?: post.authorId
-                else -> data.nearbyPeople.firstOrNull { it.id == post.authorId }?.name ?: post.authorId
-            }
-            val loc = post.placeName.takeIf { it.isNotBlank() }?.let { "（在$it）" }.orEmpty()
-            "- $author：${post.text.take(120)}$loc"
-        }
-    }
+    ): String = wechatAmbientFeedText(data, cfg, excludePostIds)
 
     /**
      * Parse [reply] into messages of their own types and append them to the window. Exposed for

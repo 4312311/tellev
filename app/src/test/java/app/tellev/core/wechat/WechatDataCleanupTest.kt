@@ -85,6 +85,7 @@ class WechatDataCleanupTest {
                     id = "p1",
                     name = "苏佩",
                     avatarPath = "user/avatars/av-2.png",
+                    avatarOriginalPath = "user/avatars/avai-2.png",
                     moments = listOf(nearbyMoment),
                 ),
             ),
@@ -168,8 +169,9 @@ class WechatDataCleanupTest {
             // 朋友圈：配图与封面。
             "user/images/mo-1.png",
             "user/images/mo-1-poster.png",
-            // 附近的人：头像与他的朋友圈配图。
+            // 附近的人：头像 / 原图与他的朋友圈配图。
             "user/avatars/av-2.png",
+            "user/avatars/avai-2.png",
             "user/images/pm-1.png",
             // 同城动态：配图与封面。
             "user/images/feed-1.png",
@@ -219,6 +221,7 @@ class WechatDataCleanupTest {
 
         val chatFile = file("user/images/chat.png")
         val nearbyAvatar = file("user/avatars/av-nearby.png")
+        val nearbyAvatarOriginal = file("user/avatars/avai-nearby.png")
         val storyFile = file("user/images/story.png")
         val sharedFile = file("user/images/shared.png")
         val meAvatar = file("user/avatars/av-me.png")
@@ -238,7 +241,13 @@ class WechatDataCleanupTest {
                     ),
                 ),
             ),
-            nearbyPeople = listOf(WxNearbyPerson(id = "p1", name = "苏佩", avatarPath = "user/avatars/av-nearby.png")),
+            nearbyPeople = listOf(
+                WxNearbyPerson(
+                    id = "p1", name = "苏佩",
+                    avatarPath = "user/avatars/av-nearby.png",
+                    avatarOriginalPath = "user/avatars/avai-nearby.png",
+                ),
+            ),
         )
 
         val deleted = WechatDataCleanup.deleteMediaFiles(
@@ -248,9 +257,10 @@ class WechatDataCleanupTest {
             otherDocumentTexts = listOf("""{"somewhere":"user/images/shared.png"}"""),
         )
 
-        assertEquals(2, deleted)
+        assertEquals(3, deleted)
         assertFalse(chatFile.exists())
         assertFalse(nearbyAvatar.exists())
+        assertFalse(nearbyAvatarOriginal.exists())
         // 正文的图片、其他会话还在用的文件、「我」的头像都留着。
         assertTrue(storyFile.exists())
         assertTrue(sharedFile.exists())

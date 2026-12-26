@@ -165,9 +165,15 @@ class WechatSameNameMergeTest {
             ),
             nearbyPeople = listOf(person("n1", "阿珍").copy(promotedContactId = "wxa-阿珍")),
         )
-        val written = WechatContactMerge.withAvatarFromNearby(data, "n1", "wxa-阿珍", "user/avatars/new.png")
+        val written = WechatContactMerge.withAvatarFromNearby(
+            data, "n1", "wxa-阿珍", "user/avatars/new.png", avatarOriginalPath = "user/avatars/avai-new.png",
+        )
         assertEquals("user/avatars/new.png", written.contacts.first { it.id == "wxa-阿珍" }.avatarPath)
+        assertEquals("user/avatars/avai-new.png", written.contacts.first { it.id == "wxa-阿珍" }.avatarOriginalPath)
         assertEquals("", written.contacts.first { it.id == "wxa-别人" }.avatarPath)
+        // 没有原图的新裁剪图会把旧原图清空（不能把上一张头像的原图配给新头像）。
+        val noOriginal = WechatContactMerge.withAvatarFromNearby(written, "n1", "wxa-阿珍", "user/avatars/new2.png")
+        assertEquals("", noOriginal.contacts.first { it.id == "wxa-阿珍" }.avatarOriginalPath)
         // 未关联 / 空路径不动。
         assertEquals(data, WechatContactMerge.withAvatarFromNearby(data, "n1", null, "user/avatars/new.png"))
         assertEquals(data, WechatContactMerge.withAvatarFromNearby(data, "n1", "wxa-阿珍", ""))

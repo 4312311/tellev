@@ -2635,7 +2635,7 @@ class WechatViewModel(
             val previous = readPhone(id).contact(contactId)
             updatePhone { current ->
                 // The contact's feed presence leaves with them: their posts, likes and comments.
-                with(WechatRelationshipOps) {
+                val cleaned = with(WechatRelationshipOps) {
                     WechatMomentsOps.cleanupRemovedContacts(
                         current.copy(
                             contacts = current.contacts.filterNot { it.id == contactId },
@@ -2645,6 +2645,20 @@ class WechatViewModel(
                         ),
                         setOf(contactId),
                     ).withoutRelationshipsOf(setOf(contactId))
+                }
+                // 附近档案可能和这个联系人共用同一份头像/原图：随文件删除一起清掉引用，
+                // 不留下指向已删文件的路径（转正 / 同名关联 / 借用头像三种来源都可能共享）。
+                if (previous == null || (previous.avatarPath.isBlank() && previous.avatarOriginalPath.isBlank())) {
+                    cleaned
+                } else {
+                    cleaned.copy(
+                        nearbyPeople = cleaned.nearbyPeople.map { person ->
+                            val avatar = if (previous.avatarPath.isNotBlank() && person.avatarPath == previous.avatarPath) null else person.avatarPath
+                            val original = if (previous.avatarOriginalPath.isNotBlank() && person.avatarOriginalPath == previous.avatarOriginalPath) "" else person.avatarOriginalPath
+                            if (avatar == person.avatarPath && original == person.avatarOriginalPath) person
+                            else person.copy(avatarPath = avatar, avatarOriginalPath = original)
+                        },
+                    )
                 }
             }
             // 头像文件随联系人一起删，别堆在 user/avatars/ 里。
@@ -2793,7 +2807,19 @@ class WechatViewModel(
                         oldAvatars += c.avatarOriginalPath
                     }
                     stored = runCatching {
-                        store.update(id) { WechatContactMerge.replaceAllContacts(it, result.contacts) }
+                        store.update(id) { current ->
+                            val replaced = WechatContactMerge.replaceAllContacts(current, result.contacts)
+                            // 被替换掉的联系人头像文件随后会删；附近档案若共用同一路径，一起清引用。
+                            val stale = oldAvatars.toSet()
+                            replaced.copy(
+                                nearbyPeople = replaced.nearbyPeople.map { person ->
+                                    val avatar = if (person.avatarPath in stale) null else person.avatarPath
+                                    val original = if (person.avatarOriginalPath in stale) "" else person.avatarOriginalPath
+                                    if (avatar == person.avatarPath && original == person.avatarOriginalPath) person
+                                    else person.copy(avatarPath = avatar, avatarOriginalPath = original)
+                                },
+                            )
+                        }
                     }.isSuccess
                 } else {
                     stored = runCatching {
@@ -2907,15 +2933,30 @@ class WechatViewModel(
         prompt: String? = null,
     ): Boolean {
         val previous = runCatching { readPhone(sessionId).contact(contactId) }.getOrNull()
+        val oldAvatar = previous?.avatarPath.orEmpty()
+        val oldOriginal = previous?.avatarOriginalPath.orEmpty()
         val ok = runCatching {
             store.update(sessionId) { current ->
-                current.copy(contacts = current.contacts.map { c ->
-                    if (c.id != contactId) c else c.copy(
-                        avatarPath = avatarPath,
-                        avatarOriginalPath = originalPath,
-                        avatarPrompt = prompt ?: c.avatarPrompt,
-                    )
-                })
+                current.copy(
+                    contacts = current.contacts.map { c ->
+                        if (c.id != contactId) c else c.copy(
+                            avatarPath = avatarPath,
+                            avatarOriginalPath = originalPath,
+                            avatarPrompt = prompt ?: c.avatarPrompt,
+                        )
+                    },
+                    // 转正 / 同名关联 / 借头像的附近档案与联系人共用路径：联系人换新头像时
+                    // 同步跟新，否则旧文件一删，附近页头像就悬空。
+                    nearbyPeople = current.nearbyPeople.map { person ->
+                        val shares = person.promotedContactId == contactId ||
+                            (oldAvatar.isNotBlank() && person.avatarPath == oldAvatar) ||
+                            (oldOriginal.isNotBlank() && person.avatarOriginalPath == oldOriginal)
+                        if (shares) person.copy(
+                            avatarPath = avatarPath,
+                            avatarOriginalPath = originalPath,
+                        ) else person
+                    },
+                )
             }
         }.isSuccess
         if (ok) {

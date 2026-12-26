@@ -158,9 +158,11 @@ object WechatContactMerge {
         val person = data.nearbyPeople.firstOrNull { it.id == personId } ?: return data
         val contact = data.contacts.firstOrNull { it.id == contactId } ?: return data
         // 头像覆盖规则：person 为空时保留联系人现有头像（不清空）。
-        val avatarPath = person.avatarPath?.takeIf { it.isNotBlank() } ?: contact.avatarPath
-        val avatarOriginalPath = person.avatarOriginalPath
-            .takeIf { it.isNotBlank() } ?: contact.avatarOriginalPath
+        // 裁剪图与原图必须成对取值：旧档 person 只有裁剪图、没有原图时，不能把联系人
+// 上一张头像的原图配给这张裁剪图（点开看大图会看到上一个头像）。
+        val usePersonAvatar = !person.avatarPath.isNullOrBlank()
+        val avatarPath = if (usePersonAvatar) person.avatarPath.orEmpty() else contact.avatarPath
+        val avatarOriginalPath = if (usePersonAvatar) person.avatarOriginalPath else contact.avatarOriginalPath
         val avatarPrompt = person.avatarPrompt.ifBlank { contact.avatarPrompt }
         val updatedContact = contact.copy(
             avatarPath = avatarPath,
@@ -212,8 +214,10 @@ object WechatContactMerge {
                 if (it.id != contactId) it
                 else it.copy(
                     avatarPath = avatarPath,
-                    avatarOriginalPath = avatarOriginalPath.takeIf { path -> path.isNotBlank() }
-                        ?: it.avatarOriginalPath,
+                    // 成对更新：新裁剪图对应不到原图时宁可为空，不保留上一张头像的原图。
+                    avatarOriginalPath = if (avatarOriginalPath.isNotBlank()) avatarOriginalPath
+                    else if (it.avatarPath == avatarPath) it.avatarOriginalPath
+                    else "",
                 )
             },
         )
@@ -259,6 +263,9 @@ object WechatContactMerge {
         val contactShades = HashMap<String, String>()
         // 统一档案（2026-12-26）：附近档案有内容就写回 contact.profile（同 linkPersonToContact）。
         val contactProfiles = HashMap<String, WxNearbyProfile>()
+        // 头像成对同步：世界书档案已有 AI 头像时，联系人也要拿到裁剪图 + 原图
+        // （否则联系人资料页 / 媒体库没有原图，档案点开看大图能力丢失）。
+        val contactAvatars = HashMap<String, Pair<String, String>>()
         var changed = false
         var chats = data.chats
         val nearby = data.nearbyPeople.map { person ->
@@ -271,6 +278,9 @@ object WechatContactMerge {
                 contactShades.putIfAbsent(contact.id, person.shade)
             }
             if (person.profile.hasContent()) contactProfiles.putIfAbsent(contact.id, person.profile)
+            if (!person.avatarPath.isNullOrBlank()) {
+                contactAvatars.putIfAbsent(contact.id, person.avatarPath.orEmpty() to person.avatarOriginalPath)
+            }
             if (person.promotedContactId == contact.id && person.interacted && person.persisted && person.moments.isEmpty()) {
                 return@map person
             }
@@ -305,17 +315,21 @@ object WechatContactMerge {
                 moments = emptyList(),
             )
         }
-        if (!changed && contactRefs.isEmpty() && contactShades.isEmpty() && contactProfiles.isEmpty()) return data
+        if (!changed && contactRefs.isEmpty() && contactShades.isEmpty() && contactProfiles.isEmpty() &&
+            contactAvatars.isEmpty()) return data
         val contacts = data.contacts.map { contact ->
             val ref = contactRefs[contact.id]
             val shade = contactShades[contact.id]
             val profile = contactProfiles[contact.id]
+            val avatar = contactAvatars[contact.id]
             when {
-                ref == null && shade == null && profile == null -> contact
+                ref == null && shade == null && profile == null && avatar == null -> contact
                 else -> contact.copy(
                     worldBookRef = if (ref != null && contact.worldBookRef == null) ref else contact.worldBookRef,
                     shade = shade ?: contact.shade,
                     profile = profile ?: contact.profile,
+                    avatarPath = avatar?.first ?: contact.avatarPath,
+                    avatarOriginalPath = avatar?.second ?: contact.avatarOriginalPath,
                 )
             }
         }

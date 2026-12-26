@@ -127,14 +127,18 @@ internal fun rememberNearbyAvatarFile(person: WxNearbyPerson): File? {
     }
 }
 
-/** 档案点开看大图用：优先 AI 头像原图（与联系人头像同口径），旧档 / 借来的头像回落到裁剪图。 */
+/** 档案点开看大图用：优先 AI 头像原图（与联系人头像同口径），旧档 / 借来的头像回落到裁剪图。
+ *  按「文件真的存在」逐个回退——原图路径残留但文件被删时仍能用裁剪图预览。 */
 @Composable
 internal fun rememberNearbyAvatarPreviewFile(person: WxNearbyPerson): File? {
     val graph = LocalTellevGraph.current
-    val relative = person.avatarOriginalPath.takeIf { it.isNotBlank() }
-        ?: person.avatarPath?.takeIf { it.isNotBlank() }
-    return remember(person.id, relative) {
-        relative?.let { File(graph.dataStore.layout.root.toFile(), it).takeIf { file -> file.isFile } }
+    val root = graph.dataStore.layout.root.toFile()
+    return remember(person.id, person.avatarOriginalPath, person.avatarPath) {
+        listOf(person.avatarOriginalPath, person.avatarPath.orEmpty())
+            .firstNotNullOfOrNull { relative ->
+                relative.takeIf { it.isNotBlank() }
+                    ?.let { File(root, it).takeIf { file -> file.isFile } }
+            }
     }
 }
 

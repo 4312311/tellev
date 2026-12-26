@@ -208,6 +208,13 @@ class WechatContactMergeTest {
         )
         assertEquals(oldProfile, kept.contacts.single().profile)
         assertEquals("user/avatars/avai-old.png", kept.contacts.single().avatarOriginalPath)
+        // 旧档 person 只有裁剪图、没有原图：不能把联系人上一张头像的原图配过来。
+        val oldPerson = person.copy(avatarPath = "user/avatars/av-oldperson.png", avatarOriginalPath = "")
+        val mismatched = WechatContactMerge.linkPersonToContact(
+            base.copy(nearbyPeople = listOf(oldPerson)), "n1", "wxa-陈默",
+        )
+        assertEquals("user/avatars/av-oldperson.png", mismatched.contacts.single().avatarPath)
+        assertEquals("", mismatched.contacts.single().avatarOriginalPath)
     }
 
     @Test fun `auto link copies the nearby profile onto the same-name contact`() {
@@ -219,10 +226,14 @@ class WechatContactMergeTest {
             source = "worldbook",
             worldBookRef = WxWorldBookRef(bookId = "book1", entryId = "e3"),
             profile = nearbyProfile,
+            avatarPath = "user/avatars/av-n1.png",
+            avatarOriginalPath = "user/avatars/avai-n1.png",
         )
         val base = WechatData(nearbyPeople = listOf(person))
         val merged = WechatContactMerge.appendNewContacts(base, listOf(ai("wxa-陈默", "陈默")))
         assertEquals(nearbyProfile, merged.contacts.single().profile)
+        assertEquals("user/avatars/av-n1.png", merged.contacts.single().avatarPath)
+        assertEquals("user/avatars/avai-n1.png", merged.contacts.single().avatarOriginalPath)
         // 幂等：重跑一遍不再变化。
         assertEquals(merged, WechatContactMerge.linkWorldBookNearbyArchives(merged))
     }

@@ -434,6 +434,14 @@ object WechatMediaLibrary {
                 if (avatar == contact.avatarPath && original == contact.avatarOriginalPath) contact
                 else contact.copy(avatarPath = avatar, avatarOriginalPath = original)
             },
+            // 附近人可能和联系人共用同一份头像/原图（转正、同名关联、借用）：删文件时
+            // 同步清掉它们的引用，否则会留下指向已删文件的路径。
+            nearbyPeople = data.nearbyPeople.map { person ->
+                val avatar = if (person.avatarPath in paths) null else person.avatarPath
+                val original = if (person.avatarOriginalPath in paths) "" else person.avatarOriginalPath
+                if (avatar == person.avatarPath && original == person.avatarOriginalPath) person
+                else person.copy(avatarPath = avatar, avatarOriginalPath = original)
+            },
             userInfo = if (data.userInfo.avatarPath in paths) {
                 data.userInfo.copy(avatarPath = "")
             } else {
@@ -447,6 +455,7 @@ object WechatMediaLibrary {
         if (path.isBlank()) return false
         if (data.userInfo.avatarPath == path) return true
         if (data.contacts.any { it.avatarPath == path || it.avatarOriginalPath == path }) return true
+        if (data.nearbyPeople.any { it.avatarPath == path || it.avatarOriginalPath == path }) return true
         if (data.chats.any { chat -> chat.messages.any { it.mediaPath == path || it.posterPath == path } }) return true
         if (data.videoCalls.any { it.framePaths.contains(path) || it.lastFramePath == path }) return true
         if (data.moments.any { post -> post.images.any { it.path == path || it.posterPath == path } }) return true
