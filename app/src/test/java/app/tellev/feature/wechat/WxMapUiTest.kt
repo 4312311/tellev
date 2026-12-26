@@ -65,6 +65,10 @@ import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxMapTheme
+import app.tellev.core.wechat.map.WxMapRoadMode
+import app.tellev.core.wechat.map.WxMapRoofStyle
+import app.tellev.core.wechat.map.wxMapRoadMode
+import app.tellev.core.wechat.map.wxMapRoofStyle
 import app.tellev.core.wechat.map.WxPlacedPin
 import app.tellev.core.wechat.map.WxPoint
 import app.tellev.feature.wechat.map.wxMapDistrictLabelCenters
@@ -708,6 +712,37 @@ class WxMapUiTest {
         assertTrue(
             wxMapBaseColors(WxMapTheme.MODERN_DARK, false) != wxMapBaseColors(WxMapTheme.MODERN_WARM, false),
         )
+    }
+
+    @Test
+    fun `every theme gets its own light and dark city palette`() {
+        // 2026-12-26：5 主题 × 明暗 = 10 套，两两不同（此前古代/修仙/西幻回落暖调、暗色共用一套）。
+        val themes = WxMapTheme.ALL.toList()
+        val lights = themes.map { wxMapCityColors(it, false) }
+        val darks = themes.map { wxMapCityColors(it, true) }
+        assertEquals(themes.size, lights.toSet().size)
+        assertEquals(themes.size, darks.toSet().size)
+        for (i in themes.indices) {
+            assertTrue("${themes[i]} dark == light", lights[i] != darks[i])
+            assertTrue("${themes[i]} light paper", lights[i].vignette.luminance() > 0.5f)
+            assertTrue("${themes[i]} dark paper", darks[i].vignette.luminance() < 0.25f)
+        }
+        // 五套底图色板同样两两不同。
+        assertEquals(themes.size, themes.map { wxMapBaseColors(it, false) }.toSet().size)
+        assertEquals(themes.size, themes.map { wxMapBaseColors(it, true) }.toSet().size)
+    }
+
+    @Test
+    fun `ancient family themes use pitched roofs and xianxia uses trails`() {
+        assertEquals(WxMapRoofStyle.MODERN, wxMapRoofStyle(WxMapTheme.MODERN_WARM))
+        assertEquals(WxMapRoofStyle.MODERN, wxMapRoofStyle(WxMapTheme.MODERN_DARK))
+        assertEquals(WxMapRoofStyle.PITCHED_INK, wxMapRoofStyle(WxMapTheme.ANCIENT_INK))
+        assertEquals(WxMapRoofStyle.PITCHED_INK, wxMapRoofStyle(WxMapTheme.XIANXIA_SCROLL))
+        assertEquals(WxMapRoofStyle.PITCHED_WARM, wxMapRoofStyle(WxMapTheme.FANTASY_PARCHMENT))
+        assertEquals(WxMapRoadMode.TRAILS, wxMapRoadMode(WxMapTheme.XIANXIA_SCROLL))
+        assertEquals(WxMapRoadMode.URBAN, wxMapRoadMode(WxMapTheme.ANCIENT_INK))
+        assertEquals(WxMapRoadMode.URBAN, wxMapRoadMode(WxMapTheme.FANTASY_PARCHMENT))
+        assertEquals(WxMapRoadMode.URBAN, wxMapRoadMode("未知主题"))
     }
 
     @Test

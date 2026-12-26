@@ -136,6 +136,30 @@ object WxMapTheme {
     }
 }
 
+/** 屋顶画法（2026-12-26）：现代平顶 / 青瓦双坡（古代·修仙）/ 砖红双坡（西幻）。 */
+object WxMapRoofStyle {
+    const val MODERN = "modern"
+    const val PITCHED_INK = "pitched_ink"
+    const val PITCHED_WARM = "pitched_warm"
+}
+
+/** 主题 → 屋顶画法（纯函数，渲染按它挑画法）。 */
+fun wxMapRoofStyle(theme: String): String = when (WxMapTheme.normalize(theme)) {
+    WxMapTheme.ANCIENT_INK, WxMapTheme.XIANXIA_SCROLL -> WxMapRoofStyle.PITCHED_INK
+    WxMapTheme.FANTASY_PARCHMENT -> WxMapRoofStyle.PITCHED_WARM
+    else -> WxMapRoofStyle.MODERN
+}
+
+/** 道路画法（2026-12-26）：都市铺装路 / 仙侠山道土路。 */
+object WxMapRoadMode {
+    const val URBAN = "urban"
+    const val TRAILS = "trails"
+}
+
+/** 主题 → 道路画法。修仙卷轴走土路（照 HTML 原型 xianxia_scroll 的 roadMode）。 */
+fun wxMapRoadMode(theme: String): String =
+    if (WxMapTheme.normalize(theme) == WxMapTheme.XIANXIA_SCROLL) WxMapRoadMode.TRAILS else WxMapRoadMode.URBAN
+
 /**
  * 地图尺度（V7 §2.1 / §4.6）：把一个归一化画布单位折算成米（示意图，不求真实）。
  * 空 / 非法按 district。
