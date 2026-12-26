@@ -2738,6 +2738,13 @@ object S {
     const val wx_branch_ctx_fixed_preset_desc = "wx_branch_ctx_fixed_preset_desc"
     const val wx_branch_ctx_go_setting = "wx_branch_ctx_go_setting"
     const val wx_branch_ctx_fixed_badge = "wx_branch_ctx_fixed_badge"
+    const val wx_branch_ctx_desc_chats = "wx_branch_ctx_desc_chats"
+    const val wx_branch_ctx_floor_user = "wx_branch_ctx_floor_user"
+    const val wx_branch_ctx_floor_ai = "wx_branch_ctx_floor_ai"
+    const val wx_branch_ctx_floor_fmt = "wx_branch_ctx_floor_fmt"
+    const val wx_branch_ctx_expand = "wx_branch_ctx_expand"
+    const val wx_branch_ctx_collapse = "wx_branch_ctx_collapse"
+    const val wx_branch_ctx_preview_empty = "wx_branch_ctx_preview_empty"
     const val wx_branch_window_title = "wx_branch_window_title"
     const val wx_branch_status_unmerged = "wx_branch_status_unmerged"
     const val wx_branch_status_merged = "wx_branch_status_merged"
@@ -2794,7 +2801,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2782).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2789).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5558,6 +5565,13 @@ object S {
         "wx_branch_ctx_fixed_preset_desc" to R.string.wx_branch_ctx_fixed_preset_desc,
         "wx_branch_ctx_go_setting" to R.string.wx_branch_ctx_go_setting,
         "wx_branch_ctx_fixed_badge" to R.string.wx_branch_ctx_fixed_badge,
+        "wx_branch_ctx_desc_chats" to R.string.wx_branch_ctx_desc_chats,
+        "wx_branch_ctx_floor_user" to R.string.wx_branch_ctx_floor_user,
+        "wx_branch_ctx_floor_ai" to R.string.wx_branch_ctx_floor_ai,
+        "wx_branch_ctx_floor_fmt" to R.string.wx_branch_ctx_floor_fmt,
+        "wx_branch_ctx_expand" to R.string.wx_branch_ctx_expand,
+        "wx_branch_ctx_collapse" to R.string.wx_branch_ctx_collapse,
+        "wx_branch_ctx_preview_empty" to R.string.wx_branch_ctx_preview_empty,
         "wx_branch_window_title" to R.string.wx_branch_window_title,
         "wx_branch_status_unmerged" to R.string.wx_branch_status_unmerged,
         "wx_branch_status_merged" to R.string.wx_branch_status_merged,
@@ -5609,7 +5623,7 @@ object S {
         "wx_nearby_scan_no_new" to R.string.wx_nearby_scan_no_new,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2782).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2789).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8373,6 +8387,13 @@ object S {
         "wx_branch_ctx_fixed_preset_desc" to "分支回复走正文同款管线，这些材料由正文会话决定，不在这里控制",
         "wx_branch_ctx_go_setting" to "前往设置",
         "wx_branch_ctx_fixed_badge" to "必带",
+        "wx_branch_ctx_desc_chats" to "仅带挂靠对象本人的会话：联系人是主会话、陌生人是敲门临时会话；群聊分支还会带群成员各自与你的私聊（条数与时间窗跟正式群聊设置走）。关掉 = 这些都不带",
+        "wx_branch_ctx_floor_user" to "用户",
+        "wx_branch_ctx_floor_ai" to "AI",
+        "wx_branch_ctx_floor_fmt" to "第%1\$d楼（%2\$s）：%3\$s",
+        "wx_branch_ctx_expand" to "展开",
+        "wx_branch_ctx_collapse" to "收起",
+        "wx_branch_ctx_preview_empty" to "（此分支当前没有这项材料）",
         "wx_branch_window_title" to "剧情分支 · %1\$s",
         "wx_branch_status_unmerged" to "未合并",
         "wx_branch_status_merged" to "已合并到第 %1\$d 楼",

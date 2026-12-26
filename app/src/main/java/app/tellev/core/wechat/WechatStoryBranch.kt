@@ -258,7 +258,22 @@ fun branchChatsSnapshot(
         mediaTier = mediaTier,
         peerName = protagonistName,
     )
-    if (body.isBlank()) return "" to ""
+    // 群聊分支额外带「群成员与用户的私聊记录」（2026-12-26，与正式群聊窗口同款）：成员们各自
+    // 跟用户的私聊是群分支的重要背景；参数复用正式群聊设置（条数 / 天数 / 小时），开关同
+    // 聊天记录总开关——关了聊天记录 = 群本体和成员私聊一起不带（同正式窗口 actCfg.chats 口径）。
+    val memberPrivate = if (isGroup) {
+        WechatPromptKit.groupMemberPrivateHistoryText(
+            data, chat,
+            settings.groupMemberPrivateLimit,
+            mediaTier = mediaTier,
+            days = settings.groupMemberPrivateDays,
+            hours = settings.groupMemberPrivateHours,
+        )
+    } else {
+        ""
+    }
+    val full = listOf(body, memberPrivate).filter { it.isNotBlank() }.joinToString("\n\n")
+    if (full.isBlank()) return "" to ""
     val title = if (isGroup) {
         if (days < 0) "【群聊「$protagonistName」的微信聊天记录】"
         else "【群聊「$protagonistName」的微信聊天记录 · 最近 $days 天】"
@@ -266,7 +281,7 @@ fun branchChatsSnapshot(
         if (days < 0) "【与 $protagonistName 的微信聊天记录】"
         else "【与 $protagonistName 的微信聊天记录 · 最近 $days 天】"
     }
-    return title to body
+    return title to full
 }
 
 /** 创建分支会话（纯构造）：复制 header/metadata + 前缀快照；不逐楼打私有标记。 */

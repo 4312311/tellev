@@ -58,6 +58,7 @@ import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.model.ChatSession
 import app.tellev.core.model.ChatSessionSummary
+import app.tellev.core.model.MessageRole
 import app.tellev.core.prompt.ChatTextProcessing
 import app.tellev.core.wechat.BranchPrefixOptions
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
@@ -68,6 +69,7 @@ import app.tellev.core.wechat.WechatStoryBranchSummary
 import app.tellev.core.wechat.WxModuleMaterials
 import app.tellev.core.wechat.WxModuleTaskKinds
 import app.tellev.core.wechat.branchChatForProtagonist
+import app.tellev.core.wechat.branchChatsSnapshot
 import app.tellev.core.wechat.branchRecentChatMessages
 import app.tellev.core.wechat.createWechatBranch
 import app.tellev.core.wechat.moduleTaskMaterials
@@ -94,18 +96,27 @@ import java.util.Locale
 /**
  * 分支请求里固定必带的材料节（2026-12-26）：这些不走 branchContext 开关，列出来让用户
  * 知道请求里恒有什么；有对应设置页的给「前往设置」跳转（[openFixedSection]）。
+ * [prefixContent] / [profileContent] 非空时附只读内容快照（默认折叠可展开，2026-12-26
+ * 「会用到的上下文都要能看见」口径）；世界书与预设由正文引擎按会话激活，无法在这里
+ * 枚举，只给说明 + 「前往设置」。聊天记录是可开关节，内容快照走编辑器的
+ * [WxModuleContextEditor] sectionContents（见创建页接线）。
  */
-private fun branchFixedSections(): List<WxFixedContextSection> = listOf(
+private fun branchFixedSections(
+    prefixContent: String? = null,
+    profileContent: String? = null,
+): List<WxFixedContextSection> = listOf(
     WxFixedContextSection(
         "prefix",
         R.string.wx_branch_ctx_fixed_prefix,
         R.string.wx_branch_ctx_fixed_prefix_desc,
         R.string.wx_branch_ctx_go_setting,
+        contentText = prefixContent,
     ),
     WxFixedContextSection(
         "profile",
         R.string.wx_branch_ctx_fixed_profile,
         R.string.wx_branch_ctx_fixed_profile_desc,
+        contentText = profileContent,
     ),
     WxFixedContextSection(
         "worldbook",
@@ -179,14 +190,33 @@ internal fun WxStoryBranchCreatePage(
     val recentChatCount = remember(data, chatFor, settings.branchContext) {
         branchRecentChatMessages(data, chatFor, settings.branchContext).size
     }
-    val prefixCount = remember(baseSession, anchorIndex, useFilter, filterFloors, story) {
+    // 只读内容快照（2026-12-26「会用到的上下文都要能看见」）：前缀楼层逐楼全文、档案快照
+    // 全文、聊天记录块全文（群聊分支含「群成员与用户的私聊」）；世界书 / 预设由正文引擎
+    // 按会话激活，无法在这里枚举，面板只给说明 + 「前往设置」。
+    val ctx = LocalContext.current
+    val userLabel = stringResource(R.string.wx_branch_ctx_floor_user)
+    val aiLabel = stringResource(R.string.wx_branch_ctx_floor_ai)
+    val prefixFloors = remember(baseSession, anchorIndex, useFilter, filterFloors, story) {
         val opts = BranchPrefixOptions(
             useStoryFilter = useFilter,
             storyFloors = filterFloors,
             storyFilter = story?.storyContextFilter ?: WX_STORY_FILTER_ALL,
             storyFilterTags = story?.storyContextFilterTags.orEmpty(),
         )
-        selectBranchPrefix(baseSession?.messages.orEmpty(), anchorIndex, opts).size
+        selectBranchPrefix(baseSession?.messages.orEmpty(), anchorIndex, opts)
+    }
+    val prefixCount = prefixFloors.size
+    val prefixPreview = remember(prefixFloors, userLabel, aiLabel) {
+        prefixFloors.mapIndexed { index, msg ->
+            val role = when (msg.role) {
+                MessageRole.Character -> aiLabel
+                else -> userLabel
+            }
+            ctx.getString(R.string.wx_branch_ctx_floor_fmt, index + 1, role, msg.content.trim())
+        }.joinToString("\n\n")
+    }
+    val chatsPreview = remember(data, chatFor, settings, profilePreview) {
+        branchChatsSnapshot(data, settings, chatFor, profilePreview.first).second
     }
     val anchorSnippet = baseSession?.messages?.getOrNull(anchorIndex)?.content?.trim()?.take(120).orEmpty()
 
@@ -364,8 +394,10 @@ internal fun WxStoryBranchCreatePage(
                 ctx = settings.branchContext,
                 onContext = { next -> viewModel.saveSettings(settings.copy(branchContext = next)) },
                 includeKeys = setOf(WxModuleMaterials.CHATS),
-                fixedSections = branchFixedSections(),
+                fixedSections = branchFixedSections(prefixPreview, profilePreview.second),
                 onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
+                descOverrides = mapOf(WxModuleMaterials.CHATS to R.string.wx_branch_ctx_desc_chats),
+                sectionContents = mapOf(WxModuleMaterials.CHATS to chatsPreview),
                 onDismiss = { showCtx = false },
             )
         }
@@ -549,8 +581,10 @@ internal fun WxStoryBranchListPage(
                 ctx = settings.branchContext,
                 onContext = { next -> viewModel.saveSettings(settings.copy(branchContext = next)) },
                 includeKeys = setOf(WxModuleMaterials.CHATS),
+                // 列表页没有「待建的分支」，只给口径说明不给内容快照（具体内容在创建页看）。
                 fixedSections = branchFixedSections(),
                 onOpenFixed = { key -> openFixedSection(key, onOpenSettings) },
+                descOverrides = mapOf(WxModuleMaterials.CHATS to R.string.wx_branch_ctx_desc_chats),
                 onDismiss = { showCtx = false },
             )
         }

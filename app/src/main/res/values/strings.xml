@@ -2735,6 +2735,13 @@
     <string name="wx_branch_ctx_fixed_preset_desc">分支回复走正文同款管线，这些材料由正文会话决定，不在这里控制</string>
     <string name="wx_branch_ctx_go_setting">前往设置</string>
     <string name="wx_branch_ctx_fixed_badge">必带</string>
+    <string name="wx_branch_ctx_desc_chats">仅带挂靠对象本人的会话：联系人是主会话、陌生人是敲门临时会话；群聊分支还会带群成员各自与你的私聊（条数与时间窗跟正式群聊设置走）。关掉 = 这些都不带</string>
+    <string name="wx_branch_ctx_floor_user">用户</string>
+    <string name="wx_branch_ctx_floor_ai">AI</string>
+    <string name="wx_branch_ctx_floor_fmt">第%1$d楼（%2$s）：%3$s</string>
+    <string name="wx_branch_ctx_expand">展开</string>
+    <string name="wx_branch_ctx_collapse">收起</string>
+    <string name="wx_branch_ctx_preview_empty">（此分支当前没有这项材料）</string>
     <string name="wx_branch_window_title">剧情分支 · %1$s</string>
     <string name="wx_branch_status_unmerged">未合并</string>
     <string name="wx_branch_status_merged">已合并到第 %1$d 楼</string>

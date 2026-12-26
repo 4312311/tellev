@@ -176,6 +176,8 @@ class WechatStoryBranchTest {
         assertTrue(meta.chatsSnapshot.contains("最近一句"))
         assertTrue(meta.chatsSnapshot.contains("刚才那句"))
         assertFalse(meta.chatsSnapshot.contains("很旧的记录"))
+        // 单聊分支不带「群成员与用户的私聊记录」块（那是群聊分支专属）。
+        assertFalse(meta.chatsSnapshot.contains("群成员与用户的私聊记录"))
 
         val entries = branchTempWorldEntries(branch.id, meta)
         assertEquals(2, entries.size)
@@ -395,6 +397,17 @@ class WechatStoryBranchTest {
         assertTrue(meta.chatsTitle.contains("群聊「周末爬山」"))
         assertTrue(meta.chatsSnapshot.contains("周六七点集合"))
         assertTrue(meta.chatsSnapshot.contains("我带水"))
+        // 群聊分支额外带「群成员与用户的私聊记录」（2026-12-26）：成员 c1 / wxn-1 各自与用户的私聊。
+        assertTrue(meta.chatsSnapshot.contains("【群成员与用户的私聊记录】"))
+        assertTrue(meta.chatsSnapshot.contains("私聊「林雨」"))
+        assertTrue(meta.chatsSnapshot.contains("私聊「阿陌生」"))
+        // 条数上限 0 = 不带成员私聊（同正式群聊 groupMemberPrivateHistoryText 口径）。
+        val noPrivate = WechatSettings(
+            groupMemberPrivateLimit = 0,
+            branchContext = WxModuleContextSettings(chats = true),
+        )
+        val groupChat = branchChatForProtagonist(data, WX_BRANCH_PROTAGONIST_GROUP, "wxc-1")!!
+        assertFalse(branchChatsSnapshot(data, noPrivate, groupChat, "周末爬山").second.contains("群成员与用户的私聊记录"))
         val entries = branchTempWorldEntries(branch.id, meta)
         assertTrue(entries.any { it.content.contains("【群聊档案 · 周末爬山】") })
         assertTrue(entries.any { it.content.contains("群聊「周末爬山」的微信聊天记录") })

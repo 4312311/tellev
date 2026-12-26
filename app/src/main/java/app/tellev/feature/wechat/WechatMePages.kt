@@ -1417,12 +1417,15 @@ private class WxContextSection(
 /**
  * 固定必带的一节材料（2026-12-26 分支上下文页引入）：没有开关、只列条目让用户知道
  * 请求里有什么；[actionRes] 非空时行尾出「前往设置」入口，点击回调 [WxModuleContextEditor.onOpenFixed]。
+ * [contentText] 非空时在说明下附实际会带的内容快照（只读、默认折叠可展开，2026-12-26
+ * 「会用到的上下文都要能看见」口径）。
  */
 internal class WxFixedContextSection(
     val key: String,
     val labelRes: Int,
     val descRes: Int,
     val actionRes: Int? = null,
+    val contentText: String? = null,
 )
 
 /**
@@ -1440,11 +1443,17 @@ internal fun WxModuleContextEditor(
     includeKeys: Set<String>? = null,
     fixedSections: List<WxFixedContextSection> = emptyList(),
     onOpenFixed: (String) -> Unit = {},
+    /** 可开关材料节的说明文案覆盖（key → strings 资源）：分支上下文页用分支口径替换通用说明。 */
+    descOverrides: Map<String, Int> = emptyMap(),
+    /** 可开关材料节的内容快照（key → 只读全文，默认折叠可展开）：分支上下文页给聊天记录预览。 */
+    sectionContents: Map<String, String> = emptyMap(),
 ) {
     // 点开的数量项：numberKey + 输入框内容两个字段分开记（Pair 没有 Saver，合一个
     // rememberSaveable 存不下来）。输入确认时才落盘；转屏 / 深色切换后弹窗和输入不丢。
     var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
     var editingValue by rememberSaveable { mutableStateOf("") }
+    // 展开全文的节（内容快照默认折叠，点「展开」看全量；可开关节与固定节共用一个状态）。
+    var expandedFixedKey by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = editingKey?.let { it to editingValue }
     val allSections = listOf(
         WxContextSection(WxModuleMaterials.CHARACTER, R.string.wx_ctx_character, R.string.wx_ctx_desc_character),
@@ -1476,12 +1485,36 @@ internal fun WxModuleContextEditor(
                     )
                 }
                 Text(
-                    stringResource(section.descRes),
+                    stringResource(descOverrides[section.key] ?: section.descRes),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = Wx.fg1,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
+                // 内容快照（只读预览，2026-12-26「会用到的上下文都要能看见」）：默认折叠
+                // 4 行，点「展开」看全量；空内容给占位说明。
+                sectionContents[section.key]?.let { content ->
+                    val expanded = expandedFixedKey == section.key
+                    Text(
+                        content.ifBlank { stringResource(R.string.wx_branch_ctx_preview_empty) },
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = Wx.fg0,
+                        maxLines = if (expanded) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    )
+                    Text(
+                        stringResource(
+                            if (expanded) R.string.wx_branch_ctx_collapse else R.string.wx_branch_ctx_expand,
+                        ),
+                        fontSize = 13.sp,
+                        color = Wx.brand,
+                        modifier = Modifier
+                            .clickable { expandedFixedKey = if (expanded) null else section.key }
+                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                }
                 section.numbers.forEach { numberKey ->
                     Box(
                         Modifier
@@ -1552,6 +1585,30 @@ internal fun WxModuleContextEditor(
                         color = Wx.fg1,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     )
+                    // 内容快照（只读预览，2026-12-26「会用到的上下文都要能看见」）：默认折叠
+                    // 4 行，点「展开」看全量；空内容给占位说明，不渲染空块。
+                    section.contentText?.let { content ->
+                        val expanded = expandedFixedKey == section.key
+                        Text(
+                            content.ifBlank { stringResource(R.string.wx_branch_ctx_preview_empty) },
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = Wx.fg0,
+                            maxLines = if (expanded) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                        )
+                        Text(
+                            stringResource(
+                                if (expanded) R.string.wx_branch_ctx_collapse else R.string.wx_branch_ctx_expand,
+                            ),
+                            fontSize = 13.sp,
+                            color = Wx.brand,
+                            modifier = Modifier
+                                .clickable { expandedFixedKey = if (expanded) null else section.key }
+                                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        )
+                    }
                 }
                 if (index < fixedSections.lastIndex) Spacer(Modifier.height(8.dp))
             }
@@ -1595,6 +1652,10 @@ internal fun WxModuleContextSettingsPage(
     includeKeys: Set<String>? = null,
     fixedSections: List<WxFixedContextSection> = emptyList(),
     onOpenFixed: (String) -> Unit = {},
+    /** 可开关材料节的说明文案覆盖（分支上下文页用分支口径），透传给编辑器。 */
+    descOverrides: Map<String, Int> = emptyMap(),
+    /** 可开关材料节的内容快照（只读预览），透传给编辑器。 */
+    sectionContents: Map<String, String> = emptyMap(),
     onDismiss: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -1613,6 +1674,8 @@ internal fun WxModuleContextSettingsPage(
                     includeKeys = includeKeys,
                     fixedSections = fixedSections,
                     onOpenFixed = onOpenFixed,
+                    descOverrides = descOverrides,
+                    sectionContents = sectionContents,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(

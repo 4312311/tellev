@@ -2728,13 +2728,20 @@
     <string name="wx_branch_ctx_fixed_prefix">Main-story prefix floors</string>
     <string name="wx_branch_ctx_fixed_prefix_desc">Frozen at branch creation (floors before the anchor); whether story filtering applies is chosen on the create page, and the filter scope follows the story context settings.</string>
     <string name="wx_branch_ctx_fixed_profile">Target profile snapshot</string>
-    <string name="wx_branch_ctx_fixed_profile_desc">Frozen at creation (contact / group profile incl. hidden layers); always injected, cannot be turned off here.</string>
+    <string name="wx_branch_ctx_fixed_profile_desc">Frozen at creation (hidden layers included): contacts / strangers get their own profile, groups get the group name, activity info and every member\'s profile; always injected, cannot be turned off here.</string>
     <string name="wx_branch_ctx_fixed_worldbook">Main &amp; supporting world books</string>
     <string name="wx_branch_ctx_fixed_worldbook_desc">Injected from the world books active in the main-story session plus supporting-cast books; entry switches and scope live in the world book settings.</string>
     <string name="wx_branch_ctx_fixed_preset">Character card · Persona · Preset · Regex</string>
     <string name="wx_branch_ctx_fixed_preset_desc">Branch replies use the same pipeline as the main story; these come from the story session and are not controlled here.</string>
     <string name="wx_branch_ctx_go_setting">Open settings</string>
     <string name="wx_branch_ctx_fixed_badge">Always on</string>
+    <string name="wx_branch_ctx_desc_chats">Only the target\'s own chat is included: contacts use their main chat, strangers the knock temp chat; group branches also include each member\'s private chat with you (limit and time window follow the group chat settings). Off = none of these.</string>
+    <string name="wx_branch_ctx_floor_user">User</string>
+    <string name="wx_branch_ctx_floor_ai">AI</string>
+    <string name="wx_branch_ctx_floor_fmt">Floor %1$d (%2$s): %3$s</string>
+    <string name="wx_branch_ctx_expand">Expand</string>
+    <string name="wx_branch_ctx_collapse">Collapse</string>
+    <string name="wx_branch_ctx_preview_empty">(This branch currently has none of this material)</string>
     <string name="wx_branch_window_title">Story branch · %1$s</string>
     <string name="wx_branch_status_unmerged">Not merged</string>
     <string name="wx_branch_status_merged">Merged up to floor %1$d</string>
