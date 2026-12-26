@@ -1131,18 +1131,18 @@ wx_branch_create_start	创建并开始
 wx_branch_create_failed	创建剧情分支失败：%1$s
 wx_branch_ctx_entry	上下文设置
 wx_branch_ctx_title	分支上下文注入
-wx_branch_ctx_hint	这里控制的是「创建分支时冻结的微信聊天记录」（天数 / 条数）。下面固定列出的材料不受这里控制：世界书走世界书设置，正文与预设走正文自己的设置
+wx_branch_ctx_hint	这里控制的是「创建分支时冻结的微信聊天记录」（天数 / 条数）。下面固定列出的材料不受这里控制：世界书由正文管线的书来源决定，档案与聊天记录是创建时冻结的快照，预设 / 正则由正文会话决定、用户身份用微信身份
 wx_branch_ctx_fixed_prefix	主线前缀楼层
-wx_branch_ctx_fixed_prefix_desc	创建分支时冻结的主线楼层（锚点之前）；是否按剧情上下文过滤在创建页选，过滤范围由剧情上下文设置决定
+wx_branch_ctx_fixed_prefix_desc	创建分支时冻结的主线楼层（锚点楼及其之前）；是否过滤与层数在创建页选（默认取设置值），保留 / 剔除的标签模式由剧情上下文设置决定
 wx_branch_ctx_fixed_profile	挂靠对象档案快照
-wx_branch_ctx_fixed_profile_desc	创建时冻结的联系人 / 群档案（含隐藏层），恒定注入，这里关不掉
+wx_branch_ctx_fixed_profile_desc	创建时冻结的档案快照（含隐藏层）：联系人 / 陌生人是本人档案，群聊是群名、活动信息与成员档案（拉黑除外）；恒定注入，这里关不掉
 wx_branch_ctx_fixed_worldbook	主线与配角世界书
-wx_branch_ctx_fixed_worldbook_desc	跟随正文会话激活的世界书与配角世界书注入；条目开关与范围在世界书设置
+wx_branch_ctx_fixed_worldbook_desc	全局启用的世界书 + 角色 / 配角绑定的书 + 分支会话元数据里那本，由正文同款引擎按常驻 / 关键词激活；正文聊天里会话级取消勾选的书分支仍会带（只有全局禁用挡得住），微信世界书设置不参与分支
 wx_branch_ctx_fixed_preset	角色卡 · 用户身份 · 预设 · 正则
-wx_branch_ctx_fixed_preset_desc	分支回复走正文同款管线，这些材料由正文会话决定，不在这里控制
+wx_branch_ctx_fixed_preset_desc	分支回复走正文同款管线：角色卡 / 预设 / 正则由正文会话与全局选择决定；用户身份用微信昵称与描述（不是正文身份）。不在这里控制
 wx_branch_ctx_go_setting	前往设置
 wx_branch_ctx_fixed_badge	必带
-wx_branch_ctx_desc_chats	仅带挂靠对象本人的会话：联系人是主会话、陌生人是敲门临时会话；群聊分支还会带群成员各自与你的私聊（条数与时间窗跟正式群聊设置走）。关掉 = 这些都不带
+wx_branch_ctx_desc_chats	仅带挂靠对象本人的会话：联系人是主会话、陌生人是临时会话；群聊分支还会带群成员各自与你的私聊（条数与时间窗跟正式群聊设置走）。关掉 = 这些都不带
 wx_branch_ctx_floor_user	用户
 wx_branch_ctx_floor_ai	AI
 wx_branch_ctx_floor_fmt	第%1$d楼（%2$s）：%3$s

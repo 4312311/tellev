@@ -2724,18 +2724,18 @@
     <string name="wx_branch_create_failed">Failed to create branch: %1$s</string>
     <string name="wx_branch_ctx_entry">Context settings</string>
     <string name="wx_branch_ctx_title">Branch context injection</string>
-    <string name="wx_branch_ctx_hint">This controls the WeChat chat history frozen into a new branch (days / limit). The fixed materials listed below are not controlled here: world books follow the world book settings, story and presets follow the main story settings.</string>
+    <string name="wx_branch_ctx_hint">This controls the WeChat chat history frozen into a new branch (days / limit). The fixed materials below are not controlled here: world books come from the main-story pipeline\'s book sources, profile and chats are snapshots frozen at creation, preset / regex follow the story session, and the user identity is the WeChat one.</string>
     <string name="wx_branch_ctx_fixed_prefix">Main-story prefix floors</string>
-    <string name="wx_branch_ctx_fixed_prefix_desc">Frozen at branch creation (floors before the anchor); whether story filtering applies is chosen on the create page, and the filter scope follows the story context settings.</string>
+    <string name="wx_branch_ctx_fixed_prefix_desc">Frozen at branch creation (the anchor floor and everything before it); whether to filter and the floor count are chosen on the create page (defaulting to the setting), while the keep / drop tag mode follows the story context settings.</string>
     <string name="wx_branch_ctx_fixed_profile">Target profile snapshot</string>
-    <string name="wx_branch_ctx_fixed_profile_desc">Frozen at creation (hidden layers included): contacts / strangers get their own profile, groups get the group name, activity info and every member\'s profile; always injected, cannot be turned off here.</string>
+    <string name="wx_branch_ctx_fixed_profile_desc">Frozen at creation (hidden layers included): contacts / strangers get their own profile, groups get the group name, activity info and member profiles (blocked members excluded); always injected, cannot be turned off here.</string>
     <string name="wx_branch_ctx_fixed_worldbook">Main &amp; supporting world books</string>
-    <string name="wx_branch_ctx_fixed_worldbook_desc">Injected from the world books active in the main-story session plus supporting-cast books; entry switches and scope live in the world book settings.</string>
+    <string name="wx_branch_ctx_fixed_worldbook_desc">Globally enabled world books + character / supporting-cast bound books + the one recorded in the branch session metadata, activated by the same engine as the main story (constant / keyword rules). Books unchecked at session level in the main story chat still ride along (only a global disable stops them); the WeChat world book settings do not participate in branches.</string>
     <string name="wx_branch_ctx_fixed_preset">Character card · Persona · Preset · Regex</string>
-    <string name="wx_branch_ctx_fixed_preset_desc">Branch replies use the same pipeline as the main story; these come from the story session and are not controlled here.</string>
+    <string name="wx_branch_ctx_fixed_preset_desc">Branch replies use the same pipeline as the main story: character card / preset / regex come from the story session and global selection; the user identity is the WeChat nickname and description (not the main-story persona). Not controlled here.</string>
     <string name="wx_branch_ctx_go_setting">Open settings</string>
     <string name="wx_branch_ctx_fixed_badge">Always on</string>
-    <string name="wx_branch_ctx_desc_chats">Only the target\'s own chat is included: contacts use their main chat, strangers the knock temp chat; group branches also include each member\'s private chat with you (limit and time window follow the group chat settings). Off = none of these.</string>
+    <string name="wx_branch_ctx_desc_chats">Only the target\'s own chat is included: contacts use their main chat, strangers the temp chat; group branches also include each member\'s private chat with you (limit and time window follow the group chat settings). Off = none of these.</string>
     <string name="wx_branch_ctx_floor_user">User</string>
     <string name="wx_branch_ctx_floor_ai">AI</string>
     <string name="wx_branch_ctx_floor_fmt">Floor %1$d (%2$s): %3$s</string>

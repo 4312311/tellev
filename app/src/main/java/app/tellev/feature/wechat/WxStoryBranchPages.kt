@@ -121,8 +121,9 @@ private fun branchFixedSections(
     WxFixedContextSection(
         "worldbook",
         R.string.wx_branch_ctx_fixed_worldbook,
+        // 不给「前往设置」：分支世界书不读微信世界书设置（2026-12-26 复核），跳过去纯误导；
+        // 真正的控制点（全局禁用 / 角色绑定）在正文侧世界书管理，见说明文案。
         R.string.wx_branch_ctx_fixed_worldbook_desc,
-        R.string.wx_branch_ctx_go_setting,
     ),
     WxFixedContextSection(
         "preset",
@@ -131,11 +132,10 @@ private fun branchFixedSections(
     ),
 )
 
-/** 固定节的跳转目标：前缀过滤范围 → 剧情上下文设置；世界书 → 微信世界书设置。 */
+/** 固定节的跳转目标：前缀过滤模式 → 剧情上下文设置（世界书不跳——微信世界书设置与分支无关）。 */
 private fun openFixedSection(key: String, onOpenSettings: (String) -> Unit) {
     when (key) {
         "prefix" -> onOpenSettings("story")
-        "worldbook" -> onOpenSettings("worlds")
     }
 }
 
