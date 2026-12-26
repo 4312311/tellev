@@ -41,6 +41,13 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
+    /**
+     * 正在建群的活动 id（2026-12-26）：建群请求在跑时把那张卡的「建活动群」按钮置灰，
+     * 点过就有反馈，不会继续闪、继续连点；结束（成功 / 失败）后清空。
+     */
+    private val _buildingGroup = MutableStateFlow<String?>(null)
+    val buildingGroup: StateFlow<String?> = _buildingGroup
+
     /** 只表示「批量生成互动回复」在跑：顶部待回复条的转圈绑它，不被刷新/召集抢走。 */
     private val _interactionsBusy = MutableStateFlow(false)
     val interactionsBusy: StateFlow<Boolean> = _interactionsBusy
@@ -239,7 +246,16 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     // ------------------------------------------------------------------
 
     /** 用户发布活动（发起人 = 我；时间档位在 core 的 [WechatActivityOps.resolveStartMillis] 解）。 */
-    fun publishActivity(title: String, description: String, placeName: String, timeBucket: String, maxPeople: Int) {
+    fun publishActivity(
+        title: String,
+        description: String,
+        placeName: String,
+        timeBucket: String,
+        maxPeople: Int,
+        genderFilter: String = WechatActivityOps.GENDER_ANY,
+        maleRatio: Int = WechatActivityOps.RATIO_MIN,
+        femaleRatio: Int = WechatActivityOps.RATIO_MIN,
+    ) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {
             host.reportError(UiStrings.get(S.wx_activity_need_title))
@@ -255,6 +271,9 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                     startMillis = WechatActivityOps.resolveStartMillis(current.nowMillis, timeBucket),
                     maxPeople = maxPeople,
                     nowMillis = current.nowMillis,
+                    genderFilter = genderFilter,
+                    maleRatio = maleRatio,
+                    femaleRatio = femaleRatio,
                 )
             }
         }
@@ -345,6 +364,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
     fun buildActivityGroup(activityId: String) {
         if (_busy.value) return
         _busy.value = true
+        _buildingGroup.value = activityId
         host.scope.launch {
             try {
                 val snapshot = host.data.value
@@ -412,6 +432,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 }
                 if (updated) _notice.value = UiStrings.get(S.wx_activity_group_done)
             } finally {
+                _buildingGroup.value = null
                 _busy.value = false
             }
         }
@@ -618,6 +639,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                             WechatGreetingOps.contactRelationText(data, contact)
                         }.take(120),
                         placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
+                        gender = WechatActivityOps.genderLabel(contact.gender),
                     )
                 }
                 else -> {
@@ -628,6 +650,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         persona = WechatGreetingProfile.personaOf(person, host).take(120),
                         placeName = person.placeName,
                         mood = person.mood?.mood.orEmpty(),
+                        gender = WechatActivityOps.genderLabel(person.gender),
                     )
                 }
             }
@@ -653,6 +676,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                         name = person.name,
                         persona = WechatGreetingProfile.personaOf(person, host).take(160),
                         placeName = person.placeName,
+                        gender = WechatActivityOps.genderLabel(person.gender),
                     ),
                 )
                 continue
@@ -669,6 +693,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                             WechatGreetingOps.contactRelationText(data, contact)
                         }.take(160),
                         placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
+                        gender = WechatActivityOps.genderLabel(contact.gender),
                     ),
                 )
             }
@@ -685,6 +710,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 persona = WechatGreetingProfile.personaOf(person, host).take(160),
                 placeName = person.placeName,
                 mood = person.mood?.mood.orEmpty(),
+                gender = WechatActivityOps.genderLabel(person.gender),
             )
         }
         val contact = data.contact(id) ?: return null
@@ -695,6 +721,7 @@ internal class WxFeedModule(private val host: WxModuleHost) {
                 WechatGreetingOps.contactRelationText(data, contact)
             }.take(160),
             placeName = WechatRoutine.effectivePlace(data, contact, data.nowMillis)?.first.orEmpty(),
+            gender = WechatActivityOps.genderLabel(contact.gender),
         )
     }
 

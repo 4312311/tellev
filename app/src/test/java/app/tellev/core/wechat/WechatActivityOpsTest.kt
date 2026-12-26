@@ -471,4 +471,107 @@ class WechatActivityOpsTest {
         assertEquals(1, lines.size)
         assertEquals("n1", lines.single().senderId)
     }
+
+    // ----------------------------------------------------------------------
+    // 性别筛选（2026-12-26）：只进提示词，app 不按结果过滤
+    // ----------------------------------------------------------------------
+
+    @Test fun `user activity stores gender requirement and clamps ratio`() {
+        val updated = WechatActivityOps.withUserActivity(
+            dataWith(), title = "姐妹局", description = "", placeName = "",
+            startMillis = now + hour, maxPeople = 6, nowMillis = now,
+            genderFilter = WechatActivityOps.GENDER_RATIO, maleRatio = 0, femaleRatio = 99,
+        )
+        with(updated.activities.single()) {
+            assertEquals(WechatActivityOps.GENDER_RATIO, genderFilter)
+            assertEquals(WechatActivityOps.RATIO_MIN, maleRatio)
+            assertEquals(WechatActivityOps.RATIO_MAX, femaleRatio)
+        }
+        // 默认不限；旧档 / 坏值归一成不限。
+        assertEquals(WechatActivityOps.GENDER_ANY, WechatActivityOps.normalizeGenderFilter(null))
+        assertEquals(WechatActivityOps.GENDER_ANY, WechatActivityOps.normalizeGenderFilter("weird"))
+        assertEquals(
+            WechatActivityOps.GENDER_ANY,
+            WechatActivityOps.withUserActivity(dataWith(), "小局", "", "", now + hour, 6, now)
+                .activities.single().genderFilter,
+        )
+    }
+
+    @Test fun `recruit prompt carries gender requirement and candidate genders`() {
+        val activity = userActivity().copy(genderFilter = WechatActivityOps.GENDER_FEMALE_ONLY)
+        val prompt = WechatActivityOps.buildRecruitPrompt(
+            activity = activity,
+            placeName = "滨江步道",
+            startLine = "12月25日 20:30（晚上）",
+            organizerName = "江棠",
+            candidates = listOf(
+                WechatActivityOps.Candidate(id = "n1", name = "林夏", gender = "女"),
+                WechatActivityOps.Candidate(id = "n2", name = "周叶", gender = "男"),
+            ),
+            needed = 3,
+            dayPart = "晚上",
+        ).joined()
+        assertTrue(prompt.contains("【性别要求】只收女性报名"))
+        assertTrue(prompt.contains("按候选行标注的性别挑"))
+        // 候选行带性别，AI 才能自己判。
+        assertTrue(prompt.contains("林夏，女"))
+        assertTrue(prompt.contains("周叶，男"))
+        // 比例档给出数字比例。
+        val ratio = WechatActivityOps.buildRecruitPrompt(
+            activity = activity.copy(genderFilter = WechatActivityOps.GENDER_RATIO, maleRatio = 2, femaleRatio = 1),
+            placeName = "",
+            startLine = "",
+            organizerName = "江棠",
+            candidates = emptyList(),
+            needed = 1,
+            dayPart = "",
+        ).joined()
+        assertTrue(ratio.contains("男女比例约 2 : 1"))
+        // 不限：不出现性别要求节，也不给挑人加限制。
+        val any = WechatActivityOps.buildRecruitPrompt(
+            activity = activity.copy(genderFilter = WechatActivityOps.GENDER_ANY),
+            placeName = "",
+            startLine = "",
+            organizerName = "江棠",
+            candidates = emptyList(),
+            needed = 1,
+            dayPart = "",
+        ).joined()
+        assertFalse(any.contains("【性别要求】"))
+        assertFalse(any.contains("本活动的性别要求"))
+    }
+
+    @Test fun `activity info carries gender requirement`() {
+        val activity = aiActivity().copy(
+            genderFilter = WechatActivityOps.GENDER_RATIO, maleRatio = 1, femaleRatio = 3,
+        )
+        val grouped = WechatActivityOps.withActivityGroup(
+            dataWith(activities = listOf(activity.copy(participantIds = listOf("n1", "n2")))),
+            "a2",
+            listOf(WechatActivityOps.OpeningLine("林夏", "嗨", senderId = "n1")),
+            now,
+        )
+        val gid = grouped.activities.single().groupId
+        val block = WechatActivityOps.activityInfoText(grouped, gid, now)
+        assertTrue(block.contains("性别要求：男女比例约 1 : 3"))
+    }
+
+    @Test fun `deleting activity group ends the activity and clears group id`() {
+        val recruited = WechatActivityOps.withRecruits(
+            dataWith(activities = listOf(aiActivity())), "a2", listOf("n1", "n2"),
+        )
+        val grouped = WechatActivityOps.withActivityGroup(
+            recruited, "a2",
+            listOf(WechatActivityOps.OpeningLine("林夏", "嗨", senderId = "n1")), now,
+        )
+        val gid = grouped.activities.single().groupId
+        val afterDelete = WechatActivityOps.withGroupDeleted(grouped, gid)
+        with(afterDelete.activities.single()) {
+            assertEquals(WechatActivityOps.STATUS_ENDED, status)
+            assertEquals("", groupId)
+        }
+        // 删的不是活动群 / 空 id：原样返回。
+        assertEquals(grouped, WechatActivityOps.withGroupDeleted(grouped, "missing"))
+        assertEquals(grouped, WechatActivityOps.withGroupDeleted(grouped, ""))
+    }
 }

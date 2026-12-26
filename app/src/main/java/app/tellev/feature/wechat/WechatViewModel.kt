@@ -72,6 +72,7 @@ import app.tellev.core.wechat.WxVideoCall
 import app.tellev.core.wechat.WX_REL_AUTO_FLOORS
 import app.tellev.core.wechat.WX_REL_TRIGGER_AUTO
 import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
+import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocationOps
 import app.tellev.core.wechat.personaDiffersFromPhone
@@ -1757,7 +1758,11 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             updatePhone { current ->
-                current.copy(chats = current.chats.filterNot { it.id == chatId })
+                // 2026-12-26：删的是活动群时活动自动结束（清 groupId，不留「进群」死入口）。
+                WechatActivityOps.withGroupDeleted(
+                    current.copy(chats = current.chats.filterNot { it.id == chatId }),
+                    chatId,
+                )
             }
         }
     }

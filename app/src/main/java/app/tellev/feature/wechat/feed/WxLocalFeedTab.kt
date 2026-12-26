@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +73,8 @@ internal fun WxLocalFeedTab(
     val data by viewModel.data.collectAsState()
     val busy by module.busy.collectAsState()
     val interactionsBusy by module.interactionsBusy.collectAsState()
+    /** 正在建群的活动 id（点过「建活动群」→ 该卡按钮置灰，直到请求结束）。 */
+    val buildingGroup by module.buildingGroup.collectAsState()
     val notice by module.notice.collectAsState()
 
     var postDraft by rememberSaveable { mutableStateOf("") }
@@ -179,6 +183,7 @@ internal fun WxLocalFeedTab(
                             onRecruit = { module.recruit(activity.id) },
                             onPick = { pickActivityId = activity.id },
                             onBuildGroup = { module.buildActivityGroup(activity.id) },
+                            building = buildingGroup == activity.id,
                             onOnsite = { module.goOnsite(activity.id, onEncounterOpening) },
                             onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
                             onEnd = { module.endActivity(activity.id) },
@@ -267,8 +272,11 @@ internal fun WxLocalFeedTab(
         ActivityPublishDialog(
             data = data,
             onDismiss = { publishDialog = false },
-            onPublish = { title, description, placeName, bucket, maxPeople ->
-                module.publishActivity(title, description, placeName, bucket, maxPeople)
+            onPublish = { title, description, placeName, bucket, maxPeople, genderFilter, maleRatio, femaleRatio ->
+                module.publishActivity(
+                    title, description, placeName, bucket, maxPeople,
+                    genderFilter = genderFilter, maleRatio = maleRatio, femaleRatio = femaleRatio,
+                )
                 publishDialog = false
             },
         )
@@ -361,11 +369,21 @@ private fun organizerLabel(data: WechatData, activity: WxActivity): String =
 /**
  * 发布活动弹层：主题 / 说明 / 地点（列表点选，可不限）/ 时间三档 / 人数上限（2~10，默认 6）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityPublishDialog(
     data: WechatData,
     onDismiss: () -> Unit,
-    onPublish: (title: String, description: String, placeName: String, bucket: String, maxPeople: Int) -> Unit,
+    onPublish: (
+        title: String,
+        description: String,
+        placeName: String,
+        bucket: String,
+        maxPeople: Int,
+        genderFilter: String,
+        maleRatio: Int,
+        femaleRatio: Int,
+    ) -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -373,6 +391,10 @@ private fun ActivityPublishDialog(
     var placeSheet by rememberSaveable { mutableStateOf(false) }
     var bucket by rememberSaveable { mutableStateOf(WechatActivityOps.BUCKET_SOON) }
     var maxPeople by rememberSaveable { mutableStateOf(WechatActivityOps.DEFAULT_PEOPLE) }
+    // 召集性别要求（2026-12-26）：只写进召集提示词，app 不按它过滤 AI 挑出来的人。
+    var genderFilter by rememberSaveable { mutableStateOf(WechatActivityOps.GENDER_ANY) }
+    var maleRatio by rememberSaveable { mutableStateOf(WechatActivityOps.RATIO_MIN) }
+    var femaleRatio by rememberSaveable { mutableStateOf(WechatActivityOps.RATIO_MIN) }
     val places = data.map?.places.orEmpty().filter { it.region.isBlank() }
 
     WxDialog(
@@ -432,12 +454,49 @@ private fun ActivityPublishDialog(
                     )
                     WxTextButton(text = "＋", onClick = { if (maxPeople < WechatActivityOps.MAX_PEOPLE) maxPeople += 1 })
                 }
+                // 召集性别要求：不限 / 仅男性 / 仅女性 / 按比例（比例只在选中「按比例」时出现）。
+                // 只写进召集提示词，app 不按它过滤 AI 的结果。
+                DialogFieldLabel(stringResource(R.string.wx_activity_gender_label))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        WechatActivityOps.GENDER_ANY to R.string.wx_activity_gender_any,
+                        WechatActivityOps.GENDER_MALE_ONLY to R.string.wx_activity_gender_male,
+                        WechatActivityOps.GENDER_FEMALE_ONLY to R.string.wx_activity_gender_female,
+                        WechatActivityOps.GENDER_RATIO to R.string.wx_activity_gender_ratio,
+                    ).forEach { (value, labelRes) ->
+                        BucketChip(
+                            label = stringResource(labelRes),
+                            active = genderFilter == value,
+                            onClick = { genderFilter = value },
+                        )
+                    }
+                }
+                if (genderFilter == WechatActivityOps.GENDER_RATIO) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RatioCounter(
+                            label = stringResource(R.string.wx_activity_gender_male_short),
+                            value = maleRatio,
+                            onChange = { maleRatio = it },
+                        )
+                        Text(" : ", fontSize = 15.sp, color = Wx.fg1)
+                        RatioCounter(
+                            label = stringResource(R.string.wx_activity_gender_female_short),
+                            value = femaleRatio,
+                            onChange = { femaleRatio = it },
+                        )
+                    }
+                }
             }
         },
         confirmText = stringResource(R.string.wx_activity_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
         confirmEnabled = title.isNotBlank(),
-        onConfirm = { onPublish(title.trim(), description.trim(), placeName, bucket, maxPeople) },
+        onConfirm = {
+            onPublish(title.trim(), description.trim(), placeName, bucket, maxPeople, genderFilter, maleRatio, femaleRatio)
+        },
     )
 
     if (placeSheet) {
@@ -462,6 +521,28 @@ private fun ActivityPublishDialog(
 @Composable
 private fun DialogFieldLabel(text: String) {
     Text(text, fontSize = 13.sp, color = Wx.fg2)
+}
+
+/** 「男 − n ＋」小号计数器（选「按比例」时用；1~9 份）。 */
+@Composable
+private fun RatioCounter(label: String, value: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, color = Wx.fg1)
+        WxTextButton(
+            text = "−",
+            onClick = { onChange((value - 1).coerceAtLeast(WechatActivityOps.RATIO_MIN)) },
+        )
+        Text(
+            "$value",
+            fontSize = 16.sp,
+            color = Wx.fg0,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        WxTextButton(
+            text = "＋",
+            onClick = { onChange((value + 1).coerceAtMost(WechatActivityOps.RATIO_MAX)) },
+        )
+    }
 }
 
 /** 三选一的时间档 chip（选中画浅品牌底）。 */

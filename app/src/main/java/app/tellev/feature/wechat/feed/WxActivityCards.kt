@@ -69,14 +69,24 @@ internal fun WxActivityCard(
     onOnsite: () -> Unit,
     onOpenGroup: () -> Unit,
     onEnd: () -> Unit,
+    /** 这张卡的建群请求正在跑：按钮置灰、显示「建群中…」，点过就有反馈。 */
+    building: Boolean = false,
 ) {
     val (statusLabel, statusColor) = activityStatus(activity)
     // 2026-12-26：人数口径统一用 joinedCount（参与者 + 发起人/用户席位）；满员后召集置灰、
-    // 建活动群呼吸闪烁引导点击。
+    // 建活动群改成实心绿底 + 呼吸闪烁（比灰描边醒目），点击建群后置灰到请求结束。
     val capacity = activity.maxPeople.coerceAtLeast(1)
     val joined = WechatActivityOps.joinedCount(activity)
     val full = joined >= capacity
     val pct = (joined * 100 / capacity).coerceIn(0, 100)
+    // 召集性别要求（2026-12-26）：发布时选的，显示在 meta 行让用户记得这次的要求。
+    val genderText = when (WechatActivityOps.normalizeGenderFilter(activity.genderFilter)) {
+        WechatActivityOps.GENDER_MALE_ONLY -> stringResource(R.string.wx_activity_gender_male)
+        WechatActivityOps.GENDER_FEMALE_ONLY -> stringResource(R.string.wx_activity_gender_female)
+        WechatActivityOps.GENDER_RATIO ->
+            stringResource(R.string.wx_activity_gender_ratio_fmt, activity.maleRatio, activity.femaleRatio)
+        else -> null
+    }
     val guideBlink by rememberInfiniteTransition(label = "activity-full-guide").animateFloat(
         initialValue = 1f,
         targetValue = 0.55f,
@@ -124,6 +134,7 @@ internal fun WxActivityCard(
         val meta = listOfNotNull(
             placeName.takeIf { it.isNotBlank() },
             timeText.takeIf { it.isNotBlank() },
+            genderText,
             organizerName.takeIf { it.isNotBlank() },
         )
         if (meta.isNotEmpty()) {
@@ -190,12 +201,27 @@ internal fun WxActivityCard(
                     )
                     ActivityPill(stringResource(R.string.wx_activity_pick_manual), primary = false, onClick = onPick)
                     if (activity.participantIds.isNotEmpty()) {
-                        ActivityPill(
-                            stringResource(R.string.wx_activity_build_group),
-                            primary = false,
-                            onClick = onBuildGroup,
-                            modifier = Modifier.alpha(if (full) guideBlink else 1f),
-                        )
+                        when {
+                            // 点过建群：置灰不可点，等请求结束（成功变「已建群」，失败恢复可点）。
+                            building -> ActivityPill(
+                                stringResource(R.string.wx_activity_group_building),
+                                primary = false,
+                                enabled = false,
+                                onClick = {},
+                            )
+                            // 满员：实心品牌绿 + 呼吸闪烁，做召集完后的主引导。
+                            full -> ActivityPill(
+                                stringResource(R.string.wx_activity_build_group),
+                                primary = true,
+                                onClick = onBuildGroup,
+                                modifier = Modifier.alpha(guideBlink),
+                            )
+                            else -> ActivityPill(
+                                stringResource(R.string.wx_activity_build_group),
+                                primary = false,
+                                onClick = onBuildGroup,
+                            )
+                        }
                     }
                 }
                 if (activity.status == WechatActivityOps.STATUS_LIVE) {

@@ -45,6 +45,16 @@ internal object WechatActivityOps {
     const val BUCKET_TONIGHT = "tonight"
     const val BUCKET_TOMORROW = "tomorrow"
 
+    /** 召集性别要求（[WxActivity.genderFilter]）：不限 / 仅男性 / 仅女性 / 按比例。 */
+    const val GENDER_ANY = "any"
+    const val GENDER_MALE_ONLY = "maleOnly"
+    const val GENDER_FEMALE_ONLY = "femaleOnly"
+    const val GENDER_RATIO = "ratio"
+
+    /** 按比例时男女份数的取值范围（1~9）。 */
+    const val RATIO_MIN = 1
+    const val RATIO_MAX = 9
+
     // ----------------------------------------------------------------------
     // 发布
     // ----------------------------------------------------------------------
@@ -77,6 +87,11 @@ internal object WechatActivityOps {
         startMillis: Long,
         maxPeople: Int,
         nowMillis: Long,
+        /** 召集性别要求（发布表单选；默认不限）。见 [normalizeGenderFilter]。 */
+        genderFilter: String = GENDER_ANY,
+        /** 按比例时男女份数（1~[RATIO_MAX]）。 */
+        maleRatio: Int = RATIO_MIN,
+        femaleRatio: Int = RATIO_MIN,
     ): WechatData {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return data
@@ -90,8 +105,37 @@ internal object WechatActivityOps {
             organizerKind = ORGANIZER_ME,
             maxPeople = maxPeople.coerceIn(MIN_PEOPLE, MAX_PEOPLE),
             status = STATUS_OPEN,
+            genderFilter = normalizeGenderFilter(genderFilter),
+            maleRatio = maleRatio.coerceIn(RATIO_MIN, RATIO_MAX),
+            femaleRatio = femaleRatio.coerceIn(RATIO_MIN, RATIO_MAX),
         )
         return data.copy(activities = data.activities + activity)
+    }
+
+    /** 性别要求值兜底：四个已知值原样返回，旧档 / 坏值按「不限」。 */
+    fun normalizeGenderFilter(value: String?): String = when (value) {
+        GENDER_MALE_ONLY, GENDER_FEMALE_ONLY, GENDER_RATIO -> value!!
+        else -> GENDER_ANY
+    }
+
+    /**
+     * 召集提示词里的性别要求文字（2026-12-26）：只描述要求交给 AI，**不做代码过滤**。
+     * 不限返回空串（调用方不往提示词里加节）。
+     */
+    fun genderRequirementText(activity: WxActivity): String = when (normalizeGenderFilter(activity.genderFilter)) {
+        GENDER_MALE_ONLY -> "只收男性报名"
+        GENDER_FEMALE_ONLY -> "只收女性报名"
+        GENDER_RATIO ->
+            "男女比例约 ${activity.maleRatio.coerceIn(RATIO_MIN, RATIO_MAX)} : " +
+                "${activity.femaleRatio.coerceIn(RATIO_MIN, RATIO_MAX)}（男 : 女）"
+        else -> ""
+    }
+
+    /** 人物性别 → 提示词里的「男 / 女」：接受联系人枚举（male/female）与附近人的中文值，未知返回空。 */
+    fun genderLabel(raw: String): String = when (raw.trim()) {
+        WX_GENDER_MALE, "男", "m", "male" -> "男"
+        WX_GENDER_FEMALE, "女", "f", "female" -> "女"
+        else -> ""
     }
 
     /** 一条 AI 顺带发起的活动草稿（动态刷新同一次回复里解析出来）。 */
@@ -192,6 +236,21 @@ internal object WechatActivityOps {
         },
     )
 
+    /**
+     * 活动群被删（聊天窗口 / 滑动删除 / 通讯录删除都走同一条删除链路）：对应的活动自动
+     * 结束，并清掉 [WxActivity.groupId]——群已经没了，卡片不该再显示「已建群 / 进群」死入口。
+     * 删的不是活动群（或活动本来就没建群）时原样返回。
+     */
+    fun withGroupDeleted(data: WechatData, chatId: String): WechatData {
+        if (chatId.isBlank() || data.activities.none { it.groupId == chatId }) return data
+        return data.copy(
+            activities = data.activities.map {
+                if (it.groupId != chatId) it
+                else it.copy(status = STATUS_ENDED, groupId = "")
+            },
+        )
+    }
+
     /** 活动状态的中文名（[STATUS_OPEN]/[STATUS_LIVE]/[STATUS_ENDED]；未知原样返回）。 */
     fun statusLabel(status: String): String = when (status) {
         STATUS_OPEN -> "报名中"
@@ -227,6 +286,7 @@ internal object WechatActivityOps {
                 appendLine("（已开始 ${((nowMillis - activity.startMillis) / 60_000L).coerceAtLeast(0)} 分钟）")
             }
             appendLine("发起人：" + data.groupMember(activity.organizerId)?.displayName().orEmpty().ifBlank { "我" })
+            genderRequirementText(activity).takeIf { it.isNotBlank() }?.let { appendLine("性别要求：$it") }
             val participants = activity.participantIds.mapNotNull { data.groupMember(it)?.displayName() }
             if (participants.isNotEmpty()) appendLine("报名者：${participants.joinToString("、")}")
             append("状态：${statusLabel(statusOf(activity, nowMillis))}")
@@ -246,6 +306,8 @@ internal object WechatActivityOps {
         val placeName: String = "",
         /** 心情（附近的人有，联系人没有）。 */
         val mood: String = "",
+        /** 性别（男 / 女，未知为空）：召集时给 AI 判活动的性别要求用。 */
+        val gender: String = "",
     )
 
     /** 发起人与用户占掉的席位数（用户发起时发起人就是用户，只占 1 席）。 */
@@ -291,18 +353,24 @@ internal object WechatActivityOps {
                 if (startLine.isNotBlank()) appendLine("【开始时间】$startLine")
                 if (dayPart.isNotBlank()) appendLine("【现在是】$dayPart")
                 appendLine("【发起人】$organizerName")
+                genderRequirementText(activity).takeIf { it.isNotBlank() }?.let { appendLine("【性别要求】$it") }
             }.trim(),
             buildString {
                 appendLine("【候选】name 只能从下面这些名字里一字不差地选（发起人不在其中）：")
                 for (candidate in candidates) {
+                    val gender = candidate.gender.takeIf { it.isNotBlank() }?.let { "，$it" }.orEmpty()
                     val mood = candidate.mood.takeIf { it.isNotBlank() }?.let { "，心情 $it" }.orEmpty()
                     val place = candidate.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" }.orEmpty()
-                    appendLine("* ${candidate.name}$mood$place｜${candidate.persona.ifBlank { "（按名字贴合普通人）" }}")
+                    appendLine("* ${candidate.name}$gender$mood$place｜${candidate.persona.ifBlank { "（按名字贴合普通人）" }}")
                 }
             }.trim(),
         )
+        // 性别要求只写进提示词（拍板：AI 挑错就错了，app 不按结果过滤）。
+        val genderRule = genderRequirementText(activity).takeIf { it.isNotBlank() }
+            ?.let { "。本活动的性别要求：$it——按候选行标注的性别挑，不够就少挑，别为了凑数挑不符合的" }
+            .orEmpty()
         val task = "【要求】挑 ${needed.coerceAtLeast(1)} 个对这个活动感兴趣、时间上也说得通的人" +
-            "（宁缺毋滥，不够就少挑），每人给一句报名时会说的话。\n" +
+            "（宁缺毋滥，不够就少挑）$genderRule，每人给一句报名时会说的话。\n" +
             "只输出 JSON：{\"participants\":[{\"name\",\"reason\"}]}，最多 $needed 个。"
         return WxModulePrompt(head = head, materials = materials, task = task)
     }

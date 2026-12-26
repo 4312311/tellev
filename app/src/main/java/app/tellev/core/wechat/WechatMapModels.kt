@@ -524,6 +524,15 @@ data class WxActivity(
     val status: String = "open",
     /** 落地的微信群 chatId；空 = 还没建群。 */
     val groupId: String = "",
+    /**
+     * 召集的性别要求（2026-12-26）：`any` 不限 / `maleOnly` 仅男性 / `femaleOnly` 仅女性 /
+     * `ratio` 按比例（[maleRatio]:[femaleRatio]）。只写进召集提示词，app 不按它过滤 AI 的结果
+     * （拍板：AI 挑错就错了，不做代码限制）。
+     */
+    val genderFilter: String = "any",
+    /** 按比例时参照的男女份数（1~9）。 */
+    val maleRatio: Int = 1,
+    val femaleRatio: Int = 1,
 )
 
 /** 一条同城氛围事件（懒刷新时 AI 生成，影响心情 / 动态 / 话题 / 偶遇开场）。 */
