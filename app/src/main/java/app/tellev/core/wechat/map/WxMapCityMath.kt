@@ -263,7 +263,7 @@ internal object WxMapCityMath {
     // ------------------------------------------------------------------
 
     /** 地形评估器：海（按方位）与山丘（按方位锚点）。 */
-    private class Terrain(val seaSide: String?, val hillBlobs: List<WxHillBlob>) {
+    private class Terrain(val seaSide: String?, val hillBlobs: List<WxHillBlob>, val seaName: String = "") {
         /** 海岸线坐标：E / W 返回 x（[t] = y），S / N 返回 y（[t] = x）。 */
         fun coastCoord(t: Float): Float {
             val w = WxMapWorld.W
@@ -359,7 +359,7 @@ internal object WxMapCityMath {
                 blobs += WxHillBlob(a.xf * WxMapWorld.W, a.yf * WxMapWorld.H, a.rx, a.ry, a.main)
             }
         }
-        return Terrain(seaSide, blobs)
+        return Terrain(seaSide, blobs, sea?.name.orEmpty())
     }
 
     /**
@@ -937,7 +937,7 @@ internal object WxMapCityMath {
         val parcels = blocks.map { WxParcelBlock(it.item.name, it.item.type, it.poly, it.theta, it.box, it.cx, it.cy) }
         return WxMapCity(
             landPoly = landPoly,
-            sea = terrain.seaSide?.let { WxSeaShape(it, coastSamples(it)) },
+            sea = terrain.seaSide?.let { WxSeaShape(it, coastSamples(it), terrain.seaName) },
             hills = terrain.hillBlobs,
             parcels = parcels,
             roadSegs = minorRoads + majorRoads,

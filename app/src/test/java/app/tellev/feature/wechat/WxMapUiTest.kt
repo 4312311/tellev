@@ -63,6 +63,7 @@ import app.tellev.feature.wechat.map.wxMapResolvePeople
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import app.tellev.core.wechat.map.WxDistrictShape
+import app.tellev.feature.wechat.map.wxMapClipPolylineToPolygon
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.core.wechat.map.WxMapRoadMode
@@ -712,6 +713,23 @@ class WxMapUiTest {
         assertTrue(
             wxMapBaseColors(WxMapTheme.MODERN_DARK, false) != wxMapBaseColors(WxMapTheme.MODERN_WARM, false),
         )
+    }
+
+    @Test
+    fun `river polyline is clipped to the land polygon`() {
+        // 正方形陆地 (0,0)-(10,10)：横穿它的一条河 → 只保留陆地内的那一段。
+        val land = listOf(WxPoint(0f, 0f), WxPoint(10f, 0f), WxPoint(10f, 10f), WxPoint(0f, 10f))
+        val straight = listOf(WxPoint(-5f, 5f), WxPoint(5f, 5f), WxPoint(15f, 5f))
+        val runs = wxMapClipPolylineToPolygon(straight, land)
+        assertEquals(1, runs.size)
+        assertEquals(0f, runs[0].first().x, 1e-3f)
+        assertEquals(10f, runs[0].last().x, 1e-3f)
+        // 全在陆地外 → 什么都不画。
+        assertTrue(wxMapClipPolylineToPolygon(listOf(WxPoint(-9f, 5f), WxPoint(-1f, 5f)), land).isEmpty())
+        // 穿进穿出两次（V 形跨出再回来）：分成两段。
+        val vShape = listOf(WxPoint(1f, 5f), WxPoint(12f, 5f), WxPoint(12f, 7f), WxPoint(1f, 7f))
+        val two = wxMapClipPolylineToPolygon(vShape, land)
+        assertTrue("runs ${two.size}", two.size == 2)
     }
 
     @Test

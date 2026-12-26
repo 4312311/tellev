@@ -200,6 +200,7 @@ internal object WxMapGenerator {
         appendLine("* 示例里的空数组只是占位，**不要照抄示例**；仅当世界观明确包含靠海、临江、依山、森林等地理特征时给 1~2 个，无明显地貌给 []。")
         appendLine("* type 按实际地理选：临海 sea / 临江或穿城河 river / 依山 mountain / 森林 forest；只提到「江」「河」「望江」的给 river，不要给 sea。")
         appendLine("* side 按世界观里的真实方位填（城市南边临海就写 S，西边靠山就写 W），并让远方区域 / 片区的方位描述与之自洽；不要默认写 E。")
+        appendLine("* sea / river 给 name：海名 / 江名（如「东海」「碧落江」），2~6 字；mountain / forest 的 name 可留空。")
         appendLine()
     }
 
@@ -561,7 +562,9 @@ internal object WxMapGenerator {
             val side = WxMapDirection.normalize(obj.str("side"), allowCenter = false)
             if (side.isEmpty()) continue
             if (out.any { it.type == type }) continue
-            out += WxTerrain(type = type, side = side)
+            // 海 / 江的名字：宽容解析，超长截断；山 / 林名允许但一般不画。
+            val name = obj.str("name").trim().take(12)
+            out += WxTerrain(type = type, side = side, name = name)
             if (out.size >= 2) break
         }
         return out

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -95,22 +96,46 @@ internal fun DrawScope.drawCityBaseMap(
             }
         }
         // 河：岸线宽一档再压水色；道路后画自然成桥。
+        // 2026-12-26：河是归一化层的旧几何，会越过海岸线画到海边——先裁到陆地多边形内，
+        // 再用陆地裁剪兜住线宽，河到不了海里。
         layout.river?.let { river ->
             withTransform({
                 translate(view.offsetX, view.offsetY)
                 scale(view.scale, view.scale, Offset.Zero)
             }) {
                 val width = (river.width * size.width).coerceAtLeast(2f)
-                val path = wxMapPolylinePath(river.points, size.width, size.height)
-                drawPath(path, base.waterEdge, style = Stroke(width + 2f, cap = StrokeCap.Round))
-                drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
+                val landNorm = layout.city?.landPoly?.map { WxPoint(it.x / WxMapWorld.W, it.y / WxMapWorld.H) }
+                val runs = if (landNorm.isNullOrEmpty()) {
+                    listOf(river.points)
+                } else {
+                    wxMapClipPolylineToPolygon(river.points, landNorm)
+                }
+                val landPath = landNorm?.takeIf { it.size >= 3 }?.let { poly ->
+                    Path().apply {
+                        moveTo(poly[0].x * size.width, poly[0].y * size.height)
+                        for (i in 1 until poly.size) lineTo(poly[i].x * size.width, poly[i].y * size.height)
+                        close()
+                    }
+                }
+                val drawRiver = {
+                    for (run in runs) {
+                        if (run.size < 2) continue
+                        val path = Path().apply {
+                            moveTo(run[0].x * size.width, run[0].y * size.height)
+                            for (i in 1 until run.size) lineTo(run[i].x * size.width, run[i].y * size.height)
+                        }
+                        drawPath(path, base.waterEdge, style = Stroke(width + 2f, cap = StrokeCap.Round))
+                        drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
+                    }
+                }
+                if (landPath != null) clipPath(landPath) { drawRiver() } else drawRiver()
             }
         }
         withTransform({
             translate(view.offsetX, view.offsetY)
             scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
         }) {
-            drawSea(city, cc)
+            drawSea(city, cc, textMeasurer)
             drawRoads(city, cc, roadMode)
             for (blk in city.parcels) {
                 val props = city.props[blk.placeName] ?: continue
@@ -354,7 +379,7 @@ private fun DrawScope.drawHills(city: WxMapCity, cc: WxMapCityColors) {
 /** 海岸线朝海方向的符号：E / S 海在正方向，W / N 海在负方向。 */
 private fun seaward(side: String): Float = if (side == "E" || side == "S") 1f else -1f
 
-private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors) {
+private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
     val sea = city.sea ?: return
     val side = sea.side
     val vertical = side == "E" || side == "W"
@@ -385,40 +410,76 @@ private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors) {
     strip(22f, cc.seaShallow)
     strip(64f, cc.seaDeep)
 
-    if (vertical) {
-        // 海岸绿化带上的树。
-        var k = 0
-        var y = 170f
-        while (y <= h - 170f) {
-            val c = coastXAt(sea, y)
-            if (c < w + 100f) drawTree(WxTree(c - 12f * sw, y, 7.5f, k % 3), cc, 1f)
-            k++
-            y += 72f
+    // 海边细节（2026-12-26：E / W / S / N 四个方向都画）。t = 沿海岸的坐标轴（竖海边取 y、横海边取 x）。
+    val axisLen = if (vertical) h else w
+    // 海岸绿化带上的树。
+    var k = 0
+    var t = 170f
+    while (t <= axisLen - 170f) {
+        val c = coastCoordAt(sea, t)
+        if (c < (if (vertical) w else h) + 100f) {
+            val x = if (vertical) c - 12f * sw else t
+            val y = if (vertical) t else c - 12f * sw
+            drawTree(WxTree(x, y, 7.5f, k % 3), cc, 1f)
         }
-        // 码头 + 小船 + 浪花。
-        for ((fy, len) in listOf(0.28f to 82f, 0.47f to 68f, 0.65f to 60f)) {
-            val py = h * fy
-            val px = coastXAt(sea, py) + 8f * sw
-            val x0 = if (sw > 0f) px else px - len
-            drawRect(cc.shadow, Offset(x0 + 4f, py + 4f), Size(len, 13f))
-            drawRect(Color(0xFFE6DCCB), Offset(x0, py), Size(len, 13f))
-            val endX = if (sw > 0f) x0 + len - 11f else x0
-            drawRect(Color(0xFFE6DCCB), Offset(endX, py - 18f), Size(11f, 49f))
-            drawOval(Color.White, topLeft = Offset(x0 + len * 0.52f - 12f, py - 14.5f), size = Size(24f, 9f))
+        k++
+        t += 72f
+    }
+    // 码头 + 小船（三个固定位置，沿垂直海岸方向伸进海里）。
+    for ((frac, dockLen) in listOf(0.28f to 82f, 0.47f to 68f, 0.65f to 60f)) {
+        val mid = axisLen * frac
+        val c = coastCoordAt(sea, mid) + 8f * sw
+        if (vertical) {
+            val x0 = if (sw > 0f) c else c - dockLen
+            drawRect(cc.shadow, Offset(x0 + 4f, mid + 4f), Size(dockLen, 13f))
+            drawRect(Color(0xFFE6DCCB), Offset(x0, mid), Size(dockLen, 13f))
+            val endX = if (sw > 0f) x0 + dockLen - 11f else x0
+            drawRect(Color(0xFFE6DCCB), Offset(endX, mid - 18f), Size(11f, 49f))
+            drawOval(Color.White, topLeft = Offset(x0 + dockLen * 0.52f - 12f, mid - 14.5f), size = Size(24f, 9f))
+        } else {
+            val y0 = if (sw > 0f) c else c - dockLen
+            drawRect(cc.shadow, Offset(mid + 4f, y0 + 4f), Size(13f, dockLen))
+            drawRect(Color(0xFFE6DCCB), Offset(mid, y0), Size(13f, dockLen))
+            val endY = if (sw > 0f) y0 + dockLen - 11f else y0
+            drawRect(Color(0xFFE6DCCB), Offset(mid - 18f, endY), Size(49f, 11f))
+            drawOval(Color.White, topLeft = Offset(mid - 4.5f, y0 + dockLen * 0.52f - 12f), size = Size(9f, 24f))
         }
-        drawPath(
-            Path().apply {
-                for (i in 0 until 6) {
-                    val wy = 260f + i * (h / 6f)
-                    val wx = coastXAt(sea, wy) + (105f + (i % 2) * 35f) * sw
-                    moveTo(wx, wy)
-                    quadraticBezierTo(wx + 24f * sw, wy - 6f, wx + 48f * sw, wy)
-                    quadraticBezierTo(wx + 72f * sw, wy + 6f, wx + 96f * sw, wy)
+    }
+    // 浪花：6 道弧线，沿海岸排（横海边把整组转 90°）。
+    drawPath(
+        Path().apply {
+            for (i in 0 until 6) {
+                val along = 260f + i * (axisLen / 6f)
+                val c = coastCoordAt(sea, along) + (105f + (i % 2) * 35f) * sw
+                if (vertical) {
+                    moveTo(c, along)
+                    quadraticBezierTo(c + 24f * sw, along - 6f, c + 48f * sw, along)
+                    quadraticBezierTo(c + 72f * sw, along + 6f, c + 96f * sw, along)
+                } else {
+                    moveTo(along, c)
+                    quadraticBezierTo(along - 6f, c + 24f * sw, along, c + 48f * sw)
+                    quadraticBezierTo(along + 6f, c + 72f * sw, along, c + 96f * sw)
                 }
-            },
-            Color.White.copy(alpha = 0.34f),
-            style = Stroke(1.6f, cap = StrokeCap.Round),
-        )
+            }
+        },
+        Color.White.copy(alpha = 0.34f),
+        style = Stroke(1.6f, cap = StrokeCap.Round),
+    )
+    // 海名（AI 给了才画）：海岸中点往海里推 130px；竖海边把字转 90° 沿岸排。
+    if (sea.name.isNotBlank()) {
+        val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        val layout = textMeasurer.measure(AnnotatedString(sea.name), style)
+        val coast = sea.coast.getOrNull(sea.coast.size / 2) ?: return
+        val cx = if (vertical) coast.x + 130f * sw else coast.x
+        val cy = if (vertical) coast.y else coast.y + 130f * sw
+        withTransform({
+            translate(cx, cy)
+            rotate(if (vertical) -90f else 0f)
+        }) {
+            val topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f)
+            drawText(layout, color = cc.labelHalo, topLeft = topLeft, drawStyle = Stroke(2.5f))
+            drawText(layout, color = cc.roadLabel, topLeft = topLeft)
+        }
     }
 }
 
@@ -428,6 +489,71 @@ private fun coastXAt(sea: WxSeaShape, y: Float): Float {
     // 采样从 -120 起每 22px 一个点。
     val i = ((y + 120f) / 22f).roundToInt().coerceIn(0, sea.coast.size - 1)
     return sea.coast[i].x
+}
+
+/** 横向海（S / N）：海岸线在某个横向位置的纵坐标。 */
+private fun coastYAt(sea: WxSeaShape, x: Float): Float {
+    if (sea.side != "S" && sea.side != "N") return Float.MAX_VALUE
+    val i = ((x + 120f) / 22f).roundToInt().coerceIn(0, sea.coast.size - 1)
+    return sea.coast[i].y
+}
+
+/** 沿海岸的采样坐标：E / W 取横坐标，S / N 取纵坐标（树 / 码头 / 浪花四处共用）。 */
+private fun coastCoordAt(sea: WxSeaShape, t: Float): Float =
+    if (sea.side == "E" || sea.side == "W") coastXAt(sea, t) else coastYAt(sea, t)
+
+/**
+ * 把归一化折线裁到多边形内（2026-12-26）：逐段求与多边形边的交点，保留中点落在多边形内的子段，
+ * 相邻子段首尾相接时并成一条连续折线。给「河不画进海里」用，JVM 可测。
+ */
+internal fun wxMapClipPolylineToPolygon(points: List<WxPoint>, poly: List<WxPoint>): List<List<WxPoint>> {
+    if (points.size < 2 || poly.size < 3) return emptyList()
+    val out = ArrayList<List<WxPoint>>()
+    var run = ArrayList<WxPoint>()
+    fun flush() {
+        if (run.size >= 2) out += ArrayList(run)
+        run = ArrayList()
+    }
+    fun same(a: WxPoint, b: WxPoint): Boolean =
+        kotlin.math.abs(a.x - b.x) < 1e-4f && kotlin.math.abs(a.y - b.y) < 1e-4f
+    for (i in 0 until points.size - 1) {
+        val a = points[i]
+        val b = points[i + 1]
+        val ts = ArrayList<Float>()
+        ts += 0f
+        ts += 1f
+        for (j in poly.indices) {
+            val p = poly[j]
+            val q = poly[(j + 1) % poly.size]
+            val rx = b.x - a.x
+            val ry = b.y - a.y
+            val sx = q.x - p.x
+            val sy = q.y - p.y
+            val den = rx * sy - ry * sx
+            if (kotlin.math.abs(den) < 1e-9f) continue
+            val qpx = p.x - a.x
+            val qpy = p.y - a.y
+            val t = (qpx * sy - qpy * sx) / den
+            val u = (qpx * ry - qpy * rx) / den
+            if (t > 1e-5f && t < 1f - 1e-5f && u in 0f..1f) ts += t
+        }
+        ts.sort()
+        for (k in 0 until ts.size - 1) {
+            val t0 = ts[k]
+            val t1 = ts[k + 1]
+            if (t1 - t0 < 1e-5f) continue
+            val m = 0.5f * (t0 + t1)
+            val mid = WxPoint(a.x + (b.x - a.x) * m, a.y + (b.y - a.y) * m)
+            if (!WxMapCityMath.pointInPoly(mid.x, mid.y, poly)) continue
+            val p0 = WxPoint(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0)
+            val p1 = WxPoint(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1)
+            if (run.isNotEmpty() && !same(run.last(), p0)) flush()
+            if (run.isEmpty()) run.add(p0)
+            run.add(p1)
+        }
+    }
+    flush()
+    return out
 }
 
 // ----------------------------------------------------------------------

@@ -416,7 +416,7 @@ class WxMapGeneratorTest {
               "worldName": "滨江市",
               "theme": "ancient_ink",
               "scale": "city",
-              "terrain": [{"type":"sea","side":"E"},{"type":"river","side":"西北"}],
+              "terrain": [{"type":"sea","side":"E","name":"东海"},{"type":"river","side":"西北","name":"碧落江"}],
               "places": [
                 {"name":"家","type":"house","size":"l","x":0.2,"y":0.3},
                 {"name":"小店","type":"cafe","x":0.4,"y":0.5}
@@ -435,7 +435,7 @@ class WxMapGeneratorTest {
         val map = WxMapGenerator.parseInitReply(text, "s")!!
         assertEquals("ancient_ink", map.theme)
         assertEquals("city", map.scale)
-        assertEquals(listOf(WxTerrain("sea", "E"), WxTerrain("river", "NW")), map.terrain)
+        assertEquals(listOf(WxTerrain("sea", "E", "东海"), WxTerrain("river", "NW", "碧落江")), map.terrain)
         assertEquals("L", map.places[0].size)
         // 缺 size → 留空串，布局时按类型默认表补（老档同口径，不迁移）。
         assertEquals("", map.places[1].size)

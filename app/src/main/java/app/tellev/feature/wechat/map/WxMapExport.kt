@@ -87,6 +87,7 @@ private val EXPORT_FIELDS: JsonObject = buildJsonObject {
     put("city.sea / hills / trees / roadLabels", JsonPrimitive("sea = 海岸线采样 coast（side 方位）；hills = 径向渐变绿坡；trees = 行道树 + 山丘树 + 街心绿地树（渲染时与楼一起按 y 排序）；roadLabels = 沿路走向的路名。"))
     put("layout.terrain[].points", JsonPrimitive("含义随 type 变：sea = 海岸带多边形；river = 中心线；mountain = 山脊折线；forest = 树点阵。"))
     put("layout.terrain[].width", JsonPrimitive("sea = 带宽 / river = 河宽 / forest = 树点半径（归一化）；mountain 不用。"))
+    put("terrain[].name", JsonPrimitive("海名 / 江名（如「东海」「碧落江」），画在海面上；空 = 不画。mountains / forest 一般不画名字。"))
     put("layout.footprints[]", JsonPrimitive("地名避让用的粗略占地矩形（center + halfW / halfH，归一化），画图可忽略——真正的街区在 city.parcels。"))
     put("layout.districts[].polygon", JsonPrimitive("AI 命名的片区实际分到的地（归一化多边形），只用来放区名。"))
     put("layout.fogAnchors[].xy", JsonPrimitive("远方区域雾团在画布边上的锚点（region 对应 map.fogRegions[].name）。"))
@@ -166,6 +167,7 @@ private fun mapJson(map: WxMapData, data: WechatData, layout: WxMapLayout?): Jso
         buildJsonObject {
             put("type", JsonPrimitive(t.type))
             put("side", JsonPrimitive(t.side))
+            put("name", JsonPrimitive(t.name))
         }
     }))
     val districtOf = HashMap<String, String>()
@@ -372,6 +374,7 @@ private fun layoutJson(l: WxMapLayout): JsonObject = buildJsonObject {
         buildJsonObject {
             put("type", JsonPrimitive(t.type))
             put("side", JsonPrimitive(t.side))
+            put("name", JsonPrimitive(t.name))
             put("width", JsonPrimitive(r(t.width)))
             put("points", points(t.points))
         }

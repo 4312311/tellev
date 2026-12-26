@@ -48,6 +48,8 @@ data class WxSeaShape(
     val side: String,
     /** 海岸线采样（每 22px 一个点，世界像素）。 */
     val coast: List<WxPoint>,
+    /** 海名（2026-12-26，AI 给的，空 = 不画）。 */
+    val name: String = "",
 )
 
 data class WxHillBlob(

@@ -213,7 +213,8 @@ class WxMapExportTest {
 
         val (_, light) = export(map, layout, isDark = false)
         assertEquals(false, light.obj("style").str("isDark").toBoolean())
-        assertEquals("#FFF5EFE0", light.obj("style").obj("palette").str("paper"))
+        // ancient_ink 的底图纸面 2026-12-26 对齐原型 ancient_ink（#EBE4D4）。
+        assertEquals("#FFEBE4D4", light.obj("style").obj("palette").str("paper"))
         val (_, dark) = export(map, layout, isDark = true)
         assertEquals("#FF1A1917", dark.obj("style").obj("palette").str("paper"))
 

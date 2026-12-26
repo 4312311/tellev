@@ -146,6 +146,8 @@ data class WxFogRegion(
 data class WxTerrain(
     val type: String = "",
     val side: String = "",
+    /** 海名 / 江名（2026-12-26）：AI 可给「东海」「碧落江」；空 = 不画名字。山 / 林一般留空。 */
+    val name: String = "",
 )
 
 /** 联系人的默认地点表（保底作息：家 / 工作 / 常去）。 */

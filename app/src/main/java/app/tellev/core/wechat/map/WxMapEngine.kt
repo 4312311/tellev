@@ -67,6 +67,8 @@ data class WxTerrainShape(
     val side: String,
     val points: List<WxPoint>,
     val width: Float = 0f,
+    /** 海名 / 江名（2026-12-26，AI 给的，空 = 不画）。 */
+    val name: String = "",
 )
 
 /** 一块占地（V7 §4.5）：公园圆斑 / 院块 / 大楼块 / 小店方点。 */
@@ -367,6 +369,7 @@ class WxMapEngineReal : WxMapEngine {
         //    海在画布上走 city 的参数化海岸线，这里的多边形只给导出 / 校验用。
         val terrainShapes = map.terrain.mapIndexedNotNull { i, terrain ->
             WxMapLayoutMath.terrainShape(terrain, placed, wxMapSeed(map.id, FEATURE_TERRAIN + i))
+                ?.copy(name = terrain.name)
         }
 
         // ⑤ 占地（V7 §4.5）：size + type → 半宽半高，上限 = 最近邻图钉距离 × 0.46（地名避让的障碍）。
