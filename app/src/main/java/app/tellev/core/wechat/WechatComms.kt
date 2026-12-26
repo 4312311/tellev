@@ -899,6 +899,16 @@ class WechatComms(
         }
     }
 
+    /**
+     * 临时会话的主动敲门原因（材料 fix 2026-12-27）：按对方 personId（[WxChat.nearbyPersonId]）
+     * 查 [NearbyChatStore]——建会话时 chat.id 撞车会改成 wxc-*，按 chat.id 查会落空。
+     * 非临时会话返回空。
+     */
+    private fun nearbyKnockReason(data: WechatData, chat: WxChat): String =
+        chat.nearbyPersonId.takeIf { it.isNotBlank() }
+            ?.let { NearbyChatStore.view(data, it)?.knockReason.orEmpty() }
+            .orEmpty()
+
     /** 陌生人档案文本：世界书角色实时读条目内容，其余用生成时落好的结构化档案（模块同款）。 */
     private suspend fun nearbyProfileText(data: WechatData, person: WxNearbyPerson): String {
         val ref = person.worldBookRef
@@ -1032,7 +1042,7 @@ class WechatComms(
                     data = data,
                     nowMillis = nowMillis,
                     // 主动敲门的原因随档案进请求（此前丢了）。
-                    knockReason = NearbyChatStore.view(data, chat.id)?.knockReason.orEmpty(),
+                    knockReason = nearbyKnockReason(data, chat),
                     callScene = true,
                 )
             }
@@ -1173,7 +1183,7 @@ class WechatComms(
                         placeName = person.placeName,
                         data = data,
                         nowMillis = nowMillis,
-                        knockReason = NearbyChatStore.view(data, chat.id)?.knockReason.orEmpty(),
+                        knockReason = nearbyKnockReason(data, chat),
                         callScene = true,
                     )
                 }.orEmpty(),
