@@ -2759,4 +2759,6 @@
     <string name="wx_branch_activity_failed">生成失败</string>
     <string name="wx_branch_create_group_profile">群聊档案：%1$s</string>
     <string name="wx_branch_create_group_profile_empty">群聊档案：无</string>
+    <string name="wx_worlds_strip_scripts_warn">注意：破限内容写在条目脚本里时，开启可能削弱破限效果</string>
+    <string name="wx_worlds_reset_entries">重置为世界书原状</string>
 </resources>

@@ -3652,6 +3652,16 @@ class WechatViewModel(
         }
     }
 
+    /** 「重置为世界书原状」：清掉本书在微信里的排除/强带记录，勾选回到书里 enabled 的状态。 */
+    fun resetWorldEntries(bookId: String) {
+        updateSessionSettings { own ->
+            own.copy(
+                worldBookExcludedEntries = own.worldBookExcludedEntries - bookId,
+                worldBookExtraEntries = own.worldBookExtraEntries - bookId,
+            )
+        }
+    }
+
     /**
      * Character counts the story context would carry for the settings page: the selected floors
      * before the filter and after it. Takes the page's draft values, saved or not.

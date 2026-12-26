@@ -2759,4 +2759,6 @@
     <string name="wx_branch_activity_failed">Generation failed</string>
     <string name="wx_branch_create_group_profile">Group profile: %1$s</string>
     <string name="wx_branch_create_group_profile_empty">Group profile: none</string>
+    <string name="wx_worlds_strip_scripts_warn">Note: when jailbreak content lives inside entry scripts, turning this on may weaken the jailbreak</string>
+    <string name="wx_worlds_reset_entries">Reset to the world book\'s defaults</string>
 </resources>

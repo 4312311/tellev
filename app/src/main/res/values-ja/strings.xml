@@ -2759,4 +2759,6 @@
     <string name="wx_branch_activity_failed">生成に失敗しました</string>
     <string name="wx_branch_create_group_profile">グループ設定：%1$s</string>
     <string name="wx_branch_create_group_profile_empty">グループ設定：なし</string>
+    <string name="wx_worlds_strip_scripts_warn">注意：破限の内容がエントリのスクリプト内にある場合、オンにすると破限が弱まる可能性があります</string>
+    <string name="wx_worlds_reset_entries">ワールドブックの既定状態に戻す</string>
 </resources>

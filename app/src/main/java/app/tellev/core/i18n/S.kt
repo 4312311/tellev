@@ -2762,6 +2762,8 @@ object S {
     const val wx_branch_activity_failed = "wx_branch_activity_failed"
     const val wx_branch_create_group_profile = "wx_branch_create_group_profile"
     const val wx_branch_create_group_profile_empty = "wx_branch_create_group_profile_empty"
+    const val wx_worlds_strip_scripts_warn = "wx_worlds_strip_scripts_warn"
+    const val wx_worlds_reset_entries = "wx_worlds_reset_entries"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2769,7 +2771,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2757).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2759).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5557,9 +5559,11 @@ object S {
         "wx_branch_activity_failed" to R.string.wx_branch_activity_failed,
         "wx_branch_create_group_profile" to R.string.wx_branch_create_group_profile,
         "wx_branch_create_group_profile_empty" to R.string.wx_branch_create_group_profile_empty,
+        "wx_worlds_strip_scripts_warn" to R.string.wx_worlds_strip_scripts_warn,
+        "wx_worlds_reset_entries" to R.string.wx_worlds_reset_entries,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2757).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2759).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8347,5 +8351,7 @@ object S {
         "wx_branch_activity_failed" to "生成失败",
         "wx_branch_create_group_profile" to "群聊档案：%1\$s",
         "wx_branch_create_group_profile_empty" to "群聊档案：无",
+        "wx_worlds_strip_scripts_warn" to "注意：破限内容写在条目脚本里时，开启可能削弱破限效果",
+        "wx_worlds_reset_entries" to "重置为世界书原状",
     )
 }

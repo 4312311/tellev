@@ -2753,3 +2753,5 @@ wx_branch_activity_ready	New floor ready	最新の階層が生成されました
 wx_branch_activity_failed	Generation failed	生成に失敗しました	생성 실패
 wx_branch_create_group_profile	Group profile: %1$s	グループ設定：%1$s	그룹 프로필: %1$s
 wx_branch_create_group_profile_empty	Group profile: none	グループ設定：なし	그룹 프로필: 없음
+wx_worlds_strip_scripts_warn	Note: when jailbreak content lives inside entry scripts, turning this on may weaken the jailbreak	注意：破限の内容がエントリのスクリプト内にある場合、オンにすると破限が弱まる可能性があります	주의: 해제 내용이 항목 스크립트 안에 있으면 켜면 해제 효과가 약해질 수 있습니다
+wx_worlds_reset_entries	Reset to the world book's defaults	ワールドブックの既定状態に戻す	월드북 기본 상태로 초기화

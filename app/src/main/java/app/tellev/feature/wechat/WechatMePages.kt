@@ -3146,6 +3146,12 @@ private fun WechatWorldSettingsPage(
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.wx_worlds_strip_scripts), fontSize = 17.sp, color = Wx.fg0)
                         Text(stringResource(R.string.wx_worlds_strip_scripts_hint), fontSize = 12.sp, color = Wx.fg1)
+                        Text(
+                            stringResource(R.string.wx_worlds_strip_scripts_warn),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = Wx.orange,
+                        )
                     }
                     Switch(
                         checked = settings.worldBookStripScripts,
@@ -3297,6 +3303,14 @@ private fun WechatWorldEntriesPage(
                 ),
                 fontSize = 14.sp,
                 color = Wx.fg1,
+            )
+            Text(
+                stringResource(R.string.wx_worlds_reset_entries),
+                fontSize = 13.sp,
+                color = Wx.link,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .clickable { viewModel.resetWorldEntries(book.id) },
             )
             Spacer(Modifier.height(4.dp))
             WxCellsGroup {
