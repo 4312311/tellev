@@ -428,3 +428,29 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
 - [ ] **P0 点击四项用户尚未回报结果**（图钉→地点卡 / 头像→人物卡 / 气泡→打招呼 / 空白→关卡片）；
       我已在模拟器确认气泡不再漂移、可正确贴住头像。
 - [ ] **五套主题 / 海名 / 南北海 / 坡屋顶**：仍未由用户逐项过目；主题可 run-as 改地图 JSON `theme`。
+
+## 20. 附近人动态/活动四项（2026-12-27 实装）
+
+用户四项：建群图标更醒目 + 点击置灰 / 删群后活动自动结束 / 活动发布加性别筛选（仅提示词、不做代码限制）/
+白色皮肤下剧情分支页面白底浅字。
+
+- [x] **活动性别筛选**：`WxActivity.genderFilter`（any / maleOnly / femaleOnly / ratio）+
+      `maleRatio` / `femaleRatio`（1~9）；发布弹层四选 chip，ratio 档出男女步进器；召集提示词加
+      【性别要求】+ 候选行标性别，task 要求按性别挑、不够少挑；**不做代码过滤**（AI 挑错就错了）。
+      活动卡 meta 与活动群【活动信息】同步显示。提交 3aa5cf0（复核清理 94d4e88）。
+- [x] **建群按钮**：满员后实心品牌绿 + 呼吸闪烁；点后 `WxFeedModule.buildingGroup` 置灰「建群中…」
+      直到请求结束，成功变「已建群」，失败恢复可点。提交 3aa5cf0。
+- [x] **删群结束活动**：`deleteChat` → `WechatActivityOps.withChatsRemoved`（过滤会话 + 结束对应
+      活动 + 清 groupId 单趟）；删普通会话不动活动。测试覆盖。提交 3aa5cf0 / 94d4e88。
+- [x] **剧情分支配色**：分支窗口此前把 App 的 `appColorScheme` 盖在微信皮肤底色上，白皮肤 + App 深色
+      时白底浅字、输入栏发黑；改为直接继承微信页已提供的调色板 M3 方案。提交 5d581d4。
+- [x] **复核清理**（94d4e88）：词条去重（复用 `wx_activity_building_group`、`wx_gender_male|female`）、
+      `genderLabel` 复用 `normalizeGender`、人数/比例共用 `CountStepper`、比例读侧收敛 `genderRatio`、
+      删群单趟、`publishActivity` 去死默认值。
+
+遗留：
+
+- [ ] 分支窗口配色三组合模拟器手验未做：App 深色 + 微信经典白 / App 浅色 + 经典白 / 夜间皮肤。
+- [ ] 呼吸闪烁让整张活动卡每帧重组（可改 `graphicsLayer` 绘制阶段读值）；`_busy` 全局闸下其他
+      活动动作（召集 / 去现场）被静默吞掉，需 per-activity 运行状态统一反馈。
+- [ ] 活动性别筛选真机流程未验：发布（四档 + 比例）→ 召集 → 看请求提示词 / 报名结果。

@@ -242,3 +242,20 @@
    群聊请求里有【活动信息】与三人的档案行；群里 @ / 头像 / 群资料页都显示附近成员。
 5. 召集请求：候选按名字列、发起人是名字、有开始时间、有世界观材料；回复能正确落报名者。
 6. 刷新动态请求：【可发帖的人】没有重复名字，转正者只出现一次（联系人形态）。
+
+## 8. 2026-12-27 追加：召集性别筛选 / 建群按钮 / 删群结束活动
+
+- **性别要求（用户 2026-12-27 拍板）**：发布活动新增 `genderFilter`（any / maleOnly / femaleOnly /
+  ratio）+ `maleRatio` / `femaleRatio`（1~9，仅 ratio 档有意义）。发布弹层四选 chip，ratio 档出
+  「男 − n ＋ : 女 − m ＋」。**只进召集提示词**：materials 加【性别要求】，候选行标「男/女」，
+  task 要求按性别挑、不够少挑；**app 不做代码过滤**（AI 挑错就错了）。活动卡 meta 行与活动群
+  【活动信息】同步显示；比例收敛在 `WechatActivityOps.genderRatio` 一处（卡片与提示词同口径）。
+- **建群按钮**：满员后「建活动群」= 实心品牌绿 + 呼吸闪烁；点后 `buildingGroup` 立即置灰
+  「建群中…」到请求结束，成功变「已建群」，失败恢复可点。文案复用 `wx_activity_building_group`。
+- **删群结束活动**：删聊天所有入口走 `deleteChat` → `WechatActivityOps.withChatsRemoved`，
+  过滤会话 + 结束对应活动 + 清 `groupId` 单趟完成；删普通会话不动活动。
+- i18n：本批新键放独立 `_i18n/wechat_activity_gender.tsv`（避开并行会话的 `wechat.tsv`）；
+  男/女步进器标签复用 `wx_gender_male` / `wx_gender_female`，不新增重复键。
+- 测试：`WechatActivityOpsTest` 覆盖性别存储与比例钳制、召集提示词、活动信息、删群结束。
+- 遗留：呼吸闪烁仍让整张活动卡每帧重组（可改 `graphicsLayer` 绘制阶段读值）；`_busy` 全局闸下
+  其它活动动作（召集/去现场）被静默吞掉，需要 per-activity 运行状态才能统一反馈。

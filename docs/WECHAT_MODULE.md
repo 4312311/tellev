@@ -382,6 +382,11 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
   `activityGroupContext`（建群开场 / 偶遇开场，聊天记录开 / 我关；活动信息与群成员档案两节
   恒注不走配置）。入口都在附近的人页 ⋯ 菜单。普通与预设两种模式按同一份开关裁，口径一致
   （拍板：上下文设置不因开破限就少管几样）。
+- **活动召集性别要求 / 删群结束活动**（2026-12-27）：`WxActivity.genderFilter`
+  （any / maleOnly / femaleOnly / ratio）+ `maleRatio` / `femaleRatio`（1~9）只进
+  `WechatActivityOps.buildRecruitPrompt`（材料【性别要求】+ 候选行性别），**app 不按结果过滤**；
+  比例收敛在 `genderRatio`，活动卡与提示词同口径。删聊天入口统一走
+  `WechatActivityOps.withChatsRemoved`：过滤会话 + 结束对应活动 + 清 groupId 单趟完成。
 - **模块路径联系人段走瘦身行**（`contactPromptLine(slim = true)`）：性别/年龄/身份/实际职业/
   作息/来意/关系 + 住处；外貌、身材、说话方式、性格、秘密、bio 是正文塑造字段。正文
   `{{wxContacts}}` 等其他注入点保持全量压缩行。
