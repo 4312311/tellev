@@ -4,8 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,9 +59,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -90,6 +96,9 @@ import app.tellev.core.wechat.map.WxMapPlaceSizes
 import app.tellev.core.wechat.map.WxMapPlaceTypes
 import app.tellev.core.wechat.map.WxMapLayout
 import app.tellev.core.wechat.map.WxMapLayoutMath
+import app.tellev.core.wechat.map.WxMapRules
+import app.tellev.core.wechat.map.WxOutskirtsKind
+import app.tellev.core.wechat.map.wxMapOutskirtsCells
 import app.tellev.core.wechat.map.WxMapScale
 import app.tellev.core.wechat.map.WxMapTheme
 import app.tellev.core.wechat.map.WxPlacedPin
@@ -121,17 +130,65 @@ internal data class WxMapViewState(
     val offsetY: Float = 0f,
 )
 
-/** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（地图画大一点）。 */
+/** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（V8 §4B.1：默认贴身 1.8×，能看见楼）。 */
 internal const val WX_MAP_MIN_SCALE = 0.6f
 internal const val WX_MAP_MAX_SCALE = 3.0f
-internal const val WX_MAP_DEFAULT_SCALE = 1.12f
+internal const val WX_MAP_DEFAULT_SCALE = 1.8f
 
 internal fun wxMapClampScale(scale: Float, min: Float = WX_MAP_MIN_SCALE, max: Float = WX_MAP_MAX_SCALE): Float =
     scale.coerceIn(min, max)
 
+/** 视口偏移允许范围（V8 §4B.2）：世界矩形 [-m, 1+m] 必须盖住视口。 */
+internal data class WxMapPanBounds(
+    val minX: Float,
+    val maxX: Float,
+    val minY: Float,
+    val maxY: Float,
+)
+
+/** 视口偏移允许范围：世界矩形 [-m, 1+m] 盖住视口；世界比视口还小时（min > 0）取居中值。 */
+internal fun wxMapPanBounds(width: Float, height: Float, scale: Float): WxMapPanBounds {
+    val m = WxMapRules.WORLD_MARGIN
+    fun axis(len: Float): Pair<Float, Float> {
+        val world = len * (1f + 2f * m) * scale
+        val min = len - world
+        val max = len * m * scale
+        return if (min > 0f) ((min + max) / 2f) to ((min + max) / 2f) else min to max
+    }
+    val (minX, maxX) = axis(width)
+    val (minY, maxY) = axis(height)
+    return WxMapPanBounds(minX, maxX, minY, maxY)
+}
+
+/** 越界上限（dp，V8 §4B.2）：拖到世界边缘最多再越过这么多（换像素乘 density）。 */
+internal const val WX_MAP_OVERSHOOT_MAX_DP = 80f
+
+/** 越界阻尼（V8 §4B.2）：超出部分按 1/3 走，最多越过 [maxOver]（屏幕像素）。 */
+internal fun wxMapResist(value: Float, min: Float, max: Float, maxOver: Float): Float = when {
+    value < min -> min - ((min - value) / 3f).coerceAtMost(maxOver)
+    value > max -> max + ((value - max) / 3f).coerceAtMost(maxOver)
+    else -> value
+}
+
+/** 松手 / 一切程序化落位后的硬夹位（无阻尼）。 */
+internal fun wxMapClampToPanBounds(view: WxMapViewState, width: Float, height: Float): WxMapViewState {
+    val b = wxMapPanBounds(width, height, view.scale)
+    return view.copy(
+        offsetX = view.offsetX.coerceIn(b.minX, b.maxX),
+        offsetY = view.offsetY.coerceIn(b.minY, b.maxY),
+    )
+}
+
+/** 视口线性插值（回弹动画用）：缩放与两个偏移各做 lerp。 */
+internal fun wxMapLerpView(from: WxMapViewState, to: WxMapViewState, t: Float): WxMapViewState = WxMapViewState(
+    scale = from.scale + (to.scale - from.scale) * t,
+    offsetX = from.offsetX + (to.offsetX - from.offsetX) * t,
+    offsetY = from.offsetY + (to.offsetY - from.offsetY) * t,
+)
+
 /**
  * 以画布上的某点（归一化坐标）为中心、按 [scale] 缩放后的视口；「回到我的位置」与首次进入共用。
- * scale ≥ 1 时把内容边缘钳住（不许露出画布外的空白）；scale < 1 时整张图居中。
+ * V8 §4B.1：夹位范围从「内容区盖满视口」改成「世界矩形盖满视口」（[wxMapPanBounds]）。
  */
 internal fun wxMapViewCenteredOn(
     nx: Float,
@@ -144,14 +201,19 @@ internal fun wxMapViewCenteredOn(
     if (width <= 0f || height <= 0f) return WxMapViewState(scale = s)
     val x = nx.coerceIn(0f, 1f)
     val y = ny.coerceIn(0f, 1f)
-    val offsetX = (width / 2f - x * width * s).let { if (s >= 1f) it.coerceIn(width * (1f - s), 0f) else (width - width * s) / 2f }
-    val offsetY = (height / 2f - y * height * s).let { if (s >= 1f) it.coerceIn(height * (1f - s), 0f) else (height - height * s) / 2f }
-    return WxMapViewState(scale = s, offsetX = offsetX, offsetY = offsetY)
+    val b = wxMapPanBounds(width, height, s)
+    return WxMapViewState(
+        scale = s,
+        offsetX = (width / 2f - x * width * s).coerceIn(b.minX, b.maxX),
+        offsetY = (height / 2f - y * height * s).coerceIn(b.minY, b.maxY),
+    )
 }
 
 /**
  * 一次手势（缩放 + 拖动）落到视口上：以手势质心为锚点——先算质心下的内容点，
  * 换新缩放后把该内容点拉回质心，再叠加拖动量。缩放被 clamp。
+ * [width] / [height] / [maxOver] 都给出时按**新缩放**取 [wxMapPanBounds] 对 x / y 过一遍
+ * [wxMapResist]（越界阻尼）；不传时行为与老版完全一致。
  */
 internal fun wxMapApplyGesture(
     state: WxMapViewState,
@@ -162,16 +224,22 @@ internal fun wxMapApplyGesture(
     panY: Float,
     min: Float = WX_MAP_MIN_SCALE,
     max: Float = WX_MAP_MAX_SCALE,
+    width: Float = 0f,
+    height: Float = 0f,
+    maxOver: Float = 0f,
 ): WxMapViewState {
     val newScale = wxMapClampScale(state.scale * gestureZoom, min, max)
     val safeOld = if (state.scale <= 0f) 1f else state.scale
     val anchorX = (centroidX - state.offsetX) / safeOld
     val anchorY = (centroidY - state.offsetY) / safeOld
-    return WxMapViewState(
-        scale = newScale,
-        offsetX = centroidX - newScale * anchorX + panX,
-        offsetY = centroidY - newScale * anchorY + panY,
-    )
+    var x = centroidX - newScale * anchorX + panX
+    var y = centroidY - newScale * anchorY + panY
+    if (width > 0f && height > 0f) {
+        val b = wxMapPanBounds(width, height, newScale)
+        x = wxMapResist(x, b.minX, b.maxX, maxOver)
+        y = wxMapResist(y, b.minY, b.maxY, maxOver)
+    }
+    return WxMapViewState(scale = newScale, offsetX = x, offsetY = y)
 }
 
 /** 归一化画布坐标（0..1）→ 视口像素。 */
@@ -773,6 +841,8 @@ internal fun WxMapCanvas(
     // 底图皮肤随地图 theme（V7 §5.1）：纸面 / 路 / 水 / 绿地 / 雾带 / 标签底。
     val base = wxMapBaseColorsFor(map.theme)
     val density = LocalDensity.current
+    // 视口回弹动画等程序化动画的协程域（手势回调里拿不到 CoroutineScope）。
+    val scope = rememberCoroutineScope()
     var view by remember(map.id) { mutableStateOf(WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)) }
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
     // 视口对准「我」：首次拿到画布尺寸、或「我」的地点 / 坐标变了（重新生成地图）时重新对准。
@@ -839,7 +909,8 @@ internal fun WxMapCanvas(
         view = if (pin != null) {
             wxMapViewCenteredOn(pin.x, pin.y, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE)
         } else {
-            WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)
+            // 「我」不在本地地图：世界居中（V8 §4B.1），不再把内容区左上角钉在屏幕左上。
+            wxMapViewCenteredOn(0.5f, 0.5f, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE)
         }
         centeredKey = key
     }
@@ -1042,8 +1113,65 @@ internal fun WxMapCanvas(
             .onSizeChanged { canvasPx = IntOffset(it.width, it.height) }
             .clipToBounds()
             .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, gestureZoom, _ ->
-                    view = wxMapApplyGesture(view, centroid.x, centroid.y, gestureZoom, pan.x, pan.y)
+                // 拖动 / 捏合（V8 §4B.3 手写变换手势，与 Compose detectTransformGestures 同构，
+                // 唯一区别是循环结束多一次硬夹位 + 回弹动画）。过 touchSlop 才 consume，
+                // 不然另一个 pointerInput 里的 detectTapGestures 收不到单击。
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var pastSlop = false
+                    var zoom = 1f
+                    var pan = Offset.Zero
+                    val touchSlop = viewConfiguration.touchSlop
+                    do {
+                        val event = awaitPointerEvent()
+                        val canceled = event.changes.any { it.isConsumed }
+                        if (!canceled) {
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            if (!pastSlop) {
+                                zoom *= zoomChange
+                                pan += panChange
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                val biggest = maxOf(size.width, size.height).toFloat().coerceAtLeast(1f)
+                                val zoomMotion = kotlin.math.abs(1f - zoom) * biggest
+                                val panMotion = pan.getDistance()
+                                if (zoomMotion > touchSlop || panMotion > touchSlop) pastSlop = true
+                            }
+                            if (pastSlop) {
+                                val isMultiTouch = event.changes.size > 1
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                val effectiveZoom = zoomChange.takeIf { isMultiTouch } ?: 1f
+                                if (effectiveZoom != 1f || panChange != Offset.Zero) {
+                                    view = wxMapApplyGesture(
+                                        view,
+                                        centroid.x,
+                                        centroid.y,
+                                        effectiveZoom,
+                                        panChange.x,
+                                        panChange.y,
+                                        width = canvasPx.x.toFloat(),
+                                        height = canvasPx.y.toFloat(),
+                                        maxOver = WX_MAP_OVERSHOOT_MAX_DP * density.density,
+                                    )
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            }
+                        }
+                    } while (!canceled && event.changes.any { it.pressed })
+                    // 手势结束：硬夹位，320ms 动画回弹（和雾团箭头的动画一个写法）。
+                    val w = canvasPx.x.toFloat()
+                    val h = canvasPx.y.toFloat()
+                    if (w > 0f && h > 0f) {
+                        val from = view
+                        val target = wxMapClampToPanBounds(from, w, h)
+                        if (target != from) {
+                            scope.launch {
+                                animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
+                                    view = wxMapLerpView(from, target, t)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .pointerInput(Unit) {
@@ -1070,11 +1198,18 @@ internal fun WxMapCanvas(
                     },
                     onDoubleTap = { pos ->
                         view = wxMapApplyGesture(view, pos.x, pos.y, 1.6f, 0f, 0f)
+                        // 贴边双击会把镜头推出世界，硬夹回边界（V8 §4B.3）。
+                        val w = canvasPx.x.toFloat()
+                        val h = canvasPx.y.toFloat()
+                        if (w > 0f && h > 0f) view = wxMapClampToPanBounds(view, w, h)
                     },
                 )
             },
     ) {
-        // 变换层：底图 + 图钉三层 + 雾，全部随捏合缩放平移（左上原点，数学与命中检测一致）。
+        // 底图画布挪到变换层之外（V8 §4B.4）：自己在 draw 里套视口变换，内容无限延伸——
+        // 世界外也是纸面 + 郊区 + 雾，拖到头不再露出空白。
+        Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base, view) }
+        // 变换层：片区名 + 图钉三层 + 雾团，全部随捏合缩放平移（左上原点，数学与命中检测一致）。
         Box(
             Modifier
                 .fillMaxSize()
@@ -1086,7 +1221,6 @@ internal fun WxMapCanvas(
                     transformOrigin = TransformOrigin(0f, 0f),
                 ),
         ) {
-            Canvas(Modifier.fillMaxSize()) { drawBaseMap(layout, base, view.scale) }
             // 片区名（AI 给了才画；位置按避让结果落点）。淡淡的水印感，不再压一层白药丸。
             layout.districts.forEach { d ->
                 val c = districtCenters[d.name] ?: return@forEach
@@ -1141,8 +1275,6 @@ internal fun WxMapCanvas(
                     )
                 }
             }
-            // 四边羽化雾带压在地图与图钉上、雾团药丸之下（贴边的雾团不能被雾带糊暗）。
-            Canvas(Modifier.fillMaxSize()) { drawFogBand(base) }
             // 雾团药丸（一远方区域一团：☁ + 区域名 + 该区域的人）；锚点贴边时整颗向内钳住。
             layout.fogAnchors.forEach { anchor ->
                 WxMapFogPill(
@@ -1187,7 +1319,8 @@ internal fun WxMapCanvas(
                                 pin.x, pin.y, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE,
                             )
                         } else {
-                            WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)
+                            // 「我」不在图上：回世界居中（与首次进入同一口径，V8 §4B.1）。
+                            wxMapViewCenteredOn(0.5f, 0.5f, canvasPx.x.toFloat(), canvasPx.y.toFloat(), WX_MAP_DEFAULT_SCALE)
                         }
                     }
                 },
@@ -1327,7 +1460,6 @@ internal fun WxMapCanvas(
                 safe = safePx,
                 minSpacingPx = with(density) { 110.dp.toPx() },
             )
-            val scope = rememberCoroutineScope()
             for (arrow in arrows) {
                 WxMapEdgeArrowView(
                     arrow = arrow,
@@ -1460,12 +1592,25 @@ private fun WxMapScaleBarView(
 // ----------------------------------------------------------------------
 
 /**
- * 底图（V7 §5.2 绘制层级）：纸面 → 地形 → 片区色块 → 占地/楼体（[drawParcels]）→ 河 → 道路。
+ * 底图（V7 §5.2 绘制层级 + V8 §4B.4）：画布已挪到变换层之外，这里自己套视口变换——
+ * 纸面先铺满视口（世界之外也是纸）→ 变换层内画地形 → 片区 → 占地/楼体 → 郊区 → 河 →
+ * 外延路 → 道路 → 世界边缘雾（屏幕空间）。
  * 颜色全部来自 [WxMapBaseColors]（随地图 theme 换皮肤）；图钉类别色 / 心情色不在这里。
  * V8 §3.4：无名的老 parks 绿块已删——绿色只归公园类地点的占地（BLOB）和地形「林」。
  */
-private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, scale: Float) {
+private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, view: WxMapViewState) {
     drawRect(base.paper)
+    withTransform({
+        translate(view.offsetX, view.offsetY)
+        scale(view.scale, view.scale, pivot = Offset.Zero)
+    }) {
+        drawBaseMapContent(layout, base, view.scale)
+    }
+    drawWorldFog(base, view)
+}
+
+/** 变换层内的底图内容（坐标仍按归一化 × 画布尺寸，数学不变）。 */
+private fun DrawScope.drawBaseMapContent(layout: WxMapLayout, base: WxMapBaseColors, scale: Float) {
     // 地形（V7 §4.4）：海 = 海岸带多边形；河 = 岸线 + 水色；山 = 山脊线；林 = 树点阵。
     for (terrain in layout.terrain) {
         when (terrain.type) {
@@ -1502,12 +1647,40 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, sc
     }
     // 占地与楼体（V8 §4.3）：地块底 → 投影 → 立面 → 屋顶 → 树点 / 操场，近景（≥1.5×）才画楼。
     drawParcels(layout, base, scale)
+    // 郊区肌理（V8 §4B.5）：世界矩形内、内容区外的稀树 / 树丛 / 田块，越靠外越空。
+    drawOutskirts(base)
     // 河：岸线宽一档，再压水色；交点处道路后画自然成桥。
     layout.river?.let { river ->
         val width = (river.width * size.width).coerceAtLeast(2.dp.toPx())
         val path = wxMapPolylinePath(river.points, size.width, size.height)
         drawPath(path, base.waterEdge, style = Stroke(width + 2.dp.toPx(), cap = StrokeCap.Round))
         drawPath(path, base.water, style = Stroke(width, cap = StrokeCap.Round))
+    }
+    // 郊区外延路（V8 §4B.6）：路伸进郊区越来越淡，画在正式道路之前。
+    for (feeder in layout.feeders) {
+        val pts = feeder.points
+        if (pts.size < 2) continue
+        val start = Offset(pts.first().x * size.width, pts.first().y * size.height)
+        val stop = Offset(pts.last().x * size.width, pts.last().y * size.height)
+        val path = wxMapPolylinePath(pts, size.width, size.height)
+        drawPath(
+            path,
+            Brush.linearGradient(
+                listOf(base.roadCase.copy(alpha = 0.6f), base.roadCase.copy(alpha = 0f)),
+                start = start,
+                end = stop,
+            ),
+            style = Stroke(5.dp.toPx(), cap = StrokeCap.Round),
+        )
+        drawPath(
+            path,
+            Brush.linearGradient(
+                listOf(base.roadFill.copy(alpha = 0.9f), base.roadFill.copy(alpha = 0f)),
+                start = start,
+                end = stop,
+            ),
+            style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
+        )
     }
     // 道路：主干道 > 主路；先全量画描边层，再全量画路面，接缝不留痕。
     for (road in layout.roads) {
@@ -1522,23 +1695,100 @@ private fun DrawScope.drawBaseMap(layout: WxMapLayout, base: WxMapBaseColors, sc
     }
 }
 
-/** 四边羽化雾带：两层半透明矩形近似羽化（内层淡、外层浓）。 */
-private fun DrawScope.drawFogBand(base: WxMapBaseColors) {
+/** 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。 */
+private fun DrawScope.drawOutskirts(base: WxMapBaseColors) {
+    for (cell in wxMapOutskirtsCells()) {
+        val alpha = (1f - 0.6f * cell.t)
+        val center = Offset(cell.cx * size.width, cell.cy * size.height)
+        when (cell.kind) {
+            WxOutskirtsKind.TREE -> drawCircle(base.parkTree, cell.r * size.width, center, alpha = alpha)
+            WxOutskirtsKind.GROVE -> {
+                val r = cell.r * size.width
+                // 三颗错开的小树。
+                drawCircle(base.parkTree, r, center, alpha = alpha)
+                drawCircle(base.parkTree, r * 0.8f, center + Offset(r * 1.8f, r * 0.6f), alpha = alpha)
+                drawCircle(base.parkTree, r * 0.8f, center + Offset(-r * 1.4f, r * 1.2f), alpha = alpha)
+            }
+            WxOutskirtsKind.FIELD -> {
+                val r = cell.r * 3f * size.width
+                drawRoundRect(
+                    base.block.copy(alpha = 0.6f * alpha),
+                    topLeft = Offset(center.x - r, center.y - r * 0.7f),
+                    size = Size(r * 2f, r * 1.4f),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            }
+            WxOutskirtsKind.NONE -> Unit
+        }
+    }
+}
+
+/**
+ * 世界边缘的雾（V8 §4B.7，屏幕空间）：世界矩形四条边以外的部分实心雾，
+ * 边以内一段线性渐变羽化。缩到世界比视口还小时四条边一起出现——一座雾里的岛。
+ */
+private fun DrawScope.drawWorldFog(base: WxMapBaseColors, view: WxMapViewState) {
+    val m = WxMapRules.WORLD_MARGIN
+    val s = view.scale
     val fog = base.fog
-    val deep = fog.copy(alpha = (fog.alpha + 0.35f).coerceAtMost(1f))
-    val thin = size.height * 0.10f
-    val wide = size.height * 0.05f
-    val thinX = size.width * 0.10f
-    // 内层淡。
-    drawRect(Brush.verticalGradient(0f to fog, 1f to Color.Transparent, startY = 0f, endY = thin))
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to fog, startY = size.height - thin, endY = size.height))
-    drawRect(Brush.horizontalGradient(0f to fog, 1f to Color.Transparent, startX = 0f, endX = thinX))
-    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to fog, startX = size.width - thinX, endX = size.width))
-    // 外层浓。
-    drawRect(Brush.verticalGradient(0f to deep, 1f to Color.Transparent, startY = 0f, endY = wide))
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to deep, startY = size.height - wide, endY = size.height))
-    drawRect(Brush.horizontalGradient(0f to deep, 1f to Color.Transparent, startX = 0f, endX = wide))
-    drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to deep, startX = size.width - wide, endX = size.width))
+    val left = view.offsetX - m * size.width * s
+    val right = view.offsetX + (1f + m) * size.width * s
+    val top = view.offsetY - m * size.height * s
+    val bottom = view.offsetY + (1f + m) * size.height * s
+    val bandX = 0.22f * size.width * s
+    val bandY = 0.22f * size.height * s
+    // 上边：边线在 top；边以外（视口顶到 top）实心，边以内 top..top+bandY 渐变。
+    if (top + bandY > 0f && top < size.height) {
+        if (top > 0f) drawRect(fog, Offset.Zero, Size(size.width, top.coerceAtMost(size.height)))
+        val gStart = top.coerceAtLeast(0f)
+        val gEnd = (top + bandY).coerceAtMost(size.height)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.verticalGradient(0f to fog, 1f to Color.Transparent, startY = top, endY = top + bandY),
+                topLeft = Offset(0f, gStart),
+                size = Size(size.width, gEnd - gStart),
+            )
+        }
+    }
+    // 下边。
+    if (bottom - bandY < size.height && bottom > 0f) {
+        if (bottom < size.height) drawRect(fog, Offset(0f, bottom), Size(size.width, size.height - bottom))
+        val gStart = (bottom - bandY).coerceAtLeast(0f)
+        val gEnd = bottom.coerceAtMost(size.height)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.verticalGradient(0f to Color.Transparent, 1f to fog, startY = bottom - bandY, endY = bottom),
+                topLeft = Offset(0f, gStart),
+                size = Size(size.width, gEnd - gStart),
+            )
+        }
+    }
+    // 左边。
+    if (left + bandX > 0f && left < size.width) {
+        if (left > 0f) drawRect(fog, Offset.Zero, Size(left.coerceAtMost(size.width), size.height))
+        val gStart = left.coerceAtLeast(0f)
+        val gEnd = (left + bandX).coerceAtMost(size.width)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.horizontalGradient(0f to fog, 1f to Color.Transparent, startX = left, endX = left + bandX),
+                topLeft = Offset(gStart, 0f),
+                size = Size(gEnd - gStart, size.height),
+            )
+        }
+    }
+    // 右边。
+    if (right - bandX < size.width && right > 0f) {
+        if (right < size.width) drawRect(fog, Offset(right, 0f), Size(size.width - right, size.height))
+        val gStart = (right - bandX).coerceAtLeast(0f)
+        val gEnd = right.coerceAtMost(size.width)
+        if (gEnd > gStart) {
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Transparent, 1f to fog, startX = right - bandX, endX = right),
+                topLeft = Offset(gStart, 0f),
+                size = Size(gEnd - gStart, size.height),
+            )
+        }
+    }
 }
 
 /** 折线 / 多边形路径：归一化点列 → 像素 Path。 */

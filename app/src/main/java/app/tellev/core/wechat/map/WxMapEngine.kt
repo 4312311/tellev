@@ -34,6 +34,8 @@ data class WxMapLayout(
     val footprints: List<WxFootprint> = emptyList(),
     /** 地块内容（V8 §4.2）：楼体 / 树点 / 操场，按占地算，同图两次完全一致。 */
     val parcels: List<WxParcel> = emptyList(),
+    /** 郊区外延路（V8 §4B.6）：main / trunk 路贴边端点沿切向伸进郊区，越画越淡。 */
+    val feeders: List<WxRoadPath> = emptyList(),
     /** 有坐标被局部兜底修正过。 */
     val corrected: Boolean,
     /** 整图兜底（AI 坐标全部放弃）。 */
@@ -172,6 +174,13 @@ object WxMapRules {
     const val RIVER_WIDTH_MAX = 0.08f
     /** 雾团锚点贴边的画布内框边距：锚点落在 [FOG_EDGE_MARGIN, 1-FOG_EDGE_MARGIN]² 的边框上。 */
     const val FOG_EDGE_MARGIN = 0.06f
+    /** 郊区带宽（V8 §4B.1）：内容区 [0,1] 外每侧的归一化宽度；世界矩形 = [-m, 1+m]。 */
+    const val WORLD_MARGIN = 0.35f
+    /** 路外延的最短 / 最长长度（V8 §4B.6）。 */
+    const val FEEDER_MIN_LENGTH = 0.05f
+    const val FEEDER_MAX_LENGTH = 0.30f
+    /** 端点离内容区边缘小于这个值、且切向朝该边缘的路才外延（V8 §4B.6）。 */
+    const val FEEDER_EDGE_NEAR = 0.15f
 }
 
 /** 地图 id → 随机种子（同图稳定；要素序号再加成）。 */
@@ -453,6 +462,9 @@ class WxMapEngineReal : WxMapEngine {
             seed = wxMapSeed(map.id, FEATURE_PARCEL),
         )
 
+        // ⑥.6 郊区外延路（V8 §4B.6）：贴边端点沿切向伸进郊区，确定性、无随机。
+        val feeders = WxMapLayoutMath.feeders(roads)
+
         // ⑦ 雾团锚点：按 AI 给的罗盘方位从「我」打射线到画布边缘（V7 §4.3）。
         val fogAnchors = fogAnchors(map, pins, local)
 
@@ -465,6 +477,7 @@ class WxMapEngineReal : WxMapEngine {
             terrain = terrainShapes,
             footprints = footprints,
             parcels = parcels,
+            feeders = feeders,
             corrected = corrected,
             wholeFallback = wholeFallback,
         )
@@ -583,5 +596,7 @@ class WxMapEngineReal : WxMapEngine {
 
         const val KIND_MAIN = "main"
         const val KIND_TRUNK = "trunk"
+        /** 郊区外延路（V8 §4B.6）：无路名，只画渐隐线。 */
+        const val KIND_FEEDER = "feeder"
     }
 }

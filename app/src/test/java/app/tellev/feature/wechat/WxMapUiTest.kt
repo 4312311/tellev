@@ -25,6 +25,10 @@ import app.tellev.feature.wechat.map.localTemplateOpening
 import app.tellev.feature.wechat.map.parseEncounterOpening
 import app.tellev.feature.wechat.map.WX_MAP_DEFAULT_SCALE
 import app.tellev.feature.wechat.map.wxMapApplyGesture
+import app.tellev.feature.wechat.map.wxMapClampToPanBounds
+import app.tellev.core.wechat.map.wxMapOutskirtsCells
+import app.tellev.feature.wechat.map.wxMapPanBounds
+import app.tellev.feature.wechat.map.wxMapResist
 import app.tellev.feature.wechat.map.wxMapAvatarFile
 import app.tellev.feature.wechat.map.wxMapAvatarMoreCount
 import app.tellev.feature.wechat.map.wxMapAvatarRingCenterDp
@@ -137,13 +141,12 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `centered view clamps at the canvas edge instead of showing blank`() {
+    fun `centered view clamps to the world rect instead of drifting out of bounds`() {
+        // V8 §4B.1：程序化落位的夹位范围从「内容盖满视口」改成「世界矩形盖满视口」。
         val view = wxMapViewCenteredOn(0.02f, 0.98f, 1000f, 2000f, 1.2f)
-        // 放大后内容必须铺满视口：offset ≤ 0，且不小于 画布 × (1 - scale)。
-        assertTrue(view.offsetX <= 0f)
-        assertTrue(view.offsetY <= 0f)
-        assertTrue(view.offsetX >= 1000f * (1f - 1.2f) - 1e-3f)
-        assertTrue(view.offsetY >= 2000f * (1f - 1.2f) - 1e-3f)
+        val b = wxMapPanBounds(1000f, 2000f, view.scale)
+        assertTrue(view.offsetX >= b.minX - 1e-3f && view.offsetX <= b.maxX + 1e-3f)
+        assertTrue(view.offsetY >= b.minY - 1e-3f && view.offsetY <= b.maxY + 1e-3f)
     }
 
     @Test
@@ -702,10 +705,96 @@ class WxMapUiTest {
 
     @Test
     fun `buildings appear only above the zoom threshold`() {
-        // V8 §4.3：≥1.5× 画楼体，< 1.5× 只剩地块轮廓；1.8×（P3 的默认贴身视角）能看到楼。
+        // V8 §4.3 / §4B.1：≥1.5× 画楼体，< 1.5× 只剩地块轮廓；默认贴身视角 1.8× 打开就能看到楼。
         assertFalse(wxMapShowsBuildings(1.4f))
         assertTrue(wxMapShowsBuildings(1.5f))
-        assertTrue(wxMapShowsBuildings(1.8f))
+        assertTrue(wxMapShowsBuildings(WX_MAP_DEFAULT_SCALE))
+    }
+
+    // ----------------------------------------------------------------------
+    // V8 §4B：世界外扩 / 阻尼边界 / 郊区
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun `pan bounds let the viewport roam the whole world`() {
+        val b = wxMapPanBounds(360f, 780f, 1.8f)
+        assertEquals(360f - 1.7f * 360f * 1.8f, b.minX, 1e-2f)
+        assertEquals(0.35f * 360f * 1.8f, b.maxX, 1e-2f)
+        // 世界比视口还小（缩很小）：取居中值。
+        val small = wxMapPanBounds(360f, 780f, 0.5f)
+        assertEquals(small.minX, small.maxX, 1e-3f)
+        assertEquals(small.minY, small.maxY, 1e-3f)
+    }
+
+    @Test
+    fun `drag past the edge is damped and capped`() {
+        // 越界 90px → 只越 30px（1/3 阻尼）；越界 900px → 300px 被 maxOver=100 封顶。
+        assertEquals(-30f, wxMapResist(-90f, 0f, 0f, 1000f))
+        assertEquals(-100f, wxMapResist(-900f, 0f, 0f, 100f))
+        assertEquals(30f, wxMapResist(90f, 0f, 0f, 1000f))
+        // 界内原样返回。
+        assertEquals(5f, wxMapResist(5f, 0f, 100f, 1000f))
+    }
+
+    @Test
+    fun `clamp returns an overshot view to the bounds`() {
+        val b = wxMapPanBounds(360f, 780f, 1.8f)
+        val view = wxMapClampToPanBounds(
+            WxMapViewState(scale = 1.8f, offsetX = b.maxX + 50f, offsetY = b.minY - 50f),
+            360f,
+            780f,
+        )
+        assertEquals(b.maxX, view.offsetX, 1e-3f)
+        assertEquals(b.minY, view.offsetY, 1e-3f)
+        assertEquals(1.8f, view.scale, 1e-6f)
+    }
+
+    @Test
+    fun `centered on a place never shows outside the world`() {
+        val w = 360f
+        val h = 780f
+        for (scale in floatArrayOf(0.6f, 1.0f, 1.8f, 3.0f)) {
+            for (nx in floatArrayOf(0f, 0.02f, 0.5f, 0.98f, 1f)) {
+                for (ny in floatArrayOf(0f, 0.5f, 1f)) {
+                    val v = wxMapViewCenteredOn(nx, ny, w, h, scale)
+                    val b = wxMapPanBounds(w, h, v.scale)
+                    assertTrue("x out at nx=$nx scale=$scale", v.offsetX >= b.minX - 1e-3f && v.offsetX <= b.maxX + 1e-3f)
+                    assertTrue("y out at ny=$ny scale=$scale", v.offsetY >= b.minY - 1e-3f && v.offsetY <= b.maxY + 1e-3f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `apply gesture with a viewport damps the overshoot`() {
+        val w = 360f
+        val h = 780f
+        val start = wxMapViewCenteredOn(0.5f, 0.5f, w, h, 1.8f)
+        // 向右拖 2000px：传视口后越界按 1/3 阻尼并封顶 maxOver。
+        val damped = wxMapApplyGesture(start, w / 2f, h / 2f, 1f, 2000f, 0f, width = w, height = h, maxOver = 160f)
+        val b = wxMapPanBounds(w, h, 1.8f)
+        assertEquals(b.maxX + 160f, damped.offsetX, 1e-2f)
+        // 不传视口：老行为不变（越界不阻尼）。
+        val free = wxMapApplyGesture(start, w / 2f, h / 2f, 1f, 2000f, 0f)
+        assertEquals(start.offsetX + 2000f, free.offsetX, 1e-2f)
+    }
+
+    @Test
+    fun `outskirts cells are deterministic, outside the content area and sparser far away`() {
+        val a = wxMapOutskirtsCells()
+        val b = wxMapOutskirtsCells()
+        assertEquals(a, b)
+        assertTrue(a.isNotEmpty())
+        for (cell in a) {
+            val inside = cell.cx > 0f && cell.cx < 1f && cell.cy > 0f && cell.cy < 1f
+            assertFalse("cell (${cell.cx}, ${cell.cy}) inside content area", inside)
+            assertTrue(cell.r >= 0.012f && cell.r <= 0.03f)
+            assertTrue(cell.t >= 0f && cell.t <= 1f)
+        }
+        // 内半带（t < 0.5）的非空格子比外半带多（越靠外越空）。
+        val inner = a.count { it.t < 0.5f }
+        val outer = a.count { it.t >= 0.5f }
+        assertTrue("inner $inner outer $outer", inner > outer)
     }
 
     @Test

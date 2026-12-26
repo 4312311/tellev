@@ -630,6 +630,57 @@ internal object WxMapLayoutMath {
         WxParcel(placeName = fp.placeName, blocks = blocks, trees = trees, track = track)
     }
 
+    // ------------------------------------------------------------------
+    // 郊区外延路（V8 §4B.6）
+    // ------------------------------------------------------------------
+
+    /**
+     * 郊区外延路（V8 §4B.6）：对每条 main / trunk 路的两端，只有「端点离内容区边缘 < 0.15、
+     * 且端点切向朝那个边缘」的才延长——从端点沿切向最多 0.30，终点夹在世界矩形 [-m, 1+m] 内；
+     * 长度 < 0.05 不要。无随机，确定性；单地点的短路口方向乱、不外延。
+     */
+    fun feeders(roads: List<WxRoadPath>): List<WxRoadPath> {
+        val m = WxMapRules.WORLD_MARGIN
+        val out = mutableListOf<WxRoadPath>()
+        for (road in roads) {
+            if (road.kind != WxMapEngineReal.KIND_MAIN && road.kind != WxMapEngineReal.KIND_TRUNK) continue
+            val pts = road.points
+            if (pts.size < 2) continue
+            val ends = listOf(pts.first() to pts[1], pts.last() to pts[pts.size - 2])
+            for ((end, inner) in ends) {
+                // 端点切向（从内侧指向端点）。
+                val tx = end.x - inner.x
+                val ty = end.y - inner.y
+                val len = sqrt(tx * tx + ty * ty)
+                if (len < 1e-5f) continue
+                val ux = tx / len
+                val uy = ty / len
+                // 离得最近的边缘（< 0.15 才考虑）。
+                val left = end.x
+                val right = 1f - end.x
+                val top = end.y
+                val bottom = 1f - end.y
+                val near = minOf(left, right, top, bottom)
+                if (near >= WxMapRules.FEEDER_EDGE_NEAR) continue
+                val (ex, ey) = when (near) {
+                    left -> -1f to 0f
+                    right -> 1f to 0f
+                    top -> 0f to -1f
+                    else -> 0f to 1f
+                }
+                // 切向确实朝那条边缘（夹角 60° 以内才外延，横着走的路不拐出去）。
+                if (ux * ex + uy * ey < 0.5f) continue
+                val stop = WxPoint(
+                    (end.x + ux * WxMapRules.FEEDER_MAX_LENGTH).coerceIn(-m, 1f + m),
+                    (end.y + uy * WxMapRules.FEEDER_MAX_LENGTH).coerceIn(-m, 1f + m),
+                )
+                if (dist(end, stop) < WxMapRules.FEEDER_MIN_LENGTH) continue
+                out += WxRoadPath("", listOf(end, stop), WxMapEngineReal.KIND_FEEDER)
+            }
+        }
+        return out
+    }
+
     /** 两地点的真实距离（米）：归一化欧氏距离 × scale 的米/单位（V7 §4.6，示意图）。 */
     fun normDistanceMeters(a: WxPoint, b: WxPoint, scale: String): Float =
         dist(a, b) * WxMapScale.metersPerUnit(scale)

@@ -587,6 +587,55 @@ class WxMapEngineTest {
         assertTrue("school blocks ${school.blocks.size}", school.blocks.size in 2..3)
     }
 
+    @Test fun `feeders point outward and stay inside the world`() {
+        val m = WxMapRules.WORLD_MARGIN
+        // 端点贴左边缘（0.04 < 0.15）且切向朝左 → 外延一条 feeder，方向与切向一致。
+        val outward = listOf(
+            WxRoadPath("人民路", listOf(WxPoint(0.1f, 0.3f), WxPoint(0.04f, 0.32f)), WxMapEngineReal.KIND_MAIN),
+        )
+        val feeders = WxMapLayoutMath.feeders(outward)
+        assertEquals(1, feeders.size)
+        val f = feeders.single()
+        assertEquals(WxMapEngineReal.KIND_FEEDER, f.kind)
+        // 起点 = 路的贴边端点。
+        assertEquals(0.04f, f.points.first().x, 1e-4f)
+        assertEquals(0.32f, f.points.first().y, 1e-4f)
+        // 终点在世界矩形 [-m, 1+m] 内、方向与切向同向、长度够长。
+        val stop = f.points.last()
+        assertTrue(stop.x >= -m - 1e-4f && stop.x <= 1f + m + 1e-4f)
+        assertTrue(stop.y >= -m - 1e-4f && stop.y <= 1f + m + 1e-4f)
+        assertTrue(stop.x < 0.04f)
+        assertTrue(WxMapLayoutMath.dist(f.points.first(), stop) >= WxMapRules.FEEDER_MIN_LENGTH)
+        // 端点离内容区边缘 ≥ 0.15 → 没有 feeder。
+        val inland = listOf(
+            WxRoadPath("梧桐街", listOf(WxPoint(0.3f, 0.4f), WxPoint(0.5f, 0.6f)), WxMapEngineReal.KIND_MAIN),
+        )
+        assertTrue(WxMapLayoutMath.feeders(inland).isEmpty())
+        // 贴着边缘但切向横着走（不朝边缘）→ 也不外延。
+        val alongEdge = listOf(
+            WxRoadPath("滨河路", listOf(WxPoint(0.1f, 0.5f), WxPoint(0.09f, 0.4f)), WxMapEngineReal.KIND_MAIN),
+        )
+        assertTrue(WxMapLayoutMath.feeders(alongEdge).isEmpty())
+    }
+
+    @Test fun `layout feeders stay inside the world rect`() {
+        val world = map(
+            places = listOf(
+                place("p1", "家", 0.12f, 0.2f, road = "人民路"),
+                place("p2", "公司", 0.4f, 0.25f, road = "人民路"),
+            ),
+        )
+        val layout = engine.layout(world)
+        val m = WxMapRules.WORLD_MARGIN
+        for (feeder in layout.feeders) {
+            assertEquals(WxMapEngineReal.KIND_FEEDER, feeder.kind)
+            for (p in feeder.points) {
+                assertTrue("${p.x},${p.y} outside world", p.x >= -m - 1e-4f && p.x <= 1f + m + 1e-4f)
+                assertTrue("${p.x},${p.y} outside world", p.y >= -m - 1e-4f && p.y <= 1f + m + 1e-4f)
+            }
+        }
+    }
+
     @Test fun `distance conversion follows the four scale tiers and walking speed`() {
         val a = WxPoint(0f, 0f)
         val b = WxPoint(0.5f, 0f)
