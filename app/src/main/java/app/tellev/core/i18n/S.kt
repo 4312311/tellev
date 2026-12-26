@@ -1870,6 +1870,15 @@ object S {
     const val wx_error_preset_mode_unreadable = "wx_error_preset_mode_unreadable"
     const val wx_error_data_unreadable = "wx_error_data_unreadable"
     const val wx_error_data_incompatible = "wx_error_data_incompatible"
+    const val wx_settings_data = "wx_settings_data"
+    const val wx_data_clear_title = "wx_data_clear_title"
+    const val wx_data_clear_desc = "wx_data_clear_desc"
+    const val wx_clear_data_title = "wx_clear_data_title"
+    const val wx_clear_data_text = "wx_clear_data_text"
+    const val wx_clear_data_media = "wx_clear_data_media"
+    const val wx_clear_data_confirm = "wx_clear_data_confirm"
+    const val wx_clear_data_done = "wx_clear_data_done"
+    const val wx_clear_data_failed = "wx_clear_data_failed"
     const val wx_error_time_not_synced = "wx_error_time_not_synced"
     const val wx_story_unrouted = "wx_story_unrouted"
     const val wx_contact_generate_user_turn = "wx_contact_generate_user_turn"
@@ -1877,6 +1886,7 @@ object S {
     const val wx_avatar_crop = "wx_avatar_crop"
     const val wx_contact_delete_confirm = "wx_contact_delete_confirm"
     const val wx_group_members_count = "wx_group_members_count"
+    const val wx_group_members_count_cap = "wx_group_members_count_cap"
     const val wx_moments_publish = "wx_moments_publish"
     const val wx_moments_publish_hint = "wx_moments_publish_hint"
     const val wx_moments_publish_send = "wx_moments_publish_send"
@@ -2316,6 +2326,9 @@ object S {
     const val wx_nearby_refresh_random = "wx_nearby_refresh_random"
     const val wx_nearby_refresh_worldbook = "wx_nearby_refresh_worldbook"
     const val wx_nearby_refresh_moods = "wx_nearby_refresh_moods"
+    const val wx_nearby_short_random = "wx_nearby_short_random"
+    const val wx_nearby_short_worldbook = "wx_nearby_short_worldbook"
+    const val wx_nearby_short_moods = "wx_nearby_short_moods"
     const val wx_nearby_refresh_moods_too = "wx_nearby_refresh_moods_too"
     const val wx_nearby_empty_guide = "wx_nearby_empty_guide"
     const val wx_nearby_delete_is_contact = "wx_nearby_delete_is_contact"
@@ -2468,7 +2481,9 @@ object S {
     const val wx_feed_compose_hint = "wx_feed_compose_hint"
     const val wx_feed_publish = "wx_feed_publish"
     const val wx_feed_refresh = "wx_feed_refresh"
+    const val wx_feed_refresh_dynamic = "wx_feed_refresh_dynamic"
     const val wx_feed_section_title = "wx_feed_section_title"
+    const val wx_feed_sorted_by_time = "wx_feed_sorted_by_time"
     const val wx_feed_empty = "wx_feed_empty"
     const val wx_feed_image_placeholder = "wx_feed_image_placeholder"
     const val wx_feed_video_placeholder = "wx_feed_video_placeholder"
@@ -2501,6 +2516,7 @@ object S {
     const val wx_activity_confirm = "wx_activity_confirm"
     const val wx_activity_recruit = "wx_activity_recruit"
     const val wx_activity_pick_manual = "wx_activity_pick_manual"
+    const val wx_activity_pick_cap = "wx_activity_pick_cap"
     const val wx_activity_build_group = "wx_activity_build_group"
     const val wx_activity_onsite = "wx_activity_onsite"
     const val wx_activity_end = "wx_activity_end"
@@ -2520,7 +2536,6 @@ object S {
     const val wx_person_field_notes = "wx_person_field_notes"
     const val wx_person_unknown = "wx_person_unknown"
     const val wx_nearby_stats = "wx_nearby_stats"
-    const val wx_nearby_stats_breakdown = "wx_nearby_stats_breakdown"
     const val wx_nearby_cat_all = "wx_nearby_cat_all"
     const val wx_nearby_cat_new = "wx_nearby_cat_new"
     const val wx_nearby_cat_greeted_me = "wx_nearby_cat_greeted_me"
@@ -2528,7 +2543,6 @@ object S {
     const val wx_nearby_cat_unread = "wx_nearby_cat_unread"
     const val wx_nearby_cat_promoted = "wx_nearby_cat_promoted"
     const val wx_nearby_filter_empty = "wx_nearby_filter_empty"
-    const val wx_nearby_view_profile = "wx_nearby_view_profile"
     const val wx_nearby_profile_hint = "wx_nearby_profile_hint"
     const val wx_nearby_menu_view = "wx_nearby_menu_view"
     const val wx_nearby_stats_plain = "wx_nearby_stats_plain"
@@ -2666,6 +2680,8 @@ object S {
     const val wx_nearby_elapsed_label = "wx_nearby_elapsed_label"
     const val wx_nearby_elapsed_value = "wx_nearby_elapsed_value"
     const val wx_nearby_worldbook_text = "wx_nearby_worldbook_text"
+    const val wx_nearby_refresh_random_text = "wx_nearby_refresh_random_text"
+    const val wx_nearby_refresh_moods_text = "wx_nearby_refresh_moods_text"
     const val wx_nearby_worldbook_confirm = "wx_nearby_worldbook_confirm"
     const val wx_map_menu_context = "wx_map_menu_context"
     const val wx_map_ctx_title = "wx_map_ctx_title"
@@ -2684,6 +2700,68 @@ object S {
     const val wx_time_behind_title = "wx_time_behind_title"
     const val wx_time_behind_text = "wx_time_behind_text"
     const val wx_time_behind_fix = "wx_time_behind_fix"
+    const val wx_branch_entry_menu = "wx_branch_entry_menu"
+    const val wx_branch_list_title = "wx_branch_list_title"
+    const val wx_branch_list_empty = "wx_branch_list_empty"
+    const val wx_branch_entry_list_desc = "wx_branch_entry_list_desc"
+    const val wx_branch_create_title = "wx_branch_create_title"
+    const val wx_branch_create_base = "wx_branch_create_base"
+    const val wx_branch_create_anchor = "wx_branch_create_anchor"
+    const val wx_branch_create_anchor_fmt = "wx_branch_create_anchor_fmt"
+    const val wx_branch_create_anchor_empty = "wx_branch_create_anchor_empty"
+    const val wx_branch_create_prefix = "wx_branch_create_prefix"
+    const val wx_branch_create_filter = "wx_branch_create_filter"
+    const val wx_branch_create_filter_hint = "wx_branch_create_filter_hint"
+    const val wx_branch_create_filter_floors = "wx_branch_create_filter_floors"
+    const val wx_branch_create_materials = "wx_branch_create_materials"
+    const val wx_branch_create_profile = "wx_branch_create_profile"
+    const val wx_branch_create_profile_empty = "wx_branch_create_profile_empty"
+    const val wx_branch_create_chats = "wx_branch_create_chats"
+    const val wx_branch_create_chats_off = "wx_branch_create_chats_off"
+    const val wx_branch_create_start = "wx_branch_create_start"
+    const val wx_branch_create_failed = "wx_branch_create_failed"
+    const val wx_branch_ctx_entry = "wx_branch_ctx_entry"
+    const val wx_branch_ctx_title = "wx_branch_ctx_title"
+    const val wx_branch_ctx_hint = "wx_branch_ctx_hint"
+    const val wx_branch_window_title = "wx_branch_window_title"
+    const val wx_branch_status_unmerged = "wx_branch_status_unmerged"
+    const val wx_branch_status_merged = "wx_branch_status_merged"
+    const val wx_branch_prefix_divider = "wx_branch_prefix_divider"
+    const val wx_branch_prefix_readonly = "wx_branch_prefix_readonly"
+    const val wx_branch_merge_entry = "wx_branch_merge_entry"
+    const val wx_branch_merge_title = "wx_branch_merge_title"
+    const val wx_branch_merge_range = "wx_branch_merge_range"
+    const val wx_branch_merge_generate = "wx_branch_merge_generate"
+    const val wx_branch_merge_regenerate = "wx_branch_merge_regenerate"
+    const val wx_branch_merge_write = "wx_branch_merge_write"
+    const val wx_branch_merge_working = "wx_branch_merge_working"
+    const val wx_branch_merge_failed = "wx_branch_merge_failed"
+    const val wx_branch_merge_done = "wx_branch_merge_done"
+    const val wx_branch_merge_done_generic = "wx_branch_merge_done_generic"
+    const val wx_branch_merge_recap_label = "wx_branch_merge_recap_label"
+    const val wx_branch_merge_points_label = "wx_branch_merge_points_label"
+    const val wx_branch_merge_write_failed = "wx_branch_merge_write_failed"
+    const val wx_branch_merge_main_busy = "wx_branch_merge_main_busy"
+    const val wx_branch_merge_no_floors = "wx_branch_merge_no_floors"
+    const val wx_branch_merge_recap_empty = "wx_branch_merge_recap_empty"
+    const val wx_branch_undo = "wx_branch_undo"
+    const val wx_branch_undo_title = "wx_branch_undo_title"
+    const val wx_branch_undo_confirm = "wx_branch_undo_confirm"
+    const val wx_branch_undo_done = "wx_branch_undo_done"
+    const val wx_branch_undo_failed = "wx_branch_undo_failed"
+    const val wx_branch_delete_title = "wx_branch_delete_title"
+    const val wx_branch_delete_message = "wx_branch_delete_message"
+    const val wx_branch_list_desc_unmerged = "wx_branch_list_desc_unmerged"
+    const val wx_branch_list_desc_merged = "wx_branch_list_desc_merged"
+    const val wx_prompt_story_branch_summary_label = "wx_prompt_story_branch_summary_label"
+    const val wx_branch_loading_failed = "wx_branch_loading_failed"
+    const val wx_branch_delete = "wx_branch_delete"
+    const val wx_branch_activity_thinking = "wx_branch_activity_thinking"
+    const val wx_branch_activity_streaming = "wx_branch_activity_streaming"
+    const val wx_branch_activity_ready = "wx_branch_activity_ready"
+    const val wx_branch_activity_failed = "wx_branch_activity_failed"
+    const val wx_branch_create_group_profile = "wx_branch_create_group_profile"
+    const val wx_branch_create_group_profile_empty = "wx_branch_create_group_profile_empty"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2691,7 +2769,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2679).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2757).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -2701,6 +2779,7 @@ object S {
         putAll(idByNameChunk6())
         putAll(idByNameChunk7())
         putAll(idByNameChunk8())
+        putAll(idByNameChunk9())
     }
     private fun idByNameChunk0(): Map<String, Int> = mapOf(
         "chatvm_recover_unsaved" to R.string.chatvm_recover_unsaved,
@@ -4580,6 +4659,15 @@ object S {
         "wx_error_preset_mode_unreadable" to R.string.wx_error_preset_mode_unreadable,
         "wx_error_data_unreadable" to R.string.wx_error_data_unreadable,
         "wx_error_data_incompatible" to R.string.wx_error_data_incompatible,
+        "wx_settings_data" to R.string.wx_settings_data,
+        "wx_data_clear_title" to R.string.wx_data_clear_title,
+        "wx_data_clear_desc" to R.string.wx_data_clear_desc,
+        "wx_clear_data_title" to R.string.wx_clear_data_title,
+        "wx_clear_data_text" to R.string.wx_clear_data_text,
+        "wx_clear_data_media" to R.string.wx_clear_data_media,
+        "wx_clear_data_confirm" to R.string.wx_clear_data_confirm,
+        "wx_clear_data_done" to R.string.wx_clear_data_done,
+        "wx_clear_data_failed" to R.string.wx_clear_data_failed,
         "wx_error_time_not_synced" to R.string.wx_error_time_not_synced,
         "wx_story_unrouted" to R.string.wx_story_unrouted,
         "wx_contact_generate_user_turn" to R.string.wx_contact_generate_user_turn,
@@ -4587,6 +4675,7 @@ object S {
         "wx_avatar_crop" to R.string.wx_avatar_crop,
         "wx_contact_delete_confirm" to R.string.wx_contact_delete_confirm,
         "wx_group_members_count" to R.string.wx_group_members_count,
+        "wx_group_members_count_cap" to R.string.wx_group_members_count_cap,
         "wx_moments_publish" to R.string.wx_moments_publish,
         "wx_moments_publish_hint" to R.string.wx_moments_publish_hint,
         "wx_moments_publish_send" to R.string.wx_moments_publish_send,
@@ -4805,6 +4894,8 @@ object S {
         "wx_wallet_edit_title" to R.string.wx_wallet_edit_title,
         "wx_wallet_user_turn" to R.string.wx_wallet_user_turn,
         "wx_wallet_error_parse" to R.string.wx_wallet_error_parse,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_wallet_no_time" to R.string.wx_wallet_no_time,
         "wx_wallet_in_redpacket" to R.string.wx_wallet_in_redpacket,
         "wx_wallet_out_redpacket" to R.string.wx_wallet_out_redpacket,
@@ -4815,8 +4906,6 @@ object S {
         "wx_wallet_out_transfer" to R.string.wx_wallet_out_transfer,
         "wx_wallet_out_transfer_to" to R.string.wx_wallet_out_transfer_to,
         "wx_settings_inject" to R.string.wx_settings_inject,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_inject_chat_limit" to R.string.wx_inject_chat_limit,
         "wx_inject_moments_section" to R.string.wx_inject_moments_section,
         "wx_inject_single_section" to R.string.wx_inject_single_section,
@@ -5028,6 +5117,9 @@ object S {
         "wx_nearby_refresh_random" to R.string.wx_nearby_refresh_random,
         "wx_nearby_refresh_worldbook" to R.string.wx_nearby_refresh_worldbook,
         "wx_nearby_refresh_moods" to R.string.wx_nearby_refresh_moods,
+        "wx_nearby_short_random" to R.string.wx_nearby_short_random,
+        "wx_nearby_short_worldbook" to R.string.wx_nearby_short_worldbook,
+        "wx_nearby_short_moods" to R.string.wx_nearby_short_moods,
         "wx_nearby_refresh_moods_too" to R.string.wx_nearby_refresh_moods_too,
         "wx_nearby_empty_guide" to R.string.wx_nearby_empty_guide,
         "wx_nearby_delete_is_contact" to R.string.wx_nearby_delete_is_contact,
@@ -5104,6 +5196,8 @@ object S {
         "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
         "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
         "wx_map_recenter" to R.string.wx_map_recenter,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_me_label" to R.string.wx_map_me_label,
         "wx_map_me_field_location" to R.string.wx_map_me_field_location,
         "wx_map_me_field_homes" to R.string.wx_map_me_field_homes,
@@ -5117,8 +5211,6 @@ object S {
         "wx_map_filter_people_count" to R.string.wx_map_filter_people_count,
         "wx_map_filter_home" to R.string.wx_map_filter_home,
         "wx_map_home_tag" to R.string.wx_map_home_tag,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
         "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
         "wx_map_more_people" to R.string.wx_map_more_people,
@@ -5182,7 +5274,9 @@ object S {
         "wx_feed_compose_hint" to R.string.wx_feed_compose_hint,
         "wx_feed_publish" to R.string.wx_feed_publish,
         "wx_feed_refresh" to R.string.wx_feed_refresh,
+        "wx_feed_refresh_dynamic" to R.string.wx_feed_refresh_dynamic,
         "wx_feed_section_title" to R.string.wx_feed_section_title,
+        "wx_feed_sorted_by_time" to R.string.wx_feed_sorted_by_time,
         "wx_feed_empty" to R.string.wx_feed_empty,
         "wx_feed_image_placeholder" to R.string.wx_feed_image_placeholder,
         "wx_feed_video_placeholder" to R.string.wx_feed_video_placeholder,
@@ -5215,6 +5309,7 @@ object S {
         "wx_activity_confirm" to R.string.wx_activity_confirm,
         "wx_activity_recruit" to R.string.wx_activity_recruit,
         "wx_activity_pick_manual" to R.string.wx_activity_pick_manual,
+        "wx_activity_pick_cap" to R.string.wx_activity_pick_cap,
         "wx_activity_build_group" to R.string.wx_activity_build_group,
         "wx_activity_onsite" to R.string.wx_activity_onsite,
         "wx_activity_end" to R.string.wx_activity_end,
@@ -5234,7 +5329,6 @@ object S {
         "wx_person_field_notes" to R.string.wx_person_field_notes,
         "wx_person_unknown" to R.string.wx_person_unknown,
         "wx_nearby_stats" to R.string.wx_nearby_stats,
-        "wx_nearby_stats_breakdown" to R.string.wx_nearby_stats_breakdown,
         "wx_nearby_cat_all" to R.string.wx_nearby_cat_all,
         "wx_nearby_cat_new" to R.string.wx_nearby_cat_new,
         "wx_nearby_cat_greeted_me" to R.string.wx_nearby_cat_greeted_me,
@@ -5242,7 +5336,6 @@ object S {
         "wx_nearby_cat_unread" to R.string.wx_nearby_cat_unread,
         "wx_nearby_cat_promoted" to R.string.wx_nearby_cat_promoted,
         "wx_nearby_filter_empty" to R.string.wx_nearby_filter_empty,
-        "wx_nearby_view_profile" to R.string.wx_nearby_view_profile,
         "wx_nearby_profile_hint" to R.string.wx_nearby_profile_hint,
         "wx_nearby_menu_view" to R.string.wx_nearby_menu_view,
         "wx_nearby_stats_plain" to R.string.wx_nearby_stats_plain,
@@ -5380,6 +5473,8 @@ object S {
         "wx_nearby_elapsed_label" to R.string.wx_nearby_elapsed_label,
         "wx_nearby_elapsed_value" to R.string.wx_nearby_elapsed_value,
         "wx_nearby_worldbook_text" to R.string.wx_nearby_worldbook_text,
+        "wx_nearby_refresh_random_text" to R.string.wx_nearby_refresh_random_text,
+        "wx_nearby_refresh_moods_text" to R.string.wx_nearby_refresh_moods_text,
         "wx_nearby_worldbook_confirm" to R.string.wx_nearby_worldbook_confirm,
         "wx_map_menu_context" to R.string.wx_map_menu_context,
         "wx_map_ctx_title" to R.string.wx_map_ctx_title,
@@ -5398,9 +5493,73 @@ object S {
         "wx_time_behind_title" to R.string.wx_time_behind_title,
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
+        "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
+        "wx_branch_list_title" to R.string.wx_branch_list_title,
+        "wx_branch_list_empty" to R.string.wx_branch_list_empty,
+        "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
+        "wx_branch_create_title" to R.string.wx_branch_create_title,
+    )
+    private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_branch_create_base" to R.string.wx_branch_create_base,
+        "wx_branch_create_anchor" to R.string.wx_branch_create_anchor,
+        "wx_branch_create_anchor_fmt" to R.string.wx_branch_create_anchor_fmt,
+        "wx_branch_create_anchor_empty" to R.string.wx_branch_create_anchor_empty,
+        "wx_branch_create_prefix" to R.string.wx_branch_create_prefix,
+        "wx_branch_create_filter" to R.string.wx_branch_create_filter,
+        "wx_branch_create_filter_hint" to R.string.wx_branch_create_filter_hint,
+        "wx_branch_create_filter_floors" to R.string.wx_branch_create_filter_floors,
+        "wx_branch_create_materials" to R.string.wx_branch_create_materials,
+        "wx_branch_create_profile" to R.string.wx_branch_create_profile,
+        "wx_branch_create_profile_empty" to R.string.wx_branch_create_profile_empty,
+        "wx_branch_create_chats" to R.string.wx_branch_create_chats,
+        "wx_branch_create_chats_off" to R.string.wx_branch_create_chats_off,
+        "wx_branch_create_start" to R.string.wx_branch_create_start,
+        "wx_branch_create_failed" to R.string.wx_branch_create_failed,
+        "wx_branch_ctx_entry" to R.string.wx_branch_ctx_entry,
+        "wx_branch_ctx_title" to R.string.wx_branch_ctx_title,
+        "wx_branch_ctx_hint" to R.string.wx_branch_ctx_hint,
+        "wx_branch_window_title" to R.string.wx_branch_window_title,
+        "wx_branch_status_unmerged" to R.string.wx_branch_status_unmerged,
+        "wx_branch_status_merged" to R.string.wx_branch_status_merged,
+        "wx_branch_prefix_divider" to R.string.wx_branch_prefix_divider,
+        "wx_branch_prefix_readonly" to R.string.wx_branch_prefix_readonly,
+        "wx_branch_merge_entry" to R.string.wx_branch_merge_entry,
+        "wx_branch_merge_title" to R.string.wx_branch_merge_title,
+        "wx_branch_merge_range" to R.string.wx_branch_merge_range,
+        "wx_branch_merge_generate" to R.string.wx_branch_merge_generate,
+        "wx_branch_merge_regenerate" to R.string.wx_branch_merge_regenerate,
+        "wx_branch_merge_write" to R.string.wx_branch_merge_write,
+        "wx_branch_merge_working" to R.string.wx_branch_merge_working,
+        "wx_branch_merge_failed" to R.string.wx_branch_merge_failed,
+        "wx_branch_merge_done" to R.string.wx_branch_merge_done,
+        "wx_branch_merge_done_generic" to R.string.wx_branch_merge_done_generic,
+        "wx_branch_merge_recap_label" to R.string.wx_branch_merge_recap_label,
+        "wx_branch_merge_points_label" to R.string.wx_branch_merge_points_label,
+        "wx_branch_merge_write_failed" to R.string.wx_branch_merge_write_failed,
+        "wx_branch_merge_main_busy" to R.string.wx_branch_merge_main_busy,
+        "wx_branch_merge_no_floors" to R.string.wx_branch_merge_no_floors,
+        "wx_branch_merge_recap_empty" to R.string.wx_branch_merge_recap_empty,
+        "wx_branch_undo" to R.string.wx_branch_undo,
+        "wx_branch_undo_title" to R.string.wx_branch_undo_title,
+        "wx_branch_undo_confirm" to R.string.wx_branch_undo_confirm,
+        "wx_branch_undo_done" to R.string.wx_branch_undo_done,
+        "wx_branch_undo_failed" to R.string.wx_branch_undo_failed,
+        "wx_branch_delete_title" to R.string.wx_branch_delete_title,
+        "wx_branch_delete_message" to R.string.wx_branch_delete_message,
+        "wx_branch_list_desc_unmerged" to R.string.wx_branch_list_desc_unmerged,
+        "wx_branch_list_desc_merged" to R.string.wx_branch_list_desc_merged,
+        "wx_prompt_story_branch_summary_label" to R.string.wx_prompt_story_branch_summary_label,
+        "wx_branch_loading_failed" to R.string.wx_branch_loading_failed,
+        "wx_branch_delete" to R.string.wx_branch_delete,
+        "wx_branch_activity_thinking" to R.string.wx_branch_activity_thinking,
+        "wx_branch_activity_streaming" to R.string.wx_branch_activity_streaming,
+        "wx_branch_activity_ready" to R.string.wx_branch_activity_ready,
+        "wx_branch_activity_failed" to R.string.wx_branch_activity_failed,
+        "wx_branch_create_group_profile" to R.string.wx_branch_create_group_profile,
+        "wx_branch_create_group_profile_empty" to R.string.wx_branch_create_group_profile_empty,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2679).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2757).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -5410,6 +5569,7 @@ object S {
         putAll(fallbackZhChunk6())
         putAll(fallbackZhChunk7())
         putAll(fallbackZhChunk8())
+        putAll(fallbackZhChunk9())
     }
     private fun fallbackZhChunk0(): Map<String, String> = mapOf(
         "chatvm_recover_unsaved" to "上次修改未能保存，已恢复到最近保存的会话",
@@ -7288,7 +7448,16 @@ object S {
         "wx_error_parse_failed" to "回复无法解析为消息，请重试",
         "wx_error_preset_mode_unreadable" to "强力破限模式的预设读不出（未选择或副本损坏），请重新选择，或在微信「提示词」设置里关闭强力破限模式",
         "wx_error_data_unreadable" to "手机数据文件读取失败，本次操作已取消（没有写入任何内容），请先备份数据",
-        "wx_error_data_incompatible" to "本对话的微信数据与当前版本不兼容，已跳过读取（原数据保留，不会被覆盖）。建议新建对话；「清除本对话微信数据」功能暂未提供",
+        "wx_error_data_incompatible" to "本对话的微信数据与当前版本不兼容，已跳过读取（原数据保留，不会被覆盖）。可在「我 → 数据」里清除后重建",
+        "wx_settings_data" to "数据",
+        "wx_data_clear_title" to "清除本对话微信数据",
+        "wx_data_clear_desc" to "联系人、聊天、朋友圈、地图与附近的人等全部清空；「我」的身份与微信设置保留",
+        "wx_clear_data_title" to "清除微信数据",
+        "wx_clear_data_text" to "将永久删除本对话的微信内容：联系人、私聊与群聊、朋友圈、附近的人、地图、同城动态、钱包与攻略等。此操作不可恢复。正文里已有的微信内容会在下次同步时重新导入",
+        "wx_clear_data_media" to "同时删除本对话的媒体文件（聊天图片、通话画面、朋友圈配图、联系人与附近的人头像）",
+        "wx_clear_data_confirm" to "清除",
+        "wx_clear_data_done" to "微信数据已清除",
+        "wx_clear_data_failed" to "清除失败，请稍后重试",
         "wx_error_time_not_synced" to "微信时间还未同步，先回正文聊一轮或手动设置时间",
         "wx_story_unrouted" to "正文里有 %1\$d 段微信消息找不到对应的联系人或群聊，已跳过",
         "wx_contact_generate_user_turn" to "请按要求生成联系人。",
@@ -7296,6 +7465,7 @@ object S {
         "wx_avatar_crop" to "裁剪头像",
         "wx_contact_delete_confirm" to "将删除联系人「%1\$s」：聊天窗口和 TA 的朋友圈内容会一并删除。",
         "wx_group_members_count" to "已选 %1\$d 人",
+        "wx_group_members_count_cap" to "已选 %1\$d 人（上限 %2\$d）",
         "wx_moments_publish" to "发布动态",
         "wx_moments_publish_hint" to "此刻的想法…",
         "wx_moments_publish_send" to "发表",
@@ -7514,6 +7684,8 @@ object S {
         "wx_wallet_edit_title" to "修改%1\$s",
         "wx_wallet_user_turn" to "请按规则建立资产档案。",
         "wx_wallet_error_parse" to "资产信息解析失败",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_wallet_no_time" to "更早",
         "wx_wallet_in_redpacket" to "收到红包",
         "wx_wallet_out_redpacket" to "发出红包",
@@ -7524,8 +7696,6 @@ object S {
         "wx_wallet_out_transfer" to "转账",
         "wx_wallet_out_transfer_to" to "转账给 %1\$s",
         "wx_settings_inject" to "微信上下文",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_inject_chat_limit" to "聊天窗口注入条数",
         "wx_inject_moments_section" to "朋友圈",
         "wx_inject_single_section" to "私聊",
@@ -7737,8 +7907,11 @@ object S {
         "wx_nearby_refresh_random" to "刷新随机陌生人",
         "wx_nearby_refresh_worldbook" to "刷新世界书陌生人",
         "wx_nearby_refresh_moods" to "只刷新心情",
+        "wx_nearby_short_random" to "随机路人",
+        "wx_nearby_short_worldbook" to "世界书",
+        "wx_nearby_short_moods" to "刷心情",
         "wx_nearby_refresh_moods_too" to "同时刷新附近人状态",
-        "wx_nearby_empty_guide" to "点上方按钮，生成附近的人",
+        "wx_nearby_empty_guide" to "点下方按钮，生成附近的人",
         "wx_nearby_delete_is_contact" to "已是好友，请到通讯录删除",
         "wx_discover_map_entry" to "地图",
         "wx_discover_nearby_entry" to "附近的人",
@@ -7813,6 +7986,8 @@ object S {
         "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
         "wx_map_feedback_submit" to "提交",
         "wx_map_recenter" to "回到我的位置",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_me_label" to "我",
         "wx_map_me_field_location" to "当前在",
         "wx_map_me_field_homes" to "住处",
@@ -7826,8 +8001,6 @@ object S {
         "wx_map_filter_people_count" to "仅角色 %1\$d",
         "wx_map_filter_home" to "家",
         "wx_map_home_tag" to "家",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_fallback_whole" to "坐标已整图兜底",
         "wx_map_fallback_fixed" to "部分坐标已修正",
         "wx_map_more_people" to "+%1\$d",
@@ -7891,7 +8064,9 @@ object S {
         "wx_feed_compose_hint" to "说点什么…",
         "wx_feed_publish" to "发布",
         "wx_feed_refresh" to "刷新",
-        "wx_feed_section_title" to "附近动态",
+        "wx_feed_refresh_dynamic" to "刷新动态",
+        "wx_feed_section_title" to "最新动态",
+        "wx_feed_sorted_by_time" to "按时间排序",
         "wx_feed_empty" to "还没有动态，点「刷新」让附近的人发几条",
         "wx_feed_image_placeholder" to "配图待生成",
         "wx_feed_video_placeholder" to "视频待生成",
@@ -7903,14 +8078,14 @@ object S {
         "wx_feed_message" to "发消息",
         "wx_feed_friend_notice" to "对方已经是好友了，去聊天列表找 TA 聊吧",
         "wx_feed_muted_note" to "已注销",
-        "wx_activity_title" to "活动",
+        "wx_activity_title" to "附近活动",
         "wx_activity_publish" to "发布活动",
         "wx_activity_empty" to "还没有活动，发一个把附近的人聚起来",
         "wx_activity_open_tag" to "报名中",
         "wx_activity_live_tag" to "进行中",
         "wx_activity_ended_tag" to "已结束",
         "wx_activity_group_tag" to "已建群",
-        "wx_activity_people_count" to "人数 %1\$d/%2\$d",
+        "wx_activity_people_count" to "已报名 %1\$d/%2\$d",
         "wx_activity_organizer" to "%1\$s 发起",
         "wx_activity_name_hint" to "活动主题",
         "wx_activity_desc_hint" to "活动说明（做什么、要带什么）",
@@ -7924,6 +8099,7 @@ object S {
         "wx_activity_confirm" to "发布",
         "wx_activity_recruit" to "召集伙伴",
         "wx_activity_pick_manual" to "手动选人",
+        "wx_activity_pick_cap" to "已选 %1\$d / 最多 %2\$d 人",
         "wx_activity_build_group" to "建活动群",
         "wx_activity_onsite" to "去现场",
         "wx_activity_end" to "结束",
@@ -7943,7 +8119,6 @@ object S {
         "wx_person_field_notes" to "最近动态",
         "wx_person_unknown" to "资料待补充",
         "wx_nearby_stats" to "附近 %1\$d 人 · 女 %2\$d · 男 %3\$d",
-        "wx_nearby_stats_breakdown" to "新 %1\$d · 打招呼 %2\$d · 有新消息 %3\$d",
         "wx_nearby_cat_all" to "全部",
         "wx_nearby_cat_new" to "新生成",
         "wx_nearby_cat_greeted_me" to "我打过招呼",
@@ -7951,7 +8126,6 @@ object S {
         "wx_nearby_cat_unread" to "有新消息",
         "wx_nearby_cat_promoted" to "已转正",
         "wx_nearby_filter_empty" to "没有符合条件的人",
-        "wx_nearby_view_profile" to "看档案",
         "wx_nearby_profile_hint" to "点卡片查看完整档案",
         "wx_nearby_menu_view" to "看档案",
         "wx_nearby_stats_plain" to "附近 %1\$d 人",
@@ -7975,8 +8149,8 @@ object S {
         "wx_nearby_refresh_notice_title" to "附近的人有更新",
         "wx_nearby_new_moments" to "新朋友圈 ×%1\$d",
         "wx_nearby_new_moments_entry" to "看朋友圈（%1\$d 条新帖）",
-        "wx_nearby_edge_setting" to "灰色人群",
-        "wx_nearby_edge_hint" to "关闭后不再生成灰色 / 违法来意的人，解析到的一律丢弃",
+        "wx_nearby_edge_setting" to "灰色/违法人群",
+        "wx_nearby_edge_hint" to "关闭后不再生成带违法成分的人；推销、微商等合法营生照常出现",
         "wx_nearby_menu_ctx_gen" to "生成新人的材料",
         "wx_nearby_menu_ctx_refresh" to "刷新心情的材料",
         "wx_nearby_ctx_gen_title" to "生成新人上下文注入",
@@ -8036,8 +8210,8 @@ object S {
         "wx_person_field_social_class" to "社会阶层",
         "wx_person_field_shade" to "人群深浅",
         "wx_shade_none" to "普通",
-        "wx_shade_gray" to "灰色行业",
-        "wx_shade_dark" to "违法",
+        "wx_shade_gray" to "灰色（带违法成分）",
+        "wx_shade_dark" to "黑色（明确违法）",
         "wx_person_field_intent" to "来意",
         "wx_person_field_secret" to "秘密",
         "wx_person_field_catchphrase" to "口头禅",
@@ -8086,9 +8260,11 @@ object S {
         "wx_hi_incoming_accept" to "同意",
         "wx_hi_incoming_decline" to "婉拒",
         "wx_hi_incoming_declined_note" to "你婉拒了对方的好友申请",
-        "wx_nearby_elapsed_label" to "本次刷新后时间会过去多久",
+        "wx_nearby_elapsed_label" to "过去多久",
         "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
-        "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去了多久」让世界快进对应的一段时间。",
+        "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去多久」让世界快进对应的一段时间。",
+        "wx_nearby_refresh_random_text" to "从随机路人池刷新：没勾「保留」的人会被换掉，勾着的人留下；空白新人会自动打上「保留」标签。选「过去多久」可以让世界快进一段时间。",
+        "wx_nearby_refresh_moods_text" to "只重刷现有附近人的心情与近况，不生成新人。时间填 0 = 不快进，按当前时间刷新。",
         "wx_nearby_worldbook_confirm" to "开始刷新",
         "wx_map_menu_context" to "地图上下文注入",
         "wx_map_ctx_title" to "地图上下文注入",
@@ -8107,5 +8283,69 @@ object S {
         "wx_time_behind_title" to "正文时间落后于微信",
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
+        "wx_branch_entry_menu" to "开启剧情分支",
+        "wx_branch_list_title" to "剧情分支",
+        "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
+        "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
+        "wx_branch_create_title" to "剧情分支 · 创建",
+    )
+    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_branch_create_base" to "正文会话",
+        "wx_branch_create_anchor" to "锚点楼层",
+        "wx_branch_create_anchor_fmt" to "第 %1\$d 楼 / 共 %2\$d 楼",
+        "wx_branch_create_anchor_empty" to "该主线会话还没有楼层",
+        "wx_branch_create_prefix" to "带入正文前缀：%1\$d 楼",
+        "wx_branch_create_filter" to "按剧情上下文设置过滤前缀",
+        "wx_branch_create_filter_hint" to "使用微信「故事设置」里的层数与标签过滤（可在 我→故事设置 调整）",
+        "wx_branch_create_filter_floors" to "最近 %1\$d 层",
+        "wx_branch_create_materials" to "带入材料",
+        "wx_branch_create_profile" to "角色档案：%1\$s",
+        "wx_branch_create_profile_empty" to "角色档案：无",
+        "wx_branch_create_chats" to "微信聊天记录：%1\$d 条（最近 %2\$d 天）",
+        "wx_branch_create_chats_off" to "微信聊天记录：不带入",
+        "wx_branch_create_start" to "创建并开始",
+        "wx_branch_create_failed" to "创建剧情分支失败：%1\$s",
+        "wx_branch_ctx_entry" to "上下文设置",
+        "wx_branch_ctx_title" to "分支上下文注入",
+        "wx_branch_ctx_hint" to "控制创建分支时冻结进分支的微信聊天记录（天数 / 条数）以及分支总结任务读取的材料。世界书与正文内容走正文自己的设置，不受这里控制",
+        "wx_branch_window_title" to "剧情分支 · %1\$s",
+        "wx_branch_status_unmerged" to "未合并",
+        "wx_branch_status_merged" to "已合并到第 %1\$d 楼",
+        "wx_branch_prefix_divider" to "── 分支从这里开始（正文 %1\$d 楼）──",
+        "wx_branch_prefix_readonly" to "前缀快照只读",
+        "wx_branch_merge_entry" to "融入正文",
+        "wx_branch_merge_title" to "融入正文",
+        "wx_branch_merge_range" to "总结范围：第 %1\$d 楼 ~ 第 %2\$d 楼",
+        "wx_branch_merge_generate" to "生成总结",
+        "wx_branch_merge_regenerate" to "重新生成总结",
+        "wx_branch_merge_write" to "写入正文",
+        "wx_branch_merge_working" to "正在总结…",
+        "wx_branch_merge_failed" to "总结失败：%1\$s",
+        "wx_branch_merge_done" to "已融入正文 · 第 %1\$d 楼",
+        "wx_branch_merge_done_generic" to "已融入正文",
+        "wx_branch_merge_recap_label" to "回顾正文（可编辑）",
+        "wx_branch_merge_points_label" to "要点",
+        "wx_branch_merge_write_failed" to "写入正文失败：%1\$s",
+        "wx_branch_merge_main_busy" to "正文正在生成，请稍后再试",
+        "wx_branch_merge_no_floors" to "还没有可融入的新楼层",
+        "wx_branch_merge_recap_empty" to "回顾正文不能为空",
+        "wx_branch_undo" to "撤销合并",
+        "wx_branch_undo_title" to "撤销上次合并",
+        "wx_branch_undo_confirm" to "会删除主线末尾对应的那条旁白楼，并把分支合并进度退回到上一次。",
+        "wx_branch_undo_done" to "已撤销上次合并",
+        "wx_branch_undo_failed" to "撤销失败：%1\$s",
+        "wx_branch_delete_title" to "删除剧情分支",
+        "wx_branch_delete_message" to "确定删除「%1\$s」的这条剧情分支吗？主线已融入的旁白楼不会被删除。",
+        "wx_branch_list_desc_unmerged" to "%1\$s · 未合并",
+        "wx_branch_list_desc_merged" to "%1\$s · 已合并到第 %2\$d 楼",
+        "wx_prompt_story_branch_summary_label" to "剧情分支总结提示词",
+        "wx_branch_loading_failed" to "读取剧情分支失败：%1\$s",
+        "wx_branch_delete" to "删除",
+        "wx_branch_activity_thinking" to "正在思考…",
+        "wx_branch_activity_streaming" to "正在流式传输",
+        "wx_branch_activity_ready" to "最新楼层已生成",
+        "wx_branch_activity_failed" to "生成失败",
+        "wx_branch_create_group_profile" to "群聊档案：%1\$s",
+        "wx_branch_create_group_profile_empty" to "群聊档案：无",
     )
 }

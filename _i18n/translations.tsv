@@ -1701,7 +1701,7 @@ wx_error_contact_parse	Failed to parse contacts. Try again.	連絡先の解析�
 wx_error_parse_failed	Reply could not be parsed into messages. Try again.	返信をメッセージとして解析できませんでした。再試行してください。	답장을 메시지로 파싱하지 못했습니다. 다시 시도하세요.
 wx_error_preset_mode_unreadable	The mode preset cannot be read (not chosen or the copy is broken). Pick it again, or turn off Unlocked preset mode in WeChat 「Prompts」 settings	プリセットモードのプリセットを読み込めません（未選択またはコピー破損）。選び直すか、WeChatの「プロンプト」設定で強力破限モードをオフにしてください	프리셋 모드의 프리셋을 읽을 수 없습니다(미선택 또는 복사본 손상). 다시 고르거나 WeChat 「프롬프트」 설정에서 강력 해제 모드를 끄세요
 wx_error_data_unreadable	The phone data file could not be read. Nothing was written; back up your data first	スマホのデータファイルを読み込めませんでした。何も書き込まれていません。先にデータをバックアップしてください	휴대폰 데이터 파일을 읽을 수 없습니다. 아무것도 기록되지 않았으니 먼저 데이터를 백업하세요
-wx_error_data_incompatible	This conversation's WeChat data is incompatible with the current version and was skipped (the stored file is kept, not overwritten). Start a new conversation; clearing this conversation's WeChat data is not available yet	この会話のWeChatデータは現在のバージョンと互換性がないため、読み込みをスキップしました（保存済みデータは保持され、上書きされません）。新しい会話を開始してください。「この会話のWeChatデータを消去」機能はまだ提供されていません	이 대화의 WeChat 데이터가 현재 버전과 호환되지 않아 읽기를 건너뛰었습니다(저장된 데이터는 보존되며 덮어쓰지 않습니다). 새 대화를 시작해 주세요. '이 대화의 WeChat 데이터 지우기' 기능은 아직 제공되지 않습니다
+wx_error_data_incompatible	This conversation's WeChat data is incompatible with the current version and was skipped (the stored file is kept, not overwritten). Clear and rebuild it in Me → Data.	この会話のWeChatデータは現在のバージョンと互換性がないため、読み込みをスキップしました（保存済みデータは保持され、上書きされません）。「私 → データ」から消去して作り直せます。	이 대화의 WeChat 데이터가 현재 버전과 호환되지 않아 읽기를 건너뛰었습니다(저장된 데이터는 보존되며 덮어쓰지 않습니다). '나 → 데이터'에서 지우고 다시 만들 수 있습니다.
 wx_error_time_not_synced	The WeChat clock is not synced yet; chat one round in the story first or set the time manually	WeChatの時刻がまだ未同期です。本文で一輪会話するか、手動で時刻を設定してください	위챗 시간이 아직 동기화되지 않았습니다. 본문에서 한 차례 대화하거나 직접 시간을 설정하세요
 wx_story_unrouted	%1$d WeChat passage(s) in the story name no contact or group on the phone and were skipped	本文の微信メッセージ %1$d 件は電話帳・グループに該当する名前がなく、スキップしました	본문의 위챗 메시지 %1$d개가 연락처나 그룹과 일치하지 않아 건너뛰었습니다
 wx_contact_generate_user_turn	Generate the contacts as instructed.	指示に従って連絡先を生成してください。	지시에 따라 연락처를 생성하세요.
@@ -1709,6 +1709,7 @@ wx_avatar_change	Change avatar	アバターを変更	프로필 사진 변경
 wx_avatar_crop	Crop avatar	アバターを切り抜く	프로필 사진 자르기
 wx_contact_delete_confirm	"%1$s" will be deleted together with the chat window and all of their moments content.	「%1$s」を削除します。チャットとモーメンツの内容も一緒に削除されます。	"%1$s"을(를) 삭제합니다. 채팅창과 모먼츠 내용도 함께 삭제됩니다.
 wx_group_members_count	%1$d selected	%1$d人を選択	%1$d명 선택
+wx_group_members_count_cap	%1$d selected (limit %2$d)	%1$d人選択（上限%2$d人）	%1$d명 선택 (최대 %2$d명)
 wx_moments_publish	New post	投稿する	새 게시물
 wx_moments_publish_hint	What's on your mind…	今の気分を共有…	지금 생각을 공유…
 wx_moments_publish_send	Post	投稿	게시
@@ -2304,7 +2305,10 @@ wx_nearby_title	People Nearby	近くの人	근처의 사람들
 wx_nearby_refresh_batch	Refresh	入れ替える	새로고침
 wx_nearby_refresh_random	Refresh random strangers	ランダムな見知らぬ人を更新	무작위 낯선 사람 새로고침
 wx_nearby_refresh_worldbook	Refresh world book strangers	世界書の見知らぬ人を更新	월드북 낯선 사람 새로고침
-wx_nearby_empty_guide	Tap the buttons above to generate people nearby	上のボタンを押して近くの人を生成	위 버튼을 눌러 근처 사람을 생성하세요
+wx_nearby_short_random	Random	ランダム	무작위
+wx_nearby_short_worldbook	Worldbook	世界書	월드북
+wx_nearby_short_moods	Moods	気分	기분
+wx_nearby_empty_guide	Tap the buttons below to generate people nearby	下のボタンを押して近くの人を生成	아래 버튼을 눌러 근처 사람을 생성하세요
 wx_nearby_delete_is_contact	Already a friend — delete them from Contacts	すでに友達です。連絡先から削除してください	이미 친구입니다. 주소록에서 삭제하세요
 wx_hi_subtitle	Stranger · temporary chat	陌生人 · 臨時会話	낯선 사람 · 임시 대화
 wx_hi_add_friend	Add friend	加好友	친구 추가
@@ -2456,7 +2460,9 @@ wx_map_residents	Lives here: %1$s	住人：%1$s	거주: %1$s
 wx_feed_compose_hint	What's on your mind…	何かつぶやこう…	무슨 생각을 하고 있나요…
 wx_feed_publish	Post	投稿	게시
 wx_feed_refresh	Refresh	更新	새로고침
-wx_feed_section_title	Nearby feed	近所の投稿	근처 동적
+wx_feed_refresh_dynamic	Refresh feed	フィードを更新	피드 새로고침
+wx_feed_section_title	Latest posts	最新の投稿	최신 동적
+wx_feed_sorted_by_time	Newest first	新しい順	시간순
 wx_feed_empty	No posts yet — tap Refresh to let people nearby speak up	まだ投稿がありません。「更新」で近所の人に書いてもらいましょう	아직 동적이 없어요. '새로고침'을 눌러 근처 사람들에게 쓰게 해보세요
 wx_feed_image_placeholder	Picture pending	画像は生成待ち	이미지 생성 대기 중
 wx_feed_video_placeholder	Video pending	動画は生成待ち	동영상 생성 대기 중
@@ -2468,14 +2474,14 @@ wx_feed_send	Send	送信	보내기
 wx_feed_message	Message	メッセージ	메시지
 wx_feed_friend_notice	This person is already your friend — find them in your chat list	相手はすでに友だちです。チャット一覧から話しかけてください	상대는 이미 친구예요. 채팅 목록에서 찾아보세요
 wx_feed_muted_note	Account gone	退会済み	탈퇴한 계정
-wx_activity_title	Activities	イベント	활동
+wx_activity_title	Nearby activities	近くのイベント	근처 활동
 wx_activity_publish	New activity	イベントを作る	활동 만들기
 wx_activity_empty	No activities yet — host one and gather people nearby	まだイベントがありません。企画して近所の人を集めましょう	아직 활동이 없어요. 하나 만들어 근처 사람들을 모아보세요
 wx_activity_open_tag	Open	募集中	모집 중
 wx_activity_live_tag	Ongoing	進行中	진행 중
 wx_activity_ended_tag	Ended	終了	종료됨
 wx_activity_group_tag	Group created	グループ作成済み	그룹 생성됨
-wx_activity_people_count	%1$d/%2$d people	%1$d/%2$d 人	인원 %1$d/%2$d
+wx_activity_people_count	%1$d/%2$d signed up	%1$d/%2$d 参加	참가 %1$d/%2$d
 wx_activity_organizer	Hosted by %1$s	%1$s が主催	%1$s 주최
 wx_activity_name_hint	Activity title	イベントのタイトル	활동 제목
 wx_activity_desc_hint	What to do, what to bring…	何をするか、持ち物など…	무엇을 할지, 준비물 등…
@@ -2489,6 +2495,7 @@ wx_activity_people_label	Max people	人数上限	최대 인원
 wx_activity_confirm	Publish	作成	게시
 wx_activity_recruit	Recruit	メンバーを集める	모집하기
 wx_activity_pick_manual	Pick people	手動で選ぶ	직접 선택
+wx_activity_pick_cap	%1$d selected / up to %2$d	%1$d人選択／最大%2$d人	%1$d명 선택 / 최대 %2$d명
 wx_activity_build_group	Create group	グループを作る	단체 채팅 만들기
 wx_activity_onsite	Go onsite	現場へ行く	현장 가기
 wx_activity_end	End	終了する	종료
@@ -2508,7 +2515,6 @@ wx_person_field_status	Recently	近況	근황
 wx_person_field_notes	Recent posts	最近の投稿	최근 소식
 wx_person_unknown	No profile yet	プロフィール未登録	프로필 미등록
 wx_nearby_stats	%1$d people nearby · %2$d women · %3$d men	近くに %1$d 人 · 女性 %2$d · 男性 %3$d	근처 %1$d명 · 여성 %2$d · 남성 %3$d
-wx_nearby_stats_breakdown	New %1$d · Greeted %2$d · New messages %3$d	新着 %1$d · 挨拶 %2$d · 新着メッセージ %3$d	새 %1$d · 인사 %2$d · 새 메시지 %3$d
 wx_nearby_cat_all	All	全部	전체
 wx_nearby_cat_new	New	新規生成	새로 생성
 wx_nearby_cat_greeted_me	Greeted by me	自分が挨拶した	내가 인사함
@@ -2516,8 +2522,7 @@ wx_nearby_cat_greeted_by	Greeted me	相手が挨拶した	상대가 인사함
 wx_nearby_cat_unread	New messages	新着メッセージ	새 메시지
 wx_nearby_cat_promoted	Promoted	転正済み	정식 등록됨
 wx_nearby_filter_empty	Nobody matches the filters	条件に合う人はいません	조건에 맞는 사람이 없습니다
-wx_nearby_view_profile	Profile	プロフィールを見る	프로필 보기
-wx_nearby_profile_hint	Tap a card to see the full profile	カードをタップしてプロフィールを表示	카드를 눌러 전체 프로필 보기
+wx_nearby_profile_hint	Tap a card for the full profile	カードをタップしてプロフィール表示	카드를 눌러 전체 프로필 보기
 wx_nearby_menu_view	View profile	プロフィールを見る	프로필 보기
 wx_nearby_stats_plain	%1$d people nearby	近くに %1$d 人	근처 %1$d명
 wx_person_worldbook_profile	World book profile	世界観設定アーカイブ	세계관 설정 프로필
@@ -2540,8 +2545,8 @@ wx_nearby_change_part_posts	%1$d new moments	新着投稿 %1$d 件	새 게시물
 wx_nearby_refresh_notice_title	People nearby updated	近くの人に更新があります	근처 사람 소식 업데이트
 wx_nearby_new_moments	New moments ×%1$d	新着投稿 ×%1$d	새 게시물 ×%1$d
 wx_nearby_new_moments_entry	Moments (%1$d new posts)	朋友圈を見る（新着 %1$d 件）	친구 소식 보기(새 게시물 %1$d개)
-wx_nearby_edge_setting	Gray-area people	グレー層の人々	그레이 인물
-wx_nearby_edge_hint	When off, no gray / illegal-intent people are generated; parsed ones are always dropped	オフにするとグレー / 違法な意図を持つ人物は生成されず、解釈されたものは破棄されます	끄면 회색 / 불법 의도의 인물을 생성하지 않으며, 해석된 것은 모두 버립니다
+wx_nearby_edge_setting	Gray / illegal people	グレー / 違法層	그레이 / 불법 인물
+wx_nearby_edge_hint	When off, people with an illegal underside are no longer generated; lawful promoters and sellers still appear	オフにすると違法性のある人物は生成されません（合法的な営業・勧誘は通常どおり出現します）	끄면 불법 성분이 있는 인물을 생성하지 않습니다. 합법적인 판매·영업은 그대로 등장합니다.
 wx_ctx_character	Character card background	キャラカード背景	캐릭터 카드 배경
 wx_ctx_world_book	World book	世界書	세계서
 wx_ctx_story	Story text	本文プロット	본문 스토리
@@ -2583,8 +2588,8 @@ wx_person_field_schedule	Daily rhythm	生活リズム	생활 리듬
 wx_person_field_social_class	Social class	社会階層	사회 계층
 wx_person_field_shade	Crowd depth	立ち位置	층위
 wx_shade_none	Ordinary	普通	일반
-wx_shade_gray	Gray-area	グレー業種	회색 업종
-wx_shade_dark	Illegal	違法	불법
+wx_shade_gray	Gray (illegal underside)	グレー（違法性あり）	그레이(불법 성분)
+wx_shade_dark	Black (clearly illegal)	ブラック（明確な違法）	블랙(명확한 불법)
 wx_person_field_intent	Intent	来意	내의
 wx_person_field_secret	Secret	秘密	비밀
 wx_person_field_catchphrase	Catchphrase	口ぐせ	입버릇
@@ -2633,11 +2638,13 @@ wx_hi_incoming_text_no_reason	They enjoyed the chat and want to add you as a fri
 wx_hi_incoming_accept	Accept	同意	수락
 wx_hi_incoming_decline	Decline	婉拒	정중히 거절
 wx_hi_incoming_declined_note	You declined their friend request.	相手の友達申請を断りました。	상대의 친구 신청을 거절했습니다.
-wx_nearby_elapsed_label	How much time will pass after this refresh	今回の更新後に時間はどれだけ経過するか	이번 새로고침 후 시간이 얼마나 지날까요
+wx_nearby_elapsed_label	Elapsed time	経過時間	경과 시간
 wx_nearby_refresh_moods	只刷新心情	気分だけ更新	기분만 새로고침
 wx_nearby_refresh_moods_too	同时刷新附近人状态	近くの人の状態も一緒に更新	근처 사람 상태도 함께 새로고침
 wx_nearby_elapsed_value	%1$d h %2$d min	%1$d時間%2$d分	%1$d시간 %2$d분
 wx_nearby_worldbook_text	Scan the world book view for characters that have not appeared yet, and refresh everyone's mood and status. Pick how much time passed to fast-forward the world.	ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。	월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. '경과 시간'을 선택하면 세계가 그만큼 빨리 감깁니다.
+wx_nearby_refresh_random_text	Refresh from the random-passersby pool: anyone not marked Keep is replaced, the kept ones stay, and blank newcomers get a Keep tag automatically. Elapsed time fast-forwards the world.	ランダムな通行人プールから更新します。「保留」にチェックした人は残り、チェックのない人は入れ替わります。空の新規は自動で「保留」タグが付きます。「経過時間」で世界を早送りできます。	무작위 행인 풀에서 새로고침합니다. '보관'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 '보관' 태그가 붙습니다. '경과 시간'으로 세계를 빨리 감을 수 있습니다.
+wx_nearby_refresh_moods_text	Re-roll only the mood and status of the people already nearby; no new people are generated. Time 0 = no fast-forward, refresh at the current time.	今いる近くの人の気分と近況だけを更新します。新しい人は生成しません。時間 0 = 早送りなし、現在の時刻で更新します。	지금 있는 근처 사람의 기분과 근황만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
 wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
@@ -2675,3 +2682,74 @@ wx_nearby_ctx_activity_hint	Group opening and on-site arrival requests carry the
 wx_time_behind_title	Story time is behind WeChat	本文の時刻がWeChatより遅れています	본문 시간이 위챗보다 늦습니다
 wx_time_behind_text	The story's latest floor is dated %1$s, while WeChat's current time is %2$s. Change the story time to WeChat time?	本文の最新フロアの時刻は %1$s、WeChatの現在時刻は %2$s です。本文の時刻をWeChatの時刻に変更しますか？	본문 최신 화의 시간은 %1$s, 위챗 현재 시간은 %2$s입니다. 본문 시간을 위챗 시간으로 바꿀까요?
 wx_time_behind_fix	Use WeChat time	WeChatの時刻に合わせる	위챗 시간으로
+wx_settings_data	Data	データ	데이터
+wx_data_clear_title	Clear this conversation's WeChat data	この会話のWeChatデータを消去	이 대화의 WeChat 데이터 지우기
+wx_data_clear_desc	Removes contacts, chats, Moments, the map and People Nearby. Your profile and WeChat settings are kept.	連絡先・チャット・モーメンツ・地図・近くの人はすべて消去されます。「私」のプロフィールとWeChat設定は残ります。	연락처, 채팅, 모멘트, 지도, 근처 사람이 모두 삭제됩니다. '나' 프로필과 WeChat 설정은 유지됩니다.
+wx_clear_data_title	Clear WeChat data	WeChatデータを消去	WeChat 데이터 지우기
+wx_clear_data_text	Permanently deletes this conversation's WeChat content: contacts, chats, Moments, People Nearby, the map, local feed, wallet and analyses. This cannot be undone. WeChat content already written in the story will be imported again on the next sync.	この会話のWeChat内容（連絡先・チャット・モーメンツ・近くの人・地図・ローカルフィード・財布・分析など）を完全に削除します。元に戻せません。ストーリー内のWeChat内容は次回の同期時に再インポートされます。	이 대화의 WeChat 콘텐츠(연락처, 채팅, 모멘트, 근처 사람, 지도, 로컬 피드, 지갑, 분석 등)를 영구 삭제합니다. 되돌릴 수 없습니다. 스토리에 이미 있는 WeChat 내용은 다음 동기화 때 다시 가져옵니다.
+wx_clear_data_media	Also delete this conversation's media files (chat images, call frames, Moments pictures, contact and nearby avatars)	この会話のメディアファイルも削除（チャット画像・通話フレーム・モーメンツ画像・連絡先と近くの人のアバター）	이 대화의 미디어 파일도 삭제(채팅 이미지, 통화 프레임, 모멘트 사진, 연락처 및 근처 사람 아바타)
+wx_clear_data_confirm	Clear	消去	지우기
+wx_clear_data_done	WeChat data cleared	WeChatデータを消去しました	WeChat 데이터를 지웠습니다
+wx_clear_data_failed	Failed to clear, try again later	消去に失敗しました。後でもう一度お試しください	지우기에 실패했습니다. 잠시 후 다시 시도해 주세요
+wx_branch_entry_menu	Start story branch	ストーリーブランチを開始	스토리 브랜치 시작
+wx_branch_list_title	Story branches	ストーリーブランチ	스토리 브랜치
+wx_branch_list_empty	No story branches yet. Open the "⋯" menu in a one-on-one, group, or stranger chat and tap "Start story branch" to create one.	まだストーリーブランチはありません。1対1、グループ、または見知らぬ人とのチャットの「⋯」メニューから「ストーリーブランチを開始」で作成できます。	아직 스토리 브랜치가 없습니다. 1:1, 그룹 또는 낯선 사람 채팅의 "⋯" 메뉴에서 "스토리 브랜치 시작"을 눌러 만드세요.
+wx_branch_entry_list_desc	Write a separate story with a character or group chat, then settle it into the main story	キャラクターやグループチャットと独立したストーリーを書き、後で本編にまとめられます	캐릭터 또는 그룹 채팅과 별도의 스토리를 쓰고 나중에 본편에 합칠 수 있습니다
+wx_branch_create_title	New story branch	ストーリーブランチ · 作成	스토리 브랜치 · 만들기
+wx_branch_create_base	Main story session	本編セッション	본편 세션
+wx_branch_create_anchor	Anchor floor	アンカー階層	기준 층
+wx_branch_create_anchor_fmt	Floor %1$d / %2$d	第 %1$d 階 / 全 %2$d 階	%1$d번 층 / 총 %2$d층
+wx_branch_create_anchor_empty	This session has no floors yet	このセッションにはまだ階層がありません	이 세션에는 아직 층이 없습니다
+wx_branch_create_prefix	Main story prefix: %1$d floors	本編の前置き：%1$d 階	본편 접두사: %1$d층
+wx_branch_create_filter	Filter prefix by story-context settings	ストーリーコンテキスト設定で前置きを絞る	스토리 컨텍스트 설정으로 접두사 거르기
+wx_branch_create_filter_hint	Uses the floor count and tag filter from WeChat "Story settings" (adjust under Me → Story settings)	WeChatの「ストーリー設定」の階層数とタグフィルターを使います（我→ストーリー設定で調整）	WeChat "스토리 설정"의 층 수와 태그 필터를 사용합니다 (나 → 스토리 설정에서 조정)
+wx_branch_create_filter_floors	Latest %1$d floors	直近 %1$d 階	최근 %1$d층
+wx_branch_create_materials	Materials to include	取り込む材料	가져올 자료
+wx_branch_create_profile	Character profile: %1$s	キャラクター設定：%1$s	캐릭터 프로필: %1$s
+wx_branch_create_profile_empty	Character profile: none	キャラクター設定：なし	캐릭터 프로필: 없음
+wx_branch_create_chats	WeChat chat history: %1$d messages (last %2$d days)	WeChatチャット履歴：%1$d件（直近%2$d日）	WeChat 채팅 기록: %1$d개 (최근 %2$d일)
+wx_branch_create_chats_off	WeChat chat history: none	WeChatチャット履歴：取り込まない	WeChat 채팅 기록: 가져오지 않음
+wx_branch_create_start	Create and start	作成して開始	만들고 시작
+wx_branch_create_failed	Failed to create branch: %1$s	ブランチの作成に失敗：%1$s	브랜치 생성 실패: %1$s
+wx_branch_ctx_entry	Context settings	コンテキスト設定	컨텍스트 설정
+wx_branch_ctx_title	Branch context injection	ブランチのコンテキスト注入	브랜치 컨텍스트 주입
+wx_branch_ctx_hint	Controls the WeChat chat history frozen into a new branch (days / limit) and the materials read by the branch summary task. World books and story content follow the main story settings.	ブランチ作成時に凍結するWeChatチャット履歴（日数／件数）と、ブランチ要約タスクが読む材料を制御します。世界書と本編内容は本編の設定に従います。	브랜치를 만들 때 고정되는 WeChat 채팅 기록(일수/개수)과 브랜치 요약 작업이 읽는 자료를 제어합니다. 세계관 책과 본편 내용은 본편 설정을 따릅니다.
+wx_branch_window_title	Story branch · %1$s	ストーリーブランチ · %1$s	스토리 브랜치 · %1$s
+wx_branch_status_unmerged	Not merged	未統合	미병합
+wx_branch_status_merged	Merged up to floor %1$d	第 %1$d 階まで統合済み	%1$d층까지 병합됨
+wx_branch_prefix_divider	── Branch starts here (main story floor %1$d) ──	── ブランチはここから（本編 %1$d 階）──	── 브랜치는 여기서 시작 (본편 %1$d층) ──
+wx_branch_prefix_readonly	Prefix snapshot is read-only	前置きスナップショットは読み取り専用	접두사 스냅샷은 읽기 전용
+wx_branch_merge_entry	Merge into story	本編に統合	본편에 병합
+wx_branch_merge_title	Merge into story	本編に統合	본편에 병합
+wx_branch_merge_range	Summary range: floors %1$d–%2$d	要約範囲：第 %1$d 階～第 %2$d 階	요약 범위: %1$d층 ~ %2$d층
+wx_branch_merge_generate	Generate summary	要約を生成	요약 생성
+wx_branch_merge_regenerate	Regenerate summary	要約を再生成	요약 다시 생성
+wx_branch_merge_write	Write to story	本編に書き込む	본편에 쓰기
+wx_branch_merge_working	Summarizing...	要約中…	요약 중…
+wx_branch_merge_failed	Summary failed: %1$s	要約に失敗：%1$s	요약 실패: %1$s
+wx_branch_merge_done	Merged into story · floor %1$d	本編に統合しました · 第 %1$d 階	본편에 병합됨 · %1$d층
+wx_branch_merge_done_generic	Merged into story	本編に統合しました	본편에 병합됨
+wx_branch_merge_recap_label	Recap text (editable)	回想本文（編集可）	요약 본문(편집 가능)
+wx_branch_merge_points_label	Key points	要点	핵심 요점
+wx_branch_merge_write_failed	Failed to write to story: %1$s	本編への書き込みに失敗：%1$s	본편 쓰기 실패: %1$s
+wx_branch_merge_main_busy	The main story is generating; try again later	本編を生成中です。後でもう一度お試しください	본편을 생성 중입니다. 나중에 다시 시도하세요
+wx_branch_merge_no_floors	No new branch floors to merge	統合できる新しい階層がありません	병합할 새 층이 없습니다
+wx_branch_merge_recap_empty	Recap cannot be empty	回想本文は空にできません	요약 본문은 비울 수 없습니다
+wx_branch_undo	Undo merge	統合を元に戻す	병합 취소
+wx_branch_undo_title	Undo last merge	最後の統合を元に戻す	마지막 병합 취소
+wx_branch_undo_confirm	This deletes the matching narrator floor from the main story and rolls the branch merge progress back one step.	本編末尾の対応するナレーション階層を削除し、ブランチの統合進捗を1つ前に戻します。	본편 끝의 해당 나레이션 층을 삭제하고 브랜치 병합 진행을 한 단계 뒤로 돌립니다.
+wx_branch_undo_done	Last merge undone	最後の統合を元に戻しました	마지막 병합을 취소했습니다
+wx_branch_undo_failed	Undo failed: %1$s	元に戻すのに失敗：%1$s	취소 실패: %1$s
+wx_branch_delete_title	Delete story branch	ストーリーブランチを削除	스토리 브랜치 삭제
+wx_branch_delete_message	Delete this story branch for "%1$s"? Narrator floors already merged into the main story are not removed.	「%1$s」のこのストーリーブランチを削除しますか？本編に統合済みのナレーション階層は削除されません。	"%1$s"의 이 스토리 브랜치를 삭제할까요? 본편에 이미 병합된 나레이션 층은 삭제되지 않습니다.
+wx_branch_list_desc_unmerged	%1$s · Not merged	%1$s · 未統合	%1$s · 미병합
+wx_branch_list_desc_merged	%1$s · Merged up to floor %2$d	%1$s · 第 %2$d 階まで統合済み	%1$s · %2$d층까지 병합됨
+wx_prompt_story_branch_summary_label	Story branch summary prompt	ストーリーブランチ要約プロンプト	스토리 브랜치 요약 프롬프트
+wx_branch_loading_failed	Failed to load the branch: %1$s	ブランチの読み込みに失敗：%1$s	브랜치 읽기 실패: %1$s
+wx_branch_delete	Delete	削除	삭제
+wx_branch_activity_thinking	Thinking…	思考中…	생각 중…
+wx_branch_activity_streaming	Streaming…	ストリーミング中	스트리밍 중
+wx_branch_activity_ready	New floor ready	最新の階層が生成されました	새 최신 층 생성됨
+wx_branch_activity_failed	Generation failed	生成に失敗しました	생성 실패
+wx_branch_create_group_profile	Group profile: %1$s	グループ設定：%1$s	그룹 프로필: %1$s
+wx_branch_create_group_profile_empty	Group profile: none	グループ設定：なし	그룹 프로필: 없음
