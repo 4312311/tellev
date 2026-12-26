@@ -2916,7 +2916,4 @@
     <string name="wx_activity_gender_female">女性のみ</string>
     <string name="wx_activity_gender_ratio">比率指定</string>
     <string name="wx_activity_gender_ratio_fmt">男 %1$d : 女 %2$d</string>
-    <string name="wx_activity_gender_male_short">男</string>
-    <string name="wx_activity_gender_female_short">女</string>
-    <string name="wx_activity_group_building">グループ作成中…</string>
 </resources>

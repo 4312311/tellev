@@ -4,6 +4,3 @@ wx_activity_gender_male	仅男性
 wx_activity_gender_female	仅女性
 wx_activity_gender_ratio	按比例
 wx_activity_gender_ratio_fmt	男 %1$d : 女 %2$d
-wx_activity_gender_male_short	男
-wx_activity_gender_female_short	女
-wx_activity_group_building	建群中…

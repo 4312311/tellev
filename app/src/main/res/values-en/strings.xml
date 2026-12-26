@@ -2916,7 +2916,4 @@
     <string name="wx_activity_gender_female">Women only</string>
     <string name="wx_activity_gender_ratio">By ratio</string>
     <string name="wx_activity_gender_ratio_fmt">Men %1$d : Women %2$d</string>
-    <string name="wx_activity_gender_male_short">Men</string>
-    <string name="wx_activity_gender_female_short">Women</string>
-    <string name="wx_activity_group_building">Creating group…</string>
 </resources>

@@ -252,9 +252,10 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         placeName: String,
         timeBucket: String,
         maxPeople: Int,
-        genderFilter: String = WechatActivityOps.GENDER_ANY,
-        maleRatio: Int = WechatActivityOps.RATIO_MIN,
-        femaleRatio: Int = WechatActivityOps.RATIO_MIN,
+        /** 性别要求与比例：由发布弹层显式给出（默认值只在弹层初值处定义一次，避免两套默认漂移）。 */
+        genderFilter: String,
+        maleRatio: Int,
+        femaleRatio: Int,
     ) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {

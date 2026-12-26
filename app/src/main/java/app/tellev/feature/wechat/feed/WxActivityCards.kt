@@ -83,8 +83,11 @@ internal fun WxActivityCard(
     val genderText = when (WechatActivityOps.normalizeGenderFilter(activity.genderFilter)) {
         WechatActivityOps.GENDER_MALE_ONLY -> stringResource(R.string.wx_activity_gender_male)
         WechatActivityOps.GENDER_FEMALE_ONLY -> stringResource(R.string.wx_activity_gender_female)
-        WechatActivityOps.GENDER_RATIO ->
-            stringResource(R.string.wx_activity_gender_ratio_fmt, activity.maleRatio, activity.femaleRatio)
+        WechatActivityOps.GENDER_RATIO -> {
+            // 与召集提示词共用同一份收敛后的比例，卡片和 AI 收到的数字不会对不上。
+            val (male, female) = WechatActivityOps.genderRatio(activity)
+            stringResource(R.string.wx_activity_gender_ratio_fmt, male, female)
+        }
         else -> null
     }
     val guideBlink by rememberInfiniteTransition(label = "activity-full-guide").animateFloat(
@@ -201,27 +204,18 @@ internal fun WxActivityCard(
                     )
                     ActivityPill(stringResource(R.string.wx_activity_pick_manual), primary = false, onClick = onPick)
                     if (activity.participantIds.isNotEmpty()) {
-                        when {
-                            // 点过建群：置灰不可点，等请求结束（成功变「已建群」，失败恢复可点）。
-                            building -> ActivityPill(
-                                stringResource(R.string.wx_activity_group_building),
-                                primary = false,
-                                enabled = false,
-                                onClick = {},
-                            )
-                            // 满员：实心品牌绿 + 呼吸闪烁，做召集完后的主引导。
-                            full -> ActivityPill(
-                                stringResource(R.string.wx_activity_build_group),
-                                primary = true,
-                                onClick = onBuildGroup,
-                                modifier = Modifier.alpha(guideBlink),
-                            )
-                            else -> ActivityPill(
-                                stringResource(R.string.wx_activity_build_group),
-                                primary = false,
-                                onClick = onBuildGroup,
-                            )
-                        }
+                        // 三态：点过建群 = 置灰「建群中…」；满员 = 实心品牌绿 + 呼吸闪烁；
+                        // 其余 = 灰描边。enabled=false 时 ActivityPill 自己挡住点击。
+                        ActivityPill(
+                            label = stringResource(
+                                if (building) R.string.wx_activity_building_group
+                                else R.string.wx_activity_build_group,
+                            ),
+                            primary = full && !building,
+                            enabled = !building,
+                            onClick = onBuildGroup,
+                            modifier = if (full && !building) Modifier.alpha(guideBlink) else Modifier,
+                        )
                     }
                 }
                 if (activity.status == WechatActivityOps.STATUS_LIVE) {

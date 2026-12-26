@@ -1758,11 +1758,8 @@ class WechatViewModel(
         val id = _sessionId.value ?: return
         viewModelScope.launch {
             updatePhone { current ->
-                // 2026-12-26：删的是活动群时活动自动结束（清 groupId，不留「进群」死入口）。
-                WechatActivityOps.withGroupDeleted(
-                    current.copy(chats = current.chats.filterNot { it.id == chatId }),
-                    chatId,
-                )
+                // 删的是活动群时活动自动结束（过滤会话 + 清 groupId，一趟完成，不留「进群」死入口）。
+                WechatActivityOps.withChatsRemoved(current, setOf(chatId))
             }
         }
     }

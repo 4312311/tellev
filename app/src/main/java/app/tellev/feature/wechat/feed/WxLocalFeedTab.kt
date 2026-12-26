@@ -444,16 +444,13 @@ private fun ActivityPublishDialog(
                     }
                 }
                 DialogFieldLabel(stringResource(R.string.wx_activity_people_label))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    WxTextButton(text = "−", onClick = { if (maxPeople > WechatActivityOps.MIN_PEOPLE) maxPeople -= 1 })
-                    Text(
-                        "$maxPeople",
-                        fontSize = 17.sp,
-                        color = Wx.fg0,
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                    )
-                    WxTextButton(text = "＋", onClick = { if (maxPeople < WechatActivityOps.MAX_PEOPLE) maxPeople += 1 })
-                }
+                CountStepper(
+                    label = "",
+                    value = maxPeople,
+                    min = WechatActivityOps.MIN_PEOPLE,
+                    max = WechatActivityOps.MAX_PEOPLE,
+                    onChange = { maxPeople = it },
+                )
                 // 召集性别要求：不限 / 仅男性 / 仅女性 / 按比例（比例只在选中「按比例」时出现）。
                 // 只写进召集提示词，app 不按它过滤 AI 的结果。
                 DialogFieldLabel(stringResource(R.string.wx_activity_gender_label))
@@ -476,15 +473,19 @@ private fun ActivityPublishDialog(
                 }
                 if (genderFilter == WechatActivityOps.GENDER_RATIO) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RatioCounter(
-                            label = stringResource(R.string.wx_activity_gender_male_short),
+                        CountStepper(
+                            label = stringResource(R.string.wx_gender_male),
                             value = maleRatio,
+                            min = WechatActivityOps.RATIO_MIN,
+                            max = WechatActivityOps.RATIO_MAX,
                             onChange = { maleRatio = it },
                         )
                         Text(" : ", fontSize = 15.sp, color = Wx.fg1)
-                        RatioCounter(
-                            label = stringResource(R.string.wx_activity_gender_female_short),
+                        CountStepper(
+                            label = stringResource(R.string.wx_gender_female),
                             value = femaleRatio,
+                            min = WechatActivityOps.RATIO_MIN,
+                            max = WechatActivityOps.RATIO_MAX,
                             onChange = { femaleRatio = it },
                         )
                     }
@@ -523,25 +524,21 @@ private fun DialogFieldLabel(text: String) {
     Text(text, fontSize = 13.sp, color = Wx.fg2)
 }
 
-/** 「男 − n ＋」小号计数器（选「按比例」时用；1~9 份）。 */
+/** 「− n ＋」小号步进器：人数上限与男女份数共用（[label] 空 = 只显示数字）。 */
 @Composable
-private fun RatioCounter(label: String, value: Int, onChange: (Int) -> Unit) {
+private fun CountStepper(label: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, color = Wx.fg1)
-        WxTextButton(
-            text = "−",
-            onClick = { onChange((value - 1).coerceAtLeast(WechatActivityOps.RATIO_MIN)) },
-        )
+        if (label.isNotEmpty()) {
+            Text(label, fontSize = 14.sp, color = Wx.fg1)
+        }
+        WxTextButton(text = "−", onClick = { if (value > min) onChange(value - 1) })
         Text(
             "$value",
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             color = Wx.fg0,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
-        WxTextButton(
-            text = "＋",
-            onClick = { onChange((value + 1).coerceAtMost(WechatActivityOps.RATIO_MAX)) },
-        )
+        WxTextButton(text = "＋", onClick = { if (value < max) onChange(value + 1) })
     }
 }
 

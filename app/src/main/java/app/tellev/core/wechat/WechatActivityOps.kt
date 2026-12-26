@@ -114,9 +114,17 @@ internal object WechatActivityOps {
 
     /** 性别要求值兜底：四个已知值原样返回，旧档 / 坏值按「不限」。 */
     fun normalizeGenderFilter(value: String?): String = when (value) {
-        GENDER_MALE_ONLY, GENDER_FEMALE_ONLY, GENDER_RATIO -> value!!
+        GENDER_MALE_ONLY, GENDER_FEMALE_ONLY, GENDER_RATIO -> value
         else -> GENDER_ANY
     }
+
+    /**
+     * 比例档的生效男女份数（越界值收敛到 [RATIO_MIN]~[RATIO_MAX]）。
+     * 召集提示词与活动卡显示共用这一份口径，避免两处数字对不上。
+     */
+    fun genderRatio(activity: WxActivity): Pair<Int, Int> =
+        activity.maleRatio.coerceIn(RATIO_MIN, RATIO_MAX) to
+            activity.femaleRatio.coerceIn(RATIO_MIN, RATIO_MAX)
 
     /**
      * 召集提示词里的性别要求文字（2026-12-26）：只描述要求交给 AI，**不做代码过滤**。
@@ -125,18 +133,15 @@ internal object WechatActivityOps {
     fun genderRequirementText(activity: WxActivity): String = when (normalizeGenderFilter(activity.genderFilter)) {
         GENDER_MALE_ONLY -> "只收男性报名"
         GENDER_FEMALE_ONLY -> "只收女性报名"
-        GENDER_RATIO ->
-            "男女比例约 ${activity.maleRatio.coerceIn(RATIO_MIN, RATIO_MAX)} : " +
-                "${activity.femaleRatio.coerceIn(RATIO_MIN, RATIO_MAX)}（男 : 女）"
+        GENDER_RATIO -> {
+            val (male, female) = genderRatio(activity)
+            "男女比例约 $male : $female（男 : 女）"
+        }
         else -> ""
     }
 
-    /** 人物性别 → 提示词里的「男 / 女」：接受联系人枚举（male/female）与附近人的中文值，未知返回空。 */
-    fun genderLabel(raw: String): String = when (raw.trim()) {
-        WX_GENDER_MALE, "男", "m", "male" -> "男"
-        WX_GENDER_FEMALE, "女", "f", "female" -> "女"
-        else -> ""
-    }
+    /** 人物性别 → 提示词里的「男 / 女」：复用 [WechatNearbyGenerator.normalizeGender]（含 lowercase / 男性 等变体），未知返回空。 */
+    fun genderLabel(raw: String): String = WechatNearbyGenerator.normalizeGender(raw)
 
     /** 一条 AI 顺带发起的活动草稿（动态刷新同一次回复里解析出来）。 */
     data class ActivityDraft(
@@ -237,18 +242,22 @@ internal object WechatActivityOps {
     )
 
     /**
-     * 活动群被删（聊天窗口 / 滑动删除 / 通讯录删除都走同一条删除链路）：对应的活动自动
-     * 结束，并清掉 [WxActivity.groupId]——群已经没了，卡片不该再显示「已建群 / 进群」死入口。
-     * 删的不是活动群（或活动本来就没建群）时原样返回。
+     * 聊天被删后的整档清理（聊天窗口 / 滑动删除 / 通讯录删除同一条 deleteChat 链路共用）：
+     * 过滤 [chatIds] 里的会话，并把落在这些群里的活动自动结束、清掉 groupId——群已经没了，
+     * 卡片不该再显示「已建群 / 进群」死入口。没有命中时原样返回；单趟完成，不额外 copy。
      */
-    fun withGroupDeleted(data: WechatData, chatId: String): WechatData {
-        if (chatId.isBlank() || data.activities.none { it.groupId == chatId }) return data
-        return data.copy(
-            activities = data.activities.map {
-                if (it.groupId != chatId) it
-                else it.copy(status = STATUS_ENDED, groupId = "")
-            },
-        )
+    fun withChatsRemoved(data: WechatData, chatIds: Set<String>): WechatData {
+        if (chatIds.isEmpty()) return data
+        val chats = data.chats.filterNot { it.id in chatIds }
+        val activities = data.activities.map {
+            if (it.groupId.isNotBlank() && it.groupId in chatIds) {
+                it.copy(status = STATUS_ENDED, groupId = "")
+            } else {
+                it
+            }
+        }
+        if (chats.size == data.chats.size && activities == data.activities) return data
+        return data.copy(chats = chats, activities = activities)
     }
 
     /** 活动状态的中文名（[STATUS_OPEN]/[STATUS_LIVE]/[STATUS_ENDED]；未知原样返回）。 */

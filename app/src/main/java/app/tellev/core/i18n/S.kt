@@ -2919,9 +2919,6 @@ object S {
     const val wx_activity_gender_female = "wx_activity_gender_female"
     const val wx_activity_gender_ratio = "wx_activity_gender_ratio"
     const val wx_activity_gender_ratio_fmt = "wx_activity_gender_ratio_fmt"
-    const val wx_activity_gender_male_short = "wx_activity_gender_male_short"
-    const val wx_activity_gender_female_short = "wx_activity_gender_female_short"
-    const val wx_activity_group_building = "wx_activity_group_building"
 
     /** 资源名 → R.string.* id，供 UiStrings 在运行期解析。 */
     val idByName: Map<String, Int> = buildIdByName()
@@ -2929,7 +2926,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2917).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2914).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5874,12 +5871,9 @@ object S {
         "wx_activity_gender_female" to R.string.wx_activity_gender_female,
         "wx_activity_gender_ratio" to R.string.wx_activity_gender_ratio,
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
-        "wx_activity_gender_male_short" to R.string.wx_activity_gender_male_short,
-        "wx_activity_gender_female_short" to R.string.wx_activity_gender_female_short,
-        "wx_activity_group_building" to R.string.wx_activity_group_building,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2917).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2914).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8824,8 +8818,5 @@ object S {
         "wx_activity_gender_female" to "仅女性",
         "wx_activity_gender_ratio" to "按比例",
         "wx_activity_gender_ratio_fmt" to "男 %1\$d : 女 %2\$d",
-        "wx_activity_gender_male_short" to "男",
-        "wx_activity_gender_female_short" to "女",
-        "wx_activity_group_building" to "建群中…",
     )
 }

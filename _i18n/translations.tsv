@@ -2910,6 +2910,3 @@ wx_activity_gender_male	Men only	男性のみ	남성만
 wx_activity_gender_female	Women only	女性のみ	여성만
 wx_activity_gender_ratio	By ratio	比率指定	비율 지정
 wx_activity_gender_ratio_fmt	Men %1$d : Women %2$d	男 %1$d : 女 %2$d	남 %1$d : 여 %2$d
-wx_activity_gender_male_short	Men	男	남
-wx_activity_gender_female_short	Women	女	여
-wx_activity_group_building	Creating group…	グループ作成中…	그룹 만드는 중…

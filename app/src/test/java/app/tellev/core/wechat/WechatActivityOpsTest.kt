@@ -565,13 +565,20 @@ class WechatActivityOpsTest {
             listOf(WechatActivityOps.OpeningLine("林夏", "嗨", senderId = "n1")), now,
         )
         val gid = grouped.activities.single().groupId
-        val afterDelete = WechatActivityOps.withGroupDeleted(grouped, gid)
+        val afterDelete = WechatActivityOps.withChatsRemoved(grouped, setOf(gid))
+        assertTrue(afterDelete.chats.isEmpty())
         with(afterDelete.activities.single()) {
             assertEquals(WechatActivityOps.STATUS_ENDED, status)
             assertEquals("", groupId)
         }
-        // 删的不是活动群 / 空 id：原样返回。
-        assertEquals(grouped, WechatActivityOps.withGroupDeleted(grouped, "missing"))
-        assertEquals(grouped, WechatActivityOps.withGroupDeleted(grouped, ""))
+        // 删普通会话：只过滤会话，活动不动。
+        val normalChat = WxChat(id = "wx-normal", type = WX_CHAT_SINGLE, contactId = "阿澄")
+        val withNormal = grouped.copy(chats = grouped.chats + normalChat)
+        val afterNormal = WechatActivityOps.withChatsRemoved(withNormal, setOf("wx-normal"))
+        assertEquals(withNormal.activities, afterNormal.activities)
+        assertEquals(grouped.chats, afterNormal.chats)
+        // 空集合 / 未命中：原样返回。
+        assertEquals(grouped, WechatActivityOps.withChatsRemoved(grouped, emptySet()))
+        assertEquals(grouped, WechatActivityOps.withChatsRemoved(grouped, setOf("missing")))
     }
 }
