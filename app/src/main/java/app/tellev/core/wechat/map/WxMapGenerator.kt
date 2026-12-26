@@ -160,7 +160,7 @@ internal object WxMapGenerator {
   "style": "一句话风格（展示用）",
   "theme": "modern_warm",
   "scale": "district",
-  "terrain": [{"type": "sea", "side": "E"}],
+  "terrain": [],
   "places": [
     {"name": "地点名", "type": "见【地点类型】", "size": "M",
      "x": 0.45, "y": 0.48, "road": "所在道路名，可为空串",
@@ -197,8 +197,9 @@ internal object WxMapGenerator {
         appendLine("* city：大型完整城市级")
         appendLine("* region：修仙大宗门群/郡县广域级")
         appendLine("【自然地貌（terrain）】")
-        appendLine("* 仅当世界观明确包含靠海、临江、依山、森林等地理特征时给 1~2 个；无明显地貌给空数组 []。")
-        appendLine("* side 方位需与远方区域和片区方位自洽（例如东侧沿海临港区，则给 {\"type\":\"sea\",\"side\":\"E\"}）。")
+        appendLine("* 示例里的空数组只是占位，**不要照抄示例**；仅当世界观明确包含靠海、临江、依山、森林等地理特征时给 1~2 个，无明显地貌给 []。")
+        appendLine("* type 按实际地理选：临海 sea / 临江或穿城河 river / 依山 mountain / 森林 forest；只提到「江」「河」「望江」的给 river，不要给 sea。")
+        appendLine("* side 按世界观里的真实方位填（城市南边临海就写 S，西边靠山就写 W），并让远方区域 / 片区的方位描述与之自洽；不要默认写 E。")
         appendLine()
     }
 
