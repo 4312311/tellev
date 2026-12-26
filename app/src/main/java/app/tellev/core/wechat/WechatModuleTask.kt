@@ -112,6 +112,33 @@ fun moduleContextSettings(kind: String, settings: WechatSettings): WxModuleConte
 }
 
 // ---------------------------------------------------------------------------
+// 世界书带法（2026-12-27 材料 fix，docs/WECHAT_MATERIAL_FIX_DESIGN.md §1）
+// ---------------------------------------------------------------------------
+
+/** 世界书进请求的三种带法（2026-12-27）。 */
+enum class WxWorldBookRoute { NONE, TEXT, ENGINE }
+
+/**
+ * 模块任务的世界书带法：材料表（[moduleTaskMaterials]）不含世界书、或该模块上下文页的
+ * 世界书开关关 → NONE；否则「去脚本」开 → TEXT，关 → ENGINE。
+ * 普通路径没有引擎：ENGINE 也按文字原文照发（见 WechatComms.collectModuleContext）。
+ */
+fun moduleWorldBookRoute(kind: String, settings: WechatSettings, cfg: WxModuleContextSettings): WxWorldBookRoute {
+    if (WxModuleMaterials.WORLD_BOOK !in moduleTaskMaterials(kind)) return WxWorldBookRoute.NONE
+    if (!cfg.worldBook) return WxWorldBookRoute.NONE
+    return if (settings.worldBookStripScripts) WxWorldBookRoute.TEXT else WxWorldBookRoute.ENGINE
+}
+
+/**
+ * 聊天类请求（预设回复 / 代发 / 附近打招呼）的世界书带法：[activityWorldBook] 是活动群
+ * 上下文页的世界书开关（null = 非活动群）；关 → NONE（文字和引擎都不带）。
+ */
+fun chatWorldBookRoute(settings: WechatSettings, activityWorldBook: Boolean?): WxWorldBookRoute {
+    if (activityWorldBook == false) return WxWorldBookRoute.NONE
+    return if (settings.worldBookStripScripts) WxWorldBookRoute.TEXT else WxWorldBookRoute.ENGINE
+}
+
+// ---------------------------------------------------------------------------
 // 采集结果与任务
 // ---------------------------------------------------------------------------
 

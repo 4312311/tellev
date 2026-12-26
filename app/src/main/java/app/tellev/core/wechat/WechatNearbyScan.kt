@@ -60,6 +60,41 @@ internal object WechatNearbyScan {
         "${entry.entryId} ｜ ${cleanCharacterName(entry.name).ifBlank { "（无名）" }} ｜ ${entry.content}"
 
     /**
+     * 视野条目 → 扫描条目（材料 fix 2026-12-27）：先按 [stripScripts] 决定剥不剥脚本
+     * （[WechatPromptKit.stripWorldScripts]，顺序与 WechatComms.buildWorldText 一致：先剥再
+     * 宏展开）、再宏展开。[expand] 传 null = 不展开（单测 / 脏检查只看内容空不空）。
+     * 剥空条目（纯脚本）整条丢弃——不进扫描请求、不占预算、也不进指纹 / pendingIds
+     * （否则脏检查与落档指纹对不上，红点常亮）。
+     */
+    fun scanEntriesOf(
+        entries: List<app.tellev.core.model.WorldBookEntry>,
+        stripScripts: Boolean,
+        expand: ((String) -> String)? = null,
+    ): List<ScanEntry> = entries.mapNotNull { entry ->
+        val raw = entry.content.trim()
+        val stripped = if (stripScripts) WechatPromptKit.stripWorldScripts(raw) else raw
+        // 剥空的条目（纯脚本）不进扫描、不占预算、不进指纹。
+        if (stripped.isBlank()) return@mapNotNull null
+        ScanEntry(
+            entryId = entry.id,
+            name = entry.comment.ifBlank { entry.keys.firstOrNull().orEmpty() },
+            content = expand?.invoke(stripped) ?: stripped,
+        )
+    }
+
+    /**
+     * 脏检查用的视野条目 id（与 [scanEntriesOf] 同口径）：剥空条目不算进视野——
+     * worldbookUnchanged / refreshWorldbookDirty 与扫描落档的指纹必须对同一批条目算，
+     * 不然纯脚本条目会让红点永远亮着。
+     */
+    fun viewEntryIds(entries: List<app.tellev.core.model.WorldBookEntry>, stripScripts: Boolean): List<String> =
+        entries.mapNotNull { entry ->
+            val raw = entry.content.trim()
+            val stripped = if (stripScripts) WechatPromptKit.stripWorldScripts(raw) else raw
+            if (stripped.isBlank()) null else entry.id
+        }
+
+    /**
      * 条目按 [charBudget] **整条装载**（2026-12-25）：装不下的条目整条跳过、不留半条
      * （与 [WechatPromptKit.fitCharBudget] 的「首条独超截断」不同——半条角色转出来是残档），
      * 预算剩余继续给后面更小的条目；<=0 不限。调用方（[WxNearbyModule.scanWorldBooks]）

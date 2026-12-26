@@ -280,5 +280,44 @@ class WechatNearbyScanTest {
         assertEquals("mountain", imageParsed.characters.single().draft.moments.single().imagePrompt)
     }
 
+    @Test fun `scan entries strip scripts expand macros and drop script-only entries`() {
+        // 材料 fix 2026-12-27：先剥脚本再宏展开（与 buildWorldText 同序）；剥空的条目
+        // （纯脚本）整条丢弃，不进请求、不占预算、不进指纹。
+        val entries = listOf(
+            app.tellev.core.model.WorldBookEntry(id = "e1", keys = listOf("林夏"), content = "咖啡师<% if (x) { %>的日常<% } %>"),
+            app.tellev.core.model.WorldBookEntry(id = "e2", keys = listOf("纯脚本"), content = "<%= render_something() %>"),
+            app.tellev.core.model.WorldBookEntry(id = "e3", keys = listOf("阿澈"), content = "你好{{user}}", comment = "主角朋友"),
+        )
+        // 去脚本开：e2 丢弃，其余剥脚本 + 宏展开。
+        val stripped = WechatNearbyScan.scanEntriesOf(entries, stripScripts = true, expand = { it.replace("{{user}}", "阿澈") })
+        assertEquals(listOf("e1", "e3"), stripped.map { it.entryId })
+        assertEquals("咖啡师的日常", stripped[0].content)
+        assertEquals("你好阿澈", stripped[1].content)
+        assertEquals("主角朋友", stripped[1].name)
+        // 去脚本关：脚本原文照发（不因开关关而丢条目），纯脚本条目也保留。
+        val raw = WechatNearbyScan.scanEntriesOf(entries, stripScripts = false)
+        assertEquals(listOf("e1", "e2", "e3"), raw.map { it.entryId })
+        assertTrue(raw[1].content.contains("render_something"))
+        // 不传 expand 时宏原样保留。
+        assertEquals("你好{{user}}", WechatNearbyScan.scanEntriesOf(entries, stripScripts = true)[1].content)
+    }
+
+    @Test fun `view entry ids match the scan entry filter for the dirty check`() {
+        // 脏检查与扫描落档的指纹必须对同一批条目算：剥空条目两边都不算。
+        val entries = listOf(
+            app.tellev.core.model.WorldBookEntry(id = "e1", keys = listOf("林夏"), content = "正文"),
+            app.tellev.core.model.WorldBookEntry(id = "e2", keys = listOf("纯脚本"), content = "<%= x %>"),
+        )
+        assertEquals(listOf("e1"), WechatNearbyScan.viewEntryIds(entries, stripScripts = true))
+        // 去脚本关时纯脚本条目算视野（原文照发）。
+        assertEquals(listOf("e1", "e2"), WechatNearbyScan.viewEntryIds(entries, stripScripts = false))
+        // 指纹一致：scanEntriesOf 的产出与 viewEntryIds 对得上。
+        val scanned = WechatNearbyScan.scanEntriesOf(entries, stripScripts = true)
+        assertEquals(
+            WechatNearbyScan.fingerprint(WechatNearbyScan.viewEntryIds(entries, stripScripts = true)),
+            WechatNearbyScan.fingerprint(scanned.map { it.entryId }),
+        )
+    }
+
     private fun entries1() = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文"))
 }

@@ -231,4 +231,42 @@ class WechatModuleTaskTest {
         assertEquals("", WechatPromptKit.stripWorldScripts("   "))
         assertEquals("你好{{user}}", WechatPromptKit.stripWorldScripts("你好{{user}}"))
     }
+
+    @Test fun `module world book route covers materials config and strip combinations`() {
+        // 含世界书材料的 kind × 模块页开关 × 去脚本开关 → NONE / TEXT / ENGINE 全组合。
+        val withBook = WxModuleTaskKinds.MAP_FULL
+        val on = WxModuleContextSettings() // 全开默认
+        val bookOff = WxModuleContextSettings(worldBook = false)
+        assertEquals(WxWorldBookRoute.TEXT, moduleWorldBookRoute(withBook, WechatSettings(worldBookStripScripts = true), on))
+        assertEquals(WxWorldBookRoute.ENGINE, moduleWorldBookRoute(withBook, WechatSettings(worldBookStripScripts = false), on))
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(withBook, WechatSettings(), bookOff))
+        // 材料表不含世界书的 kind 恒 NONE（开关开也一样）：VERDICT 只有 ME。
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(WxModuleTaskKinds.VERDICT, WechatSettings(), on))
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(WxModuleTaskKinds.VERDICT, WechatSettings(), bookOff))
+        // BOOK_SCAN / STORY_BRANCH_SUMMARY 材料表没有 WORLD_BOOK，同样恒 NONE。
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(WxModuleTaskKinds.BOOK_SCAN, WechatSettings(), on))
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(WxModuleTaskKinds.STORY_BRANCH_SUMMARY, WechatSettings(), on))
+        // MOOD_REFRESH 含世界书、refreshContext 默认关世界书 → NONE；开着按去脚本分流。
+        assertEquals(WxWorldBookRoute.NONE, moduleWorldBookRoute(WxModuleTaskKinds.MOOD_REFRESH, WechatSettings(), WechatSettings().refreshContext))
+        assertEquals(
+            WxWorldBookRoute.ENGINE,
+            moduleWorldBookRoute(
+                WxModuleTaskKinds.MOOD_REFRESH,
+                WechatSettings(worldBookStripScripts = false),
+                WechatSettings().refreshContext.copy(worldBook = true),
+            ),
+        )
+    }
+
+    @Test fun `chat world book route gates the activity group switch only`() {
+        // 非活动群（null）：只按去脚本开关分流。
+        assertEquals(WxWorldBookRoute.TEXT, chatWorldBookRoute(WechatSettings(worldBookStripScripts = true), null))
+        assertEquals(WxWorldBookRoute.ENGINE, chatWorldBookRoute(WechatSettings(worldBookStripScripts = false), null))
+        // 活动群世界书开关开：与非活动群同款。
+        assertEquals(WxWorldBookRoute.TEXT, chatWorldBookRoute(WechatSettings(worldBookStripScripts = true), true))
+        assertEquals(WxWorldBookRoute.ENGINE, chatWorldBookRoute(WechatSettings(worldBookStripScripts = false), true))
+        // 活动群开关关：文字和引擎都不带。
+        assertEquals(WxWorldBookRoute.NONE, chatWorldBookRoute(WechatSettings(worldBookStripScripts = true), false))
+        assertEquals(WxWorldBookRoute.NONE, chatWorldBookRoute(WechatSettings(worldBookStripScripts = false), false))
+    }
 }

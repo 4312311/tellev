@@ -882,10 +882,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val views = runCatching { host.comms.worldBookView(sessionId, host.data.value) }.getOrNull().orEmpty()
         if (views.isEmpty()) return false
         val scans = host.data.value.worldBookScans
+        val stripScripts = host.settingsStore.load().worldBookStripScripts
         return views.all { (bookId, entries) ->
             val record = scans[bookId]
             record != null &&
-                WechatNearbyScan.fingerprint(entries.map { it.id }) == record.fingerprint &&
+                // 与扫描落档同一口径：剥空条目（纯脚本）不算视野，不然指纹对不上红点常亮。
+                WechatNearbyScan.fingerprint(WechatNearbyScan.viewEntryIds(entries, stripScripts)) == record.fingerprint &&
                 record.pendingIds.isNullOrEmpty()
         }
     }
@@ -899,10 +901,12 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             return
         }
         val views = runCatching { host.comms.worldBookView(sessionId, data) }.getOrNull().orEmpty()
+        val stripScripts = host.settingsStore.load().worldBookStripScripts
         _worldbookDirty.value = views.any { (bookId, entries) ->
             val record = data.worldBookScans[bookId]
             // 两类该扫：视野变了（指纹对不上），或上次有被字数预算挤掉、还没扫到的条目。
-            WechatNearbyScan.fingerprint(entries.map { it.id }) != record?.fingerprint ||
+            // 视野 id 与扫描落档同一口径：剥空条目（纯脚本）不算（材料 fix 2026-12-27）。
+            WechatNearbyScan.fingerprint(WechatNearbyScan.viewEntryIds(entries, stripScripts)) != record?.fingerprint ||
                 !record?.pendingIds.isNullOrEmpty()
         }
     }
@@ -947,12 +951,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val hardExcluded = hardExcludedNames(data, shared?.characterName.orEmpty())
         for ((bookId, entries) in views) {
             val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
-            val scanEntries = entries.map { entry ->
-                WechatNearbyScan.ScanEntry(
-                    entryId = entry.id,
-                    name = entry.comment.ifBlank { entry.keys.firstOrNull().orEmpty() },
-                    content = shared?.expand(entry.content) ?: entry.content,
-                )
+            // 条目先按「去除条目内的脚本」决定剥不剥、剥空的丢弃（纯脚本条目不进请求不占
+            // 预算），再宏展开——顺序与 buildWorldText 一致（材料 fix 2026-12-27）。
+            val scanEntries = WechatNearbyScan.scanEntriesOf(entries, scanSettings.worldBookStripScripts) {
+                shared?.expand(it) ?: it
             }
             val snapshot = scanSnapshot
             val initialized = snapshot.nearbyPeople

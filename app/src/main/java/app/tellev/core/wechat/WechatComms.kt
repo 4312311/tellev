@@ -1013,6 +1013,7 @@ class WechatComms(
             mediaFullCount = settings.effectiveMediaPromptFullCount,
         )
         // 世界书文字（剥脚本份）；关键词扫描并入最近聊天记录（设计 §8，与请求里发的是同一份）。
+        // 普通路径无引擎（材料 fix 2026-12-27）：「去脚本」关时这里原文照发，不因开关关而整段消失。
         val worldText = buildWorldText(sessionId, settings, background, extraScanText = historyText)
         // 陌生人的视频通话（临时会话 + 通话轮）：简版 persona 换成完整陌生人框架（场景行 +
         // 「陌生人提示词」槽位 + 档案 / 心情 / 隐藏层），与文字聊天同一份做人规则；文字聊天轮
@@ -1265,11 +1266,14 @@ class WechatComms(
         tailText: String,
     ): List<PromptMessage> {
         val background = storyBackground(sessionId, data.userInfo.nickname)
-        // 世界书按「去除条目内的脚本」分流（设计 §7）：开 = 剥好的文字垫成「世界设定」楼层
-        // （在打招呼记录之前，关键词扫描并入这份记录）；关 = 整本书副本交给引擎按预设位置注入。
-        val strip = settings.worldBookStripScripts
-        val worldText = if (strip) buildWorldText(sessionId, settings, background, extraScanText = historyText) else ""
-        val worldBooks = if (strip) emptyList() else worldBooksForEngine(sessionId, settings)
+        // 世界书带法统一 resolver（材料 fix 2026-12-27）：打招呼临时会话没有活动群
+        // （activityWorldBook = null），TEXT = 剥好的文字垫成「世界设定」楼层（在打招呼记录
+        // 之前，关键词扫描并入这份记录）；ENGINE = 整本书副本交给引擎按预设位置注入。
+        val worldRoute = chatWorldBookRoute(settings, activityWorldBook = null)
+        val worldText = if (worldRoute == WxWorldBookRoute.TEXT) {
+            buildWorldText(sessionId, settings, background, extraScanText = historyText)
+        } else ""
+        val worldBooks = if (worldRoute == WxWorldBookRoute.ENGINE) worldBooksForEngine(sessionId, settings) else emptyList()
         val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
         // 用户和这个陌生人真实互动过的动态 / 朋友圈（2026-12-26），垫在打招呼记录之前。
         val interactionBlock = WechatInteractionOps.interactedText(
@@ -1343,8 +1347,9 @@ class WechatComms(
      * 回复与代发共用的预设模式 [PromptBuildRequest]：合成卡 / persona / 历史楼层（世界书
      * 楼层 + 头部说明 + 「TA 参加的群聊记录」垫在最前）、手机世界书、「历史保持连续」
      * metadata、宏上下文（含本轮输入楼层）。回复剔除待回复消息后发 [historyMessages]；
-     * 代发传全量。世界书按「去除条目内的脚本」分流（设计 §7）：开 = 剥好脚本的文字一份
-     * 垫成「世界设定」楼层（历史为空时单独补），引擎不拿整本书；关 = 整本书（副本）交给
+     * 代发传全量。世界书带法走 [chatWorldBookRoute]（材料 fix 2026-12-27）：活动群的世界书
+     * 开关关 = NONE（文字楼层和引擎整本都不带）；TEXT（「去脚本」开）= 剥好脚本的文字一份
+     * 垫成「世界设定」楼层，引擎不拿整本书；ENGINE（「去脚本」关）= 整本书（副本）交给
      * 引擎按预设位置注入，不垫楼层。
      */
     private suspend fun presetModeRequest(
@@ -1389,7 +1394,6 @@ class WechatComms(
             tier,
             settings.effectiveMediaPromptFullCount,
         )
-        val strip = settings.worldBookStripScripts
         // 活动群（拍板 #10）：普通与预设两种模式按同一份 activityGroupContext 裁——
         // 上下文设置不因开破限就少管几样。
         val actCfg = if (chat.type == WX_CHAT_GROUP) {
@@ -1406,14 +1410,15 @@ class WechatComms(
         val interactionFeedIds = if (actCfg?.feed == true) {
             WechatInteractionOps.interactedFeedPostIds(data, WechatPromptKit.chatMembers(chat))
         } else emptySet()
-        val actWorld = actCfg?.worldBook != false
         val actCharacter = actCfg?.character != false
-        // 世界书：开 = 剥脚本文字一份（关键词扫描并入聊天记录，§8）；关 = 整本书副本进引擎。
-        // 活动群的世界书开关关着时：楼层不垫、这次请求也不把手机世界书交给引擎。
-        val worldText = if (strip && actWorld) {
+        // 世界书带法统一 resolver（材料 fix 2026-12-27）：活动群的世界书开关关 = 文字楼层和
+        // 引擎整本都不带（此前 actWorld=false 走 else 把整本交引擎，与设计相反）。
+        // 开 = 「去脚本」开时剥脚本文字一份（关键词扫描并入聊天记录，§8）、关时整本书副本进引擎。
+        val worldRoute = chatWorldBookRoute(settings, actCfg?.worldBook)
+        val worldText = if (worldRoute == WxWorldBookRoute.TEXT) {
             buildWorldText(sessionId, settings, background, extraScanText = floors.joinToString("\n") { it.content })
         } else ""
-        val worldBooks = if (strip && actWorld) emptyList() else worldBooksForEngine(sessionId, settings)
+        val worldBooks = if (worldRoute == WxWorldBookRoute.ENGINE) worldBooksForEngine(sessionId, settings) else emptyList()
         val worldFloors = if (worldText.isNotBlank()) listOf(WechatPromptKit.presetModeWorldFloor(worldText)) else emptyList()
         // 历史头部：背景块（「TA 参加的群聊记录」/「群成员与用户的私聊记录」）与「历史从
         // 这开始」的说明行各占一个 system 楼层，垫在历史前面——system 楼层不计 depth，
@@ -1835,7 +1840,13 @@ class WechatComms(
                 createdAtMillis = 0L,
             ),
         )
-        val worldBooks = if (settings.worldBookStripScripts) emptyList() else worldBooksForEngine(sessionId, settings)
+        // 世界书带法统一 resolver（材料 fix 2026-12-27）：材料表不含世界书（VERDICT /
+        // BOOK_SCAN / STORY_BRANCH_SUMMARY）或模块上下文页开关关的 kind，整本书不再进引擎。
+        val worldBooks = if (moduleWorldBookRoute(task.kind, settings, moduleContextSettings(task.kind, settings)) ==
+            WxWorldBookRoute.ENGINE
+        ) {
+            worldBooksForEngine(sessionId, settings)
+        } else emptyList()
         val out = engine.build(
             PromptBuildRequest(
                 character = WechatPromptKit.presetModeCharacter(
@@ -1892,15 +1903,20 @@ class WechatComms(
         val cfg = if (kind == WxModuleTaskKinds.BOOK_SCAN) WxModuleContextSettings() else moduleContextSettings(kind, settings)
         val background = storyBackground(sessionId, data.userInfo.nickname)
         fun want(key: String) = key in kinds
-        // 世界书材料只在「去除条目内的脚本」开关开着时进（设计 §3）：开关关 = 选中的条目
-        // 改常驻、整本书交给预设引擎按预设位置注入，materials 段不再带一份，避免双注。
-        val stripWorld = settings.worldBookStripScripts
+        // 世界书带法统一 resolver（材料 fix 2026-12-27）：普通路径没有引擎，「去脚本」关时
+        // 也原文照发（buildWorldText 内部已按开关决定剥不剥）；预设路径 ENGINE 不进 materials
+        // （由 buildPresetModeModuleMessages 交引擎），避免双注。已接受残留：预设解析失败
+        // 回退普通路径（runModuleTask）时 materials 是按预设口径采的，ENGINE 下没有世界书
+        // 文字——异常回退路径已有轻提示，这里不补采。
+        val worldRoute = moduleWorldBookRoute(kind, settings, cfg)
         // 正文闸门：全局「携带正文上下文」关时不进；唯独世界书扫描例外——它的正文是任务输入
         // （转档要贴剧情、relationToMe 与排除用户条目都靠它），恒注承诺不被这个开关牵连。
         val storyAllowed = settings.includeStoryContext || kind == WxModuleTaskKinds.BOOK_SCAN
         return WxModuleContext(
             character = if (want(WxModuleMaterials.CHARACTER) && cfg.character) background.characterContext else "",
-            worldBook = if (want(WxModuleMaterials.WORLD_BOOK) && cfg.worldBook && stripWorld) {
+            worldBook = if (want(WxModuleMaterials.WORLD_BOOK) &&
+                (worldRoute == WxWorldBookRoute.TEXT || (!settings.presetMode && worldRoute == WxWorldBookRoute.ENGINE))
+            ) {
                 buildWorldText(sessionId, settings, background)
             } else "",
             story = if (want(WxModuleMaterials.STORY) && cfg.story && storyAllowed) {
