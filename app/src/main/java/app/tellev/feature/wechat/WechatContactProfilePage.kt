@@ -59,7 +59,12 @@ import app.tellev.core.wechat.WX_GENDER_MALE
 import app.tellev.core.wechat.WX_GENDER_UNKNOWN
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.WechatRoutine
+import app.tellev.feature.wechat.nearby.NearbyMoodChip
+import app.tellev.feature.wechat.nearby.NearbyTag
+import app.tellev.feature.wechat.nearby.WxNearbyTagFlow
 import app.tellev.feature.wechat.nearby.nearbyShadeLabel
+import app.tellev.feature.wechat.nearby.wxNearbyTagState
 import app.tellev.core.wechat.overall
 import app.tellev.core.wechat.WxContact
 import app.tellev.feature.tts.TtsEmotionSlider
@@ -108,6 +113,8 @@ internal fun WechatContactProfilePage(
     val latest = stored ?: initial
     val linkedPerson = WechatGreetingOps.linkedNearbyPerson(data, latest)
     val linkedProfile = linkedPerson?.profile
+    // 状态标签（2026-12-28 单源）：与附近卡片 / 档案面板同一套 wxNearbyTagState。
+    val contactTags = linkedPerson?.let { wxNearbyTagState(data, it) }
     // 统一档案（2026-12-24）：转正者读附近档案；AI 生成 / 世界书联系人的档案挂在联系人自己身上，
     // 资料页一并只读展示（隐藏层折叠，点开可看）。旧档 / 手动添加的空档案不显示这一区。
     val ownProfile = latest.profile.takeIf { it.hasContent() }
@@ -629,6 +636,21 @@ internal fun WechatContactProfilePage(
                                 .padding(vertical = 4.dp),
                         )
                     }
+                    // 头像下方的状态标签（2026-12-28）：世界书 / 新回复 N / 新朋友圈 ×N。
+                    // 好友标签在本页冗余，新招呼 / 待回复 / 聊过归联系人流程，不在这里重复。
+                    contactTags?.let { tags ->
+                        if (tags.worldBook || tags.newReplyCount > 0 || tags.newPosts > 0) {
+                            Spacer(Modifier.height(10.dp))
+                            WxNearbyTagFlow(
+                                tags.copy(
+                                    promoted = false,
+                                    newGreetingCount = 0,
+                                    awaitingReply = false,
+                                    hasReplied = false,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -679,12 +701,59 @@ internal fun WechatContactProfilePage(
                             color = Wx.fg0,
                             modifier = Modifier.weight(1f),
                         )
+                        // 新朋友圈红点 + 条数（2026-12-28：与档案面板同口径，changeMark.newPosts）。
+                        val newPosts = linkedPerson?.changeMark?.newPosts ?: 0
+                        if (newPosts > 0) {
+                            NearbyTag(
+                                text = stringResource(R.string.wx_nearby_new_moments, newPosts),
+                                color = Wx.moments,
+                            )
+                        }
                         Icon(
                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
                             tint = Wx.fg2,
                             modifier = Modifier.size(width = 12.dp, height = 24.dp),
                         )
+                    }
+                }
+            }
+
+            // ── TA 的近况（2026-12-28）：有动态档案的联系人才显示，实时读存档、不进保存草稿。──
+            if (linkedPerson != null && !isNew) {
+                val effective = WechatRoutine.effectiveNearby(data, linkedPerson, data.nowMillis)
+                val dynamicPlace = effective?.first ?: linkedPerson.placeName
+                val shownPlace = data.map?.places?.firstOrNull { it.name == dynamicPlace }?.displayName
+                    ?: dynamicPlace
+                val dynamicStatus = effective?.second ?: linkedPerson.statusText
+                val hasDynamic = linkedPerson.mood?.mood?.isNotBlank() == true ||
+                    dynamicStatus.isNotBlank() || shownPlace.isNotBlank() || linkedPerson.recentNotes.isNotEmpty()
+                if (hasDynamic) {
+                    WxSectionTitle(stringResource(R.string.wx_person_dynamic_title))
+                    WxCellsGroup {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            linkedPerson.mood?.takeIf { it.mood.isNotBlank() }?.let { mood ->
+                                NearbyMoodChip(mood = mood.mood, reason = mood.reason)
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            if (shownPlace.isNotBlank()) {
+                                ProfileReadRow(stringResource(R.string.wx_activity_place_label), shownPlace)
+                            }
+                            if (dynamicStatus.isNotBlank()) {
+                                ProfileReadRow(stringResource(R.string.wx_person_field_status), dynamicStatus)
+                            }
+                            if (linkedPerson.recentNotes.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.wx_person_field_notes),
+                                    fontSize = 13.sp,
+                                    color = Wx.fg2,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                                linkedPerson.recentNotes.take(3).forEach { note ->
+                                    Text("· $note", fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg0)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -893,6 +962,16 @@ private fun ProfileDivider() {
             .height(1.dp)
             .background(Wx.line),
     )
+}
+
+/** 只读展示行（TA 的近况组用）：左侧标签固定宽度，右侧值自动换行。 */
+@Composable
+private fun ProfileReadRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        Text(label, fontSize = 14.sp, color = Wx.fg2, modifier = Modifier.width(68.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(value, fontSize = 14.sp, lineHeight = 20.sp, color = Wx.fg0, modifier = Modifier.weight(1f))
+    }
 }
 
 /**
