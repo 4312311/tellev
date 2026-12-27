@@ -585,3 +585,19 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
       - 若「点了没反应」：探针 8dp + 头像 r12 = 20dp；看是不是点在头像**描边/动画外扩环**上
         （动画位移不参与命中，newReply 弹跳会离开命中圆 4dp）。
       调参：`WX_MAP_HIT_PROBE_DP`（8dp）、`WX_MAP_AVATAR_SIZE_DP`（24dp）、`WX_MAP_HIT_PROBE_GRID`（9×9）。
+
+## 24. 附近的人打招呼口径 + 动态状态单源化（2026-12-27 设计定稿，待实装）
+
+用户真机反馈汇总 → 全量详设见 **`docs/WECHAT_NEARBY_STATUS_SYNC_DESIGN.md`**（自包含，可直接按 §9 顺序实装）。
+拍板口径速记：
+
+- 「打招呼」= 对方发来消息且我**从没回过**（临时会话/转正私聊都算）；回过之后对方再发 = **「新回复」**，不顶横幅、不归「新招呼」。
+- 横幅「N 人给你打过招呼」只数没回过的人；点头部横幅只清 `knockSeen`，**不拉满** `readMessageCount`（必须手动打开会话）。
+- 被拒（我发加好友被拒）后**冷 1 个刷新段**（`rejectedSegment` 此前从未被读，本次真正生效）。
+- 敲门提示词分组：没回过 = 「主动打招呼/第一条消息」；回过 = 「主动发新消息」，注入该人临时会话最近 6 条 +「接着对话」措辞；本地兜底只补没回过的人。
+- 卡片/档案面板/资料页统一标签行：好友｜N 条新招呼（红）｜**N 条新回复（蓝，新增）**｜待回复｜聊过｜世界书｜新朋友圈 ×N；名称行改 FlowRow 防挤（真机「新朋友圈×N 被裁掉」的根因）。
+- 地图点头像：**有动态档案（含 contact→linked 找回）直接开档案面板**，只有无档案的普通联系人开地图小卡（新增 `WxMapPerson.archivePersonId`，不动 `nearbyId` 语义）。
+- **动态状态单源**：附近档案 = 唯一权威（新增 `WxNearbyPerson.placeSetAtMillis`）。剧情地点事件、私聊/群聊 `[定位]`、心情刷新全部写档案；`effectivePlace` 对有档案联系人委托档案解析（地图/feed/聊天位置声明/正文回写自动统一）；`contactDefaults` 降级为档案作息的派生缓存（覆盖写）且只兜无档案联系人；心情刷新落档后触发正文 `<location>` 回写。
+- 复核发现并纳入：**群聊 `[定位]` 现状被丢弃**（`applyReplyLocations` 只看 `chat.contactId`，群聊为空）→ 本期补按 `ParsedLine.sender`（显示名）归属落档；群聊位置声明 `WechatLocationPrompt.groupChatTailSection` 同改统一解析。
+- 刷心情提示词加位置一致性硬规则：正文/聊天里已出现的最新位置优先，`placeName` 须一致；没依据留空维持现值。
+- 联系人资料页补只读「TA 的近况」动态区（心情/近况/地点/最近动态/朋友圈红点+标签行），实时读同一份档案。
