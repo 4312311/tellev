@@ -458,7 +458,7 @@ class WechatComms(
         // last message, and never backwards. 纯动作轮没有新消息，时间只跟模型声明走；
         // 临时会话不推进（advanceClock=false，保持现状）。
         if (strategy.advanceClock) {
-            val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
+            val stated = WechatReplyParser.extractCurrentTime(reply) ?: WX_TIME_UNSYNCED
             val end = if (outcome.added.isEmpty()) stated else maxOf(stated, outcome.added.maxOf { it.createdAtMillis })
             if (end > data.nowMillis) {
                 store.update(sessionId) { if (end > it.nowMillis) it.copy(nowMillis = end) else it }
@@ -557,7 +557,7 @@ class WechatComms(
                         WechatPromptKit.chatUserTurn(
                             data, chat, clock, tier, peerGroupText,
                             mediaFullCount = settings.effectiveMediaPromptFullCount,
-                            topicCards = settings.chatTopicCards,
+                            topicCards = topicCardsOn,
                         )
                     } else {
                         WechatPromptKit.chatCallUserTurn(
@@ -852,8 +852,8 @@ class WechatComms(
             // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
             if (!enabled()) return RoundApply(emptyList(), actedOnly = false)
             var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
-            // 即时心情回报（2026-12-27）：临时会话也从原文解析，与位置同一落盘事务写回。
-            val moods = WechatMoodOps.parseMoodEntries(reply)
+            // 即时心情回报（2026-12-27）：临时会话也从拆壳后的原文解析，与位置同一落盘事务写回。
+            val moods = WechatMoodOps.parseMoodEntries(WechatReplyParser.unwrapJsonShell(reply))
             val written = runCatching {
                 store.update(sessionId) { current ->
                     val afterTurn = WechatGreetingOps.applyGreetingTurn(current, chatId, turn, segmentKey)
@@ -2125,11 +2125,13 @@ class WechatComms(
         // <location> 块是给 app 读的（2026-12-24）：先从回复里剥掉再解析消息行，
         // 原文另交 applyChatReplyLocations 落位置与词典（同一落盘事务）。
         // `[好友申请]` / `[印象]` 等结构化标记行同样不是气泡（2026-12-25，转正后的模型会带进来）。
+        val unwrapped = WechatReplyParser.unwrapJsonShell(reply)
         val bodyText = WechatGreetingOps.stripStructuralMarkerLines(
-            WechatMoodOps.stripMoodBlocks(WechatLocationOps.stripLocationBlocks(reply)),
+            WechatMoodOps.stripMoodBlocks(WechatLocationOps.stripLocationBlocks(unwrapped)),
         )
-        // 即时心情回报（2026-12-27）：从原文解析（剥壳之前），下面与位置同一落盘事务写回。
-        val moods = WechatMoodOps.parseMoodEntries(reply)
+        // 即时心情回报（2026-12-27）：从拆壳后的原文解析（JSON 壳里的 \n 是字面量，
+        // 直接按真实换行切行会解析失败），下面与位置同一落盘事务写回。
+        val moods = WechatMoodOps.parseMoodEntries(unwrapped)
         val parsedLines = WechatReplyParser.parseLines(bodyText)
         // 通话回复里只有括号动作、没有台词的台词行并进相邻台词（整轮只剩动作时为空，按解析失败处理）。
         val lines = if (callId == null) parsedLines else WechatReplyParser.mergeActionOnlyCallLines(parsedLines)
@@ -2619,11 +2621,12 @@ class WechatComms(
 
         // The clock moves to where the reply says this round ended — forward only, like a
         // chat reply's.
-        val stated = WechatReplyParser.extractCurrentTime(reply) ?: 0L
+        val stated = WechatReplyParser.extractCurrentTime(reply) ?: WX_TIME_UNSYNCED
         val end = maxOf(
             stated,
-            apply.data.moments.maxOfOrNull { it.createdAtMillis } ?: 0L,
-            apply.data.moments.maxOfOrNull { post -> post.comments.maxOfOrNull { it.createdAtMillis } ?: 0L } ?: 0L,
+            apply.data.moments.maxOfOrNull { it.createdAtMillis } ?: WX_TIME_UNSYNCED,
+            apply.data.moments.maxOfOrNull { post -> post.comments.maxOfOrNull { it.createdAtMillis } ?: WX_TIME_UNSYNCED }
+                ?: WX_TIME_UNSYNCED,
         )
         val written = runCatching {
             store.update(sessionId) { current ->

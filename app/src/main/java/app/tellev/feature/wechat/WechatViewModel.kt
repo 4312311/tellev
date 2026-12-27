@@ -835,7 +835,7 @@ class WechatViewModel(
         val data = _data.value
         val scan = WechatReplyAssembler.scanStoryTime(messages)
         _timeSync.value = when {
-            !data.timeSynced -> TimeSync(TimeSyncState.UNSYNCED, 0L)
+            !data.timeSynced -> TimeSync(TimeSyncState.UNSYNCED, WX_TIME_UNSYNCED)
             // 时间规则本来就是三个标签取最大：wechat/moments 块单独给了时间也算同步，
             // 不再弹「推定」横幅；最新一层三层都没有才提示（STALE）。
             scan.latestFloorHasTag || scan.latestFloorInferred -> TimeSync(TimeSyncState.SYNCED, data.nowMillis)

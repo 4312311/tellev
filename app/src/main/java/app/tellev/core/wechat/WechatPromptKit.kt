@@ -1828,10 +1828,11 @@ object WechatPromptKit {
                 // 群成员可能是未转正的附近人：心情直接存在 person 上，不走联系人链接。
                 val mood = data.nearbyPeople.firstOrNull { it.id == id }?.mood
                     ?: WechatGreetingOps.contactMoodFor(data, member)
-                row(member.displayName(), mood)
+                row(contactPromptName(member), mood)
             }.joinToString("\n")
         } else {
-            row(data.chatPromptName(chat), data.contact(chat.contactId)?.let { WechatGreetingOps.contactMoodFor(data, it) }).orEmpty()
+            val display = data.contact(chat.contactId)?.let(::contactPromptName) ?: data.chatPromptName(chat)
+            row(display, data.contact(chat.contactId)?.let { WechatGreetingOps.contactMoodFor(data, it) }).orEmpty()
         }
     }
 
@@ -2067,9 +2068,7 @@ object WechatPromptKit {
 
     /** 模型可见的时间格式：java.time 前推格里历（`u` 年份不补零），古代/负年份也能正确显示。 */
     internal fun wxFmt(millis: Long, pattern: String): String =
-        DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-            .withZone(ZoneId.systemDefault())
-            .format(Instant.ofEpochMilli(millis))
+        WechatTimeFormat.fmt(millis, pattern)
 
     /** Message time in the prompt's stamp format, `[yyyy-MM-dd HH:mm]`; empty when undated. */
     private fun historyStamp(millis: Long, shortTime: Boolean = false): String =

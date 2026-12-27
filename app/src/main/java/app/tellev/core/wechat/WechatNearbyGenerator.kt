@@ -122,7 +122,7 @@ internal object WechatNearbyGenerator {
      * [millis] 未同步（<=0）返回空串（调用方退化成旧行）。
      */
     fun nowAnchor(millis: Long): String {
-        if (!wxTimeKnown(millis)) return ""
+        if (millis == 0L || !wxTimeKnown(millis)) return ""
         val zoned = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
         val part = dayPartLabel(WechatTimeFormat.nearbySegmentKey(millis))
         val clock = "%02d:%02d".format(java.util.Locale.ROOT, zoned.hour, zoned.minute)
@@ -1131,7 +1131,7 @@ internal object WechatNearbyGenerator {
         val raw = (obj["currentDatetime"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
         if (raw.isEmpty()) return WX_TIME_UNSYNCED
         return runCatching {
-            java.time.LocalDateTime.parse(raw, java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm"))
+            java.time.LocalDateTime.parse(raw, java.time.format.DateTimeFormatter.ofPattern("u-MM-dd HH:mm"))
                 .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         }.getOrDefault(WX_TIME_UNSYNCED)
     }

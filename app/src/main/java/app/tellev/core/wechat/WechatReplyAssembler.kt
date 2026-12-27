@@ -84,7 +84,7 @@ object WechatReplyAssembler {
         // story blocks dated by their own floor (clampToWindow = false) only stay monotonic
         // within the block — the floor's time is the truth, even when the window ran later.
         var prevTime = if (clampToWindow) {
-            chat.messages.lastOrNull()?.createdAtMillis?.takeIf { it > 0L } ?: earliest
+            chat.messages.lastOrNull()?.createdAtMillis?.takeIf { it != 0L } ?: earliest
         } else {
             0L
         }

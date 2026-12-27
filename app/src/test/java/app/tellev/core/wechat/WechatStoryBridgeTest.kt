@@ -128,10 +128,16 @@ class WechatStoryBridgeTest {
         store.write("s1", phone())
         bridge.sessionId = "s1"
         // 没选预设：用内置文案。
-        assertEquals(WechatStoryBridge.TIME_TAG_REMINDER, bridge.storyWorldBook()!!.tailPrompt)
-        // 选了自己的预设：注入用户文本。
+        assertEquals(
+            WechatStoryBridge.ANCIENT_TIME_NOTE + "\n\n" + WechatStoryBridge.TIME_TAG_REMINDER,
+            bridge.storyWorldBook()!!.tailPrompt,
+        )
+        // 选了自己的预设：注入用户文本（纪年说明仍是代码侧常量，拼在它前面）。
         settingsStore.save(settingsStore.load().using(WechatPromptSlot.TIME_TAG, "每条回复结尾写时间标签。"))
-        assertEquals("每条回复结尾写时间标签。", bridge.storyWorldBook()!!.tailPrompt)
+        assertEquals(
+            WechatStoryBridge.ANCIENT_TIME_NOTE + "\n\n" + "每条回复结尾写时间标签。",
+            bridge.storyWorldBook()!!.tailPrompt,
+        )
     }
 
     @Test fun `the location rule rides the tail ahead of the time tag with the place dictionary`() = runBlocking {
@@ -187,7 +193,10 @@ class WechatStoryBridgeTest {
         assertEquals(entry.content, context)
         assertFalse(context.contains("位置声明"))
         // 时间标签仍在 tailPrompt，全请求最后一句。
-        assertEquals(WechatStoryBridge.TIME_TAG_REMINDER, book.tailPrompt)
+        assertEquals(
+            WechatStoryBridge.ANCIENT_TIME_NOTE + "\n\n" + WechatStoryBridge.TIME_TAG_REMINDER,
+            book.tailPrompt,
+        )
     }
 
     @Test fun `world book budget is a quarter of the context`() {

@@ -481,7 +481,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     null
                 }
                 if (moodResult != null || scan.ok) {
-                    advanceClock(targetTime, moodResult ?: 0L)
+                    advanceClock(targetTime, moodResult ?: WX_TIME_UNSYNCED)
                 }
                 if (moodResult != null) regenerateAvatars(regenAvatarIds, regenPoses)
             } else {
@@ -492,7 +492,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     val scanOk = scan.await().ok
                     // 任一请求有成功部分才回写时钟（V4 §1.3⑥：全失败不动钟）。
                     if (moodResult != null || scanOk) {
-                        advanceClock(targetTime, moodResult ?: 0L)
+                        advanceClock(targetTime, moodResult ?: WX_TIME_UNSYNCED)
                     }
                     if (moodResult != null) regenerateAvatars(regenAvatarIds, regenPoses)
                 }
@@ -689,7 +689,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         directive: String = "",
         persisted: Boolean = false,
         includeKnocks: Boolean = false,
-        targetTime: Long = 0L,
+        targetTime: Long = WX_TIME_UNSYNCED,
     ): GeneratedBatch? {
         val data = host.data.value
         val map = data.map ?: run {
@@ -1178,7 +1178,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
      */
     private suspend fun refreshMoods(
         force: Boolean = false,
-        targetTime: Long = 0L,
+        targetTime: Long = WX_TIME_UNSYNCED,
         excludePersonIds: Set<String> = emptySet(),
     ): Long? {
         val data = host.data.value
@@ -1190,10 +1190,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val now = targetTime.takeIf { wxTimeKnown(it) } ?: data.nowMillis
         val segment = WechatTimeFormat.nearbySegmentKey(now)
         if (segment.isBlank()) return null
-        if (!force && data.nearbyRefreshedSegment == segment) return 0L
+        if (!force && data.nearbyRefreshedSegment == segment) return WX_TIME_UNSYNCED
         // 强制重刷 = 全量本地人（转正联系人也刷），不只看刷新段；排除名单不进请求。
         val stale = nearbyMoodRefreshTargets(data, force, segment, excludePersonIds)
-        if (stale.isEmpty()) return 0L
+        if (stale.isEmpty()) return WX_TIME_UNSYNCED
         val settings = host.settingsStore.load()
         // 主动敲门人数：每段**至少** N 人（0 = 不保证）；读时钳进合法范围。
         val knockMin = WechatGreetingOps.clampKnocksPerSegment(settings.knockMinPerSegment)

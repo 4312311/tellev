@@ -61,7 +61,7 @@ internal object WechatTimeFormat {
      * 未同步（=0）按白天。JVM 可测，与 [listTime] / [separator] 放一起。
      */
     fun callDayPart(millis: Long): CallDayPart {
-        if (millis == WX_TIME_UNSYNCED) return CallDayPart.DAY
+        if (millis == WX_TIME_UNSYNCED || millis == 0L) return CallDayPart.DAY
         val hour = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).hour
         return when (hour) {
             in 6..16 -> CallDayPart.DAY
@@ -76,7 +76,7 @@ internal object WechatTimeFormat {
      * 日期变了或跨段都算过期，懒刷新按它判断；未同步（=0）返回空串（不能刷）。
      */
     fun nearbySegmentKey(millis: Long): String {
-        if (millis == WX_TIME_UNSYNCED) return ""
+        if (millis == WX_TIME_UNSYNCED || millis == 0L) return ""
         val zoned = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
         val dayPart = when (zoned.hour) {
             in 0..5 -> "dawn"
@@ -98,7 +98,7 @@ internal object WechatTimeFormat {
      * 给模型看的绝对时间戳 `yyyy-MM-dd HH:mm`（2026-12-27 古代世界观）：用 java.time 前推格里历，
      * 年份不补零（古代 698 年不写成 0698），和解析/写回同一套历法，避免儒略历偏差。
      */
-    fun stamp(millis: Long, locale: Locale = Locale.US): String = fmt(millis, "uuuu-MM-dd HH:mm", locale)
+    fun stamp(millis: Long, locale: Locale = Locale.US): String = fmt(millis, "u-MM-dd HH:mm", locale)
 
     /** 任意格式的微信时间（java.time 前推格里历）：古代年份用 `u` 不补零。 */
     fun fmt(millis: Long, pattern: String, locale: Locale = Locale.getDefault()): String =

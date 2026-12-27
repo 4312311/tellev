@@ -1435,15 +1435,19 @@ internal fun WxMapCanvas(
                         val pxPerDp = density.density
                         val velocity = tracker.calculateVelocity()
                         val maxOver = WX_MAP_OVERSHOOT_MAX_DP * pxPerDp
+                        android.util.Log.d("WxMapFling", "gesture end: pastSlop=$pastSlop vel=${velocity.x},${velocity.y} pxPerDp=$pxPerDp view=${view.offsetX},${view.offsetY}")
                         if (hypot(velocity.x, velocity.y) >= WX_MAP_FLING_MIN_VELOCITY_DP * pxPerDp) {
                             // 先把越界余量夹回世界再起滑，起点干净。
                             val start = wxMapClampToPanBounds(view, w, h)
                             view = start
+                            android.util.Log.d("WxMapFling", "scope active=${scope.coroutineContext[Job]?.isActive} launching")
                             flingJob.value = scope.launch {
-                                var vx = velocity.x
-                                var vy = velocity.y
-                                var v = start
+                                android.util.Log.d("WxMapFling", "fling start vel=${velocity.x},${velocity.y} bounds=[${wxMapPanBounds(w, h, start.scale)}] start=${start.offsetX},${start.offsetY}")
+                                var fvx = velocity.x
+                                var fvy = velocity.y
+                                var fv = start
                                 var last = 0L
+                                var frames = 0
                                 val stopVel = WX_MAP_FLING_STOP_VELOCITY_DP * pxPerDp
                                 while (true) {
                                     val now = withFrameNanos { it }
@@ -1453,18 +1457,20 @@ internal fun WxMapCanvas(
                                     }
                                     val dt = ((now - last) / 1e9f).coerceIn(0f, WX_MAP_FLING_MAX_DT)
                                     last = now
-                                    val (next, nextV) = wxMapFlingStep(v, vx, vy, dt, w, h, maxOver)
-                                    v = next
-                                    vx = nextV.first
-                                    vy = nextV.second
-                                    view = v
-                                    if (hypot(vx, vy) < stopVel) break
+                                    val (next, nextV) = wxMapFlingStep(fv, fvx, fvy, dt, w, h, maxOver)
+                                    fv = next
+                                    fvx = nextV.first
+                                    fvy = nextV.second
+                                    view = fv
+                                    frames++
+                                    if (hypot(fvx, fvy) < stopVel) break
                                 }
+                                android.util.Log.d("WxMapFling", "fling stop frames=$frames at ${fv.offsetX},${fv.offsetY}")
                                 // 收滑：硬夹位 + 回弹，与拖动结束同一套。
-                                val target = wxMapClampToPanBounds(v, w, h)
-                                if (target != v) {
+                                val target = wxMapClampToPanBounds(fv, w, h)
+                                if (target != fv) {
                                     animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
-                                        view = wxMapLerpView(v, target, t)
+                                        view = wxMapLerpView(fv, target, t)
                                     }
                                 }
                             }

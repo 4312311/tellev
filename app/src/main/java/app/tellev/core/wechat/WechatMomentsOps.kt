@@ -351,19 +351,19 @@ object WechatMomentsOps {
      */
     fun resolveMomentTime(time: WechatReplyParser.ParsedTime?, upper: Long, lower: Long, clock: Long): Long {
         if (time == null) return upper
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = clock
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        cal.set(Calendar.HOUR_OF_DAY, time.hour)
-        cal.set(Calendar.MINUTE, time.minute)
-        if (time.year > 0) cal.set(Calendar.YEAR, time.year)
-        if (time.month > 0) {
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.MONTH, time.month - 1)
-            cal.set(Calendar.DAY_OF_MONTH, time.day.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        // java.time 前推格里历（2026-12-27），与聊天消息时间同一套历法。
+        val zone = java.time.ZoneId.systemDefault()
+        val base = java.time.Instant.ofEpochMilli(clock).atZone(zone)
+        val year = if (time.year > 0) time.year else base.year
+        val month = if (time.month > 0) time.month else base.monthValue
+        val day = if (time.month > 0) {
+            time.day.coerceIn(1, java.time.YearMonth.of(year, month).lengthOfMonth())
+        } else {
+            base.dayOfMonth
         }
-        return cal.timeInMillis.coerceIn(minOf(lower, upper), upper)
+        val millis = java.time.LocalDateTime.of(year, month, day, time.hour, time.minute)
+            .atZone(zone).toInstant().toEpochMilli()
+        return millis.coerceIn(minOf(lower, upper), upper)
     }
 
     // ----------------------------------------------------------------------

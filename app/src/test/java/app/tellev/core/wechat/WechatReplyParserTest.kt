@@ -1141,14 +1141,15 @@ class WechatReplyParserTest {
         assertEquals(listOf("想问几点了", "那家店什么时候去", "你别笑"), WechatReplyParser.extractTopicCards(reply))
     }
 
-    @Test fun `no topics block extracts nothing and over-three truncates`() {
+    @Test fun `no topics block extracts nothing and over-four truncates`() {
         assertEquals(emptyList<String>(), WechatReplyParser.extractTopicCards("[21:08] [视频通话]江棠: 嗯哼"))
         assertEquals(
             emptyList<String>(),
             WechatReplyParser.extractTopicCards("<topics></topics>"),
         )
-        val four = "<topics>\n- 一\n- 二\n- 三\n- 四\n</topics>"
-        assertEquals(listOf("一", "二", "三"), WechatReplyParser.extractTopicCards(four))
+        // 2026-12-27：话题卡规则改成 4 条（接话 / 关心 / 攻略一 / 攻略二），上限同步到 4。
+        val five = "<topics>\n- 一\n- 二\n- 三\n- 四\n- 五\n</topics>"
+        assertEquals(listOf("一", "二", "三", "四"), WechatReplyParser.extractTopicCards(five))
         // 空行忽略、单条截到 40 字。
         val long = "<topics>\n- " + "长".repeat(45) + "\n\n- 短\n</topics>"
         val cards = WechatReplyParser.extractTopicCards(long)
@@ -1265,5 +1266,14 @@ class WechatReplyParserTest {
     @Test fun `latestBlockTime dates an ancient block instead of rejecting it`() {
         val reply = "<wechat date=\"0698-03-07\" chatType=\"私聊\" chatName=\"某人\">\n[16:00] 你好\n</wechat>"
         assertNotNull(WechatReplyParser.latestBlockTime(reply))
+        // 三位年份（不补零）的块头同样认。
+        val bare = "<wechat date=\"698-03-07\" chatType=\"私聊\" chatName=\"某人\">\n[16:00] 你好\n</wechat>"
+        assertNotNull(WechatReplyParser.latestBlockTime(bare))
+    }
+
+    @Test fun `resolveMessageTime keeps ancient line times on the proleptic calendar`() {
+        val floor = ancient(698, 3, 7, 16, 0)
+        val line = WechatReplyParser.ParsedTime(year = 698, month = 3, day = 7, hour = 17, minute = 30)
+        assertEquals(ancient(698, 3, 7, 17, 30), WechatReplyParser.resolveMessageTime(line, floor, 0L))
     }
 }

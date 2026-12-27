@@ -393,9 +393,9 @@ object WechatRelationshipOps {
     }
 
     private val milestoneTimeFormats = listOf(
-        "uuuu-MM-dd HH:mm:ss",
-        "uuuu-MM-dd HH:mm",
-        "uuuu-MM-dd",
+        "u-MM-dd HH:mm:ss",
+        "u-MM-dd HH:mm",
+        "u-MM-dd",
     ).map { java.time.format.DateTimeFormatter.ofPattern(it, Locale.US) }
 
     /** 模型给的事件时间：`yyyy-MM-dd HH:mm`（容忍带秒 / 只有日期），解不出 = 0。古代年份同样解析。 */

@@ -12,13 +12,20 @@ object WechatMoodOps {
         """<\s*moods\s*>(.*?)<\s*/\s*moods\s*>""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
+private val MOOD_OPEN = Regex("""<\s*moods\s*>""", RegexOption.IGNORE_CASE)
 
     /** 一条心情回报：谁、什么心情、为什么。 */
     data class MoodEntry(val name: String, val mood: String, val reason: String)
 
     /** 从回复里剥掉全部 `<moods>` 块（含尾部多余空行），不让它变成气泡。 */
-    fun stripMoodBlocks(reply: String): String =
-        MOOD_BLOCK.replace(reply, "").replace(Regex("""\n{3,}"""), "\n\n").trim()
+    fun stripMoodBlocks(reply: String): String {
+        var out = MOOD_BLOCK.replace(reply, "")
+        // 模型漏写 </moods>：闭合块剥完后若还剩起点标签，从它起全算块体（和 topics 同口径），
+        // 免得心情行漏成聊天气泡。
+        val unclosed = MOOD_OPEN.find(out)
+        if (unclosed != null) out = out.substring(0, unclosed.range.first)
+        return out.replace(Regex("""\n{3,}"""), "\n\n").trim()
+    }
 
     /** 解析全部 `<moods>` 块；非法心情 / 缺名字的行直接丢弃。 */
     fun parseMoodEntries(reply: String): List<MoodEntry> {
@@ -53,15 +60,22 @@ object WechatMoodOps {
             else -> emptySet()
         }
         if (memberIds.isEmpty()) return data
-        // 名字 → 成员 id：联系人用 displayName，附近的人用 name。
+        // 名字 → 成员 id：模型看到的昵称可能来自联系人昵称（contactPromptName）或备注
+        // （displayName），也可能直接照附近档案的名字写——三种都认，避免有备注时心情被丢弃。
         val byName = mutableMapOf<String, String>()
         for (id in memberIds) {
-            data.contacts.firstOrNull { it.id == id }?.let { byName[it.displayName()] = id }
-            data.nearbyPeople.firstOrNull { it.id == id }?.let { if (it.name.isNotBlank()) byName[it.name] = id }
-        }
-        // 转正者的群成员 id 可能是 person id，名字仍要能对上联系人显示名。
-        for (id in memberIds) {
-            data.groupMember(id)?.let { byName[it.displayName()] = id }
+            data.contacts.firstOrNull { it.id == id }?.let { c ->
+                byName[c.displayName()] = id
+                byName[contactPromptName(c)] = id
+                if (c.nickname.isNotBlank()) byName[c.nickname] = id
+            }
+            data.nearbyPeople.firstOrNull { it.id == id }?.let { p ->
+                if (p.name.isNotBlank()) byName[p.name] = id
+            }
+            data.groupMember(id)?.let { c ->
+                byName[c.displayName()] = id
+                byName[contactPromptName(c)] = id
+            }
         }
         val segment = WechatTimeFormat.nearbySegmentKey(data.nowMillis)
         val now = data.nowMillis
@@ -71,7 +85,6 @@ object WechatMoodOps {
         for (entry in entries) {
             val id = byName[entry.name] ?: continue
             val person = nearbyPeople.firstOrNull { it.id == id || it.promotedContactId == id }
-                ?: nearbyPeople.firstOrNull { p -> data.contacts.firstOrNull { c -> c.id == id }?.let { c -> c.id == p.promotedContactId } == true }
             val contact = contacts.firstOrNull { it.id == id || it.id == person?.promotedContactId }
             if (person != null) {
                 val index = nearbyPeople.indexOfFirst { it.id == person.id }

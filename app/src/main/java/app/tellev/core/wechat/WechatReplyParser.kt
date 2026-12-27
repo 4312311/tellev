@@ -91,7 +91,7 @@ object WechatReplyParser {
 
     /** Leading timestamp prefix inside brackets: `[HH:mm]`, `[MM-dd HH:mm]` or `[yyyy-MM-dd HH:mm]`. */
     private val TIME_BRACKETED =
-        Regex("""^\[(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})-(\d{1,2}))?\s*(\d{1,2}):(\d{2})\]\s*""")
+        Regex("""^\[(?:(\d{1,4})-(\d{1,2})-(\d{1,2})|(\d{1,2})-(\d{1,2}))?\s*(\d{1,2}):(\d{2})\]\s*""")
 
     /** The same stamps without the brackets the prompt asks for (models drop them at times). */
     private val TIME_BARE_DATED = Regex("""^(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d{2})\s+""")
@@ -125,7 +125,7 @@ object WechatReplyParser {
     private val BLOCK_ATTR = Regex("""(\w+)\s*=\s*["“]([^"”]*)["”]""")
 
     /** The block's `date="yyyy-mm-dd"`. */
-    private val BLOCK_DATE = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
+    private val BLOCK_DATE = Regex("""(\d{1,4})-(\d{1,2})-(\d{1,2})""")
 
     /**
      * Message type tag in front of the sender: `[文本]江棠: 在吗`. English image/video tags are
@@ -483,7 +483,7 @@ object WechatReplyParser {
     private fun momentTime(raw: String?): ParsedTime? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty()) return null
-        val dated = Regex("""(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})""").find(text)
+        val dated = Regex("""(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,2})[ T]+(\d{1,2}):(\d{2})""").find(text)
         if (dated != null) {
             return parsedTime(
                 dated.groupValues[1].toInt(), dated.groupValues[2].toInt(), dated.groupValues[3].toInt(),
@@ -672,7 +672,7 @@ object WechatReplyParser {
     private const val TOPIC_CARD_MAX_CHARS = 40
 
     /** 一轮回复最多收几张话题卡。 */
-    private const val TOPIC_CARD_LIMIT = 3
+    private const val TOPIC_CARD_LIMIT = 4
 
     /**
      * 话题卡块（§8.6 通话互动增强）：模型在 `</wechat>` 之后另起一个 `<topics>` 块，
@@ -1341,40 +1341,43 @@ object WechatReplyParser {
      * stays monotonic.
      */
     fun resolveMessageTime(time: ParsedTime?, now: Long, prev: Long): Long {
-        if (time == null) return maxOf(now, prev)
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = now
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        cal.set(Calendar.HOUR_OF_DAY, time.hour)
-        cal.set(Calendar.MINUTE, time.minute)
-        if (time.year > 0) cal.set(Calendar.YEAR, time.year)
-        if (time.month > 0) {
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.MONTH, time.month - 1)
-            cal.set(Calendar.DAY_OF_MONTH, time.day.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        // prev = 0 表示「上一行没有时间」；不能用它和古代负毫秒取 max，否则一行的古代时间
+        // 会被 0（1970）顶掉。
+        if (time == null) return if (prev != 0L) maxOf(now, prev) else now
+        // java.time 前推格里历（2026-12-27）：YearMonth 自己会裁月末，古代年份与
+        // extractCurrentTime / timeTagText 同一套历法，不再被 Calendar 的儒略历拖偏几天。
+        val zone = ZoneId.systemDefault()
+        val base = Instant.ofEpochMilli(now).atZone(zone)
+        val year = if (time.year > 0) time.year else base.year
+        val month = if (time.month > 0) time.month else base.monthValue
+        val day = if (time.month > 0) {
+            time.day.coerceIn(1, java.time.YearMonth.of(year, month).lengthOfMonth())
+        } else {
+            base.dayOfMonth
         }
-        var result = cal.timeInMillis
+        fun at(y: Int, m: Int, d: Int): Long =
+            LocalDateTime.of(y, m, d, time.hour, time.minute).atZone(zone).toInstant().toEpochMilli()
+        var result = at(year, month, day)
         // A stamped time a little ahead of the clock is this reply running past "now": kept as
         // written. Only one far ahead is read as an earlier day or pinned to now.
         if (result - now > AHEAD_TOLERANCE_MS) {
             when {
                 // A time of day that is still ahead of us belongs to yesterday.
                 time.year == 0 && time.month == 0 -> {
-                    cal.add(Calendar.DAY_OF_YEAR, -1)
-                    result = cal.timeInMillis
+                    result = at(year, month, day)
+                        .let { java.time.Instant.ofEpochMilli(it).atZone(zone).minusDays(1).toInstant().toEpochMilli() }
                 }
                 // A month-day that is still ahead of us belongs to last year.
                 time.year == 0 -> {
-                    cal.add(Calendar.YEAR, -1)
-                    result = cal.timeInMillis
+                    val y = year - 1
+                    result = at(y, month, day.coerceIn(1, java.time.YearMonth.of(y, month).lengthOfMonth()))
                 }
                 // A full date in the future: the model guessed wrong, pin it to now.
                 else -> result = now
             }
         }
         // One reply never goes backwards (a stamp earlier than the line before it is a slip).
-        if (result < prev) result = prev
+        if (prev != 0L && result < prev) result = prev
         return result
     }
 

@@ -76,7 +76,9 @@ class WechatStoryBridge(
         // 改拼进尾部消息——位置规则在前、时间标签文本在后，时间标签仍是最后一句。
         val locationTail = WechatLocationPrompt.storyTailSection(data.map, data.map?.myPlace.orEmpty())
         val timeTag = settings.promptText(WechatPromptSlot.TIME_TAG)
-        val tail = listOfNotNull(locationTail, timeTag.takeIf { it.isNotBlank() })
+        // 古代/架空纪年说明是**代码侧常量**（2026-12-27）：不改 TIME_TAG 槽位默认文本——
+        // 老用户已固化旧文本，改默认对他们无效；这里拼在时间标签提醒之前，时间标签仍是最后一句。
+        val tail = listOfNotNull(locationTail, ANCIENT_TIME_NOTE, timeTag.takeIf { it.isNotBlank() })
             .joinToString("\n\n").takeIf { it.isNotBlank() }
         // 「微信内容贴近回复注入」开关（storyTailInject，默认关）：开 = 聊天记录 / 朋友圈大块
         // 不再渲染进世界书，改作独立 system 消息贴在请求末尾（位置声明 + 时间标签之前），
@@ -163,11 +165,13 @@ class WechatStoryBridge(
          * 同一条尾部消息里；微信大块（storyTailInject 开关）在其前的另一条 system 消息。
          * 本段收掉顺序示例、补了「怎么用微信内容」（近新远旧）与格式示例。
          */
+        const val ANCIENT_TIME_NOTE =
+            "【纪年】时间标签的年份按这段剧情所在世界的纪年写：现代世界是四位公历年；古代或架空世界用世界自己的数字年" +
+                "（如 698-03-07 16:00），公元前写成「前108」；不要一律套用现实公历的今年。"
+
         const val TIME_TAG_REMINDER =
             "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>，" +
-                "表示这段正文结束时的时间。年份按这段剧情所在世界的纪年写：现代世界是四位公历年" +
-                "（如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>），古代或架空世界用世界自己的数字年" +
-                "（如 698-03-07 16:00），公元前写成「前108」；不要一律套用现实公历的今年。" +
+                "表示这段正文结束时的时间（如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>）。" +
                 "它放在回复里所有微信块（<wechat>…</wechat>、<moments>…</moments>）的后面；" +
                 "这一轮没有微信块就放在正文后面。一次都不能漏，只写正文时也必须写。\n" +
                 "【怎么用微信内容】正文要接住微信里的事：越新的聊天与朋友圈越要跟进——人物在剧情里提起、" +

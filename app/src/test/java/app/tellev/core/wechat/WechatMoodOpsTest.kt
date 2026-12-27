@@ -33,6 +33,17 @@ class WechatMoodOpsTest {
         assertEquals("被夸", out.contact("c1")!!.mood!!.reason)
     }
 
+    @Test fun `apply matches the nickname shown in the persona even when a remark exists`() {
+        val data = WechatData(
+            nowMillis = now,
+            contacts = listOf(WxContact(id = "c1", nickname = "林雨", remark = "小林")),
+            chats = listOf(WxChat(id = "w1", type = WX_CHAT_SINGLE, contactId = "c1")),
+        )
+        // persona 行按 contactPromptName（昵称优先）显示「林雨」，模型照它写名字也要能对上。
+        val out = WechatMoodOps.apply(data, "w1", listOf(WechatMoodOps.MoodEntry("林雨", "愉悦", "被夸")))
+        assertEquals("愉悦", out.contact("c1")!!.mood!!.mood)
+    }
+
     @Test fun `apply updates every group member and ignores strangers`() {
         val data = WechatData(
             nowMillis = now,

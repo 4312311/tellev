@@ -1137,7 +1137,7 @@ private fun MediaGridCell(
                 )
             }
         }
-        if (entry.createdAtMillis > 0L) {
+        if (entry.createdAtMillis != 0L) {
             Text(
                 mediaCompactTime(entry.createdAtMillis),
                 fontSize = 10.sp,

@@ -555,8 +555,8 @@ internal fun WxStoryBranchListPage(
                             key = { _, branch -> branch.id },
                         ) { _, branch ->
                             val meta = branch.wechatBranchMeta()
-                            val timeText = meta?.createdAtMillis?.takeIf { app.tellev.core.wechat.wxTimeKnown(it) }?.let {
-                                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(it))
+                            val timeText = meta?.createdAtMillis?.takeIf { it != 0L }?.let {
+                                app.tellev.core.wechat.WechatTimeFormat.fmt(it, "MM-dd HH:mm")
                             } ?: "—"
                             val desc = if (meta != null && meta.mergedUpToFloor >= 0) {
                                 stringResource(R.string.wx_branch_list_desc_merged, timeText, meta.mergedUpToFloor + 1)
