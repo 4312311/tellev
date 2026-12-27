@@ -274,6 +274,11 @@ data class WxNearbyPerson(
     val persisted: Boolean = false,
     /** 心情所属刷新段 key（微信时间 4 段）。 */
     val moodSegment: String = "",
+    /**
+     * 当前地点（placeName / region）的写入时间（微信时钟毫秒，2026-12-28 动态状态单源）。
+     * 0 = 老档未知 → 新鲜度回落到 [moodSegment]（保持旧行为）。
+     */
+    val placeSetAtMillis: Long = 0L,
     /** 转正后的正式联系人 id；null = 还没转正。 */
     val promotedContactId: String? = null,
     val createdAtMillis: Long = 0L,

@@ -2055,15 +2055,27 @@ class WechatComms(
                     val persona = WechatGreetingOps.contactPersonaText(data, c)
                     if (persona.isNotBlank()) append("，人设：").append(background.expand(persona).take(maxChars.takeIf { it > 0 } ?: 160))
                 }
-                data.map?.contactDefaults?.get(c.id)?.let { places ->
-                    val parts = buildList {
-                        places.home?.takeIf { it.isNotBlank() }?.let { add("家：$it") }
-                        places.work?.takeIf { it.isNotBlank() }?.let { add("工作：$it") }
-                        places.hangouts.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
+                // 住处（2026-12-28 单源）：有附近档案的人读档案 routine；否则读 contactDefaults
+                // （转正 / 心情刷新会把 routine 镜像过去，这里只是给老档兜底）。
+                val linkedRoutine = WechatGreetingOps.linkedNearbyPerson(data, c)?.routine
+                val places = if (linkedRoutine != null) {
+                    buildList {
+                        linkedRoutine.home.takeIf { it.isNotBlank() }?.let { add("家：$it") }
+                        linkedRoutine.work.takeIf { it.isNotBlank() }?.let { add("工作：$it") }
+                        linkedRoutine.hangouts.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
                             ?.let { add("常去：${it.joinToString("、")}") }
                     }
-                    if (parts.isNotEmpty()) append("，").append(parts.joinToString("；"))
+                } else {
+                    data.map?.contactDefaults?.get(c.id)?.let { defaults ->
+                        buildList {
+                            defaults.home?.takeIf { it.isNotBlank() }?.let { add("家：$it") }
+                            defaults.work?.takeIf { it.isNotBlank() }?.let { add("工作：$it") }
+                            defaults.hangouts.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }
+                                ?.let { add("常去：${it.joinToString("、")}") }
+                        }
+                    }.orEmpty()
                 }
+                if (places.isNotEmpty()) append("，").append(places.joinToString("；"))
             }
         }
 

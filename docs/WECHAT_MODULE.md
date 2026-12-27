@@ -403,6 +403,11 @@ export JAVA_HOME="F:/ai/tellev/dev-env/jdk/jdk-17.0.13+11" GRADLE_USER_HOME="F:/
   聊天类破限路径（私聊/群聊/通话/代发/陌生人打招呼）开关开时垫一个【世界设定】楼层
   （`wxp-world`，历史为空也插）；关键词扫描（全量注入关时）并入最近微信聊天记录
   （`worldBookView(extraScanText)`，模块任务不传仍只扫正文）。
+- **动态状态单源（2026-12-28）**：有附近档案的人（转正 / 世界书关联）的心情 / 近况 / 地点 / 作息
+  以 `WxNearbyPerson` 为唯一权威，`WxContact.place*` 读侧一律忽略（只有无档案联系人走旧链）；
+  档案新增 `placeSetAtMillis` 判位置新鲜度（0 = 老档回落 `moodSegment`）；心情刷新 / 剧情 /
+  `[定位]` 写口统一落档案，正文 `<location>` 回写也在心情刷新落档后触发（同一钩子）；
+  `contactDefaults` 从此是档案作息派生的缓存（`withNearbyRoutineDefaults` 覆盖语义）。
 - **地点词典带类型注记**（`WxMapPlaceTypes.labelOf`）：生成/刷新提示词里的地名写成
   「名字（公寓楼）」，AI 才知道哪处能当 home（住宅类白名单在 `WxMapPlaceTypes.RESIDENTIAL`）。
 

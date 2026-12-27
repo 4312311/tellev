@@ -1188,11 +1188,15 @@ internal object WechatNearbyGenerator {
                 recentNotes = if (update.recentNotes.isEmpty()) person.recentNotes else update.recentNotes,
             )
             // place：合法即覆写（V4 §3）——update.placeName 已在解析时过了白名单，空 = 非法/没给。
-            if (update.placeName.isNotBlank()) {
-                updated = updated.copy(placeName = update.placeName)
+            // 2026-12-28：位置写入时间一起记（动态状态单源的新鲜度）；值没变不刷新时间戳，
+            // 避免无谓落档与回写判定。
+            if (update.placeName.isNotBlank() &&
+                (update.placeName != person.placeName || person.placeSetAtMillis == 0L)
+            ) {
+                updated = updated.copy(placeName = update.placeName, placeSetAtMillis = nowMillis)
             }
             // routine：AI 补齐的三档作息（已过白名单），没给合法档保留旧值。
-            if (update.routine != null) {
+            if (update.routine != null && update.routine != person.routine) {
                 updated = updated.copy(routine = update.routine)
             }
             // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
@@ -1274,13 +1278,17 @@ internal object WechatNearbyGenerator {
             )
             updated.copy(changeMark = newMark.takeUnless { it.isEmpty })
         }
-        return data.copy(
-            nearbyPeople = people,
-            localEvents = events,
-            nearbyRefreshedSegment = segment,
-            moments = moments,
-            momentsUnread = momentsUnread,
-            nearbyChangeBarDismissed = if (anyChange) false else data.nearbyChangeBarDismissed,
+        // 作息镜像（2026-12-28）：转正者的 routine 是权威，覆盖写 contactDefaults（供仍在读
+        // 那张表的提示词材料 / 住户分组使用）。
+        return WechatContactMerge.withNearbyRoutineDefaults(
+            data.copy(
+                nearbyPeople = people,
+                localEvents = events,
+                nearbyRefreshedSegment = segment,
+                moments = moments,
+                momentsUnread = momentsUnread,
+                nearbyChangeBarDismissed = if (anyChange) false else data.nearbyChangeBarDismissed,
+            ),
         )
     }
 

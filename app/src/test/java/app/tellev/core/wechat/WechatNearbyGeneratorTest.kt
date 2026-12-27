@@ -1086,6 +1086,50 @@ class WechatNearbyGeneratorTest {
         ).currentDatetimeMillis)
     }
 
+    @Test fun `apply mood refresh stamps the place and mirrors the routine`() {
+        val work = WxPlace(id = "p-work", name = "工作室", type = "work", x = 0.5f, y = 0.5f)
+        val home = WxPlace(id = "p-home", name = "新家", type = "home", x = 0.4f, y = 0.4f)
+        val map = WxMapData(id = "m", places = listOf(work, home))
+        val person = WxNearbyPerson(
+            id = "n1", name = "林夏", promotedContactId = "c1",
+            placeName = "猫咖啡", routine = WxNearbyRoutine(home = "旧家"),
+        )
+        val data = WechatData(
+            contacts = listOf(WxContact(id = "c1", nickname = "林夏")),
+            nearbyPeople = listOf(person),
+            map = map,
+        )
+        val updates = mapOf(
+            "n1" to WechatNearbyGenerator.MoodUpdate(
+                mood = "平静",
+                placeName = "工作室",
+                routine = WxNearbyRoutine(home = "新家", work = "工作室"),
+            ),
+        )
+        val out = WechatNearbyGenerator.applyMoodRefresh(
+            data, updates, emptyList(), "20261222#morning", nowMillis = 5_000L,
+        )
+        assertEquals("工作室", out.nearbyPeople.single().placeName)
+        assertEquals(5_000L, out.nearbyPeople.single().placeSetAtMillis)
+        assertEquals("新家", out.nearbyPeople.single().routine?.home)
+        // 转正者作息镜像进 contactDefaults（覆盖旧值）。
+        assertEquals("新家", out.map!!.contactDefaults["c1"]?.home)
+        assertEquals("工作室", out.map!!.contactDefaults["c1"]?.work)
+        assertEquals(listOf<String>(), out.map!!.contactDefaults["c1"]?.hangouts)
+    }
+
+    @Test fun `same place does not refresh the timestamp`() {
+        val map = WxMapData(id = "m", places = listOf(WxPlace(id = "p-work", name = "工作室", type = "work")))
+        val person = WxNearbyPerson(id = "n1", name = "林夏", placeName = "工作室", placeSetAtMillis = 1_000L)
+        val data = WechatData(nearbyPeople = listOf(person), map = map)
+        val out = WechatNearbyGenerator.applyMoodRefresh(
+            data,
+            mapOf("n1" to WechatNearbyGenerator.MoodUpdate(mood = "平静", placeName = "工作室")),
+            emptyList(), "20261222#morning", nowMillis = 5_000L,
+        )
+        assertEquals(1_000L, out.nearbyPeople.single().placeSetAtMillis)
+    }
+
     @Test fun `parse mood refresh carries routine and current datetime`() {
         val reply = """
             {"people":[{"id":"n1","mood":"平静","place":"猫咖啡","home":"猫咖啡","hangouts":["不存在"],"homeStatus":"在家"},

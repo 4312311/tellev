@@ -16,25 +16,30 @@ package app.tellev.core.wechat
 object WechatContactMerge {
 
     /**
-     * 转正衔接（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §2.4）：把已转正陌生人的三档作息
-     * （[WxNearbyPerson.routine]）写进联系人的保底作息表（[WxMapData.contactDefaults]），
-     * **已有表则不覆盖**（尊重联系人已有的保底作息）。homeStatus 等三句状态文案是陌生人档案
-     * 私有，不迁移（联系人状态另有体系）。幂等：没有可写入的返回原数据。
+     * 转正衔接 / 作息镜像（V4 docs/WECHAT_NEARBY_V4_DESIGN.md §2.4；2026-12-28 改覆盖语义）：
+     * 已转正陌生人的三档作息（[WxNearbyPerson.routine]）是权威，**覆盖写**联系人的保底作息表
+     * （[WxMapData.contactDefaults]）——那张表从此是档案作息派生出的缓存，供仍在读它的提示词
+     * 材料 / 住户分组使用。homeStatus 等三句状态文案是陌生人档案私有，不迁移（联系人状态另有
+     * 体系）。幂等：值没变时返回原数据。
      */
     fun withNearbyRoutineDefaults(data: WechatData): WechatData {
         val map = data.map ?: return data
-        val toAdd = data.nearbyPeople.mapNotNull { person ->
-            val routine = person.routine ?: return@mapNotNull null
-            val contactId = person.promotedContactId ?: return@mapNotNull null
-            if (map.contactDefaults.containsKey(contactId)) return@mapNotNull null
-            contactId to WxContactPlaces(
+        var changed = false
+        val merged = LinkedHashMap(map.contactDefaults)
+        for (person in data.nearbyPeople) {
+            val routine = person.routine ?: continue
+            val contactId = person.promotedContactId ?: continue
+            val derived = WxContactPlaces(
                 home = routine.home.takeIf { it.isNotBlank() },
                 work = routine.work.takeIf { it.isNotBlank() },
                 hangouts = routine.hangouts.filter { it.isNotBlank() }.distinct(),
             )
+            if (merged[contactId] == derived) continue
+            merged[contactId] = derived
+            changed = true
         }
-        if (toAdd.isEmpty()) return data
-        return data.copy(map = map.copy(contactDefaults = map.contactDefaults + toAdd))
+        if (!changed) return data
+        return data.copy(map = map.copy(contactDefaults = merged))
     }
 
     /**

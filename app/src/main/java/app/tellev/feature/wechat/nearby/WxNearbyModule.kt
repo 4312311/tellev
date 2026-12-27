@@ -4,6 +4,7 @@ import app.tellev.core.i18n.S
 import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.WechatLocationOps
 import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatData
@@ -92,10 +93,14 @@ internal fun householdsOf(data: WechatData): Pair<Map<String, List<String>>, Map
         }
     }
     for (contact in data.contacts) {
-        map.contactDefaults[contact.id]?.home?.takeIf { !it.isNullOrBlank() }?.let { home ->
+        // 2026-12-28 单源：有附近档案的人以档案 routine 为准，否则读 contactDefaults。
+        val home = WechatGreetingOps.linkedNearbyPerson(data, contact)?.routine?.home
+            ?.takeIf { it.isNotBlank() }
+            ?: map.contactDefaults[contact.id]?.home?.takeIf { !it.isNullOrBlank() }
+        home?.let {
             val rel = contact.relation.takeIf { it.isNotBlank() }
             val name = contactPromptName(contact)
-            add(home, if (rel != null) "$name（$rel）" else name)
+            add(it, if (rel != null) "$name（$rel）" else name)
         }
     }
     map.myHomes.forEach { add(it, "我（用户）") }
@@ -1320,6 +1325,10 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             updated = WechatGreetingOps.applyKnockEvents(updated, knockEvents, segment, now)
             updated
         }
+        // 正文回写（2026-12-28）：心情刷新落档后位置变化的转正者同样写回正文最近 AI 楼层的
+        // <location> 块（与聊天回复落地同一个钩子；未转正陌生人天然不进正文）。
+        val locationChanges = WechatLocationOps.floorLocationChanges(data, host.data.value)
+        if (locationChanges.isNotEmpty()) host.comms.locationWriteBack?.invoke(sessionId, locationChanges)
         // 追加的朋友圈可能带配图提示词：补图走现有管线（只补 pending 槽位，后台生成不占 busy）。
         val pendingPeople = host.data.value.nearbyPeople
         // V6 §5.8 + §10 核实点：generateMomentMedia 本来就能找到主流帖（data.momentPost 优先），

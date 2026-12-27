@@ -362,4 +362,75 @@ class WechatLocationOpsTest {
         val out = WechatLocationOps.mergeFloorLocationBlock("正文。", data(), listOf(change("c1", "林雨=老宅@江城")))
         assertTrue(out.endsWith("<location>\n林雨=老宅@江城\n</location>"))
     }
+
+    // ----------------------------------------------------------------------
+    // 动态状态单源（2026-12-28）：写口落到档案 / 档案回写变更集
+    // ----------------------------------------------------------------------
+
+    private fun promotedData(): WechatData = WechatData(
+        userInfo = WxUserInfo(nickname = "阿测"),
+        contacts = listOf(contact("c1", "林雨")),
+        nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林雨", promotedContactId = "c1")),
+        chats = listOf(WxChat(id = "ch1", type = WX_CHAT_SINGLE, contactId = "c1")),
+        map = map(pHome, pCafe, pRemote),
+        nowMillis = 1000L,
+    )
+
+    @Test fun `story declarations on a promoted contact land on the archive`() {
+        val out = WechatLocationOps.applyStoryLocations(
+            promotedData(), listOf(floor("f1", "<location>林雨=猫咖啡</location>")),
+        )
+        assertEquals("猫咖啡", out.nearbyPeople.single().placeName)
+        assertEquals(1000L, out.nearbyPeople.single().placeSetAtMillis)
+        // 联系人 place 字段不再写（读侧已忽略，避免出现第三份值）。
+        assertNull(out.contact("c1")?.placeName)
+        // 幂等：同值再同步不刷新时间戳、不产生新对象。
+        val again = WechatLocationOps.applyStoryLocations(
+            out.copy(nowMillis = 2000L), listOf(floor("f2", "<location>林雨=猫咖啡</location>")),
+        )
+        assertEquals(out, again.copy(nowMillis = 1000L))
+    }
+
+    @Test fun `nearby story declarations carry a timestamp`() {
+        val d = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测"),
+            nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")),
+            map = map(pHome, pCafe, pRemote),
+            nowMillis = 1000L,
+        )
+        val out = WechatLocationOps.applyStoryLocations(d, listOf(floor("f1", "<location>林夏=猫咖啡</location>")))
+        assertEquals("猫咖啡", out.nearbyPeople.single().placeName)
+        assertEquals(1000L, out.nearbyPeople.single().placeSetAtMillis)
+    }
+
+    @Test fun `location reply line on a promoted contact lands on the archive`() {
+        val lines = listOf(WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""))
+        val out = WechatLocationOps.applyReplyLocations(promotedData(), "ch1", lines)
+        assertEquals("猫咖啡", out.nearbyPeople.single().placeName)
+        assertEquals("", out.nearbyPeople.single().region)
+        assertEquals(1000L, out.nearbyPeople.single().placeSetAtMillis)
+        assertNull(out.contact("c1")?.placeName)
+    }
+
+    @Test fun `floor changes include archive moves from the mood refresh`() {
+        // 心情刷新改的是档案地点：展示值统一走 effectivePlace，因此同样产生回写条目。
+        val before = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测"),
+            contacts = listOf(contact("c1", "林雨")),
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "林雨", promotedContactId = "c1", placeName = "猫咖啡"),
+            ),
+            map = map(pHome, pCafe, pRemote),
+            nowMillis = 1000L,
+        )
+        val after = before.copy(
+            nearbyPeople = listOf(before.nearbyPeople.single().copy(placeName = "林雨的家", placeSetAtMillis = 1000L)),
+        )
+        val changes = WechatLocationOps.floorLocationChanges(before, after)
+        assertEquals(1, changes.size)
+        assertEquals("c1", changes[0].contactId)
+        assertEquals("林雨=林雨的家", changes[0].line)
+        // 档案没变 → 不出条目。
+        assertTrue(WechatLocationOps.floorLocationChanges(before, before).isEmpty())
+    }
 }

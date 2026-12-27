@@ -150,7 +150,13 @@ internal object WechatLocationOps {
                         myPlace = ""
                         myFogRegion = setting.region
                     }
-                is StoryWho.Contact -> contactUpdates[who.contact.id] = contactPlace
+                // 有附近档案的人（转正 / 世界书关联）：写档案（2026-12-28 唯一权威），
+                // 不再写联系人 place 字段（读侧已忽略，避免出现第三份值）。
+                is StoryWho.Contact -> {
+                    val linked = WechatGreetingOps.linkedNearbyPerson(data, who.contact)
+                    if (linked != null) nearbyUpdates[linked.id] = contactPlace
+                    else contactUpdates[who.contact.id] = contactPlace
+                }
                 // 临时会话的陌生人：挂到附近档案上（地图 / 附近列表读的就是它）。
                 is StoryWho.Nearby -> nearbyUpdates[who.personId] = contactPlace
             }
@@ -166,19 +172,34 @@ internal object WechatLocationOps {
             discoverDot = data.discoverDot || addedNewPlace,
             map = newMap,
             contacts = data.contacts.map {
-                contactUpdates[it.id]?.let { p ->
+                val update = contactUpdates[it.id] ?: return@map it
+                // 幂等（2026-12-28）：值与来源都没变时不更新时间戳 / 不产生新对象，
+                // 避免每轮楼层同步都算一次变化、触发无谓回写。
+                if (it.placeName.orEmpty() == update.placeName.orEmpty() &&
+                    it.placeRegion == update.region && it.placeSource == SOURCE_STORY
+                ) {
+                    it
+                } else {
                     it.copy(
-                        placeName = p.placeName,
-                        placeRegion = p.region,
+                        placeName = update.placeName,
+                        placeRegion = update.region,
                         placeSource = SOURCE_STORY,
                         placeSetAtMillis = data.nowMillis,
                     )
-                } ?: it
+                }
             },
             nearbyPeople = data.nearbyPeople.map { person ->
-                nearbyUpdates[person.id]?.let { p ->
-                    person.copy(placeName = p.placeName.orEmpty(), region = p.region)
-                } ?: person
+                val update = nearbyUpdates[person.id] ?: return@map person
+                if (person.placeName == update.placeName.orEmpty() && person.region == update.region) {
+                    person
+                } else {
+                    person.copy(
+                        placeName = update.placeName.orEmpty(),
+                        region = update.region,
+                        // 档案上的位置写入时间（2026-12-28）：剧情声明的位置同样有新鲜度。
+                        placeSetAtMillis = data.nowMillis,
+                    )
+                }
             },
         )
     }
@@ -195,9 +216,13 @@ internal object WechatLocationOps {
         val contactId = chat.contactId
         if (contactId.isEmpty()) return data
         // 窗口对端：正式联系人，或临时会话的附近陌生人（2026-12-25 起也落 [定位] 行）。
-        val isContact = data.contact(contactId) != null
-        val isNearby = !isContact && data.nearbyPeople.any { it.id == contactId }
-        if (!isContact && !isNearby) return data
+        val contact = data.contact(contactId)
+        val isNearby = contact == null && data.nearbyPeople.any { it.id == contactId }
+        if (contact == null && !isNearby) return data
+        // 有附近档案的人（转正 / 世界书关联）：写档案（2026-12-28 唯一权威），不再写联系人
+        // place 字段（读侧已忽略，避免再出现第三份值）。无档案联系人维持旧链。
+        val linked = contact?.let { WechatGreetingOps.linkedNearbyPerson(data, it) }
+        val targetPersonId = linked?.id ?: if (isNearby) contactId else null
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
@@ -217,20 +242,29 @@ internal object WechatLocationOps {
             placeName = place.name
         }
         if (placeName == null && places == map.places) return data
+        val landed = placeName
         return data.copy(
             map = map.copy(places = places),
-            contacts = data.contacts.map {
-                if (it.id == contactId && placeName != null) {
-                    it.copy(
-                        placeName = placeName,
-                        placeRegion = "",
-                        placeSource = SOURCE_WECHAT,
-                        placeSetAtMillis = data.nowMillis,
-                    )
-                } else it
+            contacts = if (targetPersonId == null && landed != null) {
+                data.contacts.map {
+                    if (it.id == contactId) {
+                        it.copy(
+                            placeName = landed,
+                            placeRegion = "",
+                            placeSource = SOURCE_WECHAT,
+                            placeSetAtMillis = data.nowMillis,
+                        )
+                    } else it
+                }
+            } else {
+                data.contacts
             },
-            nearbyPeople = if (isNearby && placeName != null) {
-                data.nearbyPeople.map { if (it.id == contactId) it.copy(placeName = placeName) else it }
+            nearbyPeople = if (targetPersonId != null && landed != null) {
+                data.nearbyPeople.map {
+                    if (it.id == targetPersonId) {
+                        it.copy(placeName = landed, region = "", placeSetAtMillis = data.nowMillis)
+                    } else it
+                }
             } else {
                 data.nearbyPeople
             },
@@ -254,11 +288,17 @@ internal object WechatLocationOps {
         for (contact in after.contacts) {
             if (contact.blocked) continue
             val old = oldContacts[contact.id]
-            if (old?.placeName.orEmpty() == contact.placeName.orEmpty() &&
-                old?.placeRegion.orEmpty() == contact.placeRegion
-            ) continue
-            locationLine(contactPromptName(contact), contact.placeName, contact.placeRegion, after)
-                ?.let { changes += FloorLocationChange(contact.id, it) }
+            // 2026-12-28 动态状态单源：展示值统一走 [WechatRoutine.effectivePlace]（有档案的人
+            // 读档案位置），档案因心情刷新 / 剧情变化时同样产生回写条目。
+            val beforePlace = old?.let { WechatRoutine.effectivePlace(before, it, before.nowMillis) }
+            val afterPlace = WechatRoutine.effectivePlace(after, contact, after.nowMillis)
+            if (beforePlace == afterPlace) continue
+            locationLine(
+                contactPromptName(contact),
+                afterPlace?.first?.takeIf { it.isNotBlank() },
+                afterPlace?.second.orEmpty(),
+                after,
+            )?.let { changes += FloorLocationChange(contact.id, it) }
         }
         val oldMap = before.map
         val newMap = after.map

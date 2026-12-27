@@ -1951,10 +1951,12 @@ object WechatPromptKit {
         } else if (chat.type == WX_CHAT_SINGLE && chat.contactId.isNotEmpty()) {
             WechatLocationPrompt.singleChatTailSection(
                 vars.getValue("chatName"), data.map,
-                // 陌生人的位置回落附近档案（材料 fix 2026-12-27，与 chatLocationSection 同款）：
-                // 陌生人不在联系人表，此前恒「位置未知」。
-                peerPlace = data.contact(chat.contactId)?.placeName.orEmpty()
-                    .ifBlank { data.nearbyPeople.firstOrNull { it.id == chat.contactId }?.placeName.orEmpty() },
+                // 对端位置（2026-12-28 单源）：正式联系人走 effectivePlace（有档案的人读档案、
+                // 无档案回落作息）；陌生人不在联系人表，回落档案 placeName（材料 fix 2026-12-27）。
+                peerPlace = (data.contact(chat.contactId)?.let { contact ->
+                    WechatRoutine.effectivePlace(data, contact, data.nowMillis)
+                        ?.let { place -> place.first.ifBlank { place.second } }
+                } ?: data.nearbyPeople.firstOrNull { it.id == chat.contactId }?.placeName).orEmpty(),
                 myPlace = data.map?.myPlace.orEmpty(),
             )?.let { sb.append("\n").append(it).append("\n") }
         }

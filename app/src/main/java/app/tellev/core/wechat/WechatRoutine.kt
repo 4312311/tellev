@@ -70,6 +70,23 @@ internal object WechatRoutine {
      * 没有任何标签时就是作息。地图未初始化返回 null。
      */
     fun effectivePlace(data: WechatData, contact: WxContact, nowMillis: Long): Pair<String, String>? {
+        // 有附近档案的人（转正 / 世界书关联）：动态状态以档案为唯一权威（2026-12-28），
+        // 联系人身上的 place* 字段一律忽略。档案新鲜 / 作息回落，再依次取存档地点、远方区域；
+        // 都没有才落到下面联系人旧链（容错）。
+        val linked = WechatGreetingOps.linkedNearbyPerson(data, contact)
+        if (linked != null) {
+            effectiveNearby(data, linked, nowMillis)?.let { return it.first to "" }
+            val linkedMap = data.map
+            if (linkedMap != null) {
+                val archived = linked.placeName.trim()
+                if (archived.isNotEmpty()) {
+                    val place = linkedMap.places.firstOrNull { it.name == archived }
+                    if (place != null && place.region.isEmpty()) return archived to ""
+                }
+            }
+            if (linked.region.isNotEmpty()) return "" to linked.region
+            // 档案没位置 / 没地图：落到联系人旧链（容错，不编位置）。
+        }
         val map = data.map ?: return null
         val source = contact.placeSource
         // story / wechat 标签按 placeSetAtMillis 判断是否过期：跨了刷新段即过期
@@ -103,7 +120,17 @@ internal object WechatRoutine {
      */
     fun effectiveNearby(data: WechatData, person: WxNearbyPerson, nowMillis: Long): Pair<String, String>? {
         val routine = person.routine ?: return null
-        if (WechatTimeFormat.nearbySegmentKey(nowMillis) == person.moodSegment) return null
+        val segmentKey = WechatTimeFormat.nearbySegmentKey(nowMillis)
+        val moodFresh = segmentKey == person.moodSegment
+        // 地点新鲜度（2026-12-28）：placeSetAtMillis 有值按它判；老档 0 回落 moodSegment
+        // （保持旧行为）。任一新鲜都维持存档值——典型是剧情 / 私聊刚写了位置、心情还没刷到
+        // 这一段，不能拿作息把剧情刚定的位置冲掉（statusText 可能落后一段，可接受）。
+        val placeFresh = if (person.placeSetAtMillis > 0L) {
+            WechatTimeFormat.nearbySegmentKey(person.placeSetAtMillis) == segmentKey
+        } else {
+            moodFresh
+        }
+        if (moodFresh || placeFresh) return null
         val map = data.map ?: return null
         val slot = slotOf(nowMillis) ?: return null
         // 候选按档位优先级排：地点在词典且是本地地点才算可用；状态跟档位走。
