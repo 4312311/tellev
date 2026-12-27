@@ -788,8 +788,17 @@ internal fun WxStoryBranchWindow(
     var showMediaPreview by remember(controller) { mutableStateOf(false) }
     var mediaPreviewModel by remember(controller) { mutableStateOf<app.tellev.feature.chat.MediaPreviewModel?>(null) }
     var mediaPreviewPendingOnly by remember(controller) { mutableStateOf(false) }
-    LaunchedEffect(showMediaPreview, messages, st.isGenerating) {
+    LaunchedEffect(
+        showMediaPreview,
+        messages,
+        st.isGenerating,
+        mediaRecords,
+        streamingMediaRecords,
+        mediaTagRegexes,
+        mediaDeclareTagNames,
+    ) {
         if (!showMediaPreview) return@LaunchedEffect
+        kotlinx.coroutines.delay(150)
         controller.buildMediaPreview(messages, st.isGenerating) { mediaPreviewModel = it }
     }
     LaunchedEffect(controller) {

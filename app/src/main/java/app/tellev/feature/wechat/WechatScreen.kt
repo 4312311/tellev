@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -132,7 +133,13 @@ fun WechatScreen(
         restoreNavBar = appNavBar,
         restoreDark = appDark,
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalWxPalette provides palette) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalWxPalette provides palette,
+        // 2026-12-27 微信覆盖层在 Scaffold 之外，继承的 DefaultContentColor 是默认黑色：
+        // 微信夜间模式下正文气泡等未显式设色的文本（剧情分支窗口的 ChatBubble）黑字压深底。
+        // 内容色统一跟微信调色板走，明暗始终与页面一致。
+        LocalContentColor provides palette.fg0,
+    ) {
         androidx.compose.material3.MaterialTheme(colorScheme = palette.toMaterialScheme()) {
             WechatScreenContent(viewModel, onOpenAppSettings, onExit, onStoryInput, onAppendMainFloor, onRemoveMainFloor, branchControllers)
         }
