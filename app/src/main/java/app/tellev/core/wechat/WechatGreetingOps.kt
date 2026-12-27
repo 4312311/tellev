@@ -304,6 +304,14 @@ internal object WechatGreetingOps {
     ): Boolean {
         if (person.promotedContactId != null) return false
         if (person.rejectedCount >= MAX_REJECTS) return false
+        // 被拒后冷 1 个刷新段（2026-12-28）：刚被拒的同一段不再敲门，紧接的下一段也跳过，
+        // 再下一段恢复。老档 rejectedSegment 为空 / 格式坏 → 没有冷却（解析失败按无冷却）。
+        val rejected = person.rejectedSegment.takeIf { it.isNotBlank() }
+        if (rejected != null) {
+            val nowIndex = WechatTimeFormat.segmentIndex(segmentKey)
+            val rejectedNext = WechatTimeFormat.segmentIndexAfter(rejected)
+            if (nowIndex != null && rejectedNext != null && nowIndex <= rejectedNext) return false
+        }
         // 2026-12-27：凌晨的白档推销 / 招揽不进候选（房产 / 保险 / 课程中介半夜敲门不合常理）；
         // 灰 / 黑夜场营生不受限，白档普通交友也不受限。
         if (whiteSolicitorAtDawn(person, segmentKey)) return false

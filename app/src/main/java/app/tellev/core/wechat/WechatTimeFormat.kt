@@ -95,6 +95,34 @@ internal object WechatTimeFormat {
         segmentKey.substringAfter('#', missingDelimiterValue = "")
 
     /**
+     * 刷新段 key（[nearbySegmentKey]）→ 段序号：日期数字 ×4 + 段序（dawn=0 / morning=1 /
+     * afternoon=2 / evening=3）。相邻两段恒差 1，跨日（evening → 次日 dawn）也接得上，
+     * 被拒冷却按它判「当前段 <= 被拒段 + 1」。解析失败（空串 / 格式坏 / 段名未知）返回
+     * null = 无冷却。古代世界观年份为负：日期段按「最后两位是日、再前两位是月、其余是年」
+     * 拆（[nearbySegmentKey] 用 `%04d` 拼年，负数时年段可带负号），年之外两段固定两位。
+     */
+    fun segmentIndex(segmentKey: String): Int? {
+        val hash = segmentKey.indexOf('#')
+        if (hash <= 0 || hash == segmentKey.lastIndex) return null
+        val slot = when (segmentKey.substring(hash + 1)) {
+            "dawn" -> 0
+            "morning" -> 1
+            "afternoon" -> 2
+            "evening" -> 3
+            else -> return null
+        }
+        val datePart = segmentKey.substring(0, hash)
+        if (datePart.length < 6) return null
+        val day = datePart.takeLast(2).toIntOrNull() ?: return null
+        val month = datePart.dropLast(2).takeLast(2).toIntOrNull() ?: return null
+        val year = datePart.dropLast(4).toIntOrNull() ?: return null
+        return year * 40_000 + month * 400 + day * 4 + slot
+    }
+
+    /** [segmentIndex] 的后一段序号（被拒冷却判「当前段 <= 被拒段 + 1」用）；解析失败返回 null。 */
+    fun segmentIndexAfter(segmentKey: String): Int? = segmentIndex(segmentKey)?.plus(1)
+
+    /**
      * 给模型看的绝对时间戳 `yyyy-MM-dd HH:mm`（2026-12-27 古代世界观）：用 java.time 前推格里历，
      * 年份不补零（古代 698 年不写成 0698），和解析/写回同一套历法，避免儒略历偏差。
      */
