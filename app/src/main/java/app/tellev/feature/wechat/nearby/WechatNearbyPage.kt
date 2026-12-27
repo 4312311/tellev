@@ -440,24 +440,17 @@ internal fun WechatNearbyPage(
                     }
                     items(shownPeople, key = { it.id }) { person ->
                         val effective = effectiveOf(person)
-                        val replied = remember(person.id, data) { nearbyHasReplied(data, person) }
-                        // 新招呼 = 还没看过的招呼（看过即归零，改挂「待回复」标签）。
-                        val greetingCount = if (!replied && nearbyIsNewGreeting(data, person)) {
-                            maxOf(1, unreadByPerson[person.id] ?: 0)
-                        } else {
-                            0
-                        }
+                        // 状态标签统一由 wxNearbyTagState 现算（新招呼 / 新回复 / 待回复 / 聊过 …）。
+                        val tags = remember(person.id, data) { wxNearbyTagState(data, person) }
                         PersonRow(
                             person = person,
                             placeName = effective?.first ?: person.placeName,
                             statusText = effective?.second,
+                            tags = tags,
                             unreadMessages = unreadByPerson[person.id] ?: 0,
                             knockUnseen = knockUnseen(person),
                             hasConversation = person.id in conversationIds,
                             changeMark = person.changeMark,
-                            hasReplied = replied,
-                            awaitingReply = nearbyAwaitingReply(data, person),
-                            newGreetingCount = greetingCount,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
                             onOpenChat = { openChatFor(person) },
@@ -570,6 +563,7 @@ internal fun WechatNearbyPage(
                 person = person,
                 placeName = effective?.first ?: person.placeName,
                 statusText = effective?.second,
+                tags = wxNearbyTagState(data, person),
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 newPosts = person.changeMark?.newPosts ?: 0,
@@ -883,13 +877,11 @@ private fun PersonRow(
     person: WxNearbyPerson,
     placeName: String,
     statusText: String?,
+    tags: WxNearbyTagState,
     unreadMessages: Int,
     knockUnseen: Boolean,
     hasConversation: Boolean,
     changeMark: app.tellev.core.wechat.WxPersonChangeMark?,
-    hasReplied: Boolean,
-    awaitingReply: Boolean,
-    newGreetingCount: Int,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
     onOpenChat: () -> Unit,
@@ -905,9 +897,7 @@ private fun PersonRow(
         knockUnseen = knockUnseen,
         hasConversation = hasConversation,
         changeMark = changeMark,
-        hasReplied = hasReplied,
-        awaitingReply = awaitingReply,
-        newGreetingCount = newGreetingCount,
+        tags = tags,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },

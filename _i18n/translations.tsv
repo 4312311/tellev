@@ -2915,3 +2915,4 @@ wx_nearby_cat_chatted	Chatted	会話済み	대화함
 wx_nearby_cat_new_greeting	New greetings	新しい挨拶	새 인사
 wx_nearby_tag_new_greetings	%1$d new greetings	新着挨拶 %1$d件	새 인사 %1$d개
 wx_map_go	Go to Map	地図へ	지도로
+wx_nearby_tag_new_replies	%1$d new replies	新着返信 %1$d件	새 답장 %1$d개

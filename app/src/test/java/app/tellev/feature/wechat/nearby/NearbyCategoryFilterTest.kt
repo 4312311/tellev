@@ -201,6 +201,71 @@ class NearbyCategoryFilterTest {
     }
 
     @Test
+    fun `tag state marks new replies for replied and promoted people`() {
+        // 未转正、回过、又有未读 → 新回复 1（蓝），不是新招呼。
+        val repliedChat = chat("a", knockSeen = false).copy(
+            messages = listOf(
+                WxMessage(id = "m1", senderId = "a", text = "在吗", createdAtMillis = 1L),
+                WxMessage(id = "m2", senderId = WX_ME, text = "在", createdAtMillis = 2L),
+                WxMessage(id = "m3", senderId = "a", text = "还在吗", createdAtMillis = 3L),
+            ),
+            nearbyMeta = WxNearbyChatMeta(knockSeen = false, readMessageCount = 2),
+            unread = 1,
+        )
+        val repliedData = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(repliedChat),
+        )
+        val repliedTags = wxNearbyTagState(repliedData, person("a", greetedMe = true))
+        assertEquals(1, repliedTags.newReplyCount)
+        assertEquals(0, repliedTags.newGreetingCount)
+        assertTrue(repliedTags.hasReplied)
+        assertFalse(repliedTags.awaitingReply)
+
+        // 未回过、未看敲门 → 新招呼（红），没有新回复。
+        val freshData = WechatData(
+            nearbyPeople = listOf(person("b", greetedMe = true)),
+            chats = listOf(chat("b", knockSeen = false)),
+        )
+        val freshTags = wxNearbyTagState(freshData, person("b", greetedMe = true))
+        assertEquals(1, freshTags.newGreetingCount)
+        assertEquals(0, freshTags.newReplyCount)
+        assertFalse(freshTags.hasReplied)
+    }
+
+    @Test
+    fun `tag state new reply for promoted reads the formal chat unread`() {
+        // 转正后不管我在正式私聊里发没发过消息，对方再发来都不该算「招呼」。
+        val formal = WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "c1", unread = 2)
+        val promoted = person("a", promotedContactId = "c1")
+        val data = WechatData(nearbyPeople = listOf(promoted), chats = listOf(formal))
+        val tags = wxNearbyTagState(data, promoted)
+        assertTrue(tags.promoted)
+        assertEquals(2, tags.newReplyCount)
+        assertEquals(0, tags.newGreetingCount)
+        // 已读（unread=0）不挂新回复。
+        val read = data.copy(chats = listOf(formal.copy(unread = 0)))
+        assertEquals(0, wxNearbyTagState(read, promoted).newReplyCount)
+    }
+
+    @Test
+    fun `tag state carries awaiting reply world book and new posts`() {
+        val p = person("a", greetedMe = true)
+        val seen = WechatData(nearbyPeople = listOf(p), chats = listOf(viewed(chat("a", knockSeen = true))))
+        val awaiting = wxNearbyTagState(seen, p)
+        assertTrue(awaiting.awaitingReply)
+        assertFalse(awaiting.hasReplied)
+
+        val tagged = p.copy(
+            worldBookRef = app.tellev.core.wechat.WxWorldBookRef(bookId = "b", entryId = "e"),
+            changeMark = app.tellev.core.wechat.WxPersonChangeMark(newPosts = 3),
+        )
+        val tags = wxNearbyTagState(WechatData(nearbyPeople = listOf(tagged)), tagged)
+        assertTrue(tags.worldBook)
+        assertEquals(3, tags.newPosts)
+    }
+
+    @Test
     fun `mood refresh targets drop this round's new people when serial`() {
         val old = person("old", promotedContactId = "c1")
         val fresh = person("fresh", isNew = true)

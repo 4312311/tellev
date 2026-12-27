@@ -5,6 +5,7 @@ import app.tellev.core.i18n.UiStrings
 import app.tellev.core.wechat.WechatContactMerge
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatNearbyScan
@@ -147,6 +148,56 @@ internal fun nearbyAwaitingReply(data: WechatData, person: WxNearbyPerson): Bool
         !nearbyHasReplied(data, person) &&
         !nearbyIsNewGreeting(data, person) &&
         NearbyChatStore.view(data, person.id)?.ended != true
+
+/**
+ * 卡片 / 档案面板 / 联系人资料页共用的状态标签（2026-12-28 单源化）。
+ * 渲染顺序固定：好友 | N 条新招呼 | N 条新回复 | 待回复 | 聊过 | 世界书 | 新朋友圈 ×N。
+ */
+internal data class WxNearbyTagState(
+    /** 已转正 → 「好友」。 */
+    val promoted: Boolean = false,
+    /** worldBookRef != null → 「世界书」。 */
+    val worldBook: Boolean = false,
+    /** 没回过 && 未看 → 「N 条新招呼」（红）。 */
+    val newGreetingCount: Int = 0,
+    /** 未读 > 0 且（已转正 || 已回过）→ 「N 条新回复」（蓝）。 */
+    val newReplyCount: Int = 0,
+    /** 看过没回 → 「待回复」（灰）。 */
+    val awaitingReply: Boolean = false,
+    /** 回过 → 「聊过」（灰）。 */
+    val hasReplied: Boolean = false,
+    /** changeMark.newPosts → 「新朋友圈 ×N」。 */
+    val newPosts: Int = 0,
+)
+
+/** [WxNearbyTagState] 的现算（纯函数，卡片 / 档案面板 / 联系人资料页同吃这一份）。 */
+internal fun wxNearbyTagState(data: WechatData, person: WxNearbyPerson): WxNearbyTagState {
+    val promoted = person.promotedContactId != null
+    val replied = nearbyHasReplied(data, person)
+    val greetingCount = if (nearbyIsNewGreeting(data, person)) {
+        maxOf(1, WechatGreetingOps.unreadGreetingCount(data, person.id))
+    } else {
+        0
+    }
+    // 「新回复」：未读 > 0 且（已转正 || 已回过）。转正后不管我在正式私聊里发没发过，
+    // 对方再发来都不该算「招呼」——读正式单聊 unread（打开会话时清零，手动读口径一致）；
+    // 未转正且回过 → 读打招呼会话未读。
+    val unread = if (promoted) {
+        data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == person.promotedContactId }
+            ?.unread ?: 0
+    } else {
+        WechatGreetingOps.unreadGreetingCount(data, person.id)
+    }
+    return WxNearbyTagState(
+        promoted = promoted,
+        worldBook = person.worldBookRef != null,
+        newGreetingCount = greetingCount,
+        newReplyCount = if (unread > 0 && (promoted || replied)) unread else 0,
+        awaitingReply = nearbyAwaitingReply(data, person),
+        hasReplied = replied,
+        newPosts = person.changeMark?.newPosts ?: 0,
+    )
+}
 
 /** 「有新消息」（聊过 chip 的红点口径）：打招呼会话有没看过的对方消息，或敲门还没看过。 */
 internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean {

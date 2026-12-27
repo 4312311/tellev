@@ -15,6 +15,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -149,18 +151,14 @@ internal fun rememberNearbyAvatarPreviewFile(person: WxNearbyPerson): File? {
  * 一张附近的人的档案卡（长按弹菜单：改名 / 删除；点卡片看档案；底部按钮打招呼 / 回复）。
  * 已转正的联系人显示「发消息」，由 [onOpenChat] 进入正式私聊。
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun WxNearbyPersonCard(
     person: WxNearbyPerson,
     placeName: String,
     greetedMe: Boolean,
-    /** user 是否回过（打招呼会话或正式私聊里有我发的消息）→ 名称旁「聊过」标签。 */
-    hasReplied: Boolean = false,
-    /** 招呼看过但还没回 → 名称旁灰色「待回复」标签（只是标签，没有独立过滤分类）。 */
-    awaitingReply: Boolean = false,
-    /** 还没看过的新招呼条数 → 名称旁「N 条新招呼」标签（0 = 不显示；看过即归零）。 */
-    newGreetingCount: Int = 0,
+    /** 状态标签（好友 / 新招呼 / 新回复 / 待回复 / 聊过 / 世界书 / 新朋友圈，2026-12-28 单源）。 */
+    tags: WxNearbyTagState = WxNearbyTagState(),
     /**
      * 展示用的近况行（V4 §2.3：作息回落时与地点一起换；null = 直读存档 [WxNearbyPerson.statusText]）。
      * 提示词组装不受影响——AI 始终拿真实存档值。
@@ -182,7 +180,7 @@ internal fun WxNearbyPersonCard(
     onOpenLocation: (() -> Unit)? = null,
 ) {
     val mood = person.mood
-    val promoted = person.promotedContactId != null
+    val promoted = tags.promoted
     // 卡片摘要：签名优先（V2 §5.2），没有再用身份。
     val excerpt = when {
         person.profile.signature.isNotBlank() -> person.profile.signature
@@ -293,7 +291,13 @@ internal fun WxNearbyPersonCard(
                 }
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 名称行改 FlowRow（2026-12-28）：标签多 / 名字长时换行完整显示，不再被挤出屏幕
+                // 宽度裁掉（「新朋友圈 ×N」此前真机不可见）。
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(
                         person.name,
                         fontSize = 16.sp,
@@ -301,33 +305,10 @@ internal fun WxNearbyPersonCard(
                         color = Wx.fg0,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    WxGenderBadge(person.gender, Modifier.padding(start = 6.dp))
-                    if (promoted) {
-                        NearbyTag(text = stringResource(R.string.wx_nearby_tag_friend), color = Wx.brand)
-                    } else if (newGreetingCount > 0 && !hasReplied) {
-                        // 还没看过的新招呼：直接报条数（看过即归「待回复」，回了归「聊过」）。
-                        NearbyTag(
-                            text = stringResource(R.string.wx_nearby_tag_new_greetings, newGreetingCount),
-                            color = Wx.red,
-                        )
-                    } else if (awaitingReply) {
-                        // 看过招呼但还没来得及回：灰色提醒标签（2026-12-27 用户定的口径，不做独立分类）。
-                        NearbyTag(text = stringResource(R.string.wx_nearby_tag_pending_reply), color = Wx.fg1)
-                    } else if (hasReplied) {
-                        NearbyTag(text = stringResource(R.string.wx_nearby_tag_chatted), color = Wx.fg1)
-                    }
-                    if (person.worldBookRef != null) {
-                        NearbyTag(text = stringResource(R.string.wx_nearby_tag_worldbook), color = Wx.purple)
-                    }
-                    // 新朋友圈标签（V6 §5.6）：refresh 追加的新帖数，看过 TA 的朋友圈即清。
-                    val newPosts = changeMark?.newPosts ?: 0
-                    if (newPosts > 0) {
-                        NearbyTag(
-                            text = stringResource(R.string.wx_nearby_new_moments, newPosts),
-                            color = Wx.moments,
-                        )
+                    WxGenderBadge(person.gender)
+                    nearbyTagItems(tags).forEach { (text, color) ->
+                        NearbyTag(text = text, color = color, leadingGap = false)
                     }
                 }
                 Spacer(Modifier.height(3.dp))
@@ -455,12 +436,18 @@ internal fun WxNearbyPersonCard(
                     .padding(vertical = 2.dp),
             )
             if (promoted && onOpenChat != null) {
-                WxCardActionButton(
-                    text = stringResource(R.string.wx_map_send_message),
-                    primary = true,
-                    onClick = onOpenChat,
-                    modifier = Modifier.height(30.dp),
-                )
+                // 已转正卡片的「发消息」补未读角标（2026-12-28：与地图个人卡的联系人按钮同口径）。
+                Box(Modifier.padding(3.dp)) {
+                    WxCardActionButton(
+                        text = stringResource(R.string.wx_map_send_message),
+                        primary = true,
+                        onClick = onOpenChat,
+                        modifier = Modifier.height(30.dp),
+                    )
+                    if (tags.newReplyCount > 0) {
+                        WxUnreadCountBadge(tags.newReplyCount, Modifier.align(Alignment.TopEnd))
+                    }
+                }
             } else if (!promoted) {
                 // 有未读回复 / 没看过的敲门：整个按钮外围红色呼吸光圈，进会话即灭。
                 val hasNews = unreadMessages > 0 || (greetedMe && knockUnseen)
@@ -575,8 +562,9 @@ internal fun WxNearbyChangeSummaryBar(text: String, onClick: () -> Unit) {
 
 /** 名字旁边的灰 / 彩色小标记（聊过、好友、世界书、我的标签）。 */
 @Composable
-internal fun NearbyTag(text: String, color: Color) {
-    Spacer(Modifier.width(6.dp))
+internal fun NearbyTag(text: String, color: Color, leadingGap: Boolean = true) {
+    // FlowRow 用 spacedBy 统一间距，不再各带前导 spacer（否则第一个标签也会缩进）。
+    if (leadingGap) Spacer(Modifier.width(6.dp))
     Text(
         text,
         fontSize = 10.sp,
@@ -585,6 +573,43 @@ internal fun NearbyTag(text: String, color: Color) {
             .background(color.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )
+}
+
+/** 状态标签 → （文案, 色）列表（渲染顺序由 [WxNearbyTagState] 固定，2026-12-28 单源）。 */
+@Composable
+internal fun nearbyTagItems(tags: WxNearbyTagState): List<Pair<String, Color>> = buildList {
+    if (tags.promoted) add(stringResource(R.string.wx_nearby_tag_friend) to Wx.brand)
+    if (tags.newGreetingCount > 0) {
+        // 还没看过的新招呼：直接报条数（看过即归「待回复」，回了归「聊过」）。
+        add(stringResource(R.string.wx_nearby_tag_new_greetings, tags.newGreetingCount) to Wx.red)
+    }
+    if (tags.newReplyCount > 0) {
+        // 回过 / 已转正的人再发来的消息：新回复（蓝标，2026-12-28）。
+        add(stringResource(R.string.wx_nearby_tag_new_replies, tags.newReplyCount) to Wx.blue)
+    }
+    if (tags.awaitingReply) {
+        // 看过招呼但还没来得及回：灰色提醒标签（2026-12-27 口径，不做独立分类）。
+        add(stringResource(R.string.wx_nearby_tag_pending_reply) to Wx.fg1)
+    }
+    if (tags.hasReplied) add(stringResource(R.string.wx_nearby_tag_chatted) to Wx.fg1)
+    if (tags.worldBook) add(stringResource(R.string.wx_nearby_tag_worldbook) to Wx.purple)
+    // 新朋友圈标签（V6 §5.6）：refresh 追加的新帖数，看过 TA 的朋友圈即清。
+    if (tags.newPosts > 0) add(stringResource(R.string.wx_nearby_new_moments, tags.newPosts) to Wx.moments)
+}
+
+/** 档案面板 / 联系人资料页用的一排状态标签（与卡片同一份计算与顺序）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WxNearbyTagFlow(tags: WxNearbyTagState, modifier: Modifier = Modifier) {
+    val items = nearbyTagItems(tags)
+    if (items.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier,
+    ) {
+        items.forEach { (text, color) -> NearbyTag(text = text, color = color, leadingGap = false) }
+    }
 }
 
 /**

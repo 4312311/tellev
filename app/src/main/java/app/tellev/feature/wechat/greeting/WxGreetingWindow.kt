@@ -40,6 +40,7 @@ import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxInputBar
 import app.tellev.feature.wechat.WxNoticeBar
 import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
+import app.tellev.feature.wechat.nearby.wxNearbyTagState
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
@@ -164,6 +165,7 @@ internal fun WxGreetingWindow(
         WxNearbyProfileSheet(
             person = person,
             placeName = person.placeName,
+            tags = app.tellev.feature.wechat.nearby.wxNearbyTagState(data, person),
             knockReason = greeting?.knockReason.orEmpty(),
             knockFallback = greeting?.knockFallback == true,
             onDismiss = { profileOpen = false },

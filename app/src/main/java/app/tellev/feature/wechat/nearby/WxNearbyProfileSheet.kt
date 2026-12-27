@@ -66,6 +66,8 @@ internal fun WxNearbyProfileSheet(
     newPosts: Int = 0,
     /** 展示用的状态行（V4 §2.3：作息回落时与地点一起换；null = 直读存档值）。 */
     statusText: String? = null,
+    /** 状态标签（与列表卡片同一套 [WxNearbyTagState]，2026-12-28）。 */
+    tags: WxNearbyTagState = WxNearbyTagState(),
 ) {
     val promoted = person.promotedContactId != null
     val profile = person.profile
@@ -134,6 +136,8 @@ internal fun WxNearbyProfileSheet(
                             )
                             WxGenderBadge(person.gender, Modifier.padding(start = 8.dp))
                         }
+                        // 名称 + 性别行后渲染同一排状态标签（2026-12-28：面板此前没有任何标签）。
+                        WxNearbyTagFlow(tags, Modifier.padding(top = 4.dp))
                         Text(
                             placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
                             fontSize = 13.sp,

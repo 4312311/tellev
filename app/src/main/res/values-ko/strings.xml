@@ -2915,6 +2915,7 @@
     <string name="wx_nearby_cat_new_greeting">새 인사</string>
     <string name="wx_nearby_tag_new_greetings">새 인사 %1$d개</string>
     <string name="wx_map_go">지도로</string>
+    <string name="wx_nearby_tag_new_replies">새 답장 %1$d개</string>
     <string name="wx_activity_gender_label">성별 요건</string>
     <string name="wx_activity_gender_any">제한 없음</string>
     <string name="wx_activity_gender_male">남성만</string>

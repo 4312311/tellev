@@ -87,6 +87,7 @@ import app.tellev.feature.wechat.greeting.WxGreetingWindow
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
 import app.tellev.feature.wechat.nearby.WxPersonMomentsPage
+import app.tellev.feature.wechat.nearby.wxNearbyTagState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -768,6 +769,7 @@ internal fun WechatMapPage(
                 person = person,
                 placeName = map?.places?.firstOrNull { it.name == shownPlace }?.displayName.orEmpty(),
                 statusText = effective?.second,
+                tags = wxNearbyTagState(data, person),
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 newPosts = person.changeMark?.newPosts ?: 0,

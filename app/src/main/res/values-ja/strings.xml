@@ -2915,6 +2915,7 @@
     <string name="wx_nearby_cat_new_greeting">新しい挨拶</string>
     <string name="wx_nearby_tag_new_greetings">新着挨拶 %1$d件</string>
     <string name="wx_map_go">地図へ</string>
+    <string name="wx_nearby_tag_new_replies">新着返信 %1$d件</string>
     <string name="wx_activity_gender_label">性別条件</string>
     <string name="wx_activity_gender_any">指定なし</string>
     <string name="wx_activity_gender_male">男性のみ</string>
