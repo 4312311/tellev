@@ -160,6 +160,9 @@ object WxMapRoadMode {
 fun wxMapRoadMode(theme: String): String =
     if (WxMapTheme.normalize(theme) == WxMapTheme.XIANXIA_SCROLL) WxMapRoadMode.TRAILS else WxMapRoadMode.URBAN
 
+/** 主题是否画道路中心虚线（十期）：路面标线是现代都市的东西，古代 / 修仙 / 西幻的路不画。 */
+fun wxMapRoadDash(theme: String): Boolean = !WxMapTheme.isAncient(theme)
+
 /**
  * 地图尺度（V7 §2.1 / §4.6）：把一个归一化画布单位折算成米（示意图，不求真实）。
  * 空 / 非法按 district。

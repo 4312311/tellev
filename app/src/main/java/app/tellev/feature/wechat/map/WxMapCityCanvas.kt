@@ -39,6 +39,7 @@ import app.tellev.core.wechat.map.WxMapRules
 import app.tellev.core.wechat.map.WxMapRoadMode
 import app.tellev.core.wechat.map.WxMapRoofStyle
 import app.tellev.core.wechat.map.WxMapTheme
+import app.tellev.core.wechat.map.wxMapRoadDash
 import app.tellev.core.wechat.map.wxMapRoadMode
 import app.tellev.core.wechat.map.wxMapRoofStyle
 import app.tellev.feature.wechat.WxMapBaseColors
@@ -70,6 +71,7 @@ internal fun DrawScope.drawCityBaseMap(
 ) {
     val roofStyle = wxMapRoofStyle(theme)
     val roadMode = wxMapRoadMode(theme)
+    val roadDash = wxMapRoadDash(theme)
     drawRect(base.paper)
     // 归一化层（与图钉 / 雾团同一套数学）：郊区肌理 + 山脊线 / 林点，压在城下面。
     withTransform({
@@ -137,7 +139,7 @@ internal fun DrawScope.drawCityBaseMap(
             scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
         }) {
             drawSea(city, cc, textMeasurer)
-            drawRoads(city, cc, roadMode)
+            drawRoads(city, cc, roadMode, roadDash)
             for (blk in city.parcels) {
                 val props = city.props[blk.placeName] ?: continue
                 val a = dimAlpha(blk.placeName, dimmed)
@@ -562,7 +564,13 @@ internal fun wxMapClipPolylineToPolygon(points: List<WxPoint>, poly: List<WxPoin
 // 路网
 // ----------------------------------------------------------------------
 
-private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: String = WxMapRoadMode.URBAN) {
+private fun DrawScope.drawRoads(
+    city: WxMapCity,
+    cc: WxMapCityColors,
+    roadMode: String = WxMapRoadMode.URBAN,
+    /** 是否画主干道中心虚线：现代都市的路才有路面标线（十期，古代 / 西幻不画）。 */
+    dash: Boolean = true,
+) {
     fun roadPath(r: WxRoadSeg) = Path().apply { moveTo(r.a.x, r.a.y); lineTo(r.b.x, r.b.y) }
     val coastPath = city.coastRoad?.let { polyPathWx(it) }
     // 路级 → 宽度（2026-12-26）：大道/大街最宽（带中心虚线）、路/街次之、巷/无名最窄。
@@ -601,14 +609,16 @@ private fun DrawScope.drawRoads(city: WxMapCity, cc: WxMapCityColors, roadMode: 
     // Pass 2：全部路面。
     for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(fillW(r), cap = StrokeCap.Round))
     coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(17.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-    // Pass 3：主干道与滨海大道中心虚线。
-    val dash = Stroke(1.15f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
-    for (r in city.roadSegs) {
-        if (r.alpha < 0.35f) continue
-        if (!r.major && r.level < WxMapRoadLevels.AVENUE) continue
-        drawPath(roadPath(r), cc.roadDash.a(r.alpha), style = dash)
+    // Pass 3：主干道与滨海大道中心虚线（现代都市限定，古代 / 修仙 / 西幻的路没有标线）。
+    if (dash) {
+        val dashStroke = Stroke(1.15f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+        for (r in city.roadSegs) {
+            if (r.alpha < 0.35f) continue
+            if (!r.major && r.level < WxMapRoadLevels.AVENUE) continue
+            drawPath(roadPath(r), cc.roadDash.a(r.alpha), style = dashStroke)
+        }
+        coastPath?.let { drawPath(it, cc.roadDash, style = dashStroke) }
     }
-    coastPath?.let { drawPath(it, cc.roadDash, style = dash) }
 }
 
 // ----------------------------------------------------------------------
