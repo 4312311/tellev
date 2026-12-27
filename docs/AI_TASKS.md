@@ -557,9 +557,20 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
       否则「打招呼」，未读数字角标 + 有未读或未看敲门时外圈红色呼吸环（与新附近列表卡同一套组件）。
 - [x] 单测：`WxMapUiTest` 改/补 place 图标+名字条、手指探针边缘判定、重叠头像最大面积、雾团矩形；
       全量 `:app:testDebugUnitTest` 绿（`CreationViewModelPersistenceTest` known flaky 单跑即过）。
-- [ ] **点击头像「仍有点问题」（用户 2026-12-27 换会话前反馈，未细说现象）**：下个会话先问清是
-      哪种——①点了头像没反应；②点到头像却开了别人的卡；③点了却直接进会话 / 触发别的；
-      ④其它。排查入口：
+- [x] **点击头像开到别人的卡（2026-12-27 用户实测：星河雅苑公寓最大缩放下点最上面的男性头像，
+      开的是下方一位甚至没与他重叠的女性）** → **真根因：点击回调吃的是过期命中表**。
+      `pointerInput(Unit)` 只在首次组合启动、之后不重启，闭包一直捕获进入地图那一刻的 `targets`；
+      放大后 targets 已按新 qInvScale / ringScale 重建，点击却仍拿 1.3× 时的旧几何比对（模拟器实测：
+      2.08× 时点头像圆心完全没反应/点错人，日志里命中圆心还停在 1.3× 的 3 槽位置，"我"偏移 61px
+      而正确应为 37px）。图钉的命中位置与缩放无关，所以只有人物头像（及名字条 / 气泡这些按
+      invScale 收进内容坐标的形状）点错。修法：`rememberUpdatedState` 让点击回调读**当前**的
+      targets / people / placesByName。**叠罗汉 z 序修正保留**（这是独立正确的判定改进）：pick 改
+      两层判定——①触点落进哪个画出来的形状就判**画在最上面的**那个（targets 按绘制顺序插入，
+      列表末尾 = 最上层，倒序找第一个命中）；②都不在形状里才用 8dp 探针兜底、覆盖面积最大者胜；
+      targets 插入顺序对齐渲染（未读气泡矩形排到头像前、雾团「我」排到区域头像前）。
+      回归用例 `overlapping ring avatars resolve to the one drawn on top`；模拟器最大缩放实测
+      点谁是判谁（点上层头像圆心/左缘都得本人、点下层露出的月牙得下层、点图钉开地点卡）；
+      `WxMapUiTest` 全绿、全量 `:app:testDebugUnitTest` 绿。旧遗留（未细说现象的排查入口）留档如下：
       - 真机 / 模拟器日志：在 `onTap` 里临时打 tap 坐标 + `wxMapPickTarget` 结果 key（`WxMapCanvas.kt`
         的 detectTapGestures），对照点击位置和命中几何；
       - 候选目标几何：`targets` 构建块（圆章圆 + 名字条矩形、头像 r12、+N r10、雾团药丸矩形、

@@ -375,15 +375,15 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `hit picks the nearest target across buildings and people`() {
+    fun `overlapping targets pick the one drawn on top`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 26f)
         val person = WxMapHitTarget("person:nearby:a", contentX = 210f, contentY = 300f, radiusPx = 18f)
-        // 2026-12-26：打分改为直接比距离（触达半径只决定够不够得着，大圈不再占便宜）。
-        // 点 (202,300)：建筑距 2 < 人物距 8 → 选建筑。
-        assertEquals("place:p1", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
-        // 点 (208,300)：人物距 2 < 建筑距 8 → 选人物。
-        assertEquals("person:nearby:a", wxMapPickTarget(208f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+        // 2026-12-27：命中改按绘制顺序 z 序判定——targets 末尾 = 画在最上层。
+        // 点 (202,300) 同时在圆章和头像里：头像画在圆章上层（视觉上这个像素是头像的）→ 人物。
+        assertEquals("person:nearby:a", wxMapPickTarget(202f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
+        // 点 (185,300) 只落在圆章里 → 建筑。
+        assertEquals("place:p1", wxMapPickTarget(185f, 300f, 1000f, 1000f, view, listOf(place, person))?.key)
     }
 
     @Test
@@ -392,15 +392,20 @@ class WxMapUiTest {
         // 真实几何：头像中心在图钉上方 22dp（WX_MAP_AVATAR_RING_RADIUS_DP），头像画出来半径 12dp。
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 36f)
         val person = WxMapHitTarget("person:nearby:a", contentX = 200f, contentY = 278f, radiusPx = 18f)
-        // 点头像下沿（离头像中心 10dp，仍画在图里）：人物距 10 < 图钉距 12 → 必须是人物。
+        // 点头像下沿（离头像中心 10dp，仍画在图里）：头像画在图钉上层 → 必须是人物。
         assertEquals(
             "person:nearby:a",
             wxMapPickTarget(200f, 288f, 1000f, 1000f, view, listOf(place, person))?.key,
         )
-        // 再往下（离头像中心 16dp，已在图外）：回落到图钉。
+        // 点头像画出来的边缘（离头像中心 16dp，还在 r18 里）：图案上仍属于头像 → 人物。
+        assertEquals(
+            "person:nearby:a",
+            wxMapPickTarget(200f, 294f, 1000f, 1000f, view, listOf(place, person))?.key,
+        )
+        // 再往下（离头像中心 20dp，已在头像图外）：回落到图钉。
         assertEquals(
             "place:p1",
-            wxMapPickTarget(200f, 294f, 1000f, 1000f, view, listOf(place, person))?.key,
+            wxMapPickTarget(200f, 298f, 1000f, 1000f, view, listOf(place, person))?.key,
         )
     }
 
@@ -415,10 +420,13 @@ class WxMapUiTest {
             halfWidthPx = 42f, halfHeightPx = 15f,
         )
         val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 300f, radiusPx = 30f)
-        val targets = listOf(place, person, reply)
-        // 气泡框内（中心、下边缘内 3dp）→ 进对话。
+        // 插入顺序 = 绘制顺序：气泡画在头像下面，所以排在头像前面（z 序判定）。
+        val targets = listOf(place, reply, person)
+        // 气泡框内（中心、框内离头像更远的点）→ 进对话。
         assertEquals("reply:nearby:a", wxMapPickTarget(200f, 250f, 1000f, 1000f, view, targets)?.key)
-        assertEquals("reply:nearby:a", wxMapPickTarget(200f, 262f, 1000f, 1000f, view, targets)?.key)
+        assertEquals("reply:nearby:a", wxMapPickTarget(200f, 258f, 1000f, 1000f, view, targets)?.key)
+        // 气泡下沿和头像图形重叠的那一小片：头像画在上层，视觉上这个像素是头像的 → 人物。
+        assertEquals("person:nearby:a", wxMapPickTarget(200f, 262f, 1000f, 1000f, view, targets)?.key)
         // 气泡框外（框下缘 3dp，仍靠近头像）→ 不再是 reply；这里落在头像 / 图钉里，必须是人物。
         assertEquals("person:nearby:a", wxMapPickTarget(200f, 270f, 1000f, 1000f, view, targets)?.key)
         // 头像上沿（离头像中心 10dp）也不许被气泡抢走。
@@ -426,11 +434,11 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `person wins on a normalized-distance tie`() {
+    fun `me drawn above the pin wins where they overlap`() {
         val view = WxMapViewState()
         val place = WxMapHitTarget("place:家", contentX = 200f, contentY = 300f, radiusPx = 26f)
         val me = WxMapHitTarget("me:me", contentX = 206f, contentY = 300f, radiusPx = 26f)
-        // 点 (203,300)：两颗归一化距离同为 3/26，并列时「我」优先，否则点头像会落到地点卡。
+        // 点 (203,300)：两颗圆里都有，「我」画在图钉上层（列表末尾）→ 判「我」，否则点头像会落到地点卡。
         assertEquals("me:me", wxMapPickTarget(203f, 300f, 1000f, 1000f, view, listOf(place, me))?.key)
     }
 
@@ -1015,28 +1023,55 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `finger probe touches the avatar edge and picks the largest overlap`() {
+    fun `tap inside an avatar wins and the probe only catches the edge`() {
         // 放大后头像环相邻槽位中心只有 13~15dp < 头像直径 24dp（画面上叠罗汉）。
-        // 探针 8dp：碰到头像边缘就算；多个都碰到时取覆盖面积大的（= 离中心更近的）。
+        // 触点落在画出来的头像圆里 → 判这个头像；只有探针 8dp 碰到边缘才算「够得着」。
         val view = WxMapViewState()
         val a = WxMapHitTarget("person:nearby:a", contentX = 200f, contentY = 278f, radiusPx = 12f)
         val b = WxMapHitTarget("person:nearby:b", contentX = 212f, contentY = 278f, radiusPx = 12f)
-        // 点在 a 的左侧边缘：a 的覆盖面积明显大于 b。
+        // 点在 a 的左侧边缘：触点在 a 圆里。
         assertEquals(
             "person:nearby:a",
             wxMapPickTarget(198f, 278f, 1000f, 1000f, view, listOf(a, b), probePx = 8f)?.key,
         )
-        // 点在 b 的右侧边缘：b 的覆盖面积更大。
+        // 点在 b 的右侧边缘：触点在 b 圆里。
         assertEquals(
             "person:nearby:b",
             wxMapPickTarget(214f, 278f, 1000f, 1000f, view, listOf(a, b), probePx = 8f)?.key,
         )
-        // 手指碰到头像边缘（中心外 19dp < 12+8）算命中；离开 21dp 就不算。
+        // 手指碰到头像边缘（中心外 19dp < 12+8，没落进圆里）算命中；离开 21dp 就不算。
         assertEquals(
             "person:nearby:a",
             wxMapPickTarget(200f, 297f, 1000f, 1000f, view, listOf(a), probePx = 8f)?.key,
         )
         assertNull(wxMapPickTarget(200f, 299f, 1000f, 1000f, view, listOf(a), probePx = 8f))
+    }
+
+    @Test
+    fun `overlapping ring avatars resolve to the one drawn on top`() {
+        // 回归（2026-12-27 用户实测）：7 槽头像环相邻槽中心只隔 ~13dp（38dp 半径、20° 步进），
+        // 头像直径 24dp，画在上层的头像被下层邻居压住近一半。星河雅苑公寓点头像环最上面的
+        // 男性头像（槽 4，画在最上）却打开了左下女性（槽 3）的卡——旧口径按探针覆盖面积判，
+        // 点在男性头像左侧时离女性圆心更近，面积反而更大。现在按绘制顺序 z 序判：谁在上面判谁。
+        val view = WxMapViewState()
+        val lower = WxMapHitTarget("person:nearby:lower", contentX = 187f, contentY = 264.3f, radiusPx = 12f)
+        val upper = WxMapHitTarget("person:nearby:upper", contentX = 200f, contentY = 262f, radiusPx = 12f)
+        val targets = listOf(lower, upper) // 绘制顺序：槽 3 在下，槽 4（男性）后画、在最上
+        // 点在男性头像左侧那半边（两颗圆都盖住）：视觉上是男性的脸 → 男性。
+        assertEquals(
+            "person:nearby:upper",
+            wxMapPickTarget(194f, 262f, 1000f, 1000f, view, targets, probePx = 8f)?.key,
+        )
+        // 点在女性露出来的左缘弯月（只有她的圆盖住）→ 女性。
+        assertEquals(
+            "person:nearby:lower",
+            wxMapPickTarget(178f, 266f, 1000f, 1000f, view, targets, probePx = 8f)?.key,
+        )
+        // 两颗圆都够不着、只有探针碰到上层头像 → 探针兜底判上层。
+        assertEquals(
+            "person:nearby:upper",
+            wxMapPickTarget(200f, 244f, 1000f, 1000f, view, targets, probePx = 8f)?.key,
+        )
     }
 
     // ----------------------------------------------------------------------

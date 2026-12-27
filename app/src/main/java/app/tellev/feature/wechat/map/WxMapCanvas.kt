@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -359,10 +360,15 @@ internal const val WX_MAP_HIT_PROBE_DP = 8f
 private const val WX_MAP_HIT_PROBE_GRID = 9
 
 /**
- * 命中检测（2026-12-27 重做）：视口坐标转回内容坐标后，把**指尖探针**落到 tap 点上，
- * 对每个目标的视觉形状（圆 / 矩形）数探针圆内有多少采样点被盖住：
- * 取覆盖面积最多的目标；同覆盖面积取离目标中心更近的；再并列时 person / me / reply 优先，
- * 雾团排在最后。全部盖不到 = 没点中，返回 null。
+ * 命中检测（2026-12-27 重做 + 当日追加 z 序判定）：视口坐标转回内容坐标后分两层判：
+ *
+ * ① **触点落进哪个画出来的形状（圆 / 矩形）里 → 判画在最上面的那个**。调用方必须按
+ *    **绘制顺序**构造 [targets]（列表末尾 = 最后画 = 最上层）。放大后头像环相邻头像只隔
+ *    ~13dp（< 24dp 头像直径），画在上层的头像被下层邻居压住近一半：旧口径「覆盖面积最大者胜」
+ *    会把点在上层头像左侧那片的触摸送给下层邻居（实测星河雅苑公寓点男性头像开了左下女性的卡）。
+ *    视觉上这个像素属于谁（谁在上面），就判谁。
+ * ② 都不在形状里、只有指尖探针碰到（[probePx]）→ 覆盖面积最大者胜；同覆盖面积取离中心更近的；
+ *    再并列时 person / me / reply 优先，雾团排在最后。两层都没有 = 没点中，返回 null。
  *
  * [probePx] = 探针半径（视口像素，调用方按 [WX_MAP_HIT_PROBE_DP] 换算；0 = 退化为按点判定，
  * 单元测试用）。目标是屏幕像素几何（反向缩放后视觉恒定），内容空间比较时统一 ÷ scale。
@@ -381,6 +387,12 @@ internal fun wxMapPickTarget(
     val cy = norm.y * height
     val s = if (view.scale <= 0f) 1f else view.scale
     val probe = probePx.coerceAtLeast(0f) / s
+    // ① 触点本体在形状里：从绘制顺序末尾往前找，第一个命中的就是画在最上面的。
+    for (i in targets.indices.reversed()) {
+        if (wxMapHitCoverage(cx, cy, targets[i], 0f, s) > 0) return targets[i]
+    }
+    if (probe <= 0f) return null
+    // ② 探针兜底（旧口径保留）：覆盖面积最大者胜。
     var best: WxMapHitTarget? = null
     var bestCover = 0
     var bestDist = Float.MAX_VALUE
@@ -1182,6 +1194,8 @@ internal fun WxMapCanvas(
     val fogPillSizes = remember { mutableStateMapOf<String, IntSize>() }
     val fogPillSizesSnapshot = fogPillSizes.toMap()
     // 命中目标：图钉 + 头像环 + 雾团（V7 §5.3：图钉/头像反向缩放，命中几何按 invScale 收进内容坐标）。
+    // **插入顺序必须等于绘制顺序**（末尾画在最上层）：wxMapPickTarget 的 z 序判定按列表倒序找第一个
+    // 被触点盖住的目标——未读气泡画在头像下面就必须排在头像前面，雾团里的「我」同理。
     // invScale / lod 已在开头声明（量化档位，2026-12-27 性能）：拖动期间这份列表不重建。
     val targets = remember(
         visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot, qInvScale, lod, ringScale, layout,
@@ -1226,24 +1240,11 @@ internal fun WxMapCanvas(
                     // 恢复「只有图钉图标可点」的老行为（用户拍板）。
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
-                        for ((i, person) in here.take(ringMax).withIndex()) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, ringScale))
-                            add(
-                                WxMapHitTarget(
-                                    wxMapHitKey("person", person.key),
-                                    pin.x * w + ox,
-                                    pin.y * h + oy,
-                                    personR,
-                                ),
-                            )
-                        }
-                        // 人比槽位多：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
-                        if (here.size > ringMax) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, ringScale))
-                            add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, moreBubbleR))
-                        }
+                        // 插入顺序 = 绘制顺序（末尾画在最上层，pick 的 z 序判定依赖它）：
+                        // WxMapPin 里画圆章 → 名字条 → 未读回复气泡 → 头像环 → 「+N」。
                         // 未读回复气泡的命中**矩形**（2026-12-26）：宽 = 实测宽度 + 2dp 手指余量、
-                        // 高 = 气泡高 + 2dp。只算框内——不再用圆，免得把手伸到头像环 / 图钉上抢点击。
+                        // 高 = 气泡高 + 2dp。只算框内——不再用圆，免得把手伸到头像环 / 图钉上抢点击；
+                        // 它画在头像下面，所以排在头像前面。
                         val centers = replyBubbleCenters[pin.placeName].orEmpty()
                         for ((personKey, center) in centers) {
                             val text = replyPreviews[personKey] ?: continue
@@ -1260,6 +1261,22 @@ internal fun WxMapCanvas(
                                     halfHeightPx = halfH,
                                 ),
                             )
+                        }
+                        for ((i, person) in here.take(ringMax).withIndex()) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, ringScale))
+                            add(
+                                WxMapHitTarget(
+                                    wxMapHitKey("person", person.key),
+                                    pin.x * w + ox,
+                                    pin.y * h + oy,
+                                    personR,
+                                ),
+                            )
+                        }
+                        // 人比槽位多：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
+                        if (here.size > ringMax) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, ringScale))
+                            add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, moreBubbleR))
                         }
                     } else if (lod == WX_MAP_LOD_MAJOR && here.isNotEmpty()) {
                         // 中档头像折成「+N」气泡（槽位 0），点它等同点地点。
@@ -1305,6 +1322,22 @@ internal fun WxMapCanvas(
                             halfHeightPx = pillHalfH,
                         ),
                     )
+                    // 「我」在远方：药丸里那颗小头像也要能点开「我」卡片（十期补漏：此前没挂命中目标）。
+                    // 圆心与渲染同源：药丸钳位中心 + invScale 收进的「右内边距 + 小头像半径」。
+                    // 画在药丸 Row 里、先于区域头像环 → 插入顺序也排在区域头像前面（z 序判定依赖）。
+                    if (mePlaceName.isBlank() && map.myFogRegion == anchor.region && lod == WX_MAP_LOD_FULL) {
+                        val meR = with(density) { (18f / 2f).dp.toPx() }
+                        val pillW = fogPillSizesSnapshot[anchor.region]?.width?.toFloat() ?: 0f
+                        val inset = with(density) { (10f + 18f / 2f).dp.toPx() }
+                        add(
+                            WxMapHitTarget(
+                                wxMapHitKey("me", "me"),
+                                cx + (pillW / 2f - inset) * qInvScale,
+                                cy,
+                                meR,
+                            ),
+                        )
+                    }
                     if (lod == WX_MAP_LOD_FULL) {
                         val inRegion = wxMapPeopleInRegion(people, anchor.region)
                         for ((i, person) in inRegion.take(ringMax).withIndex()) {
@@ -1319,25 +1352,20 @@ internal fun WxMapCanvas(
                             )
                         }
                     }
-                    // 「我」在远方：药丸里那颗小头像也要能点开「我」卡片（十期补漏：此前没挂命中目标）。
-                    // 圆心与渲染同源：药丸钳位中心 + invScale 收进的「右内边距 + 小头像半径」。
-                    if (mePlaceName.isBlank() && map.myFogRegion == anchor.region && lod == WX_MAP_LOD_FULL) {
-                        val meR = with(density) { (18f / 2f).dp.toPx() }
-                        val pillW = fogPillSizesSnapshot[anchor.region]?.width?.toFloat() ?: 0f
-                        val inset = with(density) { (10f + 18f / 2f).dp.toPx() }
-                        add(
-                            WxMapHitTarget(
-                                wxMapHitKey("me", "me"),
-                                cx + (pillW / 2f - inset) * qInvScale,
-                                cy,
-                                meR,
-                            ),
-                        )
-                    }
                 }
             }
         }
     }
+
+    // 点击回调必须读**当前**的命中表 / 人物表 / 地名表（2026-12-27 实炸修复）：
+    // pointerInput(Unit) 只在首次组合启动一次、之后不重启，闭包会一直捕获**最初那份**列表——
+    // 放大后 targets 早就按新 qInvScale / ringScale 重建了，点击却还拿 1.3× 的旧几何去比：
+    // 实机星河雅苑公寓最大缩放点最上面的男性头像，旧几何里那个点落在温楚楚（当时 -90° 槽）
+    // 的探针范围，于是打开了根本不与男性重叠的女性资料。place 图钉的命中位置与缩放无关，
+    // 所以只有人物头像（和名字条 / 气泡这些按 invScale 收进内容坐标的）点错。
+    val targetsNow by rememberUpdatedState(targets)
+    val peopleNow by rememberUpdatedState(people)
+    val placesByNameNow by rememberUpdatedState(placesByName)
 
     Box(
         modifier
@@ -1459,18 +1487,18 @@ internal fun WxMapCanvas(
                     onTap = { pos ->
                         val w = canvasPx.x.toFloat()
                         val h = canvasPx.y.toFloat()
-                        val hit = if (w > 0f && h > 0f) wxMapPickTarget(pos.x, pos.y, w, h, view, targets, hitProbePx) else null
+                        val hit = if (w > 0f && h > 0f) wxMapPickTarget(pos.x, pos.y, w, h, view, targetsNow, hitProbePx) else null
                         if (hit == null) {
                             onBlankTap()
                             return@detectTapGestures
                         }
                         when (wxMapHitKind(hit.key)) {
-                            "place" -> placesByName[wxMapHitId(hit.key)]?.let(onPlaceTap) ?: onBlankTap()
+                            "place" -> placesByNameNow[wxMapHitId(hit.key)]?.let(onPlaceTap) ?: onBlankTap()
                             "fog" -> onFogTap(wxMapHitId(hit.key))
-                            "person" -> people.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onPersonTap)
+                            "person" -> peopleNow.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onPersonTap)
                                 ?: onBlankTap()
                             // 点未读回复气泡：直接进打招呼会话（V8 §0.8）。
-                            "reply" -> people.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onReplyTap)
+                            "reply" -> peopleNow.firstOrNull { it.key == wxMapHitId(hit.key) }?.let(onReplyTap)
                                 ?: onBlankTap()
                             "me" -> onMeTap()
                             else -> onBlankTap()
