@@ -190,6 +190,21 @@ internal fun WechatMapPage(
         if (nearbyId != null) nearbyProfileId = nearbyId else person.contactId?.let(onOpenProfile)
     }
 
+    // 点头像（2026-12-28 用户拍板）：有附近档案的人一律直接开完整档案面板（联系人/陌生人同规则），
+    // 只有「没有附近档案的普通联系人」才落地图小卡。开面板时清 selection——关掉面板回地图，
+    // 不落在小卡上。
+    fun openPersonOrCard(person: WxMapPerson) {
+        // 点一下头像就算看过：「新人」光环当场熄灭，不必非点进档案（2026-12-25）。
+        person.nearbyId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+        val archiveId = person.archivePersonId
+        if (archiveId != null) {
+            nearbyProfileId = archiveId
+            selection = null
+        } else {
+            selection = WxMapSelection.Person(person)
+        }
+    }
+
     val graph = LocalTellevGraph.current
     // 地图上的人：联系人经作息回落（WechatRoutine.effectivePlace）解析；附近的人直读字段。
     val people = remember(data, graph) {
@@ -497,13 +512,7 @@ internal fun WechatMapPage(
                                 selection = WxMapSelection.Fog(it)
                             }
                         },
-                        onPersonTap = { person ->
-                            // 点一下头像就算看过：「新人」光环当场熄灭，不必非点进档案（2026-12-25）。
-                            person.nearbyId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
-                            // 2026-12-27 用户拍板：头像一律只开详情卡，不再「敲过门点一下直接进会话」——
-                            // 要发消息得从卡片的「打招呼 / 回复 / 发消息」按钮手动进（未读红点也在按钮上）。
-                            selection = WxMapSelection.Person(person)
-                        },
+                        onPersonTap = { person -> openPersonOrCard(person) },
                         // 点未读回复气泡：直接进打招呼会话，不看档案卡（V8 §0.8）。
                         onReplyTap = { person ->
                             person.nearbyId?.let { greetingPersonId = it }
@@ -595,7 +604,7 @@ internal fun WechatMapPage(
             me = data,
             meCharacterId = sessionInfo?.characterId,
             onDismiss = { selection = null },
-            onPersonTap = { selection = WxMapSelection.Person(it) },
+            onPersonTap = { person -> openPersonOrCard(person) },
             personUnread = personUnread,
             personGreetedMe = personNearby?.greetedMe == true,
             personHasConversation = personHasConversation,

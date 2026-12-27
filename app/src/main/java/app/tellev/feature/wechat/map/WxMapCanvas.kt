@@ -716,6 +716,12 @@ internal data class WxMapPerson(
     /** 正式联系人的 id；附近的人未转正为 null。 */
     val contactId: String?,
     val nearbyId: String?,
+    /**
+     * 这个人的附近档案 id（2026-12-28）：点头像有档案就直接开完整档案面板。
+     * 不动 [nearbyId] 语义（命中 key / 导出分类 / 聚焦目标都靠它）——联系人条目这里
+     * 是关联档案（转正 / 世界书关联）的 id，普通联系人 null。
+     */
+    val archivePersonId: String? = null,
     val name: String,
     val avatarFile: File?,
     /** 心情档次（愉悦 / 平静 / 低落 / 烦躁 / 戒备）；null = 没有心情数据。 */
@@ -767,6 +773,8 @@ internal fun wxMapResolvePeople(
                 key = "contact:${c.id}",
                 contactId = c.id,
                 nearbyId = null,
+                // 转正 / 世界书关联者找回档案；普通联系人为 null（仍开地图小卡）。
+                archivePersonId = linked?.id,
                 name = c.displayName(),
                 avatarFile = wxMapAvatarFile(c.avatarPath, c.characterId, root),
                 // 转正联系人的心情存在关联的附近档案上（懒刷新统一维护）。
@@ -810,6 +818,7 @@ internal fun wxMapResolvePeople(
                 key = wxMapNearbyPersonKey(p.id),
                 contactId = p.promotedContactId,
                 nearbyId = p.id,
+                archivePersonId = p.id,
                 name = p.name,
                 avatarFile = p.avatarPath?.takeIf { it.isNotBlank() }
                     ?.let { File(root, it).takeIf { f -> f.isFile } },

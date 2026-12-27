@@ -773,6 +773,32 @@ class WxMapUiTest {
     }
 
     @Test
+    fun `archive person id resolves for promoted and stranger but not plain contacts`() {
+        // 2026-12-28：点头像有档案直接开档案面板。联系人经关联的附近档案找回 id；
+        // 普通联系人没有档案 → null（仍开地图小卡）；陌生人就是自己的档案 id。
+        val root = tmp.newFolder()
+        val data = WechatData(
+            map = WxMapData(id = "m", places = listOf(WxPlace(id = "p1", name = "家", x = 0.5f, y = 0.5f))),
+            nowMillis = 1_000L,
+            contacts = listOf(
+                WxContact(id = "c1", nickname = "林夏", placeName = "家"),
+                WxContact(id = "c2", nickname = "陈默", placeName = "家"),
+            ),
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "林夏", placeName = "家", promotedContactId = "c1"),
+                WxNearbyPerson(id = "n2", name = "阿远", placeName = "家"),
+            ),
+        )
+        val people = wxMapResolvePeople(data, root).associateBy { it.key }
+        assertEquals("n1", people["contact:c1"]!!.archivePersonId)
+        assertNull(people["contact:c2"]!!.archivePersonId)
+        assertEquals("n2", people["nearby:n2"]!!.archivePersonId)
+        // 已转正者仍只画联系人那一条（nearbyId 语义不动）。
+        assertFalse(people.containsKey("nearby:n1"))
+        assertNull(people["contact:c1"]!!.nearbyId)
+    }
+
+    @Test
     fun `people group by place and by region`() {
         val root = tmp.newFolder()
         val data = WechatData(
