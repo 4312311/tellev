@@ -248,6 +248,13 @@ private fun ChatContentScreen(
     val regexDepths = remember(state.messages) { visibleRegexDepths(state.messages) }
     val runtimeToken = viewModel.currentRuntimeToken(state.currentSession?.id)
     LaunchedEffect(state.currentSession?.id) { viewModel.refreshMemory() }
+    // 微信剧情分支状态（2026-12-27）：未合并分支的常驻横幅 + 聊天清单弹层。
+    // 分支创建/生成落盘/合并/删除都会推进 graph.wechatBranchRevision → 重读清单。
+    val wechatBranches by viewModel.wechatBranches.collectAsState()
+    val wechatBranchRevision by LocalTellevGraph.current.wechatBranchRevision.collectAsState()
+    LaunchedEffect(state.currentSession?.id, wechatBranchRevision) {
+        viewModel.refreshWechatBranches()
+    }
     val listState = key(state.currentSession?.id) {
         // Start at the current end; do not compose old HTML cards at the top only
         // to destroy them immediately when the initial follow effect runs.
@@ -267,6 +274,7 @@ private fun ChatContentScreen(
         }
     }
     var showSessionPanel by rememberSaveable { mutableStateOf(false) }
+    var showBranchStatus by remember { mutableStateOf(false) }
     var sessionsPendingDelete by remember { mutableStateOf<List<ChatSessionSummary>>(emptyList()) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showMemoryDialog by remember(state.currentSession?.id) { mutableStateOf(false) }
@@ -735,6 +743,36 @@ private fun ChatContentScreen(
             )
         }
 
+        // 剧情分支常驻横幅（2026-12-27）：未合并分支存在时一直在，不靠弹窗；
+        // 沉浸模式顶栏/输入栏收起时它仍留在状态栏下方。点击查看各分支状态。
+        val unmergedBranches = wechatBranches.filter { it.unmerged }
+        if (unmergedBranches.isNotEmpty()) {
+            val branchNames = unmergedBranches.joinToString("、") { it.name }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.tertiaryContainer)
+                    .clickable { showBranchStatus = true }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.wx_branch_banner_msg, branchNames),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.wx_branch_banner_view),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -1057,6 +1095,41 @@ private fun ChatContentScreen(
                     },
                 )
             }
+        }
+        if (showBranchStatus) {
+            // 剧情分支清单：各分支的主角名 + 合并状态（未合并分支的聊天暂不注入正文）。
+            AlertDialog(
+                onDismissRequest = { showBranchStatus = false },
+                title = { Text(stringResource(R.string.wx_branch_banner_dialog_title)) },
+                text = {
+                    Column {
+                        Text(
+                            text = stringResource(R.string.wx_branch_banner_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        wechatBranches.forEach { branch ->
+                            val statusText = when {
+                                branch.unmergedFloors > 0 ->
+                                    stringResource(R.string.wx_branch_banner_item_unmerged, branch.unmergedFloors)
+                                branch.unmerged -> stringResource(R.string.wx_branch_banner_item_empty)
+                                else -> stringResource(R.string.wx_branch_status_merged, branch.mergedUpToFloor + 1)
+                            }
+                            Text(
+                                text = "${branch.name} · $statusText",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBranchStatus = false }) {
+                        Text(stringResource(R.string.chat_close))
+                    }
+                },
+            )
         }
         if (showRegenerateConfirm) {
             AlertDialog(

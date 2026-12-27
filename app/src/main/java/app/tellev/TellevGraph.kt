@@ -83,6 +83,13 @@ class TellevGraph private constructor(
     val importedCardSignal = MutableStateFlow(0L)
 
     /**
+     * 剧情分支状态修订号（2026-12-27）：分支创建 / 生成落盘 / 合并 / 撤销 / 删除时递增。
+     * 正文聊天页据此重读分支清单——未合并分支的常驻横幅与「聊天暂不注入正文」提示靠它
+     * 在后台生成完成后也能刷新（不依赖进出微信层）。
+     */
+    val wechatBranchRevision = MutableStateFlow(0L)
+
+    /**
      * 微信 → 正文的外部输入预填（设计纪要 §6 / §9 偶遇与「去现场」）：微信侧生成完开场
      * 文本写进来，TellevRoot 关微信覆盖层并切到聊天 tab，ChatScreen 收流写进输入框后
      * 置 null（用户可改可发）。单值即可——同时只会有一场偶遇。

@@ -139,6 +139,8 @@ class StoryBranchController(
     private val runWechatTask: suspend (WechatData, WxModuleTask) -> WxModuleGeneration,
     private val appendMainFloor: suspend (sessionId: String, message: ChatMessage) -> ChatSession?,
     private val removeMainFloor: suspend (sessionId: String, messageId: String) -> ChatSession?,
+    /** 分支会话落盘（新楼 / 合并 / 撤销 / 编辑删除）后通知宿主刷新分支状态（正文横幅）。 */
+    private val onBranchChanged: () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
@@ -309,6 +311,7 @@ class StoryBranchController(
         _state.update {
             it.copy(session = committed, messages = committed.messages, meta = committed.wechatBranchMeta())
         }
+        runCatching { onBranchChanged() }
         return committed
     }
 

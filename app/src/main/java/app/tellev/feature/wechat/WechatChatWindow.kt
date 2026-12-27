@@ -101,6 +101,10 @@ import app.tellev.core.wechat.WX_ACTION_CLAIMED
 import app.tellev.core.wechat.WX_ACTION_RETURNED
 import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
+import app.tellev.core.wechat.wechatBranchStatus
 import app.tellev.core.tts.TtsPlayPhase
 import app.tellev.core.tts.TtsTextCleaner
 import app.tellev.feature.tts.TtsEmotionSlider
@@ -192,6 +196,34 @@ internal fun WechatChatWindow(
     var innerOpenId by remember(chat.id) { mutableStateOf<String?>(null) }
     fun messageById(id: String?): WxMessage? = id?.let { want -> chat.messages.firstOrNull { it.id == want } }
     var topMenuOpen by remember(chat.id) { mutableStateOf(false) }
+    // 剧情分支进行中（2026-12-27）：该聊天主角有未合并分支时，⋯ 菜单里「开启剧情分支」
+    // 改显示状态文案——分支期间该主角的聊天从创建时刻起不进正文，这里要一直看得到。
+    val branchKind = when {
+        chat.type == WX_CHAT_GROUP -> WX_BRANCH_PROTAGONIST_GROUP
+        chat.nearbyPersonId.isNotBlank() -> WX_BRANCH_PROTAGONIST_NEARBY
+        else -> WX_BRANCH_PROTAGONIST_CONTACT
+    }
+    val branchTargetId = when {
+        chat.type == WX_CHAT_GROUP -> chat.id
+        chat.nearbyPersonId.isNotBlank() -> chat.nearbyPersonId
+        else -> chat.contactId
+    }
+    val branchRevision by graph.wechatBranchRevision.collectAsState()
+    val wechatSessionId by viewModel.sessionId.collectAsState()
+    var branchInProgress by remember(chat.id) { mutableStateOf(false) }
+    LaunchedEffect(branchKind, branchTargetId, wechatSessionId, branchRevision) {
+        val sid = wechatSessionId
+        if (sid.isNullOrBlank()) {
+            branchInProgress = false
+            return@LaunchedEffect
+        }
+        val branches = runCatching { graph.dataStore.listWechatBranchSessions(sid) }.getOrDefault(emptyList())
+        branchInProgress = branches.any { session ->
+            val status = session.wechatBranchStatus()
+            status != null && status.unmerged &&
+                status.protagonistKind == branchKind && status.protagonistId == branchTargetId
+        }
+    }
     // 只读「上下文说明」（2026-12-26）：聊天窗口没有自己的上下文面板，这里列清本轮
     // 固定带了什么、当前条数在哪调。附近聊天 / 群聊 / 私聊共用一份构建器。
     var contextInfoOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -410,25 +442,21 @@ internal fun WechatChatWindow(
                             )
                         }
                         // 剧情分支：单聊（联系人 / 陌生人临时会话）与群聊（动态里发起的活动群等）
-                        // 都能从当前对话岔出一条正文式分支。
+                        // 都能从当前对话岔出一条正文式分支。未合并分支进行中时改状态文案
+                        // （2026-12-27）：该主角的聊天此刻暂不注入正文。
                         if (chat.type == WX_CHAT_SINGLE || chat.type == WX_CHAT_GROUP) {
                             androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(stringResource(R.string.wx_branch_entry_menu)) },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (branchInProgress) R.string.wx_branch_menu_in_progress
+                                            else R.string.wx_branch_entry_menu,
+                                        ),
+                                    )
+                                },
                                 onClick = {
                                     topMenuOpen = false
-                                    val isGroup = chat.type == WX_CHAT_GROUP
-                                    val kind = when {
-                                        isGroup -> app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
-                                        chat.nearbyPersonId.isNotBlank() ->
-                                            app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
-                                        else -> app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
-                                    }
-                                    val id = when {
-                                        isGroup -> chat.id
-                                        chat.nearbyPersonId.isNotBlank() -> chat.nearbyPersonId
-                                        else -> chat.contactId
-                                    }
-                                    onOpenStoryBranch(kind, id)
+                                    onOpenStoryBranch(branchKind, branchTargetId)
                                 },
                             )
                         }

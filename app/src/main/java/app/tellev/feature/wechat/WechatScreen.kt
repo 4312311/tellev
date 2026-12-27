@@ -733,6 +733,8 @@ private fun WechatScreenContent(
                         },
                         appendMainFloor = { sessionId, message -> onAppendMainFloor(sessionId, message) },
                         removeMainFloor = { sessionId, messageId -> onRemoveMainFloor(sessionId, messageId) },
+                        // 分支落盘/合并/撤销 → 推进修订号，正文聊天页据此刷新常驻横幅。
+                        onBranchChanged = { graph.wechatBranchRevision.value += 1 },
                     )
                 }
                 LaunchedEffect(controller) { controller.load() }

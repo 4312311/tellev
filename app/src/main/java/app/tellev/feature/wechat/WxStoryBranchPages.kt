@@ -167,6 +167,7 @@ internal fun WxStoryBranchCreatePage(
     val settings by viewModel.settings.collectAsState()
     val boundSessionId by viewModel.sessionId.collectAsState()
     val scope = rememberCoroutineScope()
+    val graph = LocalTellevGraph.current
 
     var summaries by remember { mutableStateOf<List<ChatSessionSummary>>(emptyList()) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -392,7 +393,11 @@ internal fun WxStoryBranchCreatePage(
                                 )
                             }
                             creating = false
-                            result.onSuccess { branch -> onCreated(branch.id) }
+                            result.onSuccess { branch ->
+                                // 新分支未合并 → 正文侧立刻显示「聊天暂不注入正文」横幅。
+                                graph.wechatBranchRevision.value += 1
+                                onCreated(branch.id)
+                            }
                                 .onFailure { e -> error = UiStrings.get(S.wx_branch_create_failed, e.message.orEmpty()) }
                         }
                     },

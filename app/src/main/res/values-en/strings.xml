@@ -2909,6 +2909,13 @@
     <string name="wx_inject_scope_story">Applies to WeChat content in story requests ({{wx...}}); does not change WeChat-side replies.</string>
     <string name="wx_inject_scope_media">Applies to image/video prompts in chat, Moments and module tasks; module tasks also follow this switch and count.</string>
     <string name="wx_activity_building_group">Creating group…</string>
+    <string name="wx_branch_banner_msg">%1$s\'s chats are not injected into the main story (story branch unmerged)</string>
+    <string name="wx_branch_banner_view">View</string>
+    <string name="wx_branch_banner_dialog_title">Story branch status</string>
+    <string name="wx_branch_banner_hint">While a branch is unmerged, that character\'s private/group chats created after the branch started are not injected into the main story; once merged back they resume under the normal count/days rules.</string>
+    <string name="wx_branch_banner_item_unmerged">Not merged · %1$d floors to merge</string>
+    <string name="wx_branch_banner_item_empty">No new floors yet</string>
+    <string name="wx_branch_menu_in_progress">Story branch in progress · unmerged</string>
     <string name="wx_activity_gender_label">Gender requirement</string>
     <string name="wx_activity_gender_any">Any</string>
     <string name="wx_activity_gender_male">Men only</string>

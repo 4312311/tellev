@@ -38,6 +38,7 @@ import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.GeneratedImage
 import app.tellev.core.storage.GeneratedImageStore
 import app.tellev.core.storage.StDataStore
+import app.tellev.core.wechat.wechatBranchStatus
 import app.tellev.feature.chat.ChatSessionInit.withCharacterGreetingSwipes
 import app.tellev.feature.chat.ChatSessionInit.withProcessedGreeting
 import kotlinx.coroutines.Dispatchers
@@ -331,6 +332,26 @@ class ChatViewModel(
 
     fun deleteMediaRecords(records: List<app.tellev.core.media.MediaRecord>) =
         mediaCoordinator.deleteMedia(records)
+
+    // ── 微信剧情分支状态（正文注入静音提示，2026-12-27）：当前会话的分支清单 ──
+    private val _wechatBranches = MutableStateFlow<List<app.tellev.core.wechat.WxBranchStatus>>(emptyList())
+
+    /** 当前会话的剧情分支状态；未合并分支会让对应主角的微信聊天在正文注入里静音。 */
+    val wechatBranches: StateFlow<List<app.tellev.core.wechat.WxBranchStatus>> = _wechatBranches
+
+    /** 重读当前会话的剧情分支状态（进正文页 / 退出微信层 / 切会话时调用）。 */
+    fun refreshWechatBranches() {
+        val sessionId = _uiState.value.currentSession?.id
+        if (sessionId == null) {
+            _wechatBranches.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            val branches = runCatching { dataStore.listWechatBranchSessions(sessionId) }.getOrDefault(emptyList())
+            if (_uiState.value.currentSession?.id != sessionId) return@launch
+            _wechatBranches.value = branches.mapNotNull { it.wechatBranchStatus() }
+        }
+    }
 
     private val generationCoordinator = ChatGenerationCoordinator(
         dataStore, providerRegistry, promptEngine, extensionHost, sessionRuntime, runtimeResolver, memoryService,

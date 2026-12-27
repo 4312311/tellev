@@ -2909,6 +2909,13 @@
     <string name="wx_inject_scope_story">本編リクエスト内の WeChat 内容（{{wx...}}）に適用。WeChat 側の返信は変わりません。</string>
     <string name="wx_inject_scope_media">チャット、モーメンツ、モジュールタスクの画像/動画プロンプトに適用。モジュールタスクもここのスイッチと件数に従います。</string>
     <string name="wx_activity_building_group">グループ作成中…</string>
+    <string name="wx_branch_banner_msg">%1$s のチャットは本編に注入されません（ストーリーブランチ未統合）</string>
+    <string name="wx_branch_banner_view">表示</string>
+    <string name="wx_branch_banner_dialog_title">ストーリーブランチの状態</string>
+    <string name="wx_branch_banner_hint">未統合の間、そのキャラクターの私聊・グループチャットのうちブランチ開始以降の新着メッセージは本編に注入されません。本編に統合されると通常の件数・日数ルールで再開します。</string>
+    <string name="wx_branch_banner_item_unmerged">未統合 · %1$d 階が未統合</string>
+    <string name="wx_branch_banner_item_empty">まだ新しい階層はありません</string>
+    <string name="wx_branch_menu_in_progress">ストーリーブランチ進行中 · 未統合</string>
     <string name="wx_activity_gender_label">性別条件</string>
     <string name="wx_activity_gender_any">指定なし</string>
     <string name="wx_activity_gender_male">男性のみ</string>
