@@ -455,7 +455,11 @@ internal object WechatGreetingOps {
         if (min <= 0) return data
         val need = (min - knocksThisSegment(data, segmentKey)).coerceAtLeast(0)
         if (need == 0) return data
-        val people = orderedKnockCandidates(data, segmentKey, genderMode, myPlaceName).take(need)
+        // 本地兜底只补没回过的人（2026-12-28）：兜底开场白是「第一次搭话」口吻，用于老会话会穿帮；
+        // AI 写够则不受影响（B 组由提示词分组负责）。
+        val people = orderedKnockCandidates(data, segmentKey, genderMode, myPlaceName)
+            .filter { !hasRepliedGreeting(data, it) }
+            .take(need)
         if (people.isEmpty()) return data
         val events = people.map { person ->
             WechatNearbyKnock.KnockEvent(

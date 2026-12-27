@@ -99,10 +99,14 @@ internal object WechatNearbyKnock {
         val people = WechatGreetingOps.knockCandidates(data, segmentKey, minPerSegment, genderMode, myPlaceName)
         if (people.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
+        // 2026-12-28 分组：没回过的人 = 第一次搭话（现状写法）；回过的人 = 接着对话发新消息
+        // （否则「她发出的第一条消息」会对老会话写出「在的，这个点还没睡」这种接话怪文）。
+        val fresh = people.filter { !WechatGreetingOps.hasRepliedGreeting(data, it) }
+        val replied = people.filter { WechatGreetingOps.hasRepliedGreeting(data, it) }
         return buildString {
             append("【主动敲门】本时段下列人**都要**主动给用户（")
             append(myName)
-            append("）发第一条打招呼（至少 ${people.size} 人，名单里每人写一条，不要漏）。\n")
+            append("）发消息（至少 ${people.size} 人，名单里每人写一条，不要漏）。\n")
             append("动机是否成立，看人：\n")
             append("* 带招揽来意（sales / recruit）的人：本来就在找人搭话，几乎随时会敲。开场是她的业务话术，\n")
             append("  但要有个人味，不要像群发广告。\n")
@@ -119,26 +123,66 @@ internal object WechatNearbyKnock {
                 actions.forEach { append("- ").append(it).append('\n') }
                 append('\n')
             }
-            people.forEachIndexed { index, person ->
-                append("【第 ").append(index + 1).append(" 人】").append(person.name).append('\n')
-                append("【档案】").append(
-                    WechatGreetingOps.profileText(person).ifBlank { "（世界观里的普通路人，按名字贴合普通人）" },
-                )
-                person.mood?.let { mood ->
-                    append("\n【心情】").append(mood.mood)
-                    if (mood.reason.isNotBlank()) append("（${mood.reason}）")
+            if (fresh.isNotEmpty()) {
+                append("【主动打招呼】（还没回过你消息的人，按第一次搭话写）\n")
+                fresh.forEachIndexed { index, person ->
+                    appendPersonBlock(index + 1, person, data)
                 }
-                if (person.statusText.isNotBlank()) append("\n【最近在干啥】").append(person.statusText)
-                if (person.placeName.isNotBlank()) append("\n【位置】").append(person.placeName)
-                val trigger = knockTrigger(person, data)
-                if (trigger.isNotBlank()) append("\n【触发点】").append(trigger)
-                append('\n')
+                append("【打招呼的写法】text = 她发出的第一条消息，用她的说话习惯（口头禅、称呼、句长、标点）。\n\n")
+            }
+            if (replied.isNotEmpty()) {
+                append("【主动发新消息】（已经回过你消息的人，接着之前的对话往下说）\n")
+                replied.forEachIndexed { index, person ->
+                    appendPersonBlock(index + 1, person, data)
+                    val history = recentGreetingHistory(data, person, myName)
+                    if (history.isNotBlank()) {
+                        append("\n【你们的聊天记录】（最近几条，按时间先后）\n").append(history).append('\n')
+                    }
+                }
+                append("【新消息的写法】接着这段对话往下说，不要重新自我介绍、不要从头寒暄；\n")
+                append("reason = 她现在为什么主动来找你。\n\n")
             }
             append("【输出】每人在 knocks 里给一个对象：\n")
             append("reason = 她为什么主动找用户（一句话，贴来意、性格、心情、触发点。这是真实动机，可以和她说出口的话不一样）\n")
-            append("text = 她发出的第一条消息，用她的说话习惯（口头禅、称呼、句长、标点）。\n")
+            append("text = 她这次发来的消息（按上面两节各自的写法）。\n")
             append("不要把真实动机直接说破，除非她的来意本身就是明着招揽。\n")
             append("只写名单里的人，一人一个，不要多写。")
+        }
+    }
+
+    /** 敲门一节里一个人的材料块（档案 / 心情 / 近况 / 位置 / 触发点）。 */
+    private fun StringBuilder.appendPersonBlock(index: Int, person: WxNearbyPerson, data: WechatData) {
+        append("【第 ").append(index).append(" 人】").append(person.name).append('\n')
+        append("【档案】").append(
+            WechatGreetingOps.profileText(person).ifBlank { "（世界观里的普通路人，按名字贴合普通人）" },
+        )
+        person.mood?.let { mood ->
+            append("\n【心情】").append(mood.mood)
+            if (mood.reason.isNotBlank()) append("（${mood.reason}）")
+        }
+        if (person.statusText.isNotBlank()) append("\n【最近在干啥】").append(person.statusText)
+        if (person.placeName.isNotBlank()) append("\n【位置】").append(person.placeName)
+        val trigger = knockTrigger(person, data)
+        if (trigger.isNotBlank()) append("\n【触发点】").append(trigger)
+        append('\n')
+    }
+
+    /**
+     * 回过的人最近几条临时会话记录（B 组「主动发新消息」用）：`昵称: 内容` 单行格式，
+     * 媒体行按 [图片]/[视频]/[语音] 占位，每条截 100 字。心情刷新请求的材料段不收陌生人
+     * 临时会话（`moduleChatsText` 只收 mainChats），所以这节必须由敲门节自己拼。
+     */
+    fun recentGreetingHistory(data: WechatData, person: WxNearbyPerson, myName: String, limit: Int = 6): String {
+        val chat = NearbyChatStore.view(data, person.id) ?: return ""
+        return chat.messages.takeLast(limit).joinToString("\n") { message ->
+            val who = if (message.senderId == WX_ME) myName else person.name
+            val text = when (message.type) {
+                WX_MSG_IMAGE -> "[图片]"
+                WX_MSG_VIDEO -> "[视频]"
+                WX_MSG_VOICE -> "[语音]"
+                else -> message.text.take(100)
+            }
+            "$who: $text"
         }
     }
 

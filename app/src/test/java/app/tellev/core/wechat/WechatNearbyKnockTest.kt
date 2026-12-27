@@ -277,6 +277,69 @@ class WechatNearbyKnockTest {
         assertTrue(events.none { it.fallback })
     }
 
+    @Test fun `prompt section splits first-time greetings and follow-up messages`() {
+        val fresh = person(id = "n1", name = "林夏", mood = "愉悦")
+        val replied = person(id = "n2", name = "阿岚", mood = "愉悦", intent = WX_INTENT_DATING)
+        val history = listOf(
+            WxGreetingChat(
+                personId = "n2",
+                messages = listOf(
+                    WxMessage(id = "g1", senderId = "n2", text = "在吗，刚看到你在附近", createdAtMillis = 1L),
+                    WxMessage(id = "g2", senderId = WX_ME, text = "在的，怎么了", createdAtMillis = 2L),
+                ),
+            ),
+        )
+        val section = WechatNearbyKnock.promptSection(data(listOf(fresh, replied), history), segment, now, minPerSegment = 2)
+        // 两组都在，各带自己的写法；名单总数 = 2。
+        assertTrue(section.contains("【主动打招呼】（还没回过你消息的人，按第一次搭话写）"))
+        assertTrue(section.contains("【主动发新消息】（已经回过你消息的人，接着之前的对话往下说）"))
+        assertTrue(section.contains("text = 她发出的第一条消息"))
+        assertTrue(section.contains("接着这段对话往下说，不要重新自我介绍、不要从头寒暄"))
+        // B 组带聊天记录（单行 昵称: 内容），A 组的人不混进 B 记录。
+        assertTrue(section.contains("【你们的聊天记录】"))
+        assertTrue(section.contains("阿岚: 在吗，刚看到你在附近"))
+        assertTrue(section.contains("江棠: 在的，怎么了"))
+        // 不分组的旧写法不再单独存在。
+        assertFalse(section.contains("发第一条打招呼"))
+    }
+
+    @Test fun `only replied people means a follow-up-only section`() {
+        val replied = person(mood = "愉悦")
+        val history = listOf(
+            WxGreetingChat(
+                personId = "n1",
+                messages = listOf(
+                    WxMessage(id = "g1", senderId = "n1", text = "晚安", createdAtMillis = 1L),
+                    WxMessage(id = "g2", senderId = WX_ME, text = "晚安", createdAtMillis = 2L),
+                ),
+            ),
+        )
+        val section = WechatNearbyKnock.promptSection(data(listOf(replied), history), segment, now)
+        assertTrue(section.contains("【主动发新消息】"))
+        assertFalse(section.contains("【主动打招呼】"))
+    }
+
+    @Test fun `minimum guarantee never backfills replied people`() {
+        // 回过的人分数再高也不进本地兜底：兜底是第一句搭话口吻，老会话会穿帮。
+        val replied = person(name = "阿岚", mood = "愉悦", intent = WX_INTENT_SALES)
+        val history = listOf(
+            WxGreetingChat(
+                personId = "n1",
+                messages = listOf(WxMessage(id = "g1", senderId = WX_ME, text = "你好", createdAtMillis = 1L)),
+            ),
+        )
+        val ensured = WechatGreetingOps.ensureMinimumKnocks(data(listOf(replied), history), segment, 1, now)
+        // 兜底不落新消息：老会话原样（还是那一条我发的消息）。
+        assertEquals(1, NearbyChatStore.view(ensured, "n1")!!.messages.size)
+        // 有没回过的人时，兜底只挑他。
+        val fresh = person(id = "n2", name = "林夏", mood = "平静")
+        val mixed = WechatGreetingOps.ensureMinimumKnocks(
+            data(listOf(replied, fresh), history), segment, 1, now,
+        )
+        assertEquals(1, NearbyChatStore.view(mixed, "n1")!!.messages.size)
+        assertEquals(1, NearbyChatStore.view(mixed, "n2")!!.messages.size)
+    }
+
     @Test fun `knock reason lands on the greeting chat`() {
         val data = WechatData(nowMillis = 5_000L, nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "林夏")))
         val updated = WechatGreetingOps.applyKnockEvents(
