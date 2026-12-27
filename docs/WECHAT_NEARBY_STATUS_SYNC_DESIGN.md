@@ -1,6 +1,6 @@
 # 微信「附近的人」：打招呼口径 + 动态状态单源化 详设
 
-- 状态：**设计定稿，待实装**（2026-12-27 用户逐项拍板；本文自包含，换会话可直接按本文实装）
+- 状态：**已实装**（2026-12-27 设计定稿，2026-12-28 按 §9 九个提交实装并通过单测；§10 手验清单待真机验证）
 - 范围：`feature/wechat/nearby`、`feature/wechat/map`、`feature/wechat`（联系人资料页 / 聊天位置声明）、
   `core/wechat`（GreetingOps / NearbyKnock / WechatRoutine / LocationOps / PromptKit / NearbyGenerator）
 - 关联既有口径：2026-12-27 提交 `a54e986`（看过即不算新招呼 + 待回复标签）、`f3abb7a`（过滤改版）
