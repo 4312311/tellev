@@ -90,7 +90,18 @@ internal object WechatLocationPrompt {
             add(knownPlaceLine("我", myPlace))
             for (id in chat.memberIds) {
                 val member = data.groupMember(id)?.takeIf { !it.blocked } ?: continue
-                val place = member.placeName.orEmpty().ifBlank { member.placeRegion }
+                // 2026-12-28 单源：联系人走 effectivePlace（有档案读档案 / 无档案回落作息）；
+                // 附近人成员读档案（作息回落 + 存档地点 + 远方区域）。
+                val place = if (data.contact(id) != null) {
+                    WechatRoutine.effectivePlace(data, member, data.nowMillis)
+                        ?.let { p -> p.first.ifBlank { p.second } }
+                        .orEmpty()
+                } else {
+                    data.nearbyPeople.firstOrNull { it.id == id }?.let { person ->
+                        WechatRoutine.effectiveNearby(data, person, data.nowMillis)?.first
+                            ?: person.placeName.ifBlank { person.region }
+                    }.orEmpty()
+                }
                 add(knownPlaceLine("「${contactPromptName(member)}」", place, quoted = true))
             }
         }.joinToString("；")

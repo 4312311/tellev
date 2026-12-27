@@ -214,16 +214,56 @@ class WechatLocationOpsTest {
         assertEquals(data(chatId = "ch1"), out)
     }
 
-    @Test fun `group chat and missing map are no-ops`() {
-        val lines = listOf(WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""))
-        val group = WechatData(
-            contacts = listOf(contact("c1", "林雨")),
-            chats = listOf(WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "爬山群", memberIds = listOf("c1"))),
-            map = map(pCafe),
+    @Test fun `group chat location lines land on the named member`() {
+        val lines = listOf(
+            WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""),
+            WechatReplyParser.ParsedLine("路人甲", "", WX_MSG_LOCATION, targetName = "林雨的家", note = ""),
         )
-        assertEquals(group, WechatLocationOps.applyReplyLocations(group, "g1", lines))
+        val group = WechatData(
+            contacts = listOf(contact("c1", "林雨"), contact("c2", "小周", remark = "周姐")),
+            chats = listOf(WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "爬山群", memberIds = listOf("c1", "c2"))),
+            map = map(pCafe, pHome),
+            nowMillis = 1000L,
+        )
+        val out = WechatLocationOps.applyReplyLocations(group, "g1", lines)
+        assertEquals("猫咖啡", out.contact("c1")?.placeName)
+        assertEquals("wechat", out.contact("c1")?.placeSource)
+        assertEquals(1000L, out.contact("c1")?.placeSetAtMillis)
+        // 对不上的发送者跳过（不误归群主 / 任意成员）。
+        assertNull(out.contact("c2")?.placeName)
+        // 缺地图仍是 no-op。
         val noMap = data(mapData = null, chatId = "ch1")
         assertEquals(noMap, WechatLocationOps.applyReplyLocations(noMap, "ch1", lines))
+    }
+
+    @Test fun `group chat lands promoted contacts and nearby members on their archives`() {
+        val lines = listOf(
+            WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""),
+            WechatReplyParser.ParsedLine("阿远", "", WX_MSG_LOCATION, targetName = "林雨的家", note = ""),
+        )
+        val d = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测"),
+            contacts = listOf(contact("c1", "林雨")),
+            nearbyPeople = listOf(
+                WxNearbyPerson(id = "n1", name = "林雨", promotedContactId = "c1"),
+                WxNearbyPerson(id = "n2", name = "阿远"),
+                // 不在群里的隔壁陌生人：即使重名也不落。
+                WxNearbyPerson(id = "n3", name = "阿远"),
+            ),
+            chats = listOf(WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "爬山群", memberIds = listOf("c1", "n2"))),
+            map = map(pCafe, pHome),
+            nowMillis = 1000L,
+        )
+        val out = WechatLocationOps.applyReplyLocations(d, "g1", lines)
+        val promoted = out.nearbyPeople.first { it.id == "n1" }
+        assertEquals("猫咖啡", promoted.placeName)
+        assertEquals(1000L, promoted.placeSetAtMillis)
+        assertNull(out.contact("c1")?.placeName)
+        val member = out.nearbyPeople.first { it.id == "n2" }
+        assertEquals("林雨的家", member.placeName)
+        assertEquals(1000L, member.placeSetAtMillis)
+        // 不在群里的重名陌生人不动。
+        assertEquals("", out.nearbyPeople.first { it.id == "n3" }.placeName)
     }
 
     @Test fun `temporary chat locations land on the nearby person`() {

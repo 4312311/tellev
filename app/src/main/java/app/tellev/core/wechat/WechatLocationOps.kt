@@ -214,7 +214,10 @@ internal object WechatLocationOps {
         val map = data.map ?: return data
         val chat = data.chat(chatId) ?: return data
         val contactId = chat.contactId
-        if (contactId.isEmpty()) return data
+        // 群聊 [定位]（2026-12-28）：contactId 为空，按行 sender（显示名）归属到群成员落档。
+        if (contactId.isEmpty()) {
+            return applyGroupReplyLocations(data, chat, lines)
+        }
         // 窗口对端：正式联系人，或临时会话的附近陌生人（2026-12-25 起也落 [定位] 行）。
         val contact = data.contact(contactId)
         val isNearby = contact == null && data.nearbyPeople.any { it.id == contactId }
@@ -267,6 +270,86 @@ internal object WechatLocationOps {
                 }
             } else {
                 data.nearbyPeople
+            },
+        )
+    }
+
+    /**
+     * 群聊回复的 `[定位]` 行按发送者落档（2026-12-28，设计 §5.10）：`ParsedLine.sender` 是
+     * 发送者**显示名**（[WechatReplyParser] 的口径），先按联系人 displayName / nickname 精确对，
+     * 再对群成员里的附近人（name 相等且在该群 memberIds 里）；都对不上跳过——不误归给群主 /
+     * 任意成员。有附近档案的人写档案（与单聊同口径），无档案联系人写联系人 place 字段；
+     * 地名沿用词典精确匹配 / 增量追加。
+     */
+    private fun applyGroupReplyLocations(
+        data: WechatData,
+        chat: WxChat,
+        lines: List<WechatReplyParser.ParsedLine>,
+    ): WechatData {
+        val map = data.map ?: return data
+        var places = map.places
+        val byName = HashMap<String, WxPlace>()
+        for (place in places) byName.putIfAbsent(place.name.trim(), place)
+        val contactUpdates = LinkedHashMap<String, ContactPlace>()
+        val nearbyUpdates = LinkedHashMap<String, ContactPlace>()
+        for (line in lines) {
+            if (line.type != WX_MSG_LOCATION) continue
+            val placeNameRaw = line.targetName.trim()
+            val sender = line.sender?.trim().orEmpty()
+            if (placeNameRaw.isEmpty() || sender.isEmpty()) continue
+            val contact = data.contacts.firstOrNull {
+                it.displayName().trim() == sender || it.nickname.trim() == sender
+            }
+            val nearby = if (contact == null) {
+                data.nearbyPeople.firstOrNull { it.id in chat.memberIds && it.name.trim() == sender }
+            } else {
+                null
+            }
+            if (contact == null && nearby == null) continue
+            val existing = byName[placeNameRaw]
+            val place = existing ?: run {
+                // 微信 [定位] 自动追加的生地名：只有名字，待规划（V2 §4.2）。
+                val added = WxPlace(name = placeNameRaw, type = "other", source = "ai", planned = false)
+                byName[placeNameRaw] = added
+                places = places + added
+                added
+            }
+            val contactPlace = ContactPlace(placeName = place.name, region = "")
+            if (contact != null) {
+                val linked = WechatGreetingOps.linkedNearbyPerson(data, contact)
+                if (linked != null) nearbyUpdates[linked.id] = contactPlace
+                else contactUpdates[contact.id] = contactPlace
+            } else if (nearby != null) {
+                nearbyUpdates[nearby.id] = contactPlace
+            }
+        }
+        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && places == map.places) return data
+        return data.copy(
+            map = map.copy(places = places),
+            contacts = data.contacts.map {
+                val update = contactUpdates[it.id] ?: return@map it
+                if (it.placeName.orEmpty() == update.placeName.orEmpty() && it.placeRegion == update.region) {
+                    it
+                } else {
+                    it.copy(
+                        placeName = update.placeName,
+                        placeRegion = update.region,
+                        placeSource = SOURCE_WECHAT,
+                        placeSetAtMillis = data.nowMillis,
+                    )
+                }
+            },
+            nearbyPeople = data.nearbyPeople.map { person ->
+                val update = nearbyUpdates[person.id] ?: return@map person
+                if (person.placeName == update.placeName.orEmpty() && person.region == update.region) {
+                    person
+                } else {
+                    person.copy(
+                        placeName = update.placeName.orEmpty(),
+                        region = update.region,
+                        placeSetAtMillis = data.nowMillis,
+                    )
+                }
             },
         )
     }
