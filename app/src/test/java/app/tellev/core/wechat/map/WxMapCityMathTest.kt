@@ -140,4 +140,53 @@ class WxMapCityMathTest {
         val b = WxMapEngineReal().layout(world())
         assertEquals(a, b)
     }
+
+    // ------------------------------------------------------------------
+    // 楼体不出园区（2026-12-27 江棠宅小楼压路）
+    // ------------------------------------------------------------------
+
+    /** 多点斜布的地图：地点分散在陆地各处，换 id（= 换 seed）覆盖不同切分与 warp 位置。 */
+    private fun spreadWorld() = WxMapData(
+        id = "spread",
+        worldName = "星河市",
+        places = listOf(
+            WxPlace(id = "p1", name = "林芝夏宅", type = "courtyard", x = 0.14f, y = 0.16f, road = "外环"),
+            WxPlace(id = "p2", name = "江棠宅", type = "courtyard", x = 0.82f, y = 0.20f, road = "滨江路"),
+            WxPlace(id = "p3", name = "镜花公寓", type = "apartment", x = 0.86f, y = 0.55f, road = "滨江路"),
+            WxPlace(id = "p4", name = "星河创业大厦", type = "work", x = 0.78f, y = 0.34f, road = "中轴"),
+            WxPlace(id = "p5", name = "星河花园小区", type = "apartment", x = 0.22f, y = 0.52f, road = "花园路"),
+            WxPlace(id = "p6", name = "星河咖啡店", type = "cafe", x = 0.5f, y = 0.28f, road = "中轴"),
+            WxPlace(id = "p7", name = "镜花站", type = "station", x = 0.6f, y = 0.7f, road = "站前街"),
+            WxPlace(id = "p8", name = "星河超市", type = "shop", x = 0.35f, y = 0.72f, road = "花园路"),
+            WxPlace(id = "p9", name = "镜花商务酒店", type = "hotel", x = 0.66f, y = 0.46f, road = "中轴"),
+            WxPlace(id = "p10", name = "星河社区卫生医院", type = "hospital", x = 0.15f, y = 0.4f, road = "外环"),
+        ),
+        districts = listOf(
+            WxDistrict(name = "星河湾", places = listOf("星河花园小区", "星河超市")),
+            WxDistrict(name = "镜花道", places = listOf("镜花公寓", "镜花站", "镜花商务酒店")),
+        ),
+    )
+
+    @Test fun `building boxes never poke outside their park yard`() {
+        // 园区轮廓跟着 warp 弯、楼是刚体：贴边模板的小余量会被 warp 差（可达 ~30px）吃掉，
+        // 楼压到路上（2026-12-27 江棠宅实测 16.9px 出界）。收敛后四角必须都在园区轮廓里。
+        val ids = listOf("spread", "spread-b", "spread-c", "spread-d", "spread-e", "spread-f")
+        var checked = 0
+        for (id in ids) {
+            val city = WxMapEngineReal().layout(spreadWorld().copy(id = id)).city!!
+            for (parcel in city.parcels) {
+                val props = city.props[parcel.placeName] ?: continue
+                for ((bi, b) in props.boxes.withIndex()) {
+                    for ((ci, c) in WxMapCityMath.boxCorners(b.u, b.v, b.w, b.d, b.theta).withIndex()) {
+                        assertTrue(
+                            "seed=$id ${parcel.placeName} 楼#$bi 角#$ci 出界 ($c 不在园区轮廓里)",
+                            WxMapCityMath.pointInPoly(c.x, c.y, parcel.polygon),
+                        )
+                        checked++
+                    }
+                }
+            }
+        }
+        assertTrue("没有任何楼体被检查到", checked > 40)
+    }
 }

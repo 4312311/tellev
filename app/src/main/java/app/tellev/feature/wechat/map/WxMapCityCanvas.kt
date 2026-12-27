@@ -772,7 +772,7 @@ private fun DrawScope.drawRoadLabels(
 private fun DrawScope.drawDecal(d: WxGroundDecal, cc: WxMapCityColors, alpha: Float) {
     when (d.type) {
         WxGroundDecal.OPEN_PLAZA -> {
-            val poly = boxCorners(d.u, d.v, d.w, d.d, d.theta)
+            val poly = WxMapCityMath.boxCorners(d.u, d.v, d.w, d.d, d.theta)
             drawPath(roundedPolyPath(poly, 14f), cc.paving.a(alpha))
         }
         WxGroundDecal.PARK_POND -> {
@@ -941,22 +941,8 @@ private fun DrawScope.drawTree(t: WxTree, cc: WxMapCityColors, alpha: Float) {
     drawCircle(Color.White.copy(alpha = 0.18f * alpha), r * 0.48f, Offset(x - r * 0.28f, y - r * 1.15f))
 }
 
-/**
- * 局部坐标的矩形四角 → 世界像素。
- *
- * 2026-12-27 二次重做：楼体 / 贴地装饰是**刚体**——只把中心点过 [WxMapCityMath.warp]，
- * 四角按朝向绕中心刚性摆放。旧画法把四个角分别过 warp，局部斜率会把矩形剪成平行四边形，
- * 读起来像「楼跟着路一起歪」（用户对照参考图指出）。现在楼永远方正，只有位置随路网走。
- */
-private fun boxCorners(u: Float, v: Float, w: Float, d: Float, theta: Float): List<WxPoint> {
-    val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(u, v), theta))
-    val ct = cos(theta)
-    val st = sin(theta)
-    val hw = w * 0.5f
-    val hd = d * 0.5f
-    fun corner(lx: Float, ly: Float) = WxPoint(c.x + lx * ct - ly * st, c.y + lx * st + ly * ct)
-    return listOf(corner(-hw, -hd), corner(hw, -hd), corner(hw, hd), corner(-hw, hd))
-}
+// 刚体楼四角 → 世界像素的数学在 core（WxMapCityMath.boxCorners）：渲染与园区内收敛共用一份，
+// 见那里 2026-12-27 的口径注释（中心过 warp、四角刚性摆放，楼永远方正）。
 
 private fun DrawScope.drawBox25D(
     b: WxBoxProp,
@@ -966,11 +952,11 @@ private fun DrawScope.drawBox25D(
     /** 主题屋顶画法：现代平顶 / 青瓦双坡 / 砖红双坡。玻璃楼与非普通楼体不受影响。 */
     roofStyle: String = WxMapRoofStyle.MODERN,
 ) {
-    val pts = boxCorners(b.u, b.v, b.w, b.d, b.theta).map { Offset(it.x, it.y) }
+    val pts = WxMapCityMath.boxCorners(b.u, b.v, b.w, b.d, b.theta).map { Offset(it.x, it.y) }
     val h = b.h
     // 台基（十期）：脚下先铺一圈露出地面的基座，大殿 / 讲堂有体量感；楼体投影随后压上来。
     if (b.plinth) {
-        val pBase = boxCorners(b.u, b.v, b.w + 9f, b.d + 9f, b.theta).map { Offset(it.x, it.y) }
+        val pBase = WxMapCityMath.boxCorners(b.u, b.v, b.w + 9f, b.d + 9f, b.theta).map { Offset(it.x, it.y) }
         val pTop = pBase.map { Offset(it.x, it.y - 4.5f) }
         fillPoly(pBase, cc.shadow.a(alpha))
         fillPoly(pTop, cc.paving.a(alpha * 0.95f))
@@ -1071,7 +1057,7 @@ private fun DrawScope.drawBox25D(
         pitchedRoof(top, b.roofAxis, 1f, base)
         // 重檐（十期）：屋顶上方再叠一层缩小版坡顶——大殿 / 楼阁的体量感。
         if (b.roofTier) {
-            val tierTop = boxCorners(b.u, b.v, b.w * 0.62f, b.d * 0.62f, b.theta).map { Offset(it.x, it.y - h - 6f) }
+            val tierTop = WxMapCityMath.boxCorners(b.u, b.v, b.w * 0.62f, b.d * 0.62f, b.theta).map { Offset(it.x, it.y - h - 6f) }
             pitchedRoof(tierTop, b.roofAxis, 0.72f, base)
         }
     } else {
@@ -1088,12 +1074,12 @@ private fun DrawScope.drawBox25D(
             drawRect(Color.White.a(alpha), Offset(center.x - 2.1f, center.y - 6.5f), Size(4.2f, 13f))
         }
         WxBoxProp.ROOF_SKYLIGHT -> {
-            val sk = boxCorners(b.u, b.v, b.w * 0.52f, b.d * 0.44f, b.theta).map { Offset(it.x, it.y - h) }
+            val sk = WxMapCityMath.boxCorners(b.u, b.v, b.w * 0.52f, b.d * 0.44f, b.theta).map { Offset(it.x, it.y - h) }
             fillPoly(sk, Color(0xD99BD0EA).a(alpha))
             strokePoly(sk, Color.White.copy(alpha = 0.8f * alpha), 1f)
         }
         WxBoxProp.ROOF_AWNING -> {
-            val aw = boxCorners(b.u, b.v + b.d * 0.5f + 3.5f, b.w * 0.88f, 7f, b.theta).map { Offset(it.x, it.y - h * 0.35f) }
+            val aw = WxMapCityMath.boxCorners(b.u, b.v + b.d * 0.5f + 3.5f, b.w * 0.88f, 7f, b.theta).map { Offset(it.x, it.y - h * 0.35f) }
             fillPoly(aw, Color(0xFFE07A5F).a(alpha))
         }
     }

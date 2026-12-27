@@ -294,7 +294,60 @@ internal object WxMapCityMath {
                 pointInPoly(c.cx - hw, c.cy + hd, localPoly)
             if (ok) lo = mid else hi = mid
         }
-        return WxInscribedBox(c.cx, c.cy, max(62f, baseW * lo), max(56f, baseD * lo))
+        // 保底尺寸（62 / 56）不能反过来压出地块：窄地块上 max() 会给出比地块本身还大的框，
+        // 楼必然压到路上（2026-12-27 江棠宅实证）。放不下就把保底继续缩——宁可小楼，不许出界。
+        var w = max(62f, baseW * lo)
+        var d = max(56f, baseD * lo)
+        repeat(10) {
+            val hw = w * 0.5f
+            val hd = d * 0.5f
+            val fits = pointInPoly(c.cx - hw, c.cy - hd, localPoly) &&
+                pointInPoly(c.cx + hw, c.cy - hd, localPoly) &&
+                pointInPoly(c.cx + hw, c.cy + hd, localPoly) &&
+                pointInPoly(c.cx - hw, c.cy + hd, localPoly)
+            if (fits) return WxInscribedBox(c.cx, c.cy, w, d)
+            w *= 0.84f
+            d *= 0.84f
+        }
+        return WxInscribedBox(c.cx, c.cy, max(18f, w), max(18f, d))
+    }
+
+    /**
+     * 刚体楼四角（世界像素，2026-12-27 二次重做口径）：中心点过 [warp]，四角按朝向绕中心刚性摆放
+     * ——楼永远方正，只有位置随路网走。渲染（WxMapCityCanvas）与出界收敛（placeProps）共用这份数学。
+     */
+    fun boxCorners(u: Float, v: Float, w: Float, d: Float, theta: Float): List<WxPoint> {
+        val c = warp(fromLocal(WxPoint(u, v), theta))
+        val ct = cos(theta)
+        val st = sin(theta)
+        val hw = w * 0.5f
+        val hd = d * 0.5f
+        fun corner(lx: Float, ly: Float) = WxPoint(c.x + lx * ct - ly * st, c.y + lx * st + ly * ct)
+        return listOf(corner(-hw, -hd), corner(hw, -hd), corner(hw, hd), corner(-hw, hd))
+    }
+
+    /** 多边形边上的最近点（出界收敛用）。 */
+    private fun nearestOnPoly(p: WxPoint, poly: List<WxPoint>): WxPoint {
+        var bx = p.x
+        var by = p.y
+        var best = Float.MAX_VALUE
+        for (i in poly.indices) {
+            val a = poly[i]
+            val b = poly[(i + 1) % poly.size]
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val len2 = (dx * dx + dy * dy).coerceAtLeast(1e-6f)
+            val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).coerceIn(0f, 1f)
+            val qx = a.x + dx * t
+            val qy = a.y + dy * t
+            val dd = hypot(p.x - qx, p.y - qy)
+            if (dd < best) {
+                best = dd
+                bx = qx
+                by = qy
+            }
+        }
+        return WxPoint(bx, by)
     }
 
     // ------------------------------------------------------------------
@@ -1105,8 +1158,12 @@ internal object WxMapCityMath {
             roofColor: Long? = null,
         ) {
             // 上限按原型放宽一档：我们的街区比原型大，楼要撑得住地块（否则满地空园区）。
-            val w = max(18f, min(wFrac * uAvail, 160f))
-            val d = max(16f, min(dFrac * vAvail, 100f))
+            // 2026-12-27：另按「中心偏移吃掉的余量」收口——du 越贴边，两侧只剩 (0.5-|du|) 的框宽；
+            // 比例摆位旧实现不看这条，贴边副楼会先越过内切框、再被 warp 差放大成压路。
+            val roomU = (1f - 2f * abs(du)).coerceIn(0.1f, 1f) * uAvail
+            val roomV = (1f - 2f * abs(dv)).coerceIn(0.1f, 1f) * vAvail
+            val w = max(6f, min(min(wFrac * uAvail, 160f), roomU))
+            val d = max(6f, min(min(dFrac * vAvail, 100f), roomV))
             val u = uC + du * uAvail
             val v = vC + dv * vAvail
             // 高度 ±8% 抖动 + 朝向 ±2° 抖动：同一街区里楼不再像尺子排出来的（重檐主殿保持精确定高）。
@@ -1628,6 +1685,41 @@ internal object WxMapCityMath {
             else -> {
                 addBox(0f, -0.06f, 0.48f, 0.32f, 20f)
                 addTrees(Triple(-0.36f, 0.22f, 7f), Triple(0.36f, 0.22f, 7f))
+            }
+        }
+        // ⑫ 刚体楼压出园区修正（2026-12-27，江棠宅小楼压路）：园区轮廓跟着 warp 弯、楼体是刚体
+        //    （十期「楼永远方正」口径），贴边模板预留的 ~10px 余量会被 warp 差（局部可达 30px）吃掉。
+        //    在 warp 后的真实园区多边形里收敛：谁出界就把楼朝最近的园内点平移回来——只动位置，不破方正。
+        val yard = blk.poly
+        if (yard.size >= 3) {
+            for (i in boxes.indices) {
+                var b = boxes[i]
+                repeat(6) {
+                    var worst = 0f
+                    var mx = 0f
+                    var my = 0f
+                    for (c in boxCorners(b.u, b.v, b.w, b.d, b.theta)) {
+                        if (pointInPoly(c.x, c.y, yard)) continue
+                        val q = nearestOnPoly(c, yard)
+                        val dOut = hypot(q.x - c.x, q.y - c.y)
+                        if (dOut > worst) {
+                            worst = dOut
+                            mx = q.x - c.x
+                            my = q.y - c.y
+                        }
+                    }
+                    if (worst <= 0f) return@repeat
+                    // 补 1.2px 内缩：角点停在轮廓线上时 pointInPoly 既可能算内也可能算外。
+                    val len = hypot(mx, my).coerceAtLeast(0.01f)
+                    val local = toLocal(WxPoint(mx + mx / len * 1.2f, my + my / len * 1.2f), theta)
+                    b = b.copy(u = b.u + local.x, v = b.v + local.y)
+                }
+                if (b.u != boxes[i].u || b.v != boxes[i].v) {
+                    // baseY（脚底排序）跟着世界 y 平移量走。
+                    val c = warp(fromLocal(WxPoint(b.u, b.v), theta))
+                    b = b.copy(baseY = c.y + b.d * 0.35f)
+                }
+                boxes[i] = b
             }
         }
         return WxPlaceProps(boxes, trees, decals)
