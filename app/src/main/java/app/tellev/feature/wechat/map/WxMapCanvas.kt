@@ -2717,13 +2717,19 @@ internal fun wxMapMoodLabelRes(mood: String): Int = when (mood) {
     else -> R.string.wx_nearby_mood_calm
 }
 
-/** 地图左下角的心情图例：颜色点 + 心情名，解释头像外圈颜色。 */
+/**
+ * 地图左下角的心情图例：解释头像外圈颜色。
+ * 十期：默认收成五个色点的小药丸（不再常驻占一排），点一下展开文字、再点收回。
+ */
 @Composable
 private fun WxMapMoodLegend(mc: WxMapColors, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (expanded) 7.dp else 5.dp),
         modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { expanded = !expanded }
             .background(Wx.bg2.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
             .border(1.dp, Wx.line, RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2731,12 +2737,14 @@ private fun WxMapMoodLegend(mc: WxMapColors, modifier: Modifier = Modifier) {
         for (mood in WX_MAP_LEGEND_MOODS) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).background(wxMapMoodColor(mood, mc), CircleShape))
-                Text(
-                    stringResource(wxMapMoodLabelRes(mood)),
-                    fontSize = 9.sp,
-                    color = Wx.fg2,
-                    modifier = Modifier.padding(start = 2.dp),
-                )
+                if (expanded) {
+                    Text(
+                        stringResource(wxMapMoodLabelRes(mood)),
+                        fontSize = 9.sp,
+                        color = Wx.fg2,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
             }
         }
     }
