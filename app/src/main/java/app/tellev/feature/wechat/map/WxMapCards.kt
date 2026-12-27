@@ -1,5 +1,11 @@
 package app.tellev.feature.wechat.map
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,11 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +56,7 @@ import app.tellev.feature.wechat.WxIcon
 import app.tellev.feature.wechat.WxMeAvatar
 import app.tellev.feature.wechat.WxProfileFieldRow
 import app.tellev.feature.wechat.WxTextButton
+import app.tellev.feature.wechat.nearby.WxUnreadCountBadge
 import app.tellev.feature.wechat.wxMapColors
 
 // ----------------------------------------------------------------------
@@ -128,6 +139,14 @@ internal fun WxMapBottomCard(
     onRemovePlace: (WxPlace) -> Unit,
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
+    /** 个人卡「打招呼 / 回复 / 发消息」按钮：未读数（与附近的人同口径：打招呼会话 / 正式私聊）。 */
+    personUnread: Int = 0,
+    /** 对方给我打过招呼（附近的人档案）。 */
+    personGreetedMe: Boolean = false,
+    /** 打招呼会话里有消息（聊过 → 按钮文案「回复」）。 */
+    personHasConversation: Boolean = false,
+    /** 有没看过的敲门（配合 greetedMe 触发按钮外圈红环，与附近的人一致）。 */
+    personKnockUnseen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -168,7 +187,15 @@ internal fun WxMapBottomCard(
                     ancientTheme = ancientTheme,
                 )
                 is WxMapSelection.Fog -> FogCard(selection.region, peopleHere, onPersonTap)
-                is WxMapSelection.Person -> PersonCard(selection.person, onOpenProfile, onMessage)
+                is WxMapSelection.Person -> PersonCard(
+                    person = selection.person,
+                    unreadCount = personUnread,
+                    greetedMe = personGreetedMe,
+                    hasConversation = personHasConversation,
+                    knockUnseen = personKnockUnseen,
+                    onOpenProfile = onOpenProfile,
+                    onMessage = onMessage,
+                )
                 is WxMapSelection.Me -> MeCard(me, meCharacterId, selection.placeName, selection.homes)
             }
             Spacer(Modifier.height(4.dp))
@@ -365,6 +392,10 @@ private fun FogCard(region: WxFogRegion, people: List<WxMapPerson>, onPersonTap:
 @Composable
 private fun PersonCard(
     person: WxMapPerson,
+    unreadCount: Int = 0,
+    greetedMe: Boolean = false,
+    hasConversation: Boolean = false,
+    knockUnseen: Boolean = false,
     onOpenProfile: (WxMapPerson) -> Unit,
     onMessage: (WxMapPerson) -> Unit,
 ) {
@@ -471,12 +502,61 @@ private fun PersonCard(
                 onClick = { onOpenProfile(person) },
                 modifier = Modifier.height(38.dp).weight(1f),
             )
-            WxCardActionButton(
-                text = stringResource(R.string.wx_map_send_message),
-                primary = true,
-                onClick = { onMessage(person) },
-                modifier = Modifier.height(38.dp).weight(1f),
-            )
+            if (person.contactId != null) {
+                // 正式联系人：发消息 + 未读数字角标（有未读时才出现）。
+                Box(Modifier.weight(1f).padding(3.dp)) {
+                    WxCardActionButton(
+                        text = stringResource(R.string.wx_map_send_message),
+                        primary = true,
+                        onClick = { onMessage(person) },
+                        modifier = Modifier.height(38.dp).fillMaxWidth(),
+                    )
+                    if (unreadCount > 0) {
+                        WxUnreadCountBadge(unreadCount, Modifier.align(Alignment.TopEnd))
+                    }
+                }
+            } else {
+                // 附近的人：与「附近的人」列表卡同一套——打招呼 / 回复文案、未读数字角标、
+                // 有未读或没看过的敲门时按钮外圈红色呼吸环（进会话即灭）。
+                val canReply = greetedMe || hasConversation || unreadCount > 0
+                val hasNews = unreadCount > 0 || (greetedMe && knockUnseen)
+                val glowPulse by rememberInfiniteTransition(label = "map-person-glow").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+                    label = "map-person-glow-frac",
+                )
+                Box(Modifier.weight(1f).padding(3.dp)) {
+                    val glowRed = Wx.red
+                    Box {
+                        if (hasNews) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .drawBehind {
+                                        drawRoundRect(
+                                            color = glowRed,
+                                            cornerRadius = CornerRadius(10.dp.toPx()),
+                                            alpha = 0.3f + 0.5f * glowPulse,
+                                            style = Stroke(2.dp.toPx()),
+                                        )
+                                    },
+                            )
+                        }
+                        WxCardActionButton(
+                            text = stringResource(
+                                if (canReply) R.string.wx_nearby_reply else R.string.wx_nearby_greet,
+                            ),
+                            primary = true,
+                            onClick = { onMessage(person) },
+                            modifier = Modifier.height(38.dp).fillMaxWidth(),
+                        )
+                        if (unreadCount > 0) {
+                            WxUnreadCountBadge(unreadCount, Modifier.align(Alignment.TopEnd))
+                        }
+                    }
+                }
+            }
         }
         Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Wx.line))
     }

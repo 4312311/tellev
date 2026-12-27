@@ -227,10 +227,6 @@ internal fun WechatMapPage(
     }
     // 导出地图数据用：底图色板按微信当前明暗取，导出的颜色才和屏幕上看到的一致。
     val isDark = LocalWxPalette.current.isDark
-    // 有未读敲门的人：点头像直接进打招呼会话（徽章已由呼吸圈取代，跳转行为保留）。
-    val knockKeys = remember(data.chats) {
-        NearbyChatStore.views(data).filter { !it.knockSeen }.mapTo(HashSet()) { wxMapNearbyPersonKey(it.personId) }
-    }
     // 联系人私聊有未读 → 琥珀扩散圈（保留现状口径）。
     val unreadKeys = remember(data.chats) {
         data.chats
@@ -503,13 +499,9 @@ internal fun WechatMapPage(
                         onPersonTap = { person ->
                             // 点一下头像就算看过：「新人」光环当场熄灭，不必非点进档案（2026-12-25）。
                             person.nearbyId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
-                            // 带敲门徽章的人：点一下直接进打招呼会话（会话打开即标记已看，徽章熄灭）。
-                            if (person.key in knockKeys) {
-                                person.nearbyId?.let { greetingPersonId = it }
-                                selection = null
-                            } else {
-                                selection = WxMapSelection.Person(person)
-                            }
+                            // 2026-12-27 用户拍板：头像一律只开详情卡，不再「敲过门点一下直接进会话」——
+                            // 要发消息得从卡片的「打招呼 / 回复 / 发消息」按钮手动进（未读红点也在按钮上）。
+                            selection = WxMapSelection.Person(person)
                         },
                         // 点未读回复气泡：直接进打招呼会话，不看档案卡（V8 §0.8）。
                         onReplyTap = { person ->
@@ -564,6 +556,23 @@ internal fun WechatMapPage(
             is WxMapSelection.Me -> emptyList()
         }
         val residents = if (current is WxMapSelection.Place) residentsOf(current.place.name) else emptyList()
+        // 个人卡「打招呼 / 回复 / 发消息」按钮的未读口径（2026-12-27，与附近的人同一套）：
+        // 未转正 = 打招呼会话未读数；已转正 = 正式私聊未读数；「回复」文案还看有没有聊过 / 对方打过招呼。
+        val personCard = (current as? WxMapSelection.Person)?.person
+        val personNearby = personCard?.nearbyId?.let { id -> data.nearbyPeople.firstOrNull { it.id == id } }
+        val personUnread = when {
+            personCard?.contactId != null -> data.chats
+                .firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == personCard.contactId }
+                ?.unread ?: 0
+            personCard?.nearbyId != null -> WechatGreetingOps.unreadGreetingCount(data, personCard.nearbyId)
+            else -> 0
+        }
+        val personHasConversation = personCard?.nearbyId?.let { id ->
+            NearbyChatStore.views(data).any { it.personId == id && it.messages.isNotEmpty() }
+        } == true
+        val personKnockUnseen = personCard?.nearbyId?.let { id ->
+            NearbyChatStore.view(data, id)?.knockSeen == false
+        } == true
         // 地点卡距离行（V7 §5.8）：离「我」多远 + 步行时间；古代主题用里 / 刻钟。
         val placeDistance = if (current is WxMapSelection.Place && layout != null && map != null) {
             wxMapDistanceBetween(
@@ -586,6 +595,10 @@ internal fun WechatMapPage(
             meCharacterId = sessionInfo?.characterId,
             onDismiss = { selection = null },
             onPersonTap = { selection = WxMapSelection.Person(it) },
+            personUnread = personUnread,
+            personGreetedMe = personNearby?.greetedMe == true,
+            personHasConversation = personHasConversation,
+            personKnockUnseen = personKnockUnseen,
             onEncounter = { place ->
                 selection = null
                 encounterPlace = place

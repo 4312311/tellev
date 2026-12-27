@@ -327,34 +327,45 @@ internal fun wxMapPxToNorm(x: Float, y: Float, width: Float, height: Float, view
     return Offset((x - view.offsetX) / s / w, (y - view.offsetY) / s / h)
 }
 
-/** 一个可点击目标：key 是 hit kind + id 的组合，content 坐标是内容层像素（未乘视口变换）。 */
+/**
+ * 一个可点击目标：key 是 hit kind + id 的组合，content 坐标是内容层像素（未乘视口变换）。
+ * 几何按**视觉形状**定义（2026-12-27 重做命中的口径）：圆 = 图标画出来的圆，矩形 = 名字条 /
+ * 气泡 / 雾团药丸画出来的框；**不再内置手指余量**——触点半径由 [wxMapPickTarget] 的探针统一加。
+ */
 internal data class WxMapHitTarget(
     val key: String,
     val contentX: Float,
     val contentY: Float,
-    /** 圆形目标的命中半径（视口像素，不随缩放变小）。矩形目标不用这个字段。 */
-    val radiusPx: Float,
+    /** 圆形（图标）的视觉半径（视口像素，恒定屏幕大小）。0 = 没有圆。 */
+    val radiusPx: Float = 0f,
     /**
-     * 矩形目标（未读回复气泡）的半宽 / 半高（视口像素）。两个都 > 0 时按**矩形**判定：
-     * 点落在框内即命中，框外完全不算——气泡不能再像圆那样把手伸到相邻的头像环上。
+     * 矩形（名字条 / 未读气泡 / 雾团药丸）的半宽 / 半高（视口像素）。与 [radiusPx] 可同时存在
+     * （地点 = 圆章 + 名字条两个形状，任一被指尖碰到都算）。
      */
     val halfWidthPx: Float = 0f,
     val halfHeightPx: Float = 0f,
+    /** 矩形的中心相对 [contentX] / [contentY] 的视口像素偏移（地点名字条挂在圆章下方）。 */
+    val rectOffsetX: Float = 0f,
+    val rectOffsetY: Float = 0f,
 )
 
-/** 触达半径的手指余量系数（2026-12-25 五期：1.4 → 1.15，「我」的命中圈不再盖住整圈扩散波）。 */
-internal const val WX_MAP_HIT_MARGIN = 1.15f
+/**
+ * 指尖探针半径（dp，2026-12-27）：判定「手指有没有碰到」用的触点半径——圆 / 矩形是图标本身，
+ * 探针是手指肚的余量。20dp 头像 + 8dp 探针 ≈ 手指碰到头像边缘就算。
+ */
+internal const val WX_MAP_HIT_PROBE_DP = 8f
+
+/** 探针覆盖打点：9×9 采样（每个轴），算「碰到多少面积」——同 tap 命中多个目标时取覆盖最大者。 */
+private const val WX_MAP_HIT_PROBE_GRID = 9
 
 /**
- * 命中检测：视口坐标转回内容坐标后，够得着（各自触达半径内）的圆形目标里**取绝对距离最近者**，
- * 矩形目标（未读气泡）只在点真正落进框内时命中、得分为 0。
- * 建筑图钉与人物同等权限（2026-12-25 五期）：并列时 person / me / reply 优先。雾团只有在没有任何
- * 其它候选时才被选中。
- * [WxMapHitTarget.radiusPx] 定义在**屏幕像素**（V7 §5.3：图钉/头像反向缩放后视觉大小恒定），
- * 所以触达半径不随缩放变：内容空间里的触达半径 = 屏幕半径 × 手指余量 / scale。
- * 2026-12-26 回归修复：九期的「街区本体」大圈目标已删（它按 d/r 抢走头像点击）；打分从
- * 「d / 自身半径」改为**统一参考（直接比距离）**——触达圈只决定够不够得着，半径大的目标不再
- * 天然占便宜；气泡改成矩形，不再用「半宽 × 0.9」的圆把手伸到头像环上。
+ * 命中检测（2026-12-27 重做）：视口坐标转回内容坐标后，把**指尖探针**落到 tap 点上，
+ * 对每个目标的视觉形状（圆 / 矩形）数探针圆内有多少采样点被盖住：
+ * 取覆盖面积最多的目标；同覆盖面积取离目标中心更近的；再并列时 person / me / reply 优先，
+ * 雾团排在最后。全部盖不到 = 没点中，返回 null。
+ *
+ * [probePx] = 探针半径（视口像素，调用方按 [WX_MAP_HIT_PROBE_DP] 换算；0 = 退化为按点判定，
+ * 单元测试用）。目标是屏幕像素几何（反向缩放后视觉恒定），内容空间比较时统一 ÷ scale。
  */
 internal fun wxMapPickTarget(
     x: Float,
@@ -363,55 +374,72 @@ internal fun wxMapPickTarget(
     height: Float,
     view: WxMapViewState,
     targets: List<WxMapHitTarget>,
+    probePx: Float = 0f,
 ): WxMapHitTarget? {
     val norm = wxMapPxToNorm(x, y, width, height, view)
     val cx = norm.x * width
     val cy = norm.y * height
     val s = if (view.scale <= 0f) 1f else view.scale
-    var bestPlace: WxMapHitTarget? = null
-    var bestPlaceScore = Float.MAX_VALUE
-    var bestPerson: WxMapHitTarget? = null
-    var bestPersonScore = Float.MAX_VALUE
-    var fog: WxMapHitTarget? = null
+    val probe = probePx.coerceAtLeast(0f) / s
+    var best: WxMapHitTarget? = null
+    var bestCover = 0
+    var bestDist = Float.MAX_VALUE
+    var bestPriority = -1
     for (t in targets) {
-        val kind = wxMapHitKind(t.key)
-        if (t.halfWidthPx > 0f && t.halfHeightPx > 0f) {
-            // 矩形目标：屏幕半宽 / 半高换回内容空间，点进框内才算命中（得分 0）。
-            val inside = kotlin.math.abs(cx - t.contentX) <= t.halfWidthPx / s &&
-                kotlin.math.abs(cy - t.contentY) <= t.halfHeightPx / s
-            if (!inside) continue
-            if (kind == "fog") {
-                if (fog == null) fog = t
-            } else if (bestPersonScore > 0f) {
-                bestPersonScore = 0f
-                bestPerson = t
-            }
-            continue
-        }
+        val cover = wxMapHitCoverage(cx, cy, t, probe, s)
+        if (cover <= 0) continue
         val d = hypot(cx - t.contentX, cy - t.contentY)
-        // 屏幕半径恒定：换回内容空间比较（放大时内容里的触达圈反而变小）。
-        val reachContent = t.radiusPx * WX_MAP_HIT_MARGIN / s
-        if (d > reachContent) continue
-        when (kind) {
-            "fog" -> if (fog == null) fog = t
-            // 未读回复气泡与人物同级优先（V8 §4A.3）：并列时压过地点。
-            "person", "me", "reply" -> {
-                if (d < bestPersonScore) {
-                    bestPersonScore = d
-                    bestPerson = t
-                }
-            }
-            else -> {
-                if (d < bestPlaceScore) {
-                    bestPlaceScore = d
-                    bestPlace = t
-                }
-            }
+        val priority = when (wxMapHitKind(t.key)) {
+            "fog" -> 0
+            "place" -> 1
+            else -> 2 // person / me / reply
+        }
+        val better = cover > bestCover ||
+            (cover == bestCover && (
+                d < bestDist - 1e-3f ||
+                    (kotlin.math.abs(d - bestDist) <= 1e-3f && priority > bestPriority)
+                ))
+        if (better) {
+            best = t
+            bestCover = cover
+            bestDist = d
+            bestPriority = priority
         }
     }
-    if (bestPerson == null && bestPlace == null) return fog
-    // 分数几乎并列（±1e-4）时 person / me 优先。
-    return if (bestPerson != null && bestPersonScore <= bestPlaceScore + 1e-4f) bestPerson else bestPlace
+    return best
+}
+
+/** 探针圆（内容坐标半径 [probe]，圆心 [px],[py]）盖住目标形状的采样点数。 */
+private fun wxMapHitCoverage(
+    px: Float,
+    py: Float,
+    t: WxMapHitTarget,
+    probe: Float,
+    s: Float,
+): Int {
+    val r = t.radiusPx / s
+    val hw = t.halfWidthPx / s
+    val hh = t.halfHeightPx / s
+    val rx = t.contentX + t.rectOffsetX / s
+    val ry = t.contentY + t.rectOffsetY / s
+    fun inside(x: Float, y: Float): Boolean {
+        if (r > 0f && hypot(x - t.contentX, y - t.contentY) <= r) return true
+        if (hw > 0f && hh > 0f &&
+            kotlin.math.abs(x - rx) <= hw && kotlin.math.abs(y - ry) <= hh
+        ) return true
+        return false
+    }
+    if (probe <= 0f) return if (inside(px, py)) 1 else 0
+    val n = WX_MAP_HIT_PROBE_GRID
+    var hit = 0
+    for (i in 0 until n) {
+        val sx = px - probe + (2f * probe) * (i + 0.5f) / n
+        for (j in 0 until n) {
+            val sy = py - probe + (2f * probe) * (j + 0.5f) / n
+            if (inside(sx, sy)) hit++
+        }
+    }
+    return hit
 }
 
 /** hit key 的拼装与拆解：`place:<id>` / `fog:<region>` / `person:<key>`。 */
@@ -426,17 +454,6 @@ internal fun wxMapNearbyPersonKey(id: String): String = wxMapHitKey("nearby", id
 /** 心情变化光环时长（ms）：页面清动画 key 与头像动画共用一个值。 */
 internal const val WX_MAP_MOOD_WAVE_MS = 2400
 
-/** 命中半径（dp）。人物头像堆最小、雾团最大。 */
-internal val WX_MAP_HIT_PLACE = 26.dp
-internal val WX_MAP_HIT_PERSON = 18.dp
-internal val WX_MAP_HIT_FOG = 30.dp
-
-/** 地点命中半径（dp，恒定屏幕像素，V8 §4.4）：占地变大后按 S/M/L 扩一档——小店 / 普通 / 大型设施。 */
-internal fun wxMapPlaceHitRadiusDp(size: String, type: String): Float = when (WxMapPlaceSizes.of(size, type)) {
-    WxMapPlaceSizes.S -> WX_MAP_HIT_PLACE.value
-    WxMapPlaceSizes.L -> 36f
-    else -> 30f
-}
 
 /**
  * 雾团药丸中心在画布对应轴上的钳位：锚点贴边时整颗药丸仍完整落在画布内
@@ -960,6 +977,8 @@ internal fun WxMapCanvas(
     val ringMax = wxMapAvatarRingMax(ringScale)
     val qScale by remember { derivedStateOf { wxMapQuantizeScale(view.scale) } }
     val qInvScale = 1f / qScale.coerceAtLeast(0.01f)
+    // 指尖探针半径（px）：命中判定统一加的手指余量（2026-12-27 命中重做）。
+    val hitProbePx = with(density) { WX_MAP_HIT_PROBE_DP.dp.toPx() }
     val lod = wxMapLodLevel(qScale)
     // 视口对准「我」：首次拿到画布尺寸、或「我」的地点 / 坐标变了（重新生成地图）时重新对准。
     var centeredKey by remember(map.id) { mutableStateOf<String?>(null) }
@@ -1174,16 +1193,35 @@ internal fun WxMapCanvas(
             emptyList()
         } else {
             buildList {
-                val personR = with(density) { WX_MAP_HIT_PERSON.toPx() }
-                val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
+                // 2026-12-27 命中重做：几何改回**视觉形状**（头像圆 12dp / 圆章 12dp / 名字条矩形 /
+                // 雾团药丸矩形），手指余量统一由 pick 的探针加——不再有 30~41dp 的隐形大触达圈。
+                val personR = with(density) { (WX_MAP_AVATAR_SIZE_DP / 2f).dp.toPx() }
+                val placeIconR = with(density) { WX_MAP_PIN_RADIUS_DP.dp.toPx() }
+                val moreBubbleR = with(density) { (WX_MAP_AVATAR_MORE_SIZE_DP / 2f).dp.toPx() }
                 fun ringOffset(center: Offset): Pair<Float, Float> = with(density) {
                     (center.x.dp.toPx() * qInvScale) to (center.y.dp.toPx() * qInvScale)
                 }
                 for (pin in visiblePins) {
-                    // V8 §4.4：占地尺寸变大后，点击命中按 S/M/L 扩一档（恒定屏幕像素）。
                     val place = placesByName[pin.placeName]
-                    val placeR = with(density) { wxMapPlaceHitRadiusDp(place?.size.orEmpty(), place?.type.orEmpty()).dp.toPx() }
-                    add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w, pin.y * h, placeR))
+                    // 地点 = 圆章圆 + 名字条矩形（名字条随避让偏移；标签在该 LOD 下不画就不挂矩形）。
+                    val labelCenter = labelOffsets[pin.placeName] ?: WX_MAP_LABEL_DEFAULT_CENTER
+                    val labelShown = place != null &&
+                        wxMapLodShowsLabel(lod, place.type, place.size)
+                    val labelHalfW = with(density) { (wxMapLabelWidthDp(place?.displayName.orEmpty()) / 2f + 2f).dp.toPx() }
+                    val labelHalfH = with(density) { (WX_MAP_LABEL_HEIGHT_DP / 2f + 2f).dp.toPx() }
+                    val (lox, loy) = ringOffset(labelCenter)
+                    add(
+                        WxMapHitTarget(
+                            wxMapHitKey("place", pin.placeName),
+                            pin.x * w,
+                            pin.y * h,
+                            radiusPx = placeIconR,
+                            halfWidthPx = if (labelShown) labelHalfW else 0f,
+                            halfHeightPx = if (labelShown) labelHalfH else 0f,
+                            rectOffsetX = if (labelShown) lox else 0f,
+                            rectOffsetY = if (labelShown) loy else 0f,
+                        ),
+                    )
                     // 2026-12-26：九期的「街区本体也可点」大圈已删——它按 d/r 抢走头像 / 气泡点击，
                     // 恢复「只有图钉图标可点」的老行为（用户拍板）。
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
@@ -1202,7 +1240,7 @@ internal fun WxMapCanvas(
                         // 人比槽位多：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
                         if (here.size > ringMax) {
                             val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, ringScale))
-                            add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, placeR))
+                            add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, moreBubbleR))
                         }
                         // 未读回复气泡的命中**矩形**（2026-12-26）：宽 = 实测宽度 + 2dp 手指余量、
                         // 高 = 气泡高 + 2dp。只算框内——不再用圆，免得把手伸到头像环 / 图钉上抢点击。
@@ -1226,14 +1264,14 @@ internal fun WxMapCanvas(
                     } else if (lod == WX_MAP_LOD_MAJOR && here.isNotEmpty()) {
                         // 中档头像折成「+N」气泡（槽位 0），点它等同点地点。
                         val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(0))
-                        add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, placeR))
+                        add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, moreBubbleR))
                     }
                 }
                 // 「我」的头像在所属图钉左下角：命中圆心与渲染几何同源（wxMapMeCenterDp）。
                 if (mePlaceName.isNotBlank()) {
                     layout.places.firstOrNull { it.placeName == mePlaceName }?.let { pin ->
                         val (ox, oy) = ringOffset(wxMapMeCenterDp())
-                        val meR = with(density) { (WX_MAP_ME_AVATAR_DP / 2f + 6f).dp.toPx() }
+                        val meR = with(density) { (WX_MAP_ME_AVATAR_DP / 2f).dp.toPx() }
                         add(
                             WxMapHitTarget(
                                 wxMapHitKey("me", "me"),
@@ -1254,7 +1292,19 @@ internal fun WxMapCanvas(
                     // 药丸层整体反向缩放：内容坐标里的中心 = 锚点 + （钳位偏移 × invScale，量化档位）。
                     val cx = anchorX + (clampedX - anchorX) * qInvScale
                     val cy = anchorY + (clampedY - anchorY) * qInvScale
-                    add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
+                    // 雾团 = 药丸画出来的矩形（尺寸实测后才有；还没量到就退一个 13dp 的圆）。
+                    val pillHalfW = (size?.width ?: 0) / 2f
+                    val pillHalfH = (size?.height ?: 0) / 2f
+                    add(
+                        WxMapHitTarget(
+                            wxMapHitKey("fog", anchor.region),
+                            cx,
+                            cy,
+                            radiusPx = if (pillHalfW <= 0f || pillHalfH <= 0f) with(density) { 13f.dp.toPx() } else 0f,
+                            halfWidthPx = pillHalfW,
+                            halfHeightPx = pillHalfH,
+                        ),
+                    )
                     if (lod == WX_MAP_LOD_FULL) {
                         val inRegion = wxMapPeopleInRegion(people, anchor.region)
                         for ((i, person) in inRegion.take(ringMax).withIndex()) {
@@ -1272,7 +1322,7 @@ internal fun WxMapCanvas(
                     // 「我」在远方：药丸里那颗小头像也要能点开「我」卡片（十期补漏：此前没挂命中目标）。
                     // 圆心与渲染同源：药丸钳位中心 + invScale 收进的「右内边距 + 小头像半径」。
                     if (mePlaceName.isBlank() && map.myFogRegion == anchor.region && lod == WX_MAP_LOD_FULL) {
-                        val meR = with(density) { (18f / 2f + 6f).dp.toPx() }
+                        val meR = with(density) { (18f / 2f).dp.toPx() }
                         val pillW = fogPillSizesSnapshot[anchor.region]?.width?.toFloat() ?: 0f
                         val inset = with(density) { (10f + 18f / 2f).dp.toPx() }
                         add(
@@ -1409,7 +1459,7 @@ internal fun WxMapCanvas(
                     onTap = { pos ->
                         val w = canvasPx.x.toFloat()
                         val h = canvasPx.y.toFloat()
-                        val hit = if (w > 0f && h > 0f) wxMapPickTarget(pos.x, pos.y, w, h, view, targets) else null
+                        val hit = if (w > 0f && h > 0f) wxMapPickTarget(pos.x, pos.y, w, h, view, targets, hitProbePx) else null
                         if (hit == null) {
                             onBlankTap()
                             return@detectTapGestures

@@ -57,7 +57,6 @@ import app.tellev.feature.wechat.map.wxMapPeopleAtPlace
 import app.tellev.feature.wechat.map.wxMapPeopleInRegion
 import app.tellev.feature.wechat.map.wxMapPickTarget
 import app.tellev.feature.wechat.map.wxMapPinColor
-import app.tellev.feature.wechat.map.wxMapPlaceHitRadiusDp
 import app.tellev.feature.wechat.map.wxMapPlaceLabelOffsets
 import app.tellev.feature.wechat.map.wxMapNearbyPersonKey
 import app.tellev.feature.wechat.map.wxMapPxToNorm
@@ -436,14 +435,26 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `fog is only picked when nothing else is in reach`() {
+    fun `fog pill rect only yields to a place icon the finger actually touches`() {
         val view = WxMapViewState()
-        val fog = WxMapHitTarget("fog:南郊", contentX = 200f, contentY = 400f, radiusPx = 30f)
-        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 340f, radiusPx = 26f)
-        // 两者都在触达半径内（place 距 28 < 26×1.15、fog 距 32 < 30×1.15）：雾团让位给地点。
-        assertEquals("place:p1", wxMapPickTarget(200f, 368f, 1000f, 1000f, view, listOf(fog, place))?.key)
-        // 地点够不着（距 35 > 26×1.15≈29.9）：只剩雾团可选（距 25 < 30×1.15）。
-        assertEquals("fog:南郊", wxMapPickTarget(200f, 375f, 1000f, 1000f, view, listOf(fog, place))?.key)
+        // 雾团 = 画出来的药丸矩形（2026-12-27 命中重做）：中心 (200,400)、半宽 60、半高 13。
+        val fog = WxMapHitTarget(
+            "fog:南郊", contentX = 200f, contentY = 400f,
+            halfWidthPx = 60f, halfHeightPx = 13f,
+        )
+        val place = WxMapHitTarget("place:p1", contentX = 200f, contentY = 340f, radiusPx = 12f)
+        // 指点在圆章边缘 4dp 外、探针 8dp 碰到圆章 → 地点（雾团上缘 387，差 31dp 够不着）。
+        assertEquals(
+            "place:p1",
+            wxMapPickTarget(200f, 356f, 1000f, 1000f, view, listOf(fog, place), probePx = 8f)?.key,
+        )
+        // 指点在药丸上缘 3dp 外、探针碰到药丸 → 雾团（地点圆章在 44dp 外）。
+        assertEquals(
+            "fog:南郊",
+            wxMapPickTarget(200f, 384f, 1000f, 1000f, view, listOf(fog, place), probePx = 8f)?.key,
+        )
+        // 两边都够不着 → 空白。
+        assertNull(wxMapPickTarget(200f, 370f, 1000f, 1000f, view, listOf(fog, place), probePx = 8f))
     }
 
     @Test
@@ -986,14 +997,46 @@ class WxMapUiTest {
     }
 
     @Test
-    fun `hit radius grows with place size`() {
-        // V8 §4.4：S 小店 26 / M 普通 30 / L 大型设施 36；size 缺失按类型默认表。
-        assertEquals(26f, wxMapPlaceHitRadiusDp("S", "shop"))
-        assertEquals(30f, wxMapPlaceHitRadiusDp("M", "house"))
-        assertEquals(36f, wxMapPlaceHitRadiusDp("L", "park"))
-        assertEquals(26f, wxMapPlaceHitRadiusDp("", "cafe"))
-        assertEquals(36f, wxMapPlaceHitRadiusDp("", "market"))
-        assertEquals(30f, wxMapPlaceHitRadiusDp("", ""))
+    fun `place hit is the drawn pin and its name label, not a 30dp halo`() {
+        // 2026-12-27 命中重做：图钉命中 = 圆章圆（r12）+ 名字条矩形（圆章下方 23dp、半宽 20、半高 8），
+        // 旧口径「30~41dp 隐形触达圈点空白也触发」被用户否决。
+        val view = WxMapViewState() // scale 1 → 内容坐标即视口坐标
+        val place = WxMapHitTarget(
+            "place:p1", contentX = 200f, contentY = 300f, radiusPx = 12f,
+            halfWidthPx = 20f, halfHeightPx = 8f, rectOffsetX = 0f, rectOffsetY = 23f,
+        )
+        // 圆章里 / 名字条里 → 命中。
+        assertEquals("place:p1", wxMapPickTarget(206f, 300f, 1000f, 1000f, view, listOf(place))?.key)
+        assertEquals("place:p1", wxMapPickTarget(206f, 323f, 1000f, 1000f, view, listOf(place))?.key)
+        // 旧触达圈内的空白 → 不再命中（圆章上 20dp / 右 25dp / 名字条右侧外）。
+        assertNull(wxMapPickTarget(200f, 280f, 1000f, 1000f, view, listOf(place)))
+        assertNull(wxMapPickTarget(225f, 300f, 1000f, 1000f, view, listOf(place)))
+        assertNull(wxMapPickTarget(230f, 323f, 1000f, 1000f, view, listOf(place)))
+    }
+
+    @Test
+    fun `finger probe touches the avatar edge and picks the largest overlap`() {
+        // 放大后头像环相邻槽位中心只有 13~15dp < 头像直径 24dp（画面上叠罗汉）。
+        // 探针 8dp：碰到头像边缘就算；多个都碰到时取覆盖面积大的（= 离中心更近的）。
+        val view = WxMapViewState()
+        val a = WxMapHitTarget("person:nearby:a", contentX = 200f, contentY = 278f, radiusPx = 12f)
+        val b = WxMapHitTarget("person:nearby:b", contentX = 212f, contentY = 278f, radiusPx = 12f)
+        // 点在 a 的左侧边缘：a 的覆盖面积明显大于 b。
+        assertEquals(
+            "person:nearby:a",
+            wxMapPickTarget(198f, 278f, 1000f, 1000f, view, listOf(a, b), probePx = 8f)?.key,
+        )
+        // 点在 b 的右侧边缘：b 的覆盖面积更大。
+        assertEquals(
+            "person:nearby:b",
+            wxMapPickTarget(214f, 278f, 1000f, 1000f, view, listOf(a, b), probePx = 8f)?.key,
+        )
+        // 手指碰到头像边缘（中心外 19dp < 12+8）算命中；离开 21dp 就不算。
+        assertEquals(
+            "person:nearby:a",
+            wxMapPickTarget(200f, 297f, 1000f, 1000f, view, listOf(a), probePx = 8f)?.key,
+        )
+        assertNull(wxMapPickTarget(200f, 299f, 1000f, 1000f, view, listOf(a), probePx = 8f))
     }
 
     // ----------------------------------------------------------------------

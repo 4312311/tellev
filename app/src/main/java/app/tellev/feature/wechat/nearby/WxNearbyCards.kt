@@ -511,7 +511,7 @@ internal fun WxNearbyPersonCard(
  * 2026-12-26：旧实现没锁高度，被行高撑成竖长条，用户反馈「又高又窄」。
  */
 @Composable
-private fun WxUnreadCountBadge(count: Int, modifier: Modifier = Modifier) {
+internal fun WxUnreadCountBadge(count: Int, modifier: Modifier = Modifier) {
     Box(
         modifier
             .offset(x = 5.dp, y = (-3).dp)
