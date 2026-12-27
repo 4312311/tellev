@@ -557,4 +557,20 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
       否则「打招呼」，未读数字角标 + 有未读或未看敲门时外圈红色呼吸环（与新附近列表卡同一套组件）。
 - [x] 单测：`WxMapUiTest` 改/补 place 图标+名字条、手指探针边缘判定、重叠头像最大面积、雾团矩形；
       全量 `:app:testDebugUnitTest` 绿（`CreationViewModelPersistenceTest` known flaky 单跑即过）。
-- [ ] 真机手感待用户过目（探针 8dp、头像/圆章半径 12dp 都在 `WxMapCanvas.kt` 顶部常量）。
+- [ ] **点击头像「仍有点问题」（用户 2026-12-27 换会话前反馈，未细说现象）**：下个会话先问清是
+      哪种——①点了头像没反应；②点到头像却开了别人的卡；③点了却直接进会话 / 触发别的；
+      ④其它。排查入口：
+      - 真机 / 模拟器日志：在 `onTap` 里临时打 tap 坐标 + `wxMapPickTarget` 结果 key（`WxMapCanvas.kt`
+        的 detectTapGestures），对照点击位置和命中几何；
+      - 候选目标几何：`targets` 构建块（圆章圆 + 名字条矩形、头像 r12、+N r10、雾团药丸矩形、
+        回复气泡矩形）；头像中心偏移用 `qInvScale`（量化档位）而渲染用精确 `invScale`，
+        极端档位差 ~1dp（环半径 38dp 时 ~4px@3x）；
+      - 若「点头像进了会话」：很可能是**未读回复气泡矩形**抢了覆盖面积。实装几何：
+        气泡上行中心 y = -(环半径 + 12 + gap + 13)，含 2dp 余量后底缘约 -（环半径+12+gap-2）；
+        ≥1.5× 环半径 30、≥2.2× 环半径 38 时，与环顶头像（中心 -0.5r，上沿 -0.5r-12）只剩
+        ~2dp/重叠缘——探针 8dp 同时碰到宽 ~100dp 的气泡矩形，覆盖面积远大于头像圆，就被
+        reply 抢走直接进会话。修法：person 圆心距 tap ≤ 头像半径+2dp 时直接判 person（压过
+        reply），或把气泡矩形下缘再缩 2dp；先让用户确认现象再动；
+      - 若「点了没反应」：探针 8dp + 头像 r12 = 20dp；看是不是点在头像**描边/动画外扩环**上
+        （动画位移不参与命中，newReply 弹跳会离开命中圆 4dp）。
+      调参：`WX_MAP_HIT_PROBE_DP`（8dp）、`WX_MAP_AVATAR_SIZE_DP`（24dp）、`WX_MAP_HIT_PROBE_GRID`（9×9）。
