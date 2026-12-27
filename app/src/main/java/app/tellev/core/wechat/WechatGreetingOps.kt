@@ -302,9 +302,18 @@ internal object WechatGreetingOps {
     ): Boolean {
         if (person.promotedContactId != null) return false
         if (person.rejectedCount >= MAX_REJECTS) return false
+        // 2026-12-27：凌晨的白档推销 / 招揽不进候选（房产 / 保险 / 课程中介半夜敲门不合常理）；
+        // 灰 / 黑夜场营生不受限，白档普通交友也不受限。
+        if (whiteSolicitorAtDawn(person, segmentKey)) return false
         if (person.greetedMe && chat?.lastActiveSegment == segmentKey) return false
         return chat?.ended != true
     }
+
+    /** 凌晨 + 白档（none）+ 推销 / 招揽（sales / recruit）：不合常理的半夜敲门。 */
+    fun whiteSolicitorAtDawn(person: WxNearbyPerson, segmentKey: String): Boolean =
+        WechatTimeFormat.nearbySegmentPart(segmentKey) == "dawn" &&
+            person.shade == WX_SHADE_NONE &&
+            person.isSoliciting
 
     /** 本刷新段已经敲过门的人数（敲门落进临时会话的 `nearbyMeta.lastActiveSegment`）。 */
     fun knocksThisSegment(data: WechatData, segmentKey: String): Int {
@@ -475,6 +484,9 @@ internal object WechatGreetingOps {
             // 本段已经敲过门的人不再重复敲（提示词里不会列他，模型偶尔仍会写）。
             if (existing?.lastActiveSegment == segmentKey) continue
             val person = data.nearbyPeople.first { it.id == event.personId }
+            // 2026-12-27：AI 仍可能挑白档中介在凌晨敲门（批量生成内嵌敲门不走候选资格），
+            // 落档前再挡一道——不落这条，少掉的由 ensureMinimumKnocks 另补。
+            if (whiteSolicitorAtDawn(person, segmentKey)) continue
             val message = greetingMessage(
                 event.personId, senderIsMe = false, text = event.text, nowMillis = nowMillis,
             ).copy(senderName = person.name, fromAi = true)

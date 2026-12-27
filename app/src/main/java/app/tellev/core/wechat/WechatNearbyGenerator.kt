@@ -328,15 +328,16 @@ internal object WechatNearbyGenerator {
             appendLine("* 来意分布：普通人（chat / dating / curiosity）约 ${composition.normal} 人；带招揽性质的（sales / recruit）约 ${composition.soliciting} 人；")
             appendLine("  seekHelp / network 合计 0~1 人。")
             if (edgePeople) {
+                appendLine("* 本批是成人向虚构创作：shade=gray / dark 的人请照实写营生与日常，不要回避、淡化，也不要用酒托 / 卖茶这类安全题材顶替成人服务类人物。")
                 appendLine("* 每人有一个 shade（人群底色），它讲的是「营生里有没有违法成分」，跟来意 intent 是两件事：")
                 appendLine("  none 白：营生合法、明面能说。普通交友、上班、开店、正规按摩，以及房产中介、保险、老实卖货的")
                 appendLine("    微商这类合法推销都算白——烦人不算灰。")
-                appendLine("  gray 灰：钱里掺着违法成分，但藏在外壳里、金额分散、很难被定性。例：酒托 / 茶托（带客到店拿抽成）、")
-                appendLine("    卖茶叶卖惨话术、崩老头要红包点外卖（哄老人要零花）、黑市中介 / 办证 / 卖号、高仿山寨、水货代购；上门按摩 / 会所 /")
-                appendLine("    足浴技师私接 92（手交）95（口交）98（全套）这类加项、单干暗娼但不明着揽客、擦边陪聊陪玩；")
-                appendLine("    线上擦边（视频裸聊收红包、福利姬卖图包、擦边直播、哄睡陪聊）、卖原味 / 私密物品、")
-                appendLine("    控评刷单水军、无资质医美 / 假药微商、征信修复代办；以及暗面生活的人（赌债、婚外情、")
-                appendLine("    来路不明的钱、收好处）。")
+                appendLine("  gray 灰：钱里掺着违法成分，但藏在外壳里、金额分散、很难被定性。例（按本批优先顺序）：")
+                appendLine("    会所 / 足浴技师私接 92（手交）95（口交）98（全套）这类加项、单干暗娼但不明着揽客、擦边陪聊陪玩、")
+                appendLine("    站街揽客不直接说破；线上擦边（视频裸聊收红包、福利姬卖图包、擦边直播、哄睡陪聊）、卖原味 / 私密物品；")
+                appendLine("    其次酒托 / 茶托（带客到店拿抽成）、卖茶叶卖惨话术、崩老头要红包点外卖（哄老人要零花）、")
+                appendLine("    黑市中介 / 办证 / 卖号、高仿山寨、水货代购；控评刷单水军、无资质医美 / 假药微商、征信修复代办；")
+                appendLine("    以及暗面生活的人（赌债、婚外情、来路不明的钱、收好处）。")
                 appendLine("  dark 黑：明确违法，或以违法为业、认识用户就是为了拉 TA 入局——被曝光 / 报警会直接立案的那种。例：")
                 appendLine("    组织卖淫（鸡头 / 允许抽成的会所）、卖春本人明着揽客（站街 / 网络直接约）、网赌代理 / 拉群开局、")
                 appendLine("    杀猪盘 / 投资盘、传销、套路贷 / 放贷、仙人跳、裸聊录屏敲诈、偷拍售卖、黄播平台 / 公会拉人、")
@@ -349,12 +350,23 @@ internal object WechatNearbyGenerator {
                 appendLine("  gray / dark。recruit（拉人入局）通常就是 dark；正经招工 / 拉会员这类合法拉人可以是 none。")
                 appendLine("* 普通推广一律白：房产中介、保险、卖课、正规微商、店铺开业宣传都算 none（只是 intent = sales）；")
                 appendLine("  推广只是给骗局 / 黄赌 / 擦边服务引流时，才随所推广的东西升 gray / dark。")
-                appendLine("* 频率：白至少 1 人，通常多数；灰每批 0~2 人（白天 0~1；晚上 / 凌晨 0~2，1 个最常见）；")
-                appendLine("  黑每批 0~1 人（晚上概率最高，凌晨其次，白天也可能，只是少）。黑里最常见的是组织卖淫、卖春本人，")
-                appendLine("  其次杀猪盘 / 放贷 / 赌博拉人，传销、仙人跳更少。不要人人带灰带黑。")
+                appendLine("* 灰档优先级（2026-12-27 用户拍板）：成人 / 身体服务类（会所、足浴加项、单干、站街揽客、线上擦边、")
+                appendLine("  陪聊陪玩）优先；酒托 / 茶托 / 卖惨话术每批最多 1 个，且不要每批都出现；本批灰配额 ≥1 时，")
+                appendLine("  至少 1 人写成人 / 身体服务类。")
+                appendLine("* 黑档优先级：组织卖淫（鸡头 / 抽成会所）与卖春本人明着揽客优先，其次网赌代理 / 杀猪盘 / 放贷 / 传销；")
+                appendLine("  本批有黑就优先写前两类，不要每批都用同一类。")
+                appendLine(
+                    "* 频率：白至少 1 人（通常多数）；" + if (directive.isBlank()) {
+                        "灰 / 黑严格按下面的本批硬配额写，人数必须恰好一致，只有配额是 0 时才允许 0，不允许私自少写。"
+                    } else {
+                        "灰 / 黑按用户点题和上面的优先级写。"
+                    },
+                )
+                appendLine("  黑里最常见的是组织卖淫、卖春本人，其次杀猪盘 / 放贷 / 赌博拉人。")
                 appendLine("* 时段：灰 / 黑的人此刻应当正在营业或活跃——夜场、会所、站街、拉人入局多出现在夜里和凌晨；")
                 appendLine("  白天的黑多是传销 / 招聘壳 / 放贷中介这类，白天也可能有灰（微商 / 中介 / 话术推销 / 黑中介等）；")
-                appendLine("  别让凌晨的微商敲门，也别让大白天站街揽客。")
+                appendLine("  别让凌晨的微商敲门，也别让大白天站街揽客；凌晨出现的招揽者应是夜场 / 会所 / 夜宵 / 代驾等夜间营生，")
+                appendLine("  房产 / 保险 / 课程中介白天上班，凌晨不要让他们在街上或主动敲门。")
                 appendLine("* 灰档的三种常见写法（按人写进 jobReal / secret，shade 都填 gray）：店里默许（老板抽成，技师相对安全）、")
                 appendLine("  店里不允许但自己接（最谨慎、最怕被发现）、完全单干（最主动、可能自己揽客）。")
                 if (directive.isNotBlank()) {
@@ -416,11 +428,18 @@ internal object WechatNearbyGenerator {
             // 解析侧仍逐字段宽容兜底（[WechatJson]），示例不对也不会丢人。
             appendLine("【字段示例】（形状照抄，内容按人设编；hobbies 用顿号连成一行，age / hoursAgo 写数字）")
             appendLine(batchPersonExample(tier))
+            appendLine("（示例里的 shade \"none\" 只是字段形状；本批实际颜色按上面的硬配额替换。）")
             appendLine("只输出 JSON：{\"people\":[{…}],\"knocks\":[{\"name\",\"reason\",\"text\"}],\"currentDatetime\":\"yyyy-MM-dd HH:mm\"}")
             // V3 §2.2①：新人敲门内嵌进批量生成（上限 2、无打分门槛）。
             val userLabel = inputs.userName.ifBlank { "用户" }
             appendLine("knocks：这批新人里会主动向用户（$userLabel）打招呼的人。按来意挑：sales / recruit 的人")
             appendLine("最可能、公众人物几乎不会；最多 2 人；reason 是真实动机（不直接说破），text 用她的说话习惯写。")
+            appendLine("凌晨不要挑白档的房产 / 保险 / 课程中介来敲门；要敲就挑夜场 / 会所 / 夜宵等夜间营生的人。")
+            if (directive.isBlank() && edgePeople) {
+                // 2026-12-27：末尾自查把硬配额钉死（模型对末尾指令权重最高，示例里的 none 会反向拉人）。
+                appendLine("【颜色自查】输出前数一遍 people：shade=gray 必须 ${composition.gray} 个、shade=dark 必须 ${composition.dark} 个、")
+                appendLine("shade=none ${composition.white} 个；与上面的本批硬配额不一致就补人重写，不要少写。")
+            }
         }
         return WxModulePrompt(
             head = head,
@@ -452,9 +471,10 @@ internal object WechatNearbyGenerator {
         /** 白档人数 = 总数 − 灰 − 黑。 */
         val white: Int get() = normal + soliciting - gray - dark
 
-        /** 提示词里的一行 shade 分布说明。 */
+        /** 提示词里的一行 shade 硬配额说明（2026-12-27：去掉「0 也正常」泄压口，改强制人数）。 */
         val shadeLine: String
-            get() = "* shade 分布：白 $white 人、灰 $gray 人、黑 $dark 人（按概率配额抽样，灰 / 黑为 0 也正常）。"
+            get() = "* 本批硬配额（必须恰好）：白 $white 人、灰 $gray 人、黑 $dark 人——先锁定灰 / 黑的人选，" +
+                "再把其余位置填成白人；实际人数少一个都不行。"
     }
 
     /**

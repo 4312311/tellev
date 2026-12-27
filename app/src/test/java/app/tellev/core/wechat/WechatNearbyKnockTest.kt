@@ -97,6 +97,30 @@ class WechatNearbyKnockTest {
         assertEquals(2, WechatGreetingOps.knockScore(person(shade = WX_SHADE_DARK), "", empty, "20261222#morning"))
     }
 
+    @Test fun `white solicitors are kept out of dawn knocks`() {
+        val sales = person(id = "n1", intent = WX_INTENT_SALES)
+        val chatty = person(id = "n2")
+        assertTrue(WechatGreetingOps.whiteSolicitorAtDawn(sales, "20261222#dawn"))
+        // 晚上 / 白天不受限；灰 / 黑推销与白档普通交友也不受限。
+        assertFalse(WechatGreetingOps.whiteSolicitorAtDawn(sales, "20261222#evening"))
+        assertFalse(WechatGreetingOps.whiteSolicitorAtDawn(sales, "20261222#morning"))
+        assertFalse(
+            WechatGreetingOps.whiteSolicitorAtDawn(person(intent = WX_INTENT_SALES, shade = WX_SHADE_GRAY), "20261222#dawn"),
+        )
+        assertFalse(WechatGreetingOps.whiteSolicitorAtDawn(person(intent = WX_INTENT_RECRUIT, shade = WX_SHADE_DARK), "20261222#dawn"))
+        assertFalse(WechatGreetingOps.whiteSolicitorAtDawn(chatty, "20261222#dawn"))
+        // 候选列表与落档都挡：凌晨只留下白档普通交友。
+        val candidates = WechatGreetingOps.knockCandidates(
+            data(listOf(sales, chatty)), "20261222#dawn", minPerSegment = 1,
+        )
+        assertEquals(listOf("n2"), candidates.map { it.id })
+        val applied = WechatGreetingOps.applyKnockEvents(
+            data(listOf(sales)), listOf(WechatNearbyKnock.KnockEvent(personId = "n1", text = "在吗？")),
+            "20261222#dawn", now,
+        )
+        assertTrue(NearbyChatStore.views(applied).isEmpty())
+    }
+
     @Test fun `fallback opening and reason follow the shade`() {
         val gray = person(shade = WX_SHADE_GRAY, intent = WX_INTENT_SALES)
         assertTrue(WechatNearbyKnock.fallbackOpening(gray).contains("上门按摩"))

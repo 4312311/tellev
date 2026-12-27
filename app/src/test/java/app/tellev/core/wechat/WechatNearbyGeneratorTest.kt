@@ -115,20 +115,28 @@ class WechatNearbyGeneratorTest {
         assertTrue(on.contains("视频裸聊收红包"))
         assertTrue(on.contains("裸聊录屏敲诈"))
         assertTrue(on.contains("普通推广一律白"))
-        // 无点题时打印概率抽样的分布行（roll：晚上 5 人，黑抽中 1、灰抽中 1 → 白 3 / 灰 1 / 黑 1）。
+        // 无点题时打印硬配额（roll：晚上 5 人，黑抽中 1、灰抽中 1 → 白 3 / 灰 1 / 黑 1）。
         val rolled = WechatNearbyGenerator.buildBatchPrompt(
             inputs, 5, emptySet(), edgePeople = true, shadeRolls = 0.1 to 0.2,
         ).joined()
-        assertTrue(rolled.contains("shade 分布：白 3 人、灰 1 人、黑 1 人"))
-        // 概率制的频率/时段口径已写进提示词。
-        assertTrue(rolled.contains("黑每批 0~1 人"))
-        assertTrue(rolled.contains("灰每批 0~2 人"))
+        // 2026-12-27：概率分布改成硬配额，去掉「0 也正常」泄压口，末尾加自查。
+        assertTrue(rolled.contains("本批硬配额（必须恰好）：白 3 人、灰 1 人、黑 1 人"))
+        assertFalse(rolled.contains("0 也正常"))
+        assertTrue(rolled.contains("灰 / 黑严格按下面的本批硬配额写"))
+        assertTrue(rolled.contains("【颜色自查】"))
+        assertTrue(rolled.contains("shade=gray 必须 1 个、shade=dark 必须 1 个"))
+        // 色情 / 身体服务类优先，酒托限额；凌晨不放白档中介敲门。
+        assertTrue(rolled.contains("成人 / 身体服务类"))
+        assertTrue(rolled.contains("酒托 / 茶托 / 卖惨话术每批最多 1 个"))
+        assertTrue(rolled.contains("凌晨不要挑白档的房产 / 保险 / 课程中介来敲门"))
+        assertTrue(rolled.contains("示例里的 shade \"none\" 只是字段形状"))
         assertTrue(rolled.contains("白天也可能有灰"))
-        // 点题非空时不打印确定性分布，改点题优先。
+        // 点题非空时不打印确定性分布，改点题优先；也不出颜色自查。
         val directed = WechatNearbyGenerator.buildBatchPrompt(
             inputs, 5, emptySet(), directive = "来一个黑中介", edgePeople = true, shadeRolls = 0.1 to 0.2,
         ).joined()
-        assertFalse(directed.contains("shade 分布："))
+        assertFalse(directed.contains("本批硬配额"))
+        assertFalse(directed.contains("【颜色自查】"))
         assertTrue(directed.contains("【用户点题】优先"))
     }
 
