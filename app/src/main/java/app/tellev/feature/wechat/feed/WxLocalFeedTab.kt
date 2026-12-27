@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -395,11 +396,14 @@ private fun ActivityPublishDialog(
     var genderFilter by rememberSaveable { mutableStateOf(WechatActivityOps.GENDER_ANY) }
     var maleRatio by rememberSaveable { mutableStateOf(WechatActivityOps.RATIO_MIN) }
     var femaleRatio by rememberSaveable { mutableStateOf(WechatActivityOps.RATIO_MIN) }
+    // 选中「按比例」时让弹窗内容滚到底（比例段在最下面，小屏上首屏外）；nonce 保证来回切也能再滚。
+    var ratioScrollNonce by rememberSaveable { mutableIntStateOf(0) }
     val places = data.map?.places.orEmpty().filter { it.region.isBlank() }
 
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_activity_publish),
+        scrollToBottomKey = if (genderFilter == WechatActivityOps.GENDER_RATIO) ratioScrollNonce else null,
         content = {
             Column(
                 Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -467,12 +471,17 @@ private fun ActivityPublishDialog(
                         BucketChip(
                             label = stringResource(labelRes),
                             active = genderFilter == value,
-                            onClick = { genderFilter = value },
+                            onClick = {
+                                genderFilter = value
+                                if (value == WechatActivityOps.GENDER_RATIO) ratioScrollNonce++
+                            },
                         )
                     }
                 }
                 if (genderFilter == WechatActivityOps.GENDER_RATIO) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 男女份数竖排两行（2026-12-27）：原来横排中间硬塞 " : "，冒号贴在男性
+                    // 步进器的「＋」后面，观感像「女：」——竖排直接用行标签，冒号问题消失。
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         CountStepper(
                             label = stringResource(R.string.wx_gender_male),
                             value = maleRatio,
@@ -480,7 +489,6 @@ private fun ActivityPublishDialog(
                             max = WechatActivityOps.RATIO_MAX,
                             onChange = { maleRatio = it },
                         )
-                        Text(" : ", fontSize = 15.sp, color = Wx.fg1)
                         CountStepper(
                             label = stringResource(R.string.wx_gender_female),
                             value = femaleRatio,

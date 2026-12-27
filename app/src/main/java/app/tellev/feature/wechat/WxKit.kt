@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -951,9 +952,22 @@ internal fun WxDialog(
     /** 底栏中间的第三个动作（如「发消息」），绿色文字钮。 */
     middleText: String? = null,
     onMiddle: (() -> Unit)? = null,
+    /**
+     * 内容滚到底部的请求 key：值变化（或从 null 变为非 null）时把滚动内容区滚到底——
+     * 给「点『按比例』后比例设置在首屏外」这类弹窗用（2026-12-27）。null = 不动。
+     */
+    scrollToBottomKey: Any? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         val configuration = LocalConfiguration.current
+        val scroll = rememberScrollState()
+        // 请求 key 变化（含弹窗刚挂起时已带着请求）：等首帧布局量出内容高度再滚到底。
+        LaunchedEffect(scrollToBottomKey) {
+            if (scrollToBottomKey != null) {
+                withFrameNanos { }
+                scroll.animateScrollTo(scroll.maxValue.coerceAtLeast(0))
+            }
+        }
         Surface(
             shape = RoundedCornerShape(WxDim.DIALOG_CORNER.dp),
             color = Wx.bg2,
@@ -968,7 +982,7 @@ internal fun WxDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .padding(
                             start = 24.dp, top = 32.dp, end = 24.dp, bottom = 16.dp,
                         )
