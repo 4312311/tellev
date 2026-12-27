@@ -1047,6 +1047,9 @@ class WechatNearbyGeneratorTest {
         // V4 §3：place 全员覆写 + 作息补齐规则。
         assertTrue(prompt.contains("place 每个人都要给"))
         assertTrue(prompt.contains("作息补齐"))
+        // 2026-12-28：位置一致性硬规则（材料里有最新位置就以它为准，不硬编）。
+        assertTrue(prompt.contains("placeName **必须**与该最新位置一致"))
+        assertTrue(prompt.contains("不要为每人都硬编一个地点"))
         assertTrue(prompt.contains("\"currentDatetime\":\"yyyy-MM-dd HH:mm\""))
         // 从没刷过：省去【时间推进】段。
         val firstRun = WechatNearbyGenerator.buildMoodRefreshPrompt(

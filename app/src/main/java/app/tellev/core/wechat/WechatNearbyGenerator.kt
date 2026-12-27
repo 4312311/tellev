@@ -1027,6 +1027,10 @@ internal object WechatNearbyGenerator {
                 appendLine("* 跨度小（半小时上下）则多半延续刚才的事，只是细节往前走；")
                 appendLine("* 心情不必每轮都变：没发生什么事的人 mood 原样写回即可，别全员剧变；")
                 appendLine("* 每个人变化幅度不同，有人这段时间什么都没发生也正常。")
+                // 位置一致性硬规则（2026-12-28）：材料里有最新位置就以它为准，不硬编。
+                appendLine("* 若【正文剧情】或【微信聊天记录】里已出现某人的最新位置（正文的 <location> 块、聊天里的 [位置] 消息、")
+                appendLine("  或对话内容明确说到去了哪），placeName **必须**与该最新位置一致；没有这些依据、且此人这段时间没有合理移动时，")
+                appendLine("  placeName 留空（维持现值），不要为每人都硬编一个地点。")
             }
             appendLine("【输出要求】")
             appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")
