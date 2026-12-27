@@ -38,6 +38,49 @@ class WechatContactMergeTest {
         assertEquals(WX_SHADE_NONE, merged.contacts.single().shade)
     }
 
+    @Test fun `regenerating keeps the linked archive profile and shade on a worldbook linked contact`() {
+        // 统一档案：关联了附近档案（世界书档案）的联系人重生成时，附近档案是权威——
+        // profile 与底色保留关联写回的值，只刷新生成字段；否则关联会再分叉成两份不一致的档案。
+        val archive = WxNearbyProfile(signature = "夜班护士", relationToMe = "旧识", bio = "医院走廊认识")
+        val old = ai("wxa-陈默", "陈默", persona = "旧设定").copy(
+            shade = WX_SHADE_DARK,
+            profile = archive,
+            worldBookRef = WxWorldBookRef(bookId = "book1", entryId = "e1"),
+        )
+        val current = WechatData(contacts = listOf(old))
+        val merged = WechatContactMerge.mergeAiContacts(
+            current,
+            listOf(
+                ai("wxa-陈默", "陈默", persona = "新设定")
+                    .copy(shade = WX_SHADE_NONE, profile = WxNearbyProfile(signature = "AI 新档")),
+            ),
+        )
+        assertEquals("新设定", merged.contacts.single().persona)
+        assertEquals(archive, merged.contacts.single().profile)
+        assertEquals(WX_SHADE_DARK, merged.contacts.single().shade)
+    }
+
+    @Test fun `regenerating keeps the promoted nearby profile without a worldbook ref`() {
+        // 转正（promotedContactId）也是关联：无 worldBookRef 时同样以附近档案为准。
+        val archive = WxNearbyProfile(signature = "画室老板", identity = "自由画家")
+        val old = ai("wxa-江棠", "江棠").copy(shade = WX_SHADE_DARK, profile = archive)
+        val person = WxNearbyPerson(
+            id = "n1", name = "江棠", source = "generated",
+            promotedContactId = "wxa-江棠", profile = archive,
+        )
+        val current = WechatData(contacts = listOf(old), nearbyPeople = listOf(person))
+        val merged = WechatContactMerge.mergeAiContacts(
+            current,
+            listOf(
+                ai("wxa-江棠", "江棠", persona = "新设定")
+                    .copy(shade = WX_SHADE_NONE, profile = WxNearbyProfile(signature = "AI 新档")),
+            ),
+        )
+        assertEquals("新设定", merged.contacts.single().persona)
+        assertEquals(archive, merged.contacts.single().profile)
+        assertEquals(WX_SHADE_DARK, merged.contacts.single().shade)
+    }
+
     @Test fun `regenerating refreshes the same ai contact in place and keeps the rest`() {
         val old = ai("wxa-江棠", "江棠").copy(
             avatarPath = "user/avatars/jt.png",

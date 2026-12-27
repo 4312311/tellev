@@ -59,16 +59,21 @@ object WechatContactMerge {
             when {
                 old.source != "ai" -> old
                 else -> incoming[old.id]?.let { fresh ->
+                    // 关联了附近档案（转正 promotedContactId / 世界书档案 worldBookRef）的联系人：
+                    // 附近档案是统一档案的权威，重生成只刷新生成字段，底色与结构化档案
+                    // 保留关联时写回的值，不被 AI 新档覆盖（否则关联会再分叉成两份不一致的档案）。
+                    val linked = old.worldBookRef != null ||
+                        current.nearbyPeople.any { it.promotedContactId == old.id }
                     old.copy(
                         nickname = fresh.nickname,
                         remark = fresh.remark,
                         gender = fresh.gender,
-                        // 人群底色随重生成刷新（2026-12-26）；关联了附近档案时以附近档案为准。
-                        shade = fresh.shade,
+                        // 人群底色随重生成刷新（2026-12-26）；已关联附近档案时以档案为准。
+                        shade = if (linked) old.shade else fresh.shade,
                         relation = fresh.relation,
                         persona = fresh.persona,
-                        // 统一档案：结构化档案随重生成刷新；avatarPrompt 是用户可改字段，保留。
-                        profile = fresh.profile,
+                        // 统一档案：未关联时结构化档案随重生成刷新；avatarPrompt 是用户可改字段，保留。
+                        profile = if (linked) old.profile else fresh.profile,
                     )
                 } ?: old
             }
