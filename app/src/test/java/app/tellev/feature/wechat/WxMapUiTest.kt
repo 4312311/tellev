@@ -24,7 +24,11 @@ import app.tellev.feature.wechat.map.buildEncounterUserTurn
 import app.tellev.feature.wechat.map.localTemplateOpening
 import app.tellev.feature.wechat.map.parseEncounterOpening
 import app.tellev.feature.wechat.map.WX_MAP_DEFAULT_SCALE
+import app.tellev.feature.wechat.map.WX_MAP_FLING_DECAY
 import app.tellev.feature.wechat.map.wxMapApplyGesture
+import app.tellev.feature.wechat.map.wxMapFlingStep
+import app.tellev.feature.wechat.map.wxMapQuantizeScale
+import app.tellev.feature.wechat.map.wxMapRingScale
 import app.tellev.feature.wechat.map.wxMapClampToPanBounds
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
 import app.tellev.feature.wechat.map.wxMapPanBounds
@@ -135,6 +139,69 @@ class WxMapUiTest {
         assertEquals(1.2f, next.scale)
         assertEquals(30f, next.offsetX)
         assertEquals(-50f, next.offsetY)
+    }
+
+    // ----------------------------------------------------------------------
+    // 惯性滑动（2026-12-27）：松手速度 → 指数衰减滑行，撞边界停轴 + 收滑夹位
+    // ----------------------------------------------------------------------
+
+    @Test
+    fun `fling step advances the viewport and decays velocity`() {
+        val start = WxMapViewState(scale = 1.3f, offsetX = 0f, offsetY = 0f)
+        val (next, v) = wxMapFlingStep(start, 1000f, -500f, 0.033f, 1000f, 2000f, 240f)
+        // 前进方向与速度一致（位置积分用衰减前的速度）。
+        assertTrue(next.offsetX > 0f)
+        assertTrue(next.offsetY < 0f)
+        assertEquals(1000f * 0.033f, next.offsetX - start.offsetX, 1f)
+        // 速度按 exp(-dt × DECAY) 衰减。
+        val decayed = kotlin.math.exp(-0.033f * WX_MAP_FLING_DECAY)
+        assertEquals(1000f * decayed, v.first, 1f)
+        assertEquals(-500f * decayed, v.second, 1f)
+    }
+
+    @Test
+    fun `fling stops at the world edge instead of running away`() {
+        // 贴着世界右缘往界外滑：位置只许越出 maxOver 余量，撞墙后该轴速度清零。
+        val b0 = wxMapPanBounds(1000f, 2000f, 1.3f)
+        val start = wxMapClampToPanBounds(WxMapViewState(scale = 1.3f, offsetX = b0.maxX, offsetY = 0f), 1000f, 2000f)
+        val maxOver = 240f
+        var v = start
+        var vel = 3000f to 0f
+        repeat(200) {
+            val (next, nv) = wxMapFlingStep(v, vel.first, vel.second, 0.016f, 1000f, 2000f, maxOver)
+            v = next
+            vel = nv
+        }
+        val b = wxMapPanBounds(1000f, 2000f, v.scale)
+        assertTrue(v.offsetX <= b.maxX + maxOver + 1f)
+        assertEquals(0f, vel.first, 1e-3f)
+        // 收滑硬夹位后回到界内。
+        val clamped = wxMapClampToPanBounds(v, 1000f, 2000f)
+        assertTrue(clamped.offsetX <= b.maxX + 1e-3f)
+    }
+
+    @Test
+    fun `fling step ignores non positive dt`() {
+        val start = WxMapViewState(scale = 1.3f, offsetX = 12f, offsetY = -8f)
+        val (next, v) = wxMapFlingStep(start, 800f, 800f, 0f, 1000f, 2000f, 240f)
+        assertEquals(start, next)
+        assertEquals(800f, v.first, 1e-4f)
+    }
+
+    @Test
+    fun `quantized scale changes only on eighth steps`() {
+        assertEquals(1.25f, wxMapQuantizeScale(1.26f))
+        assertEquals(1.25f, wxMapQuantizeScale(1.29f))
+        assertEquals(1.375f, wxMapQuantizeScale(1.36f))
+        assertEquals(0.625f, wxMapQuantizeScale(0.6f))
+    }
+
+    @Test
+    fun `ring scale snaps to the avatar tier thresholds`() {
+        assertEquals(1f, wxMapRingScale(1.49f))
+        assertEquals(1.5f, wxMapRingScale(1.5f))
+        assertEquals(1.5f, wxMapRingScale(2.19f))
+        assertEquals(2.2f, wxMapRingScale(2.5f))
     }
 
     @Test

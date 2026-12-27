@@ -28,12 +28,14 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -64,6 +66,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.Job
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -120,6 +124,7 @@ import app.tellev.feature.wechat.wxMapCityColorsFor
 import app.tellev.feature.wechat.wxMapColors
 import app.tellev.feature.wechat.wxMapLabelTint
 import java.io.File
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -141,6 +146,14 @@ internal const val WX_MAP_DEFAULT_SCALE = 1.3f
 
 internal fun wxMapClampScale(scale: Float, min: Float = WX_MAP_MIN_SCALE, max: Float = WX_MAP_MAX_SCALE): Float =
     scale.coerceIn(min, max)
+
+/**
+ * 缩放的量化档位（2026-12-27 性能）：1/8 步进取整。标签避让 / 片区名避让 / 命中目标
+ * 这些平方级重活全部改用档位值、只在档位变化时重算——拖动不改缩放就整段跳过
+ * （之前它们 keyed on 精确 view，手指每动一像素就整份重算一遍，是「不丝滑」的另一半根因）。
+ * 渲染仍用精确 scale，档位差最多 1/16，避让几何上不可感。
+ */
+internal fun wxMapQuantizeScale(scale: Float): Float = (scale * 8f).roundToInt() / 8f
 
 /** 视口偏移允许范围（V8 §4B.2）：世界矩形 [-m, 1+m] 必须盖住视口。 */
 internal data class WxMapPanBounds(
@@ -189,6 +202,52 @@ internal fun wxMapLerpView(from: WxMapViewState, to: WxMapViewState, t: Float): 
     offsetX = from.offsetX + (to.offsetX - from.offsetX) * t,
     offsetY = from.offsetY + (to.offsetY - from.offsetY) * t,
 )
+
+// ----------------------------------------------------------------------
+// 惯性滑动（2026-12-27）：拖动期间用 VelocityTracker 记松手速度，松手后按指数
+// 衰减继续滑——「左滑一下地图跟着惯性继续滑」。数学收在这几个纯函数里（JVM 可测）。
+// ----------------------------------------------------------------------
+
+/** 起滑速度下限（dp/s）：松手速度低于它视为轻放，直接走夹位回弹，不滑。 */
+internal const val WX_MAP_FLING_MIN_VELOCITY_DP = 300f
+
+/** 收滑速度（dp/s）：惯性衰减到这条以下就停，交回弹夹位收尾。 */
+internal const val WX_MAP_FLING_STOP_VELOCITY_DP = 80f
+
+/** 惯性衰减系数（1/s）：速度按 exp(-t × 此值) 衰减，越大停得越快（2000px/s 全程约 0.6s）。 */
+internal const val WX_MAP_FLING_DECAY = 3.2f
+
+/** 单帧步长上限（s）：掉帧 / 首帧时间戳跳变时防位置跳变。 */
+internal const val WX_MAP_FLING_MAX_DT = 0.05f
+
+/**
+ * 惯性滑动一步（视口 px，dt 秒）：偏移按**衰减前**的速度前进（与位置积分一致），
+ * 速度按指数衰减；撞到世界边界（[wxMapResist] 越界阻尼）且还在往外推 → 该轴速度清零
+ * （越界余量留给收滑时的硬夹位 + 回弹）。
+ * 返回 新视口 to (新速度X to 新速度Y)；[dtSeconds] ≤ 0 时原样返回。
+ */
+internal fun wxMapFlingStep(
+    view: WxMapViewState,
+    velocityX: Float,
+    velocityY: Float,
+    dtSeconds: Float,
+    width: Float,
+    height: Float,
+    maxOver: Float,
+): Pair<WxMapViewState, Pair<Float, Float>> {
+    if (dtSeconds <= 0f) return view to (velocityX to velocityY)
+    val factor = exp(-dtSeconds * WX_MAP_FLING_DECAY)
+    var vx = velocityX * factor
+    var vy = velocityY * factor
+    val b = wxMapPanBounds(width, height, view.scale)
+    val rawX = view.offsetX + velocityX * dtSeconds
+    val rawY = view.offsetY + velocityY * dtSeconds
+    val x = wxMapResist(rawX, b.minX, b.maxX, maxOver)
+    val y = wxMapResist(rawY, b.minY, b.maxY, maxOver)
+    if ((rawX < b.minX && velocityX < 0f) || (rawX > b.maxX && velocityX > 0f)) vx = 0f
+    if ((rawY < b.minY && velocityY < 0f) || (rawY > b.maxY && velocityY > 0f)) vy = 0f
+    return view.copy(offsetX = x, offsetY = y) to (vx to vy)
+}
 
 /**
  * 以画布上的某点（归一化坐标）为中心、按 [scale] 缩放后的视口；「回到我的位置」与首次进入共用。
@@ -862,6 +921,16 @@ internal fun WxMapCanvas(
     val scope = rememberCoroutineScope()
     var view by remember(map.id) { mutableStateOf(WxMapViewState(scale = WX_MAP_DEFAULT_SCALE)) }
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
+    // 惯性滑动动画 job（2026-12-27）：拖动 / 双击手势开始时先取消；两个 pointerInput 块共用，放 state。
+    val flingJob = remember { mutableStateOf<Job?>(null) }
+    // 视口派生量（2026-12-27 性能）：invScale 是精确值，给渲染（捏合时逐帧变，graphicsLayer 里Deferred 读）；
+    // ringScale / qScale 是量化档位，给头像环几何与避让 / 命中这些重活——拖动不改缩放就整段不重算。
+    val invScale by remember { derivedStateOf { 1f / view.scale.coerceAtLeast(0.01f) } }
+    val ringScale by remember { derivedStateOf { wxMapRingScale(view.scale) } }
+    val ringMax = wxMapAvatarRingMax(ringScale)
+    val qScale by remember { derivedStateOf { wxMapQuantizeScale(view.scale) } }
+    val qInvScale = 1f / qScale.coerceAtLeast(0.01f)
+    val lod = wxMapLodLevel(qScale)
     // 视口对准「我」：首次拿到画布尺寸、或「我」的地点 / 坐标变了（重新生成地图）时重新对准。
     var centeredKey by remember(map.id) { mutableStateOf<String?>(null) }
     // 顶部筛选：typeFilter = 类型筛选；peopleOnly = 只留当前有人的地点；homeOnly = 只看我的家
@@ -914,33 +983,37 @@ internal fun WxMapCanvas(
     // 之前用「归一化 × 画布 dp」当锚点再按画布宽钳位，等于把在视口外的图钉也当作基准，
     // 缩放后气泡相对头像越拉越远。现在先把图钉投到屏幕 dp，再钳进视口，最后折回相对偏移
     // （气泡在反向缩放的图钉层里画，屏幕 dp 偏移是恒定的）。图钉在视口外就不画它的气泡。
-    val replyBubbleCenters = remember(visiblePins, people, replyPreviews, canvasPx, density, view) {
-        val pxPerDp = density.density
-        if (pxPerDp <= 0f || canvasPx.x <= 0 || canvasPx.y <= 0) {
-            emptyMap()
-        } else {
-            val wDp = canvasPx.x / pxPerDp
-            val hDp = canvasPx.y / pxPerDp
-            buildMap {
-                for (pin in visiblePins) {
-                    // 图钉在屏幕上的位置（dp）。
-                    val pinSX = (pin.x * canvasPx.x * view.scale + view.offsetX) / pxPerDp
-                    val pinSY = (pin.y * canvasPx.y * view.scale + view.offsetY) / pxPerDp
-                    // 图钉整个在视口外就不画它的气泡（否则会贴边悬空、看着像跑位）。
-                    if (pinSX < -80f || pinSX > wDp + 80f || pinSY < -80f || pinSY > hDp + 80f) continue
-                    // 只取当前缩放槽位上限内、有预览的人（people 顺序）。
-                    val withPreview = wxMapPeopleAtPlace(people, pin.placeName)
-                        .take(wxMapAvatarRingMax(view.scale))
-                        .mapNotNull { p -> replyPreviews[p.key]?.let { p to it } }
-                    if (withPreview.isEmpty()) continue
-                    val centers = wxMapReplyBubbleCentersForWidths(
-                        withPreview.map { bubbleW(it.second) },
-                        pinSX,
-                        pinSY,
-                        wDp,
-                        ringRadiusDp = wxMapAvatarRingRadiusDp(view.scale),
-                    )
-                    put(pin.placeName, withPreview.indices.associate { i -> withPreview[i].first.key to centers[i] })
+    // derivedStateOf（2026-12-27 性能）：拖动每帧都会重算，但内容不变（结构相等）就不向下游
+    // 传播——labelOffsets / targets 这些 keyed on 它的重活整段跳过。
+    val replyBubbleCenters by remember {
+        derivedStateOf {
+            val pxPerDp = density.density
+            if (pxPerDp <= 0f || canvasPx.x <= 0 || canvasPx.y <= 0) {
+                emptyMap()
+            } else {
+                val wDp = canvasPx.x / pxPerDp
+                val hDp = canvasPx.y / pxPerDp
+                buildMap {
+                    for (pin in visiblePins) {
+                        // 图钉在屏幕上的位置（dp）。
+                        val pinSX = (pin.x * canvasPx.x * view.scale + view.offsetX) / pxPerDp
+                        val pinSY = (pin.y * canvasPx.y * view.scale + view.offsetY) / pxPerDp
+                        // 图钉整个在视口外就不画它的气泡（否则会贴边悬空、看着像跑位）。
+                        if (pinSX < -80f || pinSX > wDp + 80f || pinSY < -80f || pinSY > hDp + 80f) continue
+                        // 只取当前缩放档位的槽位上限内、有预览的人（people 顺序）。
+                        val withPreview = wxMapPeopleAtPlace(people, pin.placeName)
+                            .take(ringMax)
+                            .mapNotNull { p -> replyPreviews[p.key]?.let { p to it } }
+                        if (withPreview.isEmpty()) continue
+                        val centers = wxMapReplyBubbleCentersForWidths(
+                            withPreview.map { bubbleW(it.second) },
+                            pinSX,
+                            pinSY,
+                            wDp,
+                            ringRadiusDp = wxMapAvatarRingRadiusDp(ringScale),
+                        )
+                        put(pin.placeName, withPreview.indices.associate { i -> withPreview[i].first.key to centers[i] })
+                    }
                 }
             }
         }
@@ -958,13 +1031,14 @@ internal fun WxMapCanvas(
         }
         centeredKey = key
     }
-    // 地点标签避让：同一张底图 + 画布尺寸下偏移固定，只在布局/尺寸变化时重算。
-    val labelOffsets = remember(visiblePins, placesByName, canvasPx, density, mePlaceName, layout, people, replyBubbleCenters, view) {
+    // 地点标签避让：同一张底图 + 画布尺寸下偏移固定。keyed on 量化缩放档位（2026-12-27
+    // 性能）：拖动不改缩放就不重算（view → qInvScale / ringScale）。
+    val labelOffsets = remember(visiblePins, placesByName, canvasPx, density, mePlaceName, layout, people, replyBubbleCenters, qInvScale, ringScale) {
         val extra = ArrayList<WxMapLabelRect>()
         val pxPerDp = density.density
         if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
-            // 图钉层的偏移都是屏幕 dp（外面有反向缩放），换到内容坐标要乘 inv。
-            val inv = 1f / view.scale.coerceAtLeast(0.01f)
+            // 图钉层的偏移都是屏幕 dp（外面有反向缩放），换到内容坐标要乘 inv（量化档位）。
+            val inv = qInvScale
             // 「我」的头像（20dp，图钉左下角）+ 呼吸圈：占位略放大，免得地点名压上来。
             if (mePlaceName.isNotBlank()) {
                 layout.places.firstOrNull { it.placeName == mePlaceName }?.let { mePin ->
@@ -978,9 +1052,9 @@ internal fun WxMapCanvas(
             // 每个地点头像环上的头像 / 「+N」气泡也别让名字压上去（V7 §5.5 环形几何）。
             val half = WX_MAP_AVATAR_SIZE_DP / 2f
             for (pin in visiblePins) {
-                val slots = wxMapAvatarSlotCount(wxMapPeopleAtPlace(people, pin.placeName).size, view.scale)
+                val slots = wxMapAvatarSlotCount(wxMapPeopleAtPlace(people, pin.placeName).size, ringScale)
                 for (i in 0 until slots) {
-                    val c = wxMapAvatarRingCenterDp(i, view.scale)
+                    val c = wxMapAvatarRingCenterDp(i, ringScale)
                     val ax = pin.x * canvasPx.x / pxPerDp + c.x * inv
                     val ay = pin.y * canvasPx.y / pxPerDp + c.y * inv
                     val hr = half * inv
@@ -1024,13 +1098,14 @@ internal fun WxMapCanvas(
         )
     }
     // 片区名避让：默认质心常压在图钉/地点标签下，按同一套障碍物挪到空处。
-    val districtCenters = remember(layout.districts, labelOffsets, visiblePins, placesByName, canvasPx, density, replyBubbleCenters, view) {
+    // key 同样收窄到量化缩放档位（2026-12-27 性能），拖动期间不重算。
+    val districtCenters = remember(layout.districts, labelOffsets, visiblePins, placesByName, canvasPx, density, replyBubbleCenters, qInvScale) {
         val pxPerDp = density.density
         // 片区名同样避开顶部筛选条、底部图例 / 比例尺（V7 §5.6）与未读回复气泡（V8 §4A.3）。
         val extra = ArrayList<WxMapLabelRect>()
         extra += wxMapSafeAreaObstacles(canvasPx.x.toFloat(), canvasPx.y.toFloat(), pxPerDp)
         if (canvasPx.x > 0 && canvasPx.y > 0 && pxPerDp > 0f) {
-            val inv = 1f / view.scale.coerceAtLeast(0.01f)
+            val inv = qInvScale
             for (pin in visiblePins) {
                 val centers = replyBubbleCenters[pin.placeName] ?: continue
                 for ((personKey, center) in centers) {
@@ -1058,10 +1133,9 @@ internal fun WxMapCanvas(
     val fogPillSizes = remember { mutableStateMapOf<String, IntSize>() }
     val fogPillSizesSnapshot = fogPillSizes.toMap()
     // 命中目标：图钉 + 头像环 + 雾团（V7 §5.3：图钉/头像反向缩放，命中几何按 invScale 收进内容坐标）。
-    val invScale = 1f / view.scale.coerceAtLeast(0.01f)
-    val lod = wxMapLodLevel(view.scale)
+    // invScale / lod 已在开头声明（量化档位，2026-12-27 性能）：拖动期间这份列表不重建。
     val targets = remember(
-        visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot, invScale, lod, layout,
+        visiblePins, mePlaceName, people, canvasPx, density, fogPillSizesSnapshot, qInvScale, lod, ringScale, layout,
         replyBubbleCenters, replyPreviews, bubbleWidthsDp,
     ) {
         val w = canvasPx.x.toFloat()
@@ -1073,7 +1147,7 @@ internal fun WxMapCanvas(
                 val personR = with(density) { WX_MAP_HIT_PERSON.toPx() }
                 val fogR = with(density) { WX_MAP_HIT_FOG.toPx() }
                 fun ringOffset(center: Offset): Pair<Float, Float> = with(density) {
-                    (center.x.dp.toPx() * invScale) to (center.y.dp.toPx() * invScale)
+                    (center.x.dp.toPx() * qInvScale) to (center.y.dp.toPx() * qInvScale)
                 }
                 for (pin in visiblePins) {
                     // V8 §4.4：占地尺寸变大后，点击命中按 S/M/L 扩一档（恒定屏幕像素）。
@@ -1084,9 +1158,8 @@ internal fun WxMapCanvas(
                     // 恢复「只有图钉图标可点」的老行为（用户拍板）。
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
-                        val ringMax = wxMapAvatarRingMax(view.scale)
                         for ((i, person) in here.take(ringMax).withIndex()) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, view.scale))
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, ringScale))
                             add(
                                 WxMapHitTarget(
                                     wxMapHitKey("person", person.key),
@@ -1098,7 +1171,7 @@ internal fun WxMapCanvas(
                         }
                         // 人比槽位多：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
                         if (here.size > ringMax) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, view.scale))
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, ringScale))
                             add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, placeR))
                         }
                         // 未读回复气泡的命中**矩形**（2026-12-26）：宽 = 实测宽度 + 2dp 手指余量、
@@ -1148,14 +1221,14 @@ internal fun WxMapCanvas(
                     val anchorY = anchor.cy * h
                     val clampedX = wxMapFogPillCenterPx(anchorX, w, size?.width?.toFloat() ?: 0f)
                     val clampedY = wxMapFogPillCenterPx(anchorY, h, size?.height?.toFloat() ?: 0f, topBarPx)
-                    // 药丸层整体反向缩放：内容坐标里的中心 = 锚点 + （钳位偏移 × invScale）。
-                    val cx = anchorX + (clampedX - anchorX) * invScale
-                    val cy = anchorY + (clampedY - anchorY) * invScale
+                    // 药丸层整体反向缩放：内容坐标里的中心 = 锚点 + （钳位偏移 × invScale，量化档位）。
+                    val cx = anchorX + (clampedX - anchorX) * qInvScale
+                    val cy = anchorY + (clampedY - anchorY) * qInvScale
                     add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
                     if (lod == WX_MAP_LOD_FULL) {
                         val inRegion = wxMapPeopleInRegion(people, anchor.region)
-                        for ((i, person) in inRegion.take(wxMapAvatarRingMax(view.scale)).withIndex()) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, view.scale))
+                        for ((i, person) in inRegion.take(ringMax).withIndex()) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, ringScale))
                             add(
                                 WxMapHitTarget(
                                     wxMapHitKey("person", person.key),
@@ -1175,7 +1248,7 @@ internal fun WxMapCanvas(
                         add(
                             WxMapHitTarget(
                                 wxMapHitKey("me", "me"),
-                                cx + (pillW / 2f - inset) * invScale,
+                                cx + (pillW / 2f - inset) * qInvScale,
                                 cy,
                                 meR,
                             ),
@@ -1196,7 +1269,12 @@ internal fun WxMapCanvas(
                 // 唯一区别是循环结束多一次硬夹位 + 回弹动画）。过 touchSlop 才 consume，
                 // 不然另一个 pointerInput 里的 detectTapGestures 收不到单击。
                 awaitEachGesture {
+                    // 手指按下先停掉正在滑行的惯性（点图钉 / 按住地图都算接管视口）。
+                    flingJob.value?.cancel()
+                    flingJob.value = null
                     awaitFirstDown(requireUnconsumed = false)
+                    // 松手速度（2026-12-27 惯性滑动）：只跟单指轨迹，双指捏合不喂点。
+                    val tracker = VelocityTracker()
                     var pastSlop = false
                     var zoom = 1f
                     var pan = Offset.Zero
@@ -1205,6 +1283,10 @@ internal fun WxMapCanvas(
                         val event = awaitPointerEvent()
                         val canceled = event.changes.any { it.isConsumed }
                         if (!canceled) {
+                            if (event.changes.size == 1) {
+                                val change = event.changes[0]
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                            }
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
                             if (!pastSlop) {
@@ -1237,16 +1319,55 @@ internal fun WxMapCanvas(
                             }
                         }
                     } while (!canceled && event.changes.any { it.pressed })
-                    // 手势结束：硬夹位，320ms 动画回弹（和雾团箭头的动画一个写法）。
+                    // 手势结束：速度够 → 惯性滑行（指数衰减 + 撞边界停 + 回弹）；
+                    // 不够 → 只做硬夹位 + 320ms 动画回弹（和雾团箭头的动画一个写法）。
                     val w = canvasPx.x.toFloat()
                     val h = canvasPx.y.toFloat()
                     if (w > 0f && h > 0f) {
-                        val from = view
-                        val target = wxMapClampToPanBounds(from, w, h)
-                        if (target != from) {
-                            scope.launch {
-                                animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
-                                    view = wxMapLerpView(from, target, t)
+                        val pxPerDp = density.density
+                        val velocity = tracker.calculateVelocity()
+                        val maxOver = WX_MAP_OVERSHOOT_MAX_DP * pxPerDp
+                        if (hypot(velocity.x, velocity.y) >= WX_MAP_FLING_MIN_VELOCITY_DP * pxPerDp) {
+                            // 先把越界余量夹回世界再起滑，起点干净。
+                            val start = wxMapClampToPanBounds(view, w, h)
+                            view = start
+                            flingJob.value = scope.launch {
+                                var vx = velocity.x
+                                var vy = velocity.y
+                                var v = start
+                                var last = 0L
+                                val stopVel = WX_MAP_FLING_STOP_VELOCITY_DP * pxPerDp
+                                while (true) {
+                                    val now = withFrameNanos { it }
+                                    if (last == 0L) {
+                                        last = now
+                                        continue
+                                    }
+                                    val dt = ((now - last) / 1e9f).coerceIn(0f, WX_MAP_FLING_MAX_DT)
+                                    last = now
+                                    val (next, nextV) = wxMapFlingStep(v, vx, vy, dt, w, h, maxOver)
+                                    v = next
+                                    vx = nextV.first
+                                    vy = nextV.second
+                                    view = v
+                                    if (hypot(vx, vy) < stopVel) break
+                                }
+                                // 收滑：硬夹位 + 回弹，与拖动结束同一套。
+                                val target = wxMapClampToPanBounds(v, w, h)
+                                if (target != v) {
+                                    animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
+                                        view = wxMapLerpView(v, target, t)
+                                    }
+                                }
+                            }
+                        } else {
+                            val from = view
+                            val target = wxMapClampToPanBounds(from, w, h)
+                            if (target != from) {
+                                scope.launch {
+                                    animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
+                                        view = wxMapLerpView(from, target, t)
+                                    }
                                 }
                             }
                         }
@@ -1276,6 +1397,9 @@ internal fun WxMapCanvas(
                         }
                     },
                     onDoubleTap = { pos ->
+                        // 双击接管视口：先停掉惯性滑行。
+                        flingJob.value?.cancel()
+                        flingJob.value = null
                         view = wxMapApplyGesture(view, pos.x, pos.y, 1.6f, 0f, 0f)
                         // 贴边双击会把镜头推出世界，硬夹回边界（V8 §4B.3）。
                         val w = canvasPx.x.toFloat()
@@ -1291,16 +1415,18 @@ internal fun WxMapCanvas(
             drawCityBaseMap(layout, base, cityColors, view, dimmedPlaces, textMeasurer, theme = map.theme)
         }
         // 变换层：片区名 + 图钉三层 + 雾团，全部随捏合缩放平移（左上原点，数学与命中检测一致）。
+        // graphicsLayer 用 lambda 形式（2026-12-27 性能）：视口变化只在 layer 阶段生效，
+        // 不为平移触发整棵子树重组。
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer(
-                    scaleX = view.scale,
-                    scaleY = view.scale,
-                    translationX = view.offsetX,
-                    translationY = view.offsetY,
-                    transformOrigin = TransformOrigin(0f, 0f),
-                ),
+                .graphicsLayer {
+                    scaleX = view.scale
+                    scaleY = view.scale
+                    translationX = view.offsetX
+                    translationY = view.offsetY
+                    transformOrigin = TransformOrigin(0f, 0f)
+                },
         ) {
             // 片区名（AI 给了才画；位置按避让结果落点）。淡淡的水印感，不再压一层白药丸。
             layout.districts.forEach { d ->
@@ -1343,8 +1469,8 @@ internal fun WxMapCanvas(
                             // 尾巴只给第 0 行（最靠近头像的那条），指向这个人头像环槽位的中心。
                             val slot = here.indexOfFirst { it.key == personKey }
                             val target =
-                                if (row == 0 && slot in 0 until wxMapAvatarRingMax(view.scale)) {
-                                    wxMapAvatarRingCenterDp(slot, view.scale)
+                                if (row == 0 && slot in 0 until ringMax) {
+                                    wxMapAvatarRingCenterDp(slot, ringScale)
                                 } else {
                                     null
                                 }
@@ -1528,7 +1654,8 @@ internal fun WxMapCanvas(
             WxMapScaleBarView(
                 metersPerUnit = WxMapScale.metersPerUnit(map.scale),
                 widthPx = canvasPx.x.toFloat(),
-                viewScale = view.scale,
+                // 量化档位（2026-12-27 性能）：比例尺只在缩放跨过 1/8 档时重算，拖动不碰它。
+                viewScale = qScale,
                 ancient = WxMapTheme.isAncient(map.theme),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1723,6 +1850,17 @@ internal fun wxMapAvatarRingMax(scale: Float): Int = when {
 /** 槽位分档的缩放门槛。 */
 internal const val WX_MAP_AVATAR_RING_SCALE_MID = 1.5f
 internal const val WX_MAP_AVATAR_RING_SCALE_HIGH = 2.2f
+
+/**
+ * 头像环几何用的代表缩放（2026-12-27 性能）：槽数 / 环半径只在跨过 1.5 / 2.2 门槛时变，
+ * 渲染、命中、避让统一读这个值——拖动 / 捏合中的连续微调不再逐帧重排头像环
+ * （`wxMapAvatarRingMax(1f)` 就是默认档 3 槽，与「< 1.5」分支等价）。
+ */
+internal fun wxMapRingScale(scale: Float): Float = when {
+    scale >= WX_MAP_AVATAR_RING_SCALE_HIGH -> WX_MAP_AVATAR_RING_SCALE_HIGH
+    scale >= WX_MAP_AVATAR_RING_SCALE_MID -> WX_MAP_AVATAR_RING_SCALE_MID
+    else -> 1f
+}
 
 /** 当前缩放下头像环的半径（dp）：槽位多时环跟着放大，头像不叠罗汉。 */
 internal fun wxMapAvatarRingRadiusDp(scale: Float): Float = when (wxMapAvatarRingMax(scale)) {
