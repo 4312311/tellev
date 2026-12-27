@@ -213,7 +213,7 @@ object WechatWalletOps {
 
     /** 【微信里的收付款】：全部窗口的红包 / 转账行（已领 / 已收 / 已退的状态标在后头），时间正序，最多 [MONEY_LINE_LIMIT] 行。 */
     fun moneyLines(data: WechatData): String {
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val stamp = { millis: Long -> WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm", Locale.US) }
         val lines = mutableListOf<String>()
         for (chat in data.chats) {
             val head = if (chat.type == WX_CHAT_GROUP) "【群聊：${chat.groupName}】" else ""
@@ -242,7 +242,7 @@ object WechatWalletOps {
                     msg.actionState == WX_ACTION_RETURNED -> "（已退还）"
                     else -> ""
                 }
-                val time = if (msg.createdAtMillis > 0L) "[${stamp.format(Date(msg.createdAtMillis))}] " else ""
+                val time = if (msg.createdAtMillis != 0L) "[${stamp(msg.createdAtMillis)}] " else ""
                 lines += "$head$time$tag$name: $amount${if (note.isBlank()) "" else "|$note"}$state"
             }
         }
@@ -355,7 +355,7 @@ amount 的单位是元；direction 只有 "in"（收入）和 "out"（支出）�
         val nick = me.nickname.ifBlank { "我" }
         val sb = StringBuilder(RULES.replace("{{me}}", nick))
         sb.append("\n\n【当前时间】\n")
-            .append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(nowMillis)))
+            .append(WechatTimeFormat.fmt(nowMillis, "u-MM-dd HH:mm", Locale.US))
         sb.append("\n\n【用户描述】\n").append(nick)
         if (me.description.isNotBlank()) sb.append("\n").append(me.description.take(600))
         if (contactsText.isNotBlank()) sb.append("\n\n【联系人】\n").append(contactsText)

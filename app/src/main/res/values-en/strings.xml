@@ -2914,6 +2914,7 @@
     <string name="wx_nearby_cat_chatted">Chatted</string>
     <string name="wx_nearby_cat_new_greeting">New greetings</string>
     <string name="wx_nearby_tag_new_greetings">%1$d new greetings</string>
+    <string name="wx_map_go">Go to Map</string>
     <string name="wx_activity_gender_label">Gender requirement</string>
     <string name="wx_activity_gender_any">Any</string>
     <string name="wx_activity_gender_male">Men only</string>

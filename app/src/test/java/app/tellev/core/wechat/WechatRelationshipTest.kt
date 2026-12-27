@@ -502,7 +502,9 @@ class WechatRelationshipTest {
     // 不注入：分析结果永远不进提示词管道
     // ----------------------------------------------------------------------
 
-    @Test fun `relationship data never leaks into any prompt`() {
+    @Test fun `relationship data only reaches the chat prompt for topic cards`() {
+        // 2026-12-27：聊天窗口要把「关系阶段」喂给话题卡的攻略话术；其他提示词（正文注入 /
+        // 朋友圈 / 历史格式化）仍不得泄漏分析数据。
         val marker = "REL_MARK_xyz"
         val chat = WxChat(id = "c1", type = WX_CHAT_SINGLE, contactId = "p1", messages = listOf(
             WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "hi", createdAtMillis = 5L),
@@ -515,14 +517,17 @@ class WechatRelationshipTest {
             relLogs = listOf(WxRelLog(contactId = "p1", message = marker)),
         )
         val settings = WechatSettings()
-        val outputs = listOf(
+        // 聊天窗口（话题卡攻略）是唯一的注入点。
+        assertTrue(
+            WechatPromptKit.buildChatSystemPrompt(settings, data, chat, "", "", "", 0L).contains(marker),
+        )
+        val promptOnly = listOf(
             WechatPromptKit.storyStatusBlock(data, 10),
             WechatPromptKit.storyStatusBlock(data, 10, 10),
-            WechatPromptKit.buildChatSystemPrompt(settings, data, chat, "", "", "", 0L),
             WechatPromptKit.buildMomentsSystemPrompt(settings, data, "", "", "", 0L, 0L),
             WechatPromptKit.formatHistory(data, chat, 10),
         )
-        outputs.forEach { output -> assertFalse(marker, output.contains(marker)) }
+        promptOnly.forEach { output -> assertFalse(marker, output.contains(marker)) }
     }
 
     // ----------------------------------------------------------------------

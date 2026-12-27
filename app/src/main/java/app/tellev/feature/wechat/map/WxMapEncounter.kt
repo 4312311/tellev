@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.wxTimeKnown
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxPrimaryButton
@@ -54,7 +55,7 @@ internal fun wxMapDayWord(hourOfDay: Int): String = when (hourOfDay) {
 }
 
 internal fun wxMapDayWord(nowMillis: Long): String {
-    if (nowMillis <= 0L) return "午后"
+    if (!wxTimeKnown(nowMillis)) return "午后"
     val cal = Calendar.getInstance()
     cal.timeInMillis = nowMillis
     return wxMapDayWord(cal.get(Calendar.HOUR_OF_DAY))

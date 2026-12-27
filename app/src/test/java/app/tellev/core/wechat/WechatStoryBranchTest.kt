@@ -180,8 +180,9 @@ class WechatStoryBranchTest {
         assertFalse(meta.chatsSnapshot.contains("群成员与用户的私聊记录"))
 
         val entries = branchTempWorldEntries(branch.id, meta)
-        assertEquals(2, entries.size)
+        assertEquals(3, entries.size)
         assertTrue(entries.all { it.constant && it.ignoreBudget })
+        assertTrue(entries.first().content.contains("【剧情分支语境】"))
         assertTrue(entries.any { it.content.contains("咖啡店老板") })
         assertTrue(entries.any { it.content.contains("最近一句") })
     }

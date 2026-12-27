@@ -143,7 +143,7 @@ object WechatRelationshipOps {
     ): List<String> {
         data class FloorLine(val no: Int, val name: String, val time: Long, val text: String)
 
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val stamp = { millis: Long -> WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm", Locale.US) }
         val greetingIndex = messages.indexOfFirst { it.role != MessageRole.System && it.content.isNotBlank() }
         // 先在原始楼层上开窗（开场白是否豁免由它是否在窗内决定），再逐层过滤、丢空层。
         data class RawFloor(val no: Int, val index: Int, val msg: ChatMessage)
@@ -160,8 +160,8 @@ object WechatRelationshipOps {
             val text = if (raw.index == greetingIndex) stripped.trim() else WechatPromptKit.filterStoryFloor(stripped, mode, tags).trim()
             if (text.isEmpty()) return@mapNotNull null
             val name = raw.msg.name.ifBlank { if (raw.msg.role == MessageRole.User) "User" else "Character" }
-            val floor = FloorLine(raw.no, name, WechatReplyParser.extractCurrentTime(raw.msg.content) ?: 0L, text.take(STORY_FLOOR_CHARS))
-            val time = if (floor.time > 0L) " · " + stamp.format(java.util.Date(floor.time)) else ""
+            val floor = FloorLine(raw.no, name, WechatReplyParser.extractCurrentTime(raw.msg.content) ?: WX_TIME_UNSYNCED, text.take(STORY_FLOOR_CHARS))
+            val time = if (wxTimeKnown(floor.time)) " · " + stamp(floor.time) else ""
             "[第 ${floor.no} 层$time] ${floor.name}: ${floor.text}"
         }
     }
@@ -190,7 +190,7 @@ object WechatRelationshipOps {
         val lines = mutableListOf<String>()
         val posts = data.moments.filter { it.contactId == contactId }.take(limit)
         for (post in posts) {
-            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(java.util.Date(post.createdAtMillis))
+            val stamp = WechatTimeFormat.fmt(post.createdAtMillis, "u-MM-dd HH:mm", Locale.US)
             val media = post.images.mapNotNull { img -> img.declare.takeIf { it.isNotBlank() } }
                 .joinToString("、") { "[$it]" }
             lines.add("$stamp ${post.text}${if (media.isEmpty()) "" else " $media"}")
@@ -263,9 +263,9 @@ object WechatRelationshipOps {
      */
     fun knownMilestonesText(milestones: List<WxRelationshipMilestone>): String {
         if (milestones.isEmpty()) return ""
-        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val stamp = { millis: Long -> WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm", Locale.US) }
         return milestones.mapIndexed { index, m ->
-            val time = if (m.timeMillis > 0L) stamp.format(java.util.Date(m.timeMillis)) else "时间不详"
+            val time = if (m.timeMillis != 0L) stamp(m.timeMillis) else "时间不详"
             val detail = m.detail.take(60)
             "${index + 1}. 「${m.title}」 $time${if (detail.isBlank()) "" else "｜$detail"}"
         }.joinToString("\n")
@@ -393,21 +393,21 @@ object WechatRelationshipOps {
     }
 
     private val milestoneTimeFormats = listOf(
-        "yyyy-MM-dd HH:mm:ss",
-        "yyyy-MM-dd HH:mm",
-        "yyyy-MM-dd",
-    ).map { pattern ->
-        SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
-    }
+        "uuuu-MM-dd HH:mm:ss",
+        "uuuu-MM-dd HH:mm",
+        "uuuu-MM-dd",
+    ).map { java.time.format.DateTimeFormatter.ofPattern(it, Locale.US) }
 
-    /** 模型给的事件时间：`yyyy-MM-dd HH:mm`（容忍带秒 / 只有日期），解不出 = 0。 */
+    /** 模型给的事件时间：`yyyy-MM-dd HH:mm`（容忍带秒 / 只有日期），解不出 = 0。古代年份同样解析。 */
     internal fun parseMilestoneTime(raw: String): Long {
         val text = raw.trim()
         if (text.isEmpty()) return 0L
+        val zone = java.time.ZoneId.systemDefault()
         for (format in milestoneTimeFormats) {
-            val pos = ParsePosition(0)
-            val date = format.parse(text, pos) ?: continue
-            if (pos.index == text.length) return date.time
+            val parsed = runCatching { java.time.LocalDateTime.parse(text, format) }.getOrNull()
+            if (parsed != null) return parsed.atZone(zone).toInstant().toEpochMilli()
+            val dateOnly = runCatching { java.time.LocalDate.parse(text, format) }.getOrNull()
+            if (dateOnly != null) return dateOnly.atStartOfDay(zone).toInstant().toEpochMilli()
         }
         return 0L
     }

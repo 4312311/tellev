@@ -25,7 +25,7 @@ class WechatMomentsTest {
         contacts: List<WxContact> = emptyList(),
         moments: List<WxMomentPost> = emptyList(),
         nickname: String = "阿测",
-        nowMillis: Long = 0L,
+        nowMillis: Long = WX_TIME_UNSYNCED,
         storyImports: List<WxStoryImport> = emptyList(),
     ) = WechatData(
         userInfo = WxUserInfo(nickname = nickname),

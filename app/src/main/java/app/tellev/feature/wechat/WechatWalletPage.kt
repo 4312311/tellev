@@ -377,7 +377,7 @@ private fun WxLedgerRow(row: WalletLedgerRow, showDivider: Boolean) {
                     },
                 )
                 Text(
-                    if (row.timeMillis > 0L) formatPhoneClock(row.timeMillis) else UiStrings.get(S.wx_wallet_no_time),
+                    if (row.timeMillis != 0L) formatPhoneClock(row.timeMillis) else UiStrings.get(S.wx_wallet_no_time),
                     fontSize = 11.sp,
                     color = Wx.fg2,
                 )

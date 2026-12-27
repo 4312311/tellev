@@ -124,6 +124,8 @@ internal fun WechatNearbyPage(
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
     /** 卡片地点行「看位置」：交给宿主打开微信地图并聚焦这个人。 */
     onOpenLocation: (String) -> Unit = {},
+    /** 地图还没生成时弹窗里的「去地图」：交给宿主打开地图页生成一次。 */
+    onOpenMap: () -> Unit = {},
 ) {
     val module = viewModel.nearbyModule
     // 「刷新世界书陌生人」点按钮时先查世界书指纹（§2.5，suspend）用的协程域。
@@ -169,6 +171,9 @@ internal fun WechatNearbyPage(
     var worldbookUnchangedDialog by rememberSaveable { mutableStateOf(false) }
     // 「只刷新心情」弹层（V5 §3.2：只有时间一行，可填 0）。
     var moodOnlyDialog by rememberSaveable { mutableStateOf(false) }
+    // 随机路人 / 世界书 / 刷状态 在地图未生成时统一弹这个提醒（2026-12-27）：
+    // 地图没初始化就先生成，别让用户先填完设置弹窗才在底部 Snackbar 吃到错。
+    var noMapDialog by rememberSaveable { mutableStateOf(false) }
     // 右上角 ⋯ 菜单 + 两页上下文设置（2026-12-25 从「我」页迁来：生成新人 nearbyContext、
     // 刷新心情 refreshContext 各一页；世界书扫描不走开关，在生成页脚注里说明）。
     // 两页互斥，用单一可空状态而不是两个布尔——不可能同时开、编辑必然落对配置。
@@ -490,23 +495,35 @@ internal fun WechatNearbyPage(
                 worldbookDirty = worldbookDirty,
                 onRefreshRandom = {
                     if (!busy) {
-                        // 空池 = 没有未转正的本地面孔：不弹确认层，直接发一次生成请求（V3 §1.4）。
-                        if (localPeople.none { it.promotedContactId == null }) {
-                            module.firstBatch()
+                        if (data.map == null) {
+                            noMapDialog = true
                         } else {
-                            refreshConfirm = true
+                            // 空池 = 没有未转正的本地面孔：不弹确认层，直接发一次生成请求（V3 §1.4）。
+                            if (localPeople.none { it.promotedContactId == null }) {
+                                module.firstBatch()
+                            } else {
+                                refreshConfirm = true
+                            }
                         }
                     }
                 },
                 onRefreshWorldbook = {
                     if (!busy) {
-                        // §2.5：世界书自上次扫描后没变化 → 先弹确认（可继续），变过 / 没扫过直接进原弹窗。
-                        scope.launch {
-                            if (module.worldbookUnchanged()) worldbookUnchangedDialog = true else worldbookDialog = true
+                        if (data.map == null) {
+                            noMapDialog = true
+                        } else {
+                            // §2.5：世界书自上次扫描后没变化 → 先弹确认（可继续），变过 / 没扫过直接进原弹窗。
+                            scope.launch {
+                                if (module.worldbookUnchanged()) worldbookUnchangedDialog = true else worldbookDialog = true
+                            }
                         }
                     }
                 },
-                onRefreshMoodsOnly = { if (!busy) moodOnlyDialog = true },
+                onRefreshMoodsOnly = {
+                    if (!busy) {
+                        if (data.map == null) noMapDialog = true else moodOnlyDialog = true
+                    }
+                },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -738,6 +755,20 @@ internal fun WechatNearbyPage(
                 worldbookUnchangedDialog = false
                 worldbookDialog = true
             },
+        )
+    }
+
+    // 地图未生成：三个刷新按钮统一先弹这个，别让用户先填设置弹窗再吃 Snackbar 错。
+    if (noMapDialog) {
+        WxDialog(
+            onDismiss = { noMapDialog = false },
+            text = stringResource(R.string.wx_nearby_error_no_map),
+            confirmText = stringResource(R.string.wx_map_go),
+            onConfirm = {
+                noMapDialog = false
+                onOpenMap()
+            },
+            dismissText = stringResource(R.string.wx_nearby_cancel),
         )
     }
 

@@ -288,7 +288,8 @@ fun branchRecentChatMessages(
 ): List<WxMessage> {
     if (!cfg.chats || chat == null) return emptyList()
     val days = cfg.chatDays
-    val floor = if (days < 0) 0L else data.nowMillis - days.toLong() * 86_400_000L
+    val floor = if (days < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE
+        else data.nowMillis - days.toLong() * 86_400_000L
     return chat.messages
         .filter { it.createdAtMillis >= floor }
         .takeLast(cfg.chatLimit.coerceAtLeast(1))
@@ -368,6 +369,30 @@ fun branchTempWorldEntries(branchId: String, meta: WxBranchMeta): List<WorldBook
     val name = meta.protagonistName.ifBlank { meta.protagonistId }
     val isGroup = meta.protagonistKind == WX_BRANCH_PROTAGONIST_GROUP
     val profileHeader = if (isGroup) "群聊档案" else "角色档案"
+    // 分支语境（2026-12-27）：模型之前只看到「角色档案 + 聊天记录」两段材料，不知道这是
+    // 一段从主线岔出的分支、也不知道该围绕谁推进。这第一段把定位说清楚——围绕主角 / 群聊
+    // 的当前剧情展开，不把手机里其他联系人、全局朋友圈当成主线；目的让模型从聊天内容自行
+    // 读，不额外让用户填。
+    val anchorText = if (meta.anchorIndex >= 0) "从主线第 ${meta.anchorIndex + 1} 楼岔出" else "从主线岔出"
+    val focus = if (isGroup) {
+        "群聊「$name」里的人和这场群聊的来龙去脉"
+    } else {
+        "角色「$name」"
+    }
+    add(
+        WorldBookEntry(
+            id = "wx-branch-context-$branchId",
+            keys = listOf(name).filter { it.isNotBlank() },
+            content = "【剧情分支语境】这是${anchorText}的一段分支剧情，不是主线正在发生的事。本段主要围绕$focus" +
+                "展开：跟着下面的档案与聊天记录推进当前剧情，人物的动机与目标从这些内容里读；" +
+                "不要把手机里其他联系人、全局朋友圈或其他会话当成这条分支的主线，也不要把分支之外的人强行拉进来。",
+            constant = true,
+            position = WorldInfoPosition.AFTER.value,
+            insertionOrder = BRANCH_CONTEXT_ORDER,
+            ignoreBudget = true,
+            comment = "剧情分支·语境",
+        ),
+    )
     if (meta.profileSnapshot.isNotBlank()) {
         add(
             WorldBookEntry(
@@ -400,6 +425,9 @@ fun branchTempWorldEntries(branchId: String, meta: WxBranchMeta): List<WorldBook
 }
 
 private const val BRANCH_MATERIAL_ORDER = 100_000
+
+/** 分支语境段排在档案 / 聊天记录之前（insertionOrder 越小越靠前）。 */
+private const val BRANCH_CONTEXT_ORDER = BRANCH_MATERIAL_ORDER - 1
 
 /** 写盘创建分支：选前缀 → 冻结档案/聊天记录快照 → 保存并重读。 */
 suspend fun createWechatBranch(

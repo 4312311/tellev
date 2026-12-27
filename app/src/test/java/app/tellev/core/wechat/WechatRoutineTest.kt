@@ -51,7 +51,7 @@ class WechatRoutineTest {
         "c4" to WxContactPlaces(home = "老宅"),
     )
 
-    private fun data(mapData: WxMapData = map(defaults, *places), nowMillis: Long = 0L) =
+    private fun data(mapData: WxMapData = map(defaults, *places), nowMillis: Long = WX_TIME_UNSYNCED) =
         WechatData(contacts = defaults.keys.map { contact(it) }, map = mapData, nowMillis = nowMillis)
 
     // ----------------------------------------------------------------------
@@ -98,7 +98,7 @@ class WechatRoutineTest {
         assertNull(WechatRoutine.routinePlace(d, "c4", morning))
         assertNull(WechatRoutine.routinePlace(data(mapData = map(emptyMap(), *places)), "c1", morning))
         // 时间未同步：无作息可算。
-        assertNull(WechatRoutine.routinePlace(d, "c1", 0L))
+        assertNull(WechatRoutine.routinePlace(d, "c1", WX_TIME_UNSYNCED))
     }
 
     // ----------------------------------------------------------------------

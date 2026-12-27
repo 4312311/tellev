@@ -30,6 +30,8 @@ import app.tellev.core.wechat.WechatWalletOps
 import app.tellev.core.wechat.WxRelationship
 import app.tellev.core.wechat.WechatSessionSettings
 import app.tellev.core.wechat.WechatStoryBridge
+import app.tellev.core.wechat.WX_TIME_UNSYNCED
+import app.tellev.core.wechat.wxTimeKnown
 import app.tellev.core.wechat.customApiSecretId
 import app.tellev.core.wechat.WxCallProps
 import app.tellev.core.wechat.WX_CALL_ACT_CAM_FRONT
@@ -792,7 +794,7 @@ class WechatViewModel(
         val now = data.nowMillis
         val pair = story to now
         _timeBehindPrompt.value =
-            if (story > 0L && now - story >= WX_TIME_BEHIND_MIN_GAP_MS && pair != dismissedTimeBehind) pair else null
+            if (wxTimeKnown(now) && wxTimeKnown(story) && now - story >= WX_TIME_BEHIND_MIN_GAP_MS && pair != dismissedTimeBehind) pair else null
     }
 
     /**
@@ -803,7 +805,7 @@ class WechatViewModel(
         val shownNow = _timeBehindPrompt.value?.second ?: return
         _timeBehindPrompt.value = null
         viewModelScope.launch {
-            writeTimeTag(_data.value.nowMillis.takeIf { it > 0L } ?: shownNow)
+            writeTimeTag(_data.value.nowMillis.takeIf { wxTimeKnown(it) } ?: shownNow)
         }
     }
 
@@ -850,7 +852,7 @@ class WechatViewModel(
      * keeps the old clock-only behavior.
      */
     fun setTimeManually(millis: Long) {
-        if (millis <= 0L) return
+        if (!wxTimeKnown(millis)) return
         viewModelScope.launch {
             if (updatePhone { it.copy(nowMillis = millis) }) {
                 lastSession?.let { updateTimeSync(it.messages) }
@@ -998,7 +1000,7 @@ class WechatViewModel(
         val data = _data.value
         var content = target.content
         if (changes.isNotEmpty()) content = WechatLocationOps.mergeFloorLocationBlock(content, data, changes)
-        if (wantsTime && data.timeSynced && data.nowMillis > 0L &&
+        if (wantsTime && data.timeSynced && wxTimeKnown(data.nowMillis) &&
             WechatReplyAssembler.scanStoryTime(session.messages).latestTag != data.nowMillis
         ) {
             content = WechatReplyParser.floorWithTimeTag(content, data.nowMillis)
@@ -3562,6 +3564,18 @@ class WechatViewModel(
 
     fun saveSettings(settings: WechatSettings) {
         viewModelScope.launch { persistSettings(settings) }
+    }
+
+    /**
+     * 话题卡（「AI 帮我想回复」）的窗口级开关（2026-12-27）：写进该会话的 [WxChat.topicCards]，
+     * 不再改全局默认；别的窗口互不影响。
+     */
+    fun setChatTopicCards(chatId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            updatePhone { d ->
+                d.copy(chats = d.chats.map { if (it.id == chatId) it.copy(topicCards = enabled) else it })
+            }
+        }
     }
 
     private suspend fun persistSettings(settings: WechatSettings) {

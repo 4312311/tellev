@@ -349,12 +349,12 @@ class WechatNearbyGeneratorTest {
             reply = batchReply(
                 """{"name":"苏曼","gender":"女","signature":"夜里才有灵感","age":24,"ageBand":"20 代","identity":"美容顾问","jobReal":"会所技师",
                     "economy":"月光","hobbies":"购物","loveStatus":"未婚","schedule":"夜猫子","socialClass":"底层",
-                    "intent":"sales","intentDetail":"拉客去临江会所","secret":"欠着网贷","catchphrase":"哥","addressing":"叫哥",
+                    "intent":"sales","intentDetail":"拉客去临江会所","secret":"欠着网贷","weakness":"吃软不吃硬，怕被看不起","catchphrase":"哥","addressing":"叫哥",
                     "replyRhythm":"秒回","textHabit":"爱发语音","shade":"gray","location":"滨江会所",
                     "moments":[{"text":"今晚班","hoursAgo":2},{"text":"发圈","hoursAgo":5},{"text":"三","hoursAgo":8},
                                {"text":"四","hoursAgo":11},{"text":"五","hoursAgo":14},{"text":"六","hoursAgo":17},{"text":"七","hoursAgo":20}]}
                 """,
-                """{"name":"陈默","gender":"女","shade":"离谱","intent":"不认识","profile":{"age":"31"},"hidden":{"intent":"recruit","secret":"盘主"}}""",
+                """{"name":"陈默","gender":"女","shade":"离谱","intent":"不认识","profile":{"age":"31"},"hidden":{"intent":"recruit","secret":"盘主","weakness":"耳根子软"}}""",
             ),
         )
         assertEquals(2, parsed.people.size)
@@ -363,6 +363,7 @@ class WechatNearbyGeneratorTest {
         assertEquals("sales", first.profile.hidden.intent)
         assertEquals("拉客去临江会所", first.profile.hidden.intentDetail)
         assertEquals("会所技师", first.profile.hidden.jobReal)
+        assertEquals("吃软不吃硬，怕被看不起", first.profile.hidden.weakness)
         assertEquals("夜里才有灵感", first.profile.signature)
         assertEquals(24, first.profile.age)
         assertEquals("20 代", first.profile.ageBand)
@@ -376,6 +377,7 @@ class WechatNearbyGeneratorTest {
         assertEquals("none", second.shade)
         assertEquals("recruit", second.profile.hidden.intent)
         assertEquals("盘主", second.profile.hidden.secret)
+        assertEquals("耳根子软", second.profile.hidden.weakness)
         // profile 里写成字符串的具体年龄也能读。
         assertEquals(31, second.profile.age)
         // intent 不在清单 → chat。
@@ -978,7 +980,7 @@ class WechatNearbyGeneratorTest {
         val now = atMillis(2026, 12, 24, 20, 30)
         assertEquals("12月24日 20:30（晚上）", WechatNearbyGenerator.nowAnchor(now))
         // 未同步：空串（调用方退化旧行）。
-        assertEquals("", WechatNearbyGenerator.nowAnchor(0L))
+        assertEquals("", WechatNearbyGenerator.nowAnchor(WX_TIME_UNSYNCED))
     }
 
     @Test fun `elapsed anchor formats span and last refresh time`() {
@@ -1078,8 +1080,8 @@ class WechatNearbyGeneratorTest {
             """{"people":[{"name":"林夏"}],"currentDatetime":"2026-12-24 20:30"}""",
         )
         assertEquals(atMillis(2026, 12, 24, 20, 30), withTime.currentDatetimeMillis)
-        assertEquals(0L, WechatNearbyGenerator.parsePeople("""{"people":[{"name":"林夏"}]}""").currentDatetimeMillis)
-        assertEquals(0L, WechatNearbyGenerator.parsePeople(
+        assertEquals(WX_TIME_UNSYNCED, WechatNearbyGenerator.parsePeople("""{"people":[{"name":"林夏"}]}""").currentDatetimeMillis)
+        assertEquals(WX_TIME_UNSYNCED, WechatNearbyGenerator.parsePeople(
             """{"people":[{"name":"林夏"}],"currentDatetime":"不是时间"}""",
         ).currentDatetimeMillis)
     }

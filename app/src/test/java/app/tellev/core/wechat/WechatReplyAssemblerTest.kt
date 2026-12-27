@@ -28,7 +28,7 @@ class WechatReplyAssemblerTest {
         contacts: List<WxContact> = emptyList(),
         chats: List<WxChat> = emptyList(),
         nickname: String = "阿测",
-        nowMillis: Long = 0L,
+        nowMillis: Long = WX_TIME_UNSYNCED,
         storyImports: List<WxStoryImport> = emptyList(),
     ) = WechatData(
         userInfo = WxUserInfo(nickname = nickname),
@@ -523,8 +523,8 @@ class WechatReplyAssemblerTest {
         assertTrue(second.data.chat("c1")!!.messages.isEmpty())
         assertTrue(second.data.storyImports.isEmpty())
         // With the dated floor gone the story has no time either: the clock returns to S0.
-        assertEquals(0L, second.data.nowMillis)
-        assertEquals(0L, second.data.storyTimeMillis)
+        assertEquals(WX_TIME_UNSYNCED, second.data.nowMillis)
+        assertEquals(WX_TIME_UNSYNCED, second.data.storyTimeMillis)
     }
 
     @Test fun `an unchanged floor is a no-op`() {
@@ -796,8 +796,8 @@ class WechatReplyAssemblerTest {
         assertEquals(at(2027, 1, 2, 0, 0), advanced.data.storyTimeMillis)
         // 全部标签删光（storyTime = 0）→ 时钟归 0（没有时间就什么都不许带时间）。
         val cleared = WechatReplyAssembler.mergeStory(merge.data, listOf(floor("f1", block("江棠", "私聊", "嗨"))))
-        assertEquals(0L, cleared.data.nowMillis)
-        assertEquals(0L, cleared.data.storyTimeMillis)
+        assertEquals(WX_TIME_UNSYNCED, cleared.data.nowMillis)
+        assertEquals(WX_TIME_UNSYNCED, cleared.data.storyTimeMillis)
     }
 
     @Test fun `the phone keeps its own time while the story stands still`() {
@@ -819,7 +819,7 @@ class WechatReplyAssemblerTest {
         val merge = WechatReplyAssembler.mergeStory(d, listOf(floor("f1", "没有时间标签的一层")))
         assertTrue(merge.changed)
         // Not synced, not silently kept: the bogus clock goes, the phone enters S0.
-        assertEquals(0L, merge.data.nowMillis)
+        assertEquals(WX_TIME_UNSYNCED, merge.data.nowMillis)
         assertEquals(true, merge.data.clockMigrated)
     }
 
@@ -830,7 +830,7 @@ class WechatReplyAssemblerTest {
         val untagged = WechatReplyAssembler.mergeStory(d, listOf(floor("f1", undated)))
         assertTrue(untagged.data.chat("c1")!!.messages.isEmpty())
         assertTrue(untagged.data.storyImports.isEmpty())
-        assertTrue(untagged.data.nowMillis == 0L)
+        assertTrue(untagged.data.nowMillis == WX_TIME_UNSYNCED)
 
         // The user edits the tag in (same floor id, new text): now the floor is read.
         val tagged = WechatReplyAssembler.mergeStory(
@@ -997,10 +997,10 @@ class WechatReplyAssemblerTest {
             at(thisYear, 10, 15, 20, 35),
             WechatReplyParser.extractCurrentTime("<CurrentDateTime>10月15日 20:35</CurrentDateTime>"),
         )
-        // Absurd years and dates that do not exist are refused, not crashed on.
-        assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>"))
+        // Dates that do not exist are refused, not crashed on. (Pre-2001 years are no
+        // longer absurd: ancient worldviews legitimately live there.)
         assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>"))
-        assertNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>1899年1月1日 00:00</CurrentDateTime>"))
+        assertNotNull(WechatReplyParser.extractCurrentTime("<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>"))
         assertNull(WechatReplyParser.extractCurrentTime("没有任何时间标签"))
         // A Chinese-spelled tag is stripped from the story text like the numeric one.
         val chinese = "开头\n\n<CurrentDateTime>10月15日 20:35</CurrentDateTime>\n\n结尾"
@@ -1027,15 +1027,15 @@ class WechatReplyAssemblerTest {
         assertEquals(
             at(2026, 12, 6, 8, 30),
             WechatReplyParser.extractCurrentTime(
-                "<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>\n" +
+                "<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>\n" +
                     "<CurrentDateTime>2026-12-06 08:30</CurrentDateTime>",
             ),
         )
         // Only invalid tags: still no time at all.
         assertNull(
             WechatReplyParser.extractCurrentTime(
-                "<CurrentDateTime>1899-01-01 00:00</CurrentDateTime>\n" +
-                    "<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>",
+                "<CurrentDateTime>2026-13-40 25:61</CurrentDateTime>\n" +
+                    "<CurrentDateTime>2026-00-99 25:61</CurrentDateTime>",
             ),
         )
     }

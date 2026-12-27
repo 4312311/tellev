@@ -443,7 +443,7 @@ class WechatComms(
         }
         // Every time in the request is dated from the phone's shared clock, not the system one.
         val clock = data.nowMillis
-        val topicCardsOn = strategy.topicCardsOn(settings)
+        val topicCardsOn = strategy.topicCardsOn(settings, chat)
         val reply = when (val generated = strategy.generate(data, settings, chat, clock, config, topicCardsOn)) {
             is RoundGeneration.Reply -> generated.text
             is RoundGeneration.Failed -> return CallRoundResult.fail(generated.error)
@@ -509,8 +509,8 @@ class WechatComms(
             }
 
         // 通话互动增强（§8.6/§8.8）：通话与聊天窗口各一个话题卡开关。
-        override fun topicCardsOn(settings: WechatSettings): Boolean =
-            if (callRound == null) settings.chatTopicCards else settings.callTopicCards
+        override fun topicCardsOn(settings: WechatSettings, chat: WxChat): Boolean =
+            if (callRound == null) chat.topicCards ?: settings.chatTopicCards else settings.callTopicCards
 
         override suspend fun generate(
             data: WechatData,
@@ -723,7 +723,8 @@ class WechatComms(
 
         override fun latestMessages(chat: WxChat): List<WxMessage> = WechatPromptKit.latestUserMessages(chat)
 
-        override fun topicCardsOn(settings: WechatSettings): Boolean = settings.chatTopicCards
+        override fun topicCardsOn(settings: WechatSettings, chat: WxChat): Boolean =
+            chat.topicCards ?: settings.chatTopicCards
 
         override suspend fun generate(
             data: WechatData,
@@ -781,6 +782,7 @@ class WechatComms(
                     listOf(
                         WechatPromptKit.WECHAT_WORLD_LINE, slot, frame, topicRule,
                         WechatGreetingOps.greetingLocationSection(person, data),
+                        WechatPromptKit.MOOD_REPORT_RULE,
                     ).filter { it.isNotBlank() }.joinToString("\n\n")
                 }
                 val messages = withContext(Dispatchers.Default) {
@@ -850,6 +852,8 @@ class WechatComms(
             // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
             if (!enabled()) return RoundApply(emptyList(), actedOnly = false)
             var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
+            // 即时心情回报（2026-12-27）：临时会话也从原文解析，与位置同一落盘事务写回。
+            val moods = WechatMoodOps.parseMoodEntries(reply)
             val written = runCatching {
                 store.update(sessionId) { current ->
                     val afterTurn = WechatGreetingOps.applyGreetingTurn(current, chatId, turn, segmentKey)
@@ -862,9 +866,11 @@ class WechatComms(
                         ),
                         currentChat.id, turn.lines,
                     )
+                    // 即时心情（2026-12-27）：陌生人 / 群成员的心情也即时写回。
+                    val withMood = WechatMoodOps.apply(landed, currentChat.id, moods)
                     // M1（2026-12-25）：陌生人自己不回写，但若声明了某个联系人的位置走同一 diff。
-                    changes = WechatLocationOps.floorLocationChanges(current, landed)
-                    landed
+                    changes = WechatLocationOps.floorLocationChanges(current, withMood)
+                    withMood
                 }
             }.getOrNull()
             if (incomingCall) {
@@ -1165,6 +1171,8 @@ class WechatComms(
                 // 单聊 / 群聊（含临时会话）的位置声明段（2026-12-25：预设模式此前漏了；群聊 M3 补上）。
                 locationSection = chatLocationSection(data, chat),
                 activitySection = activitySection,
+                // 聊天即时心情（2026-12-27）：预设模式也与普通模式同口径。
+                moodText = WechatPromptKit.chatMoodBlock(data, chat),
             )
         } else {
             WechatPromptKit.presetModeCallTail(
@@ -1395,8 +1403,9 @@ class WechatComms(
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 val line = WechatGreetingOps.contactPromptLine(data, c)
+                val stage = WechatGreetingOps.relationshipStageSuffix(data.relationships[c.id])
                 if (line != null) {
-                    "- " + contactPromptName(c) + background.expand(line)
+                    "- " + contactPromptName(c) + background.expand(line) + stage
                 } else {
                     buildString {
                         append("- ").append(contactPromptName(c))
@@ -1405,6 +1414,7 @@ class WechatComms(
                         if (relation.isNotBlank()) append("，关系：${background.expand(relation)}")
                         val persona = WechatGreetingOps.contactPersonaText(data, c)
                         if (persona.isNotBlank()) append("，人设：${background.expand(persona)}")
+                        append(stage)
                     }
                 }
             }
@@ -2002,7 +2012,8 @@ class WechatComms(
         // 陌生人的临时会话不进别的模块的上下文（与统一前一致）；转正后的会话在 mainChats 里
         // （contactId = 联系人 id，转正不改人 id 空间），所以已转正的刷新对象能被覆盖到。
         if (data.mainChats.isEmpty()) return ""
-        val floor = if (cfg.chatDays < 0) 0L else data.nowMillis - cfg.chatDays * 24L * 60 * 60 * 1000
+        val floor = if (cfg.chatDays < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE
+            else data.nowMillis - cfg.chatDays * 24L * 60 * 60 * 1000
         val cap = maxOf(12, prioritizePeerIds.size)
         val blocks = data.mainChats.mapNotNull { chat ->
             val recent = chat.messages.filter { it.createdAtMillis >= floor }.takeLast(cfg.chatLimit.coerceAtLeast(1))
@@ -2115,8 +2126,10 @@ class WechatComms(
         // 原文另交 applyChatReplyLocations 落位置与词典（同一落盘事务）。
         // `[好友申请]` / `[印象]` 等结构化标记行同样不是气泡（2026-12-25，转正后的模型会带进来）。
         val bodyText = WechatGreetingOps.stripStructuralMarkerLines(
-            WechatLocationOps.stripLocationBlocks(reply),
+            WechatMoodOps.stripMoodBlocks(WechatLocationOps.stripLocationBlocks(reply)),
         )
+        // 即时心情回报（2026-12-27）：从原文解析（剥壳之前），下面与位置同一落盘事务写回。
+        val moods = WechatMoodOps.parseMoodEntries(reply)
         val parsedLines = WechatReplyParser.parseLines(bodyText)
         // 通话回复里只有括号动作、没有台词的台词行并进相邻台词（整轮只剩动作时为空，按解析失败处理）。
         val lines = if (callId == null) parsedLines else WechatReplyParser.mergeActionOnlyCallLines(parsedLines)
@@ -2160,9 +2173,11 @@ class WechatComms(
                     ),
                     chatId, lines,
                 )
+                // 即时心情（2026-12-27）：<moods> 块写回对端 / 群成员，与位置同一事务。
+                val withMood = WechatMoodOps.apply(landed, chatId, moods)
                 // M1（2026-12-25）：落地前 / 落地后的位置差异（正式联系人 + 「我」；陌生人 / blocked 跳过）。
-                changes = WechatLocationOps.floorLocationChanges(current, landed)
-                landed
+                changes = WechatLocationOps.floorLocationChanges(current, withMood)
+                withMood
             }
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
@@ -2467,9 +2482,9 @@ class WechatComms(
         val anchor = messages.take(maxOf(index, 0)).reversed()
             .firstOrNull { it.role == MessageRole.Character }
             ?.let { WechatReplyParser.extractCurrentTime(it.content) }
-            ?: 0L
+            ?: WX_TIME_UNSYNCED
         // 目标楼层自己的块内最晚时间也是证据边界：一段正文结束时不会早于它写的消息。
-        val blockLatest = WechatReplyParser.latestBlockTime(target.content) ?: 0L
+        val blockLatest = WechatReplyParser.latestBlockTime(target.content) ?: WX_TIME_UNSYNCED
         val floor = maxOf(anchor, blockLatest)
 
         val clock = data.nowMillis
@@ -2487,10 +2502,8 @@ class WechatComms(
         ).joinToString("\n\n")
         val userTurn = buildString {
             append(WechatPromptKit.storyTimeInferenceClues(
-                anchor = if (floor > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-                    .format(java.util.Date(floor)) else null,
-                clock = if (clock > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-                    .format(java.util.Date(clock)) else null,
+                anchor = if (wxTimeKnown(floor)) WechatTimeFormat.stamp(floor) else null,
+                clock = if (wxTimeKnown(clock)) WechatTimeFormat.stamp(clock) else null,
             )).append("\n\n")
             if (material.isNotBlank()) append(material) else append("（正文还没有可读的楼层）")
         }
@@ -2500,7 +2513,7 @@ class WechatComms(
             is Generated.Text -> {
                 val parsed = WechatReplyParser.extractCurrentTime(generated.value)
                     ?: return TimeInference(reason = "unparseable")
-                if (floor > 0L && parsed < floor) return TimeInference(reason = "implausible", detail = WechatReplyParser.timeTagText(parsed))
+                if (wxTimeKnown(floor) && parsed < floor) return TimeInference(reason = "implausible", detail = WechatReplyParser.timeTagText(parsed))
                 TimeInference(millis = parsed)
             }
         }
@@ -2566,7 +2579,7 @@ class WechatComms(
 
         val clock = data.nowMillis
         // New post times reach back to the refresh watermark (the first refresh reaches a day).
-        val earliest = data.momentsRefreshedAt.takeIf { it > 0L } ?: clock - 24L * 60 * 60 * 1000
+        val earliest = data.momentsRefreshedAt.takeIf { it != 0L } ?: clock - 24L * 60 * 60 * 1000
         val story = if (settings.includeStoryContext) buildStoryContext(sessionId, settings) else ""
         val background = storyBackground(sessionId, data.userInfo.nickname)
         val worldText = buildWorldText(sessionId, settings, background)
@@ -2985,7 +2998,7 @@ class WechatComms(
                 WechatRelationshipOps.run { current.withRelLog(
                     WxRelLog(
                         contactId = contactId,
-                        atMillis = current.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        atMillis = current.nowMillis.takeIf { wxTimeKnown(it) } ?: System.currentTimeMillis(),
                         trigger = trigger,
                         ok = ok,
                         message = message.take(WechatRelationshipOps.LOG_MESSAGE_CHARS),
@@ -3108,7 +3121,7 @@ class WechatComms(
                     ).withRelLog(
                         WxRelLog(
                             contactId = contactId,
-                            atMillis = current.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                            atMillis = current.nowMillis.takeIf { wxTimeKnown(it) } ?: System.currentTimeMillis(),
                             trigger = trigger,
                             ok = true,
                             message = rel.stage.take(LOG_MESSAGE_CHARS),
@@ -3232,10 +3245,10 @@ class WechatComms(
         if (!enabled()) return failBatchAll(sessionId, contacts, disabledError)
         val fullReplace = settings.relMilestoneFullReplace
         val floorCount = WechatRelationshipOps.floorCount(storyMessages)
-        val now = data.nowMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val now = data.nowMillis.takeIf { wxTimeKnown(it) } ?: System.currentTimeMillis()
         val stored = runCatching {
             store.update(sessionId) { current ->
-                val stamp = current.nowMillis.takeIf { it > 0L } ?: now
+                val stamp = current.nowMillis.takeIf { wxTimeKnown(it) } ?: now
                 WechatRelationshipOps.run {
                     var updated = current
                     for (book in books) {

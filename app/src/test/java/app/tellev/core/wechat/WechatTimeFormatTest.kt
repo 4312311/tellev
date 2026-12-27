@@ -119,7 +119,7 @@ class WechatTimeFormatTest {
     }
 
     @Test fun `nearbySegmentKey carries the date and blanks on unsynced time`() {
-        assertEquals("", WechatTimeFormat.nearbySegmentKey(0L))
+        assertEquals("", WechatTimeFormat.nearbySegmentKey(WX_TIME_UNSYNCED))
         val key = WechatTimeFormat.nearbySegmentKey(millis(2026, 12, 22, 15, 0))
         assertTrue("key should start with the date", key.startsWith("20261222#"))
         // 跨天 / 跨段 → key 变化，懒刷新据此判断过期。

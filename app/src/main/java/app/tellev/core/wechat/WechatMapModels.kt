@@ -365,7 +365,8 @@ data class WxNearbyProfile(
         relations.isNotBlank() || relationToMe.isNotBlank() || bio.isNotBlank() ||
         hidden.jobReal.isNotBlank() || hidden.economy.isNotBlank() || hidden.hobbies.isNotBlank() ||
         hidden.loveStatus.isNotBlank() || hidden.schedule.isNotBlank() || hidden.socialClass.isNotBlank() ||
-        hidden.intent != WX_INTENT_CHAT || hidden.intentDetail.isNotBlank() || hidden.secret.isNotBlank()
+        hidden.intent != WX_INTENT_CHAT || hidden.intentDetail.isNotBlank() || hidden.secret.isNotBlank() ||
+        hidden.weakness.isNotBlank()
 }
 
 /** 陌生人档案的隐藏层（V2 §5.1）：加好友前只进提示词，不显示。 */
@@ -388,6 +389,12 @@ data class WxNearbyHidden(
     val intentDetail: String = "",
     /** 秘密（不愿让陌生人知道的事）。 */
     val secret: String = "",
+    /**
+     * 弱点：能被拿捏的心理 / 情感软肋（吃软不吃硬、缺爱、怕被抛弃、荣誉心重、耳根子软……）。
+     * 与 [secret] 区分：secret 是「藏着不说的某件事」，weakness 是「可被攻略的软肋」——
+     * 只进提示词，不向用户展示，是 AI 推进关系时的抓手。
+     */
+    val weakness: String = "",
 )
 
 /** 心情（档次 + 一句原因）。档次中文直接存：愉悦 / 平静 / 低落 / 烦躁 / 戒备。 */

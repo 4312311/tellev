@@ -271,7 +271,13 @@ object WechatReplyAssembler {
                 chat
             }
         }
-        return if (changed) data.copy(chats = chats) else data
+        var result = if (changed) data.copy(chats = chats) else data
+        // 时钟哨兵迁移（2026-12-27 古代世界观）：旧档用 0 表示「未同步 / 正文无时间标签」。
+        // 现在负数也是合法时间（公元 698 这类 1970 年前的世界观），0 只剩「1970 年」一种
+        // 事实语义；把旧档里的 0 迁到专用哨兵，免得被当成一个已同步的 1970 年。
+        if (result.nowMillis == 0L) result = result.copy(nowMillis = WX_TIME_UNSYNCED)
+        if (result.storyTimeMillis == 0L) result = result.copy(storyTimeMillis = WX_TIME_UNSYNCED)
+        return result
     }
 
     /**
@@ -540,7 +546,7 @@ object WechatReplyAssembler {
 
     fun mergeStory(data: WechatData, messages: List<ChatMessage>, mediaTier: String? = null): StoryMerge {
         val scan = scanStoryTime(messages)
-        val storyTime = scan.latestTag ?: 0L
+        val storyTime = scan.latestTag ?: WX_TIME_UNSYNCED
         val byId = messages.associateBy { it.id }
         // 1. Floors read earlier whose TIME changed, or that are gone, lose what they had
         // produced. Content-only edits leave both the phone's data and the record alone
@@ -746,8 +752,8 @@ object WechatReplyAssembler {
         if (!clockMigrated) {
             nowMillis = storyTime
             clockMigrated = true
-        } else if (storyTime == 0L) {
-            nowMillis = 0L
+        } else if (storyTime == WX_TIME_UNSYNCED) {
+            nowMillis = WX_TIME_UNSYNCED
         } else if (storyTime > nowMillis) {
             nowMillis = storyTime
         }

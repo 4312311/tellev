@@ -2917,6 +2917,7 @@ object S {
     const val wx_nearby_cat_chatted = "wx_nearby_cat_chatted"
     const val wx_nearby_cat_new_greeting = "wx_nearby_cat_new_greeting"
     const val wx_nearby_tag_new_greetings = "wx_nearby_tag_new_greetings"
+    const val wx_map_go = "wx_map_go"
     const val wx_activity_gender_label = "wx_activity_gender_label"
     const val wx_activity_gender_any = "wx_activity_gender_any"
     const val wx_activity_gender_male = "wx_activity_gender_male"
@@ -2930,7 +2931,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2918).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2919).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5873,6 +5874,7 @@ object S {
         "wx_nearby_cat_chatted" to R.string.wx_nearby_cat_chatted,
         "wx_nearby_cat_new_greeting" to R.string.wx_nearby_cat_new_greeting,
         "wx_nearby_tag_new_greetings" to R.string.wx_nearby_tag_new_greetings,
+        "wx_map_go" to R.string.wx_map_go,
         "wx_activity_gender_label" to R.string.wx_activity_gender_label,
         "wx_activity_gender_any" to R.string.wx_activity_gender_any,
         "wx_activity_gender_male" to R.string.wx_activity_gender_male,
@@ -5881,7 +5883,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2918).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2919).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8824,6 +8826,7 @@ object S {
         "wx_nearby_cat_chatted" to "聊过",
         "wx_nearby_cat_new_greeting" to "新招呼",
         "wx_nearby_tag_new_greetings" to "%1\$d 条新招呼",
+        "wx_map_go" to "去地图",
         "wx_activity_gender_label" to "性别要求",
         "wx_activity_gender_any" to "不限",
         "wx_activity_gender_male" to "仅男性",

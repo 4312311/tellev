@@ -22,8 +22,8 @@ internal interface ChatRoundStrategy {
     /** 没有待回复消息也允许成轮（通话接通首轮由触发语境驱动）。 */
     val allowEmptyLatest: Boolean get() = false
 
-    /** 话题卡开关（聊天窗口与通话各一个设置）。 */
-    fun topicCardsOn(settings: WechatSettings): Boolean
+    /** 话题卡开关（2026-12-27 窗口级）：会话自己的 [WxChat.topicCards] 优先，null 跟随全局默认；通话另有全局开关。 */
+    fun topicCardsOn(settings: WechatSettings, chat: WxChat): Boolean
 
     /** 组装请求并生成回复全文；失败返回 [RoundGeneration.Failed]（整轮失败，文案给 UI）。 */
     suspend fun generate(

@@ -563,7 +563,7 @@ object WechatMomentsOps {
     ): String {
         val next = nextNo(data)
         if (data.moments.isEmpty()) return "朋友圈（还没有任何动态；本次新发的动态编号从 #$next 起）"
-        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+        val cutoff = if (days < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE else data.nowMillis -
             (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         val inWindow = data.moments.filter { it.createdAtMillis >= cutoff }
         if (inWindow.isEmpty()) return "朋友圈（时间范围内还没有动态；本次新发的动态编号从 #$next 起）"
@@ -633,9 +633,7 @@ object WechatMomentsOps {
         return lines.joinToString("\n")
     }
 
-    private fun formatFull(millis: Long): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    private fun formatFull(millis: Long): String = WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm")
 
-    private fun formatClock(millis: Long): String =
-        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    private fun formatClock(millis: Long): String = WechatTimeFormat.fmt(millis, "HH:mm")
 }

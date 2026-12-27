@@ -103,7 +103,7 @@ internal object WechatNearbyGenerator {
          * 本轮请求的「现在」——手动刷新时是 targetTime（弹窗确认的快进终点），不是当前钟点
          * （V4 §1.4 双锚点）。<=0 退化成旧的单行时段词。
          */
-        val nowMillis: Long = 0L,
+        val nowMillis: Long = WX_TIME_UNSYNCED,
         /** 上次刷新完成时刻（[WechatData.nearbyRefreshedAtMillis]）；0 = 从没刷过，省去【时间推进】段。 */
         val refreshedAtMillis: Long = 0L,
     )
@@ -122,7 +122,7 @@ internal object WechatNearbyGenerator {
      * [millis] 未同步（<=0）返回空串（调用方退化成旧行）。
      */
     fun nowAnchor(millis: Long): String {
-        if (millis <= 0L) return ""
+        if (!wxTimeKnown(millis)) return ""
         val zoned = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
         val part = dayPartLabel(WechatTimeFormat.nearbySegmentKey(millis))
         val clock = "%02d:%02d".format(java.util.Locale.ROOT, zoned.hour, zoned.minute)
@@ -134,7 +134,7 @@ internal object WechatNearbyGenerator {
      * [refreshedAtMillis] = 0（从没刷过）或晚于 [nowMillis] 时返回空串。
      */
     fun elapsedAnchor(nowMillis: Long, refreshedAtMillis: Long): String {
-        if (refreshedAtMillis <= 0L || refreshedAtMillis >= nowMillis) return ""
+        if (refreshedAtMillis == 0L || refreshedAtMillis >= nowMillis) return ""
         val minutes = ((nowMillis - refreshedAtMillis) / 60_000L).coerceAtLeast(1L)
         val hours = minutes / 60
         val rest = minutes % 60
@@ -178,7 +178,7 @@ internal object WechatNearbyGenerator {
         val people: List<Draft> = emptyList(),
         val droppedNames: List<String> = emptyList(),
         /** 回复顶层 currentDatetime 解出的微信时间（V4 §1.3）；AI 没给或格式坏为 0。 */
-        val currentDatetimeMillis: Long = 0L,
+        val currentDatetimeMillis: Long = WX_TIME_UNSYNCED,
     )
 
     /**
@@ -390,7 +390,10 @@ internal object WechatNearbyGenerator {
             appendLine("economy 经济状况（收入、消费、住处档次）、appearance 外貌、figure 身材（都写具体）、")
             appendLine("personality 性格、hobbies 爱好（一行文字，用顿号分隔，不要写成数组）、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
             appendLine("socialClass 底层|中产|富裕|公众人物、intent、intentDetail 来意的具体说明（想拉客去哪家店、在推销什么）、")
-            appendLine("secret 秘密（不愿让陌生人知道的事）、relations 与世界 / 其他角色的关系、relationToMe 与用户的关系、bio 背景、shade、location、")
+            appendLine("secret 秘密（不愿让陌生人知道的事）、weakness 弱点（能被拿捏的心理 / 情感软肋，一句）、relations 与世界 / 其他角色的关系、relationToMe 与用户的关系、bio 背景、shade、location、")
+            appendLine("* weakness 和 secret 不是一回事：secret 是「藏着不说的某件事」，weakness 是「可被攻略的心理软肋」")
+            appendLine("  （吃软不吃硬、缺爱、怕被抛弃、荣誉心重、耳根子软、护短、对某个身份 / 某类人没有抵抗力……）。")
+            appendLine("  weakness 要和性格 / 背景 / 来意自洽，不要写成又一条秘密，也不要和 secret 重复。")
             appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对陌生人的称呼习惯、")
             appendLine("replyRhythm 回复节奏（秒回 / 隔几分钟 / 常已读不回 / 一次连发几条短句）、")
             appendLine("textHabit 标点、表情、语音习惯（爱用省略号、句尾带「哈哈」、爱发语音条）、")
@@ -555,7 +558,7 @@ internal object WechatNearbyGenerator {
             WX_TIER_VIDEO -> "\"videoPrompt\":\"……\",\"declare\":\"……\","
             else -> "\"imagePrompt\":\"……\",\"declare\":\"……\","
         }
-        return """{"people":[{"name":"苏佩","gender":"女","age":28,"signature":"……","identity":"咖啡馆店长","jobReal":"（与 identity 不同才写，否则空）","economy":"月入约1.2万，独居","appearance":"……","figure":"……","personality":"……","hobbies":"手冲咖啡、水培绿植、烘焙","loveStatus":"单身两年","schedule":"早起型，早上7点开店","socialClass":"中产","intent":"chat","intentDetail":"……","secret":"……","relations":"……","relationToMe":"……","bio":"……","shade":"none","location":"星河轻食咖啡馆","speechStyle":"……","catchphrase":"慢点喝，小心烫哦","addressing":"你、小帅哥","replyRhythm":"隔两三分钟回","textHabit":"爱用波浪号",""" +
+        return """{"people":[{"name":"苏佩","gender":"女","age":28,"signature":"……","identity":"咖啡馆店长","jobReal":"（与 identity 不同才写，否则空）","economy":"月入约1.2万，独居","appearance":"……","figure":"……","personality":"……","hobbies":"手冲咖啡、水培绿植、烘焙","loveStatus":"单身两年","schedule":"早起型，早上7点开店","socialClass":"中产","intent":"chat","intentDetail":"……","secret":"……","weakness":"能被拿捏的心理软肋（与 secret 不重复）","relations":"……","relationToMe":"……","bio":"……","shade":"none","location":"星河轻食咖啡馆","speechStyle":"……","catchphrase":"慢点喝，小心烫哦","addressing":"你、小帅哥","replyRhythm":"隔两三分钟回","textHabit":"爱用波浪号",""" +
             avatar +
             """"mood":"平静","moodReason":"……","statusText":"在吧台核对进货单","recentNotes":["……","……"],"home":"星河雅苑","work":"星河轻食咖啡馆","hangouts":["星河社区公园","星河生鲜超市"],"homeStatus":"……","workStatus":"……","hangoutStatus":"……","moments":[{"text":"……","hoursAgo":2,""" +
             momentMedia +
@@ -707,6 +710,7 @@ internal object WechatNearbyGenerator {
                 intent = intent,
                 intentDetail = hiddenField(obj, "intentDetail", obj.text("intentDetail")),
                 secret = hiddenField(obj, "secret", obj.text("secret")),
+                weakness = hiddenField(obj, "weakness", obj.text("weakness")),
             ),
         )
         return Draft(
@@ -901,7 +905,7 @@ internal object WechatNearbyGenerator {
          * 回复顶层 `"currentDatetime": "yyyy-MM-dd HH:mm"` 解出的微信时间（V4 §1.3）：
          * 调用方取 max 回写全局时钟；AI 没给或格式坏为 0。
          */
-        val currentDatetimeMillis: Long = 0L,
+        val currentDatetimeMillis: Long = WX_TIME_UNSYNCED,
     )
 
     /** 哪些人过期了（本地主城的人，转正联系人也一起刷；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
@@ -1122,14 +1126,14 @@ internal object WechatNearbyGenerator {
         return MoodRefresh(updates, events, parseCurrentDatetime(obj))
     }
 
-    /** 顶层 `"currentDatetime": "yyyy-MM-dd HH:mm"` → 毫秒（V4 §1.3；解不出 / 非法为 0）。 */
+    /** 顶层 `"currentDatetime": "yyyy-MM-dd HH:mm"` → 毫秒（V4 §1.3；解不出 / 非法为 [WX_TIME_UNSYNCED]）。 */
     internal fun parseCurrentDatetime(obj: JsonObject): Long {
         val raw = (obj["currentDatetime"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim().orEmpty()
-        if (raw.isEmpty()) return 0L
+        if (raw.isEmpty()) return WX_TIME_UNSYNCED
         return runCatching {
-            java.time.LocalDateTime.parse(raw, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+            java.time.LocalDateTime.parse(raw, java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm"))
                 .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        }.getOrDefault(0L)
+        }.getOrDefault(WX_TIME_UNSYNCED)
     }
 
     /** 陌生人朋友圈的条数上限（V2 §13.4：每人 30 条，超出丢最旧的）。 */
@@ -1166,7 +1170,7 @@ internal object WechatNearbyGenerator {
             return data.copy(localEvents = events, nearbyRefreshedSegment = segment)
         }
         // 变化标记的时间戳：本轮请求的「现在」，没带就退回存档时钟。
-        val changeAt = if (nowMillis > 0L) nowMillis else data.nowMillis
+        val changeAt = if (wxTimeKnown(nowMillis)) nowMillis else data.nowMillis
         var moments = data.moments
         var momentsUnread = data.momentsUnread
         var anyChange = false
@@ -1193,7 +1197,7 @@ internal object WechatNearbyGenerator {
             }
             // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
             val newPost = update.post
-            val posted = newPost != null && nowMillis > 0L
+            val posted = newPost != null && wxTimeKnown(nowMillis)
             if (posted) {
                 if (person.promotedContactId != null) {
                     // V6 §5.8：转正者的新帖落主流。

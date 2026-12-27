@@ -252,6 +252,11 @@ data class WxContact(
      * 转正的联系人原样挂附近的人的档案。空档案 = 手动添加或旧档，回落读 relation / persona。
      */
     val profile: WxNearbyProfile = WxNearbyProfile(),
+    /**
+     * 联系人自身的心情（2026-12-27）：聊天回复里的 `<moods>` 块即时写回；转正者优先读
+     * 链接的附近档案（[WxNearbyPerson.mood]），这里是自己生成 / 无附近档案时的存储位。
+     */
+    val mood: WxMoodState? = null,
 ) {
     fun displayName(): String = remark.ifBlank { nickname }
 }
@@ -394,6 +399,11 @@ data class WxChat(
     val memberIds: List<String> = emptyList(),
     val unread: Int = 0,
     val pinned: Boolean = false,
+    /**
+     * 话题卡（「AI 帮我想回复」）的**窗口级**开关（2026-12-27）：null = 跟随全局默认
+     * [WechatSettings.chatTopicCards]；true / false = 这个窗口单独开 / 关。旧档缺字段自动 null。
+     */
+    val topicCards: Boolean? = null,
     val messages: List<WxMessage> = emptyList(),
 )
 
@@ -662,9 +672,10 @@ data class WxRelationshipMilestone(
 )
 
 /**
- * One contact's 攻略 analysis, written by a manual phone-side request. Shown to the user only —
- * nothing in the prompt pipeline (chat requests, moments requests, story injection) ever reads
- * it. The four scores grade the contact's one-sided state toward 「我」; 身/心 and the overall
+ * One contact's 攻略 analysis, written by a manual phone-side request. Shown to the user; 2026-12-27
+ * 起聊天窗口把「关系阶段 + 四个分值」注入【你扮演的对象】行（仅用于话题卡里的「攻略」话术，
+ * 不再让角色照着数字演亲密）。朋友圈 / 正文注入仍不读它。The four scores grade the contact's
+ * one-sided state toward 「我」; 身/心 and the overall
  * percentage are derived (see WechatRelationshipOps). Completion means 身心都属于：both derived
  * gauges ≥ 90 — having slept together is merely one step of 身, never completion by itself.
  */
@@ -732,6 +743,17 @@ data class WxStoryImport(
     val bodyHash: Int = 0,
 )
 
+/**
+ * 「微信时钟还没同步」的哨兵值（2026-12-27 古代世界观改造）：以前用 0 表示未同步，
+ * 但 epoch 毫秒里 1970 年前的任何时间（古代世界观常见，如公元 698 年）都是负数，
+ * 与"未同步"语义混在一起没法区分。改用 Long.MIN_VALUE：任何真实的 epoch 毫秒
+ * （含负数）都算有效时间，只有它自己代表"没有时间"。
+ */
+const val WX_TIME_UNSYNCED: Long = Long.MIN_VALUE
+
+/** [millis] 是否是一个已知的微信时间（不是 [WX_TIME_UNSYNCED]）。 */
+fun wxTimeKnown(millis: Long): Boolean = millis != WX_TIME_UNSYNCED
+
 /** One session's whole phone state. */
 @Serializable
 data class WechatData(
@@ -749,17 +771,18 @@ data class WechatData(
     val momentsUnread: Int = 0,
     /**
      * The phone's "now" in epoch millis: the one clock the phone and the story share. Every
-     * reply starts from it and names the time it ends at. 0 = not synced yet — nothing on the
-     * phone may be dated, so sending and generating are refused until the story (or the user,
-     * by hand) names a time.
+     * reply starts from it and names the time it ends at. [WX_TIME_UNSYNCED] = not synced yet
+     * — nothing on the phone may be dated, so sending and generating are refused until the
+     * story (or the user, by hand) names a time. A real ancient-world time is a negative
+     * epoch (before 1970) and is valid; only the sentinel means "no time".
      */
-    val nowMillis: Long = 0L,
+    val nowMillis: Long = WX_TIME_UNSYNCED,
     /**
      * Where the story's timeline has reached: the newest valid time tag across its AI floors.
      * Recomputed on every sync and allowed to move backwards (a regenerated floor can take the
-     * story back in time). 0 = the story carries no time tag.
+     * story back in time). [WX_TIME_UNSYNCED] = the story carries no time tag.
      */
-    val storyTimeMillis: Long = 0L,
+    val storyTimeMillis: Long = WX_TIME_UNSYNCED,
     /**
      * Whether the clock has been realigned to the story once (older builds seeded it with the
      * real clock, which must not survive as a seemingly-synced time). Set by the first sync.
@@ -847,7 +870,7 @@ data class WechatData(
         contact(id) ?: nearbyPeople.firstOrNull { it.id == id }?.let { WechatGreetingOps.personAsContact(it) }
 
     /** False until the clock has a time to stand on (S0 — the phone is read-only then). */
-    val timeSynced: Boolean get() = nowMillis > 0L
+    val timeSynced: Boolean get() = wxTimeKnown(nowMillis)
 
     fun chat(id: String): WxChat? = chats.firstOrNull { it.id == id }
 

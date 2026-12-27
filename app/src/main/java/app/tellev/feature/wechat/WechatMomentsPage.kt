@@ -141,7 +141,7 @@ internal fun WechatMomentsPage(
                 // It sits below the floating 44dp top bar and above the status bar inset.
                 WechatTimeBanner(
                     stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
-                    clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+                    clockText = if (app.tellev.core.wechat.wxTimeKnown(timeSync.clockMillis)) formatPhoneClock(timeSync.clockMillis) else "",
                     hasContacts = data.contacts.isNotEmpty(),
                     busy = aiTimeBusy,
                     onSetTime = { showTimeDialog = true },
@@ -847,4 +847,4 @@ private fun Modifier.longPress(onLongPress: () -> Unit): Modifier = composed {
 
 /** Full `yyyy-MM-dd HH:mm` stamp under a post. */
 private fun formatFullTime(millis: Long): String =
-    if (millis > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis)) else ""
+    if (millis != 0L) app.tellev.core.wechat.WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm") else ""

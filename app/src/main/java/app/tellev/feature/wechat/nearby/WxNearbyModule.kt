@@ -17,6 +17,8 @@ import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_VIDEO
 import app.tellev.core.wechat.WX_TIER_IMAGE
 import app.tellev.core.wechat.WX_TIER_VIDEO
+import app.tellev.core.wechat.WX_TIME_UNSYNCED
+import app.tellev.core.wechat.wxTimeKnown
 import app.tellev.core.wechat.WxModuleMaterials
 import app.tellev.core.wechat.WxModuleTask
 import app.tellev.core.wechat.WxModuleTaskKinds
@@ -313,7 +315,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             }
             // 任一请求有成功部分才回写时钟（全失败不动钟）；AI 回传优先、缺省至少快进所选时长。
             if (moodResult != null || batchResult != null) {
-                advanceClock(targetTime, maxOf(moodResult ?: 0L, batchResult?.currentDatetimeMillis ?: 0L))
+                advanceClock(targetTime, maxOf(moodResult ?: WX_TIME_UNSYNCED, batchResult?.currentDatetimeMillis ?: WX_TIME_UNSYNCED))
             }
             batchResult
         } else {
@@ -337,7 +339,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 null
             }
             if (moodResult != null || batchResult != null) {
-                advanceClock(targetTime, maxOf(moodResult ?: 0L, batchResult?.currentDatetimeMillis ?: 0L))
+                advanceClock(targetTime, maxOf(moodResult ?: WX_TIME_UNSYNCED, batchResult?.currentDatetimeMillis ?: WX_TIME_UNSYNCED))
             }
             batchResult
         }
@@ -424,7 +426,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         } else {
             null
         }
-        advanceClock(targetTime, maxOf(generated.currentDatetimeMillis, moodResult ?: 0L))
+        advanceClock(targetTime, maxOf(generated.currentDatetimeMillis, moodResult ?: WX_TIME_UNSYNCED))
         // 创建请求内嵌敲门（与随机刷新同协议：新人里按来意挑、上限 2）。
         applyNewKnocks(generated.knocks)
         ensureMinKnocks()
@@ -672,7 +674,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val people: List<WxNearbyPerson>,
         val knocks: List<WechatNearbyKnock.KnockEvent> = emptyList(),
         /** 回复顶层 currentDatetime 解出的微信时间（V4 §1.3）；AI 没给为 0。 */
-        val currentDatetimeMillis: Long = 0L,
+        val currentDatetimeMillis: Long = WX_TIME_UNSYNCED,
     )
 
     /**
@@ -696,7 +698,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         val sessionId = host.sessionId.value ?: return null
         val settings = host.settingsStore.load()
-        val now = targetTime.takeIf { it > 0L } ?: data.nowMillis
+        val now = targetTime.takeIf { wxTimeKnown(it) } ?: data.nowMillis
         val ctx = runCatching {
             host.comms.collectModuleContext(sessionId, data, moduleTaskMaterials(WxModuleTaskKinds.NEARBY_BATCH), WxModuleTaskKinds.NEARBY_BATCH)
         }.getOrDefault(app.tellev.core.wechat.WxModuleContext())
@@ -1053,7 +1055,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             )
             duplicatesAll += result.duplicates
             // 扫出新人的建档时间戳用 targetTime（时间快进的「现在」），扫到的世界书时间线对齐。
-            val now = targetTime.takeIf { it > 0L } ?: host.data.value.nowMillis
+            val now = targetTime.takeIf { wxTimeKnown(it) } ?: host.data.value.nowMillis
             val created = mutableListOf<WxNearbyPerson>()
             host.updatePhone { current ->
                 val existingIds = current.nearbyPeople
@@ -1185,7 +1187,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             host.reportError(UiStrings.get(S.wx_nearby_error_time))
             return null
         }
-        val now = targetTime.takeIf { it > 0L } ?: data.nowMillis
+        val now = targetTime.takeIf { wxTimeKnown(it) } ?: data.nowMillis
         val segment = WechatTimeFormat.nearbySegmentKey(now)
         if (segment.isBlank()) return null
         if (!force && data.nearbyRefreshedSegment == segment) return 0L
@@ -1418,7 +1420,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val data = host.data.value
         val map = data.map
         val myPlace = map?.places?.firstOrNull { it.name == map.myPlace }
-        val now = nowMillis.takeIf { it > 0L } ?: data.nowMillis
+        val now = nowMillis.takeIf { wxTimeKnown(it) } ?: data.nowMillis
         return WechatNearbyGenerator.Inputs(
             worldBackground = ctx.character.trim(),
             worldBookText = ctx.worldBook.trim(),
@@ -1451,8 +1453,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
      * 只在调用方确认有成功部分后调用（全失败不动钟）。
      */
     private suspend fun advanceClock(targetTime: Long, aiMillis: Long) {
-        if (targetTime <= 0L) return
-        var advancedTo = 0L
+        if (!wxTimeKnown(targetTime)) return
+        var advancedTo = WX_TIME_UNSYNCED
         val written = host.updatePhone { current ->
             val next = maxOf(current.nowMillis, aiMillis, targetTime)
             if (next == current.nowMillis && current.nearbyRefreshedAtMillis == next) {
@@ -1464,7 +1466,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         // M2（2026-12-25）：微信时钟往前推 → 回写正文最近 AI 楼层的时间标签（经宿主钩子）。
         val sessionId = host.sessionId.value
-        if (written && advancedTo > 0L && !sessionId.isNullOrBlank()) {
+        if (written && wxTimeKnown(advancedTo) && !sessionId.isNullOrBlank()) {
             host.comms.clockWriteBack?.invoke(sessionId, advancedTo)
         }
     }

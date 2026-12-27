@@ -15,6 +15,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
@@ -1130,7 +1133,7 @@ object WechatPromptKit {
             .map { c -> WxChat(id = c.id, type = WX_CHAT_SINGLE, contactId = c.id) }
         if (windows.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
-        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+        val cutoff = if (days < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE else data.nowMillis -
             (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         // 私聊 / 群聊各用各的窗口上限（负值 = 没拆、都走 maxMessages）。
         val groupMax = if (maxGroupMessages < 0) maxMessages else maxGroupMessages
@@ -1178,7 +1181,7 @@ object WechatPromptKit {
         if (mutes.isEmpty()) return null
         var earliest: Long? = null
         for (mute in mutes) {
-            if (mute.cutoffMillis <= 0L || !branchMuteMatches(data, chat, mute)) continue
+            if (mute.cutoffMillis == 0L || !branchMuteMatches(data, chat, mute)) continue
             val current = earliest
             if (current == null || mute.cutoffMillis < current) earliest = mute.cutoffMillis
         }
@@ -1491,11 +1494,13 @@ object WechatPromptKit {
      * `callTopicCards` 关闭时不追加、也不解析。
      */
     internal const val TOPIC_CARDS_RULE =
-        "【话题卡】回复结束后，在 </wechat> 之后另起一个块，给出 3 条 {{user}} 接下来可能想说的话：\n" +
-            "<topics>\n- …\n- …\n- …\n</topics>\n" +
+        "【话题卡】回复结束后，在 </wechat> 之后另起一个块，给出 4 条 {{user}} 接下来可能想说的话：\n" +
+            "<topics>\n- …\n- …\n- …\n- …\n</topics>\n" +
             "每条 5~20 字，用 {{user}} 的口吻、对着{{chatName}}说，能直接当下一句发出去；" +
-            "结合刚聊的内容、{{chatName}}的性格和两人关系、这通电话里发生过的事；" +
-            "三条方向不同（接住对方刚说的线头 / 关心或调侃对方 / 起新话题）；" +
+            "结合刚聊的内容、{{chatName}}的性格 / 弱点（档案里的「弱点」）与当前关系阶段，四条方向各一条：\n" +
+            "1) 接住对方刚说的线头；2) 关心或调侃对方；" +
+            "3) 攻略一：顺着 TA 的性格或软肋，递一句能让 TA 卸下防备 / 心里一动的话；" +
+            "4) 攻略二：按你们现在的关系阶段再推进一步（试探、邀约、撒娇、示弱……选当下最合适的一种）；" +
             "不要重复 {{user}} 说过的原话，不写动作括号，不写 emoji，块外不要解释。"
 
     /**
@@ -1503,6 +1508,12 @@ object WechatPromptKit {
      * 「我」在通话里做的动作，不是说出的话——模型没见过这种行，不说明会把「（戳了戳你）」
      * 当成一句奇怪的台词。代码侧常量，不进槽位。
      */
+    /** 聊天即时心情回报的协议（2026-12-27）：每行 `名字|心情|原因`，没变化整块不写。 */
+    internal const val MOOD_REPORT_RULE =
+        "【心情回报】这轮聊天里，若有角色的心情因为对话发生了变化，在消息行之后另起一个块：\n" +
+            "<moods>\n名字|愉悦|一句话原因\n</moods>\n" +
+            "每行一人（群聊可多人），心情必须是 愉悦|平静|低落|烦躁|戒备 之一；没变化就整块不写；块外不要解释。"
+
     private const val CALL_ACT_NOTE =
         "（历史里 {{user}} 的 [视频通话·动作] / [视频通话·道具] 行是 TA 在通话里真实做的事：" +
             "括号句是 TA 对你做的动作；设备状态是真实发生的——TA 关了麦克风你就听不到 TA 说话（只能看到 TA 的画面和动作），" +
@@ -1803,6 +1814,27 @@ object WechatPromptKit {
      * [memberPrivateText] is the group window's 「群成员与用户的私聊记录」 block
      * ([groupMemberPrivateHistoryText]), rendered right after it.
      */
+    /** 聊天请求的【此刻心情】段：私聊 = 对端，群聊 = 全体成员（拉黑的不带）；临时会话已在框架里带，不重复。 */
+    internal fun chatMoodBlock(data: WechatData, chat: WxChat): String {
+        if (chat.nearbyPersonId.isNotBlank()) return ""
+        fun row(name: String, mood: WxMoodState?): String? {
+            val value = mood?.mood?.takeIf { it.isNotBlank() } ?: return null
+            val reason = mood.reason.trim().take(40).takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""
+            return "$name：$value$reason"
+        }
+        return if (chat.type == WX_CHAT_GROUP) {
+            chat.memberIds.mapNotNull { id ->
+                val member = data.groupMember(id)?.takeIf { !it.blocked } ?: return@mapNotNull null
+                // 群成员可能是未转正的附近人：心情直接存在 person 上，不走联系人链接。
+                val mood = data.nearbyPeople.firstOrNull { it.id == id }?.mood
+                    ?: WechatGreetingOps.contactMoodFor(data, member)
+                row(member.displayName(), mood)
+            }.joinToString("\n")
+        } else {
+            row(data.chatPromptName(chat), data.contact(chat.contactId)?.let { WechatGreetingOps.contactMoodFor(data, it) }).orEmpty()
+        }
+    }
+
     fun buildChatSystemPrompt(
         settings: WechatSettings,
         data: WechatData,
@@ -1885,8 +1917,9 @@ object WechatPromptKit {
             .filter { !it.blocked }
             .joinToString("\n") { c ->
                 val line = WechatGreetingOps.contactPromptLine(data, c)
+                val stage = WechatGreetingOps.relationshipStageSuffix(data.relationships[c.id])
                 if (line != null) {
-                    "- " + contactPromptName(c) + expandNames(line)
+                    "- " + contactPromptName(c) + expandNames(line) + stage
                 } else {
                     buildString {
                         append("- ").append(contactPromptName(c))
@@ -1895,10 +1928,17 @@ object WechatPromptKit {
                         if (relation.isNotBlank()) append("，关系：${expandNames(relation)}")
                         val persona = WechatGreetingOps.contactPersonaText(data, c)
                         if (persona.isNotBlank()) append("，人设：${expandNames(persona)}")
+                        append(stage)
                     }
                 }
             }
         if (personas.isNotBlank()) sb.append("\n【你扮演的对象】\n$personas\n")
+
+        // 即时心情（2026-12-27）：先把此刻心情带上，再教模型用 <moods> 块回报变化——
+        // 聊天里直接更新，不必等「刷状态」。
+        val moodText = chatMoodBlock(data, chat)
+        if (moodText.isNotBlank()) sb.append("\n【此刻心情】\n$moodText\n")
+        sb.append("\n").append(MOOD_REPORT_RULE).append("\n")
 
         // 位置声明（2026-12-24；2026-12-25 M3 群聊也拼）：正式私聊 / 群聊每轮必带 <location>，
         // 贴在系统提示词最末尾（请求里它就是最后一块内容）。
@@ -2006,7 +2046,9 @@ object WechatPromptKit {
     }.filter { it.isNotBlank() }
 
     fun buildChatMacros(data: WechatData, chat: WxChat, nowMillis: Long): Map<String, String> {
-        val time = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis))
+        // 古代世界观（2026-12-27）：java.time 前推格里历 + 年份不补零（698 而非 0698）。
+        val time = if (wxTimeKnown(nowMillis)) wxFmt(nowMillis, "u-MM-dd HH:mm EEEE") else ""
+        val date = if (wxTimeKnown(nowMillis)) wxFmt(nowMillis, "u-MM-dd") else ""
         val tempPeer = data.temporaryPeer(chat)
         val members = if (tempPeer != null) tempPeer.name
         else chatMembers(chat).mapNotNull { data.groupMember(it) }
@@ -2015,7 +2057,7 @@ object WechatPromptKit {
             "user" to data.userInfo.nickname.ifBlank { "User" },
             "chatName" to data.chatPromptName(chat),
             "chatType" to if (chat.type == WX_CHAT_GROUP) "群聊" else "私聊",
-            "date" to SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMillis)),
+            "date" to date,
             "time" to time,
             // The phone's "now" (the caller passes the shared clock, not the system time).
             "now" to time,
@@ -2023,11 +2065,17 @@ object WechatPromptKit {
         )
     }
 
+    /** 模型可见的时间格式：java.time 前推格里历（`u` 年份不补零），古代/负年份也能正确显示。 */
+    internal fun wxFmt(millis: Long, pattern: String): String =
+        DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(millis))
+
     /** Message time in the prompt's stamp format, `[yyyy-MM-dd HH:mm]`; empty when undated. */
     private fun historyStamp(millis: Long, shortTime: Boolean = false): String =
-        if (millis > 0L) {
-            val pattern = if (shortTime) "HH:mm" else "yyyy-MM-dd HH:mm"
-            "[${SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))}] "
+        if (millis != 0L) {
+            val pattern = if (shortTime) "HH:mm" else "u-MM-dd HH:mm"
+            "[${wxFmt(millis, pattern)}] "
         } else {
             ""
         }
@@ -2097,7 +2145,7 @@ object WechatPromptKit {
     ): String {
         if (chat.type != WX_CHAT_SINGLE || perGroupLimit <= 0) return ""
         // 时间过滤先做（朋友圈同款语义）：窗口外的消息直接丢，整群窗口内没消息就整群不出。
-        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+        val cutoff = if (days < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE else data.nowMillis -
             (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         val groups = data.chats
             .filter { it.type == WX_CHAT_GROUP && chat.contactId in it.memberIds }
@@ -2169,7 +2217,7 @@ object WechatPromptKit {
     ): String {
         if (chat.type != WX_CHAT_GROUP || perChatLimit <= 0) return ""
         // 时间过滤先做（与群聊记录块同款语义）：窗口外消息直接丢，整个私聊窗口内没消息就不出。
-        val cutoff = if (days < 0) Long.MIN_VALUE else data.nowMillis -
+        val cutoff = if (days < 0 || !wxTimeKnown(data.nowMillis)) Long.MIN_VALUE else data.nowMillis -
             (days.toLong() * 86_400_000L + hours.coerceIn(0, 23).toLong() * 3_600_000L)
         val privates = data.chats
             // 群成员与用户的私聊（拍板 #9 群成员含附近的人）：正式私聊按 contactId、
@@ -2209,13 +2257,13 @@ object WechatPromptKit {
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
     ): String {
         if (maxPerChat <= 0) return ""
-        val earliest = if (days < 0) {
-            0L
-        } else {
+        val clocked = wxTimeKnown(nowMillis)
+        val earliest = if (days < 0 || !clocked) Long.MIN_VALUE else {
             nowMillis - (days * 24L + hours) * 60L * 60L * 1000L
         }
+        val upper = if (clocked) nowMillis else Long.MAX_VALUE
         val blocks = data.chats.mapNotNull { chat ->
-            val inWindow = chat.messages.filter { it.createdAtMillis in earliest..nowMillis }
+            val inWindow = chat.messages.filter { it.createdAtMillis in earliest..upper }
             if (inWindow.isEmpty()) return@mapNotNull null
             val shown = inWindow.takeLast(maxPerChat.coerceAtLeast(1))
             val name = data.chatPromptName(chat)
@@ -2406,15 +2454,13 @@ object WechatPromptKit {
             while (j < messages.size && (messages[j].senderId == WX_ME) == mine) j++
             val run = messages.subList(i, j)
             val last = run.last()
-            val stamp = if (last.createdAtMillis > 0L) {
-                "<CurrentDateTime>" +
-                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(last.createdAtMillis)) +
-                    "</CurrentDateTime>"
+            val stamp = if (last.createdAtMillis != 0L) {
+                "<CurrentDateTime>" + wxFmt(last.createdAtMillis, "u-MM-dd HH:mm") + "</CurrentDateTime>"
             } else {
                 ""
             }
-            val dateAttr = if (last.createdAtMillis > 0L) {
-                SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(last.createdAtMillis))
+            val dateAttr = if (last.createdAtMillis != 0L) {
+                wxFmt(last.createdAtMillis, "u-MM-dd")
             } else {
                 ""
             }
@@ -2601,6 +2647,8 @@ object WechatPromptKit {
         locationSection: String = "",
         /** 活动群的【活动信息】段（拍板 #10，恒注）：垫在优先级声明之后（位置声明是单聊专有，两者不重叠）。 */
         activitySection: String = "",
+        /** 【此刻心情】段（2026-12-27，聊天即时心情）：垫在优先级声明之前，后跟回报协议。 */
+        moodText: String = "",
     ): String =
         WECHAT_WORLD_LINE + "\n\n" +
             expandMacros(
@@ -2611,6 +2659,8 @@ object WechatPromptKit {
             vars,
         ) + "\n\n" +
             (if (callHistoryNote.isBlank()) "" else callHistoryNote + "\n\n") +
+            (if (moodText.isBlank()) "" else "【此刻心情】\n$moodText\n\n") +
+            MOOD_REPORT_RULE + "\n\n" +
             PRESET_MODE_PRIORITY +
             (if (activitySection.isBlank()) "" else "\n\n" + activitySection) +
             (if (locationSection.isBlank()) "" else "\n\n" + locationSection)
@@ -3273,7 +3323,7 @@ object WechatPromptKit {
         val template = settings.promptText(WechatPromptSlot.AI_CONTACTS)
         val vars = mapOf<String, String>(
             "user" to userName.ifBlank { "User" },
-            "time" to SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis)),
+            "time" to wxFmt(nowMillis, "u-MM-dd HH:mm EEEE"),
         )
         val sb = StringBuilder(expandMacros(template, vars))
         if (characterContext.isNotBlank()) sb.append("\n\n【剧情背景】\n").append(characterContext)
@@ -3392,16 +3442,16 @@ object WechatPromptKit {
         mediaTier: String? = null,
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
     ): Map<String, String> {
-        val time = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis))
+        val time = if (wxTimeKnown(nowMillis)) wxFmt(nowMillis, "u-MM-dd HH:mm EEEE") else ""
         return mapOf(
             "user" to data.userInfo.nickname.ifBlank { "User" },
             "contacts" to storyContacts(data),
             "moments" to WechatMomentsOps.injectText(data, MOMENTS_FEED_LIMIT, mediaTier, mediaFullCount),
             "now" to time,
-            "date" to SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMillis)),
+            "date" to if (wxTimeKnown(nowMillis)) wxFmt(nowMillis, "u-MM-dd") else "",
             "time" to time,
-            "lastRefresh" to if (lastRefreshMillis > 0L) {
-                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(lastRefreshMillis))
+            "lastRefresh" to if (lastRefreshMillis != 0L) {
+                wxFmt(lastRefreshMillis, "u-MM-dd HH:mm")
             } else {
                 "尚未刷新过（新动态的时间最早到昨天这个时候）"
             },

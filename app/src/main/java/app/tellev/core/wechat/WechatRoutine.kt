@@ -31,7 +31,7 @@ internal object WechatRoutine {
      * 3 晚上（18–24）。时间未同步（<=0）返回 null（无作息可算）。
      */
     internal fun slotOf(nowMillis: Long): Int? {
-        if (nowMillis <= 0L) return null
+        if (!wxTimeKnown(nowMillis)) return null
         val hour = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).hour
         return when (hour) {
             in 0..5 -> SLOT_DAWN

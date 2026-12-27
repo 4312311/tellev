@@ -186,7 +186,7 @@ WxMomentPost（一条动态）
 ```
 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>
 ```
-解析器容忍 `current_time` / `currenttime`、`/` 或 `-` 分隔的日期、可选秒；年份早于 2001 或不是真实日期视为没有。
+解析器容忍 `current_time` / `currenttime`、`/` 或 `-` 分隔的日期、可选秒；年份可以是古代 / 架空世界观的数字年（2026-12-27 起：`0698`、`698` 都认，写回不补前导零；公元前写成「前108」/「公元前108年」）。只拒绝不存在的日期（如 13 月、40 日）。时钟哨兵是 `WX_TIME_UNSYNCED = Long.MIN_VALUE`（不再是 `0`），所以 1970 年前的负毫秒是合法时间，古代世界观可用。
 
 微信块：
 ```

@@ -99,7 +99,9 @@ internal object WechatGreetingOps {
         nowMillis: Long,
         mediaTier: String? = null,
     ): GreetingLines {
-        val body = stripStructuralLines(WechatLocationOps.stripLocationBlocks(WechatReplyParser.unwrapJsonShell(reply)))
+        val body = stripStructuralLines(
+            WechatMoodOps.stripMoodBlocks(WechatLocationOps.stripLocationBlocks(WechatReplyParser.unwrapJsonShell(reply))),
+        )
         if (body.isBlank()) return GreetingLines(emptyList(), emptyList(), emptyList())
         val parsed = WechatReplyParser.parseLines(body)
         val actionLines = parsed.filter { it.action.isNotEmpty() }
@@ -678,6 +680,8 @@ internal object WechatGreetingOps {
             "感情状态" to h.loveStatus, "作息" to h.schedule, "阶层" to h.socialClass,
             "来意" to (if (h.intentDetail.isNotBlank() || h.intent != WX_INTENT_CHAT) intentLabel(h.intent, h.intentDetail) else ""),
             "秘密" to h.secret,
+            // 弱点（2026-12-27）：能被拿捏的心理 / 情感软肋，是 AI 推进关系的抓手（不向用户展示）。
+            "弱点" to h.weakness,
             "性格" to p.personality, "关系" to p.relations, "背景" to p.bio,
         ).filter { it.second.isNotBlank() }
         val text = open.joinToString("；") { "${it.first}：${it.second}" }
@@ -701,6 +705,10 @@ internal object WechatGreetingOps {
     /** 联系人对应的详细档案（derived：nearbyPeople 里 promotedContactId 指回该联系人的那条）。 */
     fun linkedNearbyPerson(data: WechatData, contact: WxContact): WxNearbyPerson? =
         data.nearbyPeople.firstOrNull { it.promotedContactId == contact.id }
+
+    /** 某联系人此刻的心情（读侧，2026-12-27）：链接的附近档案优先，其次联系人自带的 mood。 */
+    fun contactMoodFor(data: WechatData, contact: WxContact): WxMoodState? =
+        linkedNearbyPerson(data, contact)?.mood ?: contact.mood
 
     /**
      * 联系人生效的结构化档案（统一档案 2026-12-24）：优先链接的附近档案（转正者，编辑入口
@@ -773,6 +781,7 @@ internal object WechatGreetingOps {
                 if (speech.isNotEmpty()) append("；").append(speech.joinToString("、"))
                 if (inner.isNotEmpty()) append("；").append(inner.joinToString("，"))
                 if (h.secret.isNotBlank()) append("；秘密：").append(h.secret)
+                if (h.weakness.isNotBlank()) append("；弱点：").append(h.weakness)
             }
             if (h.intent != WX_INTENT_CHAT || h.intentDetail.isNotBlank()) {
                 append("；来意：").append(intentLabel(h.intent, h.intentDetail))
@@ -784,7 +793,19 @@ internal object WechatGreetingOps {
         }
     }
 
-    /** 联系人的完整人设文本：档案渲染（含隐藏层、不标「仅你知道」）优先，空档回落联系人的 persona。 */
+    /**
+ * 关系阶段（2026-12-27）：话题卡里的「攻略」要按当前关系阶段给推进话术。只注入数值，
+ * 让模型自己判断该试探 / 邀约 / 示弱哪一步；没有分析记录返回空串。
+ */
+internal fun relationshipStageSuffix(rel: WxRelationship?): String {
+    if (rel == null) return ""
+    val head = rel.stage.takeIf { it.isNotBlank() }?.let { "；关系阶段：$it" } ?: "；关系阶段"
+    val nums = "（信任${rel.trust}/好感${rel.affection}/亲密${rel.intimacy}/投入${rel.devotion}）"
+    val summary = rel.summary.trim().take(60).takeIf { it.isNotBlank() }?.let { "——$it" } ?: ""
+    return head + nums + summary
+}
+
+/** 联系人的完整人设文本：档案渲染（含隐藏层、不标「仅你知道」）优先，空档回落联系人的 persona。 */
     fun contactPersonaText(data: WechatData, contact: WxContact): String {
         val person = linkedNearbyPerson(data, contact)
         if (person != null) return contactPersonaText(person)
@@ -888,6 +909,8 @@ internal object WechatGreetingOps {
         if (locationSection.isNotBlank()) {
             parts += locationSection
         }
+        // 即时心情回报（2026-12-27）：临时会话的【此刻心情】已在 greetingFrameText 里，这里只教回报格式。
+        parts += WechatPromptKit.MOOD_REPORT_RULE
         return parts.joinToString("\n\n")
     }
 
@@ -1094,12 +1117,12 @@ internal object WechatGreetingOps {
 
     /** 提示词里的宏（私聊同款：{{user}} / {{chatName}} / {{date}} / {{time}}…）。 */
     private fun greetingMacros(data: WechatData, nowMillis: Long, myName: String): Map<String, String> {
-        val time = SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", Locale.getDefault()).format(Date(nowMillis))
+        val time = WechatTimeFormat.fmt(nowMillis, "u-MM-dd HH:mm EEEE")
         return mapOf(
             "user" to myName,
             "chatName" to "",
             "chatType" to "私聊",
-            "date" to SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMillis)),
+            "date" to WechatTimeFormat.fmt(nowMillis, "u-MM-dd"),
             "time" to time,
             "now" to time,
             "members" to "",

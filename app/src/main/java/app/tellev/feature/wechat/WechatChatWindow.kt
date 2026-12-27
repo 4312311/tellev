@@ -178,7 +178,7 @@ internal fun WechatChatWindow(
     val sessionInfo by viewModel.sessionInfo.collectAsState()
     // Before the clock is synced (S0) the window is read-only: nothing may be sent or generated.
     val synced = timeSync.state != WechatViewModel.TimeSyncState.UNSYNCED
-    val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+    val nowMillis = timeSync.clockMillis.takeIf { app.tellev.core.wechat.wxTimeKnown(it) } ?: System.currentTimeMillis()
     val locale = Locale.getDefault()
     val yesterday = stringResource(R.string.wx_time_yesterday)
     val listState = rememberLazyListState()
@@ -496,12 +496,14 @@ internal fun WechatChatWindow(
                             text = { Text(stringResource(R.string.wx_menu_chat_topic_cards)) },
                             trailingIcon = {
                                 androidx.compose.material3.Switch(
-                                    checked = wxSettings.chatTopicCards,
+                                    // 窗口级（2026-12-27）：该窗口自己的设置优先，没设过跟随全局默认。
+                                    checked = chat.topicCards ?: wxSettings.chatTopicCards,
                                     onCheckedChange = null,
                                 )
                             },
                             onClick = {
-                                viewModel.saveSettings(wxSettings.copy(chatTopicCards = !wxSettings.chatTopicCards))
+                                val on = chat.topicCards ?: wxSettings.chatTopicCards
+                                viewModel.setChatTopicCards(chat.id, !on)
                             },
                         )
                         // 情绪快捷调节是 IndexTTS 专属（VoxCPM2 用括号指令控制语气，给的是
@@ -546,6 +548,31 @@ internal fun WechatChatWindow(
             },
         )
 
+        // 剧情分支常驻横幅（2026-12-27，对齐正文聊天页的横幅）：未合并分支进行中时，
+        // 该主角的私聊 / 群聊从分支创建起的新消息不进正文——这行一直在，点它看分支状态。
+        if (branchInProgress) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1)
+                    .clickable { onOpenStoryBranch(branchKind, branchTargetId) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.wx_branch_menu_in_progress),
+                    fontSize = 12.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.wx_branch_banner_view),
+                    fontSize = 12.sp,
+                    color = Wx.brand,
+                )
+            }
+        }
+
         Box(Modifier.weight(1f)) {
             val emptySlot = extras.emptyState
             if (shownMessages.isEmpty() && emptySlot != null) {
@@ -565,8 +592,8 @@ internal fun WechatChatWindow(
                     val replyEnd = theirs(msg) && !theirs(next)
                     // Centered time label: the first message, or a ≥5 min gap since the previous
                     // one — except above a reply, which carries its time below it.
-                    val showTime = msg.createdAtMillis > 0L && !replyStart &&
-                        (prev == null || prev.createdAtMillis <= 0L ||
+                    val showTime = msg.createdAtMillis != 0L && !replyStart &&
+                        (prev == null || prev.createdAtMillis == 0L ||
                             msg.createdAtMillis - prev.createdAtMillis >= TIME_DIVIDER_GAP_MS)
                     if (showTime) {
                         Text(
@@ -1324,7 +1351,7 @@ internal fun WechatChatWindow(
 
 /** The shared clock as the window header shows it: 年-月-日 时:分. */
 internal fun formatPhoneClock(millis: Long): String =
-    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis))
+    app.tellev.core.wechat.WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm")
 
 /**
  * Takes a long-press — no ripple, taps still go to the bubble's own controls.

@@ -1759,15 +1759,15 @@ private fun countSummary(entries: List<WechatMediaLibrary.WxMediaEntry>): String
 
 /** 图/视频下角的创建时间：同年只给「月-日 时:分」，跨年带年份。 */
 private fun mediaCompactTime(millis: Long): String {
-    if (millis <= 0L) return ""
+    if (millis == 0L) return ""
     val then = Calendar.getInstance().apply { timeInMillis = millis }
     val sameYear = Calendar.getInstance().get(Calendar.YEAR) == then.get(Calendar.YEAR)
-    val pattern = if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
-    return SimpleDateFormat(pattern, Locale.getDefault()).format(java.util.Date(millis))
+    val pattern = if (sameYear) "MM-dd HH:mm" else "u-MM-dd HH:mm"
+    return app.tellev.core.wechat.WechatTimeFormat.fmt(millis, pattern)
 }
 
 private fun mediaDateLabel(millis: Long): String {
-    if (millis <= 0L) return ""
+    if (millis == 0L) return ""
     val today = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)

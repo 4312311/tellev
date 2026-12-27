@@ -210,7 +210,7 @@ internal object WechatNearbyScan {
             appendLine("\"profile\":{\"signature\",\"age\",\"identity\",\"appearance\",\"figure\",\"personality\",")
             appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
             appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
-            appendLine("\"intent\",\"intentDetail\",\"secret\"}},")
+            appendLine("\"intent\",\"intentDetail\",\"secret\",\"weakness\"}},")
             appendLine(
                 when (tier) {
                     WX_TIER_TEXT -> "\"moments\":[{\"text\",\"hoursAgo\",\"location\"}]}],"

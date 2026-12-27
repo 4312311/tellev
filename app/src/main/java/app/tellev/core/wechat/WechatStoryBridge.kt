@@ -165,7 +165,9 @@ class WechatStoryBridge(
          */
         const val TIME_TAG_REMINDER =
             "【时间标签 · 每次回复必有】这次回复要带一个 <CurrentDateTime>yyyy-MM-dd HH:mm</CurrentDateTime>，" +
-                "表示这段正文结束时的时间（如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>）。" +
+                "表示这段正文结束时的时间。年份按这段剧情所在世界的纪年写：现代世界是四位公历年" +
+                "（如 <CurrentDateTime>2026-12-05 23:20</CurrentDateTime>），古代或架空世界用世界自己的数字年" +
+                "（如 698-03-07 16:00），公元前写成「前108」；不要一律套用现实公历的今年。" +
                 "它放在回复里所有微信块（<wechat>…</wechat>、<moments>…</moments>）的后面；" +
                 "这一轮没有微信块就放在正文后面。一次都不能漏，只写正文时也必须写。\n" +
                 "【怎么用微信内容】正文要接住微信里的事：越新的聊天与朋友圈越要跟进——人物在剧情里提起、" +

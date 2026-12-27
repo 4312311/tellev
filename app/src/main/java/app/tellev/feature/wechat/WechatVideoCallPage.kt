@@ -899,7 +899,7 @@ private fun SnapshotPage(
         WX_CALL_DAYNIGHT_DAY -> CallDayPart.DAY
         WX_CALL_DAYNIGHT_NIGHT -> CallDayPart.NIGHT
         else -> WechatTimeFormat.callDayPart(
-            if (call.endedAtMillis > 0L) call.endedAtMillis else call.startedAtMillis,
+            if (call.endedAtMillis != 0L) call.endedAtMillis else call.startedAtMillis,
         )
     }
     BackHandler(enabled = lensOpen) { lensOpen = false }

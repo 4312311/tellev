@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Calendar
 
 /**
@@ -884,7 +887,9 @@ object WechatReplyParser {
      * a missing year falls back to the phone's current year ([extractCurrentTime]).
      */
     private val CURRENT_TIME_TAG = Regex(
-        """<\s*(?:CurrentDateTime|current_time|currenttime)\s*>\s*(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*(?:日\s*|[ T]+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*<\s*/\s*\w+\s*>""",
+        """<\s*(?:CurrentDateTime|current_time|currenttime)\s*>\s*""" +
+            """(?:(?:(公元前|前|BC|B\.C\.)\s*)?(\d{1,4})\s*[-/.年]\s*)?""" +
+            """(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*(?:日\s*|[ T]+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*<\s*/\s*\w+\s*>""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -942,19 +947,17 @@ object WechatReplyParser {
      * the phone's calendar, as one line of text — the canonical form the app writes back.
      */
     fun timeTagText(millis: Long): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = millis }
-        // Locale.US: the pattern is parsed back by a regex over ASCII digits, so a locale
-        // with its own digit glyphs (ar, fa…) must not format it.
+        // 古代世界观（2026-12-27）：用 java.time 的前推格里历，别用 Calendar/SimpleDateFormat
+        // ——后者在 1582 年前走儒略历，会和解析侧差几天。年份不补前导零（698 而不是 0698，
+        // 用户要求直接抹掉）；公元前显示成「前N」。
+        val zoned = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        val yearText = if (zoned.year <= 0) "前${1 - zoned.year}" else zoned.year.toString()
         return String.format(
             java.util.Locale.US,
-            "<CurrentDateTime>%1$04d-%2$02d-%3$02d %4$02d:%5$02d</CurrentDateTime>",
-            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
-            cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE),
+            "<CurrentDateTime>%s-%02d-%02d %02d:%02d</CurrentDateTime>",
+            yearText, zoned.monthValue, zoned.dayOfMonth, zoned.hour, zoned.minute,
         )
     }
-
-    /** The first instant of 2001: a date before it is a slip of the pen, not a time to keep. */
-    private const val MIN_PLAUSIBLE_TIME = 978307200000L
 
     /**
      * The time a reply names as "now" once it is over ([CURRENT_TIME_TAG]), in epoch millis on
@@ -963,25 +966,31 @@ object WechatReplyParser {
      * phone's current year. Null when no tag parses into a real date.
      */
     fun extractCurrentTime(reply: String): Long? {
-        // Read the phone's year up front: the parse Calendar is clear()ed before set(), and a
-        // field read on a cleared calendar is garbage.
-        val thisYear = Calendar.getInstance().get(Calendar.YEAR)
+        // 没有年份的标签回落到系统年（少见兜底）。古代/架空世界观的标签都会带自己的数字年，
+        // 这里不再把 2001 年以前当成"笔误"丢掉——公元 698 就是合法的负毫秒。
+        val fallbackYear = Calendar.getInstance().get(Calendar.YEAR)
+        val zone = ZoneId.systemDefault()
         return CURRENT_TIME_TAG.findAll(THINK_BLOCK.replace(reply, " "))
             .map { m ->
                 runCatching {
-                    Calendar.getInstance().apply {
-                        isLenient = false
-                        clear()
-                        set(
-                            m.groupValues[1].toIntOrNull() ?: thisYear,
-                            m.groupValues[2].toInt() - 1, m.groupValues[3].toInt(),
-                            m.groupValues[4].toInt(), m.groupValues[5].toInt(), m.groupValues[6].toIntOrNull() ?: 0,
-                        )
-                    }.timeInMillis
+                    val yearRaw = m.groupValues[2].toIntOrNull()
+                    val year = when {
+                        yearRaw == null -> fallbackYear
+                        // 公元前 N 年 = ISO 前推格里历的 (1 - N) 年（ISO 有 0 年）。
+                        m.groupValues[1].isNotBlank() -> 1 - yearRaw
+                        else -> yearRaw
+                    }
+                    LocalDateTime.of(
+                        year,
+                        m.groupValues[3].toInt(),
+                        m.groupValues[4].toInt(),
+                        m.groupValues[5].toInt(),
+                        m.groupValues[6].toInt(),
+                        m.groupValues[7].toIntOrNull() ?: 0,
+                    ).atZone(zone).toInstant().toEpochMilli()
                 }.getOrNull()
             }
             .filterNotNull()
-            .filter { it >= MIN_PLAUSIBLE_TIME }
             .maxOrNull()
     }
 
@@ -1001,16 +1010,15 @@ object WechatReplyParser {
         val text = THINK_BLOCK.replace(reply, " ")
         var latest: Long? = null
         var sharedDate: ParsedTime? = null
+        val zone = ZoneId.systemDefault()
         fun offer(time: ParsedTime?) {
             if (time == null || time.year <= 0) return
+            // java.time 前推格里历，和 [extractCurrentTime] 同一套历法；不再按 2001 下限丢古代时间。
             val millis = runCatching {
-                Calendar.getInstance().apply {
-                    isLenient = false
-                    clear()
-                    set(time.year, time.month - 1, time.day, time.hour, time.minute, 0)
-                }.timeInMillis
+                LocalDateTime.of(time.year, time.month, time.day, time.hour, time.minute)
+                    .atZone(zone).toInstant().toEpochMilli()
             }.getOrNull() ?: return
-            if (millis >= MIN_PLAUSIBLE_TIME && (latest == null || millis > latest!!)) latest = millis
+            if (latest == null || millis > latest!!) latest = millis
         }
         for (block in extractReplyBlocks(text)) {
             // The date every line of the block is read on; a block without one dates nothing.
@@ -1379,7 +1387,7 @@ object WechatReplyParser {
      * floor's own end ([floorTime]); zero otherwise.
      */
     fun midnightShiftMs(lines: List<ParsedLine>, lastMessageMillis: Long, floorTime: Long): Long {
-        if (lastMessageMillis <= 0L) return 0L
+        if (lastMessageMillis == 0L) return 0L
         val first = lines.firstNotNullOfOrNull { it.time }?.takeIf { it.month > 0 } ?: return 0L
         val at = Calendar.getInstance()
         at.isLenient = false

@@ -348,7 +348,7 @@ class WechatVideoCallPromptTest {
 
     @Test fun `ending a call twice keeps a single duration record`() {
         val d0 = WechatReplyAssembler.withNewCall(
-            data(contact("p1", "林雨")).copy(nowMillis = 0L),
+            data(contact("p1", "林雨")).copy(nowMillis = WX_TIME_UNSYNCED),
             WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
         )
         val once = WechatReplyAssembler.withEndedCall(
@@ -366,7 +366,7 @@ class WechatVideoCallPromptTest {
 
     @Test fun `ending a call writes the duration record with the call id`() {
         val d0 = WechatReplyAssembler.withNewCall(
-            data(contact("p1", "林雨")).copy(nowMillis = 0L),
+            data(contact("p1", "林雨")).copy(nowMillis = WX_TIME_UNSYNCED),
             WxVideoCall(id = "call-1", contactId = "p1", direction = WX_CALL_DIRECTION_OUT, startedAtMillis = 1000L, endedAtMillis = 0L, durationSec = 0),
         )
         // 时长是独立入参（真实秒数），不再从 endedAt - startedAt 反推。

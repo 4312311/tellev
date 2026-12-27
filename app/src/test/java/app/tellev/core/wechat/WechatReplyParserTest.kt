@@ -1223,4 +1223,47 @@ class WechatReplyParserTest {
     assertEquals("[image]主提示词[/image]", line.text)
     assertEquals("透视提示词", line.xrayPrompt)
 }
+
+    // ----------------------------------------------------------------------
+    // 古代世界观的时间标签（2026-12-27）
+    // ----------------------------------------------------------------------
+
+    private fun ancient(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+        java.time.LocalDateTime.of(year, month, day, hour, minute)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test fun `ancient year tag parses instead of being dropped by the old 2001 floor`() {
+        assertEquals(
+            ancient(698, 3, 7, 16, 0),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>0698-03-07 16:00</CurrentDateTime>"),
+        )
+        // 三位年份（模型省掉前导零）同样认。
+        assertEquals(
+            ancient(698, 3, 7, 16, 0),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>698-03-07 16:00</CurrentDateTime>"),
+        )
+    }
+
+    @Test fun `BC tag parses as a proleptic negative year`() {
+        assertEquals(
+            ancient(-107, 3, 7, 16, 0),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>前108-03-07 16:00</CurrentDateTime>"),
+        )
+        assertEquals(
+            ancient(-107, 3, 7, 16, 0),
+            WechatReplyParser.extractCurrentTime("<CurrentDateTime>公元前108年3月7日 16:00</CurrentDateTime>"),
+        )
+    }
+
+    @Test fun `timeTagText trims leading zeros and round-trips ancient years`() {
+        val tag = WechatReplyParser.timeTagText(ancient(698, 3, 7, 16, 0))
+        assertTrue(tag, tag.contains("698-03-07 16:00"))
+        assertFalse(tag, tag.contains("0698"))
+        assertEquals(ancient(698, 3, 7, 16, 0), WechatReplyParser.extractCurrentTime(tag))
+    }
+
+    @Test fun `latestBlockTime dates an ancient block instead of rejecting it`() {
+        val reply = "<wechat date=\"0698-03-07\" chatType=\"私聊\" chatName=\"某人\">\n[16:00] 你好\n</wechat>"
+        assertNotNull(WechatReplyParser.latestBlockTime(reply))
+    }
 }

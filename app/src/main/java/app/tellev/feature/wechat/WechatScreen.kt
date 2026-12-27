@@ -660,6 +660,11 @@ private fun WechatScreenContent(
                     showNearby = false
                     showMap = true
                 },
+                // 地图还没生成时附近页三按钮的统一提醒 → 「去地图」直接打开地图页生成一次。
+                onOpenMap = {
+                    showNearby = false
+                    showMap = true
+                },
             )
         }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。
@@ -1015,7 +1020,7 @@ internal fun WechatChatListPage(
     val yesterday = stringResource(R.string.wx_time_yesterday)
     val locale = Locale.getDefault()
     // 「现在」一律用手机的共享时钟；未同步时回退系统时间。
-    val nowMillis = timeSync.clockMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+    val nowMillis = timeSync.clockMillis.takeIf { app.tellev.core.wechat.wxTimeKnown(it) } ?: System.currentTimeMillis()
     val chats = data.mainChats.sortedWith(
         compareByDescending<WxChat> { it.pinned }
             .thenByDescending { it.messages.lastOrNull()?.createdAtMillis ?: 0L },
@@ -1262,7 +1267,7 @@ internal fun WechatClockHeader(
             val aiBusy by viewModel.aiTimeBusy.collectAsState()
             WechatTimeBanner(
                 stale = timeSync.state == WechatViewModel.TimeSyncState.STALE,
-                clockText = if (timeSync.clockMillis > 0L) formatPhoneClock(timeSync.clockMillis) else "",
+                clockText = if (app.tellev.core.wechat.wxTimeKnown(timeSync.clockMillis)) formatPhoneClock(timeSync.clockMillis) else "",
                 hasContacts = hasContacts,
                 busy = aiBusy,
                 onSetTime = onSetTime,
@@ -1328,7 +1333,7 @@ internal fun WechatTimeDialog(
     if (!visible) return
     // 从当前手机时钟（没有就是现实此刻）出发：控件只改它，不再手打格式。
     val seed = remember { java.util.Calendar.getInstance().apply {
-        if (initialMillis > 0L) timeInMillis = initialMillis
+        if (app.tellev.core.wechat.wxTimeKnown(initialMillis)) timeInMillis = initialMillis
     } }
     var dateMillis by remember {
         mutableStateOf(utcDateMillis(seed.get(java.util.Calendar.YEAR), seed.get(java.util.Calendar.MONTH), seed.get(java.util.Calendar.DAY_OF_MONTH)))
@@ -1366,7 +1371,7 @@ internal fun WechatTimeDialog(
     )
 
     if (showDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis, yearRange = 1..3000)
         androidx.compose.material3.DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
