@@ -991,9 +991,10 @@ internal object WxMapCityMath {
             }
         }
 
-        // ⑪ 每个街区的楼体 / 树 / 贴地装饰。
+        // ⑪ 每个街区的楼体 / 树 / 贴地装饰（古代 / 修仙 / 西幻一族走古代模板，十期）。
+        val ancient = WxMapTheme.isAncient(map.theme)
         val props = LinkedHashMap<String, WxPlaceProps>()
-        for (blk in blocks) props[blk.item.name] = placeProps(blk)
+        for (blk in blocks) props[blk.item.name] = placeProps(blk, ancient)
 
         val parcels = blocks.map { WxParcelBlock(it.item.name, it.item.type, it.poly, it.theta, it.box, it.cx, it.cy) }
         return WxMapCity(
@@ -1034,14 +1035,24 @@ internal object WxMapCityMath {
     private val HOSPITAL_ACCENT = WxBoxAccent(0xFFFAFBFD, 0xFFE4EBF2, 0xFFCAD5E2)
     private val BAR_ACCENT = WxBoxAccent(0xFFDFC8BC, 0xFFBE9E90, 0xFF9F7E72)
     private val CINEMA_ACCENT = WxBoxAccent(0xFFDDD7EC, 0xFFBDB4D4, 0xFF9E94B8)
+    /** 十期扩组：写字楼冷玻璃 / 砖楼暖褐，玻璃楼不再全是同一个蓝。 */
+    private val OFFICE_ACCENT = WxBoxAccent(0xFFD9E4EE, 0xFFAEC3D6, 0xFF8FA9C0)
+    private val BRICK_ACCENT = WxBoxAccent(0xFFEADCC8, 0xFFD4BA9C, 0xFFB89B78)
+
+    /** 古代主殿 / 讲堂的等级瓦色：朱红 vs 民居青灰（十期，屋顶不再全城一个颜色）。 */
+    private const val ROOF_HALL_RED = 0xFF8A4A3CL
+    private const val ROOF_SECT_GLAZE = 0xFF4F6E84L
 
     /**
      * 楼型模板（九期二期：同类 2~3 个变体，按地点名哈希选，同图两次一致）。
      * 全部在内切框的归一化坐标里摆：du / dv ∈ [-0.5, 0.5] 是中心偏移，wFrac / dFrac 是占内切框宽 / 深的比例。
      * 变体设计的参考是用户给的手绘风设计图：医院有 H 形 / T 形 / 双塔，商务有双塔 + 裙房 / L 形塔，
      * 公寓有平行板楼 / 围合 / L 形，宅邸有主副栋 / 回字 / 主楼 + 双翼。
+     *
+     * 十期：[ancient] = 古代 / 修仙 / 西幻一族——现代类型归到对应古代形态（COMMON 组不再画
+     * 操场 / 停车场 / 遮阳棚），楼朝向 / 高度带小抖动，主殿给重檐 / 台基 / 等级瓦色。
      */
-    private fun placeProps(blk: Block): WxPlaceProps {
+    private fun placeProps(blk: Block, ancient: Boolean): WxPlaceProps {
         val p = blk.item
         val rng = Lcg(p.hash)
         val variant = p.hash % 3
@@ -1056,15 +1067,60 @@ internal object WxMapCityMath {
         val trees = ArrayList<WxTree>()
         val decals = ArrayList<WxGroundDecal>()
 
-        /** 在内切框里按归一化偏移摆一栋楼（宽 / 深按框的比例，有上下限）。 */
-        fun addBox(du: Float, dv: Float, wFrac: Float, dFrac: Float, h: Float, style: String = WxBoxProp.STYLE_NORMAL, roof: String? = null, accent: WxBoxAccent? = null) {
+        /** 在内切框里按归一化偏移摆一栋楼（宽 / 深按框的比例，有上下限）。
+         *  roofAxis / roofTier / plinth / roofColor 十期新增，语义见 [WxBoxProp]；-1 = 自动（近方形古代楼随机翻屋脊）。 */
+        fun addBox(
+            du: Float,
+            dv: Float,
+            wFrac: Float,
+            dFrac: Float,
+            h: Float,
+            style: String = WxBoxProp.STYLE_NORMAL,
+            roof: String? = null,
+            accent: WxBoxAccent? = null,
+            roofAxis: Int = -1,
+            roofTier: Boolean = false,
+            plinth: Boolean = false,
+            roofColor: Long? = null,
+        ) {
             // 上限按原型放宽一档：我们的街区比原型大，楼要撑得住地块（否则满地空园区）。
             val w = max(18f, min(wFrac * uAvail, 160f))
             val d = max(16f, min(dFrac * vAvail, 100f))
             val u = uC + du * uAvail
             val v = vC + dv * vAvail
+            // 高度 ±8% 抖动 + 朝向 ±2° 抖动：同一街区里楼不再像尺子排出来的（重檐主殿保持精确定高）。
+            val hh = if (roofTier) h else h * (0.92f + rng.next() * 0.16f)
+            val thetaJ = if (ancient) 0f else (rng.next() - 0.5f) * 0.07f
+            val axis = if (roofAxis >= 0) roofAxis
+            else if (
+                ancient && style != WxBoxProp.STYLE_GLASS && !roofTier &&
+                max(w, d) / min(w, d).coerceAtLeast(1f) < 1.45f && rng.next() < 0.5f
+            ) {
+                1
+            } else {
+                0
+            }
             val pt = warp(fromLocal(WxPoint(u, v), theta))
-            boxes += WxBoxProp(u, v, w, d, h, theta, baseY = pt.y + d * 0.35f, style = style, roof = roof, accent = accent)
+            boxes += WxBoxProp(
+                u, v, w, d, hh, theta + thetaJ,
+                baseY = pt.y + d * 0.35f,
+                style = style, roof = roof, accent = accent,
+                roofAxis = axis, roofTier = roofTier, plinth = plinth, roofColor = roofColor,
+            )
+        }
+
+        // 古代 / 修仙 / 西幻：现代类型归到对应古代形态（贴模板不穿帮）。
+        val effectiveType = if (ancient) {
+            when (p.type) {
+                "restaurant", "bar", "cafe", "shop" -> "teahouse"
+                "cinema" -> "stage"
+                "gym" -> "arena"
+                "hotel", "apartment", "station" -> "inn"
+                "hospital" -> "clinic"
+                else -> p.type
+            }
+        } else {
+            p.type
         }
 
         fun addTree(du: Float, dv: Float, r: Float) {
@@ -1080,7 +1136,7 @@ internal object WxMapCityMath {
             decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, uAvail * wFrac, vAvail * dFrac, theta)
         }
 
-        when (p.type) {
+        when (effectiveType) {
             "apartment", "hotel" -> {
                 val big = p.size == WxMapPlaceSizes.L || min(uAvail, vAvail) > 132f
                 when {
@@ -1173,7 +1229,16 @@ internal object WxMapCityMath {
                     )
                 }
             }
-            "school" -> when (variant) {
+            "school" -> if (ancient) {
+                // 书院 / 太学（十期）：围墙 + 门楼 + 大成殿（重檐朱瓦 + 台基）+ 两侧厢房 + 古树，没有操场。
+                plaza(0.9f, 0.84f)
+                decals += WxGroundDecal(WxGroundDecal.WALL_RING, uC, vC, uAvail * 0.94f, vAvail * 0.88f, theta)
+                addBox(0f, -0.34f, 0.32f, 0.12f, 13f)
+                addBox(0f, 0.02f, 0.5f, 0.26f, 24f, roofTier = true, plinth = true, roofColor = ROOF_HALL_RED)
+                addBox(-0.32f, 0.06f, 0.2f, 0.26f, 15f)
+                addBox(0.32f, 0.06f, 0.2f, 0.26f, 15f)
+                addTrees(Triple(-0.4f, -0.26f, 9f), Triple(0.4f, -0.24f, 8.5f), Triple(0f, 0.36f, 7.5f))
+            } else when (variant) {
                 // v1 工字：上板 + 两条竖板，操场在一侧。
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.TRACK, uC + uAvail * 0.26f, vC + vAvail * 0.22f, uAvail * 0.40f, vAvail * 0.52f, theta)
@@ -1221,7 +1286,7 @@ internal object WxMapCityMath {
                 1 -> {
                     plaza(0.9f, 0.86f)
                     addBox(0.06f, 0.16f, 0.64f, 0.30f, 20f)
-                    addBox(-0.24f, -0.10f, 0.24f, 0.56f, 60f, WxBoxProp.STYLE_GLASS)
+                    addBox(-0.24f, -0.10f, 0.24f, 0.56f, 60f, WxBoxProp.STYLE_GLASS, accent = OFFICE_ACCENT)
                     addBox(0.12f, -0.30f, 0.44f, 0.18f, 48f, WxBoxProp.STYLE_GLASS)
                     addTrees(Triple(0.40f, 0.28f, 7.5f), Triple(-0.42f, 0.32f, 7.5f))
                 }
@@ -1229,18 +1294,25 @@ internal object WxMapCityMath {
                 2 -> {
                     plaza(0.92f, 0.88f)
                     addBox(0f, 0.14f, 0.72f, 0.34f, 22f)
-                    addBox(0.02f, -0.14f, 0.40f, 0.38f, 64f, WxBoxProp.STYLE_GLASS, roof = WxBoxProp.ROOF_SKYLIGHT)
+                    addBox(0.02f, -0.14f, 0.40f, 0.38f, 64f, WxBoxProp.STYLE_GLASS, roof = WxBoxProp.ROOF_SKYLIGHT, accent = OFFICE_ACCENT)
                     addTrees(Triple(-0.40f, -0.26f, 7.5f), Triple(0.40f, -0.30f, 7.5f))
                 }
                 // v0 双玻璃塔。
                 else -> {
                     plaza(0.88f, 0.84f)
-                    addBox(-0.16f, -0.10f, 0.32f, 0.28f, 56f, WxBoxProp.STYLE_GLASS)
+                    addBox(-0.16f, -0.10f, 0.32f, 0.28f, 56f, WxBoxProp.STYLE_GLASS, accent = OFFICE_ACCENT)
                     addBox(0.20f, 0.12f, 0.28f, 0.26f, 42f, WxBoxProp.STYLE_GLASS)
                     addTrees(Triple(-0.38f, 0.28f, 7.5f), Triple(0.38f, -0.28f, 7.5f))
                 }
             }
-            "market" -> when (variant) {
+            "market" -> if (ancient) {
+                // 市集（十期）：硬质广场 + 两排对向摊棚 + 市门牌楼，没有停车场和车位线。
+                plaza(0.94f, 0.9f)
+                decals += WxGroundDecal(WxGroundDecal.STALL_ROW, uC, vC - vAvail * 0.16f, theta = theta, len = uAvail * 0.68f)
+                decals += WxGroundDecal(WxGroundDecal.STALL_ROW, uC, vC + vAvail * 0.2f, theta = theta, len = uAvail * 0.68f)
+                addBox(0f, -0.4f, 0.3f, 0.12f, 13f)
+                addTrees(Triple(-0.42f, 0.38f, 7f), Triple(0.42f, 0.4f, 7f))
+            } else when (variant) {
                 // v1 U 形：两竖一横，中间是停车场。
                 1 -> {
                     plaza(0.92f, 0.88f)
@@ -1283,7 +1355,7 @@ internal object WxMapCityMath {
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.OPEN_PLAZA, uC, vC, min(110f, uAvail * 0.9f), min(90f, vAvail * 0.86f), theta)
                     decals += WxGroundDecal(WxGroundDecal.CAFE_TABLES, uC - uAvail * 0.14f, vC + 22f, theta = theta)
-                    addBox(-0.12f, -0.10f, 0.44f, 0.28f, 18f, roof = WxBoxProp.ROOF_AWNING, accent = VILLA_ACCENT)
+                    addBox(-0.12f, -0.10f, 0.44f, 0.28f, 18f, roof = WxBoxProp.ROOF_AWNING, accent = BRICK_ACCENT)
                     addBox(0.30f, 0.16f, 0.20f, 0.24f, 14f, WxBoxProp.STYLE_GLASS)
                     addTrees(Triple(-0.36f, 0.20f, 7f))
                 }
@@ -1359,12 +1431,12 @@ internal object WxMapCityMath {
                 }
             }
             "sect" -> when (variant) {
-                // v1 中轴大殿 + 双塔。
+                // v1 中轴大殿 + 双塔（十期：大殿重檐 + 青琉璃瓦 + 台基）。
                 1 -> {
                     plaza(0.96f, 0.90f)
-                    addBox(0f, -0.10f, 0.46f, 0.30f, 34f)
-                    addBox(-0.34f, 0.18f, 0.16f, 0.16f, 30f)
-                    addBox(0.34f, 0.18f, 0.16f, 0.16f, 30f)
+                    addBox(0f, -0.10f, 0.46f, 0.30f, 34f, roofTier = true, plinth = true, roofColor = ROOF_SECT_GLAZE)
+                    addBox(-0.34f, 0.18f, 0.16f, 0.16f, 30f, roofTier = true)
+                    addBox(0.34f, 0.18f, 0.16f, 0.16f, 30f, roofTier = true)
                     addBox(0f, -0.40f, 0.30f, 0.10f, 13f)
                     addTrees(Triple(-0.42f, -0.36f, 8f), Triple(0.42f, -0.36f, 8f))
                 }
@@ -1372,7 +1444,7 @@ internal object WxMapCityMath {
                 else -> {
                     plaza(0.96f, 0.90f)
                     decals += WxGroundDecal(WxGroundDecal.RAISED_STAGE, uC, vC - vAvail * 0.16f, uAvail * 0.56f, vAvail * 0.34f, theta)
-                    addBox(0f, -0.18f, 0.44f, 0.26f, 32f)
+                    addBox(0f, -0.18f, 0.44f, 0.26f, 32f, roofTier = true, roofColor = ROOF_SECT_GLAZE)
                     addBox(-0.34f, 0.10f, 0.20f, 0.26f, 18f)
                     addBox(0.34f, 0.10f, 0.20f, 0.26f, 18f)
                     addBox(0f, -0.42f, 0.28f, 0.10f, 12f)
@@ -1387,11 +1459,11 @@ internal object WxMapCityMath {
                 addTrees(Triple(-0.36f, 0.30f, 8f), Triple(0.40f, -0.06f, 7f), Triple(-0.30f, -0.10f, 6.5f))
             }
             "yamen" -> when (variant) {
-                // v1 门楼 + 中堂 + 后堂 + 围墙。
+                // v1 门楼 + 中堂（十期：重檐朱瓦 + 台基）+ 后堂 + 围墙。
                 1 -> {
                     decals += WxGroundDecal(WxGroundDecal.WALL_RING, uC, vC, uAvail * 0.94f, vAvail * 0.88f, theta)
                     addBox(0f, -0.34f, 0.36f, 0.14f, 15f)
-                    addBox(0f, -0.04f, 0.52f, 0.24f, 22f)
+                    addBox(0f, -0.04f, 0.52f, 0.24f, 22f, roofTier = true, plinth = true, roofColor = ROOF_HALL_RED)
                     addBox(0f, 0.30f, 0.40f, 0.18f, 19f)
                     addTrees(Triple(-0.30f, 0.12f, 7.5f), Triple(0.30f, 0.12f, 7.5f))
                 }
@@ -1513,20 +1585,20 @@ internal object WxMapCityMath {
                 }
             }
             "temple" -> when (variant) {
-                // v1 山门 + 主殿 + 双塔。
+                // v1 山门 + 主殿（十期：重檐朱瓦 + 台基）+ 双塔。
                 1 -> {
                     plaza(0.92f, 0.86f)
                     addBox(0f, -0.38f, 0.32f, 0.12f, 13f)
-                    addBox(0f, -0.02f, 0.46f, 0.26f, 26f)
-                    addBox(-0.32f, 0.26f, 0.14f, 0.14f, 24f)
-                    addBox(0.32f, 0.26f, 0.14f, 0.14f, 24f)
+                    addBox(0f, -0.02f, 0.46f, 0.26f, 26f, roofTier = true, plinth = true, roofColor = ROOF_HALL_RED)
+                    addBox(-0.32f, 0.26f, 0.14f, 0.14f, 24f, roofTier = true)
+                    addBox(0.32f, 0.26f, 0.14f, 0.14f, 24f, roofTier = true)
                     addTrees(Triple(-0.40f, -0.30f, 8f), Triple(0.40f, -0.30f, 8f))
                 }
                 // v0 山门 + 主殿 + 钟楼。
                 else -> {
                     plaza(0.9f, 0.84f)
                     addBox(0f, -0.30f, 0.30f, 0.12f, 13f)
-                    addBox(0f, 0.02f, 0.42f, 0.24f, 24f)
+                    addBox(0f, 0.02f, 0.42f, 0.24f, 24f, roofTier = true, roofColor = ROOF_HALL_RED)
                     addBox(0.30f, 0.30f, 0.16f, 0.14f, 18f)
                     addTrees(Triple(-0.36f, -0.26f, 7.5f), Triple(-0.36f, 0.28f, 7f))
                 }

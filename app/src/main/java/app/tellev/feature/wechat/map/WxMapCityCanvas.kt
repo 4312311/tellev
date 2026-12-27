@@ -138,8 +138,10 @@ internal fun DrawScope.drawCityBaseMap(
             translate(view.offsetX, view.offsetY)
             scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
         }) {
-            drawSea(city, cc, textMeasurer)
+            drawSea(city, cc, textMeasurer, ancient = WxMapTheme.isAncient(theme))
             drawRoads(city, cc, roadMode, roadDash)
+            // 路压过河的地方补桥面（十期）：甲板加宽 + 两侧栏杆线，不再是「路直接踩水」。
+            layout.river?.let { drawBridges(city, it.points, it.width, cc) }
             for (blk in city.parcels) {
                 val props = city.props[blk.placeName] ?: continue
                 val a = dimAlpha(blk.placeName, dimmed)
@@ -383,7 +385,7 @@ private fun DrawScope.drawHills(city: WxMapCity, cc: WxMapCityColors) {
 /** 海岸线朝海方向的符号：E / S 海在正方向，W / N 海在负方向。 */
 private fun seaward(side: String): Float = if (side == "E" || side == "S") 1f else -1f
 
-private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer) {
+private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors, textMeasurer: TextMeasurer, ancient: Boolean = false) {
     val sea = city.sea ?: return
     val side = sea.side
     val vertical = side == "E" || side == "W"
@@ -429,9 +431,10 @@ private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors, textMeasurer
         k++
         t += 72f
     }
-    // 码头 + 小船（三个固定位置，沿垂直海岸方向伸进海里）。
-    for ((frac, dockLen) in listOf(0.28f to 82f, 0.47f to 68f, 0.65f to 60f)) {
-        val mid = axisLen * frac
+    // 码头 + 小船（沿岸三个泊位，位置按泊位序号确定性抖动，十期：每张图的码头不再一模一样）。
+    for ((idx, pair) in listOf(0.28f to 82f, 0.47f to 68f, 0.65f to 60f).withIndex()) {
+        val (frac, dockLen) = pair
+        val mid = axisLen * frac + (idx - 1) * 46f
         val c = coastCoordAt(sea, mid) + 8f * sw
         if (vertical) {
             val x0 = if (sw > 0f) c else c - dockLen
@@ -439,14 +442,14 @@ private fun DrawScope.drawSea(city: WxMapCity, cc: WxMapCityColors, textMeasurer
             drawRect(Color(0xFFE6DCCB), Offset(x0, mid), Size(dockLen, 13f))
             val endX = if (sw > 0f) x0 + dockLen - 11f else x0
             drawRect(Color(0xFFE6DCCB), Offset(endX, mid - 18f), Size(11f, 49f))
-            drawOval(Color.White, topLeft = Offset(x0 + dockLen * 0.52f - 12f, mid - 14.5f), size = Size(24f, 9f))
+            drawBoat(Offset(x0 + dockLen * 0.52f, mid), alongX = true, ancient = ancient, cc = cc, alpha = 1f)
         } else {
             val y0 = if (sw > 0f) c else c - dockLen
             drawRect(cc.shadow, Offset(mid + 4f, y0 + 4f), Size(13f, dockLen))
             drawRect(Color(0xFFE6DCCB), Offset(mid, y0), Size(13f, dockLen))
             val endY = if (sw > 0f) y0 + dockLen - 11f else y0
             drawRect(Color(0xFFE6DCCB), Offset(mid - 18f, endY), Size(49f, 11f))
-            drawOval(Color.White, topLeft = Offset(mid - 4.5f, y0 + dockLen * 0.52f - 12f), size = Size(9f, 24f))
+            drawBoat(Offset(mid, y0 + dockLen * 0.52f), alongX = false, ancient = ancient, cc = cc, alpha = 1f)
         }
     }
     // 浪花：6 道弧线，沿海岸排（横海边把整组转 90°）。
@@ -493,6 +496,70 @@ private fun coastXAt(sea: WxSeaShape, y: Float): Float {
     // 采样从 -120 起每 22px 一个点。
     val i = ((y + 120f) / 22f).roundToInt().coerceIn(0, sea.coast.size - 1)
     return sea.coast[i].x
+}
+
+/** 泊在码头边的小船（十期）：船体换主题木色椭圆；古代画乌篷（中间一道篷），现代画小白帆。 */
+private fun DrawScope.drawBoat(center: Offset, alongX: Boolean, ancient: Boolean, cc: WxMapCityColors, alpha: Float) {
+    val hull = cc.treeTrunk.a(alpha)
+    if (alongX) {
+        drawOval(hull, topLeft = Offset(center.x - 15f, center.y - 4.5f), size = Size(30f, 9f))
+        if (ancient) {
+            drawOval(cc.bldgTop.a(alpha), topLeft = Offset(center.x - 7f, center.y - 3.5f), size = Size(14f, 7f))
+        } else {
+            drawOval(Color.White.copy(alpha = 0.9f * alpha), topLeft = Offset(center.x - 8f, center.y - 7f), size = Size(16f, 5.5f))
+        }
+    } else {
+        drawOval(hull, topLeft = Offset(center.x - 4.5f, center.y - 15f), size = Size(9f, 30f))
+        if (ancient) {
+            drawOval(cc.bldgTop.a(alpha), topLeft = Offset(center.x - 3.5f, center.y - 7f), size = Size(7f, 14f))
+        } else {
+            drawOval(Color.White.copy(alpha = 0.9f * alpha), topLeft = Offset(center.x - 7f, center.y - 8f), size = Size(5.5f, 16f))
+        }
+    }
+}
+
+/**
+ * 路与河的交点补桥面（十期）：沿路方向铺一条比路面更宽的甲板（两端压出河岸）+ 两侧栏杆细线，
+ * 路过河不再像直接踩在水上。交点用归一化河线折算回世界像素后逐段求交，一段路最多补一座桥。
+ */
+private fun DrawScope.drawBridges(city: WxMapCity, riverNorm: List<WxPoint>, riverWidthNorm: Float, cc: WxMapCityColors) {
+    if (riverNorm.size < 2) return
+    val river = riverNorm.map { WxPoint(it.x * WxMapWorld.W, it.y * WxMapWorld.H) }
+    val halfW = (riverWidthNorm * WxMapWorld.W).coerceIn(8f, 46f) / 2f + 8f
+    for (r in city.roadSegs) {
+        if (r.alpha < 0.4f) continue
+        val len = hypot(r.b.x - r.a.x, r.b.y - r.a.y).coerceAtLeast(1f)
+        val dx = (r.b.x - r.a.x) / len
+        val dy = (r.b.y - r.a.y) / len
+        for (i in 0 until river.size - 1) {
+            val t = segCrossT(r.a, r.b, river[i], river[i + 1]) ?: continue
+            val px = r.a.x + (r.b.x - r.a.x) * t
+            val py = r.a.y + (r.b.y - r.a.y) * t
+            val a = Offset(px - dx * halfW, py - dy * halfW)
+            val b = Offset(px + dx * halfW, py + dy * halfW)
+            drawLine(cc.roadCase, a, b, 21.5f, cap = StrokeCap.Butt)
+            drawLine(cc.roadFill, a, b, 17f, cap = StrokeCap.Butt)
+            val nx = -dy
+            val ny = dx
+            val railColor = Color.Black.copy(alpha = 0.20f)
+            drawLine(railColor, Offset(a.x + nx * 9.5f, a.y + ny * 9.5f), Offset(b.x + nx * 9.5f, b.y + ny * 9.5f), 1.2f)
+            drawLine(railColor, Offset(a.x - nx * 9.5f, a.y - ny * 9.5f), Offset(b.x - nx * 9.5f, b.y - ny * 9.5f), 1.2f)
+            break
+        }
+    }
+}
+
+/** 线段 [a,b] 与 [c,d] 的交点参数 t（沿 a→b），不相交返回 null。 */
+private fun segCrossT(a: WxPoint, b: WxPoint, c: WxPoint, d: WxPoint): Float? {
+    val rx = b.x - a.x
+    val ry = b.y - a.y
+    val sx = d.x - c.x
+    val sy = d.y - c.y
+    val den = rx * sy - ry * sx
+    if (kotlin.math.abs(den) < 1e-9f) return null
+    val t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den
+    val u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den
+    return if (t in 0f..1f && u in 0f..1f) t else null
 }
 
 /** 横向海（S / N）：海岸线在某个横向位置的纵坐标。 */
@@ -735,7 +802,23 @@ private fun DrawScope.drawDecal(d: WxGroundDecal, cc: WxMapCityColors, alpha: Fl
                 }
             }
         }
-        // ---- 古代 / 修仙专属装饰（2026-12-26） ----
+        // ---- 古代 / 修仙专属装饰（2026-12-26；十期加市集摊棚） ----
+        WxGroundDecal.STALL_ROW -> {
+            val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
+            withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
+                // 一排小摊棚：棚布相间两色 + 白条纹 + 前沿摊台，读起来是赶集的摊子。
+                var x = -d.len / 2f
+                var i = 0
+                while (x + 14f <= d.len / 2f) {
+                    val canopy = if (i % 2 == 0) cc.bldgLeft else cc.bldgRight
+                    drawRoundRect(canopy.a(alpha * 0.92f), Offset(x, -6f), Size(13f, 11f), CornerRadius(2f))
+                    drawRect(Color.White.copy(alpha = 0.4f * alpha), Offset(x + 2.5f, -6f), Size(2.5f, 11f))
+                    drawRect(cc.paving.a(alpha * 0.9f), Offset(x + 1f, 5f), Size(11f, 4f))
+                    x += 17f
+                    i++
+                }
+            }
+        }
         WxGroundDecal.WALL_RING -> {
             val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(d.u, d.v), d.theta))
             withTransform({ translate(c.x, c.y); rotate(d.theta * 180f / PI.toFloat(), pivot = Offset.Zero) }) {
@@ -831,6 +914,15 @@ private fun DrawScope.drawBox25D(
 ) {
     val pts = boxCorners(b.u, b.v, b.w, b.d, b.theta).map { Offset(it.x, it.y) }
     val h = b.h
+    // 台基（十期）：脚下先铺一圈露出地面的基座，大殿 / 讲堂有体量感；楼体投影随后压上来。
+    if (b.plinth) {
+        val pBase = boxCorners(b.u, b.v, b.w + 9f, b.d + 9f, b.theta).map { Offset(it.x, it.y) }
+        val pTop = pBase.map { Offset(it.x, it.y - 4.5f) }
+        fillPoly(pBase, cc.shadow.a(alpha))
+        fillPoly(pTop, cc.paving.a(alpha * 0.95f))
+        strokePoly(pTop, Color.Black.copy(alpha = 0.14f * alpha), 1f)
+        fillPoly(pTop.map { Offset(it.x + 3f, it.y + 2.5f) }, cc.paving.a(alpha * 0.85f))
+    }
     val shX = h * 0.44f
     val shY = h * 0.26f
     fillPoly(pts.map { Offset(it.x + shX, it.y + shY) }, cc.shadow.a(alpha))
@@ -855,16 +947,21 @@ private fun DrawScope.drawBox25D(
                 val cols = max(1, (edgeLen / 9.5f).toInt())
                 val lineColor = (if (glass) cc.glassLine else cc.windowLine).a(alpha)
                 val strokeWidth = if (glass) 1.25f else 1.05f
-                for (f in 1..floors) {
-                    val fy = (f / (floors + 0.6f)) * h
-                    if (glass) {
+                if (glass) {
+                    // 玻璃楼改竖条幕墙（十期）：竖向玻璃肋沿楼高拉通，比一层一条横梁更像幕墙。
+                    val mullions = max(2, (edgeLen / 14f).toInt())
+                    for (c in 0 until mullions) {
+                        val u0 = (c + 0.5f) / mullions
                         drawLine(
                             lineColor,
-                            Offset(p1.x + (p2.x - p1.x) * 0.06f, p1.y - fy + (p2.y - p1.y) * 0.06f),
-                            Offset(p1.x + (p2.x - p1.x) * 0.94f, p1.y - fy + (p2.y - p1.y) * 0.94f),
+                            Offset(p1.x + (p2.x - p1.x) * u0, p1.y + (p2.y - p1.y) * u0),
+                            Offset(p1.x + (p2.x - p1.x) * u0, p1.y - h + (p2.y - p1.y) * u0),
                             strokeWidth,
                         )
-                    } else {
+                    }
+                } else {
+                    for (f in 1..floors) {
+                        val fy = (f / (floors + 0.6f)) * h
                         for (c in 0 until cols) {
                             val u0 = (c + 0.22f) / cols
                             val u1 = (c + 0.78f) / cols
@@ -887,18 +984,42 @@ private fun DrawScope.drawBox25D(
     val pitched = b.style == WxBoxProp.STYLE_VILLA ||
         (roofStyle != WxMapRoofStyle.MODERN && b.style == WxBoxProp.STYLE_NORMAL)
     if (pitched) {
-        // 坡屋顶：屋脊沿 u 方向，两坡一明一暗。现代主题的宅院沿用暖褐瓦；
-        // 古代 / 修仙 / 西幻主题的普通楼体按色板的楼顶色（青瓦 / 砖红）画。
-        val base = if (roofStyle == WxMapRoofStyle.MODERN) Color(0xFFB88B6A) else col.top
-        val ridgeH = min(15f, min(b.w, b.d) * 0.38f)
-        val midA = Offset((top[0].x + top[3].x) * 0.5f, (top[0].y + top[3].y) * 0.5f - ridgeH)
-        val midB = Offset((top[1].x + top[2].x) * 0.5f, (top[1].y + top[2].y) * 0.5f - ridgeH)
-        fillPoly(top, base.a(alpha))
-        fillPoly(listOf(top[0], top[1], midB, midA), Color.White.copy(alpha = 0.14f * alpha))
-        fillPoly(listOf(top[3], top[2], midB, midA), Color.Black.copy(alpha = 0.14f * alpha))
-        // 檐口描边：青瓦 / 红瓦都压一道深色，屋顶不至于糊在墙面上。
-        strokePoly(listOf(top[0], top[1], top[2], top[3]), Color.Black.copy(alpha = 0.16f * alpha), 1.1f)
-        drawLine(Color.White.copy(alpha = 0.5f * alpha), midA, midB, 1.5f)
+        // 坡屋顶：屋脊默认沿 u 方向（roofAxis = 1 转 90°，十期破千楼一面），两坡一明一暗。
+        // 现代主题的宅院沿用暖褐瓦；古代 / 修仙 / 西幻按 roofColor（大殿朱红 / 琉璃）或色板楼顶色画。
+        val base = when {
+            b.roofColor != null -> Color(b.roofColor)
+            roofStyle == WxMapRoofStyle.MODERN -> Color(0xFFB88B6A)
+            else -> col.top
+        }
+        fun pitchedRoof(topPts: List<Offset>, axis: Int, scaleBack: Float, baseColor: Color) {
+            val rh = min(15f * scaleBack, min(b.w, b.d) * scaleBack * 0.38f)
+            val mA: Offset
+            val mB: Offset
+            if (axis == 1) {
+                mA = Offset((topPts[0].x + topPts[1].x) * 0.5f, (topPts[0].y + topPts[1].y) * 0.5f - rh)
+                mB = Offset((topPts[3].x + topPts[2].x) * 0.5f, (topPts[3].y + topPts[2].y) * 0.5f - rh)
+            } else {
+                mA = Offset((topPts[0].x + topPts[3].x) * 0.5f, (topPts[0].y + topPts[3].y) * 0.5f - rh)
+                mB = Offset((topPts[1].x + topPts[2].x) * 0.5f, (topPts[1].y + topPts[2].y) * 0.5f - rh)
+            }
+            // 先铺屋顶底色，再压两坡明暗（一明一暗）、檐口描边、屋脊亮线。
+            fillPoly(topPts, baseColor.a(alpha))
+            if (axis == 1) {
+                fillPoly(listOf(topPts[0], topPts[3], mB, mA), Color.White.copy(alpha = 0.14f * alpha))
+                fillPoly(listOf(topPts[1], topPts[2], mB, mA), Color.Black.copy(alpha = 0.14f * alpha))
+            } else {
+                fillPoly(listOf(topPts[0], topPts[1], mB, mA), Color.White.copy(alpha = 0.14f * alpha))
+                fillPoly(listOf(topPts[3], topPts[2], mB, mA), Color.Black.copy(alpha = 0.14f * alpha))
+            }
+            strokePoly(topPts, Color.Black.copy(alpha = 0.16f * alpha), 1.1f)
+            drawLine(Color.White.copy(alpha = 0.5f * alpha), mA, mB, 1.5f * scaleBack)
+        }
+        pitchedRoof(top, b.roofAxis, 1f, base)
+        // 重檐（十期）：屋顶上方再叠一层缩小版坡顶——大殿 / 楼阁的体量感。
+        if (b.roofTier) {
+            val tierTop = boxCorners(b.u, b.v, b.w * 0.62f, b.d * 0.62f, b.theta).map { Offset(it.x, it.y - h - 6f) }
+            pitchedRoof(tierTop, b.roofAxis, 0.72f, base)
+        }
     } else {
         fillPoly(top, col.top.a(alpha))
         strokePoly(top, Color.White.copy(alpha = 0.72f * alpha), 1.15f)

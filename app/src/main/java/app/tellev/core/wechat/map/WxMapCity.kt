@@ -129,6 +129,15 @@ data class WxBoxProp(
     /** 屋顶细节：hospital_cross / skylight / awning；null = 无。 */
     val roof: String? = null,
     val accent: WxBoxAccent? = null,
+    // ---- 十期画法多样化（都不给 = 走默认画法，现代楼不受影响）----
+    /** 屋脊方向：0 = 沿 u（默认），1 = 沿 v（转 90°，破千楼一面）。 */
+    val roofAxis: Int = 0,
+    /** 重檐：屋顶上方再叠一层缩小版坡顶（大殿 / 楼阁的体量感）。 */
+    val roofTier: Boolean = false,
+    /** 台基：脚下铺一圈露出地面的基座。 */
+    val plinth: Boolean = false,
+    /** 等级瓦色覆盖（ARGB）：大殿朱红 / 琉璃 vs 民居青灰；null = 用主题默认屋顶色。 */
+    val roofColor: Long? = null,
 ) {
     companion object {
         const val STYLE_NORMAL = "normal"
@@ -170,6 +179,8 @@ data class WxGroundDecal(
         const val RAISED_STAGE = "raised_stage"
         /** 丹炉（丹房）：圆心 + 直径。 */
         const val FURNACE = "furnace"
+        /** 市集摊棚一排（古代市集）：len 是棚排长度，沿局部 u 轴铺。 */
+        const val STALL_ROW = "stall_row"
     }
 }
 
