@@ -2339,6 +2339,7 @@
     <string name="wx_nearby_reply">Reply</string>
     <string name="wx_nearby_greeted_me_header">%1$d person(s) said hi to you</string>
     <string name="wx_nearby_tag_chatted">Chatted</string>
+    <string name="wx_nearby_tag_pending_reply">Awaiting reply</string>
     <string name="wx_nearby_tag_new">New</string>
     <string name="wx_nearby_tag_friend">Friend</string>
     <string name="wx_nearby_tag_worldbook">World book</string>

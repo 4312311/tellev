@@ -2339,6 +2339,7 @@
     <string name="wx_nearby_reply">답장</string>
     <string name="wx_nearby_greeted_me_header">%1$d명이 먼저 인사했어요</string>
     <string name="wx_nearby_tag_chatted">대화함</string>
+    <string name="wx_nearby_tag_pending_reply">답장 대기</string>
     <string name="wx_nearby_tag_new">새로</string>
     <string name="wx_nearby_tag_friend">친구</string>
     <string name="wx_nearby_tag_worldbook">월드북</string>

@@ -2337,6 +2337,7 @@ wx_nearby_greet	Say hi	挨拶する	인사하기
 wx_nearby_reply	Reply	返信	답장
 wx_nearby_greeted_me_header	%1$d person(s) said hi to you	%1$d人があなたに挨拶しました	%1$d명이 먼저 인사했어요
 wx_nearby_tag_chatted	Chatted	会話済み	대화함
+wx_nearby_tag_pending_reply	Awaiting reply	返信待ち	답장 대기
 wx_nearby_tag_new	New	新着	새로
 wx_nearby_tag_friend	Friend	友達	친구
 wx_nearby_tag_worldbook	World book	世界書	월드북

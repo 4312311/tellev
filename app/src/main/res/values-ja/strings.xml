@@ -2339,6 +2339,7 @@
     <string name="wx_nearby_reply">返信</string>
     <string name="wx_nearby_greeted_me_header">%1$d人があなたに挨拶しました</string>
     <string name="wx_nearby_tag_chatted">会話済み</string>
+    <string name="wx_nearby_tag_pending_reply">返信待ち</string>
     <string name="wx_nearby_tag_new">新着</string>
     <string name="wx_nearby_tag_friend">友達</string>
     <string name="wx_nearby_tag_worldbook">世界書</string>

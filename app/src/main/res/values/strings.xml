@@ -2339,6 +2339,7 @@
     <string name="wx_nearby_reply">回复</string>
     <string name="wx_nearby_greeted_me_header">%1$d 人给你打过招呼</string>
     <string name="wx_nearby_tag_chatted">聊过</string>
+    <string name="wx_nearby_tag_pending_reply">待回复</string>
     <string name="wx_nearby_tag_new">新</string>
     <string name="wx_nearby_tag_friend">好友</string>
     <string name="wx_nearby_tag_worldbook">世界书</string>

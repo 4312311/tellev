@@ -436,6 +436,7 @@ internal fun WechatNearbyPage(
                     items(shownPeople, key = { it.id }) { person ->
                         val effective = effectiveOf(person)
                         val replied = remember(person.id, data) { nearbyHasReplied(data, person) }
+                        // 新招呼 = 还没看过的招呼（看过即归零，改挂「待回复」标签）。
                         val greetingCount = if (!replied && nearbyIsNewGreeting(data, person)) {
                             maxOf(1, unreadByPerson[person.id] ?: 0)
                         } else {
@@ -450,6 +451,7 @@ internal fun WechatNearbyPage(
                             hasConversation = person.id in conversationIds,
                             changeMark = person.changeMark,
                             hasReplied = replied,
+                            awaitingReply = nearbyAwaitingReply(data, person),
                             newGreetingCount = greetingCount,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
@@ -855,6 +857,7 @@ private fun PersonRow(
     hasConversation: Boolean,
     changeMark: app.tellev.core.wechat.WxPersonChangeMark?,
     hasReplied: Boolean,
+    awaitingReply: Boolean,
     newGreetingCount: Int,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
@@ -872,6 +875,7 @@ private fun PersonRow(
         hasConversation = hasConversation,
         changeMark = changeMark,
         hasReplied = hasReplied,
+        awaitingReply = awaitingReply,
         newGreetingCount = newGreetingCount,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },

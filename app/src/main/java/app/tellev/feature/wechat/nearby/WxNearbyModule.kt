@@ -130,12 +130,26 @@ internal fun nearbyHasReplied(data: WechatData, person: WxNearbyPerson): Boolean
         ?.messages?.any { it.senderId == WX_ME } == true
 }
 
-/** 「新招呼」：对方打过招呼、user 一条没回过（回了就归「聊过」）；已转正的不算。 */
+/**
+ * 「新招呼」：对方打过招呼、user 一条没回过（回了就归「聊过」），且**还没看过**
+ * （有未读对方消息或敲门未看）；已转正的不算。
+ * 2026-12-27 口径修正：进过临时会话（markKnockSeen 拉满已读）即不再算新招呼，
+ * 与未读角标 / 顶部敲门横幅「看过即清」一致；进去看完没回的归「待回复」标签
+ * （[nearbyAwaitingReply]，只是标签，不是过滤分类）。
+ */
 internal fun nearbyIsNewGreeting(data: WechatData, person: WxNearbyPerson): Boolean =
+    !nearbyHasReplied(data, person) && nearbyHasUnread(data, person)
+
+/**
+ * 「待回复」：对方打过招呼、user 还没回，但已经把招呼看过了（新招呼看过后剩下的状态）。
+ * 只用于卡片名称旁的灰色标签，不建独立过滤分类；会话已结束（拒绝/拒加好友）的不算。
+ */
+internal fun nearbyAwaitingReply(data: WechatData, person: WxNearbyPerson): Boolean =
     person.promotedContactId == null &&
+        person.greetedMe &&
         !nearbyHasReplied(data, person) &&
-        (person.greetedMe ||
-            NearbyChatStore.view(data, person.id)?.messages?.any { it.senderId != WX_ME } == true)
+        !nearbyIsNewGreeting(data, person) &&
+        NearbyChatStore.view(data, person.id)?.ended != true
 
 /** 「有新消息」（聊过 chip 的红点口径）：打招呼会话有没看过的对方消息，或敲门还没看过。 */
 internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean {

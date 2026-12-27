@@ -2342,6 +2342,7 @@ object S {
     const val wx_nearby_reply = "wx_nearby_reply"
     const val wx_nearby_greeted_me_header = "wx_nearby_greeted_me_header"
     const val wx_nearby_tag_chatted = "wx_nearby_tag_chatted"
+    const val wx_nearby_tag_pending_reply = "wx_nearby_tag_pending_reply"
     const val wx_nearby_tag_new = "wx_nearby_tag_new"
     const val wx_nearby_tag_friend = "wx_nearby_tag_friend"
     const val wx_nearby_tag_worldbook = "wx_nearby_tag_worldbook"
@@ -2929,7 +2930,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2917).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2918).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5293,6 +5294,7 @@ object S {
         "wx_nearby_reply" to R.string.wx_nearby_reply,
         "wx_nearby_greeted_me_header" to R.string.wx_nearby_greeted_me_header,
         "wx_nearby_tag_chatted" to R.string.wx_nearby_tag_chatted,
+        "wx_nearby_tag_pending_reply" to R.string.wx_nearby_tag_pending_reply,
         "wx_nearby_tag_new" to R.string.wx_nearby_tag_new,
         "wx_nearby_tag_friend" to R.string.wx_nearby_tag_friend,
         "wx_nearby_tag_worldbook" to R.string.wx_nearby_tag_worldbook,
@@ -5355,9 +5357,9 @@ object S {
         "wx_map_errors_hint" to R.string.wx_map_errors_hint,
         "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
         "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
-        "wx_map_recenter" to R.string.wx_map_recenter,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_recenter" to R.string.wx_map_recenter,
         "wx_map_me_label" to R.string.wx_map_me_label,
         "wx_map_me_field_location" to R.string.wx_map_me_field_location,
         "wx_map_me_field_homes" to R.string.wx_map_me_field_homes,
@@ -5657,9 +5659,9 @@ object S {
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
-        "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
     )
     private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
         "wx_branch_create_title" to R.string.wx_branch_create_title,
         "wx_branch_create_base" to R.string.wx_branch_create_base,
         "wx_branch_create_anchor" to R.string.wx_branch_create_anchor,
@@ -5879,7 +5881,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2917).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2918).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8243,6 +8245,7 @@ object S {
         "wx_nearby_reply" to "回复",
         "wx_nearby_greeted_me_header" to "%1\$d 人给你打过招呼",
         "wx_nearby_tag_chatted" to "聊过",
+        "wx_nearby_tag_pending_reply" to "待回复",
         "wx_nearby_tag_new" to "新",
         "wx_nearby_tag_friend" to "好友",
         "wx_nearby_tag_worldbook" to "世界书",
@@ -8305,9 +8308,9 @@ object S {
         "wx_map_errors_hint" to "可以重新生成，或把问题告诉 AI。",
         "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
         "wx_map_feedback_submit" to "提交",
-        "wx_map_recenter" to "回到我的位置",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_recenter" to "回到我的位置",
         "wx_map_me_label" to "我",
         "wx_map_me_field_location" to "当前在",
         "wx_map_me_field_homes" to "住处",
@@ -8607,9 +8610,9 @@ object S {
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
-        "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
         "wx_branch_create_title" to "剧情分支 · 创建",
         "wx_branch_create_base" to "正文会话",
         "wx_branch_create_anchor" to "锚点楼层",

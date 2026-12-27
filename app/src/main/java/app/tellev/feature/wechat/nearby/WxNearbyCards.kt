@@ -157,7 +157,9 @@ internal fun WxNearbyPersonCard(
     greetedMe: Boolean,
     /** user 是否回过（打招呼会话或正式私聊里有我发的消息）→ 名称旁「聊过」标签。 */
     hasReplied: Boolean = false,
-    /** 还没回过的新招呼条数 → 名称旁「N 条新招呼」标签（0 = 不显示）。 */
+    /** 招呼看过但还没回 → 名称旁灰色「待回复」标签（只是标签，没有独立过滤分类）。 */
+    awaitingReply: Boolean = false,
+    /** 还没看过的新招呼条数 → 名称旁「N 条新招呼」标签（0 = 不显示；看过即归零）。 */
     newGreetingCount: Int = 0,
     /**
      * 展示用的近况行（V4 §2.3：作息回落时与地点一起换；null = 直读存档 [WxNearbyPerson.statusText]）。
@@ -305,12 +307,15 @@ internal fun WxNearbyPersonCard(
                     if (promoted) {
                         NearbyTag(text = stringResource(R.string.wx_nearby_tag_friend), color = Wx.brand)
                     } else if (newGreetingCount > 0 && !hasReplied) {
-                        // 还没回过的新招呼：直接报条数（回了就归「聊过」）。
+                        // 还没看过的新招呼：直接报条数（看过即归「待回复」，回了归「聊过」）。
                         NearbyTag(
                             text = stringResource(R.string.wx_nearby_tag_new_greetings, newGreetingCount),
                             color = Wx.red,
                         )
-                    } else if (hasReplied || person.interacted) {
+                    } else if (awaitingReply) {
+                        // 看过招呼但还没来得及回：灰色提醒标签（2026-12-27 用户定的口径，不做独立分类）。
+                        NearbyTag(text = stringResource(R.string.wx_nearby_tag_pending_reply), color = Wx.fg1)
+                    } else if (hasReplied) {
                         NearbyTag(text = stringResource(R.string.wx_nearby_tag_chatted), color = Wx.fg1)
                     }
                     if (person.worldBookRef != null) {

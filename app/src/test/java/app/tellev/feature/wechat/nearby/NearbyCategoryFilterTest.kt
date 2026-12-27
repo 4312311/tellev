@@ -15,8 +15,9 @@ import org.junit.Test
 
 /**
  * 附近页分类过滤（V5 §3.1 → 2026-12-27 改版）：计数与归属都是现算的纯函数——
- * 新生成 / 聊过（user 回过）/ 新招呼（对方打过、user 没回过）/ 已转正；
- * 「聊过」chip 的红点口径 = 有新消息（未读对方消息或未看敲门）。
+ * 新生成 / 聊过（user 回过）/ 新招呼（对方打过、user 没回过且**还没看过**）/ 已转正；
+ * 「聊过」chip 的红点口径 = 有新消息（未读对方消息或未看敲门）；
+ * 看过没回的挂「待回复」标签（[nearbyAwaitingReply]，不是独立分类）。
  */
 class NearbyCategoryFilterTest {
 
@@ -47,6 +48,12 @@ class NearbyCategoryFilterTest {
         unread = 1,
     )
 
+    /** 进过临时会话看过（markKnockSeen 效果）：敲门已看、消息全部算已读。 */
+    private fun viewed(base: WxChat): WxChat = base.copy(
+        nearbyMeta = base.nearbyMeta?.copy(knockSeen = true, readMessageCount = base.messages.size),
+        unread = 0,
+    )
+
     /** 给打招呼会话追加一条我发的消息（回复落库的形状）。 */
     private fun withReply(base: WxChat): WxChat = base.copy(
         messages = base.messages + WxMessage(id = "m2", senderId = WX_ME, text = "你好", createdAtMillis = 2L),
@@ -62,7 +69,8 @@ class NearbyCategoryFilterTest {
                 person("c", greetedMe = true),
                 person("d", promotedContactId = "c1"),
             ),
-            chats = listOf(withReply(chat("b", knockSeen = true))),
+            // c：敲过门没看过 → 新招呼（真实档里 greetedMe 必带敲门会话）。
+            chats = listOf(withReply(chat("b", knockSeen = true)), chat("c", knockSeen = false)),
         )
         val counts = nearbyCategoryCounts(data, data.nearbyPeople)
         assertEquals(1, counts[NEARBY_CAT_NEW])
@@ -94,6 +102,57 @@ class NearbyCategoryFilterTest {
         assertFalse(nearbyHasUnread(data, person("a", promotedContactId = "c1")))
         assertEquals(0, app.tellev.core.wechat.WechatGreetingOps.unreadGreetingCount(data, "a"))
         assertFalse(nearbyIsNewGreeting(data, person("a", promotedContactId = "c1")))
+    }
+
+    @Test
+    fun `viewing a greeting clears new greeting and shows awaiting reply`() {
+        // 2026-12-27 用户口径：点进临时会话看过即不再算「新招呼」（与未读角标同一口径），
+        // 看过后没回的挂灰色「待回复」标签；不是独立过滤分类。
+        val unseen = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(chat("a", knockSeen = false)),
+        )
+        assertTrue(nearbyIsNewGreeting(unseen, person("a", greetedMe = true)))
+        assertFalse(nearbyAwaitingReply(unseen, person("a", greetedMe = true)))
+
+        val seen = unseen.copy(chats = listOf(viewed(chat("a", knockSeen = true))))
+        assertFalse(nearbyIsNewGreeting(seen, person("a", greetedMe = true)))
+        assertTrue(nearbyAwaitingReply(seen, person("a", greetedMe = true)))
+    }
+
+    @Test
+    fun `a fresh greeting after viewing counts as new again`() {
+        // 看过之后对方又发一条（knockSeen 重新置 false、readMessageCount 停在旧条数）→ 又算新招呼。
+        val seen = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(viewed(chat("a", knockSeen = true))),
+        )
+        val again = seen.copy(
+            chats = listOf(
+                viewed(chat("a", knockSeen = true)).copy(
+                    messages = seen.chats.single().messages +
+                        WxMessage(id = "m2", senderId = "a", text = "还在吗", createdAtMillis = 3L),
+                    nearbyMeta = seen.chats.single().nearbyMeta?.copy(knockSeen = false),
+                ),
+            ),
+        )
+        assertTrue(nearbyIsNewGreeting(again, person("a", greetedMe = true)))
+        assertFalse(nearbyAwaitingReply(again, person("a", greetedMe = true)))
+    }
+
+    @Test
+    fun `ended greeting is neither new nor awaiting reply`() {
+        // 会话已结束（婉拒/拒加好友）：不再提醒回复。
+        val ended = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(
+                viewed(chat("a", knockSeen = true)).copy(
+                    nearbyMeta = viewed(chat("a", knockSeen = true)).nearbyMeta?.copy(ended = true),
+                ),
+            ),
+        )
+        assertFalse(nearbyIsNewGreeting(ended, person("a", greetedMe = true)))
+        assertFalse(nearbyAwaitingReply(ended, person("a", greetedMe = true)))
     }
 
     @Test
