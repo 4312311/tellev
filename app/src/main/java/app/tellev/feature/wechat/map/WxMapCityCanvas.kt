@@ -33,10 +33,13 @@ import app.tellev.core.wechat.map.WxPoint
 import app.tellev.core.wechat.map.WxRoadSeg
 import app.tellev.core.wechat.map.WxSeaShape
 import app.tellev.core.wechat.map.WxTree
-import app.tellev.core.wechat.map.WX_MAP_BACKDROP_HILL
-import app.tellev.core.wechat.map.WX_MAP_BACKDROP_MOUNTAIN
+import app.tellev.core.wechat.map.wxMapMeadowPeaks
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
+import app.tellev.core.wechat.map.wxMapRidgeNoise
+import app.tellev.core.wechat.map.wxMapRidgePeaks
 import app.tellev.core.wechat.map.wxMapTerrainNoise
+import app.tellev.core.wechat.map.WX_MAP_PEAK_EDGE_INSET
+import app.tellev.core.wechat.map.WX_MAP_RIDGE_MIN
 import app.tellev.core.wechat.map.WxMapRoadLevels
 import app.tellev.core.wechat.map.WxMapRules
 import app.tellev.core.wechat.map.WxMapRoadMode
@@ -179,9 +182,9 @@ private fun WxBoxAccent?.colors(cc: WxMapCityColors, glass: Boolean): AccentColo
 
 /**
  * 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。
- * 2026-12-27 山林带：格子上按 [wxMapTerrainNoise] 分档叠程序化地形——≥ 丘铺大片绿坡
- * （相邻格子的径向渐变叠成连片山体），≥ 山再叠山脊三角剪影；不依赖 AI 给地貌，
- * 颜色走主题色板（[cc]），压在树点 / 田块下面。
+ * 2026-12-27 山林带重做（首版按格子铺绿被否决：「全都绿色包围了、一排排绿三角」）：
+ * 地形只长在噪声**局部峰**上——每张图 1~4 块柔光绿斑（草地）+ 1~3 座「主峰+两侧矮峰」的
+ * 重叠山体（带亮色脊线），只出现在陆地 / 海之外的郊区，压在树点 / 田块下面。
  */
 internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = null, cc: WxMapCityColors, seed: Int) {
     // 有城市时陆地只占居中一块：内容区里落在陆地 / 海上的格子跳过，其余照画。
@@ -192,44 +195,10 @@ internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = n
             !WxMapCityMath.pointInPoly(px, py, city.landPoly) && coastClear(city, px, py)
         }
     }
+    drawOutskirtsTerrain(city, cc, seed)
     for (cell in cells) {
         val alpha = (1f - 0.6f * cell.t)
         val center = Offset(cell.cx * size.width, cell.cy * size.height)
-        // 山林带（2026-12-27）：噪声分档出地形；半径按第二路噪声抖动（0.15~0.21 个画布宽），
-        // 相邻格子的渐变半径超过格距（0.1）必相连成片。
-        val terrain = wxMapTerrainNoise(cell.cx, cell.cy, seed)
-        if (terrain >= WX_MAP_BACKDROP_HILL) {
-            val jitter = wxMapTerrainNoise(cell.cx + 3.7f, cell.cy - 1.9f, seed + 91)
-            val r = (0.15f + 0.06f * jitter) * size.width
-            val isMountain = terrain >= WX_MAP_BACKDROP_MOUNTAIN
-            drawOval(
-                Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0f to (if (isMountain) cc.hill else cc.hillLight).copy(alpha = 0.55f * alpha),
-                        1f to Color.Transparent,
-                    ),
-                    center = center,
-                    radius = r,
-                ),
-                topLeft = Offset(center.x - r, center.y - r * 0.8f),
-                size = Size(r * 2f, r * 1.6f),
-            )
-            if (isMountain) {
-                // 山脊三角：峰高随噪声抬升（画布宽的 6%~12%），相邻格子首尾相接成山脊链；
-                // 底边略沉到峰高 18% 处，和绿坡衔接不露缝。
-                val peak = size.width * (0.06f + 0.06f * (terrain - WX_MAP_BACKDROP_MOUNTAIN) / (1f - WX_MAP_BACKDROP_MOUNTAIN))
-                val halfBase = peak * 1.3f
-                drawPath(
-                    Path().apply {
-                        moveTo(center.x - halfBase, center.y + peak * 0.18f)
-                        lineTo(center.x, center.y - peak)
-                        lineTo(center.x + halfBase, center.y + peak * 0.18f)
-                        close()
-                    },
-                    cc.hill.copy(alpha = 0.8f * alpha),
-                )
-            }
-        }
         when (cell.kind) {
             WxOutskirtsKind.TREE -> drawCircle(base.parkTree, cell.r * size.width, center, alpha = alpha)
             WxOutskirtsKind.GROVE -> {
@@ -249,6 +218,99 @@ internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = n
             }
             WxOutskirtsKind.NONE -> Unit
         }
+    }
+}
+
+/**
+ * 山林带地形层（2026-12-27 重做）：只在噪声局部峰上长东西。
+ * 草地 = 1~4 块多层径向渐变绿斑（半径 0.13~0.22 画布宽，成簇但不连成毯）；
+ * 山体 = 1~3 座「主峰 + 两侧矮峰」的重叠三角剪影 + 亮色脊线，朝向 ±0.25rad 微抖；
+ * 两者都只落在郊区（陆地 / 海之外），按离内容区距离向雾淡出，锚点离世界边线内缩
+ * [WX_MAP_PEAK_EDGE_INSET]，峰体不会被画布裁掉一半。
+ */
+private fun DrawScope.drawOutskirtsTerrain(city: WxMapCity?, cc: WxMapCityColors, seed: Int) {
+    val m = WxMapRules.WORLD_MARGIN
+    fun fadeOf(cx: Float, cy: Float): Float {
+        val tx = if (cx < 0f) -cx / m else if (cx > 1f) (cx - 1f) / m else 0f
+        val ty = if (cy < 0f) -cy / m else if (cy > 1f) (cy - 1f) / m else 0f
+        return maxOf(tx, ty).coerceIn(0f, 1f)
+    }
+    fun clear(px: Float, py: Float): Boolean =
+        city == null || (!WxMapCityMath.pointInPoly(px, py, city.landPoly) && coastClear(city, px, py))
+    fun inset(v: Float): Float = v.coerceIn(-m + WX_MAP_PEAK_EDGE_INSET, 1f + m - WX_MAP_PEAK_EDGE_INSET)
+
+    for (peak in wxMapMeadowPeaks(seed)) {
+        val cx = inset(peak.cx)
+        val cy = inset(peak.cy)
+        if (!clear(cx * WxMapWorld.W, cy * WxMapWorld.H)) continue
+        val alpha = 1f - 0.6f * fadeOf(cx, cy)
+        val jitter = wxMapTerrainNoise(cx + 3.7f, cy - 1.9f, seed + 91)
+        val r = (0.13f + 0.09f * jitter) * size.width
+        val center = Offset(cx * size.width, cy * size.height)
+        drawOval(
+            Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to cc.hillLight.copy(alpha = 0.50f * alpha),
+                    0.7f to cc.hillLight.copy(alpha = 0.26f * alpha),
+                    1f to Color.Transparent,
+                ),
+                center = center,
+                radius = r,
+            ),
+            topLeft = Offset(center.x - r, center.y - r * 0.78f),
+            size = Size(r * 2f, r * 1.56f),
+        )
+    }
+
+    for (peak in wxMapRidgePeaks(seed)) {
+        val cx = inset(peak.cx)
+        val cy = inset(peak.cy)
+        if (!clear(cx * WxMapWorld.W, cy * WxMapWorld.H)) continue
+        val alpha = 1f - 0.6f * fadeOf(cx, cy)
+        val center = Offset(cx * size.width, cy * size.height)
+        val span = (peak.value - WX_MAP_RIDGE_MIN).coerceIn(0f, 1f - WX_MAP_RIDGE_MIN) / (1f - WX_MAP_RIDGE_MIN)
+        val base = (0.055f + 0.105f * span) * size.width
+        val ang = (wxMapRidgeNoise(cx + 2.2f, cy + 4.4f, seed + 99) - 0.5f) * 0.5f
+        val ca = cos(ang)
+        val sa = sin(ang)
+
+        fun massif(dx: Float, scale: Float, widthScale: Float, fillAlpha: Float) {
+            val peakH = base * scale
+            val half = peakH * 1.18f * widthScale
+            val ox = dx * base * ca
+            val oy = dx * base * sa
+            drawPath(
+                Path().apply {
+                    moveTo(center.x + ox - half * ca + peakH * 0.12f * sa, center.y + oy - half * sa - peakH * 0.12f * ca)
+                    lineTo(center.x + ox, center.y + oy - peakH)
+                    lineTo(center.x + ox + half * ca + peakH * 0.12f * sa, center.y + oy + half * sa - peakH * 0.12f * ca)
+                    close()
+                },
+                cc.hill.copy(alpha = fillAlpha * alpha),
+            )
+        }
+        // 后侧小峰（矮、宽、半透明）先画，主峰盖上。
+        massif(-0.52f, 0.55f, 1.45f, 0.34f)
+        massif(0.54f, 0.62f, 1.50f, 0.34f)
+        massif(0f, 1f, 1f, 0.55f)
+        // 主峰左坡压暗 + 脊线提亮（手绘山的受光 / 背光）。
+        val peakH = base
+        val half = peakH * 1.18f
+        drawPath(
+            Path().apply {
+                moveTo(center.x - half * ca + peakH * 0.12f * sa, center.y - half * sa - peakH * 0.12f * ca)
+                lineTo(center.x, center.y - peakH)
+                lineTo(center.x, center.y + peakH * 0.12f * sa)
+                close()
+            },
+            Color.Black.copy(alpha = 0.07f * alpha),
+        )
+        drawLine(
+            Color.White.copy(alpha = 0.32f * alpha),
+            Offset(center.x - half * ca + peakH * 0.12f * sa, center.y - half * sa - peakH * 0.12f * ca),
+            Offset(center.x, center.y - peakH),
+            1.6f,
+        )
     }
 }
 
