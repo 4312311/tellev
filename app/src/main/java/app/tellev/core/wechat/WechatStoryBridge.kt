@@ -52,6 +52,16 @@ class WechatStoryBridge(
         // 用户信息是微信自有存档（跟随正文身份拷贝一次），不实时读 App。
         val data = runCatching { store.read(id) }.getOrNull() ?: return null
         val settings = runCatching { settingsStore.load() }.getOrNull() ?: return null
+        // 未合并的剧情分支（2026-12-27 拍板）：主角从分支创建时刻起的新聊天不再注入正文，
+        // 合并回正文后下发的 mute 消失、按通用条数/天数规则继续注入。查不到（无数据层）不静音。
+        val branchMutes = stDataStore?.let { data ->
+            runCatching { data.listWechatBranchSessions(id) }.getOrDefault(emptyList())
+                .mapNotNull { branch ->
+                    val status = branch.wechatBranchStatus() ?: return@mapNotNull null
+                    if (!status.unmerged) return@mapNotNull null
+                    WxStoryBranchMute(status.protagonistKind, status.protagonistId, status.createdAtMillis)
+                }
+        }.orEmpty()
         // Null when the phone has nobody on it: nothing to tell the story then.
         val content = WechatPromptKit.storyEntryContent(
             settings.promptText(WechatPromptSlot.STORY, worldBookImageRules), data, settings.storyInjectMaxMessages, settings.storyInjectMaxMoments,
@@ -59,6 +69,7 @@ class WechatStoryBridge(
             settings.effectiveMediaPromptFullCount,
             settings.storyInjectDays, settings.storyInjectHours,
             contactChars = settings.storyContactChars,
+            branchMutes = branchMutes,
         ) ?: return null
         val storyContent = content
         // 位置声明（2026-12-24 改版）：不再追加进条目（条目离生成点太远正文常忽略），

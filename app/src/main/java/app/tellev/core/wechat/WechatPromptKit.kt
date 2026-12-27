@@ -948,16 +948,36 @@ object WechatPromptKit {
         days: Int = -1,
         hours: Int = 0,
         contactChars: Int = 0,
+        branchMutes: List<WxStoryBranchMute> = emptyList(),
     ): String? {
         // A phone with nobody on it is not something to tell the story about.
-        if (data.contacts.none { !it.blocked } && data.chats.none { it.type == WX_CHAT_GROUP } &&
+        if (data.contacts.none { !it.blocked } &&
+            data.chats.none { it.type == WX_CHAT_GROUP && isStoryVisibleChat(data, it) } &&
             data.moments.isEmpty()
         ) return null
-        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars)
+        val status = storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars, branchMutes)
         val text = rules.trim()
         if (!hasStoryVariable(text)) return listOf(text, status).filter { it.isNotBlank() }.joinToString("\n\n")
-        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars)
+        return expandStoryMacros(text, data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars, branchMutes)
     }
+
+    /**
+     * 正文（story）注入的可见性口径（2026-12-27 拍板）：
+     *  - 私聊：未转正的陌生人临时会话（nearbyPersonId 非空）不进正文，转正后并入正式私聊才进
+     *    （转正沿用的整段历史一起进）；
+     *  - 群聊：成员里至少有一个正式联系人（含转正者、含已拉黑的联系人）才进正文；整群全是
+     *    未转正陌生人（如动态/活动群）不进正文——群名、成员名单和聊天记录都不露给正文。
+     */
+    internal fun isStoryVisibleChat(data: WechatData, chat: WxChat): Boolean = when (chat.type) {
+        WX_CHAT_GROUP -> chat.memberIds.any { isStoryFormalMember(data, it) }
+        else -> chat.nearbyPersonId.isBlank()
+    }
+
+    private fun isStoryFormalMember(data: WechatData, memberId: String): Boolean =
+        data.contacts.any { it.id == memberId } ||
+            // 同名合并转正：联系人 id 与 personId 不同（会话改挂联系人 id，但群 memberIds
+            // 里仍是 personId），所以还要认 promotedContactId。
+            data.nearbyPeople.any { it.id == memberId && it.promotedContactId != null }
 
     /**
      * Replace the story variables in [text]:
@@ -983,13 +1003,14 @@ object WechatPromptKit {
         days: Int = -1,
         hours: Int = 0,
         contactChars: Int = 0,
+        branchMutes: List<WxStoryBranchMute> = emptyList(),
     ): String {
         val values = mapOf(
-            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars),
+            "wxStatus" to storyStatusBlock(data, maxMessages, maxMoments, mediaTier, maxGroupMessages, mediaFullCount, days, hours, contactChars, branchMutes),
             "wxMe" to (data.userInfo.nickname.ifBlank { "User" }),
             "wxContacts" to storyContacts(data, contactChars),
             "wxGroups" to storyGroups(data),
-            "wxChats" to storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours),
+            "wxChats" to storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours, branchMutes),
             "wxMoments" to momentsStoryBlock(data, maxMoments, mediaTier, mediaFullCount, days, hours),
         )
         var out = text
@@ -1013,13 +1034,14 @@ object WechatPromptKit {
         days: Int = -1,
         hours: Int = 0,
         contactChars: Int = 0,
+        branchMutes: List<WxStoryBranchMute> = emptyList(),
     ): String =
         listOf(
             "【微信当前状态】",
             storyMeLine(data),
             storyContacts(data, contactChars),
             storyGroups(data),
-            storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours),
+            storyChats(data, maxMessages, mediaTier, maxGroupMessages, mediaFullCount, days, hours, branchMutes),
             momentsStoryBlock(data, maxMoments, mediaTier, mediaFullCount, days, hours),
         ).filter { it.isNotBlank() }.joinToString("\n")
 
@@ -1072,7 +1094,8 @@ object WechatPromptKit {
 
     /** The groups the story may name, with the members it may name inside them. */
     fun storyGroups(data: WechatData): String {
-        val groups = data.chats.filter { it.type == WX_CHAT_GROUP }
+        // 与 storyChats 同口径：整群全是未转正陌生人的群（如动态/活动群）不在正文露面。
+        val groups = data.chats.filter { it.type == WX_CHAT_GROUP && isStoryVisibleChat(data, it) }
         if (groups.isEmpty()) return ""
         return buildString {
             append("群聊（只能使用这些群名，以及其中列出的成员名字）：\n")
@@ -1098,10 +1121,12 @@ object WechatPromptKit {
         mediaFullCount: Int = HISTORY_FULL_MEDIA_COUNT,
         days: Int = -1,
         hours: Int = 0,
+        branchMutes: List<WxStoryBranchMute> = emptyList(),
     ): String {
-        val windows = data.chats + data.contacts
+        // 正文可见性（2026-12-27）：未转正陌生人的临时会话不进正文；全陌生人活动群不进正文。
+        val windows = data.chats.filter { isStoryVisibleChat(data, it) } + data.contacts
             .filter { !it.blocked }
-            .filter { c -> data.chats.none { it.type == WX_CHAT_SINGLE && it.contactId == c.id } }
+            .filter { c -> data.chats.none { it.type == WX_CHAT_SINGLE && it.contactId == c.id && it.nearbyPersonId.isBlank() } }
             .map { c -> WxChat(id = c.id, type = WX_CHAT_SINGLE, contactId = c.id) }
         if (windows.isEmpty()) return ""
         val myName = data.userInfo.nickname.ifBlank { "User" }
@@ -1114,15 +1139,21 @@ object WechatPromptKit {
             // 支持通话的档位：私聊里的通话行会被模型照抄进 <wechat> 块，补一句"只当背景"（同
             // [callHistoryGuard] 的道理，但这里是非槽位的块头，自存正文预设的用户也能收到）。
             if (tierSupportsCall(mediaTier) &&
-                data.chats.any { c -> c.type == WX_CHAT_SINGLE && c.messages.any { it.callId != null } }
+                windows.any { c -> c.type == WX_CHAT_SINGLE && c.messages.any { it.callId != null } }
             ) {
                 append("；[视频通话·语音] / [视频通话·画面] 行是以前视频通话的记录，只当背景，不要在 <wechat> 块里模仿")
             }
             append("）：\n")
             windows.forEach { chat ->
                 val limit = if (chat.type == WX_CHAT_GROUP) groupMax else maxMessages
-                val windowed = if (days < 0) chat else chat.copy(
-                    messages = chat.messages.filter { it.createdAtMillis >= cutoff },
+                // 分支静音（2026-12-27）：未合并分支的主角，从分支创建时刻起的新消息不进正文；
+                // 合并回正文后 mute 不再下发，整段按通用条数/天数规则恢复。
+                val muteCutoff = branchMuteCutoff(data, chat, branchMutes)
+                val windowed = if (days < 0 && muteCutoff == null) chat else chat.copy(
+                    messages = chat.messages.filter { m ->
+                        (days < 0 || m.createdAtMillis >= cutoff) &&
+                            (muteCutoff == null || m.createdAtMillis < muteCutoff)
+                    },
                 )
                 val pending = latestPrivateUserMessages(windowed).size
                 val name = data.chatPromptName(windowed).ifBlank { "?" }
@@ -1140,6 +1171,28 @@ object WechatPromptKit {
                 }
             }
         }.trimEnd('\n')
+    }
+
+    /** 该窗口命中的最早静音时刻（多个未合并分支取最早）；没有则 null。 */
+    private fun branchMuteCutoff(data: WechatData, chat: WxChat, mutes: List<WxStoryBranchMute>): Long? {
+        if (mutes.isEmpty()) return null
+        var earliest: Long? = null
+        for (mute in mutes) {
+            if (mute.cutoffMillis <= 0L || !branchMuteMatches(data, chat, mute)) continue
+            val current = earliest
+            if (current == null || mute.cutoffMillis < current) earliest = mute.cutoffMillis
+        }
+        return earliest
+    }
+
+    private fun branchMuteMatches(data: WechatData, chat: WxChat, mute: WxStoryBranchMute): Boolean {
+        if (branchMuteMatchesChat(chat, mute)) return true
+        // 附近的人分支遇「同名合并转正」：临时会话改挂既有联系人 id（≠ personId），
+        // 靠 promotedContactId 把两者认成同一个人。
+        if (mute.protagonistKind == WX_BRANCH_PROTAGONIST_GROUP || chat.type != WX_CHAT_SINGLE) return false
+        return data.nearbyPeople.any {
+            it.id == mute.protagonistId && it.promotedContactId == chat.contactId
+        }
     }
 
 

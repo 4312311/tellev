@@ -32,6 +32,25 @@ const val WX_BRANCH_PROTAGONIST_GROUP = "group"
 /** 分支会话标题前缀（列表展示用）。 */
 const val WX_BRANCH_TITLE_PREFIX = "剧情分支 · "
 
+/**
+ * 正文注入的「分支静音」（2026-12-27 拍板）：主角 [protagonistId] 在微信存档里的聊天，
+ * 从分支创建时刻 [cutoffMillis] 起不再注入正文剧情，直到该分支的未合并楼层全部并入
+ * 主线（[WechatStoryBranchSummary.hasUnmergedFloors] 为假）——发起分支后的聊天不发给
+ * 正文，合并回正文后按通用注入规则（条数/天数）继续。
+ */
+data class WxStoryBranchMute(
+    val protagonistKind: String,
+    val protagonistId: String,
+    val cutoffMillis: Long,
+)
+
+/** 该聊天窗口是否属于静音主角（私聊认 contactId / nearbyPersonId，群聊认 chat.id）。 */
+fun branchMuteMatchesChat(chat: WxChat, mute: WxStoryBranchMute): Boolean = when (mute.protagonistKind) {
+    WX_BRANCH_PROTAGONIST_GROUP -> chat.type == WX_CHAT_GROUP && chat.id == mute.protagonistId
+    else -> chat.type == WX_CHAT_SINGLE &&
+        (chat.contactId == mute.protagonistId || chat.nearbyPersonId == mute.protagonistId)
+}
+
 private val branchJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
@@ -104,6 +123,43 @@ fun ChatSession.isBranchPrefixFloor(index: Int): Boolean {
     if (!isWechatBranch()) return false
     val meta = wechatBranchMeta() ?: return false
     return index <= meta.anchorIndex
+}
+
+/** 分支状态投影（正文横幅 / 微信聊天菜单状态用）：读侧、纯派生。 */
+data class WxBranchStatus(
+    val branchId: String,
+    val protagonistKind: String,
+    val protagonistId: String,
+    val name: String,
+    val createdAtMillis: Long,
+    val mergedUpToFloor: Int,
+    /** 还没合并回正文的自生楼层数（> 0 才有可融入内容）。 */
+    val unmergedFloors: Int,
+    /**
+     * 分支还没合并完（含刚创建、还没生成楼层的空分支）：未合并期间该主角从创建时刻起的
+     * 聊天在正文注入里静音，也是正文横幅 / 微信菜单状态的依据。
+     */
+    val unmerged: Boolean,
+)
+
+/** 分支已全部并入主线（有合并记录且合并进度盖到分支最后一楼）。 */
+private fun WxBranchMeta.fullyMerged(lastFloorIndex: Int): Boolean =
+    mergeHistory.isNotEmpty() && mergedUpToFloor >= lastFloorIndex
+
+fun ChatSession.wechatBranchStatus(): WxBranchStatus? {
+    val meta = wechatBranchMeta() ?: return null
+    val from = WechatStoryBranchSummary.nextMergeFrom(meta)
+    val unmergedFloors = (messages.lastIndex - from + 1).coerceAtLeast(0)
+    return WxBranchStatus(
+        branchId = id,
+        protagonistKind = meta.protagonistKind,
+        protagonistId = meta.protagonistId,
+        name = meta.protagonistName.ifBlank { meta.protagonistId },
+        createdAtMillis = meta.createdAtMillis,
+        mergedUpToFloor = meta.mergedUpToFloor,
+        unmergedFloors = unmergedFloors,
+        unmerged = !meta.fullyMerged(messages.lastIndex),
+    )
 }
 
 /** 分支里可供总结/合并的楼层范围：锚点之后的自生楼层。 */
