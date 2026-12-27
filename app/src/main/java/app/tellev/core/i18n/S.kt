@@ -2542,7 +2542,6 @@ object S {
     const val wx_nearby_cat_new = "wx_nearby_cat_new"
     const val wx_nearby_cat_greeted_me = "wx_nearby_cat_greeted_me"
     const val wx_nearby_cat_greeted_by = "wx_nearby_cat_greeted_by"
-    const val wx_nearby_cat_unread = "wx_nearby_cat_unread"
     const val wx_nearby_cat_promoted = "wx_nearby_cat_promoted"
     const val wx_nearby_filter_empty = "wx_nearby_filter_empty"
     const val wx_nearby_profile_hint = "wx_nearby_profile_hint"
@@ -2684,11 +2683,6 @@ object S {
     const val wx_nearby_worldbook_text = "wx_nearby_worldbook_text"
     const val wx_nearby_refresh_random_text = "wx_nearby_refresh_random_text"
     const val wx_nearby_refresh_moods_text = "wx_nearby_refresh_moods_text"
-    const val wx_nearby_refresh_moods_help_toggle = "wx_nearby_refresh_moods_help_toggle"
-    const val wx_nearby_refresh_moods_help_mood = "wx_nearby_refresh_moods_help_mood"
-    const val wx_nearby_refresh_moods_help_place = "wx_nearby_refresh_moods_help_place"
-    const val wx_nearby_refresh_moods_help_posts = "wx_nearby_refresh_moods_help_posts"
-    const val wx_nearby_refresh_moods_help_knock = "wx_nearby_refresh_moods_help_knock"
     const val wx_nearby_worldbook_confirm = "wx_nearby_worldbook_confirm"
     const val wx_map_menu_context = "wx_map_menu_context"
     const val wx_map_ctx_title = "wx_map_ctx_title"
@@ -2919,6 +2913,9 @@ object S {
     const val wx_branch_banner_item_unmerged = "wx_branch_banner_item_unmerged"
     const val wx_branch_banner_item_empty = "wx_branch_banner_item_empty"
     const val wx_branch_menu_in_progress = "wx_branch_menu_in_progress"
+    const val wx_nearby_cat_chatted = "wx_nearby_cat_chatted"
+    const val wx_nearby_cat_new_greeting = "wx_nearby_cat_new_greeting"
+    const val wx_nearby_tag_new_greetings = "wx_nearby_tag_new_greetings"
     const val wx_activity_gender_label = "wx_activity_gender_label"
     const val wx_activity_gender_any = "wx_activity_gender_any"
     const val wx_activity_gender_male = "wx_activity_gender_male"
@@ -2932,7 +2929,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2920).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2917).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5498,7 +5495,6 @@ object S {
         "wx_nearby_cat_new" to R.string.wx_nearby_cat_new,
         "wx_nearby_cat_greeted_me" to R.string.wx_nearby_cat_greeted_me,
         "wx_nearby_cat_greeted_by" to R.string.wx_nearby_cat_greeted_by,
-        "wx_nearby_cat_unread" to R.string.wx_nearby_cat_unread,
         "wx_nearby_cat_promoted" to R.string.wx_nearby_cat_promoted,
         "wx_nearby_filter_empty" to R.string.wx_nearby_filter_empty,
         "wx_nearby_profile_hint" to R.string.wx_nearby_profile_hint,
@@ -5640,11 +5636,6 @@ object S {
         "wx_nearby_worldbook_text" to R.string.wx_nearby_worldbook_text,
         "wx_nearby_refresh_random_text" to R.string.wx_nearby_refresh_random_text,
         "wx_nearby_refresh_moods_text" to R.string.wx_nearby_refresh_moods_text,
-        "wx_nearby_refresh_moods_help_toggle" to R.string.wx_nearby_refresh_moods_help_toggle,
-        "wx_nearby_refresh_moods_help_mood" to R.string.wx_nearby_refresh_moods_help_mood,
-        "wx_nearby_refresh_moods_help_place" to R.string.wx_nearby_refresh_moods_help_place,
-        "wx_nearby_refresh_moods_help_posts" to R.string.wx_nearby_refresh_moods_help_posts,
-        "wx_nearby_refresh_moods_help_knock" to R.string.wx_nearby_refresh_moods_help_knock,
         "wx_nearby_worldbook_confirm" to R.string.wx_nearby_worldbook_confirm,
         "wx_map_menu_context" to R.string.wx_map_menu_context,
         "wx_map_ctx_title" to R.string.wx_map_ctx_title,
@@ -5661,14 +5652,14 @@ object S {
         "wx_nearby_ctx_activity_title" to R.string.wx_nearby_ctx_activity_title,
         "wx_nearby_ctx_activity_hint" to R.string.wx_nearby_ctx_activity_hint,
         "wx_time_behind_title" to R.string.wx_time_behind_title,
-    )
-    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
         "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
+    )
+    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_branch_create_title" to R.string.wx_branch_create_title,
         "wx_branch_create_base" to R.string.wx_branch_create_base,
         "wx_branch_create_anchor" to R.string.wx_branch_create_anchor,
@@ -5877,6 +5868,9 @@ object S {
         "wx_branch_banner_item_unmerged" to R.string.wx_branch_banner_item_unmerged,
         "wx_branch_banner_item_empty" to R.string.wx_branch_banner_item_empty,
         "wx_branch_menu_in_progress" to R.string.wx_branch_menu_in_progress,
+        "wx_nearby_cat_chatted" to R.string.wx_nearby_cat_chatted,
+        "wx_nearby_cat_new_greeting" to R.string.wx_nearby_cat_new_greeting,
+        "wx_nearby_tag_new_greetings" to R.string.wx_nearby_tag_new_greetings,
         "wx_activity_gender_label" to R.string.wx_activity_gender_label,
         "wx_activity_gender_any" to R.string.wx_activity_gender_any,
         "wx_activity_gender_male" to R.string.wx_activity_gender_male,
@@ -5885,7 +5879,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2920).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2917).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8451,7 +8445,6 @@ object S {
         "wx_nearby_cat_new" to "新生成",
         "wx_nearby_cat_greeted_me" to "我打过招呼",
         "wx_nearby_cat_greeted_by" to "对方打过招呼",
-        "wx_nearby_cat_unread" to "有新消息",
         "wx_nearby_cat_promoted" to "已转正",
         "wx_nearby_filter_empty" to "没有符合条件的人",
         "wx_nearby_profile_hint" to "点卡片查看完整档案",
@@ -8592,12 +8585,7 @@ object S {
         "wx_nearby_elapsed_value" to "%1\$d 小时 %2\$d 分",
         "wx_nearby_worldbook_text" to "按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去多久」让世界快进对应的一段时间。",
         "wx_nearby_refresh_random_text" to "从随机路人池刷新：没勾「保留」的人会被换掉，勾着的人留下；空白新人会自动打上「保留」标签。选「过去多久」可以让世界快进一段时间。",
-        "wx_nearby_refresh_moods_text" to "只重刷现有附近人的状态（心情、近况、所在地点、作息、朋友圈），不生成新人。时间填 0 = 不快进，按当前时间刷新。",
-        "wx_nearby_refresh_moods_help_toggle" to "这次会刷新什么？",
-        "wx_nearby_refresh_moods_help_mood" to "· 心情与状态：新心情、变化原因、签名近况",
-        "wx_nearby_refresh_moods_help_place" to "· 所在地点与作息",
-        "wx_nearby_refresh_moods_help_posts" to "· 朋友圈：约三成的人会发新帖（转正者进主流朋友圈并计未读）",
-        "wx_nearby_refresh_moods_help_knock" to "· 敲门：老面孔可能出现新的打招呼",
+        "wx_nearby_refresh_moods_text" to "只重刷现有附近人的状态，不生成新人：新心情与变化原因、签名近况；所在地点与作息；朋友圈（约三成的人发新帖，转正者进主流朋友圈并计未读）；敲门（老面孔可能出现新的打招呼）。时间填 0 = 不快进，按当前时间刷新。",
         "wx_nearby_worldbook_confirm" to "开始刷新",
         "wx_map_menu_context" to "地图上下文注入",
         "wx_map_ctx_title" to "地图上下文注入",
@@ -8614,14 +8602,14 @@ object S {
         "wx_nearby_ctx_activity_title" to "活动群上下文注入",
         "wx_nearby_ctx_activity_hint" to "建群开场与「去现场」的开场请求带上这里打开的材料；普通模式与预设模式按同一份开关裁剪。开场请求固定带活动标题 / 说明 / 地点 / 当前时段与群成员档案；开始时间 / 发起人 / 报名者 / 状态只在活动群之后的聊天回复里注入。聊天记录（群成员与你的私聊）与同城动态默认开，我的身份默认关——群成员档案已含必要信息",
         "wx_time_behind_title" to "正文时间落后于微信",
-    )
-    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
         "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
+    )
+    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_branch_create_title" to "剧情分支 · 创建",
         "wx_branch_create_base" to "正文会话",
         "wx_branch_create_anchor" to "锚点楼层",
@@ -8830,6 +8818,9 @@ object S {
         "wx_branch_banner_item_unmerged" to "未合并 · %1\$d 楼待融入",
         "wx_branch_banner_item_empty" to "尚未生成新楼层",
         "wx_branch_menu_in_progress" to "剧情分支进行中 · 未合并",
+        "wx_nearby_cat_chatted" to "聊过",
+        "wx_nearby_cat_new_greeting" to "新招呼",
+        "wx_nearby_tag_new_greetings" to "%1\$d 条新招呼",
         "wx_activity_gender_label" to "性别要求",
         "wx_activity_gender_any" to "不限",
         "wx_activity_gender_male" to "仅男性",

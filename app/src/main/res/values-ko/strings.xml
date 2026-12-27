@@ -2539,7 +2539,6 @@
     <string name="wx_nearby_cat_new">새로 생성</string>
     <string name="wx_nearby_cat_greeted_me">내가 인사함</string>
     <string name="wx_nearby_cat_greeted_by">상대가 인사함</string>
-    <string name="wx_nearby_cat_unread">새 메시지</string>
     <string name="wx_nearby_cat_promoted">정식 등록됨</string>
     <string name="wx_nearby_filter_empty">조건에 맞는 사람이 없습니다</string>
     <string name="wx_nearby_profile_hint">카드를 눌러 전체 프로필 보기</string>
@@ -2680,12 +2679,7 @@
     <string name="wx_nearby_elapsed_value">%1$d시간 %2$d분</string>
     <string name="wx_nearby_worldbook_text">월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. \'경과 시간\'을 선택하면 세계가 그만큼 빨리 감깁니다.</string>
     <string name="wx_nearby_refresh_random_text">무작위 행인 풀에서 새로고침합니다. \'보관\'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 \'보관\' 태그가 붙습니다. \'경과 시간\'으로 세계를 빨리 감을 수 있습니다.</string>
-    <string name="wx_nearby_refresh_moods_text">지금 있는 근처 사람의 상태(기분·근황·현재 위치·생활 리듬·모먼트)만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
-    <string name="wx_nearby_refresh_moods_help_toggle">무엇이 새로고침되나요?</string>
-    <string name="wx_nearby_refresh_moods_help_mood">· 기분과 근황: 새 기분, 이유, 근황 문구</string>
-    <string name="wx_nearby_refresh_moods_help_place">· 현재 위치와 생활 리듬</string>
-    <string name="wx_nearby_refresh_moods_help_posts" formatted="false">· 모먼트: 약 30%가 새 게시물(승급 상대는 본편 모먼트로)</string>
-    <string name="wx_nearby_refresh_moods_help_knock">· 노크: 기존 얼굴이 다시 인사할 수 있음</string>
+    <string name="wx_nearby_refresh_moods_text" formatted="false">지금 있는 근처 사람의 상태만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 대상: 새 기분과 이유·근황 문구 / 현재 위치와 생활 리듬 / 모먼트(약 30%가 새 게시물, 승급 상대는 본편 모먼트로) / 노크(기존 얼굴이 다시 인사할 수도 있음). 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
     <string name="wx_nearby_worldbook_confirm">새로고침 시작</string>
     <string name="wx_map_menu_context">지도 컨텍스트 주입</string>
     <string name="wx_map_ctx_title">지도 컨텍스트 주입</string>
@@ -2916,6 +2910,9 @@
     <string name="wx_branch_banner_item_unmerged">미병합 · %1$d층 병합 대기</string>
     <string name="wx_branch_banner_item_empty">아직 새 층이 없습니다</string>
     <string name="wx_branch_menu_in_progress">스토리 브랜치 진행 중 · 미병합</string>
+    <string name="wx_nearby_cat_chatted">대화함</string>
+    <string name="wx_nearby_cat_new_greeting">새 인사</string>
+    <string name="wx_nearby_tag_new_greetings">새 인사 %1$d개</string>
     <string name="wx_activity_gender_label">성별 요건</string>
     <string name="wx_activity_gender_any">제한 없음</string>
     <string name="wx_activity_gender_male">남성만</string>

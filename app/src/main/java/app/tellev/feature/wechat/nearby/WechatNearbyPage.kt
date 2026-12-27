@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,6 +75,7 @@ import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyGenerator
+import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxNearbyPerson
@@ -100,6 +104,7 @@ import app.tellev.feature.wechat.WxModuleContextSettingsPage
 import app.tellev.feature.wechat.feed.WxLocalFeedTab
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /**
  * 附近的人页（M4；设计纪要 §15.4 / §16）：
@@ -117,6 +122,8 @@ internal fun WechatNearbyPage(
     onOpenChat: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 卡片地点行「看位置」：交给宿主打开微信地图并聚焦这个人。 */
+    onOpenLocation: (String) -> Unit = {},
 ) {
     val module = viewModel.nearbyModule
     // 「刷新世界书陌生人」点按钮时先查世界书指纹（§2.5，suspend）用的协程域。
@@ -428,6 +435,12 @@ internal fun WechatNearbyPage(
                     }
                     items(shownPeople, key = { it.id }) { person ->
                         val effective = effectiveOf(person)
+                        val replied = remember(person.id, data) { nearbyHasReplied(data, person) }
+                        val greetingCount = if (!replied && nearbyIsNewGreeting(data, person)) {
+                            maxOf(1, unreadByPerson[person.id] ?: 0)
+                        } else {
+                            0
+                        }
                         PersonRow(
                             person = person,
                             placeName = effective?.first ?: person.placeName,
@@ -436,9 +449,12 @@ internal fun WechatNearbyPage(
                             knockUnseen = knockUnseen(person),
                             hasConversation = person.id in conversationIds,
                             changeMark = person.changeMark,
+                            hasReplied = replied,
+                            newGreetingCount = greetingCount,
                             onOpenProfile = { profilePersonId = person.id },
                             greetingPersonId = { greetingPersonId = it },
                             onOpenChat = { openChatFor(person) },
+                            onOpenLocation = { onOpenLocation(person.id) },
                             menuPersonId = { menuPersonId = it },
                         )
                     }
@@ -727,8 +743,8 @@ internal fun WechatNearbyPage(
         NearbyWorldbookDialog(
             people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
             onDismiss = { worldbookDialog = false },
-            onConfirm = { elapsedMinutes, refreshMoodsToo, regenIds ->
-                module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo, regenIds)
+            onConfirm = { elapsedMinutes, refreshMoodsToo, regenIds, poses ->
+                module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo, regenIds, poses)
                 worldbookDialog = false
             },
         )
@@ -738,8 +754,8 @@ internal fun WechatNearbyPage(
         NearbyMoodOnlyDialog(
             people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
             onDismiss = { moodOnlyDialog = false },
-            onConfirm = { elapsedMinutes, regenIds ->
-                module.refreshMoodsOnly(elapsedMinutes, regenIds)
+            onConfirm = { elapsedMinutes, regenIds, poses ->
+                module.refreshMoodsOnly(elapsedMinutes, regenIds, poses)
                 moodOnlyDialog = false
             },
         )
@@ -838,9 +854,12 @@ private fun PersonRow(
     knockUnseen: Boolean,
     hasConversation: Boolean,
     changeMark: app.tellev.core.wechat.WxPersonChangeMark?,
+    hasReplied: Boolean,
+    newGreetingCount: Int,
     onOpenProfile: () -> Unit,
     greetingPersonId: (String) -> Unit,
     onOpenChat: () -> Unit,
+    onOpenLocation: () -> Unit,
     menuPersonId: (String) -> Unit,
 ) {
     WxNearbyPersonCard(
@@ -852,10 +871,13 @@ private fun PersonRow(
         knockUnseen = knockUnseen,
         hasConversation = hasConversation,
         changeMark = changeMark,
+        hasReplied = hasReplied,
+        newGreetingCount = newGreetingCount,
         onOpenProfile = onOpenProfile,
         onGreet = { greetingPersonId(person.id) },
         onMenu = { menuPersonId(person.id) },
         onOpenChat = onOpenChat,
+        onOpenLocation = onOpenLocation,
     )
 }
 
@@ -1085,12 +1107,15 @@ private fun NearbyFilterRow(
 ) {
     val counts = remember(data, people) { nearbyCategoryCounts(data, people) }
     val categories = listOf(
-        NEARBY_CAT_UNREAD to R.string.wx_nearby_cat_unread,
+        NEARBY_CAT_CHATTED to R.string.wx_nearby_cat_chatted,
+        NEARBY_CAT_NEW_GREETING to R.string.wx_nearby_cat_new_greeting,
         NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
-        NEARBY_CAT_GREETED_BY to R.string.wx_nearby_cat_greeted_by,
-        NEARBY_CAT_GREETED_ME to R.string.wx_nearby_cat_greeted_me,
         NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
     )
+    // 「聊过」chip 的红点：有没看过的对方消息 / 敲门的人数（替代独立「有新消息」过滤）。
+    val unreadPeople = remember(data, people) {
+        people.count { nearbyHasUnread(data, it) }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1110,6 +1135,7 @@ private fun NearbyFilterRow(
                     text = stringResource(labelRes) + " $count",
                     active = cat == selectedCategory,
                     onClick = { onSelectCategory(if (selectedCategory == cat) NEARBY_CAT_ALL else cat) },
+                    showDot = cat == NEARBY_CAT_CHATTED && unreadPeople > 0,
                 )
             }
         }
@@ -1133,19 +1159,30 @@ private fun NearbyFilterRow(
 }
 
 @Composable
-private fun NearbyFilterChip(text: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = 12.sp,
-        color = if (active) Color.White else Wx.brand,
-        modifier = Modifier
-            .background(
-                if (active) Wx.brand.copy(alpha = 0.85f) else Wx.brand.copy(alpha = 0.10f),
-                RoundedCornerShape(12.dp),
+private fun NearbyFilterChip(text: String, active: Boolean, onClick: () -> Unit, showDot: Boolean = false) {
+    Box {
+        Text(
+            text,
+            fontSize = 12.sp,
+            color = if (active) Color.White else Wx.brand,
+            modifier = Modifier
+                .background(
+                    if (active) Wx.brand.copy(alpha = 0.85f) else Wx.brand.copy(alpha = 0.10f),
+                    RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        if (showDot) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 3.dp, y = (-2).dp)
+                    .size(7.dp)
+                    .background(Color(0xFFFA5151), CircleShape),
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    )
+        }
+    }
 }
 
 /**
@@ -1204,11 +1241,12 @@ private const val NEARBY_CREATE_MAX = 5
 private fun NearbyWorldbookDialog(
     people: List<WxNearbyPerson>,
     onDismiss: () -> Unit,
-    onConfirm: (Long, Boolean, Set<String>) -> Unit,
+    onConfirm: (Long, Boolean, Set<String>, Map<String, String>) -> Unit,
 ) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(WX_NEARBY_DEFAULT_ELAPSED_MINUTES) }
     var refreshMoodsToo by rememberSaveable { mutableStateOf(true) }
     val regenChecked = remember { mutableStateOf(emptySet<String>()) }
+    var poses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_worldbook),
@@ -1230,78 +1268,40 @@ private fun NearbyWorldbookDialog(
                         onToggle = { id, checked ->
                             regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
                         },
+                        onPoses = { poses = it },
                     )
                 }
             }
         },
         confirmText = stringResource(R.string.wx_nearby_worldbook_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(elapsedMinutes, refreshMoodsToo, regenChecked.value) },
+        onConfirm = { onConfirm(elapsedMinutes, refreshMoodsToo, regenChecked.value, poses) },
     )
 }
 
-/** 「只刷新状态」弹层（V5 §3.2）：时间一行（可填 0 = 不快进只刷）+ 折叠的头像重生成勾人区。 */
+/** 「只刷新状态」弹层（V5 §3.2）：说明（含会刷什么）+ 时间一行（可填 0 = 不快进只刷）+ 折叠的头像重生成勾人区。 */
 @Composable
 private fun NearbyMoodOnlyDialog(
     people: List<WxNearbyPerson>,
     onDismiss: () -> Unit,
-    onConfirm: (Long, Set<String>) -> Unit,
+    onConfirm: (Long, Set<String>, Map<String, String>) -> Unit,
 ) {
     var elapsedMinutes by rememberSaveable { mutableLongStateOf(0L) }
     val regenChecked = remember { mutableStateOf(emptySet<String>()) }
-    // 「这次会刷新什么？」折叠区（2026-12-26 用户要求）：点问号行展开逐项列刷新内容。
-    var helpExpanded by rememberSaveable { mutableStateOf(false) }
+    // 本次机位指示（personId → 镜头指示）：折叠区上抛，确认时随确认回调交给生成。
+    var poses by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     WxDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.wx_nearby_refresh_moods),
         content = {
             Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                // 说明（2026-12-26 用户要求：与世界书弹层对齐，只刷状态此前没有说明）。
+                // 说明（2026-12-27：原「这次会刷新什么？」下拉并进来，只留一段介绍）。
                 Text(
                     stringResource(R.string.wx_nearby_refresh_moods_text),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     color = Wx.fg1,
                 )
-                Spacer(Modifier.height(4.dp))
-                // 问号行：点开展开刷新内容清单（样式照「同时重新生成头像」的折叠行）。
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { helpExpanded = !helpExpanded }
-                        .padding(vertical = 4.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.wx_nearby_refresh_moods_help_toggle),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Wx.brand,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        if (helpExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = Wx.brand,
-                    )
-                }
-                if (helpExpanded) {
-                    Column(Modifier.padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        listOf(
-                            R.string.wx_nearby_refresh_moods_help_mood,
-                            R.string.wx_nearby_refresh_moods_help_place,
-                            R.string.wx_nearby_refresh_moods_help_posts,
-                            R.string.wx_nearby_refresh_moods_help_knock,
-                        ).forEach { res ->
-                            Text(
-                                stringResource(res),
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = Wx.fg1,
-                            )
-                        }
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
                 Spacer(Modifier.height(8.dp))
@@ -1311,26 +1311,44 @@ private fun NearbyMoodOnlyDialog(
                     onToggle = { id, checked ->
                         regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
                     },
+                    onPoses = { poses = it },
                 )
             }
         },
         confirmText = stringResource(R.string.wx_nearby_confirm),
         dismissText = stringResource(R.string.wx_nearby_cancel),
-        onConfirm = { onConfirm(elapsedMinutes, regenChecked.value) },
+        onConfirm = { onConfirm(elapsedMinutes, regenChecked.value, poses) },
     )
 }
 
 /**
  * 「同时重新生成头像」折叠区（§2.4）：默认收起，点标题展开；勾选的人刷新完成后
  * 用现有 avatarPrompt 强制重出图（旧头像保留到新图成功）。勾选状态不跨进程保存，remember 即可。
+ * 每个勾中的人显示「本次镜头：xxx」（与「我」页 AI 生成头像同一套机位表），点一下换一个；
+ * 机位指示经 [onPoses] 上抛，确认时随确认回调交给生成。
  */
 @Composable
 private fun NearbyAvatarRegenSection(
     people: List<WxNearbyPerson>,
     checked: Set<String>,
     onToggle: (String, Boolean) -> Unit,
+    onPoses: (Map<String, String>) -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // 本次机位（personId → AVATAR_POSES 下标）：首次勾选随机分配，点镜头文字避开当前值换一个。
+    val poses = remember { mutableStateMapOf<String, Int>() }
+    fun report() = onPoses(poses.mapValues { (_, i) -> WechatPromptKit.avatarPose(i).instruction })
+    fun toggle(id: String, checkedNew: Boolean) {
+        if (checkedNew && id !in poses) poses[id] = Random.nextInt(WechatPromptKit.AVATAR_POSES.size)
+        if (!checkedNew) poses.remove(id)
+        onToggle(id, checkedNew)
+        report()
+    }
+    fun cycle(id: String) {
+        val n = WechatPromptKit.AVATAR_POSES.size
+        poses[id] = ((poses[id] ?: 0) + Random.nextInt(1, n)) % n
+        report()
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1359,12 +1377,29 @@ private fun NearbyAvatarRegenSection(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onToggle(person.id, person.id !in checked) }
+                                .clickable { toggle(person.id, person.id !in checked) }
                                 .padding(vertical = 2.dp),
                         ) {
-                            Checkbox(checked = person.id in checked, onCheckedChange = { onToggle(person.id, it) })
+                            Checkbox(checked = person.id in checked, onCheckedChange = { toggle(person.id, it) })
                             Spacer(Modifier.width(8.dp))
-                            Text(person.name, fontSize = 14.sp, color = Wx.fg0, maxLines = 1)
+                            Column {
+                                Text(person.name, fontSize = 14.sp, color = Wx.fg0, maxLines = 1)
+                                if (person.id in checked) {
+                                    val pose = WechatPromptKit.avatarPose(poses[person.id] ?: 0)
+                                    val poseLabel = when (pose.key) {
+                                        "closeup_front" -> R.string.wx_avatar_pose_closeup_front
+                                        "closeup_side" -> R.string.wx_avatar_pose_closeup_side
+                                        "half_front" -> R.string.wx_avatar_pose_half_front
+                                        else -> R.string.wx_avatar_pose_half_side
+                                    }
+                                    Text(
+                                        stringResource(R.string.wx_avatar_pose_this, stringResource(poseLabel)),
+                                        fontSize = 12.sp,
+                                        color = Wx.brand,
+                                        modifier = Modifier.clickable { cycle(person.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

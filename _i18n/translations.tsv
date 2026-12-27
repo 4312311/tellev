@@ -2521,7 +2521,6 @@ wx_nearby_cat_all	All	全部	전체
 wx_nearby_cat_new	New	新規生成	새로 생성
 wx_nearby_cat_greeted_me	Greeted by me	自分が挨拶した	내가 인사함
 wx_nearby_cat_greeted_by	Greeted me	相手が挨拶した	상대가 인사함
-wx_nearby_cat_unread	New messages	新着メッセージ	새 메시지
 wx_nearby_cat_promoted	Promoted	転正済み	정식 등록됨
 wx_nearby_filter_empty	Nobody matches the filters	条件に合う人はいません	조건에 맞는 사람이 없습니다
 wx_nearby_profile_hint	Tap a card for the full profile	カードをタップしてプロフィール表示	카드를 눌러 전체 프로필 보기
@@ -2646,12 +2645,7 @@ wx_nearby_refresh_moods_too	同时刷新附近人状态	近くの人の状態も
 wx_nearby_elapsed_value	%1$d h %2$d min	%1$d時間%2$d分	%1$d시간 %2$d분
 wx_nearby_worldbook_text	Scan the world book view for characters that have not appeared yet, and refresh everyone's mood and status. Pick how much time passed to fast-forward the world.	ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。	월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. '경과 시간'을 선택하면 세계가 그만큼 빨리 감깁니다.
 wx_nearby_refresh_random_text	Refresh from the random-passersby pool: anyone not marked Keep is replaced, the kept ones stay, and blank newcomers get a Keep tag automatically. Elapsed time fast-forwards the world.	ランダムな通行人プールから更新します。「保留」にチェックした人は残り、チェックのない人は入れ替わります。空の新規は自動で「保留」タグが付きます。「経過時間」で世界を早送りできます。	무작위 행인 풀에서 새로고침합니다. '보관'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 '보관' 태그가 붙습니다. '경과 시간'으로 세계를 빨리 감을 수 있습니다.
-wx_nearby_refresh_moods_text	Re-roll the status of people already nearby (mood, status text, place, routine, moments); no new people are generated. Time 0 = no fast-forward, refresh at the current time.	今いる近くの人のステータス（気分・近況・現在地・生活リズム・モーメンツ）だけを更新します。新しい人は生成しません。時間 0 = 早送りなし、現在の時刻で更新します。	지금 있는 근처 사람의 상태(기분·근황·현재 위치·생활 리듬·모먼트)만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.
-wx_nearby_refresh_moods_help_toggle	What exactly gets refreshed?	何が更新される？	무엇이 새로고침되나요?
-wx_nearby_refresh_moods_help_mood	· Mood & status: new mood, reason, status text	· 気分と近況：新しい気分・理由・近況文	· 기분과 근황: 새 기분, 이유, 근황 문구
-wx_nearby_refresh_moods_help_place	· Current place & daily routine	· 現在地と生活リズム	· 현재 위치와 생활 리듬
-wx_nearby_refresh_moods_help_posts	· Moments: ~30% post something new (promoted contacts go to the main moments feed)	· モーメンツ：約3割が新規投稿（昇格相手は本編モーメンツへ）	· 모먼트: 약 30%가 새 게시물(승급 상대는 본편 모먼트로)
-wx_nearby_refresh_moods_help_knock	· Knocks: old faces may greet you again	· ノック：既存の顔が改めて挨拶してくることも	· 노크: 기존 얼굴이 다시 인사할 수 있음
+wx_nearby_refresh_moods_text	Re-roll the status of people already nearby; no new people are generated. Covers: new mood & reason, status text; current place & daily routine; moments (~30% post something new, promoted contacts go to the main feed); knocks (old faces may greet you again). Time 0 = no fast-forward, refresh at the current time.	今いる近くの人のステータスだけを更新します。新しい人は生成しません。対象：新しい気分と理由・近況文／現在地と生活リズム／モーメンツ（約3割が新規投稿、昇格相手は本編モーメンツへ）／ノック（既存の顔が改めて挨拶してくることも）。時間 0 = 早送りなし、現在の時刻で更新します。	지금 있는 근처 사람의 상태만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 대상: 새 기분과 이유·근황 문구 / 현재 위치와 생활 리듬 / 모먼트(약 30%가 새 게시물, 승급 상대는 본편 모먼트로) / 노크(기존 얼굴이 다시 인사할 수도 있음). 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.
 wx_nearby_worldbook_confirm	Start refresh	更新を開始	새로고침 시작
 wx_map_menu_context	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
 wx_map_ctx_title	Map context injection	マップコンテキスト注入	지도 컨텍스트 주입
@@ -2916,3 +2910,6 @@ wx_branch_banner_hint	While a branch is unmerged, that character's private/group
 wx_branch_banner_item_unmerged	Not merged · %1$d floors to merge	未統合 · %1$d 階が未統合	미병합 · %1$d층 병합 대기
 wx_branch_banner_item_empty	No new floors yet	まだ新しい階層はありません	아직 새 층이 없습니다
 wx_branch_menu_in_progress	Story branch in progress · unmerged	ストーリーブランチ進行中 · 未統合	스토리 브랜치 진행 중 · 미병합
+wx_nearby_cat_chatted	Chatted	会話済み	대화함
+wx_nearby_cat_new_greeting	New greetings	新しい挨拶	새 인사
+wx_nearby_tag_new_greetings	%1$d new greetings	新着挨拶 %1$d件	새 인사 %1$d개

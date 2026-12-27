@@ -2539,7 +2539,6 @@
     <string name="wx_nearby_cat_new">New</string>
     <string name="wx_nearby_cat_greeted_me">Greeted by me</string>
     <string name="wx_nearby_cat_greeted_by">Greeted me</string>
-    <string name="wx_nearby_cat_unread">New messages</string>
     <string name="wx_nearby_cat_promoted">Promoted</string>
     <string name="wx_nearby_filter_empty">Nobody matches the filters</string>
     <string name="wx_nearby_profile_hint">Tap a card for the full profile</string>
@@ -2680,12 +2679,7 @@
     <string name="wx_nearby_elapsed_value">%1$d h %2$d min</string>
     <string name="wx_nearby_worldbook_text">Scan the world book view for characters that have not appeared yet, and refresh everyone\'s mood and status. Pick how much time passed to fast-forward the world.</string>
     <string name="wx_nearby_refresh_random_text">Refresh from the random-passersby pool: anyone not marked Keep is replaced, the kept ones stay, and blank newcomers get a Keep tag automatically. Elapsed time fast-forwards the world.</string>
-    <string name="wx_nearby_refresh_moods_text">Re-roll the status of people already nearby (mood, status text, place, routine, moments); no new people are generated. Time 0 = no fast-forward, refresh at the current time.</string>
-    <string name="wx_nearby_refresh_moods_help_toggle">What exactly gets refreshed?</string>
-    <string name="wx_nearby_refresh_moods_help_mood">· Mood &amp; status: new mood, reason, status text</string>
-    <string name="wx_nearby_refresh_moods_help_place">· Current place &amp; daily routine</string>
-    <string name="wx_nearby_refresh_moods_help_posts" formatted="false">· Moments: ~30% post something new (promoted contacts go to the main moments feed)</string>
-    <string name="wx_nearby_refresh_moods_help_knock">· Knocks: old faces may greet you again</string>
+    <string name="wx_nearby_refresh_moods_text" formatted="false">Re-roll the status of people already nearby; no new people are generated. Covers: new mood &amp; reason, status text; current place &amp; daily routine; moments (~30% post something new, promoted contacts go to the main feed); knocks (old faces may greet you again). Time 0 = no fast-forward, refresh at the current time.</string>
     <string name="wx_nearby_worldbook_confirm">Start refresh</string>
     <string name="wx_map_menu_context">Map context injection</string>
     <string name="wx_map_ctx_title">Map context injection</string>
@@ -2916,6 +2910,9 @@
     <string name="wx_branch_banner_item_unmerged">Not merged · %1$d floors to merge</string>
     <string name="wx_branch_banner_item_empty">No new floors yet</string>
     <string name="wx_branch_menu_in_progress">Story branch in progress · unmerged</string>
+    <string name="wx_nearby_cat_chatted">Chatted</string>
+    <string name="wx_nearby_cat_new_greeting">New greetings</string>
+    <string name="wx_nearby_tag_new_greetings">%1$d new greetings</string>
     <string name="wx_activity_gender_label">Gender requirement</string>
     <string name="wx_activity_gender_any">Any</string>
     <string name="wx_activity_gender_male">Men only</string>

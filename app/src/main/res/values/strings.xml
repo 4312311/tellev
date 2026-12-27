@@ -2539,7 +2539,6 @@
     <string name="wx_nearby_cat_new">新生成</string>
     <string name="wx_nearby_cat_greeted_me">我打过招呼</string>
     <string name="wx_nearby_cat_greeted_by">对方打过招呼</string>
-    <string name="wx_nearby_cat_unread">有新消息</string>
     <string name="wx_nearby_cat_promoted">已转正</string>
     <string name="wx_nearby_filter_empty">没有符合条件的人</string>
     <string name="wx_nearby_profile_hint">点卡片查看完整档案</string>
@@ -2680,12 +2679,7 @@
     <string name="wx_nearby_elapsed_value">%1$d 小时 %2$d 分</string>
     <string name="wx_nearby_worldbook_text">按世界书视野扫描还没出现过的角色，并刷新所有人的心情与近况。选「过去多久」让世界快进对应的一段时间。</string>
     <string name="wx_nearby_refresh_random_text">从随机路人池刷新：没勾「保留」的人会被换掉，勾着的人留下；空白新人会自动打上「保留」标签。选「过去多久」可以让世界快进一段时间。</string>
-    <string name="wx_nearby_refresh_moods_text">只重刷现有附近人的状态（心情、近况、所在地点、作息、朋友圈），不生成新人。时间填 0 = 不快进，按当前时间刷新。</string>
-    <string name="wx_nearby_refresh_moods_help_toggle">这次会刷新什么？</string>
-    <string name="wx_nearby_refresh_moods_help_mood">· 心情与状态：新心情、变化原因、签名近况</string>
-    <string name="wx_nearby_refresh_moods_help_place">· 所在地点与作息</string>
-    <string name="wx_nearby_refresh_moods_help_posts">· 朋友圈：约三成的人会发新帖（转正者进主流朋友圈并计未读）</string>
-    <string name="wx_nearby_refresh_moods_help_knock">· 敲门：老面孔可能出现新的打招呼</string>
+    <string name="wx_nearby_refresh_moods_text">只重刷现有附近人的状态，不生成新人：新心情与变化原因、签名近况；所在地点与作息；朋友圈（约三成的人发新帖，转正者进主流朋友圈并计未读）；敲门（老面孔可能出现新的打招呼）。时间填 0 = 不快进，按当前时间刷新。</string>
     <string name="wx_nearby_worldbook_confirm">开始刷新</string>
     <string name="wx_map_menu_context">地图上下文注入</string>
     <string name="wx_map_ctx_title">地图上下文注入</string>
@@ -2916,6 +2910,9 @@
     <string name="wx_branch_banner_item_unmerged">未合并 · %1$d 楼待融入</string>
     <string name="wx_branch_banner_item_empty">尚未生成新楼层</string>
     <string name="wx_branch_menu_in_progress">剧情分支进行中 · 未合并</string>
+    <string name="wx_nearby_cat_chatted">聊过</string>
+    <string name="wx_nearby_cat_new_greeting">新招呼</string>
+    <string name="wx_nearby_tag_new_greetings">%1$d 条新招呼</string>
     <string name="wx_activity_gender_label">性别要求</string>
     <string name="wx_activity_gender_any">不限</string>
     <string name="wx_activity_gender_male">仅男性</string>

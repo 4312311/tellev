@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -52,6 +53,8 @@ import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxAvatar
 import app.tellev.feature.wechat.WxCardActionButton
 import app.tellev.feature.wechat.WxGenderBadge
+import app.tellev.feature.wechat.WxIcon
+import app.tellev.feature.wechat.WxIcMap
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.wxMapColors
 import java.io.File
@@ -152,6 +155,10 @@ internal fun WxNearbyPersonCard(
     person: WxNearbyPerson,
     placeName: String,
     greetedMe: Boolean,
+    /** user 是否回过（打招呼会话或正式私聊里有我发的消息）→ 名称旁「聊过」标签。 */
+    hasReplied: Boolean = false,
+    /** 还没回过的新招呼条数 → 名称旁「N 条新招呼」标签（0 = 不显示）。 */
+    newGreetingCount: Int = 0,
     /**
      * 展示用的近况行（V4 §2.3：作息回落时与地点一起换；null = 直读存档 [WxNearbyPerson.statusText]）。
      * 提示词组装不受影响——AI 始终拿真实存档值。
@@ -169,6 +176,8 @@ internal fun WxNearbyPersonCard(
     onGreet: () -> Unit,
     onMenu: () -> Unit,
     onOpenChat: (() -> Unit)? = null,
+    /** 点地点行跳到地图上 TA 的位置（null = 不可点，老入口不变）。 */
+    onOpenLocation: (() -> Unit)? = null,
 ) {
     val mood = person.mood
     val promoted = person.promotedContactId != null
@@ -295,7 +304,13 @@ internal fun WxNearbyPersonCard(
                     WxGenderBadge(person.gender, Modifier.padding(start = 6.dp))
                     if (promoted) {
                         NearbyTag(text = stringResource(R.string.wx_nearby_tag_friend), color = Wx.brand)
-                    } else if (person.interacted) {
+                    } else if (newGreetingCount > 0 && !hasReplied) {
+                        // 还没回过的新招呼：直接报条数（回了就归「聊过」）。
+                        NearbyTag(
+                            text = stringResource(R.string.wx_nearby_tag_new_greetings, newGreetingCount),
+                            color = Wx.red,
+                        )
+                    } else if (hasReplied || person.interacted) {
                         NearbyTag(text = stringResource(R.string.wx_nearby_tag_chatted), color = Wx.fg1)
                     }
                     if (person.worldBookRef != null) {
@@ -313,25 +328,48 @@ internal fun WxNearbyPersonCard(
                 Spacer(Modifier.height(3.dp))
                 // 地点行（V6 §5.6；2026-12-26 强化）：换过地点的人显示「旧地点 → 新地点」，
                 // 两个值都做成实底小胶囊（旧值灰、新值蓝），与「新朋友圈」标签同款观感。
+                // 2026-12-27：整行可点 → 跳到地图上 TA 的位置；带小地图图标 + 品牌色文字，
+                // 让「这里能点」看得出来（原来只是一行淡灰文字）。
                 val fromPlace = changeMark?.fromPlace.orEmpty()
-                if (fromPlace.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        NearbyChangeTag(fromPlace, Wx.fg2)
-                        Text("→", fontSize = 11.sp, color = Wx.fg2)
-                        NearbyChangeTag(
-                            placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
-                            Wx.blue,
-                        )
+                val placeText = placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) }
+                val placeRow: @Composable () -> Unit = {
+                    if (fromPlace.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            NearbyChangeTag(fromPlace, Wx.fg2)
+                            Text("→", fontSize = 11.sp, color = Wx.fg2)
+                            NearbyChangeTag(placeText, Wx.blue)
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                placeText,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = if (onOpenLocation != null) Wx.brand else Wx.fg1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (onOpenLocation != null) {
+                                Spacer(Modifier.width(4.dp))
+                                WxIcon(WxIcMap, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    }
+                }
+                if (onOpenLocation != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onOpenLocation)
+                            .padding(vertical = 2.dp),
+                    ) {
+                        placeRow()
                     }
                 } else {
-                    Text(
-                        placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = Wx.fg1,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    placeRow()
                 }
                 if (excerpt.isNotBlank()) {
                     Spacer(Modifier.height(3.dp))

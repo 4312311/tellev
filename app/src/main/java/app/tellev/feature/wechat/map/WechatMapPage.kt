@@ -106,6 +106,10 @@ internal fun WechatMapPage(
     onOpenProfile: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 打开地图后要聚焦的附近档案 id（附近卡片「看位置」跳入）；null = 不聚焦。 */
+    focusPersonId: String? = null,
+    /** 聚焦请求的 nonce：同一个人再次跳入也能重新触发飞行。 */
+    focusNonce: Int = 0,
 ) {
     val data by viewModel.data.collectAsState()
     val sessionInfo by viewModel.sessionInfo.collectAsState()
@@ -197,6 +201,30 @@ internal fun WechatMapPage(
         if (map != null && layout != null) wxMapMePlaceName(map, layout) else ""
     }
     val meDisplayName = data.userInfo.nickname.ifBlank { stringResource(R.string.wx_me_default_nickname) }
+    // 附近卡片「看位置」的聚焦目标：未转正对 nearby pin，已转正对联系人 pin；都没有（远方）
+    // 飞到 region 的雾团锚点。算成 WxMapFocusTarget 交给画布，画布自己量尺寸后飞。
+    val focusTarget = remember(map, layout, people, focusPersonId, focusNonce) {
+        val pid = focusPersonId
+        if (map == null || layout == null || pid == null) {
+            null
+        } else {
+            val archive = data.nearbyPeople.firstOrNull { it.id == pid }
+            val onMap = if (archive?.promotedContactId != null) {
+                people.firstOrNull { it.contactId == archive.promotedContactId }
+            } else {
+                people.firstOrNull { it.nearbyId == pid }
+            }
+            val pin = onMap?.let { p -> layout.places.firstOrNull { it.placeName == p.placeName } }
+            when {
+                pin != null -> WxMapFocusTarget(key = "$pid#$focusNonce", nx = pin.x, ny = pin.y)
+                archive?.region?.isNotBlank() == true ->
+                    layout.fogAnchors.firstOrNull { it.region == archive.region }?.let { anchor ->
+                        WxMapFocusTarget(key = "$pid#$focusNonce", nx = anchor.cx, ny = anchor.cy)
+                    }
+                else -> null
+            }
+        }
+    }
     // 导出地图数据用：底图色板按微信当前明暗取，导出的颜色才和屏幕上看到的一致。
     val isDark = LocalWxPalette.current.isDark
     // 有未读敲门的人：点头像直接进打招呼会话（徽章已由呼吸圈取代，跳转行为保留）。
@@ -465,6 +493,7 @@ internal fun WechatMapPage(
                         newKeys = newKeys,
                         replyKeys = replyKeys,
                         replyPreviews = replyPreviews,
+                        focusTarget = focusTarget,
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {

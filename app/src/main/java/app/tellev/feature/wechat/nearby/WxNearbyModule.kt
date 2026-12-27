@@ -10,6 +10,8 @@ import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatNearbyScan
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatTimeFormat
+import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MEDIA_PENDING
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_VIDEO
@@ -105,32 +107,50 @@ internal fun householdsOf(data: WechatData): Pair<Map<String, List<String>>, Map
 
 internal const val NEARBY_CAT_ALL = "all"
 internal const val NEARBY_CAT_NEW = "new"
-internal const val NEARBY_CAT_GREETED_ME = "greeted_me"
-internal const val NEARBY_CAT_GREETED_BY = "greeted_by"
-internal const val NEARBY_CAT_UNREAD = "unread"
+internal const val NEARBY_CAT_CHATTED = "chatted"
+internal const val NEARBY_CAT_NEW_GREETING = "new_greeting"
 internal const val NEARBY_CAT_PROMOTED = "promoted"
 
 /** 分类下的人数（chips 上的角标数；按列表口径去重后统计）。 */
 internal fun nearbyCategoryCounts(data: WechatData, people: List<WxNearbyPerson>): Map<String, Int> = mapOf(
     NEARBY_CAT_NEW to people.count { it.isNew },
-    NEARBY_CAT_GREETED_ME to people.count { it.greetedByMe },
-    NEARBY_CAT_GREETED_BY to people.count { it.greetedMe },
-    NEARBY_CAT_UNREAD to people.count { nearbyHasUnread(data, it) },
+    NEARBY_CAT_CHATTED to people.count { nearbyHasReplied(data, it) },
+    NEARBY_CAT_NEW_GREETING to people.count { nearbyIsNewGreeting(data, it) },
     NEARBY_CAT_PROMOTED to people.count { it.promotedContactId != null },
 )
 
-/** 「有新消息」：打招呼会话有没看过的对方消息，或敲门还没看过。 */
-internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean =
-    WechatGreetingOps.unreadGreetingCount(data, person.id) > 0 ||
+/**
+ * 「聊过」：user 至少回过一条——打招呼会话里有我发的消息，或转正后正式私聊里有我发的消息。
+ * 只被敲门/招呼命中过、还没回过的不算（那些归「新招呼」）。
+ */
+internal fun nearbyHasReplied(data: WechatData, person: WxNearbyPerson): Boolean {
+    if (NearbyChatStore.view(data, person.id)?.messages?.any { it.senderId == WX_ME } == true) return true
+    val contactId = person.promotedContactId ?: return false
+    return data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
+        ?.messages?.any { it.senderId == WX_ME } == true
+}
+
+/** 「新招呼」：对方打过招呼、user 一条没回过（回了就归「聊过」）；已转正的不算。 */
+internal fun nearbyIsNewGreeting(data: WechatData, person: WxNearbyPerson): Boolean =
+    person.promotedContactId == null &&
+        !nearbyHasReplied(data, person) &&
+        (person.greetedMe ||
+            NearbyChatStore.view(data, person.id)?.messages?.any { it.senderId != WX_ME } == true)
+
+/** 「有新消息」（聊过 chip 的红点口径）：打招呼会话有没看过的对方消息，或敲门还没看过。 */
+internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean {
+    // 已转正的人不吃打招呼通道（同 applyKnockEvents 口径）：历史误落的未读不再顶红点。
+    if (person.promotedContactId != null) return false
+    return WechatGreetingOps.unreadGreetingCount(data, person.id) > 0 ||
         NearbyChatStore.view(data, person.id)?.knockSeen == false
+}
 
 /** 人是否落在分类里（[NEARBY_CAT_ALL] 与未知值恒真）。 */
 internal fun nearbyInCategory(data: WechatData, person: WxNearbyPerson, category: String): Boolean =
     when (category) {
         NEARBY_CAT_NEW -> person.isNew
-        NEARBY_CAT_GREETED_ME -> person.greetedByMe
-        NEARBY_CAT_GREETED_BY -> person.greetedMe
-        NEARBY_CAT_UNREAD -> nearbyHasUnread(data, person)
+        NEARBY_CAT_CHATTED -> nearbyHasReplied(data, person)
+        NEARBY_CAT_NEW_GREETING -> nearbyIsNewGreeting(data, person)
         NEARBY_CAT_PROMOTED -> person.promotedContactId != null
         else -> true
     }
@@ -411,6 +431,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         elapsedMinutes: Long = WX_NEARBY_DEFAULT_ELAPSED_MINUTES,
         refreshMoodsToo: Boolean = true,
         regenAvatarIds: Set<String> = emptySet(),
+        regenPoses: Map<String, String> = emptyMap(),
     ) = launchBusy {
         if (!requireSession()) return@launchBusy
         if (!host.data.value.timeSynced) {
@@ -446,7 +467,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 if (moodResult != null || scan.ok) {
                     advanceClock(targetTime, moodResult ?: 0L)
                 }
-                if (moodResult != null) regenerateAvatars(regenAvatarIds)
+                if (moodResult != null) regenerateAvatars(regenAvatarIds, regenPoses)
             } else {
                 coroutineScope {
                     val mood = async { refreshMoods(force = true, targetTime = targetTime) }
@@ -457,7 +478,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     if (moodResult != null || scanOk) {
                         advanceClock(targetTime, moodResult ?: 0L)
                     }
-                    if (moodResult != null) regenerateAvatars(regenAvatarIds)
+                    if (moodResult != null) regenerateAvatars(regenAvatarIds, regenPoses)
                 }
             }
             ensureMinKnocks()
@@ -470,9 +491,14 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     /**
      * 「只刷新心情」（V5 §3.2，按钮组第三个）：只发请求 2 强制全量重刷（转正者口径不变），
      * 弹窗只选时间（可填 0 = 不快进只刷）。失败报错不动钟。
-     * [regenAvatarIds] = 折叠区勾选「同时重新生成头像」的人（§2.4）：刷新成功后后台强制重出图。
+     * [regenAvatarIds] = 折叠区勾选「同时重新生成头像」的人（§2.4）：刷新成功后后台强制重出图；
+     * [regenPoses] = 每人本次的镜头指示（弹窗里点镜头切换），拼进出图提示词。
      */
-    fun refreshMoodsOnly(elapsedMinutes: Long = 0L, regenAvatarIds: Set<String> = emptySet()) = launchBusy {
+    fun refreshMoodsOnly(
+        elapsedMinutes: Long = 0L,
+        regenAvatarIds: Set<String> = emptySet(),
+        regenPoses: Map<String, String> = emptyMap(),
+    ) = launchBusy {
         if (!requireSession()) return@launchBusy
         val data = host.data.value
         if (!data.timeSynced) {
@@ -487,7 +513,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val moodResult = refreshMoods(force = true, targetTime = targetTime)
         if (moodResult != null) {
             advanceClock(targetTime, moodResult)
-            regenerateAvatars(regenAvatarIds)
+            regenerateAvatars(regenAvatarIds, regenPoses)
         }
         ensureMinKnocks()
         markDiscoverActivity()
@@ -1277,7 +1303,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     // 头像（§3：配置了引擎就后台批量出，没配置 UI 用首字占位）
     // ------------------------------------------------------------------
 
-    private suspend fun generateAvatars(people: List<WxNearbyPerson>, force: Boolean = false) {
+    private suspend fun generateAvatars(
+        people: List<WxNearbyPerson>,
+        force: Boolean = false,
+        poses: Map<String, String> = emptyMap(),
+    ) {
         if (!runCatching { host.comms.imageGenerationReady() }.getOrDefault(false)) {
             // 没配生图引擎：头像全部回落到关联联系人的现有头像。
             people.forEach { seedAvatarFromLinkedContact(it) }
@@ -1291,7 +1321,9 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 seedAvatarFromLinkedContact(person)
                 continue
             }
-            val prompt = person.avatarPrompt
+            // 本次机位（弹窗里点镜头切换）：构图要求拼在现有提示词末尾，不出图时代码不改写人设。
+            val pose = poses[person.id]?.trim().orEmpty()
+            val prompt = if (pose.isNotBlank()) "${person.avatarPrompt}，本次构图：$pose" else person.avatarPrompt
             runCatching { host.comms.generateAvatarImage(sessionId, person.id, prompt) }
                 .onSuccess { result ->
                     host.updatePhone { current ->
@@ -1345,12 +1377,15 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 「同时重新生成头像」：勾选的人用现有 avatarPrompt 强制重出图（旧头像保留到新图成功）。 */
-    private suspend fun regenerateAvatars(personIds: Set<String>) {
+    /**
+     * 「同时重新生成头像」：勾选的人用现有 avatarPrompt 强制重出图（旧头像保留到新图成功）。
+     * [poses] = 每人本次的镜头指示（弹窗里点镜头切换），以构图要求拼在提示词末尾。
+     */
+    private suspend fun regenerateAvatars(personIds: Set<String>, poses: Map<String, String> = emptyMap()) {
         if (personIds.isEmpty()) return
         val people = host.data.value.nearbyPeople.filter { it.id in personIds && it.avatarPrompt.isNotBlank() }
         if (people.isEmpty()) return
-        launchMediaWork { generateAvatars(people, force = true) }
+        launchMediaWork { generateAvatars(people, force = true, poses = poses) }
     }
 
     // ------------------------------------------------------------------

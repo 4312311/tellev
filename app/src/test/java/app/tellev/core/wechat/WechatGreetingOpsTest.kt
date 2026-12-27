@@ -420,6 +420,35 @@ class WechatGreetingOpsTest {
         assertEquals(0, untouched.nearbyUnread)
     }
 
+    @Test fun `knocks never land on promoted people`() {
+        // 2026-12-27 修复「头像跳、发消息进去是空的」：AI 按名字写的敲门宽松匹配到已转正的
+        // 人时，整条丢弃——打招呼临时会话里的未读对转正者不可见，正式私聊才是唯一入口。
+        val promoted = person.copy(id = "n1", name = "林夏", promotedContactId = "林夏")
+        val seg = "20261222#evening"
+        val landed = WechatGreetingOps.applyKnockEvents(
+            dataWith(people = listOf(promoted)),
+            listOf(WechatNearbyKnock.KnockEvent("n1", "你好", "林夏")),
+            seg,
+            now,
+        )
+        assertTrue(NearbyChatStore.views(landed).isEmpty())
+        assertEquals(0, landed.nearbyUnread)
+        assertFalse(landed.nearbyPeople.single().greetedMe)
+        // 名字解析侧同样不让转正者接：与陌生人重名/包含时优先对到陌生人。
+        val stranger = person.copy(id = "n2", name = "林夏儿")
+        val resolved = WechatNearbyKnock.parseKnockEvents(
+            """{"knocks":[{"name":"林夏","text":"在吗"}]}""",
+            dataWith(people = listOf(promoted, stranger)),
+        )
+        assertEquals(listOf("n2"), resolved.map { it.personId })
+        // 只有转正者可对：整条丢弃（不解析出 personId）。
+        val onlyPromoted = WechatNearbyKnock.parseKnockEvents(
+            """{"knocks":[{"name":"林夏","text":"在吗"}]}""",
+            dataWith(people = listOf(promoted)),
+        )
+        assertTrue(onlyPromoted.isEmpty())
+    }
+
     @Test fun `knock banner counts unread knocks and clears after being read`() {
         val theirs = WechatGreetingOps.greetingMessage(person.id, senderIsMe = false, "在吗", nowMillis = now)
         val unread = dataWith(

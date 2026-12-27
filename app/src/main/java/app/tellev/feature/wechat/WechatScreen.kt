@@ -210,6 +210,9 @@ private fun WechatScreenContent(
     // 发现 · 地图 / 附近的人：与朋友圈同级的全屏推入层（设计纪要 §15；back 先关它）。
     var showMap by rememberSaveable { mutableStateOf(false) }
     var showNearby by rememberSaveable { mutableStateOf(false) }
+    // 附近卡片地点行「看位置」跳入地图的聚焦目标（+nonce：同人再点也能重新触发飞行）。
+    var mapFocusPersonId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mapFocusNonce by rememberSaveable { mutableIntStateOf(0) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     // 攻略总览 / 单联系人攻略页：屏幕级推入层（盖住 tab，back 逐层退）。
     var crushOverview by rememberSaveable { mutableStateOf(false) }
@@ -630,6 +633,8 @@ private fun WechatScreenContent(
                     branchCreateKind = kind
                     branchCreateId = id
                 },
+                focusPersonId = mapFocusPersonId,
+                focusNonce = mapFocusNonce,
             )
         }
         WxSlideOver(visible = showNearby) {
@@ -641,6 +646,12 @@ private fun WechatScreenContent(
                 onOpenStoryBranch = { kind, id ->
                     branchCreateKind = kind
                     branchCreateId = id
+                },
+                onOpenLocation = { personId ->
+                    mapFocusPersonId = personId
+                    mapFocusNonce++
+                    showNearby = false
+                    showMap = true
                 },
             )
         }

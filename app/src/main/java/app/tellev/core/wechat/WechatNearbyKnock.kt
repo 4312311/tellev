@@ -202,9 +202,12 @@ internal object WechatNearbyKnock {
                 continue
             }
             val loose = looseName(name)
-            val person = data.nearbyPeople.firstOrNull { it.name == name }
-                ?: loose.takeIf { it.isNotEmpty() }?.let { l -> data.nearbyPeople.firstOrNull { looseName(it.name) == l } }
-                ?: data.nearbyPeople.firstOrNull { it.name.contains(name) || name.contains(it.name) }
+            // 已转正的人不接敲门：候选名单不含他们，名字解析也不该对回去（宽松 contains
+            // 匹配下转正者还会抢走同陌生人的敲门，落档后点「发消息」看到的却是正式私聊）。
+            val pool = data.nearbyPeople.filter { it.promotedContactId == null }
+            val person = pool.firstOrNull { it.name == name }
+                ?: loose.takeIf { it.isNotEmpty() }?.let { l -> pool.firstOrNull { looseName(it.name) == l } }
+                ?: pool.firstOrNull { it.name.contains(name) || name.contains(it.name) }
                 ?: continue
             events += KnockEvent(personId = person.id, text = text, name = name, reason = reason)
         }

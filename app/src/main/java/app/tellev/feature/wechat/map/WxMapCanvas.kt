@@ -139,6 +139,16 @@ internal data class WxMapViewState(
     val offsetY: Float = 0f,
 )
 
+/**
+ * 外部聚焦请求（附近卡片地址行「看位置」跳入）：[key] 变化时画布飞到 (nx, ny) 居中。
+ * nx / ny 是底图归一化坐标；key 带 nonce，同一个人再次点击也能重新触发。
+ */
+internal data class WxMapFocusTarget(
+    val key: String,
+    val nx: Float,
+    val ny: Float,
+)
+
 /** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（V8 §4B.1：默认贴身 1.8×，能看见楼）。 */
 internal const val WX_MAP_MIN_SCALE = 0.6f
 internal const val WX_MAP_MAX_SCALE = 3.0f
@@ -901,6 +911,8 @@ internal fun WxMapCanvas(
     replyKeys: Set<String> = emptySet(),
     /** 未读回复的气泡预览（V8 §4A：key = wxMapNearbyPersonKey(personId) → 一句话）。 */
     replyPreviews: Map<String, String> = emptyMap(),
+    /** 外部聚焦请求（附近卡片「看位置」进图）；key 变化即飞一次，null 不动作。 */
+    focusTarget: WxMapFocusTarget? = null,
     modifier: Modifier = Modifier,
     onPlaceTap: (WxPlace) -> Unit = {},
     onFogTap: (String) -> Unit = {},
@@ -923,6 +935,24 @@ internal fun WxMapCanvas(
     var canvasPx by remember { mutableStateOf(IntOffset(0, 0)) }
     // 惯性滑动动画 job（2026-12-27）：拖动 / 双击手势开始时先取消；两个 pointerInput 块共用，放 state。
     val flingJob = remember { mutableStateOf<Job?>(null) }
+    // 外部聚焦（附近卡片「看位置」进图）：key 变化 / 画布尺寸首次就绪时飞到目标居中。
+    // canvasPx 进 key 是为了「刚打开地图层、首帧还没量到尺寸」的时序——尺寸就绪后再飞。
+    LaunchedEffect(focusTarget, canvasPx) {
+        val target = focusTarget ?: return@LaunchedEffect
+        val w = canvasPx.x.toFloat()
+        val h = canvasPx.y.toFloat()
+        if (w <= 0f || h <= 0f) return@LaunchedEffect
+        flingJob.value?.cancel()
+        val from = view
+        val to = wxMapViewCenteredOn(target.nx, target.ny, w, h, WX_MAP_DEFAULT_SCALE)
+        animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
+            view = WxMapViewState(
+                scale = from.scale + (to.scale - from.scale) * t,
+                offsetX = from.offsetX + (to.offsetX - from.offsetX) * t,
+                offsetY = from.offsetY + (to.offsetY - from.offsetY) * t,
+            )
+        }
+    }
     // 视口派生量（2026-12-27 性能）：invScale 是精确值，给渲染（捏合时逐帧变，graphicsLayer 里Deferred 读）；
     // ringScale / qScale 是量化档位，给头像环几何与避让 / 命中这些重活——拖动不改缩放就整段不重算。
     val invScale by remember { derivedStateOf { 1f / view.scale.coerceAtLeast(0.01f) } }

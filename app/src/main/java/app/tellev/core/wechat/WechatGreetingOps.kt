@@ -484,6 +484,9 @@ internal object WechatGreetingOps {
             // 本段已经敲过门的人不再重复敲（提示词里不会列他，模型偶尔仍会写）。
             if (existing?.lastActiveSegment == segmentKey) continue
             val person = data.nearbyPeople.first { it.id == event.personId }
+            // 已转正的人不再吃敲门（候选名单本来不含他们，AI 按名字写时宽松匹配仍可能对到）：
+            // 落进打招呼临时会话只会造成「头像跳、发消息进去是空的」——整条丢弃，不补。
+            if (person.promotedContactId != null) continue
             // 2026-12-27：AI 仍可能挑白档中介在凌晨敲门（批量生成内嵌敲门不走候选资格），
             // 落档前再挡一道——不落这条，少掉的由 ensureMinimumKnocks 另补。
             if (whiteSolicitorAtDawn(person, segmentKey)) continue
@@ -533,7 +536,8 @@ internal object WechatGreetingOps {
 
     /** 还没在地图 / 附近页读过的敲门条数（顶栏「N 人给你打过招呼」用；打开会话即算已读）。 */
     fun unreadKnockCount(data: WechatData): Int {
-        val known = data.nearbyPeople.mapTo(HashSet()) { it.id }
+        // 已转正的人不吃敲门通道（见 applyKnockEvents）：历史误落的敲门不再顶红点。
+        val known = data.nearbyPeople.filter { it.promotedContactId == null }.mapTo(HashSet()) { it.id }
         return NearbyChatStore.views(data).count { it.personId in known && !it.knockSeen }
     }
 
@@ -554,6 +558,9 @@ internal object WechatGreetingOps {
      * [WxGreetingChat.readMessageCount] 之后、对方发的消息；自己发的不算。
      */
     fun unreadGreetingCount(data: WechatData, personId: String): Int {
+        // 已转正的人不吃打招呼通道的未读：敲门/招呼历史上能按名字误落到转正者的临时会话里，
+        // 而转正者点「发消息」打开的是正式私聊——未读挂在那边就成了「头像跳、点进去是空的」。
+        if (data.nearbyPeople.any { it.id == personId && it.promotedContactId != null }) return 0
         val chat = NearbyChatStore.view(data, personId) ?: return 0
         val read = if (chat.readMessageCount < 0) chat.messages.size
         else chat.readMessageCount.coerceIn(0, chat.messages.size)
