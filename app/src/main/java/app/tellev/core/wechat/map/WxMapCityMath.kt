@@ -199,10 +199,12 @@ internal object WxMapCityMath {
     }
 
     /**
-     * 弯曲强度 0..1（2026-12-27 十期）：随位置连续变化——**城芯 0（路直楼正），陆缘 / 郊外 1（手绘弯）**，
-     * smoothstep 过渡保证城区和郊区交界处几何不错位。基准框 = 陆地多边形（与 [landPolygon] 同一套常量）：
-     * 向内缩 27% 的矩形里完全不弯（有人的聚集地），超出陆地外扩 24% 后弯到满。
-     * 生成与渲染（楼 / 贴地装饰的 boxCorners / drawDecal）全走这一个函数，天出自洽。
+     * 肌理波强度 0..1：城芯 0，陆缘 / 郊外 1，smoothstep 过渡。
+     * 基准框 = 陆地多边形（与 [landPolygon] 同一套常量）：向内缩 27% 的矩形里为 0，超出陆地外扩 24% 到满。
+     *
+     * 2026-12-27 二次重做后**只调制 [warp] 里几像素的肌理波**（振幅 6px），不再缩放主弧——
+     * 当初把它乘到 70px 长波上时，强度随位置变化的梯度本身在过渡带制造了 ≈11° 的额外坡度，
+     * 正是「楼跟着路歪」最狠的地方。大弧现在全域幅度一致，局部斜率只由波长和振幅决定。
      */
     internal fun warpAmt(x: Float, y: Float): Float {
         val w = WxMapWorld.W
@@ -226,14 +228,22 @@ internal object WxMapCityMath {
      * 所有直线都微微弯，不再是尺子画的。路 / 地块 / 楼位置全走这一个函数，几何保持自洽。
      * 偏导都 < 0.4，是近恒等的光滑映射（不翻折、不撕裂）。
      * 十期：振幅乘 [warpAmt]——城芯只剩小波的 30%（±7px 的抖动，读起来是直路），郊外全幅弯。
+     *
+     * 2026-12-27 二次重做（对照用户参考图）：弯曲只保留**大半径低斜率弧**——
+     * 长弧波长 ~5200px（比世界还宽，整条路读成一段弧），全域同一条弧、不按位置缩放；
+     * 原来 14px / 500px 的高频短波删掉（那是「小蛇形」+ 楼被剪斜的元凶）。
+     * 注意：[warpAmt] **不能**再乘到大弧上——强度随位置快速变化时，k 的梯度本身会制造
+     * 额外局部斜率（实测过渡带 ∂x/∂y 到 0.2 ≈ 11°，比波本身还陡），那正是楼歪最狠的地带。
+     * 现在 warpAmt 只调制几像素的肌理波（振幅 6px，梯度贡献 < 0.5°）。
+     * 结果：任意一栋楼宽度（几十像素）上的路接近直线，整张图又能看出缓缓弯。
      */
     fun warp(p: WxPoint): WxPoint {
         val k = warpAmt(p.x, p.y)
-        val big = k
-        val small = 0.3f + 0.7f * k
+        // 肌理波：幅度几像素，负责「手绘」而不是「蛇形」；外圈略强。
+        val texture = 0.35f + 0.65f * k
         return WxPoint(
-            p.x + sin(p.y * 0.0027f + 0.35f) * 70f * big + cos(p.x * 0.0014f) * 20f * small + sin(p.y * 0.012f + p.x * 0.004f) * 14f * small,
-            p.y + cos(p.x * 0.0024f - 0.25f) * 52f * big + sin(p.y * 0.0015f) * 16f * small + cos(p.x * 0.011f - p.y * 0.003f) * 12f * small,
+            p.x + sin(p.y * 0.0012f + 1.1f) * 56f + sin(p.y * 0.0026f + p.x * 0.0012f) * 6f * texture,
+            p.y + cos(p.x * 0.0010f - 0.4f) * 50f + cos(p.x * 0.0023f - p.y * 0.0018f) * 6f * texture,
         )
     }
 
@@ -434,10 +444,12 @@ internal object WxMapCityMath {
     private const val LAND_HEIGHT = 0.60f
 
     /** 切线倾角上限（弧度）：片区主干道 / 街区支路 / 郊区格子。
-     *  十期：街区支路收窄到 ±2°（城芯路网要方正，抖动只留手绘感），郊区格子维持 ±10° 的乡野随意。 */
-    private const val TILT_DISTRICT = 0.14f
+     *  十期：街区支路收窄到 ±2°（城芯路网要方正，抖动只留手绘感）。
+     *  2026-12-27 二次重做：片区切缝法线先吸附正交轴，倾角收到 ±3°——主干道横平竖直；
+     *  郊区格子从 ±10° 收到 ±5.7°（小路也以直线居多，弯曲幅度不大）。 */
+    private const val TILT_DISTRICT = 0.05f
     private const val TILT_BLOCK = 0.035f
-    private const val TILT_GRID = 0.17f
+    private const val TILT_GRID = 0.10f
 
     /** 海岸线采样（每 22px 一个点，世界像素），渲染画海面 / 滨海大道用。 */
     fun coastSamples(side: String): List<WxPoint> {
@@ -616,6 +628,15 @@ internal object WxMapCityMath {
             val flen = hypot(fnx, fny).coerceAtLeast(1f)
             fnx /= flen
             fny /= flen
+            // 2026-12-27 二次重做：切缝方向（法线）吸附到最近的正交轴——长干道不再天然斜走，
+            // 全城读起来是方格路网；弯的观感只来自 warp 的大弧线（参考图效果）。
+            if (abs(fnx) >= abs(fny)) {
+                fnx = if (fnx >= 0f) 1f else -1f
+                fny = 0f
+            } else {
+                fnx = 0f
+                fny = if (fny >= 0f) 1f else -1f
+            }
             val phi = (rngDistrict.next() - 0.5f) * 2f * TILT_DISTRICT
             val tnX = fnx * cos(phi) - fny * sin(phi)
             val tnY = fnx * sin(phi) + fny * cos(phi)

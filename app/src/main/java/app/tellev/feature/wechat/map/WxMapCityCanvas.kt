@@ -45,10 +45,12 @@ import app.tellev.core.wechat.map.wxMapRoofStyle
 import app.tellev.feature.wechat.WxMapBaseColors
 import app.tellev.feature.wechat.WxMapCityColors
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * 九期底图（移植自 HTML 原型的 render()）：纸面 → 郊区肌理 + 山脊 / 林点（归一化层）→
@@ -896,12 +898,21 @@ private fun DrawScope.drawTree(t: WxTree, cc: WxMapCityColors, alpha: Float) {
     drawCircle(Color.White.copy(alpha = 0.18f * alpha), r * 0.48f, Offset(x - r * 0.28f, y - r * 1.15f))
 }
 
-/** 局部坐标的矩形四角 → 世界像素（转正 + warp）。 */
+/**
+ * 局部坐标的矩形四角 → 世界像素。
+ *
+ * 2026-12-27 二次重做：楼体 / 贴地装饰是**刚体**——只把中心点过 [WxMapCityMath.warp]，
+ * 四角按朝向绕中心刚性摆放。旧画法把四个角分别过 warp，局部斜率会把矩形剪成平行四边形，
+ * 读起来像「楼跟着路一起歪」（用户对照参考图指出）。现在楼永远方正，只有位置随路网走。
+ */
 private fun boxCorners(u: Float, v: Float, w: Float, d: Float, theta: Float): List<WxPoint> {
+    val c = WxMapCityMath.warp(WxMapCityMath.fromLocal(WxPoint(u, v), theta))
+    val ct = cos(theta)
+    val st = sin(theta)
     val hw = w * 0.5f
     val hd = d * 0.5f
-    return listOf(WxPoint(u - hw, v - hd), WxPoint(u + hw, v - hd), WxPoint(u + hw, v + hd), WxPoint(u - hw, v + hd))
-        .map { WxMapCityMath.warp(WxMapCityMath.fromLocal(it, theta)) }
+    fun corner(lx: Float, ly: Float) = WxPoint(c.x + lx * ct - ly * st, c.y + lx * st + ly * ct)
+    return listOf(corner(-hw, -hd), corner(hw, -hd), corner(hw, hd), corner(-hw, hd))
 }
 
 private fun DrawScope.drawBox25D(
