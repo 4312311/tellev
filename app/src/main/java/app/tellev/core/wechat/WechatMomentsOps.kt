@@ -367,6 +367,87 @@ object WechatMomentsOps {
     }
 
     // ----------------------------------------------------------------------
+    // The interactions round's follow-up chats (2026-12-28)
+    // ----------------------------------------------------------------------
+
+    /** Chat lines one moments reply may carry in its `<wechat>` block (the prompt asks for 1–3). */
+    const val MAX_CHAT_LINES_PER_REPLY = 4
+
+    /** What merging a moments reply's `<wechat>` block changed; see [applyMomentsChatBlocks]. */
+    data class ChatApply(
+        val data: WechatData,
+        /** The messages appended to the window, in order (its pictures still need generating). */
+        val added: List<WxMessage> = emptyList(),
+        /** The window they landed in; blank when none did. */
+        val chatId: String = "",
+        /** Blocks that named nobody eligible, or held no usable message line. */
+        val unrouted: Int = 0,
+    )
+
+    /**
+     * Land the follow-up private chat of a 待互动 reply (the `<wechat>` block the
+     * [WechatPromptKit.buildMomentsSystemPrompt] rules allow): the model may let **one**
+     * contact who really interacted this round — liking / commenting the user's post, or
+     * answering the user's comment ([WechatComms] builds the id set from what the same
+     * reply's moments block actually added) — send 1–3 lines, straight into that contact's
+     * private window with the unread count bumped. Only the first usable block lands.
+     *
+     * Interactions are the cause and the chat the effect: a blank [interactedContactIds]
+     * takes nothing (no interaction this round, no follow-up), and a block naming a contact
+     * outside it is dropped. Temporary (nearby) windows never take these — the follow-up is
+     * a friend messaging the user, not a stranger's knock.
+     */
+    fun applyMomentsChatBlocks(
+        data: WechatData,
+        blocks: List<WechatReplyParser.ReplyBlock>,
+        interactedContactIds: Set<String>,
+        clock: Long,
+        /** The content tier of the SINGLE slot; a kind it does not ask for degrades to text. */
+        mediaTier: String? = null,
+    ): ChatApply {
+        if (blocks.isEmpty() || interactedContactIds.isEmpty()) return ChatApply(data)
+        var unrouted = 0
+        for (block in blocks) {
+            // A private follow-up only: a group block or an unnamed one is not this feature.
+            if (block.chatType == WX_CHAT_GROUP) {
+                unrouted++
+                continue
+            }
+            val name = block.chatName?.trim().orEmpty()
+            val contact = if (name.isEmpty()) null else data.contacts.firstOrNull {
+                !it.blocked && (it.displayName() == name || it.nickname == name)
+            }
+            if (contact == null || contact.id !in interactedContactIds) {
+                unrouted++
+                continue
+            }
+            val window = data.chats.firstOrNull {
+                it.type == WX_CHAT_SINGLE && it.contactId == contact.id && it.nearbyPersonId.isBlank()
+            } ?: WxChat(id = contact.id, type = WX_CHAT_SINGLE, contactId = contact.id)
+            val lines = WechatReplyParser.parseBlock(block)
+                .filter { it.action.isEmpty() }
+                .take(MAX_CHAT_LINES_PER_REPLY)
+            val fresh = WechatReplyAssembler.messagesFromLines(
+                window, data, lines, clock, mediaTier = mediaTier, aiReply = true,
+            )
+            if (fresh.isEmpty()) {
+                unrouted++
+                continue
+            }
+            val chats = if (data.chats.any { it.id == window.id }) {
+                data.chats.map {
+                    if (it.id != window.id) it
+                    else it.copy(messages = it.messages + fresh, unread = it.unread + fresh.size)
+                }
+            } else {
+                data.chats + window.copy(messages = window.messages + fresh, unread = window.unread + fresh.size)
+            }
+            return ChatApply(data.copy(chats = chats), added = fresh, chatId = window.id)
+        }
+        return ChatApply(data, unrouted = unrouted)
+    }
+
+    // ----------------------------------------------------------------------
     // The user's own writes
     // ----------------------------------------------------------------------
 

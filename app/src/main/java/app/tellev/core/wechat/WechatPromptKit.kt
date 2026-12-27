@@ -732,7 +732,8 @@ object WechatPromptKit {
         "{{user}} 刚在朋友圈有了以下动作，还没有得到回应：\n$summary\n" +
             "请处理它们：(a) {{user}} 刚发的动态——挑合适的联系人去点赞或评论，不必所有人都来；" +
             "(b) {{user}} 在别人动态下的评论——该动态的作者必须回复这条评论，其他联系人可自便。" +
-            "互动的时间要接在对应动态/评论之后。"
+            "互动的时间要接在对应动态/评论之后。" +
+            "互动都处理完后，按【互动之后的私聊】规则判断刚互动过的人里有没有人顺势来私聊 {{user}}——不是必写，没人来也正常。"
 
     /**
      * Rules for writing WeChat replies inside the story chat: the built-in text of the story
@@ -3474,6 +3475,12 @@ object WechatPromptKit {
         nowMillis: Long,
         lastRefreshMillis: Long,
         chatHistoryText: String = "",
+        /**
+         * True for the 待互动 entry only: the reply may carry one extra `<wechat>` block —
+         * a contact who interacted this round following up with a private message
+         * ([WechatMomentsOps.applyMomentsChatBlocks] lands it). 下拉刷新 leaves it off.
+         */
+        allowChatBlocks: Boolean = false,
         expandNames: (String) -> String = { it },
     ): String {
         val vars = buildMomentsMacros(
@@ -3490,6 +3497,11 @@ object WechatPromptKit {
         sb.append(rules).append("\n\n")
         // V3 §5.5：定位在槽位里是「可选」，槽位文本老用户已固化——改在请求组装处追加一行。
         sb.append("动态请尽量带上 location 定位属性（多数动态都有定位），从「微信联系人」的常在地点或动态语境里选地名。\n\n")
+        // 互动之后的私聊（2026-12-28）：输出格式的扩展，同 location 一样追加在组装处
+        // （槽位文本老用户已固化，改默认文本对他们无效）。
+        if (allowChatBlocks) {
+            sb.append(expandMacros(momentsChatBlockRules(), vars)).append("\n\n")
+        }
         sb.append("【基本信息】\n")
         sb.append("用户昵称：${vars.getValue("user")}\n")
         if (data.userInfo.description.isNotBlank()) sb.append("用户描述：${expandNames(data.userInfo.description)}\n")
@@ -3525,6 +3537,33 @@ object WechatPromptKit {
         if (worldText.isNotBlank()) sb.append("\n【世界设定】\n$worldText\n")
         return sb.toString()
     }
+
+    /**
+     * The 待互动 round's one output extension (2026-12-28): a contact who interacted with the
+     * user this round may follow up with a private message. Which one (if any) is the model's
+     * call — the persona and relation decide; the app then lands only a block naming a contact
+     * that really interacted (see [WechatMomentsOps.applyMomentsChatBlocks]). Kept out of the
+     * moments slot for the same reason as the location line above.
+     */
+    private fun momentsChatBlockRules(): String = promptLines(
+        listOf(
+            "【互动之后的私聊】",
+            "朋友圈互动之后，刚和 {{user}} 有过互动的联系人——给 {{user}} 的动态点过赞、评论过，或回复了 {{user}} 的评论——" +
+                "可能顺势来私聊 {{user}}。要不要来、谁来，由你按这个人的人设、和 {{user}} 的关系以及刚才互动的内容自行判断：" +
+                "不是这一轮一定有人来，多数时候没人来；来了至多一位。",
+            "有人来的时候，在 </moments> 之后紧跟着再写一个这样的聊天块（本轮回复只允许这一个额外块；不写完全可以）：",
+            """<wechat chatType="single" chatName="江棠阿姨">""",
+            "[23:24] [文本]江棠阿姨: 你刚才那条动态的图哪儿拍的？",
+            "[23:25] [文本]江棠阿姨: 我也想去看看",
+            "</wechat>",
+            "- chatName 只能写这一轮刚互动过的那位联系人的昵称，名字只用联系人名单里的，一字不差；一轮至多一个这样的块，块里 1~3 行。",
+            "- 每一行都是这位联系人自己对 {{user}} 说的话，按聊天行格式写（[时间] [文本]昵称: 内容）；不要写 {{user}} 的台词，不要写成群聊或别的窗口。",
+            "- 内容必须承接朋友圈里刚发生的那次互动（解释刚才的评论、接着玩笑往下说、催 {{user}} 回评论、顺着动态内容约下次见之类），" +
+                "像真人顺手发来的一条私聊，不要泛泛的「在吗」「睡了吗」。",
+            "- 消息时间不得早于对应的点赞/评论，不得晚于第一行 <CurrentDateTime> 的时间。",
+            "（上面示例里的名字、时间、内容都只是示意。）",
+        ),
+    )
 }
 
 // ----------------------------------------------------------------------

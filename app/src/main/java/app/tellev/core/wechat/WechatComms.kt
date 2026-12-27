@@ -2571,6 +2571,9 @@ class WechatComms(
             touchRefreshedAt = false,
             countUnread = false,
             mediaScope, onMediaSettled,
+            // 互动之后的私聊（2026-12-28）：只有 待互动 入口这一轮允许刚互动过的人顺势来私聊；
+            // 下拉刷新不启用。
+            allowChatBlocks = true,
         )
     }
 
@@ -2582,6 +2585,8 @@ class WechatComms(
         countUnread: Boolean,
         mediaScope: CoroutineScope? = null,
         onMediaSettled: suspend () -> Unit = {},
+        /** The reply may also carry one `<wechat>` follow-up block (the 待互动 entry). */
+        allowChatBlocks: Boolean = false,
     ): MomentsResult {
         if (!enabled()) return MomentsResult(false, disabledError)
         val data = readPhone(sessionId)
@@ -2612,6 +2617,7 @@ class WechatComms(
                 settings.slotTier(WechatPromptSlot.MOMENTS),
                 settings.effectiveMediaPromptFullCount,
             ),
+            allowChatBlocks = allowChatBlocks,
             expandNames = background::expand,
         )
         // The mode's ask names the user the way the rules do.
@@ -2631,6 +2637,18 @@ class WechatComms(
             mediaTier = settings.slotTier(WechatPromptSlot.MOMENTS),
         )
 
+        // 互动之后的私聊（2026-12-28）：同一轮回复里紧跟 </moments> 的 <wechat> 块。「谁刚互动过」
+        // 以这一轮真正落进朋友圈的点赞 / 评论为准——来不来、谁来由模型按人设和关系自行决定，
+        // app 不掷骰，只做因果校验：这一轮没有人互动就没有人来私聊，来的人必须真互动过。
+        val chatApply = WechatMomentsOps.applyMomentsChatBlocks(
+            apply.data,
+            if (allowChatBlocks) WechatReplyParser.extractReplyBlocks(reply) else emptyList(),
+            interactedContactIds = (apply.createdLikes.map { it.second } +
+                apply.createdComments.map { it.second.authorId }).filter { it.isNotBlank() }.toSet(),
+            clock = clock,
+            mediaTier = settings.slotTier(WechatPromptSlot.SINGLE),
+        )
+
         // The clock moves to where the reply says this round ended — forward only, like a
         // chat reply's.
         val stated = WechatReplyParser.extractCurrentTime(reply) ?: WX_TIME_UNSYNCED
@@ -2639,10 +2657,26 @@ class WechatComms(
             apply.data.moments.maxOfOrNull { it.createdAtMillis } ?: WX_TIME_UNSYNCED,
             apply.data.moments.maxOfOrNull { post -> post.comments.maxOfOrNull { it.createdAtMillis } ?: WX_TIME_UNSYNCED }
                 ?: WX_TIME_UNSYNCED,
+            chatApply.added.maxOfOrNull { it.createdAtMillis } ?: WX_TIME_UNSYNCED,
         )
         val written = runCatching {
             store.update(sessionId) { current ->
+                // 私聊消息按增量落进当前存档（不用读取时的快照覆盖 chats：并发落档的窗口消息
+                // 不能丢）。新建的窗口带的就是这一轮的消息，整窗加入即可；读取时窗口还在、
+                // 落档时没了 = 用户并发删除了这个会话，消息不跟着复活。
+                val chats = if (chatApply.added.isEmpty()) current.chats
+                else current.chat(chatApply.chatId)?.let { existing ->
+                    current.chats.map {
+                        if (it.id != existing.id) it
+                        else it.copy(
+                            messages = it.messages + chatApply.added,
+                            unread = it.unread + chatApply.added.size,
+                        )
+                    }
+                } ?: if (data.chat(chatApply.chatId) != null) current.chats
+                else chatApply.data.chat(chatApply.chatId)?.let { current.chats + it } ?: current.chats
                 current.copy(
+                    chats = chats,
                     moments = apply.data.moments,
                     momentsRefreshedAt = if (touchRefreshedAt) maxOf(end, current.momentsRefreshedAt) else current.momentsRefreshedAt,
                     nowMillis = if (end > current.nowMillis) end else current.nowMillis,
@@ -2666,6 +2700,15 @@ class WechatComms(
                     generateMomentMedia(sessionId, postId, imageId)
                     onMediaSettled()
                 }
+            }
+        }
+        // 私聊消息里若带了图片 / 视频，和聊天回复同一套后台上图（模型一般不配图，防御性处理）。
+        val chatMedia = chatApply.added.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
+        if (chatMedia.isNotEmpty()) {
+            if (mediaScope != null) {
+                mediaScope.launch { startMedia(sessionId, chatApply.chatId, chatMedia, onMediaSettled) }
+            } else {
+                startMedia(sessionId, chatApply.chatId, chatMedia, onMediaSettled)
             }
         }
         return MomentsResult(
