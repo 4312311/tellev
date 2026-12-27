@@ -32,6 +32,8 @@ import app.tellev.feature.wechat.map.wxMapResist
 import app.tellev.feature.wechat.map.wxMapAvatarFile
 import app.tellev.feature.wechat.map.wxMapAvatarMoreCount
 import app.tellev.feature.wechat.map.wxMapAvatarRingCenterDp
+import app.tellev.feature.wechat.map.wxMapAvatarRingMax
+import app.tellev.feature.wechat.map.wxMapAvatarRingRadiusDp
 import app.tellev.feature.wechat.map.wxMapAvatarSlotCount
 import app.tellev.feature.wechat.map.wxMapClampScale
 import app.tellev.feature.wechat.map.wxMapDayWord
@@ -201,6 +203,32 @@ class WxMapUiTest {
         assertEquals(3, wxMapAvatarSlotCount(3))
         assertEquals(2, wxMapAvatarMoreCount(5))
         assertEquals(0, wxMapAvatarMoreCount(3))
+    }
+
+    @Test
+    fun `avatar ring expands with zoom instead of a permanent more bubble`() {
+        // 十期：默认比例 3 槽；放大后槽位变多、环跟着放大，「+N」只在人真的超了才出现。
+        assertEquals(3, wxMapAvatarRingMax(1.3f))
+        assertEquals(5, wxMapAvatarRingMax(1.5f))
+        assertEquals(7, wxMapAvatarRingMax(2.2f))
+        assertEquals(7, wxMapAvatarRingMax(3.0f))
+        assertEquals(WX_MAP_AVATAR_RING_RADIUS_DP, wxMapAvatarRingRadiusDp(1.3f), 1e-3f)
+        assertEquals(30f, wxMapAvatarRingRadiusDp(1.6f), 1e-3f)
+        assertEquals(38f, wxMapAvatarRingRadiusDp(2.5f), 1e-3f)
+        // 5 槽 / 7 槽都在上半圈铺开（y ≤ 0），互不重合，且比默认环大。
+        for (scale in listOf(1.6f, 2.5f)) {
+            val slots = wxMapAvatarRingMax(scale)
+            val centers = (0 until slots).map { wxMapAvatarRingCenterDp(it, scale) }
+            assertEquals(slots, centers.toSet().size)
+            assertTrue(centers.all { it.y <= 0.01f })
+            for (c in centers) {
+                assertEquals(wxMapAvatarRingRadiusDp(scale), kotlin.math.hypot(c.x, c.y), 1e-2f)
+            }
+        }
+        // 槽位不够才有「+N」：9 人 / 7 槽 → +2；9 人 / 3 槽 → +6；槽位 + 1 个「+N」位。
+        assertEquals(2, wxMapAvatarMoreCount(9, 2.5f))
+        assertEquals(6, wxMapAvatarMoreCount(9, 1.3f))
+        assertEquals(8, wxMapAvatarSlotCount(9, 2.5f))
     }
 
     @Test

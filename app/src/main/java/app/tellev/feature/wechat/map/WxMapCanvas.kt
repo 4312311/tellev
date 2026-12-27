@@ -928,9 +928,9 @@ internal fun WxMapCanvas(
                     val pinSY = (pin.y * canvasPx.y * view.scale + view.offsetY) / pxPerDp
                     // 图钉整个在视口外就不画它的气泡（否则会贴边悬空、看着像跑位）。
                     if (pinSX < -80f || pinSX > wDp + 80f || pinSY < -80f || pinSY > hDp + 80f) continue
-                    // 只取前 3 个槽位（WX_MAP_AVATAR_RING_MAX）里、有预览的人（people 顺序）。
+                    // 只取当前缩放槽位上限内、有预览的人（people 顺序）。
                     val withPreview = wxMapPeopleAtPlace(people, pin.placeName)
-                        .take(WX_MAP_AVATAR_RING_MAX)
+                        .take(wxMapAvatarRingMax(view.scale))
                         .mapNotNull { p -> replyPreviews[p.key]?.let { p to it } }
                     if (withPreview.isEmpty()) continue
                     val centers = wxMapReplyBubbleCentersForWidths(
@@ -938,6 +938,7 @@ internal fun WxMapCanvas(
                         pinSX,
                         pinSY,
                         wDp,
+                        ringRadiusDp = wxMapAvatarRingRadiusDp(view.scale),
                     )
                     put(pin.placeName, withPreview.indices.associate { i -> withPreview[i].first.key to centers[i] })
                 }
@@ -977,9 +978,9 @@ internal fun WxMapCanvas(
             // 每个地点头像环上的头像 / 「+N」气泡也别让名字压上去（V7 §5.5 环形几何）。
             val half = WX_MAP_AVATAR_SIZE_DP / 2f
             for (pin in visiblePins) {
-                val slots = wxMapAvatarSlotCount(wxMapPeopleAtPlace(people, pin.placeName).size)
+                val slots = wxMapAvatarSlotCount(wxMapPeopleAtPlace(people, pin.placeName).size, view.scale)
                 for (i in 0 until slots) {
-                    val c = wxMapAvatarRingCenterDp(i)
+                    val c = wxMapAvatarRingCenterDp(i, view.scale)
                     val ax = pin.x * canvasPx.x / pxPerDp + c.x * inv
                     val ay = pin.y * canvasPx.y / pxPerDp + c.y * inv
                     val hr = half * inv
@@ -1083,8 +1084,9 @@ internal fun WxMapCanvas(
                     // 恢复「只有图钉图标可点」的老行为（用户拍板）。
                     val here = wxMapPeopleAtPlace(people, pin.placeName)
                     if (lod == WX_MAP_LOD_FULL) {
-                        for ((i, person) in here.take(WX_MAP_AVATAR_RING_MAX).withIndex()) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i))
+                        val ringMax = wxMapAvatarRingMax(view.scale)
+                        for ((i, person) in here.take(ringMax).withIndex()) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, view.scale))
                             add(
                                 WxMapHitTarget(
                                     wxMapHitKey("person", person.key),
@@ -1094,9 +1096,9 @@ internal fun WxMapCanvas(
                                 ),
                             )
                         }
-                        // ≥4 人：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
-                        if (here.size >= 4) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(3))
+                        // 人比槽位多：「+N」气泡等同点地点（打开地点卡片看全都在场的人）。
+                        if (here.size > ringMax) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(ringMax, view.scale))
                             add(WxMapHitTarget(wxMapHitKey("place", pin.placeName), pin.x * w + ox, pin.y * h + oy, placeR))
                         }
                         // 未读回复气泡的命中**矩形**（2026-12-26）：宽 = 实测宽度 + 2dp 手指余量、
@@ -1152,8 +1154,8 @@ internal fun WxMapCanvas(
                     add(WxMapHitTarget(wxMapHitKey("fog", anchor.region), cx, cy, fogR))
                     if (lod == WX_MAP_LOD_FULL) {
                         val inRegion = wxMapPeopleInRegion(people, anchor.region)
-                        for ((i, person) in inRegion.take(WX_MAP_AVATAR_RING_MAX).withIndex()) {
-                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i))
+                        for ((i, person) in inRegion.take(wxMapAvatarRingMax(view.scale)).withIndex()) {
+                            val (ox, oy) = ringOffset(wxMapAvatarRingCenterDp(i, view.scale))
                             add(
                                 WxMapHitTarget(
                                     wxMapHitKey("person", person.key),
@@ -1163,6 +1165,21 @@ internal fun WxMapCanvas(
                                 ),
                             )
                         }
+                    }
+                    // 「我」在远方：药丸里那颗小头像也要能点开「我」卡片（十期补漏：此前没挂命中目标）。
+                    // 圆心与渲染同源：药丸钳位中心 + invScale 收进的「右内边距 + 小头像半径」。
+                    if (mePlaceName.isBlank() && map.myFogRegion == anchor.region && lod == WX_MAP_LOD_FULL) {
+                        val meR = with(density) { (18f / 2f + 6f).dp.toPx() }
+                        val pillW = fogPillSizesSnapshot[anchor.region]?.width?.toFloat() ?: 0f
+                        val inset = with(density) { (10f + 18f / 2f).dp.toPx() }
+                        add(
+                            WxMapHitTarget(
+                                wxMapHitKey("me", "me"),
+                                cx + (pillW / 2f - inset) * invScale,
+                                cy,
+                                meR,
+                            ),
+                        )
                     }
                 }
             }
@@ -1325,7 +1342,12 @@ internal fun WxMapCanvas(
                             val text = replyPreviews[personKey] ?: return@mapIndexed null
                             // 尾巴只给第 0 行（最靠近头像的那条），指向这个人头像环槽位的中心。
                             val slot = here.indexOfFirst { it.key == personKey }
-                            val target = if (row == 0 && slot in 0..2) wxMapAvatarRingCenterDp(slot) else null
+                            val target =
+                                if (row == 0 && slot in 0 until wxMapAvatarRingMax(view.scale)) {
+                                    wxMapAvatarRingCenterDp(slot, view.scale)
+                                } else {
+                                    null
+                                }
                             WxMapReplyBubbleSpec(text, center, target) as WxMapReplyBubbleSpec?
                         }.filterNotNull()
                     },
@@ -1685,30 +1707,54 @@ internal const val WX_MAP_AVATAR_MORE_SIZE_DP = 20f
 /** 头像环半径（dp，V7 §5.5：围着地图钉摆、集中在上半圈，避免压住下方地名；V8 §3.6 加大到不压图钉）。 */
 internal const val WX_MAP_AVATAR_RING_RADIUS_DP = 22f
 
-/** 环形头像最多直接摆几个（≥4 人只摆前 3 个 + 「+N」气泡）。 */
+/** 环形头像在**默认比例**下最多直接摆几个（≥4 人只摆前 3 个 + 「+N」气泡）。 */
 internal const val WX_MAP_AVATAR_RING_MAX = 3
 
 /**
+ * 当前缩放下头像环最多直接摆几个头像（十期）：放大地图后头像层反向缩放腾出的空间
+ * 换成更多槽位——≥1.5× 摆 5 个、≥2.2× 摆 7 个，「+N」只在人真的多到摆不下时才出现。
+ */
+internal fun wxMapAvatarRingMax(scale: Float): Int = when {
+    scale >= WX_MAP_AVATAR_RING_SCALE_HIGH -> 7
+    scale >= WX_MAP_AVATAR_RING_SCALE_MID -> 5
+    else -> WX_MAP_AVATAR_RING_MAX
+}
+
+/** 槽位分档的缩放门槛。 */
+internal const val WX_MAP_AVATAR_RING_SCALE_MID = 1.5f
+internal const val WX_MAP_AVATAR_RING_SCALE_HIGH = 2.2f
+
+/** 当前缩放下头像环的半径（dp）：槽位多时环跟着放大，头像不叠罗汉。 */
+internal fun wxMapAvatarRingRadiusDp(scale: Float): Float = when (wxMapAvatarRingMax(scale)) {
+    7 -> 38f
+    5 -> 30f
+    else -> WX_MAP_AVATAR_RING_RADIUS_DP
+}
+
+/**
  * 第 [index] 个头像**中心**相对锚点（图钉 / 雾团锚点）的偏移（dp）。
- * 槽位角度：0 = 左上 150°、1 = 正上 90°、2 = 右上 30°，3 = 「+N」气泡槽（右下半圈 30°）。
+ * 头像槽在上半圈从 -150° 到 -30° 均匀铺开（3 槽时即 -150/-90/-30，与历史布局一致）；
+ * index ≥ 槽位上限 = 「+N」气泡槽（右下半圈 30°）。
  * 渲染、命中、标签避让三处共用这一份几何（改一处必须同步三处）。
  */
-internal fun wxMapAvatarRingCenterDp(index: Int): Offset {
-    val degrees = when (index) {
-        0 -> -150f
-        1 -> -90f
-        2 -> -30f
-        else -> 30f
+internal fun wxMapAvatarRingCenterDp(index: Int, scale: Float = WX_MAP_DEFAULT_SCALE): Offset {
+    val slots = wxMapAvatarRingMax(scale)
+    val radius = wxMapAvatarRingRadiusDp(scale)
+    val degrees = if (index in 0 until slots && slots > 1) {
+        -150f + 120f * index / (slots - 1)
+    } else {
+        30f
     }
     val rad = Math.toRadians(degrees.toDouble())
     return Offset(
-        (WX_MAP_AVATAR_RING_RADIUS_DP * kotlin.math.cos(rad)).toFloat(),
-        (WX_MAP_AVATAR_RING_RADIUS_DP * kotlin.math.sin(rad)).toFloat(),
+        (radius * kotlin.math.cos(rad)).toFloat(),
+        (radius * kotlin.math.sin(rad)).toFloat(),
     )
 }
 
-/** 实际要摆的槽位数：1~3 人各占一环；≥4 人用 3 个头像 + 1 个「+N」气泡。 */
-internal fun wxMapAvatarSlotCount(people: Int): Int = if (people >= 4) 4 else people
+/** 实际要摆的槽位数：人数没超上限各占一环；超了用上限个头像 + 1 个「+N」气泡。 */
+internal fun wxMapAvatarSlotCount(people: Int, scale: Float = WX_MAP_DEFAULT_SCALE): Int =
+    if (people > wxMapAvatarRingMax(scale)) wxMapAvatarRingMax(scale) + 1 else people
 
 // ----------------------------------------------------------------------
 // 未读回复的漫画对话框（V8 §4A）：预览 / 几何（纯函数，JVM 可测）
@@ -1803,11 +1849,13 @@ internal fun wxMapReplyBubbleCentersForWidths(
     pinXDp: Float,
     pinYDp: Float,
     wDp: Float,
+    /** 头像环半径（dp，随缩放分档）：气泡摞从环顶往上排，别压住放大后的头像。 */
+    ringRadiusDp: Float = WX_MAP_AVATAR_RING_RADIUS_DP,
 ): List<Offset> {
     if (widths.isEmpty()) return emptyList()
     val rowPitch = WX_MAP_BUBBLE_HEIGHT_DP + WX_MAP_BUBBLE_ROW_GAP_DP
     val upY = { k: Int ->
-        -(WX_MAP_AVATAR_RING_RADIUS_DP + WX_MAP_AVATAR_SIZE_DP / 2f) - WX_MAP_BUBBLE_GAP_DP -
+        -(ringRadiusDp + WX_MAP_AVATAR_SIZE_DP / 2f) - WX_MAP_BUBBLE_GAP_DP -
             WX_MAP_BUBBLE_HEIGHT_DP / 2f - k * rowPitch
     }
     val labelDefaultY = WX_MAP_LABEL_DEFAULT_CENTER.y + WX_MAP_LABEL_HEIGHT_DP / 2f + 4f
@@ -1825,7 +1873,9 @@ internal fun wxMapReplyBubbleCentersForWidths(
 }
 
 /** 「+N」里 N 的值：人数减 3，不足 1 返回 0（不显示气泡）。 */
-internal fun wxMapAvatarMoreCount(people: Int): Int = (people - WX_MAP_AVATAR_RING_MAX).coerceAtLeast(0)
+/** 「+N」气泡里的人数：人数超出当前缩放的槽位上限的部分。 */
+internal fun wxMapAvatarMoreCount(people: Int, scale: Float = WX_MAP_DEFAULT_SCALE): Int =
+    (people - wxMapAvatarRingMax(scale)).coerceAtLeast(0)
 
 // ----------------------------------------------------------------------
 // LOD（V7 §5.4）：按缩放档位自动隐藏地名 / 头像
@@ -2121,9 +2171,11 @@ private fun WxMapPin(
                     },
             )
         }
-        // 头像环（V7 §5.5）：1~3 人围着图钉上半圈；≥4 人只摆前 3 + 「+N」气泡（点它 = 点地点）。
+        // 头像环（V7 §5.5）：默认 3 人围着图钉上半圈；放大后槽位变多（十期），人真多到放不下才有「+N」。
         if (lod == WX_MAP_LOD_FULL) {
-            val shown = minOf(people.size, WX_MAP_AVATAR_RING_MAX)
+            val scale = 1f / invScale
+            val ringMax = wxMapAvatarRingMax(scale)
+            val shown = minOf(people.size, ringMax)
             for (i in 0 until shown) {
                 val person = people[i]
                 WxMapPersonAvatar(
@@ -2133,12 +2185,12 @@ private fun WxMapPin(
                     unread = person.key in unreadKeys,
                     isNew = person.key in newKeys,
                     newReply = person.key in replyKeys,
-                    modifier = wxMapAvatarRingModifier(i),
+                    modifier = wxMapAvatarRingModifier(i, scale),
                 )
             }
-            val more = wxMapAvatarMoreCount(people.size)
+            val more = wxMapAvatarMoreCount(people.size, scale)
             if (more > 0) {
-                WxMapAvatarMoreBubble(count = more, modifier = wxMapAvatarRingModifier(3))
+                WxMapAvatarMoreBubble(count = more, modifier = wxMapAvatarRingModifier(ringMax, scale))
             }
         } else if (lod == WX_MAP_LOD_MAJOR && people.isNotEmpty()) {
             // 中档：不露头像，折成一个「+N」气泡（槽位 0）。
@@ -2148,8 +2200,8 @@ private fun WxMapPin(
 }
 
 /** 头像环槽位的布局修饰符：中心 = [wxMapAvatarRingCenterDp]，左上角再退半个头像。 */
-private fun wxMapAvatarRingModifier(index: Int): Modifier {
-    val center = wxMapAvatarRingCenterDp(index)
+private fun wxMapAvatarRingModifier(index: Int, scale: Float = WX_MAP_DEFAULT_SCALE): Modifier {
+    val center = wxMapAvatarRingCenterDp(index, scale)
     val half = WX_MAP_AVATAR_SIZE_DP / 2f
     return Modifier.offset {
         IntOffset((center.x - half).dp.roundToPx(), (center.y - half).dp.roundToPx())
@@ -2366,8 +2418,10 @@ private fun WxMapMeMarker(
     val center = wxMapMeCenterDp()
     Box(
         modifier.graphicsLayer {
-            translationX = center.x.dp.toPx() - avatar.toPx() / 2f
-            translationY = center.y.dp.toPx() - avatar.toPx() / 2f
+            // 平移也要乘 invScale：命中圆心 = 锚点 + invScale·centerDp（targets 里 ringOffset 同源），
+            // 这里若不乘，放大后头像实际画的位置会偏离命中圈，点上去没反应（十期修的实伤）。
+            translationX = (center.x.dp.toPx() - avatar.toPx() / 2f) * invScale
+            translationY = (center.y.dp.toPx() - avatar.toPx() / 2f) * invScale
             scaleX = invScale
             scaleY = invScale
             transformOrigin = TransformOrigin(0f, 0f)
@@ -2495,7 +2549,9 @@ private fun WxMapFogPill(
         val clampedCenterX = wxMapFogPillCenterPx(anchorX, canvasWidthPx, pillSize.width.toFloat())
         val clampedCenterY = wxMapFogPillCenterPx(anchorY, canvasHeightPx, pillSize.height.toFloat(), topBarPx)
         if (lod == WX_MAP_LOD_FULL) {
-            val shown = minOf(people.size, WX_MAP_AVATAR_RING_MAX)
+            val scale = 1f / invScale
+            val ringMax = wxMapAvatarRingMax(scale)
+            val shown = minOf(people.size, ringMax)
             for (i in 0 until shown) {
                 val person = people[i]
                 WxMapPersonAvatar(
@@ -2505,14 +2561,14 @@ private fun WxMapFogPill(
                     unread = person.key in unreadKeys,
                     isNew = person.key in newKeys,
                     newReply = person.key in replyKeys,
-                    modifier = wxMapFogAvatarModifier(i, clampedCenterX, anchorX, clampedCenterY, anchorY),
+                    modifier = wxMapFogAvatarModifier(i, clampedCenterX, anchorX, clampedCenterY, anchorY, scale),
                 )
             }
-            val more = wxMapAvatarMoreCount(people.size)
+            val more = wxMapAvatarMoreCount(people.size, scale)
             if (more > 0) {
                 WxMapAvatarMoreBubble(
                     count = more,
-                    modifier = wxMapFogAvatarModifier(3, clampedCenterX, anchorX, clampedCenterY, anchorY),
+                    modifier = wxMapFogAvatarModifier(ringMax, clampedCenterX, anchorX, clampedCenterY, anchorY, scale),
                 )
             }
         }
@@ -2526,8 +2582,9 @@ private fun wxMapFogAvatarModifier(
     anchorX: Float,
     clampedCenterY: Float,
     anchorY: Float,
+    scale: Float = WX_MAP_DEFAULT_SCALE,
 ): Modifier {
-    val center = wxMapAvatarRingCenterDp(index)
+    val center = wxMapAvatarRingCenterDp(index, scale)
     val half = WX_MAP_AVATAR_SIZE_DP / 2f
     return Modifier.graphicsLayer {
         translationX = clampedCenterX - anchorX + center.x.dp.toPx() - size.width / 2f
