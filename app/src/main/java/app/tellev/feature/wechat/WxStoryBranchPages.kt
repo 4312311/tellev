@@ -5,6 +5,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,13 +42,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,12 +83,19 @@ import app.tellev.core.wechat.wechatBranchMeta
 import app.tellev.core.wechat.WX_STORY_FILTER_ALL
 import app.tellev.feature.chat.ChatBubble
 import app.tellev.feature.chat.ChatInputBar
+import app.tellev.feature.chat.ChatPanelSizes
+import app.tellev.feature.chat.ChatScrollDeltas
 import app.tellev.feature.chat.EditMessageCard
+import app.tellev.feature.chat.MediaPreviewScreen
 import app.tellev.feature.chat.StreamingBubble
 import app.tellev.feature.chat.TavernMessageRuntime
 import app.tellev.feature.chat.canRegenerateResponse
+import app.tellev.feature.chat.parseTavernMessageSlashCommand
 import app.tellev.feature.chat.visibleRegexDepths
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.jsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -638,15 +651,6 @@ internal fun WxStoryBranchWindow(
             source = "wechat_branch",
         )
     }
-    fun branchRuntime(messageIndex: Int, messageId: String) = TavernMessageRuntime(
-        token = runtimeToken,
-        messageIndex = messageIndex,
-        messageId = messageId,
-        variablesJson = { controller.messageVariablesJson() },
-        contextJson = { controller.messageContextJson() },
-        contextFieldsJson = { controller.messageContextJson(it) },
-        request = { _, _, callback -> callback(false, "{}") },
-    )
     // 分支窗口可见性：离开后后台生成完成/失败才亮未读红点；进入窗口即清除未读。
     DisposableEffect(controller) {
         controller.setWindowVisible(true)
@@ -694,16 +698,154 @@ internal fun WxStoryBranchWindow(
         }
     }
 
+    // ── HTML 卡片滚动管线（与正文 ChatScreen 同款三件套）──
+    // 旧实现只有一条「新楼落地就 animateScrollToItem 拽到底」，且 WebView 边界拖拽
+    // 回传和高度锚定都没接：HTML/图片上滑不动、列表测量回填时跳动、上翻被拽回底部。
+    val flingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior()
+    var nativeTouch by remember(controller) { mutableStateOf(false) }
+    val busy = rememberUpdatedState(nativeTouch || listState.isScrollInProgress)
+    val sizes = remember(controller) { ChatPanelSizes { busy.value } }
+    val messagePositions = rememberUpdatedState(remember(messages) {
+        messages.mapIndexed { index, message -> message.id to index }.toMap()
+    })
+    val scrollDeltas = remember(controller) { ChatScrollDeltas() }
+    val dragSignals = remember(controller) { Channel<Unit>(Channel.CONFLATED) }
+    var flingJob by remember(controller) { mutableStateOf<Job?>(null) }
+    val onHtmlBoundaryDrag: (Float) -> Unit = { delta -> scrollDeltas.add(delta); dragSignals.trySend(Unit) }
+    LaunchedEffect(dragSignals, listState) {
+        for (signal in dragSignals) {
+            withFrameNanos { }
+            val delta = scrollDeltas.drain()
+            if (delta != 0f) listState.scrollBy(delta)
+        }
+    }
+    LaunchedEffect(sizes, listState) {
+        snapshotFlow { busy.value }.collect { scrolling ->
+            if (!scrolling) {
+                val anchor = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                val offset = listState.firstVisibleItemScrollOffset
+                if (sizes.flush() && anchor != null) {
+                    // 请求同一个 keyed 锚点做下一帧测量，WebView 高度回填不挪列表。
+                    val index = messagePositions.value[anchor.key] ?: anchor.index.coerceAtMost(
+                        (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                    listState.requestScrollToItem(index, offset)
+                }
+            }
+        }
+    }
+    DisposableEffect(sizes, dragSignals) {
+        onDispose { sizes.clear(); dragSignals.close(); flingJob?.cancel() }
+    }
+    // 跟读态：贴底自动跟最新楼层；用户上翻（onHtmlScrollStart / 手动滚动离开底部）即停。
+    var followLatest by remember(controller) { mutableStateOf(true) }
+    val onHtmlScrollStart: () -> Unit = {
+        nativeTouch = true
+        followLatest = false
+        flingJob?.cancel()
+        scope.launch { listState.stopScroll(androidx.compose.foundation.MutatePriority.UserInput) }
+
+    }
+    val onHtmlScrollEnd: () -> Unit = { nativeTouch = false }
+    val onHtmlBoundaryFling: (Float) -> Unit = { velocity ->
+        flingJob?.cancel()
+        flingJob = scope.launch {
+            val remaining = scrollDeltas.drain()
+            if (remaining != 0f) listState.scrollBy(remaining)
+            listState.scroll(androidx.compose.foundation.MutatePriority.UserInput) {
+                with(flingBehavior) { performFling(velocity) }
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { !busy.value && !listState.canScrollForward }
+            .collect { atEnd -> if (atEnd) followLatest = true }
+    }
+    // 高楼层（整卡 HTML）可能好几屏高：滚到楼层底部而不是顶部；用户拖动中不抢。
+    LaunchedEffect(messages.size, st.isGenerating, st.streamingText, st.streamingReasoning) {
+        if (followLatest && !busy.value && messages.isNotEmpty()) {
+            val streaming = st.isGenerating && (st.streamingText.isNotEmpty() || st.streamingReasoning.isNotEmpty())
+            val target = if (streaming) messages.size else messages.lastIndex
+            listState.scrollToItem(target, Int.MAX_VALUE)
+        }
+    }
+
+    // ── 媒体生图（分支控制器自挂管线）：气泡图卡 + 正文同款媒体预览弹层 ──
+    val mediaRecords by controller.mediaRecords.collectAsState()
+    val streamingMediaRecords by controller.streamingMediaRecords.collectAsState()
+    val mediaTagRegexes by controller.mediaTagRegexes.collectAsState()
+    val mediaDeclareTagNames by controller.mediaDeclareTagNames.collectAsState()
+    val mediaRegeneratingIds by controller.mediaRegeneratingIds.collectAsState()
+    val mediaVideoDefaultSound by controller.mediaVideoDefaultSound.collectAsState()
+    val floorRegenBusy by controller.mediaFloorRegenBusy.collectAsState()
+    val ctx = LocalContext.current
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    val mediaPreviewSnackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    var showMediaPreview by remember(controller) { mutableStateOf(false) }
+    var mediaPreviewModel by remember(controller) { mutableStateOf<app.tellev.feature.chat.MediaPreviewModel?>(null) }
+    var mediaPreviewPendingOnly by remember(controller) { mutableStateOf(false) }
+    LaunchedEffect(showMediaPreview, messages, st.isGenerating) {
+        if (!showMediaPreview) return@LaunchedEffect
+        controller.buildMediaPreview(messages, st.isGenerating) { mediaPreviewModel = it }
+    }
+    LaunchedEffect(controller) {
+        controller.mediaFloorRegenEvents.collect { event ->
+            val text = if (event.fail == 0) {
+                ctx.getString(R.string.mediagen_floor_regen_done, event.floorIndex, event.ok)
+            } else {
+                ctx.getString(R.string.mediagen_floor_regen_partial, event.floorIndex, event.ok, event.fail)
+            }
+            mediaPreviewSnackbar.showSnackbar(text)
+        }
+    }
+
+    // HTML 前端面板运行时：scroll/fling 管线 + 输入框草稿读写。request 只接
+    // 「写输入框」类操作（选项栏点击 / /setinput）：其余保持拒绝——分支是只读
+    // 快照设计，不接正文扩展宿主的会话写操作。
+    fun branchRuntime(messageIndex: Int, messageId: String) = TavernMessageRuntime(
+        token = runtimeToken,
+        messageIndex = messageIndex,
+        messageId = messageId,
+        sizes = sizes,
+        onScrollStart = onHtmlScrollStart,
+        onScrollEnd = onHtmlScrollEnd,
+        onBoundaryFling = onHtmlBoundaryFling,
+        variablesJson = { controller.messageVariablesJson() },
+        contextJson = { controller.messageContextJson() },
+        contextFieldsJson = { controller.messageContextJson(it) },
+        currentInput = { inputText },
+        request = { operation, payload, callback ->
+            when (operation) {
+                "setInput" -> {
+                    val text = runCatching {
+                        (kotlinx.serialization.json.Json.parseToJsonElement(payload)
+                            as? kotlinx.serialization.json.JsonObject)
+                            ?.get("text")?.jsonPrimitive?.content
+                    }.getOrNull().orEmpty()
+                    inputText = text
+                    callback(true, "{\"ok\":true}")
+                }
+                "triggerSlash" -> {
+                    val script = runCatching {
+                        (kotlinx.serialization.json.Json.parseToJsonElement(payload)
+                            as? kotlinx.serialization.json.JsonObject)
+                            ?.get("script")?.jsonPrimitive?.content
+                    }.getOrNull().orEmpty()
+                    val action = parseTavernMessageSlashCommand(script)
+                    // 分支里 slash 只允许改输入框；发送/删楼等一律不执行。
+                    action.setInputText?.let { inputText = it }
+                    val handled = action.setInputText != null
+                    callback(handled, if (handled) "{\"handled\":true,\"pipe\":\"\"}" else "{}")
+                }
+                else -> callback(false, "{}")
+            }
+        },
+    )
+
     BackHandler(enabled = mergeOpen || editingIndex != null) {
         if (mergeOpen) mergeOpen = false else editingIndex = null
     }
     BackHandler(enabled = !mergeOpen && editingIndex == null) { onBack() }
 
-    LaunchedEffect(messages.size, st.isGenerating) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(if (st.isGenerating) messages.size else messages.lastIndex)
-        }
-    }
     LaunchedEffect(mergeOpen, meta, messages.size) {
         if (mergeOpen && meta != null) {
             val from = WechatStoryBranchSummary.nextMergeFrom(meta)
@@ -923,8 +1065,14 @@ internal fun WxStoryBranchWindow(
                                     htmlPanelMaxHeight = 420.dp,
                                     bubbleAlpha = 0.85f,
                                     chatFontSizeSp = 16,
+                                    mediaRecords = mediaRecords.filter { it.messageId == message.id },
+                                    onRegenerateMedia = { controller.regenerateMedia(it) },
+                                    mediaTagRegexes = mediaTagRegexes,
+                                    videoDefaultSound = mediaVideoDefaultSound,
+                                    declareTagNames = mediaDeclareTagNames,
+                                    regeneratingMediaIds = mediaRegeneratingIds,
                                     tavernRuntime = branchRuntime(index, message.id),
-                                    onHtmlBoundaryDrag = {},
+                                    onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                                     onSwipeLeft = { controller.swipeMessage(index, 1) },
                                     onSwipeRight = { controller.swipeMessage(index, -1) },
                                     canRegenerate = !readOnly && !st.isGenerating && canRegenerateResponse(messages, index),
@@ -968,8 +1116,15 @@ internal fun WxStoryBranchWindow(
                                     chatFontSizeSp = 16,
                                     userName = st.personaName.ifBlank { "User" },
                                     availableMaxHeight = 420.dp,
-                                    tavernRuntime = branchRuntime(messages.size, "streaming"),
-                                    onHtmlBoundaryDrag = {},
+                                    mediaRecords = streamingMediaRecords,
+                                    onRegenerateMedia = { controller.regenerateMedia(it) },
+                                    mediaTagRegexes = mediaTagRegexes,
+                                    videoDefaultSound = mediaVideoDefaultSound,
+                                    declareTagNames = mediaDeclareTagNames,
+                                    tavernRuntime = branchRuntime(messages.size, "streaming").copy(
+                                        allowContentUpdates = followLatest,
+                                    ),
+                                    onHtmlBoundaryDrag = onHtmlBoundaryDrag,
                                     macroContext = macroContext,
                                     dataRoot = dataRoot,
                                 )
@@ -997,7 +1152,10 @@ internal fun WxStoryBranchWindow(
                 attachments = emptyList(),
                 bubbleAlpha = 0.9f,
                 dataRoot = dataRoot,
+                // 分支不支持聊天附件：加号菜单只留「媒体预览」（正文同款面板）。
+                showImagePicker = false,
                 onPickImage = {},
+                onOpenMediaPreview = { showMediaPreview = true },
                 onRemoveAttachment = {},
                 onSend = {
                     val text = inputText.trim()
@@ -1043,6 +1201,42 @@ internal fun WxStoryBranchWindow(
             destructive = true,
             dismissText = stringResource(R.string.wx_cancel),
             onDismissConfirm = { undoConfirm = false },
+        )
+    }
+    if (showMediaPreview) {
+        MediaPreviewScreen(
+            model = mediaPreviewModel,
+            pendingOnly = mediaPreviewPendingOnly,
+            onPendingOnlyChange = { mediaPreviewPendingOnly = it },
+            dataRoot = dataRoot,
+            videoDefaultSound = mediaVideoDefaultSound,
+            regeneratingIds = mediaRegeneratingIds,
+            floorRegenBusy = floorRegenBusy,
+            snackbarHostState = mediaPreviewSnackbar,
+            onRetryPending = { item ->
+                val accepted = controller.retryMediaPending(messages, st.isGenerating, item)
+                if (!accepted) {
+                    scope.launch {
+                        mediaPreviewSnackbar.showSnackbar(ctx.getString(R.string.mediagen_retry_streaming))
+                    }
+                }
+            },
+            onRegenerateFloor = { floor ->
+                controller.regenerateMediaFloor(floor.index, floor.messageId)
+            },
+            onCopyFloor = { floor ->
+                controller.mediaFloorTagsText(st.session ?: return@MediaPreviewScreen, floor.messageId) { text ->
+                    scope.launch {
+                        if (text.isBlank()) {
+                            mediaPreviewSnackbar.showSnackbar(ctx.getString(R.string.mediagen_floor_copy_empty))
+                        } else {
+                            clipboardManager.setText(AnnotatedString(text))
+                            mediaPreviewSnackbar.showSnackbar(ctx.getString(R.string.mediagen_copied_floor))
+                        }
+                    }
+                }
+            },
+            onClose = { showMediaPreview = false },
         )
     }
 }

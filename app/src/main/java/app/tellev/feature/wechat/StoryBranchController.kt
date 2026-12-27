@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -68,6 +69,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+
+/** 流式媒体触发的节流间隔（与正文 ChatGenerationCoordinator 同值）。 */
+private const val STREAM_TRIGGER_INTERVAL_MILLIS = 500L
 
 /** 融入正文的总结稿（确认页可编辑 recap）。 */
 data class BranchMergeDraft(
@@ -138,8 +142,33 @@ class StoryBranchController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
+    // 分支自己的媒体生图管线（与正文 ChatViewModel 同款）：AI 楼层里的 [image]…[/image]
+    // 扫描 → 排队生图 → 气泡图卡 / 媒体预览。正文那套挂在 ChatViewModel 的生成钩子上，
+    // 分支控制器独立生成，必须自己挂一份（2026-12-27 分支不生图 bug）。
+    private val mediaCoordinator = app.tellev.feature.chat.MediaGenerationCoordinator(
+        dataStore = dataStore,
+        providerRegistry = providerRegistry,
+        secretStore = secretStore,
+        mediaStore = app.tellev.core.media.MediaGenerationStore(dataStore.layout),
+        settingsStore = app.tellev.core.media.MediaGenSettingsStore(
+            app.tellev.core.extension.ExtensionSettingsStore(dataStore.layout.extensions),
+        ),
+        scope = scope,
+    )
     private val _state = MutableStateFlow(StoryBranchUiState(branchId = branchId))
     val state: StateFlow<StoryBranchUiState> = _state
+
+    /** 分支媒体生图的对外只读面（气泡图卡 + 媒体预览），口径与正文 ChatViewModel 一致。 */
+    val mediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.mediaRecords
+    val streamingMediaRecords: StateFlow<List<app.tellev.core.media.MediaRecord>> = mediaCoordinator.streamingRecords
+    val mediaTagRegexes: StateFlow<List<String>> = mediaCoordinator.tagRegexes
+    val mediaDeclareTagNames: StateFlow<List<String>> = mediaCoordinator.declareTagNames
+    val mediaRegeneratingIds: StateFlow<Set<String>> = mediaCoordinator.regeneratingIds
+    val mediaVideoDefaultSound: StateFlow<Boolean> = mediaCoordinator.videoDefaultSound
+    val mediaFloorRegenBusy: StateFlow<Set<String>> = mediaCoordinator.floorRegenBusy
+    internal val mediaRegenEvents: Flow<app.tellev.feature.chat.MediaGenerationCoordinator.RegenEvent> = mediaCoordinator.regenEvents
+    internal val mediaFloorRegenEvents: Flow<app.tellev.feature.chat.MediaGenerationCoordinator.FloorRegenEvent> =
+        mediaCoordinator.floorRegenEvents
 
     private var loaded = false
     private var generationJob: Job? = null
@@ -158,6 +187,7 @@ class StoryBranchController(
     fun load(force: Boolean = false) {
         if (loaded && !force) return
         loaded = true
+        mediaCoordinator.loadSession(branchId)
         scope.launch {
             try {
                 val session = dataStore.readChatSession(branchId)
@@ -540,6 +570,14 @@ class StoryBranchController(
                     )
                 }
                 persist(session, session.copy(messages = newMessages))
+                // 停止生成的半截楼层也算定稿：标签齐了照样出图卡。
+                (regenId ?: newMessages.lastOrNull()?.id)?.let { finalizedId ->
+                    runCatching {
+                        mediaCoordinator.onMessageFinalized(
+                            session.copy(messages = newMessages), finalizedId,
+                        )
+                    }
+                }
                 _state.update { it.copy(isGenerating = false, streamingText = "", streamingReasoning = "") }
             } catch (e: Exception) {
                 _state.update {
@@ -569,6 +607,9 @@ class StoryBranchController(
         activeRegenerationId = regenerationTargetId
         generationJob = scope.launch {
             var publisher: StreamingTextPublisher? = null
+            // 流式媒体扫描的累积缓冲与节流（与正文 ChatGenerationCoordinator 同口径）。
+            var lastStreamTriggerAt = 0L
+            val streamScanText = StringBuilder()
             try {
                 val meta = session.wechatBranchMeta() ?: return@launch
                 val activeBooks = app.tellev.feature.chat.ChatTavernStorage.activeWorldBooks(
@@ -669,7 +710,20 @@ class StoryBranchController(
 
                 flow.collect { chunk ->
                     when (chunk) {
-                        is GenerateChunk.Delta -> pub.append(chunk.text, chunk.reasoning)
+                        is GenerateChunk.Delta -> {
+                            pub.append(chunk.text, chunk.reasoning)
+                            // 流式媒体触发（正文同款节流）：生成中就把 [image] 标签送去排队，
+                            // 楼层落地后由 onMessageFinalized 把结果挂进图卡。
+                            val now = System.currentTimeMillis()
+                            if (now - lastStreamTriggerAt >= STREAM_TRIGGER_INTERVAL_MILLIS) {
+                                lastStreamTriggerAt = now
+                                val snapshot = streamScanText.toString()
+                                val isRegen = regenerationTargetId != null
+                                scope.launch {
+                                    runCatching { mediaCoordinator.onStreamingText(session.id, snapshot, isRegen) }
+                                }
+                            }
+                        }
                         is GenerateChunk.Completed -> {
                             pub.flush()
                             pub.close()
@@ -734,6 +788,10 @@ class StoryBranchController(
                                 metadata = JsonObject(baseSession.metadata + ("variables" to processedFinal.localVariables)),
                             )
                             persist(baseSession, finalSession)
+                            // 楼层定稿 → 媒体扫描落卡（流式没排上的这里补扫）。
+                            (regenerationTargetId ?: finalMessages.lastOrNull()?.id)?.let { finalizedId ->
+                                runCatching { mediaCoordinator.onMessageFinalized(finalSession, finalizedId) }
+                            }
                             activeRegenerationId = null
                             _state.update {
                                 it.copy(
@@ -835,7 +893,9 @@ class StoryBranchController(
                 msg.copy(content = content, swipes = swipes.toList(), swipeIndex = slot),
             )
             val updated = session.messages.toMutableList().also { it[index] = edited }
-            persist(session, session.copy(messages = updated))
+            val committed = persist(session, session.copy(messages = updated))
+            // 编辑后重扫该楼（正文同口径）：删了标签要撤卡，补了标签要出图。
+            runCatching { mediaCoordinator.onMessageFinalized(committed, edited.id) }
         }
     }
 
@@ -845,8 +905,10 @@ class StoryBranchController(
         if (st.isGenerating || index <= meta.anchorIndex) return
         scope.launch {
             val session = _state.value.session ?: return@launch
+            val removed = session.messages.getOrNull(index) ?: return@launch
             val updated = session.messages.filterIndexed { i, _ -> i != index }
             persist(session, session.copy(messages = updated))
+            runCatching { mediaCoordinator.removeForMessages(session.id, setOf(removed.id)) }
         }
     }
 
@@ -1047,11 +1109,41 @@ class StoryBranchController(
         }
     }
 
+    // ------------------------------------------------------------------
+    // 媒体生图（预览面板 / 图卡重生成），口径与正文 ChatViewModel 的包装一致
+    // ------------------------------------------------------------------
+
+    fun regenerateMedia(recordId: String) = mediaCoordinator.regenerate(recordId)
+
+    fun buildMediaPreview(
+        messages: List<ChatMessage>,
+        streamActive: Boolean,
+        onReady: (app.tellev.feature.chat.MediaPreviewModel) -> Unit,
+    ) = mediaCoordinator.buildPreviewModel(messages, streamActive, onReady)
+
+    /** 重试「未生成/失败」条目；生成中的目标楼层标签还不稳定，拒绝并让调用方提示。 */
+    fun retryMediaPending(
+        messages: List<ChatMessage>,
+        isGenerating: Boolean,
+        item: app.tellev.feature.chat.MediaPreviewItem.Pending,
+    ): Boolean {
+        if (isGenerating && messages.lastOrNull()?.id == item.messageId) return false
+        mediaCoordinator.retryUnfulfilled(item)
+        return true
+    }
+
+    fun regenerateMediaFloor(floorIndex: Int, messageId: String) =
+        mediaCoordinator.regenerateFloor(floorIndex, messageId)
+
+    fun mediaFloorTagsText(session: ChatSession, messageId: String, onReady: (String) -> Unit) =
+        mediaCoordinator.floorTagsText(session, messageId, onReady)
+
     fun dispose() {
         streamingPublisher?.close()
         streamingPublisher = null
         generationJob?.cancel()
         generationJob = null
+        mediaCoordinator.clearSession()
         scope.cancel()
     }
 }
