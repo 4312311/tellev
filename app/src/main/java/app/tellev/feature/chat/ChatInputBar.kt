@@ -89,6 +89,8 @@ internal fun ChatInputBar(
     onStopImage: () -> Unit = {},
     useDsh: Boolean = false,
     compact: Boolean = false,
+    /** 加号菜单是否含「添加图片」：分支窗口等不支持聊天附件的宿主关掉它，只留媒体预览。 */
+    showImagePicker: Boolean = true,
     onOpenModelSettings: () -> Unit = {},
     onOpenMediaPreview: () -> Unit = {},
     quickReplies: List<app.tellev.core.quickreply.QuickReplyNode> = emptyList(),
@@ -259,17 +261,19 @@ internal fun ChatInputBar(
                     offset = DpOffset(0.dp, (-8).dp),
                     onDismissRequest = { toolsOpen = false },
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_add_image)) },
-                        leadingIcon = {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
-                        },
-                        enabled = !isGenerating,
-                        onClick = {
-                            toolsOpen = false
-                            onPickImage()
-                        },
-                    )
+                    if (showImagePicker) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_add_image)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null)
+                            },
+                            enabled = !isGenerating,
+                            onClick = {
+                                toolsOpen = false
+                                onPickImage()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.mediagen_preview)) },
                         leadingIcon = {
@@ -312,22 +316,27 @@ internal fun ChatInputBar(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = bubbleAlpha),
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = bubbleAlpha),
                     errorContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = bubbleAlpha),
+                    // 聚焦不画边框：M3 默认的 2dp primary 粗框在微信皮肤下是一圈很重的绿框，
+                    // 输入框靠灰底和圆角区分即可（微信输入框也是无框灰底）。
+                    focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                 ),
             )
 
             if (isGenerating) {
+                // 停止键与发送键同形（圆钮），但用品牌色底 + 白色方块——红色 errorContainer
+                // 会被读成「出错」，而停止只是中断生成（2026-12-27 用户拍板）。
                 IconButton(
                     onClick = onStop,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = bubbleAlpha)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = bubbleAlpha)),
                 ) {
                     Icon(
                         Icons.Default.Stop,
                         contentDescription = stringResource(R.string.chat_stop_generation),
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
             } else {
