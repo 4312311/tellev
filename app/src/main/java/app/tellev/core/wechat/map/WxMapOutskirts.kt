@@ -1,11 +1,36 @@
 package app.tellev.core.wechat.map
 
+import kotlin.math.sin
+
 /**
  * 郊区肌理（V8 §4B.5）：世界矩形 [-m, 1+m] 内、内容区 [0,1] 外的装饰格子——
  * 路网外的稀树 / 树丛 / 田块，越靠外越空，最后化进雾里（drawCityBaseMap 的最底层）。
  * 九期起有城市时内容区里陆地外的格子也要（陆地只占居中一块），由 [includeContent] 放出来。
+ * 2026-12-27 山林带：格子之上叠一层程序化地形（[wxMapTerrainNoise] 分档）——
+ * 大片绿坡 + 山脊三角剪影，不依赖 AI 给地貌，任何地图的郊区都不再只剩撒点。
  */
 internal enum class WxOutskirtsKind { NONE, TREE, GROVE, FIELD }
+
+/** 山林带档位：噪声 ≥ 此值画大片绿坡（相邻格子渐变连成片）。 */
+internal const val WX_MAP_BACKDROP_HILL = 0.52f
+
+/** 山林带档位：噪声 ≥ 此值在绿坡上再叠山脊三角剪影。 */
+internal const val WX_MAP_BACKDROP_MOUNTAIN = 0.63f
+
+/**
+ * 郊区地形噪声（0..1，2026-12-27 山林带）：三层不同频的正弦互相扰动，出有机的连片地形；
+ * 相位由 [seed] 挪动——同图（同 seed）完全一致，换张图地形分布就不同。
+ * [x] / [y] 用归一化世界坐标（郊区格子中心 -0.35..1.35 即可），不必在 [0,1] 内。
+ */
+internal fun wxMapTerrainNoise(x: Float, y: Float, seed: Int): Float {
+    val p1 = (seed and 0xffff) % 628 / 100f
+    val p2 = (seed ushr 16 and 0xffff) % 628 / 100f
+    val p3 = (seed * 31 + 17 and 0xffff) % 628 / 100f
+    val a = sin(x * 4.3f + sin(y * 2.9f + p2) * 1.2f + p1)
+    val b = sin(y * 3.4f - sin(x * 2.3f + p1) * 1.1f + p2)
+    val c = sin((x + y) * 2.1f + p3)
+    return (((a + b) / 2f) * 0.7f + c * 0.3f + 1f) / 2f
+}
 
 internal data class WxOutskirtsCell(
     /** 归一化世界坐标中心。 */

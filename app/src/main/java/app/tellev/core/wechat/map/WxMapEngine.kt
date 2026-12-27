@@ -46,6 +46,11 @@ data class WxMapLayout(
     val corrected: Boolean,
     /** 整图兜底（AI 坐标全部放弃）。 */
     val wholeFallback: Boolean,
+    /**
+     * 郊区山林带的随机种子（2026-12-27）：`wxMapSeed(map.id, FEATURE_BACKDROP)`，
+     * 喂给 [wxMapTerrainNoise]——同图两次布局地形完全一致，换图地形分布不同。
+     */
+    val seed: Int = 0,
 )
 
 /** 一个图钉的最终位置（归一化 0..1）。 */
@@ -161,6 +166,8 @@ private const val FEATURE_FILL_SPOT = 2
 private const val FEATURE_TERRAIN = 4
 private const val FEATURE_RIVER = 5
 private const val FEATURE_CITY = 11
+/** 郊区山林带（2026-12-27）：地形噪声的相位种子。 */
+private const val FEATURE_BACKDROP = 12
 
 /**
  * 桩实现（契约阶段）：validate 永远无错；layout 原样输出有坐标的地点、无城市无环境。
@@ -394,6 +401,7 @@ class WxMapEngineReal : WxMapEngine {
             footprints = footprints,
             corrected = corrected,
             wholeFallback = wholeFallback,
+            seed = wxMapSeed(map.id, FEATURE_BACKDROP),
         )
     }
 

@@ -33,7 +33,10 @@ import app.tellev.core.wechat.map.WxPoint
 import app.tellev.core.wechat.map.WxRoadSeg
 import app.tellev.core.wechat.map.WxSeaShape
 import app.tellev.core.wechat.map.WxTree
+import app.tellev.core.wechat.map.WX_MAP_BACKDROP_HILL
+import app.tellev.core.wechat.map.WX_MAP_BACKDROP_MOUNTAIN
 import app.tellev.core.wechat.map.wxMapOutskirtsCells
+import app.tellev.core.wechat.map.wxMapTerrainNoise
 import app.tellev.core.wechat.map.WxMapRoadLevels
 import app.tellev.core.wechat.map.WxMapRules
 import app.tellev.core.wechat.map.WxMapRoadMode
@@ -80,7 +83,7 @@ internal fun DrawScope.drawCityBaseMap(
         translate(view.offsetX, view.offsetY)
         scale(view.scale, view.scale, Offset.Zero)
     }) {
-        drawOutskirts(base, layout.city)
+        drawOutskirts(base, layout.city, cc, layout.seed)
         drawTerrainLines(layout, base)
     }
     val city = layout.city
@@ -174,8 +177,13 @@ private fun WxBoxAccent?.colors(cc: WxMapCityColors, glass: Boolean): AccentColo
 // 归一化层：郊区肌理 / 山脊线 / 林点 / 世界边缘雾
 // ----------------------------------------------------------------------
 
-/** 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。 */
-internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = null) {
+/**
+ * 郊区肌理（V8 §4B.5）：格子出在 [wxMapOutskirtsCells]，这里只画——树 / 树丛 / 田块，越靠外越空。
+ * 2026-12-27 山林带：格子上按 [wxMapTerrainNoise] 分档叠程序化地形——≥ 丘铺大片绿坡
+ * （相邻格子的径向渐变叠成连片山体），≥ 山再叠山脊三角剪影；不依赖 AI 给地貌，
+ * 颜色走主题色板（[cc]），压在树点 / 田块下面。
+ */
+internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = null, cc: WxMapCityColors, seed: Int) {
     // 有城市时陆地只占居中一块：内容区里落在陆地 / 海上的格子跳过，其余照画。
     val cells = wxMapOutskirtsCells(includeContent = city != null).filter { cell ->
         city == null || run {
@@ -187,6 +195,41 @@ internal fun DrawScope.drawOutskirts(base: WxMapBaseColors, city: WxMapCity? = n
     for (cell in cells) {
         val alpha = (1f - 0.6f * cell.t)
         val center = Offset(cell.cx * size.width, cell.cy * size.height)
+        // 山林带（2026-12-27）：噪声分档出地形；半径按第二路噪声抖动（0.15~0.21 个画布宽），
+        // 相邻格子的渐变半径超过格距（0.1）必相连成片。
+        val terrain = wxMapTerrainNoise(cell.cx, cell.cy, seed)
+        if (terrain >= WX_MAP_BACKDROP_HILL) {
+            val jitter = wxMapTerrainNoise(cell.cx + 3.7f, cell.cy - 1.9f, seed + 91)
+            val r = (0.15f + 0.06f * jitter) * size.width
+            val isMountain = terrain >= WX_MAP_BACKDROP_MOUNTAIN
+            drawOval(
+                Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to (if (isMountain) cc.hill else cc.hillLight).copy(alpha = 0.55f * alpha),
+                        1f to Color.Transparent,
+                    ),
+                    center = center,
+                    radius = r,
+                ),
+                topLeft = Offset(center.x - r, center.y - r * 0.8f),
+                size = Size(r * 2f, r * 1.6f),
+            )
+            if (isMountain) {
+                // 山脊三角：峰高随噪声抬升（画布宽的 6%~12%），相邻格子首尾相接成山脊链；
+                // 底边略沉到峰高 18% 处，和绿坡衔接不露缝。
+                val peak = size.width * (0.06f + 0.06f * (terrain - WX_MAP_BACKDROP_MOUNTAIN) / (1f - WX_MAP_BACKDROP_MOUNTAIN))
+                val halfBase = peak * 1.3f
+                drawPath(
+                    Path().apply {
+                        moveTo(center.x - halfBase, center.y + peak * 0.18f)
+                        lineTo(center.x, center.y - peak)
+                        lineTo(center.x + halfBase, center.y + peak * 0.18f)
+                        close()
+                    },
+                    cc.hill.copy(alpha = 0.8f * alpha),
+                )
+            }
+        }
         when (cell.kind) {
             WxOutskirtsKind.TREE -> drawCircle(base.parkTree, cell.r * size.width, center, alpha = alpha)
             WxOutskirtsKind.GROVE -> {
