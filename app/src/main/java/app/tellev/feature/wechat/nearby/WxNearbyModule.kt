@@ -10,8 +10,6 @@ import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatNearbyScan
 import app.tellev.core.wechat.WechatNearbyKnock
 import app.tellev.core.wechat.WechatTimeFormat
-import app.tellev.core.wechat.WX_CHAT_SINGLE
-import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MEDIA_PENDING
 import app.tellev.core.wechat.WX_MSG_IMAGE
 import app.tellev.core.wechat.WX_MSG_VIDEO
@@ -123,14 +121,11 @@ internal fun nearbyCategoryCounts(data: WechatData, people: List<WxNearbyPerson>
 
 /**
  * 「聊过」：user 至少回过一条——打招呼会话里有我发的消息，或转正后正式私聊里有我发的消息。
- * 只被敲门/招呼命中过、还没回过的不算（那些归「新招呼」）。
+ * 只被敲门/招呼命中过、还没回过的不算（那些归「新招呼」）。口径收在 core 的
+ * [WechatGreetingOps.hasRepliedGreeting]，这里只做委托（禁止两份实现）。
  */
-internal fun nearbyHasReplied(data: WechatData, person: WxNearbyPerson): Boolean {
-    if (NearbyChatStore.view(data, person.id)?.messages?.any { it.senderId == WX_ME } == true) return true
-    val contactId = person.promotedContactId ?: return false
-    return data.chats.firstOrNull { it.type == WX_CHAT_SINGLE && it.contactId == contactId }
-        ?.messages?.any { it.senderId == WX_ME } == true
-}
+internal fun nearbyHasReplied(data: WechatData, person: WxNearbyPerson): Boolean =
+    WechatGreetingOps.hasRepliedGreeting(data, person)
 
 /**
  * 「新招呼」：对方打过招呼、user 一条没回过（回了就归「聊过」），且**还没看过**

@@ -546,9 +546,26 @@ internal object WechatGreetingOps {
 
     /** 还没在地图 / 附近页读过的敲门条数（顶栏「N 人给你打过招呼」用；打开会话即算已读）。 */
     fun unreadKnockCount(data: WechatData): Int {
-        // 已转正的人不吃敲门通道（见 applyKnockEvents）：历史误落的敲门不再顶红点。
-        val known = data.nearbyPeople.filter { it.promotedContactId == null }.mapTo(HashSet()) { it.id }
+        // 已转正的人不吃敲门通道（见 applyKnockEvents）：历史误落的敲门不再顶红点；
+        // 已经回过的人不算「打招呼」——对方再发来的是新回复，走自己的角标（2026-12-28）。
+        val known = data.nearbyPeople
+            .filter { it.promotedContactId == null && !hasRepliedGreeting(data, it) }
+            .mapTo(HashSet()) { it.id }
         return NearbyChatStore.views(data).count { it.personId in known && !it.knockSeen }
+    }
+
+    /**
+     * user 是否回过这个人的招呼（2026-12-28 统一口径）：临时会话里有我发的消息，或
+     * （转正后）正式单聊里有我发的消息。顶部横幅计数 / 卡片「聊过 / 新回复」标签 /
+     * 敲门提示词分组 / 本地兜底都走这一份，禁止各处另写。
+     */
+    fun hasRepliedGreeting(data: WechatData, person: WxNearbyPerson): Boolean {
+        if (NearbyChatStore.view(data, person.id)?.messages?.any { it.senderId == WX_ME } == true) return true
+        val contactId = person.promotedContactId ?: return false
+        return data.chats.any { chat ->
+            chat.type == WX_CHAT_SINGLE && chat.contactId == contactId &&
+                chat.messages.any { it.senderId == WX_ME }
+        }
     }
 
     /**

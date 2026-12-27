@@ -467,6 +467,50 @@ class WechatGreetingOpsTest {
         assertEquals(0, WechatGreetingOps.unreadKnockCount(orphan))
     }
 
+    @Test fun `banner only counts people the user never replied to`() {
+        val theirs = WechatGreetingOps.greetingMessage(person.id, senderIsMe = false, "在吗", nowMillis = now)
+        val mine = WechatGreetingOps.greetingMessage(person.id, senderIsMe = true, "在", nowMillis = now)
+        // 回过的人再敲门：横幅不计数（对方再发来的是「新回复」，不再算新招呼）。
+        val replied = dataWith(
+            chats = listOf(
+                WxGreetingChat(personId = person.id, messages = listOf(mine, theirs), knockSeen = false, readMessageCount = 1),
+            ),
+        )
+        assertTrue(WechatGreetingOps.hasRepliedGreeting(replied, person))
+        assertEquals(0, WechatGreetingOps.unreadKnockCount(replied))
+        // 没回过的人：照常计数。
+        val fresh = dataWith(
+            chats = listOf(
+                WxGreetingChat(personId = person.id, messages = listOf(theirs), knockSeen = false),
+            ),
+        )
+        assertFalse(WechatGreetingOps.hasRepliedGreeting(fresh, person))
+        assertEquals(1, WechatGreetingOps.unreadKnockCount(fresh))
+    }
+
+    @Test fun `hasRepliedGreeting reads the formal chat after promotion`() {
+        val promoted = person.copy(promotedContactId = "c1")
+        val replied = WechatData(
+            nearbyPeople = listOf(promoted),
+            chats = listOf(
+                WxChat(
+                    id = "c1",
+                    type = WX_CHAT_SINGLE,
+                    contactId = "c1",
+                    messages = listOf(WxMessage(id = "f1", senderId = WX_ME, text = "嗨", createdAtMillis = now)),
+                ),
+            ),
+            nowMillis = now,
+        )
+        assertTrue(WechatGreetingOps.hasRepliedGreeting(replied, promoted))
+        val notReplied = replied.copy(
+            chats = listOf(replied.chats.single().copy(messages = listOf(WxMessage(id = "f2", senderId = "c1", text = "你好")))),
+        )
+        assertFalse(WechatGreetingOps.hasRepliedGreeting(notReplied, promoted))
+        // 普通陌生人：临时会话里没有我的消息就是没回过。
+        assertFalse(WechatGreetingOps.hasRepliedGreeting(dataWith(), person))
+    }
+
     @Test fun `unread greeting count follows the read cursor`() {
         val segment = "20261222#evening"
         val theirs = WechatGreetingOps.greetingMessage(person.id, senderIsMe = false, "在吗", nowMillis = now)
