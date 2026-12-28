@@ -92,6 +92,12 @@ data class WxBranchMeta(
     val chatsSnapshot: String = "",
     /** 聊天记录块标题（含天数）。 */
     val chatsTitle: String = "",
+    /**
+     * 「分支进行中」横幅已被用户点 × 关闭（2026-12-28，记住关闭）：正文页与微信窗口共用
+     * 这一份——关的是这条分支的横幅，别的分支（新建 = 新记录）照常挂出；⋯ 菜单里的
+     * 「分支进行中」状态文案不受影响，随时能回到分支列表。
+     */
+    val bannerDismissed: Boolean = false,
 )
 
 /** 前缀快照过滤选项：默认全量 0..锚点；可选「按剧情上下文设置」过滤。 */
@@ -140,6 +146,8 @@ data class WxBranchStatus(
      * 聊天在正文注入里静音，也是正文横幅 / 微信菜单状态的依据。
      */
     val unmerged: Boolean,
+    /** 该分支的「进行中」横幅被用户关掉（WxBranchMeta.bannerDismissed 投影，2026-12-28）。 */
+    val bannerDismissed: Boolean = false,
 )
 
 /** 分支已全部并入主线（有合并记录且合并进度盖到分支最后一楼）。 */
@@ -159,7 +167,26 @@ fun ChatSession.wechatBranchStatus(): WxBranchStatus? {
         mergedUpToFloor = meta.mergedUpToFloor,
         unmergedFloors = unmergedFloors,
         unmerged = !meta.fullyMerged(messages.lastIndex),
+        bannerDismissed = meta.bannerDismissed,
     )
+}
+
+/**
+ * 把某条分支的「进行中」横幅关掉（2026-12-28：点 × 记住关闭，落盘进分支元数据）。
+ * 只改 [WxBranchMeta.bannerDismissed]，分支楼层与合并进度不动；调用方负责推进
+ * `wechatBranchRevision` 让两处横幅（正文页 / 微信窗口）重查。
+ */
+suspend fun dismissWechatBranchBanner(dataStore: StDataStore, branchId: String): Boolean {
+    val session = dataStore.readChatSession(branchId) ?: return false
+    val meta = session.wechatBranchMeta() ?: return false
+    if (meta.bannerDismissed) return true
+    val updated = session.copy(
+        metadata = JsonObject(
+            session.metadata + (TELLEV_BRANCH_META_KEY to encodeBranchMeta(meta.copy(bannerDismissed = true))),
+        ),
+    )
+    dataStore.saveChatSession(updated)
+    return true
 }
 
 /** 分支里可供总结/合并的楼层范围：锚点之后的自生楼层。 */

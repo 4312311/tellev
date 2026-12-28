@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
@@ -78,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -743,11 +745,13 @@ private fun ChatContentScreen(
             )
         }
 
-        // 剧情分支常驻横幅（2026-12-27）：未合并分支存在时一直在，不靠弹窗；
-        // 沉浸模式顶栏/输入栏收起时它仍留在状态栏下方。点击查看各分支状态。
-        val unmergedBranches = wechatBranches.filter { it.unmerged }
+        // 剧情分支常驻横幅（2026-12-27）：未合并分支存在时挂在状态栏下方。点条 / 「查看」
+        // 打开分支状态弹窗；末尾 × 只关这条横幅（记住关闭，落进该分支元数据，微信窗口同源；
+        // 新建的分支是新记录照常挂出）。分支清单（⋯ 菜单 / 弹窗）不受关闭影响。
+        val unmergedBranches = wechatBranches.filter { it.unmerged && !it.bannerDismissed }
         if (unmergedBranches.isNotEmpty()) {
             val branchNames = unmergedBranches.joinToString("、") { it.name }
+            val tellevGraph = LocalTellevGraph.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -769,6 +773,22 @@ private fun ChatContentScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.padding(start = 8.dp),
+                )
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.wx_cancel),
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier
+                        .padding(start = 10.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            unmergedBranches.forEach { branch ->
+                                viewModel.dismissBranchBanner(branch.branchId)
+                            }
+                            tellevGraph.wechatBranchRevision.value += 1
+                        },
                 )
             }
         }

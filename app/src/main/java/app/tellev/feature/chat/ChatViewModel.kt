@@ -38,6 +38,7 @@ import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.GeneratedImage
 import app.tellev.core.storage.GeneratedImageStore
 import app.tellev.core.storage.StDataStore
+import app.tellev.core.wechat.dismissWechatBranchBanner
 import app.tellev.core.wechat.wechatBranchStatus
 import app.tellev.feature.chat.ChatSessionInit.withCharacterGreetingSwipes
 import app.tellev.feature.chat.ChatSessionInit.withProcessedGreeting
@@ -350,6 +351,17 @@ class ChatViewModel(
             val branches = runCatching { dataStore.listWechatBranchSessions(sessionId) }.getOrDefault(emptyList())
             if (_uiState.value.currentSession?.id != sessionId) return@launch
             _wechatBranches.value = branches.mapNotNull { it.wechatBranchStatus() }
+        }
+    }
+
+    /**
+     * 「分支进行中」横幅点 × 关闭（2026-12-28，记住关闭）：落进该分支元数据
+     * （[dismissWechatBranchBanner]），正文横幅与微信窗口共用一份；调用方负责推进
+     * `wechatBranchRevision` 让两处重查。分支清单（状态弹窗 / 列表页）不受影响。
+     */
+    fun dismissBranchBanner(branchId: String) {
+        viewModelScope.launch {
+            runCatching { dismissWechatBranchBanner(dataStore, branchId) }
         }
     }
 

@@ -3646,6 +3646,18 @@ class WechatViewModel(
         }
     }
 
+    /**
+     * 「创建分支提醒条」点 × 关掉（2026-12-28，记住关闭）：写进该会话的
+     * [WxChat.branchHintDismissed]，之后这个窗口不再弹提醒。
+     */
+    fun setBranchHintDismissed(chatId: String) {
+        viewModelScope.launch {
+            updatePhone { d ->
+                d.copy(chats = d.chats.map { if (it.id == chatId) it.copy(branchHintDismissed = true) else it })
+            }
+        }
+    }
+
     private suspend fun persistSettings(settings: WechatSettings) {
         settingsStore.save(settings)
         _settings.value = settings

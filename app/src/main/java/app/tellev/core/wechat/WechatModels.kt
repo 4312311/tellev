@@ -404,6 +404,11 @@ data class WxChat(
      * [WechatSettings.chatTopicCards]；true / false = 这个窗口单独开 / 关。旧档缺字段自动 null。
      */
     val topicCards: Boolean? = null,
+    /**
+     * 「创建分支提醒条」已被用户点 × 关掉（2026-12-28，记住关闭，只对这一个会话）：
+     * 关掉后这个窗口不再弹「还没建过分支」的提醒；想开走 ⋯ 菜单。
+     */
+    val branchHintDismissed: Boolean = false,
     val messages: List<WxMessage> = emptyList(),
 )
 
