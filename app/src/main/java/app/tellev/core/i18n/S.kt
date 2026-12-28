@@ -2381,6 +2381,7 @@ object S {
     const val wx_nearby_knock_setting_hint = "wx_nearby_knock_setting_hint"
     const val wx_nearby_knock_option = "wx_nearby_knock_option"
     const val wx_hi_subtitle = "wx_hi_subtitle"
+    const val wx_hi_subtitle_time = "wx_hi_subtitle_time"
     const val wx_hi_add_friend = "wx_hi_add_friend"
     const val wx_hi_add_friend_text = "wx_hi_add_friend_text"
     const val wx_hi_add_friend_confirm = "wx_hi_add_friend_confirm"
@@ -2945,7 +2946,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2933).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2934).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5348,6 +5349,7 @@ object S {
         "wx_nearby_knock_setting_hint" to R.string.wx_nearby_knock_setting_hint,
         "wx_nearby_knock_option" to R.string.wx_nearby_knock_option,
         "wx_hi_subtitle" to R.string.wx_hi_subtitle,
+        "wx_hi_subtitle_time" to R.string.wx_hi_subtitle_time,
         "wx_hi_add_friend" to R.string.wx_hi_add_friend,
         "wx_hi_add_friend_text" to R.string.wx_hi_add_friend_text,
         "wx_hi_add_friend_confirm" to R.string.wx_hi_add_friend_confirm,
@@ -5371,9 +5373,9 @@ object S {
         "wx_map_errors_title" to R.string.wx_map_errors_title,
         "wx_map_errors_hint" to R.string.wx_map_errors_hint,
         "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
-        "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
     )
     private fun idByNameChunk8(): Map<String, Int> = mapOf(
+        "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
         "wx_map_recenter" to R.string.wx_map_recenter,
         "wx_map_me_label" to R.string.wx_map_me_label,
         "wx_map_me_field_location" to R.string.wx_map_me_field_location,
@@ -5673,9 +5675,9 @@ object S {
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
-        "wx_branch_list_title" to R.string.wx_branch_list_title,
     )
     private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
         "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
         "wx_branch_create_title" to R.string.wx_branch_create_title,
@@ -5911,7 +5913,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2933).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2934).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8313,7 +8315,8 @@ object S {
         "wx_nearby_knock_setting" to "每段至少主动敲门人数",
         "wx_nearby_knock_setting_hint" to "每个刷新段至少有多少人主动来打招呼；AI 没写够时程序会按 TA 的档案补一条。0 = 不保证。",
         "wx_nearby_knock_option" to "%1\$d 人",
-        "wx_hi_subtitle" to "陌生人 · 临时会话",
+        "wx_hi_subtitle" to "临时会话",
+        "wx_hi_subtitle_time" to "临时会话 · %1\$s",
         "wx_hi_add_friend" to "加好友",
         "wx_hi_add_friend_text" to "由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语",
         "wx_hi_add_friend_confirm" to "发送申请",
@@ -8337,9 +8340,9 @@ object S {
         "wx_map_errors_title" to "地图校验未通过",
         "wx_map_errors_hint" to "可以重新生成，或把问题告诉 AI。",
         "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
-        "wx_map_feedback_submit" to "提交",
     )
     private fun fallbackZhChunk8(): Map<String, String> = mapOf(
+        "wx_map_feedback_submit" to "提交",
         "wx_map_recenter" to "回到我的位置",
         "wx_map_me_label" to "我",
         "wx_map_me_field_location" to "当前在",
@@ -8639,9 +8642,9 @@ object S {
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
         "wx_branch_entry_menu" to "开启剧情分支",
-        "wx_branch_list_title" to "剧情分支",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
         "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
         "wx_branch_create_title" to "剧情分支 · 创建",

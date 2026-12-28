@@ -30,6 +30,7 @@ import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_ME
 import app.tellev.core.wechat.WX_MSG_VOICE
+import app.tellev.core.wechat.wxTimeKnown
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.WxDialog
@@ -44,6 +45,7 @@ import app.tellev.feature.wechat.nearby.wxNearbyTagState
 import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
+import app.tellev.feature.wechat.formatPhoneClockWithWeekday
 
 /**
  * 陌生人临时会话窗口：与正式聊天**同一套** [WechatChatWindow]，差异全部走 [ChatExtras]
@@ -61,6 +63,7 @@ internal fun WxGreetingWindow(
     onOpenStoryBranch: (String, String) -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
+    val timeSync by viewModel.timeSync.collectAsState()
     val friendDenied by viewModel.greetingModule.friendDenied.collectAsState()
     val notice by viewModel.greetingModule.notice.collectAsState()
     val friendBusy by viewModel.greetingModule.friendBusy.collectAsState()
@@ -75,6 +78,16 @@ internal fun WxGreetingWindow(
     // 点对方头像 → 档案面板（与附近页 / 地图同一个面板；打开即算看过，「新人」标记熄灭）。
     var profileOpen by rememberSaveable { mutableStateOf(false) }
 
+    // 顶栏副标题（2026-12-28）：「临时会话」标记 + 微信时间与星期；时间未同步时只留标记
+    // （这里没有正文会话可同步，点了也没处可设）。星期由毫秒现算，不落任何存档。
+    val tempChatSubtitle = if (
+        timeSync.state != WechatViewModel.TimeSyncState.UNSYNCED && wxTimeKnown(timeSync.clockMillis)
+    ) {
+        stringResource(R.string.wx_hi_subtitle_time, formatPhoneClockWithWeekday(timeSync.clockMillis))
+    } else {
+        stringResource(R.string.wx_hi_subtitle)
+    }
+
     // 空会话先建出来（窗口按 chat 渲染；发送落库 / 已读游标都依赖它）。
     LaunchedEffect(personId) {
         if (person != null && person.promotedContactId == null) viewModel.ensureNearbyChat(personId)
@@ -88,7 +101,7 @@ internal fun WxGreetingWindow(
         Column(Modifier.fillMaxSize().background(Wx.bg0)) {
             WxTopBar(
                 title = person?.name.orEmpty().ifBlank { stringResource(R.string.wx_hi_title) },
-                subtitle = stringResource(R.string.wx_hi_subtitle),
+                subtitle = tempChatSubtitle,
                 onBack = onBack,
             )
             Box(Modifier.fillMaxSize().weight(1f)) { WxEmptyHint() }
@@ -103,7 +116,7 @@ internal fun WxGreetingWindow(
             onBack = onBack,
             onOpenStoryBranch = onOpenStoryBranch,
             extras = ChatExtras(
-                subtitle = { stringResource(R.string.wx_hi_subtitle) },
+                subtitle = { tempChatSubtitle },
                 topActions = {
                     if (!promoted && person != null) {
                         // 图标式「加好友」：比文字按钮轻，和顶栏其他图标同规格。

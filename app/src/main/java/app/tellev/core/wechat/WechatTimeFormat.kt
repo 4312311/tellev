@@ -47,6 +47,14 @@ internal object WechatTimeFormat {
         }
     }
 
+    /**
+     * 聊天窗顶栏的时钟（2026-12-28）：日期时间 + 推算出的星期，`2026-12-28 15:30 周一`。
+     * 星期纯由毫秒按前推格里历现算，不落存档 / 提示词；年份沿用 [fmt] 的 `u` 写法，
+     * 公元 698 年不补零、公元前（负年）与上万年的年份原样输出。
+     */
+    fun phoneClockWithWeekday(millis: Long, locale: Locale = Locale.getDefault()): String =
+        fmt(millis, "u-MM-dd HH:mm EEE", locale)
+
     /** 「每段回复下方那行时间」的功能格式（保持既有信息密度）。 */
     fun fullDateTime(millis: Long, locale: Locale): String {
         if (millis == 0L) return ""

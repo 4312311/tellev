@@ -784,7 +784,8 @@ wx_nearby_scan_empty	这次扫描没有发现可用的角色条目
 wx_nearby_knock_setting	每段至少主动敲门人数
 wx_nearby_knock_setting_hint	每个刷新段至少有多少人主动来打招呼；AI 没写够时程序会按 TA 的档案补一条。0 = 不保证。
 wx_nearby_knock_option	%1$d 人
-wx_hi_subtitle	陌生人 · 临时会话
+wx_hi_subtitle	临时会话
+wx_hi_subtitle_time	临时会话 · %1$s
 wx_hi_add_friend	加好友
 wx_hi_add_friend_text	由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语
 wx_hi_add_friend_confirm	发送申请

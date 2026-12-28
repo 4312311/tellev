@@ -2377,7 +2377,8 @@
     <string name="wx_nearby_knock_setting">갱신 구간당 최소 방문 인원</string>
     <string name="wx_nearby_knock_setting_hint">갱신 구간마다 최소 몇 명이 먼저 인사할지입니다. AI가 부족하면 프로필로 보충합니다. 0 = 보장 없음</string>
     <string name="wx_nearby_knock_option">%1$d명</string>
-    <string name="wx_hi_subtitle">낯선 사람 · 임시 대화</string>
+    <string name="wx_hi_subtitle">임시 대화</string>
+    <string name="wx_hi_subtitle_time">임시 대화 · %1$s</string>
     <string name="wx_hi_add_friend">친구 추가</string>
     <string name="wx_hi_add_friend_text">상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다</string>
     <string name="wx_hi_add_friend_confirm">신청 보내기</string>

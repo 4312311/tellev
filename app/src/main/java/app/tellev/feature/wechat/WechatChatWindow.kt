@@ -426,7 +426,7 @@ internal fun WechatChatWindow(
                 data.chatDisplayName(chat).ifBlank { stringResource(R.string.wx_chat_unnamed) }
             },
             subtitle = extras.subtitle?.invoke() ?: if (selecting || synced) {
-                if (!selecting) stringResource(R.string.wx_chat_time_label, formatPhoneClock(timeSync.clockMillis)) else null
+                if (!selecting) formatPhoneClockWithWeekday(timeSync.clockMillis) else null
             } else {
                 stringResource(R.string.wx_time_unsynced_hint)
             },
@@ -1438,6 +1438,10 @@ internal fun WechatChatWindow(
 /** The shared clock as the window header shows it: 年-月-日 时:分. */
 internal fun formatPhoneClock(millis: Long): String =
     app.tellev.core.wechat.WechatTimeFormat.fmt(millis, "u-MM-dd HH:mm")
+
+/** The chat window header's clock, with the weekday computed from the same millis: 2026-12-28 15:30 周一. */
+internal fun formatPhoneClockWithWeekday(millis: Long): String =
+    app.tellev.core.wechat.WechatTimeFormat.phoneClockWithWeekday(millis)
 
 /**
  * Takes a long-press — no ripple, taps still go to the bubble's own controls.

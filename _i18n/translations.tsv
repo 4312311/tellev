@@ -2310,7 +2310,8 @@ wx_nearby_short_worldbook	Worldbook	世界書	월드북
 wx_nearby_short_moods	Status	ステータス	상태
 wx_nearby_empty_guide	Tap the buttons below to generate people nearby	下のボタンを押して近くの人を生成	아래 버튼을 눌러 근처 사람을 생성하세요
 wx_nearby_delete_is_contact	Already a friend — delete them from Contacts	すでに友達です。連絡先から削除してください	이미 친구입니다. 주소록에서 삭제하세요
-wx_hi_subtitle	Stranger · temporary chat	陌生人 · 臨時会話	낯선 사람 · 임시 대화
+wx_hi_subtitle	Temporary chat	臨時会話	임시 대화
+wx_hi_subtitle_time	Temporary chat · %1$s	臨時会話 · %1$s	임시 대화 · %1$s
 wx_hi_add_friend	Add friend	加好友	친구 추가
 wx_hi_add_friend_text	They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.	由对方根据人设、心情和刚才聊天的表现决定是否同意；可以在下面写一句验证语	상대의 성격과 기분, 방금 대화를 보고 수락 여부를 정합니다. 인사말을 적어도 됩니다
 wx_hi_add_friend_confirm	Send request	发送申请	신청 보내기

@@ -93,6 +93,34 @@ class WechatTimeFormatTest {
         assertTrue(text.startsWith("2026-12-05 23:20"))
     }
 
+    @Test fun `phoneClockWithWeekday appends the computed weekday`() {
+        // 2026-12-28 是周一；星期只从毫秒算，不读系统时间。
+        assertEquals(
+            "2026-12-28 15:30 周一",
+            WechatTimeFormat.phoneClockWithWeekday(millis(2026, 12, 28, 15, 30), Locale.SIMPLIFIED_CHINESE),
+        )
+        assertEquals(
+            "2026-12-28 15:30 Mon",
+            WechatTimeFormat.phoneClockWithWeekday(millis(2026, 12, 28, 15, 30), Locale.ENGLISH),
+        )
+    }
+
+    @Test fun `phoneClockWithWeekday handles ancient and far-future years`() {
+        // 古代年份不补零；公元前（负年）与五位数年份照常按前推格里历算出星期。
+        assertEquals(
+            "698-04-21 09:05 周四",
+            WechatTimeFormat.phoneClockWithWeekday(millis(698, 4, 21, 9, 5), Locale.SIMPLIFIED_CHINESE),
+        )
+        assertEquals(
+            "-52-03-15 15:30 周一",
+            WechatTimeFormat.phoneClockWithWeekday(millis(-52, 3, 15, 15, 30), Locale.SIMPLIFIED_CHINESE),
+        )
+        assertEquals(
+            "12000-01-01 12:00 周六",
+            WechatTimeFormat.phoneClockWithWeekday(millis(12000, 1, 1, 12, 0), Locale.SIMPLIFIED_CHINESE),
+        )
+    }
+
     @Test fun `callDayPart splits day dusk and night at 6 17 19`() {
         // 边界（§8.4）：夜晚 19–06，白天 06–17，黄昏 17–19；未同步（0）按白天。
         assertEquals(CallDayPart.NIGHT, WechatTimeFormat.callDayPart(today(5, 59)))

@@ -2377,7 +2377,8 @@
     <string name="wx_nearby_knock_setting">Minimum knocks per segment</string>
     <string name="wx_nearby_knock_setting_hint">How many people should knock at least per refresh segment; if the AI writes fewer, the app adds one from the profile. 0 = no guarantee</string>
     <string name="wx_nearby_knock_option">%1$d people</string>
-    <string name="wx_hi_subtitle">Stranger · temporary chat</string>
+    <string name="wx_hi_subtitle">Temporary chat</string>
+    <string name="wx_hi_subtitle_time">Temporary chat · %1$s</string>
     <string name="wx_hi_add_friend">Add friend</string>
     <string name="wx_hi_add_friend_text">They decide whether to accept based on who they are, their mood and how the chat went; you may add a line of greeting.</string>
     <string name="wx_hi_add_friend_confirm">Send request</string>
