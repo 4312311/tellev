@@ -70,9 +70,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
 import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.branchProtagonistTargets
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatPromptKit
@@ -244,6 +248,28 @@ internal fun WechatNearbyPage(
     val conversationIds = NearbyChatStore.views(data)
         .filter { it.messages.isNotEmpty() }
         .mapTo(HashSet()) { it.personId }
+    // 已创建过分支的主角集合（2026-12-28）：附近卡片 / 活动卡「分支」按钮的显隐依据——
+    // 聊过且没建过才显示；分支在别处（聊天窗口 / 敲门窗口）建了也要算，靠 wechatBranchRevision 驱动重查。
+    val graph = LocalTellevGraph.current
+    val branchRevision by graph.wechatBranchRevision.collectAsState()
+    val boundSessionId by viewModel.sessionId.collectAsState()
+    var branchTargets by remember { mutableStateOf(emptySet<Pair<String, String>>()) }
+    LaunchedEffect(boundSessionId, branchRevision) {
+        val sid = boundSessionId ?: return@LaunchedEffect
+        branchTargets = runCatching { graph.dataStore.listWechatBranchSessions(sid) }
+            .getOrDefault(emptyList())
+            .let(::branchProtagonistTargets)
+    }
+    // 附近人的分支挂靠目标：已转正按联系人（分支创建页 / 正式窗口同口径），否则按附近档案。
+    fun branchTargetOf(person: WxNearbyPerson): Pair<String, String> =
+        person.promotedContactId?.takeIf { it.isNotBlank() }
+            ?.let { WX_BRANCH_PROTAGONIST_CONTACT to it }
+            ?: (WX_BRANCH_PROTAGONIST_NEARBY to person.id)
+    // 「聊过天」：临时会话里有消息，或转正后的正式私聊里有消息（转正把临时记录并走了）。
+    fun hasChatted(person: WxNearbyPerson): Boolean =
+        person.id in conversationIds || person.promotedContactId?.takeIf { it.isNotBlank() }?.let { cid ->
+            data.chats.any { it.type == WX_CHAT_SINGLE && it.contactId == cid && it.messages.isNotEmpty() }
+        } == true
     val unreadKnocks = WechatGreetingOps.unreadKnockCount(data)
     // 谁在打招呼会话里还有没看过的敲门（打开会话即算已读）→「回复」按钮的呼吸光圈。
     fun knockUnseen(person: WxNearbyPerson): Boolean =
@@ -382,6 +408,7 @@ internal fun WechatNearbyPage(
                     onOpenChat = onOpenChat,
                     onOpenStoryBranch = onOpenStoryBranch,
                     onOpenContactProfile = onOpenContactProfile,
+                    branchTargets = branchTargets,
                 )
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -450,6 +477,8 @@ internal fun WechatNearbyPage(
                         val effective = effectiveOf(person)
                         // 状态标签统一由 wxNearbyTagState 现算（新招呼 / 新回复 / 待回复 / 聊过 …）。
                         val tags = remember(person.id, data) { wxNearbyTagState(data, person) }
+                        // 「分支」按钮（2026-12-28）：聊过天且还没建过对应分支才出现。
+                        val branchTarget = branchTargetOf(person)
                         PersonRow(
                             person = person,
                             placeName = effective?.first ?: person.placeName,
@@ -464,6 +493,11 @@ internal fun WechatNearbyPage(
                             onOpenChat = { openChatFor(person) },
                             onOpenLocation = { onOpenLocation(person.id) },
                             menuPersonId = { menuPersonId = it },
+                            onOpenBranch = if (hasChatted(person) && branchTarget !in branchTargets) {
+                                { onOpenStoryBranch(branchTarget.first, branchTarget.second) }
+                            } else {
+                                null
+                            },
                         )
                     }
                     item(key = "entries") {
@@ -895,6 +929,7 @@ private fun PersonRow(
     onOpenChat: () -> Unit,
     onOpenLocation: () -> Unit,
     menuPersonId: (String) -> Unit,
+    onOpenBranch: (() -> Unit)? = null,
 ) {
     WxNearbyPersonCard(
         person = person,
@@ -911,6 +946,7 @@ private fun PersonRow(
         onMenu = { menuPersonId(person.id) },
         onOpenChat = onOpenChat,
         onOpenLocation = onOpenLocation,
+        onOpenBranch = onOpenBranch,
     )
 }
 

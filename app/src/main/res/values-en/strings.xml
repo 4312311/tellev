@@ -2912,6 +2912,9 @@
     <string name="wx_activity_role_joined">Joined</string>
     <string name="wx_branch_banner_msg">%1$s\'s chats are not injected into the main story (story branch unmerged)</string>
     <string name="wx_branch_banner_view">View</string>
+    <string name="wx_branch_hint_bar">Story branch: fork this chat into a parallel storyline from where it stands — the main story stays untouched.</string>
+    <string name="wx_branch_banner_create">Create</string>
+    <string name="wx_branch_entry_short">Branch</string>
     <string name="wx_branch_banner_dialog_title">Story branch status</string>
     <string name="wx_branch_banner_hint">While a branch is unmerged, that character\'s private/group chats created after the branch started are not injected into the main story; once merged back they resume under the normal count/days rules.</string>
     <string name="wx_branch_banner_item_unmerged">Not merged · %1$d floors to merge</string>

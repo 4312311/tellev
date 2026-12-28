@@ -2915,6 +2915,9 @@ object S {
     const val wx_activity_role_joined = "wx_activity_role_joined"
     const val wx_branch_banner_msg = "wx_branch_banner_msg"
     const val wx_branch_banner_view = "wx_branch_banner_view"
+    const val wx_branch_hint_bar = "wx_branch_hint_bar"
+    const val wx_branch_banner_create = "wx_branch_banner_create"
+    const val wx_branch_entry_short = "wx_branch_entry_short"
     const val wx_branch_banner_dialog_title = "wx_branch_banner_dialog_title"
     const val wx_branch_banner_hint = "wx_branch_banner_hint"
     const val wx_branch_banner_item_unmerged = "wx_branch_banner_item_unmerged"
@@ -2941,7 +2944,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2929).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2932).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5882,6 +5885,9 @@ object S {
         "wx_activity_role_joined" to R.string.wx_activity_role_joined,
         "wx_branch_banner_msg" to R.string.wx_branch_banner_msg,
         "wx_branch_banner_view" to R.string.wx_branch_banner_view,
+        "wx_branch_hint_bar" to R.string.wx_branch_hint_bar,
+        "wx_branch_banner_create" to R.string.wx_branch_banner_create,
+        "wx_branch_entry_short" to R.string.wx_branch_entry_short,
         "wx_branch_banner_dialog_title" to R.string.wx_branch_banner_dialog_title,
         "wx_branch_banner_hint" to R.string.wx_branch_banner_hint,
         "wx_branch_banner_item_unmerged" to R.string.wx_branch_banner_item_unmerged,
@@ -5903,7 +5909,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2929).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2932).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8844,6 +8850,9 @@ object S {
         "wx_activity_role_joined" to "已报名",
         "wx_branch_banner_msg" to "%1\$s 的聊天暂不注入正文（剧情分支未合并）",
         "wx_branch_banner_view" to "查看",
+        "wx_branch_hint_bar" to "剧情分支：把这段聊天从当前进度岔出一条平行剧情线，正文主线不受影响",
+        "wx_branch_banner_create" to "去创建",
+        "wx_branch_entry_short" to "分支",
         "wx_branch_banner_dialog_title" to "剧情分支状态",
         "wx_branch_banner_hint" to "未合并期间，该角色的私聊/群聊在分支创建之后的新消息不进正文；融入正文后恢复，并按通用条数/天数规则注入。",
         "wx_branch_banner_item_unmerged" to "未合并 · %1\$d 楼待融入",

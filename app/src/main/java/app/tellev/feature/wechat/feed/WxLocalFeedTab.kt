@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
 import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocalFeedOps
@@ -76,6 +77,8 @@ internal fun WxLocalFeedTab(
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
     /** 活动参与人里的纯好友联系人（没附近档案）：交给宿主打开联系人资料页（屏幕级推层）。 */
     onOpenContactProfile: (String) -> Unit = {},
+    /** 已创建过分支的 (主角类型, 主角 id) 集合（2026-12-28）：活动卡「分支」按钮的显隐依据。 */
+    branchTargets: Set<Pair<String, String>> = emptySet(),
 ) {
     val module = viewModel.feedModule
     val data by viewModel.data.collectAsState()
@@ -201,6 +204,8 @@ internal fun WxLocalFeedTab(
                     }
                 } else {
                     items(activities, key = { "act-" + it.id }) { activity ->
+                        // 群分支入口（2026-12-28）：建了活动群且还没建过对应分支才显示「分支」。
+                        val groupBranchTarget = WX_BRANCH_PROTAGONIST_GROUP to activity.groupId
                         WxActivityCard(
                             activity = activity,
                             placeName = activity.placeName,
@@ -216,6 +221,11 @@ internal fun WxLocalFeedTab(
                             onOpenDetail = { detailActivityId = activity.id },
                             members = activityMembers(data, activity),
                             onMember = openMember,
+                            onOpenBranch = if (activity.groupId.isNotBlank() && groupBranchTarget !in branchTargets) {
+                                { onOpenStoryBranch(groupBranchTarget.first, groupBranchTarget.second) }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

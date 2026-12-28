@@ -2912,6 +2912,9 @@
     <string name="wx_activity_role_joined">참가</string>
     <string name="wx_branch_banner_msg">%1$s의 채팅은 본편에 주입되지 않습니다(스토리 브랜치 미병합)</string>
     <string name="wx_branch_banner_view">보기</string>
+    <string name="wx_branch_hint_bar">스토리 분기: 이 대화를 지금 시점에서 평행 스토리 라인으로 갈라놓을 수 있습니다. 본선 스토리는 영향을 받지 않습니다.</string>
+    <string name="wx_branch_banner_create">만들기</string>
+    <string name="wx_branch_entry_short">분기</string>
     <string name="wx_branch_banner_dialog_title">스토리 브랜치 상태</string>
     <string name="wx_branch_banner_hint">미병합 동안 해당 캐릭터의 개인/그룹 채팅 중 브랜치 시작 이후의 새 메시지는 본편에 주입되지 않습니다. 본편에 병합되면 일반 개수/일수 규칙으로 다시 주입됩니다.</string>
     <string name="wx_branch_banner_item_unmerged">미병합 · %1$d층 병합 대기</string>

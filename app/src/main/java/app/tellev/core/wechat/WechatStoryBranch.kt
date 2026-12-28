@@ -168,6 +168,16 @@ fun ChatSession.branchFloorsAfterAnchor(): List<ChatMessage> {
     return messages.drop((meta.anchorIndex + 1).coerceAtLeast(0))
 }
 
+/**
+ * 已创建过分支的「(主角类型, 主角 id)」集合（2026-12-28，不论合并状态）——聊天窗口提醒条、
+ * 附近卡片 / 活动卡的「分支」按钮等创建入口的显隐依据：同一个主角已有过分支就不再重复
+ * 引导（想再开走 ⋯ 菜单）。[branches] 传 `dataStore.listWechatBranchSessions(baseSessionId)`。
+ */
+fun branchProtagonistTargets(branches: List<ChatSession>): Set<Pair<String, String>> =
+    branches.mapNotNull { session ->
+        session.wechatBranchMeta()?.let { it.protagonistKind to it.protagonistId }
+    }.toSet()
+
 /** 选取前缀快照：全量 0..anchor 或按剧情上下文设置过滤（最近 N 层 + 标签保留/剔除）。 */
 fun selectBranchPrefix(
     baseMessages: List<ChatMessage>,

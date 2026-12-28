@@ -81,6 +81,8 @@ internal fun WxActivityCard(
     onMember: (WxActivityMember) -> Unit = {},
     /** 这张卡的建群请求正在跑：按钮置灰、显示「建群中…」，点过就有反馈。 */
     building: Boolean = false,
+    /** 「分支」按钮（2026-12-28）：群已建且还没建过对应分支才由页面层传非空（null = 不显示）。 */
+    onOpenBranch: (() -> Unit)? = null,
 ) {
     // 2026-12-26：人数口径统一用 joinedCount（参与者 + 发起人/用户席位）；满员后召集置灰、
     // 建活动群改成实心绿底 + 呼吸闪烁（比灰描边醒目），点击建群后置灰到请求结束。
@@ -224,6 +226,9 @@ internal fun WxActivityCard(
                         ActivityPill(stringResource(R.string.wx_activity_onsite), primary = true, onClick = onOnsite)
                     }
                     ActivityPill(stringResource(R.string.wx_feed_message), primary = false, onClick = onOpenGroup)
+                    onOpenBranch?.let {
+                        ActivityPill(stringResource(R.string.wx_branch_entry_short), primary = false, onClick = it)
+                    }
                 } else {
                     // 满员后召集不可点（省一次白跑的 AI 请求）；建活动群在满员时呼吸闪烁引导。
                     ActivityPill(

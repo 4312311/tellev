@@ -2912,6 +2912,9 @@
     <string name="wx_activity_role_joined">已报名</string>
     <string name="wx_branch_banner_msg">%1$s 的聊天暂不注入正文（剧情分支未合并）</string>
     <string name="wx_branch_banner_view">查看</string>
+    <string name="wx_branch_hint_bar">剧情分支：把这段聊天从当前进度岔出一条平行剧情线，正文主线不受影响</string>
+    <string name="wx_branch_banner_create">去创建</string>
+    <string name="wx_branch_entry_short">分支</string>
     <string name="wx_branch_banner_dialog_title">剧情分支状态</string>
     <string name="wx_branch_banner_hint">未合并期间，该角色的私聊/群聊在分支创建之后的新消息不进正文；融入正文后恢复，并按通用条数/天数规则注入。</string>
     <string name="wx_branch_banner_item_unmerged">未合并 · %1$d 楼待融入</string>

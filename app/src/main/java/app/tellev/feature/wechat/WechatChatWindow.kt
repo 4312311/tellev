@@ -104,6 +104,8 @@ import app.tellev.core.wechat.WX_CHAT_SINGLE
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
+import app.tellev.core.wechat.WechatGreetingOps
+import app.tellev.core.wechat.branchProtagonistTargets
 import app.tellev.core.wechat.wechatBranchStatus
 import app.tellev.core.tts.TtsPlayPhase
 import app.tellev.core.tts.TtsTextCleaner
@@ -211,10 +213,13 @@ internal fun WechatChatWindow(
     val branchRevision by graph.wechatBranchRevision.collectAsState()
     val wechatSessionId by viewModel.sessionId.collectAsState()
     var branchInProgress by remember(chat.id) { mutableStateOf(false) }
+    // 该主角是否创建过分支（不论合并状态）：「分支进行中」横幅看未合并，「创建提醒条」看存在。
+    var branchExists by remember(chat.id) { mutableStateOf(false) }
     LaunchedEffect(branchKind, branchTargetId, wechatSessionId, branchRevision) {
         val sid = wechatSessionId
         if (sid.isNullOrBlank()) {
             branchInProgress = false
+            branchExists = false
             return@LaunchedEffect
         }
         val branches = runCatching { graph.dataStore.listWechatBranchSessions(sid) }.getOrDefault(emptyList())
@@ -223,7 +228,16 @@ internal fun WechatChatWindow(
             status != null && status.unmerged &&
                 status.protagonistKind == branchKind && status.protagonistId == branchTargetId
         }
+        branchExists = branchProtagonistTargets(branches).contains(branchKind to branchTargetId)
     }
+    // 创建分支提醒（2026-12-28）：主推的三类窗口——陌生人临时会话 / 转正联系人私聊 /
+    // 活动群（附近人动态建的群）——还没建过分支时，顶栏下给一条提醒；建过（或进行中）不再提醒。
+    val branchHintEligible = when {
+        chat.type == WX_CHAT_GROUP -> data.activities.any { it.groupId == chat.id }
+        chat.nearbyPersonId.isNotBlank() -> true
+        else -> data.contact(chat.contactId)?.let { WechatGreetingOps.linkedNearbyPerson(data, it) != null } == true
+    }
+    val showBranchHint = branchHintEligible && !branchExists
     // 只读「上下文说明」（2026-12-26）：聊天窗口没有自己的上下文面板，这里列清本轮
     // 固定带了什么、当前条数在哪调。附近聊天 / 群聊 / 私聊共用一份构建器。
     var contextInfoOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -547,6 +561,31 @@ internal fun WechatChatWindow(
                 }
             },
         )
+
+        // 创建分支提醒条（2026-12-28）：主推的三类窗口（陌生人临时会话 / 转正联系人 /
+        // 活动群）还没建过分支时显示；与上面「分支进行中」横幅互斥（建了就换横幅）。
+        if (showBranchHint) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1)
+                    .clickable { onOpenStoryBranch(branchKind, branchTargetId) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.wx_branch_hint_bar),
+                    fontSize = 12.sp,
+                    color = Wx.fg1,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.wx_branch_banner_create),
+                    fontSize = 12.sp,
+                    color = Wx.brand,
+                )
+            }
+        }
 
         // 剧情分支常驻横幅（2026-12-27，对齐正文聊天页的横幅）：未合并分支进行中时，
         // 该主角的私聊 / 群聊从分支创建起的新消息不进正文——这行一直在，点它看分支状态。

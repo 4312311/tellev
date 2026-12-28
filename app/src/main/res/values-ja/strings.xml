@@ -2912,6 +2912,9 @@
     <string name="wx_activity_role_joined">参加済み</string>
     <string name="wx_branch_banner_msg">%1$s のチャットは本編に注入されません（ストーリーブランチ未統合）</string>
     <string name="wx_branch_banner_view">表示</string>
+    <string name="wx_branch_hint_bar">ストーリーブランチ：このチャットを現在の進行から分岐させて並行の物語に。本編には影響しません。</string>
+    <string name="wx_branch_banner_create">作成</string>
+    <string name="wx_branch_entry_short">分岐</string>
     <string name="wx_branch_banner_dialog_title">ストーリーブランチの状態</string>
     <string name="wx_branch_banner_hint">未統合の間、そのキャラクターの私聊・グループチャットのうちブランチ開始以降の新着メッセージは本編に注入されません。本編に統合されると通常の件数・日数ルールで再開します。</string>
     <string name="wx_branch_banner_item_unmerged">未統合 · %1$d 階が未統合</string>

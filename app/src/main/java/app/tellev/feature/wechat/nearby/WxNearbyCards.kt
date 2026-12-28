@@ -178,6 +178,11 @@ internal fun WxNearbyPersonCard(
     onOpenChat: (() -> Unit)? = null,
     /** 点地点行跳到地图上 TA 的位置（null = 不可点，老入口不变）。 */
     onOpenLocation: (() -> Unit)? = null,
+    /**
+     * 「分支」按钮（2026-12-28）：给 TA 开一条剧情分支，显示在回复 / 发消息按钮旁边。
+     * 聊过天且还没建过对应分支才由页面层传非空（null = 不显示）。
+     */
+    onOpenBranch: (() -> Unit)? = null,
 ) {
     val mood = person.mood
     val promoted = tags.promoted
@@ -457,41 +462,62 @@ internal fun WxNearbyPersonCard(
                     animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
                     label = "nearby-glow-frac",
                 )
-                Box(Modifier.padding(3.dp)) {
-                    // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
-                    val glowRed = Wx.red
-                    Box {
-                        if (hasNews) {
-                            Box(
-                                Modifier
-                                    .matchParentSize()
-                                    .drawBehind {
-                                        drawRoundRect(
-                                            color = glowRed,
-                                            cornerRadius = CornerRadius(10.dp.toPx()),
-                                            alpha = 0.3f + 0.5f * glowPulse,
-                                            style = Stroke(2.dp.toPx()),
-                                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.padding(3.dp)) {
+                        // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
+                        val glowRed = Wx.red
+                        Box {
+                            if (hasNews) {
+                                Box(
+                                    Modifier
+                                        .matchParentSize()
+                                        .drawBehind {
+                                            drawRoundRect(
+                                                color = glowRed,
+                                                cornerRadius = CornerRadius(10.dp.toPx()),
+                                                alpha = 0.3f + 0.5f * glowPulse,
+                                                style = Stroke(2.dp.toPx()),
+                                            )
+                                        },
+                                )
+                            }
+                            WxCardActionButton(
+                                text = stringResource(
+                                    if (greetedMe || hasConversation || unreadMessages > 0) {
+                                        R.string.wx_nearby_reply
+                                    } else {
+                                        R.string.wx_nearby_greet
                                     },
+                                ),
+                                primary = true,
+                                onClick = onGreet,
+                                modifier = Modifier.height(30.dp),
                             )
-                        }
-                        WxCardActionButton(
-                            text = stringResource(
-                                if (greetedMe || hasConversation || unreadMessages > 0) {
-                                    R.string.wx_nearby_reply
-                                } else {
-                                    R.string.wx_nearby_greet
-                                },
-                            ),
-                            primary = true,
-                            onClick = onGreet,
-                            modifier = Modifier.height(30.dp),
-                        )
-                        if (unreadMessages > 0) {
-                            WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
+                            if (unreadMessages > 0) {
+                                WxUnreadCountBadge(unreadMessages, Modifier.align(Alignment.TopEnd))
+                            }
                         }
                     }
+                    if (onOpenBranch != null) {
+                        Spacer(Modifier.width(6.dp))
+                        WxCardActionButton(
+                            text = stringResource(R.string.wx_branch_entry_short),
+                            primary = false,
+                            onClick = onOpenBranch,
+                            modifier = Modifier.height(30.dp),
+                        )
+                    }
                 }
+            }
+            if (promoted && onOpenBranch != null) {
+                // 已转正卡片的「分支」跟在「发消息」旁边（2026-12-28）。
+                Spacer(Modifier.width(6.dp))
+                WxCardActionButton(
+                    text = stringResource(R.string.wx_branch_entry_short),
+                    primary = false,
+                    onClick = onOpenBranch,
+                    modifier = Modifier.height(30.dp),
+                )
             }
         }
     }

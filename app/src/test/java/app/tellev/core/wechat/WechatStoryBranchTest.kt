@@ -413,4 +413,26 @@ class WechatStoryBranchTest {
         assertTrue(entries.any { it.content.contains("【群聊档案 · 周末爬山】") })
         assertTrue(entries.any { it.content.contains("群聊「周末爬山」的微信聊天记录") })
     }
+
+    @Test fun `branch protagonist targets lists every created branch regardless of merge state`() = runBlocking {
+        store.saveChatSession(baseSession())
+        val data = sampleData(1_000_000L)
+        val settings = WechatSettings(branchContext = WxModuleContextSettings(chats = false))
+        // 没建过：空集。
+        assertTrue(branchProtagonistTargets(store.listWechatBranchSessions("base-sess")).isEmpty())
+        createWechatBranch(
+            store, data, settings, store.readChatSession("base-sess"), anchorIndex = 1,
+            protagonistKind = WX_BRANCH_PROTAGONIST_NEARBY, protagonistId = "wxn-1", createdAtMillis = 1_000_000L,
+        )
+        createWechatBranch(
+            store, data, settings, store.readChatSession("base-sess"), anchorIndex = 1,
+            protagonistKind = WX_BRANCH_PROTAGONIST_CONTACT, protagonistId = "c1", createdAtMillis = 1_000_000L,
+        )
+        val targets = branchProtagonistTargets(store.listWechatBranchSessions("base-sess"))
+        // 不论合并状态：创建入口显隐只看「存在过」。
+        assertEquals(
+            setOf(WX_BRANCH_PROTAGONIST_NEARBY to "wxn-1", WX_BRANCH_PROTAGONIST_CONTACT to "c1"),
+            targets,
+        )
+    }
 }
