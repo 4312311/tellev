@@ -1,5 +1,6 @@
 package app.tellev.feature.wechat.map
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,8 +81,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
@@ -975,6 +981,7 @@ internal fun wxMapMoodColor(mood: String?, c: WxMapColors): Color = when (mood) 
  * 手势：捏合缩放（0.6~3.0，质心锚定）+ 拖动 + 双击放大 + 单击命中检测（图钉 / 头像 / 雾团）。
  * 右下悬浮钮回到「我」的位置（重置视口）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WxMapCanvas(
     map: WxMapData,
@@ -1748,8 +1755,8 @@ internal fun WxMapCanvas(
             nearbyFilterCounts.values.any { it > 0 } ||
             nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank()
         ) {
-            // 面板展开时盖一层透明点击区：点地图空白 = 收起面板（y 序在 chips / 面板之下，
-            // 按钮自己的点击不受影响）。
+            // 下拉展开时盖一层透明点击区：点地图空白 = 收起（下拉是非聚焦弹层，
+            // y 序在 chips / 下拉之下，按钮自己的点击不受影响）。
             if (filterPanelOpen) {
                 Box(
                     Modifier
@@ -1787,11 +1794,18 @@ internal fun WxMapCanvas(
                     label = stringResource(R.string.wx_map_filter_all),
                     icon = null,
                     tint = Wx.brand,
-                    selected = typeFilter == null && !peopleOnly && !homeOnly,
+                    selected = typeFilter == null && !peopleOnly && !homeOnly &&
+                        nearbyFilterCategory == NEARBY_CAT_ALL && nearbyFilterTag.isBlank(),
                     onClick = {
+                        // 2026-12-28：「全部」= 清空所有筛选（含附近的人分类 / 标签），
+                        // 「筛选」chip 同时回到未选中，下拉收起。
                         typeFilter = null
                         peopleOnly = false
                         homeOnly = false
+                        filterPanelOpen = false
+                        if (nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank()) {
+                            onNearbyFilterChange(NEARBY_CAT_ALL, "")
+                        }
                     },
                 )
                 WxMapTypeChip(
@@ -1800,6 +1814,7 @@ internal fun WxMapCanvas(
                     tint = Wx.brand,
                     selected = peopleOnly,
                     onClick = {
+                        filterPanelOpen = false
                         peopleOnly = !peopleOnly
                         if (peopleOnly) {
                             typeFilter = null
@@ -1807,14 +1822,35 @@ internal fun WxMapCanvas(
                         }
                     },
                 )
-                // 「筛选」chip（2026-12-28）：点开浮出与附近页同款的分类 + 标签面板。
-                WxMapTypeChip(
-                    label = stringResource(R.string.wx_map_filter_chip),
-                    icon = null,
-                    tint = Wx.brand,
-                    selected = filterPanelOpen || nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank(),
-                    onClick = { filterPanelOpen = !filterPanelOpen },
-                )
+                // 「筛选」chip（2026-12-28）：下拉选附近的人分类 / 标签；已有筛选时再点一次 =
+                // 退出筛选（清空分类与标签并收起下拉），未筛选时点开 / 收起下拉。
+                Box {
+                    WxMapTypeChip(
+                        label = stringResource(R.string.wx_map_filter_chip),
+                        icon = null,
+                        tint = Wx.brand,
+                        selected = nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank(),
+                        onClick = {
+                            val hasFilter = nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank()
+                            if (hasFilter) {
+                                filterPanelOpen = false
+                                onNearbyFilterChange(NEARBY_CAT_ALL, "")
+                            } else {
+                                filterPanelOpen = !filterPanelOpen
+                            }
+                        },
+                    )
+                    WxMapNearbyFilterMenu(
+                        expanded = filterPanelOpen,
+                        onDismissRequest = { filterPanelOpen = false },
+                        counts = nearbyFilterCounts,
+                        tags = nearbyFilterTags,
+                        category = nearbyFilterCategory,
+                        tag = nearbyFilterTag,
+                        paper = base.paper,
+                        onSelect = onNearbyFilterChange,
+                    )
+                }
                 // 「家」chip（V6 §2.3）：只看我的家，黄色小房子。
                 if (map.myHomes.isNotEmpty()) {
                     WxMapTypeChip(
@@ -1823,6 +1859,7 @@ internal fun WxMapCanvas(
                         tint = mc.pinHomeMark,
                         selected = homeOnly,
                         onClick = {
+                            filterPanelOpen = false
                             homeOnly = !homeOnly
                             if (homeOnly) {
                                 typeFilter = null
@@ -1838,82 +1875,12 @@ internal fun WxMapCanvas(
                         tint = wxMapPinColor(type, mc),
                         selected = typeFilter == type,
                         onClick = {
+                            filterPanelOpen = false
                             typeFilter = if (typeFilter == type) null else type
                             peopleOnly = false
                             homeOnly = false
                         },
                     )
-                }
-            }
-            // 附近的人筛选面板（2026-12-28）：分类 chips + 用户标签 chips，选完保持展开可继续叠加。
-            if (filterPanelOpen) {
-                Column(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 56.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(base.paper.copy(alpha = 0.97f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val categoryOptions = listOf(
-                        NEARBY_CAT_CHATTED to R.string.wx_nearby_cat_chatted,
-                        NEARBY_CAT_NEW_GREETING to R.string.wx_nearby_cat_new_greeting,
-                        NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
-                        NEARBY_CAT_AWAITING to R.string.wx_nearby_tag_pending_reply,
-                        NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    ) {
-                        WxMapTypeChip(
-                            label = stringResource(R.string.wx_nearby_cat_all),
-                            icon = null,
-                            tint = Wx.brand,
-                            selected = nearbyFilterCategory == NEARBY_CAT_ALL,
-                            onClick = { onNearbyFilterChange(NEARBY_CAT_ALL, nearbyFilterTag) },
-                        )
-                        categoryOptions.forEach { (cat, labelRes) ->
-                            val count = nearbyFilterCounts[cat] ?: 0
-                            if (count > 0 || cat == nearbyFilterCategory) {
-                                WxMapTypeChip(
-                                    label = stringResource(labelRes) + " $count",
-                                    icon = null,
-                                    tint = Wx.brand,
-                                    selected = cat == nearbyFilterCategory,
-                                    onClick = {
-                                        onNearbyFilterChange(
-                                            if (nearbyFilterCategory == cat) NEARBY_CAT_ALL else cat,
-                                            nearbyFilterTag,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    if (nearbyFilterTags.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        ) {
-                            nearbyFilterTags.forEach { tag ->
-                                WxMapTypeChip(
-                                    label = tag,
-                                    icon = null,
-                                    tint = Wx.brand,
-                                    selected = tag == nearbyFilterTag,
-                                    onClick = {
-                                        onNearbyFilterChange(
-                                            nearbyFilterCategory,
-                                            if (nearbyFilterTag == tag) "" else tag,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -3146,6 +3113,100 @@ private fun WxMapPlaceLabel(text: String, tint: Color, halo: Color, modifier: Mo
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * 地图「筛选」下拉（2026-12-28 从盖地图的浮层改成下拉菜单）：分类（全部 / 聊过 / 新招呼 /
+ * 新人 / 待回复 / 已转正）+ 用户标签两组，FlowRow 自动换行、超出可滚动；纸面底色 + 圆角阴影，
+ * 与地图底图同一张纸。选中值在页面层（要算过滤后的人），这里只负责展示和回传。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WxMapNearbyFilterMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    counts: Map<String, Int>,
+    tags: List<String>,
+    category: String,
+    tag: String,
+    paper: Color,
+    onSelect: (String, String) -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        // 非聚焦弹层（2026-12-28）：点地图空白由页内透明层收起；点「筛选」chip 本身
+        // 要能被点中（再点一次 = 退出筛选），不能被弹层的 outside-dismiss 吞掉。
+        properties = PopupProperties(focusable = false),
+        shape = RoundedCornerShape(14.dp),
+        containerColor = paper.copy(alpha = 0.99f),
+        tonalElevation = 0.dp,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, Wx.line),
+    ) {
+        Column(
+            Modifier
+                .widthIn(min = 248.dp, max = 320.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val categoryOptions = listOf(
+                NEARBY_CAT_CHATTED to R.string.wx_nearby_cat_chatted,
+                NEARBY_CAT_NEW_GREETING to R.string.wx_nearby_cat_new_greeting,
+                NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
+                NEARBY_CAT_AWAITING to R.string.wx_nearby_tag_pending_reply,
+                NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                WxMapTypeChip(
+                    label = stringResource(R.string.wx_nearby_cat_all),
+                    icon = null,
+                    tint = Wx.brand,
+                    selected = category == NEARBY_CAT_ALL,
+                    onClick = { onSelect(NEARBY_CAT_ALL, tag) },
+                )
+                categoryOptions.forEach { (cat, labelRes) ->
+                    val count = counts[cat] ?: 0
+                    if (count > 0 || cat == category) {
+                        WxMapTypeChip(
+                            label = stringResource(labelRes) + " $count",
+                            icon = null,
+                            tint = Wx.brand,
+                            selected = cat == category,
+                            onClick = { onSelect(if (category == cat) NEARBY_CAT_ALL else cat, tag) },
+                        )
+                    }
+                }
+            }
+            if (tags.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Wx.line.copy(alpha = 0.65f)),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    tags.forEach { item ->
+                        WxMapTypeChip(
+                            label = item,
+                            icon = null,
+                            tint = Wx.blue,
+                            selected = item == tag,
+                            onClick = { onSelect(category, if (tag == item) "" else item) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
