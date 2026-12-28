@@ -963,10 +963,15 @@ internal object WxMapCityMath {
                     val my = (clipped.first.y + clipped.second.y) * 0.5f
                     val hStr = terrain.hillStrength(mx, my)
                     val nearD = distToNearestPlace(mx, my)
-                    val fadeStart = if (major) 260f else 195f
-                    var alpha = if (nearD < fadeStart) 1f else max(0f, 1f - (nearD - fadeStart) / 340f)
-                    if (hStr > 0.22f) alpha *= max(0f, 1f - (hStr - 0.22f) * 1.9f)
-                    if (seg.outer) alpha *= 0.68f
+                    // 渐隐距离（2026-12-28 用户口径：建筑旁 150 以内不许变淡）：
+                    // 街区中心距 195/260 太近（扣掉街区半径后离建筑边只剩 ~100 就开淡），
+                    // 拉到 270/350——离建筑外沿 ~180/~260 才开始渐隐，跨度 340→380 更平缓。
+                    val fadeStart = if (major) 350f else 270f
+                    var alpha = if (nearD < fadeStart) 1f else max(0f, 1f - (nearD - fadeStart) / 380f)
+                    // 山体衰减放宽：原来 >0.22 就 ×1.9 砍、山边路秒没；改 >0.30 才起步、斜率 1.1。
+                    if (hStr > 0.30f) alpha *= max(0f, 1f - (hStr - 0.30f) * 1.1f)
+                    // 外围格子路不再「一出生就淡三成」（0.68 → 0.85）。
+                    if (seg.outer) alpha *= 0.85f
                     if (alpha < 0.04f) continue
                     out += WxRoadSeg(
                         clipped.first,
