@@ -10,9 +10,11 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -123,6 +125,13 @@ import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.wxMapBaseColorsFor
 import app.tellev.feature.wechat.wxMapCityColorsFor
 import app.tellev.feature.wechat.wxMapColors
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_ALL
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_AWAITING
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_CHATTED
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_NEW
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_NEW_GREETING
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_PROMOTED
+import app.tellev.feature.wechat.nearby.nearbyInCategory
 import app.tellev.feature.wechat.wxMapLabelTint
 import java.io.File
 import kotlin.math.exp
@@ -148,6 +157,12 @@ internal data class WxMapFocusTarget(
     val key: String,
     val nx: Float,
     val ny: Float,
+    /** 目标人物的命中 key（`nearby:<id>` / `contact:<id>`）；null = 只飞过去不高亮头像。 */
+    val personKey: String? = null,
+    /** 目标地点名（图章高亮用；远方雾团为 null）。 */
+    val placeName: String? = null,
+    /** 顶部浮条「名字 · 地点」文案；null = 不显示浮条（2026-12-28）。 */
+    val label: String? = null,
 )
 
 /** 捏合缩放的上下限（设计纪要任务包：0.6 ~ 3.0）与首次进入时的默认比例（V8 §4B.1：默认贴身 1.8×，能看见楼）。 */
@@ -867,6 +882,29 @@ internal fun wxMapPeopleAtPlace(people: List<WxMapPerson>, placeName: String): L
 internal fun wxMapPeopleInRegion(people: List<WxMapPerson>, region: String): List<WxMapPerson> =
     people.filter { it.region == region }
 
+/**
+ * 附近的人筛选（2026-12-28，纯函数供单测）：有附近档案的人按分类 [category]（[NEARBY_CAT_ALL] = 不筛）
+ * 和用户标签 [tag] 过滤；没有附近档案的普通联系人恒显示。聚焦目标 [focusPersonKey] 即使被筛掉也
+ * 留在结果里（跳过去不能落在空白上）。
+ */
+internal fun wxMapFilterPeople(
+    data: app.tellev.core.wechat.WechatData,
+    people: List<WxMapPerson>,
+    category: String,
+    tag: String,
+    focusPersonKey: String? = null,
+): List<WxMapPerson> {
+    val nearbyById = data.nearbyPeople.associateBy { it.id }
+    val matched = people.filter { p ->
+        val person = p.archivePersonId?.let { nearbyById[it] } ?: return@filter true
+        val categoryOk = category == NEARBY_CAT_ALL || nearbyInCategory(data, person, category)
+        val tagOk = tag.isBlank() || tag in person.tags
+        categoryOk && tagOk
+    }
+    val forced = focusPersonKey?.let { key -> people.firstOrNull { it.key == key } }
+    return if (forced != null && matched.none { it.key == forced.key }) matched + forced else matched
+}
+
 /** 住宅形态（回落到「我」的位置时优先挑这些；home 只为旧档兼容）。 */
 private val WX_MAP_HOME_TYPES = setOf("house", "apartment", "courtyard", "cave", "home")
 
@@ -951,6 +989,13 @@ internal fun WxMapCanvas(
     replyPreviews: Map<String, String> = emptyMap(),
     /** 外部聚焦请求（附近卡片「看位置」进图）；key 变化即飞一次，null 不动作。 */
     focusTarget: WxMapFocusTarget? = null,
+    /** 附近的人筛选面板（2026-12-28）：分类计数 / 用户标签 / 当前选中的分类与标签。 */
+    nearbyFilterCounts: Map<String, Int> = emptyMap(),
+    nearbyFilterTags: List<String> = emptyList(),
+    nearbyFilterCategory: String = NEARBY_CAT_ALL,
+    nearbyFilterTag: String = "",
+    /** 面板里选了分类 / 标签：两个值一起回传（分类 = [NEARBY_CAT_ALL] 表示不筛）。 */
+    onNearbyFilterChange: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     onPlaceTap: (WxPlace) -> Unit = {},
     onFogTap: (String) -> Unit = {},
@@ -991,6 +1036,17 @@ internal fun WxMapCanvas(
             )
         }
     }
+    // 定位光圈（2026-12-28）：聚焦 key 变化 → 目标图章 + 头像各播 3 圈脉冲（约 3 秒）后熄灭。
+    var highlightKey by remember(map.id) { mutableStateOf<String?>(null) }
+    var highlightFrac by remember { mutableStateOf(0f) }
+    LaunchedEffect(focusTarget) {
+        val target = focusTarget ?: return@LaunchedEffect
+        highlightKey = target.key
+        animate(0f, 1f, animationSpec = tween(2400, easing = LinearEasing)) { t, _ ->
+            highlightFrac = t
+        }
+        highlightKey = null
+    }
     // 视口派生量（2026-12-27 性能）：invScale 是精确值，给渲染（捏合时逐帧变，graphicsLayer 里Deferred 读）；
     // ringScale / qScale 是量化档位，给头像环几何与避让 / 命中这些重活——拖动不改缩放就整段不重算。
     val invScale by remember { derivedStateOf { 1f / view.scale.coerceAtLeast(0.01f) } }
@@ -1008,6 +1064,8 @@ internal fun WxMapCanvas(
     var typeFilter by rememberSaveable(map.id) { mutableStateOf<String?>(null) }
     var peopleOnly by rememberSaveable(map.id) { mutableStateOf(false) }
     var homeOnly by rememberSaveable(map.id) { mutableStateOf(false) }
+    // 附近的人筛选面板展开态（2026-12-28）；选中值本身在页面层（要算过滤后的人）。
+    var filterPanelOpen by rememberSaveable(map.id) { mutableStateOf(false) }
 
     val placesByName = remember(map) { map.places.associateBy { it.name } }
     // 筛选后仍要上台面的图钉：不合条件的连人带标签一起隐藏（「我」不受筛选影响）。
@@ -1576,6 +1634,10 @@ internal fun WxMapCanvas(
                     meHere = pin.placeName == mePlaceName,
                     // 「我的家」黄色小房子角标（V6 §2.2）：placeName ∈ myHomes。
                     isHome = pin.placeName in map.myHomes,
+                    // 定位光圈（2026-12-28）：图章按地点名、头像按人物 key 命中。
+                    highlight = highlightKey != null && focusTarget?.placeName == pin.placeName,
+                    highlightFrac = highlightFrac,
+                    highlightPersonKey = if (highlightKey != null) focusTarget?.personKey else null,
                     animatedMoodKeys = animatedMoodKeys,
                     unreadKeys = unreadKeys,
                     newKeys = newKeys,
@@ -1636,6 +1698,8 @@ internal fun WxMapCanvas(
                     unreadKeys = unreadKeys,
                     newKeys = newKeys,
                     replyKeys = replyKeys,
+                    highlightPersonKey = if (highlightKey != null) focusTarget?.personKey else null,
+                    highlightFrac = highlightFrac,
                     onSize = { fogPillSizes[anchor.region] = it },
                     modifier = Modifier.offset {
                         IntOffset((anchor.cx * canvasPx.x).roundToInt(), (anchor.cy * canvasPx.y).roundToInt())
@@ -1669,8 +1733,24 @@ internal fun WxMapCanvas(
         ) {
             WxIcon(WxIcNearby, contentDescription = stringResource(R.string.wx_map_recenter), tint = Wx.fg1, modifier = Modifier.size(20.dp))
         }
-        // 顶部类型筛选 chips：全部 / 有人 N / 家（V6 §2.3，myHomes 非空时才有）/ 各类型（横滑）。
-        if (filterTypes.size > 1 || typeFilter != null || peopleOnly || map.myHomes.isNotEmpty()) {
+        // 顶部类型筛选 chips：全部 / 有人 N / 筛选 / 家（V6 §2.3，myHomes 非空时才有）/ 各类型（横滑）。
+        // 有附近的人时也要显示（否则「筛选」入口没地方放，2026-12-28）。
+        if (filterTypes.size > 1 || typeFilter != null || peopleOnly || map.myHomes.isNotEmpty() ||
+            nearbyFilterCounts.values.any { it > 0 } ||
+            nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank()
+        ) {
+            // 面板展开时盖一层透明点击区：点地图空白 = 收起面板（y 序在 chips / 面板之下，
+            // 按钮自己的点击不受影响）。
+            if (filterPanelOpen) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { filterPanelOpen = false },
+                )
+            }
             // 淡底板（V8 §3.5b）：胶囊行压在底图上，地名不再从胶囊后面透出来；
             // 用地图纸面色（不是 Wx.bg0），让胶囊带和底图是一张纸。
             Box(
@@ -1718,6 +1798,14 @@ internal fun WxMapCanvas(
                         }
                     },
                 )
+                // 「筛选」chip（2026-12-28）：点开浮出与附近页同款的分类 + 标签面板。
+                WxMapTypeChip(
+                    label = stringResource(R.string.wx_map_filter_chip),
+                    icon = null,
+                    tint = Wx.brand,
+                    selected = filterPanelOpen || nearbyFilterCategory != NEARBY_CAT_ALL || nearbyFilterTag.isNotBlank(),
+                    onClick = { filterPanelOpen = !filterPanelOpen },
+                )
                 // 「家」chip（V6 §2.3）：只看我的家，黄色小房子。
                 if (map.myHomes.isNotEmpty()) {
                     WxMapTypeChip(
@@ -1746,6 +1834,77 @@ internal fun WxMapCanvas(
                             homeOnly = false
                         },
                     )
+                }
+            }
+            // 附近的人筛选面板（2026-12-28）：分类 chips + 用户标签 chips，选完保持展开可继续叠加。
+            if (filterPanelOpen) {
+                Column(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(base.paper.copy(alpha = 0.97f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val categoryOptions = listOf(
+                        NEARBY_CAT_CHATTED to R.string.wx_nearby_cat_chatted,
+                        NEARBY_CAT_NEW_GREETING to R.string.wx_nearby_cat_new_greeting,
+                        NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
+                        NEARBY_CAT_AWAITING to R.string.wx_nearby_tag_pending_reply,
+                        NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        WxMapTypeChip(
+                            label = stringResource(R.string.wx_nearby_cat_all),
+                            icon = null,
+                            tint = Wx.brand,
+                            selected = nearbyFilterCategory == NEARBY_CAT_ALL,
+                            onClick = { onNearbyFilterChange(NEARBY_CAT_ALL, nearbyFilterTag) },
+                        )
+                        categoryOptions.forEach { (cat, labelRes) ->
+                            val count = nearbyFilterCounts[cat] ?: 0
+                            if (count > 0 || cat == nearbyFilterCategory) {
+                                WxMapTypeChip(
+                                    label = stringResource(labelRes) + " $count",
+                                    icon = null,
+                                    tint = Wx.brand,
+                                    selected = cat == nearbyFilterCategory,
+                                    onClick = {
+                                        onNearbyFilterChange(
+                                            if (nearbyFilterCategory == cat) NEARBY_CAT_ALL else cat,
+                                            nearbyFilterTag,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (nearbyFilterTags.isNotEmpty()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        ) {
+                            nearbyFilterTags.forEach { tag ->
+                                WxMapTypeChip(
+                                    label = tag,
+                                    icon = null,
+                                    tint = Wx.brand,
+                                    selected = tag == nearbyFilterTag,
+                                    onClick = {
+                                        onNearbyFilterChange(
+                                            nearbyFilterCategory,
+                                            if (nearbyFilterTag == tag) "" else tag,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2331,6 +2490,11 @@ private fun WxMapPin(
     lod: Int = WX_MAP_LOD_FULL,
     meHere: Boolean = false,
     isHome: Boolean = false,
+    /** 定位光圈（2026-12-28）：聚焦跳转后图章播 3 圈脉冲。 */
+    highlight: Boolean = false,
+    highlightFrac: Float = 0f,
+    /** 聚焦目标的人物 key：头像环上给这个人播同一套光圈。 */
+    highlightPersonKey: String? = null,
     animatedMoodKeys: Set<String> = emptySet(),
     unreadKeys: Set<String> = emptySet(),
     newKeys: Set<String> = emptySet(),
@@ -2343,6 +2507,7 @@ private fun WxMapPin(
     bubbleWidth: (String) -> Float = ::wxMapBubbleWidthDp,
 ) {
     val tint = wxMapPinColor(place.type, mc)
+    val highlightColor = Wx.brand
     Box(
         modifier.graphicsLayer {
             // 绕锚点（本 Box 左上角）反向缩放：子件的屏幕尺寸与相对偏移都保持恒定。
@@ -2358,6 +2523,19 @@ private fun WxMapPin(
                 .graphicsLayer {
                     translationX = -size.width / 2f
                     translationY = -size.height / 2f
+                }
+                .drawBehind {
+                    // 定位脉冲（2026-12-28）：3 圈错相位扩散，约 2.4 秒后随 highlight 熄灭。
+                    if (!highlight) return@drawBehind
+                    for (lag in floatArrayOf(0f, 0.34f, 0.67f)) {
+                        val frac = ((highlightFrac * 3f + lag) % 1f)
+                        drawCircle(
+                            highlightColor,
+                            radius = size.minDimension / 2f + 4.dp.toPx() + 18.dp.toPx() * frac,
+                            alpha = (1f - frac) * 0.8f,
+                            style = Stroke(2.dp.toPx()),
+                        )
+                    }
                 }
                 .shadow(1.5.dp, CircleShape)
                 .background(tint, CircleShape)
@@ -2443,6 +2621,8 @@ private fun WxMapPin(
                     unread = person.key in unreadKeys,
                     isNew = person.key in newKeys,
                     newReply = person.key in replyKeys,
+                    highlight = highlightPersonKey != null && person.key == highlightPersonKey,
+                    highlightFrac = highlightFrac,
                     modifier = wxMapAvatarRingModifier(i, scale),
                 )
             }
@@ -2505,9 +2685,13 @@ private fun WxMapPersonAvatar(
     unread: Boolean = false,
     isNew: Boolean = false,
     newReply: Boolean = false,
+    /** 定位光圈（2026-12-28）：聚焦跳转后给这个人播 3 圈品牌色脉冲。 */
+    highlight: Boolean = false,
+    highlightFrac: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val moodColor = wxMapMoodColor(person.mood, mc)
+    val highlightColor = Wx.brand
     // 头像本体 + 心情环：弹跳时整体位移，环不能和头像错位。
     val avatar: @Composable (Modifier) -> Unit = { base ->
         WxAvatar(
@@ -2529,6 +2713,24 @@ private fun WxMapPersonAvatar(
         )
     }
     Box(modifier.size(WX_MAP_AVATAR_SIZE_DP.dp)) {
+        // 定位焦点：品牌色 3 圈脉冲（约 2.4 秒后熄灭，2026-12-28）。
+        if (highlight) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        for (lag in floatArrayOf(0f, 0.34f, 0.67f)) {
+                            val frac = ((highlightFrac * 3f + lag) % 1f)
+                            drawCircle(
+                                highlightColor,
+                                radius = size.minDimension / 2f + 6.dp.toPx() + 14.dp.toPx() * frac,
+                                alpha = (1f - frac) * 0.8f,
+                                style = Stroke(2.dp.toPx()),
+                            )
+                        }
+                    },
+            )
+        }
         // 新人：常驻循环扩散波；有未读弹跳时让位（弹跳优先）。
         // 颜色跟心情环一致（2026-12-25 用户口径：边框 = 心情色，波纹 = 边框色）。
         if (isNew && !newReply) {
@@ -2740,6 +2942,9 @@ private fun WxMapFogPill(
     unreadKeys: Set<String> = emptySet(),
     newKeys: Set<String> = emptySet(),
     replyKeys: Set<String> = emptySet(),
+    /** 聚焦目标的人物 key + 脉冲进度：雾团里的人也播定位光圈（2026-12-28）。 */
+    highlightPersonKey: String? = null,
+    highlightFrac: Float = 0f,
     onSize: (IntSize) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2819,6 +3024,8 @@ private fun WxMapFogPill(
                     unread = person.key in unreadKeys,
                     isNew = person.key in newKeys,
                     newReply = person.key in replyKeys,
+                    highlight = highlightPersonKey != null && person.key == highlightPersonKey,
+                    highlightFrac = highlightFrac,
                     modifier = wxMapFogAvatarModifier(i, clampedCenterX, anchorX, clampedCenterY, anchorY, scale),
                 )
             }

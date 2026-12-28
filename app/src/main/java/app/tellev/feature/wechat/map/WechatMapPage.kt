@@ -84,9 +84,11 @@ import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WxTopBar
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
+import app.tellev.feature.wechat.nearby.NEARBY_CAT_ALL
 import app.tellev.feature.wechat.nearby.WechatNearbyPage
 import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
 import app.tellev.feature.wechat.nearby.WxPersonMomentsPage
+import app.tellev.feature.wechat.nearby.nearbyCategoryCounts
 import app.tellev.feature.wechat.nearby.wxNearbyTagState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -231,14 +233,48 @@ internal fun WechatMapPage(
                 people.firstOrNull { it.nearbyId == pid }
             }
             val pin = onMap?.let { p -> layout.places.firstOrNull { it.placeName == p.placeName } }
+            // 顶部浮条文案（2026-12-28）：名字 · 地点（远方雾团用区域名）。
+            val who = onMap?.name ?: archive?.name.orEmpty()
+            val where = pin?.placeName ?: archive?.region.orEmpty()
+            val label = listOf(who, where).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
             when {
-                pin != null -> WxMapFocusTarget(key = "$pid#$focusNonce", nx = pin.x, ny = pin.y)
+                pin != null -> WxMapFocusTarget(
+                    key = "$pid#$focusNonce", nx = pin.x, ny = pin.y,
+                    personKey = onMap?.key, placeName = pin.placeName, label = label,
+                )
                 archive?.region?.isNotBlank() == true ->
                     layout.fogAnchors.firstOrNull { it.region == archive.region }?.let { anchor ->
-                        WxMapFocusTarget(key = "$pid#$focusNonce", nx = anchor.cx, ny = anchor.cy)
+                        WxMapFocusTarget(
+                            key = "$pid#$focusNonce", nx = anchor.cx, ny = anchor.cy,
+                            personKey = onMap?.key, placeName = null, label = label,
+                        )
                     }
                 else -> null
             }
+        }
+    }
+    // 附近的人筛选（2026-12-28）：分类 + 用户标签。选中值只影响地图上的人（图章 / 雾团 / 头像），
+    // 没有附近档案的普通联系人恒显示。计数 / 标签从「在地图上有附近档案的人」现算。
+    var mapNearbyCategory by rememberSaveable { mutableStateOf(NEARBY_CAT_ALL) }
+    var mapNearbyTag by rememberSaveable { mutableStateOf("") }
+    val nearbyById = remember(data.nearbyPeople) { data.nearbyPeople.associateBy { it.id } }
+    val mapNearbyPeople = remember(people, nearbyById) {
+        people.mapNotNull { p -> p.archivePersonId?.let { nearbyById[it] } }.distinctBy { it.id }
+    }
+    val nearbyFilterCounts = remember(data, mapNearbyPeople) { nearbyCategoryCounts(data, mapNearbyPeople) }
+    val nearbyFilterTags = remember(mapNearbyPeople) {
+        mapNearbyPeople.flatMap { it.tags }.distinct()
+    }
+    val filteredPeople = remember(people, data, mapNearbyCategory, mapNearbyTag, focusTarget) {
+        wxMapFilterPeople(data, people, mapNearbyCategory, mapNearbyTag, focusTarget?.personKey)
+    }
+    // 定位浮条（2026-12-28）：跳到地图后顶部显示「名字 · 地点」约 4 秒。
+    var focusLabelVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(focusTarget?.key) {
+        if (focusTarget?.label != null) {
+            focusLabelVisible = true
+            delay(4000)
+            focusLabelVisible = false
         }
     }
     // 导出地图数据用：底图色板按微信当前明暗取，导出的颜色才和屏幕上看到的一致。
@@ -496,7 +532,7 @@ internal fun WechatMapPage(
                     WxMapCanvas(
                         map = map,
                         layout = layout,
-                        people = people,
+                        people = filteredPeople,
                         me = data,
                         meCharacterId = sessionInfo?.characterId,
                         mePlaceName = mePlaceName,
@@ -506,6 +542,14 @@ internal fun WechatMapPage(
                         replyKeys = replyKeys,
                         replyPreviews = replyPreviews,
                         focusTarget = focusTarget,
+                        nearbyFilterCounts = nearbyFilterCounts,
+                        nearbyFilterTags = nearbyFilterTags,
+                        nearbyFilterCategory = mapNearbyCategory,
+                        nearbyFilterTag = mapNearbyTag,
+                        onNearbyFilterChange = { category, tag ->
+                            mapNearbyCategory = category
+                            mapNearbyTag = tag
+                        },
                         onPlaceTap = { selection = WxMapSelection.Place(it) },
                         onFogTap = { region ->
                             map.fogRegions.firstOrNull { it.name == region }?.let {
@@ -525,6 +569,23 @@ internal fun WechatMapPage(
                         },
                         onBlankTap = { selection = null },
                     )
+                    // 定位浮条（2026-12-28）：从附近卡片跳过来时顶部短暂显示「名字 · 地点」。
+                    if (focusLabelVisible) {
+                        focusTarget?.label?.let { label ->
+                            Text(
+                                label,
+                                fontSize = 13.sp,
+                                color = Wx.fg0,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+                                    .background(Wx.bg2.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                     if (plannedPlaces.isNotEmpty()) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -782,6 +843,7 @@ internal fun WechatMapPage(
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 newPosts = person.changeMark?.newPosts ?: 0,
+                onRemoveKeep = { viewModel.nearbyModule.dismissKeepTag(person.id) },
                 onDismiss = { nearbyProfileId = null },
                 onGreet = {
                     nearbyProfileId = null
