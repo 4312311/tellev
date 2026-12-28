@@ -8,7 +8,7 @@ package app.tellev.core.wechat
  * 的尾部段落——与时间标签同一注入点（ChatCompletionEvents.withTailPrompt，所有脚本之后、
  * 全请求最末），全体用户生效。措辞只此一份：[storyTailSection] 给正文尾部，
  * [singleChatTailSection] 给微信私聊系统提示词末尾，[groupChatTailSection] 给群聊系统提示词末尾，
- * 三处共用 [placeDictionary]。
+ * 三处共用 [placeDictionary]；[branchTailSection] 给剧情分支请求尾部（2026-12-28）。
  */
 internal object WechatLocationPrompt {
 
@@ -39,20 +39,37 @@ internal object WechatLocationPrompt {
     }
 
     /**
-     * 正文侧尾部位置声明段（WechatStoryBridge 拼进尾部）。[map] 为 null 或词典为空返回
+     * 正文侧尾部位置声明段（WechatStoryBridge 拼进尾部）。[data.map] 为 null 或词典为空返回
      * null：正文不教 `<location>`（微信聊天侧与解析端照常工作，只是不主动教）。
-     * [myPlace] 非空时顺带告知「我」此刻在哪（地图 myPlace），模型安排碰面 / 远近有据可依。
+     * 2026-12-28 二期：签名改收 [WechatData]，尾部补「此刻已知」名单（未拉黑联系人 + 「我」，
+     * 位置走 [WechatRoutine.effectivePlace]），措辞改「出场过就写（含中途离场）、写正文结束时
+     * 的位置」——旧措辞「此刻所在的地点」会让模型把中途离场的人筛掉；不再单列「我此刻在」一行。
      */
-    fun storyTailSection(map: WxMapData?, myPlace: String = ""): String? {
-        val dictionary = map?.let { placeDictionary(it) } ?: return null
+    fun storyTailSection(data: WechatData): String? {
+        val map = data.map ?: return null
+        val dictionary = placeDictionary(map) ?: return null
+        val myPlace = map.myPlace.ifBlank { map.myFogRegion }
+        val known = buildList {
+            add(knownPlaceLine("我", myPlace))
+            for (contact in data.contacts) {
+                if (contact.blocked) continue
+                val place = WechatRoutine.effectivePlace(data, contact, data.nowMillis)
+                    ?.let { it.first.ifBlank { it.second } }
+                    .orEmpty()
+                add(knownPlaceLine(contactPromptName(contact), place))
+            }
+        }.joinToString("；")
         return buildString {
             appendLine("【位置声明】每次回复都要带一个 <location>…</location> 块" +
                 "（它不是微信块，与 <wechat> / <moments> 平级，放在正文里；嵌在 <game> 等外层包裹标签里也照常有效）：")
-            appendLine("块内每行「角色=地点」，这次回复里出场的人（说了话、有动作、被「我」见到或提起的联系人）和「我」各写一行，" +
-                "写 TA 此刻所在的地点——没换地点也要写；没出场的人不写。角色用联系人名单里的昵称，" +
-                "用户本人写「我」；人物去了远处别的城市写成「地点@区域」（如 老家@江城），app 会把 TA 归进那个远方区域。")
+            appendLine("块内每行「角色=地点」。这轮里任何时段出场过的人都要写——说了话、有动作、被「我」见到或提起，" +
+                "包括中途离场 / 睡着的人；地点写 TA 在这段正文结束时所在的地方。" +
+                "每次回复必带，一次都不能漏；没出场的人才不写。")
+            appendLine("角色用联系人名单里的昵称，用户本人写「我」；人物去了远处别的城市写成「地点@区域」（如 老家@江城），" +
+                "app 会把 TA 归进那个远方区域。")
+            appendLine("没换地点也要写：下面「此刻已知」里有 TA，就照抄那个地点；挪了才换成词典里的别的地点。")
+            appendLine("此刻已知：$known。")
             append(dictionary)
-            if (myPlace.isNotBlank()) append("\n「我」此刻在：$myPlace")
         }.trimEnd()
     }
 
@@ -90,19 +107,7 @@ internal object WechatLocationPrompt {
             add(knownPlaceLine("我", myPlace))
             for (id in chat.memberIds) {
                 val member = data.groupMember(id)?.takeIf { !it.blocked } ?: continue
-                // 2026-12-28 单源：联系人走 effectivePlace（有档案读档案 / 无档案回落作息）；
-                // 附近人成员读档案（作息回落 + 存档地点 + 远方区域）。
-                val place = if (data.contact(id) != null) {
-                    WechatRoutine.effectivePlace(data, member, data.nowMillis)
-                        ?.let { p -> p.first.ifBlank { p.second } }
-                        .orEmpty()
-                } else {
-                    data.nearbyPeople.firstOrNull { it.id == id }?.let { person ->
-                        WechatRoutine.effectiveNearby(data, person, data.nowMillis)?.first
-                            ?: person.placeName.ifBlank { person.region }
-                    }.orEmpty()
-                }
-                add(knownPlaceLine("「${contactPromptName(member)}」", place, quoted = true))
+                add(knownPlaceLine("「${contactPromptName(member)}」", memberPlace(data, id), quoted = true))
             }
         }.joinToString("；")
         return buildString {
@@ -112,6 +117,85 @@ internal object WechatLocationPrompt {
             appendLine("没挪地方就照抄上面的地点，挪了才换成词典里的别的地点。")
             append(dictionary)
         }.trimEnd()
+    }
+
+    /**
+     * 分支请求尾部（2026-12-28 二期）：分支此前从未被教过 `<location>`（微信书不在分支请求
+     * 里，AI 写不写全靠模仿前缀楼层），这里补一段只教「分支该写的范围」的位置声明，其后拼
+     * 纪年说明 + [timeTag]（TIME_TAG 槽位文本，时间标签仍是最后一句；分支楼层此前也从没被
+     * 要求写 `<CurrentDateTime>`）。个人分支只写主角 + 「我」；群聊分支写群成员里这轮出场 /
+     * 挪了地方的人 + 「我」，名单取法同 [groupChatTailSection]。词典为空 / 没地图时位置段
+     * 省略、只拼时间部分；两者皆空返回 null（调用方回落原 tailPrompt）。
+     */
+    fun branchTailSection(data: WechatData, meta: WxBranchMeta, timeTag: String): String? {
+        val map = data.map
+        val dictionary = map?.let { placeDictionary(it) }
+        val isGroup = meta.protagonistKind == WX_BRANCH_PROTAGONIST_GROUP
+        val location = dictionary?.let {
+            val myPlace = map.myPlace.ifBlank { map.myFogRegion }
+            val protagonist = data.groupMember(meta.protagonistId)?.takeIf { !it.blocked }
+            val known = buildList {
+                add(knownPlaceLine("我", myPlace))
+                if (isGroup) {
+                    val chat = data.chat(meta.protagonistId)?.takeIf { it.type == WX_CHAT_GROUP }
+                    for (id in chat?.memberIds.orEmpty()) {
+                        val member = data.groupMember(id)?.takeIf { !it.blocked } ?: continue
+                        add(knownPlaceLine("「${contactPromptName(member)}」", memberPlace(data, id), quoted = true))
+                    }
+                } else if (protagonist != null) {
+                    add(
+                        knownPlaceLine(
+                            "「${contactPromptName(protagonist)}」",
+                            memberPlace(data, meta.protagonistId),
+                            quoted = true,
+                        ),
+                    )
+                }
+            }.joinToString("；")
+            it to known
+        }
+        val timePart = listOfNotNull(
+            WechatStoryBridge.ANCIENT_TIME_NOTE,
+            timeTag.trim().takeIf { it.isNotBlank() },
+        ).joinToString("\n\n")
+        if (location == null) return timePart.takeIf { it.isNotBlank() }
+        val (dict, known) = location
+        val protagonistName = data.groupMember(meta.protagonistId)
+            ?.takeIf { !it.blocked }?.let { contactPromptName(it) }
+            ?: meta.protagonistName.ifBlank { meta.protagonistId }
+        return buildString {
+            appendLine("【位置声明】每次回复的最后必须带一个 <location>…</location> 块：")
+            if (isGroup) {
+                appendLine("块内一行一个「名字=地点」，只写群成员里这轮出场 / 挪了地方的人，以及「我」；" +
+                    "名字一字不差照抄下面的名单。")
+            } else {
+                appendLine("块内只写两行：「$protagonistName=地点」「我=地点」，地点写 TA 在这段正文结束时所在的地方；" +
+                    "名字一字不差照抄下面的名单。")
+            }
+            appendLine("此刻已知：$known。")
+            appendLine("没挪地方就照抄上面的地点，挪了才换成词典里的别的地点。")
+            append(dict)
+            append("\n\n")
+            append(timePart)
+        }.trimEnd()
+    }
+
+    /**
+     * 一名成员（联系人或附近的人，按 [WechatData.groupMember] 的口径）此刻的位置文案：
+     * 联系人走 [WechatRoutine.effectivePlace]（有档案读档案 / 无档案回落作息，2026-12-28
+     * 单源）；附近人读档案（作息回落 + 存档地点 + 远方区域）。空白 = 未知。
+     */
+    private fun memberPlace(data: WechatData, id: String): String {
+        val contact = data.contact(id)
+        if (contact != null) {
+            return WechatRoutine.effectivePlace(data, contact, data.nowMillis)
+                ?.let { it.first.ifBlank { it.second } }
+                .orEmpty()
+        }
+        return data.nearbyPeople.firstOrNull { it.id == id }?.let { person ->
+            WechatRoutine.effectiveNearby(data, person, data.nowMillis)?.first
+                ?: person.placeName.ifBlank { person.region }
+        }.orEmpty()
     }
 
     private fun knownPlaceLine(who: String, place: String, quoted: Boolean = false): String {

@@ -172,12 +172,15 @@ class WechatStoryBridgeTest {
         assertTrue(tail.indexOf("【地点词典】") < tail.indexOf("【时间标签"))
         // M4（2026-12-25）：出场即写，没换地点也写。
         assertTrue(tail.contains("每次回复都要带一个 <location>…</location> 块"))
-        assertTrue(tail.contains("这次回复里出场的人"))
+        // 2026-12-28 二期：出场过就写（含中途离场）、写正文结束时位置 + 「此刻已知」名单。
+        assertTrue(tail.contains("出场过"))
+        assertTrue(tail.contains("结束时所在的地方"))
+        assertTrue(tail.contains("此刻已知："))
         assertTrue(tail.contains("没换地点也要写"))
         assertTrue(tail.trimEnd().endsWith("时间。"))
         assertNull(book.tailContextPrompt)
         // 没有地图：不教位置，尾部只有时间标签。
-        assertNull(WechatLocationPrompt.storyTailSection(null))
+        assertNull(WechatLocationPrompt.storyTailSection(WechatData(userInfo = WxUserInfo(nickname = "zyy"))))
     }
 
     @Test fun `the tail inject switch moves the records next to the reply`() = runBlocking {
