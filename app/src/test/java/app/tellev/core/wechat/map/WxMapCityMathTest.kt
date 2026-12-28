@@ -3,6 +3,7 @@ package app.tellev.core.wechat.map
 import app.tellev.core.wechat.WxDistrict
 import app.tellev.core.wechat.WxMapData
 import app.tellev.core.wechat.WxPlace
+import app.tellev.core.wechat.WxTerrain
 import kotlin.math.abs
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
@@ -148,6 +149,52 @@ class WxMapCityMathTest {
         assertTrue(
             "没有任何远景细灰线段，画法切换没生效",
             city.roadSegs.any { it.far > 0.9f && it.alpha > 0.9f },
+        )
+    }
+
+    @Test fun `suburb roads extend to the coastal highway`() {
+        // 2026-12-29 用户实报：右边郊区格子路在郊区块边界就停，接不上滨海大道，中间留一道空档。
+        // 契约：存在路段的端点落在滨海大道线（海岸线向陆侧 34px）附近 ≈ 真的把路延长接上了。
+        val world = WxMapData(
+            id = "coast-city",
+            worldName = "临海城",
+            places = listOf(
+                WxPlace(id = "p1", name = "码头", type = "market", x = 0.5f, y = 0.52f, road = "临海路"),
+                WxPlace(id = "p2", name = "客栈", type = "inn", x = 0.46f, y = 0.44f, road = "海风街"),
+                WxPlace(id = "p3", name = "集市", type = "market", x = 0.55f, y = 0.6f, road = "临海路"),
+            ),
+            terrain = listOf(WxTerrain(type = "sea", side = "E", name = "东海")),
+        )
+        val city = WxMapEngineReal().layout(world).city!!
+        val coast = city.sea?.coast.orEmpty()
+        assertTrue("测试世界应带东侧海", coast.isNotEmpty())
+        fun coastRoadX(y: Float): Float {
+            val fi = ((y + 120f) / 22f).coerceIn(0f, (coast.size - 2).toFloat())
+            val i = fi.toInt()
+            val f = fi - i
+            val x = coast[i].x + (coast[i + 1].x - coast[i].x) * f
+            return x - 34f
+        }
+        val joined = city.roadSegs.count { r ->
+            abs(r.b.x - coastRoadX(r.b.y)) < 8f || abs(r.a.x - coastRoadX(r.a.y)) < 8f
+        }
+        assertTrue("没有路接上滨海大道（应把野外端点延长到海路）", joined >= 2)
+    }
+
+    @Test fun `open road ends taper instead of hard-cutting`() {
+        // 2026-12-29 用户实报：远端没有逐渐消失，突然就没了。上一版只给 far>0.15 的段收笔，
+        // 断头往往是「还是白路」的段，全漏了。契约：接不上海路的野外端点 200px 内 alpha 必须
+        // 从 1 一路降到 <0.1（真的在淡出），并且该段画法已推向细灰线（拒回半透明白路）。
+        val city = buildCity()
+        val fading = city.roadSegs.filter { it.alpha < 0.3f }
+        assertTrue("没有收笔淡出的路段", fading.isNotEmpty())
+        for (r in fading) {
+            assertTrue("收笔段必须是细灰线画法（far 高），不能是半透明白路", r.far > 0.5f)
+        }
+        // 淡出必须是渐变的：存在中间档（不是只有 1 和 0）。
+        assertTrue(
+            "收笔没有过渡带（只有 1 和 0 两档）",
+            city.roadSegs.any { it.alpha in 0.3f..0.9f },
         )
     }
 

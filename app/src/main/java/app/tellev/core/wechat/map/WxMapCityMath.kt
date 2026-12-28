@@ -925,6 +925,25 @@ internal object WxMapCityMath {
             return minD
         }
 
+        /** 点到线段距离（端点判定「旁边有没有别的路」用）。 */
+        fun pointSegDist(px: Float, py: Float, a: WxPoint, b: WxPoint): Float {
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val l2 = dx * dx + dy * dy
+            val t = if (l2 <= 1e-6f) 0f else (((px - a.x) * dx + (py - a.y) * dy) / l2).coerceIn(0f, 1f)
+            return hypot(px - (a.x + dx * t), py - (a.y + dy * t))
+        }
+
+        /** 点到多边形边界距离（端点判定「贴不贴楼/街区」用）。 */
+        fun pointPolyDist(px: Float, py: Float, poly: List<WxPoint>): Float {
+            var minD = Float.MAX_VALUE
+            for (i in poly.indices) {
+                val d = pointSegDist(px, py, poly[i], poly[(i + 1) % poly.size])
+                if (d < minD) minD = d
+            }
+            return minD
+        }
+
         // ⑥ 街心绿地：离地点够近、不在海里、面积够大的尖角块。
         val pocketParks = ArrayList<List<WxPoint>>()
         val trees = ArrayList<WxTree>()
@@ -947,12 +966,88 @@ internal object WxMapCityMath {
             }
         }
 
-        // ⑦ 路段：切成 ≤48px 小段，warp 后裁到海岸线内，按离地点远近 / 山丘强度渐隐。
-        fun renderSegments(raw: List<RawSeg>, major: Boolean): List<WxRoadSeg> {
+        // ⑦ 路段：切成 ≤48px 小段，warp 后裁到海岸线内，按离地点远近过渡画法。
+        // 2026-12-29 两件跟距（用户实报）：远端「突然就没了」+ 右边路接不到滨海大道。
+        //   · 接街：端点朝外方向再走 ≤240px 能碰到滨海大道线（seaSignedDist = 0）的，沿直线把
+        //     路延长到线上——郊区格子路 / 主干道自然汇进沿海公路，中间不再留一道空档；
+        //     接上的端点不收笔。延长段按位置取画法（近城是白路、深处是细灰线）。
+        //   · 收笔：接不上海路的「野外端点」在 200px 内先把画法推成细灰线、再淡进纸面——白路
+        //     不再 5px 满白硬截断（上一版只给 far>0.15 的段收笔，这些断头正好是"还是白路"的段，
+        //     全漏了）。「野外」用通用判据：端点旁边 18px 内没有别的路经过、也不贴着楼/街区
+        //     （26px 内）才算——交汇端点不收，免得城里断出豁口。不看世界观、不看离城远近来猜。
+        //   · 近处白线加长（用户：建筑周围白线不长）：过渡起点 460（小街）/ 560（主干道），
+        //     过渡长度 320px；细灰线保持清晰到 1280 / 1360（离中心），再 160px 淡回纸色。
+        fun renderSegments(raw: List<RawSeg>, major: Boolean, allSegs: List<RawSeg>): List<WxRoadSeg> {
             val out = ArrayList<WxRoadSeg>()
+            val styleStart = if (major) 560f else 460f
+            val styleSpan = 320f
+            val greyUntil = if (major) 1360f else 1280f
+            val fadeSpan = 160f
+            fun farAt(nearD: Float): Float = ((nearD - styleStart) / styleSpan).coerceIn(0f, 1f)
+            fun alphaAt(nearD: Float): Float = ((greyUntil + fadeSpan - nearD) / fadeSpan).coerceIn(0f, 1f)
+            /** 沿 [outX,outY] 走到滨海大道线上（陆侧 2px）；走不到、或途中会穿楼，返回 null。 */
+            fun coastJoinEnd(from: WxPoint, outX: Float, outY: Float): WxPoint? {
+                if (terrain.seaSide == null) return null
+                var px = from.x
+                var py = from.y
+                var pd = terrain.seaSignedDist(px, py)
+                if (pd >= -2f) return null
+                var walked = 0f
+                while (walked < 240f) {
+                    walked += 14f
+                    val x = from.x + outX * walked
+                    val y = from.y + outY * walked
+                    // 不允许延长线穿过任何街区/楼体（城里端点朝海延伸时最常见）。
+                    if (blocks.any { pointInPoly(x, y, it.poly) }) return null
+                    val d = terrain.seaSignedDist(x, y)
+                    if (d >= -2f) {
+                        val f = ((-2f - pd) / (d - pd)).coerceIn(0f, 1f)
+                        return WxPoint(px + (x - px) * f, py + (y - py) * f)
+                    }
+                    px = x
+                    py = y
+                    pd = d
+                }
+                return null
+            }
+            /** 接街延长段切成 ≤48px 小段补进路网（按位置取画法）。 */
+            fun addJoin(from: WxPoint, to: WxPoint) {
+                val d = hypot(to.x - from.x, to.y - from.y)
+                if (d < 6f) return
+                val pieces = max(1, kotlin.math.ceil(d / 48f).toInt())
+                for (k in 0 until pieces) {
+                    val u0 = k.toFloat() / pieces
+                    val u1 = (k + 1).toFloat() / pieces
+                    val p0 = WxPoint(from.x + (to.x - from.x) * u0, from.y + (to.y - from.y) * u0)
+                    val p1 = WxPoint(from.x + (to.x - from.x) * u1, from.y + (to.y - from.y) * u1)
+                    val nd = distToNearestPlace((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f)
+                    val a = alphaAt(nd)
+                    if (a < 0.04f) continue
+                    out += WxRoadSeg(p0, p1, false, a, far = farAt(nd))
+                }
+            }
             for (seg in raw) {
                 val len = hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y)
                 val steps = max(3, kotlin.math.ceil(len / 48f).toInt())
+                // 两端点（warp 后）一次算好：朝外方向给接街用，交汇/野外判定给收笔用。
+                val wA = warp(seg.a)
+                val wB = warp(seg.b)
+                val segLen = hypot(wB.x - wA.x, wB.y - wA.y).coerceAtLeast(1f)
+                /** 野外断头判据（通用）：旁边没有别的路经过、也不贴着楼/街区。 */
+                fun openEnd(p: WxPoint, wp: WxPoint): Boolean {
+                    for (o in allSegs) {
+                        if (o === seg) continue
+                        if (pointSegDist(p.x, p.y, o.a, o.b) < 18f) return false
+                    }
+                    for (b in blocks) if (pointPolyDist(wp.x, wp.y, b.poly) < 26f) return false
+                    return true
+                }
+                val openA = openEnd(seg.a, wA)
+                val openB = openEnd(seg.b, wB)
+                // 接街不看离城远近（近海端的城区路也要接），安全性由「途中不穿楼」保证。
+                val joinA = coastJoinEnd(wA, (wA.x - wB.x) / segLen, (wA.y - wB.y) / segLen)
+                val joinB = coastJoinEnd(wB, (wB.x - wA.x) / segLen, (wB.y - wA.y) / segLen)
+                val taper = minOf(200f, len * 0.35f)
                 for (i in 0 until steps) {
                     val t0 = i.toFloat() / steps
                     val t1 = (i + 1).toFloat() / steps
@@ -962,27 +1057,16 @@ internal object WxMapCityMath {
                     val mx = (clipped.first.x + clipped.second.x) * 0.5f
                     val my = (clipped.first.y + clipped.second.y) * 0.5f
                     val nearD = distToNearestPlace(mx, my)
-                    // 渐隐改「换画法」（2026-12-28 A 口径，用户拍板）：
-                    // B 口径的失败教训：白路面只比纸面亮 7 个色阶、靠近的是更暗 20 阶的路缘——
-                    // 一降不透明度，白芯先和纸面同色消失，剩下的路缘变成"灰框"，远处整圈小路全是灰边鬼影。
-                    // 所以远端不再调淡白路，而是连续过渡成一条更细、比纸深一档的灰线（见 WxRoadSeg.far）：
-                    // ① far 0→1：离街区中心 380（小街）/ 460（主干道）起，在 260px 内把路宽收细、白芯收没、
-                    //    路缘色向远路线色过渡；城里（far=0）像素级保持原样；
-                    // ② 细灰线保持清晰到 1280/1360（离中心），之后 160px 淡回纸色——看得远比旧版更远；
-                    // ③ alpha 只剩「整体可见度」一个用途，近处恒 1，不会再出现半透明白路。
-                    val styleStart = if (major) 460f else 380f
-                    val styleSpan = 260f
-                    val greyUntil = styleStart + 900f
-                    val fadeSpan = 160f
-                    val far = ((nearD - styleStart) / styleSpan).coerceIn(0f, 1f)
-                    var alpha = ((greyUntil + fadeSpan - nearD) / fadeSpan).coerceIn(0f, 1f)
-                    // 端点收笔（用户反馈「断头路」）：郊区格子路是按郊区块切出来的直线，
-                    // 区块边界之外没有路，尽头硬断在纸面上。只对已经是灰线的端点收笔——
-                    // 城里白路的尽头都是交汇，不收（对白路收笔又会退回"半透明白路"的灰框问题）。
-                    if (seg.outer && far > 0.15f) {
-                        val taper = minOf(200f, len * 0.35f)
+                    var far = farAt(nearD)
+                    var alpha = alphaAt(nearD)
+                    if (taper > 1f) {
                         val along = (t0 + t1) * 0.5f * len
-                        alpha *= minOf(1f, along / taper, (len - along) / taper).coerceAtLeast(0f)
+                        var fade = 1f
+                        if (joinA == null && openA) fade = minOf(fade, along / taper)
+                        if (joinB == null && openB) fade = minOf(fade, (len - along) / taper)
+                        fade = fade.coerceIn(0f, 1f)
+                        alpha *= fade
+                        far = maxOf(far, 1f - fade)
                     }
                     if (alpha < 0.04f) continue
                     out += WxRoadSeg(
@@ -995,11 +1079,14 @@ internal object WxMapCityMath {
                         far = far,
                     )
                 }
+                joinA?.let { addJoin(wA, it) }
+                joinB?.let { addJoin(wB, it) }
             }
             return out
         }
-        val minorRoads = renderSegments(localSegs, false)
-        val majorRoads = renderSegments(arterialSegs, true)
+        val allRoadSegs = localSegs + arterialSegs
+        val minorRoads = renderSegments(localSegs, false, allRoadSegs)
+        val majorRoads = renderSegments(arterialSegs, true, allRoadSegs)
 
         // ⑧ 主干道两侧补行道树（不盖楼、不扎堆）。
         val rngStreet = Lcg(202611)
