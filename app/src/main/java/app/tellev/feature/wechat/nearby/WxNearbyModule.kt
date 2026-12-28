@@ -223,23 +223,16 @@ internal fun nearbyInCategory(data: WechatData, person: WxNearbyPerson, category
     }
 
 /**
- * 心情刷新的待刷新名单（V5 §3.2）：[force] = 全量本地人（转正联系人也刷），否则按刷新段；
+ * 心情刷新的待刷新名单（2026-12-28 AI 全权化）：**恒全量本地人**（转正联系人也刷、雾团不含），
+ * 不再按刷新段过滤——变不变由 AI 按时间推进裁量（docs/WECHAT_NEARBY_MOOD_AI_REFRESH_DESIGN.md）。
  * [excludePersonIds] = 排除名单（串行分支的本轮新人——自带首帧心情，不该被二次覆盖），
  * 直接不进请求，不走「刷了再丢弃」。
  */
 internal fun nearbyMoodRefreshTargets(
     data: WechatData,
-    force: Boolean,
-    segment: String,
     excludePersonIds: Set<String> = emptySet(),
-): List<WxNearbyPerson> {
-    val stale = if (force) {
-        data.nearbyPeople.filter { it.region.isBlank() }
-    } else {
-        WechatNearbyGenerator.stalePeople(data.nearbyPeople, segment)
-    }
-    return stale.filter { it.id !in excludePersonIds }
-}
+): List<WxNearbyPerson> =
+    data.nearbyPeople.filter { it.region.isBlank() && it.id !in excludePersonIds }
 
 internal class WxNearbyModule(private val host: WxModuleHost) {
 
@@ -346,7 +339,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             var moodResult: Long? = null
             if (refreshMoodsToo) {
                 coroutineScope {
-                    val mood = async { refreshMoods(force = true, targetTime = targetTime) }
+                    val mood = async { refreshMoods(targetTime = targetTime) }
                     val batch = async {
                         generateBatch(
                             WechatNearbyGenerator.REFRESH_MIN..WechatNearbyGenerator.REFRESH_MAX,
@@ -382,7 +375,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             }
             val moodResult = if (refreshMoodsToo) {
                 refreshMoods(
-                    force = true,
                     targetTime = targetTime,
                     excludePersonIds = batchResult?.people?.mapTo(HashSet()) { it.id } ?: emptySet(),
                 )
@@ -470,7 +462,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         appendPeople(generated.people)
         val moodResult = if (refreshMoodsToo) {
             refreshMoods(
-                force = true,
                 targetTime = targetTime,
                 excludePersonIds = generated.people.mapTo(HashSet()) { it.id },
             )
@@ -527,7 +518,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 // （V5 §3.2：他们自带首帧心情，不该被二次覆盖）。
                 val scan = scanWorldBooks(targetTime)
                 val moodResult = if (refreshMoodsToo) {
-                    refreshMoods(force = true, targetTime = targetTime, excludePersonIds = scan.createdIds)
+                    refreshMoods(targetTime = targetTime, excludePersonIds = scan.createdIds)
                 } else {
                     null
                 }
@@ -537,7 +528,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 if (moodResult != null) regenerateAvatars(regenAvatarIds, regenPoses)
             } else {
                 coroutineScope {
-                    val mood = async { refreshMoods(force = true, targetTime = targetTime) }
+                    val mood = async { refreshMoods(targetTime = targetTime) }
                     val scan = async { scanWorldBooks(targetTime) }
                     val moodResult = mood.await()
                     val scanOk = scan.await().ok
@@ -577,7 +568,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             return@launchBusy
         }
         val targetTime = data.nowMillis + elapsedMinutes.coerceAtLeast(0L) * 60_000L
-        val moodResult = refreshMoods(force = true, targetTime = targetTime)
+        val moodResult = refreshMoods(targetTime = targetTime)
         if (moodResult != null) {
             advanceClock(targetTime, moodResult)
             regenerateAvatars(regenAvatarIds, regenPoses)
@@ -1216,19 +1207,19 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     }
 
     // ------------------------------------------------------------------
-    // 心情刷新（V3 §2.1：手动触发 = 强制重刷，忽略刷新段；转正者排除）
+    // 心情刷新（2026-12-28 AI 全权化：每次都真调 AI，名单恒全量，变不变交给 AI 裁量）
     // ------------------------------------------------------------------
 
     /**
-     * 心情刷新（老人：心情 / 近况 / 敲门 / 朋友圈追加）。[force] = 忽略同段比对、强制全量重刷
-     * （V3 §2.1：每次点击都真调 AI）。[targetTime] = 时间快进的「现在」（V4 §1.3）：提示词双锚点、
-     * 刷新段、敲门与朋友圈时间戳全用它；<=0 用当前时钟。[excludePersonIds] = 不进待刷新名单的人
-     * （V5 §3.2：串行分支排除本轮新人——他们自带首帧心情，不该被二次覆盖）。
+     * 心情刷新（老人：心情 / 近况 / 敲门 / 朋友圈追加）。每次调用都真发请求——同段不再跳过、
+     * 名单恒全量（AI 全权化），没由头的变化由提示词让 AI 原样写回。[targetTime] = 时间快进的
+     * 「现在」（V4 §1.3）：提示词双锚点、敲门与朋友圈时间戳全用它；<=0 用当前时钟。
+     * [excludePersonIds] = 不进待刷新名单的人（V5 §3.2：串行分支排除本轮新人——他们自带
+     * 首帧心情，不该被二次覆盖）。
      * 返回 null = 请求失败（调用方据此中止整轮）；成功 = AI 回报的 currentDatetime（没给为 0，
      * 调用方取 max 回写时钟）。
      */
     private suspend fun refreshMoods(
-        force: Boolean = false,
         targetTime: Long = WX_TIME_UNSYNCED,
         excludePersonIds: Set<String> = emptySet(),
     ): Long? {
@@ -1241,9 +1232,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         val now = targetTime.takeIf { wxTimeKnown(it) } ?: data.nowMillis
         val segment = WechatTimeFormat.nearbySegmentKey(now)
         if (segment.isBlank()) return null
-        if (!force && data.nearbyRefreshedSegment == segment) return WX_TIME_UNSYNCED
-        // 强制重刷 = 全量本地人（转正联系人也刷），不只看刷新段；排除名单不进请求。
-        val stale = nearbyMoodRefreshTargets(data, force, segment, excludePersonIds)
+        val stale = nearbyMoodRefreshTargets(data, excludePersonIds)
         if (stale.isEmpty()) return WX_TIME_UNSYNCED
         val settings = host.settingsStore.load()
         // 主动敲门人数：每段**至少** N 人（0 = 不保证）；读时钳进合法范围。
@@ -1274,6 +1263,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     placeName = person.placeName,
                     interacted = person.interacted,
                     routine = person.routine,
+                    // 当前心情层（AI 全权化）：没由头就原样写回的前提是模型看得到现状。
+                    mood = person.mood?.mood.orEmpty(),
+                    moodReason = person.mood?.reason.orEmpty(),
+                    statusText = person.statusText,
+                    recentNotes = person.recentNotes,
                 )
             },
             // 敲门一节（V2 §10.6 新稿；没有合格的人返回空串照常拼接）。

@@ -867,7 +867,7 @@ internal object WechatNearbyGenerator {
     // 懒刷新（心情 / 近况 / 同城氛围事件；主动敲门一节由 WechatNearbyKnock 出）
     // ----------------------------------------------------------------------
 
-    /** 送进刷新请求的一个过期者（只给心情层需要的材料，不给互动史）。 */
+    /** 送进刷新请求的一个人（只给心情层需要的材料，不给互动史）。 */
     data class StalePerson(
         val id: String,
         val name: String,
@@ -879,6 +879,15 @@ internal object WechatNearbyGenerator {
         val interacted: Boolean = false,
         /** 三档作息（V4 §1.4：档案行追加「家 / 工作 / 常去」，深夜 AI 自会让人回家）。 */
         val routine: WxNearbyRoutine? = null,
+        /**
+         * 当前心情层（2026-12-28 AI 全权化补齐）：「没由头就不变 / mood 原样写回」要成立，
+         * 模型必须看得到此刻的心情 / 原因 / 近况 / 最近动态——此前不带，只能盲编。
+         * 首刷（还没刷过心情）四项全空，材料行不占心情层字段。
+         */
+        val mood: String = "",
+        val moodReason: String = "",
+        val statusText: String = "",
+        val recentNotes: List<String> = emptyList(),
     )
 
     /** 一个人刷新后的心情层（profile / 互动史不在这里，永远不重写）。 */
@@ -908,18 +917,14 @@ internal object WechatNearbyGenerator {
         val currentDatetimeMillis: Long = WX_TIME_UNSYNCED,
     )
 
-    /** 哪些人过期了（本地主城的人，转正联系人也一起刷；moodSegment != segment 或还没刷过心情）。雾团里的人不在附近列表。 */
     /**
-     * 心情刷新的过期名单。**范围 = 全部本地 nearbyPeople，含已转正联系人**——转正者只是从
-     * 附近页列表与敲门候选里隐藏（[WechatGreetingOps.knockEligible] / 附近页排行各自过滤），
-     * 记录仍在这里且联系人的详细档案 derived 自它，刷新它就是在刷新联系人的心情 / 状态 /
-     * 位置。排除规则按用途分散（敲门排除转正、附近页排除转正、刷新不排除），改范围前先看
-     * docs/WECHAT_MODULE.md 的接口范围表。
+     * 心情刷新的名单口径（2026-12-28 AI 全权化）：**恒 = 全部本地 nearbyPeople，含已转正
+     * 联系人**，不再按 moodSegment 段过滤——变不变、变多少由 AI 按时间推进与聊天 / 剧情
+     * 材料裁量（docs/WECHAT_NEARBY_MOOD_AI_REFRESH_DESIGN.md §3.3），代码不做节奏闸门。
+     * 转正者只是从附近页列表与敲门候选里隐藏（[WechatGreetingOps.knockEligible] / 附近页
+     * 排行各自过滤），记录仍在这里且联系人的详细档案 derived 自它，刷新它就是在刷新联系人
+     * 的心情 / 状态 / 位置。名单组装在 `WxNearbyModule.nearbyMoodRefreshTargets`。
      */
-    fun stalePeople(people: List<WxNearbyPerson>, segment: String): List<WxNearbyPerson> =
-        people.filter {
-            it.region.isBlank() && (it.moodSegment != segment || it.mood == null)
-        }
 
     /**
      * 懒刷新的提示词：一次调用做三件事（§4 / §16）——过期者的心情近况、当天同城氛围事件、
@@ -1002,10 +1007,19 @@ internal object WechatNearbyGenerator {
             }
             if (stale.isNotEmpty()) {
                 appendLine("【要刷新的人】（persona 是他们的人设或世界书条目；place 是此刻地点，空 = 待分配；")
+                appendLine("心情 / 近况 / 最近动态是他们**此刻**的状态——没由头就原样保持，见【时间推进】；")
                 appendLine("作息给出家 / 工作 / 常去，供推演此刻位置参考）")
                 for (person in stale) {
                     val place = person.placeName.takeIf { it.isNotBlank() }?.let { "，此刻在 $it" } ?: ""
                     val known = if (person.interacted) "（用户已认识）" else ""
+                    val moodLayer = buildString {
+                        val mood = person.mood.takeIf { it.isNotBlank() }?.let { m ->
+                            m + person.moodReason.takeIf { r -> r.isNotBlank() }?.let { r -> "（$r）" }.orEmpty()
+                        }
+                        if (mood != null) append("｜心情：$mood")
+                        if (person.statusText.isNotBlank()) append("｜近况：${person.statusText}")
+                        if (person.recentNotes.isNotEmpty()) append("｜最近动态：${person.recentNotes.joinToString("；")}")
+                    }
                     val routine = person.routine
                     val routineText = routine?.let {
                         val parts = buildList {
@@ -1015,7 +1029,7 @@ internal object WechatNearbyGenerator {
                         }
                         if (parts.isEmpty()) "" else "｜${parts.joinToString(" / ")}"
                     }.orEmpty()
-                    appendLine("* id=${person.id}｜${person.name}$known$place$routineText｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
+                    appendLine("* id=${person.id}｜${person.name}$known$place$moodLayer$routineText｜人设：${person.persona.take(1200).ifBlank { "（无档案，按世界观编）" }}")
                 }
             }
         }
@@ -1025,8 +1039,10 @@ internal object WechatNearbyGenerator {
                 appendLine("【时间推进】$it。把他们当成这段时间里真实生活过来的：心情、近况、位置都要体现流逝，按人设推演，不是重新编一轮。")
                 appendLine("* 过了几小时就是几小时后的世界：上班的下班了、饭点在外就餐、深夜已入睡、约了人的在赴约路上；")
                 appendLine("* 跨度小（半小时上下）则多半延续刚才的事，只是细节往前走；")
-                appendLine("* 心情不必每轮都变：没发生什么事的人 mood 原样写回即可，别全员剧变；")
-                appendLine("* 每个人变化幅度不同，有人这段时间什么都没发生也正常。")
+                appendLine("* 距上次刷新越短，世界越该「安静」：不到 1~2 小时且期间没有新聊天 / 剧情事件的人，")
+                appendLine("  心情一律原样写回（材料行里给了当前心情的照抄），statusText 只把「正在做的事」往前推一小步（如「在店里收拾」→「准备打烊」）；")
+                appendLine("* 心情变化要有由头：聊天里发生的事、剧情推进、时段切换（入睡 / 饭点）、同城事件波及。")
+                appendLine("  没有由头就不变，别全员剧变；每个人变化幅度不同，有人这段时间什么都没发生也正常。")
                 // 位置一致性硬规则（2026-12-28）：材料里有最新位置就以它为准，不硬编。
                 appendLine("* 若【正文剧情】或【微信聊天记录】里已出现某人的最新位置（正文的 <location> 块、聊天里的 [位置] 消息、")
                 appendLine("  或对话内容明确说到去了哪），placeName **必须**与该最新位置一致；没有这些依据、且此人这段时间没有合理移动时，")
@@ -1046,14 +1062,14 @@ internal object WechatNearbyGenerator {
             appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
             appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
             when (tier) {
-                WX_TIER_TEXT -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"location\"}，")
-                WX_TIER_IMAGE -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
-                else -> appendLine("* post：可选。约三成的人追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"videoPrompt\",\"declare\",\"location\"}，")
+                WX_TIER_TEXT -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"location\"}，")
+                WX_TIER_IMAGE -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
+                else -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"videoPrompt\",\"declare\",\"location\"}，")
             }
             appendLine("  贴合本时段的心情与近况。")
             appendLine("* knocks：见【主动敲门】一节。")
-            appendLine("* localEvents 给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
-            appendLine("  placeName 从【地点词典】选地名；没有合适的可给空数组。")
+            appendLine("* localEvents 按时间跨度给：时间短就沿用现有氛围给空数组，不硬凑；跨度够了再给 2~3 条本时段的同城事件（「今晚广场有夜市」「地铁停运检修」），")
+            appendLine("  placeName 从【地点词典】选地名。")
             if (extraSections.isNotBlank()) {
                 appendLine(extraSections)
             }
@@ -1152,8 +1168,8 @@ internal object WechatNearbyGenerator {
      * 最后写 [segment]（下次进页就不重复刷）。
      */
     /**
-     * 心情刷新落盘：对**全部** nearbyPeople 逐个套更新（含已转正联系人，见 [stalePeople]
-     * 的范围注释）；不在 updates 里的人原样保留。V6 §5.3：落档时用旧 person 与新值比出
+     * 心情刷新落盘：对**全部** nearbyPeople 逐个套更新（含已转正联系人，见上方名单口径
+     * 注释）；不在 updates 里的人原样保留。V6 §5.3：落档时用旧 person 与新值比出
      * [WxPersonChangeMark]（心情 / 地点 / 新朋友圈，连刷累加、这轮没变沿用旧标记）；
      * 本轮只要有任一人的标记新出现或变化，[WechatData.nearbyChangeBarDismissed] 置回 false。
      * V6 §5.8：已转正者的新帖**不进** person.moments（转正时已迁主流并清空，写这里等于丢），

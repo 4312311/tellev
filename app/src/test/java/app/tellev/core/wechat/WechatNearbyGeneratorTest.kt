@@ -439,19 +439,8 @@ class WechatNearbyGeneratorTest {
     }
 
     // ------------------------------------------------------------------
-    // 懒刷新
+    // 懒刷新（2026-12-28 AI 全权化：名单恒全量，段 key 降级记账；名单口径测试在 NearbyCategoryFilterTest）
     // ------------------------------------------------------------------
-
-    @Test fun `stale people are local and expired only`() {
-        val segment = "20261222#evening"
-        val people = listOf(
-            WxNearbyPerson(id = "n1", name = "林夏", moodSegment = "20261222#afternoon", mood = WxMoodState("平静", "")),
-            WxNearbyPerson(id = "n2", name = "陈默", moodSegment = segment, mood = WxMoodState("平静", "")),
-            WxNearbyPerson(id = "n3", name = "苏清", moodSegment = segment, mood = null),
-            WxNearbyPerson(id = "n4", name = "雾团人", region = "青云宗", moodSegment = "20261222#afternoon"),
-        )
-        assertEquals(listOf("n1", "n3"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
-    }
 
     @Test fun `parse mood refresh filters ids, moods and events`() {
         val reply = """
@@ -921,15 +910,6 @@ class WechatNearbyGeneratorTest {
         assertTrue(refresh.contains("hoursAgo\"（几小时前：纯数字，单位小时"))
     }
 
-    @Test fun `stale people include promoted people`() {
-        val segment = "20261222#evening"
-        val people = listOf(
-            WxNearbyPerson(id = "n1", name = "林夏", moodSegment = "x", mood = WxMoodState("平静", "")),
-            WxNearbyPerson(id = "n2", name = "陈默", moodSegment = "x", mood = WxMoodState("平静", ""), promotedContactId = "c1"),
-        )
-        assertEquals(listOf("n1", "n2"), WechatNearbyGenerator.stalePeople(people, segment).map { it.id })
-    }
-
     @Test fun `mood refresh prompt carries chat feed and me materials plus digest annotation note`() {
         // 2026-12-25：聊天记录 / 同城动态 / 我的身份此前采集了却没人拼进提示词（空转）。
         val inputs = WechatNearbyGenerator.Inputs(
@@ -1036,12 +1016,21 @@ class WechatNearbyGeneratorTest {
                 WechatNearbyGenerator.StalePerson(
                     id = "n1", name = "林夏",
                     routine = WxNearbyRoutine(home = "猫咖啡公寓", work = "工作室", hangouts = listOf("酒吧"), homeStatus = "在家休息"),
+                    mood = "平静", moodReason = "刚送走客人", statusText = "擦杯子",
+                    recentNotes = listOf("盘点库存", "新进了豆子"),
                 ),
             ),
         ).joined()
         assertTrue(prompt.contains("【现在是】12月24日 20:30（晚上）"))
         assertTrue(prompt.contains("【时间推进】距上次刷新过去了 1 小时 20 分（上次：19:10）"))
-        assertTrue(prompt.contains("心情不必每轮都变"))
+        // 2026-12-28 AI 全权化：时间尺度规则（没由头原样写回 + 由头清单）。
+        assertTrue(prompt.contains("距上次刷新越短，世界越该「安静」"))
+        assertTrue(prompt.contains("心情一律原样写回"))
+        assertTrue(prompt.contains("心情变化要有由头"))
+        // 待刷新人带当前心情层（没由头原样写回的前提）。
+        assertTrue(prompt.contains("心情：平静（刚送走客人）"))
+        assertTrue(prompt.contains("近况：擦杯子"))
+        assertTrue(prompt.contains("最近动态：盘点库存；新进了豆子"))
         // 档案行追加家 / 工作 / 常去。
         assertTrue(prompt.contains("家：猫咖啡公寓 / 工作：工作室 / 常去：酒吧"))
         // V4 §3：place 全员覆写 + 作息补齐规则。
@@ -1057,6 +1046,16 @@ class WechatNearbyGeneratorTest {
             stale = emptyList(),
         ).joined()
         assertFalse(firstRun.contains("【时间推进】"))
+    }
+
+    @Test fun `mood refresh post and local events follow the time scale`() {
+        val inputs = WechatNearbyGenerator.Inputs(segmentKey = "20261222#evening")
+        val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList()).joined()
+        // post / localEvents 不再是看时间的恒比例产出，改成按时间跨度裁量。
+        assertTrue(prompt.contains("post：可选，按时间跨度给"))
+        assertTrue(prompt.contains("距上次刷新不足半天原则上一条不发"))
+        assertTrue(prompt.contains("localEvents 按时间跨度给"))
+        assertTrue(prompt.contains("给空数组，不硬凑"))
     }
 
     @Test fun `parse people carries routine and blanks invalid place refs`() {

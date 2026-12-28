@@ -27,6 +27,8 @@ class NearbyCategoryFilterTest {
         greetedByMe: Boolean = false,
         greetedMe: Boolean = false,
         promotedContactId: String? = null,
+        moodSegment: String = "",
+        region: String = "",
     ): WxNearbyPerson = WxNearbyPerson(
         id = id,
         name = "人$id",
@@ -35,6 +37,8 @@ class NearbyCategoryFilterTest {
         greetedByMe = greetedByMe,
         greetedMe = greetedMe,
         promotedContactId = promotedContactId,
+        moodSegment = moodSegment,
+        region = region,
     )
 
     /** 一条对方发来的临时会话消息（readMessageCount=0 → 未读 1）。 */
@@ -266,15 +270,18 @@ class NearbyCategoryFilterTest {
     }
 
     @Test
-    fun `mood refresh targets drop this round's new people when serial`() {
+    fun `mood refresh targets are always full local minus exclusions`() {
         val old = person("old", promotedContactId = "c1")
         val fresh = person("fresh", isNew = true)
-        val data = WechatData(nearbyPeople = listOf(old, fresh))
-        // 强制全量：本地人都在（转正者也刷），排除名单直接不进请求。
-        val forced = nearbyMoodRefreshTargets(data, force = true, segment = "seg", excludePersonIds = setOf("fresh"))
-        assertEquals(listOf("old"), forced.map { it.id })
-        // 不带排除名单（并行分支）：全量都在。
-        val all = nearbyMoodRefreshTargets(data, force = true, segment = "seg")
-        assertEquals(listOf("old", "fresh"), all.map { it.id })
+        // 旧段人也照进名单（AI 全权化：不再按 moodSegment 过滤，变不变交给 AI）。
+        val stale = person("stale", moodSegment = "20261222#afternoon")
+        val fog = person("fog", region = "青云宗")
+        val data = WechatData(nearbyPeople = listOf(old, fresh, stale, fog))
+        // 排除名单直接不进请求；转正者 / 旧段人都在，雾团人不在。
+        val excluded = nearbyMoodRefreshTargets(data, excludePersonIds = setOf("fresh"))
+        assertEquals(listOf("old", "stale"), excluded.map { it.id })
+        // 不带排除名单：全量本地人都在。
+        val all = nearbyMoodRefreshTargets(data)
+        assertEquals(listOf("old", "fresh", "stale"), all.map { it.id })
     }
 }

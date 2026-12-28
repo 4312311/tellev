@@ -295,7 +295,7 @@ internal object WechatGreetingOps {
      * 本刷新段还没敲过（敲过门的人 [WxNearbyPerson.greetedMe] 且其打招呼会话停留在该段）、
      * 会话没有 ended。心情不再拦人（打分表里戒备 −5 / 烦躁 −3 自己会沉底）。
      * 注意：这里的「排除转正」只限敲门——心情刷新的范围**不含**这条过滤（见
-     * [WechatNearbyGenerator.stalePeople] 的范围注释）。
+     * WechatNearbyGenerator 的名单口径注释，恒全量本地人含转正）。
      */
     fun knockEligible(
         person: WxNearbyPerson,
