@@ -1386,10 +1386,13 @@ internal fun WxMapCanvas(
                 // 唯一区别是循环结束多一次硬夹位 + 回弹动画）。过 touchSlop 才 consume，
                 // 不然另一个 pointerInput 里的 detectTapGestures 收不到单击。
                 awaitEachGesture {
-                    // 手指按下先停掉正在滑行的惯性（点图钉 / 按住地图都算接管视口）。
+                    awaitFirstDown(requireUnconsumed = false)
+                    // 手指真正按下才停掉正在滑行的惯性（点图钉 / 按住地图都算接管视口，2026-12-27）。
+                    // 取消必须放在 awaitFirstDown 之后：awaitEachGesture 是循环，每次手势结束都会
+                    // 立刻重进块体——放在前面等于「松手瞬间就把刚起的惯性 cancel 掉」，滑行永远
+                    // 跑不起来（02:27 实炸根因：日志里起滑后 1ms 就出现下一轮手势开头的取消）。
                     flingJob.value?.cancel()
                     flingJob.value = null
-                    awaitFirstDown(requireUnconsumed = false)
                     // 松手速度（2026-12-27 惯性滑动）：只跟单指轨迹，双指捏合不喂点。
                     val tracker = VelocityTracker()
                     var pastSlop = false
@@ -1444,19 +1447,15 @@ internal fun WxMapCanvas(
                         val pxPerDp = density.density
                         val velocity = tracker.calculateVelocity()
                         val maxOver = WX_MAP_OVERSHOOT_MAX_DP * pxPerDp
-                        android.util.Log.d("WxMapFling", "gesture end: pastSlop=$pastSlop vel=${velocity.x},${velocity.y} pxPerDp=$pxPerDp view=${view.offsetX},${view.offsetY}")
                         if (hypot(velocity.x, velocity.y) >= WX_MAP_FLING_MIN_VELOCITY_DP * pxPerDp) {
                             // 先把越界余量夹回世界再起滑，起点干净。
                             val start = wxMapClampToPanBounds(view, w, h)
                             view = start
-                            android.util.Log.d("WxMapFling", "scope active=${scope.coroutineContext[Job]?.isActive} launching")
                             flingJob.value = scope.launch {
-                                android.util.Log.d("WxMapFling", "fling start vel=${velocity.x},${velocity.y} bounds=[${wxMapPanBounds(w, h, start.scale)}] start=${start.offsetX},${start.offsetY}")
-                                var fvx = velocity.x
-                                var fvy = velocity.y
-                                var fv = start
+                                var vx = velocity.x
+                                var vy = velocity.y
+                                var v = start
                                 var last = 0L
-                                var frames = 0
                                 val stopVel = WX_MAP_FLING_STOP_VELOCITY_DP * pxPerDp
                                 while (true) {
                                     val now = withFrameNanos { it }
@@ -1466,20 +1465,18 @@ internal fun WxMapCanvas(
                                     }
                                     val dt = ((now - last) / 1e9f).coerceIn(0f, WX_MAP_FLING_MAX_DT)
                                     last = now
-                                    val (next, nextV) = wxMapFlingStep(fv, fvx, fvy, dt, w, h, maxOver)
-                                    fv = next
-                                    fvx = nextV.first
-                                    fvy = nextV.second
-                                    view = fv
-                                    frames++
-                                    if (hypot(fvx, fvy) < stopVel) break
+                                    val (next, nextV) = wxMapFlingStep(v, vx, vy, dt, w, h, maxOver)
+                                    v = next
+                                    vx = nextV.first
+                                    vy = nextV.second
+                                    view = v
+                                    if (hypot(vx, vy) < stopVel) break
                                 }
-                                android.util.Log.d("WxMapFling", "fling stop frames=$frames at ${fv.offsetX},${fv.offsetY}")
                                 // 收滑：硬夹位 + 回弹，与拖动结束同一套。
-                                val target = wxMapClampToPanBounds(fv, w, h)
-                                if (target != fv) {
+                                val target = wxMapClampToPanBounds(v, w, h)
+                                if (target != v) {
                                     animate(0f, 1f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { t, _ ->
-                                        view = wxMapLerpView(fv, target, t)
+                                        view = wxMapLerpView(v, target, t)
                                     }
                                 }
                             }
