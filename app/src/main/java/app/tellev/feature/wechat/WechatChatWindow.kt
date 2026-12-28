@@ -592,12 +592,9 @@ internal fun WechatChatWindow(
                     color = Wx.fg1,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(R.string.wx_branch_banner_create),
-                    fontSize = 12.sp,
-                    color = Wx.brand,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                BranchBannerAction(stringResource(R.string.wx_branch_banner_create)) {
+                    onOpenStoryBranch(branchKind, branchTargetId)
+                }
                 IconClose(
                     tint = Wx.fg1,
                     onDismiss = { viewModel.setBranchHintDismissed(chat.id) },
@@ -624,12 +621,9 @@ internal fun WechatChatWindow(
                     color = Wx.fg1,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(R.string.wx_branch_banner_view),
-                    fontSize = 12.sp,
-                    color = Wx.brand,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                BranchBannerAction(stringResource(R.string.wx_branch_banner_view)) {
+                    onOpenStoryBranch(branchKind, branchTargetId)
+                }
                 IconClose(
                     tint = Wx.fg1,
                     onDismiss = {
@@ -2452,6 +2446,26 @@ private fun WxQuoteBubble(data: WechatData, message: WxMessage, mine: Boolean, i
                 .padding(bubbleInset(mine, 12.dp, 9.dp)),
         )
     }
+}
+
+/**
+ * 分支横幅右侧的胶囊按钮（2026-12-28）：原来只是一行品牌色文字，「去创建」「查看」看不出可点；
+ * 改成品牌色实底白字小胶囊，一眼知道能点。整条横幅也可点，胶囊自己消费点击走同一动作。
+ */
+@Composable
+private fun BranchBannerAction(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Wx.brand)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 /** 横幅末尾的关闭 ×：只关横幅本身——子级 clickable 消费掉点击，不会触发横幅的「查看 / 去创建」。 */
