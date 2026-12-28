@@ -253,10 +253,15 @@ internal fun WechatChatWindow(
     }
     // 创建分支提醒（2026-12-28）：主推的三类窗口——陌生人临时会话 / 转正联系人私聊 /
     // 活动群（附近人动态建的群）——还没建过分支时，顶栏下给一条提醒；建过（或进行中）不再提醒。
+    // 世界书扫描出的附近人（source=worldbook）转正成联系人后不提醒（2026-12-28 用户口径）：
+    // 分支剧情面向「附近的陌生人」，世界书角色迟早进通讯录，不建议拿它开分支；
+    // ⋯ 菜单里的「开启剧情分支」入口保留，想开随时能开。
     val branchHintEligible = when {
         chat.type == WX_CHAT_GROUP -> data.activities.any { it.groupId == chat.id }
         chat.nearbyPersonId.isNotBlank() -> true
-        else -> data.contact(chat.contactId)?.let { WechatGreetingOps.linkedNearbyPerson(data, it) != null } == true
+        else -> data.contact(chat.contactId)
+            ?.let { WechatGreetingOps.linkedNearbyPerson(data, it) }
+            ?.let { it.source != "worldbook" } == true
     }
     val showBranchHint = branchHintEligible && !branchExists && !chat.branchHintDismissed &&
         chat.id !in branchHintTempDismissed
@@ -2527,17 +2532,29 @@ private fun BranchBannerAction(text: String, onClick: () -> Unit) {
     )
 }
 
-/** 横幅末尾的关闭 ×：只关横幅本身——子级 clickable 消费掉点击，不会触发横幅的「查看 / 去创建」。 */
+/**
+ * 横幅末尾的关闭 ×：只关横幅本身——子级 clickable 消费掉点击，不会触发横幅的「查看 / 去创建」。
+ * 24dp 圆形触摸区里居中 14dp 图标 → 四周留边等宽；左侧 8dp 与「查看 / 去创建」按钮分隔。
+ * （2026-12-28 修：之前把 WxIcon 默认的 size(24.dp) 覆盖成只带 padding，Canvas 0×0
+ * 图标整个隐形，只剩一块看不见的可点区域。）
+ */
 @Composable
 private fun IconClose(tint: Color, onDismiss: () -> Unit) {
-    WxIcon(
-        WxIcClose,
-        tint = tint,
-        contentDescription = stringResource(R.string.wx_cancel),
+    Box(
         modifier = Modifier
-            .clickable(onClick = onDismiss)
-            .padding(start = 10.dp, top = 6.dp, end = 2.dp, bottom = 6.dp),
-    )
+            .padding(start = 8.dp)
+            .size(24.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        WxIcon(
+            WxIcClose,
+            tint = tint,
+            contentDescription = stringResource(R.string.wx_cancel),
+            modifier = Modifier.size(14.dp),
+        )
+    }
 }
 
 /** 引用气泡的尾巴：上半截被引用条压住，只有下半截是圆角；mine 时右侧带尾巴。 */
