@@ -222,6 +222,20 @@ internal fun nearbyHasUnread(data: WechatData, person: WxNearbyPerson): Boolean 
         NearbyChatStore.view(data, person.id)?.knockSeen == false
 }
 
+/**
+ * 「聊过」chip 的红点口径（2026-12-28 用户反馈修正）：只数**回过消息的人**发来的新消息——
+ * 未转正读打招呼会话未读，转正读正式单聊 unread，与卡片「N 条新回复」蓝标同源
+ * （[wxNearbyTagState]），转正好友来消息同样点亮。
+ * 没回过的人的未读归「新招呼」chip（它的数字已提示），不再在「聊过」上重复点亮——
+ * 修正前用的是全局 [nearbyHasUnread]，导致「新招呼」里的人顶亮「聊过」红点、
+ * 点进「聊过」却没有任何待回的人（用户 2026-12-28 实报）。
+ */
+internal fun nearbyChattedNewReplyCount(data: WechatData, people: List<WxNearbyPerson>): Int =
+    people.count { person ->
+        val tags = wxNearbyTagState(data, person)
+        tags.hasReplied && tags.newReplyCount > 0
+    }
+
 /** 人是否落在分类里（[NEARBY_CAT_ALL] 与未知值恒真）。 */
 internal fun nearbyInCategory(data: WechatData, person: WxNearbyPerson, category: String): Boolean =
     when (category) {

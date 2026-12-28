@@ -1214,9 +1214,10 @@ private fun NearbyFilterRow(
         NEARBY_CAT_AWAITING to R.string.wx_nearby_tag_pending_reply,
         NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
     )
-    // 「聊过」chip 的红点：有没看过的对方消息 / 敲门的人数（替代独立「有新消息」过滤）。
+    // 「聊过」chip 的红点：聊过的人里有谁发来新消息（卡片「N 条新回复」同源，转正好友也算）。
+    // 没回过的人的未读归「新招呼」chip 自己的数字，不再在这里重复点亮（2026-12-28 修）。
     val unreadPeople = remember(data, people) {
-        people.count { nearbyHasUnread(data, it) }
+        nearbyChattedNewReplyCount(data, people)
     }
     Row(
         Modifier

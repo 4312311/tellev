@@ -166,6 +166,7 @@ effectivePlace(data, contact, now):
   = 临时会话里有 `WX_ME` 消息，或（转正）正式单聊里有 `WX_ME` 消息。`feature` 侧 `nearbyHasReplied` 改为委托（避免两份逻辑）。
 - `unreadKnockCount` 的候选池加 `!hasRepliedGreeting(...)`。
 - 不改 `nearbyHasUnread`（「聊过」chip 红点/发现页红点仍表示"有未读"，已回者也算）。
+  - 2026-12-28 修正：「聊过」chip 红点已收窄为「聊过的人有新回复」（`nearbyChattedNewReplyCount`，转正读正式私聊 unread），否则「新招呼」里的未读会顶亮「聊过」红点；`nearbyHasUnread` 函数本身与发现页红点口径不变。
 - 单测：已回者的新敲门不点横幅；未回者照常；转正照常排除。
 
 ### 5.3 敲门提示词分组（打招呼 vs 新回复）

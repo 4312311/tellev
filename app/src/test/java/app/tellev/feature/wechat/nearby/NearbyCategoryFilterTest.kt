@@ -16,7 +16,7 @@ import org.junit.Test
 /**
  * 附近页分类过滤（V5 §3.1 → 2026-12-27 改版、2026-12-28 加「待回复」分类）：计数与归属都是
  * 现算的纯函数——新生成 / 聊过（user 回过）/ 新招呼（对方打过、user 没回过且**还没看过**）/
- * 待回复（看过没回）/ 已转正；「聊过」chip 的红点口径 = 有新消息（未读对方消息或未看敲门）。
+ * 待回复（看过没回）/ 已转正；「聊过」chip 的红点口径 = 聊过的人有新消息（未读口径，转正读正式私聊）。
  */
 class NearbyCategoryFilterTest {
 
@@ -224,6 +224,52 @@ class NearbyCategoryFilterTest {
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_CHATTED))
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_AWAITING))
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_PROMOTED))
+    }
+
+    @Test
+    fun `chatted chip dot counts only new replies from people I replied to`() {
+        // 修正前用全局未读：「新招呼」的人有未读也会顶亮「聊过」红点，点进去却没人待回。
+        val newGreeting = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(chat("a", knockSeen = false)),
+        )
+        assertEquals(0, nearbyChattedNewReplyCount(newGreeting, newGreeting.nearbyPeople))
+
+        // 聊过的人又有未读 → 计 1（新回复）。
+        val newReplyChat = chat("a", knockSeen = false).copy(
+            messages = listOf(
+                WxMessage(id = "m1", senderId = "a", text = "在吗", createdAtMillis = 1L),
+                WxMessage(id = "m2", senderId = WX_ME, text = "在", createdAtMillis = 2L),
+                WxMessage(id = "m3", senderId = "a", text = "还在吗", createdAtMillis = 3L),
+            ),
+            nearbyMeta = WxNearbyChatMeta(knockSeen = false, readMessageCount = 2),
+            unread = 1,
+        )
+        val replied = WechatData(
+            nearbyPeople = listOf(person("a", greetedMe = true)),
+            chats = listOf(newReplyChat),
+        )
+        assertEquals(1, nearbyChattedNewReplyCount(replied, replied.nearbyPeople))
+        // 看过之后灭。
+        val read = replied.copy(chats = listOf(newReplyChat.copy(
+            nearbyMeta = newReplyChat.nearbyMeta?.copy(knockSeen = true, readMessageCount = 3),
+            unread = 0,
+        )))
+        assertEquals(0, nearbyChattedNewReplyCount(read, read.nearbyPeople))
+
+        // 已转正好友的正式私聊有未读 → 同样点亮（与卡片「N 条新回复」同源）。
+        val formal = WxChat(
+            id = "c1",
+            type = WX_CHAT_SINGLE,
+            contactId = "c1",
+            unread = 1,
+            messages = listOf(WxMessage(id = "f1", senderId = WX_ME, text = "嗨", createdAtMillis = 3L)),
+        )
+        val promoted = person("b", promotedContactId = "c1")
+        val promotedData = WechatData(nearbyPeople = listOf(promoted), chats = listOf(formal))
+        assertEquals(1, nearbyChattedNewReplyCount(promotedData, promotedData.nearbyPeople))
+        val formalRead = promotedData.copy(chats = listOf(formal.copy(unread = 0)))
+        assertEquals(0, nearbyChattedNewReplyCount(formalRead, formalRead.nearbyPeople))
     }
 
     @Test
