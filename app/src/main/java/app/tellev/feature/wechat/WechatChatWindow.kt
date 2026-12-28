@@ -588,10 +588,17 @@ internal fun WechatChatWindow(
                     val next = shownMessages.getOrNull(index + 1)
                     fun theirs(m: WxMessage?) = m != null && m.type != WX_MSG_SYSTEM && m.senderId != WX_ME
                     fun mineMsg(m: WxMessage?) = m != null && m.type != WX_MSG_SYSTEM && m.senderId == WX_ME
-                    val replyStart = theirs(msg) && !theirs(prev)
-                    val replyEnd = theirs(msg) && !theirs(next)
+                    // ≥5 分钟的间隔把连续的对方消息切成两批回复：正文导入常把新一批续在
+                    // 上轮批尾（中间没有用户消息），批尾标签若整段共用首条时间就会显示
+                    // 上一轮的旧时间。切开后每批各带自己的时间。
+                    fun gapAtLeast(a: WxMessage?, b: WxMessage?) = a != null && b != null &&
+                        a.createdAtMillis != 0L && b.createdAtMillis != 0L &&
+                        b.createdAtMillis - a.createdAtMillis >= TIME_DIVIDER_GAP_MS
+                    val replyStart = theirs(msg) && (!theirs(prev) || gapAtLeast(prev, msg))
+                    val replyEnd = theirs(msg) && (!theirs(next) || gapAtLeast(msg, next))
                     // Centered time label: the first message, or a ≥5 min gap since the previous
-                    // one — except above a reply, which carries its time below it.
+                    // one — except above a reply, which carries its time below it (a mid-reply
+                    // gap starts a new reply batch instead, also labeled below).
                     val showTime = msg.createdAtMillis != 0L && !replyStart &&
                         (prev == null || prev.createdAtMillis == 0L ||
                             msg.createdAtMillis - prev.createdAtMillis >= TIME_DIVIDER_GAP_MS)
@@ -676,8 +683,12 @@ internal fun WechatChatWindow(
                     }
                     if (replyEnd) {
                         // Every reply says when it came in — year, month, day, hour and minute.
+                        // `first` walks back to the head of THIS batch: a ≥5 min gap ends it
+                        // (matches replyStart above), so an appended later batch keeps its own time.
                         var first = index
-                        while (first > 0 && theirs(shownMessages.getOrNull(first - 1))) first--
+                        while (first > 0 && theirs(shownMessages.getOrNull(first - 1)) &&
+                            !gapAtLeast(shownMessages.getOrNull(first - 1), shownMessages[first])
+                        ) first--
                         Text(
                             formatPhoneClock(shownMessages[first].createdAtMillis),
                             fontSize = 12.sp,
