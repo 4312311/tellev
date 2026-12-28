@@ -419,12 +419,12 @@ internal object WechatActivityOps {
         return out
     }
 
-    /** 报名落档：追加参与者（去重、不超上限）；已结束 / 已建群的活动不变。 */
+    /** 报名落档：追加参与者（去重、不超上限）；已结束 / 已建群的活动不变（2026-12-28 补守卫）。 */
     fun withRecruits(data: WechatData, activityId: String, participantIds: List<String>): WechatData {
         if (participantIds.isEmpty()) return data
         return data.copy(
             activities = data.activities.map { activity ->
-                if (activity.id != activityId || activity.status == STATUS_ENDED) activity
+                if (activity.id != activityId || activity.status == STATUS_ENDED || activity.groupId.isNotBlank()) activity
                 else activity.copy(
                     participantIds = (activity.participantIds + participantIds)
                         .distinct()
@@ -437,12 +437,12 @@ internal object WechatActivityOps {
     /**
      * 手动勾选参与者的落档：**整表替换**（弹窗里取消勾选 = 减人，2026-12-28 修复——
      * 原来走 [withRecruits] 的并集追加，去掉的人保存时又被加回来，减不掉）。
-     * 同一套上限；已结束 / 已建群的活动不变。
+     * 同一套上限；已结束 / 已建群的活动不变——群已落地，名单再改就和群成员对不上了。
      */
     fun withPickedParticipants(data: WechatData, activityId: String, participantIds: List<String>): WechatData =
         data.copy(
             activities = data.activities.map { activity ->
-                if (activity.id != activityId || activity.status == STATUS_ENDED) activity
+                if (activity.id != activityId || activity.status == STATUS_ENDED || activity.groupId.isNotBlank()) activity
                 else activity.copy(
                     participantIds = participantIds.distinct()
                         .take((activity.maxPeople - reservedSlots(activity)).coerceAtLeast(0)),

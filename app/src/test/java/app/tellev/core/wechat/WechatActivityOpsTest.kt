@@ -252,6 +252,10 @@ class WechatActivityOpsTest {
         assertEquals(data, WechatActivityOps.withPickedParticipants(data, "missing", listOf("n1")))
         val ended = data.copy(activities = listOf(aiActivity(maxPeople = 6).copy(status = WechatActivityOps.STATUS_ENDED)))
         assertEquals(ended, WechatActivityOps.withPickedParticipants(ended, "a2", listOf("n1")))
+        // 已建群的活动名单锁死（2026-12-28）：群已落地，改名单就和群成员对不上了。
+        val grouped = data.copy(activities = listOf(aiActivity(maxPeople = 6).copy(groupId = "g1", participantIds = listOf("n1"))))
+        assertEquals(grouped, WechatActivityOps.withPickedParticipants(grouped, "a2", listOf("n2")))
+        assertEquals(grouped, WechatActivityOps.withRecruits(grouped, "a2", listOf("n2")))
     }
 
     // ----------------------------------------------------------------------
