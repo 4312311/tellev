@@ -478,6 +478,15 @@ internal fun wxMapHitId(key: String): String = key.substringAfter(':', "")
 /** 人物 key 的拼装（联系人 / 附近的人上图的 key 口径），渲染、命中、动画与页面共用。 */
 internal fun wxMapNearbyPersonKey(id: String): String = wxMapHitKey("nearby", id)
 
+/**
+ * 头像环「新人波纹 / 敲门新回复」查表键（2026-12-28 修）：联系人头像若关联了附近档案
+ * （转正 / 世界书扫描匹配到已有联系人），动效状态存在档案上、按 `nearby:<档案id>` 查——
+ * 直接用 [WxMapPerson.key]（`contact:<id>`）永远查不到，世界书扫出的新人在地图上零动效
+ * （用户 2026-12-28 实报）。有档案 id 一律用它的附近键，否则退回自身 key。
+ */
+internal fun wxMapRingStateKey(person: WxMapPerson): String =
+    person.archivePersonId?.takeIf { it.isNotBlank() }?.let { wxMapNearbyPersonKey(it) } ?: person.key
+
 /** 心情变化光环时长（ms）：页面清动画 key 与头像动画共用一个值。 */
 internal const val WX_MAP_MOOD_WAVE_MS = 2400
 
@@ -2614,13 +2623,15 @@ private fun WxMapPin(
             val shown = minOf(people.size, ringMax)
             for (i in 0 until shown) {
                 val person = people[i]
+                // 新人波纹 / 敲门新回复按「档案的附近键」查（联系人头像也能继承关联档案的动效）。
+                val ringKey = wxMapRingStateKey(person)
                 WxMapPersonAvatar(
                     person = person,
                     mc = mc,
                     moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
                     unread = person.key in unreadKeys,
-                    isNew = person.key in newKeys,
-                    newReply = person.key in replyKeys,
+                    isNew = ringKey in newKeys,
+                    newReply = ringKey in replyKeys,
                     highlight = highlightPersonKey != null && person.key == highlightPersonKey,
                     highlightFrac = highlightFrac,
                     modifier = wxMapAvatarRingModifier(i, scale),
@@ -3017,13 +3028,14 @@ private fun WxMapFogPill(
             val shown = minOf(people.size, ringMax)
             for (i in 0 until shown) {
                 val person = people[i]
+                val ringKey = wxMapRingStateKey(person)
                 WxMapPersonAvatar(
                     person = person,
                     mc = mc,
                     moodChanged = wxMapMoodAnimKey(person) in animatedMoodKeys,
                     unread = person.key in unreadKeys,
-                    isNew = person.key in newKeys,
-                    newReply = person.key in replyKeys,
+                    isNew = ringKey in newKeys,
+                    newReply = ringKey in replyKeys,
                     highlight = highlightPersonKey != null && person.key == highlightPersonKey,
                     highlightFrac = highlightFrac,
                     modifier = wxMapFogAvatarModifier(i, clampedCenterX, anchorX, clampedCenterY, anchorY, scale),

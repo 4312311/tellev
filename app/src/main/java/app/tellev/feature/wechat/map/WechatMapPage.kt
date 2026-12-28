@@ -201,7 +201,8 @@ internal fun WechatMapPage(
     // 不落在小卡上。
     fun openPersonOrCard(person: WxMapPerson) {
         // 点一下头像就算看过：「新人」光环当场熄灭，不必非点进档案（2026-12-25）。
-        person.nearbyId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+        // 关联了档案的联系人头像（转正 / 世界书匹配）同样算看过（2026-12-28 修）。
+        (person.nearbyId ?: person.archivePersonId)?.let(viewModel.nearbyModule::markNearbyPersonSeen)
         val archiveId = person.archivePersonId
         if (archiveId != null) {
             nearbyProfileId = archiveId
