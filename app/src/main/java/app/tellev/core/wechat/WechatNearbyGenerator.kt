@@ -854,6 +854,31 @@ internal object WechatNearbyGenerator {
         }
     }
 
+    /** 世界书扫描建档时的一次地点/作息解析结果（2026-12-28）。 */
+    data class ScannedPlacement(val placeName: String = "", val routine: WxNearbyRoutine? = null)
+
+    /**
+     * 扫描建档的地点/作息（2026-12-28）：location 走 [normalizePlaceName]（注记回抄剥掉；
+     * 词典外名字保留原文，与批量生成同口径）；routine 先过白名单，AI 没给或整档非法时回落
+     * 已关联联系人的 contactDefaults（地图给联系人发的保底作息表），最后用 [contactPlaceAtNow]
+     * 补此刻地点。没有地图（[validPlaceNames] 空）时 routine 置空，维持「非法整档置空」口径。
+     */
+    fun resolveScannedPlacement(
+        draftPlaceName: String,
+        draftRoutine: WxNearbyRoutine?,
+        validPlaceNames: Set<String>,
+        contactDefaults: WxContactPlaces? = null,
+        contactPlaceAtNow: String = "",
+    ): ScannedPlacement {
+        val routine = draftRoutine.sanitize(validPlaceNames)
+            ?: contactDefaults
+                ?.let { WxNearbyRoutine(home = it.home.orEmpty(), work = it.work.orEmpty(), hangouts = it.hangouts) }
+                ?.sanitize(validPlaceNames)
+        val placeName = normalizePlaceName(draftPlaceName, validPlaceNames).trim()
+            .ifBlank { contactPlaceAtNow.trim() }
+        return ScannedPlacement(placeName, routine)
+    }
+
     /** 性别归一：只收 男 / 女；其它写法（含空）一律留空，不猜。 */
     internal fun normalizeGender(raw: String): String = when (raw.trim().lowercase()) {
         "男", "male", "m", "boy", "男性", "男生" -> "男"
@@ -1047,6 +1072,9 @@ internal object WechatNearbyGenerator {
                 appendLine("* 若【正文剧情】或【微信聊天记录】里已出现某人的最新位置（正文的 <location> 块、聊天里的 [位置] 消息、")
                 appendLine("  或对话内容明确说到去了哪），placeName **必须**与该最新位置一致；没有这些依据、且此人这段时间没有合理移动时，")
                 appendLine("  placeName 留空（维持现值），不要为每人都硬编一个地点。")
+                // 2026-12-28：扫描 / 老档本来就没有地点的人，不能因为「维持现值」永远空着。
+                appendLine("  例外：此人当前地点为空（材料行里没有「此刻在 …」，也就是从没分过地点）时，")
+                appendLine("  按作息与人设补一个，不能一直空着。")
             }
             appendLine("【输出要求】")
             appendLine("* 对每个人给 mood（愉悦|平静|低落|烦躁|戒备 之一）、moodReason（一句原因，贴人设/地点/时段）、")

@@ -124,6 +124,9 @@ internal object WechatNearbyScan {
      * [extraContext] = 角色卡 / 最近剧情 / 我的身份三段材料（ctx.toText 出的整块文本）：
      * 条目列表本身就是世界书（视野走世界书设置，不另注世界书材料），但输出协议有
      * relationToMe、排除「用户 / 主角条目」也需要知道「我」是谁——没有这三段 AI 只能瞎编。
+     * [placeNames] 地点名 → 类型注记（地图本地地点，与批量生成同一口径，2026-12-28）：
+     * 世界书角色落档时也要有此刻地点与三档作息，location / home / work / hangouts 只能从这份
+     * 词典里选，模块落档前再过一遍白名单。
      * [charBudget] = 微信世界书设置的字数预算（[WechatSettings.worldBookCharLimit]）：
      * 条目行经 [withinBudget] 整条装载，装不下的本轮跳过（与聊天注入同一个预算来源，
      * 但不留半条残档）；<=0 不限。
@@ -135,6 +138,7 @@ internal object WechatNearbyScan {
         skipContactNames: List<String> = emptyList(),
         linkableContacts: List<String> = emptyList(),
         extraContext: String = "",
+        placeNames: Map<String, String> = emptyMap(),
         charBudget: Int = DEFAULT_CHAR_BUDGET,
         /** 头像提示词的输出写法（V5 §5.1：跟随「生成结果写法」设置，不再固定英文）。 */
         avatarFormat: String = WX_AVATAR_FORMAT_TAGS,
@@ -165,6 +169,17 @@ internal object WechatNearbyScan {
         val materialText = buildString {
             if (extraContext.isNotBlank()) {
                 appendLine(extraContext.trim())
+                appendLine()
+            }
+            // 2026-12-28：地点词典（与批量生成同一份本地地点表）——扫描建档也要落地点/作息。
+            if (placeNames.isNotEmpty()) {
+                appendLine("【地点词典】（括号内是场所类型注记；location / home / work / hangouts 只写地名本身，不要带括号；")
+                appendLine("home 只能选住宅类地点）")
+                appendLine(
+                    placeNames.entries.joinToString("、") { (name, note) ->
+                        if (note.isBlank()) name else "$name（$note）"
+                    },
+                )
                 appendLine()
             }
             appendLine("【条目】每行一条：entryId ｜ 名字 ｜ 正文")
@@ -201,6 +216,13 @@ internal object WechatNearbyScan {
             if (!edgePeople) {
                 appendLine("本次灰色人群总开关关闭：不要输出 shade 为 gray / dark 的角色，只选营生合法、明面能说的角色。")
             }
+            // 2026-12-28：地点/作息也进扫描档案（此前扫描落档的人没有地点，附近页恒显示「未知地点」）。
+            if (placeNames.isNotEmpty()) {
+                appendLine("location / home / work / hangouts 从【地点词典】选地名（home 必须选住宅类地点），")
+                appendLine("没有合适的留空，不要自造地名；homeStatus / workStatus / hangoutStatus 各一句短文案（可空）。")
+            } else {
+                appendLine("location / home / work / hangouts 一律留空（本轮没有地点词典）。")
+            }
             appendLine("【输出】只输出一个 JSON 对象：")
             if (tier == WX_TIER_TEXT) {
                 appendLine("{\"characters\":[{\"entryId\",\"name\",\"gender\",\"shade\",")
@@ -211,6 +233,7 @@ internal object WechatNearbyScan {
             appendLine("\"speechStyle\",\"catchphrase\",\"addressing\",\"replyRhythm\",\"textHabit\",\"relations\",\"relationToMe\",\"bio\",")
             appendLine("\"hidden\":{\"jobReal\",\"economy\",\"hobbies\",\"loveStatus\",\"schedule\",\"socialClass\",")
             appendLine("\"intent\",\"intentDetail\",\"secret\",\"weakness\"}},")
+            appendLine("\"location\",\"home\",\"work\",\"hangouts\",\"homeStatus\",\"workStatus\",\"hangoutStatus\",")
             appendLine(
                 when (tier) {
                     WX_TIER_TEXT -> "\"moments\":[{\"text\",\"hoursAgo\",\"location\"}]}],"

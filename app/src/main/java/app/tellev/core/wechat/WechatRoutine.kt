@@ -162,6 +162,20 @@ internal object WechatRoutine {
         return null
     }
 
+    /**
+     * 附近档案的**显示**地点（2026-12-28）：作息回落 → 存档 placeName → 已关联联系人的位置链
+     * （[effectivePlace]，含 contactDefaults 兜底）。只供 UI 呈现，提示词材料仍直读存档值
+     * （与 [effectiveNearby] 同一口径）。返回空串 = 真的没有位置（页面兜底「未知地点」）。
+     * 场景：世界书扫描档案 / 地图生成时还没吃到作息的老档，关联联系人后也能显示地点。
+     */
+    fun displayNearbyPlaceName(data: WechatData, person: WxNearbyPerson, nowMillis: Long): String {
+        effectiveNearby(data, person, nowMillis)?.first?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        person.placeName.trim().takeIf { it.isNotEmpty() }?.let { return it }
+        val contactId = person.promotedContactId ?: return ""
+        val contact = data.contacts.firstOrNull { it.id == contactId } ?: return ""
+        return effectivePlace(data, contact, nowMillis)?.first.orEmpty().trim()
+    }
+
     /** hangouts 里按确定性随机挑一个（空表返回 null）；同一人同一时段稳定。 */
     private fun List<String>.randomPick(personId: String, slot: Int): String? {
         val items = map { it.trim() }.filter { it.isNotEmpty() }.distinct()

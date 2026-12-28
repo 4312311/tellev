@@ -725,7 +725,8 @@ internal fun WechatContactProfilePage(
             // ── TA 的近况（2026-12-28）：有动态档案的联系人才显示，实时读存档、不进保存草稿。──
             if (linkedPerson != null && !isNew) {
                 val effective = WechatRoutine.effectiveNearby(data, linkedPerson, data.nowMillis)
-                val dynamicPlace = effective?.first ?: linkedPerson.placeName
+                // 显示兜底（2026-12-28）：档案没地点时，联系人的位置链（contactDefaults）兜底。
+                val dynamicPlace = WechatRoutine.displayNearbyPlaceName(data, linkedPerson, data.nowMillis)
                 val shownPlace = data.map?.places?.firstOrNull { it.name == dynamicPlace }?.displayName
                     ?: dynamicPlace
                 val dynamicStatus = effective?.second ?: linkedPerson.statusText

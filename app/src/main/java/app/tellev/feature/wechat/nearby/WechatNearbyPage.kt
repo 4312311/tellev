@@ -252,6 +252,11 @@ internal fun WechatNearbyPage(
     fun effectiveOf(person: WxNearbyPerson): Pair<String, String>? =
         WechatRoutine.effectiveNearby(data, person, data.nowMillis)
 
+    // 显示地点兜底（2026-12-28）：作息回落 → 档案地点 → 已关联联系人的 contactDefaults。
+    // 提示词组装仍直读存档值，这里只影响 UI 呈现。
+    fun displayPlaceOf(person: WxNearbyPerson): String =
+        WechatRoutine.displayNearbyPlaceName(data, person, data.nowMillis)
+
     val localPeople = data.nearbyPeople.filter { it.region.isBlank() }
     // 两种红点分开：头像呼吸环 = 本批新人（isNew）；「回复」按钮上的数字角标 = 还没看过的对方消息。
     val unreadByPerson = localPeople.associate { it.id to WechatGreetingOps.unreadGreetingCount(data, it.id) }
@@ -480,7 +485,7 @@ internal fun WechatNearbyPage(
                         val tags = remember(person.id, data) { wxNearbyTagState(data, person) }
                         PersonRow(
                             person = person,
-                            placeName = effective?.first ?: person.placeName,
+                            placeName = displayPlaceOf(person),
                             statusText = effective?.second,
                             tags = tags,
                             unreadMessages = unreadByPerson[person.id] ?: 0,
@@ -603,7 +608,7 @@ internal fun WechatNearbyPage(
             val effective = effectiveOf(person)
             WxNearbyProfileSheet(
                 person = person,
-                placeName = effective?.first ?: person.placeName,
+                placeName = displayPlaceOf(person),
                 statusText = effective?.second,
                 tags = wxNearbyTagState(data, person),
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),

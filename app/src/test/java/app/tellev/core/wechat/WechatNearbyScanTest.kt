@@ -319,5 +319,37 @@ class WechatNearbyScanTest {
         )
     }
 
+    @Test fun `prompt offers the place dictionary and asks for location and routine`() {
+        // 2026-12-28：扫描建档也要有此刻地点与三档作息（此前附近页恒显示「未知地点」）。
+        val prompt = WechatNearbyScan.buildPrompt(
+            bookName = "书",
+            entries = entries1(),
+            placeNames = mapOf("星河咖啡店" to "cafe", "林芝夏宅" to "house"),
+        ).joined()
+        assertTrue(prompt.contains("【地点词典】"))
+        assertTrue(prompt.contains("星河咖啡店（cafe）"))
+        assertTrue(prompt.contains("林芝夏宅（house）"))
+        assertTrue(prompt.contains("home 必须选住宅类地点"))
+        assertTrue(prompt.contains("\"location\",\"home\",\"work\",\"hangouts\""))
+        // 没有词典（无地图）时不出现词典段，并明确要求留空。
+        val noMap = WechatNearbyScan.buildPrompt("书", entries1()).joined()
+        assertFalse(noMap.contains("【地点词典】"))
+        assertTrue(noMap.contains("一律留空（本轮没有地点词典）"))
+    }
+
+    @Test fun `parse reply keeps location and routine fields`() {
+        val reply = """
+            {"characters":[{"entryId":"e1","name":"林夏","location":"星河咖啡店",
+                            "home":"林芝夏宅","work":"","hangouts":["星河咖啡店","林芝夏宅"],
+                            "homeStatus":"在收拾屋子"}],
+             "removed":[]}
+        """.trimIndent()
+        val draft = WechatNearbyScan.parseReply(reply, validEntryIds = setOf("e1")).characters.single().draft
+        assertEquals("星河咖啡店", draft.placeName)
+        assertEquals("林芝夏宅", draft.routine?.home)
+        assertEquals(listOf("星河咖啡店", "林芝夏宅"), draft.routine?.hangouts)
+        assertEquals("在收拾屋子", draft.routine?.homeStatus)
+    }
+
     private fun entries1() = listOf(WechatNearbyScan.ScanEntry("e1", "林夏", "正文"))
 }

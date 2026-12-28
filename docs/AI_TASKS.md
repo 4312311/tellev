@@ -656,3 +656,26 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
     `ignoreUnknownKeys` 静默忽略。
   - 单测：新增 `WxDiscoverDotStateTest`（安静档不亮 / 新人亮附近与底部 / 待规划只亮地图行 / 远方区域不算 /
     规划后灭 / 分支亮）；`WechatLocationOpsTest` 的红灯断言改为断言「新地名落成 `planned=false`」。
+
+## 28. 世界书扫描建档补地点/作息 + 附近地点显示兜底（2026-12-28 实装）
+
+用户实报：当前角色卡生成地图后，附近的人地点全是「未知」。诊断：那批人是「刷新世界书陌生人」扫进来的——
+扫描协议不产地点、落档也不拷 `draft.placeName` / `draft.routine`；地图生成只给通讯录联系人发 `contactDefaults`，
+不覆盖 `nearbyPeople`；扫描新人又被同轮心情刷新显式排除（V5 §3.2）。证据：`sess-a6814465` 3 人
+`source=worldbook`、`placeName=""`、`routine=null`，而地图 15 个地点俱在；对照 `source=generated` 的人都有地点与作息。
+
+实装两处：
+
+1. **显示兜底** `WechatRoutine.displayNearbyPlaceName`：作息回落 → 档案 `placeName` → 已关联联系人的
+   `effectivePlace`（含 `contactDefaults` 作息）。替换附近列表 / 附近档案面板 / 同城动态个人卡 / 地图个人卡 /
+   打招呼窗口 / 联系人资料「TA 的近况」的显示读法；提示词组装仍直读存档值（与 `effectiveNearby` 同口径）。
+2. **扫描建档补地点**：`WechatNearbyScan.buildPrompt` 加【地点词典】与
+   `location/home/work/hangouts/homeStatus/workStatus/hangoutStatus` 输出字段；
+   `WxNearbyModule.scanWorldBooks` 传本地地点表，落档经 `WechatNearbyGenerator.resolveScannedPlacement`
+   （location 注记剥离、routine 过白名单；AI 没给时回落已关联联系人的 `contactDefaults` + 当前作息地点），
+   并写 `placeSetAtMillis`，本时段先显式显示、下一时段再按 routine 回落。
+3. 顺带：心情刷新「没依据就留空（维持现值）」加例外——当前地点为空的人按作息 / 人设补一个，避免扫描老档永远空着。
+
+口径：**既有已扫出的空白档案要靠下一次「刷新附近人状态」补**（扫描对已初始化角色不会重出）；新扫描即时带地点。
+单测：`WechatNearbyScanTest`（词典与输出字段 / 解析）、`WechatNearbyGeneratorTest`（`resolveScannedPlacement` 三例）、
+`WechatRoutineResolverTest`（显示兜底四例）。

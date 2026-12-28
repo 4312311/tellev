@@ -944,6 +944,46 @@ class WechatNearbyGeneratorTest {
     }
 
     // ------------------------------------------------------------------
+    // 2026-12-28：世界书扫描建档的地点/作息
+    // ------------------------------------------------------------------
+
+    @Test fun `scanned placement keeps the dictionary place and sanitizes the routine`() {
+        val placement = WechatNearbyGenerator.resolveScannedPlacement(
+            draftPlaceName = "梧桐公寓（公寓楼）",
+            draftRoutine = WxNearbyRoutine(home = "梧桐公寓", hangouts = listOf("猫咖啡")),
+            validPlaceNames = setOf("梧桐公寓", "猫咖啡"),
+        )
+        // 注记回抄剥掉后落档；例行为白名单内的地名。
+        assertEquals("梧桐公寓", placement.placeName)
+        assertEquals(WxNearbyRoutine(home = "梧桐公寓", hangouts = listOf("猫咖啡")), placement.routine)
+    }
+
+    @Test fun `scanned placement falls back to contact defaults and the current routine place`() {
+        // 先有联系人、地图已发 contactDefaults，再扫世界书：AI 没给地点时沿用联系人的保底作息。
+        val placement = WechatNearbyGenerator.resolveScannedPlacement(
+            draftPlaceName = "",
+            draftRoutine = null,
+            validPlaceNames = setOf("林雨的家", "工作室"),
+            contactDefaults = WxContactPlaces(home = "林雨的家", work = "工作室"),
+            contactPlaceAtNow = "工作室",
+        )
+        assertEquals("工作室", placement.placeName)
+        assertEquals("林雨的家", placement.routine?.home)
+        assertEquals("工作室", placement.routine?.work)
+    }
+
+    @Test fun `scanned placement drops illegal routines but keeps the raw location`() {
+        // routine 任一档不在词典 → 整档置空；location 词典外保留原文（与批量生成同口径）。
+        val placement = WechatNearbyGenerator.resolveScannedPlacement(
+            draftPlaceName = "星河咖啡店",
+            draftRoutine = WxNearbyRoutine(home = "不存在的地方"),
+            validPlaceNames = setOf("星河咖啡店"),
+        )
+        assertNull(placement.routine)
+        assertEquals("星河咖啡店", placement.placeName)
+    }
+
+    // ------------------------------------------------------------------
     // V4：时间快进与三档作息
     // ------------------------------------------------------------------
 

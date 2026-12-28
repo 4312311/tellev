@@ -180,7 +180,8 @@ internal fun WxGreetingWindow(
         androidx.activity.compose.BackHandler(enabled = true) { profileOpen = false }
         WxNearbyProfileSheet(
             person = person,
-            placeName = person.placeName,
+            // 显示兜底（2026-12-28）：档案没地点时，已关联联系人回落 contactDefaults 作息。
+            placeName = app.tellev.core.wechat.WechatRoutine.displayNearbyPlaceName(data, person, data.nowMillis),
             tags = app.tellev.feature.wechat.nearby.wxNearbyTagState(data, person),
             knockReason = greeting?.knockReason.orEmpty(),
             knockFallback = greeting?.knockFallback == true,

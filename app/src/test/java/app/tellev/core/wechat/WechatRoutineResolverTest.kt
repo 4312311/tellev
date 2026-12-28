@@ -102,4 +102,38 @@ class WechatRoutineResolverTest {
         // 联系人也没有标签：旧链回落到保底作息（c1 下午 = 工作）。
         assertEquals("工作室" to "", WechatRoutine.effectivePlace(data(p, contacts = listOf(contact())), contact(), afternoon))
     }
+
+    // ------------------------------------------------------------------
+    // displayNearbyPlaceName（2026-12-28）：扫描档案没地点时的显示兜底
+    // ------------------------------------------------------------------
+
+    @Test fun `display place falls back to the linked contact routine`() {
+        // 世界书扫描档案没有地点、但已关联联系人：列表显示联系人保底作息（下午 = 工作）。
+        val p = promoted(placeName = "", routine = null)
+        val d = data(p, contacts = listOf(contact()))
+        assertEquals("工作室", WechatRoutine.displayNearbyPlaceName(d, p, afternoon))
+    }
+
+    @Test fun `display place prefers the archive routine over the contact defaults`() {
+        // 档案自己在档但过段：作息回落优先，不能被联系人的 contactDefaults 抢走。
+        val p = promoted(
+            placeName = "",
+            moodSegment = "20261222#morning",
+            placeSetAt = morning,
+            routine = WxNearbyRoutine(work = "猫咖啡"),
+        )
+        val d = data(p, contacts = listOf(contact()))
+        assertEquals("猫咖啡", WechatRoutine.displayNearbyPlaceName(d, p, afternoon))
+    }
+
+    @Test fun `display place keeps the archived place and blanks when there is nothing`() {
+        val archived = promoted(placeName = "猫咖啡", moodSegment = "20261222#afternoon")
+        assertEquals(
+            "猫咖啡",
+            WechatRoutine.displayNearbyPlaceName(data(archived, contacts = listOf(contact())), archived, afternoon),
+        )
+        // 没有关联联系人的陌生档案：没有位置就是空串（页面兜底「未知地点」）。
+        val stranger = WxNearbyPerson(id = "n2", name = "路人")
+        assertEquals("", WechatRoutine.displayNearbyPlaceName(data(stranger), stranger, afternoon))
+    }
 }

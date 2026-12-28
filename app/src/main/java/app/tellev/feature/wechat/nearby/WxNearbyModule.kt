@@ -11,6 +11,7 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatNearbyScan
 import app.tellev.core.wechat.WechatNearbyKnock
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WX_MEDIA_PENDING
 import app.tellev.core.wechat.WX_MSG_IMAGE
@@ -1054,6 +1055,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         // 全书循环汇总的扫出新人 id（V5 §3.2 串行刷心情排除用）。
         val createdAll = HashSet<String>()
         val hardExcluded = hardExcludedNames(data, shared?.characterName.orEmpty())
+        // 地点词典（2026-12-28）：扫描建档也落地点/作息——与批量生成同一份本地地点表，
+        // 白名单用全量地名（远方地点也能被引用，与 parsePeople 同口径）。
+        val scanPlaceNames = localPlaces(scanSnapshot.map)
+            .associate { it.name to WxMapPlaceTypes.labelOf(it.type) }
+        val scanValidPlaces = scanSnapshot.map?.places?.map { it.name }?.toSet().orEmpty()
         for ((bookId, entries) in views) {
             val book = runCatching { host.dataStore.readWorldBook(bookId) }.getOrNull() ?: continue
             // 条目先按「去除条目内的脚本」决定剥不剥、剥空的丢弃（纯脚本条目不进请求不占
@@ -1086,6 +1092,8 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 skipContactNames = skipContactNames,
                 linkableContacts = linkableContacts,
                 extraContext = scanExtraContext,
+                // 地点词典（2026-12-28）：世界书角色建出来就要有此刻地点与三档作息。
+                placeNames = scanPlaceNames,
                 // 条目装载走微信世界书设置的字数预算（与聊天注入同一预算来源，2026-12-25）。
                 charBudget = scanSettings.worldBookCharLimit,
                 // 头像写法跟随「生成结果写法」设置（V5 §5.1）。
@@ -1141,12 +1149,28 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                     val contact = contactByName[nameNorm]
                     // 已是联系人且已有附近档案 → 跳过；没有档案的同名联系人 → 建档并关联。
                     if (contact != null && list.any { it.promotedContactId == contact.id }) continue
+                    // 地点/作息（2026-12-28）：扫描协议已给地点词典；已关联联系人的档案还能
+                    // 沿用地图发的 contactDefaults（先联系人后扫描也不至于没位置）。
+                    val contactDefaults = contact?.let { current.map?.contactDefaults?.get(it.id) }
+                    val contactPlaceAtNow = if (contact != null && current.map != null) {
+                        WechatRoutine.routinePlace(current, contact.id, now).orEmpty()
+                    } else {
+                        ""
+                    }
+                    val placement = WechatNearbyGenerator.resolveScannedPlacement(
+                        draftPlaceName = scan.draft.placeName,
+                        draftRoutine = scan.draft.routine,
+                        validPlaceNames = scanValidPlaces,
+                        contactDefaults = contactDefaults,
+                        contactPlaceAtNow = contactPlaceAtNow,
+                    )
                     val person = WxNearbyPerson(
                         id = newId(),
                         name = scan.name,
                         gender = scan.draft.gender,
                         source = "worldbook",
                         worldBookRef = WxWorldBookRef(bookId, scan.entryId),
+                        placeName = placement.placeName,
                         profile = scan.draft.profile,
                         shade = scan.draft.shade,
                         avatarPrompt = scan.draft.avatarPrompt,
@@ -1155,8 +1179,11 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                         persisted = true,
                         promotedContactId = contact?.id,
                         moodSegment = "",
+                        // 建档当刻的地点算「新鲜」：本时段先显式显示，下一时段再按 routine 回落。
+                        placeSetAtMillis = if (placement.placeName.isNotBlank()) now else 0L,
                         createdAtMillis = now,
                         isNew = true,
+                        routine = placement.routine,
                     )
                     created += person
                     changed++

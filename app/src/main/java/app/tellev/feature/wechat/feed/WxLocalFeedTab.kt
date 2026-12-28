@@ -336,7 +336,8 @@ internal fun WxLocalFeedTab(
             if (person != null) {
                 // V4 §2.3：作息回落只影响 UI 呈现（提示词组装直读存档值）。
                 val effective = WechatRoutine.effectiveNearby(data, person, data.nowMillis)
-                val shownPlace = effective?.first ?: person.placeName
+                // 显示兜底（2026-12-28）：档案没地点时，已关联联系人回落 contactDefaults 作息。
+                val shownPlace = WechatRoutine.displayNearbyPlaceName(data, person, data.nowMillis)
                 WxNearbyProfileSheet(
                     person = person,
                     placeName = map?.places?.firstOrNull { it.name == shownPlace }?.displayName.orEmpty(),
