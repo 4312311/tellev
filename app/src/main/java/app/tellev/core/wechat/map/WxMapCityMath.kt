@@ -971,12 +971,21 @@ internal object WxMapCityMath {
                     val fadeStart = if (major) 460f else 380f
                     val floor = 0.35f
                     val d = nearD - fadeStart
-                    val alpha = when {
+                    var alpha = when {
                         d <= 0f -> 1f
                         d < 360f -> 1f - (1f - floor) * (d / 360f)
                         d < 520f -> floor
                         d < 640f -> floor * (1f - (d - 520f) / 120f)
                         else -> 0f
+                    }
+                    // ④ 端点收笔（2026-12-28 用户反馈「断头路」）：郊区格子路是按郊区块切出来的
+                    //    直线，区块边界之外没有路——尽头在开阔纸面上仍是满白，一眼一个断头。
+                    //    让它沿 raw 线段在两端的 taper 距离内逐渐淡出（点本身在断点前就看不见）；
+                    //    短线段按段长 35% 折中，避免整段被收笔抹没。城里路不动（尽头都是交汇）。
+                    if (seg.outer) {
+                        val taper = minOf(200f, len * 0.35f)
+                        val along = (t0 + t1) * 0.5f * len
+                        alpha *= minOf(1f, along / taper, (len - along) / taper).coerceAtLeast(0f)
                     }
                     if (alpha < 0.04f) continue
                     out += WxRoadSeg(
