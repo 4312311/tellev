@@ -925,7 +925,7 @@ internal object WechatNearbyGenerator {
         val placeName: String = "",
         /** 补齐的三档作息（V4 §2.2：只对 routine 为空的人给；非法整档置 null = 保留旧值）。 */
         val routine: WxNearbyRoutine? = null,
-        /** 追加的一条朋友圈（V2 §10.7 的 post 字段，约三成的人有）。 */
+        /** 追加的一条朋友圈（V2 §10.7 的 post 字段，整体约两成的人有：互动过的多发）。 */
         val post: MomentDraft? = null,
     ) {
         val hasMood: Boolean get() = mood.isNotBlank()
@@ -1089,10 +1089,12 @@ internal object WechatNearbyGenerator {
             appendLine("  同一处住多人是常态，独栋只能住一户人家，且必须是现住户的家人 / 伴侣 / 主仆（见【各处住着谁】），与其无关的人不要安排进去）、work（可空）、hangouts（可多个，只能用地点词典的地名）、")
             appendLine("  homeStatus / workStatus / hangoutStatus（各一句状态短文案，贴人设与时代口吻）。")
             appendLine("  已有作息表的人不要重写，照着它推演位置即可。")
+            // 2026-12-28 用户拍板：比例三成 → 整体约两成，并按互动与否分档（互动过的人多发、
+            // 完全没互动过的人少发；互动标记 = 材料行的「用户已认识」）；放开阈值从一天降到 12 小时。
             when (tier) {
-                WX_TIER_TEXT -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"location\"}，")
-                WX_TIER_IMAGE -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，")
-                else -> appendLine("* post：可选，按时间跨度给：距上次刷新不足半天原则上一条不发（这人刚经历了值得发圈的事可破例），跨度一天以上约三成的人各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"videoPrompt\",\"declare\",\"location\"}，")
+                WX_TIER_TEXT -> appendLine("* post：可选，按时间跨度给：距上次刷新不足 12 小时原则上一条不发（这人刚经历了值得发圈的事可破例）；超过 12 小时，材料行里标了「用户已认识」的人约四成、完全没互动过的人约一成五，各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"location\"}，整体约两成，")
+                WX_TIER_IMAGE -> appendLine("* post：可选，按时间跨度给：距上次刷新不足 12 小时原则上一条不发（这人刚经历了值得发圈的事可破例）；超过 12 小时，材料行里标了「用户已认识」的人约四成、完全没互动过的人约一成五，各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"imagePrompt\",\"declare\",\"location\"}，整体约两成，")
+                else -> appendLine("* post：可选，按时间跨度给：距上次刷新不足 12 小时原则上一条不发（这人刚经历了值得发圈的事可破例）；超过 12 小时，材料行里标了「用户已认识」的人约四成、完全没互动过的人约一成五，各追加一条新朋友圈 {\"text\",\"hoursAgo\"（几小时前：纯数字，单位小时），\"videoPrompt\",\"declare\",\"location\"}，整体约两成，")
             }
             appendLine("  贴合本时段的心情与近况。")
             appendLine("* knocks：见【主动敲门】一节。")
@@ -1247,7 +1249,7 @@ internal object WechatNearbyGenerator {
             if (update.routine != null && update.routine != person.routine) {
                 updated = updated.copy(routine = update.routine)
             }
-            // post：约三成的人追加一条朋友圈；上限 30 条，超出丢最旧的。
+            // post：整体约两成的人追加一条朋友圈（已互动者多发）；上限 30 条，超出丢最旧的。
             val newPost = update.post
             val posted = newPost != null && wxTimeKnown(nowMillis)
             if (posted) {

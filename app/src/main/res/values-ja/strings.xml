@@ -2682,7 +2682,7 @@
     <string name="wx_nearby_elapsed_value">%1$d時間%2$d分</string>
     <string name="wx_nearby_worldbook_text">ワールドブックの視野からまだ登場していないキャラクターをスキャンし、全員の気分と近況を更新します。「経過時間」を選ぶと世界がその分だけ早送りされます。</string>
     <string name="wx_nearby_refresh_random_text">ランダムな通行人プールから更新します。「保留」にチェックした人は残り、チェックのない人は入れ替わります。空の新規は自動で「保留」タグが付きます。「経過時間」で世界を早送りできます。</string>
-    <string name="wx_nearby_refresh_moods_text">今いる近くの人のステータスだけを更新します。新しい人は生成しません。対象：新しい気分と理由・近況文／現在地と生活リズム／モーメンツ（約3割が新規投稿、昇格相手は本編モーメンツへ）／ノック（既存の顔が改めて挨拶してくることも）。時間 0 = 早送りなし、現在の時刻で更新します。</string>
+    <string name="wx_nearby_refresh_moods_text">今いる近くの人のステータスだけを更新します。新しい人は生成しません。対象：新しい気分と理由・近況文／現在地と生活リズム／モーメンツ（約2割が新規投稿、やり取りした人ほど投稿しやすく、まだ交流のない人は少なめ。昇格相手は本編モーメンツへ）／ノック（既存の顔が改めて挨拶してくることも）。時間 0 = 早送りなし、現在の時刻で更新します。</string>
     <string name="wx_nearby_worldbook_confirm">更新を開始</string>
     <string name="wx_map_menu_context">マップコンテキスト注入</string>
     <string name="wx_map_ctx_title">マップコンテキスト注入</string>

@@ -1091,7 +1091,11 @@ class WechatNearbyGeneratorTest {
         val prompt = WechatNearbyGenerator.buildMoodRefreshPrompt(inputs, stale = emptyList()).joined()
         // post / localEvents 不再是看时间的恒比例产出，改成按时间跨度裁量。
         assertTrue(prompt.contains("post：可选，按时间跨度给"))
-        assertTrue(prompt.contains("距上次刷新不足半天原则上一条不发"))
+        assertTrue(prompt.contains("距上次刷新不足 12 小时原则上一条不发"))
+        // 2026-12-28：整体三成 → 约两成，且按互动与否分档（互动标记 = 「用户已认识」）。
+        assertTrue(prompt.contains("「用户已认识」的人约四成"))
+        assertTrue(prompt.contains("完全没互动过的人约一成五"))
+        assertTrue(prompt.contains("整体约两成"))
         assertTrue(prompt.contains("localEvents 按时间跨度给"))
         assertTrue(prompt.contains("给空数组，不硬凑"))
     }

@@ -2682,7 +2682,7 @@
     <string name="wx_nearby_elapsed_value">%1$d시간 %2$d분</string>
     <string name="wx_nearby_worldbook_text">월드북 시야에서 아직 등장하지 않은 캐릭터를 스캔하고 모두의 기분과 근황을 새로 고칩니다. \'경과 시간\'을 선택하면 세계가 그만큼 빨리 감깁니다.</string>
     <string name="wx_nearby_refresh_random_text">무작위 행인 풀에서 새로고침합니다. \'보관\'하지 않은 사람은 교체되고, 보관한 사람은 남습니다. 비어 있는 신규는 자동으로 \'보관\' 태그가 붙습니다. \'경과 시간\'으로 세계를 빨리 감을 수 있습니다.</string>
-    <string name="wx_nearby_refresh_moods_text" formatted="false">지금 있는 근처 사람의 상태만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 대상: 새 기분과 이유·근황 문구 / 현재 위치와 생활 리듬 / 모먼트(약 30%가 새 게시물, 승급 상대는 본편 모먼트로) / 노크(기존 얼굴이 다시 인사할 수도 있음). 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
+    <string name="wx_nearby_refresh_moods_text" formatted="false">지금 있는 근처 사람의 상태만 다시 새로고침합니다. 새 사람은 생성하지 않습니다. 대상: 새 기분과 이유·근황 문구 / 현재 위치와 생활 리듬 / 모먼트(약 20%가 새 게시물, 상호작용한 사람일수록 게시 가능성이 높고 교류가 없는 사람은 낮음; 승급 상대는 본편 모먼트로) / 노크(기존 얼굴이 다시 인사할 수도 있음). 시간 0 = 빨리 감기 없음, 현재 시각으로 새로고침.</string>
     <string name="wx_nearby_worldbook_confirm">새로고침 시작</string>
     <string name="wx_map_menu_context">지도 컨텍스트 주입</string>
     <string name="wx_map_ctx_title">지도 컨텍스트 주입</string>
