@@ -513,6 +513,8 @@ internal object WechatActivityOps {
             groupName = activity.title,
             memberIds = memberIds,
             messages = messages,
+            // 动态创建的活动群默认开「AI 帮我想回复」（2026-12-28）；手动建群不默认开。
+            topicCards = true,
         )
         return data.copy(
             chats = data.chats + chat,

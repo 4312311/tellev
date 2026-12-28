@@ -34,6 +34,9 @@ internal object NearbyChatStore {
                     nearbyPersonId = view.personId,
                     nearbyMeta = meta,
                     messages = view.messages,
+                    // 临时会话默认开「AI 帮我想回复」（2026-12-28）：窗口级开关显式置开，
+                    // 不落全局默认（false）。用户可 ⋯ 菜单关。
+                    topicCards = true,
                 ),
             )
         } else {
@@ -65,6 +68,8 @@ internal object NearbyChatStore {
                     nearbyPersonId = view.personId,
                     nearbyMeta = view.toMeta(),
                     messages = view.messages,
+                    // 同 put：临时会话默认开「AI 帮我想回复」。
+                    topicCards = true,
                 )
             } else {
                 existing.copy(messages = view.messages, nearbyMeta = view.toMeta())
