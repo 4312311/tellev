@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -169,6 +170,13 @@ internal fun WechatNearbyPage(
             if (page != tab) tab = page
         }
     }
+    // 轻划翻页（2026-12-28 用户反馈）：默认距离门槛是半屏，轻轻一划卡在甩速阈值边界上
+    // 时过时不过；降到 0.25 —— 拖过四分之一屏就翻，更轻的甩动仍按甩速判定。顶部高亮跟手
+    // 滑块保留原样（只是让失败的滑动更容易被看见而已）。
+    val pagerFling = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapPositionalThreshold = 0.25f,
+    )
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var profilePersonId by rememberSaveable { mutableStateOf<String?>(null) }
     // 统一朋友圈个人页：陌生人读 person.moments；转正者读主流（contactId 模式）。
@@ -402,8 +410,10 @@ internal fun WechatNearbyPage(
                 },
             )
             // 两页签支持任意位置左右滑动切换（2026-12-26，替代原 AnimatedContent 硬切）。
+            // flingBehavior 见上方：距离门槛降到 0.25，轻划也稳定翻页（2026-12-28）。
             HorizontalPager(
                 state = pagerState,
+                flingBehavior = pagerFling,
                 modifier = Modifier.fillMaxSize(),
             ) { shownTab ->
             if (shownTab == 1) {
