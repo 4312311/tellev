@@ -2905,6 +2905,11 @@
     <string name="wx_inject_scope_story">본편 요청 속 WeChat 내용({{wx...}})에 적용. WeChat 쪽 답장은 바뀌지 않습니다.</string>
     <string name="wx_inject_scope_media">채팅, 모멘츠, 모듈 작업의 이미지/영상 프롬프트에 적용. 모듈 작업도 여기의 스위치와 개수를 따릅니다.</string>
     <string name="wx_activity_building_group">그룹 만드는 중…</string>
+    <string name="wx_activity_full_tag">정원 마감</string>
+    <string name="wx_activity_members_title">참가 멤버</string>
+    <string name="wx_activity_role_host">주최</string>
+    <string name="wx_activity_role_me">나</string>
+    <string name="wx_activity_role_joined">참가</string>
     <string name="wx_branch_banner_msg">%1$s의 채팅은 본편에 주입되지 않습니다(스토리 브랜치 미병합)</string>
     <string name="wx_branch_banner_view">보기</string>
     <string name="wx_branch_banner_dialog_title">스토리 브랜치 상태</string>

@@ -126,6 +126,8 @@ internal fun WechatNearbyPage(
     onOpenLocation: (String) -> Unit = {},
     /** 地图还没生成时弹窗里的「去地图」：交给宿主打开地图页生成一次。 */
     onOpenMap: () -> Unit = {},
+    /** 活动参与人里的纯好友联系人：交给宿主打开联系人资料页（屏幕级推层，盖在本页上）。 */
+    onOpenContactProfile: (String) -> Unit = {},
 ) {
     val module = viewModel.nearbyModule
     // 「刷新世界书陌生人」点按钮时先查世界书指纹（§2.5，suspend）用的协程域。
@@ -374,7 +376,13 @@ internal fun WechatNearbyPage(
                 modifier = Modifier.fillMaxSize(),
             ) { shownTab ->
             if (shownTab == 1) {
-                WxLocalFeedTab(viewModel, onEncounterOpening = onStoryInput, onOpenChat = onOpenChat, onOpenStoryBranch = onOpenStoryBranch)
+                WxLocalFeedTab(
+                    viewModel,
+                    onEncounterOpening = onStoryInput,
+                    onOpenChat = onOpenChat,
+                    onOpenStoryBranch = onOpenStoryBranch,
+                    onOpenContactProfile = onOpenContactProfile,
+                )
             } else if (localPeople.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(

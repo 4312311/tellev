@@ -2908,6 +2908,11 @@ object S {
     const val wx_inject_scope_story = "wx_inject_scope_story"
     const val wx_inject_scope_media = "wx_inject_scope_media"
     const val wx_activity_building_group = "wx_activity_building_group"
+    const val wx_activity_full_tag = "wx_activity_full_tag"
+    const val wx_activity_members_title = "wx_activity_members_title"
+    const val wx_activity_role_host = "wx_activity_role_host"
+    const val wx_activity_role_me = "wx_activity_role_me"
+    const val wx_activity_role_joined = "wx_activity_role_joined"
     const val wx_branch_banner_msg = "wx_branch_banner_msg"
     const val wx_branch_banner_view = "wx_branch_banner_view"
     const val wx_branch_banner_dialog_title = "wx_branch_banner_dialog_title"
@@ -2936,7 +2941,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2924).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2929).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5870,6 +5875,11 @@ object S {
         "wx_inject_scope_story" to R.string.wx_inject_scope_story,
         "wx_inject_scope_media" to R.string.wx_inject_scope_media,
         "wx_activity_building_group" to R.string.wx_activity_building_group,
+        "wx_activity_full_tag" to R.string.wx_activity_full_tag,
+        "wx_activity_members_title" to R.string.wx_activity_members_title,
+        "wx_activity_role_host" to R.string.wx_activity_role_host,
+        "wx_activity_role_me" to R.string.wx_activity_role_me,
+        "wx_activity_role_joined" to R.string.wx_activity_role_joined,
         "wx_branch_banner_msg" to R.string.wx_branch_banner_msg,
         "wx_branch_banner_view" to R.string.wx_branch_banner_view,
         "wx_branch_banner_dialog_title" to R.string.wx_branch_banner_dialog_title,
@@ -5893,7 +5903,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2924).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2929).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8827,6 +8837,11 @@ object S {
         "wx_inject_scope_story" to "只作用于正文请求里的微信内容（{{wx...}}），不改变微信侧回复",
         "wx_inject_scope_media" to "作用于聊天、朋友圈与模块任务里的图片 / 视频提示词；模块任务也按这里的开关和条数",
         "wx_activity_building_group" to "建群中…",
+        "wx_activity_full_tag" to "已满员",
+        "wx_activity_members_title" to "参与名单",
+        "wx_activity_role_host" to "发起人",
+        "wx_activity_role_me" to "我",
+        "wx_activity_role_joined" to "已报名",
         "wx_branch_banner_msg" to "%1\$s 的聊天暂不注入正文（剧情分支未合并）",
         "wx_branch_banner_view" to "查看",
         "wx_branch_banner_dialog_title" to "剧情分支状态",

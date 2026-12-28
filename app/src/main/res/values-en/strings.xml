@@ -2905,6 +2905,11 @@
     <string name="wx_inject_scope_story">Applies to WeChat content in story requests ({{wx...}}); does not change WeChat-side replies.</string>
     <string name="wx_inject_scope_media">Applies to image/video prompts in chat, Moments and module tasks; module tasks also follow this switch and count.</string>
     <string name="wx_activity_building_group">Creating group…</string>
+    <string name="wx_activity_full_tag">Full</string>
+    <string name="wx_activity_members_title">Participants</string>
+    <string name="wx_activity_role_host">Host</string>
+    <string name="wx_activity_role_me">Me</string>
+    <string name="wx_activity_role_joined">Joined</string>
     <string name="wx_branch_banner_msg">%1$s\'s chats are not injected into the main story (story branch unmerged)</string>
     <string name="wx_branch_banner_view">View</string>
     <string name="wx_branch_banner_dialog_title">Story branch status</string>

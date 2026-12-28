@@ -665,6 +665,8 @@ private fun WechatScreenContent(
                     showNearby = false
                     showMap = true
                 },
+                // 活动参与人里的纯好友联系人：资料页是屏幕级推层，盖在附近页上（本层不用收）。
+                onOpenContactProfile = { profileContactId = it },
             )
         }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。

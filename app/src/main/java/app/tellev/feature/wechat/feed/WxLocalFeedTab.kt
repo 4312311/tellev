@@ -28,6 +28,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,9 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tellev.R
+import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocalFeedOps
+import app.tellev.core.wechat.WechatRoutine
 import app.tellev.core.wechat.WxActivity
 import app.tellev.feature.wechat.Wx
 import app.tellev.feature.wechat.WxActionSheet
@@ -53,6 +56,8 @@ import app.tellev.feature.wechat.WxTextButton
 import app.tellev.feature.wechat.WxTextField
 import app.tellev.feature.wechat.WechatViewModel
 import app.tellev.feature.wechat.greeting.WxGreetingWindow
+import app.tellev.feature.wechat.nearby.WxNearbyProfileSheet
+import app.tellev.feature.wechat.nearby.wxNearbyTagState
 
 /**
  * 附近的人页的第二段 tab「附近动态」（M6；设计纪要 §7 / §9 / §15.4）。
@@ -69,6 +74,8 @@ internal fun WxLocalFeedTab(
     onOpenChat: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 活动参与人里的纯好友联系人（没附近档案）：交给宿主打开联系人资料页（屏幕级推层）。 */
+    onOpenContactProfile: (String) -> Unit = {},
 ) {
     val module = viewModel.feedModule
     val data by viewModel.data.collectAsState()
@@ -84,15 +91,33 @@ internal fun WxLocalFeedTab(
     var greetingPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var publishDialog by rememberSaveable { mutableStateOf(false) }
     var pickActivityId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 活动详情页与档案面板（2026-12-28）：整卡点开详情，详情/卡上点头像看人。
+    // 详情层退场动画期间用最后一次的非空 id 撑住滑完（同 WechatScreen 资料页的做法）。
+    var detailActivityId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastDetailActivityId by remember { mutableStateOf<String?>(null) }
+    var profilePersonId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 打招呼层开着时返回键先关它（页面在 WechatScreen 的 SlideOver 里组合得更晚，BackHandler 优先）。
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
+    // 详情页 / 档案面板开着时返回键先关自己（后组合的优先）。
+    BackHandler(enabled = detailActivityId != null) { detailActivityId = null }
+    BackHandler(enabled = profilePersonId != null) { profilePersonId = null }
 
     // 进 tab：只做本地活动状态流转，不发任何请求；动态墙 / 配图全部由「刷新」手动触发。
     LaunchedEffect(Unit) { module.openFeed() }
     // 从动态卡打开某个人的打招呼会话，同样算「看过」→ 清该人的「新」角标。
     LaunchedEffect(greetingPersonId) {
         greetingPersonId?.let(viewModel.nearbyModule::markNearbyPersonSeen)
+    }
+
+    // 点成员头像：有附近档案的开档案面板；纯好友联系人开联系人资料页；「我」/已注销不可点。
+    val openMember: (WxActivityMember) -> Unit = { member ->
+        val person = member.person
+        if (person != null) {
+            profilePersonId = person.id
+        } else {
+            member.contact?.let { onOpenContactProfile(it.id) }
+        }
     }
 
     val posts = data.localFeed?.posts.orEmpty()
@@ -188,6 +213,9 @@ internal fun WxLocalFeedTab(
                             onOnsite = { module.goOnsite(activity.id, onEncounterOpening) },
                             onOpenGroup = { if (activity.groupId.isNotBlank()) onOpenChat(activity.groupId) },
                             onEnd = { module.endActivity(activity.id) },
+                            onOpenDetail = { detailActivityId = activity.id },
+                            members = activityMembers(data, activity),
+                            onMember = openMember,
                         )
                     }
                 }
@@ -259,11 +287,66 @@ internal fun WxLocalFeedTab(
             }
         }
 
+        // 活动详情页（2026-12-28）：整卡点开；支持右滑返回。
+        if (detailActivityId != null) lastDetailActivityId = detailActivityId
+        WxSlideOver(visible = detailActivityId != null, swipeBack = { detailActivityId = null }) {
+            val shownActivity = activities.firstOrNull { it.id == (detailActivityId ?: lastDetailActivityId) }
+            if (shownActivity != null) {
+                WxActivityDetailPage(
+                    data = data,
+                    activity = shownActivity,
+                    onBack = { detailActivityId = null },
+                    onMember = openMember,
+                )
+            } else if (lastDetailActivityId != null) {
+                // 活动被结束/清掉后残留在退场动画里：当场收掉，别卡住。
+                LaunchedEffect(lastDetailActivityId) { detailActivityId = null }
+            }
+        }
+
         // 打招呼临时会话（M5 的窗口；层内再推一层 SlideOver，不碰 WechatScreen）。
         WxSlideOver(visible = greetingPersonId != null) {
             val personId = greetingPersonId
             if (personId != null) {
                 WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
+            }
+        }
+
+        // 附近档案面板（2026-12-28：详情页/卡上点头像的「看人」出口）。
+        // 组合在详情层之后 = 盖在最上面；自己画遮罩，不用包 SlideOver。
+        profilePersonId?.let { personId ->
+            val person = data.nearbyPeople.firstOrNull { it.id == personId }
+            if (person != null) {
+                // V4 §2.3：作息回落只影响 UI 呈现（提示词组装直读存档值）。
+                val effective = WechatRoutine.effectiveNearby(data, person, data.nowMillis)
+                val shownPlace = effective?.first ?: person.placeName
+                WxNearbyProfileSheet(
+                    person = person,
+                    placeName = map?.places?.firstOrNull { it.name == shownPlace }?.displayName.orEmpty(),
+                    statusText = effective?.second,
+                    tags = wxNearbyTagState(data, person),
+                    knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
+                    knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
+                    newPosts = person.changeMark?.newPosts ?: 0,
+                    onDismiss = { profilePersonId = null },
+                    onGreet = {
+                        profilePersonId = null
+                        greetingPersonId = person.id
+                    },
+                    onOpenChat = if (person.promotedContactId != null) {
+                        {
+                            profilePersonId = null
+                            person.promotedContactId?.let { contactId ->
+                                viewModel.openSingleChat(contactId) { chatId -> onOpenChat(chatId) }
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            } else {
+                // 档案被删：当场收掉。
+                LaunchedEffect(personId) { profilePersonId = null }
             }
         }
 }

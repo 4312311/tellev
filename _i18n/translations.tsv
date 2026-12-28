@@ -2905,6 +2905,11 @@ wx_activity_gender_male	Men only	男性のみ	남성만
 wx_activity_gender_female	Women only	女性のみ	여성만
 wx_activity_gender_ratio	By ratio	比率指定	비율 지정
 wx_activity_gender_ratio_fmt	Men %1$d : Women %2$d	男 %1$d : 女 %2$d	남 %1$d : 여 %2$d
+wx_activity_full_tag	Full	満員	정원 마감
+wx_activity_members_title	Participants	参加メンバー	참가 멤버
+wx_activity_role_host	Host	主催	주최
+wx_activity_role_me	Me	自分	나
+wx_activity_role_joined	Joined	参加済み	참가
 wx_branch_banner_msg	%1$s's chats are not injected into the main story (story branch unmerged)	%1$s のチャットは本編に注入されません（ストーリーブランチ未統合）	%1$s의 채팅은 본편에 주입되지 않습니다(스토리 브랜치 미병합)
 wx_branch_banner_view	View	表示	보기
 wx_branch_banner_dialog_title	Story branch status	ストーリーブランチの状態	스토리 브랜치 상태

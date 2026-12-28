@@ -2905,6 +2905,11 @@
     <string name="wx_inject_scope_story">只作用于正文请求里的微信内容（{{wx...}}），不改变微信侧回复</string>
     <string name="wx_inject_scope_media">作用于聊天、朋友圈与模块任务里的图片 / 视频提示词；模块任务也按这里的开关和条数</string>
     <string name="wx_activity_building_group">建群中…</string>
+    <string name="wx_activity_full_tag">已满员</string>
+    <string name="wx_activity_members_title">参与名单</string>
+    <string name="wx_activity_role_host">发起人</string>
+    <string name="wx_activity_role_me">我</string>
+    <string name="wx_activity_role_joined">已报名</string>
     <string name="wx_branch_banner_msg">%1$s 的聊天暂不注入正文（剧情分支未合并）</string>
     <string name="wx_branch_banner_view">查看</string>
     <string name="wx_branch_banner_dialog_title">剧情分支状态</string>

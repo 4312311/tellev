@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatTimeFormat
 import app.tellev.core.wechat.WxActivity
 import app.tellev.feature.wechat.Wx
+import app.tellev.feature.wechat.WxDim
 
 /**
  * 活动区的卡片与小组件（M6；设计纪要 §9；2026-12-25 卡片化改版）：
@@ -46,12 +48,15 @@ import app.tellev.feature.wechat.Wx
  * 报名进度（已报名 N/M + 百分比 + 细进度条）/ 按钮分级。
  */
 
-/** 活动状态 → 本地化标签与颜色。 */
+/** 活动状态 → 本地化标签与颜色（2026-12-28：报名中但人已齐 → 「已满员」，不再误报报名中）。 */
 @Composable
-private fun activityStatus(activity: WxActivity): Pair<String, Color> =
-    when (activity.status) {
-        WechatActivityOps.STATUS_LIVE -> stringResource(R.string.wx_activity_live_tag) to Wx.brand
-        WechatActivityOps.STATUS_ENDED -> stringResource(R.string.wx_activity_ended_tag) to Wx.fg2
+internal fun activityStatus(activity: WxActivity, full: Boolean): Pair<String, Color> =
+    when {
+        activity.status == WechatActivityOps.STATUS_LIVE ->
+            stringResource(R.string.wx_activity_live_tag) to Wx.brand
+        activity.status == WechatActivityOps.STATUS_ENDED ->
+            stringResource(R.string.wx_activity_ended_tag) to Wx.fg2
+        full -> stringResource(R.string.wx_activity_full_tag) to Wx.brand
         else -> stringResource(R.string.wx_activity_open_tag) to Wx.orange
     }
 
@@ -69,27 +74,23 @@ internal fun WxActivityCard(
     onOnsite: () -> Unit,
     onOpenGroup: () -> Unit,
     onEnd: () -> Unit,
+    /** 整卡点击 → 活动详情页（成员头像行同走这里，按钮各自吃掉点击不冒泡）。 */
+    onOpenDetail: () -> Unit = {},
+    /** 卡上成员名单（发起人 / 我 / 参与者，展示序）；点头像回调 [onMember]。 */
+    members: List<WxActivityMember> = emptyList(),
+    onMember: (WxActivityMember) -> Unit = {},
     /** 这张卡的建群请求正在跑：按钮置灰、显示「建群中…」，点过就有反馈。 */
     building: Boolean = false,
 ) {
-    val (statusLabel, statusColor) = activityStatus(activity)
     // 2026-12-26：人数口径统一用 joinedCount（参与者 + 发起人/用户席位）；满员后召集置灰、
     // 建活动群改成实心绿底 + 呼吸闪烁（比灰描边醒目），点击建群后置灰到请求结束。
     val capacity = activity.maxPeople.coerceAtLeast(1)
     val joined = WechatActivityOps.joinedCount(activity)
     val full = joined >= capacity
+    val (statusLabel, statusColor) = activityStatus(activity, full)
     val pct = (joined * 100 / capacity).coerceIn(0, 100)
     // 召集性别要求（2026-12-26）：发布时选的，显示在 meta 行让用户记得这次的要求。
-    val genderText = when (WechatActivityOps.normalizeGenderFilter(activity.genderFilter)) {
-        WechatActivityOps.GENDER_MALE_ONLY -> stringResource(R.string.wx_activity_gender_male)
-        WechatActivityOps.GENDER_FEMALE_ONLY -> stringResource(R.string.wx_activity_gender_female)
-        WechatActivityOps.GENDER_RATIO -> {
-            // 与召集提示词共用同一份收敛后的比例，卡片和 AI 收到的数字不会对不上。
-            val (male, female) = WechatActivityOps.genderRatio(activity)
-            stringResource(R.string.wx_activity_gender_ratio_fmt, male, female)
-        }
-        else -> null
-    }
+    val genderText = genderRequirementText(activity)
     val guideBlink by rememberInfiniteTransition(label = "activity-full-guide").animateFloat(
         initialValue = 1f,
         targetValue = 0.55f,
@@ -100,6 +101,8 @@ internal fun WxActivityCard(
         Modifier
             .fillMaxWidth()
             .background(Wx.bg2, RoundedCornerShape(14.dp))
+            // 整卡可点进详情（2026-12-28）；下面按钮/头像各自消费点击，不会误触详情。
+            .clickable(onClick = onOpenDetail)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -174,6 +177,28 @@ internal fun WxActivityCard(
                     .background(Wx.brand, RoundedCornerShape(2.dp)),
             )
         }
+        // 成员头像行（2026-12-28）：报名了谁一眼可见，空席位画虚线框；点头像直接看人。
+        if (activity.status != WechatActivityOps.STATUS_ENDED && (members.isNotEmpty() || capacity - joined > 0)) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                members.forEach { member ->
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clickable(enabled = !member.gone) { onMember(member) },
+                    ) {
+                        MemberAvatar(member = member, size = 30.dp)
+                    }
+                }
+                repeat((capacity - joined).coerceAtLeast(0)) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .border(1.dp, Wx.line, RoundedCornerShape(WxDim.AVATAR_CORNER.dp)),
+                    )
+                }
+            }
+        }
         if (activity.status != WechatActivityOps.STATUS_ENDED) {
             Spacer(Modifier.height(10.dp))
             // 按钮分级（2026-12-25）：召集 / 去现场 = 实心绿主操作；手动选人 / 建活动群 = 灰描边；
@@ -184,7 +209,9 @@ internal fun WxActivityCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (activity.groupId.isNotBlank()) {
-                    // 群已建：状态标签 + 进群入口（打开活动群聊窗口）。
+                    // 群已建：状态标签 + 进群入口。2026-12-28 把「结束」挪到行首、「发消息」
+                    // 垫底——结束原本正落在建群按钮的位置，建完群手一滑就误触终止活动。
+                    EndPill(stringResource(R.string.wx_activity_end), onClick = onEnd)
                     Text(
                         stringResource(R.string.wx_activity_group_tag),
                         fontSize = 12.sp,
@@ -193,6 +220,9 @@ internal fun WxActivityCard(
                             .background(Wx.brand.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
+                    if (activity.status == WechatActivityOps.STATUS_LIVE) {
+                        ActivityPill(stringResource(R.string.wx_activity_onsite), primary = true, onClick = onOnsite)
+                    }
                     ActivityPill(stringResource(R.string.wx_feed_message), primary = false, onClick = onOpenGroup)
                 } else {
                     // 满员后召集不可点（省一次白跑的 AI 请求）；建活动群在满员时呼吸闪烁引导。
@@ -217,11 +247,11 @@ internal fun WxActivityCard(
                             modifier = if (full && !building) Modifier.alpha(guideBlink) else Modifier,
                         )
                     }
+                    if (activity.status == WechatActivityOps.STATUS_LIVE) {
+                        ActivityPill(stringResource(R.string.wx_activity_onsite), primary = true, onClick = onOnsite)
+                    }
+                    EndPill(stringResource(R.string.wx_activity_end), onClick = onEnd)
                 }
-                if (activity.status == WechatActivityOps.STATUS_LIVE) {
-                    ActivityPill(stringResource(R.string.wx_activity_onsite), primary = true, onClick = onOnsite)
-                }
-                EndPill(stringResource(R.string.wx_activity_end), onClick = onEnd)
             }
         }
     }

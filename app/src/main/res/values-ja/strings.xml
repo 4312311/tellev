@@ -2905,6 +2905,11 @@
     <string name="wx_inject_scope_story">本編リクエスト内の WeChat 内容（{{wx...}}）に適用。WeChat 側の返信は変わりません。</string>
     <string name="wx_inject_scope_media">チャット、モーメンツ、モジュールタスクの画像/動画プロンプトに適用。モジュールタスクもここのスイッチと件数に従います。</string>
     <string name="wx_activity_building_group">グループ作成中…</string>
+    <string name="wx_activity_full_tag">満員</string>
+    <string name="wx_activity_members_title">参加メンバー</string>
+    <string name="wx_activity_role_host">主催</string>
+    <string name="wx_activity_role_me">自分</string>
+    <string name="wx_activity_role_joined">参加済み</string>
     <string name="wx_branch_banner_msg">%1$s のチャットは本編に注入されません（ストーリーブランチ未統合）</string>
     <string name="wx_branch_banner_view">表示</string>
     <string name="wx_branch_banner_dialog_title">ストーリーブランチの状態</string>
