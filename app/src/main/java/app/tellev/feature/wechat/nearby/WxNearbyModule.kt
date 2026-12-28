@@ -65,9 +65,13 @@ internal fun nearbyRefreshCandidates(data: WechatData): List<WxNearbyPerson> =
 internal fun nearbyRefreshDefaultKept(candidates: List<WxNearbyPerson>): Set<String> =
     candidates.filter { it.interacted || it.tags.isNotEmpty() }.map { it.id }.toSet()
 
-/** 确认后自动打「保留」标签的：被保留、原本既没互动又没标签的（下次默认继续保留）。 */
+/**
+ * 确认后自动打「保留」标签的：被保留、原本既没互动又没标签的（下次默认继续保留）。
+ * 用户手动删过「保留」（[WxNearbyPerson.keepSuppressed]）的人不再自动补（2026-12-28）。
+ */
 internal fun nearbyRefreshAutoKeepTags(candidates: List<WxNearbyPerson>, kept: Set<String>): Set<String> =
-    candidates.filter { it.id in kept && !it.interacted && it.tags.isEmpty() }.map { it.id }.toSet()
+    candidates.filter { it.id in kept && !it.interacted && it.tags.isEmpty() && !it.keepSuppressed }
+        .map { it.id }.toSet()
 
 /** 时间快进控件的默认时长（分钟；V4 §1.1：滚轮默认停在 1:00）。 */
 internal const val WX_NEARBY_DEFAULT_ELAPSED_MINUTES = 60L
@@ -115,6 +119,7 @@ internal const val NEARBY_CAT_ALL = "all"
 internal const val NEARBY_CAT_NEW = "new"
 internal const val NEARBY_CAT_CHATTED = "chatted"
 internal const val NEARBY_CAT_NEW_GREETING = "new_greeting"
+internal const val NEARBY_CAT_AWAITING = "awaiting"
 internal const val NEARBY_CAT_PROMOTED = "promoted"
 
 /** 分类下的人数（chips 上的角标数；按列表口径去重后统计）。 */
@@ -122,6 +127,7 @@ internal fun nearbyCategoryCounts(data: WechatData, people: List<WxNearbyPerson>
     NEARBY_CAT_NEW to people.count { it.isNew },
     NEARBY_CAT_CHATTED to people.count { nearbyHasReplied(data, it) },
     NEARBY_CAT_NEW_GREETING to people.count { nearbyIsNewGreeting(data, it) },
+    NEARBY_CAT_AWAITING to people.count { nearbyAwaitingReply(data, it) },
     NEARBY_CAT_PROMOTED to people.count { it.promotedContactId != null },
 )
 
@@ -145,7 +151,8 @@ internal fun nearbyIsNewGreeting(data: WechatData, person: WxNearbyPerson): Bool
 
 /**
  * 「待回复」：对方打过招呼、user 还没回，但已经把招呼看过了（新招呼看过后剩下的状态）。
- * 只用于卡片名称旁的灰色标签，不建独立过滤分类；会话已结束（拒绝/拒加好友）的不算。
+ * 2026-12-28 起既是卡片名称旁的灰色标签，也是独立过滤分类（新招呼看完没回就落到这里）；
+ * 会话已结束（拒绝/拒加好友）的不算。
  */
 internal fun nearbyAwaitingReply(data: WechatData, person: WxNearbyPerson): Boolean =
     person.promotedContactId == null &&
@@ -171,7 +178,9 @@ internal data class WxNearbyTagState(
     val awaitingReply: Boolean = false,
     /** 回过 → 「聊过」（灰）。 */
     val hasReplied: Boolean = false,
-    /** changeMark.newPosts → 「新朋友圈 ×N」。 */
+    /** tags 含「保留」（2026-12-28 从「我的标签」行挪到状态标签行，可点 × 删除）。 */
+    val keep: Boolean = false,
+    /** changeMark.newPosts → 「新朋友圈 +N」。 */
     val newPosts: Int = 0,
 )
 
@@ -200,6 +209,7 @@ internal fun wxNearbyTagState(data: WechatData, person: WxNearbyPerson): WxNearb
         newReplyCount = if (unread > 0 && (promoted || replied)) unread else 0,
         awaitingReply = nearbyAwaitingReply(data, person),
         hasReplied = replied,
+        keep = WX_NEARBY_KEEP_TAG in person.tags,
         newPosts = person.changeMark?.newPosts ?: 0,
     )
 }
@@ -218,6 +228,7 @@ internal fun nearbyInCategory(data: WechatData, person: WxNearbyPerson, category
         NEARBY_CAT_NEW -> person.isNew
         NEARBY_CAT_CHATTED -> nearbyHasReplied(data, person)
         NEARBY_CAT_NEW_GREETING -> nearbyIsNewGreeting(data, person)
+        NEARBY_CAT_AWAITING -> nearbyAwaitingReply(data, person)
         NEARBY_CAT_PROMOTED -> person.promotedContactId != null
         else -> true
     }
@@ -588,10 +599,38 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     fun setPersonTags(personId: String, tags: List<String>) {
         host.scope.launch {
             host.updatePhone { current ->
+                val clean = tags.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }.distinct()
                 current.copy(
                     nearbyPeople = current.nearbyPeople.map {
                         if (it.id == personId) {
-                            it.copy(tags = tags.map { t -> t.trim() }.filter { t -> t.isNotEmpty() }.distinct())
+                            // 手动重新加回「保留」→ 解除删除留下的抑制（2026-12-28）。
+                            it.copy(
+                                tags = clean,
+                                keepSuppressed = if (WX_NEARBY_KEEP_TAG in clean) false else it.keepSuppressed,
+                            )
+                        } else {
+                            it
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * 点「保留」标签上的 × 删除它（2026-12-28）：只删这个标签并记下抑制——
+     * 换一批不再默认勾选、也不再自动补回「保留」；其他标签不动。
+     */
+    fun dismissKeepTag(personId: String) {
+        host.scope.launch {
+            host.updatePhone { current ->
+                current.copy(
+                    nearbyPeople = current.nearbyPeople.map {
+                        if (it.id == personId) {
+                            it.copy(
+                                tags = it.tags.filter { tag -> tag != WX_NEARBY_KEEP_TAG },
+                                keepSuppressed = true,
+                            )
                         } else {
                             it
                         }

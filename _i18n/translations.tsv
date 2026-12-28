@@ -2397,6 +2397,7 @@ wx_map_unit_li	%1$s li	%1$s 里	%1$s 리
 wx_map_filter_all	All	すべて	전체
 wx_map_filter_people_count	People %1$d	キャラ %1$d	캐릭터 %1$d
 wx_map_filter_home	Home	家	집
+wx_map_filter_chip	Filter	絞り込み	필터
 wx_map_home_tag	Home	家	집
 wx_map_fallback_whole	Coordinates fully auto-corrected	座標を全体フォールバックで修正しました	좌표 전체 자동 보정됨
 wx_map_fallback_fixed	Some coordinates corrected	一部の座標を修正しました	일부 좌표 보정됨
@@ -2545,7 +2546,7 @@ wx_nearby_change_part_mood	%1$d people changed mood	%1$d 人の気分が変化	�
 wx_nearby_change_part_move	%1$d people moved	%1$d 人が場所を移動	장소를 옮긴 %1$d명
 wx_nearby_change_part_posts	%1$d new moments	新着投稿 %1$d 件	새 게시물 %1$d개
 wx_nearby_refresh_notice_title	People nearby updated	近くの人に更新があります	근처 사람 소식 업데이트
-wx_nearby_new_moments	New moments ×%1$d	新着投稿 ×%1$d	새 게시물 ×%1$d
+wx_nearby_new_moments	New moments +%1$d	新着投稿 +%1$d	새 게시물 +%1$d
 wx_nearby_new_moments_entry	Moments (%1$d new posts)	朋友圈を見る（新着 %1$d 件）	친구 소식 보기(새 게시물 %1$d개)
 wx_nearby_edge_setting	Gray / illegal people	グレー / 違法層	그레이 / 불법 인물
 wx_nearby_edge_hint	When off, people with an illegal underside are no longer generated; lawful promoters and sellers still appear	オフにすると違法性のある人物は生成されません（合法的な営業・勧誘は通常どおり出現します）	끄면 불법 성분이 있는 인물을 생성하지 않습니다. 합법적인 판매·영업은 그대로 등장합니다.

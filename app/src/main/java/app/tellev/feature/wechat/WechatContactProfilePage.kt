@@ -636,10 +636,10 @@ internal fun WechatContactProfilePage(
                                 .padding(vertical = 4.dp),
                         )
                     }
-                    // 头像下方的状态标签（2026-12-28）：世界书 / 新回复 N / 新朋友圈 ×N。
+                    // 头像下方的状态标签（2026-12-28）：世界书 / 新回复 N / 保留 / 新朋友圈 +N。
                     // 好友标签在本页冗余，新招呼 / 待回复 / 聊过归联系人流程，不在这里重复。
                     contactTags?.let { tags ->
-                        if (tags.worldBook || tags.newReplyCount > 0 || tags.newPosts > 0) {
+                        if (tags.worldBook || tags.newReplyCount > 0 || tags.keep || tags.newPosts > 0) {
                             Spacer(Modifier.height(10.dp))
                             WxNearbyTagFlow(
                                 tags.copy(
@@ -648,6 +648,9 @@ internal fun WechatContactProfilePage(
                                     awaitingReply = false,
                                     hasReplied = false,
                                 ),
+                                onRemoveKeep = linkedPerson?.let { person ->
+                                    { viewModel.nearbyModule.dismissKeepTag(person.id) }
+                                },
                             )
                         }
                     }

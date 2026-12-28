@@ -68,6 +68,8 @@ internal fun WxNearbyProfileSheet(
     statusText: String? = null,
     /** 状态标签（与列表卡片同一套 [WxNearbyTagState]，2026-12-28）。 */
     tags: WxNearbyTagState = WxNearbyTagState(),
+    /** 点「保留」标签上的 × 删掉它（2026-12-28；null = 不可删）。 */
+    onRemoveKeep: (() -> Unit)? = null,
 ) {
     val promoted = person.promotedContactId != null
     val profile = person.profile
@@ -137,7 +139,7 @@ internal fun WxNearbyProfileSheet(
                             WxGenderBadge(person.gender, Modifier.padding(start = 8.dp))
                         }
                         // 名称 + 性别行后渲染同一排状态标签（2026-12-28：面板此前没有任何标签）。
-                        WxNearbyTagFlow(tags, Modifier.padding(top = 4.dp))
+                        WxNearbyTagFlow(tags, Modifier.padding(top = 4.dp), onRemoveKeep = onRemoveKeep)
                         Text(
                             placeName.ifBlank { stringResource(R.string.wx_nearby_unknown_place) },
                             fontSize = 13.sp,
@@ -275,11 +277,12 @@ internal fun WxNearbyProfileSheet(
                         )
                     }
                 }
-                // 我的标签。
-                if (person.tags.isNotEmpty()) {
+                // 我的标签（「保留」在名称行状态标签里，不在这里重复，2026-12-28）。
+                val customTags = person.tags.filter { it != WX_NEARBY_KEEP_TAG }
+                if (customTags.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        person.tags.forEach { tag -> NearbyTag(text = tag, color = Wx.brand) }
+                        customTags.forEach { tag -> NearbyTag(text = tag, color = Wx.brand) }
                     }
                 }
                 // 「看朋友圈」入口（V2 §7.3；V6 §5.6：有新帖时变「看朋友圈（N 条新帖）」并带红点；

@@ -2418,6 +2418,7 @@ object S {
     const val wx_map_filter_all = "wx_map_filter_all"
     const val wx_map_filter_people_count = "wx_map_filter_people_count"
     const val wx_map_filter_home = "wx_map_filter_home"
+    const val wx_map_filter_chip = "wx_map_filter_chip"
     const val wx_map_home_tag = "wx_map_home_tag"
     const val wx_map_fallback_whole = "wx_map_fallback_whole"
     const val wx_map_fallback_fixed = "wx_map_fallback_fixed"
@@ -2944,7 +2945,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2932).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2933).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5386,6 +5387,7 @@ object S {
         "wx_map_filter_all" to R.string.wx_map_filter_all,
         "wx_map_filter_people_count" to R.string.wx_map_filter_people_count,
         "wx_map_filter_home" to R.string.wx_map_filter_home,
+        "wx_map_filter_chip" to R.string.wx_map_filter_chip,
         "wx_map_home_tag" to R.string.wx_map_home_tag,
         "wx_map_fallback_whole" to R.string.wx_map_fallback_whole,
         "wx_map_fallback_fixed" to R.string.wx_map_fallback_fixed,
@@ -5672,9 +5674,9 @@ object S {
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
-        "wx_branch_list_empty" to R.string.wx_branch_list_empty,
     )
     private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_branch_list_empty" to R.string.wx_branch_list_empty,
         "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
         "wx_branch_create_title" to R.string.wx_branch_create_title,
         "wx_branch_create_base" to R.string.wx_branch_create_base,
@@ -5909,7 +5911,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2932).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2933).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8351,6 +8353,7 @@ object S {
         "wx_map_filter_all" to "全部",
         "wx_map_filter_people_count" to "仅角色 %1\$d",
         "wx_map_filter_home" to "家",
+        "wx_map_filter_chip" to "筛选",
         "wx_map_home_tag" to "家",
         "wx_map_fallback_whole" to "坐标已整图兜底",
         "wx_map_fallback_fixed" to "部分坐标已修正",
@@ -8499,7 +8502,7 @@ object S {
         "wx_nearby_change_part_move" to "%1\$d 人换了地点",
         "wx_nearby_change_part_posts" to "%1\$d 条新朋友圈",
         "wx_nearby_refresh_notice_title" to "附近的人有更新",
-        "wx_nearby_new_moments" to "新朋友圈 ×%1\$d",
+        "wx_nearby_new_moments" to "新朋友圈 +%1\$d",
         "wx_nearby_new_moments_entry" to "看朋友圈（%1\$d 条新帖）",
         "wx_nearby_edge_setting" to "灰色/违法人群",
         "wx_nearby_edge_hint" to "关闭后不再生成带违法成分的人；推销、微商等合法营生照常出现",
@@ -8637,9 +8640,9 @@ object S {
         "wx_time_behind_fix" to "以微信时间为准",
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
-        "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
         "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",
         "wx_branch_create_title" to "剧情分支 · 创建",
         "wx_branch_create_base" to "正文会话",

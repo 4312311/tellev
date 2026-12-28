@@ -76,7 +76,9 @@ import app.tellev.core.wechat.NearbyChatStore
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
 import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
 import app.tellev.core.wechat.WX_CHAT_SINGLE
+import app.tellev.core.wechat.WX_TIER_TEXT
 import app.tellev.core.wechat.branchProtagonistTargets
+import app.tellev.core.wechat.normalizeTier
 import app.tellev.core.wechat.WechatGreetingOps
 import app.tellev.core.wechat.WechatNearbyGenerator
 import app.tellev.core.wechat.WechatPromptKit
@@ -498,6 +500,7 @@ internal fun WechatNearbyPage(
                             } else {
                                 null
                             },
+                            onRemoveKeep = { module.dismissKeepTag(person.id) },
                         )
                     }
                     item(key = "entries") {
@@ -609,6 +612,7 @@ internal fun WechatNearbyPage(
                 knockReason = NearbyChatStore.view(data, person.id)?.knockReason.orEmpty(),
                 knockFallback = NearbyChatStore.view(data, person.id)?.knockFallback == true,
                 newPosts = person.changeMark?.newPosts ?: 0,
+                onRemoveKeep = { module.dismissKeepTag(person.id) },
                 onDismiss = { profilePersonId = null },
                 onGreet = {
                     profilePersonId = null
@@ -808,9 +812,13 @@ internal fun WechatNearbyPage(
         )
     }
 
+    // 文字版没有头像提示词，也没有配图：两个刷新弹窗的「同时重新生成头像」整块不给（2026-12-28）。
+    val avatarRegenAvailable = normalizeTier(settings.contentTier) != WX_TIER_TEXT
+
     if (worldbookDialog) {
         NearbyWorldbookDialog(
             people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
+            allowAvatarRegen = avatarRegenAvailable,
             onDismiss = { worldbookDialog = false },
             onConfirm = { elapsedMinutes, refreshMoodsToo, regenIds, poses ->
                 module.refreshWorldbooks(elapsedMinutes, refreshMoodsToo, regenIds, poses)
@@ -822,6 +830,7 @@ internal fun WechatNearbyPage(
     if (moodOnlyDialog) {
         NearbyMoodOnlyDialog(
             people = data.nearbyPeople.filter { it.avatarPrompt.isNotBlank() },
+            allowAvatarRegen = avatarRegenAvailable,
             onDismiss = { moodOnlyDialog = false },
             onConfirm = { elapsedMinutes, regenIds, poses ->
                 module.refreshMoodsOnly(elapsedMinutes, regenIds, poses)
@@ -930,6 +939,7 @@ private fun PersonRow(
     onOpenLocation: () -> Unit,
     menuPersonId: (String) -> Unit,
     onOpenBranch: (() -> Unit)? = null,
+    onRemoveKeep: (() -> Unit)? = null,
 ) {
     WxNearbyPersonCard(
         person = person,
@@ -947,6 +957,7 @@ private fun PersonRow(
         onOpenChat = onOpenChat,
         onOpenLocation = onOpenLocation,
         onOpenBranch = onOpenBranch,
+        onRemoveKeep = onRemoveKeep,
     )
 }
 
@@ -1160,7 +1171,7 @@ private fun NearbyTopTabs(selected: Int, onSelect: (Int) -> Unit) {
 
 /**
  * 一行筛选 chips（2026-12-25 改版，分类 + 我的标签合并）：分类只显示有人数的，按
- * 「有新消息 → 新生成 → 对方打过招呼 → 我打过招呼 → 已转正」排，「全部」常驻第一；
+ * 「聊过 → 新招呼 → 新生成 → 待回复 → 已转正」排，「全部」常驻第一；
  * 当前选中的分类即使刷成 0 也保留（否则列表突然空、用户找不到原因），切走后自动消失。
  * 整行可横滑，顺带修掉标签行不出头被硬截、掉行的老问题。
  */
@@ -1179,6 +1190,8 @@ private fun NearbyFilterRow(
         NEARBY_CAT_CHATTED to R.string.wx_nearby_cat_chatted,
         NEARBY_CAT_NEW_GREETING to R.string.wx_nearby_cat_new_greeting,
         NEARBY_CAT_NEW to R.string.wx_nearby_cat_new,
+        // 待回复排在已转正前（2026-12-28 用户口径）：新招呼看过没回的人落在这里。
+        NEARBY_CAT_AWAITING to R.string.wx_nearby_tag_pending_reply,
         NEARBY_CAT_PROMOTED to R.string.wx_nearby_cat_promoted,
     )
     // 「聊过」chip 的红点：有没看过的对方消息 / 敲门的人数（替代独立「有新消息」过滤）。
@@ -1309,6 +1322,8 @@ private const val NEARBY_CREATE_MAX = 5
 @Composable
 private fun NearbyWorldbookDialog(
     people: List<WxNearbyPerson>,
+    /** 文字版没有头像提示词，整个「同时重新生成头像」区不显示（2026-12-28）。 */
+    allowAvatarRegen: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (Long, Boolean, Set<String>, Map<String, String>) -> Unit,
 ) {
@@ -1329,8 +1344,8 @@ private fun NearbyWorldbookDialog(
                 )
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
                 NearbyRefreshMoodsRow(refreshMoodsToo, onToggle = { refreshMoodsToo = !refreshMoodsToo })
-                // 不刷心情就不重出图（该区根本不显示）：勾选区跟着心情复选走。
-                if (refreshMoodsToo) {
+                // 不刷心情就不重出图（该区根本不显示）：勾选区跟着心情复选走；文字版没有头像也整块不显示。
+                if (refreshMoodsToo && allowAvatarRegen) {
                     NearbyAvatarRegenSection(
                         people = people,
                         checked = regenChecked.value,
@@ -1352,6 +1367,8 @@ private fun NearbyWorldbookDialog(
 @Composable
 private fun NearbyMoodOnlyDialog(
     people: List<WxNearbyPerson>,
+    /** 文字版没有头像提示词，整个「同时重新生成头像」区不显示（2026-12-28）。 */
+    allowAvatarRegen: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (Long, Set<String>, Map<String, String>) -> Unit,
 ) {
@@ -1373,15 +1390,17 @@ private fun NearbyMoodOnlyDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 NearbyElapsedRow(elapsedMinutes, onChange = { elapsedMinutes = it })
-                Spacer(Modifier.height(8.dp))
-                NearbyAvatarRegenSection(
-                    people = people,
-                    checked = regenChecked.value,
-                    onToggle = { id, checked ->
-                        regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
-                    },
-                    onPoses = { poses = it },
-                )
+                if (allowAvatarRegen) {
+                    Spacer(Modifier.height(8.dp))
+                    NearbyAvatarRegenSection(
+                        people = people,
+                        checked = regenChecked.value,
+                        onToggle = { id, checked ->
+                            regenChecked.value = if (checked) regenChecked.value + id else regenChecked.value - id
+                        },
+                        onPoses = { poses = it },
+                    )
+                }
             }
         },
         confirmText = stringResource(R.string.wx_nearby_confirm),

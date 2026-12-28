@@ -289,6 +289,11 @@ data class WxNearbyPerson(
     val shade: String = WX_SHADE_NONE,
     /** 用户打的标签：有标签的人换一批不刷。 */
     val tags: List<String> = emptyList(),
+    /**
+     * 用户手动删掉「保留」标签 → 换一批时不再默认勾选、也不会被自动补回「保留」
+     * （2026-12-28 用户口径：删了就永久算）。用户重新手动加「保留」时清回 false。
+     */
+    val keepSuppressed: Boolean = false,
     /** TA 的陌生人朋友圈（转正前不进主流、不占全局编号；转正时迁入 [WechatData.moments]）。 */
     val moments: List<WxMomentPost> = emptyList(),
     /** 三档作息（家/工作/常去，全是地图地点名引用）；null = 旧档没分配过，无回落。 */

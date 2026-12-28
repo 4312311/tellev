@@ -2415,6 +2415,7 @@
     <string name="wx_map_filter_all">すべて</string>
     <string name="wx_map_filter_people_count">キャラ %1$d</string>
     <string name="wx_map_filter_home">家</string>
+    <string name="wx_map_filter_chip">絞り込み</string>
     <string name="wx_map_home_tag">家</string>
     <string name="wx_map_fallback_whole">座標を全体フォールバックで修正しました</string>
     <string name="wx_map_fallback_fixed">一部の座標を修正しました</string>
@@ -2563,7 +2564,7 @@
     <string name="wx_nearby_change_part_move">%1$d 人が場所を移動</string>
     <string name="wx_nearby_change_part_posts">新着投稿 %1$d 件</string>
     <string name="wx_nearby_refresh_notice_title">近くの人に更新があります</string>
-    <string name="wx_nearby_new_moments">新着投稿 ×%1$d</string>
+    <string name="wx_nearby_new_moments">新着投稿 +%1$d</string>
     <string name="wx_nearby_new_moments_entry">朋友圈を見る（新着 %1$d 件）</string>
     <string name="wx_nearby_edge_setting">グレー / 違法層</string>
     <string name="wx_nearby_edge_hint">オフにすると違法性のある人物は生成されません（合法的な営業・勧誘は通常どおり出現します）</string>

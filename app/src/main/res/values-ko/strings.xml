@@ -2415,6 +2415,7 @@
     <string name="wx_map_filter_all">전체</string>
     <string name="wx_map_filter_people_count">캐릭터 %1$d</string>
     <string name="wx_map_filter_home">집</string>
+    <string name="wx_map_filter_chip">필터</string>
     <string name="wx_map_home_tag">집</string>
     <string name="wx_map_fallback_whole">좌표 전체 자동 보정됨</string>
     <string name="wx_map_fallback_fixed">일부 좌표 보정됨</string>
@@ -2563,7 +2564,7 @@
     <string name="wx_nearby_change_part_move">장소를 옮긴 %1$d명</string>
     <string name="wx_nearby_change_part_posts">새 게시물 %1$d개</string>
     <string name="wx_nearby_refresh_notice_title">근처 사람 소식 업데이트</string>
-    <string name="wx_nearby_new_moments">새 게시물 ×%1$d</string>
+    <string name="wx_nearby_new_moments">새 게시물 +%1$d</string>
     <string name="wx_nearby_new_moments_entry">친구 소식 보기(새 게시물 %1$d개)</string>
     <string name="wx_nearby_edge_setting">그레이 / 불법 인물</string>
     <string name="wx_nearby_edge_hint">끄면 불법 성분이 있는 인물을 생성하지 않습니다. 합법적인 판매·영업은 그대로 등장합니다.</string>

@@ -2828,6 +2828,8 @@ class WechatViewModel(
                     type = WX_CHAT_GROUP,
                     groupName = name,
                     memberIds = memberIds,
+                    // 手动建的群也默认开「AI 帮我想回复」，与活动群一致（2026-12-28）。
+                    topicCards = true,
                 ))
             }
         }

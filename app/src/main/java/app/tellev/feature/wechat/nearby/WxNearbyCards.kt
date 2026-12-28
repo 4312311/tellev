@@ -32,7 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -183,6 +185,8 @@ internal fun WxNearbyPersonCard(
      * 聊过天且还没建过对应分支才由页面层传非空（null = 不显示）。
      */
     onOpenBranch: (() -> Unit)? = null,
+    /** 点「保留」标签上的 × 删掉它（2026-12-28；null = 不可删）。 */
+    onRemoveKeep: (() -> Unit)? = null,
 ) {
     val mood = person.mood
     val promoted = tags.promoted
@@ -312,8 +316,12 @@ internal fun WxNearbyPersonCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     WxGenderBadge(person.gender)
-                    nearbyTagItems(tags).forEach { (text, color) ->
-                        NearbyTag(text = text, color = color, leadingGap = false)
+                    nearbyTagItems(tags).forEach { item ->
+                        if (item.removable && onRemoveKeep != null) {
+                            NearbyKeepTag(text = item.text, color = item.color, onRemove = onRemoveKeep)
+                        } else {
+                            NearbyTag(text = item.text, color = item.color, leadingGap = false)
+                        }
                     }
                 }
                 Spacer(Modifier.height(3.dp))
@@ -373,11 +381,12 @@ internal fun WxNearbyPersonCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                // 我的标签 chips（V2 §9.2）。
-                if (person.tags.isNotEmpty()) {
+                // 我的标签 chips（V2 §9.2）；「保留」已挪到名称行状态标签里（2026-12-28），这里不再重复。
+                val customTags = person.tags.filter { it != WX_NEARBY_KEEP_TAG }
+                if (customTags.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                        person.tags.take(3).forEach { tag ->
+                        customTags.take(3).forEach { tag ->
                             NearbyTag(text = tag, color = Wx.brand)
                         }
                     }
@@ -440,20 +449,31 @@ internal fun WxNearbyPersonCard(
                     .clickable(onClick = onOpenProfile)
                     .padding(vertical = 2.dp),
             )
-            if (promoted && onOpenChat != null) {
-                // 已转正卡片的「发消息」补未读角标（2026-12-28：与地图个人卡的联系人按钮同口径）。
-                Box(Modifier.padding(3.dp)) {
+            // 按钮顺序（2026-12-28 用户拍板）：分支在左，主操作（回复/打招呼 或 发消息）在右。
+            if (promoted) {
+                if (onOpenBranch != null) {
                     WxCardActionButton(
-                        text = stringResource(R.string.wx_map_send_message),
-                        primary = true,
-                        onClick = onOpenChat,
+                        text = stringResource(R.string.wx_branch_entry_short),
+                        primary = false,
+                        onClick = onOpenBranch,
                         modifier = Modifier.height(30.dp),
                     )
-                    if (tags.newReplyCount > 0) {
-                        WxUnreadCountBadge(tags.newReplyCount, Modifier.align(Alignment.TopEnd))
+                }
+                if (onOpenChat != null) {
+                    // 已转正卡片的「发消息」补未读角标（2026-12-28：与地图个人卡的联系人按钮同口径）。
+                    Box(Modifier.padding(3.dp)) {
+                        WxCardActionButton(
+                            text = stringResource(R.string.wx_map_send_message),
+                            primary = true,
+                            onClick = onOpenChat,
+                            modifier = Modifier.height(30.dp),
+                        )
+                        if (tags.newReplyCount > 0) {
+                            WxUnreadCountBadge(tags.newReplyCount, Modifier.align(Alignment.TopEnd))
+                        }
                     }
                 }
-            } else if (!promoted) {
+            } else {
                 // 有未读回复 / 没看过的敲门：整个按钮外围红色呼吸光圈，进会话即灭。
                 val hasNews = unreadMessages > 0 || (greetedMe && knockUnseen)
                 val glowPulse by rememberInfiniteTransition(label = "nearby-glow").animateFloat(
@@ -463,6 +483,14 @@ internal fun WxNearbyPersonCard(
                     label = "nearby-glow-frac",
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onOpenBranch != null) {
+                        WxCardActionButton(
+                            text = stringResource(R.string.wx_branch_entry_short),
+                            primary = false,
+                            onClick = onOpenBranch,
+                            modifier = Modifier.height(30.dp),
+                        )
+                    }
                     Box(Modifier.padding(3.dp)) {
                         // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
                         val glowRed = Wx.red
@@ -498,26 +526,7 @@ internal fun WxNearbyPersonCard(
                             }
                         }
                     }
-                    if (onOpenBranch != null) {
-                        Spacer(Modifier.width(6.dp))
-                        WxCardActionButton(
-                            text = stringResource(R.string.wx_branch_entry_short),
-                            primary = false,
-                            onClick = onOpenBranch,
-                            modifier = Modifier.height(30.dp),
-                        )
                     }
-                }
-            }
-            if (promoted && onOpenBranch != null) {
-                // 已转正卡片的「分支」跟在「发消息」旁边（2026-12-28）。
-                Spacer(Modifier.width(6.dp))
-                WxCardActionButton(
-                    text = stringResource(R.string.wx_branch_entry_short),
-                    primary = false,
-                    onClick = onOpenBranch,
-                    modifier = Modifier.height(30.dp),
-                )
             }
         }
     }
@@ -601,32 +610,42 @@ internal fun NearbyTag(text: String, color: Color, leadingGap: Boolean = true) {
     )
 }
 
-/** 状态标签 → （文案, 色）列表（渲染顺序由 [WxNearbyTagState] 固定，2026-12-28 单源）。 */
+/** 一个状态标签；[removable] = 「保留」：点一下出 ×，再点 × 删除（2026-12-28）。 */
+internal data class NearbyTagItem(val text: String, val color: Color, val removable: Boolean = false)
+
+/** 状态标签 → 列表（渲染顺序由 [WxNearbyTagState] 固定，2026-12-28 单源）。 */
 @Composable
-internal fun nearbyTagItems(tags: WxNearbyTagState): List<Pair<String, Color>> = buildList {
-    if (tags.promoted) add(stringResource(R.string.wx_nearby_tag_friend) to Wx.brand)
+internal fun nearbyTagItems(tags: WxNearbyTagState): List<NearbyTagItem> = buildList {
+    if (tags.promoted) add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_friend), Wx.brand))
     if (tags.newGreetingCount > 0) {
         // 还没看过的新招呼：直接报条数（看过即归「待回复」，回了归「聊过」）。
-        add(stringResource(R.string.wx_nearby_tag_new_greetings, tags.newGreetingCount) to Wx.red)
+        add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_new_greetings, tags.newGreetingCount), Wx.red))
     }
     if (tags.newReplyCount > 0) {
         // 回过 / 已转正的人再发来的消息：新回复（蓝标，2026-12-28）。
-        add(stringResource(R.string.wx_nearby_tag_new_replies, tags.newReplyCount) to Wx.blue)
+        add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_new_replies, tags.newReplyCount), Wx.blue))
     }
     if (tags.awaitingReply) {
-        // 看过招呼但还没来得及回：灰色提醒标签（2026-12-27 口径，不做独立分类）。
-        add(stringResource(R.string.wx_nearby_tag_pending_reply) to Wx.fg1)
+        // 看过招呼但还没来得及回：灰色提醒标签（2026-12-27 口径；2026-12-28 起也是过滤分类）。
+        add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_pending_reply), Wx.fg1))
     }
-    if (tags.hasReplied) add(stringResource(R.string.wx_nearby_tag_chatted) to Wx.fg1)
-    if (tags.worldBook) add(stringResource(R.string.wx_nearby_tag_worldbook) to Wx.purple)
+    if (tags.hasReplied) add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_chatted), Wx.fg1))
+    if (tags.worldBook) add(NearbyTagItem(stringResource(R.string.wx_nearby_tag_worldbook), Wx.purple))
+    // 「保留」从「我的标签」行挪进状态标签行（2026-12-28），点一下出 × 可删。
+    if (tags.keep) add(NearbyTagItem(WX_NEARBY_KEEP_TAG, Wx.brand, removable = true))
     // 新朋友圈标签（V6 §5.6）：refresh 追加的新帖数，看过 TA 的朋友圈即清。
-    if (tags.newPosts > 0) add(stringResource(R.string.wx_nearby_new_moments, tags.newPosts) to Wx.moments)
+    if (tags.newPosts > 0) add(NearbyTagItem(stringResource(R.string.wx_nearby_new_moments, tags.newPosts), Wx.moments))
 }
 
 /** 档案面板 / 联系人资料页用的一排状态标签（与卡片同一份计算与顺序）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WxNearbyTagFlow(tags: WxNearbyTagState, modifier: Modifier = Modifier) {
+internal fun WxNearbyTagFlow(
+    tags: WxNearbyTagState,
+    modifier: Modifier = Modifier,
+    /** 点「保留」的 × 删除（null = 不可删）。 */
+    onRemoveKeep: (() -> Unit)? = null,
+) {
     val items = nearbyTagItems(tags)
     if (items.isEmpty()) return
     FlowRow(
@@ -634,7 +653,47 @@ internal fun WxNearbyTagFlow(tags: WxNearbyTagState, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier,
     ) {
-        items.forEach { (text, color) -> NearbyTag(text = text, color = color, leadingGap = false) }
+        items.forEach { item ->
+            if (item.removable && onRemoveKeep != null) {
+                NearbyKeepTag(text = item.text, color = item.color, onRemove = onRemoveKeep)
+            } else {
+                NearbyTag(text = item.text, color = item.color, leadingGap = false)
+            }
+        }
+    }
+}
+
+/**
+ * 可删的「保留」标签（2026-12-28）：点一下右上角冒出小 ×，再点 × 调 [onRemove]；
+ * 再点标签本身收回 ×。删完标签即刻从数据里消失。
+ */
+@Composable
+internal fun NearbyKeepTag(text: String, color: Color, onRemove: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            text,
+            fontSize = 10.sp,
+            color = color,
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(color.copy(alpha = 0.12f))
+                .clickable { armed = !armed }
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+        if (armed) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-6).dp)
+                    .size(14.dp)
+                    .background(Wx.red, CircleShape)
+                    .clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("×", fontSize = 10.sp, lineHeight = 10.sp, color = Color.White)
+            }
+        }
     }
 }
 

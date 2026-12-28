@@ -2415,6 +2415,7 @@
     <string name="wx_map_filter_all">All</string>
     <string name="wx_map_filter_people_count">People %1$d</string>
     <string name="wx_map_filter_home">Home</string>
+    <string name="wx_map_filter_chip">Filter</string>
     <string name="wx_map_home_tag">Home</string>
     <string name="wx_map_fallback_whole">Coordinates fully auto-corrected</string>
     <string name="wx_map_fallback_fixed">Some coordinates corrected</string>
@@ -2563,7 +2564,7 @@
     <string name="wx_nearby_change_part_move">%1$d people moved</string>
     <string name="wx_nearby_change_part_posts">%1$d new moments</string>
     <string name="wx_nearby_refresh_notice_title">People nearby updated</string>
-    <string name="wx_nearby_new_moments">New moments ×%1$d</string>
+    <string name="wx_nearby_new_moments">New moments +%1$d</string>
     <string name="wx_nearby_new_moments_entry">Moments (%1$d new posts)</string>
     <string name="wx_nearby_edge_setting">Gray / illegal people</string>
     <string name="wx_nearby_edge_hint">When off, people with an illegal underside are no longer generated; lawful promoters and sellers still appear</string>

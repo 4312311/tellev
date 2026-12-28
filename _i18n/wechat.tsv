@@ -822,6 +822,7 @@ wx_map_unit_li	%1$s 里
 wx_map_filter_all	全部
 wx_map_filter_people_count	仅角色 %1$d
 wx_map_filter_home	家
+wx_map_filter_chip	筛选
 wx_map_home_tag	家
 wx_map_fallback_whole	坐标已整图兜底
 wx_map_fallback_fixed	部分坐标已修正
@@ -970,7 +971,7 @@ wx_nearby_change_part_mood	%1$d 人心情变化
 wx_nearby_change_part_move	%1$d 人换了地点
 wx_nearby_change_part_posts	%1$d 条新朋友圈
 wx_nearby_refresh_notice_title	附近的人有更新
-wx_nearby_new_moments	新朋友圈 ×%1$d
+wx_nearby_new_moments	新朋友圈 +%1$d
 wx_nearby_new_moments_entry	看朋友圈（%1$d 条新帖）
 wx_nearby_edge_setting	灰色/违法人群
 wx_nearby_edge_hint	关闭后不再生成带违法成分的人；推销、微商等合法营生照常出现

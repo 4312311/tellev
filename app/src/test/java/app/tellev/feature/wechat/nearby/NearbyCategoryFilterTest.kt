@@ -14,10 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 附近页分类过滤（V5 §3.1 → 2026-12-27 改版）：计数与归属都是现算的纯函数——
- * 新生成 / 聊过（user 回过）/ 新招呼（对方打过、user 没回过且**还没看过**）/ 已转正；
- * 「聊过」chip 的红点口径 = 有新消息（未读对方消息或未看敲门）；
- * 看过没回的挂「待回复」标签（[nearbyAwaitingReply]，不是独立分类）。
+ * 附近页分类过滤（V5 §3.1 → 2026-12-27 改版、2026-12-28 加「待回复」分类）：计数与归属都是
+ * 现算的纯函数——新生成 / 聊过（user 回过）/ 新招呼（对方打过、user 没回过且**还没看过**）/
+ * 待回复（看过没回）/ 已转正；「聊过」chip 的红点口径 = 有新消息（未读对方消息或未看敲门）。
  */
 class NearbyCategoryFilterTest {
 
@@ -72,16 +71,38 @@ class NearbyCategoryFilterTest {
                 person("b", greetedByMe = true),
                 person("c", greetedMe = true),
                 person("d", promotedContactId = "c1"),
+                person("e", greetedMe = true),
             ),
-            // c：敲过门没看过 → 新招呼（真实档里 greetedMe 必带敲门会话）。
-            chats = listOf(withReply(chat("b", knockSeen = true)), chat("c", knockSeen = false)),
+            // c：敲过门没看过 → 新招呼（真实档里 greetedMe 必带敲门会话）；
+            // e：看过没回 → 待回复（2026-12-28 起是独立分类）。
+            chats = listOf(
+                withReply(chat("b", knockSeen = true)),
+                chat("c", knockSeen = false),
+                viewed(chat("e", knockSeen = true)),
+            ),
         )
         val counts = nearbyCategoryCounts(data, data.nearbyPeople)
         assertEquals(1, counts[NEARBY_CAT_NEW])
-        // b：对方来过一条、我回过 → 聊过；c：打过招呼但没回 → 新招呼。
+        // b：对方来过一条、我回过 → 聊过；c：打过招呼但没回 → 新招呼；e：看过没回 → 待回复。
         assertEquals(1, counts[NEARBY_CAT_CHATTED])
         assertEquals(1, counts[NEARBY_CAT_NEW_GREETING])
+        assertEquals(1, counts[NEARBY_CAT_AWAITING])
         assertEquals(1, counts[NEARBY_CAT_PROMOTED])
+    }
+
+    @Test
+    fun `awaiting reply is its own filter category`() {
+        // 看过没回 → 待回复分类，且不再算新招呼；回过之后两个都不算。
+        val viewedChat = viewed(chat("a", knockSeen = true))
+        val p = person("a", greetedMe = true)
+        val seen = WechatData(nearbyPeople = listOf(p), chats = listOf(viewedChat))
+        assertTrue(nearbyInCategory(seen, p, NEARBY_CAT_AWAITING))
+        assertFalse(nearbyInCategory(seen, p, NEARBY_CAT_NEW_GREETING))
+        val replied = seen.copy(chats = listOf(withReply(viewedChat)))
+        assertFalse(nearbyInCategory(replied, p, NEARBY_CAT_AWAITING))
+        // 没看过的新招呼只在「新招呼」，不重复算进待回复。
+        val unseen = WechatData(nearbyPeople = listOf(p), chats = listOf(chat("a", knockSeen = false)))
+        assertFalse(nearbyInCategory(unseen, p, NEARBY_CAT_AWAITING))
     }
 
     @Test
@@ -201,6 +222,7 @@ class NearbyCategoryFilterTest {
         assertTrue(nearbyInCategory(data, p, NEARBY_CAT_NEW))
         assertTrue(nearbyInCategory(data, p, NEARBY_CAT_NEW_GREETING))
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_CHATTED))
+        assertFalse(nearbyInCategory(data, p, NEARBY_CAT_AWAITING))
         assertFalse(nearbyInCategory(data, p, NEARBY_CAT_PROMOTED))
     }
 
@@ -267,6 +289,25 @@ class NearbyCategoryFilterTest {
         val tags = wxNearbyTagState(WechatData(nearbyPeople = listOf(tagged)), tagged)
         assertTrue(tags.worldBook)
         assertEquals(3, tags.newPosts)
+    }
+
+    @Test
+    fun `keep tag suppression stops the automatic keep tag`() {
+        // 手动删过「保留」（keepSuppressed）的人，换一批不会再自动补回「保留」。
+        val kept = setOf("a")
+        assertEquals(emptySet<String>(), nearbyRefreshAutoKeepTags(listOf(person("a").copy(keepSuppressed = true)), kept))
+        assertEquals(setOf("a"), nearbyRefreshAutoKeepTags(listOf(person("a")), kept))
+        // 已经聊过的人本就不自动打标签。
+        assertEquals(emptySet<String>(), nearbyRefreshAutoKeepTags(listOf(person("a").copy(interacted = true)), kept))
+    }
+
+    @Test
+    fun `tag state carries the keep tag for the status row`() {
+        val kept = person("a").copy(tags = listOf(WX_NEARBY_KEEP_TAG, "同事"))
+        val tags = wxNearbyTagState(WechatData(nearbyPeople = listOf(kept)), kept)
+        assertTrue(tags.keep)
+        val plain = person("b").copy(tags = listOf("同事"))
+        assertFalse(wxNearbyTagState(WechatData(nearbyPeople = listOf(plain)), plain).keep)
     }
 
     @Test
