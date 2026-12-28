@@ -961,17 +961,23 @@ internal object WxMapCityMath {
                     val clipped = terrain.clipSegToCoast(p0, p1) ?: continue
                     val mx = (clipped.first.x + clipped.second.x) * 0.5f
                     val my = (clipped.first.y + clipped.second.y) * 0.5f
-                    val hStr = terrain.hillStrength(mx, my)
                     val nearD = distToNearestPlace(mx, my)
-                    // 渐隐距离（2026-12-28 用户口径：建筑旁 150 以内不许变淡）：
-                    // 街区中心距 195/260 太近（扣掉街区半径后离建筑边只剩 ~100 就开淡），
-                    // 拉到 270/350——离建筑外沿 ~180/~260 才开始渐隐，跨度 340→380 更平缓。
-                    val fadeStart = if (major) 350f else 270f
-                    var alpha = if (nearD < fadeStart) 1f else max(0f, 1f - (nearD - fadeStart) / 380f)
-                    // 山体衰减放宽：原来 >0.22 就 ×1.9 砍、山边路秒没；改 >0.30 才起步、斜率 1.1。
-                    if (hStr > 0.30f) alpha *= max(0f, 1f - (hStr - 0.30f) * 1.1f)
-                    // 外围格子路不再「一出生就淡三成」（0.68 → 0.85）。
-                    if (seg.outer) alpha *= 0.85f
+                    // 渐隐（2026-12-28 B 口径，用户拍板：白路样式不变，只看距离；最终看不见可以接受）：
+                    // ① 起点再推远：离街区中心 380（小街）/ 460（主干道）才开淡——大致是离建筑外沿
+                    //    290/370（约 3 栋楼宽），比上一版 270/350 更宽；
+                    // ② 最低可见度：降到 0.35 后保持一段（离中心 ~740/820 之前不再继续淡），
+                    //    最后 120 收尾归零，总消失点在 1020/1100——半路不会「淡淡的就没了」；
+                    // ③ 删掉山体衰减与外围 0.85 折扣：山只淡地形、不拦路，郊区格子路和城里同口径。
+                    val fadeStart = if (major) 460f else 380f
+                    val floor = 0.35f
+                    val d = nearD - fadeStart
+                    val alpha = when {
+                        d <= 0f -> 1f
+                        d < 360f -> 1f - (1f - floor) * (d / 360f)
+                        d < 520f -> floor
+                        d < 640f -> floor * (1f - (d - 520f) / 120f)
+                        else -> 0f
+                    }
                     if (alpha < 0.04f) continue
                     out += WxRoadSeg(
                         clipped.first,
