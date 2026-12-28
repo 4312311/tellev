@@ -360,6 +360,15 @@ internal fun WxStoryBranchCreatePage(
                         )
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+                // 创建提醒（2026-12-28）：分支位置直接落全局地图，拿主线人物开支线会冲位置 /
+                // 时间——说明文字放在按钮前，不弹窗、不加开关。
+                Text(
+                    stringResource(R.string.wx_branch_create_location_hint),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = Wx.fg1,
+                )
                 error?.let { message ->
                     Spacer(Modifier.height(12.dp))
                     Text(message, fontSize = 14.sp, color = Wx.red)

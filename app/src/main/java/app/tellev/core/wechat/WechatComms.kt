@@ -2458,19 +2458,24 @@ class WechatComms(
     /**
      * 剧情分支窗口的楼层变化 → 本会话手机的地图位置（2026-12-28）。分支是剧情另一条时间线：
      * 这里**只**落楼层里的 `<location>` 声明（档案 / 联系人 / 「我」/ 地名词典），不导入
-     * `<wechat>` 块、不推进时钟、不产生微信消息——与 [syncWithStory] 用同一个
-     * [WechatLocationOps.applyStoryLocationsTracked]。返回落地结果（含新增生地名 / 没认出
-     * 的角色名）；总开关关着或存档读不出时返回 null。
+     * `<wechat>` 块、不推进时钟、不产生微信消息。2026-12-28 二期改走白名单版
+     * [WechatLocationOps.applyBranchLocationsTracked]：只认主角 / 群成员 + 我（调用方按分支
+     * 元数据推导名单），名单外的人不落、不提示。返回落地结果（含新增生地名 / 没认出的角色名）；
+     * 总开关关着或存档读不出时返回 null。
      */
     internal suspend fun applyBranchStoryLocations(
         sessionId: String,
         messages: List<ChatMessage>,
+        allowedContactIds: Set<String>,
+        allowedNearbyIds: Set<String>,
     ): WechatLocationOps.StoryLocationResult? {
         if (!enabled()) return null
         var result: WechatLocationOps.StoryLocationResult? = null
         val ok = runCatching {
             store.update(sessionId) { current ->
-                val applied = WechatLocationOps.applyStoryLocationsTracked(current, messages)
+                val applied = WechatLocationOps.applyBranchLocationsTracked(
+                    current, messages, allowedContactIds, allowedNearbyIds,
+                )
                 result = applied
                 applied.data
             }

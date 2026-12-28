@@ -2712,6 +2712,7 @@ wx_branch_create_profile_empty	Character profile: none	キャラクター設定�
 wx_branch_create_chats	WeChat chat history: %1$d messages (last %2$d days)	WeChatチャット履歴：%1$d件（直近%2$d日）	WeChat 채팅 기록: %1$d개 (최근 %2$d일)
 wx_branch_create_chats_off	WeChat chat history: none	WeChatチャット履歴：取り込まない	WeChat 채팅 기록: 가져오지 않음
 wx_branch_create_start	Create and start	作成して開始	만들고 시작
+wx_branch_create_location_hint	A branch is a separate storyline — best opened for someone unrelated to the main plot (e.g. a nearby stranger). Locations in a branch update the map directly; if you open one for a main-line character, their position and time may clash with the main line, so double-check before merging back.	ブランチは別のストーリーラインです。メインの筋と無関係な人物（近所の見知らぬ人など）に開くのがお勧め。ブランチ内の位置は直接マップに反映されます。メインラインの人物で開くと、その位置や時間がメインと衝突する場合があるので、統合前にご確認ください。	브랜치는 별도의 스토리 라인입니다. 본선 줄거리와 무관한 인물(예: 근처의 낯선 사람)에게 여는 것을 권장합니다. 브랜치 안의 위치는 지도에 바로 반영됩니다. 본선 인물로 열면 위치와 시간이 본선과 충돌할 수 있으니 병합 전에 확인하세요.
 wx_branch_create_failed	Failed to create branch: %1$s	ブランチの作成に失敗：%1$s	브랜치 생성 실패: %1$s
 wx_branch_ctx_entry	Context settings	コンテキスト設定	컨텍스트 설정
 wx_branch_ctx_title	Branch context injection	ブランチのコンテキスト注入	브랜치 컨텍스트 주입

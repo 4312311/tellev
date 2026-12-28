@@ -2721,6 +2721,7 @@ object S {
     const val wx_branch_create_chats = "wx_branch_create_chats"
     const val wx_branch_create_chats_off = "wx_branch_create_chats_off"
     const val wx_branch_create_start = "wx_branch_create_start"
+    const val wx_branch_create_location_hint = "wx_branch_create_location_hint"
     const val wx_branch_create_failed = "wx_branch_create_failed"
     const val wx_branch_ctx_entry = "wx_branch_ctx_entry"
     const val wx_branch_ctx_title = "wx_branch_ctx_title"
@@ -2935,7 +2936,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2923).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2924).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5682,6 +5683,7 @@ object S {
         "wx_branch_create_chats" to R.string.wx_branch_create_chats,
         "wx_branch_create_chats_off" to R.string.wx_branch_create_chats_off,
         "wx_branch_create_start" to R.string.wx_branch_create_start,
+        "wx_branch_create_location_hint" to R.string.wx_branch_create_location_hint,
         "wx_branch_create_failed" to R.string.wx_branch_create_failed,
         "wx_branch_ctx_entry" to R.string.wx_branch_ctx_entry,
         "wx_branch_ctx_title" to R.string.wx_branch_ctx_title,
@@ -5891,7 +5893,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2923).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2924).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8638,6 +8640,7 @@ object S {
         "wx_branch_create_chats" to "微信聊天记录：%1\$d 条（最近 %2\$d 天）",
         "wx_branch_create_chats_off" to "微信聊天记录：不带入",
         "wx_branch_create_start" to "创建并开始",
+        "wx_branch_create_location_hint" to "分支是另一条剧情线，建议只给与主线当前剧情不相干的人（如附近陌生人）开。分支里的位置会直接更新到地图；若拿主线人物开支线，TA 的位置与时间可能与主线冲突，融入正文前请自行留意。",
         "wx_branch_create_failed" to "创建剧情分支失败：%1\$s",
         "wx_branch_ctx_entry" to "上下文设置",
         "wx_branch_ctx_title" to "分支上下文注入",

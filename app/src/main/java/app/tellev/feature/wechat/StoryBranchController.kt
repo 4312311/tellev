@@ -29,10 +29,16 @@ import app.tellev.core.regex.CharacterRegexApplier
 import app.tellev.core.security.SecretStore
 import app.tellev.core.storage.StDataStore
 import app.tellev.core.wechat.WechatData
+import app.tellev.core.wechat.WechatLocationPrompt
 import app.tellev.core.wechat.WechatPromptKit
 import app.tellev.core.wechat.WechatPromptSlot
 import app.tellev.core.wechat.WechatSettings
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_CONTACT
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_GROUP
+import app.tellev.core.wechat.WX_BRANCH_PROTAGONIST_NEARBY
+import app.tellev.core.wechat.WX_CHAT_GROUP
 import app.tellev.core.wechat.WechatStoryBranchSummary
+import app.tellev.core.wechat.branchFloorsAfterAnchor
 import app.tellev.core.wechat.WxBranchMeta
 import app.tellev.core.wechat.WxModuleGeneration
 import app.tellev.core.wechat.WxModuleTask
@@ -142,10 +148,17 @@ class StoryBranchController(
     /** 分支会话落盘（新楼 / 合并 / 撤销 / 编辑删除）后通知宿主刷新分支状态（正文横幅）。 */
     private val onBranchChanged: () -> Unit = {},
     /**
-     * 分支楼层落盘（生成 / 编辑 / 删除 / 合并 / 打开）后，把整份分支楼层的 `<location>`
-     * 声明交给宿主落到地图（2026-12-28：分支在窗口里写的「某某=某地」以前从不上地图）。
+     * 分支楼层落盘（生成 / 编辑 / 删除 / 合并 / 打开）后，把分支自生楼层（锚点之后）的
+     * `<location>` 声明交给宿主落到地图（2026-12-28：分支在窗口里写的「某某=某地」以前
+     * 从不上地图；2026-12-28 二期：只传自生楼层 + 白名单——前缀快照里的旧声明不再被重扫，
+     * 名单外的人（非主角 / 非群成员）的行宿主侧直接丢弃）。
      */
-    private val onStoryFloors: suspend (baseSessionId: String, messages: List<ChatMessage>) -> Unit = { _, _ -> },
+    private val onStoryFloors: suspend (
+        baseSessionId: String,
+        messages: List<ChatMessage>,
+        allowedContactIds: Set<String>,
+        allowedNearbyIds: Set<String>,
+    ) -> Unit = { _, _, _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
@@ -323,11 +336,39 @@ class StoryBranchController(
         return committed
     }
 
-    /** 分支楼层 → 地图（2026-12-28）：宿主只落 `<location>`，不导入微信块 / 不动时钟。 */
+    /**
+     * 分支楼层 → 地图（2026-12-28）：宿主只落 `<location>`，不导入微信块 / 不动时钟。
+     * 2026-12-28 二期：只扫自生楼层（`branchFloorsAfterAnchor()`）——刚建的分支没有自生
+     * 声明时地图不动，不再被前缀快照里的旧声明拽回锚点那一刻；白名单按 [WxBranchMeta]
+     * 推导（个人分支 = 主角，已转正的附近主角连联系人 id 一起放行；群聊分支 = 群成员里的
+     * 联系人与附近人），名单外的人不落。
+     */
     private suspend fun applyStoryFloorsToMap(session: ChatSession) {
-        val base = session.wechatBranchMeta()?.baseSessionId.orEmpty()
+        val meta = session.wechatBranchMeta() ?: return
+        val base = meta.baseSessionId
         if (base.isBlank()) return
-        runCatching { onStoryFloors(base, session.messages) }
+        val data = wechatData()
+        val allowedContacts = HashSet<String>()
+        val allowedNearby = HashSet<String>()
+        when (meta.protagonistKind) {
+            WX_BRANCH_PROTAGONIST_CONTACT -> allowedContacts += meta.protagonistId
+            WX_BRANCH_PROTAGONIST_NEARBY -> {
+                allowedNearby += meta.protagonistId
+                // 已转正：AI 写的是联系人名（resolveWho 联系人优先），连联系人 id 一起放行；
+                // 落档端对有关联档案的联系人写档案、不写联系人 place 字段。
+                data.nearbyPeople.firstOrNull { it.id == meta.protagonistId }?.promotedContactId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { allowedContacts += it }
+            }
+            WX_BRANCH_PROTAGONIST_GROUP -> {
+                val chat = data.chat(meta.protagonistId)?.takeIf { it.type == WX_CHAT_GROUP }
+                for (id in chat?.memberIds.orEmpty()) {
+                    if (data.contact(id) != null) allowedContacts += id
+                    else if (data.nearbyPeople.any { it.id == id }) allowedNearby += id
+                }
+            }
+        }
+        runCatching { onStoryFloors(base, session.branchFloorsAfterAnchor(), allowedContacts, allowedNearby) }
     }
 
     fun sendMessage(text: String) {
@@ -694,11 +735,19 @@ class StoryBranchController(
                         )),
                     ),
                 )
+                // 分支位置声明尾部（2026-12-28 二期）：微信书不在分支请求里（隔离不变），
+                // 分支此前从未被教过 <location> 与 <CurrentDateTime>——这里按分支元数据现算
+                // 一段尾部（位置规则 + 时间标签），替换掉取不到微信书 tailPrompt 的兜底结果。
+                val branchTail = WechatLocationPrompt.branchTailSection(
+                    data = wechatData(),
+                    meta = promptMeta,
+                    timeTag = wechatSettings().promptText(WechatPromptSlot.TIME_TAG),
+                )
                 val promptResult = ChatPromptBuilder.buildPromptWithSessionScope(promptRequest, promptSession, promptEngine)
                     .let { result ->
                         val books = runtime.activeWorldBooks
                         result.copy(
-                            tailPrompt = books.firstNotNullOfOrNull { it.tailPrompt } ?: result.tailPrompt,
+                            tailPrompt = branchTail ?: result.tailPrompt,
                             tailContextPrompt = books.firstNotNullOfOrNull { it.tailContextPrompt },
                         )
                     }

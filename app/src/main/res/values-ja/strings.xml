@@ -2718,6 +2718,7 @@
     <string name="wx_branch_create_chats">WeChatチャット履歴：%1$d件（直近%2$d日）</string>
     <string name="wx_branch_create_chats_off">WeChatチャット履歴：取り込まない</string>
     <string name="wx_branch_create_start">作成して開始</string>
+    <string name="wx_branch_create_location_hint">ブランチは別のストーリーラインです。メインの筋と無関係な人物（近所の見知らぬ人など）に開くのがお勧め。ブランチ内の位置は直接マップに反映されます。メインラインの人物で開くと、その位置や時間がメインと衝突する場合があるので、統合前にご確認ください。</string>
     <string name="wx_branch_create_failed">ブランチの作成に失敗：%1$s</string>
     <string name="wx_branch_ctx_entry">コンテキスト設定</string>
     <string name="wx_branch_ctx_title">ブランチのコンテキスト注入</string>

@@ -760,8 +760,8 @@ private fun WechatScreenContent(
                         onBranchChanged = { graph.wechatBranchRevision.value += 1 },
                         // 分支楼层的 <location> 声明 → 地图（2026-12-28）：窗口里写的位置
                         // 与地图 / 附近页实时一致，新生地名同样亮「规划新地点」红点。
-                        onStoryFloors = { baseSessionId, messages ->
-                            viewModel.onBranchStoryFloors(baseSessionId, messages)
+                        onStoryFloors = { baseSessionId, messages, allowedContacts, allowedNearby ->
+                            viewModel.onBranchStoryFloors(baseSessionId, messages, allowedContacts, allowedNearby)
                         },
                     )
                 }

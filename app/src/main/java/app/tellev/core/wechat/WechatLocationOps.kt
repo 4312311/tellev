@@ -96,10 +96,39 @@ internal object WechatLocationOps {
         applyStoryLocationsTracked(data, messages).data
 
     /** [applyStoryLocations] 的带账版本：多返回本次新增的生地名与没认出的角色名。 */
-    fun applyStoryLocationsTracked(data: WechatData, messages: List<ChatMessage>): StoryLocationResult {
+    fun applyStoryLocationsTracked(data: WechatData, messages: List<ChatMessage>): StoryLocationResult =
+        storyFloorsTracked(data, messages) { true }
+
+    /**
+     * 分支楼层的位置解析（2026-12-28 二期，白名单版）：只认「主角（个人分支）/ 群成员
+     * （群聊分支）+ 我」的行——[allowedContactIds] / [allowedNearbyIds] 分别是放行的联系人 /
+     * 附近档案 id；不在名单里的行**直接跳过**：不落档、不建词典条目、也不记 unresolved（分支
+     * 是另一条时间线，别的主线人物的位置声明不归它管）。名字对不上任何人的行仍记
+     * [StoryLocationResult.unresolvedNames]（抓主角名写错）。调用方传分支自生楼层
+     * （`branchFloorsAfterAnchor()`），前缀快照里的旧声明因此不被重扫。
+     */
+    fun applyBranchLocationsTracked(
+        data: WechatData,
+        messages: List<ChatMessage>,
+        allowedContactIds: Set<String>,
+        allowedNearbyIds: Set<String>,
+    ): StoryLocationResult = storyFloorsTracked(data, messages) { who ->
+        when (who) {
+            is StoryWho.Me -> true
+            is StoryWho.Contact -> who.contact.id in allowedContactIds
+            is StoryWho.Nearby -> who.personId in allowedNearbyIds
+        }
+    }
+
+    /** 扫楼层文本落位置（共用实现）：[allowed] 决定一条声明是否落档（正文入口恒真）。 */
+    private fun storyFloorsTracked(
+        data: WechatData,
+        messages: List<ChatMessage>,
+        allowed: (StoryWho) -> Boolean,
+    ): StoryLocationResult {
         if (data.map == null) return StoryLocationResult(data)
         val text = messages.joinToString("\n") { MessageReasoning.block.replace(it.content, " ") }
-        return applyLocationTextTracked(data, text)
+        return applyLocationTextTracked(data, text, allowed)
     }
 
     /**
@@ -115,7 +144,7 @@ internal object WechatLocationOps {
 
     /** 扫一段文本里的所有 `<location>` 行并落档（调用方保证 [data.map] 非 null）。 */
     private fun applyLocationText(data: WechatData, text: String): WechatData =
-        applyLocationTextTracked(data, text).data
+        applyLocationTextTracked(data, text) { true }.data
 
     /** 一次解析的记账：本次新追加的生地名 / 含 `=` 却对不上任何人的角色名。 */
     private class LocationTracker {
@@ -123,15 +152,22 @@ internal object WechatLocationOps {
         val unresolved = LinkedHashSet<String>()
     }
 
-    private fun applyLocationTextTracked(data: WechatData, text: String): StoryLocationResult {
+    private fun applyLocationTextTracked(
+        data: WechatData,
+        text: String,
+        allowed: (StoryWho) -> Boolean = { true },
+    ): StoryLocationResult {
         val map = data.map ?: return StoryLocationResult(data)
         val tracker = LocationTracker()
-        // ① 收集全部有效声明（按出现顺序，同一人后面写的覆盖前面写的）。
+        // ① 收集全部有效声明（按出现顺序，同一人后面写的覆盖前面写的）；
+        // 不在白名单里的（分支入口）在这里丢弃——词典条目 / unresolved 都不碰。
         val settings = mutableListOf<StorySetting>()
         for (block in locationBlocks(text)) {
             val body = text.substring(block.open.last + 1, block.close.first)
             for (line in body.lines()) {
-                for (setting in parseSettings(line, data, tracker)) settings += setting
+                for (setting in parseSettings(line, data, tracker)) {
+                    if (allowed(setting.who)) settings += setting
+                }
             }
         }
         if (settings.isEmpty()) {

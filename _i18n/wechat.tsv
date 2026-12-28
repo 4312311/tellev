@@ -1125,6 +1125,7 @@ wx_branch_create_profile_empty	角色档案：无
 wx_branch_create_chats	微信聊天记录：%1$d 条（最近 %2$d 天）
 wx_branch_create_chats_off	微信聊天记录：不带入
 wx_branch_create_start	创建并开始
+wx_branch_create_location_hint	分支是另一条剧情线，建议只给与主线当前剧情不相干的人（如附近陌生人）开。分支里的位置会直接更新到地图；若拿主线人物开支线，TA 的位置与时间可能与主线冲突，融入正文前请自行留意。
 wx_branch_create_failed	创建剧情分支失败：%1$s
 wx_branch_ctx_entry	上下文设置
 wx_branch_ctx_title	分支上下文注入

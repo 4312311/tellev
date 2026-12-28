@@ -513,4 +513,72 @@ class WechatLocationOpsTest {
         // 档案没变 → 不出条目。
         assertTrue(WechatLocationOps.floorLocationChanges(before, before).isEmpty())
     }
+
+    // ----------------------------------------------------------------------
+    // 分支白名单落图（2026-12-28 二期）：只认主角 / 群成员 + 我，名单外不落不提示
+    // ----------------------------------------------------------------------
+
+    @Test fun `branch whitelist keeps protagonist and me and drops others silently`() {
+        val floors = listOf(floor("f1", "<location>\n林雨=猫咖啡\n周姐=林雨的家\n我=猫咖啡\n</location>"))
+        val out = WechatLocationOps.applyBranchLocationsTracked(
+            data(), floors, allowedContactIds = setOf("c1"), allowedNearbyIds = emptySet(),
+        )
+        assertEquals("猫咖啡", out.data.contact("c1")?.placeName)
+        assertEquals("猫咖啡", out.data.map?.myPlace)
+        // 名单外的联系人：不落档、不建词典、不记 unresolved。
+        assertNull(out.data.contact("c2")?.placeName)
+        assertTrue(out.unresolvedNames.isEmpty())
+        assertTrue(out.addedPlaces.isEmpty())
+        assertEquals(3, out.data.map?.places?.size)
+    }
+
+    @Test fun `branch reports a mistyped protagonist name as unresolved`() {
+        val out = WechatLocationOps.applyBranchLocationsTracked(
+            data(),
+            listOf(floor("f1", "<location>林雨笔误=猫咖啡</location>")),
+            allowedContactIds = setOf("c1"),
+            allowedNearbyIds = emptySet(),
+        )
+        assertEquals(listOf("林雨笔误"), out.unresolvedNames)
+    }
+
+    @Test fun `group branch keeps members and drops a non member contact`() {
+        val d = WechatData(
+            userInfo = WxUserInfo(nickname = "阿测"),
+            contacts = listOf(contact("c1", "林雨"), contact("c2", "小周")),
+            nearbyPeople = listOf(WxNearbyPerson(id = "n1", name = "阿远")),
+            map = map(pHome, pCafe, pRemote),
+            nowMillis = 1000L,
+        )
+        val floors = listOf(floor("f1", "<location>\n林雨=猫咖啡\n阿远=林雨的家\n小周=猫咖啡\n</location>"))
+        val out = WechatLocationOps.applyBranchLocationsTracked(
+            d, floors, allowedContactIds = setOf("c1"), allowedNearbyIds = setOf("n1"),
+        )
+        assertEquals("猫咖啡", out.data.contact("c1")?.placeName)
+        assertEquals("林雨的家", out.data.nearbyPeople.single().placeName)
+        // 非群成员：能对上人但不在名单——丢弃且不进 unresolved。
+        assertNull(out.data.contact("c2")?.placeName)
+        assertTrue(out.unresolvedNames.isEmpty())
+        assertEquals(3, out.data.map?.places?.size)
+    }
+
+    @Test fun `branch with no self floors leaves the map untouched`() {
+        val raw = data()
+        // 调用方只传 branchFloorsAfterAnchor()：刚建的分支没有自生楼层 → 原样返回（不再被
+        // 前缀快照里的旧声明拽回锚点那一刻）。
+        assertEquals(raw, WechatLocationOps.applyBranchLocationsTracked(raw, emptyList(), setOf("c1"), emptySet()).data)
+    }
+
+    @Test fun `branch lands a promoted nearby protagonist on its archive`() {
+        // 已转正的附近主角：白名单同时放行联系人 id；落档端对有关联档案的联系人写档案。
+        val out = WechatLocationOps.applyBranchLocationsTracked(
+            promotedData(),
+            listOf(floor("f1", "<location>林雨=猫咖啡</location>")),
+            allowedContactIds = setOf("c1"),
+            allowedNearbyIds = setOf("n1"),
+        )
+        assertEquals("猫咖啡", out.data.nearbyPeople.single().placeName)
+        assertEquals(1000L, out.data.nearbyPeople.single().placeSetAtMillis)
+        assertNull(out.data.contact("c1")?.placeName)
+    }
 }

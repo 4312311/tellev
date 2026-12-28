@@ -2718,6 +2718,7 @@
     <string name="wx_branch_create_chats">WeChat 채팅 기록: %1$d개 (최근 %2$d일)</string>
     <string name="wx_branch_create_chats_off">WeChat 채팅 기록: 가져오지 않음</string>
     <string name="wx_branch_create_start">만들고 시작</string>
+    <string name="wx_branch_create_location_hint">브랜치는 별도의 스토리 라인입니다. 본선 줄거리와 무관한 인물(예: 근처의 낯선 사람)에게 여는 것을 권장합니다. 브랜치 안의 위치는 지도에 바로 반영됩니다. 본선 인물로 열면 위치와 시간이 본선과 충돌할 수 있으니 병합 전에 확인하세요.</string>
     <string name="wx_branch_create_failed">브랜치 생성 실패: %1$s</string>
     <string name="wx_branch_ctx_entry">컨텍스트 설정</string>
     <string name="wx_branch_ctx_title">브랜치 컨텍스트 주입</string>

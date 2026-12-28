@@ -2718,6 +2718,7 @@
     <string name="wx_branch_create_chats">WeChat chat history: %1$d messages (last %2$d days)</string>
     <string name="wx_branch_create_chats_off">WeChat chat history: none</string>
     <string name="wx_branch_create_start">Create and start</string>
+    <string name="wx_branch_create_location_hint">A branch is a separate storyline — best opened for someone unrelated to the main plot (e.g. a nearby stranger). Locations in a branch update the map directly; if you open one for a main-line character, their position and time may clash with the main line, so double-check before merging back.</string>
     <string name="wx_branch_create_failed">Failed to create branch: %1$s</string>
     <string name="wx_branch_ctx_entry">Context settings</string>
     <string name="wx_branch_ctx_title">Branch context injection</string>
