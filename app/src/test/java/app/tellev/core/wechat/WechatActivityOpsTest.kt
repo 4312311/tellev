@@ -237,6 +237,23 @@ class WechatActivityOpsTest {
         assertEquals(ended, WechatActivityOps.withRecruits(ended, "a2", listOf("n1")))
     }
 
+    @Test fun `picked participants replace the whole list so unchecking removes people`() {
+        // 2026-12-28 修复：手动选人原来走 withRecruits 的并集，弹窗里取消勾选保存后减不掉。
+        val data = dataWith(activities = listOf(aiActivity(maxPeople = 6)))
+        val picked = WechatActivityOps.withPickedParticipants(data, "a2", listOf("n1", "n2"))
+        assertEquals(listOf("n1", "n2"), picked.activities.single().participantIds)
+        // 再勾掉一个：整表替换后真的少了。
+        val reduced = WechatActivityOps.withPickedParticipants(picked, "a2", listOf("n1"))
+        assertEquals(listOf("n1"), reduced.activities.single().participantIds)
+        // 全部取消 = 清空；超上限截断；别的活动与已结束的活动不动。
+        assertEquals(0, WechatActivityOps.withPickedParticipants(reduced, "a2", emptyList()).activities.single().participantIds.size)
+        val capped = WechatActivityOps.withPickedParticipants(data, "a2", listOf("n1", "n2", "n3", "n4"))
+        assertEquals(listOf("n1", "n2", "n3", "n4"), capped.activities.single().participantIds)
+        assertEquals(data, WechatActivityOps.withPickedParticipants(data, "missing", listOf("n1")))
+        val ended = data.copy(activities = listOf(aiActivity(maxPeople = 6).copy(status = WechatActivityOps.STATUS_ENDED)))
+        assertEquals(ended, WechatActivityOps.withPickedParticipants(ended, "a2", listOf("n1")))
+    }
+
     // ----------------------------------------------------------------------
     // 落地微信群
     // ----------------------------------------------------------------------

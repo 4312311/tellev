@@ -434,9 +434,21 @@ internal object WechatActivityOps {
         )
     }
 
-    /** 手动勾选参与者的落档（同一套上限；空表 = 没动）。 */
+    /**
+     * 手动勾选参与者的落档：**整表替换**（弹窗里取消勾选 = 减人，2026-12-28 修复——
+     * 原来走 [withRecruits] 的并集追加，去掉的人保存时又被加回来，减不掉）。
+     * 同一套上限；已结束 / 已建群的活动不变。
+     */
     fun withPickedParticipants(data: WechatData, activityId: String, participantIds: List<String>): WechatData =
-        withRecruits(data, activityId, participantIds)
+        data.copy(
+            activities = data.activities.map { activity ->
+                if (activity.id != activityId || activity.status == STATUS_ENDED) activity
+                else activity.copy(
+                    participantIds = participantIds.distinct()
+                        .take((activity.maxPeople - reservedSlots(activity)).coerceAtLeast(0)),
+                )
+            },
+        )
 
     // ----------------------------------------------------------------------
     // 落地微信群（§9：成员 = 发起人 + 用户 + 参与者；参与者是持久角色）
