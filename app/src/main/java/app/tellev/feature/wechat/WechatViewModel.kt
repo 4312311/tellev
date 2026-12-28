@@ -257,9 +257,17 @@ class WechatViewModel(
         _chatTopics.update { if (topics.isEmpty()) it - chatId else it + (chatId to topics) }
     }
 
-    /** 用户开始手打 / 发送：旧话题卡不再适用。 */
-    private fun clearChatTopics(chatId: String) {
-        if (_chatTopics.value.containsKey(chatId)) _chatTopics.update { it - chatId }
+    /**
+     * 用户发出一条消息：只消耗掉与消息文本相同的那张话题卡（2026-12-28：同一轮的四张要能
+     * 逐张点完，不因发了一条就整组清掉）；文本对不上（手打 / 红包等）不动剩下的卡——
+     * 当前轮的卡要到下一轮回复发布新卡时才整体替换。
+     */
+    private fun consumeChatTopic(chatId: String, text: String) {
+        val topics = _chatTopics.value[chatId] ?: return
+        if (text in topics) {
+            val rest = topics - text
+            _chatTopics.update { if (rest.isEmpty()) it - chatId else it + (chatId to rest) }
+        }
     }
 
     /** 最近一轮成功回复的总耗时（chat id → 秒）：定格耗时条显示用，仅存内存、随进程消失。 */
@@ -795,16 +803,24 @@ class WechatViewModel(
     /**
      * 剧情分支窗口的楼层变了（生成 / 编辑 / 删除 / 合并 / 打开）：把分支 story 里的
      * `<location>` 声明落到本会话手机的地图（2026-12-28）。分支是另一条时间线，这里只动
-     * 位置与地名词典——不导入微信块、不推进时钟。地图 / 附近页 / 档案面板都读同一份
+     * 位置与地名词典——不导入微信块、不推进时钟。2026-12-28 二期：带白名单（主角 / 群成员
+     * + 我，由分支控制器按分支元数据推导），名单外的人不落、不提示；[messages] 只含锚点后
+     * 的自生楼层，前缀快照里的旧声明不再被重扫。地图 / 附近页 / 档案面板都读同一份
      * [_data]，落地后立即刷新；新生地名同样点亮「发现」红点并给横幅提示。
      */
-    fun onBranchStoryFloors(baseSessionId: String, messages: List<ChatMessage>) {
+    fun onBranchStoryFloors(
+        baseSessionId: String,
+        messages: List<ChatMessage>,
+        allowedContactIds: Set<String>,
+        allowedNearbyIds: Set<String>,
+    ) {
         if (!enabled.value) return
         viewModelScope.launch {
             // 手机已绑定到别的正文会话：分支不属于它，不落。
             val id = _sessionId.value ?: return@launch
             if (baseSessionId.isNotBlank() && baseSessionId != id) return@launch
-            val result = comms.applyBranchStoryLocations(id, messages) ?: return@launch
+            val result = comms.applyBranchStoryLocations(id, messages, allowedContactIds, allowedNearbyIds)
+                ?: return@launch
             _data.value = result.data
             announceLocationResults(result.addedPlaces, result.unresolvedNames)
         }
@@ -1242,7 +1258,7 @@ class WechatViewModel(
     fun sendMessage(chatId: String, text: String, quote: WxMessage? = null, quoteText: String = quote?.text.orEmpty()) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        clearChatTopics(chatId)
+        consumeChatTopic(chatId, trimmed)
         // 视频通话进行中：这个联系人的私聊不能发消息，必须先在通话页挂断。
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
@@ -1273,7 +1289,7 @@ class WechatViewModel(
     fun sendVoiceMessage(chatId: String, text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        clearChatTopics(chatId)
+        consumeChatTopic(chatId, trimmed)
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
             return
@@ -1460,7 +1476,7 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_amount_invalid))
             return
         }
-        clearChatTopics(chatId)
+        // 红包/转账不消耗话题卡（文本对不上自然不匹配，当前轮的卡保留）。
         // 视频通话进行中：这个联系人的私聊不能发红包/转账（同文字消息的封锁）。
         if (chatLockedByCall(chatId)) {
             reportError(UiStrings.get(S.wx_call_chat_locked))
