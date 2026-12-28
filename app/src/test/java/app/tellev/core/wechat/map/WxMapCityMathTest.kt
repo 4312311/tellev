@@ -135,6 +135,22 @@ class WxMapCityMathTest {
         }
     }
 
+    @Test fun `far roads switch to the thin line style before fading out`() {
+        // 2026-12-28 A 口径：远端不再靠「调淡白路」（白芯先没、只剩灰框），改为连续过渡成细灰线。
+        // 数据层契约：far ∈ [0,1]；far=0 的城里路 alpha 必须是 1（不再有半透明白路）；
+        // 必须真的存在「已经换成细灰线、但仍然可见」的远景段，否则这套画法等于没生效。
+        val city = buildCity()
+        assertTrue(city.roadSegs.isNotEmpty())
+        for (r in city.roadSegs) {
+            assertTrue("far 越界 ${r.far}", r.far in 0f..1f)
+            if (r.far == 0f) assertEquals("城里白路不该再带透明度", 1f, r.alpha, 1e-6f)
+        }
+        assertTrue(
+            "没有任何远景细灰线段，画法切换没生效",
+            city.roadSegs.any { it.far > 0.9f && it.alpha > 0.9f },
+        )
+    }
+
     @Test fun `layout stays deterministic after the road rework`() {
         val a = WxMapEngineReal().layout(world())
         val b = WxMapEngineReal().layout(world())

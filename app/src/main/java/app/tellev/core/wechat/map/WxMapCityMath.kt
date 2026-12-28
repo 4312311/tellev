@@ -962,27 +962,24 @@ internal object WxMapCityMath {
                     val mx = (clipped.first.x + clipped.second.x) * 0.5f
                     val my = (clipped.first.y + clipped.second.y) * 0.5f
                     val nearD = distToNearestPlace(mx, my)
-                    // 渐隐（2026-12-28 B 口径，用户拍板：白路样式不变，只看距离；最终看不见可以接受）：
-                    // ① 起点再推远：离街区中心 380（小街）/ 460（主干道）才开淡——大致是离建筑外沿
-                    //    290/370（约 3 栋楼宽），比上一版 270/350 更宽；
-                    // ② 最低可见度：降到 0.35 后保持一段（离中心 ~740/820 之前不再继续淡），
-                    //    最后 120 收尾归零，总消失点在 1020/1100——半路不会「淡淡的就没了」；
-                    // ③ 删掉山体衰减与外围 0.85 折扣：山只淡地形、不拦路，郊区格子路和城里同口径。
-                    val fadeStart = if (major) 460f else 380f
-                    val floor = 0.35f
-                    val d = nearD - fadeStart
-                    var alpha = when {
-                        d <= 0f -> 1f
-                        d < 360f -> 1f - (1f - floor) * (d / 360f)
-                        d < 520f -> floor
-                        d < 640f -> floor * (1f - (d - 520f) / 120f)
-                        else -> 0f
-                    }
-                    // ④ 端点收笔（2026-12-28 用户反馈「断头路」）：郊区格子路是按郊区块切出来的
-                    //    直线，区块边界之外没有路——尽头在开阔纸面上仍是满白，一眼一个断头。
-                    //    让它沿 raw 线段在两端的 taper 距离内逐渐淡出（点本身在断点前就看不见）；
-                    //    短线段按段长 35% 折中，避免整段被收笔抹没。城里路不动（尽头都是交汇）。
-                    if (seg.outer) {
+                    // 渐隐改「换画法」（2026-12-28 A 口径，用户拍板）：
+                    // B 口径的失败教训：白路面只比纸面亮 7 个色阶、靠近的是更暗 20 阶的路缘——
+                    // 一降不透明度，白芯先和纸面同色消失，剩下的路缘变成"灰框"，远处整圈小路全是灰边鬼影。
+                    // 所以远端不再调淡白路，而是连续过渡成一条更细、比纸深一档的灰线（见 WxRoadSeg.far）：
+                    // ① far 0→1：离街区中心 380（小街）/ 460（主干道）起，在 260px 内把路宽收细、白芯收没、
+                    //    路缘色向远路线色过渡；城里（far=0）像素级保持原样；
+                    // ② 细灰线保持清晰到 1280/1360（离中心），之后 160px 淡回纸色——看得远比旧版更远；
+                    // ③ alpha 只剩「整体可见度」一个用途，近处恒 1，不会再出现半透明白路。
+                    val styleStart = if (major) 460f else 380f
+                    val styleSpan = 260f
+                    val greyUntil = styleStart + 900f
+                    val fadeSpan = 160f
+                    val far = ((nearD - styleStart) / styleSpan).coerceIn(0f, 1f)
+                    var alpha = ((greyUntil + fadeSpan - nearD) / fadeSpan).coerceIn(0f, 1f)
+                    // 端点收笔（用户反馈「断头路」）：郊区格子路是按郊区块切出来的直线，
+                    // 区块边界之外没有路，尽头硬断在纸面上。只对已经是灰线的端点收笔——
+                    // 城里白路的尽头都是交汇，不收（对白路收笔又会退回"半透明白路"的灰框问题）。
+                    if (seg.outer && far > 0.15f) {
                         val taper = minOf(200f, len * 0.35f)
                         val along = (t0 + t1) * 0.5f * len
                         alpha *= minOf(1f, along / taper, (len - along) / taper).coerceAtLeast(0f)
@@ -995,6 +992,7 @@ internal object WxMapCityMath {
                         alpha,
                         name = seg.name,
                         level = WxMapRoadLevels.of(seg.name),
+                        far = far,
                     )
                 }
             }
@@ -1009,7 +1007,8 @@ internal object WxMapCityMath {
         while (i < majorRoads.size) {
             val r = majorRoads[i]
             i += 2
-            if (r.alpha < 0.68f) continue
+            // 行道树只沿城里白路种；远景细灰线不补（细线上挂树看着像栅栏）。
+            if (r.alpha < 0.68f || r.far > 0.2f) continue
             val dx = r.b.x - r.a.x
             val dy = r.b.y - r.a.y
             val len = hypot(dx, dy).coerceAtLeast(1f)
@@ -1030,7 +1029,7 @@ internal object WxMapCityMath {
         val seenRoads = HashSet<String>()
         val namedSegs = HashMap<String, WxRoadSeg>()
         for (seg in minorRoads + majorRoads) {
-            if (seg.name.isBlank() || seg.alpha < 0.35f) continue
+            if (seg.name.isBlank() || seg.alpha < 0.35f || seg.far > 0.5f) continue
             val len = hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y)
             val old = namedSegs[seg.name]
             val oldLen = old?.let { hypot(it.b.x - it.a.x, it.b.y - it.a.y) } ?: -1f

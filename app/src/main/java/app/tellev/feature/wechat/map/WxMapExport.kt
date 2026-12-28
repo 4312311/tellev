@@ -289,6 +289,7 @@ private fun cityJson(c: WxMapCity): JsonObject = buildJsonObject {
             put("b", px(r.b.x, r.b.y))
             put("major", JsonPrimitive(r.major))
             put("alpha", JsonPrimitive(r.alpha))
+            put("far", JsonPrimitive(r.far))
             put("name", JsonPrimitive(r.name))
             put("level", JsonPrimitive(r.level))
         }
@@ -683,7 +684,7 @@ private val EXPORT_DRAW_ORDER: List<String> = listOf(
     "⑤ 围合园区底：city.parcels 里 type 属于公寓 / 宅邸 / 公园 / 学校 / 医院的，polygon 圆角（16px）填 city.parcel* 对应色 + parcelBorder 1.25px 描边。",
     "⑥ 河 layout.river：沿 points 画粗线，先 waterEdge（宽 + 2）再 water（宽 width，归一化按画布宽换算）。",
     "⑦ 海 city.sea：从海岸线 coast 往海的方向叠四条带（每条从自己的边线铺到画布外缘）：陆地侧 -24 绿化带 coastGreen → -2 沙滩 beach → +22 浅海 seaShallow → +64 深海 seaDeep；海岸绿化带上每 72px 一棵树，三个码头 + 小船，六道浪花线。",
-    "⑧ 路网 city.roads + coastRoad，三遍画：全部路缘描边 roadCase（支路 11.5 / 主干道 19.5 / 滨海大道 21.5）→ 全部路面 roadFill（8.8 / 15.8 / 17.5）→ 主干道与滨海大道中心虚线 roadDash（1.15，8 上 8 下）；每段路各带 alpha。",
+    "⑧ 路网 city.roads + coastRoad，三遍画：全部路缘描边 roadCase（支路 11.5 / 主干道 19.5 / 滨海大道 21.5）→ 全部路面 roadFill（8.8 / 15.8 / 17.5）→ 主干道与滨海大道中心虚线 roadDash（1.15，8 上 8 下）。每段的 far（0 城里白路 → 1 远景细灰线）把路宽连续收细（路缘到 2.2~3.6、白芯到 0）、路缘色向远路线色过渡；alpha 只控制端点收笔 / 最远端颜色淡回纸面。",
     "⑨ 贴地装饰 city.props[].decals：按 type 画铺装 / 池塘 / 跑道 / 停车位 / 铁轨 / 咖啡座（局部坐标 → 世界像素）。",
     "⑩ 路名 city.roadLabels：10.5px 字沿 angle 旋转，白色描边光晕 3px + roadLabel 色。",
     "⑪ 楼与树：city.trees ∪ 每个 parcels 的 props.boxes / props.trees，按脚底 y 从小到大画；每栋楼先画投影（右下偏 h·0.44 / h·0.26），再画朝向观者的两个立面（左 bldgLeft / 右 bldgRight，玻璃楼用 glass*，accent 可覆盖）+ 窗格线，再画屋顶（上移 h）+ 白描边 + 0.82 倍内嵌淡影；坡顶 / 红十字 / 天窗 / 遮阳棚按 style / roof。树 = 投影椭圆 + 树干 + 树冠 + 高光。",

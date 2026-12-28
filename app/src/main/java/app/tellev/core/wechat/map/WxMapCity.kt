@@ -27,7 +27,7 @@ data class WxMapCity(
     val hills: List<WxHillBlob>,
     /** 每个本地地点一块街区。 */
     val parcels: List<WxParcelBlock>,
-    /** 路段：major = 片区之间的主干道；alpha = 离地点远近的渐隐（郊区路淡）。 */
+    /** 路段：major = 片区之间的主干道；far = 离地点远近的画法过渡（郊区路细灰线）。 */
     val roadSegs: List<WxRoadSeg>,
     /** 滨海大道折线；null = 没海。 */
     val coastRoad: List<WxPoint>?,
@@ -80,16 +80,19 @@ data class WxParcelBlock(
 /** 街区多边形里最大的安全对齐矩形（局部坐标：中心 uC / vC + 宽 w / 深 d）。 */
 data class WxInscribedBox(val uC: Float, val vC: Float, val w: Float, val d: Float)
 
-/** 一段路（世界像素）：切缝被拆成 ≤48px 的小段，各自带渐隐 alpha。 */
+/** 一段路（世界像素）：切缝被拆成 ≤48px 的小段，各自带画法过渡与可见度。 */
 data class WxRoadSeg(
     val a: WxPoint,
     val b: WxPoint,
     val major: Boolean,
+    /** 整体可见度（1 = 正常；只用于端点收笔 / 最远端淡回纸色）。 */
     val alpha: Float,
     /** 有名字的路（两侧街区共用同一个 `road` 名的切缝）；空 = 无名切缝（2026-12-26）。 */
     val name: String = "",
     /** 路级（[WxMapRoadLevels]）：0 巷/无名，1 路/街，2 大道/大街。 */
     val level: Int = 0,
+    /** 离地点远近的画法过渡（2026-12-28 A 口径）：0 = 城里白路两遍画，1 = 远景细灰线。 */
+    val far: Float = 0f,
 )
 
 /**

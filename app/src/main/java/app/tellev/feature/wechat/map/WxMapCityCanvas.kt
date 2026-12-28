@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -147,7 +148,7 @@ internal fun DrawScope.drawCityBaseMap(
             scale(view.scale * size.width / WxMapWorld.W, view.scale * size.height / WxMapWorld.H, Offset.Zero)
         }) {
             drawSea(city, cc, textMeasurer, ancient = WxMapTheme.isAncient(theme))
-            drawRoads(city, cc, roadMode, roadDash)
+            drawRoads(city, cc, roadMode, roadDash, base.paper)
             // 路压过河的地方补桥面（十期）：甲板加宽 + 两侧栏杆线，不再是「路直接踩水」。
             layout.river?.let { drawBridges(city, it.points, it.width, cc) }
             for (blk in city.parcels) {
@@ -634,7 +635,8 @@ private fun DrawScope.drawBridges(city: WxMapCity, riverNorm: List<WxPoint>, riv
     val river = riverNorm.map { WxPoint(it.x * WxMapWorld.W, it.y * WxMapWorld.H) }
     val halfW = (riverWidthNorm * WxMapWorld.W).coerceIn(8f, 46f) / 2f + 8f
     for (r in city.roadSegs) {
-        if (r.alpha < 0.4f) continue
+        // 只有城里白路才补桥面；远景细灰线跳过（桥面是白路宽度的构件，画在细线上会很突兀）。
+        if (r.alpha < 0.4f || r.far > 0.2f) continue
         val len = hypot(r.b.x - r.a.x, r.b.y - r.a.y).coerceAtLeast(1f)
         val dx = (r.b.x - r.a.x) / len
         val dy = (r.b.y - r.a.y) / len
@@ -744,6 +746,8 @@ private fun DrawScope.drawRoads(
     roadMode: String = WxMapRoadMode.URBAN,
     /** 是否画主干道中心虚线：现代都市的路才有路面标线（十期，古代 / 西幻不画）。 */
     dash: Boolean = true,
+    /** 纸面底色：远端路淡出时颜色收到它，不用透明度（透明度会让白芯先没、只剩灰框）。 */
+    paper: Color = Color.White,
 ) {
     fun roadPath(r: WxRoadSeg) = Path().apply { moveTo(r.a.x, r.a.y); lineTo(r.b.x, r.b.y) }
     val coastPath = city.coastRoad?.let { polyPathWx(it) }
@@ -759,6 +763,20 @@ private fun DrawScope.drawRoads(
         r.level == WxMapRoadLevels.STREET -> 8.8f
         else -> 6.4f
     }
+    // A 口径（2026-12-28，用户拍板）：里程越远越是对「换画法」而不是「调淡白路」——
+    // far 0→1 时路宽连续收细到远景细线、白芯收没、路缘色过渡到比纸深一档的远路线色；
+    // far=0 的城里段宽度 / 颜色与旧版完全一致。
+    //   · 远路线色：路缘色向中心虚线色（同为"路"的暗/亮一档）过渡 60%，浅色纸上是深一档的灰、
+    //     深色纸上是亮一档的米灰，两边都有对比；
+    //   · alpha 只表示整体可见度（端点收笔 / 最远端），这里把颜色收到纸面，避免半透明叠画。
+    val farTone = lerp(cc.roadCase, cc.roadDash.copy(alpha = 1f), 0.6f)
+    fun farCaseW(r: WxRoadSeg): Float = when {
+        r.major || r.level >= WxMapRoadLevels.AVENUE -> 3.6f
+        r.level == WxMapRoadLevels.STREET -> 2.5f
+        else -> 2.2f
+    }
+    fun visibility(c: Color, r: WxRoadSeg): Color = if (r.alpha >= 1f) c else lerp(c, paper, 1f - r.alpha)
+    fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
     if (roadMode == WxMapRoadMode.TRAILS) {
         // 仙侠山道（2026-12-26）：土路窄一档、路缘更淡、不画中心虚线，和城市铺装路一眼能分开。
         fun caseT(r: WxRoadSeg): Float = when {
@@ -771,23 +789,35 @@ private fun DrawScope.drawRoads(
             r.level == WxMapRoadLevels.STREET -> 4.6f
             else -> 3.4f
         }
-        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadCase.a(r.alpha * 0.9f), style = Stroke(caseT(r), cap = StrokeCap.Round))
+        // alpha 现在近处恒 1，仙侠土路的「出城渐淡」改由 far 折算，保持原来的淡路观感。
+        fun trailA(r: WxRoadSeg): Float = r.alpha * (1f - 0.85f * r.far)
+        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadCase.a(trailA(r) * 0.9f), style = Stroke(caseT(r), cap = StrokeCap.Round))
         coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(11f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(fillT(r), cap = StrokeCap.Round))
+        for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(trailA(r)), style = Stroke(fillT(r), cap = StrokeCap.Round))
         coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         return
     }
     // Pass 1：全部路缘描边（支路 / 主干道 / 滨海大道），交叉口融在一起。
-    for (r in city.roadSegs) drawPath(roadPath(r), cc.roadCase.a(r.alpha), style = Stroke(caseW(r), cap = StrokeCap.Round))
+    for (r in city.roadSegs) {
+        val w = mix(caseW(r), farCaseW(r), r.far)
+        val c = visibility(lerp(cc.roadCase, farTone, r.far), r)
+        drawPath(roadPath(r), c, style = Stroke(w, cap = StrokeCap.Round))
+    }
     coastPath?.let { drawPath(it, cc.roadCase, style = Stroke(21.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
-    // Pass 2：全部路面。
-    for (r in city.roadSegs) drawPath(roadPath(r), cc.roadFill.a(r.alpha), style = Stroke(fillW(r), cap = StrokeCap.Round))
+    // Pass 2：全部路面（白芯随 far 收细，收没了就不画——远景只剩一条灰线）。
+    for (r in city.roadSegs) {
+        val w = mix(fillW(r), 0f, r.far)
+        if (w < 0.6f) continue
+        drawPath(roadPath(r), visibility(cc.roadFill, r), style = Stroke(w, cap = StrokeCap.Round))
+    }
     coastPath?.let { drawPath(it, cc.roadFill, style = Stroke(17.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
     // Pass 3：主干道与滨海大道中心虚线（现代都市限定，古代 / 修仙 / 西幻的路没有标线）。
     if (dash) {
         val dashStroke = Stroke(1.15f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
         for (r in city.roadSegs) {
             if (r.alpha < 0.35f) continue
+            // 远景细灰线上不画中心虚线（宽度都收细了，虚线会糊成一条）
+            if (r.far > 0.25f) continue
             if (!r.major && r.level < WxMapRoadLevels.AVENUE) continue
             drawPath(roadPath(r), cc.roadDash.a(r.alpha), style = dashStroke)
         }
