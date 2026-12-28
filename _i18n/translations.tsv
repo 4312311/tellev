@@ -2922,6 +2922,12 @@ wx_branch_banner_hint	While a branch is unmerged, that character's private/group
 wx_branch_banner_item_unmerged	Not merged · %1$d floors to merge	未統合 · %1$d 階が未統合	미병합 · %1$d층 병합 대기
 wx_branch_banner_item_empty	No new floors yet	まだ新しい階層はありません	아직 새 층이 없습니다
 wx_branch_menu_in_progress	Story branch in progress · unmerged	ストーリーブランチ進行中 · 未統合	스토리 브랜치 진행 중 · 미병합
+wx_branch_hint_close_title	Close the story branch reminder?	ストーリーブランチのリマインダーを閉じますか？	스토리 브랜치 알림을 닫을까요?
+wx_branch_hint_close_text	"Close permanently": this chat stops showing the reminder; to start a branch later, tap "Start story branch" in the ⋯ menu at the top right. "Close temporarily": hidden for this app session; it comes back after a restart.	「完全に閉じる」：このチャットには今後表示されません。後でブランチを始めたいときは、右上の ⋯ メニューの「ストーリーブランチを開始」からどうぞ。「一時的に閉じる」：今回のアプリ起動中は表示されず、再起動後に戻ります。	"완전히 닫기": 이 대화에서는 더 이상 알림이 표시되지 않습니다. 나중에 브랜치를 시작하려면 오른쪽 위 ⋯ 메뉴의 "스토리 브랜치 시작"을 누르세요. "일시적으로 닫기": 이번 앱 실행 중에는 표시되지 않으며 재시작 후 다시 나타납니다.
+wx_branch_banner_close_title	Close the "story branch in progress" banner?	「ストーリーブランチ進行中」バナーを閉じますか？	"스토리 브랜치 진행 중" 배너를 닫을까요?
+wx_branch_banner_close_text	"Close permanently": this branch's banner stays hidden; "Story branch in progress" in the ⋯ menu still opens it. "Close temporarily": hidden for this app session.	「完全に閉じる」：このブランチのバナーは表示されなくなります。右上の ⋯ メニューの「ストーリーブランチ進行中」からは引き続き開けます。「一時的に閉じる」：今回のアプリ起動中は表示されません。	"완전히 닫기": 이 브랜치의 배너가 더 이상 표시되지 않습니다. 오른쪽 위 ⋯ 메뉴의 "스토리 브랜치 진행 중"에서 계속 들어갈 수 있습니다. "일시적으로 닫기": 이번 앱 실행 중에는 표시되지 않습니다.
+wx_branch_close_forever	Close permanently	完全に閉じる	완전히 닫기
+wx_branch_close_temp	Close temporarily	一時的に閉じる	일시적으로 닫기
 wx_nearby_cat_chatted	Chatted	会話済み	대화함
 wx_nearby_cat_new_greeting	New greetings	新しい挨拶	새 인사
 wx_nearby_tag_new_greetings	%1$d new greetings	新着挨拶 %1$d件	새 인사 %1$d개

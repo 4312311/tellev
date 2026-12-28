@@ -2925,6 +2925,12 @@ object S {
     const val wx_branch_banner_item_unmerged = "wx_branch_banner_item_unmerged"
     const val wx_branch_banner_item_empty = "wx_branch_banner_item_empty"
     const val wx_branch_menu_in_progress = "wx_branch_menu_in_progress"
+    const val wx_branch_hint_close_title = "wx_branch_hint_close_title"
+    const val wx_branch_hint_close_text = "wx_branch_hint_close_text"
+    const val wx_branch_banner_close_title = "wx_branch_banner_close_title"
+    const val wx_branch_banner_close_text = "wx_branch_banner_close_text"
+    const val wx_branch_close_forever = "wx_branch_close_forever"
+    const val wx_branch_close_temp = "wx_branch_close_temp"
     const val wx_nearby_cat_chatted = "wx_nearby_cat_chatted"
     const val wx_nearby_cat_new_greeting = "wx_nearby_cat_new_greeting"
     const val wx_nearby_tag_new_greetings = "wx_nearby_tag_new_greetings"
@@ -2946,7 +2952,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2934).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2940).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5897,6 +5903,12 @@ object S {
         "wx_branch_banner_item_unmerged" to R.string.wx_branch_banner_item_unmerged,
         "wx_branch_banner_item_empty" to R.string.wx_branch_banner_item_empty,
         "wx_branch_menu_in_progress" to R.string.wx_branch_menu_in_progress,
+        "wx_branch_hint_close_title" to R.string.wx_branch_hint_close_title,
+        "wx_branch_hint_close_text" to R.string.wx_branch_hint_close_text,
+        "wx_branch_banner_close_title" to R.string.wx_branch_banner_close_title,
+        "wx_branch_banner_close_text" to R.string.wx_branch_banner_close_text,
+        "wx_branch_close_forever" to R.string.wx_branch_close_forever,
+        "wx_branch_close_temp" to R.string.wx_branch_close_temp,
         "wx_nearby_cat_chatted" to R.string.wx_nearby_cat_chatted,
         "wx_nearby_cat_new_greeting" to R.string.wx_nearby_cat_new_greeting,
         "wx_nearby_tag_new_greetings" to R.string.wx_nearby_tag_new_greetings,
@@ -5913,7 +5925,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2934).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2940).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8864,6 +8876,12 @@ object S {
         "wx_branch_banner_item_unmerged" to "未合并 · %1\$d 楼待融入",
         "wx_branch_banner_item_empty" to "尚未生成新楼层",
         "wx_branch_menu_in_progress" to "剧情分支进行中 · 未合并",
+        "wx_branch_hint_close_title" to "关闭剧情分支提醒？",
+        "wx_branch_hint_close_text" to "「永久关闭」：这个会话不再显示提醒，之后想开分支，随时点右上角 ⋯ 里的「开启剧情分支」。「临时关闭」：本次 App 运行期间不再提醒，重启后恢复。",
+        "wx_branch_banner_close_title" to "关闭「剧情分支进行中」横幅？",
+        "wx_branch_banner_close_text" to "「永久关闭」：这条分支的横幅不再显示，右上角 ⋯ 菜单里的「剧情分支进行中」仍可进入。「临时关闭」：本次 App 运行期间不再显示。",
+        "wx_branch_close_forever" to "永久关闭",
+        "wx_branch_close_temp" to "临时关闭",
         "wx_nearby_cat_chatted" to "聊过",
         "wx_nearby_cat_new_greeting" to "新招呼",
         "wx_nearby_tag_new_greetings" to "%1\$d 条新招呼",

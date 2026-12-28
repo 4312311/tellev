@@ -75,6 +75,8 @@ internal fun WxLocalFeedTab(
     onOpenChat: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 敲门窗口「剧情分支进行中」横幅「查看」出口：转交宿主打开指定分支窗口。 */
+    onOpenBranchWindow: (String) -> Unit = {},
     /** 活动参与人里的纯好友联系人（没附近档案）：交给宿主打开联系人资料页（屏幕级推层）。 */
     onOpenContactProfile: (String) -> Unit = {},
     /** 已创建过分支的 (主角类型, 主角 id) 集合（2026-12-28）：活动卡「分支」按钮的显隐依据。 */
@@ -318,7 +320,12 @@ internal fun WxLocalFeedTab(
         WxSlideOver(visible = greetingPersonId != null) {
             val personId = greetingPersonId
             if (personId != null) {
-                WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
+                WxGreetingWindow(
+                    viewModel, personId,
+                    onBack = { greetingPersonId = null },
+                    onOpenStoryBranch = onOpenStoryBranch,
+                    onOpenBranchWindow = onOpenBranchWindow,
+                )
             }
         }
 

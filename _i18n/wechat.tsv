@@ -1329,6 +1329,12 @@ wx_branch_banner_hint	未合并期间，该角色的私聊/群聊在分支创建
 wx_branch_banner_item_unmerged	未合并 · %1$d 楼待融入
 wx_branch_banner_item_empty	尚未生成新楼层
 wx_branch_menu_in_progress	剧情分支进行中 · 未合并
+wx_branch_hint_close_title	关闭剧情分支提醒？
+wx_branch_hint_close_text	「永久关闭」：这个会话不再显示提醒，之后想开分支，随时点右上角 ⋯ 里的「开启剧情分支」。「临时关闭」：本次 App 运行期间不再提醒，重启后恢复。
+wx_branch_banner_close_title	关闭「剧情分支进行中」横幅？
+wx_branch_banner_close_text	「永久关闭」：这条分支的横幅不再显示，右上角 ⋯ 菜单里的「剧情分支进行中」仍可进入。「临时关闭」：本次 App 运行期间不再显示。
+wx_branch_close_forever	永久关闭
+wx_branch_close_temp	临时关闭
 wx_nearby_cat_chatted	聊过
 wx_nearby_cat_new_greeting	新招呼
 wx_nearby_tag_new_greetings	%1$d 条新招呼

@@ -2922,6 +2922,12 @@
     <string name="wx_branch_banner_item_unmerged">未合并 · %1$d 楼待融入</string>
     <string name="wx_branch_banner_item_empty">尚未生成新楼层</string>
     <string name="wx_branch_menu_in_progress">剧情分支进行中 · 未合并</string>
+    <string name="wx_branch_hint_close_title">关闭剧情分支提醒？</string>
+    <string name="wx_branch_hint_close_text">「永久关闭」：这个会话不再显示提醒，之后想开分支，随时点右上角 ⋯ 里的「开启剧情分支」。「临时关闭」：本次 App 运行期间不再提醒，重启后恢复。</string>
+    <string name="wx_branch_banner_close_title">关闭「剧情分支进行中」横幅？</string>
+    <string name="wx_branch_banner_close_text">「永久关闭」：这条分支的横幅不再显示，右上角 ⋯ 菜单里的「剧情分支进行中」仍可进入。「临时关闭」：本次 App 运行期间不再显示。</string>
+    <string name="wx_branch_close_forever">永久关闭</string>
+    <string name="wx_branch_close_temp">临时关闭</string>
     <string name="wx_nearby_cat_chatted">聊过</string>
     <string name="wx_nearby_cat_new_greeting">新招呼</string>
     <string name="wx_nearby_tag_new_greetings">%1$d 条新招呼</string>

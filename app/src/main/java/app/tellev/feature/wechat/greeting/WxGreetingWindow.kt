@@ -61,6 +61,8 @@ internal fun WxGreetingWindow(
     /** ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人临时会话也能开分支）。
      *  不给默认值——漏传 = 菜单点了没反应（WechatChatWindow 同款教训）。 */
     onOpenStoryBranch: (String, String) -> Unit,
+    /** 「剧情分支进行中」横幅「查看」出口：转交宿主打开指定分支窗口（不进创建页）。 */
+    onOpenBranchWindow: (String) -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
     val timeSync by viewModel.timeSync.collectAsState()
@@ -115,6 +117,7 @@ internal fun WxGreetingWindow(
             generating = busyChats.containsKey(chat.id) || friendBusy,
             onBack = onBack,
             onOpenStoryBranch = onOpenStoryBranch,
+            onOpenBranchWindow = onOpenBranchWindow,
             extras = ChatExtras(
                 subtitle = { tempChatSubtitle },
                 topActions = {

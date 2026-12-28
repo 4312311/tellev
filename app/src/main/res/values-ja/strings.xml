@@ -2922,6 +2922,12 @@
     <string name="wx_branch_banner_item_unmerged">未統合 · %1$d 階が未統合</string>
     <string name="wx_branch_banner_item_empty">まだ新しい階層はありません</string>
     <string name="wx_branch_menu_in_progress">ストーリーブランチ進行中 · 未統合</string>
+    <string name="wx_branch_hint_close_title">ストーリーブランチのリマインダーを閉じますか？</string>
+    <string name="wx_branch_hint_close_text">「完全に閉じる」：このチャットには今後表示されません。後でブランチを始めたいときは、右上の ⋯ メニューの「ストーリーブランチを開始」からどうぞ。「一時的に閉じる」：今回のアプリ起動中は表示されず、再起動後に戻ります。</string>
+    <string name="wx_branch_banner_close_title">「ストーリーブランチ進行中」バナーを閉じますか？</string>
+    <string name="wx_branch_banner_close_text">「完全に閉じる」：このブランチのバナーは表示されなくなります。右上の ⋯ メニューの「ストーリーブランチ進行中」からは引き続き開けます。「一時的に閉じる」：今回のアプリ起動中は表示されません。</string>
+    <string name="wx_branch_close_forever">完全に閉じる</string>
+    <string name="wx_branch_close_temp">一時的に閉じる</string>
     <string name="wx_nearby_cat_chatted">会話済み</string>
     <string name="wx_nearby_cat_new_greeting">新しい挨拶</string>
     <string name="wx_nearby_tag_new_greetings">新着挨拶 %1$d件</string>

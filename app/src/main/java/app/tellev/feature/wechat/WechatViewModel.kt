@@ -3660,6 +3660,22 @@ class WechatViewModel(
         }
     }
 
+    // 分支提醒 / 进行中横幅的「临时关闭」（2026-12-28）：只记本次 App 运行期间，不落库，
+    // 重启后恢复。键分别是聊天 id 与分支 id。ViewModel 挂在 Activity 上，退出微信再进来仍在。
+    private val _branchHintTempDismissed = MutableStateFlow<Set<String>>(emptySet())
+    val branchHintTempDismissed: StateFlow<Set<String>> = _branchHintTempDismissed
+
+    private val _branchBannerTempDismissed = MutableStateFlow<Set<String>>(emptySet())
+    val branchBannerTempDismissed: StateFlow<Set<String>> = _branchBannerTempDismissed
+
+    fun tempDismissBranchHint(chatId: String) {
+        _branchHintTempDismissed.update { it + chatId }
+    }
+
+    fun tempDismissBranchBanner(branchId: String) {
+        _branchBannerTempDismissed.update { it + branchId }
+    }
+
     private suspend fun persistSettings(settings: WechatSettings) {
         settingsStore.save(settings)
         _settings.value = settings

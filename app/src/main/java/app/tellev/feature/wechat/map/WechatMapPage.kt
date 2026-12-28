@@ -109,6 +109,8 @@ internal fun WechatMapPage(
     onOpenProfile: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 敲门窗口「剧情分支进行中」横幅「查看」出口：转交宿主打开指定分支窗口。 */
+    onOpenBranchWindow: (String) -> Unit = {},
     /** 打开地图后要聚焦的附近档案 id（附近卡片「看位置」跳入）；null = 不聚焦。 */
     focusPersonId: String? = null,
     /** 聚焦请求的 nonce：同一个人再次跳入也能重新触发飞行。 */
@@ -824,7 +826,12 @@ internal fun WechatMapPage(
     WxSlideOver(visible = greetingPersonId != null) {
         val personId = greetingPersonId
         if (personId != null) {
-            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
+            WxGreetingWindow(
+                viewModel, personId,
+                onBack = { greetingPersonId = null },
+                onOpenStoryBranch = onOpenStoryBranch,
+                onOpenBranchWindow = onOpenBranchWindow,
+            )
         }
     }
 

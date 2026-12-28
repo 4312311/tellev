@@ -618,6 +618,7 @@ private fun WechatScreenContent(
                         branchCreateId = id
                         branchCreateShowCtx = false
                     },
+                    onOpenBranchWindow = { branchWindowId = it },
                 )
             }
         }
@@ -640,6 +641,7 @@ private fun WechatScreenContent(
                     branchCreateKind = kind
                     branchCreateId = id
                 },
+                onOpenBranchWindow = { branchWindowId = it },
                 focusPersonId = mapFocusPersonId,
                 focusNonce = mapFocusNonce,
             )
@@ -654,6 +656,7 @@ private fun WechatScreenContent(
                     branchCreateKind = kind
                     branchCreateId = id
                 },
+                onOpenBranchWindow = { branchWindowId = it },
                 onOpenLocation = { personId ->
                     mapFocusPersonId = personId
                     mapFocusNonce++

@@ -2922,6 +2922,12 @@
     <string name="wx_branch_banner_item_unmerged">Not merged · %1$d floors to merge</string>
     <string name="wx_branch_banner_item_empty">No new floors yet</string>
     <string name="wx_branch_menu_in_progress">Story branch in progress · unmerged</string>
+    <string name="wx_branch_hint_close_title">Close the story branch reminder?</string>
+    <string name="wx_branch_hint_close_text">\"Close permanently\": this chat stops showing the reminder; to start a branch later, tap \"Start story branch\" in the ⋯ menu at the top right. \"Close temporarily\": hidden for this app session; it comes back after a restart.</string>
+    <string name="wx_branch_banner_close_title">Close the \"story branch in progress\" banner?</string>
+    <string name="wx_branch_banner_close_text">\"Close permanently\": this branch\'s banner stays hidden; \"Story branch in progress\" in the ⋯ menu still opens it. \"Close temporarily\": hidden for this app session.</string>
+    <string name="wx_branch_close_forever">Close permanently</string>
+    <string name="wx_branch_close_temp">Close temporarily</string>
     <string name="wx_nearby_cat_chatted">Chatted</string>
     <string name="wx_nearby_cat_new_greeting">New greetings</string>
     <string name="wx_nearby_tag_new_greetings">%1$d new greetings</string>

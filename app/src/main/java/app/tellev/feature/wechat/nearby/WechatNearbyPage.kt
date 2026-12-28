@@ -126,6 +126,8 @@ internal fun WechatNearbyPage(
     onOpenChat: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
+    /** 敲门窗口「剧情分支进行中」横幅「查看」出口：转交宿主打开指定分支窗口。 */
+    onOpenBranchWindow: (String) -> Unit = {},
     /** 卡片地点行「看位置」：交给宿主打开微信地图并聚焦这个人。 */
     onOpenLocation: (String) -> Unit = {},
     /** 地图还没生成时弹窗里的「去地图」：交给宿主打开地图页生成一次。 */
@@ -397,6 +399,7 @@ internal fun WechatNearbyPage(
                     onEncounterOpening = onStoryInput,
                     onOpenChat = onOpenChat,
                     onOpenStoryBranch = onOpenStoryBranch,
+                    onOpenBranchWindow = onOpenBranchWindow,
                     onOpenContactProfile = onOpenContactProfile,
                     branchTargets = branchTargets,
                 )
@@ -552,7 +555,12 @@ internal fun WechatNearbyPage(
     WxSlideOver(visible = greetingPersonId != null) {
         val personId = greetingPersonId
         if (personId != null) {
-            WxGreetingWindow(viewModel, personId, onBack = { greetingPersonId = null }, onOpenStoryBranch = onOpenStoryBranch)
+            WxGreetingWindow(
+                viewModel, personId,
+                onBack = { greetingPersonId = null },
+                onOpenStoryBranch = onOpenStoryBranch,
+                onOpenBranchWindow = onOpenBranchWindow,
+            )
         }
     }
 

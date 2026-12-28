@@ -2922,6 +2922,12 @@
     <string name="wx_branch_banner_item_unmerged">미병합 · %1$d층 병합 대기</string>
     <string name="wx_branch_banner_item_empty">아직 새 층이 없습니다</string>
     <string name="wx_branch_menu_in_progress">스토리 브랜치 진행 중 · 미병합</string>
+    <string name="wx_branch_hint_close_title">스토리 브랜치 알림을 닫을까요?</string>
+    <string name="wx_branch_hint_close_text">\"완전히 닫기\": 이 대화에서는 더 이상 알림이 표시되지 않습니다. 나중에 브랜치를 시작하려면 오른쪽 위 ⋯ 메뉴의 \"스토리 브랜치 시작\"을 누르세요. \"일시적으로 닫기\": 이번 앱 실행 중에는 표시되지 않으며 재시작 후 다시 나타납니다.</string>
+    <string name="wx_branch_banner_close_title">\"스토리 브랜치 진행 중\" 배너를 닫을까요?</string>
+    <string name="wx_branch_banner_close_text">\"완전히 닫기\": 이 브랜치의 배너가 더 이상 표시되지 않습니다. 오른쪽 위 ⋯ 메뉴의 \"스토리 브랜치 진행 중\"에서 계속 들어갈 수 있습니다. \"일시적으로 닫기\": 이번 앱 실행 중에는 표시되지 않습니다.</string>
+    <string name="wx_branch_close_forever">완전히 닫기</string>
+    <string name="wx_branch_close_temp">일시적으로 닫기</string>
     <string name="wx_nearby_cat_chatted">대화함</string>
     <string name="wx_nearby_cat_new_greeting">새 인사</string>
     <string name="wx_nearby_tag_new_greetings">새 인사 %1$d개</string>

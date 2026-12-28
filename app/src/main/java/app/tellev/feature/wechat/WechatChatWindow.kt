@@ -164,6 +164,9 @@ internal fun WechatChatWindow(
     /** 打开「剧情分支」创建页（单聊窗口 ⋯ 菜单）：参数 = (挂靠对象类型, 对象 id)。
      *  不给默认值：漏传会让菜单点了没反应（2026-12-26 敲门窗口实炸），缺了直接编译报错。 */
     onOpenStoryBranch: (String, String) -> Unit,
+    /** 打开指定的剧情分支窗口（进行中横幅「查看」/ ⋯ 菜单「剧情分支进行中」）：
+     *  已创建的分支不能再进创建页重复建；同样不给默认值，漏接线直接编译报错。 */
+    onOpenBranchWindow: (String) -> Unit,
     /** 临时会话等场景的插槽 / 能力位（默认 = 正式聊天原行为）。 */
     extras: ChatExtras = ChatExtras(),
 ) {
@@ -219,6 +222,12 @@ internal fun WechatChatWindow(
     // ⋯ 菜单的「分支进行中」状态文案不受影响（branchInProgress 仍真）。
     var unmergedBranchId by remember(chat.id) { mutableStateOf<String?>(null) }
     var branchBannerDismissed by remember(chat.id) { mutableStateOf(false) }
+    // 两条横幅的「临时关闭」（2026-12-28）：ViewModel 内存集合，本次 App 运行期间生效，重启恢复。
+    val branchHintTempDismissed by viewModel.branchHintTempDismissed.collectAsState()
+    val branchBannerTempDismissed by viewModel.branchBannerTempDismissed.collectAsState()
+    // 点 × 后的确认弹窗：永久关闭 / 临时关闭二选一，而不是一下点掉。
+    var branchHintCloseOpen by remember(chat.id) { mutableStateOf(false) }
+    var branchBannerCloseOpen by remember(chat.id) { mutableStateOf(false) }
     // 该主角是否创建过分支（不论合并状态）：「分支进行中」横幅看未合并，「创建提醒条」看存在。
     var branchExists by remember(chat.id) { mutableStateOf(false) }
     LaunchedEffect(branchKind, branchTargetId, wechatSessionId, branchRevision) {
@@ -249,7 +258,10 @@ internal fun WechatChatWindow(
         chat.nearbyPersonId.isNotBlank() -> true
         else -> data.contact(chat.contactId)?.let { WechatGreetingOps.linkedNearbyPerson(data, it) != null } == true
     }
-    val showBranchHint = branchHintEligible && !branchExists && !chat.branchHintDismissed
+    val showBranchHint = branchHintEligible && !branchExists && !chat.branchHintDismissed &&
+        chat.id !in branchHintTempDismissed
+    val showBranchBanner = branchInProgress && !branchBannerDismissed &&
+        unmergedBranchId?.let { it !in branchBannerTempDismissed } == true
     // 只读「上下文说明」（2026-12-26）：聊天窗口没有自己的上下文面板，这里列清本轮
     // 固定带了什么、当前条数在哪调。附近聊天 / 群聊 / 私聊共用一份构建器。
     var contextInfoOpen by rememberSaveable(chat.id) { mutableStateOf(false) }
@@ -482,7 +494,12 @@ internal fun WechatChatWindow(
                                 },
                                 onClick = {
                                     topMenuOpen = false
-                                    onOpenStoryBranch(branchKind, branchTargetId)
+                                    // 进行中直接进那条分支的窗口；只有没有未合并分支时才进创建页。
+                                    if (branchInProgress) {
+                                        unmergedBranchId?.let(onOpenBranchWindow)
+                                    } else {
+                                        onOpenStoryBranch(branchKind, branchTargetId)
+                                    }
                                 },
                             )
                         }
@@ -576,7 +593,8 @@ internal fun WechatChatWindow(
 
         // 创建分支提醒条（2026-12-28）：主推的三类窗口（陌生人临时会话 / 转正联系人 /
         // 活动群）还没建过分支时显示；与上面「分支进行中」横幅互斥（建了就换横幅）。
-        // 点条 / 「去创建」开创建页；末尾 × 只关提醒（记住关闭，WxChat.branchHintDismissed）。
+        // 点条 / 「去创建」开创建页；末尾 × 先弹窗问永久关闭（WxChat.branchHintDismissed）
+        // 还是临时关闭（本次 App 运行期间）。
         if (showBranchHint) {
             Row(
                 modifier = Modifier
@@ -597,21 +615,21 @@ internal fun WechatChatWindow(
                 }
                 IconClose(
                     tint = Wx.fg1,
-                    onDismiss = { viewModel.setBranchHintDismissed(chat.id) },
+                    onDismiss = { branchHintCloseOpen = true },
                 )
             }
         }
 
         // 剧情分支常驻横幅（2026-12-27，对齐正文聊天页的横幅）：未合并分支进行中时，
-        // 该主角的私聊 / 群聊从分支创建起的新消息不进正文——点条 / 「查看」看分支状态；
-        // 末尾 × 只关横幅（记住关闭，落进分支元数据，正文页同源）。⋯ 菜单的「分支进行中」
-        // 状态文案不受关闭影响。
-        if (branchInProgress && !branchBannerDismissed) {
+        // 该主角的私聊 / 群聊从分支创建起的新消息不进正文——点条 / 「查看」/ ⋯ 菜单
+        // 「剧情分支进行中」都直接打开那条分支的窗口（不进创建页重复建）；
+        // 末尾 × 弹窗问永久关闭（落进分支元数据，正文页同源）或临时关闭（本次 App 运行期间）。
+        if (showBranchBanner) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Wx.bg1)
-                    .clickable { onOpenStoryBranch(branchKind, branchTargetId) }
+                    .clickable { unmergedBranchId?.let(onOpenBranchWindow) }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -622,19 +640,11 @@ internal fun WechatChatWindow(
                     modifier = Modifier.weight(1f),
                 )
                 BranchBannerAction(stringResource(R.string.wx_branch_banner_view)) {
-                    onOpenStoryBranch(branchKind, branchTargetId)
+                    unmergedBranchId?.let(onOpenBranchWindow)
                 }
                 IconClose(
                     tint = Wx.fg1,
-                    onDismiss = {
-                        val branchId = unmergedBranchId
-                        if (branchId != null) {
-                            scope.launch {
-                                runCatching { dismissWechatBranchBanner(graph.dataStore, branchId) }
-                                graph.wechatBranchRevision.value += 1
-                            }
-                        }
-                    },
+                    onDismiss = { branchBannerCloseOpen = true },
                 )
             }
         }
@@ -1029,6 +1039,51 @@ internal fun WechatChatWindow(
             },
             dismissText = stringResource(R.string.wx_cancel),
             destructive = true,
+        )
+    }
+
+    // 分支提醒条 ×：永久关闭 = 落库不再提醒（仍可从 ⋯「开启剧情分支」进入）；
+    // 临时关闭 = 只记本次 App 运行期间，重启恢复；取消 = 点弹窗外 / 返回。
+    if (branchHintCloseOpen) {
+        WxDialog(
+            onDismiss = { branchHintCloseOpen = false },
+            title = stringResource(R.string.wx_branch_hint_close_title),
+            text = stringResource(R.string.wx_branch_hint_close_text),
+            confirmText = stringResource(R.string.wx_branch_close_forever),
+            onConfirm = {
+                branchHintCloseOpen = false
+                viewModel.setBranchHintDismissed(chat.id)
+            },
+            dismissText = stringResource(R.string.wx_branch_close_temp),
+            onDismissConfirm = {
+                branchHintCloseOpen = false
+                viewModel.tempDismissBranchHint(chat.id)
+            },
+        )
+    }
+    // 进行中横幅 ×：永久关闭 = 该分支横幅不再显示（⋯ 菜单仍可进入）；
+    // 临时关闭 = 本次 App 运行期间不再显示。
+    if (branchBannerCloseOpen) {
+        WxDialog(
+            onDismiss = { branchBannerCloseOpen = false },
+            title = stringResource(R.string.wx_branch_banner_close_title),
+            text = stringResource(R.string.wx_branch_banner_close_text),
+            confirmText = stringResource(R.string.wx_branch_close_forever),
+            onConfirm = {
+                branchBannerCloseOpen = false
+                val branchId = unmergedBranchId
+                if (branchId != null) {
+                    scope.launch {
+                        runCatching { dismissWechatBranchBanner(graph.dataStore, branchId) }
+                        graph.wechatBranchRevision.value += 1
+                    }
+                }
+            },
+            dismissText = stringResource(R.string.wx_branch_close_temp),
+            onDismissConfirm = {
+                branchBannerCloseOpen = false
+                unmergedBranchId?.let(viewModel::tempDismissBranchBanner)
+            },
         )
     }
 
