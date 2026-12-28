@@ -239,7 +239,8 @@ internal fun WxStoryBranchCreatePage(
             WxTopBar(title = stringResource(R.string.wx_branch_create_title), onBack = onBack)
             Column(
                 Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
@@ -369,49 +370,60 @@ internal fun WxStoryBranchCreatePage(
                     lineHeight = 18.sp,
                     color = Wx.fg1,
                 )
-                error?.let { message ->
-                    Spacer(Modifier.height(12.dp))
-                    Text(message, fontSize = 14.sp, color = Wx.red)
+                Spacer(Modifier.height(12.dp))
+            }
+            // 「创建并开始」固定底部常驻（2026-12-28）：原先排在滚动内容最末尾，得滚完整页才
+            // 看得到；现在配置照常滚动，按钮一直都在，创建失败的错误也落在按钮上方。
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1)
+                    .navigationBarsPadding(),
+            ) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Wx.line))
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    error?.let { message ->
+                        Text(message, fontSize = 14.sp, color = Wx.red)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    WxPrimaryButton(
+                        text = stringResource(R.string.wx_branch_create_start),
+                        enabled = !creating && baseSession != null,
+                        onClick = {
+                            val base = baseSession ?: return@WxPrimaryButton
+                            creating = true
+                            error = null
+                            val prefixOptions = BranchPrefixOptions(
+                                useStoryFilter = useFilter,
+                                storyFloors = filterFloors,
+                                storyFilter = story?.storyContextFilter ?: WX_STORY_FILTER_ALL,
+                                storyFilterTags = story?.storyContextFilterTags.orEmpty(),
+                            )
+                            scope.launch {
+                                val result = runCatching {
+                                    createWechatBranch(
+                                        dataStore = viewModel.dataStore,
+                                        data = data,
+                                        settings = settings,
+                                        base = base,
+                                        anchorIndex = anchorIndex,
+                                        protagonistKind = protagonistKind,
+                                        protagonistId = protagonistId,
+                                        prefixOptions = prefixOptions,
+                                        createdAtMillis = data.nowMillis,
+                                    )
+                                }
+                                creating = false
+                                result.onSuccess { branch ->
+                                    // 新分支未合并 → 正文侧立刻显示「聊天暂不注入正文」横幅。
+                                    graph.wechatBranchRevision.value += 1
+                                    onCreated(branch.id)
+                                }
+                                    .onFailure { e -> error = UiStrings.get(S.wx_branch_create_failed, e.message.orEmpty()) }
+                            }
+                        },
+                    )
                 }
-                Spacer(Modifier.height(20.dp))
-                WxPrimaryButton(
-                    text = stringResource(R.string.wx_branch_create_start),
-                    enabled = !creating && baseSession != null,
-                    onClick = {
-                        val base = baseSession ?: return@WxPrimaryButton
-                        creating = true
-                        error = null
-                        val prefixOptions = BranchPrefixOptions(
-                            useStoryFilter = useFilter,
-                            storyFloors = filterFloors,
-                            storyFilter = story?.storyContextFilter ?: WX_STORY_FILTER_ALL,
-                            storyFilterTags = story?.storyContextFilterTags.orEmpty(),
-                        )
-                        scope.launch {
-                            val result = runCatching {
-                                createWechatBranch(
-                                    dataStore = viewModel.dataStore,
-                                    data = data,
-                                    settings = settings,
-                                    base = base,
-                                    anchorIndex = anchorIndex,
-                                    protagonistKind = protagonistKind,
-                                    protagonistId = protagonistId,
-                                    prefixOptions = prefixOptions,
-                                    createdAtMillis = data.nowMillis,
-                                )
-                            }
-                            creating = false
-                            result.onSuccess { branch ->
-                                // 新分支未合并 → 正文侧立刻显示「聊天暂不注入正文」横幅。
-                                graph.wechatBranchRevision.value += 1
-                                onCreated(branch.id)
-                            }
-                                .onFailure { e -> error = UiStrings.get(S.wx_branch_create_failed, e.message.orEmpty()) }
-                        }
-                    },
-                )
-                Spacer(Modifier.height(24.dp))
             }
         }
         if (showCtx) {
