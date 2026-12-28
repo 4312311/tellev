@@ -2632,6 +2632,7 @@
     <string name="wx_shade_dark">Black (clearly illegal)</string>
     <string name="wx_person_field_intent">Intent</string>
     <string name="wx_person_field_secret">Secret</string>
+    <string name="wx_person_field_weakness">Weakness</string>
     <string name="wx_person_field_catchphrase">Catchphrase</string>
     <string name="wx_person_field_addressing">How they address you</string>
     <string name="wx_person_field_reply_rhythm">Reply rhythm</string>

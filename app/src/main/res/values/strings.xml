@@ -2632,6 +2632,7 @@
     <string name="wx_shade_dark">黑色（明确违法）</string>
     <string name="wx_person_field_intent">来意</string>
     <string name="wx_person_field_secret">秘密</string>
+    <string name="wx_person_field_weakness">弱点</string>
     <string name="wx_person_field_catchphrase">口头禅</string>
     <string name="wx_person_field_addressing">称呼习惯</string>
     <string name="wx_person_field_reply_rhythm">回复节奏</string>

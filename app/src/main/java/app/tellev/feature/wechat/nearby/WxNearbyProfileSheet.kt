@@ -228,7 +228,7 @@ internal fun WxNearbyProfileSheet(
                 val shadeText = nearbyShadeLabel(person.shade)
                 val hasHidden = listOf(
                     shadeText, hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
-                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
+                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret, hidden.weakness,
                     profile.personality, profile.relations, profile.bio,
                 ).any { it.isNotBlank() }
                 if (hasHidden) {
@@ -249,6 +249,8 @@ internal fun WxNearbyProfileSheet(
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_social_class), hidden.socialClass)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_intent), nearbyIntentLabel(hidden.intent, hidden.intentDetail))
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), hidden.secret)
+                        // 弱点（2026-12-28 用户拍板）：从「只给 AI 用」改为档案隐藏层也可见——方便查看设定。
+                        WxProfileFieldRow(stringResource(R.string.wx_person_field_weakness), hidden.weakness)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), profile.personality)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), profile.relations)
                         WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), profile.bio)

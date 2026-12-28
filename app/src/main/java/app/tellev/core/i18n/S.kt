@@ -2635,6 +2635,7 @@ object S {
     const val wx_shade_dark = "wx_shade_dark"
     const val wx_person_field_intent = "wx_person_field_intent"
     const val wx_person_field_secret = "wx_person_field_secret"
+    const val wx_person_field_weakness = "wx_person_field_weakness"
     const val wx_person_field_catchphrase = "wx_person_field_catchphrase"
     const val wx_person_field_addressing = "wx_person_field_addressing"
     const val wx_person_field_reply_rhythm = "wx_person_field_reply_rhythm"
@@ -2952,7 +2953,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2940).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2941).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5611,6 +5612,7 @@ object S {
         "wx_shade_dark" to R.string.wx_shade_dark,
         "wx_person_field_intent" to R.string.wx_person_field_intent,
         "wx_person_field_secret" to R.string.wx_person_field_secret,
+        "wx_person_field_weakness" to R.string.wx_person_field_weakness,
         "wx_person_field_catchphrase" to R.string.wx_person_field_catchphrase,
         "wx_person_field_addressing" to R.string.wx_person_field_addressing,
         "wx_person_field_reply_rhythm" to R.string.wx_person_field_reply_rhythm,
@@ -5680,9 +5682,9 @@ object S {
         "wx_time_behind_title" to R.string.wx_time_behind_title,
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
-        "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
     )
     private fun idByNameChunk9(): Map<String, Int> = mapOf(
+        "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
         "wx_branch_entry_list_desc" to R.string.wx_branch_entry_list_desc,
@@ -5925,7 +5927,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2940).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2941).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8584,6 +8586,7 @@ object S {
         "wx_shade_dark" to "黑色（明确违法）",
         "wx_person_field_intent" to "来意",
         "wx_person_field_secret" to "秘密",
+        "wx_person_field_weakness" to "弱点",
         "wx_person_field_catchphrase" to "口头禅",
         "wx_person_field_addressing" to "称呼习惯",
         "wx_person_field_reply_rhythm" to "回复节奏",
@@ -8653,9 +8656,9 @@ object S {
         "wx_time_behind_title" to "正文时间落后于微信",
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
-        "wx_branch_entry_menu" to "开启剧情分支",
     )
     private fun fallbackZhChunk9(): Map<String, String> = mapOf(
+        "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",
         "wx_branch_entry_list_desc" to "与角色或群聊写一段独立剧情，聊完可结算融入正文",

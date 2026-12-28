@@ -2632,6 +2632,7 @@
     <string name="wx_shade_dark">블랙(명확한 불법)</string>
     <string name="wx_person_field_intent">내의</string>
     <string name="wx_person_field_secret">비밀</string>
+    <string name="wx_person_field_weakness">약점</string>
     <string name="wx_person_field_catchphrase">입버릇</string>
     <string name="wx_person_field_addressing">호칭 습관</string>
     <string name="wx_person_field_reply_rhythm">답장 리듬</string>

@@ -1039,6 +1039,7 @@ wx_shade_gray	灰色（带违法成分）
 wx_shade_dark	黑色（明确违法）
 wx_person_field_intent	来意
 wx_person_field_secret	秘密
+wx_person_field_weakness	弱点
 wx_person_field_catchphrase	口头禅
 wx_person_field_addressing	称呼习惯
 wx_person_field_reply_rhythm	回复节奏

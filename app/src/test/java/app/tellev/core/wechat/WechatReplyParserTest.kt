@@ -384,7 +384,7 @@ class WechatReplyParserTest {
         val reply = """
             好的，以下是本次生成的联系人。
             ```json
-            {"contacts":[{"name":"林夏","remark":"小夏","gender":"女","shade":"gray","age":26,"signature":"猫奴","identity":"咖啡店店员","relationToMe":"常客与店员","bio":"话不多但记性好","avatarPrompt":"1girl, cafe","hidden":{"secret":"怕黑"}}]}
+            {"contacts":[{"name":"林夏","remark":"小夏","gender":"女","shade":"gray","age":26,"signature":"猫奴","identity":"咖啡店店员","relationToMe":"常客与店员","bio":"话不多但记性好","avatarPrompt":"1girl, cafe","hidden":{"secret":"怕黑","weakness":"耳根子软"}}]}
             ```
         """.trimIndent()
         val rows = WechatReplyParser.parseContacts(reply)
@@ -398,6 +398,8 @@ class WechatReplyParserTest {
         assertEquals("咖啡店店员", c.profile?.identity)
         assertEquals(26, c.profile?.age)
         assertEquals("怕黑", c.profile?.hidden?.secret)
+        // 2026-12-28：联系人的弱点与附近的人同一字段，解析侧本来就走同一套 draftFromJson。
+        assertEquals("耳根子软", c.profile?.hidden?.weakness)
         assertEquals("1girl, cafe", c.avatarPrompt)
         // 2026-12-26：AI 联系人也带人群底色。
         assertEquals(WX_SHADE_GRAY, c.shade)

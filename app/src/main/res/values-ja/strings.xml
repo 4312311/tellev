@@ -2632,6 +2632,7 @@
     <string name="wx_shade_dark">ブラック（明確な違法）</string>
     <string name="wx_person_field_intent">来意</string>
     <string name="wx_person_field_secret">秘密</string>
+    <string name="wx_person_field_weakness">弱点</string>
     <string name="wx_person_field_catchphrase">口ぐせ</string>
     <string name="wx_person_field_addressing">あなたへの呼び方</string>
     <string name="wx_person_field_reply_rhythm">返信ペース</string>

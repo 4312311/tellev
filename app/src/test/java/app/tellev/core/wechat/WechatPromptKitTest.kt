@@ -961,6 +961,10 @@ class WechatPromptKitTest {
         assertTrue(prompt.contains("{\"contacts\":["))
         assertTrue(prompt.contains("name 角色在设定里的名字"))
         assertFalse(prompt.contains("remark 备注"))
+        // 2026-12-28 档案属性对齐：联系人协议补 secret / weakness（与附近的人同一语义），示例带字段。
+        assertTrue(prompt.contains("secret 秘密（不愿让人知道的事——藏着不说的某件事）"))
+        assertTrue(prompt.contains("weakness 弱点（能被拿捏的心理 / 情感软肋，一句）"))
+        assertTrue(prompt.contains("\"secret\":\"……\",\"weakness\":\"……\""))
         assertTrue(prompt.contains("阿测"))
         assertFalse(prompt.contains("{{user}}"))
         assertTrue(prompt.contains("【世界设定】\n世界书条目"))

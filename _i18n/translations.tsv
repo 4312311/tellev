@@ -2596,6 +2596,7 @@ wx_shade_gray	Gray (illegal underside)	グレー（違法性あり）	그레이(
 wx_shade_dark	Black (clearly illegal)	ブラック（明確な違法）	블랙(명확한 불법)
 wx_person_field_intent	Intent	来意	내의
 wx_person_field_secret	Secret	秘密	비밀
+wx_person_field_weakness	Weakness	弱点	약점
 wx_person_field_catchphrase	Catchphrase	口ぐせ	입버릇
 wx_person_field_addressing	How they address you	あなたへの呼び方	호칭 습관
 wx_person_field_reply_rhythm	Reply rhythm	返信ペース	답장 리듬

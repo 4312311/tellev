@@ -833,7 +833,7 @@ internal fun WechatContactProfilePage(
                 val shadeText = nearbyShadeLabel(linkedPerson?.shade ?: latest.shade)
                 val hasHidden = listOf(
                     shadeText, hidden.jobReal, hidden.economy, hidden.hobbies, hidden.loveStatus,
-                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret,
+                    hidden.schedule, hidden.socialClass, hidden.intentDetail, hidden.secret, hidden.weakness,
                     profile.personality, profile.relations,
                     if (archiveIsLinked) profile.bio else "",
                 ).any { it.isNotBlank() }
@@ -877,6 +877,8 @@ internal fun WechatContactProfilePage(
                                     },
                                 )
                                 WxProfileFieldRow(stringResource(R.string.wx_person_field_secret), hidden.secret)
+                                // 弱点（2026-12-28 用户拍板）：档案隐藏层也展示。
+                                WxProfileFieldRow(stringResource(R.string.wx_person_field_weakness), hidden.weakness)
                                 WxProfileFieldRow(stringResource(R.string.wx_person_field_personality), profile.personality)
                                 WxProfileFieldRow(stringResource(R.string.wx_person_field_relations), profile.relations)
                                 if (archiveIsLinked) WxProfileFieldRow(stringResource(R.string.wx_person_field_bio), profile.bio)

@@ -3364,6 +3364,10 @@ object WechatPromptKit {
         appendLine("personality 性格、hobbies 爱好（一行文字，用顿号分隔，不要写成数组）、loveStatus 感情状态、schedule 作息（早起型 / 夜猫子，几点在忙）、")
         appendLine("socialClass 底层|中产|富裕|公众人物、")
         appendLine("intent 来意（TA 当初为什么会出现在 $user 的微信里；没有特别原因就留空字符串）、intentDetail 来意的具体说明（可空）、")
+        // 档案属性对齐（2026-12-28）：联系人协议补 secret / weakness，与附近的人同一套语义。
+        appendLine("secret 秘密（不愿让人知道的事——藏着不说的某件事）、weakness 弱点（能被拿捏的心理 / 情感软肋，一句）、")
+        appendLine("  weakness 与 secret 不是一回事：secret 是「藏着不说的某件事」，weakness 是「可被攻略的心理软肋」；")
+        appendLine("  两者都要与性格 / 背景自洽，不要互相重复。")
         appendLine("relations 与世界 / 其他角色的关系、relationToMe 与 $user 的关系（一句话，只写设定里稳定的初始状态，不写会随剧情变化的内容）、")
         appendLine("bio 背景简介（60 字以内：性格、身份、说话风格、与 $user 的相处方式）、")
         appendLine("speechStyle 说话方式总述、catchphrase 口头禅或惯用语、addressing 对 $user 的称呼习惯、")
@@ -3373,7 +3377,7 @@ object WechatPromptKit {
         // 模型悟（hobbies 数组一例曾让整批联系人都解析失败）；形状钉住，解析侧仍宽容兜底。
         appendLine()
         appendLine("【字段示例】（形状照抄；hobbies 用顿号连成一行，age 写数字）")
-        append("""{"contacts":[{"name":"林芝夏","gender":"女","shade":"none","age":24,"signature":"……","identity":"……","jobReal":"……","economy":"……","appearance":"……","figure":"……","personality":"……","hobbies":"逛街、看剧、烘焙","loveStatus":"单身","schedule":"……","socialClass":"中产","intent":"","intentDetail":"","relations":"……","relationToMe":"……","bio":"……","speechStyle":"……","catchphrase":"……","addressing":"你、小张","replyRhythm":"……","textHabit":"……"}]}""")
+        append("""{"contacts":[{"name":"林芝夏","gender":"女","shade":"none","age":24,"signature":"……","identity":"……","jobReal":"……","economy":"……","appearance":"……","figure":"……","personality":"……","hobbies":"逛街、看剧、烘焙","loveStatus":"单身","schedule":"……","socialClass":"中产","intent":"","intentDetail":"","secret":"……","weakness":"……","relations":"……","relationToMe":"……","bio":"……","speechStyle":"……","catchphrase":"……","addressing":"你、小张","replyRhythm":"……","textHabit":"……"}]}""")
     }
 
     /**
