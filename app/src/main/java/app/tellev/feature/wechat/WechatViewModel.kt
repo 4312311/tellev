@@ -596,6 +596,7 @@ class WechatViewModel(
                     storyBridge?.sessionId = null
                     lastSession = null
                     clearFloorWriteBack()
+                    announcedLocationUnresolved.clear()
                     _timeBehindPrompt.value = null
                     dismissedTimeBehind = null
                 }
@@ -638,6 +639,7 @@ class WechatViewModel(
                 storyBridge?.sessionId = targetId
                 lastSession = target
                 clearFloorWriteBack()
+                announcedLocationUnresolved.clear()
                 _timeBehindPrompt.value = null
                 dismissedTimeBehind = null
                 initializeSessionSettings(target)
@@ -756,6 +758,9 @@ class WechatViewModel(
             reportError(UiStrings.get(S.wx_error_data_unreadable))
             return
         }
+        // 正文 <location> 的新生地名 / 没认出的名字：无论微信块有没有变化都要提示
+        // （2026-12-28 以前是静默——用户看得到正文声明、地图却没动）。
+        announceLocationResults(merge.locationAddedPlaces, merge.locationUnresolved)
         if (merge.changed) prefetchNewVoices(merge.data, seenIds, chatId = null)
         if (merge.changed) {
             when {
@@ -785,6 +790,53 @@ class WechatViewModel(
         // M6（2026-12-25）：正文时间落后于微信时间 → 弹一次确认（同一对只问一次）。
         refreshTimeBehindPrompt()
         maybeAutoAnalyze(_storyFloorCount.value)
+    }
+
+    /**
+     * 剧情分支窗口的楼层变了（生成 / 编辑 / 删除 / 合并 / 打开）：把分支 story 里的
+     * `<location>` 声明落到本会话手机的地图（2026-12-28）。分支是另一条时间线，这里只动
+     * 位置与地名词典——不导入微信块、不推进时钟。地图 / 附近页 / 档案面板都读同一份
+     * [_data]，落地后立即刷新；新生地名同样点亮「发现」红点并给横幅提示。
+     */
+    fun onBranchStoryFloors(baseSessionId: String, messages: List<ChatMessage>) {
+        if (!enabled.value) return
+        viewModelScope.launch {
+            // 手机已绑定到别的正文会话：分支不属于它，不落。
+            val id = _sessionId.value ?: return@launch
+            if (baseSessionId.isNotBlank() && baseSessionId != id) return@launch
+            val result = comms.applyBranchStoryLocations(id, messages) ?: return@launch
+            _data.value = result.data
+            announceLocationResults(result.addedPlaces, result.unresolvedNames)
+        }
+    }
+
+    /** 本会话里已经提示过「没认出」的名字：每轮同步都会重扫全部楼层，同一名字只吵一次。 */
+    private val announcedLocationUnresolved = HashSet<String>()
+
+    /**
+     * 正文 / 分支 `<location>` 的两类提示（2026-12-28，走微信顶部横幅队列）：
+     *  - 新地点：正文提到地名词典里没有的地方 → 提醒去地图「规划新地点」（红点 / 菜单项之外
+     *    再多一次显式提示）；
+     *  - 没认出：格式完整但名字对不上任何联系人或附近人的行 → 告诉用户这行为什么没生效，
+     *    以前是静默丢弃。
+     */
+    private fun announceLocationResults(addedPlaces: List<String>, unresolvedNames: List<String>) {
+        val freshPlaces = addedPlaces.filter { it.isNotBlank() }.distinct()
+        if (freshPlaces.isNotEmpty()) {
+            enqueueGlobalNotice(
+                LOCATION_NOTICE_KEY, null,
+                UiStrings.get(S.wx_map_title),
+                UiStrings.get(S.wx_location_notice_new, freshPlaces.take(3).joinToString("、")),
+            )
+        }
+        val freshUnresolved = unresolvedNames.filter { it.isNotBlank() && announcedLocationUnresolved.add(it) }
+        if (freshUnresolved.isNotEmpty()) {
+            enqueueGlobalNotice(
+                LOCATION_UNRESOLVED_NOTICE_KEY, null,
+                UiStrings.get(S.wx_map_title),
+                UiStrings.get(S.wx_location_notice_unresolved, freshUnresolved.take(3).joinToString("、")),
+            )
+        }
     }
 
     /** 按当前存档刷新「正文时间落后」提示（M6）：storyTime > 0、落后 ≥ 1 分钟、且不是点过不改的那一对。 */
@@ -3838,6 +3890,12 @@ class WechatViewModel(
 
         /** 附近的人刷新变化横幅的队列 key（V6 §5.7，同 key 合并计数）。 */
         const val NEARBY_REFRESH_NOTICE_KEY = "nearby-refresh"
+
+        /** 正文 / 分支位置声明发现新地点 → 「规划新地点」提示横幅的队列 key（2026-12-28）。 */
+        private const val LOCATION_NOTICE_KEY = "location-plan"
+
+        /** 正文 / 分支位置声明里没认出的角色名提示横幅的队列 key（2026-12-28）。 */
+        private const val LOCATION_UNRESOLVED_NOTICE_KEY = "location-unresolved"
 
         /** Pseudo session when the app has no chat sessions yet; the phone still works. */
         private const val DEFAULT_SESSION_ID = "default"

@@ -321,6 +321,10 @@ object WechatReplyAssembler {
         val skippedMoments: List<WechatMomentsOps.SkippedLine> = emptyList(),
         /** 正文某块写了一行 `[视频来电]`：要落到 [WechatData.pendingVideoCall] 的待处理来电。 */
         val pendingVideoCall: WxPendingCall? = null,
+        /** 本次同步里 `<location>` 真正新增的生地名（待规划提示用，2026-12-28）。 */
+        val locationAddedPlaces: List<String> = emptyList(),
+        /** `<location>` 里格式完整却没对上任何联系人或附近人的角色名（未识别提示用）。 */
+        val locationUnresolved: List<String> = emptyList(),
     )
 
     /**

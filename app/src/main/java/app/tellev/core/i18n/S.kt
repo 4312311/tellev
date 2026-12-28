@@ -2920,6 +2920,8 @@ object S {
     const val wx_map_go = "wx_map_go"
     const val wx_nearby_tag_new_replies = "wx_nearby_tag_new_replies"
     const val wx_person_dynamic_title = "wx_person_dynamic_title"
+    const val wx_location_notice_new = "wx_location_notice_new"
+    const val wx_location_notice_unresolved = "wx_location_notice_unresolved"
     const val wx_activity_gender_label = "wx_activity_gender_label"
     const val wx_activity_gender_any = "wx_activity_gender_any"
     const val wx_activity_gender_male = "wx_activity_gender_male"
@@ -2933,7 +2935,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2921).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2923).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5879,6 +5881,8 @@ object S {
         "wx_map_go" to R.string.wx_map_go,
         "wx_nearby_tag_new_replies" to R.string.wx_nearby_tag_new_replies,
         "wx_person_dynamic_title" to R.string.wx_person_dynamic_title,
+        "wx_location_notice_new" to R.string.wx_location_notice_new,
+        "wx_location_notice_unresolved" to R.string.wx_location_notice_unresolved,
         "wx_activity_gender_label" to R.string.wx_activity_gender_label,
         "wx_activity_gender_any" to R.string.wx_activity_gender_any,
         "wx_activity_gender_male" to R.string.wx_activity_gender_male,
@@ -5887,7 +5891,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2921).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2923).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8833,6 +8837,8 @@ object S {
         "wx_map_go" to "去地图",
         "wx_nearby_tag_new_replies" to "%1\$d 条新回复",
         "wx_person_dynamic_title" to "TA 的近况",
+        "wx_location_notice_new" to "正文提到新地点：%1\$s，去地图 ⋯ 菜单「规划新地点」",
+        "wx_location_notice_unresolved" to "正文位置声明里没对上的名字：%1\$s（地图位置未更新）",
         "wx_activity_gender_label" to "性别要求",
         "wx_activity_gender_any" to "不限",
         "wx_activity_gender_male" to "仅男性",

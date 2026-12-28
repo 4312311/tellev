@@ -2917,6 +2917,8 @@
     <string name="wx_map_go">地図へ</string>
     <string name="wx_nearby_tag_new_replies">新着返信 %1$d件</string>
     <string name="wx_person_dynamic_title">近況</string>
+    <string name="wx_location_notice_new">本文に新しい場所が登場：%1$s — マップ ⋯ メニューの「新しい地点を計画」</string>
+    <string name="wx_location_notice_unresolved">本文の位置宣言で一致しない名前：%1$s（マップ未更新）</string>
     <string name="wx_activity_gender_label">性別条件</string>
     <string name="wx_activity_gender_any">指定なし</string>
     <string name="wx_activity_gender_male">男性のみ</string>

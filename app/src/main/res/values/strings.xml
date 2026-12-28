@@ -2917,6 +2917,8 @@
     <string name="wx_map_go">去地图</string>
     <string name="wx_nearby_tag_new_replies">%1$d 条新回复</string>
     <string name="wx_person_dynamic_title">TA 的近况</string>
+    <string name="wx_location_notice_new">正文提到新地点：%1$s，去地图 ⋯ 菜单「规划新地点」</string>
+    <string name="wx_location_notice_unresolved">正文位置声明里没对上的名字：%1$s（地图位置未更新）</string>
     <string name="wx_activity_gender_label">性别要求</string>
     <string name="wx_activity_gender_any">不限</string>
     <string name="wx_activity_gender_male">仅男性</string>

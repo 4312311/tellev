@@ -113,6 +113,46 @@ class WechatLocationOpsTest {
         assertEquals(data(), out)
     }
 
+    @Test fun `tracked result reports new places and unresolved names`() {
+        val floors = listOf(
+            floor("f1", "<location>林雨=猫咖啡\n路人甲=猫咖啡</location>"),
+            floor("f2", "<location>林雨=江畔公园\n小周=新开的书店</location>"),
+        )
+        val result = WechatLocationOps.applyStoryLocationsTracked(data(), floors)
+        // 已有地点（猫咖啡）不算新增；两个新地名各记一次（同值不重复）。
+        assertEquals(listOf("江畔公园", "新开的书店"), result.addedPlaces)
+        assertEquals(listOf("路人甲"), result.unresolvedNames)
+        assertEquals("江畔公园", result.data.contact("c1")?.placeName)
+        assertTrue(result.data.discoverDot)
+    }
+
+    @Test fun `tracked result keeps existing place updates free of notices`() {
+        val result = WechatLocationOps.applyStoryLocationsTracked(
+            data(),
+            listOf(floor("f1", "<location>林雨=林雨的家\n周姐=猫咖啡</location>")),
+        )
+        assertEquals("林雨的家", result.data.contact("c1")?.placeName)
+        assertEquals("猫咖啡", result.data.contact("c2")?.placeName)
+        assertTrue(result.addedPlaces.isEmpty())
+        assertTrue(result.unresolvedNames.isEmpty())
+        assertFalse(result.data.discoverDot)
+    }
+
+    @Test fun `names wrapped in quotes or carrying a parenthetical still resolve`() {
+        val quoted = WechatLocationOps.applyStoryLocations(
+            data(),
+            listOf(floor("f1", "<location>「林雨」=猫咖啡\n『周姐』=林雨的家</location>")),
+        )
+        assertEquals("猫咖啡", quoted.contact("c1")?.placeName)
+        assertEquals("林雨的家", quoted.contact("c2")?.placeName)
+        val annotated = WechatLocationOps.applyStoryLocations(
+            data(),
+            listOf(floor("f2", "<location>林雨（阿雨）=猫咖啡\n小周 (小周姐)=猫咖啡</location>")),
+        )
+        assertEquals("猫咖啡", annotated.contact("c1")?.placeName)
+        assertEquals("猫咖啡", annotated.contact("c2")?.placeName)
+    }
+
     @Test fun `me updates myPlace by name and by user nickname`() {
         val byMe = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>我=猫咖啡</location>")))
         assertEquals("猫咖啡", byMe.map?.myPlace)

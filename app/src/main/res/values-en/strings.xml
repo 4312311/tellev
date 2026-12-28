@@ -2917,6 +2917,8 @@
     <string name="wx_map_go">Go to Map</string>
     <string name="wx_nearby_tag_new_replies">%1$d new replies</string>
     <string name="wx_person_dynamic_title">Current status</string>
+    <string name="wx_location_notice_new">The story mentions a new place: %1$s — see Map ⋯ → Plan new places</string>
+    <string name="wx_location_notice_unresolved">Story location lines not matched to anyone: %1$s (map not updated)</string>
     <string name="wx_activity_gender_label">Gender requirement</string>
     <string name="wx_activity_gender_any">Any</string>
     <string name="wx_activity_gender_male">Men only</string>

@@ -2430,8 +2430,14 @@ class WechatComms(
                     )
                 }
                 // 正文位置标签 <location>角色=地点</location>：同一落盘事务里更新位置与地点词典
-                // （设计纪要 §2；烂格式丢弃不污染词典）。
-                merged = merged.copy(data = WechatLocationOps.applyStoryLocations(merged.data, messages))
+                // （设计纪要 §2；烂格式丢弃不污染词典）。带账版本额外回传本次新增的生地名与
+                // 没认出的角色名，供页面上「待规划 / 未识别」提示（2026-12-28）。
+                val located = WechatLocationOps.applyStoryLocationsTracked(merged.data, messages)
+                merged = merged.copy(
+                    data = located.data,
+                    locationAddedPlaces = located.addedPlaces,
+                    locationUnresolved = located.unresolvedNames,
+                )
                 holder[0] = merged
                 merged.data
             }
@@ -2447,6 +2453,29 @@ class WechatComms(
             mediaScope.launch { generateStoryMedia(sessionId, merge.media, merge.momentMedia, onMediaSettled) }
         }
         return merge
+    }
+
+    /**
+     * 剧情分支窗口的楼层变化 → 本会话手机的地图位置（2026-12-28）。分支是剧情另一条时间线：
+     * 这里**只**落楼层里的 `<location>` 声明（档案 / 联系人 / 「我」/ 地名词典），不导入
+     * `<wechat>` 块、不推进时钟、不产生微信消息——与 [syncWithStory] 用同一个
+     * [WechatLocationOps.applyStoryLocationsTracked]。返回落地结果（含新增生地名 / 没认出
+     * 的角色名）；总开关关着或存档读不出时返回 null。
+     */
+    internal suspend fun applyBranchStoryLocations(
+        sessionId: String,
+        messages: List<ChatMessage>,
+    ): WechatLocationOps.StoryLocationResult? {
+        if (!enabled()) return null
+        var result: WechatLocationOps.StoryLocationResult? = null
+        val ok = runCatching {
+            store.update(sessionId) { current ->
+                val applied = WechatLocationOps.applyStoryLocationsTracked(current, messages)
+                result = applied
+                applied.data
+            }
+        }.isSuccess
+        return if (ok) result else null
     }
 
     private suspend fun generateStoryMedia(

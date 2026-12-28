@@ -141,6 +141,11 @@ class StoryBranchController(
     private val removeMainFloor: suspend (sessionId: String, messageId: String) -> ChatSession?,
     /** 分支会话落盘（新楼 / 合并 / 撤销 / 编辑删除）后通知宿主刷新分支状态（正文横幅）。 */
     private val onBranchChanged: () -> Unit = {},
+    /**
+     * 分支楼层落盘（生成 / 编辑 / 删除 / 合并 / 打开）后，把整份分支楼层的 `<location>`
+     * 声明交给宿主落到地图（2026-12-28：分支在窗口里写的「某某=某地」以前从不上地图）。
+     */
+    private val onStoryFloors: suspend (baseSessionId: String, messages: List<ChatMessage>) -> Unit = { _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val runtimeResolver = GenerationRuntimeResolver(dataStore, providerRegistry, secretStore)
@@ -219,6 +224,8 @@ class StoryBranchController(
                         worldBooks = runtime?.worldBooks.orEmpty(),
                     )
                 }
+                // 打开分支窗口：分支里已有的 <location> 也同步落一次，地图与所看的正文一致。
+                applyStoryFloorsToMap(session)
             } catch (e: Exception) {
                 loaded = false
                 _state.update {
@@ -312,7 +319,15 @@ class StoryBranchController(
             it.copy(session = committed, messages = committed.messages, meta = committed.wechatBranchMeta())
         }
         runCatching { onBranchChanged() }
+        applyStoryFloorsToMap(committed)
         return committed
+    }
+
+    /** 分支楼层 → 地图（2026-12-28）：宿主只落 `<location>`，不导入微信块 / 不动时钟。 */
+    private suspend fun applyStoryFloorsToMap(session: ChatSession) {
+        val base = session.wechatBranchMeta()?.baseSessionId.orEmpty()
+        if (base.isBlank()) return
+        runCatching { onStoryFloors(base, session.messages) }
     }
 
     fun sendMessage(text: String) {

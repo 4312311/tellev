@@ -77,14 +77,29 @@ internal object WechatLocationOps {
     }
 
     /**
+     * 一次位置解析的完整结果（2026-12-28）：落地后的手机 + 本次真正新增的生地名 + 没对上
+     * 任何人的声明名。[data] 与 [applyStoryLocations] 的返回值相同；两个名单给「新地点待
+     * 规划」/「位置声明没认出」提示用（以前这两种情况都是静默，用户看不出位置为什么没动）。
+     */
+    data class StoryLocationResult(
+        val data: WechatData,
+        val addedPlaces: List<String> = emptyList(),
+        val unresolvedNames: List<String> = emptyList(),
+    )
+
+    /**
      * 正文楼层同步时的位置解析钩子。逐层剥掉内嵌思考块（与抽块同一套 [MessageReasoning.block]），
      * 再扫所有 `<location>` 块：块内每行 `角色=地点`（可带 `地点@区域` 标注远方区域）。
      * [data.map] 为 null（地图未初始化）时原样返回，不解析也不建词典。
      */
-    fun applyStoryLocations(data: WechatData, messages: List<ChatMessage>): WechatData {
-        if (data.map == null) return data
+    fun applyStoryLocations(data: WechatData, messages: List<ChatMessage>): WechatData =
+        applyStoryLocationsTracked(data, messages).data
+
+    /** [applyStoryLocations] 的带账版本：多返回本次新增的生地名与没认出的角色名。 */
+    fun applyStoryLocationsTracked(data: WechatData, messages: List<ChatMessage>): StoryLocationResult {
+        if (data.map == null) return StoryLocationResult(data)
         val text = messages.joinToString("\n") { MessageReasoning.block.replace(it.content, " ") }
-        return applyLocationText(data, text)
+        return applyLocationTextTracked(data, text)
     }
 
     /**
@@ -99,18 +114,29 @@ internal object WechatLocationOps {
     }
 
     /** 扫一段文本里的所有 `<location>` 行并落档（调用方保证 [data.map] 非 null）。 */
-    private fun applyLocationText(data: WechatData, text: String): WechatData {
-        val map = data.map ?: return data
+    private fun applyLocationText(data: WechatData, text: String): WechatData =
+        applyLocationTextTracked(data, text).data
+
+    /** 一次解析的记账：本次新追加的生地名 / 含 `=` 却对不上任何人的角色名。 */
+    private class LocationTracker {
+        val added = LinkedHashSet<String>()
+        val unresolved = LinkedHashSet<String>()
+    }
+
+    private fun applyLocationTextTracked(data: WechatData, text: String): StoryLocationResult {
+        val map = data.map ?: return StoryLocationResult(data)
+        val tracker = LocationTracker()
         // ① 收集全部有效声明（按出现顺序，同一人后面写的覆盖前面写的）。
         val settings = mutableListOf<StorySetting>()
         for (block in locationBlocks(text)) {
             val body = text.substring(block.open.last + 1, block.close.first)
             for (line in body.lines()) {
-                for (setting in parseSettings(line, data)) settings += setting
+                for (setting in parseSettings(line, data, tracker)) settings += setting
             }
         }
-        if (settings.isEmpty()) return data
-        // ② 逐条落：词典查重（精确同名，忽略首尾空格）→ 没有就增量追加；再挂到角色 / 「我」上。
+        if (settings.isEmpty()) {
+            return StoryLocationResult(data, unresolvedNames = tracker.unresolved.toList())
+        }
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
@@ -133,6 +159,7 @@ internal object WechatLocationOps {
                 byName[setting.place] = added
                 places = places + added
                 addedNewPlace = true
+                tracker.added += added.name
                 added
             }
             val contactPlace = ContactPlace(
@@ -161,14 +188,16 @@ internal object WechatLocationOps {
                 is StoryWho.Nearby -> nearbyUpdates[who.personId] = contactPlace
             }
         }
-        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) return data
+        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) {
+            return StoryLocationResult(data, addedPlaces = tracker.added.toList(), unresolvedNames = tracker.unresolved.toList())
+        }
         // 新增了生地名：点亮「发现」红点，提醒去地图「规划新地点」（无数字，与刷新完成同一点）。
         val newMap = map.copy(
             places = places,
             myPlace = myPlace ?: map.myPlace,
             myFogRegion = myFogRegion ?: map.myFogRegion,
         )
-        return data.copy(
+        val updatedData = data.copy(
             discoverDot = data.discoverDot || addedNewPlace,
             map = newMap,
             contacts = data.contacts.map {
@@ -201,6 +230,11 @@ internal object WechatLocationOps {
                     )
                 }
             },
+        )
+        return StoryLocationResult(
+            updatedData,
+            addedPlaces = tracker.added.toList(),
+            unresolvedNames = tracker.unresolved.toList(),
         )
     }
 
@@ -504,18 +538,18 @@ internal object WechatLocationOps {
      * 整行没有任何段含 `=` 时按现状整行解析（兼容）。代价：地点名自带逗号 / 顿号时被截成
      * 前半（「巴黎，法国」→「巴黎」）。
      */
-    private fun parseSettings(line: String, data: WechatData): List<StorySetting> {
+    private fun parseSettings(line: String, data: WechatData, tracker: LocationTracker? = null): List<StorySetting> {
         val segments = line.split(*SEGMENT_BREAKS)
         val withEq = segments.filter { seg -> seg.any { it == '=' || it == '＝' } }
-        if (withEq.isEmpty()) return listOfNotNull(parseSetting(line, data))
-        return withEq.mapNotNull { parseSetting(it, data) }
+        if (withEq.isEmpty()) return listOfNotNull(parseSetting(line, data, tracker))
+        return withEq.mapNotNull { parseSetting(it, data, tracker) }
     }
 
     /**
      * 一行声明文本 → [StorySetting]；格式错、角色名 / 地点名为空、角色匹配不上任何人时
      * 返回 null（丢弃该行，不报错、不污染词典）。
      */
-    private fun parseSetting(line0: String, data: WechatData): StorySetting? {
+    private fun parseSetting(line0: String, data: WechatData, tracker: LocationTracker? = null): StorySetting? {
         // 行首的列表记号（- / * / •）是模型的排版习惯，不是内容。
         val line = line0.trim().trimStart('-', '*', '•', '·').trim()
         if (line.isEmpty()) return null
@@ -539,7 +573,11 @@ internal object WechatLocationOps {
             placeRaw to ""
         }
         if (place.isEmpty()) return null
-        val who = resolveWho(whoName, data) ?: return null
+        val who = resolveWho(whoName, data) ?: run {
+            // 格式完整却没对上人：记下名字，同步完给用户一条提示（以前是静默丢弃）。
+            tracker?.unresolved?.add(whoName)
+            return null
+        }
         return StorySetting(who, place, region)
     }
 
@@ -547,15 +585,38 @@ internal object WechatLocationOps {
      * 角色名 → 联系人（昵称 / 备注 / 显示名三者精确匹配，忽略首尾空格）、附近陌生人（昵称精确匹配，
      * 2026-12-25：临时会话的 `<location>` 也能落档）或「我」；匹配不上返回 null。联系人优先：
      * 已转正的人两边都有记录，正文声明走联系人。
+     * 2026-12-28 加固：先按原样匹配，失败再用 [normalizedWhoName]（去引号 / 书名号 / 括注）试一次——
+     * 模型爱把名单里的名字连「」一起抄下来、或写成「江棠（江姐）」，原样匹配会让整行静默丢失。
      */
     private fun resolveWho(name: String, data: WechatData): StoryWho? {
-        val trimmed = name.trim()
-        if (trimmed == ME_NAME) return StoryWho.Me
-        val nick = data.userInfo.nickname.trim()
-        if (nick.isNotEmpty() && trimmed == nick) return StoryWho.Me
-        val contact = data.contacts.firstOrNull {
-            it.nickname.trim() == trimmed || it.remark.trim() == trimmed || it.displayName().trim() == trimmed
-        } ?: return data.nearbyPeople.firstOrNull { it.name.trim() == trimmed }?.let { StoryWho.Nearby(it.id) }
-        return StoryWho.Contact(contact)
+        for (who in listOf(name.trim(), normalizedWhoName(name)).distinct().filter { it.isNotEmpty() }) {
+            if (who == ME_NAME) return StoryWho.Me
+            val nick = data.userInfo.nickname.trim()
+            if (nick.isNotEmpty() && who == nick) return StoryWho.Me
+            val contact = data.contacts.firstOrNull {
+                it.nickname.trim() == who || it.remark.trim() == who || it.displayName().trim() == who
+            }
+            if (contact != null) return StoryWho.Contact(contact)
+            val nearby = data.nearbyPeople.firstOrNull { it.name.trim() == who }
+            if (nearby != null) return StoryWho.Nearby(nearby.id)
+        }
+        return null
+    }
+
+    /** 名字两侧的成对包裹符（引号 / 书名号 / 方括号 / 圆括号，半角全角都收）。 */
+    private val WHO_WRAPS = charArrayOf(
+        '「', '」', '『', '』', '“', '”', '"', '\'', '‘', '’',
+        '《', '》', '〈', '〉', '【', '】', '[', ']', '(', ')', '（', '）',
+    )
+
+    /**
+     * 名字容错归一：去掉首尾空白与包裹符，再砍掉尾部括注（「江棠（江姐）」→「江棠」）。
+     * 归一后为空时返回空串（调用方过滤）。
+     */
+    private fun normalizedWhoName(name: String): String {
+        var s = name.trim().trim(*WHO_WRAPS).trim()
+        val cut = s.indexOfFirst { it == '（' || it == '(' }
+        if (cut > 0) s = s.substring(0, cut).trim()
+        return s
     }
 }

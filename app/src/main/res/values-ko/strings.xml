@@ -2917,6 +2917,8 @@
     <string name="wx_map_go">지도로</string>
     <string name="wx_nearby_tag_new_replies">새 답장 %1$d개</string>
     <string name="wx_person_dynamic_title">현재 근황</string>
+    <string name="wx_location_notice_new">본문에 새로운 장소 등장: %1$s — 지도 ⋯ 메뉴의 \'새 장소 계획\'</string>
+    <string name="wx_location_notice_unresolved">본문 위치 선언에서 매칭되지 않은 이름: %1$s (지도 미갱신)</string>
     <string name="wx_activity_gender_label">성별 요건</string>
     <string name="wx_activity_gender_any">제한 없음</string>
     <string name="wx_activity_gender_male">남성만</string>

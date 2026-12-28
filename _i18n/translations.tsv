@@ -2917,3 +2917,5 @@ wx_nearby_tag_new_greetings	%1$d new greetings	新着挨拶 %1$d件	새 인사 %
 wx_map_go	Go to Map	地図へ	지도로
 wx_nearby_tag_new_replies	%1$d new replies	新着返信 %1$d件	새 답장 %1$d개
 wx_person_dynamic_title	Current status	近況	현재 근황
+wx_location_notice_new	The story mentions a new place: %1$s — see Map ⋯ → Plan new places	本文に新しい場所が登場：%1$s — マップ ⋯ メニューの「新しい地点を計画」	본문에 새로운 장소 등장: %1$s — 지도 ⋯ 메뉴의 '새 장소 계획'
+wx_location_notice_unresolved	Story location lines not matched to anyone: %1$s (map not updated)	本文の位置宣言で一致しない名前：%1$s（マップ未更新）	본문 위치 선언에서 매칭되지 않은 이름: %1$s (지도 미갱신)
