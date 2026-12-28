@@ -172,7 +172,8 @@ internal fun WechatChatWindow(
     // 草稿按聊天存在 ViewModel 里（不随窗口推入层卸载丢失，换聊天也各存各的）。
     val drafts by viewModel.drafts.collectAsState()
     val input = drafts[chat.id].orEmpty()
-    // 话题卡（⋯ 菜单 switch）：回复顺带 3 条下一句，点一条填进草稿；手打 / 发送即清。
+    // 话题卡（⋯ 菜单 switch）：回复顺带几条下一句，点一条填进草稿；发送只消耗文本相同的那张
+    // （同一轮可逐张点完），生成中整行隐藏、点「停止」后恢复未选的（2026-12-28）。
     val chatTopics by viewModel.chatTopics.collectAsState()
     val topicCards = chatTopics[chat.id].orEmpty()
     var usedTopics by remember(chat.id, topicCards) { mutableStateOf(emptySet<String>()) }
@@ -840,7 +841,8 @@ internal fun WechatChatWindow(
         }
         extras.aboveInput?.invoke(this)
         val visibleTopics = topicCards.filter { it !in usedTopics }
-        if (visibleTopics.isNotEmpty() && input.isBlank() && !selecting) {
+        // 生成中隐藏：这轮回复落地会换新卡，旧卡挂在那里只会误导；点「停止」中止后恢复未选的。
+        if (visibleTopics.isNotEmpty() && input.isBlank() && !selecting && !generating) {
             ChatTopicCardsRow(visibleTopics) { picked ->
                 viewModel.setDraft(chat.id, picked)
                 usedTopics = usedTopics + picked
