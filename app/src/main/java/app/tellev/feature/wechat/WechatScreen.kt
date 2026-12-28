@@ -214,7 +214,9 @@ private fun WechatScreenContent(
     var showMoments by rememberSaveable { mutableStateOf(false) }
     // 发现 · 媒体库：与朋友圈同级的全屏推入层，back 先关它。
     var showMediaLibrary by rememberSaveable { mutableStateOf(false) }
-    // 发现 · 地图 / 附近的人：与朋友圈同级的全屏推入层（设计纪要 §15；back 先关它）。
+    // 发现 · 地图 / 附近的人：模块推入层叠在聊天窗口下面（2026-12-28 改序）：附近在最下、
+    // 地图叠在附近之上、聊天窗口再叠在地图/附近之上。附近「看位置」跳地图时不再先关附近页，
+    // 返回天然退回附近；模块里「发消息」打开的聊天关掉后回到模块页。
     var showMap by rememberSaveable { mutableStateOf(false) }
     var showNearby by rememberSaveable { mutableStateOf(false) }
     // 附近卡片地点行「看位置」跳入地图的聚焦目标（+nonce：同人再点也能重新触发飞行）。
@@ -254,6 +256,10 @@ private fun WechatScreenContent(
     var settingsReturnChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsReturnBranchId by rememberSaveable { mutableStateOf("") }
     var settingsReturnBranchList by rememberSaveable { mutableStateOf(false) }
+    // 模块层也要一起收/恢复（2026-12-28）：从附近/地图里打开的分支页跳「前往设置」时，
+    // 不收这两层的话设置子页会被仍在最上面的附近/地图盖住。
+    var settingsReturnNearby by rememberSaveable { mutableStateOf(false) }
+    var settingsReturnMap by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
     // 剧情分支活动态（任意分支正在生成 / 有后台完成未读）：发现页入口红点 + 发现 tab 红点。
@@ -324,26 +330,29 @@ private fun WechatScreenContent(
         val id = openChatId
         if (id == null) viewModel.closeChat() else viewModel.openChat(id)
     }
+    // 返回键优先级 = 叠层顺序的逆序（后组合的 BackHandler 优先）：这里的声明顺序跟下方
+    // 推入层的组合顺序（从下到上）对齐——模块层（附近 → 地图）在最下、聊天窗口叠在模块层上、
+    // 朋友圈/媒体库再往上、剧情分支与攻略再往上（2026-12-28 叠层改序后同步重排）。
+    // 模块页/资料页等页面内部还会注册更靠后的条件返回键，天然优先于这里的各层关闭键。
+    BackHandler(enabled = showNearby) { showNearby = false }
+    BackHandler(enabled = showMap) { showMap = false }
     // The chat window is in-page state, not a nav destination: system back closes it first.
     // Leaving it means what arrives next is unread again.
     BackHandler(enabled = chat != null) { openChatId = null }
-    // 朋友圈与聊天窗口同级：全屏接管（盖住顶栏和 tab 栏），back 先关它。
+    // 朋友圈：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
-    // 媒体库同级；页面内部的预览/选择层自己再注册更靠后的 BackHandler，先关内层。
+    // 媒体库；页面内部的预览/选择层自己再注册更靠后的 BackHandler，先关内层。
     BackHandler(enabled = showMediaLibrary) { showMediaLibrary = false }
-    // 地图 / 附近的人同级；附近的个人卡、打招呼会话等内层在页面里再注册更靠后的。
-    BackHandler(enabled = showMap) { showMap = false }
-    BackHandler(enabled = showNearby) { showNearby = false }
-    // 攻略各层在朋友圈之后组合：后组合的 BackHandler 优先——从聊天窗口进攻略页时
-    // back 先关攻略页，再关聊天窗口。链：预览 → 详情 → 总览；设置页最优先关闭。
+    // 剧情分支各层（组合在朋友圈/媒体库之上，内层页面 BackHandler 更靠后优先）。
+    BackHandler(enabled = branchCreateId.isNotBlank()) { branchCreateId = ""; branchCreateShowCtx = false }
+    BackHandler(enabled = showBranchList) { showBranchList = false; branchListShowCtx = false }
+    BackHandler(enabled = branchWindowId != null) { branchWindowId = null }
+    // 攻略各层组合在资料页之上：资料页打开攻略时已让出返回键。链：预览 → 详情 → 总览；
+    // 设置页最优先关闭。
     BackHandler(enabled = crushContactId != null) { crushContactId = null }
     BackHandler(enabled = crushPreview) { crushPreview = false }
     BackHandler(enabled = crushOverview && crushContactId == null) { crushOverview = false }
     BackHandler(enabled = crushSettings) { crushSettings = false }
-    // 剧情分支各层（组合在更早，后注册的内层页面 BackHandler 优先）。
-    BackHandler(enabled = branchCreateId.isNotBlank()) { branchCreateId = ""; branchCreateShowCtx = false }
-    BackHandler(enabled = showBranchList) { showBranchList = false; branchListShowCtx = false }
-    BackHandler(enabled = branchWindowId != null) { branchWindowId = null }
 
     // 预览子页打开时加载一次（与正式请求同一条拼装路径，不发请求）。
     LaunchedEffect(crushPreview) {
@@ -375,12 +384,10 @@ private fun WechatScreenContent(
         openChatId = id
         viewModel.consumeOpenChatRequest()
     }
-    // 模块推入层（附近动态「发消息」/ 活动「进群」）请求跳到某个聊天：关掉模块层、
-    // 回微信页签并打开聊天窗口——聊天窗口盖在主页上，关掉后落回聊天列表。
+    // 模块推入层（附近动态「发消息」/ 活动「进群」）请求跳到某个聊天：只打开聊天窗口。
+    // 2026-12-28 叠层改序后聊天窗口在根层盖在模块页上面，关掉聊天天然回到模块页
+    // （以前得先关掉模块层、再把 tab 拨回聊天列表，来源页就丢了）。
     val openChatFromModule: (String) -> Unit = { chatId ->
-        showNearby = false
-        showMap = false
-        tab = 0
         openChatId = chatId
     }
 
@@ -599,7 +606,64 @@ private fun WechatScreenContent(
             }
         }
     }
-        // 聊天窗口 / 朋友圈：盖在 Scaffold 上的推入层。
+        // 叠层顺序（2026-12-28 改序，从下到上）：模块层（附近 → 地图）→ 聊天窗口 → 朋友圈
+        // → 媒体库 → 剧情分支 → …。要点：
+        //   ① 附近卡片「看位置」不再先关附近页——地图叠在它上面，返回直接退回附近（页签 /
+        //      筛选 / 滚动都还活着）；「去地图」同理。
+        //   ② 从模块页「发消息」打开的聊天窗口盖在模块页之上，关掉聊天回到来源模块页。
+        //   ③ 聊天里点朋友圈通知仍是朋友圈盖在聊天上；资料页 / 攻略 / 通话照旧在最上。
+        // 与上方 BackHandler 的声明顺序保持一致（后组合的返回键优先）。
+        WxSlideOver(visible = showNearby) {
+            WechatNearbyPage(
+                viewModel,
+                onBack = { showNearby = false },
+                // 聊天窗口盖住本页时（本页还活着、在下面）让出返回键与错误流。
+                chatOpen = openChatId != null,
+                onStoryInput = onStoryInput,
+                onOpenChat = openChatFromModule,
+                onOpenStoryBranch = { kind, id ->
+                    branchCreateKind = kind
+                    branchCreateId = id
+                },
+                onOpenBranchWindow = { branchWindowId = it },
+                onOpenLocation = { personId ->
+                    mapFocusPersonId = personId
+                    mapFocusNonce++
+                    showMap = true
+                },
+                // 地图还没生成时附近页三按钮的统一提醒 → 「去地图」在地图上叠开，生成一次。
+                onOpenMap = { showMap = true },
+                // 活动参与人里的纯好友联系人：资料页是屏幕级推层，盖在附近页上（本层不用收）。
+                onOpenContactProfile = { profileContactId = it },
+            )
+        }
+        // 地图：叠在附近页之上（同上）。
+        WxSlideOver(visible = showMap) {
+            WechatMapPage(
+                viewModel,
+                onBack = { showMap = false },
+                onEncounterOpening = onStoryInput,
+                onOpenChat = openChatFromModule,
+                onOpenProfile = { profileContactId = it },
+                onOpenStoryBranch = { kind, id ->
+                    branchCreateKind = kind
+                    branchCreateId = id
+                },
+                onOpenBranchWindow = { branchWindowId = it },
+                // 地图里内嵌的附近页「看位置」：关掉内嵌页、本图聚焦这个人（2026-12-28）。
+                onFocusPerson = { personId ->
+                    mapFocusPersonId = personId
+                    mapFocusNonce++
+                },
+                // 聊天窗口盖在本图上时，内嵌附近页让出返回键/错误流。
+                chatOpen = openChatId != null,
+                focusPersonId = mapFocusPersonId,
+                focusNonce = mapFocusNonce,
+                // 地图消费过一次聚焦就清掉：「跳转那次有效」，之后从任何入口进图都不再定点。
+                onFocusConsumed = { mapFocusPersonId = null },
+            )
+        }
+        // 聊天窗口：盖在模块层之上，关掉后回到打开它的页面（模块页或 tab 本体）。
         WxSlideOver(visible = chat != null) {
             val shown = chat ?: lastChatId?.let { id -> data.chat(id) }
             if (shown != null) {
@@ -628,78 +692,43 @@ private fun WechatScreenContent(
         WxSlideOver(visible = showMediaLibrary) {
             WechatMediaLibraryPage(viewModel, data, onBack = { showMediaLibrary = false })
         }
-        // 地图 / 附近的人：与媒体库同级的全屏推入层（设计纪要 §15）。
-        WxSlideOver(visible = showMap) {
-            WechatMapPage(
-                viewModel,
-                onBack = { showMap = false },
-                onEncounterOpening = onStoryInput,
-                onOpenChat = openChatFromModule,
-                onOpenProfile = { profileContactId = it },
-                onOpenStoryBranch = { kind, id ->
-                    branchCreateKind = kind
-                    branchCreateId = id
-                },
-                onOpenBranchWindow = { branchWindowId = it },
-                focusPersonId = mapFocusPersonId,
-                focusNonce = mapFocusNonce,
-                // 地图消费过一次聚焦就清掉：「跳转那次有效」，之后从任何入口进图都不再定点。
-                onFocusConsumed = { mapFocusPersonId = null },
-            )
-        }
-        WxSlideOver(visible = showNearby) {
-            WechatNearbyPage(
-                viewModel,
-                onBack = { showNearby = false },
-                onStoryInput = onStoryInput,
-                onOpenChat = openChatFromModule,
-                onOpenStoryBranch = { kind, id ->
-                    branchCreateKind = kind
-                    branchCreateId = id
-                },
-                onOpenBranchWindow = { branchWindowId = it },
-                onOpenLocation = { personId ->
-                    mapFocusPersonId = personId
-                    mapFocusNonce++
-                    showNearby = false
-                    showMap = true
-                },
-                // 地图还没生成时附近页三按钮的统一提醒 → 「去地图」直接打开地图页生成一次。
-                onOpenMap = {
-                    showNearby = false
-                    showMap = true
-                },
-                // 活动参与人里的纯好友联系人：资料页是屏幕级推层，盖在附近页上（本层不用收）。
-                onOpenContactProfile = { profileContactId = it },
-            )
-        }
         // 剧情分支：创建页 / 列表页 / 窗口（各自全屏推入层，盖在聊天窗口与模块页之上）。
-        // 上下文设置里「前往设置」的出口：设置子页在「我」tab 里，只能先收起分支层（和它
-        // 依赖的聊天窗口）过去——跳之前把现场记进 settingsReturn*，回程整场恢复（下方
-        // LaunchedEffect），分支页重建时上下文面板（branch*ShowCtx）还开着，仍落在原面板。
+        // 上下文设置里「前往设置」的出口：设置子页在「我」tab 里，只能先收起分支层（以及
+        // 它盖着的聊天窗口 / 模块层）过去——跳之前把现场记进 settingsReturn*，回程整场恢复
+        // （下方 LaunchedEffect），分支页重建时上下文面板（branch*ShowCtx）还开着，仍落在原面板。
         val openWechatSettings: (String) -> Unit = { page ->
             settingsReturnTab = tab
             settingsReturnChatId = openChatId
             settingsReturnBranchId = branchCreateId
             settingsReturnBranchList = showBranchList
+            // 2026-12-28：模块层也要收——否则设置子页被仍开在最上面的附近/地图盖住。
+            settingsReturnNearby = showNearby
+            settingsReturnMap = showMap
             branchCreateId = ""
             showBranchList = false
             openChatId = null
+            showNearby = false
+            showMap = false
             tab = 3
             meSubPage.value = page
         }
         // 「前往设置」的回程：设置子页一关（meSubPage 清空）且有待恢复现场，就切回原 tab、
-        // 复原聊天窗口与分支层——上下文面板状态一路没动，重建的分支页直接落在原面板上。
+        // 复原聊天窗口、模块层与分支层——上下文面板状态一路没动，重建的分支页直接落在原面板上。
         LaunchedEffect(meSubPage.value) {
             if (meSubPage.value.isEmpty() && settingsReturnTab >= 0) {
                 tab = settingsReturnTab
                 openChatId = settingsReturnChatId
+                // 先模块层（附近 → 地图），再分支层：组合顺序保证分支仍盖在模块页上面。
+                showNearby = settingsReturnNearby
+                showMap = settingsReturnMap
                 branchCreateId = settingsReturnBranchId
                 showBranchList = settingsReturnBranchList
                 settingsReturnTab = -1
                 settingsReturnChatId = null
                 settingsReturnBranchId = ""
                 settingsReturnBranchList = false
+                settingsReturnNearby = false
+                settingsReturnMap = false
             }
         }
         if (branchCreateId.isNotBlank()) lastBranchCreateTarget = branchCreateKind to branchCreateId
@@ -852,6 +881,10 @@ private fun WechatScreenContent(
         // V3 §5.1：与附近的人共用同一个个人页（contactId 模式读主流），带滑返手势。
         if (contactMomentsId != null) lastContactMomentsId = contactMomentsId
         WxSlideOver(visible = contactMomentsId != null, swipeBack = { contactMomentsId = null }) {
+            // 本页自己的返回键（2026-12-28 补）：此前没注册，系统返回会落到下面资料页的
+            // BackHandler 上——资料页被悄悄关掉、本页悬空，再按一次直接退出微信。
+            // 页内注册晚于资料页，天然优先；评论层再晚于它（WxPersonMomentsPage 里注册）。
+            BackHandler { contactMomentsId = null }
             val shownMomentsId = contactMomentsId ?: lastContactMomentsId
             if (shownMomentsId != null) {
                 WxPersonMomentsPage(

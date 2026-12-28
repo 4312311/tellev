@@ -111,6 +111,10 @@ internal fun WechatMapPage(
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
     /** 敲门窗口「剧情分支进行中」横幅「查看」出口：转交宿主打开指定分支窗口。 */
     onOpenBranchWindow: (String) -> Unit = {},
+    /** 内嵌附近页「看位置」：关掉内嵌页并由宿主以 focusPersonId/nonce 触发本图聚焦（2026-12-28）。 */
+    onFocusPerson: (String) -> Unit = {},
+    /** 聊天窗口盖在本页上（本页在它下面还活着）：内嵌附近页的返回键/错误条让给聊天窗口（2026-12-28）。 */
+    chatOpen: Boolean = false,
     /** 打开地图后要聚焦的附近档案 id（附近卡片「看位置」跳入）；null = 不聚焦。 */
     focusPersonId: String? = null,
     /** 聚焦请求的 nonce：同一个人再次跳入也能重新触发飞行。 */
@@ -130,7 +134,8 @@ internal fun WechatMapPage(
     // 地图上下文注入设置（2026-12-24）：⋯ 菜单进入，编辑 mapContext（附近的人的那份在
     // 「地图与附近的人」设置页）。
     var showContextSettings by remember { mutableStateOf(false) }
-    BackHandler(enabled = showContextSettings) { showContextSettings = false }
+    // 聊天窗口盖在本页上时全部返回键让路（2026-12-28 叠层改序：本页会留在聊天窗口下面）。
+    BackHandler(enabled = !chatOpen && showContextSettings) { showContextSettings = false }
     var showValidation by remember { mutableStateOf(false) }
     var showRegenConfirm by remember { mutableStateOf(false) }
     var renamingMap by remember { mutableStateOf(false) }
@@ -148,13 +153,13 @@ internal fun WechatMapPage(
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    BackHandler(enabled = nearbyProfileId != null) { nearbyProfileId = null }
-    BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
-    BackHandler(enabled = momentsPersonId != null || momentsContactId != null) {
+    BackHandler(enabled = !chatOpen && nearbyProfileId != null) { nearbyProfileId = null }
+    BackHandler(enabled = !chatOpen && greetingPersonId != null) { greetingPersonId = null }
+    BackHandler(enabled = !chatOpen && (momentsPersonId != null || momentsContactId != null)) {
         momentsPersonId = null
         momentsContactId = null
     }
-    BackHandler(enabled = showNearby) { showNearby = false }
+    BackHandler(enabled = !chatOpen && showNearby) { showNearby = false }
 
     // 在地图上看过档案 / 打开打招呼会话：清该人的「新人」状态，附近列表 / 发现页红点同步熄灭（同一套状态源）。
     // V6 §5.4 + §5.6：档案面板**关掉时**才清该人的刷新变化标记——开着时保留，
@@ -827,12 +832,25 @@ internal fun WechatMapPage(
     }
 
     // 附近的人：全屏推入层盖在地图上（模块层内自推，不碰 WechatScreen）。
+    // 2026-12-28 接线补齐：以前只接了 4 个回调，从这里进来的附近页卡片地址点不动、
+    // 好友资料 / 敲门窗口的剧情分支入口全无反应；「看位置」也不该再开一层地图——
+    // 我们就在地图里，正确行为是收起本层 + 本图聚焦（onFocusPerson）。
     WxSlideOver(visible = showNearby) {
         WechatNearbyPage(
             viewModel,
             onBack = { showNearby = false },
+            chatOpen = chatOpen,
             onStoryInput = onEncounterOpening,
             onOpenChat = onOpenChat,
+            onOpenStoryBranch = onOpenStoryBranch,
+            onOpenBranchWindow = onOpenBranchWindow,
+            onOpenContactProfile = onOpenProfile,
+            onOpenLocation = { personId ->
+                showNearby = false
+                onFocusPerson(personId)
+            },
+            // 已经在地图里：「去地图」就是收起本层。
+            onOpenMap = { showNearby = false },
         )
     }
 

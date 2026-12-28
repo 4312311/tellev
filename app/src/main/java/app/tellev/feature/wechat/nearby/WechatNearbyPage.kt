@@ -129,9 +129,11 @@ import kotlin.random.Random
 internal fun WechatNearbyPage(
     viewModel: WechatViewModel,
     onBack: () -> Unit,
+    /** 聊天窗口盖在本页上（本页在它下面还活着）：返回键与错误条都让给聊天窗口（2026-12-28）。 */
+    chatOpen: Boolean = false,
     /** 「去现场」等开场文本出口：转交宿主关微信层、切正文并预填输入框（M7 接线）。 */
     onStoryInput: (String) -> Unit = {},
-    /** 动态卡「发消息」/ 活动群入口：交给宿主关掉本层并打开聊天窗口。 */
+    /** 动态卡「发消息」/ 活动群入口：交给宿主打开聊天窗口——窗口盖在本页上面，关掉回本页。 */
     onOpenChat: (String) -> Unit = {},
     /** 敲门窗口 ⋯ 菜单「剧情分支」出口：转交宿主打开分支创建页（陌生人也能开分支）。 */
     onOpenStoryBranch: (String, String) -> Unit = { _, _ -> },
@@ -209,12 +211,13 @@ internal fun WechatNearbyPage(
     var selectedCategory by rememberSaveable { mutableStateOf(NEARBY_CAT_ALL) }
 
     // 层叠返回：TA 的朋友圈在最上、档案面板在上、打招呼层在下；内层先关。
-    BackHandler(enabled = momentsPersonId != null || momentsContactId != null) {
+    // 聊天窗口盖在本页上时全部让路（2026-12-28 叠层改序：本页会留在聊天窗口下面）。
+    BackHandler(enabled = !chatOpen && (momentsPersonId != null || momentsContactId != null)) {
         momentsPersonId = null
         momentsContactId = null
     }
-    BackHandler(enabled = profilePersonId != null) { profilePersonId = null }
-    BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
+    BackHandler(enabled = !chatOpen && profilePersonId != null) { profilePersonId = null }
+    BackHandler(enabled = !chatOpen && greetingPersonId != null) { greetingPersonId = null }
 
     // 进页（V3 §1.1）：只做本地整理 + 世界书指纹比对（按钮闪烁提示），不自动发任何请求。
     // 进页不清任何红点：发现页附近行的灯由未读现算，逐个消费才灭（2026-12-28）。
@@ -246,8 +249,10 @@ internal fun WechatNearbyPage(
         }
     }
 
-    // 页面开着时由本页消费错误流（WechatScreen 那边已让路）。
-    LaunchedEffect(error) {
+    // 页面开着时由本页消费错误流（WechatScreen 那边已让路）；聊天窗口盖在上面时也让路，
+    // 否则两边抢同一个错误流，先消费的一方会把另一方还没显示的协程取消掉（2026-12-28）。
+    LaunchedEffect(error, chatOpen) {
+        if (chatOpen) return@LaunchedEffect
         error?.let {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(it)
