@@ -115,6 +115,8 @@ internal fun WechatMapPage(
     focusPersonId: String? = null,
     /** 聚焦请求的 nonce：同一个人再次跳入也能重新触发飞行。 */
     focusNonce: Int = 0,
+    /** 聚焦请求已被消费（2026-12-28）：宿主清掉 focusPersonId，下次进图不再定点到上一次的人。 */
+    onFocusConsumed: () -> Unit,
 ) {
     val data by viewModel.data.collectAsState()
     val sessionInfo by viewModel.sessionInfo.collectAsState()
@@ -255,6 +257,17 @@ internal fun WechatMapPage(
             }
         }
     }
+    // 一次性聚焦（2026-12-28）：这次请求留在本页内存里继续生效（飞行 / 光圈 / 浮条 / 筛选
+    // 强留图），同时通知宿主清掉 focusPersonId——否则关掉地图再从任何入口进来，都会被
+    // 再次定点到上一次的人。
+    var consumedFocus by remember { mutableStateOf<WxMapFocusTarget?>(null) }
+    LaunchedEffect(focusTarget, focusPersonId, map, layout) {
+        if (focusPersonId == null || map == null || layout == null) return@LaunchedEffect
+        // 找不到人也照样消费：否则坏目标会一直粘着，下次进图还带着旧请求。
+        focusTarget?.let { consumedFocus = it }
+        onFocusConsumed()
+    }
+    val activeFocus = consumedFocus ?: focusTarget
     // 附近的人筛选（2026-12-28）：分类 + 用户标签。选中值只影响地图上的人（图章 / 雾团 / 头像），
     // 没有附近档案的普通联系人恒显示。计数 / 标签从「在地图上有附近档案的人」现算。
     var mapNearbyCategory by rememberSaveable { mutableStateOf(NEARBY_CAT_ALL) }
@@ -267,13 +280,13 @@ internal fun WechatMapPage(
     val nearbyFilterTags = remember(mapNearbyPeople) {
         mapNearbyPeople.flatMap { it.tags }.distinct()
     }
-    val filteredPeople = remember(people, data, mapNearbyCategory, mapNearbyTag, focusTarget) {
-        wxMapFilterPeople(data, people, mapNearbyCategory, mapNearbyTag, focusTarget?.personKey)
+    val filteredPeople = remember(people, data, mapNearbyCategory, mapNearbyTag, activeFocus) {
+        wxMapFilterPeople(data, people, mapNearbyCategory, mapNearbyTag, activeFocus?.personKey)
     }
     // 定位浮条（2026-12-28）：跳到地图后顶部显示「名字 · 地点」约 4 秒。
     var focusLabelVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(focusTarget?.key) {
-        if (focusTarget?.label != null) {
+    LaunchedEffect(activeFocus?.key) {
+        if (activeFocus?.label != null) {
             focusLabelVisible = true
             delay(4000)
             focusLabelVisible = false
@@ -543,7 +556,7 @@ internal fun WechatMapPage(
                         newKeys = newKeys,
                         replyKeys = replyKeys,
                         replyPreviews = replyPreviews,
-                        focusTarget = focusTarget,
+                        focusTarget = activeFocus,
                         nearbyFilterCounts = nearbyFilterCounts,
                         nearbyFilterTags = nearbyFilterTags,
                         nearbyFilterCategory = mapNearbyCategory,
@@ -573,7 +586,7 @@ internal fun WechatMapPage(
                     )
                     // 定位浮条（2026-12-28）：从附近卡片跳过来时顶部短暂显示「名字 · 地点」。
                     if (focusLabelVisible) {
-                        focusTarget?.label?.let { label ->
+                        activeFocus?.label?.let { label ->
                             Text(
                                 label,
                                 fontSize = 13.sp,

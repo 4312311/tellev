@@ -644,6 +644,8 @@ private fun WechatScreenContent(
                 onOpenBranchWindow = { branchWindowId = it },
                 focusPersonId = mapFocusPersonId,
                 focusNonce = mapFocusNonce,
+                // 地图消费过一次聚焦就清掉：「跳转那次有效」，之后从任何入口进图都不再定点。
+                onFocusConsumed = { mapFocusPersonId = null },
             )
         }
         WxSlideOver(visible = showNearby) {
