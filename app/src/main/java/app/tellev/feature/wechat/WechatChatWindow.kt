@@ -645,6 +645,11 @@ internal fun WechatChatWindow(
             }
         }
 
+        // 话题卡浮在消息列表底部（2026-12-28）：行本身透明，胶囊半透明，滚动中的消息
+        // 从这行底下透出来、不会被硬裁一条边；列表底部让出整行高度，最后一条能完整滚到行上方。
+        // 生成中隐藏：这轮回复落地会换新卡，旧卡挂在那里只会误导；点「停止」中止后恢复未选的。
+        val visibleTopics = topicCards.filter { it !in usedTopics }
+        val showTopicCards = visibleTopics.isNotEmpty() && input.isBlank() && !selecting && !generating
         Box(Modifier.weight(1f)) {
             val emptySlot = extras.emptyState
             if (shownMessages.isEmpty() && emptySlot != null) {
@@ -652,6 +657,7 @@ internal fun WechatChatWindow(
             } else LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (showTopicCards) 48.dp else 0.dp),
             ) {
                 // 只放到「已揭示」为止：未揭示的消息还在文档里，只是还没显示（shownMessages 见上）。
                 itemsIndexed(shownMessages, key = { _, msg -> msg.id }) { index, msg ->
@@ -784,6 +790,16 @@ internal fun WechatChatWindow(
             ) { data ->
                 Snackbar(data, modifier = Modifier.clickable { data.dismiss() })
             }
+            if (showTopicCards) {
+                ChatTopicCardsRow(
+                    cards = visibleTopics,
+                    onPick = { picked ->
+                        viewModel.setDraft(chat.id, picked)
+                        usedTopics = usedTopics + picked
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
 
         // 「AI 代写」中：与「待回复」条同位的忙碌条（按钮位是转圈，无可点动作）；转圈旁同样计时。
@@ -872,14 +888,6 @@ internal fun WechatChatWindow(
             }
         }
         extras.aboveInput?.invoke(this)
-        val visibleTopics = topicCards.filter { it !in usedTopics }
-        // 生成中隐藏：这轮回复落地会换新卡，旧卡挂在那里只会误导；点「停止」中止后恢复未选的。
-        if (visibleTopics.isNotEmpty() && input.isBlank() && !selecting && !generating) {
-            ChatTopicCardsRow(visibleTopics) { picked ->
-                viewModel.setDraft(chat.id, picked)
-                usedTopics = usedTopics + picked
-            }
-        }
         if (selecting) {
             // 多选模式：输入条换成「删除」操作条，0 项置灰。
             Box(Modifier.fillMaxWidth().background(Wx.bg1)) {
