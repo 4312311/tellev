@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,14 +63,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import app.tellev.LocalTellevGraph
 import app.tellev.R
 import app.tellev.core.wechat.NearbyChatStore
@@ -313,7 +321,7 @@ internal fun WechatNearbyPage(
             // 页签并进顶栏（2026-12-25）：标题不再单占一行，「附近的人」在整页只出现这一处。
             WxTopBar(
                 title = "",
-                center = { NearbyTopTabs(selected = tab, onSelect = { tab = it }) },
+                center = { NearbyTopTabs(pagerState = pagerState, onSelect = { tab = it }) },
                 onBack = onBack,
                 actions = {
                     // 右上角 ⋯：生成新人 / 刷新心情两页上下文设置（2026-12-25 从「我」页迁来）。
@@ -1123,35 +1131,60 @@ private fun FeedRefreshPill(busy: Boolean, onRefresh: () -> Unit) {
 /**
  * 顶栏居中页签（附近的人 | 附近动态，2026-12-25 用户要求换成胶囊分段）：
  * 深底胶囊里两段，选中段实心品牌绿 + 白字，未选中段透明 + 灰字。
+ * 2026-12-28 高亮改为跟手滑动：绿色滑块位置按 pager 实时进度（currentPage + offsetFraction）
+ * 在两端之间插值——左右滑内容或点按切页时连续滑过去，不再瞬间换边；文字颜色随进度渐变。
  */
 @Composable
-private fun NearbyTopTabs(selected: Int, onSelect: (Int) -> Unit) {
+private fun NearbyTopTabs(pagerState: PagerState, onSelect: (Int) -> Unit) {
     val labels = listOf(
         stringResource(R.string.wx_nearby_tab_people),
         stringResource(R.string.wx_nearby_tab_feed),
     )
-    Row(
+    // 0f = 左段（附近的人），1f = 右段（附近动态）；滑动 / 点按动画期间连续变化。
+    val progress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+    // 字重只在停稳后换，避免滑块滑到一半时标签宽度变化导致指示块抖动。
+    val settled = pagerState.settledPage
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(14.dp)
+    // 两段文字的实测几何（相对 Row）：滑块按进度插值，兼容各语言标签宽度不同。
+    var leftRect by remember { mutableStateOf<Rect?>(null) }
+    var rightRect by remember { mutableStateOf<Rect?>(null) }
+    Box(
         Modifier
             .background(Wx.bg1, RoundedCornerShape(17.dp))
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selected
-            Text(
-                label,
-                fontSize = 15.sp,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (active) Color.White else Wx.fg2,
-                maxLines = 1,
-                modifier = Modifier
-                    .background(
-                        if (active) Wx.brand else Color.Transparent,
-                        RoundedCornerShape(14.dp),
-                    )
-                    .clickable { onSelect(index) }
-                    .padding(horizontal = 13.dp, vertical = 5.dp),
+        val l = leftRect
+        val r = rightRect
+        if (l != null && r != null) {
+            val x = l.left + (r.left - l.left) * progress
+            val width = l.width + (r.width - l.width) * progress
+            Box(
+                Modifier
+                    .offset { IntOffset(x.roundToInt(), 0) }
+                    .width(with(density) { width.toDp() })
+                    .height(with(density) { l.height.toDp() })
+                    .background(Wx.brand, shape),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            labels.forEachIndexed { index, label ->
+                val local = if (index == 0) 1f - progress else progress
+                Text(
+                    label,
+                    fontSize = 15.sp,
+                    fontWeight = if (index == settled) FontWeight.SemiBold else FontWeight.Normal,
+                    color = lerp(Wx.fg2, Color.White, local),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            val rect = coords.boundsInParent()
+                            if (index == 0) leftRect = rect else rightRect = rect
+                        }
+                        .clickable { onSelect(index) }
+                        .padding(horizontal = 13.dp, vertical = 5.dp),
+                )
+            }
         }
     }
 }
