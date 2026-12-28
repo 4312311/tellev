@@ -414,11 +414,13 @@ data class WechatSettings(
     val nearbyContext: WxModuleContextSettings = WxModuleContextSettings(),
     /**
      * 附近的人「刷新心情」调用的材料配置（2026-12-25 拆分）：刷新范围含已转正联系人，
-     * 聊天记录默认开——他们的心情要跟着和用户的微信聊天走；世界书默认关——被刷新者的
-     * 档案已带世界观烙印。联系人名单段 / 附近名单段 / 单行截断不是这个调用的材料
-     * （转正联系人在刷新名单里自带瘦身档案），设置页不显示这三节。
+     * 聊天记录默认开——他们的心情要跟着和用户的微信聊天走，每会话默认取最近 100 条
+     * （2026-12-28 用户拍板，旧默认 20）；世界书默认关——被刷新者的档案已带世界观烙印。
+     * 联系人名单段 / 附近名单段 / 单行截断不是这个调用的材料（转正联系人在刷新名单里
+     * 自带瘦身档案），设置页不显示这三节。
      */
-    val refreshContext: WxModuleContextSettings = WxModuleContextSettings(chats = true, worldBook = false),
+    val refreshContext: WxModuleContextSettings =
+        WxModuleContextSettings(chats = true, worldBook = false, chatLimit = 100),
     /**
      * 同城动态类调用（刷新动态 / 活动召集 / 评论回复，2026-12-25 拍板 #5）的材料配置：
      * 默认 聊天记录关——动态是公开墙，不默认把私密聊天外泄上去（转正联系人发帖想呼应聊天
@@ -444,6 +446,11 @@ data class WechatSettings(
      * 数据类默认值改了也救不回已存档的 true——首读时把 nearbyContext.chats 纠回 false。
      */
     val nearbyCtxDefaultsMigrated: Boolean = false,
+    /**
+     * 一次性迁移标记（2026-12-28）：[refreshContext] 聊天记录条数旧默认 20 已随设置落盘，
+     * 数据类默认改成 100 也救不回已存档——首读时把 refreshContext.chatLimit 抬到 100。
+     */
+    val refreshChatLimitMigrated: Boolean = false,
 ) {
     /**
      * 请求组装用的有效条数：开关关着 = 0（不截断、全部全文）。
@@ -462,7 +469,9 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         val element = root[SETTINGS_KEY] ?: return@runCatching WechatSettings()
         migrateCallPromptTier(migrateLegacyCustomApi(json.decodeFromJsonElement(
             WechatSettings.serializer(),
-            migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(migrateNearbyCtxDefaults(element.jsonObject))),
+            migrateRefreshChatLimit(
+                migrateLegacyMediaPromptLimit(migrateLegacyInjectLimits(migrateNearbyCtxDefaults(element.jsonObject))),
+            ),
         )))
     }.getOrDefault(WechatSettings())
 
@@ -482,6 +491,23 @@ class WechatSettingsStore(private val settingsStore: ExtensionSettingsStore) {
         return JsonObject(obj.toMutableMap().apply {
             put("nearbyContext", JsonObject(ctx.toMutableMap().apply { put("chats", JsonPrimitive(false)) }))
             put("nearbyCtxDefaultsMigrated", JsonPrimitive(true))
+        })
+    }
+
+    /**
+     * 「刷新心情」聊天记录条数默认值迁移（2026-12-28）：旧默认 20 随设置落了盘，数据类
+     * 默认改成 100 也救不回已存档。在 JSON 层做（同 [migrateNearbyCtxDefaults] 的版本标记法）：
+     * 旧档没有 `refreshChatLimitMigrated` 键且 refreshContext.chatLimit == 20 → 抬到 100
+     * 并写标记；新存档的键永远在盘上，用户之后自己改回 20 不受影响。
+     */
+    private fun migrateRefreshChatLimit(obj: JsonObject): JsonObject {
+        if ("refreshChatLimitMigrated" in obj) return obj
+        val ctx = obj["refreshContext"] as? JsonObject ?: return obj
+        val limit = ctx["chatLimit"] as? JsonPrimitive ?: return obj
+        if (limit.content != "20") return obj
+        return JsonObject(obj.toMutableMap().apply {
+            put("refreshContext", JsonObject(ctx.toMutableMap().apply { put("chatLimit", JsonPrimitive(100)) }))
+            put("refreshChatLimitMigrated", JsonPrimitive(true))
         })
     }
 

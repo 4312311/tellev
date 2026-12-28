@@ -32,6 +32,8 @@ class WechatSettingsStoreTest {
         // 拆分默认（2026-12-25）：刷新心情聊天记录开 / 世界书关；生成新人聊天记录关 / 动态开。
         assertEquals(true, loaded.refreshContext.chats)
         assertEquals(false, loaded.refreshContext.worldBook)
+        // 刷新心情每会话默认取最近 100 条（2026-12-28 上调，旧默认 20）。
+        assertEquals(100, loaded.refreshContext.chatLimit)
         assertEquals(false, loaded.nearbyContext.chats)
         assertEquals(true, loaded.nearbyContext.feed)
         // 刷新串行默认开（2026-12-25）：先创建人再刷心情。
@@ -264,6 +266,25 @@ class WechatSettingsStoreTest {
         assertEquals(false, loaded.nearbyContext.chats)
         // 标记没打（本次没东西可纠），下次存档后照样走正常路径。
         assertEquals(false, loaded.nearbyCtxDefaultsMigrated)
+    }
+
+    @Test fun `legacy refresh chat limit of 20 migrates to 100 once`() = runBlocking {
+        val base = ExtensionSettingsStore(root)
+        // 旧版存档：refreshContext.chatLimit 停在旧默认 20，没有迁移标记键。
+        base.saveSettings("wechat", buildJsonObject {
+            put("settings", buildJsonObject {
+                put("refreshContext", buildJsonObject {
+                    put("chats", JsonPrimitive(true))
+                    put("chatLimit", JsonPrimitive(20))
+                })
+            })
+        })
+        val migrated = WechatSettingsStore(base).load()
+        assertEquals(100, migrated.refreshContext.chatLimit)
+        assertTrue(migrated.refreshChatLimitMigrated)
+        // 新存档（encodeDefaults 把标记键落盘）不再被动：用户自己改回 20 原样保留。
+        WechatSettingsStore(base).save(migrated.copy(refreshContext = migrated.refreshContext.copy(chatLimit = 20)))
+        assertEquals(20, WechatSettingsStore(base).load().refreshContext.chatLimit)
     }
 
     @Test fun `world book strip scripts switch roundtrips and old archives default to on`() = runBlocking {
