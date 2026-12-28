@@ -180,11 +180,6 @@ internal fun WxNearbyPersonCard(
     onOpenChat: (() -> Unit)? = null,
     /** 点地点行跳到地图上 TA 的位置（null = 不可点，老入口不变）。 */
     onOpenLocation: (() -> Unit)? = null,
-    /**
-     * 「分支」按钮（2026-12-28）：给 TA 开一条剧情分支，显示在回复 / 发消息按钮旁边。
-     * 聊过天且还没建过对应分支才由页面层传非空（null = 不显示）。
-     */
-    onOpenBranch: (() -> Unit)? = null,
     /** 点「保留」标签上的 × 删掉它（2026-12-28；null = 不可删）。 */
     onRemoveKeep: (() -> Unit)? = null,
 ) {
@@ -451,14 +446,6 @@ internal fun WxNearbyPersonCard(
             )
             // 按钮顺序（2026-12-28 用户拍板）：分支在左，主操作（回复/打招呼 或 发消息）在右。
             if (promoted) {
-                if (onOpenBranch != null) {
-                    WxCardActionButton(
-                        text = stringResource(R.string.wx_branch_entry_short),
-                        primary = false,
-                        onClick = onOpenBranch,
-                        modifier = Modifier.height(30.dp),
-                    )
-                }
                 if (onOpenChat != null) {
                     // 已转正卡片的「发消息」补未读角标（2026-12-28：与地图个人卡的联系人按钮同口径）。
                     Box(Modifier.padding(3.dp)) {
@@ -483,14 +470,6 @@ internal fun WxNearbyPersonCard(
                     label = "nearby-glow-frac",
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onOpenBranch != null) {
-                        WxCardActionButton(
-                            text = stringResource(R.string.wx_branch_entry_short),
-                            primary = false,
-                            onClick = onOpenBranch,
-                            modifier = Modifier.height(30.dp),
-                        )
-                    }
                     Box(Modifier.padding(3.dp)) {
                         // Wx.red 是 @Composable 取色：先 hoist 进组合，再进 drawBehind。
                         val glowRed = Wx.red
