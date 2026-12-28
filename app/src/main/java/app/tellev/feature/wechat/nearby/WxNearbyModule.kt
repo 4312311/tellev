@@ -289,24 +289,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
     }
 
-    /** 底部「发现」tab 红点：附近页任一刷新请求得到响应后点亮（点开发现 tab 清除）。 */
-    private fun markDiscoverActivity() {
-        host.scope.launch {
-            if (!host.data.value.discoverDot) {
-                host.updatePhone { it.copy(discoverDot = true) }
-            }
-        }
-    }
-
-    /** 点开「发现」tab：红点清除（照 markNearbySeen 的规格）。 */
-    fun markDiscoverSeen() {
-        host.scope.launch {
-            if (host.data.value.discoverDot) {
-                host.updatePhone { it.copy(discoverDot = false) }
-            }
-        }
-    }
-
     /**
      * 首次空池生成（V3 §1.4）：只发**一次**生成请求——新人（含初始心情、朋友圈、内嵌敲门）
      * 一次全齐，不弹确认层。失败报错、页面保持空态。
@@ -325,7 +307,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         appendPeople(generated.people)
         applyNewKnocks(generated.knocks)
         ensureMinKnocks()
-        markDiscoverActivity()
     }
 
     /**
@@ -425,7 +406,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         }
         applyNewKnocks(generated.knocks, segment)
         ensureMinKnocks()
-        markDiscoverActivity()
         // 头像 / 配图后台生成，不等生图完才放 busy（图槽自己转圈）。
         launchMediaWork {
             generateAvatars(generated.people)
@@ -497,7 +477,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         // 创建请求内嵌敲门（与随机刷新同协议：新人里按来意挑、上限 2）。
         applyNewKnocks(generated.knocks)
         ensureMinKnocks()
-        markDiscoverActivity()
     }
 
     /**
@@ -565,8 +544,7 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                 }
             }
             ensureMinKnocks()
-            markDiscoverActivity()
-        } finally {
+            } finally {
             _worldbookDirty.value = false
         }
     }
@@ -599,7 +577,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             regenerateAvatars(regenAvatarIds, regenPoses)
         }
         ensureMinKnocks()
-        markDiscoverActivity()
     }
 
     /** 删除一个附近的人：打招呼记录 / 档案 / 印象一起清（已转正的走联系人删除，不经这里）。 */
@@ -680,15 +657,6 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
                         if (it.id == personId && it.worldBookRef == null) it.copy(name = trimmed) else it
                     },
                 )
-            }
-        }
-    }
-
-    /** 进附近的人页：未读清零（照 markMomentsSeen）。 */
-    fun markNearbySeen() {
-        host.scope.launch {
-            if (host.data.value.nearbyUnread > 0) {
-                host.updatePhone { it.copy(nearbyUnread = 0) }
             }
         }
     }

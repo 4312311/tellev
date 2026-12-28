@@ -123,7 +123,8 @@ class WechatLocationOpsTest {
         assertEquals(listOf("江畔公园", "新开的书店"), result.addedPlaces)
         assertEquals(listOf("路人甲"), result.unresolvedNames)
         assertEquals("江畔公园", result.data.contact("c1")?.placeName)
-        assertTrue(result.data.discoverDot)
+        // 生地名落成待规划地点：发现页地图行红灯由它现算（事件灯 discoverDot 已删）。
+        assertFalse(place(result.data, "江畔公园")!!.planned)
     }
 
     @Test fun `tracked result keeps existing place updates free of notices`() {
@@ -135,7 +136,6 @@ class WechatLocationOpsTest {
         assertEquals("猫咖啡", result.data.contact("c2")?.placeName)
         assertTrue(result.addedPlaces.isEmpty())
         assertTrue(result.unresolvedNames.isEmpty())
-        assertFalse(result.data.discoverDot)
     }
 
     @Test fun `names wrapped in quotes or carrying a parenthetical still resolve`() {
@@ -341,14 +341,16 @@ class WechatLocationOpsTest {
         assertTrue(body.contains("我到猫咖啡了"))
     }
 
-    @Test fun `a newly declared place lights the discover dot, a known one does not`() {
+    @Test fun `a newly declared place lands unplanned, a known one stays planned`() {
         val added = WechatLocationOps.applyChatReplyLocations(data(chatId = "ch1"), "<location>林雨=江畔公园</location>")
         assertEquals("江畔公园", added.contact("c1")?.placeName)
-        assertTrue(added.discoverDot)
+        // 新地名待规划（发现页地图行红灯由它现算）；已知地点保持已规划、不触发任何提醒。
+        assertFalse(place(added, "江畔公园")!!.planned)
         val known = WechatLocationOps.applyChatReplyLocations(data(chatId = "ch1"), "<location>林雨=猫咖啡</location>")
-        assertFalse(known.discoverDot)
-        // 正文同样新增生地名时也点亮。
-        assertTrue(WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=江畔公园</location>"))).discoverDot)
+        assertTrue(place(known, "猫咖啡")!!.planned)
+        // 正文入口同口径。
+        val story = WechatLocationOps.applyStoryLocations(data(), listOf(floor("f1", "<location>林雨=江畔公园</location>")))
+        assertFalse(place(story, "江畔公园")!!.planned)
     }
 
     @Test fun `chat reply without a map is a no-op`() {

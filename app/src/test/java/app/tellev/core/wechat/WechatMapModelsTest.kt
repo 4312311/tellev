@@ -51,7 +51,6 @@ class WechatMapModelsTest {
                     ),
                 ),
             ),
-            nearbyUnread = 2,
             nearbyRefreshedSegment = "20261222#afternoon",
             localEvents = listOf(WxLocalEvent(text = "今晚广场有夜市", placeName = "猫咖啡", segment = "20261222#evening")),
             localFeed = WxLocalFeed(posts = listOf(WxFeedPost(id = "f1", authorId = "n1", text = "今天天气不错"))),
@@ -79,7 +78,6 @@ class WechatMapModelsTest {
         val restored = json.decodeFromString(WechatData.serializer(), legacy)
         assertNull(restored.map)
         assertTrue(restored.nearbyPeople.isEmpty())
-        assertEquals(0, restored.nearbyUnread)
         assertEquals("", restored.nearbyRefreshedSegment)
         assertTrue(restored.localEvents.isEmpty())
         assertNull(restored.localFeed)

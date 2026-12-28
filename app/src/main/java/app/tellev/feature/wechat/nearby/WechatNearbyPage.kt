@@ -209,9 +209,9 @@ internal fun WechatNearbyPage(
     BackHandler(enabled = greetingPersonId != null) { greetingPersonId = null }
 
     // 进页（V3 §1.1）：只做本地整理 + 世界书指纹比对（按钮闪烁提示），不自动发任何请求。
+    // 进页不清任何红点：发现页附近行的灯由未读现算，逐个消费才灭（2026-12-28）。
     LaunchedEffect(Unit) {
         module.openNearby()
-        module.markNearbySeen()
     }
 
     // 看过档案 / 打开打招呼会话即清「新」角标（其他新人的角标不受影响）。

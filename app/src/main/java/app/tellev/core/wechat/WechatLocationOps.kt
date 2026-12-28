@@ -13,7 +13,8 @@ import app.tellev.core.model.MessageReasoning
  *    新协议：私聊每轮必带，标签从回复里剥掉不进气泡），更新联系人位置与词典。
  *  - [applyReplyLocations]：微信回复落地后，从回复的 `[定位]` 行更新该窗口联系人的位置。
  * 解析严格校验：烂格式丢弃，不污染词典；没声明就保持原位置或按作息表（[WechatRoutine]）回落。
- * 三条入口新增生地名时都会点亮「发现」红点（discoverDot），提醒去地图规划。
+ * 新增生地名落为 `planned=false` 的待规划地点，发现页「地图」行红点由它现算
+ * （2026-12-28 单源化：事件灯 `discoverDot` 已删除）。
  */
 internal object WechatLocationOps {
 
@@ -180,7 +181,6 @@ internal object WechatLocationOps {
         val nearbyUpdates = HashMap<String, ContactPlace>()
         var myPlace: String? = null
         var myFogRegion: String? = null
-        var addedNewPlace = false
         for (setting in settings) {
             val existing = byName[setting.place]
             val place = existing ?: run {
@@ -194,7 +194,6 @@ internal object WechatLocationOps {
                 )
                 byName[setting.place] = added
                 places = places + added
-                addedNewPlace = true
                 tracker.added += added.name
                 added
             }
@@ -227,14 +226,14 @@ internal object WechatLocationOps {
         if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && myPlace == null && myFogRegion == null && places == map.places) {
             return StoryLocationResult(data, addedPlaces = tracker.added.toList(), unresolvedNames = tracker.unresolved.toList())
         }
-        // 新增了生地名：点亮「发现」红点，提醒去地图「规划新地点」（无数字，与刷新完成同一点）。
+        // 新增生地名落成 planned=false 的待规划地点：发现页地图行红点由它现算
+        // （wxDiscoverDotState 的 mapHasPlan），不再单独点事件灯（2026-12-28 单源化）。
         val newMap = map.copy(
             places = places,
             myPlace = myPlace ?: map.myPlace,
             myFogRegion = myFogRegion ?: map.myFogRegion,
         )
         val updatedData = data.copy(
-            discoverDot = data.discoverDot || addedNewPlace,
             map = newMap,
             contacts = data.contacts.map {
                 val update = contactUpdates[it.id] ?: return@map it

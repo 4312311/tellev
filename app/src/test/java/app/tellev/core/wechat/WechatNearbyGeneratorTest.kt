@@ -601,7 +601,6 @@ class WechatNearbyGeneratorTest {
         val segment = "20261222#evening"
         val data = WechatData(
             nowMillis = 5_000L,
-            nearbyUnread = 1,
             nearbyPeople = listOf(
                 WxNearbyPerson(id = "n1", name = "林夏"),
                 WxNearbyPerson(id = "n2", name = "陈默"),
@@ -632,7 +631,6 @@ class WechatNearbyGeneratorTest {
         assertEquals("同学，你的伞落在咖啡店了", message.text)
         assertTrue(message.fromAi)
         assertEquals(5_000L, message.createdAtMillis)
-        assertEquals(2, updated.nearbyUnread)
     }
 
     @Test fun `knock events append to an existing greeting chat`() {

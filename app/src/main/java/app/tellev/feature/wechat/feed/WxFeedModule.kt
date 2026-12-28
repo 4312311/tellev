@@ -92,10 +92,8 @@ internal class WxFeedModule(private val host: WxModuleHost) {
         tickActivities()
         generateFeed()
         ensureFeedImages()
-        // 刷新得到响应：点亮底部「发现」红点（点开发现 tab 清除）。
-        if (!host.data.value.discoverDot) {
-            host.updatePhone { it.copy(discoverDot = true) }
-        }
+        // 发现页灯不再由「刷新响应」点亮：灯由内容现算（momentsUnread / 新人 / 未读等），
+        // 刷新本身不是「有新东西要看」（2026-12-28 单源化）。
     }
 
     /** 用户发帖（authorKind="me"，直接落档不调 AI）。 */

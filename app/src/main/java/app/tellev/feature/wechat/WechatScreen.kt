@@ -461,8 +461,9 @@ private fun WechatScreenContent(
                 badge = { index ->
                     when (index) {
                         0 -> data.mainChats.sumOf { it.unread }
-                        // 发现：动态未读数；附近刷新等点亮的无数字红点并成同一颗（剧情分支后台活动也算）。
-                        2 -> maxOf(data.momentsUnread, if (data.discoverDot || branchHasActivity) 1 else 0)
+                        // 发现（2026-12-28 单源化）：动态未读数；无数字红点 = 发现页任一入口行有灯
+                        // （附近的人 / 地图待规划地名 / 剧情分支）。灯亮必有出处，内容消费后自然灭。
+                        2 -> maxOf(data.momentsUnread, if (wxDiscoverDotState(data, branchHasActivity).any) 1 else 0)
                         else -> 0
                     }
                 },
@@ -485,10 +486,8 @@ private fun WechatScreenContent(
                     if (page != tab) tab = page
                 }
             }
-            // 点开「发现」tab（含滑页切过去）：底部红点清除，仿真实微信。
-            LaunchedEffect(tab) {
-                if (tab == 2) viewModel.nearbyModule.markDiscoverSeen()
-            }
+            // 底部「发现」灯不再需要「切 tab 清零」：灯由发现页各入口的内容现算，
+            // 内容消费后自然灭（2026-12-28 删掉 discoverDot 事件灯）。
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 // 「我」的子页开着时暂停手势切页：滑走会丢掉子页状态。

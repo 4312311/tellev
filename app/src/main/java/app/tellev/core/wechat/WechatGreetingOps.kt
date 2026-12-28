@@ -544,7 +544,6 @@ internal object WechatGreetingOps {
             nearbyPeople = withChats.nearbyPeople.map {
                 if (it.id !in knocked) it else it.copy(greetedMe = true, interacted = true)
             },
-            nearbyUnread = withChats.nearbyUnread + knocked.size,
         )
     }
 

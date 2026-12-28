@@ -120,6 +120,35 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
+ * 发现页各入口的红点（2026-12-28 单源化，纯函数供单测）：底部「发现」灯 = [any]，
+ * 四个行灯与底部灯同吃这一份现算，删掉了原先「谁刷新谁点灯、切 tab 才清」的 discoverDot
+ * 事件灯。附近 / 地图 / 分支都是内容现算：内容被消费（规划完地名、逐个看过新人 / 招呼、
+ * 看完分支）灯自然灭，不再需要「切走再切回」。
+ */
+internal data class WxDiscoverDotState(
+    /** 附近的人行：有新人（没看过档案）/ 未看敲门 / 打招呼会话有未读。 */
+    val nearby: Boolean = false,
+    /** 地图行：附近提醒之外，还有待规划的生地名（正文 / 微信 `<location>` 新增）。 */
+    val map: Boolean = false,
+    /** 剧情分支行：后台生成 / 未读新楼层。 */
+    val branch: Boolean = false,
+) {
+    /** 底部「发现」灯：任一行亮即亮（灯亮必有出处）。 */
+    val any: Boolean get() = nearby || map || branch
+}
+
+/** [WxDiscoverDotState] 的现算（发现页各行与底部「发现」灯共用这一份）。 */
+internal fun wxDiscoverDotState(
+    data: app.tellev.core.wechat.WechatData,
+    branchActivity: Boolean,
+): WxDiscoverDotState {
+    val nearby = app.tellev.core.wechat.WechatGreetingOps.nearbyReminders(data)
+    // 待规划：只有名字、还没落的生地名（规划完即灭）。
+    val mapHasPlan = data.map?.places?.any { !it.planned && it.region.isBlank() } == true
+    return WxDiscoverDotState(nearby = nearby, map = nearby || mapHasPlan, branch = branchActivity)
+}
+
+/**
  * 发现 tab (moments pages-only entry) and 我 tab (phone settings): API source, the six prompt
  * slots, phone-only world books and story-context options.
  */
@@ -165,11 +194,10 @@ internal fun WechatDiscoverPage(
                 )
             }
         }
-        // 地图 / 附近的人（设计纪要 §15）：同层入口；附近行的红点 = 有新人（没看过档案）/
-        // 未看敲门 / 打招呼会话有未读；地图行在附近提醒之外还管自己的事——有待规划地名
-        // （正文 / 微信 <location> 声明新增的生地名）时也亮，提醒去「规划新地点」。
-        val nearbyHasNews = WechatGreetingOps.nearbyReminders(data)
-        val mapHasPlan = data.map?.places?.any { !it.planned && it.region.isBlank() } == true
+        // 地图 / 附近的人（设计纪要 §15）：同层入口。行灯与底部「发现」灯同吃
+        // [wxDiscoverDotState] 一份现算（2026-12-28）：附近行 = 新人 / 未看敲门 / 会话未读；
+        // 地图行 = 附近行之外还有待规划地名（正文 / 微信 <location> 新增，提醒去「规划新地点」）。
+        val dots = wxDiscoverDotState(data, branchActivity)
         item(key = "map_nearby") {
             WxCellsGroup {
                 WxCell(
@@ -177,7 +205,7 @@ internal fun WechatDiscoverPage(
                     onClick = onOpenMap,
                     leading = { WxIconChip(WxIcMap, Wx.blue) },
                     trailing = {
-                        if (nearbyHasNews || mapHasPlan) WxBadge(1, dot = true)
+                        if (dots.map) WxBadge(1, dot = true)
                     },
                 )
                 WxCell(
@@ -185,7 +213,7 @@ internal fun WechatDiscoverPage(
                     onClick = onOpenNearby,
                     leading = { WxIconChip(WxIcNearby, Wx.brand) },
                     trailing = {
-                        if (nearbyHasNews) WxBadge(1, dot = true)
+                        if (dots.nearby) WxBadge(1, dot = true)
                     },
                     showDivider = false,
                 )
@@ -199,7 +227,7 @@ internal fun WechatDiscoverPage(
                     onClick = onOpenStoryBranch,
                     leading = { WxIconChip(WxIcNote, Wx.blue) },
                     trailing = {
-                        if (branchActivity) WxBadge(1, dot = true)
+                        if (dots.branch) WxBadge(1, dot = true)
                     },
                     showDivider = false,
                 )

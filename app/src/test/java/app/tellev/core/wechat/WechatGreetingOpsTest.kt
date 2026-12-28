@@ -408,7 +408,6 @@ class WechatGreetingOpsTest {
         assertEquals(person.id, chat.messages.single().senderId)
         assertTrue(applied.nearbyPeople.single().greetedMe)
         assertTrue(applied.nearbyPeople.single().interacted)
-        assertEquals(1, applied.nearbyUnread)
         // 匹配不到人（worldbook 人物变动等）整条丢弃。
         val untouched = WechatGreetingOps.applyKnockEvents(
             dataWith(),
@@ -417,7 +416,6 @@ class WechatGreetingOpsTest {
             now,
         )
         assertTrue(NearbyChatStore.views(untouched).isEmpty())
-        assertEquals(0, untouched.nearbyUnread)
     }
 
     @Test fun `knocks never land on promoted people`() {
@@ -432,7 +430,6 @@ class WechatGreetingOpsTest {
             now,
         )
         assertTrue(NearbyChatStore.views(landed).isEmpty())
-        assertEquals(0, landed.nearbyUnread)
         assertFalse(landed.nearbyPeople.single().greetedMe)
         // 名字解析侧同样不让转正者接：与陌生人重名/包含时优先对到陌生人。
         val stranger = person.copy(id = "n2", name = "林夏儿")

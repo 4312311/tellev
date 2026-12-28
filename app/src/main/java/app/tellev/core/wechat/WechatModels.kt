@@ -827,14 +827,6 @@ data class WechatData(
     /** 打招呼临时会话（半临时，不进 [chats]、不挂未读角标），personId 对齐 [nearbyPeople]。 */
     // 旧字段 `greetingChats` 已删除（阶段 4）：旧档里的该 key 由 ignoreUnknownKeys 静默忽略，
     // 旧打招呼记录按拍板丢弃；会话统一存在 [chats]。
-    /** 发现页「附近的人」入口红点数（主动敲门事件等），照 momentsUnread 规格；进页清零。 */
-    val nearbyUnread: Int = 0,
-    /**
-     * 底部「发现」tab 的红点（无数字，仿真实微信）：地图刷新完成 / 附近页任何刷新请求
-     * （刷陌生人 / 刷世界书 / 附近动态）得到响应时点亮；正文 / 微信回复的 `<location>`
-     * 声明新增待规划生地名时也点亮（提醒去地图「规划新地点」）；点开「发现」tab 清除。
-     */
-    val discoverDot: Boolean = false,
     /**
      * 地图右上角「附近的人」胶囊的闪烁引导：首次生成 / 完全重新生成地图成功后点亮，
      * 引导用户进附近的人页刷新；进附近页（openNearby）清除。

@@ -631,3 +631,28 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
   暗色 = 保持原样（30% 绿底 + 55% 描边 + 白字）。
 - 隐藏条件不变（生成中 / 输入框有内容 / 多选时不显示）；视频通话页共用本组件、不带浮动位。
 - 单测：全量 `:app:testDebugUnitTest` 绿；模拟器亮色实测滚动时消息从行下透出、最后一条不被遮。
+
+## 27. 附近「聊过」chip 红点收窄 + 发现页红点单源化（2026-12-28 用户实报后实装）
+
+两个用户实报现象、同一个病根——「红点口径挂在错误的位置/来源」：
+
+- **「聊过」有红点、点进去没有待回的人；点开「新招呼」里的人后该红点消失**：修正前 chip 红点用全局
+  `nearbyHasUnread`（任何未转正的人有未读就亮），「新招呼」的人按定义自带未读 → 必然顶亮「聊过」红点；
+  打开临时会话把未读拉满后红点又跟着灭，看起来像「聊过」和「新招呼」没分开。实为分类成员分开、灯没分开。
+  修正：新增 `nearbyChattedNewReplyCount`（`WxNearbyModule.kt`）= `wxNearbyTagState.hasReplied && newReplyCount > 0`，
+  与卡片「N 条新回复」蓝标同源；未转正读打招呼会话未读、**转正读正式单聊 `unread`**（此前转正好友来消息 chip 红点完全不亮）。
+  `nearbyHasUnread` 本身不动（发现页附近提醒仍用它）。提交 `60505762`，单测 `NearbyCategoryFilterTest`。
+- **发现页「地图」/「附近的人」红点乱**（刷新地图后「发现」有灯、地图行没灯；点进地图灯不消，切「我」再回来才消）：
+  根因是底部灯用一颗 `discoverDot` 事件布尔，被附近页 5 个刷新动作 / 动态墙刷新 / 地图生成与重生成 / 正文新地名
+  共用，清除却只有「tab 变成 2」那一下——而地图/附近是发现页上的浮层，tab 一直是 2，浮层里刷新后
+  `LaunchedEffect(tab)` 永远不重跑。且底部灯与行灯是两套口径，刷新地图成功不产生待规划地名 → 灯亮行不亮。
+  修正（用户拍板方案 A「灯跟着行走」）：
+  - `wxDiscoverDotState(data, branchActivity)`（`WechatMePages.kt`）现算三行灯：附近行=新人没看过/未看敲门/招呼未读
+    （`WechatGreetingOps.nearbyReminders`），地图行=附近提醒∪待规划地名，分支行=后台生成/未读；底部「发现」灯 = `any`。
+  - **删除 `discoverDot` 事件灯与死字段 `nearbyUnread`**（只写不读、注释承诺的「进页清零」从未生效）：
+    刷新本身不再点灯（刷新≠有新东西）；内容消费后自然灭（规划完地名/逐个看过/看完分支），不再有「切 tab 清零」。
+  - 地图首次生成/重生成成功后只保留胶囊闪烁引导 `nearbyHint`，不再点发现页灯（用户拍板「不点灯」）。
+  - 「附近的人」行红点口径：**逐人消费才灭**（用户拍板），进页不清。旧档里的 `discoverDot`/`nearbyUnread` key 由
+    `ignoreUnknownKeys` 静默忽略。
+  - 单测：新增 `WxDiscoverDotStateTest`（安静档不亮 / 新人亮附近与底部 / 待规划只亮地图行 / 远方区域不算 /
+    规划后灭 / 分支亮）；`WechatLocationOpsTest` 的红灯断言改为断言「新地名落成 `planned=false`」。
