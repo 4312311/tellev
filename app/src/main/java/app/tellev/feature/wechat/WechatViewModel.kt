@@ -2699,37 +2699,15 @@ class WechatViewModel(
     fun deleteContact(contactId: String) {
         val id = _sessionId.value ?: return
         viewModelScope.launch {
-            val previous = readPhone(id).contact(contactId)
-            updatePhone { current ->
-                // The contact's feed presence leaves with them: their posts, likes and comments.
-                val cleaned = with(WechatRelationshipOps) {
-                    WechatMomentsOps.cleanupRemovedContacts(
-                        current.copy(
-                            contacts = current.contacts.filterNot { it.id == contactId },
-                            chats = current.chats.filterNot { chat ->
-                                chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
-                            },
-                        ),
-                        setOf(contactId),
-                    ).withoutRelationshipsOf(setOf(contactId))
-                }
-                // 附近档案可能和这个联系人共用同一份头像/原图：随文件删除一起清掉引用，
-                // 不留下指向已删文件的路径（转正 / 同名关联 / 借用头像三种来源都可能共享）。
-                if (previous == null || (previous.avatarPath.isBlank() && previous.avatarOriginalPath.isBlank())) {
-                    cleaned
-                } else {
-                    cleaned.copy(
-                        nearbyPeople = cleaned.nearbyPeople.map { person ->
-                            val avatar = if (previous.avatarPath.isNotBlank() && person.avatarPath == previous.avatarPath) null else person.avatarPath
-                            val original = if (previous.avatarOriginalPath.isNotBlank() && person.avatarOriginalPath == previous.avatarOriginalPath) "" else person.avatarOriginalPath
-                            if (avatar == person.avatarPath && original == person.avatarOriginalPath) person
-                            else person.copy(avatarPath = avatar, avatarOriginalPath = original)
-                        },
-                    )
-                }
+            // 2026-12-28：删联系人不再清附近档案的头像引用——关联档案解绑成普通陌生人、
+            // 人设/头像保留（WechatContactMerge.removeContact）；只删不再被任何档案引用的头像文件。
+            var staleAvatars: List<String> = emptyList()
+            val stored = updatePhone { current ->
+                val removal = WechatContactMerge.removeContact(current, contactId)
+                staleAvatars = removal.avatarPathsToDelete
+                removal.data
             }
-            // 头像文件随联系人一起删，别堆在 user/avatars/ 里。
-            previous?.let { deleteAvatarFiles(listOf(it.avatarPath, it.avatarOriginalPath)) }
+            if (stored) deleteAvatarFiles(staleAvatars)
         }
     }
 
@@ -2867,6 +2845,8 @@ class WechatViewModel(
             var count = 0
             var stored = false
             val oldAvatars = mutableListOf<String>()
+            // 换联系人后可以删盘的头像（仍被附近档案 / 新联系人引用的不删，2026-12-28）。
+            var staleAvatarFiles: List<String> = emptyList()
             // A generation that cannot be stored counts as failed: the popup must not
             // report success while the contact list is untouched.
             if (failure == null) {
@@ -2877,17 +2857,15 @@ class WechatViewModel(
                     }
                     stored = runCatching {
                         store.update(id) { current ->
-                            val replaced = WechatContactMerge.replaceAllContacts(current, result.contacts)
-                            // 被替换掉的联系人头像文件随后会删；附近档案若共用同一路径，一起清引用。
-                            val stale = oldAvatars.toSet()
-                            replaced.copy(
-                                nearbyPeople = replaced.nearbyPeople.map { person ->
-                                    val avatar = if (person.avatarPath in stale) null else person.avatarPath
-                                    val original = if (person.avatarOriginalPath in stale) "" else person.avatarOriginalPath
-                                    if (avatar == person.avatarPath && original == person.avatarOriginalPath) person
-                                    else person.copy(avatarPath = avatar, avatarOriginalPath = original)
-                                },
+                            // 2026-12-28：被替换掉的联系人若有关联附近档案，解绑成普通陌生人；
+                            // 头像引用保留，文件只在没有任何档案再引用时删（共用头像不悬空）。
+                            val replaced = WechatContactMerge.detachMissingContacts(
+                                WechatContactMerge.replaceAllContacts(current, result.contacts),
                             )
+                            val referenced = WechatContactMerge.referencedAvatarPaths(replaced)
+                            staleAvatarFiles = oldAvatars.toSet()
+                                .filter { it.isNotBlank() && it !in referenced }
+                            replaced
                         }
                     }.isSuccess
                 } else {
@@ -2896,7 +2874,7 @@ class WechatViewModel(
                     }.isSuccess
                 }
                 if (stored) {
-                    oldAvatars.filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.let { deleteAvatarFiles(it) }
+                    deleteAvatarFiles(staleAvatarFiles)
                     val updated = readPhone(id)
                     count = updated.contacts.size
                     if (_sessionId.value == id) _data.value = updated

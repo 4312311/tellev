@@ -1,6 +1,8 @@
 package app.tellev.core.wechat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -279,5 +281,84 @@ class WechatContactMergeTest {
         assertEquals("user/avatars/avai-n1.png", merged.contacts.single().avatarOriginalPath)
         // 幂等：重跑一遍不再变化。
         assertEquals(merged, WechatContactMerge.linkWorldBookNearbyArchives(merged))
+    }
+
+    // ------------------------------------------------------------------
+    // 2026-12-28：删联系人 → 附近档案解绑、共用头像保留
+    // ------------------------------------------------------------------
+
+    @Test fun `deleting a contact unlinks the nearby archive and keeps a shared avatar`() {
+        val avatar = "user/avatars/a.png"
+        val original = "user/avatars/a-orig.png"
+        val contact = ai("n1", "江棠").copy(avatarPath = avatar, avatarOriginalPath = original)
+        val person = WxNearbyPerson(
+            id = "n1", name = "江棠", source = "generated",
+            avatarPath = avatar, avatarOriginalPath = original,
+            promotedContactId = "n1", greetedMe = true, greetedByMe = true,
+            interacted = true, persisted = true,
+        )
+        val data = WechatData(
+            contacts = listOf(contact),
+            chats = listOf(
+                WxChat(
+                    id = "c1", type = WX_CHAT_SINGLE, contactId = "n1",
+                    messages = listOf(WxMessage(id = "m1", senderId = WX_ME, type = WX_MSG_TEXT, text = "在吗")),
+                ),
+            ),
+            nearbyPeople = listOf(person),
+            map = WxMapData(
+                id = "map-1",
+                places = listOf(WxPlace(id = "p-home", name = "家")),
+                contactDefaults = mapOf("n1" to WxContactPlaces(home = "家")),
+            ),
+        )
+        val removal = WechatContactMerge.removeContact(data, "n1")
+        assertTrue(removal.data.contacts.isEmpty())
+        assertTrue(removal.data.chats.isEmpty())
+        val kept = removal.data.nearbyPeople.single()
+        assertNull(kept.promotedContactId)
+        assertFalse(kept.greetedMe)
+        assertFalse(kept.greetedByMe)
+        assertEquals(avatar, kept.avatarPath)
+        assertEquals(original, kept.avatarOriginalPath)
+        // 共用头像仍被附近档案引用 → 文件不删（否则附近页头像悬空）。
+        assertTrue(removal.avatarPathsToDelete.isEmpty())
+        // 已不存在联系人的 contactDefaults 孤儿条目一起清掉。
+        assertTrue(removal.data.map?.contactDefaults?.isEmpty() == true)
+    }
+
+    @Test fun `deleting a contact deletes only avatars nothing else references`() {
+        val contact = ai("c2", "林夏").copy(avatarPath = "user/avatars/c.png")
+        val person = WxNearbyPerson(id = "n2", name = "路人", avatarPath = "user/avatars/p.png")
+        val removal = WechatContactMerge.removeContact(
+            WechatData(contacts = listOf(contact), nearbyPeople = listOf(person)),
+            "c2",
+        )
+        assertEquals(listOf("user/avatars/c.png"), removal.avatarPathsToDelete)
+        assertEquals("user/avatars/p.png", removal.data.nearbyPeople.single().avatarPath)
+    }
+
+    @Test fun `detach missing contacts heals dangling links only`() {
+        val linked = WxNearbyPerson(id = "n1", name = "A", promotedContactId = "c1")
+        val dangling = WxNearbyPerson(
+            id = "n2", name = "B", promotedContactId = "gone",
+            greetedMe = true, greetedByMe = true,
+        )
+        val data = WechatData(
+            contacts = listOf(manual("c1", "A")),
+            nearbyPeople = listOf(linked, dangling),
+            map = WxMapData(
+                id = "map-1",
+                contactDefaults = mapOf("gone" to WxContactPlaces(home = "家")),
+            ),
+        )
+        val healed = WechatContactMerge.detachMissingContacts(data)
+        assertEquals("c1", healed.nearbyPeople.first().promotedContactId)
+        assertNull(healed.nearbyPeople.last().promotedContactId)
+        assertFalse(healed.nearbyPeople.last().greetedMe)
+        assertFalse(healed.nearbyPeople.last().greetedByMe)
+        assertTrue(healed.map?.contactDefaults?.isEmpty() == true)
+        // 幂等：已治好再跑不再变化。
+        assertEquals(healed, WechatContactMerge.detachMissingContacts(healed))
     }
 }

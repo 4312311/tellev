@@ -286,6 +286,13 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
             }
             if (host.sessionId.value.isNullOrBlank()) return@launch
             runCatching { normalizeWorldBookNames() }
+            // 旧档 / 删联系人后的悬空转正标记：进页自愈（解绑成普通陌生人，档案头像保留）。
+            runCatching {
+                val current = host.data.value
+                if (WechatContactMerge.detachMissingContacts(current) != current) {
+                    host.updatePhone { WechatContactMerge.detachMissingContacts(it) }
+                }
+            }
             refreshWorldbookDirty()
         }
     }
@@ -583,7 +590,15 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
     /** 删除一个附近的人：打招呼记录 / 档案 / 印象一起清（已转正的走联系人删除，不经这里）。 */
     fun deleteNearbyPerson(personId: String) {
         host.scope.launch {
-            host.updatePhone { current -> dropPeople(current, setOf(personId)) }
+            host.updatePhone { current ->
+                // 数据层也挡一道（UI 已隐藏入口）：已转正的人删档案会只剩联系人那半份，
+                // 正确顺序是先到通讯录删联系人（档案会解绑），再回来删附近的人。
+                if (current.nearbyPeople.any { it.id == personId && it.promotedContactId != null }) {
+                    current
+                } else {
+                    dropPeople(current, setOf(personId))
+                }
+            }
         }
     }
 
@@ -637,11 +652,16 @@ internal class WxNearbyModule(private val host: WxModuleHost) {
         host.scope.launch {
             host.updatePhone { current ->
                 val person = current.nearbyPeople.firstOrNull { it.id == personId }
-                val without = dropPeople(current, setOf(personId))
-                if (person == null) {
-                    without
+                // 已转正的人由通讯录那边管（UI 也隐藏拉黑）：数据层同样拒绝，避免只留联系人半份。
+                if (person?.promotedContactId != null) {
+                    current
                 } else {
-                    without.copy(nearbyBlocklist = (without.nearbyBlocklist + person.name.trim()).distinct())
+                    val without = dropPeople(current, setOf(personId))
+                    if (person == null) {
+                        without
+                    } else {
+                        without.copy(nearbyBlocklist = (without.nearbyBlocklist + person.name.trim()).distinct())
+                    }
                 }
             }
         }

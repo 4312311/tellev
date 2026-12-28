@@ -249,6 +249,91 @@ object WechatContactMerge {
         return linkWorldBookNearbyArchives(cleaned.copy(contacts = generated.distinctBy { it.id }))
     }
 
+    // ------------------------------------------------------------------
+    // 删除联系人 / 换联系人后的附近档案收口（2026-12-28）
+    // ------------------------------------------------------------------
+
+    /** [removeContact] 的结果：清理后的数据 + 可以删盘的头像路径（仍被档案引用时不删）。 */
+    data class ContactRemoval(
+        val data: WechatData,
+        val avatarPathsToDelete: List<String> = emptyList(),
+    )
+
+    /**
+     * 删除联系人（纯函数，2026-12-28）：联系人会话 / 朋友圈 / 关系按旧口径清理；关联的附近
+     * 档案**解绑**成普通陌生人（`promotedContactId=null`、招呼状态复位，见 [detachMissingContacts]）——
+     * 档案、人设、位置、头像引用全部保留，可以重新打招呼 / 加好友。
+     * [ContactRemoval.avatarPathsToDelete] = 旧头像里不再被任何联系人 / 附近档案引用的路径；
+     * 文件删除由调用方执行（共用头像仍被附近档案引用时不删，避免附近页头像悬空）。
+     */
+    fun removeContact(data: WechatData, contactId: String): ContactRemoval {
+        val previous = data.contact(contactId)
+        val cleaned = with(WechatRelationshipOps) {
+            WechatMomentsOps.cleanupRemovedContacts(
+                data.copy(
+                    contacts = data.contacts.filterNot { it.id == contactId },
+                    chats = data.chats.filterNot { chat ->
+                        chat.type == WX_CHAT_SINGLE && chat.contactId == contactId
+                    },
+                ),
+                setOf(contactId),
+            ).withoutRelationshipsOf(setOf(contactId))
+        }
+        val unlinked = detachMissingContacts(cleaned)
+        val referenced = referencedAvatarPaths(unlinked)
+        val stale = listOf(previous?.avatarPath.orEmpty(), previous?.avatarOriginalPath.orEmpty())
+            .filter { it.isNotBlank() && it !in referenced }
+        return ContactRemoval(unlinked, stale)
+    }
+
+    /**
+     * 解绑指向不存在联系人的附近档案（旧档 / 换联系人后的遗留；幂等）：
+     * `promotedContactId` 清空、`greetedMe` / `greetedByMe` 复位——会话已随联系人删除，
+     * 不复位会出现假的「待回复」；档案 / 头像 / 作息引用都保留。顺带清掉 contactDefaults
+     * 里已不存在联系人的孤儿条目（地图作息表只对联系人有效）。
+     */
+    fun detachMissingContacts(data: WechatData): WechatData {
+        if (data.nearbyPeople.isEmpty() && data.map == null) return data
+        val ids = data.contacts.mapTo(HashSet()) { it.id }
+        val hasDangling = data.nearbyPeople.any { person ->
+            person.promotedContactId?.let { it !in ids } == true
+        }
+        val map = data.map
+        val hasOrphanDefaults = map != null && map.contactDefaults.keys.any { it !in ids }
+        if (!hasDangling && !hasOrphanDefaults) return data
+        return data.copy(
+            nearbyPeople = if (hasDangling) {
+                data.nearbyPeople.map { person ->
+                    val contactId = person.promotedContactId
+                    if (contactId != null && contactId !in ids) {
+                        person.copy(promotedContactId = null, greetedMe = false, greetedByMe = false)
+                    } else {
+                        person
+                    }
+                }
+            } else {
+                data.nearbyPeople
+            },
+            map = if (hasOrphanDefaults) {
+                map?.copy(contactDefaults = map.contactDefaults.filterKeys { it in ids })
+            } else {
+                map
+            },
+        )
+    }
+
+    /** 仍被联系人 / 附近档案引用的头像路径（非空）；删头像文件前先减掉这一组。 */
+    fun referencedAvatarPaths(data: WechatData): Set<String> = buildSet {
+        data.contacts.forEach { contact ->
+            contact.avatarPath.takeIf { it.isNotBlank() }?.let(::add)
+            contact.avatarOriginalPath.takeIf { it.isNotBlank() }?.let(::add)
+        }
+        data.nearbyPeople.forEach { person ->
+            person.avatarPath?.takeIf { it.isNotBlank() }?.let(::add)
+            person.avatarOriginalPath.takeIf { it.isNotBlank() }?.let(::add)
+        }
+    }
+
     /**
      * 把「已有联系人的世界书附近档案」关联起来（让先联系人后扫描 / 先扫描后联系人的终态一致）：
      *  - 带有 [WxNearbyPerson.worldBookRef] 的附近记录若没有转正但名字对上现有联系人（规范化后

@@ -679,3 +679,26 @@ GeneratorTest / ExportTest）全绿；主工程全量 `:app:testDebugUnitTest` 2
 口径：**既有已扫出的空白档案要靠下一次「刷新附近人状态」补**（扫描对已初始化角色不会重出）；新扫描即时带地点。
 单测：`WechatNearbyScanTest`（词典与输出字段 / 解析）、`WechatNearbyGeneratorTest`（`resolveScannedPlacement` 三例）、
 `WechatRoutineResolverTest`（显示兜底四例）。
+
+## 29. 删除联系人解绑附近档案 + 共用头像保留（2026-12-28 实装）
+
+用户实报：删除联系人后附近的人还在（可接受），但头像没了；并问反过来删附近的人会不会留下不一致。
+根因：转正时联系人**复用附近档案的头像路径**（联系人 id = 附近档案 id）；`deleteContact` 把附近档案里指向
+同一路径的引用清空并无条件删文件。更麻烦的是 `promotedContactId` 悬空：档案仍被当成「已转正好友」——
+卡片「发消息」经 `openSingleChat` 新建一个联系人已不存在的空会话、「看朋友圈」指向已删联系人、
+打招呼 / 加好友被 `promotedContactId != null` 挡住，成为删不掉也聊不了的状态。
+
+实装：
+- `WechatContactMerge.removeContact`（纯函数，删联系人共用）：旧口径清理联系人会话 / 朋友圈 / 关系；
+  `detachMissingContacts` 把关联附近档案解绑为普通陌生人（`promotedContactId=null`、
+  `greetedMe/greetedByMe` 复位——会话已随联系人删除，避免假「待回复」），人设 / 位置 / 头像引用保留；
+  头像只删「没有任何联系人 / 附近档案再引用」的（`referencedAvatarPaths`），共用头像不悬空。
+- `detachMissingContacts`：幂等清理悬空转正标记 + `contactDefaults` 孤儿条目；`openNearby` 进页自愈旧档；
+  「重新生成全部联系人」（REPLACE_ALL）换联系人后同样解绑，并只删无人引用的旧头像。
+- 数据层防线：`deleteNearbyPerson` / `blockPerson` 拒绝已转正档案（UI 本就隐藏入口），防止只剩联系人半份。
+- 单测：`WechatContactMergeTest` 新增 3 例（解绑 + 共用头像不删 + contactDefaults 清理 / 独占头像可删 /
+  detach 幂等）。
+
+遗留（未实装）：①删除非转正的附近人不删头像文件（孤儿文件留在 user/avatars/，不可见）；
+②世界书角色删除后下一次「刷新世界书陌生人」会重新建档（扫描不看 `nearbyBlocklist`，只按当前档案算
+initialized）；拉黑世界书角色同理挡不住重扫。两者都不影响联系人侧一致性。
