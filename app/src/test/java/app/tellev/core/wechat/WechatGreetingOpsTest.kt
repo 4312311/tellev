@@ -1024,4 +1024,49 @@ class WechatGreetingOpsTest {
             assertFalse(it, text.contains(it))
         }
     }
+
+    // ----------------------------------------------------------------------
+    // branchHintEligible（2026-12-29 口径：临时会话不提醒，转正后恢复）
+    // ----------------------------------------------------------------------
+
+    @Test fun `branch hint shows for activity group only`() {
+        val activity = WxActivity(id = "a1", title = "爬山", groupId = "g1")
+        val d = dataWith().copy(activities = listOf(activity))
+        assertTrue(WechatGreetingOps.branchHintEligible(d, WxChat(id = "g1", type = WX_CHAT_GROUP)))
+        assertFalse(WechatGreetingOps.branchHintEligible(d, WxChat(id = "g2", type = WX_CHAT_GROUP)))
+    }
+
+    @Test fun `branch hint hides for temp session and plain contact shows after promotion`() {
+        // 临时会话：contactId 指向附近人，contacts 里查不到 → 不提醒。
+        val temp = chat()
+        assertFalse(WechatGreetingOps.branchHintEligible(dataWith(), temp))
+        // 转正：联系人链接附近档案（非 worldbook）→ 提醒。
+        val promotedPerson = person.copy(promotedContactId = "c1")
+        val promoted = WxContact(id = "c1", nickname = "林夏")
+        val promotedData = dataWith(people = listOf(promotedPerson), contacts = listOf(promoted))
+        assertTrue(
+            WechatGreetingOps.branchHintEligible(
+                promotedData,
+                WxChat(id = "ch1", type = WX_CHAT_SINGLE, contactId = "c1"),
+            ),
+        )
+        // 世界书来源的联系人 → 不提醒。
+        val wbData = dataWith(
+            people = listOf(promotedPerson.copy(source = "worldbook")),
+            contacts = listOf(promoted),
+        )
+        assertFalse(
+            WechatGreetingOps.branchHintEligible(
+                wbData,
+                WxChat(id = "ch1", type = WX_CHAT_SINGLE, contactId = "c1"),
+            ),
+        )
+        // 普通联系人（无附近档案）→ 不提醒。
+        assertFalse(
+            WechatGreetingOps.branchHintEligible(
+                dataWith(contacts = listOf(WxContact(id = "c9", nickname = "路人"))),
+                WxChat(id = "ch9", type = WX_CHAT_SINGLE, contactId = "c9"),
+            ),
+        )
+    }
 }

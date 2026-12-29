@@ -734,6 +734,21 @@ internal object WechatGreetingOps {
     fun linkedNearbyPerson(data: WechatData, contact: WxContact): WxNearbyPerson? =
         data.nearbyPeople.firstOrNull { it.promotedContactId == contact.id }
 
+    /**
+     * 聊天窗顶栏「创建分支」提醒条的资格（2026-12-28 实装；2026-12-29 改口径）：
+     *  - 活动群（附近人动态建的群）→ 提醒；
+     *  - 转正联系人私聊（链接了附近档案且非世界书来源 source=worldbook）→ 提醒；
+     *  - 陌生人临时会话（chat.nearbyPersonId 非空，contactId 指向附近人，contacts 里查不到）
+     *    与普通联系人 → 不提醒。临时会话转正后 chat.nearbyPersonId 被清空
+     *    （[WechatContactMerge]），自然落进上面的联系人分支恢复显示。
+     */
+    fun branchHintEligible(data: WechatData, chat: WxChat): Boolean = when {
+        chat.type == WX_CHAT_GROUP -> data.activities.any { it.groupId == chat.id }
+        else -> data.contact(chat.contactId)
+            ?.let { linkedNearbyPerson(data, it) }
+            ?.let { it.source != "worldbook" } == true
+    }
+
     /** 某联系人此刻的心情（读侧，2026-12-27）：链接的附近档案优先，其次联系人自带的 mood。 */
     fun contactMoodFor(data: WechatData, contact: WxContact): WxMoodState? =
         linkedNearbyPerson(data, contact)?.mood ?: contact.mood
