@@ -1640,7 +1640,13 @@ object S {
     const val wx_transfer_accepted = "wx_transfer_accepted"
     const val wx_transfer_returned = "wx_transfer_returned"
     const val wx_location_view = "wx_location_view"
-    const val wx_location_no_app = "wx_location_no_app"
+    const val wx_location_jump_missing_title = "wx_location_jump_missing_title"
+    const val wx_location_jump_missing_text = "wx_location_jump_missing_text"
+    const val wx_location_jump_unplanned_title = "wx_location_jump_unplanned_title"
+    const val wx_location_jump_unplanned_text = "wx_location_jump_unplanned_text"
+    const val wx_location_jump_go_map = "wx_location_jump_go_map"
+    const val wx_location_pick_title = "wx_location_pick_title"
+    const val wx_location_pick_empty = "wx_location_pick_empty"
     const val wx_sys_redpacket_claimed = "wx_sys_redpacket_claimed"
     const val wx_sys_redpacket_group_claimed = "wx_sys_redpacket_group_claimed"
     const val wx_sys_redpacket_missed = "wx_sys_redpacket_missed"
@@ -2057,6 +2063,7 @@ object S {
     const val wx_rel_filter_male_hint = "wx_rel_filter_male_hint"
     const val wx_plus_redpacket = "wx_plus_redpacket"
     const val wx_plus_transfer = "wx_plus_transfer"
+    const val wx_plus_location = "wx_plus_location"
     const val wx_plus_ai_compose = "wx_plus_ai_compose"
     const val wx_plus_regenerate = "wx_plus_regenerate"
     const val wx_redpacket_send_title = "wx_redpacket_send_title"
@@ -2953,7 +2960,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2941).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2948).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -4611,7 +4618,13 @@ object S {
         "wx_transfer_accepted" to R.string.wx_transfer_accepted,
         "wx_transfer_returned" to R.string.wx_transfer_returned,
         "wx_location_view" to R.string.wx_location_view,
-        "wx_location_no_app" to R.string.wx_location_no_app,
+        "wx_location_jump_missing_title" to R.string.wx_location_jump_missing_title,
+        "wx_location_jump_missing_text" to R.string.wx_location_jump_missing_text,
+        "wx_location_jump_unplanned_title" to R.string.wx_location_jump_unplanned_title,
+        "wx_location_jump_unplanned_text" to R.string.wx_location_jump_unplanned_text,
+        "wx_location_jump_go_map" to R.string.wx_location_jump_go_map,
+        "wx_location_pick_title" to R.string.wx_location_pick_title,
+        "wx_location_pick_empty" to R.string.wx_location_pick_empty,
         "wx_sys_redpacket_claimed" to R.string.wx_sys_redpacket_claimed,
         "wx_sys_redpacket_group_claimed" to R.string.wx_sys_redpacket_group_claimed,
         "wx_sys_redpacket_missed" to R.string.wx_sys_redpacket_missed,
@@ -4770,14 +4783,14 @@ object S {
         "wx_prompt_tier_image_note" to R.string.wx_prompt_tier_image_note,
         "wx_prompt_tier_video" to R.string.wx_prompt_tier_video,
         "wx_prompt_tier_video_note" to R.string.wx_prompt_tier_video_note,
+    )
+    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_preset_default" to R.string.wx_prompt_preset_default,
         "wx_mask_back" to R.string.wx_mask_back,
         "wx_prompt_preset_add" to R.string.wx_prompt_preset_add,
         "wx_prompt_preset_copy" to R.string.wx_prompt_preset_copy,
         "wx_prompt_preset_name" to R.string.wx_prompt_preset_name,
         "wx_prompt_preset_new_name" to R.string.wx_prompt_preset_new_name,
-    )
-    private fun idByNameChunk6(): Map<String, Int> = mapOf(
         "wx_prompt_preset_copy_name" to R.string.wx_prompt_preset_copy_name,
         "wx_prompt_preset_untitled" to R.string.wx_prompt_preset_untitled,
         "wx_prompt_preset_blank" to R.string.wx_prompt_preset_blank,
@@ -5030,6 +5043,7 @@ object S {
         "wx_rel_filter_male_hint" to R.string.wx_rel_filter_male_hint,
         "wx_plus_redpacket" to R.string.wx_plus_redpacket,
         "wx_plus_transfer" to R.string.wx_plus_transfer,
+        "wx_plus_location" to R.string.wx_plus_location,
         "wx_plus_ai_compose" to R.string.wx_plus_ai_compose,
         "wx_plus_regenerate" to R.string.wx_plus_regenerate,
         "wx_redpacket_send_title" to R.string.wx_redpacket_send_title,
@@ -5071,6 +5085,8 @@ object S {
         "wx_wallet_init" to R.string.wx_wallet_init,
         "wx_wallet_reinit" to R.string.wx_wallet_reinit,
         "wx_wallet_reinit_confirm" to R.string.wx_wallet_reinit_confirm,
+    )
+    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_wallet_init_running" to R.string.wx_wallet_init_running,
         "wx_wallet_manual_note" to R.string.wx_wallet_manual_note,
         "wx_wallet_ledger" to R.string.wx_wallet_ledger,
@@ -5078,8 +5094,6 @@ object S {
         "wx_wallet_edit_title" to R.string.wx_wallet_edit_title,
         "wx_wallet_user_turn" to R.string.wx_wallet_user_turn,
         "wx_wallet_error_parse" to R.string.wx_wallet_error_parse,
-    )
-    private fun idByNameChunk7(): Map<String, Int> = mapOf(
         "wx_wallet_no_time" to R.string.wx_wallet_no_time,
         "wx_wallet_in_redpacket" to R.string.wx_wallet_in_redpacket,
         "wx_wallet_out_redpacket" to R.string.wx_wallet_out_redpacket,
@@ -5373,6 +5387,8 @@ object S {
         "wx_hi_promoted_note" to R.string.wx_hi_promoted_note,
         "wx_hi_empty_hint" to R.string.wx_hi_empty_hint,
         "wx_map_empty_hint" to R.string.wx_map_empty_hint,
+    )
+    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_draw" to R.string.wx_map_draw,
         "wx_map_drawing" to R.string.wx_map_drawing,
         "wx_map_menu_feedback" to R.string.wx_map_menu_feedback,
@@ -5380,8 +5396,6 @@ object S {
         "wx_map_errors_title" to R.string.wx_map_errors_title,
         "wx_map_errors_hint" to R.string.wx_map_errors_hint,
         "wx_map_feedback_hint" to R.string.wx_map_feedback_hint,
-    )
-    private fun idByNameChunk8(): Map<String, Int> = mapOf(
         "wx_map_feedback_submit" to R.string.wx_map_feedback_submit,
         "wx_map_recenter" to R.string.wx_map_recenter,
         "wx_map_me_label" to R.string.wx_map_me_label,
@@ -5675,6 +5689,8 @@ object S {
         "wx_nearby_menu_serial" to R.string.wx_nearby_menu_serial,
         "wx_nearby_menu_ctx_feed" to R.string.wx_nearby_menu_ctx_feed,
         "wx_nearby_menu_ctx_activity" to R.string.wx_nearby_menu_ctx_activity,
+    )
+    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_nearby_ctx_feed_title" to R.string.wx_nearby_ctx_feed_title,
         "wx_nearby_ctx_feed_hint" to R.string.wx_nearby_ctx_feed_hint,
         "wx_nearby_ctx_activity_title" to R.string.wx_nearby_ctx_activity_title,
@@ -5682,8 +5698,6 @@ object S {
         "wx_time_behind_title" to R.string.wx_time_behind_title,
         "wx_time_behind_text" to R.string.wx_time_behind_text,
         "wx_time_behind_fix" to R.string.wx_time_behind_fix,
-    )
-    private fun idByNameChunk9(): Map<String, Int> = mapOf(
         "wx_branch_entry_menu" to R.string.wx_branch_entry_menu,
         "wx_branch_list_title" to R.string.wx_branch_list_title,
         "wx_branch_list_empty" to R.string.wx_branch_list_empty,
@@ -5927,7 +5941,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2941).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2948).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -7585,7 +7599,13 @@ object S {
         "wx_transfer_accepted" to "已收款",
         "wx_transfer_returned" to "已退还",
         "wx_location_view" to "点击查看地图",
-        "wx_location_no_app" to "没有可用的地图应用",
+        "wx_location_jump_missing_title" to "微信地图还没生成",
+        "wx_location_jump_missing_text" to "先去地图生成，再点击位置跳转。",
+        "wx_location_jump_unplanned_title" to "地点还没上图",
+        "wx_location_jump_unplanned_text" to "「%1\$s」还没规划到地图上，去地图规划新地点后再点击跳转。",
+        "wx_location_jump_go_map" to "去地图",
+        "wx_location_pick_title" to "选择位置",
+        "wx_location_pick_empty" to "地图上还没有可发送的地点，先去地图生成或规划新地点。",
         "wx_sys_redpacket_claimed" to "你领取了%1\$s的红包",
         "wx_sys_redpacket_group_claimed" to "你领取了%1\$s的红包，抢到 %2\$s",
         "wx_sys_redpacket_missed" to "%1\$s的红包已被抢完，你手慢了",
@@ -7744,14 +7764,14 @@ object S {
         "wx_prompt_tier_image_note" to "可以发图片",
         "wx_prompt_tier_video" to "视频版",
         "wx_prompt_tier_video_note" to "可以发视频",
+    )
+    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_preset_default" to "默认",
         "wx_mask_back" to "返回",
         "wx_prompt_preset_add" to "新增",
         "wx_prompt_preset_copy" to "复制",
         "wx_prompt_preset_name" to "标题（下拉框里显示的名字）",
         "wx_prompt_preset_new_name" to "新建提示词",
-    )
-    private fun fallbackZhChunk6(): Map<String, String> = mapOf(
         "wx_prompt_preset_copy_name" to "%1\$s - 副本",
         "wx_prompt_preset_untitled" to "未命名",
         "wx_prompt_preset_blank" to "留空则使用内置默认",
@@ -8004,6 +8024,7 @@ object S {
         "wx_rel_filter_male_hint" to "开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示",
         "wx_plus_redpacket" to "红包",
         "wx_plus_transfer" to "转账",
+        "wx_plus_location" to "位置",
         "wx_plus_ai_compose" to "AI 代发",
         "wx_plus_regenerate" to "重新生成",
         "wx_redpacket_send_title" to "发红包",
@@ -8045,6 +8066,8 @@ object S {
         "wx_wallet_init" to "AI 初始化",
         "wx_wallet_reinit" to "重新初始化",
         "wx_wallet_reinit_confirm" to "重新初始化会替换零钱、总资产、负债和历史明细；之后的红包、转账记录保留。",
+    )
+    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_wallet_init_running" to "正在初始化…",
         "wx_wallet_manual_note" to "零钱随红包、转账自动增减；手动修改只调整基数。",
         "wx_wallet_ledger" to "收支明细",
@@ -8052,8 +8075,6 @@ object S {
         "wx_wallet_edit_title" to "修改%1\$s",
         "wx_wallet_user_turn" to "请按规则建立资产档案。",
         "wx_wallet_error_parse" to "资产信息解析失败",
-    )
-    private fun fallbackZhChunk7(): Map<String, String> = mapOf(
         "wx_wallet_no_time" to "更早",
         "wx_wallet_in_redpacket" to "收到红包",
         "wx_wallet_out_redpacket" to "发出红包",
@@ -8347,6 +8368,8 @@ object S {
         "wx_hi_promoted_note" to "已是好友，会话已迁入正式私聊",
         "wx_hi_empty_hint" to "这里还没有消息，打个招呼吧",
         "wx_map_empty_hint" to "还没有地图。进来会根据世界观画出你所在世界的地图，地点和人物都会落在上面。",
+    )
+    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_draw" to "开始绘制地图",
         "wx_map_drawing" to "正在绘制地图…",
         "wx_map_menu_feedback" to "告诉 AI 哪里有问题",
@@ -8354,8 +8377,6 @@ object S {
         "wx_map_errors_title" to "地图校验未通过",
         "wx_map_errors_hint" to "可以重新生成，或把问题告诉 AI。",
         "wx_map_feedback_hint" to "描述你看到的问题，例如「公园越界」「地点太挤」…",
-    )
-    private fun fallbackZhChunk8(): Map<String, String> = mapOf(
         "wx_map_feedback_submit" to "提交",
         "wx_map_recenter" to "回到我的位置",
         "wx_map_me_label" to "我",
@@ -8649,6 +8670,8 @@ object S {
         "wx_nearby_menu_serial" to "刷新串行（先创建人，再刷心情）",
         "wx_nearby_menu_ctx_feed" to "动态上下文注入",
         "wx_nearby_menu_ctx_activity" to "活动群上下文注入",
+    )
+    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_nearby_ctx_feed_title" to "动态上下文注入",
         "wx_nearby_ctx_feed_hint" to "刷新动态、活动召集、评论回复三类请求都会带上这里打开的材料；关掉某项 AI 就看不到对应内容。聊天记录默认关——动态是公开墙，不默认把私聊内容外泄上去。可发帖的人名单（附近的人 + 联系人）、地点词典、本时段同城事件、你现在的位置与时段是固定注入，不受这里控制",
         "wx_nearby_ctx_activity_title" to "活动群上下文注入",
@@ -8656,8 +8679,6 @@ object S {
         "wx_time_behind_title" to "正文时间落后于微信",
         "wx_time_behind_text" to "正文最近一楼的时间是 %1\$s，微信当前时间是 %2\$s。要把正文时间改成微信时间吗？",
         "wx_time_behind_fix" to "以微信时间为准",
-    )
-    private fun fallbackZhChunk9(): Map<String, String> = mapOf(
         "wx_branch_entry_menu" to "开启剧情分支",
         "wx_branch_list_title" to "剧情分支",
         "wx_branch_list_empty" to "还没有剧情分支。在单聊、群聊或陌生人聊天页的「⋯」菜单里点「开启剧情分支」创建",

@@ -1637,7 +1637,13 @@
     <string name="wx_transfer_accepted">受領済み</string>
     <string name="wx_transfer_returned">返却済み</string>
     <string name="wx_location_view">タップして地図で開く</string>
-    <string name="wx_location_no_app">地図アプリがありません</string>
+    <string name="wx_location_jump_missing_title">マップがまだ生成されていません</string>
+    <string name="wx_location_jump_missing_text">先にマップを生成してから、位置情報をタップしてください。</string>
+    <string name="wx_location_jump_unplanned_title">場所がまだ地図にありません</string>
+    <string name="wx_location_jump_unplanned_text">「%1$s」はまだ地図に計画されていません。先に地図で計画してからタップしてください。</string>
+    <string name="wx_location_jump_go_map">マップへ</string>
+    <string name="wx_location_pick_title">場所を選択</string>
+    <string name="wx_location_pick_empty">送れる場所がまだありません。先にマップを生成するか、新しい場所を計画してください。</string>
     <string name="wx_sys_redpacket_claimed">%1$sの紅パケットを受け取りました</string>
     <string name="wx_sys_redpacket_group_claimed">%1$sの紅パケットを開けて%2$s円もらいました</string>
     <string name="wx_sys_redpacket_missed">%1$sの紅パケットは受け取り終わりました。手遅れでした</string>
@@ -2054,6 +2060,7 @@
     <string name="wx_rel_filter_male_hint">开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示</string>
     <string name="wx_plus_redpacket">紅包</string>
     <string name="wx_plus_transfer">送金</string>
+    <string name="wx_plus_location">位置情報</string>
     <string name="wx_plus_ai_compose">AI代筆</string>
     <string name="wx_plus_regenerate">再生成</string>
     <string name="wx_redpacket_send_title">紅包を送る</string>

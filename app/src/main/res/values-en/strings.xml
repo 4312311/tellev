@@ -1637,7 +1637,13 @@
     <string name="wx_transfer_accepted">Accepted</string>
     <string name="wx_transfer_returned">Returned</string>
     <string name="wx_location_view">Tap to open in maps</string>
-    <string name="wx_location_no_app">No maps app available</string>
+    <string name="wx_location_jump_missing_title">WeChat map not created yet</string>
+    <string name="wx_location_jump_missing_text">Generate the map first, then tap a location to jump.</string>
+    <string name="wx_location_jump_unplanned_title">Place not on the map yet</string>
+    <string name="wx_location_jump_unplanned_text">“%1$s” hasn’t been planned onto the map yet. Plan it on the map first, then tap to jump.</string>
+    <string name="wx_location_jump_go_map">Open map</string>
+    <string name="wx_location_pick_title">Choose a location</string>
+    <string name="wx_location_pick_empty">No places to send yet. Generate the map or plan new places first.</string>
     <string name="wx_sys_redpacket_claimed">You opened %1$s\'s red packet</string>
     <string name="wx_sys_redpacket_group_claimed">You opened %1$s\'s red packet and grabbed %2$s</string>
     <string name="wx_sys_redpacket_missed">%1$s\'s red packet is all claimed — you were too slow</string>
@@ -2054,6 +2060,7 @@
     <string name="wx_rel_filter_male_hint">On = male contacts are hidden from the overview and its counts; off = show all</string>
     <string name="wx_plus_redpacket">Red packet</string>
     <string name="wx_plus_transfer">Transfer</string>
+    <string name="wx_plus_location">Location</string>
     <string name="wx_plus_ai_compose">AI compose</string>
     <string name="wx_plus_regenerate">Regenerate</string>
     <string name="wx_redpacket_send_title">Send a red packet</string>

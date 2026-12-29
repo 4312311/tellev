@@ -222,6 +222,14 @@ private fun WechatScreenContent(
     // 附近卡片地点行「看位置」跳入地图的聚焦目标（+nonce：同人再点也能重新触发飞行）。
     var mapFocusPersonId by rememberSaveable { mutableStateOf<String?>(null) }
     var mapFocusNonce by rememberSaveable { mutableIntStateOf(0) }
+    // 聊天位置气泡跳地图（2026-12-29）：地图的第二份推层叠在聊天窗口之上（模块层的地图在
+    // 聊天下面，从聊天里开会被盖住）；聚焦目标 = 地点名 + 发送者头像 key + 浮条文案，
+    // nonce 与 onFocusConsumed 与模块地图同一套口径。返回键 / 关闭都天然回到聊天窗口。
+    var showChatMap by rememberSaveable { mutableStateOf(false) }
+    var chatMapFocusPlace by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatMapFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatMapFocusLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var chatMapFocusNonce by rememberSaveable { mutableIntStateOf(0) }
     var showTimeDialog by rememberSaveable { mutableStateOf(false) }
     // 攻略总览 / 单联系人攻略页：屏幕级推入层（盖住 tab，back 逐层退）。
     var crushOverview by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +268,8 @@ private fun WechatScreenContent(
     // 不收这两层的话设置子页会被仍在最上面的附近/地图盖住。
     var settingsReturnNearby by rememberSaveable { mutableStateOf(false) }
     var settingsReturnMap by rememberSaveable { mutableStateOf(false) }
+    // 聊天窗上的地图层同样一起收/恢复（2026-12-29）：分支层「前往设置」时它在最上面。
+    var settingsReturnChatMap by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val skippedNotice by viewModel.skippedNotice.collectAsState()
     // 剧情分支活动态（任意分支正在生成 / 有后台完成未读）：发现页入口红点 + 发现 tab 红点。
@@ -339,6 +349,9 @@ private fun WechatScreenContent(
     // The chat window is in-page state, not a nav destination: system back closes it first.
     // Leaving it means what arrives next is unread again.
     BackHandler(enabled = chat != null) { openChatId = null }
+    // 聊天窗上的地图推层（2026-12-29）：声明在聊天关闭键之后——两层同时开着时 back 先收地图、
+    // 再按才关聊天，正好是「从地图返回回到聊天框」。
+    BackHandler(enabled = showChatMap) { showChatMap = false }
     // 朋友圈：全屏接管（盖住顶栏和 tab 栏），back 先关它。
     BackHandler(enabled = showMoments) { showMoments = false }
     // 媒体库；页面内部的预览/选择层自己再注册更靠后的 BackHandler，先关内层。
@@ -682,8 +695,50 @@ private fun WechatScreenContent(
                         branchCreateShowCtx = false
                     },
                     onOpenBranchWindow = { branchWindowId = it },
+                    // 位置气泡点击（2026-12-29）：已规划地点 → 带聚焦跳本层之上的地图；其余
+                    // 情况（地图未生成 / 待规划）窗口自己弹提示，确认后走 onOpenChatMap 裸开地图。
+                    onOpenLocationInMap = { placeName, label, personKey ->
+                        chatMapFocusPlace = placeName
+                        chatMapFocusKey = personKey
+                        chatMapFocusLabel = label
+                        chatMapFocusNonce++
+                        showChatMap = true
+                    },
+                    onOpenChatMap = { showChatMap = true },
                 )
             }
+        }
+        // 聊天窗上的地图（2026-12-29）：盖在聊天窗口之上、朋友圈 / 媒体库 / 分支 / 资料页之下
+        // （从这层「发消息」等出口先把本层收掉，聊天层在下面，关掉地图天然回聊天）。
+        // 与模块层地图互斥开关：两份实例不同时可见，共享 viewModel 状态没有冲突。
+        WxSlideOver(visible = showChatMap) {
+            WechatMapPage(
+                viewModel,
+                onBack = { showChatMap = false },
+                onEncounterOpening = onStoryInput,
+                // 地图里「发消息」：先收本层再开聊天——聊天层在本层下面，不收会被盖住。
+                onOpenChat = { chatId ->
+                    showChatMap = false
+                    openChatFromModule(chatId)
+                },
+                onOpenProfile = { profileContactId = it },
+                onOpenStoryBranch = { kind, id ->
+                    branchCreateKind = kind
+                    branchCreateId = id
+                },
+                onOpenBranchWindow = { branchWindowId = it },
+                // 内嵌附近页「看位置」：关掉内嵌页、本图聚焦这个人（2026-12-28）。
+                onFocusPerson = { personId ->
+                    mapFocusPersonId = personId
+                    mapFocusNonce++
+                },
+                focusPlaceName = chatMapFocusPlace,
+                focusPersonKey = chatMapFocusKey,
+                focusLabel = chatMapFocusLabel,
+                focusNonce = chatMapFocusNonce,
+                // 聚焦消费过就清掉：下次裸开地图不再定点到上一次的地点。
+                onFocusConsumed = { chatMapFocusPlace = null },
+            )
         }
         WxSlideOver(visible = showMoments) {
             WechatMomentsPage(viewModel, data, onBack = { showMoments = false })
@@ -704,11 +759,13 @@ private fun WechatScreenContent(
             // 2026-12-28：模块层也要收——否则设置子页被仍开在最上面的附近/地图盖住。
             settingsReturnNearby = showNearby
             settingsReturnMap = showMap
+            settingsReturnChatMap = showChatMap
             branchCreateId = ""
             showBranchList = false
             openChatId = null
             showNearby = false
             showMap = false
+            showChatMap = false
             tab = 3
             meSubPage.value = page
         }
@@ -721,6 +778,7 @@ private fun WechatScreenContent(
                 // 先模块层（附近 → 地图），再分支层：组合顺序保证分支仍盖在模块页上面。
                 showNearby = settingsReturnNearby
                 showMap = settingsReturnMap
+                showChatMap = settingsReturnChatMap
                 branchCreateId = settingsReturnBranchId
                 showBranchList = settingsReturnBranchList
                 settingsReturnTab = -1
@@ -729,6 +787,7 @@ private fun WechatScreenContent(
                 settingsReturnBranchList = false
                 settingsReturnNearby = false
                 settingsReturnMap = false
+                settingsReturnChatMap = false
             }
         }
         if (branchCreateId.isNotBlank()) lastBranchCreateTarget = branchCreateKind to branchCreateId

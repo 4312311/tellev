@@ -117,6 +117,15 @@ internal fun WechatMapPage(
     chatOpen: Boolean = false,
     /** 打开地图后要聚焦的附近档案 id（附近卡片「看位置」跳入）；null = 不聚焦。 */
     focusPersonId: String? = null,
+    /**
+     * 打开地图后要聚焦的地点名（2026-12-29，聊天位置气泡跳入）：已规划本地地点 → 图钉，
+     * 远方区域地点 → 雾团锚点；与 [focusPersonId] 共用 [focusNonce] / [onFocusConsumed]。
+     */
+    focusPlaceName: String? = null,
+    /** [focusPlaceName] 跳入时同播头像光圈的发送者 key（`contact:` / `nearby:`）；null = 只亮图章。 */
+    focusPersonKey: String? = null,
+    /** [focusPlaceName] 跳入的顶部浮条文案（「发送人 · 地点」）；空 = 只显示地点名。 */
+    focusLabel: String? = null,
     /** 聚焦请求的 nonce：同一个人再次跳入也能重新触发飞行。 */
     focusNonce: Int = 0,
     /** 聚焦请求已被消费（2026-12-28）：宿主清掉 focusPersonId，下次进图不再定点到上一次的人。 */
@@ -263,6 +272,34 @@ internal fun WechatMapPage(
             }
         }
     }
+    // 聊天位置气泡「点击跳地图」的聚焦目标（2026-12-29）：按地点名找图钉（本地已规划）
+    // 或雾团锚点（远方区域地点）；发送者在图上时带上头像 key 同播光圈，浮条 =「发送人 · 地点」。
+    val placeFocusTarget = remember(map, layout, focusPlaceName, focusPersonKey, focusLabel, focusNonce) {
+        val name = focusPlaceName?.trim().orEmpty()
+        if (map == null || layout == null || name.isEmpty()) {
+            null
+        } else {
+            val place = map.places.firstOrNull { it.name.trim() == name }
+            val label = focusLabel?.takeIf { it.isNotBlank() } ?: name
+            when {
+                place == null -> null
+                // 远方区域的地点没有图钉：飞到那片雾团的锚点（placeName 置空，不亮图章）。
+                place.region.isNotBlank() ->
+                    layout.fogAnchors.firstOrNull { it.region == place.region }?.let { anchor ->
+                        WxMapFocusTarget(
+                            key = "place:$name#$focusNonce", nx = anchor.cx, ny = anchor.cy,
+                            personKey = focusPersonKey, placeName = null, label = label,
+                        )
+                    }
+                else -> layout.places.firstOrNull { it.placeName == place.name }?.let { pin ->
+                    WxMapFocusTarget(
+                        key = "place:$name#$focusNonce", nx = pin.x, ny = pin.y,
+                        personKey = focusPersonKey, placeName = pin.placeName, label = label,
+                    )
+                }
+            }
+        }
+    }
     // 一次性聚焦（2026-12-28）：这次请求留在本页内存里继续生效（飞行 / 光圈 / 浮条 / 筛选
     // 强留图），同时通知宿主清掉 focusPersonId——否则关掉地图再从任何入口进来，都会被
     // 再次定点到上一次的人。
@@ -273,7 +310,13 @@ internal fun WechatMapPage(
         focusTarget?.let { consumedFocus = it }
         onFocusConsumed()
     }
-    val activeFocus = consumedFocus ?: focusTarget
+    // 地点跳入的同一套消费口径（2026-12-29）：找不到地点也照样消费，坏目标不粘着。
+    LaunchedEffect(placeFocusTarget, focusPlaceName, map, layout) {
+        if (focusPlaceName == null || map == null || layout == null) return@LaunchedEffect
+        placeFocusTarget?.let { consumedFocus = it }
+        onFocusConsumed()
+    }
+    val activeFocus = consumedFocus ?: focusTarget ?: placeFocusTarget
     // 附近的人筛选（2026-12-28）：分类 + 用户标签。选中值只影响地图上的人（图章 / 雾团 / 头像），
     // 没有附近档案的普通联系人恒显示。计数 / 标签从「在地图上有附近档案的人」现算。
     var mapNearbyCategory by rememberSaveable { mutableStateOf(NEARBY_CAT_ALL) }

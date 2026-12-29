@@ -2,8 +2,6 @@ package app.tellev.feature.wechat
 
 import app.tellev.core.wechat.WechatPromptKit
 
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -167,6 +165,11 @@ internal fun WechatChatWindow(
     /** 打开指定的剧情分支窗口（进行中横幅「查看」/ ⋯ 菜单「剧情分支进行中」）：
      *  已创建的分支不能再进创建页重复建；同样不给默认值，漏接线直接编译报错。 */
     onOpenBranchWindow: (String) -> Unit,
+    /** 位置气泡点击（2026-12-29）：跳微信地图聚焦该地点。参数 = (地点名, 浮条文案, 发送者头像 key 可空)。
+     *  宿主在聊天窗口之上叠地图推层；不跳外部地图 app。 */
+    onOpenLocationInMap: (String, String, String?) -> Unit = { _, _, _ -> },
+    /** 裸开微信地图（不聚焦）：位置地图未生成 / 待规划提示弹窗的「去地图」出口。 */
+    onOpenChatMap: () -> Unit = {},
     /** 临时会话等场景的插槽 / 能力位（默认 = 正式聊天原行为）。 */
     extras: ChatExtras = ChatExtras(),
 ) {
@@ -251,18 +254,12 @@ internal fun WechatChatWindow(
         branchBannerDismissed = match?.second ?: false
         branchExists = branchProtagonistTargets(branches).contains(branchKind to branchTargetId)
     }
-    // 创建分支提醒（2026-12-28）：主推的三类窗口——陌生人临时会话 / 转正联系人私聊 /
+    // 创建分支提醒（2026-12-28；2026-12-29 改）：主推的两类窗口——转正联系人私聊 /
     // 活动群（附近人动态建的群）——还没建过分支时，顶栏下给一条提醒；建过（或进行中）不再提醒。
-    // 世界书扫描出的附近人（source=worldbook）转正成联系人后不提醒（2026-12-28 用户口径）：
-    // 分支剧情面向「附近的陌生人」，世界书角色迟早进通讯录，不建议拿它开分支；
-    // ⋯ 菜单里的「开启剧情分支」入口保留，想开随时能开。
-    val branchHintEligible = when {
-        chat.type == WX_CHAT_GROUP -> data.activities.any { it.groupId == chat.id }
-        chat.nearbyPersonId.isNotBlank() -> true
-        else -> data.contact(chat.contactId)
-            ?.let { WechatGreetingOps.linkedNearbyPerson(data, it) }
-            ?.let { it.source != "worldbook" } == true
-    }
+    // 陌生人临时会话不提醒（2026-12-29 用户口径：先聊，转正后联系人分支自然命中再显示）。
+    // 世界书扫描出的附近人（source=worldbook）转正成联系人后不提醒（2026-12-28 用户口径）。
+    // 口径集中在 [WechatGreetingOps.branchHintEligible]。
+    val branchHintEligible = WechatGreetingOps.branchHintEligible(data, chat)
     val showBranchHint = branchHintEligible && !branchExists && !chat.branchHintDismissed &&
         chat.id !in branchHintTempDismissed
     val showBranchBanner = branchInProgress && !branchBannerDismissed &&
@@ -291,6 +288,22 @@ internal fun WechatChatWindow(
     var composeOpen by remember(chat.id) { mutableStateOf(false) }
     // 输入栏语音按钮 → 「发语音」对话框（输入这段语音说的话，落语音条）。
     var voiceComposeOpen by remember(chat.id) { mutableStateOf(false) }
+    // 位置气泡点击（2026-12-29）的两类提示弹窗：微信地图未生成 / 地点还没规划上图。
+    var locationMapMissingOpen by remember(chat.id) { mutableStateOf(false) }
+    // 非空 = 待规划提示开着，值是地名（弹窗文案里点名）。
+    var locationUnplannedOpen by remember(chat.id) { mutableStateOf<String?>(null) }
+    // ＋面板「位置」→ 已规划地点选择弹窗（选中即发送，并把「我」的位置挪过去）。
+    var locationPickOpen by remember(chat.id) { mutableStateOf(false) }
+
+    // 位置气泡点击解析（wxLocationBubbleJump）：可跳 → 带聚焦跳地图；未生成 / 待规划 → 弹提示。
+    fun handleLocationTap(message: WxMessage) {
+        when (val jump = wxLocationBubbleJump(data, chat, message)) {
+            WxLocationBubbleJump.MapMissing -> locationMapMissingOpen = true
+            WxLocationBubbleJump.Unplanned ->
+                locationUnplannedOpen = message.targetName.trim().ifBlank { message.note.trim() }
+            is WxLocationBubbleJump.Ready -> onOpenLocationInMap(jump.placeName, jump.label, jump.personKey)
+        }
+    }
     // 「＋」面板的视频通话 → 先弹开场白对话框（可填接通后的第一句，留空则对方先开口）。
     var callOpenDialog by remember(chat.id) { mutableStateOf(false) }
     // 群拼手气红包的领取详情（点红包气泡进来）：存消息 id，弹窗按实时数据找消息，
@@ -596,8 +609,8 @@ internal fun WechatChatWindow(
             },
         )
 
-        // 创建分支提醒条（2026-12-28）：主推的三类窗口（陌生人临时会话 / 转正联系人 /
-        // 活动群）还没建过分支时显示；与上面「分支进行中」横幅互斥（建了就换横幅）。
+        // 创建分支提醒条（2026-12-28；2026-12-29 改：临时会话不再提醒）：主推的两类窗口
+        // （转正联系人 / 活动群）还没建过分支时显示；与上面「分支进行中」横幅互斥（建了就换横幅）。
         // 点条 / 「去创建」开创建页；末尾 × 先弹窗问永久关闭（WxChat.branchHintDismissed）
         // 还是临时关闭（本次 App 运行期间）。
         if (showBranchHint) {
@@ -726,6 +739,7 @@ internal fun WechatChatWindow(
                             onClaimRedpacket = { viewModel.claimRedpacket(chat.id, msg.id) },
                             onPacketDetail = { packetDetailId = msg.id },
                             onCallRecordClick = { record -> record.callId?.let { snapshotCallId = it } },
+                            onLocationTap = { target -> handleLocationTap(target) },
                             onAnswerTransfer = { accept -> viewModel.answerTransfer(chat.id, msg.id, accept) },
                             onJumpToQuote = { quoteText, quoteSenderName -> jumpToQuote(msg, quoteText, quoteSenderName) },
                             onAvatarTap = { target ->
@@ -950,6 +964,14 @@ internal fun WechatChatWindow(
                         WxPlusItem(
                             stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.fg0,
                         ) { transferOpen = true },
+                        // 位置（2026-12-29）：从已规划地点里选一个发给对方，同时把「我」的位置
+                        // 挪过去；对方 / 我发的位置气泡都能点回微信地图。
+                        WxPlusItem(
+                            stringResource(R.string.wx_plus_location), WxIcLocation, Wx.fg0,
+                        ) {
+                            close()
+                            locationPickOpen = true
+                        },
                         // 视频通话入口（§1.1）：仅私聊 + SINGLE 槽当前档位为生图版；群聊不加。
                         // 先弹开场白对话框：填了第一句由「我」先开口，留空则对方先开口。
                         (if (viewModel.videoCallAvailable(chat)) {
@@ -1089,6 +1111,90 @@ internal fun WechatChatWindow(
                 branchBannerCloseOpen = false
                 unmergedBranchId?.let(viewModel::tempDismissBranchBanner)
             },
+        )
+    }
+
+    // TTS 情绪快捷调节：与设置页同一个五档滑块，改完立刻落档（下一次合成按新情绪，缓存按
+    // 情绪区分）。私聊读写联系人档（ttsEmotion，null=跟随全局，动了即成联系人独立值，与
+    // 联系人资料页是同一份）；群聊没有联系人档，维持读写 App 全局值。
+    // 位置气泡点击的两类提示（2026-12-29）：地图未生成 → 先去生成；待规划 → 去地图规划
+    // （⋯ 菜单「规划新地点」）。两个确认位都是「去地图」：裸开聊天窗上的地图层（会自动生成）。
+    if (locationMapMissingOpen) {
+        WxDialog(
+            onDismiss = { locationMapMissingOpen = false },
+            title = stringResource(R.string.wx_location_jump_missing_title),
+            text = stringResource(R.string.wx_location_jump_missing_text),
+            confirmText = stringResource(R.string.wx_location_jump_go_map),
+            onConfirm = {
+                locationMapMissingOpen = false
+                onOpenChatMap()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    if (locationUnplannedOpen != null) {
+        WxDialog(
+            onDismiss = { locationUnplannedOpen = null },
+            title = stringResource(R.string.wx_location_jump_unplanned_title),
+            text = stringResource(R.string.wx_location_jump_unplanned_text, locationUnplannedOpen.orEmpty()),
+            confirmText = stringResource(R.string.wx_location_jump_go_map),
+            onConfirm = {
+                locationUnplannedOpen = null
+                onOpenChatMap()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+        )
+    }
+    // ＋面板「位置」（2026-12-29）：已规划本地地点列表，点一条即发送（落 [定位] 消息 +
+    // 把「我」的位置挪过去）。列表空 = 图上还没有已规划地点，提示先去地图生成 / 规划。
+    if (locationPickOpen) {
+        val pickable = data.map?.places.orEmpty()
+            .filter { it.region.isBlank() && it.planned && it.name.isNotBlank() }
+        WxDialog(
+            onDismiss = { locationPickOpen = false },
+            title = stringResource(R.string.wx_location_pick_title),
+            content = {
+                if (pickable.isEmpty()) {
+                    Text(
+                        stringResource(R.string.wx_location_pick_empty),
+                        fontSize = 14.sp,
+                        color = Wx.fg1,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    Column {
+                        for (place in pickable) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        locationPickOpen = false
+                                        viewModel.sendLocationMessage(chat.id, place)
+                                    }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                WxIcon(WxIcLocation, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(place.name, fontSize = 15.sp, color = Wx.fg0)
+                                    if (place.description.isNotBlank()) {
+                                        Text(
+                                            place.description,
+                                            fontSize = 12.sp,
+                                            color = Wx.fg1,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmText = stringResource(R.string.wx_cancel),
+            onConfirm = { locationPickOpen = false },
         )
     }
 
@@ -1583,6 +1689,8 @@ private fun WechatMessageRow(
     onPacketDetail: (WxMessage) -> Unit = {},
     /** 点带 callId 的通话记录行（「通话时长 mm:ss」）：打开快照页。 */
     onCallRecordClick: (WxMessage) -> Unit = {},
+    /** 点位置气泡（2026-12-29）：解析后跳微信地图（或弹未生成 / 待规划提示）。 */
+    onLocationTap: (WxMessage) -> Unit = {},
     onAnswerTransfer: (accept: Boolean) -> Unit,
     onJumpToQuote: (quoteText: String, quoteSenderName: String) -> Unit,
     onAvatarTap: (WxMessage) -> Unit = {},
@@ -1675,7 +1783,7 @@ private fun WechatMessageRow(
                             )
                             WX_MSG_REDPACKET -> WxRedpacketBubble(message, mine, onClaimRedpacket, interactive = !selecting, onDetail = { onPacketDetail(message) })
                             WX_MSG_TRANSFER -> WxTransferBubble(message, mine, onAnswerTransfer, interactive = !selecting)
-                            WX_MSG_LOCATION -> WxLocationBubble(message, mine, interactive = !selecting)
+                            WX_MSG_LOCATION -> WxLocationBubble(message, mine, interactive = !selecting, onTap = { onLocationTap(message) })
                             WX_MSG_QUOTE -> WxQuoteBubble(data, message, mine, interactive = !selecting) {
                                 onJumpToQuote(message.quoteText, message.quoteSenderName)
                             }
@@ -2426,23 +2534,16 @@ private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boole
     }
 }
 
-/** Shared location: place and address. Tapping hands the address to a maps app. */
+/**
+ * Shared location: place and address. 点击跳微信地图（2026-12-29，不再跳外部地图 app）：
+ * [onTap] 由窗口做解析分流（可跳聚焦 / 未生成 / 待规划）。
+ */
 @Composable
-private fun WxLocationBubble(message: WxMessage, mine: Boolean, interactive: Boolean = true) {
-    val context = LocalContext.current
-    val noMap = stringResource(R.string.wx_location_no_app)
+private fun WxLocationBubble(message: WxMessage, mine: Boolean, interactive: Boolean = true, onTap: () -> Unit = {}) {
     WxBubble(
         mine,
         modifier = Modifier.width(230.dp),
-        onClick = if (!interactive) null else ({
-            val query = listOf(message.targetName, message.note).filter { it.isNotBlank() }.joinToString(" ")
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query)))
-            if (intent.resolveActivity(context.packageManager) == null) {
-                Toast.makeText(context, noMap, Toast.LENGTH_SHORT).show()
-            } else {
-                context.startActivity(intent)
-            }
-        }),
+        onClick = if (!interactive) null else onTap,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WxIcon(WxIcLocation, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(18.dp))

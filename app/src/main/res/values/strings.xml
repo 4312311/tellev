@@ -1637,7 +1637,13 @@
     <string name="wx_transfer_accepted">已收款</string>
     <string name="wx_transfer_returned">已退还</string>
     <string name="wx_location_view">点击查看地图</string>
-    <string name="wx_location_no_app">没有可用的地图应用</string>
+    <string name="wx_location_jump_missing_title">微信地图还没生成</string>
+    <string name="wx_location_jump_missing_text">先去地图生成，再点击位置跳转。</string>
+    <string name="wx_location_jump_unplanned_title">地点还没上图</string>
+    <string name="wx_location_jump_unplanned_text">「%1$s」还没规划到地图上，去地图规划新地点后再点击跳转。</string>
+    <string name="wx_location_jump_go_map">去地图</string>
+    <string name="wx_location_pick_title">选择位置</string>
+    <string name="wx_location_pick_empty">地图上还没有可发送的地点，先去地图生成或规划新地点。</string>
     <string name="wx_sys_redpacket_claimed">你领取了%1$s的红包</string>
     <string name="wx_sys_redpacket_group_claimed">你领取了%1$s的红包，抢到 %2$s</string>
     <string name="wx_sys_redpacket_missed">%1$s的红包已被抢完，你手慢了</string>
@@ -2054,6 +2060,7 @@
     <string name="wx_rel_filter_male_hint">开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示</string>
     <string name="wx_plus_redpacket">红包</string>
     <string name="wx_plus_transfer">转账</string>
+    <string name="wx_plus_location">位置</string>
     <string name="wx_plus_ai_compose">AI 代发</string>
     <string name="wx_plus_regenerate">重新生成</string>
     <string name="wx_redpacket_send_title">发红包</string>

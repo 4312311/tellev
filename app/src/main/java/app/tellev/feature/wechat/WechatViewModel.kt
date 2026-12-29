@@ -77,6 +77,7 @@ import app.tellev.core.wechat.WX_REL_TRIGGER_MANUAL
 import app.tellev.core.wechat.WechatActivityOps
 import app.tellev.core.wechat.WechatData
 import app.tellev.core.wechat.WechatLocationOps
+import app.tellev.core.wechat.WxPlace
 import app.tellev.core.wechat.personaDiffersFromPhone
 import app.tellev.core.wechat.withPersonaCopied
 import app.tellev.core.wechat.withoutEmptyStoryFilter
@@ -148,6 +149,8 @@ class WechatViewModel(
         comms.clockWriteBack = { sessionId, millis ->
             requestFloorWriteBack(sessionId, time = millis, changes = emptyList())
         }
+        // 微信聊天新追加的待规划地名 → 「规划新地点」横幅（2026-12-29，与正文 / 分支同款）。
+        comms.newPlacesNotice = { names -> announceLocationResults(names, emptyList()) }
     }
 
     /** 扩展模块的宿主接线（地图 / 附近的人 / 打招呼 / 同城动态；设计纪要 §18.2）。 */
@@ -1306,6 +1309,44 @@ class WechatViewModel(
                     if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
                 })
             }
+        }
+    }
+
+    /**
+     * 「我」发一条位置（＋面板「位置」→ 已规划地点列表，2026-12-29）：落 [定位] 消息，并把
+     * 「我」的位置挪到该地点（拍板：发位置即「我在这」）。不触发 AI 回复；位置变更走 M1
+     * 同一条正文回写去抖链。门控与 [sendMessage] 一致（通话锁 / 时间同步）。
+     */
+    fun sendLocationMessage(chatId: String, place: WxPlace) {
+        if (chatLockedByCall(chatId)) {
+            reportError(UiStrings.get(S.wx_call_chat_locked))
+            return
+        }
+        if (!_data.value.timeSynced) {
+            reportError(UiStrings.get(S.wx_error_time_not_synced))
+            return
+        }
+        viewModelScope.launch {
+            val now = _data.value.nowMillis
+            var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
+            updatePhone { current ->
+                val message = WechatReplyAssembler.userLocationMessage(newMessageId(), place.name, place.description, now)
+                val after = current.copy(
+                    chats = current.chats.map { chat ->
+                        if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
+                    },
+                    // 只有真的把「我」挪去了本地已规划地点才动 myPlace（远方区域地点不动）。
+                    map = current.map?.let { m ->
+                        if (place.region.isBlank() && m.places.any { it.name == place.name }) {
+                            m.copy(myPlace = place.name, myFogRegion = "")
+                        } else m
+                    },
+                )
+                changes = WechatLocationOps.floorLocationChanges(current, after)
+                after
+            }
+            val sid = _sessionId.value ?: return@launch
+            if (changes.isNotEmpty()) requestFloorWriteBack(sid, time = null, changes = changes)
         }
     }
 

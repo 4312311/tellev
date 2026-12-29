@@ -137,10 +137,14 @@ internal object WechatLocationOps {
      * 文本（块还在里面），这里扫块落位置与词典。消息行走的是剥过块的文本（调用方先用
      * [stripLocationBlocks] 剥再 parseLines），两不干扰。[data.map] 为 null 时原样返回。
      */
-    fun applyChatReplyLocations(data: WechatData, reply: String): WechatData {
-        if (data.map == null) return data
+    fun applyChatReplyLocations(data: WechatData, reply: String): WechatData =
+        applyChatReplyLocationsTracked(data, reply).data
+
+    /** [applyChatReplyLocations] 的记账版（2026-12-29）：带出新增地名 / 未认出名单。 */
+    fun applyChatReplyLocationsTracked(data: WechatData, reply: String): StoryLocationResult {
+        if (data.map == null) return StoryLocationResult(data)
         // 思维块里的示例 `<location>` 不是声明：先剥思维再扫（2026-12-26）。
-        return applyLocationText(data, MessageReasoning.block.replace(reply, " "))
+        return applyLocationTextTracked(data, MessageReasoning.block.replace(reply, " "))
     }
 
     /** 扫一段文本里的所有 `<location>` 行并落档（调用方保证 [data.map] 非 null）。 */
@@ -279,9 +283,19 @@ internal object WechatLocationOps {
      * 位置。词典精确同名，没有就追加新地点再挂；其余行不动。
      * [data.map] 为 null 或窗口没有对应联系人（群聊）时原样返回。
      */
-    fun applyReplyLocations(data: WechatData, chatId: String, lines: List<WechatReplyParser.ParsedLine>): WechatData {
-        val map = data.map ?: return data
-        val chat = data.chat(chatId) ?: return data
+    fun applyReplyLocations(data: WechatData, chatId: String, lines: List<WechatReplyParser.ParsedLine>): WechatData =
+        applyReplyLocationsTracked(data, chatId, lines).data
+
+    /** [applyReplyLocations] 的记账版（2026-12-29）：带出本次新追加的待规划地名（横幅提醒用）。 */
+    class ReplyLocationResult(val data: WechatData, val addedPlaces: List<String> = emptyList())
+
+    fun applyReplyLocationsTracked(
+        data: WechatData,
+        chatId: String,
+        lines: List<WechatReplyParser.ParsedLine>,
+    ): ReplyLocationResult {
+        val map = data.map ?: return ReplyLocationResult(data)
+        val chat = data.chat(chatId) ?: return ReplyLocationResult(data)
         val contactId = chat.contactId
         // 群聊 [定位]（2026-12-28）：contactId 为空，按行 sender（显示名）归属到群成员落档。
         if (contactId.isEmpty()) {
@@ -290,7 +304,7 @@ internal object WechatLocationOps {
         // 窗口对端：正式联系人，或临时会话的附近陌生人（2026-12-25 起也落 [定位] 行）。
         val contact = data.contact(contactId)
         val isNearby = contact == null && data.nearbyPeople.any { it.id == contactId }
-        if (contact == null && !isNearby) return data
+        if (contact == null && !isNearby) return ReplyLocationResult(data)
         // 有附近档案的人（转正 / 世界书关联）：写档案（2026-12-28 唯一权威），不再写联系人
         // place 字段（读侧已忽略，避免再出现第三份值）。无档案联系人维持旧链。
         val linked = contact?.let { WechatGreetingOps.linkedNearbyPerson(data, it) }
@@ -298,6 +312,7 @@ internal object WechatLocationOps {
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
+        val addedNames = LinkedHashSet<String>()
         var placeName: String? = null
         for (line in lines) {
             if (line.type != WX_MSG_LOCATION) continue
@@ -309,11 +324,12 @@ internal object WechatLocationOps {
                 val added = WxPlace(name = name, type = "other", source = "ai", planned = false)
                 byName[name] = added
                 places = places + added
+                addedNames += added.name
                 added
             }
             placeName = place.name
         }
-        if (placeName == null && places == map.places) return data
+        if (placeName == null && places == map.places) return ReplyLocationResult(data)
         val landed = placeName
         return data.copy(
             map = map.copy(places = places),
@@ -340,7 +356,7 @@ internal object WechatLocationOps {
             } else {
                 data.nearbyPeople
             },
-        )
+        ).let { ReplyLocationResult(it, addedNames.toList()) }
     }
 
     /**
@@ -354,11 +370,12 @@ internal object WechatLocationOps {
         data: WechatData,
         chat: WxChat,
         lines: List<WechatReplyParser.ParsedLine>,
-    ): WechatData {
-        val map = data.map ?: return data
+    ): ReplyLocationResult {
+        val map = data.map ?: return ReplyLocationResult(data)
         var places = map.places
         val byName = HashMap<String, WxPlace>()
         for (place in places) byName.putIfAbsent(place.name.trim(), place)
+        val addedNames = LinkedHashSet<String>()
         val contactUpdates = LinkedHashMap<String, ContactPlace>()
         val nearbyUpdates = LinkedHashMap<String, ContactPlace>()
         for (line in lines) {
@@ -381,6 +398,7 @@ internal object WechatLocationOps {
                 val added = WxPlace(name = placeNameRaw, type = "other", source = "ai", planned = false)
                 byName[placeNameRaw] = added
                 places = places + added
+                addedNames += added.name
                 added
             }
             val contactPlace = ContactPlace(placeName = place.name, region = "")
@@ -392,7 +410,7 @@ internal object WechatLocationOps {
                 nearbyUpdates[nearby.id] = contactPlace
             }
         }
-        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && places == map.places) return data
+        if (contactUpdates.isEmpty() && nearbyUpdates.isEmpty() && places == map.places) return ReplyLocationResult(data)
         return data.copy(
             map = map.copy(places = places),
             contacts = data.contacts.map {
@@ -420,7 +438,7 @@ internal object WechatLocationOps {
                     )
                 }
             },
-        )
+        ).let { ReplyLocationResult(it, addedNames.toList()) }
     }
 
     // ----------------------------------------------------------------------

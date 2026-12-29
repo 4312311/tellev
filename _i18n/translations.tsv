@@ -1475,7 +1475,13 @@ wx_transfer_return	Return	返却する	반환
 wx_transfer_accepted	Accepted	受領済み	수락함
 wx_transfer_returned	Returned	返却済み	반환함
 wx_location_view	Tap to open in maps	タップして地図で開く	탭하여 지도에서 열기
-wx_location_no_app	No maps app available	地図アプリがありません	지도 앱이 없습니다
+wx_location_jump_missing_title	WeChat map not created yet	マップがまだ生成されていません	지도가 아직 생성되지 않았습니다
+wx_location_jump_missing_text	Generate the map first, then tap a location to jump.	先にマップを生成してから、位置情報をタップしてください。	먼저 지도를 생성한 뒤 위치를 탭하세요.
+wx_location_jump_unplanned_title	Place not on the map yet	場所がまだ地図にありません	아직 지도에 없는 장소
+wx_location_jump_unplanned_text	“%1$s” hasn’t been planned onto the map yet. Plan it on the map first, then tap to jump.	「%1$s」はまだ地図に計画されていません。先に地図で計画してからタップしてください。	「%1$s」은(는) 아직 지도에 계획되지 않았습니다. 먼저 지도에서 계획한 뒤 탭하세요.
+wx_location_jump_go_map	Open map	マップへ	지도로 이동
+wx_location_pick_title	Choose a location	場所を選択	위치 선택
+wx_location_pick_empty	No places to send yet. Generate the map or plan new places first.	送れる場所がまだありません。先にマップを生成するか、新しい場所を計画してください。	보낼 수 있는 장소가 아직 없습니다. 먼저 지도를 생성하거나 새 장소를 계획하세요.
 wx_sys_redpacket_claimed	You opened %1$s's red packet	%1$sの紅パケットを受け取りました	%1$s의 홍바오를 열었습니다
 wx_sys_redpacket_group_claimed	You opened %1$s's red packet and grabbed %2$s	%1$sの紅パケットを開けて%2$s円もらいました	%1$s의 홍바오를 열어 %2$s위안 받았어요
 wx_sys_redpacket_missed	%1$s's red packet is all claimed — you were too slow	%1$sの紅パケットは受け取り終わりました。手遅れでした	%1$s의 홍바오가 이미 다 나갔어요. 한 발 늦었어요
@@ -1949,6 +1955,7 @@ wx_rel_filter_male	Filter out male contacts	过滤男性	男性を除外
 wx_rel_filter_male_hint	On = male contacts are hidden from the overview and its counts; off = show all	开 = 总览不展示男性联系人，顶部统计也不计入；关 = 全部展示	オン = 一覧に男性の連絡先を表示せず、集計にも含めない。オフ = すべて表示
 wx_plus_redpacket	Red packet	紅包	홍바오
 wx_plus_transfer	Transfer	送金	송금
+wx_plus_location	Location	位置情報	위치
 wx_plus_ai_compose	AI compose	AI代筆	AI 대리 작성
 wx_plus_regenerate	Regenerate	再生成	다시 생성
 wx_redpacket_send_title	Send a red packet	紅包を送る	홍바오 보내기

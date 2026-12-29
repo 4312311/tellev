@@ -254,6 +254,48 @@ class WechatLocationOpsTest {
         assertEquals(data(chatId = "ch1"), out)
     }
 
+    @Test fun `tracked reply locations report newly appended place names`() {
+        // 新地名报新增；词典里已有的不报；已知地点复用不报。
+        val newLines = listOf(
+            WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "江畔公园"),
+        )
+        val newOut = WechatLocationOps.applyReplyLocationsTracked(data(chatId = "ch1"), "ch1", newLines)
+        assertEquals(listOf("江畔公园"), newOut.addedPlaces)
+        assertEquals(4, newOut.data.map?.places?.size)
+
+        val knownLines = listOf(
+            WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡"),
+        )
+        val knownOut = WechatLocationOps.applyReplyLocationsTracked(data(chatId = "ch1"), "ch1", knownLines)
+        assertTrue(knownOut.addedPlaces.isEmpty())
+
+        // 群聊路径同样记账。
+        val group = WechatData(
+            contacts = listOf(contact("c1", "林雨")),
+            chats = listOf(WxChat(id = "g1", type = WX_CHAT_GROUP, groupName = "爬山群", memberIds = listOf("c1"))),
+            map = map(pCafe),
+            nowMillis = 1000L,
+        )
+        val groupOut = WechatLocationOps.applyReplyLocationsTracked(
+            group, "g1",
+            listOf(WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "雾顶栈道")),
+        )
+        assertEquals(listOf("雾顶栈道"), groupOut.addedPlaces)
+    }
+
+    @Test fun `tracked chat reply locations report newly appended place names`() {
+        val out = WechatLocationOps.applyChatReplyLocationsTracked(
+            data(chatId = "ch1"), "<location>林雨=江畔公园</location>",
+        )
+        assertEquals(listOf("江畔公园"), out.addedPlaces)
+        assertEquals(4, out.data.map?.places?.size)
+        // 词典已有：不报新增。
+        val known = WechatLocationOps.applyChatReplyLocationsTracked(
+            data(chatId = "ch1"), "<location>林雨=猫咖啡</location>",
+        )
+        assertTrue(known.addedPlaces.isEmpty())
+    }
+
     @Test fun `group chat location lines land on the named member`() {
         val lines = listOf(
             WechatReplyParser.ParsedLine("林雨", "", WX_MSG_LOCATION, targetName = "猫咖啡", note = ""),

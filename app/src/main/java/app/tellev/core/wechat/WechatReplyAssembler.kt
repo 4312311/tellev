@@ -1007,6 +1007,21 @@ object WechatReplyAssembler {
     fun voiceDurationSec(text: String): Int = (text.length / 4).coerceIn(1, 60)
 
     /**
+     * 「我」发出的位置消息（＋面板「位置」→ 已规划地点列表，2026-12-29）：落 [定位] 消息
+     * （targetName = 地点名，note = 地点描述），与 AI 的 [定位] 行同类型——气泡可点回微信
+     * 地图（wxLocationBubbleJump），拼进模型历史也是同一行格式（[定位] 地点|描述）。
+     */
+    fun userLocationMessage(id: String, placeName: String, note: String, createdAtMillis: Long): WxMessage =
+        WxMessage(
+            id = id,
+            senderId = WX_ME,
+            type = WX_MSG_LOCATION,
+            targetName = placeName.trim(),
+            note = note.trim(),
+            createdAtMillis = createdAtMillis,
+        )
+
+    /**
      * The phone with the message [messageId] of the window [chatId] saying [text] instead.
      * [inner] rewrites the withheld thought too; null leaves it alone, blank clears it.
      */

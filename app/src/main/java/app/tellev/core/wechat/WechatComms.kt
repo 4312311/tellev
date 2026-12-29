@@ -852,6 +852,7 @@ class WechatComms(
             // 请求在途期间被总开关关掉：结果丢弃不落盘（关闭 = 数据冻结）。
             if (!enabled()) return RoundApply(emptyList(), actedOnly = false)
             var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
+            var addedPlaces: List<String> = emptyList()
             // 即时心情回报（2026-12-27）：临时会话也从拆壳后的原文解析，与位置同一落盘事务写回。
             val moods = WechatMoodOps.parseMoodEntries(WechatReplyParser.unwrapJsonShell(reply))
             val written = runCatching {
@@ -859,15 +860,16 @@ class WechatComms(
                     val afterTurn = WechatGreetingOps.applyGreetingTurn(current, chatId, turn, segmentKey)
                     val currentChat = NearbyChatStore.chat(current, chatId) ?: return@update current
                     // <location> 块与 [定位] 行都更新陌生人的位置（与正式聊天同一事务口径）。
-                    val landed = WechatLocationOps.applyReplyLocations(
-                        WechatLocationOps.applyChatReplyLocations(
-                            WechatReplyAssembler.applyActions(afterTurn, currentChat.id, actions),
-                            reply,
-                        ),
-                        currentChat.id, turn.lines,
+                    val chatLoc = WechatLocationOps.applyChatReplyLocationsTracked(
+                        WechatReplyAssembler.applyActions(afterTurn, currentChat.id, actions),
+                        reply,
                     )
+                    val replyLoc = WechatLocationOps.applyReplyLocationsTracked(
+                        chatLoc.data, currentChat.id, turn.lines,
+                    )
+                    addedPlaces = (chatLoc.addedPlaces + replyLoc.addedPlaces).filter { it.isNotBlank() }.distinct()
                     // 即时心情（2026-12-27）：陌生人 / 群成员的心情也即时写回。
-                    val withMood = WechatMoodOps.apply(landed, currentChat.id, moods)
+                    val withMood = WechatMoodOps.apply(replyLoc.data, currentChat.id, moods)
                     // M1（2026-12-25）：陌生人自己不回写，但若声明了某个联系人的位置走同一 diff。
                     changes = WechatLocationOps.floorLocationChanges(current, withMood)
                     withMood
@@ -890,6 +892,7 @@ class WechatComms(
                 return RoundApply(emptyList(), actedOnly = incomingCall, incomingCall = incomingCall)
             }
             if (changes.isNotEmpty()) locationWriteBack?.invoke(sessionId, changes)
+            if (addedPlaces.isNotEmpty()) newPlacesNotice?.invoke(addedPlaces)
             // 档位允许的图片 / 视频：落地后在后台按同一条媒体管线生成（文字先落地、图后填，
             // 与正式聊天同一口径；生图不扣住这一轮的忙态 / 计时）。
             val media = turn.messages.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
@@ -1830,6 +1833,13 @@ class WechatComms(
     internal var locationWriteBack: (suspend (sessionId: String, changes: List<WechatLocationOps.FloorLocationChange>) -> Unit)? = null
 
     /**
+     * 新地点提醒钩子（2026-12-29）：微信回复落盘成功且本次追加了待规划生地名就调
+     * （`<location>` 块 + `[定位]` 行两路合并去重）。ViewModel 赋值 → 「规划新地点」横幅
+     * （与正文 / 分支同款）；null = 不提醒（单测 / 未接线）。
+     */
+    internal var newPlacesNotice: ((names: List<String>) -> Unit)? = null
+
+    /**
      * 时钟回写钩子（M2 2026-12-25）：微信时钟往前推之后调（M2 只跟前进）。
      * ViewModel 赋值（合并去抖 Job）；null = 不回写。
      */
@@ -2169,6 +2179,7 @@ class WechatComms(
         // 过滤掉，计进 unread 会让未读红点虚高、进窗的逐条揭示把新落地的话通记录也一起压住。
         val visibleNew = fresh.count { it.callId == null || it.type == WX_MSG_SYSTEM }
         var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
+        var addedPlaces: List<String> = emptyList()
         val written = runCatching {
             store.update(sessionId) { current ->
                 val updated = if (current.chat(chatId) == null) current else current.copy(
@@ -2180,15 +2191,14 @@ class WechatComms(
                     },
                 )
                 // 回复里的 [定位] 行与 <location> 块都更新位置（设计纪要 §2；同一落盘事务）。
-                val landed = WechatLocationOps.applyReplyLocations(
-                    WechatLocationOps.applyChatReplyLocations(
-                        WechatReplyAssembler.applyActions(updated, chatId, actions),
-                        reply,
-                    ),
-                    chatId, lines,
+                val chatLoc = WechatLocationOps.applyChatReplyLocationsTracked(
+                    WechatReplyAssembler.applyActions(updated, chatId, actions),
+                    reply,
                 )
+                val replyLoc = WechatLocationOps.applyReplyLocationsTracked(chatLoc.data, chatId, lines)
+                addedPlaces = (chatLoc.addedPlaces + replyLoc.addedPlaces).filter { it.isNotBlank() }.distinct()
                 // 即时心情（2026-12-27）：<moods> 块写回对端 / 群成员，与位置同一事务。
-                val withMood = WechatMoodOps.apply(landed, chatId, moods)
+                val withMood = WechatMoodOps.apply(replyLoc.data, chatId, moods)
                 // M1（2026-12-25）：落地前 / 落地后的位置差异（正式联系人 + 「我」；陌生人 / blocked 跳过）。
                 changes = WechatLocationOps.floorLocationChanges(current, withMood)
                 withMood
@@ -2196,6 +2206,7 @@ class WechatComms(
         }.getOrNull() ?: return emptyList()
         if (written.chat(chatId) == null) return emptyList()
         if (changes.isNotEmpty()) locationWriteBack?.invoke(sessionId, changes)
+        if (addedPlaces.isNotEmpty()) newPlacesNotice?.invoke(addedPlaces)
         // 文字先落地（气泡逐条揭示照常播），图在后台一张张填进来：生图不再扣住整轮回复。
         val media = fresh.filter { it.type == WX_MSG_IMAGE || it.type == WX_MSG_VIDEO }
         if (media.isNotEmpty()) {
