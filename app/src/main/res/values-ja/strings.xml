@@ -2752,6 +2752,7 @@
     <string name="wx_branch_ctx_preview_empty">（このブランチには現在この材料がありません）</string>
     <string name="wx_branch_window_title">ストーリーブランチ · %1$s</string>
     <string name="wx_branch_status_unmerged">未統合</string>
+    <string name="wx_branch_status_ended">終了済み · 閲覧のみ</string>
     <string name="wx_branch_status_merged">第 %1$d 階まで統合済み</string>
     <string name="wx_branch_prefix_divider">── ブランチはここから（本編 %1$d 階）──</string>
     <string name="wx_branch_prefix_readonly">前置きスナップショットは読み取り専用</string>
@@ -2771,6 +2772,7 @@
     <string name="wx_branch_merge_main_busy">本編を生成中です。後でもう一度お試しください</string>
     <string name="wx_branch_merge_no_floors">統合できる新しい階層がありません</string>
     <string name="wx_branch_merge_recap_empty">回想本文は空にできません</string>
+    <string name="wx_branch_merge_tag_hint">プリセットの要約タグで包みます：%1$s</string>
     <string name="wx_branch_undo">統合を元に戻す</string>
     <string name="wx_branch_undo_title">最後の統合を元に戻す</string>
     <string name="wx_branch_undo_confirm">本編末尾の対応するナレーション階層を削除し、ブランチの統合進捗を1つ前に戻します。</string>
@@ -2780,9 +2782,15 @@
     <string name="wx_branch_delete_message">「%1$s」のこのストーリーブランチを削除しますか？本編に統合済みのナレーション階層は削除されません。</string>
     <string name="wx_branch_list_desc_unmerged">%1$s · 未統合</string>
     <string name="wx_branch_list_desc_merged">%1$s · 第 %2$d 階まで統合済み</string>
+    <string name="wx_branch_list_desc_ended">%1$s · 終了済み</string>
     <string name="wx_prompt_story_branch_summary_label">ストーリーブランチ要約プロンプト</string>
     <string name="wx_branch_loading_failed">ブランチの読み込みに失敗：%1$s</string>
     <string name="wx_branch_delete">削除</string>
+    <string name="wx_branch_end_action">ブランチを終了</string>
+    <string name="wx_branch_end_title">このブランチを終了しますか？</string>
+    <string name="wx_branch_end_message">終了後、「%1$s」のこのブランチではチャットや要約ができず、記録の閲覧のみ可能になります。このキャラクターのWeChatチャットはメインストーリーから再び見えるようになります。</string>
+    <string name="wx_branch_end_confirm">終了</string>
+    <string name="wx_branch_ended_footer">ブランチは終了しました（閲覧のみ）</string>
     <string name="wx_branch_activity_thinking">思考中…</string>
     <string name="wx_branch_activity_streaming">ストリーミング中</string>
     <string name="wx_branch_activity_ready">最新の階層が生成されました</string>

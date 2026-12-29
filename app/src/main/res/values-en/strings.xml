@@ -2752,6 +2752,7 @@
     <string name="wx_branch_ctx_preview_empty">(This branch currently has none of this material)</string>
     <string name="wx_branch_window_title">Story branch · %1$s</string>
     <string name="wx_branch_status_unmerged">Not merged</string>
+    <string name="wx_branch_status_ended">Ended · read-only</string>
     <string name="wx_branch_status_merged">Merged up to floor %1$d</string>
     <string name="wx_branch_prefix_divider">── Branch starts here (main story floor %1$d) ──</string>
     <string name="wx_branch_prefix_readonly">Prefix snapshot is read-only</string>
@@ -2771,6 +2772,7 @@
     <string name="wx_branch_merge_main_busy">The main story is generating; try again later</string>
     <string name="wx_branch_merge_no_floors">No new branch floors to merge</string>
     <string name="wx_branch_merge_recap_empty">Recap cannot be empty</string>
+    <string name="wx_branch_merge_tag_hint">Will be wrapped in the preset\'s summary tag: %1$s</string>
     <string name="wx_branch_undo">Undo merge</string>
     <string name="wx_branch_undo_title">Undo last merge</string>
     <string name="wx_branch_undo_confirm">This deletes the matching narrator floor from the main story and rolls the branch merge progress back one step.</string>
@@ -2780,9 +2782,15 @@
     <string name="wx_branch_delete_message">Delete this story branch for \"%1$s\"? Narrator floors already merged into the main story are not removed.</string>
     <string name="wx_branch_list_desc_unmerged">%1$s · Not merged</string>
     <string name="wx_branch_list_desc_merged">%1$s · Merged up to floor %2$d</string>
+    <string name="wx_branch_list_desc_ended">%1$s · Ended</string>
     <string name="wx_prompt_story_branch_summary_label">Story branch summary prompt</string>
     <string name="wx_branch_loading_failed">Failed to load the branch: %1$s</string>
     <string name="wx_branch_delete">Delete</string>
+    <string name="wx_branch_end_action">End branch</string>
+    <string name="wx_branch_end_title">End this branch?</string>
+    <string name="wx_branch_end_message">After ending, this branch for %1$s can no longer be chatted in or summarized — it becomes view-only, and their WeChat chats become visible to the main story again.</string>
+    <string name="wx_branch_end_confirm">End</string>
+    <string name="wx_branch_ended_footer">Branch ended — view only</string>
     <string name="wx_branch_activity_thinking">Thinking…</string>
     <string name="wx_branch_activity_streaming">Streaming…</string>
     <string name="wx_branch_activity_ready">New floor ready</string>

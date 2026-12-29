@@ -52,14 +52,17 @@ class WechatStoryBridge(
         // 用户信息是微信自有存档（跟随正文身份拷贝一次），不实时读 App。
         val data = runCatching { store.read(id) }.getOrNull() ?: return null
         val settings = runCatching { settingsStore.load() }.getOrNull() ?: return null
-        // 未合并的剧情分支（2026-12-27 拍板）：主角从分支创建时刻起的新聊天不再注入正文，
-        // 合并回正文后下发的 mute 消失、按通用条数/天数规则继续注入。查不到（无数据层）不静音。
+        // 未合并的剧情分支（2026-12-27 拍板；2026-12-29 修正起点）：进行中的分支把主角的
+        // 微信聊天从「最后一次并入正线的楼层时刻」起藏起来（已总结给主线听过的时间段保持
+        // 可见），从未并入过回落创建时刻；并入完或分支被结束（2026-12-29）后 mute 消失、
+        // 按通用条数/天数规则继续注入。查不到（无数据层）不静音。
         val branchMutes = stDataStore?.let { data ->
             runCatching { data.listWechatBranchSessions(id) }.getOrDefault(emptyList())
                 .mapNotNull { branch ->
+                    if (!branch.branchStoryMuted()) return@mapNotNull null
                     val status = branch.wechatBranchStatus() ?: return@mapNotNull null
-                    if (!status.unmerged) return@mapNotNull null
-                    WxStoryBranchMute(status.protagonistKind, status.protagonistId, status.createdAtMillis)
+                    val meta = branch.wechatBranchMeta() ?: return@mapNotNull null
+                    WxStoryBranchMute(status.protagonistKind, status.protagonistId, branch.branchMuteCutoffMillis(meta))
                 }
         }.orEmpty()
         // Null when the phone has nobody on it: nothing to tell the story then.

@@ -748,7 +748,7 @@ private fun ChatContentScreen(
         // 剧情分支常驻横幅（2026-12-27）：未合并分支存在时挂在状态栏下方。点条 / 「查看」
         // 打开分支状态弹窗；末尾 × 只关这条横幅（记住关闭，落进该分支元数据，微信窗口同源；
         // 新建的分支是新记录照常挂出）。分支清单（⋯ 菜单 / 弹窗）不受关闭影响。
-        val unmergedBranches = wechatBranches.filter { it.unmerged && !it.bannerDismissed }
+        val unmergedBranches = wechatBranches.filter { it.unmerged && !it.ended && !it.bannerDismissed }
         if (unmergedBranches.isNotEmpty()) {
             val branchNames = unmergedBranches.joinToString("、") { it.name }
             val tellevGraph = LocalTellevGraph.current
@@ -1131,6 +1131,7 @@ private fun ChatContentScreen(
                         Spacer(Modifier.height(8.dp))
                         wechatBranches.forEach { branch ->
                             val statusText = when {
+                                branch.ended -> stringResource(R.string.wx_branch_status_ended)
                                 branch.unmergedFloors > 0 ->
                                     stringResource(R.string.wx_branch_banner_item_unmerged, branch.unmergedFloors)
                                 branch.unmerged -> stringResource(R.string.wx_branch_banner_item_empty)

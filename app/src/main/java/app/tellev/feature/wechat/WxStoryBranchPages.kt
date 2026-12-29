@@ -529,7 +529,9 @@ internal fun WxStoryBranchListPage(
             compareByDescending<Pair<String, List<ChatSession>>> { (_, list) ->
                 list.any { branch ->
                     val meta = branch.wechatBranchMeta()
-                    meta != null && WechatStoryBranchSummary.hasUnmergedFloors(branch, meta)
+                    // 已结束的分支不再算「进行中」（2026-12-29），不参与置前排序。
+                    meta != null && meta.endedAtMillis == 0L &&
+                        WechatStoryBranchSummary.hasUnmergedFloors(branch, meta)
                 }
             }.thenByDescending { (_, list) ->
                 list.maxOfOrNull { it.wechatBranchMeta()?.createdAtMillis ?: 0L } ?: 0L
@@ -570,7 +572,8 @@ internal fun WxStoryBranchListPage(
                             items = list.sortedWith(
                                 compareByDescending<ChatSession> { branch ->
                                     val meta = branch.wechatBranchMeta()
-                                    meta != null && WechatStoryBranchSummary.hasUnmergedFloors(branch, meta)
+                                    meta != null && meta.endedAtMillis == 0L &&
+                                        WechatStoryBranchSummary.hasUnmergedFloors(branch, meta)
                                 }.thenByDescending { it.wechatBranchMeta()?.createdAtMillis ?: 0L },
                             ),
                             key = { _, branch -> branch.id },
@@ -579,10 +582,12 @@ internal fun WxStoryBranchListPage(
                             val timeText = meta?.createdAtMillis?.takeIf { it != 0L }?.let {
                                 app.tellev.core.wechat.WechatTimeFormat.fmt(it, "MM-dd HH:mm")
                             } ?: "—"
-                            val desc = if (meta != null && meta.mergedUpToFloor >= 0) {
-                                stringResource(R.string.wx_branch_list_desc_merged, timeText, meta.mergedUpToFloor + 1)
-                            } else {
-                                stringResource(R.string.wx_branch_list_desc_unmerged, timeText)
+                            val desc = when {
+                                meta != null && meta.endedAtMillis > 0 ->
+                                    stringResource(R.string.wx_branch_list_desc_ended, timeText)
+                                meta != null && meta.mergedUpToFloor >= 0 ->
+                                    stringResource(R.string.wx_branch_list_desc_merged, timeText, meta.mergedUpToFloor + 1)
+                                else -> stringResource(R.string.wx_branch_list_desc_unmerged, timeText)
                             }
                             val live = controllers[branch.id]?.state?.collectAsState()?.value
                             val statusText = when (live?.activityKind()) {
@@ -688,6 +693,8 @@ internal fun WxStoryBranchWindow(
     var editText by remember(controller) { mutableStateOf("") }
     var mergeOpen by remember(controller) { mutableStateOf(false) }
     var undoConfirm by remember(controller) { mutableStateOf(false) }
+    // 结束分支确认弹窗（2026-12-29）。
+    var endConfirm by remember(controller) { mutableStateOf(false) }
     // 长按发送键：先确认再重新生成最近一次回复（与正文 ChatScreen 同口径）。
     var showRegenerateConfirm by remember(controller) { mutableStateOf(false) }
     var mergeToFloor by remember(controller) { mutableIntStateOf(-1) }
@@ -705,7 +712,9 @@ internal fun WxStoryBranchWindow(
     val meta = st.meta
     val anchorIndex = meta?.anchorIndex ?: -1
     val messages = st.messages
-    val canMerge = meta != null && messages.lastIndex >= WechatStoryBranchSummary.nextMergeFrom(meta)
+    // 分支已结束（2026-12-29）：只读——不渲染输入栏 / 融入正文 / 撤销，楼层不可再动。
+    val ended = meta != null && meta.endedAtMillis > 0
+    val canMerge = !ended && meta != null && messages.lastIndex >= WechatStoryBranchSummary.nextMergeFrom(meta)
     val listState = rememberLazyListState()
     val depths = remember(messages) { visibleRegexDepths(messages) }
     val macroContext = remember(st.session, st.character, st.personaName, st.worldBooks) {
@@ -904,6 +913,7 @@ internal fun WxStoryBranchWindow(
             title = stringResource(R.string.wx_branch_window_title, meta?.protagonistName.orEmpty()),
             subtitle = when {
                 meta == null -> null
+                ended -> stringResource(R.string.wx_branch_status_ended)
                 meta.mergedUpToFloor >= 0 -> stringResource(R.string.wx_branch_status_merged, meta.mergedUpToFloor + 1)
                 else -> stringResource(R.string.wx_branch_status_unmerged)
             },
@@ -929,10 +939,18 @@ internal fun WxStoryBranchWindow(
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     }
-                    if (!mergeOpen && meta.mergeHistory.isNotEmpty()) {
+                    if (!mergeOpen && !ended && meta.mergeHistory.isNotEmpty()) {
                         WxTextButton(
                             text = stringResource(R.string.wx_branch_undo),
                             onClick = { undoConfirm = true },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                    // 结束分支（2026-12-29）：进行中才可点；确认后落 endedAtMillis，窗口转只读。
+                    if (!mergeOpen && !ended) {
+                        WxTextButton(
+                            text = stringResource(R.string.wx_branch_end_action),
+                            onClick = { endConfirm = true },
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     }
@@ -1047,6 +1065,15 @@ internal fun WxStoryBranchWindow(
                                 maxLines = 16,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            // 预设「小总结」包裹标签（2026-12-29）：扫到了就亮出来让用户核对。
+                            if (draft.summaryTag != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    stringResource(R.string.wx_branch_merge_tag_hint, draft.summaryTag),
+                                    fontSize = 13.sp,
+                                    color = Wx.fg1,
+                                )
+                            }
                             Spacer(Modifier.height(16.dp))
                             WxPrimaryButton(
                                 text = stringResource(R.string.wx_branch_merge_write),
@@ -1088,7 +1115,7 @@ internal fun WxStoryBranchWindow(
                                     onCancel = { editingIndex = null },
                                 )
                             } else {
-                                val readOnly = index <= anchorIndex
+                                val readOnly = index <= anchorIndex || ended
                                 ChatBubble(
                                     message = message,
                                     character = st.character,
@@ -1179,7 +1206,19 @@ internal fun WxStoryBranchWindow(
             }
         }
 
-        if (!mergeOpen) {
+        if (ended && !mergeOpen) {
+            // 已结束：输入栏换成只读说明（楼层仍可翻看、图卡媒体预览照常）。
+            Text(
+                stringResource(R.string.wx_branch_ended_footer),
+                fontSize = 13.sp,
+                color = Wx.fg2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Wx.bg1)
+                    .padding(vertical = 12.dp),
+            )
+        } else if (!mergeOpen) {
             ChatInputBar(
                 text = inputText,
                 onTextChange = { inputText = it },
@@ -1221,6 +1260,20 @@ internal fun WxStoryBranchWindow(
                     Text(stringResource(R.string.chat_cancel))
                 }
             },
+        )
+    }
+    if (endConfirm) {
+        WxDialog(
+            onDismiss = { endConfirm = false },
+            title = stringResource(R.string.wx_branch_end_title),
+            text = stringResource(R.string.wx_branch_end_message, meta?.protagonistName.orEmpty()),
+            confirmText = stringResource(R.string.wx_branch_end_confirm),
+            onConfirm = {
+                endConfirm = false
+                controller.endBranch()
+            },
+            dismissText = stringResource(R.string.wx_cancel),
+            onDismissConfirm = { endConfirm = false },
         )
     }
     if (undoConfirm) {

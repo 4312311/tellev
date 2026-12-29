@@ -2755,6 +2755,7 @@ object S {
     const val wx_branch_ctx_preview_empty = "wx_branch_ctx_preview_empty"
     const val wx_branch_window_title = "wx_branch_window_title"
     const val wx_branch_status_unmerged = "wx_branch_status_unmerged"
+    const val wx_branch_status_ended = "wx_branch_status_ended"
     const val wx_branch_status_merged = "wx_branch_status_merged"
     const val wx_branch_prefix_divider = "wx_branch_prefix_divider"
     const val wx_branch_prefix_readonly = "wx_branch_prefix_readonly"
@@ -2774,6 +2775,7 @@ object S {
     const val wx_branch_merge_main_busy = "wx_branch_merge_main_busy"
     const val wx_branch_merge_no_floors = "wx_branch_merge_no_floors"
     const val wx_branch_merge_recap_empty = "wx_branch_merge_recap_empty"
+    const val wx_branch_merge_tag_hint = "wx_branch_merge_tag_hint"
     const val wx_branch_undo = "wx_branch_undo"
     const val wx_branch_undo_title = "wx_branch_undo_title"
     const val wx_branch_undo_confirm = "wx_branch_undo_confirm"
@@ -2783,9 +2785,15 @@ object S {
     const val wx_branch_delete_message = "wx_branch_delete_message"
     const val wx_branch_list_desc_unmerged = "wx_branch_list_desc_unmerged"
     const val wx_branch_list_desc_merged = "wx_branch_list_desc_merged"
+    const val wx_branch_list_desc_ended = "wx_branch_list_desc_ended"
     const val wx_prompt_story_branch_summary_label = "wx_prompt_story_branch_summary_label"
     const val wx_branch_loading_failed = "wx_branch_loading_failed"
     const val wx_branch_delete = "wx_branch_delete"
+    const val wx_branch_end_action = "wx_branch_end_action"
+    const val wx_branch_end_title = "wx_branch_end_title"
+    const val wx_branch_end_message = "wx_branch_end_message"
+    const val wx_branch_end_confirm = "wx_branch_end_confirm"
+    const val wx_branch_ended_footer = "wx_branch_ended_footer"
     const val wx_branch_activity_thinking = "wx_branch_activity_thinking"
     const val wx_branch_activity_streaming = "wx_branch_activity_streaming"
     const val wx_branch_activity_ready = "wx_branch_activity_ready"
@@ -2960,7 +2968,7 @@ object S {
     /** JVM 单测回退：无 Resources 时按 key 解析中文原文。 */
     val fallbackZh: Map<String, String> = buildFallbackZh()
 
-    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2948).apply {
+    private fun buildIdByName(): Map<String, Int> = LinkedHashMap<String, Int>(2956).apply {
         putAll(idByNameChunk0())
         putAll(idByNameChunk1())
         putAll(idByNameChunk2())
@@ -5741,6 +5749,7 @@ object S {
         "wx_branch_ctx_preview_empty" to R.string.wx_branch_ctx_preview_empty,
         "wx_branch_window_title" to R.string.wx_branch_window_title,
         "wx_branch_status_unmerged" to R.string.wx_branch_status_unmerged,
+        "wx_branch_status_ended" to R.string.wx_branch_status_ended,
         "wx_branch_status_merged" to R.string.wx_branch_status_merged,
         "wx_branch_prefix_divider" to R.string.wx_branch_prefix_divider,
         "wx_branch_prefix_readonly" to R.string.wx_branch_prefix_readonly,
@@ -5760,6 +5769,7 @@ object S {
         "wx_branch_merge_main_busy" to R.string.wx_branch_merge_main_busy,
         "wx_branch_merge_no_floors" to R.string.wx_branch_merge_no_floors,
         "wx_branch_merge_recap_empty" to R.string.wx_branch_merge_recap_empty,
+        "wx_branch_merge_tag_hint" to R.string.wx_branch_merge_tag_hint,
         "wx_branch_undo" to R.string.wx_branch_undo,
         "wx_branch_undo_title" to R.string.wx_branch_undo_title,
         "wx_branch_undo_confirm" to R.string.wx_branch_undo_confirm,
@@ -5769,9 +5779,15 @@ object S {
         "wx_branch_delete_message" to R.string.wx_branch_delete_message,
         "wx_branch_list_desc_unmerged" to R.string.wx_branch_list_desc_unmerged,
         "wx_branch_list_desc_merged" to R.string.wx_branch_list_desc_merged,
+        "wx_branch_list_desc_ended" to R.string.wx_branch_list_desc_ended,
         "wx_prompt_story_branch_summary_label" to R.string.wx_prompt_story_branch_summary_label,
         "wx_branch_loading_failed" to R.string.wx_branch_loading_failed,
         "wx_branch_delete" to R.string.wx_branch_delete,
+        "wx_branch_end_action" to R.string.wx_branch_end_action,
+        "wx_branch_end_title" to R.string.wx_branch_end_title,
+        "wx_branch_end_message" to R.string.wx_branch_end_message,
+        "wx_branch_end_confirm" to R.string.wx_branch_end_confirm,
+        "wx_branch_ended_footer" to R.string.wx_branch_ended_footer,
         "wx_branch_activity_thinking" to R.string.wx_branch_activity_thinking,
         "wx_branch_activity_streaming" to R.string.wx_branch_activity_streaming,
         "wx_branch_activity_ready" to R.string.wx_branch_activity_ready,
@@ -5941,7 +5957,7 @@ object S {
         "wx_activity_gender_ratio_fmt" to R.string.wx_activity_gender_ratio_fmt,
     )
 
-    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2948).apply {
+    private fun buildFallbackZh(): Map<String, String> = LinkedHashMap<String, String>(2956).apply {
         putAll(fallbackZhChunk0())
         putAll(fallbackZhChunk1())
         putAll(fallbackZhChunk2())
@@ -8722,6 +8738,7 @@ object S {
         "wx_branch_ctx_preview_empty" to "（此分支当前没有这项材料）",
         "wx_branch_window_title" to "剧情分支 · %1\$s",
         "wx_branch_status_unmerged" to "未合并",
+        "wx_branch_status_ended" to "已结束 · 只读",
         "wx_branch_status_merged" to "已合并到第 %1\$d 楼",
         "wx_branch_prefix_divider" to "── 分支从这里开始（正文 %1\$d 楼）──",
         "wx_branch_prefix_readonly" to "前缀快照只读",
@@ -8741,6 +8758,7 @@ object S {
         "wx_branch_merge_main_busy" to "正文正在生成，请稍后再试",
         "wx_branch_merge_no_floors" to "还没有可融入的新楼层",
         "wx_branch_merge_recap_empty" to "回顾正文不能为空",
+        "wx_branch_merge_tag_hint" to "将按预设的小总结格式包裹：%1\$s",
         "wx_branch_undo" to "撤销合并",
         "wx_branch_undo_title" to "撤销上次合并",
         "wx_branch_undo_confirm" to "会删除主线末尾对应的那条旁白楼，并把分支合并进度退回到上一次。",
@@ -8750,9 +8768,15 @@ object S {
         "wx_branch_delete_message" to "确定删除「%1\$s」的这条剧情分支吗？主线已融入的旁白楼不会被删除。",
         "wx_branch_list_desc_unmerged" to "%1\$s · 未合并",
         "wx_branch_list_desc_merged" to "%1\$s · 已合并到第 %2\$d 楼",
+        "wx_branch_list_desc_ended" to "%1\$s · 已结束",
         "wx_prompt_story_branch_summary_label" to "剧情分支总结提示词",
         "wx_branch_loading_failed" to "读取剧情分支失败：%1\$s",
         "wx_branch_delete" to "删除",
+        "wx_branch_end_action" to "结束分支",
+        "wx_branch_end_title" to "结束该分支？",
+        "wx_branch_end_message" to "结束后「%1\$s」的这个分支不能再聊天或总结，只能查看记录；TA 的微信聊天会恢复对主线可见。",
+        "wx_branch_end_confirm" to "结束",
+        "wx_branch_ended_footer" to "分支已结束，仅可查看",
         "wx_branch_activity_thinking" to "正在思考…",
         "wx_branch_activity_streaming" to "正在流式传输",
         "wx_branch_activity_ready" to "最新楼层已生成",

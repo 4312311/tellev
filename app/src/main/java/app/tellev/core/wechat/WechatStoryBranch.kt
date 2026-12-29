@@ -98,6 +98,11 @@ data class WxBranchMeta(
      * 「分支进行中」状态文案不受影响，随时能回到分支列表。
      */
     val bannerDismissed: Boolean = false,
+    /**
+     * 分支被用户主动结束的时刻（2026-12-29；0 = 进行中）。结束后分支只读：不能聊天、
+     * 生成、总结、撤销、编辑删除；主角的微信聊天对主线恢复可见（不再下发静音）。
+     */
+    val endedAtMillis: Long = 0L,
 )
 
 /** 前缀快照过滤选项：默认全量 0..锚点；可选「按剧情上下文设置」过滤。 */
@@ -142,12 +147,14 @@ data class WxBranchStatus(
     /** 还没合并回正文的自生楼层数（> 0 才有可融入内容）。 */
     val unmergedFloors: Int,
     /**
-     * 分支还没合并完（含刚创建、还没生成楼层的空分支）：未合并期间该主角从创建时刻起的
-     * 聊天在正文注入里静音，也是正文横幅 / 微信菜单状态的依据。
+     * 分支还没合并完（含刚创建、还没生成楼层的空分支）：未合并期间该主角的聊天在正文
+     * 注入里静音，也是正文横幅 / 微信菜单状态的依据。
      */
     val unmerged: Boolean,
     /** 该分支的「进行中」横幅被用户关掉（WxBranchMeta.bannerDismissed 投影，2026-12-28）。 */
     val bannerDismissed: Boolean = false,
+    /** 分支已被用户主动结束（只读；WxBranchMeta.endedAtMillis 投影，2026-12-29）。 */
+    val ended: Boolean = false,
 )
 
 /** 分支已全部并入主线（有合并记录且合并进度盖到分支最后一楼）。 */
@@ -168,8 +175,25 @@ fun ChatSession.wechatBranchStatus(): WxBranchStatus? {
         unmergedFloors = unmergedFloors,
         unmerged = !meta.fullyMerged(messages.lastIndex),
         bannerDismissed = meta.bannerDismissed,
+        ended = meta.endedAtMillis > 0,
     )
 }
+
+/** 该分支是否还在静音主角的微信聊天（进行中 = 未结束且还有未合并楼层）。 */
+fun ChatSession.branchStoryMuted(): Boolean {
+    val meta = wechatBranchMeta() ?: return false
+    return meta.endedAtMillis == 0L && !meta.fullyMerged(messages.lastIndex)
+}
+
+/**
+ * 分支静音的起点（2026-12-29 修正）：最后一次并入正线的分支楼层时刻——已总结给主线听过
+ * 的时间段保持可见，只有「最后总结点之后」的聊天被藏；从未并入过才回落创建时刻。
+ */
+fun ChatSession.branchMuteCutoffMillis(meta: WxBranchMeta): Long =
+    messages.getOrNull(meta.mergedUpToFloor)
+        ?.createdAtMillis
+        ?.takeIf { meta.mergedUpToFloor >= 0 && it > 0 }
+        ?: meta.createdAtMillis
 
 /**
  * 把某条分支的「进行中」横幅关掉（2026-12-28：点 × 记住关闭，落盘进分支元数据）。

@@ -85,6 +85,8 @@ data class BranchMergeDraft(
     val toFloor: Int = 0,
     val points: List<String> = emptyList(),
     val recap: String = "",
+    /** 预设「小总结」包裹标签（2026-12-29）；null = 没扫到，按普通旁白格式落主线。 */
+    val summaryTag: String? = null,
 )
 
 data class StoryBranchUiState(
@@ -253,6 +255,9 @@ class StoryBranchController(
     fun clearMergeNotice() = _state.update { it.copy(mergeNotice = null) }
     fun discardMergeDraft() = _state.update { it.copy(mergeDraft = null, mergeError = null) }
 
+    /** 分支已被结束（只读）：不能聊天、生成、总结、撤销、编辑删除。 */
+    private fun StoryBranchUiState.branchEnded(): Boolean = meta?.let { it.endedAtMillis > 0 } == true
+
     /** 分支窗口进入/离开前台：离开时后台生成的完成/失败会点亮未读，进入即清除。 */
     fun setWindowVisible(visible: Boolean) {
         windowVisible = visible
@@ -376,6 +381,7 @@ class StoryBranchController(
         if (trimmed.isEmpty()) return
         val st = _state.value
         if (st.isGenerating || st.session == null) return
+        if (st.branchEnded()) return
         _state.update { it.copy(isGenerating = true, streamingText = "", streamingReasoning = "", error = null) }
         scope.launch {
             try {
@@ -445,6 +451,7 @@ class StoryBranchController(
     fun regenerateResponse(messageId: String) {
         val st = _state.value
         if (st.isGenerating) return
+        if (st.branchEnded()) return
         val session = st.session ?: return
         val meta = st.meta ?: return
         val targetIndex = session.messages.indexOfFirst { it.id == messageId }
@@ -502,6 +509,7 @@ class StoryBranchController(
     fun regenerateLatestReply() {
         val st = _state.value
         if (st.isGenerating) return
+        if (st.branchEnded()) return
         val messages = st.messages
         val meta = st.meta
         val last = messages.lastOrNull()
@@ -931,7 +939,7 @@ class StoryBranchController(
     fun swipeMessage(index: Int, direction: Int) {
         val st = _state.value
         val meta = st.meta ?: return
-        if (st.isGenerating || index <= meta.anchorIndex) return
+        if (st.branchEnded() || st.isGenerating || index <= meta.anchorIndex) return
         scope.launch {
             val session = _state.value.session ?: return@launch
             val msg = session.messages.getOrNull(index) ?: return@launch
@@ -949,7 +957,7 @@ class StoryBranchController(
     fun editMessage(index: Int, content: String) {
         val st = _state.value
         val meta = st.meta ?: return
-        if (st.isGenerating || index <= meta.anchorIndex) return
+        if (st.branchEnded() || st.isGenerating || index <= meta.anchorIndex) return
         scope.launch {
             val session = _state.value.session ?: return@launch
             val msg = session.messages.getOrNull(index) ?: return@launch
@@ -969,7 +977,7 @@ class StoryBranchController(
     fun deleteMessage(index: Int) {
         val st = _state.value
         val meta = st.meta ?: return
-        if (st.isGenerating || index <= meta.anchorIndex) return
+        if (st.branchEnded() || st.isGenerating || index <= meta.anchorIndex) return
         scope.launch {
             val session = _state.value.session ?: return@launch
             val removed = session.messages.getOrNull(index) ?: return@launch
@@ -983,9 +991,33 @@ class StoryBranchController(
     // 结算式融入
     // ------------------------------------------------------------------
 
+    /**
+     * 结束分支（2026-12-29）：落 `endedAtMillis` 后分支只读——不能聊天、生成、总结、撤销、
+     * 编辑删除；主角的微信聊天对主线恢复可见（WechatStoryBridge 不再给已结束分支下发静音）。
+     * 生成中的流先停（半截楼层按「停止生成」口径落盘），再落结束标记。
+     */
+    fun endBranch() {
+        val st = _state.value
+        val session = st.session ?: return
+        val meta = st.meta ?: return
+        if (meta.endedAtMillis > 0) return
+        if (st.isGenerating) stopGeneration()
+        scope.launch {
+            try {
+                val endedMeta = meta.copy(endedAtMillis = wechatData().nowMillis)
+                persist(session, session.copy(
+                    metadata = JsonObject(session.metadata + (TELLEV_BRANCH_META_KEY to encodeBranchMeta(endedMeta))),
+                ))
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
     fun requestSummary(fromFloor: Int, toFloor: Int) {
         val st = _state.value
         if (st.mergeSummarizing || st.mergeWriting || st.isGenerating) return
+        if (st.branchEnded()) return
         val session = st.session ?: return
         val meta = st.meta ?: return
         val firstAllowed = (meta.anchorIndex + 1).coerceAtLeast(0)
@@ -1036,6 +1068,12 @@ class StoryBranchController(
                             toFloor = to,
                             points = parsed.points,
                             recap = parsed.recap,
+                            // 预设模式的「小总结」包裹标签：落主线时包在回顾正文外（确认页会显示）。
+                            summaryTag = if (settings.presetMode) {
+                                WechatStoryBranchSummary.detectSummaryTag(settings.presetModePresetJson)
+                            } else {
+                                null
+                            },
                         ),
                     )
                 }
@@ -1061,6 +1099,7 @@ class StoryBranchController(
             return
         }
         if (st.mergeWriting) return
+        if (st.branchEnded()) return
         val session = st.session ?: return
         val meta = st.meta ?: return
         _state.update { it.copy(mergeWriting = true, mergeError = null) }
@@ -1078,6 +1117,7 @@ class StoryBranchController(
                     recap = clean,
                     messageId = ChatSessionInit.generateMessageId(),
                     createdAtMillis = createdAt,
+                    summaryTag = draft.summaryTag,
                 )
                 val main = appendMainFloor(meta.baseSessionId, message)
                 if (main == null) {
@@ -1132,6 +1172,7 @@ class StoryBranchController(
     fun undoLatestMerge() {
         val st = _state.value
         if (st.mergeWriting) return
+        if (st.branchEnded()) return
         val session = st.session ?: return
         val meta = st.meta ?: return
         val last = meta.mergeHistory.lastOrNull() ?: return

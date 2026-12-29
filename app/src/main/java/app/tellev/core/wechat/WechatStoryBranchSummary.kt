@@ -3,7 +3,13 @@ package app.tellev.core.wechat
 import app.tellev.core.model.ChatMessage
 import app.tellev.core.model.ChatSession
 import app.tellev.core.model.MessageRole
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /** 分支总结结果（独立总结调用的输出契约：points + recap）。 */
@@ -30,6 +36,38 @@ object WechatStoryBranchSummary {
 {"points": ["要点1", "要点2"], "recap": "回顾正文"}
 - points：结构化要点数组（时间地点推进、发生的事件、关系/状态变化、承诺/物品/秘密、遗留线索）。
 - recap：一段可直接写进主线正文的中文回顾正文（简练、第三人称叙述体；不带标题、不带 Markdown，写进主线后下一轮 AI 能读懂）。"""
+
+    /** 「小总结」条目里成对标签的抓取（2026-12-29：分支回顾按预设格式落主线用）。 */
+    private val PAIRED_TAG_REGEX = Regex("<([A-Za-z0-9_\\u4e00-\\u9fa5]{1,24})>[\\s\\S]*?</\\1>")
+
+    /** 标签名看着像小总结的偏好词（命中即优先选它，不数出现次数）。 */
+    private val SUMMARY_TAG_HINT = Regex("(?i)总结|summary|recap|plot|剧情")
+
+    /**
+     * 从导入预设 JSON 的开启条目里找「小总结」的包裹标签（2026-12-29）：条目正文含「小总结」
+     * 字样时，抓其中成对的 `<标签>…</标签>`；有名字像总结类的标签优先选它，否则选出现最多
+     * 的（并列取先出现）。找不到返回 null（回顾按普通旁白格式落主线）。
+     */
+    fun detectSummaryTag(presetJson: String): String? {
+        val text = presetJson.trim()
+        if (text.isEmpty()) return null
+        val root = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return null
+        val prompts = root["prompts"] as? JsonArray ?: return null
+        val counts = LinkedHashMap<String, Int>()
+        for (element in prompts) {
+            val obj = element as? JsonObject ?: continue
+            if ((obj["enabled"] as? JsonPrimitive)?.booleanOrNull == false) continue
+            val content = (obj["content"] as? JsonPrimitive)?.content ?: continue
+            if (!content.contains("小总结")) continue
+            PAIRED_TAG_REGEX.findAll(content).forEach { match ->
+                val tag = match.groupValues[1]
+                counts[tag] = (counts[tag] ?: 0) + 1
+            }
+        }
+        if (counts.isEmpty()) return null
+        return counts.entries.firstOrNull { SUMMARY_TAG_HINT.containsMatchIn(it.key) }?.key
+            ?: counts.maxByOrNull { it.value }?.key
+    }
 
     /** 下一次合并的默认起点：上次已合并的下一楼，且不低于锚点下一楼（总结输入不含前缀快照）。 */
     fun nextMergeFrom(meta: WxBranchMeta): Int = maxOf(meta.mergedUpToFloor + 1, meta.anchorIndex + 1)
@@ -126,7 +164,11 @@ object WechatStoryBranchSummary {
     /** 回复是不是一份可用的总结 JSON（runModuleTask 预设路径的 validate 用）。 */
     fun hasSummaryPayload(reply: String): Boolean = parseBranchSummary(reply) != null
 
-    /** 落入主线的旁白楼：role=System + metadata.type=narrator + 分支记账字段。 */
+    /**
+     * 落入主线的旁白楼：role=System + metadata.type=narrator + 分支记账字段。
+     * [summaryTag] 非空时（2026-12-29）：回顾正文用预设的「小总结」标签包裹——主线预设里
+     * 「只认 n 楼内小总结」之类的正则能照常管理这条回顾；空 = 按普通旁白格式落。
+     */
     fun buildNarratorMessage(
         branchId: String,
         protagonistName: String,
@@ -135,9 +177,15 @@ object WechatStoryBranchSummary {
         recap: String,
         messageId: String,
         createdAtMillis: Long,
+        summaryTag: String? = null,
     ): ChatMessage {
         val title = "【分支剧情回顾 · ${protagonistName.ifBlank { branchId }}】"
-        val content = "$title\n\n${recap.trim()}"
+        val body = recap.trim()
+        val content = if (summaryTag.isNullOrBlank()) {
+            "$title\n\n$body"
+        } else {
+            "$title\n\n<$summaryTag>$body</$summaryTag>"
+        }
         val metadata = buildJsonObject {
             put("type", "narrator")
             put("tellev_branch_id", branchId)

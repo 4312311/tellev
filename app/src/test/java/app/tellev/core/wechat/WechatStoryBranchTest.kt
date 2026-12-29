@@ -317,11 +317,103 @@ class WechatStoryBranchTest {
         assertEquals("System", message.name)
         assertTrue(message.content.startsWith("【分支剧情回顾 · 林雨】"))
         assertTrue(message.content.contains("回顾正文"))
+        assertFalse(message.content.contains("<"))
         assertEquals("narrator", message.metadata["type"]?.toString()?.trim('"'))
         assertEquals("branch-1", message.metadata["tellev_branch_id"]?.toString()?.trim('"'))
         assertEquals("2", message.metadata["tellev_branch_from"]?.toString())
         assertEquals("4", message.metadata["tellev_branch_to"]?.toString())
         assertEquals(888L, message.createdAtMillis)
+    }
+
+    @Test
+    fun `narrator floor wraps recap in preset summary tag`() {
+        val message = WechatStoryBranchSummary.buildNarratorMessage(
+            branchId = "branch-1",
+            protagonistName = "林雨",
+            fromFloor = 2,
+            toFloor = 4,
+            recap = "回顾正文",
+            messageId = "msg-1",
+            createdAtMillis = 888L,
+            summaryTag = "剧情总结",
+        )
+        assertTrue(message.content.contains("<剧情总结>回顾正文</剧情总结>"))
+        // 记账字段不受包裹影响（撤销合并仍靠它）。
+        assertEquals("narrator", message.metadata["type"]?.toString()?.trim('"'))
+    }
+
+    @Test
+    fun `detect summary tag prefers summary-like tag from enabled preset prompts`() {
+        val preset = """
+        {"prompts":[
+            {"identifier":"a","name":"A","enabled":true,"role":"system",
+             "content":"每次回复末尾输出 <剧情总结>小总结内容</剧情总结>，用于压缩记忆。"},
+            {"identifier":"b","name":"B","enabled":false,"role":"system",
+             "content":"停用条目 <旧标签>小总结</旧标签> 不参与识别。"},
+            {"identifier":"c","name":"C","enabled":true,"role":"system",
+             "content":"聊天 protocol <wechat>…</wechat> 与本条无关，但提到小总结。"}
+        ]}
+        """.trimIndent()
+        assertEquals("剧情总结", WechatStoryBranchSummary.detectSummaryTag(preset))
+    }
+
+    @Test
+    fun `detect summary tag falls back to most frequent and returns null when absent`() {
+        val preset = """
+        {"prompts":[
+            {"identifier":"a","name":"A","enabled":true,"role":"system",
+             "content":"输出 <mem>小总结</mem>；两条以上：<mem>x</mem> <mem>y</mem>；另有 <memo>剧情</memo>。"}
+        ]}
+        """.trimIndent()
+        assertEquals("mem", WechatStoryBranchSummary.detectSummaryTag(preset))
+        assertEquals(null, WechatStoryBranchSummary.detectSummaryTag("""{"prompts":[]}"""))
+        assertEquals(null, WechatStoryBranchSummary.detectSummaryTag(""))
+        // 没有「小总结」字样的条目不抓标签。
+        assertEquals(
+            null,
+            WechatStoryBranchSummary.detectSummaryTag(
+                """{"prompts":[{"identifier":"a","enabled":true,"content":"<game>正文块</game>"}]}""",
+            ),
+        )
+    }
+
+    @Test
+    fun `ended branch stops muting and cutoff moves to last merged floor`() = runBlocking {
+        val now = 1_700_000_000_000L
+        val meta0 = WxBranchMeta(
+            baseSessionId = "base", anchorIndex = 1, protagonistKind = WX_BRANCH_PROTAGONIST_CONTACT,
+            protagonistId = "c1", createdAtMillis = now,
+        )
+        val merged = WechatStoryBranchSummary.afterMerge(meta0, 2, 3, "main-1", "第一次", 10L)
+        val mergedAt = 5_432_000L
+        val session = ChatSession(
+            id = "branch", title = "t", characterId = "char-1", groupId = null,
+            messages = listOf(
+                msg("p0", MessageRole.Character, "前缀", createdAt = 1L),
+                msg("p1", MessageRole.User, "前缀", createdAt = 2L),
+                msg("b2", MessageRole.User, "分支", createdAt = 3L),
+                msg("b3", MessageRole.Character, "分支", createdAt = mergedAt),
+                msg("b4", MessageRole.Character, "新楼层", createdAt = 9_999L),
+            ),
+            metadata = kotlinx.serialization.json.buildJsonObject {
+                put(TELLEV_ORIGIN_KEY, kotlinx.serialization.json.JsonPrimitive(TELLEV_ORIGIN_WECHAT_BRANCH))
+                put(TELLEV_BRANCH_META_KEY, encodeBranchMeta(merged))
+            },
+        )
+        // 进行中：静音，起点 = 最后并入楼层（b3）的时刻，不再钉在创建时刻。
+        assertTrue(session.branchStoryMuted())
+        assertEquals(mergedAt, session.branchMuteCutoffMillis(merged))
+        // 从未并入过：回落创建时刻。
+        assertEquals(now, session.branchMuteCutoffMillis(meta0))
+        // 结束后：不再静音（主角聊天恢复对主线可见）。
+        val endedSession = session.copy(
+            metadata = kotlinx.serialization.json.buildJsonObject {
+                put(TELLEV_ORIGIN_KEY, kotlinx.serialization.json.JsonPrimitive(TELLEV_ORIGIN_WECHAT_BRANCH))
+                put(TELLEV_BRANCH_META_KEY, encodeBranchMeta(merged.copy(endedAtMillis = 12_345L)))
+            },
+        )
+        assertFalse(endedSession.branchStoryMuted())
+        assertTrue(endedSession.wechatBranchStatus()!!.ended)
     }
 
     @Test

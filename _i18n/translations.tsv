@@ -2747,6 +2747,13 @@ wx_branch_ctx_preview_empty	(This branch currently has none of this material)	�
 wx_branch_window_title	Story branch · %1$s	ストーリーブランチ · %1$s	스토리 브랜치 · %1$s
 wx_branch_status_unmerged	Not merged	未統合	미병합
 wx_branch_status_merged	Merged up to floor %1$d	第 %1$d 階まで統合済み	%1$d층까지 병합됨
+wx_branch_status_ended	Ended · read-only	終了済み · 閲覧のみ	종료됨 · 읽기 전용
+wx_branch_end_action	End branch	ブランチを終了	분기 종료
+wx_branch_end_title	End this branch?	このブランチを終了しますか？	이 분기를 종료할까요?
+wx_branch_end_message	After ending, this branch for %1$s can no longer be chatted in or summarized — it becomes view-only, and their WeChat chats become visible to the main story again.	終了後、「%1$s」のこのブランチではチャットや要約ができず、記録の閲覧のみ可能になります。このキャラクターのWeChatチャットはメインストーリーから再び見えるようになります。	종료 후 '%1$s'의 이 분기에서는 채팅이나 요약을 할 수 없고 기록 보기만 가능합니다. 이 캐릭터의 WeChat 채팅은 메인 스토리에 다시 표시됩니다.
+wx_branch_end_confirm	End	終了	종료
+wx_branch_ended_footer	Branch ended — view only	ブランチは終了しました（閲覧のみ）	분기가 종료되었습니다(보기 전용)
+wx_branch_merge_tag_hint	Will be wrapped in the preset's summary tag: %1$s	プリセットの要約タグで包みます：%1$s	프리셋의 요약 태그로 감쌉니다: %1$s
 wx_branch_prefix_divider	── Branch starts here (main story floor %1$d) ──	── ブランチはここから（本編 %1$d 階）──	── 브랜치는 여기서 시작 (본편 %1$d층) ──
 wx_branch_prefix_readonly	Prefix snapshot is read-only	前置きスナップショットは読み取り専用	접두사 스냅샷은 읽기 전용
 wx_branch_merge_entry	Merge into story	本編に統合	본편에 병합
@@ -2774,6 +2781,7 @@ wx_branch_delete_title	Delete story branch	ストーリーブランチを削除	
 wx_branch_delete_message	Delete this story branch for "%1$s"? Narrator floors already merged into the main story are not removed.	「%1$s」のこのストーリーブランチを削除しますか？本編に統合済みのナレーション階層は削除されません。	"%1$s"의 이 스토리 브랜치를 삭제할까요? 본편에 이미 병합된 나레이션 층은 삭제되지 않습니다.
 wx_branch_list_desc_unmerged	%1$s · Not merged	%1$s · 未統合	%1$s · 미병합
 wx_branch_list_desc_merged	%1$s · Merged up to floor %2$d	%1$s · 第 %2$d 階まで統合済み	%1$s · %2$d층까지 병합됨
+wx_branch_list_desc_ended	%1$s · Ended	%1$s · 終了済み	%1$s · 종료됨
 wx_prompt_story_branch_summary_label	Story branch summary prompt	ストーリーブランチ要約プロンプト	스토리 브랜치 요약 프롬프트
 wx_branch_loading_failed	Failed to load the branch: %1$s	ブランチの読み込みに失敗：%1$s	브랜치 읽기 실패: %1$s
 wx_branch_delete	Delete	削除	삭제

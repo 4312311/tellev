@@ -245,7 +245,7 @@ internal fun WechatChatWindow(
         val branches = runCatching { graph.dataStore.listWechatBranchSessions(sid) }.getOrDefault(emptyList())
         val match = branches.firstNotNullOfOrNull { session ->
             session.wechatBranchStatus()?.takeIf { status ->
-                status.unmerged &&
+                status.unmerged && !status.ended &&
                     status.protagonistKind == branchKind && status.protagonistId == branchTargetId
             }?.let { session.id to it.bannerDismissed }
         }

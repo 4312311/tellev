@@ -1159,6 +1159,7 @@ wx_branch_ctx_collapse	收起
 wx_branch_ctx_preview_empty	（此分支当前没有这项材料）
 wx_branch_window_title	剧情分支 · %1$s
 wx_branch_status_unmerged	未合并
+wx_branch_status_ended	已结束 · 只读
 wx_branch_status_merged	已合并到第 %1$d 楼
 wx_branch_prefix_divider	── 分支从这里开始（正文 %1$d 楼）──
 wx_branch_prefix_readonly	前缀快照只读
@@ -1178,6 +1179,7 @@ wx_branch_merge_write_failed	写入正文失败：%1$s
 wx_branch_merge_main_busy	正文正在生成，请稍后再试
 wx_branch_merge_no_floors	还没有可融入的新楼层
 wx_branch_merge_recap_empty	回顾正文不能为空
+wx_branch_merge_tag_hint	将按预设的小总结格式包裹：%1$s
 wx_branch_undo	撤销合并
 wx_branch_undo_title	撤销上次合并
 wx_branch_undo_confirm	会删除主线末尾对应的那条旁白楼，并把分支合并进度退回到上一次。
@@ -1187,9 +1189,15 @@ wx_branch_delete_title	删除剧情分支
 wx_branch_delete_message	确定删除「%1$s」的这条剧情分支吗？主线已融入的旁白楼不会被删除。
 wx_branch_list_desc_unmerged	%1$s · 未合并
 wx_branch_list_desc_merged	%1$s · 已合并到第 %2$d 楼
+wx_branch_list_desc_ended	%1$s · 已结束
 wx_prompt_story_branch_summary_label	剧情分支总结提示词
 wx_branch_loading_failed	读取剧情分支失败：%1$s
 wx_branch_delete	删除
+wx_branch_end_action	结束分支
+wx_branch_end_title	结束该分支？
+wx_branch_end_message	结束后「%1$s」的这个分支不能再聊天或总结，只能查看记录；TA 的微信聊天会恢复对主线可见。
+wx_branch_end_confirm	结束
+wx_branch_ended_footer	分支已结束，仅可查看
 wx_branch_activity_thinking	正在思考…
 wx_branch_activity_streaming	正在流式传输
 wx_branch_activity_ready	最新楼层已生成
