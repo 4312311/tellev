@@ -2540,30 +2540,41 @@ private fun WxTransferBubble(message: WxMessage, mine: Boolean, onAnswer: (Boole
  */
 @Composable
 private fun WxLocationBubble(message: WxMessage, mine: Boolean, interactive: Boolean = true, onTap: () -> Unit = {}) {
+    // 自己发的绿底气泡：字一律走白色系（2026-12-29 用户口径：暗色下 fg0/fg1 的灰白压在绿底
+    // 上显得脏也看不清）——标题纯白、描述 78%、「点击查看地图」62%，图标同改白（绿底配品牌
+    // 绿图标会隐形）。对方的白/深灰气泡维持正常前景色。
+    val titleColor = if (mine) Color.White else Wx.fg0
+    val noteColor = if (mine) Color.White.copy(alpha = 0.78f) else Wx.fg1
+    val hintColor = if (mine) Color.White.copy(alpha = 0.62f) else Wx.fg1
     WxBubble(
         mine,
         modifier = Modifier.width(230.dp),
         onClick = if (!interactive) null else onTap,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WxIcon(WxIcLocation, contentDescription = null, tint = Wx.brand, modifier = Modifier.size(18.dp))
+            WxIcon(
+                WxIcLocation,
+                contentDescription = null,
+                tint = if (mine) Color.White else Wx.brand,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(
                     message.targetName.ifBlank { message.note },
                     fontSize = 17.sp,
                     lineHeight = 24.sp,
-                    color = Wx.fg0,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (message.targetName.isNotBlank() && message.note.isNotBlank()) {
-                    Text(message.note, fontSize = 12.sp, color = Wx.fg1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(message.note, fontSize = 12.sp, color = noteColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.wx_location_view), fontSize = 11.sp, color = Wx.fg1)
+        Text(stringResource(R.string.wx_location_view), fontSize = 11.sp, color = hintColor)
     }
 }
 
