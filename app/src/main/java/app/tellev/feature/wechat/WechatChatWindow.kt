@@ -964,8 +964,8 @@ internal fun WechatChatWindow(
                         WxPlusItem(
                             stringResource(R.string.wx_plus_transfer), WxIcTransfer, Wx.fg0,
                         ) { transferOpen = true },
-                        // 位置（2026-12-29）：从已规划地点里选一个发给对方，同时把「我」的位置
-                        // 挪过去；对方 / 我发的位置气泡都能点回微信地图。
+                        // 位置（2026-12-29）：从已规划地点里选一个发给对方（分享，不动「我」的
+                        // 位置）；对方 / 我发的位置气泡都能点回微信地图。
                         WxPlusItem(
                             stringResource(R.string.wx_plus_location), WxIcLocation, Wx.fg0,
                         ) {
@@ -1145,8 +1145,8 @@ internal fun WechatChatWindow(
             dismissText = stringResource(R.string.wx_cancel),
         )
     }
-    // ＋面板「位置」（2026-12-29）：已规划本地地点列表，点一条即发送（落 [定位] 消息 +
-    // 把「我」的位置挪过去）。列表空 = 图上还没有已规划地点，提示先去地图生成 / 规划。
+    // ＋面板「位置」（2026-12-29）：已规划本地地点列表，点一条即发送（落 [定位] 消息，
+    // 只分享、不动「我」的位置）。列表空 = 图上还没有已规划地点，提示先去地图生成 / 规划。
     if (locationPickOpen) {
         val pickable = data.map?.places.orEmpty()
             .filter { it.region.isBlank() && it.planned && it.name.isNotBlank() }

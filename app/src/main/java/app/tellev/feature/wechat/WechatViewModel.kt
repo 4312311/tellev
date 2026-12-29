@@ -1313,9 +1313,10 @@ class WechatViewModel(
     }
 
     /**
-     * 「我」发一条位置（＋面板「位置」→ 已规划地点列表，2026-12-29）：落 [定位] 消息，并把
-     * 「我」的位置挪到该地点（拍板：发位置即「我在这」）。不触发 AI 回复；位置变更走 M1
-     * 同一条正文回写去抖链。门控与 [sendMessage] 一致（通话锁 / 时间同步）。
+     * 「我」发一条位置（＋面板「位置」→ 已规划地点列表，2026-12-29）：落 [定位] 消息。
+     * **不动「我」的位置**（2026-12-29 用户纠正）：微信发定位是分享，不一定「我在这」——
+     * 「我」的位置只由 AI 的 `<location>` 声明分析改变。不触发 AI 回复。
+     * 门控与 [sendMessage] 一致（通话锁 / 时间同步）。
      */
     fun sendLocationMessage(chatId: String, place: WxPlace) {
         if (chatLockedByCall(chatId)) {
@@ -1328,25 +1329,14 @@ class WechatViewModel(
         }
         viewModelScope.launch {
             val now = _data.value.nowMillis
-            var changes: List<WechatLocationOps.FloorLocationChange> = emptyList()
             updatePhone { current ->
                 val message = WechatReplyAssembler.userLocationMessage(newMessageId(), place.name, place.description, now)
-                val after = current.copy(
+                current.copy(
                     chats = current.chats.map { chat ->
                         if (chat.id != chatId) chat else chat.copy(messages = chat.messages + message)
                     },
-                    // 只有真的把「我」挪去了本地已规划地点才动 myPlace（远方区域地点不动）。
-                    map = current.map?.let { m ->
-                        if (place.region.isBlank() && m.places.any { it.name == place.name }) {
-                            m.copy(myPlace = place.name, myFogRegion = "")
-                        } else m
-                    },
                 )
-                changes = WechatLocationOps.floorLocationChanges(current, after)
-                after
             }
-            val sid = _sessionId.value ?: return@launch
-            if (changes.isNotEmpty()) requestFloorWriteBack(sid, time = null, changes = changes)
         }
     }
 
